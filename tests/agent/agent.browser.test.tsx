@@ -4,7 +4,9 @@ import Cluster from "ol/source/Cluster";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
+import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { fill, quiet, requestedUrls, serve } from "../browser.ts";
 import {
   card,
@@ -1504,4 +1506,25 @@ test("an agent follows the player, opens the Character panel's items and filters
     .element(page.getByText(fill(en.items.browse.count_other, { formatted: 4 })))
     .toBeVisible();
   await clearSaves();
+});
+
+test("an agent opens the language menu in the attribution and picks each language by its own name", async () => {
+  onTestFinished(async () => {
+    await i18n.changeLanguage("en");
+    document.documentElement.lang = "en";
+  });
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  const english = fill(en.language.choose, { name: "English" });
+  expect(expectEveryoneNamed()).toContain(english);
+  await act({ ref: english, action: "press" });
+  await expect
+    .poll(() => onPage().find((entry) => entry.label === english)?.buttons)
+    .toEqual(["English", "Русский"]);
+  await act({ ref: "Русский", action: "press" });
+  await expect.poll(() => document.documentElement.lang).toBe("ru");
+  const russian = fill(ru.language.choose, { name: "Русский" });
+  await expect.poll(() => onPage().map((entry) => entry.label)).toContain(russian);
+  await act({ ref: russian, action: "press" }, { ref: "English", action: "press" });
+  await expect.poll(() => document.documentElement.lang).toBe("en");
+  expect(JSON.parse(localStorage.getItem("atlas.locale") ?? "null")).toBe("en");
 });

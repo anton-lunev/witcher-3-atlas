@@ -44,7 +44,7 @@ export function LanguageSwitch(): ReactNode {
         align="start"
         side="top"
         sideOffset={4}
-        className="z-30 w3-frame w3-glass p-1"
+        className="pointer-events-auto z-30 w3-frame w3-glass p-1"
       >
         <MenuRadioGroup name="language" value={current} onValueChange={(tag) => void choose(tag)}>
           {locales.map((tag) => (
@@ -52,6 +52,7 @@ export function LanguageSwitch(): ReactNode {
               key={tag}
               value={tag}
               lang={tag}
+              closeOnSelect
               className="flex min-h-8 cursor-pointer items-center gap-2.5 px-2.5 text-w3-text transition-colors ease-out w3-type-row hover:text-w3-bright data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright pointer-coarse:min-h-11"
             >
               <span className="flex-1">{localeName(tag)}</span>

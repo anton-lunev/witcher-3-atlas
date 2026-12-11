@@ -1,0 +1,239 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import i18n from "../../src/i18n/i18n.ts";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
+import { readMapTokens } from "../../src/map/tokens.ts";
+import { fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
+import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
+import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { resultOption } from "../search-box.tsx";
+
+const UPSTAIRS = "fixture-land/RoadSign/fixture_upstairs";
+const FILTERS_ID = "1065949";
+const manifest = manifestOf("fixture-land", [{ ...layerOf("regional"), resolutions: [1, 0.5] }]);
+
+const files: Readonly<Record<string, unknown>> = {
+  "/atlas.json": {
+    schemaVersion: 1,
+    gameBuild: "0.0.0.1",
+    regions: [
+      {
+        id: "fixture-land",
+        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+        nameStringIds: ["9000000"],
+      },
+    ],
+    locales: [
+      { tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" },
+      { tag: "ru", table: "ru", strings: "data/strings/ru.cccccccccccccccc.json" },
+    ],
+    coverage: "data/coverage.dddddddddddddddd.json",
+    legend: "data/legend.eeeeeeeeeeeeeeee.json",
+  },
+  "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
+    ...manifest,
+    files: { ...manifest.files, interiors: "interiors.9999999999999999.json" },
+  },
+  "/data/regions/fixture-land/features.0000000000000000.json": {
+    region: "fixture-land",
+    features: [
+      featureJson("fixture_crossing", "RoadSign", 100, 50, { nameStringId: "9000001" }),
+      featureJson("fixture_upstairs", "RoadSign", -100, -149, {
+        z: 24,
+        nameStringId: "9000002",
+        floorId: "house.2",
+      }),
+    ],
+  },
+  "/data/regions/fixture-land/interiors.9999999999999999.json": {
+    region: "fixture-land",
+    interiors: FIXTURE_INTERIORS,
+  },
+  "/data/legend.eeeeeeeeeeeeeeee.json": {
+    pinTypes: [{ pinType: "RoadSign" }],
+    categories: [
+      { id: "general" },
+      { id: "exploration" },
+      { id: "buffs" },
+      { id: "other" },
+      { id: "hidden" },
+    ],
+  },
+  "/data/strings/en.cccccccccccccccc.json": {
+    locale: "en",
+    strings: {
+      "9000000": "Fixture Land",
+      "9000001": "Fixture Crossing",
+      "9000002": "Upstairs Shrine",
+      [FILTERS_ID]: "Filters",
+    },
+  },
+  // Made-up Russian, as the extract's `ru` file holds it; the filters heading is a mapped ID.
+  "/data/strings/ru.cccccccccccccccc.json": {
+    locale: "ru",
+    strings: {
+      "9000000": "Фикстурный край",
+      "9000001": "Перекрёсток фикстуры",
+      "9000002": "Верхнее святилище",
+      [FILTERS_ID]: "Фильтры фикстуры",
+    },
+  },
+};
+
+beforeEach(async () => {
+  saveUrl();
+  localStorage.clear();
+  localStorage.setItem("atlas.legendOpen", "true");
+  await page.viewport(1440, 900);
+  recordImages();
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  restoreUrl();
+  await i18n.changeLanguage("en");
+  document.documentElement.lang = "en";
+  await page.viewport(414, 896);
+});
+
+const param = (name: string): string | null => new URLSearchParams(location.search).get(name);
+const open = async (url = "/fixture-land?x=100&y=50&res=0.5") => {
+  serve(files);
+  const opened = await openApp(url);
+  await expect.element(page.getByRole("heading", { name: "Fixture Land" })).toBeInTheDocument();
+  await quiet();
+  return opened;
+};
+const trigger = (name: string, label: string) =>
+  page.getByRole("button", { name: fill(label, { name }), exact: true });
+const switchTo = async (from: [string, string], to: string) => {
+  await trigger(...from).click();
+  await page.getByRole("menuitemradio", { name: to, exact: true }).click();
+};
+const toRussian = async () => {
+  await switchTo(["English", en.language.choose], "Русский");
+  await expect.poll(() => document.documentElement.lang).toBe("ru");
+};
+
+test("the switch shows each language in itself and changes the page without a reload", async () => {
+  await open();
+  Object.assign(window, { atlasNotReloaded: true });
+  await trigger("English", en.language.choose).click();
+  const items = page.getByRole("menuitemradio");
+  await expect.element(items.first()).toBeVisible();
+  expect(items.elements().map((item) => [item.textContent, item.getAttribute("lang")])).toEqual([
+    ["English", "en"],
+    ["Русский", "ru"],
+  ]);
+  await expect.element(page.getByRole("menuitemradio", { name: "English" })).toBeChecked();
+  await page.getByRole("menuitemradio", { name: "Русский", exact: true }).click();
+  await expect.poll(() => document.documentElement.lang).toBe("ru");
+  expect("atlasNotReloaded" in window).toBe(true);
+  // Game text from the `ru` strings file, the game's own word over the catalogue's for a mapped
+  // key, and the catalogue's drafted line for the rest.
+  await expect.element(page.getByRole("heading", { name: "Фикстурный край" })).toBeInTheDocument();
+  await expect.element(page.getByRole("tab", { name: "Фильтры фикстуры" })).toBeVisible();
+  await expect.element(page.getByRole("combobox", { name: ru.search.label })).toBeVisible();
+  await expect.element(trigger("Русский", ru.language.choose)).toBeVisible();
+  expect(JSON.parse(localStorage.getItem("atlas.locale") ?? "null")).toBe("ru");
+
+  await switchTo(["Русский", ru.language.choose], "English");
+  await expect.poll(() => document.documentElement.lang).toBe("en");
+  await expect.element(page.getByRole("tab", { name: en.filters.heading })).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Fixture Land" })).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem("atlas.locale") ?? "null")).toBe("en");
+});
+
+test("a place is found by its Russian name after switching, and opens on its floor", async () => {
+  await open();
+  await toRussian();
+  const field = page.getByRole("combobox", { name: ru.search.label });
+  await field.fill("святилище");
+  await expect.element(resultOption("Верхнее святилище")).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => param("sel")).toBe(UPSTAIRS);
+  expect(param("floor")).toBe("house.2");
+  await expect
+    .element(
+      page
+        .getByRole("group", { name: ru.interior.levels })
+        .getByRole("button", { name: fill(ru.interior.levelAbove, { number: 2 }) }),
+    )
+    .toHaveAttribute("aria-pressed", "true");
+});
+
+test("the map's labels draw Cyrillic in the atlas face, not the fallback", async () => {
+  await open();
+  await toRussian();
+  const { font } = readMapTokens(document.documentElement);
+  const context = new OffscreenCanvas(1, 1).getContext("2d");
+  const width = (family: string) => {
+    if (context === null) return Number.NaN;
+    context.font = `40px ${family}`;
+    return context.measureText("Ж").width;
+  };
+  expect(width(font)).not.toBe(width("serif"));
+  expect(width(font)).not.toBe(width("monospace"));
+  expect(document.fonts.check(`40px ${font}`, "Ж")).toBe(true);
+});
+
+// Russian runs 1.87 times as wide as English at p90 (locales plan, section 1): a control's text
+// wraps, or is cut off on purpose by a box that hides overflow, and stays inside the control; the
+// control stays inside its panel.
+const clips = (element: Element, control: Element): boolean => {
+  for (let at: Element | null = element; at !== null && at !== control; at = at.parentElement) {
+    if (getComputedStyle(at).overflowX !== "visible") return true;
+  }
+  return false;
+};
+// Visually hidden until focused, as the skip link is.
+const hidden = (control: HTMLElement): boolean => getComputedStyle(control).clipPath !== "none";
+const textOutside = (control: HTMLElement, box: DOMRect): boolean => {
+  const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (parent === null || node.textContent?.trim() === "") continue;
+    if (parent.getBoundingClientRect().width <= 1 || clips(parent, control)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const text = range.getBoundingClientRect();
+    if (text.left < box.left - 0.5 || text.right > box.right + 0.5) return true;
+  }
+  return false;
+};
+const overflowing = (root: Element): Array<string> =>
+  [...root.querySelectorAll("button, [role=tab], [role=checkbox], label, a, h2, h3")].flatMap(
+    (control) => {
+      if (!(control instanceof HTMLElement) || hidden(control)) return [];
+      const box = control.getBoundingClientRect();
+      const shown =
+        box.width > 1 && box.height > 1 && box.right > 0 && box.left < innerWidth && box.bottom > 0;
+      if (!shown || box.top >= innerHeight) return [];
+      const panel = control.parentElement?.closest("[data-map-cover], footer");
+      const edge = panel?.getBoundingClientRect();
+      const outside =
+        edge !== undefined && (box.left < edge.left - 0.5 || box.right > edge.right + 0.5);
+      const name = `${control.tagName} "${control.textContent}"`;
+      return [
+        ...(textOutside(control, box) ? [`${name}: its text leaves it`] : []),
+        ...(outside ? [`${name}: it leaves its panel`] : []),
+      ];
+    },
+  );
+
+test.each([
+  [1440, 900],
+  [390, 844],
+])("at %i px the widest Russian controls stay inside their boxes", async (width, height) => {
+  await page.viewport(width, height);
+  await open();
+  expect(overflowing(document.body)).toEqual([]);
+  await toRussian();
+  await quiet();
+  expect(overflowing(document.body)).toEqual([]);
+  for (const tab of [width < 1024 ? ru.layout.quests : ru.quests.heading]) {
+    await page.getByRole("tab", { name: tab }).click();
+    await quiet();
+    expect(overflowing(document.body)).toEqual([]);
+  }
+});
