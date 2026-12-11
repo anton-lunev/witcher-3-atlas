@@ -190,17 +190,20 @@ test("the home page is the world view: a link per hub of a region in the build, 
   expect(document.querySelector('img[src*="hover"]')).toBeNull();
 });
 
+// A hover or a focus starts a CSS transition, and a loaded run delays it and the page's first
+// paint past the poll's default second. The test takes 0.7 s alone.
+const LOOKED = { timeout: 10_000 };
 test("a hub lifts its one resting icon with CSS under the pointer and with keyboard focus", async () => {
   serve(FILES);
   await openApp("/");
   const land = regions().getByRole("link", { name: "Fixture Land" });
-  await expect.element(land).toBeVisible();
-  await expect.poll(() => look("Fixture Land")).toEqual(RESTING);
+  await expect.element(land, LOOKED).toBeVisible();
+  await expect.poll(() => look("Fixture Land"), LOOKED).toEqual(RESTING);
   await userEvent.hover(land);
-  await expect.poll(() => look("Fixture Land")).toEqual(LIFTED);
+  await expect.poll(() => look("Fixture Land"), LOOKED).toEqual(LIFTED);
   await userEvent.unhover(land);
   await userEvent.hover(document.documentElement, { position: { x: 2, y: 2 } });
-  await expect.poll(() => look("Fixture Land")).toEqual(RESTING);
+  await expect.poll(() => look("Fixture Land"), LOOKED).toEqual(RESTING);
   for (
     let presses = 0;
     presses < 8 && document.activeElement?.textContent !== "Fixture Land";
@@ -209,7 +212,7 @@ test("a hub lifts its one resting icon with CSS under the pointer and with keybo
     await userEvent.keyboard("{Tab}");
   }
   expect(document.activeElement?.matches(":focus-visible")).toBe(true);
-  await expect.poll(() => look("Fixture Land")).toEqual(LIFTED);
+  await expect.poll(() => look("Fixture Land"), LOOKED).toEqual(LIFTED);
   // The ring goes round the icon and its label, which hangs outside the link's box.
   const link = linkOf("Fixture Land");
   const ring = getComputedStyle(link, "::after");
@@ -224,7 +227,7 @@ test("a hub lifts its one resting icon with CSS under the pointer and with keybo
     Math.max(box.bottom, label.bottom) - 0.5,
   );
   expect(label.right > box.right || label.left < box.left || label.bottom > box.bottom).toBe(true);
-});
+}, 30_000);
 
 test("pausing on a hub opens a card with its map's counts and found progress, beside the hub", async () => {
   localStorage.setItem(

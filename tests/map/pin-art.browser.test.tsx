@@ -73,9 +73,10 @@ const answerImages = (fails: (url: string) => boolean): Array<string> => {
   return requested;
 };
 
-// Every set waits on several fetches and picture decodes, which a loaded test run stretches past
-// the poll's default second.
-const DECODED = { timeout: 5000 };
+// Every set waits on several fetches and picture decodes, 0.1 s a set alone, which a loaded test
+// run stretches past the poll's default second and, over a test's three sets, the default 5 s.
+const DECODED = { timeout: 10_000 };
+vi.setConfig({ testTimeout: 30_000 });
 
 const registry = AtomRegistry.make();
 afterEach(() => {
