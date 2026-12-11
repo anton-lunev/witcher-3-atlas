@@ -1690,9 +1690,11 @@ test("an agent copies a link to a quest start from its card", async () => {
 
 test("an agent turns monster pins and a family on and off, and no two names clash", async () => {
   await openRegion("/fixture-land?x=40&y=40&res=0.5");
+  await showTab("quests");
   const family = fill(en.monster.familyFilter, { name: "Beasts", id: "fixturebeasts" });
   const other = fill(en.monster.familyFilter, { name: "Necrophages", id: "fixturenecrophages" });
   const row = page.getByRole("button", { name: en.monster.layer, exact: true });
+  await expect.element(row).not.toBeInTheDocument();
   expect(expectEveryoneNamed()).not.toContain(family);
   await act({ ref: en.monster.layer, action: "setPressed", args: [true] });
   await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...SHOWN);
@@ -1723,6 +1725,7 @@ test("an agent turns monster pins and a family on and off, and no two names clas
 
 test("an agent opens a spawn's bestiary text and shows its spoilers", async () => {
   await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
+  await showTab("quests");
   const entry = fill(en.monster.entryOf, { name: "Fixture Wolf" });
   await expect.element(page.getByRole("button", { name: entry })).toBeVisible();
   expect(expectEveryoneNamed()).toContain(entry);

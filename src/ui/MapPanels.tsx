@@ -2,7 +2,16 @@ import { Button } from "@ui-sdk/react/button";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { SearchIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, type ReactNode, type Ref } from "react";
+import {
+  Activity,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { LeftTab } from "../state/preferences.ts";
 import { PANEL_GLASS } from "./classes.ts";
@@ -146,27 +155,42 @@ export function PanelTabs(props: {
           {props.card}
         </TabsPanel>
       )}
-      <TabsPanel
+      <KeptPanel
         value="quests"
-        keepMounted
+        shown={props.value === "quests"}
         onFocus={props.onPanelFocus}
         // The other panels' 4 px of focus room; the journal scrolls inside its own box.
         className="-m-1 flex min-h-0 flex-1 flex-col not-[[data-selected]]:hidden"
       >
         {props.quests}
-      </TabsPanel>
-      <TabsPanel value="filters" keepMounted className={scroll} onFocus={props.onPanelFocus}>
+      </KeptPanel>
+      <KeptPanel
+        value="filters"
+        shown={props.value === "filters"}
+        className={scroll}
+        onFocus={props.onPanelFocus}
+      >
         {props.filters}
-      </TabsPanel>
+      </KeptPanel>
       {props.gwent === undefined ? null : (
-        <TabsPanel value="gwent" className={scroll} onFocus={props.onPanelFocus}>
+        <KeptPanel
+          value="gwent"
+          shown={props.value === "gwent"}
+          className={scroll}
+          onFocus={props.onPanelFocus}
+        >
           {props.gwent}
-        </TabsPanel>
+        </KeptPanel>
       )}
       {props.items === undefined ? null : (
-        <TabsPanel value="items" className={scroll} onFocus={props.onPanelFocus}>
+        <KeptPanel
+          value="items"
+          shown={props.value === "items"}
+          className={scroll}
+          onFocus={props.onPanelFocus}
+        >
           {props.items}
-        </TabsPanel>
+        </KeptPanel>
       )}
     </Tabs>
   );
@@ -207,13 +231,14 @@ export function LeftPanel(props: {
     </TabsTab>
   );
   const panel = (id: LeftTab, content: ReactNode) => (
-    <TabsPanel
+    <KeptPanel
       value={id}
+      shown={props.open && id === value}
       data-map-cover="left"
       className={`${props.panelClassName} ${props.open ? "not-[[data-selected]]:hidden" : "hidden"}`}
     >
       {content}
-    </TabsPanel>
+    </KeptPanel>
   );
   return (
     // A closed panel selects no tab: the SDK drops a setValue of the selected value, so an
@@ -221,7 +246,10 @@ export function LeftPanel(props: {
     <Tabs
       value={props.open ? value : null}
       onValueChange={(next) => {
-        if (next !== null && (next !== value || !props.open)) props.onChoose(next);
+        // The bridge puts a closed panel back to no tab after it looked behind one.
+        if (next === null) {
+          if (props.open) props.onChoose(value);
+        } else if (next !== value || !props.open) props.onChoose(next);
       }}
       className="contents"
     >
@@ -242,4 +270,59 @@ export function LeftPanel(props: {
       {props.items === undefined ? null : panel("items", props.items)}
     </Tabs>
   );
+}
+
+// A hidden tab stays in the page under a hidden <Activity>: its state is kept, its effects stop and
+// it renders at idle priority (docs/ui.md 9.2, Hidden tabs).
+function KeptPanel({
+  shown,
+  children,
+  ...rest
+}: Omit<ComponentProps<typeof TabsPanel>, "children"> & {
+  readonly shown: boolean;
+  readonly children: ReactNode;
+}): ReactNode {
+  const panel = useRef<HTMLDivElement>(null);
+  return (
+    <TabsPanel ref={panel} keepMounted {...rest}>
+      <Activity mode={shown ? "visible" : "hidden"}>
+        <KeptScroll panel={panel}>{children}</KeptScroll>
+      </Activity>
+    </TabsPanel>
+  );
+}
+
+// `display: none` drops a box's scroll position, so the last scroll in the tab is put back when it
+// shows: the effect runs again each time the Activity becomes visible.
+function KeptScroll(props: {
+  readonly panel: RefObject<HTMLDivElement | null>;
+  readonly children: ReactNode;
+}): ReactNode {
+  const last = useRef<{ readonly box: Element; readonly top: number }>(undefined);
+  useLayoutEffect(() => {
+    const panel = props.panel.current;
+    if (panel === null) return;
+    const kept = last.current;
+    let frame = 0;
+    if (kept !== undefined && panel.contains(kept.box)) {
+      // A `content-visibility: auto` list has no height until the next frame lays it out, which
+      // clamps the first try (the Gwent decks), so it is tried again for two frames.
+      let tries = 0;
+      const restore = () => {
+        kept.box.scrollTop = kept.top;
+        if (kept.box.scrollTop !== kept.top && ++tries < 3) frame = requestAnimationFrame(restore);
+      };
+      restore();
+    }
+    const save = (event: Event) => {
+      if (event.target instanceof Element)
+        last.current = { box: event.target, top: event.target.scrollTop };
+    };
+    panel.addEventListener("scroll", save, { capture: true, passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      panel.removeEventListener("scroll", save, { capture: true });
+    };
+  }, [props.panel]);
+  return props.children;
 }

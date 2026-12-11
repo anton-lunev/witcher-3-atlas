@@ -20,7 +20,7 @@ import {
   TEXT_BUTTON,
 } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
-import { GameDialogPanel } from "../ui/GameDialog.tsx";
+import { DialogFooter, GameDialogPanel } from "../ui/GameDialog.tsx";
 import { otherKeys, shortcuts } from "./registry.ts";
 
 export function ShortcutKey(
@@ -106,24 +106,26 @@ export function ShortcutHelpPanel(props: {
           ))}
         </dl>
         <ShortcutCheckRow checked={props.singleKeys} onChange={props.onSingleKeysChange} />
-        <div className="w3-frame-input-area flex justify-center p-1">
-          {props.modal ? (
-            <DialogClose
-              render={<Button className={TEXT_BUTTON} />}
-              aria-label={t("shortcuts.closeLabel")}
-            >
-              {t("shortcuts.closeDialog")}
-            </DialogClose>
-          ) : (
-            <Button
-              className={TEXT_BUTTON}
-              aria-label={t("shortcuts.closeLabel")}
-              onClick={props.onClose}
-            >
-              {t("shortcuts.closeDialog")}
-            </Button>
-          )}
-        </div>
+        <DialogFooter
+          close={
+            props.modal ? (
+              <DialogClose
+                render={<Button className={TEXT_BUTTON} />}
+                aria-label={t("shortcuts.closeLabel")}
+              >
+                {t("shortcuts.closeDialog")}
+              </DialogClose>
+            ) : (
+              <Button
+                className={TEXT_BUTTON}
+                aria-label={t("shortcuts.closeLabel")}
+                onClick={props.onClose}
+              >
+                {t("shortcuts.closeDialog")}
+              </Button>
+            )
+          }
+        />
       </div>
     </GameDialogPanel>
   );

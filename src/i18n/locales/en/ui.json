@@ -347,7 +347,6 @@
     "mayHoldCount_one": "May be in {{formatted}} place",
     "mayHoldCount_other": "May be in {{formatted}} places",
     "fit": "Show all on the map",
-    "close": "Clear",
     "closeLabel": "Clear {{heading}}",
     "craftedFrom": "Crafted from",
     "craftedFromItem": "Crafted from {{name}}",

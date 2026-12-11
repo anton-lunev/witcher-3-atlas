@@ -29,7 +29,7 @@ import { atlasBuildOf, decodeProgressFile, mergeProgress } from "../state/progre
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
-import { GameDialogPanel } from "./GameDialog.tsx";
+import { DialogFooter, GameDialogPanel } from "./GameDialog.tsx";
 import { ProgressNotice } from "./ProgressNotice.tsx";
 
 const IMPORT_LIMIT_MIB = 4;
@@ -345,51 +345,59 @@ function ProgressDialog({
                     <saveUi.CharacterPanel onLeave={onLeave} />
                   </>
                 )}
-                <div className="w3-frame-input-area flex flex-wrap items-center justify-between gap-2 p-1">
-                  {confirmReset ? (
-                    <>
-                      <p className="basis-full w3-type-counter">{t("progress.confirmReset")}</p>
-                      <Button
-                        className={TEXT_BUTTON}
-                        disabled={pending}
-                        onClick={() => setConfirmReset(false)}
-                      >
-                        {t("progress.keep")}
-                      </Button>
-                      <Button
-                        className={TEXT_BUTTON}
-                        data-agent-confirm={t("progress.confirmReset")}
-                        disabled={!resettable || pending}
-                        onClick={() => void clear()}
-                      >
-                        {t("progress.clear")}
-                      </Button>
-                    </>
-                  ) : (
-                    <span className="flex flex-wrap gap-2.5">
-                      <Button
-                        className={TEXT_BUTTON}
-                        disabled={!resettable || pending}
-                        onClick={() => setConfirmReset(true)}
-                      >
-                        {t("progress.reset")}
-                      </Button>
-                      {saveUi === undefined ? null : (
-                        <saveUi.ForgetSaveProgress
+                <DialogFooter
+                  note={
+                    confirmReset ? (
+                      <p className="w3-type-counter">{t("progress.confirmReset")}</p>
+                    ) : undefined
+                  }
+                  actions={
+                    confirmReset ? (
+                      <>
+                        <Button
+                          className={TEXT_BUTTON}
                           disabled={pending}
-                          onDone={() => setStatus(undefined)}
-                        />
-                      )}
-                    </span>
-                  )}
-                  <DialogClose
-                    className={TEXT_BUTTON}
-                    disabled={pending}
-                    aria-label={t("progress.closeLabel")}
-                  >
-                    {t("progress.close")}
-                  </DialogClose>
-                </div>
+                          onClick={() => setConfirmReset(false)}
+                        >
+                          {t("progress.keep")}
+                        </Button>
+                        <Button
+                          className={TEXT_BUTTON}
+                          data-agent-confirm={t("progress.confirmReset")}
+                          disabled={!resettable || pending}
+                          onClick={() => void clear()}
+                        >
+                          {t("progress.clear")}
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Button
+                          className={TEXT_BUTTON}
+                          disabled={!resettable || pending}
+                          onClick={() => setConfirmReset(true)}
+                        >
+                          {t("progress.reset")}
+                        </Button>
+                        {saveUi === undefined ? null : (
+                          <saveUi.ForgetSaveProgress
+                            disabled={pending}
+                            onDone={() => setStatus(undefined)}
+                          />
+                        )}
+                      </>
+                    )
+                  }
+                  close={
+                    <DialogClose
+                      className={TEXT_BUTTON}
+                      disabled={pending}
+                      aria-label={t("progress.closeLabel")}
+                    >
+                      {t("progress.close")}
+                    </DialogClose>
+                  }
+                />
               </div>
             </SaveImportContext>
           </FileInputDropzone>

@@ -66,7 +66,10 @@ const openSettings = async () => {
   await expect.element(settings()).toBeVisible();
 };
 const picker = (compact = false) =>
-  page.getByRole("combobox", { name: compact ? en.save.pickerCompact : en.save.picker });
+  page.getByRole("combobox", {
+    name: compact ? en.save.pickerCompact : en.save.picker,
+    exact: true,
+  });
 const options = () =>
   [...document.querySelectorAll('[role="option"]')].map((option) => ({
     label: option.textContent?.trim(),

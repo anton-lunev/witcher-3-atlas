@@ -5,7 +5,6 @@ import {
   SelectGroup,
   SelectGroupLabel,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
 } from "@ui-sdk/react/select";
 import { AsyncResult } from "effect/reactivity";
@@ -262,10 +261,10 @@ export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
         if (typeof next === "string") onChange(next);
       }}
     >
-      <SelectLabel className="sr-only">
-        {props.compact ? t("save.pickerCompact") : t("save.picker")}
-      </SelectLabel>
+      {/* A name on the trigger itself: a SelectLabel first mounted in a hidden <Activity> (the
+          Filters tab, docs/ui.md 9.2) never links, as its effects wait for the tab. */}
       <SelectTrigger
+        aria-label={props.compact ? t("save.pickerCompact") : t("save.picker")}
         className={`${FIELD} cursor-pointer justify-between gap-2 text-start text-w3-input hover:text-w3-bright data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "min-h-10 w-full px-2 py-1 text-xl"}`}
       >
         {/* The compact chip truncates beside the status, its list showing each save whole; the full

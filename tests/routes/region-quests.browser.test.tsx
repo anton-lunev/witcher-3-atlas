@@ -875,7 +875,11 @@ test("N and Shift+N step through the quest starts the map draws with the pins, e
   await userEvent.keyboard("n");
   await expect.poll(() => param("start")).toBe(Q1);
   await expect.element(status).toHaveTextContent("The Fixture Errand: quest start 1 of 3 in view");
-  await expect.element(page.getByRole("region", { name: en.quests.startCard })).toBeVisible();
+  const startCard = page.getByRole("region", { name: en.quests.startCard });
+  const close = startCard.getByRole("button", { name: en.feature.close, exact: true });
+  await expect.element(close).toBeVisible();
+  const { width, height } = close.element().getBoundingClientRect();
+  expect([width, height]).toEqual([44, 44]);
   await userEvent.keyboard("n");
   await expect.poll(() => param("start")).toBe(Q2);
   await expect

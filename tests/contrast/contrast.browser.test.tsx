@@ -138,24 +138,21 @@ test("a text button at rest, under the pointer, focused and pressed", async () =
   await userEvent.keyboard("{/Space}");
 });
 
-test("the quest-start card's text Close button at rest, under the pointer and focused", async () => {
+test("the quest-start card's X: its focus outline on the title band, as the place card's", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
   const startCard = page.getByRole("region", { name: en.quests.startCard });
-  const close = startCard.getByRole("button", { name: en.feature.close });
-  const button = close.element();
-  const label = textElement(button, en.feature.close);
-  expect(button.matches(":hover, :focus, :active")).toBe(false);
-  expectText("start card Close label, rest", label);
-  await close.hover();
-  expectText("start card Close label, pointer over", label);
-  await userEvent.unhover(close);
+  const button = startCard.getByRole("button", { name: en.feature.close }).element();
   await userEvent.keyboard("{Shift}");
   if (button instanceof HTMLElement) button.focus();
   expect(button.matches(":focus-visible")).toBe(true);
-  expectText("start card Close label, focused", label);
-  expectEdge("start card Close focus outline", button, getComputedStyle(button).outlineColor, {
+  const outline = getComputedStyle(button).outlineColor;
+  expectEdge("start card X focus outline against its fill", button, outline, {
     outline: true,
     against: "fill",
+  });
+  expectEdge("start card X focus outline against the title band", button, outline, {
+    outline: true,
+    against: "around",
   });
 });
 

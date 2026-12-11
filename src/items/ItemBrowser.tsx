@@ -8,12 +8,10 @@ import {
   SelectGroup,
   SelectGroupLabel,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select";
 import { Schema } from "effect";
-import type { Atom } from "effect/reactivity";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import type { TFunction } from "i18next";
@@ -94,7 +92,6 @@ type OwnedFilter = "hidden" | "loading" | "ready" | "failed";
 export interface ItemBrowserProps {
   // Whether the tab is in view: the search file is asked for the first time it is.
   readonly shown: boolean;
-  readonly pagesAtom: Atom.Writable<number>;
   readonly strings: StringsFile | undefined;
   // The item view's item: its row shows as chosen.
   readonly chosen: StringId | undefined;
@@ -134,7 +131,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         ? "failed"
         : "loading";
   const [source, setSource] = useAtom(itemSourceAtom);
-  const [pages, setPages] = useAtom(props.pagesAtom);
+  const [pages, setPages] = useState(1);
   if (file === undefined) {
     return (
       <Shell>
@@ -633,8 +630,8 @@ function Choice(props: {
         if (typeof value === "string") props.onChange(value);
       }}
     >
-      <SelectLabel className="sr-only">{props.label}</SelectLabel>
-      <SelectTrigger className={TRIGGER}>
+      {/* Named on the trigger: a hidden <Activity> stops a SelectLabel's link (docs/ui.md 9.2). */}
+      <SelectTrigger aria-label={props.label} className={TRIGGER}>
         <span className="min-w-0 text-pretty">
           <SelectValue />
         </span>
