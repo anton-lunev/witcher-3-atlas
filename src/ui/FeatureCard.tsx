@@ -84,9 +84,8 @@ export function FeatureCard({
     props.progressKey !== undefined ||
     props.guideTitle !== undefined;
   const hasActions = otherActions || expandable;
-  // Whether the card's natural height passes the compact cap, so Expand is offered only where it
-  // grows the card; an action row that only Expand makes is left out of that height, so the button
-  // does not decide its own presence (docs/ui.md §6.8).
+  // Expand shows only when the natural height passes the cap; a row only Expand makes is left out,
+  // so the button does not decide its own presence (docs/ui.md §6.8).
   function watchHeight(content: HTMLElement | null) {
     const card = content?.closest("section");
     const body = content?.parentElement;

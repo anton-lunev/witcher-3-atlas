@@ -455,15 +455,16 @@ class MiniSearchIndex implements SearchIndex {
   }
 }
 
-// Two rows that would read the same, such as two innkeepers by one signpost, are numbered so every
-// option keeps a name of its own. The number follows the extract's order, not the score, so it
-// names the same row whatever is typed; the rows keep the places the score gave them, in number order
-// (docs/ui.md section 6.4).
+// Rows that read the same are numbered in extract order, so a number names one row whatever is
+// typed; they keep the places the score gave them (docs/ui.md section 6.4).
+const keyOrder = new Intl.Collator("en", { numeric: true });
 function numbered(rows: ReadonlyArray<SearchRow>): Array<SearchRow> {
   const places = new Map<string, Array<number>>();
   rows.forEach((row, at) => {
     const label = labelOf(row);
-    places.set(label, [...(places.get(label) ?? []), at]);
+    const known = places.get(label);
+    if (known === undefined) places.set(label, [at]);
+    else known.push(at);
   });
   const result = [...rows];
   for (const at of places.values()) {
@@ -471,7 +472,7 @@ function numbered(rows: ReadonlyArray<SearchRow>): Array<SearchRow> {
     const same = at
       .map((place) => rows[place])
       .filter((row) => row !== undefined)
-      .sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }));
+      .sort((a, b) => keyOrder.compare(a.key, b.key));
     same.forEach((row, number) => {
       result[at[number] ?? 0] = {
         ...row,

@@ -18,9 +18,8 @@ import { QUIET_LINK } from "./classes.ts";
 
 const NOTICE_TRIGGER = `${QUIET_LINK} ml-1 inline-flex min-h-6 items-center justify-center gap-0.5 no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-11`;
 
-// Each language is named in itself, and the globe is the same in every language, so someone who
-// cannot read the page still finds theirs (locales plan, section 6). Below 64 rem the Filters tab
-// holds it as a button (`triggerClassName`) instead of the attribution's quiet link.
+// Named in itself with a globe, so a reader of another language finds it (locales plan §6); below
+// 64 rem the Filters tab holds it as a button (`triggerClassName`).
 export function LanguageSwitch(props: {
   readonly triggerClassName?: string | undefined;
 }): ReactNode {
