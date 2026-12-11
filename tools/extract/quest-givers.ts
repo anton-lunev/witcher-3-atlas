@@ -71,6 +71,31 @@ interface GiveDraft {
   /** The quests of the block's own graph; empty for a scene's event or a block outside them. */
   readonly quests: ReadonlySet<string>;
   readonly file: string;
+  readonly target?: GiveTarget;
+}
+
+// The tag an add block puts an item on, and how many it puts there.
+export interface GiveTarget {
+  readonly tag: string;
+  readonly quantity: number;
+}
+
+// One give with its quests resolved; `quests` is empty for an unnamed give.
+export interface ResolvedGive {
+  readonly item: string;
+  readonly giving: Giving | "reward";
+  readonly quests: ReadonlyArray<string>;
+  readonly file: string;
+  readonly debug: boolean;
+  // An unnamed give counts only from a quest folder.
+  readonly questFolder: boolean;
+  readonly target?: GiveTarget;
+}
+
+export interface QuestGiveScan {
+  readonly gives: ReadonlyArray<ResolvedGive>;
+  readonly scenes: number;
+  readonly unreadScenes: ReadonlyArray<string>;
 }
 
 export interface QuestGivers {
@@ -157,8 +182,45 @@ function readGraph(
       params.filter((param) => !NOT_ITEMS.has(param.name)).map((param) => param.value),
       wanted,
     );
-    for (const item of items) gives.push({ item, giving, quests: quests(chunk), file });
+    const counts = giving === "placed" ? quantities(params) : undefined;
+    for (const item of items) {
+      gives.push({
+        item,
+        giving,
+        quests: quests(chunk),
+        file,
+        ...(counts === undefined || typeof target !== "string"
+          ? {}
+          : { target: { tag: target, quantity: counts.get(item) ?? 1 } }),
+      });
+    }
   }
+}
+
+// A quantity of 0 or none stored adds one (`quest_function.ws`); TransferItemQuest's -1, "all", is
+// read as one.
+const quantityOf = (value: unknown): number =>
+  typeof value === "number" && value > 1 ? Math.round(value) : 1;
+
+// `itemName` with `quantity`, and each `items` entry: an `SItem`, or an `SItemExt` whose
+// `itemName` is a struct.
+function quantities(
+  params: ReadonlyArray<{ readonly name: string; readonly value: unknown }>,
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  const add = (item: unknown, quantity: unknown) => {
+    const name = isRecord(item) ? item["itemName"] : item;
+    if (typeof name === "string" && name !== "") {
+      counts.set(name, (counts.get(name) ?? 0) + quantityOf(quantity));
+    }
+  };
+  const value = (name: string) => params.find((param) => param.name === name)?.value;
+  add(value("itemName"), value("quantity"));
+  const list = value("items");
+  for (const entry of Array.isArray(list) ? list : []) {
+    if (isRecord(entry)) add(entry["itemName"], entry["quantity"]);
+  }
+  return counts;
 }
 
 /**
@@ -252,6 +314,17 @@ export function readQuestGivers(
   rewardItems: ReadonlyMap<string, ReadonlyArray<string>>,
   playing: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
 ): QuestGivers {
+  return questGiversOf(readQuestGives(game, wanted, journals, rewardItems, playing), wanted);
+}
+
+// Every give of the items of `items`, each with its quests by the rule of `readQuestGivers`.
+export function readQuestGives(
+  game: Game,
+  items: ReadonlySet<string>,
+  journals: ReadonlyArray<QuestJournal>,
+  rewardItems: ReadonlyMap<string, ReadonlyArray<string>>,
+  playing: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+): QuestGiveScan {
   const questGuids = new Set(journals.map((journal) => journal.guid));
   const gives: Array<GiveDraft> = [];
   const plays = new Map<
@@ -261,7 +334,7 @@ export function readQuestGivers(
   for (const { entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
     const bytes = game.read(entry.path);
     if (!mentions(bytes, GRAPH_NEEDLES)) continue;
-    readGraph(parseResource(bytes, entry.path), wanted, questGuids, gives, plays);
+    readGraph(parseResource(bytes, entry.path), items, questGuids, gives, plays);
   }
   let scenes = 0;
   const unreadScenes: Array<string> = [];
@@ -272,7 +345,7 @@ export function readQuestGivers(
     // A scene's events are read from undecoded bytes; one laid out otherwise is skipped and counted.
     const found: Array<GiveDraft> = [];
     try {
-      readScene(parseResource(bytes, entry.path), wanted, rewardItems, found);
+      readScene(parseResource(bytes, entry.path), items, rewardItems, found);
     } catch (error) {
       if (!(error instanceof CorruptInput)) throw error;
       unreadScenes.push(entry.path);
@@ -289,6 +362,37 @@ export function readQuestGivers(
     );
     return found.size === 1 ? [...found] : [];
   };
+  // A graph block outside any named graph takes the quests that play its file.
+  const own = (quests: ReadonlySet<string>, file: string): ReadonlySet<string> =>
+    quests.size > 0 ? quests : (playing.get(file) ?? quests);
+  const resolved = gives.map((give): ResolvedGive => {
+    const debug = DEBUG_FILE.test(give.file);
+    const played = (plays.get(give.file) ?? []).filter(({ file }) => !DEBUG_FILE.test(file));
+    const fromGraph = new Set([
+      ...own(give.quests, give.file),
+      ...played.flatMap(({ quests, file }) => [...own(quests, file)]),
+    ]);
+    const quests = debug
+      ? []
+      : fromGraph.size > 0
+        ? [...fromGraph]
+        : byPath([give.file, ...played.map(({ file }) => file)]);
+    return {
+      item: give.item,
+      giving: give.giving,
+      quests,
+      file: give.file,
+      debug,
+      questFolder: QUEST_FILE.test(give.file),
+      ...(give.target === undefined ? {} : { target: give.target }),
+    };
+  });
+  return { gives: resolved, scenes, unreadScenes };
+}
+
+// The givers of the items of `wanted` among the gives of `scan`.
+export function questGiversOf(scan: QuestGiveScan, wanted: ReadonlySet<string>): QuestGivers {
+  const gives = scan.gives.filter((give) => wanted.has(give.item));
   const given = new Map<string, Set<string>>();
   const placed = new Map<string, Set<string>>();
   const rewards = new Map<string, Set<string>>();
@@ -297,25 +401,15 @@ export function readQuestGivers(
   const unnamedByFolder = new Map<string, number>();
   let namedCount = 0;
   let debug = 0;
-  // A graph block outside any named graph takes the quests that play its file.
-  const own = (quests: ReadonlySet<string>, file: string): ReadonlySet<string> =>
-    quests.size > 0 ? quests : (playing.get(file) ?? quests);
   for (const give of gives) {
-    if (DEBUG_FILE.test(give.file)) {
+    if (give.debug) {
       debug++;
       continue;
     }
-    const played = (plays.get(give.file) ?? []).filter(({ file }) => !DEBUG_FILE.test(file));
-    const fromGraph = new Set([
-      ...own(give.quests, give.file),
-      ...played.flatMap(({ quests, file }) => [...own(quests, file)]),
-    ]);
-    const quests =
-      fromGraph.size > 0 ? [...fromGraph] : byPath([give.file, ...played.map(({ file }) => file)]);
-    if (quests.length === 0) {
+    if (give.quests.length === 0) {
       const folder = giverFolder(give.file);
       unnamedByFolder.set(folder, (unnamedByFolder.get(folder) ?? 0) + 1);
-      if (QUEST_FILE.test(give.file)) {
+      if (give.questFolder) {
         (give.giving === "placed" ? unnamedPlaced : unnamedGiven).add(give.item);
       }
       continue;
@@ -324,7 +418,7 @@ export function readQuestGivers(
     const into = give.giving === "given" ? given : give.giving === "placed" ? placed : rewards;
     const list = into.get(give.item) ?? new Set<string>();
     into.set(give.item, list);
-    for (const quest of quests) list.add(quest);
+    for (const quest of give.quests) list.add(quest);
   }
   return {
     given,
@@ -336,7 +430,30 @@ export function readQuestGivers(
     named: namedCount,
     debug,
     unnamedByFolder,
-    scenes,
-    unreadScenes,
+    scenes: scan.scenes,
+    unreadScenes: scan.unreadScenes,
   };
+}
+
+// One item an add block puts on a tag; `quests` is empty when the give is unnamed.
+export interface TagGive {
+  readonly item: string;
+  readonly quantity: number;
+  readonly quests: ReadonlyArray<string>;
+  readonly file: string;
+}
+
+// The gives an add block puts on a tag other than `PLAYER`, by tag: those that count, named or
+// unnamed in a quest folder.
+export function givesByTag(scan: QuestGiveScan): ReadonlyMap<string, ReadonlyArray<TagGive>> {
+  const byTag = new Map<string, Array<TagGive>>();
+  for (const give of scan.gives) {
+    const { target } = give;
+    if (target === undefined || give.debug) continue;
+    if (give.quests.length === 0 && !give.questFolder) continue;
+    const list = byTag.get(target.tag) ?? [];
+    list.push({ item: give.item, quantity: target.quantity, quests: give.quests, file: give.file });
+    byTag.set(target.tag, list);
+  }
+  return byTag;
 }
