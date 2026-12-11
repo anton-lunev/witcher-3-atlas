@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { openRegion, prepare } from "../agent/fixture.ts";
+import { LOOT_REQUEST, openRegion, prepare } from "../agent/fixture.ts";
 import { fill, quiet, requestedUrls, serve } from "../browser.ts";
 import { restoreUrl } from "../open-app.ts";
 import { CATALOG, clearSaves, SAVE_FILES, storeSave } from "./save-fixture.ts";
@@ -117,6 +117,40 @@ test("the Items tab badges what the save holds, and Owned lists only those items
     .element(page.getByText(fill(en.items.browse.count_other, { formatted: 3 })))
     .toBeVisible();
   await expect.element(itemRow("Fixture Moss")).not.toBeInTheDocument();
+});
+
+test("Owned waits for the loot file instead of listing every item", async () => {
+  let answer: (response: Response) => void = () => {};
+  const held = new Promise<Response>((resolve) => {
+    answer = resolve;
+  });
+  const respond = served.getMockImplementation();
+  served.mockImplementation((input, init) =>
+    String(input instanceof Request ? input.url : input).endsWith(LOOT_REQUEST)
+      ? held
+      : (respond?.(input, init) ?? Promise.reject(new Error("no fetch"))),
+  );
+  await storeSave();
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await page.getByRole("tab", { name: en.items.browse.tab }).click();
+  await owned().click();
+  await expect.element(page.getByText(en.items.ownedLoading)).toBeVisible();
+  await expect.element(itemRow("Fixture Moss")).not.toBeInTheDocument();
+  answer(new Response(JSON.stringify(SAVE_FILES[LOOT_REQUEST])));
+  await expect
+    .element(page.getByText(fill(en.items.browse.count_other, { formatted: 3 })))
+    .toBeVisible();
+});
+
+test("a loot file that fails turns Owned off and says why", async () => {
+  vi.restoreAllMocks();
+  serve(SAVE_FILES, { [LOOT_REQUEST]: 500 });
+  await storeSave();
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await page.getByRole("tab", { name: en.items.browse.tab }).click();
+  await expect.element(owned()).toBeDisabled();
+  await expect.element(owned()).toHaveAccessibleDescription(en.items.ownedFailed);
+  await expect.element(itemRow("Fixture Moss")).toBeVisible();
 });
 
 test("without a save the Items tab has no badges and no Owned filter", async () => {

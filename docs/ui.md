@@ -859,7 +859,7 @@ Rows show 100 at a time (`ROWS_PER_PAGE`), then a text button "Show 100 more ({l
 
 **Agent names.** "Filter items", "Category", "From level", "To level", "Quality", "Expansion", "Sort by", "Show on map", "Show 100 more ({left} left)", "Show where to get {item}" per row; in the set view "Clear {count} items on the map", "Show all on the map", the item view's region buttons, and "Show where to get {item}" per item. The agent test covers each.
 
-**Save badges and Owned.** While a save with an inventory is chosen (section 6.26), a row also reads where the save holds the item, in the quest colour under its facts and as the row's accessible description: "Equipped", "In inventory" (with the quantity above 1, "In inventory (8)") and "In stash", joined by " · ". A row stands for a name string, so every item of that name adds to it. A check box "Owned" below the level fields shows only the rows the save holds anywhere. Both read the loot file, which names the listed items, and both are hidden in "Manual marks only" and without a save.
+**Save badges and Owned.** While a save with an inventory is chosen (section 6.26), a row also reads where the save holds the item, in the quest colour under its facts and as the row's accessible description: "Equipped", "In inventory" (with the quantity above 1, "In inventory (8)") and "In stash", joined by " · ". A row stands for a name string, so every item of that name adds to it. A check box "Owned" below the level fields shows only the rows the save holds anywhere. Both read the loot file, which names the listed items, and both are hidden in "Manual marks only" and without a save. While the loot file loads, a checked Owned shows "Loading what your save holds…" in place of the list, never the full list. If it fails, Owned is disabled and unchecked, with the reason below it as its description, and the list stays whole.
 
 ### 6.26 Player and character from a save
 
@@ -869,11 +869,12 @@ The chosen save (section 6.24) also says where Geralt stands and what he carries
 
 - Rotation. The game's map menu draws its player pin at `-Yaw`, clockwise from north (`mapMenu.ws`, `UpdatePlayerPin`), so the save's yaw turns counter-clockwise and the marker is drawn at minus the yaw. A yaw of 90° faces west.
 - Layer. Its own layer at `PLAYER_LAYER_Z`, over the pins and an item view's highlighted pins, under the fast-travel names and quest marks. A selected pin's glow is drawn inside the pin layer, so the marker sits over it too.
-- Without the extract's `Player` symbol the marker is a plain triangle in the map's label colours.
+- Without the extract's `Player` symbol the marker is a plain triangle in the map's label colours. Nothing is drawn until the symbol has loaded or failed, so the triangle never flashes first.
 
 **Follow player.** A check box in the legend's settings row, after Hide found, shown while the chosen save has a position on a mapped region. It is stored as `atlas.followPlayer`.
 
-- On, the map centres on the marker at the current zoom when turned on and after each new snapshot, eased over 250 ms (section 8). When the save's region is another one, the page goes to that region with the camera on the player at the current resolution.
+- On, the map centres on the marker when turned on and after each new snapshot, eased over 250 ms (section 8). It keeps the user's zoom. Only the first follow in a region may zoom: when the view is further out than zoom level 2 (two halvings in from the whole region, the view's coarsest level 0), it eases in to level 2, and never past the level before the closest. Later snapshots and a user's zoom out stay as they are.
+- When the save's region is another one, the page replaces its history entry with that region, so Back never returns to a region Follow left. Resolutions differ between regions, so the new region opens at its own last view, and its first follow places the camera as above.
 - A move whose centre leaves the player by more than 2 CSS px turns it off: a drag, a pinch, a wheel zoom off the centre, a keyboard pan, a search jump, Back. So does a new selection. The check box then shows off, so the user sees why the map stopped following. The zoom buttons and keys zoom about the centre and keep it on.
 
 **Character.** A disclosure "Character" in Progress settings, above the Reset row, shown while the chosen save has an inventory. The item catalogue (`itemCatalog`) and its strings load when it opens, never before.

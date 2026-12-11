@@ -450,7 +450,9 @@
     "inInventory_one": "In inventory",
     "inInventory_other": "In inventory ({{formatted}})",
     "inStash": "In stash",
-    "owned": "Owned"
+    "owned": "Owned",
+    "ownedLoading": "Loading what your save holds…",
+    "ownedFailed": "Owned can't filter: where items come from could not load. Try again later."
   },
   "about": {
     "heading": "About this atlas",

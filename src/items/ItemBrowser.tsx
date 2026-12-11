@@ -68,6 +68,10 @@ const OPTION =
 const EXPANSIONS: ReadonlyArray<Expansion> = ["base", "hearts-of-stone", "blood-and-wine"];
 const isQuality = Schema.is(QualityChoice);
 
+// Owned needs the loot file to name the save's items: until it loads the filter waits, and
+// without it the filter can't apply.
+type OwnedFilter = "hidden" | "loading" | "ready" | "failed";
+
 export interface ItemBrowserProps {
   // Whether the tab is in view: the search file is asked for the first time it is.
   readonly shown: boolean;
@@ -90,7 +94,15 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   // Badges and the Owned filter follow the chosen save, and need the loot file to name its items.
   const holds = useAtomValue(shownSaveAtom, (source) => source?.snapshot?.inventory !== undefined);
   const owned = useAtomValue(ownedItemsAtom);
-  const loot = successOf(useOptionalDataAtom(wanted && holds, lootAtom));
+  const lootResult = useOptionalDataAtom(wanted && holds, lootAtom);
+  const loot = successOf(lootResult);
+  const ownedFilter: OwnedFilter = !holds
+    ? "hidden"
+    : loot !== undefined
+      ? "ready"
+      : isSettledFailure(lootResult)
+        ? "failed"
+        : "loading";
   const [pages, setPages] = useState(1);
   const [pagedFor, setPagedFor] = useState(filters);
   // A new filter starts again at the first page.
@@ -114,6 +126,8 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
     filters.owned === true && names !== undefined
       ? listed.filter(({ item }) => isOwned(names.get(item.nameStringId)))
       : listed;
+  // The full list under a checked Owned would read as the save holding everything.
+  const waiting = filters.owned === true && ownedFilter === "loading";
   const shown = rows.slice(0, pages * ROWS_PER_PAGE);
   const left = rows.length - shown.length;
   const update = (patch: Partial<BrowseFilters>) => setFilters({ ...filters, ...patch });
@@ -126,51 +140,57 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         filters={filters}
         onChange={update}
         onReplace={setFilters}
-        ownedFilter={holds}
+        ownedFilter={ownedFilter}
       />
-      <div className="grid gap-1.5">
-        <p className="text-w3-title w3-type-counter" aria-live="polite">
-          {t("items.browse.count", {
-            count: rows.length,
-            formatted: formatNumber(rows.length, i18n.language),
-          })}
-        </p>
-        {rows.length === 0 ? null : (
-          <ShowOnMap
-            tooMany={tooMany}
-            count={rows.length}
-            onPress={() => props.onShowOnMap(rows.map(({ item }) => item.nameStringId))}
-          />
-        )}
-      </div>
-      {rows.length === 0 ? (
-        <p className="text-w3-body w3-type-body">{t("items.browse.none")}</p>
+      {waiting ? (
+        <p className="text-w3-body w3-type-body">{t("items.ownedLoading")}</p>
       ) : (
-        <ul className="grid gap-0.5">
-          {shown.map((row) => (
-            <li key={row.item.nameStringId} className="contents">
-              <Row
-                row={row}
-                file={file}
-                current={row.item.nameStringId === props.chosen}
-                owned={names?.get(row.item.nameStringId)}
-                onChoose={props.onChoose}
+        <>
+          <div className="grid gap-1.5">
+            <p className="text-w3-title w3-type-counter" aria-live="polite">
+              {t("items.browse.count", {
+                count: rows.length,
+                formatted: formatNumber(rows.length, i18n.language),
+              })}
+            </p>
+            {rows.length === 0 ? null : (
+              <ShowOnMap
+                tooMany={tooMany}
+                count={rows.length}
+                onPress={() => props.onShowOnMap(rows.map(({ item }) => item.nameStringId))}
               />
-            </li>
-          ))}
-        </ul>
-      )}
-      {left <= 0 ? null : (
-        <Button
-          onClick={() => setPages(pages + 1)}
-          className={`${TEXT_BUTTON} min-h-10 justify-self-start`}
-        >
-          {t("items.browse.more", {
-            count: Math.min(left, ROWS_PER_PAGE),
-            formatted: formatNumber(Math.min(left, ROWS_PER_PAGE), i18n.language),
-            left: formatNumber(left, i18n.language),
-          })}
-        </Button>
+            )}
+          </div>
+          {rows.length === 0 ? (
+            <p className="text-w3-body w3-type-body">{t("items.browse.none")}</p>
+          ) : (
+            <ul className="grid gap-0.5">
+              {shown.map((row) => (
+                <li key={row.item.nameStringId} className="contents">
+                  <Row
+                    row={row}
+                    file={file}
+                    current={row.item.nameStringId === props.chosen}
+                    owned={names?.get(row.item.nameStringId)}
+                    onChoose={props.onChoose}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+          {left <= 0 ? null : (
+            <Button
+              onClick={() => setPages(pages + 1)}
+              className={`${TEXT_BUTTON} min-h-10 justify-self-start`}
+            >
+              {t("items.browse.more", {
+                count: Math.min(left, ROWS_PER_PAGE),
+                formatted: formatNumber(Math.min(left, ROWS_PER_PAGE), i18n.language),
+                left: formatNumber(left, i18n.language),
+              })}
+            </Button>
+          )}
+        </>
       )}
     </Shell>
   );
@@ -378,9 +398,10 @@ function Tools(props: {
   readonly filters: BrowseFilters;
   readonly onChange: (patch: Partial<BrowseFilters>) => void;
   readonly onReplace: (next: BrowseFilters) => void;
-  readonly ownedFilter: boolean;
+  readonly ownedFilter: OwnedFilter;
 }): ReactNode {
   const { t } = useTranslation();
+  const ownedWhy = useId();
   const { file, filters, onChange } = props;
   const word = (id: StringId) => textOf(props.strings, id);
   const categories = [
@@ -456,15 +477,24 @@ function Tools(props: {
         />
       </div>
       <Levels filters={filters} onReplace={props.onReplace} />
-      {props.ownedFilter ? (
-        <label className={LEGEND_CHECK_ROW}>
-          <GameCheckbox
-            checked={filters.owned === true}
-            onChange={(owned) => onChange({ owned })}
-          />
-          <span>{t("items.owned")}</span>
-        </label>
-      ) : null}
+      {props.ownedFilter === "hidden" ? null : (
+        <div className="grid">
+          <label className={LEGEND_CHECK_ROW}>
+            <GameCheckbox
+              checked={filters.owned === true && props.ownedFilter !== "failed"}
+              disabled={props.ownedFilter === "failed"}
+              describedBy={props.ownedFilter === "failed" ? ownedWhy : undefined}
+              onChange={(owned) => onChange({ owned })}
+            />
+            <span>{t("items.owned")}</span>
+          </label>
+          {props.ownedFilter === "failed" ? (
+            <p id={ownedWhy} className={SUB}>
+              {t("items.ownedFailed")}
+            </p>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

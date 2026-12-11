@@ -19,6 +19,14 @@ export function moveTo(view: View, centre: readonly [number, number]): void {
   else view.animate({ center: [...centre], duration: MOVE_DURATION_MS });
 }
 
+export function moveAndZoomTo(view: View, centre: readonly [number, number], zoom: number): void {
+  zoomTargets.delete(view);
+  if (prefersReducedMotion()) {
+    view.setCenter([...centre]);
+    view.setZoom(zoom);
+  } else view.animate({ center: [...centre], zoom, duration: MOVE_DURATION_MS });
+}
+
 // One zoom level in or out about the centre; rapid clicks stack onto the in-flight target.
 export function zoomBy(view: View, delta: 1 | -1): void {
   const base = view.getAnimating() ? (zoomTargets.get(view) ?? view.getZoom()) : view.getZoom();

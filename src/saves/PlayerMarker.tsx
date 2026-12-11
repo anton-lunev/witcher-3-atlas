@@ -1,9 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Effect } from "effect";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useState } from "react";
 import {
   atlasRuntime,
+  isSettledFailure,
   MANIFEST_IDLE,
   pinSymbolsAtom,
   successOf,
@@ -39,7 +40,10 @@ export function PlayerMarker(props: { readonly region: RegionId }): null {
   const map = useMap();
   const player = useAtomValue(shownSaveAtom)?.player;
   const here = player !== undefined && player.region === props.region;
-  const art = successOf(useOptionalDataAtom(here, playerArtAtom(artScale(usePixelRatio()))));
+  const artResult = useOptionalDataAtom(here, playerArtAtom(artScale(usePixelRatio())));
+  // Nothing until the art has loaded or failed, so the fallback triangle never flashes first.
+  const settled = AsyncResult.isSuccess(artResult) || isSettledFailure(artResult);
+  const art = successOf(artResult);
   const [layer] = useState(createPlayerLayer);
   useEffect(() => {
     map.addLayer(layer);
@@ -47,9 +51,10 @@ export function PlayerMarker(props: { readonly region: RegionId }): null {
       map.removeLayer(layer);
     };
   }, [map, layer]);
-  const x = here ? player.x : undefined;
-  const y = here ? player.y : undefined;
-  const yaw = here ? player.yaw : undefined;
+  const drawn = here && settled;
+  const x = drawn ? player.x : undefined;
+  const y = drawn ? player.y : undefined;
+  const yaw = drawn ? player.yaw : undefined;
   useEffect(() => {
     setPlayer(
       layer,

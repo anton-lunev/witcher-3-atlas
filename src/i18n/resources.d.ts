@@ -398,6 +398,8 @@ export default interface Resources {
       "openLabel": "Where to get {{name}}",
       "otherRegions": "Other regions",
       "owned": "Owned",
+      "ownedFailed": "Owned can't filter: where items come from could not load. Try again later.",
+      "ownedLoading": "Loading what your save holds…",
       "randomFromCount_one": "Maybe won as a random card at {{formatted}} place",
       "randomFromCount_other": "Maybe won as a random card at {{formatted}} places",
       "regionLabel": "{{region}}, {{summary}}",

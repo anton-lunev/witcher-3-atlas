@@ -54,6 +54,32 @@ test("the marker sits on the player, turned by the save's yaw as the game's map 
   expect(markerRotation(-45)).toBeCloseTo(Math.PI / 4);
 });
 
+test("the marker waits for the game's Player art, so no stand-in shows first", async () => {
+  const symbols = "data/pins/symbols.5555555555555555.json";
+  let answer: (response: Response) => void = () => {};
+  const held = new Promise<Response>((resolve) => {
+    answer = resolve;
+  });
+  const fetched = serve({
+    ...SAVE_FILES,
+    "/atlas.json": { ...(SAVE_FILES["/atlas.json"] as object), pinSymbols: symbols },
+  });
+  const served = fetched.getMockImplementation();
+  fetched.mockImplementation((input, init) =>
+    String(input instanceof Request ? input.url : input).endsWith(symbols)
+      ? held
+      : (served?.(input, init) ?? Promise.reject(new Error("no fetch"))),
+  );
+  await storeSave();
+  await openApp("/fixture-land?x=0&y=0&res=1");
+  await expect.poll(() => playerLayer()).toBeDefined();
+  await quiet();
+  expect(marker()).toBeUndefined();
+  // A failed file settles it: the stand-in triangle then shows.
+  answer(new Response("no", { status: 404 }));
+  await expect.poll(() => marker()?.getGeometry()?.getCoordinates()).toEqual([PLAYER.x, PLAYER.y]);
+});
+
 test("a world the atlas doesn't map draws no marker and offers no Follow player", async () => {
   const { region: _, ...unplaced } = saveSource().player;
   await storeSave(saveSource({ player: unplaced }));
@@ -74,14 +100,16 @@ test("Manual marks only hides the marker", async () => {
 
 test("Follow player centres the map, the zoom buttons keep it, and a pan turns it off", async () => {
   await storeSave();
-  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openRegion("/fixture-land?x=0&y=0&res=0.25");
   await expect.element(follow()).not.toBeChecked();
   await follow().click();
   await expect.poll(() => [param("x"), param("y")]).toEqual([String(PLAYER.x), String(PLAYER.y)]);
   expect(localStorage.getItem("atlas.followPlayer")).toBe("true");
+  // Zoomed in already: Follow only centres.
+  expect(param("res")).toBe("0.25");
   // A zoom about the centre leaves the player in the middle.
   zoomBy(lastMap().getView(), 1);
-  await expect.poll(() => param("res")).not.toBe("1");
+  await expect.poll(() => param("res")).not.toBe("0.25");
   await quiet();
   await expect.element(follow()).toBeChecked();
   // A drag moves the centre off the player.
@@ -90,6 +118,25 @@ test("Follow player centres the map, the zoom buttons keep it, and a pan turns i
     .setCenter([PLAYER.x + 60, PLAYER.y]);
   await expect.element(follow()).not.toBeChecked();
   expect(localStorage.getItem("atlas.followPlayer")).toBe("false");
+});
+
+test("the first follow from the whole region zooms in to a middle level, never to the closest", async () => {
+  await storeSave();
+  await openRegion("/fixture-land");
+  const view = lastMap().getView();
+  expect(view.getZoom()).toBe(0);
+  await follow().click();
+  await expect.poll(() => [param("x"), param("y")]).toEqual([String(PLAYER.x), String(PLAYER.y)]);
+  await quiet();
+  expect(view.getZoom()).toBe(2);
+  expect(view.getZoom()).toBeLessThan(view.getMaxZoom());
+  // A later snapshot keeps the user's zoom, even zoomed back out.
+  zoomBy(view, -1);
+  await quiet();
+  await storeSave(saveSource({ syncedAt: 2 }));
+  await quiet();
+  expect(view.getZoom()).toBe(1);
+  await expect.element(follow()).toBeChecked();
 });
 
 test("a new snapshot moves a following map, and a selection stops it", async () => {
@@ -114,8 +161,11 @@ test("a following map switches to the region the player is in", async () => {
       player: { ...saveSource().player, region: Schema.decodeSync(RegionId)("other-land") },
     }),
   );
+  const entries = history.length;
   await openApp("/fixture-land?x=0&y=0&res=1");
   await expect.poll(() => location.pathname).toBe("/other-land");
+  // The switch replaces the entry: Back doesn't return to a region Follow left.
+  expect(history.length).toBe(entries);
   await expect.poll(() => [param("x"), param("y")]).toEqual([String(PLAYER.x), String(PLAYER.y)]);
   await expect.poll(() => marker()?.getGeometry()?.getCoordinates()).toEqual([PLAYER.x, PLAYER.y]);
   await expect.element(follow()).toBeChecked();
