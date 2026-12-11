@@ -1388,15 +1388,13 @@ function RegionPage(): ReactNode {
       art={art}
       quests={quests}
       settings={
-        <>
-          <ProgressSettings
-            atlas={successOf(entry)}
-            open={progressOpen}
-            onOpenChange={setProgressOpen}
-          />
-          {desktop ? saveChip : null}
-        </>
+        <ProgressSettings
+          atlas={successOf(entry)}
+          open={progressOpen}
+          onOpenChange={setProgressOpen}
+        />
       }
+      status={desktop ? saveChip : null}
       catalog={<CatalogFilters catalog={catalog.filterState} strings={strings} art={art} />}
       monsters={<MonsterFilters monsters={monsters} strings={strings} />}
       summary={
@@ -1561,7 +1559,7 @@ function RegionPage(): ReactNode {
               className={cn(
                 buttonVariants({
                   variant: "outline",
-                  className: `${TEXT_BUTTON} min-h-10.5 min-w-34 max-w-full pointer-coarse:hidden`,
+                  className: `${TEXT_BUTTON} min-w-34 max-w-full pointer-coarse:hidden`,
                 }),
               )}
             />

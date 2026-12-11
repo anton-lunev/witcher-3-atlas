@@ -30,6 +30,7 @@ import {
   LegendIcon,
   toggled,
 } from "./FilterRow.tsx";
+import { CONTROL } from "./classes.ts";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
@@ -37,7 +38,7 @@ import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { useLayout } from "./layout.ts";
 import { MapKey } from "./MapKey.tsx";
 
-const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
+const ACTION = `${CONTROL} w3-sel-map relative cursor-pointer px-1.5 pt-px transition-colors ease-out focus-visible:after:visible`;
 
 const LANGUAGE_BUTTON = `${ACTION} inline-flex items-center justify-center gap-1`;
 
@@ -54,6 +55,8 @@ export function MapFilters(props: {
   readonly catalogPinTypes?: ReadonlyArray<string>;
   readonly quests?: QuestIndex | undefined;
   readonly settings?: ReactNode;
+  // The save status chip on a desktop, a row of its own as wide as the toolbar (docs/ui.md 6.24).
+  readonly status?: ReactNode;
   // The region's completion figure, above the legend's settings (docs/ui.md section 6.21).
   readonly summary?: ReactNode;
   readonly onResetCatalog?: () => void;
@@ -109,11 +112,9 @@ export function MapFilters(props: {
         })}
       </p>
       {props.summary}
-      <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
-        {/* Guide links never narrower than its longest word: longer labels wrap, as Russian's do. */}
-        <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(min-content,1fr)_auto] lg:gap-x-0.5">
+      <div className="grid gap-w3-tools border-b border-w3-frame pb-1">
+        <div className="flex flex-wrap gap-w3-tools *:grow">
           <GroupPinsSetting />
-          <GuideLinksSetting />
           <label className={LEGEND_CHECK_ROW}>
             <GameCheckbox
               checked={filters.hideFound === true}
@@ -122,19 +123,22 @@ export function MapFilters(props: {
             <span className={LEGEND_CHECK_LABEL}>{t("progress.hideFound")}</span>
           </label>
           {saveActive ? (
-            // One full-width row: in the auto column the longer label would squeeze Guide links.
-            <div className="flex flex-wrap gap-1 lg:col-span-full lg:gap-x-0.5">
-              <label className={LEGEND_CHECK_ROW}>
-                <GameCheckbox
-                  checked={filters.onlyKnown === true}
-                  onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
-                />
-                <span className={LEGEND_CHECK_LABEL}>{t("save.onlyKnown")}</span>
-              </label>
-            </div>
+            <label className={LEGEND_CHECK_ROW}>
+              <GameCheckbox
+                checked={filters.onlyKnown === true}
+                onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
+              />
+              <span className={LEGEND_CHECK_LABEL}>{t("save.onlyKnown")}</span>
+            </label>
           ) : null}
         </div>
-        <div className="flex flex-wrap gap-1 *:grow lg:gap-x-0.5">
+        {/* Guide links opens below itself, so it shares its row only with a control that does not. */}
+        <div className="grid grid-cols-2 items-start gap-w3-tools">
+          <GuideLinksSetting />
+          <div className="grid min-w-0">{props.settings}</div>
+        </div>
+        {props.status}
+        <div className="flex flex-wrap gap-w3-tools *:grow">
           <Button className={ACTION} onClick={() => setAllPins(true)}>
             {t("filters.showAll")}
           </Button>
@@ -154,7 +158,6 @@ export function MapFilters(props: {
           <Button className={ACTION} onClick={() => setHideCounts((hidden) => !hidden)}>
             {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
           </Button>
-          {props.settings}
           {/* Below 64 rem the attribution lies at the end of this tab, out of reach; the switch is
               here as a button, 44 px on touch (docs/ui.md section 6.3). */}
           {desktop ? null : <LanguageSwitch triggerClassName={LANGUAGE_BUTTON} />}
