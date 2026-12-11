@@ -19,10 +19,11 @@ import {
   TREASURE_TEMPLATE,
 } from "../../tools/extract/containers.ts";
 import { openGame } from "../../tools/extract/game.ts";
-import { herbId } from "../../tools/extract/herbs.ts";
+import { buildHerbs, herbId } from "../../tools/extract/herbs.ts";
 import { scanLayers } from "../../tools/extract/layers.ts";
 import {
   createLootPlacementCollector,
+  createNearIndex,
   kindByName,
   kindWord,
 } from "../../tools/extract/loot-placements.ts";
@@ -433,6 +434,52 @@ test("pin codes are the quest and place codes of a tag, without expansion prefix
   expect(kindByName("props/thing.w2ent")).toBe("other");
 });
 
+test("a herb without an IdTag keeps an empty tag, and a repeat without one adds no also-tag", async () => {
+  const [seed] = collector.herbs();
+  if (seed === undefined) throw new Error("no fixture herb");
+  const at = (x: number) => Schema.decodeSync(WorldPosition)({ x, y: 500, z: 0 });
+  const herb = (guid: string, idTag: string, x: number) => ({
+    ...seed,
+    guid,
+    idTag,
+    hiddenAtStart: false,
+    position: at(x),
+  });
+  const file = await withStageContext({}, (context) => {
+    const dir = join(context.dataDir, "regions", "fixture-land");
+    const written = buildHerbs(
+      context,
+      region,
+      dir,
+      [herb("E1", "", 0), herb("E2", "", 0.04), herb("E3", "TAG-3", 0.05), herb("E4", "", 50)],
+      0,
+      undefined,
+      lootIndex,
+    );
+    return Schema.decodeUnknownSync(HerbsFile)(readJson(join(dir, written.file)));
+  });
+  expect(file.tags).toEqual(["", ""]);
+  expect(file.alsoTags).toEqual([[0, "TAG-3"]]);
+});
+
+test("a near index answers the first position within reach, and a strict one excludes the reach itself", () => {
+  const position = (x: number) => Schema.decodeSync(WorldPosition)({ x, y: 0, z: 0 });
+  const [one, other] = [position(0), position(5)];
+  const index = createNearIndex(5);
+  index.add("herb", one);
+  index.add("herb", other);
+  // The scan visits the lower cell first, so the first in range is not the closest.
+  expect(index.firstNear("herb", position(5))).toBe(one);
+  expect(index.firstNear("herb", position(10))).toBe(other);
+  expect(index.near("herb", position(11))).toBe(false);
+  expect(index.near("other", position(0))).toBe(false);
+  const strict = createNearIndex(5, { strict: true });
+  strict.add("herb", one);
+  expect(strict.near("herb", position(5))).toBe(false);
+  expect(strict.near("herb", position(4.999))).toBe(true);
+  expect(strict.firstNear("herb", position(4))).toBe(one);
+});
+
 const HIVE = "C0000000-00000000-00000000-00000002";
 const buildWith = (
   placements: ReadonlyArray<ReturnType<typeof placement>>,
@@ -678,7 +725,7 @@ test("a monster nest is a container of kind other, and the nest pin on it owns i
 });
 
 test("a nest pin owns only a nest within a metre: a sack beside it is never taken, nor a nest 2 m off", async () => {
-  // The sack is 1 m from the pin and the nest 2 m: the pin owns neither.
+  // The sack is 5 m from the pin and the nest 2 m: the pin owns neither.
   const none = await ownersOf(
     [feature("MonsterNest", "quest_rat_nest", 59, -40)],
     [
@@ -693,6 +740,17 @@ test("a nest pin owns only a nest within a metre: a sack beside it is never take
     [placement("18")],
   );
   expect(vineyard.get("18")?.pins).toEqual(["fixture-land/InfestedVineyard/fixture_vineyard"]);
+  // A sack inside the metre and closer than the nest is still not the pin's: it takes the nest.
+  const at = (x: number) => Schema.decodeSync(WorldPosition)({ x, y: -40, z: 2 });
+  const closer = await ownersOf(
+    [feature("MonsterNest", "quest_rat_nest", 59, -40)],
+    [
+      { ...placement("11"), position: at(59.2) },
+      { ...placement("18"), position: at(59.9) },
+    ],
+  );
+  expect(closer.get("11")?.pins).toBeUndefined();
+  expect(closer.get("18")?.pins).toEqual(["fixture-land/MonsterNest/quest_rat_nest"]);
 });
 
 test("a treasure pin never takes a nest, even the nearest container", async () => {
@@ -702,6 +760,16 @@ test("a treasure pin never takes a nest, even the nearest container", async () =
   );
   expect(owned.get("18")?.pins).toBeUndefined();
   expect(owned.get("10")?.pins).toBeUndefined();
+  // A sack beside the same pin is its container, and the nest stays unowned.
+  const beside = await ownersOf(
+    [feature("PlayerStashDiscoverable", "fixture_stash", -20, 61)],
+    [
+      placement("18"),
+      { ...placement("11"), position: Schema.decodeSync(WorldPosition)({ x: -20, y: 62, z: 0 }) },
+    ],
+  );
+  expect(beside.get("18")?.pins).toBeUndefined();
+  expect(beside.get("11")?.pins).toEqual(["fixture-land/PlayerStashDiscoverable/fixture_stash"]);
 });
 
 test("the discoverable player stash is a treasure pin like the plain one", async () => {

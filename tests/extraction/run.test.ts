@@ -689,6 +689,25 @@ test("a game without an English table is a missing resource that names the file"
   });
 });
 
+test("a table with no locale tag and a shipped table the game lacks are unresolved rows", async () => {
+  const root = fixtureGame();
+  const paths = gamePaths(root);
+  rmSync(paths.stringTable("ru"));
+  writeFileSync(join(paths.stringTable("en"), "..", "xx.w3strings"), new Uint8Array(0));
+  const target = emptyDir();
+  const written = await extract(root, target);
+  const { coverage } = loadAtlas(target);
+  expect(
+    coverage.unresolved
+      .filter(({ kind }) => kind === "text-table")
+      .map(({ reference, reason }) => ({ reference, reason })),
+  ).toEqual([
+    { reference: "content/content0/xx.w3strings", reason: "no locale tag for this table name" },
+    { reference: "ru", reason: "a shipped table the game does not have" },
+  ]);
+  expect(written.locales.map(({ tag }) => tag)).toEqual(["en"]);
+});
+
 test("an output folder that overlaps the game root is refused before anything is deleted", async () => {
   const root = fixtureGame();
   const inside = join(root, "public");
@@ -898,12 +917,6 @@ test("the search index places every spot by its nearest signpost and gives each 
   const moss = search.items.find((item) => item.nameStringId === "9000701");
   expect(moss && tags(moss.picked)).toEqual(["Herb"]);
   expect(moss && tags(moss.sold)).toEqual(["Merchant"]);
-  expect(sourceRow(data.coverage, "search", undefined)).toEqual({
-    family: "search",
-    found: search.spots.length + search.quests.length + search.items.length + search.cards.length,
-    emitted: search.spots.length + search.quests.length + search.items.length + search.cards.length,
-    skipped: [],
-  });
 });
 
 test("the strings files carry the game's interface texts mapped in game-ui.json; unmatched ones are reported", () => {

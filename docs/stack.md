@@ -126,7 +126,7 @@ OpenLayers has 156 modules in the lazy `Region` chunk and 24 in `SearchBox`. The
 - Lint stays on stock `oxlint --type-aware`. The Effect-patched oxlint in `@effect/tsgo` 0.74.2 supports oxlint 1.93 to 1.95, and this project uses 1.97.0.
 - Agent guidance: the official `effect-ts` skill is in `.claude/skills/effect-ts`. Once `effect` is installed, add its pointer to `node_modules/effect/AGENTS.md` in the repository's `AGENTS.md`.
 - Worker RPC, checked 2026-12-10 in Chromium through Vitest Browser Mode (`tests/saves/decoder-worker.browser.test.ts`): the save decoder round trip, typed errors, a transferred (detached) buffer, one decode at a time, and a worker that fails to load becoming a defect. `vite build` emits the module worker as its own chunk (Vite's default `iife` format, 59 KB gzipped). The pool in `RpcClient.layerProtocolWorker` respawns a failed worker every second under the same id and never terminates a Worker, so `src/saves/decoder-client.ts` caps the spawns and terminates the Worker itself.
-- Not verified: the worker RPC in Firefox and WebKit, and in the built app under `vite preview`.
+- Built app: `e2e/save-sync.spec.ts` imports a save through the worker in the built app under `vite preview`, in Chromium only (the Playwright config has one project). Not verified: the worker RPC in Firefox and WebKit.
 
 ## i18next
 

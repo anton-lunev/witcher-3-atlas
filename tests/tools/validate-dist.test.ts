@@ -525,6 +525,17 @@ test("a container name the strings file lacks and a featured total that is not t
   ]);
 });
 
+test("a locale tag listed twice is reported", () => {
+  const dist = goodDist();
+  const entry = entryOf(dist);
+  const ru = entry.locales.find((locale) => locale.tag === "ru")!;
+  writeFileSync(
+    join(dist, "atlas.json"),
+    stableJson(Schema.encodeSync(AtlasEntry)({ ...entry, locales: [...entry.locales, ru] })),
+  );
+  expect(validateDist(dist)).toEqual(["locale listed twice: ru"]);
+});
+
 test("every listed locale must hold the English string IDs in its own two files", () => {
   const dist = goodDist();
   const ru = entryOf(dist).locales.find((locale) => locale.tag === "ru");

@@ -12,7 +12,7 @@ import { type FixtureProperty, type FixtureValue, prop, vector } from "./write-r
 
 const WORLD = "levels/fixture_land/fixture_land.w2w";
 // The region's second world file, like White Orchard's winter world: a mounter names it.
-export const WINTER_WORLD = "levels/fixture_land_winter/fixture_land.w2w";
+const WINTER_WORLD = "levels/fixture_land_winter/fixture_land.w2w";
 const BASE_PINS = "game/hub_pins/fixture_land.w2em";
 const EXPANSION_PINS = "dlc/ep1/data/game/hub_pins/fixture_land.w2em";
 
