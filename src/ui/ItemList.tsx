@@ -70,10 +70,23 @@ export function ItemIcon(props: {
   );
 }
 
+// What an item line and its popover read of an item: a loot item or an item catalogue entry.
+export type TipItem = Pick<
+  LootItem,
+  "nameStringId" | "kindStringId" | "category" | "quality" | "icon" | "questId"
+>;
+
+// Items the loot file may lack, from the item catalogue, with the strings that name them.
+export interface TipCatalog {
+  readonly items: ReadonlyMap<ItemId, TipItem>;
+  readonly strings: StringsFile | undefined;
+}
+
 interface Tips {
   readonly list: { readonly current: HTMLElement | null };
   // In a merchant's stock an item takes the player's level (docs/data-sources.md, Item tooltip).
   readonly stock: boolean;
+  readonly catalog: TipCatalog | undefined;
 }
 
 const ItemTips = createContext<Tips | undefined>(undefined);
@@ -104,10 +117,11 @@ const sideFor = (list: HTMLElement | null): "left" | "right" | "bottom" => {
 export function ItemTipsProvider(props: {
   readonly children: ReactNode;
   readonly stock?: boolean;
+  readonly catalog?: TipCatalog | undefined;
 }): ReactNode {
   const list = useRef<HTMLDivElement>(null);
   return (
-    <ItemTips value={{ list, stock: props.stock === true }}>
+    <ItemTips value={{ list, stock: props.stock === true, catalog: props.catalog }}>
       <div ref={list}>{props.children}</div>
     </ItemTips>
   );
@@ -247,7 +261,7 @@ export interface LineContext {
 
 export function lineContexts(
   groups: ReadonlyArray<{ readonly section: string; readonly ids: ReadonlyArray<ItemId> }>,
-  items: ReadonlyMap<ItemId, LootItem>,
+  items: ReadonlyMap<ItemId, TipItem>,
   strings: StringsFile | undefined,
 ): ReadonlyArray<ReadonlyArray<LineContext>> {
   const nameOf = (id: ItemId) => itemName(strings, items.get(id));
@@ -278,8 +292,9 @@ export function lineContexts(
 // An item in a list: its icon and name, which open its popover, then what the list adds.
 export function ItemLine(props: {
   readonly id: ItemId;
-  readonly item: LootItem | undefined;
-  readonly loot: LootFile | undefined;
+  readonly item: TipItem | undefined;
+  // Only its quests' titles are read; the item catalogue lists the same.
+  readonly loot: Pick<LootFile, "quests"> | undefined;
   readonly strings: StringsFile | undefined;
   readonly section: string;
   readonly context?: LineContext | undefined;
@@ -490,8 +505,10 @@ function RefLine(props: {
 function ItemTip(props: { readonly id: ItemId }): ReactNode {
   const { t } = useTranslation();
   const loot = successOf(useDataAtom(lootAtom));
-  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
-  const item = loot?.items.find((each) => each.id === props.id);
+  const catalog = use(ItemTips)?.catalog;
+  const mainStrings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const strings = catalog?.strings ?? mainStrings;
+  const item = catalog?.items.get(props.id) ?? loot?.items.find((each) => each.id === props.id);
   const shards = loot?.details ?? [];
   const path = shards.length === 0 ? undefined : shards[itemShard(props.id, shards.length)];
   const detailsResult = useOptionalDataAtom(

@@ -14,6 +14,7 @@ import {
 } from "../components/ui/dialog.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import type { AtlasEntry } from "../data/schema.ts";
+import { CharacterPanel } from "../saves/CharacterPanel.tsx";
 import { progressFileOf, splitProgress } from "../saves/progress.ts";
 import {
   clearProgressFileAtom,
@@ -54,7 +55,12 @@ export function ProgressSettings(props: {
         {t("progress.settings")}
       </DialogTrigger>
       {props.open ? (
-        <ProgressDialog atlasBuild={atlasBuild} pending={pending} setPending={setPending} />
+        <ProgressDialog
+          atlasBuild={atlasBuild}
+          pending={pending}
+          setPending={setPending}
+          onLeave={() => props.onOpenChange(false)}
+        />
       ) : null}
     </Dialog>
   );
@@ -74,10 +80,12 @@ function ProgressDialog({
   atlasBuild,
   pending,
   setPending,
+  onLeave,
 }: {
   readonly atlasBuild: string | undefined;
   readonly pending: boolean;
   readonly setPending: (pending: boolean) => void;
+  readonly onLeave: () => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const storage = useAtomValue(progressStorageAtom);
@@ -286,6 +294,7 @@ function ProgressDialog({
               </ul>
             ) : null}
             <SaveSection />
+            <CharacterPanel onLeave={onLeave} />
             <div className="w3-frame-input-area flex flex-wrap items-center justify-between gap-2 p-1">
               {confirmReset ? (
                 <>

@@ -166,7 +166,7 @@ import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { SaveStatusChip } from "../saves/SaveStatus.tsx";
-import { activeSaveAtom, saveDecidesAtom, saveKnowsOf } from "../saves/save-view.ts";
+import { shownSaveAtom, saveDecidesAtom, saveKnowsOf } from "../saves/save-view.ts";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
@@ -181,6 +181,8 @@ import {
   PEEK,
   type PanelTab,
 } from "../ui/MapPanels.tsx";
+import { FollowPlayer } from "../saves/FollowPlayer.tsx";
+import { PlayerMarker } from "../saves/PlayerMarker.tsx";
 
 // The map fills the window at every width; from 64 rem its panels float over it, and below it
 // they sit in a side panel or a bottom sheet (docs/ui.md section 9.4).
@@ -248,7 +250,7 @@ function RegionPage(): ReactNode {
   const storage = useAtomValue(progressStorageAtom);
   // What shows; marking writes the manual source, so the M hint reads that one.
   const progress = useAtomValue(progressAtom);
-  const activeSave = useAtomValue(activeSaveAtom);
+  const activeSave = useAtomValue(shownSaveAtom);
   const saveDecides = useAtomValue(saveDecidesAtom);
   const saveKnows = saveKnowsOf(activeSave, filters);
   const objectiveDone = (objective: ObjectiveId) =>
@@ -1718,6 +1720,8 @@ function RegionPage(): ReactNode {
               focused={focusedRow?.ids}
             />
           )}
+          <PlayerMarker region={id} />
+          <FollowPlayer region={id} selected={search.sel} />
           <MapInteractions
             floorOf={(feature) => floors.get(feature)}
             onSelect={(id) => {

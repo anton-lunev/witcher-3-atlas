@@ -47,7 +47,7 @@ import {
   spoilersAtom,
 } from "../state/preferences.ts";
 import { failedOf } from "../saves/progress.ts";
-import { activeSaveAtom, questActive, saveDecidesAtom } from "../saves/save-view.ts";
+import { shownSaveAtom, questActive, saveDecidesAtom } from "../saves/save-view.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import {
   found,
@@ -353,7 +353,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   const { t, i18n } = useTranslation();
   const filters = useAtomValue(filtersAtom);
   const progress = useAtomValue(progressAtom);
-  const source = useAtomValue(activeSaveAtom);
+  const source = useAtomValue(shownSaveAtom);
   const view = useAtomValue(journalViewAtom);
   const filter = useAtomValue(journalFilterAtom);
   const listing = props.selected === undefined;
@@ -642,7 +642,7 @@ function QuestDetail({
   const { t, i18n } = useTranslation();
   const [spoilers, setSpoilers] = useAtom(spoilersAtom);
   const progress = useAtomValue(progressAtom);
-  const source = useAtomValue(activeSaveAtom);
+  const source = useAtomValue(shownSaveAtom);
   const labelsOf = useObjectiveLabels();
   const revealed = spoilers.includes(quest.id);
   const done = (id: ObjectiveId) => found(progress, objectiveProgressKey(id));

@@ -45,6 +45,7 @@ import {
   prepare,
   SMITH,
 } from "./fixture.ts";
+import { clearSaves, PLAYER, SAVE_FILES, storeSave } from "../saves/save-fixture.ts";
 
 beforeEach(prepare);
 afterEach(async () => {
@@ -1460,4 +1461,47 @@ test("an agent reconnects a save folder that needs permission again", async () =
   // The unmatched counts open from their disclosure.
   await act({ ref: fill(en.save.unmatched_other, { number: 6 }), action: "press" });
   await expect.element(settings.getByText(en.save.unmatchedContainers)).toBeVisible();
+});
+
+test("an agent follows the player, opens the Character panel's items and filters owned items", async () => {
+  await clearSaves();
+  serve(SAVE_FILES);
+  await storeSave();
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  expect(expectEveryoneNamed()).toContain(en.save.followPlayer);
+  await act({ ref: en.save.followPlayer, action: "setChecked", args: [true] });
+  await expect.poll(() => [param("x"), param("y")]).toEqual([String(PLAYER.x), String(PLAYER.y)]);
+  await act({ ref: en.save.followPlayer, action: "setChecked", args: [false] });
+  await expect.poll(() => localStorage.getItem("atlas.followPlayer")).toBe("false");
+
+  await act({ ref: en.progress.settings, action: "press" });
+  await act({ ref: en.save.character, action: "setOpen", args: [true] });
+  const sword = fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.save.slotSteelSword });
+  await expect.poll(() => onPage().map((entry) => entry.label)).toContain(sword);
+  const misc = en.items.browse.categoryName.misc;
+  const group = fill(en.save.groupLabel_other, {
+    group: misc,
+    where: en.save.inventory,
+    formatted: 2,
+  });
+  await act({ ref: group, action: "setOpen", args: [true] });
+  const coin = fill(en.catalog.itemIn, {
+    name: "Fixture Coin",
+    section: fill(en.save.groupIn, { group: misc, where: en.save.inventory }),
+  });
+  await expect.poll(() => onPage().map((entry) => entry.label)).toContain(coin);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: sword, action: "press" });
+  await expect.element(page.getByRole("dialog", { name: "Fixture Sword" })).toBeVisible();
+  await act({ ref: "Fixture Sword", action: "setOpen", args: [false] });
+  await expect.element(page.getByRole("dialog", { name: en.progress.title })).toBeVisible();
+  await act({ ref: en.progress.title, action: "setOpen", args: [false] });
+
+  await act({ ref: en.layout.choose, action: "setValue", args: ["items"] });
+  expect(expectEveryoneNamed()).toContain(en.items.owned);
+  await act({ ref: en.items.owned, action: "setChecked", args: [true] });
+  await expect
+    .element(page.getByText(fill(en.items.browse.count_other, { formatted: 3 })))
+    .toBeVisible();
+  await clearSaves();
 });

@@ -1,23 +1,35 @@
+import { BrowserKeyValueStore } from "@effect/platform-browser";
+import { Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import type { QuestId } from "../data/schema.ts";
 import { saveEvidenceAtom } from "../state/progress-storage.ts";
 import type { Filters } from "../state/preferences.ts";
 import { questProgressKey } from "../state/progress-model.ts";
+import { ownedItemsOf, shownSaveOf } from "./owned.ts";
 import { ACTIVITY_PIN_TYPES, type SaveSource, type SaveState } from "./progress.ts";
 import { saveChoiceAtom, saveSourceAtom } from "./save-store.ts";
 
-// The source that shows: none in "Manual marks only", while it loads, or when none was stored.
-export const activeSaveAtom: Atom.Atom<SaveSource | undefined> = Atom.make((get) => {
-  if (get(saveChoiceAtom).mode === "manual") return undefined;
+// The chosen save while one is shown; undefined in "Manual marks only" and before any import.
+export const shownSaveAtom: Atom.Atom<SaveSource | undefined> = Atom.make((get) => {
   const source = get(saveSourceAtom);
-  return AsyncResult.isSuccess(source) ? source.value : undefined;
+  return shownSaveOf(AsyncResult.isSuccess(source) ? source.value : undefined, get(saveChoiceAtom));
+});
+
+export const ownedItemsAtom = Atom.map(shownSaveAtom, (source) => ownedItemsOf(source?.snapshot));
+
+// Stored, so a following view comes back after a reload (save-sync plan, Rulings).
+export const followPlayerAtom = Atom.kvs({
+  runtime: Atom.runtime(BrowserKeyValueStore.layerLocalStorage),
+  key: "atlas.followPlayer",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
 });
 
 const never = (): boolean => false;
 
 // True where the active save decides what shows (docs/ui.md 6.24, Card and rows).
 export const saveDecidesAtom: Atom.Atom<(key: string) => boolean> = Atom.make((get) =>
-  get(activeSaveAtom) === undefined ? never : get(saveEvidenceAtom),
+  get(shownSaveAtom) === undefined ? never : get(saveEvidenceAtom),
 );
 
 export type SaveStateWord =

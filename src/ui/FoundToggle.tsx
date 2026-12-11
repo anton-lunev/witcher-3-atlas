@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { savedStateOf } from "../saves/progress.ts";
-import { activeSaveAtom, saveDecidesAtom, saveStateWord } from "../saves/save-view.ts";
+import { shownSaveAtom, saveDecidesAtom, saveStateWord } from "../saves/save-view.ts";
 import { found, setFound } from "../state/progress-model.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
@@ -26,7 +26,7 @@ export function FoundToggle(props: {
   const storage = useAtomValue(progressStorageAtom);
   const shown = useAtomValue(progressAtom);
   const edit = useAtomValue(editProgressAtom);
-  const source = useAtomValue(activeSaveAtom);
+  const source = useAtomValue(shownSaveAtom);
   const decides = useAtomValue(saveDecidesAtom)(props.progressKey);
   const unwritable =
     !storage.writable || edit === undefined || Object.hasOwn(storage.unreadable, props.progressKey);

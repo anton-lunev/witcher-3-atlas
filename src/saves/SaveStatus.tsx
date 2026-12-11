@@ -5,6 +5,7 @@ import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { HardDriveDownloadIcon } from "lucide-react";
 import { createContext, use, useEffect, useId, useState, type ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -76,10 +77,7 @@ function useNotRead(): string | undefined {
   return notReadReason(last, t);
 }
 
-const notReadReason = (
-  last: SyncEvent | undefined,
-  t: ReturnType<typeof useTranslation>["t"],
-): string | undefined => {
+const notReadReason = (last: SyncEvent | undefined, t: TFunction): string | undefined => {
   if (last === undefined || last._tag === "Synced" || last._tag === "Cleared") return undefined;
   if (last._tag === "Skipped") {
     return last.error._tag === "UnsupportedSaveVersion"
@@ -128,7 +126,9 @@ export function SaveImport(props: {
       accept=".sav"
       disabled={pending}
       value={[]}
-      onValueChange={([file]) => {
+      onValueChange={([file], details) => {
+        // The input never holds the file: the import reads it at once.
+        details.cancel();
         if (file !== undefined) void run(file);
       }}
       onReject={(rejected) => {

@@ -16,7 +16,7 @@ import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
 import { pinTypeShown, type FeatureCounts } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
-import { activeSaveAtom } from "../saves/save-view.ts";
+import { shownSaveAtom } from "../saves/save-view.ts";
 import { DEFAULT_FILTERS, filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import {
   FILTER_CONTROL,
@@ -29,6 +29,7 @@ import {
   toggled,
 } from "./FilterRow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
+import { FollowPlayerSetting } from "../saves/FollowPlayerSetting.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { MapKey } from "./MapKey.tsx";
@@ -57,7 +58,7 @@ export function MapFilters(props: {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useAtom(filtersAtom);
   const [hideCounts, setHideCounts] = useAtom(hideLegendCountsAtom);
-  const saveActive = useAtomValue(activeSaveAtom) !== undefined;
+  const saveActive = useAtomValue(shownSaveAtom) !== undefined;
   const categoryId = useId();
   const expansionsId = useId();
   const catalogCategory: Readonly<Record<CategoryId, string>> = {
@@ -110,14 +111,17 @@ export function MapFilters(props: {
             <span>{t("progress.hideFound")}</span>
           </label>
           {saveActive ? (
-            // Its own row: in the auto column its longer label would squeeze Guide links.
-            <label className={`${LEGEND_CHECK_ROW} lg:col-span-full`}>
-              <GameCheckbox
-                checked={filters.onlyKnown === true}
-                onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
-              />
-              <span>{t("save.onlyKnown")}</span>
-            </label>
+            // One full-width row: in the auto column the longer labels would squeeze Guide links.
+            <div className="flex flex-wrap gap-1 lg:col-span-full">
+              <FollowPlayerSetting />
+              <label className={LEGEND_CHECK_ROW}>
+                <GameCheckbox
+                  checked={filters.onlyKnown === true}
+                  onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
+                />
+                <span>{t("save.onlyKnown")}</span>
+              </label>
+            </div>
           ) : null}
         </div>
         <div className="flex flex-wrap gap-1 *:grow lg:gap-x-0.5">
