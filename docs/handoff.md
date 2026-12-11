@@ -28,15 +28,13 @@ Every lane below is merged into the branch and into main; `git log --first-paren
 | `b56d0d6`, `33b2530` | More item sources: fixed containers, people's drops, starting diagrams, account rewards, game drop chances, quest-given items. Items with no known source: 582 to 145 |
 | `063ac08` to `964814a` | English and Russian: the extractor ships both text tables, Russian interface catalogue, language switch (end of the attribution; a globe in the Filters row below 64 rem) |
 | `4cd2297` | Legend on one measured grid; translucent glass panels with blur |
+| `40d2ef6` | Items a quest places in a positioned container are its contents: 53 tags joined, 68 items, 29 new container records, cards read "Put here by a quest" |
+| `2307e69` | A link's pin drops only on a real move; the quest-start nudge re-checks its spot, built once per frame |
 | `b9af5be` to `0328417` | Final wave: extractor and docs cleanup, search, cards and accessibility, saves hardening, inventories (a stated inventory replaces only a real include's), map races and the quest-start nudge, loot parameters passed only through includes and spawned loot entities |
 
-Last verification: cold-cache `pnpm check` on `0328417` passed (1969 tests). A fresh real extract of `67eb9bc` serves the preview.
+Last verification: cold-cache `pnpm check` on `2307e69` passed (1988 tests). A fresh real extract of `2307e69` serves the preview.
 
 ## Left to do
-
-### Running
-
-- Lane cj (`t3/quest-placed-container-pins`): pins for items a quest places in a positioned container (Bz-5). Ruling in the ledger: show them; the 37 containers without a record get one.
 
 ### Owner decisions
 
@@ -51,7 +49,7 @@ Nothing below is decided. Ask the owner.
 
 ### Final-wave Minors
 
-`final-wave-minors.md` holds what reviews parked; the 2026-12-11 triage marked 85 still valid and 8 for the owner. Newest: cf-M2 to M6 (map view-moved tolerance, per-frame nudge cost, single-pass nudge, covers test), ch-O1 and ci-O1 (`displayName` still inherited through every import).
+`final-wave-minors.md` holds what reviews parked; the 2026-12-11 triage marked 85 still valid and 8 for the owner. Newest: ci-O1 (`displayName` still inherited through every import), and two load flakes (run.test empty data folder, region-phone scroller bottom). cf-M2 to M6 are fixed by `2307e69`.
 
 ### Worktrees
 
@@ -59,7 +57,7 @@ Every merged `t3/*` lane worktree is archived and removed. The old `anton-lunev/
 
 ## How to run things
 
-- **Real-data extract** (reads the game, writes outside the repo): `node tools/extract/cli.ts --game-root 'F:/SteamLibrary/steamapps/common/The Witcher 3' --out <scratch>`, about 90 s. The latest is `C:/Users/2hamm/AppData/Local/Temp/claude/3443dc1a7ae13939/f51fb8bb-7659-4924-93fc-fec6d5c56a34/scratchpad/extract-main` (main `67eb9bc`); the scratchpad can be cleared.
+- **Real-data extract** (reads the game, writes outside the repo): `node tools/extract/cli.ts --game-root 'F:/SteamLibrary/steamapps/common/The Witcher 3' --out <scratch>`, about 90 s. The latest is `C:/Users/2hamm/AppData/Local/Temp/claude/3443dc1a7ae13939/f51fb8bb-7659-4924-93fc-fec6d5c56a34/scratchpad/extract-main2` (main `2307e69`); the scratchpad can be cleared.
 - **Preview**: copy the extract's `atlas.json` and `data/` into `public/` (git-ignored), `pnpm build`, `node tools/validate-dist.ts`, then `pnpm exec vite preview --port 4173 --strictPort`. Lanes use another port and stop only their own PID.
 - **e2e**: `ATLAS_BASE_URL=http://localhost:4173 pnpm exec playwright test`; the 2 "deployed origin" tests fail locally by design. Real-data journey: `ATLAS_REAL_DATA=1` with `e2e/quest-journey.real.spec.ts`.
 - **Merge a lane**:
