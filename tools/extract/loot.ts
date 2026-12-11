@@ -409,10 +409,10 @@ export function oddsOf(entry: LootEntryDraft, table: LootTableDraft): LootOdds {
   return table.entries.every(unstated) ? { _tag: "Pool" } : { _tag: "Unstated" };
 }
 
-/** The items of `table` whose odds are `Guaranteed`, in entry order. */
+/** The items of `table` whose odds are `Guaranteed`, in entry order; an entry that gives none is left out. */
 export function guaranteedItems(table: LootTableDraft): ReadonlyArray<string> {
   return table.entries
-    .filter((entry) => oddsOf(entry, table)._tag === "Guaranteed")
+    .filter((entry) => entry.quantity.max > 0 && oddsOf(entry, table)._tag === "Guaranteed")
     .map((entry) => entry.item);
 }
 

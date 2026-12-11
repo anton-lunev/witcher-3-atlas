@@ -265,15 +265,16 @@ export interface RegionContainers {
 /**
  * The container stage of a region, the rules of `docs/data-sources.md`, section Container
  * loot. Of `containers`, those visible from the start first, then in layer path and chunk
- * order, a container with the class and GUID of one before it, with the template of one before
- * it within `REPEAT_METRES`, or a hollow tree or beehive less than `REPEAT_DISTANCE` from one of
- * its kind, is left out, as is one whose tables are all in no loot file. Each other container gets its
- * kind, flags, floor of `interiors`, notable rules N1 to N3, badges and pins: a hollow tree or
- * beehive the feature of its type with its GUID as tag, a treasure pin of `features` the
- * container it owns, a nest pin the nest entity under it. Writes every container to `containers.<hash>.json` and the notable or
- * pinned ones to `containers-featured.<hash>.json` in `regionDir`, adds the region's
- * `containers` coverage row and the unresolved loot table names, and returns the file names.
- * Throws when a hollow tree or beehive pin of `features` links no container or several.
+ * order, a container with the class and GUID of one before it, with the template of one
+ * before it within `REPEAT_METRES`, or a hollow tree or beehive less than `REPEAT_DISTANCE`
+ * from one of its kind, is left out, as is one whose tables are all in no loot file. Each
+ * other container gets its kind, flags, floor of `interiors`, notable rules N1 to N3, badges
+ * and pins: a hollow tree or beehive the feature of its type with its GUID as tag, a treasure
+ * pin of `features` the container it owns, a nest pin the nest entity under it. Writes every
+ * container to `containers.<hash>.json` and the notable or pinned ones to
+ * `containers-featured.<hash>.json` in `regionDir`, adds the region's `containers` coverage
+ * row and the unresolved loot table names, and returns the file names. Throws when a hollow
+ * tree or beehive pin of `features` links no container or several.
  */
 export function buildContainers(
   context: ExtractContext,

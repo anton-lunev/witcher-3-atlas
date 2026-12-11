@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { StringId } from "../../src/data/schema.ts";
+import { locales } from "../../src/i18n/settings.ts";
 import {
   ENGLISH_TABLE,
   SHIPPED_TABLES,
@@ -59,15 +60,23 @@ test("each of the 18 tables maps to the plan's locale tag", () => {
 
 test("a table name that is not one of the 18, or another file, has no tag", () => {
   expect(tableOf("xx.w3strings")).toBeUndefined();
-  expect(tableOf("EN.w3strings")).toBeUndefined();
   expect(tableOf("en.txt")).toBeUndefined();
   expect(tableOf(".w3strings")).toBeUndefined();
+});
+
+test("a table file name is read in any letter case", () => {
+  expect(tableOf("EN.w3strings")).toEqual({ table: "en", tag: "en" });
+  expect(tableOf("ru.W3STRINGS")).toEqual({ table: "ru", tag: "ru" });
 });
 
 test("the shipped tables are known tables, English first", () => {
   expect(SHIPPED_TABLES[0]).toBe(ENGLISH_TABLE);
   expect(SHIPPED_TABLES.every((name) => TABLE_TAGS.has(name))).toBe(true);
   expect(new Set(SHIPPED_TABLES).size).toBe(SHIPPED_TABLES.length);
+});
+
+test("the shipped tables are exactly the app's locales", () => {
+  expect(SHIPPED_TABLES.map((name) => TABLE_TAGS.get(name))).toEqual([...locales]);
 });
 
 test("tables are found in content0 and each expansion, and unknown names are listed apart", () => {
@@ -77,6 +86,7 @@ test("tables are found in content0 and each expansion, and unknown names are lis
     "content/content0/en.w3strings",
     "content/content0/xx.w3strings",
     "content/content0/readme.txt",
+    "dlc/ep2/content/DE.W3STRINGS",
     "dlc/ep1/content/en.w3strings",
     "dlc/bob/content/en.w3strings",
     "dlc/bob/content/ru.w3strings",
@@ -87,6 +97,7 @@ test("tables are found in content0 and each expansion, and unknown names are lis
   }
   const found = discoverTables(root);
   expect(found.unknown).toEqual(["content/content0/xx.w3strings"]);
+  expect(found.tables.map(({ table: name }) => name)).toEqual(["de", "en", "ru"]);
   expect(
     found.tables.map(({ table: name, tag, files }) => ({
       name,
@@ -94,6 +105,7 @@ test("tables are found in content0 and each expansion, and unknown names are lis
       files: files.map((file) => file.slice(root.length + 1).replaceAll("\\", "/")),
     })),
   ).toEqual([
+    { name: "de", tag: "de", files: ["dlc/ep2/content/DE.W3STRINGS"] },
     {
       name: "en",
       tag: "en",
@@ -143,6 +155,26 @@ test("an expansion table adds what the base game's lacks, and the base game's te
   expect([...merged.keys]).toEqual([
     [10, 1],
     [11, 3],
+  ]);
+});
+
+test("an empty text in the base game's table is replaced by an expansion's text", () => {
+  const merged = mergeTables([
+    table([
+      [1, ""],
+      [2, ""],
+      [3, "kept"],
+    ]),
+    table([
+      [1, "filled"],
+      [2, ""],
+      [3, "other"],
+    ]),
+  ]);
+  expect([...merged.strings]).toEqual([
+    [1, "filled"],
+    [2, ""],
+    [3, "kept"],
   ]);
 });
 
