@@ -146,14 +146,21 @@ export const extract = Command.make(
       Flag.optional,
       Flag.map(Option.map(names)),
     ),
+    roomFit: Flag.Boolean("room-fit").pipe(
+      Flag.withDescription(
+        "Also run the Toussaint room fit, which places no picture in build 5.0.0.1145604 and takes about a minute",
+      ),
+      Flag.withDefault(false),
+    ),
   },
-  Effect.fn(function* ({ gameRoot, out, detailRegions }) {
+  Effect.fn(function* ({ gameRoot, out, detailRegions, roomFit }) {
     const selected = Option.getOrUndefined(detailRegions);
     yield* Effect.tryPromise({
       try: () =>
         runExtract({
           gameRoot,
           out,
+          roomFit,
           // exactOptionalPropertyTypes requires omitting detailRegions when no flag is passed.
           ...(selected === undefined ? {} : { detailRegions: selected }),
         }),

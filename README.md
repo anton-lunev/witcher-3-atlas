@@ -20,6 +20,7 @@ The repository holds the scaffold so far: a React app with routing and translate
 - `--game-root` is required: the folder the game is installed in, the one that holds `bin` and `content`.
 - `--out` is the folder that receives the data. It defaults to `public`.
 - `--detail-regions` is a comma-separated list of region IDs that get tiles, interiors and quests. When omitted, every region discovered in the game gets them; pass a subset for a faster local run. Each ID is checked against the regions the game has.
+- `--room-fit` also runs the Toussaint room fit (`docs/data-sources.md`, Room fit). It places no picture in build `5.0.0.1145604` and adds about a minute, so it is off unless passed; with it, the coverage report counts its verdicts.
 
 The extractor writes `atlas.json` into the output folder, and under `data/` a coverage report, a manifest and a features file for each region, and the English strings. The data file names carry a hash of their content. It also writes `data/.atlas-export`, which marks the folder as one the extractor wrote. A successful run replaces `atlas.json` and `data/` every time. It replaces them only when `data/.atlas-export` is there: if the output folder holds an `atlas.json` or a non-empty `data/` without that file, the extractor stops and deletes nothing. A run that fails before it starts writing leaves the previous output as it was. When the coverage counts differ from the counts measured for the game build, the run prints a warning; for a build without measured counts it prints a note.
 

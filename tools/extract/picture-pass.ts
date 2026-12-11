@@ -8,13 +8,11 @@ import {
   type InteriorSource,
   applyPictureFixes,
   buildInteriorIndex,
-  createInteriorCollector,
   fitAllPictures,
   interiorScaleOf,
   interiorTextures,
 } from "./interiors.ts";
 import { byKey } from "./json.ts";
-import { scanLayers } from "./layers.ts";
 import { readMapSettings } from "./map-settings.ts";
 import type { FitVerdict, PictureFix } from "./picture-fit.ts";
 import { type Picture, alphaOf } from "./plan-levels.ts";
@@ -31,9 +29,8 @@ import {
 import type { TextureCache } from "./textures.ts";
 import { variantTwins } from "./variant-twins.ts";
 
-/** What the picture pass found: each region's interior sources, the picture corrections, and the floors another variant draws better. */
+/** What the picture pass found: the picture corrections, and the floors another variant draws better. */
 export interface PicturePass {
-  readonly sources: ReadonlyMap<RegionId, ReadonlyArray<InteriorSource>>;
   readonly fixes: ReadonlyMap<string, PictureFix>;
   readonly verdicts: ReadonlyMap<string, FitVerdict>;
   /** Per region, the floors `variantTwins` leaves out. */
@@ -213,22 +210,23 @@ export function fitRooms(
 }
 
 /**
- * Scans the interiors of the `detail` regions before the region stages, so that each picture is
- * fitted once over its floors in every region (`fitAllPictures`), checked against each region's
- * minimap roofs with the artwork on the world. The scales are those of all `regions`. With the
- * corrections applied, each region's floors that another variant of their building draws better
- * are found (`variantTwins`). Last, in `ROOM_FIT_REGIONS`, each picture no correction moved and
- * no other region draws is placed by its trigger outlines and its template's furniture where the
- * two agree (`fitRoom`).
+ * Reads the interiors `sources` holds for the `detail` regions before the region stages, so that
+ * each picture is fitted once over its floors in every region (`fitAllPictures`), checked against
+ * each region's minimap roofs with the artwork on the world. The scales are those of all
+ * `regions`. With the corrections applied, each region's floors that another variant of their
+ * building draws better are found (`variantTwins`). Last, with `roomFit`, in `ROOM_FIT_REGIONS`,
+ * each picture no correction moved and no other region draws is placed by its trigger outlines
+ * and its template's furniture where the two agree (`fitRoom`).
  */
 export function picturePass(
   game: Game,
   textures: TextureCache,
   regions: ReadonlyArray<RegionSource>,
   detail: ReadonlyArray<string>,
+  sources: ReadonlyMap<RegionId, ReadonlyArray<InteriorSource>>,
+  roomFit: boolean,
 ): PicturePass {
   const scales: Array<number> = [];
-  const sources = new Map<RegionId, ReadonlyArray<InteriorSource>>();
   const fitRegions: Array<FitRegion & { readonly region: RegionId }> = [];
   const known = interiorTextures(textures);
   for (const region of regions) {
@@ -237,13 +235,10 @@ export function picturePass(
     const scale = interiorScaleOf(settings);
     if (!scales.includes(scale)) scales.push(scale);
     if (!detail.includes(region.id)) continue;
-    const collector = createInteriorCollector(game);
-    scanLayers(game, region.worldDirs, [collector.visitor]);
-    sources.set(region.id, collector.sources());
     const { index } = buildInteriorIndex({
       region: region.id,
       metresPerPixel: scale,
-      sources: collector.sources(),
+      sources: sources.get(region.id) ?? [],
       entrances: [],
       imageOf: (name) => {
         const entry = known.get(name.toLowerCase());
@@ -280,7 +275,9 @@ export function picturePass(
     twinned += twins.twinned;
     if (twins.dropped.length > 0) skipFloors.set(region, new Set(twins.dropped));
   }
-  const gated = fitRegions.filter(({ region }) => ROOM_FIT_REGIONS.has(region));
+  // Opt-in: in build 5.0.0.1145604 it places no picture and costs most of this pass
+  // (docs/data-sources.md, Interiors, Picture fit, Room fit).
+  const gated = roomFit ? fitRegions.filter(({ region }) => ROOM_FIT_REGIONS.has(region)) : [];
   const furniture = gated.length > 0 ? readAreaFurniture(game) : undefined;
   const rooms =
     furniture === undefined
@@ -294,7 +291,6 @@ export function picturePass(
           collisions: furniture.collisions.length,
         };
   return {
-    sources,
     ...fitted,
     skipFloors,
     twinned,
