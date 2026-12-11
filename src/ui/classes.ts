@@ -33,6 +33,25 @@ export const PAGE_GUTTER = "p-2.5 lg:px-15";
 
 export const PAGE_HEADING = "text-w3-title w3-type-title";
 
+// The left panel's tabs share one content inset and its right edge (docs/ui.md §9.6).
+export const PANEL_SCROLL =
+  "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll";
+
+// The game's text input frame (§6.4); the filter fields of the journal, the Gwent list and a
+// merchant's stock share one height with the controls beside them (§9.6).
+export const FIELD_FRAME =
+  "flex w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover";
+export const FILTER_INPUT =
+  "h-10 pointer-coarse:h-11 min-w-0 flex-1 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright";
+export const FILTER_CHECK = `${PANEL} group/shortcut-check w3-sel-check flex min-h-10 pointer-coarse:min-h-11 cursor-pointer items-center gap-1.5 pe-2 ps-0.5 text-w3-muted w3-type-counter transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible`;
+
+// The game's key cap (§4.4), in the shortcut list, the hint bar and the About page.
+export const KEY_CAP =
+  "w3-key relative inline-flex min-h-8 min-w-9.5 items-start justify-center rounded-w3-keycap bg-w3-keycap px-2 font-w3 text-w3-keycap-size whitespace-nowrap text-w3-key-letter";
+// The fallback aligns the cap in browsers without text-box-trim (§13).
+export const KEY_CAP_TEXT =
+  "relative mt-2 leading-3.75 [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:mt-2.5";
+
 // The desktop place card opens at this share of the window's height, 540 px at 1080 (docs/ui.md §6.8).
 export const CARD_COMPACT_PERCENT = 50;
 // The place card and the quest-start card share the map tooltip's frame; the quest-start card's

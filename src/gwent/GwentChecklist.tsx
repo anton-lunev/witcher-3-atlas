@@ -24,7 +24,7 @@ import { matchesFilter } from "../quests/model.ts";
 import { cardFilterAtom, hideOwnedCardsAtom } from "../state/preferences.ts";
 import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { PANEL } from "../ui/classes.ts";
+import { FIELD_FRAME, FILTER_CHECK, FILTER_INPUT } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import {
   cardLabels,
@@ -117,7 +117,7 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
   };
   return (
     <Shell>
-      <p className="text-w3-title w3-type-counter">
+      <p className="px-2 text-w3-title w3-type-counter">
         {t("gwent.checklist.total", {
           owned: formatNumber(ownedTotal, i18n.language),
           total: formatNumber(total, i18n.language),
@@ -149,7 +149,7 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
           {shown.map((group) => (
             <AccordionItem key={group.faction} value={factionName(group.faction)}>
               <AccordionHeader render={<h3 />}>
-                <AccordionTrigger className="group/deck w3-sel-map flex min-h-11 w-full cursor-pointer items-center gap-2 bg-w3-row px-2.5 text-start text-w3-muted uppercase transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-open:text-w3-header-open">
+                <AccordionTrigger className="group/deck w3-sel-map flex min-h-11 w-full cursor-pointer items-center gap-2 bg-w3-row px-2 text-start text-w3-muted uppercase transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-open:text-w3-header-open">
                   <span className="min-w-0 flex-1 truncate text-xl/[1.1]">
                     {factionName(group.faction)}
                   </span>
@@ -270,19 +270,17 @@ function ChecklistTools(): ReactNode {
   const [hideOwned, setHideOwned] = useAtom(hideOwnedCardsAtom);
   return (
     <div className="flex flex-wrap gap-1.5">
-      <div className="flex min-w-0 flex-1 basis-48 w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover">
+      <div className={`${FIELD_FRAME} min-w-0 flex-1 basis-48`}>
         <Input
           type="search"
           aria-label={t("gwent.checklist.filter")}
           placeholder={t("gwent.checklist.filterPlaceholder")}
           value={filter}
           onValueChange={setFilter}
-          className="h-10 min-w-0 flex-1 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright"
+          className={FILTER_INPUT}
         />
       </div>
-      <label
-        className={`${PANEL} group/shortcut-check w3-sel-check flex min-h-10 cursor-pointer items-center gap-1.5 pe-2 ps-0.5 text-w3-muted w3-type-counter transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible`}
-      >
+      <label className={FILTER_CHECK}>
         <GameCheckbox
           label={t("gwent.checklist.hideOwned")}
           checked={hideOwned}

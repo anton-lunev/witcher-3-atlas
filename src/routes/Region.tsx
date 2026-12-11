@@ -144,7 +144,7 @@ import {
   useRegionParam,
   useRegionSearch,
 } from "../state/url.ts";
-import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL, PANEL_SCROLL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { ChosenCardNote } from "../gwent/ChosenCardNote.tsx";
@@ -1307,7 +1307,7 @@ function RegionPage(): ReactNode {
             <LeftBox>
               <div
                 className={cn(
-                  "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll",
+                  PANEL_SCROLL,
                   (catalog.hasContainers ||
                     catalog.herbs !== undefined ||
                     catalog.merchants !== undefined) &&
@@ -1330,9 +1330,7 @@ function RegionPage(): ReactNode {
           gwent={
             hasGwent ? (
               <LeftBox>
-                <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll">
-                  {checklist}
-                </div>
+                <div className={PANEL_SCROLL}>{checklist}</div>
               </LeftBox>
             ) : undefined
           }

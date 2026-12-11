@@ -53,7 +53,14 @@ import {
   questProgressKey,
   setFound,
 } from "../state/progress-model.ts";
-import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
+import {
+  FIELD_FRAME,
+  FILTER_CHECK,
+  FILTER_INPUT,
+  PANEL,
+  PANEL_SOLID,
+  TEXT_BUTTON,
+} from "../ui/classes.ts";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
@@ -510,14 +517,16 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
         data-part="quest-scroll"
         className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto w3-scroll"
       >
-        <div className="p-2.5">{content}</div>
+        {/* The other tabs' inset: 8 px in the desktop panel, the sheet's 4 px of focus room below
+            64 rem (docs/ui.md §9.6). */}
+        <div className="p-2 max-lg:p-1">{content}</div>
       </div>
     </section>
   );
 }
 
 const SEGMENT =
-  "w3-sel-map min-h-9 flex-1 cursor-pointer px-2 text-w3-muted w3-type-counter transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright";
+  "w3-sel-map min-h-10 pointer-coarse:min-h-11 flex-auto cursor-pointer px-2 whitespace-nowrap text-w3-muted w3-type-counter transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright";
 
 // The list's filter field and switches (docs/ui.md §6.13, Journal tools).
 function JournalTools(): ReactNode {
@@ -525,15 +534,15 @@ function JournalTools(): ReactNode {
   const [view, setView] = useAtom(journalViewAtom);
   const [filter, setFilter] = useAtom(journalFilterAtom);
   return (
-    <div className="grid gap-1.5 ps-3 pe-0.5">
-      <div className="flex w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover">
+    <div className="grid gap-1.5">
+      <div className={FIELD_FRAME}>
         <Input
           type="search"
           aria-label={t("quests.filter")}
           placeholder={t("quests.filterPlaceholder")}
           value={filter}
           onValueChange={setFilter}
-          className="h-10 min-w-0 flex-1 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright"
+          className={FILTER_INPUT}
         />
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -565,9 +574,7 @@ function JournalTools(): ReactNode {
             {t("quests.scopeAll")}
           </SegmentedControlItem>
         </SegmentedControl>
-        <label
-          className={`${PANEL} group/shortcut-check w3-sel-check flex min-h-9 cursor-pointer items-center gap-1.5 pe-2 ps-0.5 text-w3-muted w3-type-counter transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible`}
-        >
+        <label className={FILTER_CHECK}>
           <GameCheckbox
             label={t("quests.hideDone")}
             checked={view.hideDone}

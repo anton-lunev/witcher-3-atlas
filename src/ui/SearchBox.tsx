@@ -45,6 +45,7 @@ import {
 } from "../search/index.ts";
 import { itemParam, parseRegionSearch } from "../state/url.ts";
 import { leftTabAtom, panelOpenAtom, pickedHerbsAtom } from "../state/preferences.ts";
+import { FIELD_FRAME } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { QUALITY } from "./ItemList.tsx";
 
@@ -80,7 +81,7 @@ function SearchInput({
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <div className="flex w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover">
+    <div className={FIELD_FRAME}>
       <AutocompleteInput
         aria-label={t("search.label")}
         name="search"

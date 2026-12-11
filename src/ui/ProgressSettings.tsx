@@ -179,7 +179,7 @@ function ProgressDialog({
             {t("progress.description")}
           </DialogDescription>
           <ProgressNotice />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             <Button
               className={TEXT_BUTTON}
               disabled={
@@ -216,7 +216,7 @@ function ProgressDialog({
             </FileInput>
           </div>
           {file === undefined ? null : <p className="break-all w3-type-counter">{file.name}</p>}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             <Button
               className={TEXT_BUTTON}
               disabled={!writable || file === undefined || pending || confirmReset}

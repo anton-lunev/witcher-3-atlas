@@ -11,7 +11,14 @@ import {
   DialogTitle,
 } from "../components/ui/dialog.tsx";
 import { singleKeyShortcutsAtom } from "../state/preferences.ts";
-import { DIALOG_MESSAGE, DIALOG_TITLE, HINT_LABEL, TEXT_BUTTON } from "../ui/classes.ts";
+import {
+  DIALOG_MESSAGE,
+  DIALOG_TITLE,
+  HINT_LABEL,
+  KEY_CAP,
+  KEY_CAP_TEXT,
+  TEXT_BUTTON,
+} from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameDialogPanel } from "../ui/GameDialog.tsx";
 import { otherKeys, shortcuts } from "./registry.ts";
@@ -24,12 +31,8 @@ export function ShortcutKey(
   // The game's key caps name the space bar; the library's ␣ is not in the game's fonts.
   const keyLabels = { Space: t("shortcuts.keys.space") };
   return (
-    <kbd
-      className="w3-key relative inline-flex min-h-8 min-w-9.5 items-start justify-center rounded-w3-keycap bg-w3-keycap px-2 font-w3 text-w3-keycap-size whitespace-nowrap text-w3-key-letter"
-      dir="ltr"
-    >
-      {/* The fallback aligns the cap in browsers without text-box-trim (docs/ui.md §13). */}
-      <span className="relative mt-2 leading-3.75 [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:mt-2.5">
+    <kbd className={KEY_CAP} dir="ltr">
+      <span className={KEY_CAP_TEXT}>
         {props.text ?? formatForDisplay(props.hotkey, { keyLabels })}
       </span>
     </kbd>

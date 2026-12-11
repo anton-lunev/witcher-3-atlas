@@ -21,6 +21,7 @@ import type {
 } from "../data/schema.ts";
 import { itemName, plainGameText, textOf } from "../data/names.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import { ItemLine, ItemTipsProvider, type LineContext, lineContexts } from "./ItemList.tsx";
@@ -429,14 +430,16 @@ function MerchantStock(props: {
   return (
     <ItemTipsProvider stock>
       <div className="grid gap-1">
-        <Input
-          type="search"
-          value={query}
-          onValueChange={(value) => setQuery(value)}
-          aria-label={t("catalog.stockFilter")}
-          placeholder={t("catalog.stockFilterPlaceholder")}
-          className="min-h-8.75 w-full border border-w3-frame bg-w3-input-fill px-2 text-w3-input w3-type-counter placeholder:text-w3-sub"
-        />
+        <div className={FIELD_FRAME}>
+          <Input
+            type="search"
+            value={query}
+            onValueChange={(value) => setQuery(value)}
+            aria-label={t("catalog.stockFilter")}
+            placeholder={t("catalog.stockFilterPlaceholder")}
+            className={FILTER_INPUT}
+          />
+        </div>
         {groups.length === 0 ? <p>{t("catalog.stockNone")}</p> : null}
         {groups.map(({ group, ids, section }, index) => (
           // A filter opens every group it finds something in; otherwise the groups start closed.

@@ -283,8 +283,15 @@ test("on a phone the tracker title and journal fit within the 10 px gutters", as
 
   await page.getByRole("tab", { name: en.layout.quests }).click();
   await expect.element(panel()).toBeVisible();
-  expect.soft(bounds(panel().element()).left).toBeGreaterThanOrEqual(10);
-  expect(bounds(panel().element()).right).toBeLessThanOrEqual(380);
+  // The journal's box takes the sheet's 4 px of focus room like the other panels; its content keeps
+  // the 10 px gutters (docs/ui.md section 9.4).
+  expect.soft(bounds(panel().element()).left).toBeGreaterThanOrEqual(6);
+  expect.soft(bounds(panel().element()).right).toBeLessThanOrEqual(384);
+  const content = panel().element().querySelector("[data-part=quest-scroll] > div");
+  if (!(content instanceof HTMLElement)) throw new Error("no journal content");
+  const padding = getComputedStyle(content);
+  expect.soft(bounds(content).left + parseFloat(padding.paddingLeft)).toBeGreaterThanOrEqual(10);
+  expect(bounds(content).right - parseFloat(padding.paddingRight)).toBeLessThanOrEqual(380);
 });
 
 test("Q closes and opens the quest panel, like its toggle, which names the key", async () => {
