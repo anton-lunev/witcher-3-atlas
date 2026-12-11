@@ -1,7 +1,7 @@
 import OlMap from "ol/Map";
 import LayerGroup from "ol/layer/Group";
 import Cluster from "ol/source/Cluster";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
@@ -23,9 +23,12 @@ import {
   showing,
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { Merchant, MerchantsFile } from "../../src/data/schema.ts";
 import { featureJson } from "../builders.ts";
+import { FIXTURE_SAVE, fixtureSaves, writeSave } from "../../tools/fixtures/save.ts";
+import { readSaveSource, writeSaveSource } from "../../src/saves/save-store.ts";
+import { folderStub, resetSaves, saveSource, stubbedRegistry } from "../saves/folder-stub.ts";
 import { merchants } from "../merchants/data.ts";
 import { Q1, Q2, index } from "../quests/data.ts";
 import {
@@ -1335,4 +1338,121 @@ test("an agent opens the tracked quest's objectives in the journal from the trac
   await expect
     .element(questPanel().getByRole("heading", { name: "The Fixture Errand" }))
     .toBeVisible();
+});
+
+// A directory of the origin's private file system holding the generated saves, as the picker's answer.
+const saveFolder = async (names: ReadonlyArray<string>) => {
+  const root = await navigator.storage.getDirectory();
+  await root.removeEntry("agent-saves", { recursive: true }).catch(() => undefined);
+  const folder = await root.getDirectoryHandle("agent-saves", { create: true });
+  for (const { name, bytes } of fixtureSaves().filter((save) => names.includes(save.name))) {
+    const writable = await (await folder.getFileHandle(name, { create: true })).createWritable();
+    await writable.write(new Uint8Array(bytes));
+    await writable.close();
+  }
+  return folder;
+};
+
+// "Choose save" is also in "Choose save (compact)"; its section tells an agent which.
+const PICKER = `${en.save.section} > ${en.save.picker}`;
+
+test("an agent links the save folder, chooses saves, imports one and reaches every save control", async () => {
+  await resetSaves();
+  const folder = await saveFolder(["fixture-68.sav", "fixture-64-no-playthrough.sav"]);
+  vi.stubGlobal("showDirectoryPicker", () => Promise.resolve(folder));
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}`);
+  await act({ ref: en.progress.settings, action: "press" });
+  const settings = page.getByRole("dialog", { name: en.progress.title });
+  await expect.element(settings).toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([en.save.link, en.save.import, en.progress.reset]),
+  );
+  await act({ ref: en.save.link, action: "press" });
+  await expect.element(settings.getByRole("button", { name: en.save.unlink })).toBeVisible();
+  // Latest save (follow) reads the newest save that decodes.
+  await expect.poll(() => Effect.runPromise(readSaveSource), { timeout: 10_000 }).toBeDefined();
+  const picker = () => onPage().find((entry) => entry.label === en.save.picker);
+  await expect.poll(() => picker()?.items?.length).toBe(4);
+  const [, , ...saves] = picker()?.items ?? [];
+  const unsupported = saves.find(({ label }) =>
+    label.includes(fill(en.save.unsupported, { version: 64 })),
+  );
+  const readable = saves.find((save) => save !== unsupported);
+  if (unsupported === undefined || readable === undefined) throw new Error("Missing a save option");
+  const refused = await agent.act({
+    steps: [{ ref: PICKER, action: "setValue", args: [unsupported.value] }],
+  });
+  expect(refused.ok).toBe(false);
+  expect(refused.error?.message).toContain("disabled");
+  await act({ ref: PICKER, action: "setValue", args: [readable.value] });
+  await expect
+    .poll(() => JSON.parse(localStorage.getItem("atlas.saveChoice") ?? "{}").mode)
+    .toBe("pinned");
+  await act({ ref: PICKER, action: "setValue", args: ["manual"] });
+  await expect
+    .poll(() => JSON.parse(localStorage.getItem("atlas.saveChoice") ?? "{}").mode)
+    .toBe("manual");
+  await act({ ref: PICKER, action: "setValue", args: ["latest"] });
+
+  const choose = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
+  await act({ ref: en.save.import, action: "press" });
+  expect(choose).toHaveBeenCalled();
+  choose.mockRestore();
+  const input = settings.element().querySelector<HTMLInputElement>('input[accept=".sav"]');
+  if (input === null) throw new Error("Missing save file input");
+  await userEvent.upload(
+    input,
+    new File([new Uint8Array(writeSave(FIXTURE_SAVE))], "QuickSave_imported.sav"),
+  );
+  await expect
+    .poll(() => JSON.parse(localStorage.getItem("atlas.saveChoice") ?? "{}").imported)
+    .toBe(true);
+
+  await act({ ref: en.save.unlink, action: "press" });
+  await expect.element(settings.getByRole("button", { name: en.save.link })).toBeVisible();
+  await act({ ref: en.progress.title, action: "press", args: [en.progress.close] });
+  await expect.element(settings).not.toBeInTheDocument();
+
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([en.save.pickerCompact, en.save.onlyKnown]),
+  );
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.save.pickerCompact, action: "setValue", args: ["latest"] });
+  await expect
+    .poll(() => JSON.parse(localStorage.getItem("atlas.saveChoice") ?? "{}").mode)
+    .toBe("latest");
+  const myMark = fill(en.save.myMarkFor, { name: "Fixture Crossing" });
+  await act({ ref: myMark, action: "setChecked", args: [true] });
+  await expect
+    .poll(() => JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries)
+    .toEqual({ [`feature:${CROSSING}`]: { manual: { source: "manual", state: "found" } } });
+  await act({ ref: en.save.onlyKnown, action: "setChecked", args: [true] });
+  await expect
+    .poll(() => JSON.parse(localStorage.getItem("atlas.filters") ?? "{}").onlyKnown)
+    .toBe(true);
+
+  await act({ ref: en.progress.settings, action: "press" });
+  await act({ ref: en.save.forget, action: "press" });
+  // The person confirms forgetting, as clearing progress.
+  const forget = await agent.act({ steps: [{ ref: en.save.forgetConfirmed, action: "press" }] });
+  expect(forget.ok).toBe(false);
+  await settings.getByRole("button", { name: en.save.forgetConfirmed }).click();
+  await expect.poll(() => Effect.runPromise(readSaveSource)).toBeUndefined();
+});
+
+test("an agent reconnects a save folder that needs permission again", async () => {
+  await resetSaves();
+  await Effect.runPromise(writeSaveSource(saveSource()));
+  const stub = folderStub({ _tag: "NeedsPermission", name: "gamesaves" });
+  await openApp("/fixture-land", stubbedRegistry(stub));
+  await expect.element(page.getByRole("button", { name: en.save.reconnectOpen })).toBeVisible();
+  // The chip's Reconnect opens the dialog, whose button asks for permission.
+  await act({ ref: en.save.reconnectOpen, action: "press" });
+  const settings = page.getByRole("dialog", { name: en.progress.title });
+  await expect.element(settings).toBeVisible();
+  await act({ ref: `${en.save.section} > ${en.save.reconnect}`, action: "press" });
+  expect(stub.calls.reconnect).toBe(1);
 });

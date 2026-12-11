@@ -1,0 +1,397 @@
+import { Effect, Schema } from "effect";
+import { AtomRegistry } from "effect/reactivity";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { readSaveSource, writeSaveSource } from "../../src/saves/save-store.ts";
+import { addImportedSave } from "../../src/saves/save-store.ts";
+import { fill, quiet, serve } from "../browser.ts";
+import { featureJson } from "../builders.ts";
+import { card, counted, openApp, restoreUrl, showing } from "../open-app.ts";
+import { FILES, CROSSING, prepare, PLACES } from "../agent/fixture.ts";
+import { Q1, index, strings } from "../quests/data.ts";
+import { FIXTURE_SAVE, writeSave } from "../../tools/fixtures/save.ts";
+import {
+  EARLIER,
+  folderStub,
+  listing,
+  readListing,
+  resetSaves,
+  saveSource,
+  SAVED_AT,
+  stubbedRegistry,
+  type FolderStub,
+} from "./folder-stub.ts";
+
+const Q3 = "A0000000-00000000-00000000-00000003";
+const QUESTS = "/data/regions/fixture-land/quests.0123456789abcdef.json";
+const FEATURES = "/data/regions/fixture-land/features.0000000000000000.json";
+const STRINGS = "/data/strings/en.cccccccccccccccc.json";
+// A second contract, so the save's sort can move a quest within one journal group.
+const questFiles = () => {
+  const [, contract] = index.quests;
+  if (contract === undefined) throw new Error("The fixture lost its contract");
+  const quests = Schema.encodeSync(QuestIndex)(index);
+  return {
+    [QUESTS]: {
+      ...quests,
+      quests: [...quests.quests, { ...quests.quests[1]!, id: Q3, titleStringId: "9000999" }],
+    },
+    [STRINGS]: {
+      locale: "en",
+      strings: {
+        ...(FILES[STRINGS] as { strings: Record<string, string> }).strings,
+        ...Schema.encodeSync(StringsFile)(strings).strings,
+        "9000999": "The Second Contract",
+      },
+    },
+  };
+};
+
+beforeEach(async () => {
+  await prepare();
+  await resetSaves();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  restoreUrl();
+});
+
+const settings = () => page.getByRole("dialog", { name: en.progress.title });
+const openSettings = async () => {
+  await page.getByRole("button", { name: en.progress.settings }).click();
+  await expect.element(settings()).toBeVisible();
+};
+const picker = (compact = false) =>
+  page.getByRole("combobox", { name: compact ? en.save.pickerCompact : en.save.picker });
+const options = () =>
+  [...document.querySelectorAll('[role="option"]')].map((option) => ({
+    label: option.textContent?.trim(),
+    disabled:
+      option.getAttribute("aria-disabled") === "true" || option.hasAttribute("data-disabled"),
+  }));
+const time = (at: number) =>
+  new Intl.DateTimeFormat("en", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(at);
+const day = (at: number) =>
+  new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(at);
+
+const open = async (url: string, stub: FolderStub, registry = stubbedRegistry(stub)) => {
+  await openApp(url, registry);
+  await expect.element(counted()).toBeVisible();
+  await quiet();
+};
+
+test("every folder status shows its text, and the sync time, level, playthrough and unmatched counts", async () => {
+  const source = saveSource();
+  await Effect.runPromise(writeSaveSource(source));
+  const stub = folderStub({ _tag: "Unlinked" });
+  await open("/fixture-land", stub);
+  await openSettings();
+  const dialog = settings();
+  await expect.element(dialog.getByRole("heading", { name: en.save.section })).toBeVisible();
+  await dialog.getByRole("button", { name: en.save.link }).click();
+  expect(stub.calls.link).toBe(1);
+  await expect
+    .element(
+      dialog.getByText(
+        `${fill(en.save.synced, { when: "now" })} · ${fill(en.save.level, { level: 20 })} · ${fill(en.save.playthrough, { id: source.label.playthrough })}`,
+      ),
+    )
+    .toBeVisible();
+  const unmatched = fill(en.save.unmatched_other, { number: 6 });
+  await dialog.getByRole("button", { name: unmatched }).click();
+  await expect.element(dialog.getByText(en.save.unmatchedContainers)).toBeVisible();
+
+  stub.setStatus({ _tag: "NeedsPermission", name: "gamesaves" });
+  await expect.element(dialog.getByText(fill(en.save.folder, { name: "gamesaves" }))).toBeVisible();
+  await dialog.getByRole("button", { name: en.save.reconnect }).click();
+  expect(stub.calls.reconnect).toBe(1);
+
+  stub.setStatus({ _tag: "Watching", name: "gamesaves", mode: "poll" });
+  await expect
+    .element(dialog.getByRole("button", { name: en.save.reconnect }))
+    .not.toBeInTheDocument();
+  await dialog.getByRole("button", { name: en.save.unlink }).click();
+  expect(stub.calls.unlink).toBe(1);
+
+  stub.setStatus({ _tag: "Unsupported" });
+  await expect.element(dialog.getByText(en.save.noFolderAccess)).toBeVisible();
+  await expect.element(dialog.getByRole("button", { name: en.save.import })).toBeVisible();
+
+  stub.emit({
+    _tag: "Skipped",
+    file: "AutoSave_9.sav",
+    error: new (await import("../../src/data/schema.ts")).UnsupportedSaveVersion({
+      saveVersion: 70,
+      gameVersion: 29,
+    }),
+  });
+  await expect.element(dialog.getByText(fill(en.save.unsupported, { version: 70 }))).toBeVisible();
+  stub.emit({ _tag: "KeptLast", reason: "other-playthrough" });
+  await expect.element(dialog.getByText(en.save.keptLast)).toBeVisible();
+});
+
+test("the picker lists the modes, then the saves by playthrough with their reasons, and a choice pins a save", async () => {
+  const current = saveSource({}, { file: "QuickSave_1.sav", modified: SAVED_AT });
+  const earlier = saveSource(
+    {},
+    {
+      file: "ManualSave_old.sav",
+      modified: SAVED_AT - 86_400_000 * 400,
+      kind: "manual",
+      playthrough: EARLIER,
+      level: 7,
+    },
+  );
+  await Effect.runPromise(writeSaveSource(current));
+  const stub = folderStub({ _tag: "Watching", name: "gamesaves", mode: "observe" }, (file) =>
+    file === earlier.label.file ? earlier : undefined,
+  );
+  stub.setList([
+    listing("AutoSave_pending.sav", SAVED_AT + 60_000, { _tag: "Pending" }),
+    readListing(current),
+    listing("AutoSave_new.sav", SAVED_AT - 60_000, { _tag: "Unsupported", saveVersion: 70 }),
+    listing("CheckPoint_bad.sav", SAVED_AT - 120_000, { _tag: "Corrupt" }, "checkpoint"),
+    readListing(earlier),
+  ]);
+  await open("/fixture-land", stub);
+  await openSettings();
+  await picker().click();
+  await expect.poll(() => options().length).toBe(7);
+  expect(options()).toEqual([
+    { label: en.save.latest, disabled: false },
+    { label: en.save.manualOnly, disabled: false },
+    { label: `${en.save.kindAuto} · ${time(SAVED_AT + 60_000)}`, disabled: false },
+    {
+      label: `${en.save.kindQuick} · ${time(SAVED_AT)} · ${fill(en.save.level, { level: 20 })} · Fixture Land`,
+      disabled: false,
+    },
+    {
+      label: `${en.save.kindAuto} · ${time(SAVED_AT - 60_000)} · ${fill(en.save.unsupported, { version: 70 })}`,
+      disabled: true,
+    },
+    {
+      label: `${en.save.kindCheckpoint} · ${time(SAVED_AT - 120_000)} · ${en.save.corrupt}`,
+      disabled: true,
+    },
+    {
+      label: `${en.save.kindManual} · ${time(earlier.label.modified)} · ${fill(en.save.level, { level: 7 })} · Fixture Land`,
+      disabled: false,
+    },
+  ]);
+  await expect.element(page.getByText(en.save.currentPlaythrough)).toBeVisible();
+  await expect
+    .element(
+      page.getByText(fill(en.save.earlierPlaythrough, { date: day(earlier.label.modified) })),
+    )
+    .toBeVisible();
+  await page.getByRole("option", { name: new RegExp(`^${en.save.kindManual}`, "u") }).click();
+  await expect.poll(() => stub.calls.choose.at(-1)).toMatchObject({ file: earlier.label.file });
+  await expect
+    .poll(() => JSON.parse(localStorage.getItem("atlas.saveChoice") ?? "null"))
+    .toMatchObject({ mode: "pinned", file: earlier.label.file });
+  // The compact picker in the status chip shows the same choice in its short form.
+  await userEvent.keyboard("{Escape}");
+  await expect.element(settings()).not.toBeInTheDocument();
+  await expect
+    .element(picker(true))
+    .toHaveTextContent(
+      fill(en.save.optionShort, { kind: en.save.kindManual, time: day(earlier.label.modified) }),
+    );
+  await picker(true).click();
+  await page.getByRole("option", { name: en.save.manualOnly }).click();
+  await expect.element(picker(true)).toHaveTextContent(en.save.manualOnly);
+  await openSettings();
+  await expect.element(picker()).toHaveTextContent(en.save.manualOnly);
+});
+
+test("without folder access the picker lists the imported saves", async () => {
+  const imported = saveSource({}, { file: "QuickSave_imported.sav", imported: true });
+  await Effect.runPromise(addImportedSave(imported));
+  await Effect.runPromise(writeSaveSource(imported));
+  const stub = folderStub({ _tag: "Unsupported" });
+  await open("/fixture-land", stub);
+  await openSettings();
+  await picker().click();
+  await expect
+    .poll(() => options().map(({ label }) => label))
+    .toEqual([
+      en.save.latest,
+      en.save.manualOnly,
+      `${en.save.kindQuick} · ${time(SAVED_AT)} · ${fill(en.save.level, { level: 20 })} · Fixture Land`,
+    ]);
+});
+
+test("the card shows the save's state and a separate My mark; Manual marks only shows the mark alone", async () => {
+  await Effect.runPromise(
+    writeSaveSource(saveSource({ entries: { [`feature:${CROSSING}`]: "discovered" } })),
+  );
+  const stub = folderStub({ _tag: "Unsupported" });
+  await open(`/fixture-land?sel=${CROSSING}`, stub);
+  await expect
+    .element(card().getByText(fill(en.save.fromSave, { state: en.save.stateFound })))
+    .toBeVisible();
+  const myMark = card().getByRole("checkbox", {
+    name: fill(en.save.myMarkFor, { name: "Fixture Crossing" }),
+  });
+  await expect.element(myMark).not.toBeChecked();
+  await expect.element(myMark).toHaveAttribute("aria-description", en.save.myMarkHint);
+  await myMark.click();
+  await expect.element(myMark).toBeChecked();
+  expect(JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries).toEqual({
+    [`feature:${CROSSING}`]: { manual: { source: "manual", state: "found" } },
+  });
+  // The save still decides what shows.
+  await expect
+    .element(card().getByText(fill(en.save.fromSave, { state: en.save.stateFound })))
+    .toBeVisible();
+  await picker(true).click();
+  await page.getByRole("option", { name: en.save.manualOnly }).click();
+  const plain = card().getByRole("checkbox", {
+    name: fill(en.progress.markFeature, { name: "Fixture Crossing" }),
+  });
+  await expect.element(plain).toBeChecked();
+  await expect.element(card().getByText(en.save.decides)).not.toBeInTheDocument();
+});
+
+test("a row's box shows the save's state, disabled with its reason, and M writes the manual mark and says so", async () => {
+  serve({ ...FILES, ...questFiles() });
+  await Effect.runPromise(
+    writeSaveSource(saveSource({ entries: { [`quest:${Q1}`]: "completed" }, journalQuests: [Q1] })),
+  );
+  const stub = folderStub({ _tag: "Unsupported" });
+  await open("/fixture-land", stub);
+  await page.getByRole("tab", { name: en.quests.heading }).click();
+  const row = page.getByRole("checkbox", {
+    name: fill(en.progress.markQuest, { name: "The Fixture Errand" }),
+  });
+  await expect.element(row).toBeChecked();
+  await expect.element(row).toBeDisabled();
+  await expect.element(row).toHaveAttribute("aria-description", en.save.decides);
+  await page.getByRole("button", { name: "The Fixture Errand" }).click();
+  await userEvent.keyboard("m");
+  await expect
+    .element(page.getByRole("status").filter({ hasText: en.save.markedByHand }))
+    .toBeInTheDocument();
+  await expect
+    .poll(() => JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries?.[`quest:${Q1}`])
+    .toEqual({ manual: { source: "manual", state: "found" } });
+});
+
+test("the journal puts the save's active quests first, marks the tracked one and shows Failed", async () => {
+  serve({ ...FILES, ...questFiles() });
+  await Effect.runPromise(
+    writeSaveSource(
+      saveSource({
+        entries: { [`quest:${Q3}`]: "active", [`quest:${Q1}`]: "failed" },
+        trackedQuest: Q3,
+        journalQuests: [Q1, Q3],
+      }),
+    ),
+  );
+  const stub = folderStub({ _tag: "Unsupported" });
+  await open("/fixture-land", stub);
+  await page.getByRole("tab", { name: en.quests.heading }).click();
+  const contracts = () =>
+    [...document.querySelectorAll("button[aria-label]")]
+      .map((button) => button.getAttribute("aria-label"))
+      .filter((name) => name === "The Fixture Contract" || name === "The Second Contract");
+  await expect.poll(contracts).toEqual(["The Second Contract", "The Fixture Contract"]);
+  const tracked = page.getByRole("button", { name: "The Second Contract" });
+  await expect.element(tracked).toHaveAttribute("data-selected");
+  await expect
+    .element(tracked)
+    .toHaveAttribute("aria-description", expect.stringContaining(en.save.tracked));
+  const failed = page.getByRole("button", { name: "The Fixture Errand" });
+  await expect
+    .element(failed)
+    .toHaveAttribute("aria-description", expect.stringContaining(en.save.failed));
+  // Manual marks only restores the journal's own order.
+  await page.getByRole("tab", { name: en.filters.heading }).click();
+  await picker(true).click();
+  await page.getByRole("option", { name: en.save.manualOnly }).click();
+  await page.getByRole("tab", { name: en.quests.heading }).click();
+  await expect.poll(contracts).toEqual(["The Fixture Contract", "The Second Contract"]);
+});
+
+test("Show only what my save knows hides the activity pins the save has no tag for", async () => {
+  serve({
+    ...FILES,
+    [FEATURES]: {
+      region: "fixture-land",
+      features: [
+        ...PLACES,
+        featureJson("fixture_known_camp", "BanditCamp", 20, 20),
+        featureJson("fixture_unknown_camp", "BanditCamp", -20, -20),
+      ],
+    },
+  });
+  await Effect.runPromise(
+    writeSaveSource(saveSource({ knownTags: ["fixture_known_camp"], journalQuests: [] })),
+  );
+  const stub = folderStub({ _tag: "Unsupported" });
+  await open("/fixture-land", stub);
+  const before = document.body.textContent?.match(/(\d+) of (\d+) shown/u);
+  if (before === null || before === undefined) throw new Error("No pin count");
+  const [visible, total] = [Number(before[1]), Number(before[2])];
+  await page.getByRole("checkbox", { name: en.save.onlyKnown }).click();
+  // The unknown camp, and the starts of both quests, which the save has not begun.
+  await expect.element(showing(visible - 3, total)).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem("atlas.filters") ?? "{}").onlyKnown).toBe(true);
+});
+
+test("Forget save progress clears the save source and keeps the manual marks", async () => {
+  await Effect.runPromise(writeSaveSource(saveSource()));
+  const manual = {
+    version: 1,
+    entries: { [`feature:${CROSSING}`]: { manual: { source: "manual", state: "found" } } },
+  };
+  localStorage.setItem("atlas.progress", JSON.stringify(manual));
+  const stub = folderStub({ _tag: "Unsupported" });
+  await open("/fixture-land", stub);
+  await expect.element(picker(true)).toBeVisible();
+  await openSettings();
+  await settings().getByRole("button", { name: en.save.forget }).click();
+  await settings().getByRole("button", { name: en.save.forgetConfirmed }).click();
+  await expect.poll(() => Effect.runPromise(readSaveSource)).toBeUndefined();
+  expect(JSON.parse(localStorage.getItem("atlas.progress") ?? "{}")).toEqual(manual);
+  await expect.element(picker(true)).not.toBeInTheDocument();
+});
+
+test("importing a save sends nothing over the network", async () => {
+  // The real folder service and decoder worker, with the generated version 68 fixture.
+  await openApp("/fixture-land", AtomRegistry.make());
+  await expect.element(counted()).toBeVisible();
+  await openSettings();
+  await expect.element(settings().getByRole("button", { name: en.save.import })).toBeVisible();
+  // The join's atlas files and the worker load while the dialog opens, before a file is chosen.
+  await quiet();
+  await quiet();
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  fetchSpy.mockClear();
+  const xhr = vi.spyOn(XMLHttpRequest.prototype, "open");
+  const beacon = vi.spyOn(navigator, "sendBeacon");
+  performance.clearResourceTimings();
+  const input = settings()
+    .element()
+    .querySelector<HTMLInputElement>('input[type="file"][accept=".sav"]');
+  if (input === null) throw new Error("Missing save file input");
+  await userEvent.upload(
+    input,
+    new File([new Uint8Array(writeSave(FIXTURE_SAVE))], "QuickSave_fixture.sav"),
+  );
+  await expect.poll(() => Effect.runPromise(readSaveSource), { timeout: 10_000 }).toBeDefined();
+  await expect
+    .element(settings().getByText(fill(en.save.synced, { when: "now" }), { exact: false }))
+    .toBeVisible();
+  expect(fetchSpy).not.toHaveBeenCalled();
+  expect(xhr).not.toHaveBeenCalled();
+  expect(beacon).not.toHaveBeenCalled();
+  expect(performance.getEntriesByType("resource")).toEqual([]);
+});
