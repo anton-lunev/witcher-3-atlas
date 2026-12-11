@@ -7,7 +7,7 @@ import Point from "ol/geom/Point";
 import { Projection } from "ol/proj";
 import { Style } from "ol/style";
 import type Cluster from "ol/source/Cluster";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { FeatureId, FloorId, QuestId, WorldPosition } from "../../src/data/schema.ts";
 import { indoorAt } from "../../src/interiors/plans.ts";
@@ -520,6 +520,156 @@ test("a signpost with more pins within 250 m places its name before a quieter on
   // The hub claims the default side below; the quiet name takes another or waits.
   const [, hubDown = 0] = (await placed()).get("z") ?? [];
   expect(hubDown).toBeGreaterThan(20);
+});
+
+test("a harbour with more pins within 250 m places its name before a pinless signpost beside it", async () => {
+  // The signpost has the lower ID and the lower priority number, but no pin within 250 m of it.
+  const quiet = feature("a", "RoadSign", 0, 0);
+  const hub = feature("z", "Harbor", 8, 0);
+  const boards = [0, 1, 2].map((step) => feature(`board${step}`, "NoticeBoard", 181 - step, 173));
+  const { map, layer } = await mount(DEFAULT, [quiet, hub, ...boards], true);
+  map.getView().setResolution(2);
+  const { placed } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [quiet.id, "Fixture Crossing"],
+      [hub.id, "Fixture Harbour"],
+    ]),
+  );
+  const [, hubDown = 0] = (await placed()).get("z") ?? [];
+  expect(hubDown).toBeGreaterThan(20);
+});
+
+const COVER_QUERY = "data-label-cover";
+const coverReads = (reads: {
+  readonly mock: { readonly calls: ReadonlyArray<ReadonlyArray<unknown>> };
+}) => reads.mock.calls.filter(([selector]) => String(selector).includes(COVER_QUERY)).length;
+const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
+const coverPanel = (): HTMLElement => {
+  // The right half of the 400 px map.
+  const panel = document.createElement("div");
+  panel.dataset["labelCover"] = "";
+  panel.style.cssText = "position:absolute;left:200px;top:0;width:200px;height:400px";
+  return panel;
+};
+
+test("the panel watcher stops with the layer and sleeps while the names are off", async () => {
+  const east = feature("east", "RoadSign", 60, 0);
+  const { map, layer } = await mount(DEFAULT, [east], true);
+  const { drawn, names } = drawPlaceNames(map, layer, new Map([[east.id, "Fixture Crossing"]]));
+  expect(await drawn()).toEqual([east.id]);
+  const render = vi.spyOn(map, "render");
+  const panel = coverPanel();
+  try {
+    names.group.setVisible(false);
+    document.body.append(panel);
+    await pause();
+    expect(render).not.toHaveBeenCalled();
+    // The names return: the first frames read the panel that came meanwhile.
+    names.group.setVisible(true);
+    await drawn();
+    expect(await drawn()).toEqual([]);
+    // Disposed with the layer, the watcher no longer asks for frames.
+    names.dispose();
+    render.mockClear();
+    panel.style.width = "100px";
+    panel.remove();
+    await pause();
+    expect(render).not.toHaveBeenCalled();
+  } finally {
+    panel.remove();
+    render.mockRestore();
+  }
+});
+
+test("the panel watcher reads the page only for a change to a panel, whatever else the page does", async () => {
+  const east = feature("east", "RoadSign", 60, 0);
+  const { map, layer } = await mount(DEFAULT, [east], true);
+  const { drawn } = drawPlaceNames(map, layer, new Map([[east.id, "Fixture Crossing"]]));
+  expect(await drawn()).toEqual([east.id]);
+  // The observers report their first look at the panels once; let it pass.
+  await pause();
+  const reads = vi.spyOn(document, "querySelectorAll");
+  const other = document.createElement("div");
+  const wrapper = document.createElement("div");
+  wrapper.append(coverPanel());
+  try {
+    document.body.append(other);
+    other.append(document.createElement("span"));
+    other.remove();
+    await pause();
+    expect(coverReads(reads)).toBe(0);
+    // A portal mounts a whole subtree: the panel inside it counts.
+    document.body.append(wrapper);
+    await pause();
+    expect(coverReads(reads)).toBeGreaterThan(0);
+    await drawn();
+    expect(await drawn()).toEqual([]);
+  } finally {
+    wrapper.remove();
+    other.remove();
+    reads.mockRestore();
+  }
+});
+
+test("a panel the page moves, without a resize, takes its place from the names", async () => {
+  const east = feature("east", "RoadSign", 100, 0);
+  const { map, layer } = await mount(DEFAULT, [east], true);
+  const { drawn } = drawPlaceNames(map, layer, new Map([[east.id, "Fixture Crossing"]]));
+  const panel = coverPanel();
+  // Beside the name at first: the left half of the map.
+  panel.style.left = "0px";
+  document.body.append(panel);
+  try {
+    await drawn();
+    await pause();
+    expect(await drawn()).toEqual([east.id]);
+    panel.style.left = "200px";
+    await pause();
+    await drawn();
+    expect(await drawn()).toEqual([]);
+  } finally {
+    panel.remove();
+  }
+});
+
+test("hovering and selecting a name read no panel from the page", async () => {
+  const east = feature("east", "RoadSign", 60, 0);
+  const west = feature("west", "RoadSign", -100, 0);
+  const { map, layer } = await mount(DEFAULT, [east, west], true);
+  const { drawn, names } = drawPlaceNames(
+    map,
+    layer,
+    new Map([
+      [east.id, "Fixture Crossing"],
+      [west.id, "Fixture Ford"],
+    ]),
+  );
+  await drawn();
+  await pause();
+  await drawn();
+  const reads = vi.spyOn(document, "querySelectorAll");
+  try {
+    const pin = (id: FeatureId) =>
+      layer
+        .getSource()
+        ?.getFeatures()
+        .find((cluster) => clusterMembers(cluster)[0] === id);
+    for (const id of [east.id, west.id, east.id]) {
+      setLayerHover(layer, pin(id));
+      names.restyle();
+      await drawn();
+      setLayerHover(layer, undefined);
+      names.restyle();
+      setLayerSelection(layer, id);
+      names.restyle();
+      await drawn();
+    }
+    expect(coverReads(reads)).toBe(0);
+  } finally {
+    reads.mockRestore();
+  }
 });
 
 test("a place's rank is the same before and after the merchant list loads, and with a merchant type hidden", async () => {

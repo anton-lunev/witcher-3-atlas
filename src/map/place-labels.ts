@@ -65,12 +65,13 @@ function priority({ feature }: { readonly feature: Feature }): number {
   }
 }
 
-// The order names claim their sides in: signposts before harbours, hubs first within each.
+// The order fast-travel names claim their sides in: the busier hub first, a signpost before a
+// harbour of equal rank (docs/ui.md section 7.6, Hubs).
 const rankOrder =
   (scores: ReadonlyMap<FeatureId, number>) =>
   (a: Feature, b: Feature): number =>
-    priority({ feature: a }) - priority({ feature: b }) ||
     (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||
+    priority({ feature: a }) - priority({ feature: b }) ||
     a.id.localeCompare(b.id);
 
 const order = (place: Place | undefined): number =>
@@ -197,6 +198,8 @@ interface Plan {
 export interface PlaceLabels {
   readonly group: LayerGroup;
   readonly restyle: () => void;
+  // Stops reading the page for panels; the layer starts again if it draws again.
+  readonly dispose: () => void;
 }
 
 // Ordinary names sit under the pins, fast-travel names between the pins and the quest marks, and a
@@ -629,15 +632,22 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     }
   };
   // A panel that opens, closes or resizes while the map rests draws the map once, which reads it.
+  // Only while the names draw: the first frame after they return reads the panels again.
   let watched: { readonly map: OlMap; readonly stop: () => void } | undefined;
   const watch = (map: OlMap) => {
     if (watched?.map === map) return;
     watched?.stop();
+    coversDirty = true;
     const sizes = new ResizeObserver(() => {
       coversDirty = true;
       map.render();
     });
     const targetElement = map.getTargetElement();
+    // A panel the page moves by its style, as the plan panel beside its plan, covers other names.
+    const moved = new MutationObserver(() => {
+      coversDirty = true;
+      map.render();
+    });
     let covers: ReadonlyArray<Element> = [];
     const observe = (): boolean => {
       const now = [...document.querySelectorAll(COVERS)];
@@ -645,15 +655,29 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         return false;
       }
       sizes.disconnect();
+      moved.disconnect();
       if (targetElement instanceof HTMLElement) sizes.observe(targetElement);
       covers = now;
-      for (const cover of now) sizes.observe(cover);
+      for (const cover of now) {
+        sizes.observe(cover);
+        moved.observe(cover, { attributes: true, attributeFilter: ["style"] });
+      }
       coversDirty = true;
       return true;
     };
     if (targetElement instanceof HTMLElement) sizes.observe(targetElement);
     observe();
-    const appeared = new MutationObserver(() => {
+    // A panel may mount in a portal under the body, outside the map's own box, so the whole page is
+    // watched; a change that adds, removes or marks no panel is skipped.
+    const touchesCover = (node: Node) =>
+      node instanceof Element && (node.matches(COVERS) || node.querySelector(COVERS) !== null);
+    const appeared = new MutationObserver((records) => {
+      const relevant = records.some(
+        ({ type, addedNodes, removedNodes }) =>
+          type === "attributes" ||
+          [...addedNodes, ...removedNodes].some((node) => touchesCover(node)),
+      );
+      if (!relevant) return;
       coversDirty = true;
       if (observe()) map.render();
     });
@@ -664,6 +688,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     });
     const stop = () => {
       sizes.disconnect();
+      moved.disconnect();
       appeared.disconnect();
       unByKey(detached);
       watched = undefined;
@@ -723,5 +748,9 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     over.changed();
     lit.changed();
   });
-  return { group: new LayerGroup({ layers: [under, over, lit] }), restyle };
+  const group = new LayerGroup({ layers: [under, over, lit] });
+  group.on("change:visible", () => {
+    if (!group.getVisible()) watched?.stop();
+  });
+  return { group, restyle, dispose: () => watched?.stop() };
 }

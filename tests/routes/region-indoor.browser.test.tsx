@@ -230,6 +230,8 @@ test("the plan in focus is named after the nearest signpost, its level picker be
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(levelButton(GROUND)).toBeVisible();
   const panel = planPanel();
+  // Place names keep clear of the panel too, as of the other controls.
+  expect(panel?.closest("[data-label-cover]")).not.toBeNull();
   // Taken from a signpost nearby, so the plan says it is near the place, not that it is the place.
   expect(panel?.textContent).toContain(fill(en.interior.planNear, { place: "Upstairs Shrine" }));
   const plan = houseOnScreen();

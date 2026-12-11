@@ -321,6 +321,7 @@ export function IndoorMaps(props: {
     <div
       ref={beside}
       data-plan-panel=""
+      data-label-cover=""
       className={`${PANEL} absolute top-0 left-0 z-10 flex max-w-60 flex-col will-change-transform`}
     >
       {name === undefined ? null : (
