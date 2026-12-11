@@ -74,7 +74,8 @@ import { useItemCatalog } from "./useItemCatalog.ts";
 const SUB = ROW_SUB;
 const FIELD =
   "flex min-w-0 w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover";
-const TRIGGER = `${FIELD} h-10 w-full cursor-pointer justify-between gap-2 px-2.25 text-start text-xl text-w3-input hover:text-w3-bright data-open:after:visible`;
+// A longer label wraps and the pair beside it grows with it, so no choice is cut off.
+const TRIGGER = `${FIELD} min-h-10 self-stretch w-full py-1 cursor-pointer justify-between gap-2 px-2.25 text-start text-xl text-w3-input hover:text-w3-bright data-open:after:visible`;
 const POPUP =
   "z-40 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain w3-frame w3-glass p-1";
 const OPTION =
@@ -334,12 +335,10 @@ function Row(props: {
     >
       <ItemIcon icon={item.icon} />
       <span className="grid min-w-0">
-        <span className={`truncate w3-type-row ${QUALITY.get(item.quality ?? 1) ?? ""}`}>
-          {name}
-        </span>
-        <span className={`truncate ${SUB}`}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
+        <span className={`w3-type-row ${QUALITY.get(item.quality ?? 1) ?? ""}`}>{name}</span>
+        <span className={SUB}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
         {badges.length === 0 ? null : (
-          <span id={badgesId} className="truncate text-w3-quest w3-type-counter">
+          <span id={badgesId} className="text-w3-quest w3-type-counter">
             {badges.join(" · ")}
           </span>
         )}
@@ -630,7 +629,7 @@ function Choice(props: {
     >
       <SelectLabel className="sr-only">{props.label}</SelectLabel>
       <SelectTrigger className={TRIGGER}>
-        <span className="min-w-0 truncate">
+        <span className="min-w-0 text-pretty">
           <SelectValue />
         </span>
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
