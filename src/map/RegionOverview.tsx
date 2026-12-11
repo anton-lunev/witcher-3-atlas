@@ -211,6 +211,7 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
         view.setResolution(Math.max(getWidth(extent) / width, getHeight(extent) / height));
       }
     };
+    let lastRect = "";
     const update = () => {
       const size = main.getSize();
       const [width = 0, height = 0] = overview.getSize() ?? [];
@@ -222,9 +223,14 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
         return;
       const x = Math.max(0, left);
       const y = Math.max(0, top);
+      const w = Math.max(0, Math.min(width, right) - x);
+      const h = Math.max(0, Math.min(height, bottom) - y);
+      const next = `${x}|${y}|${w}|${h}`;
+      if (next === lastRect) return;
+      lastRect = next;
       rectangle.style.translate = `${x}px ${y}px`;
-      rectangle.style.width = `${Math.max(0, Math.min(width, right) - x)}px`;
-      rectangle.style.height = `${Math.max(0, Math.min(height, bottom) - y)}px`;
+      rectangle.style.width = `${w}px`;
+      rectangle.style.height = `${h}px`;
     };
     fit();
     overview.on("change:size", fit);

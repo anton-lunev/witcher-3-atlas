@@ -7,6 +7,20 @@ import type { LoadedRegion } from "../data/atlas-data.ts";
 import { baseMap, layerExtent, tileGridFor, tileUrl, type AvailableLayer } from "./region.ts";
 import { isListedTile } from "./tile-path.ts";
 
+// Decode off the main thread without creating an ImageBitmap copy, so newly loaded tiles do not stall drawImage.
+const decodeTile = (url: string): Promise<HTMLImageElement> => {
+  const image = new Image();
+  image.src = url;
+  if (typeof image.decode !== "function") return load(image);
+  return image.decode().then(
+    () => image,
+    (error: unknown) => {
+      if (image.complete && image.naturalWidth > 0) return image;
+      throw error;
+    },
+  );
+};
+
 // The layer property that marks a base layer and names its kind.
 const KIND = "kind";
 
@@ -27,7 +41,7 @@ class ListedTiles extends ImageTile {
         const url = tileUrl(layer, baseUrl, z, x, y);
         return url === undefined
           ? Promise.reject(new Error(`The manifest lists no tile ${z}/${x}/${y}`))
-          : load(new Image(), url);
+          : decodeTile(url);
       },
     });
     this.#layer = layer;

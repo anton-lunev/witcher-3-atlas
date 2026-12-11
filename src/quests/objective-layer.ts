@@ -337,6 +337,7 @@ export function createObjectiveLayer(
     },
   });
   if (art !== undefined) layerArt.set(layer, art);
+  markerKeys.set(layer, markers.map(markerKey).join(";"));
   return layer;
 }
 
@@ -383,13 +384,13 @@ export function setObjectiveMarkers(
 ): void {
   const source = layer.getSource();
   if (source === null) return;
-  // Batch the repaint because OpenLayers emits a change when the new markers are added.
-  source.clear(true);
-  source.addFeatures(markers.map(featureOf));
-  // The region hands over equal markers on every render; only a real change places names again.
+  // The region hands over equal markers on every render; skip clearing and rebuilding when unchanged.
   const key = markers.map(markerKey).join(";");
   if (markerKeys.get(layer) === key) return;
   markerKeys.set(layer, key);
+  // Batch the repaint because OpenLayers emits a change when the new markers are added.
+  source.clear(true);
+  source.addFeatures(markers.map(featureOf));
   marksChanged(layer);
 }
 

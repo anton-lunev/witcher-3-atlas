@@ -103,3 +103,14 @@ test("a marker obeys the level filter, but the chosen quest's own keep their bad
     [{ number: 3, direction: "up" }, { number: 3, direction: "up" }, undefined],
   );
 });
+
+test("setObjectiveMarkers keeps existing features intact when the markers have not changed", () => {
+  const initial = mapMarkers(index.quests, q1, [q1], []);
+  const layer = createObjectiveLayer(initial);
+  const source = layer.getSource()!;
+  const before = source.getFeatures();
+  const revision = source.getRevision();
+  setObjectiveMarkers(layer, mapMarkers(index.quests, q1, [q1], []));
+  expect(source.getRevision()).toBe(revision);
+  expect(source.getFeatures()).toEqual(before);
+});

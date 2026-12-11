@@ -238,12 +238,16 @@ export function IndoorMaps(props: {
     // The side is chosen while the map rests, so the panel does not hop while it moves; the pins
     // loading or changing draw a frame at rest.
     let side = 0;
+    let room: ReadonlyArray<number> | undefined;
+    let lastSpot = "";
     const place = (choose: boolean) => {
       const panel = beside.current;
       const size = map.getSize();
       if (panel === null || size === undefined) return;
       const [width = 0, height = 0] = size;
-      const [top = 0, right = 0, bottom = 0, left = 0] = coveredRoom(map);
+      // Avoid layout reads on every frame during a pan or zoom; refresh covered room at rest.
+      const currentRoom = choose || room === undefined ? (room = coveredRoom(map)) : room;
+      const [top = 0, right = 0, bottom = 0, left = 0] = currentRoom;
       const [minX = 0, maxY = 0] = map.getPixelFromCoordinate([extent[0], extent[1]]) ?? [];
       const [maxX = 0, minY = 0] = map.getPixelFromCoordinate([extent[2], extent[3]]) ?? [];
       const { offsetWidth: wide, offsetHeight: tall } = panel;
@@ -272,6 +276,9 @@ export function IndoorMaps(props: {
         side = costs.indexOf(Math.min(...costs));
       }
       const [x = 0, y = 0] = spots[side] ?? [];
+      const next = `${x}|${y}`;
+      if (next === lastSpot) return;
+      lastSpot = next;
       panel.style.left = `${x}px`;
       panel.style.top = `${y}px`;
     };
