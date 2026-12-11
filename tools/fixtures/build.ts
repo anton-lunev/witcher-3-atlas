@@ -5,6 +5,7 @@ import { Array as Arr, Order } from "effect";
 import { gamePaths } from "../extract/game.ts";
 import { ENGLISH_LANGUAGE_KEY, PLAIN_LANGUAGE_KEY, keyHash } from "../extract/locales.ts";
 import { byPath } from "../hash.ts";
+import { bestiaryPart } from "./bestiary.ts";
 import { collectiblesPart } from "./collectibles.ts";
 import { denseLabelsPart } from "./dense-labels.ts";
 import { gwentPart } from "./gwent.ts";
@@ -58,6 +59,7 @@ export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [
   inventoriesPart,
   questGiversPart,
   gameUiPart,
+  bestiaryPart,
 ];
 
 const russianText = (id: number): string | undefined =>

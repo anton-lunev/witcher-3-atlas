@@ -832,6 +832,17 @@ export default interface Resources {
         "beehive": "Beehive, hive, bee hive"
       }
     },
+    "share": {
+      "copied": "Link copied",
+      "copy": "Copy link",
+      "hide": "Hide link",
+      "item": "Copy link to this item",
+      "items": "Copy link to these items",
+      "manual": "Copy this link",
+      "place": "Copy link to this place",
+      "quest": "Copy link to this quest",
+      "view": "Copy link to this view"
+    },
     "shortcuts": {
       "close": "Close the card or the filter panel, or clear the selection",
       "closeDialog": "Close",

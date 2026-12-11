@@ -1,7 +1,7 @@
 import { useAtom } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Toggle } from "@ui-sdk/react/toggle";
-import { MapIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { LinkIcon, MapIcon, MinusIcon, PlusIcon } from "lucide-react";
 import type { Coordinate } from "ol/coordinate";
 import { containsCoordinate, getCenter, getHeight, getWidth } from "ol/extent";
 import OlMap from "ol/Map";
@@ -46,13 +46,14 @@ export function RegionOverview(props: {
   readonly region: LoadedRegion;
   readonly card: HTMLElement | null;
   readonly zoomKeys?: { readonly in: string | undefined; readonly out: string | undefined };
+  readonly onCopyView?: ((opener: HTMLElement) => void) | undefined;
 }): ReactNode {
   const { t } = useTranslation();
   const [choice, setChoice] = useAtom(overviewAtom);
   const wideScreen = useSyncExternalStore(subscribe, wide);
   const requested = choice ?? wideScreen;
   const frame = useRef<HTMLDivElement>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
+  const toggle = useRef<HTMLDivElement>(null);
   const zoom = useRef<HTMLDivElement>(null);
   const [overlapsCard, setOverlapsCard] = useState(false);
   const [toggleOverlapsCard, setToggleOverlapsCard] = useState(false);
@@ -112,17 +113,28 @@ export function RegionOverview(props: {
       <div ref={zoom} className={`pointer-events-auto ${zoomOverlapsCard ? "invisible" : ""}`}>
         <ZoomButtons keys={props.zoomKeys} />
       </div>
-      <Toggle
-        ref={toggle}
-        pressed={requested && !overlapsCard}
-        disabled={overlapsCard}
-        onPressedChange={setChoice}
-        aria-label={t("overview.show")}
-        title={t("overview.show")}
-        className={`${PANEL_GLASS} pointer-events-auto ${CORNER_BUTTON} ${toggleOverlapsCard ? "invisible" : ""} aria-pressed:text-w3-bright`}
-      >
-        <MapIcon aria-hidden="true" className="size-4" />
-      </Toggle>
+      <div ref={toggle} className={`flex gap-1 ${toggleOverlapsCard ? "invisible" : ""}`}>
+        {props.onCopyView === undefined ? null : (
+          <Button
+            aria-label={t("share.view")}
+            title={t("share.view")}
+            className={`${PANEL_GLASS} pointer-events-auto ${CORNER_BUTTON}`}
+            onClick={(event) => props.onCopyView?.(event.currentTarget)}
+          >
+            <LinkIcon aria-hidden="true" className="size-4" />
+          </Button>
+        )}
+        <Toggle
+          pressed={requested && !overlapsCard}
+          disabled={overlapsCard}
+          onPressedChange={setChoice}
+          aria-label={t("overview.show")}
+          title={t("overview.show")}
+          className={`${PANEL_GLASS} pointer-events-auto ${CORNER_BUTTON} aria-pressed:text-w3-bright`}
+        >
+          <MapIcon aria-hidden="true" className="size-4" />
+        </Toggle>
+      </div>
     </div>
   );
 }

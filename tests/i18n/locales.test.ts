@@ -11,6 +11,7 @@ import { detectLocale, isLocale, localeName } from "../../src/i18n/locales.ts";
 import { defaultNS, locales } from "../../src/i18n/settings.ts";
 import { catalogueLeaves } from "../../tools/i18n/catalogue.ts";
 import { draftedKeys } from "../../tools/i18n/report.ts";
+import { PSEUDO_LOCALE, pseudo, pseudoCatalogue } from "./pseudo.ts";
 
 const strings = (entries: Record<string, string>, gameUi?: Record<string, string>) =>
   Schema.decodeSync(StringsFile)({
@@ -106,4 +107,19 @@ test("the drafted report lists every key, plural forms with their base key, not 
   expect(draftedKeys(catalogueLeaves(ru), gameUi)).toHaveLength(
     catalogueLeaves(ru).length - Object.keys(gameUi).length,
   );
+});
+
+test("the pseudo-locale pads by 40 % and at least five characters, keeps placeholders and never ships", () => {
+  expect(locales).not.toContain(PSEUDO_LOCALE);
+  expect(isLocale(PSEUDO_LOCALE)).toBe(false);
+  expect(pseudo("Show all")).toBe("[Šĥöŵ åļļ ···]");
+  expect(pseudo("Items")).toBe("[Îţémš ···]");
+  const leaves = new Map(catalogueLeaves(pseudoCatalogue()));
+  for (const [key, english] of catalogueLeaves(en)) {
+    const padded = leaves.get(key) ?? "";
+    expect(padded.match(/\{\{\w+\}\}/gu) ?? []).toEqual(english.match(/\{\{\w+\}\}/gu) ?? []);
+    // Values filled in at run time and markup are not padded; the catalogue's own text is.
+    const own = (text: string) => text.replaceAll(/\{\{\w+\}\}|<[^>]+>/gu, "").length;
+    expect(own(padded)).toBeGreaterThanOrEqual(Math.floor(own(english) * 1.35));
+  }
 });
