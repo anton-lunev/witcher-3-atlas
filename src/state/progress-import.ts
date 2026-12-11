@@ -1,9 +1,11 @@
 import { Effect } from "effect";
-import { AtlasData, atlasRuntime } from "../data/atlas-data.ts";
+import { AtlasData, atlasRuntime, fetchJson } from "../data/atlas-data.ts";
+import { GwentFile } from "../data/schema.ts";
 import { herbRows } from "../data/catalog.ts";
 import {
   containerProgressKey,
   featureProgressKey,
+  gwentProgressKey,
   importProgress,
   objectiveProgressKey,
   questProgressKey,
@@ -20,12 +22,14 @@ export const validateImportAtom = atlasRuntime.fn<Progress>()(
     const regionsWithContainers = new Set<string>();
     const regionsWithHerbs = new Set<string>();
     let hasQuests = false;
+    let hasCards = false;
     for (const key of requested) {
       const colon = key.indexOf(":");
       const slash = key.indexOf("/", colon + 1);
       const kind = key.slice(0, colon);
       const region = key.slice(colon + 1, slash);
       if (kind === "quest" || kind === "objective") hasQuests = true;
+      if (kind === "gwent") hasCards = true;
       if (slash === -1) continue;
       if (kind === "container") regionsWithContainers.add(region);
       if (kind === "feature") {
@@ -36,6 +40,10 @@ export const validateImportAtom = atlasRuntime.fn<Progress>()(
     const accept = (key: string): void => {
       if (requested.has(key)) known.add(key);
     };
+    if (hasCards && entry.gwent !== undefined) {
+      const gwent = yield* fetchJson(`${import.meta.env.BASE_URL}${entry.gwent}`, GwentFile);
+      for (const card of gwent.cards) accept(gwentProgressKey(card.id));
+    }
     if (requested.size > 0) {
       yield* Effect.forEach(
         entry.regions,

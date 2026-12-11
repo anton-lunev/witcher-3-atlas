@@ -223,6 +223,37 @@ export default interface Resources {
     "gwent": {
       "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
       "cardIn": "{{name}}, {{section}}",
+      "checklist": {
+        "choose": "Show where to get {{name}}",
+        "empty": "This atlas has no Gwent cards.",
+        "failed": "The Gwent cards did not load.",
+        "filter": "Filter cards",
+        "filterPlaceholder": "Card name",
+        "groupCount": "{{owned}} / {{total}}",
+        "groups": "Gwent decks",
+        "heading": "Gwent cards",
+        "hideOwned": "Hide owned",
+        "kind": {
+          "found": "Found",
+          "quest": "Quest reward",
+          "random": "Random reward",
+          "sold": "Sold",
+          "won": "Won"
+        },
+        "loading": "Loading the Gwent cards…",
+        "noSourceShort": "No known source",
+        "none": "No card matches.",
+        "note": {
+          "found": "{{card}} can be found here.",
+          "random": "May give {{card}} for a win, as a random card.",
+          "sold": "Sells {{card}}.",
+          "won": "Gives {{card}} for a win."
+        },
+        "numbered": "{{name}} ({{number}})",
+        "owned": "Owned: {{name}}",
+        "tab": "Gwent",
+        "total": "{{owned}} of {{total}} cards owned"
+      },
       "deck": "Deck",
       "label": {
         "ability": "Ability",
@@ -283,6 +314,8 @@ export default interface Resources {
       "open": "Where to get it",
       "openLabel": "Where to get {{name}}",
       "otherRegions": "Other regions",
+      "randomFromCount_one": "Maybe won as a random card at {{formatted}} place",
+      "randomFromCount_other": "Maybe won as a random card at {{formatted}} places",
       "regionLabel": "{{region}}, {{summary}}",
       "rewards": "Reward in",
       "unknown": "The atlas knows no merchant, fixed container, plant or recipe that gives this.",

@@ -61,12 +61,6 @@ const CHECKED_FILES: readonly string[] = [
 const ALLOWLIST: readonly AllowEntry[] = [
   {
     file: "src/routes/Region.tsx",
-    value:
-      "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]",
-    reason: "Below this stage width the journal must clear the card vertically.",
-  },
-  {
-    file: "src/routes/Region.tsx",
     value: "[calc(100%-var(--spacing-w3-left-clearance)-var(--spacing-w3-journal-right))]",
     reason: "Fit the journal between the legend's focus clearance and the right inset.",
   },
@@ -74,17 +68,6 @@ const ALLOWLIST: readonly AllowEntry[] = [
     file: "src/routes/Region.tsx",
     value: "[--search-results-max-height:var(--spacing-w3-search-results)]",
     reason: "Keep the search popup's own height budget when it opens over the legend.",
-  },
-  {
-    file: "src/routes/Region.tsx",
-    value: "[1914px]",
-    reason: "Below this stage width the card and journal need vertical clearance.",
-  },
-  {
-    file: "src/routes/Region.tsx",
-    value:
-      "[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]",
-    reason: "Keep the journal above the card as its measured height changes with reflow.",
   },
   {
     file: "src/routes/Region.tsx",

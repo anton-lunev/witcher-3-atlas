@@ -1185,7 +1185,8 @@ export const SearchItem = Schema.Struct({
 export type SearchItem = typeof SearchItem.Type;
 
 // Who gives the card: the players who give it for a win, the merchants who sell it, the
-// containers that hold it (indexes in `spots`) and the quests that give it (in `quests`).
+// containers that hold it (indexes in `spots`) and the quests that give it (in `quests`). A random
+// card is also given by every player of the file's `random`.
 export const SearchCard = Schema.Struct({
   nameStringId: StringId,
   picture: Schema.optionalKey(GwentArtFile),
@@ -1193,6 +1194,7 @@ export const SearchCard = Schema.Struct({
   sold: Schema.Array(Schema.Natural),
   found: Schema.Array(Schema.Natural),
   quests: Schema.Array(Schema.Natural),
+  random: Schema.optionalKey(Schema.Literal(true)),
 });
 export type SearchCard = typeof SearchCard.Type;
 
@@ -1204,8 +1206,11 @@ export const SearchFile = Schema.Struct({
   quests: Schema.Array(SearchQuest),
   items: Schema.Array(SearchItem),
   cards: Schema.Array(SearchCard),
+  // The players whose win may give a random card (`randomReward`), as spots: the places of every
+  // card marked `random` (docs/data-sources.md, Search index).
+  random: Schema.Array(Schema.Natural),
 }).check(
-  Schema.makeFilter(({ regions, spots, quests, items, cards }) => {
+  Schema.makeFilter(({ regions, spots, quests, items, cards, random }) => {
     const region = indexesIn("region", regions.length);
     const quest = indexesIn("quest", quests.length);
     // A place's verb comes from its list, so each list holds only spots of its kind.
@@ -1239,6 +1244,7 @@ export const SearchFile = Schema.Struct({
         ...card.found.flatMap((at) => holder(at) ?? []),
         ...card.quests.flatMap((at) => quest(at) ?? []),
       ]),
+      ...random.flatMap((at) => spot(["Pin", "Merchant"], "a player")(at) ?? []),
     ].at(0);
   }),
 );

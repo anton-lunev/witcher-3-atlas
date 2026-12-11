@@ -18,7 +18,7 @@ test("a bridge loaded after the first render finds the components already on the
   const labels = agent.snapshot().map((entry) => entry.label);
   for (const label of [
     en.search.label,
-    en.quests.heading,
+    en.layout.choose,
     en.shortcuts.open,
     en.feature.goInside,
     en.feature.close,

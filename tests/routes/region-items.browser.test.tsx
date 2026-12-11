@@ -129,10 +129,8 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   await expect.poll(highlighted).toEqual([CHEST]);
   expect(dimmed().length).toBeGreaterThan(0);
   expect(dimmed().every((opacity) => opacity === DIMMED_OPACITY)).toBe(true);
-  // The panel takes the legend's place.
-  await expect
-    .element(page.getByRole("button", { name: en.filters.heading }))
-    .not.toBeInTheDocument();
+  // The panel takes the left panel's place, its tabs included.
+  await expect.element(page.getByRole("tab", { name: en.filters.heading })).not.toBeInTheDocument();
   // Opening fitted the source into the open map.
   await expect.poll(() => inOpenMap(30, 30)).toBe(true);
   await closeButton().click();
@@ -142,7 +140,7 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   await expect.element(heading()).not.toBeInTheDocument();
   await expect.poll(highlight).toBeUndefined();
   expect(dimmed().every((opacity) => opacity === 1)).toBe(true);
-  await expect.element(page.getByRole("button", { name: en.filters.heading })).toBeVisible();
+  await expect.element(page.getByRole("tab", { name: en.filters.heading })).toBeVisible();
 });
 
 test("Back undoes opening an item, Forward brings it back, and Escape closes it", async () => {
@@ -320,12 +318,23 @@ test("an agent opens an item from a card, fits its sources, and every control ha
     "press",
   );
   await expect.poll(() => param("item")).toBeNull();
-  expect(agent.snapshot().map((entry) => entry.label)).toContain(en.filters.heading);
+  expect(agent.snapshot().map((entry) => entry.label)).toContain(en.layout.choose);
 });
 
-test("Clear moves focus to the legend's toggle in the panel's place", async () => {
+test("Q while an item view hides the tabs clears the view and opens the Quest journal tab", async () => {
+  await openApp(`/fixture-land?x=0&y=0&res=1&item=${SWORD}`);
+  await expect.element(closeButton()).toBeVisible();
+  await userEvent.keyboard("q");
+  await expect.poll(() => param("item")).toBeNull();
+  const tab = page.getByRole("tab", { name: en.quests.heading });
+  await expect.element(tab).toHaveAttribute("aria-selected", "true");
+  await expect.element(tab).toHaveAttribute("aria-expanded", "true");
+  await expect.element(page.getByRole("region", { name: en.quests.heading })).toBeVisible();
+});
+
+test("Clear moves focus to the selected tab in the panel's place", async () => {
   await openApp(`/fixture-land?x=0&y=0&res=1&item=${SWORD}`);
   await closeButton().click();
   await expect.poll(() => param("item")).toBeNull();
-  await expect.element(page.getByRole("button", { name: en.filters.heading })).toHaveFocus();
+  await expect.element(page.getByRole("tab", { name: en.filters.heading })).toHaveFocus();
 });
