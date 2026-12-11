@@ -49,7 +49,14 @@ export const TREASURE_PIN_TYPES: ReadonlySet<string> = new Set([
   "Contraband",
   "SpoilsOfWar",
   "PlayerStash",
+  "PlayerStashDiscoverable",
 ]);
+/** The class of a monster nest, which is itself a loot container. */
+export const NEST_CLASS = "CMonsterNestEntity";
+/** The pins that stand on a nest: each owns the nest entity under it and no other container (Container loot, Pins). */
+export const NEST_PIN_TYPES: ReadonlySet<string> = new Set(["MonsterNest", "InfestedVineyard"]);
+/** How far from its pin a nest may be, metres in X and Y: from the measured distances, 0.007 m at most (Container loot, Pins). */
+export const NEST_METRES = 1;
 /**
  * Pins of a site rather than of its chest, the game's Abandoned Site and Hanse Base: each owns the
  * nearest container with treasure evidence within reach, and none without (Container loot, Pins).
@@ -263,7 +270,7 @@ export interface RegionContainers {
  * its kind, is left out, as is one whose tables are all in no loot file. Each other container gets its
  * kind, flags, floor of `interiors`, notable rules N1 to N3, badges and pins: a hollow tree or
  * beehive the feature of its type with its GUID as tag, a treasure pin of `features` the
- * container it owns. Writes every container to `containers.<hash>.json` and the notable or
+ * container it owns, a nest pin the nest entity under it. Writes every container to `containers.<hash>.json` and the notable or
  * pinned ones to `containers-featured.<hash>.json` in `regionDir`, adds the region's
  * `containers` coverage row and the unresolved loot table names, and returns the file names.
  * Throws when a hollow tree or beehive pin of `features` links no container or several.
@@ -368,17 +375,24 @@ export function buildContainers(
     Array<{ readonly featureId: string; readonly distance: number }>
   >();
   for (const pin of features.filter(
-    (feature) => TREASURE_PIN_TYPES.has(feature.pinType) || SITE_PIN_TYPES.has(feature.pinType),
+    (feature) =>
+      TREASURE_PIN_TYPES.has(feature.pinType) ||
+      SITE_PIN_TYPES.has(feature.pinType) ||
+      NEST_PIN_TYPES.has(feature.pinType),
   )) {
-    const codes = pinCodes(pin.sourceTag);
+    const nest = NEST_PIN_TYPES.has(pin.pinType);
+    const codes = nest ? [] : pinCodes(pin.sourceTag);
     const site = SITE_PIN_TYPES.has(pin.pinType);
+    const reach = nest ? NEST_METRES : PIN_OWNERSHIP_METRES;
     const near = drafts.flatMap((draft, at) => {
+      // A nest belongs to its own pin alone, and its pin never takes a neighbouring container.
+      if ((draft.placement.className === NEST_CLASS) !== nest) return [];
       if (isCollectible(draft.kind) || (site && evidence[at] !== true)) return [];
       const distance = Math.hypot(
         draft.placement.position.x - pin.position.x,
         draft.placement.position.y - pin.position.y,
       );
-      return distance <= PIN_OWNERSHIP_METRES ? [{ at, distance, draft }] : [];
+      return distance <= reach ? [{ at, distance, draft }] : [];
     });
     const coded = near.filter(({ draft }) =>
       codes.some((code) => draft.placement.layer.toLowerCase().includes(code)),

@@ -25,6 +25,7 @@ const CAVE_BARREL = "fixtures/containers/cave_barrel.w2ent";
 const RELIC_CHEST = "fixtures/containers/relic_chest.w2ent";
 const QUEST_BAG = "fixtures/containers/quest_bag.w2ent";
 const QUALITY_CHEST = "fixtures/containers/zz_quality_chest.w2ent";
+const MONSTER_NEST = "fixtures/containers/monster_nest_fixture.w2ent";
 const LOOT_LAYER = "levels/fixture_land/gameplay/loot/loot_fixture.w2l";
 const QUEST_LAYER = "levels/fixture_land/quests/fixture_errand/props.w2l";
 
@@ -358,7 +359,7 @@ const treasureChest: FixtureEntity = {
  * relic by its ability's quality and a quest item by its tag; two herb kinds, one herb
  * repeating another's place and one inside the cave; a notable chest (a relic and a quest item
  * always inside) that the fixture treasure pin owns, a plain sack, a diagram chest of the
- * treasure hunt class, a barrel in the cave whose template picks one of two parameters, a
+ * treasure hunt class, a monster nest that the fixture nest pin owns, a barrel in the cave whose template picks one of two parameters, a
  * chest with a relic from a one-entry table; in a quest layer a copy of the notable chest,
  * notable there for its relic, and a bag holding only a quest item, which is not. The hollow
  * tree and the beehives of `collectibles.ts` get their loot through their templates.
@@ -471,6 +472,12 @@ export const lootPart: FixturePart = {
     },
     {
       bundle: BUNDLE,
+      path: MONSTER_NEST,
+      compression: 1,
+      bytes: lootTemplate("CMonsterNestEntity", [{ name: "nest", tables: ["fixture_odds"] }]),
+    },
+    {
+      bundle: BUNDLE,
       path: LOOT_LAYER,
       compression: 1,
       bytes: writeLayer([
@@ -502,6 +509,12 @@ export const lootPart: FixturePart = {
           guid: guid("15"),
           transform: at(90, -20, 1),
           template: RELIC_CHEST,
+        },
+        {
+          className: "CMonsterNestEntity",
+          guid: guid("18"),
+          transform: at(-20, 60, 0),
+          template: MONSTER_NEST,
         },
       ]),
     },
