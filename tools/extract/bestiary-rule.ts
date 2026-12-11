@@ -3,6 +3,7 @@
 // resource lists (docs/data-sources.md, Bestiary).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Order } from "effect";
 import { parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
@@ -370,11 +371,14 @@ export interface MonsterJoin {
 export const NPC_CLASS = "CNewNPC";
 
 // `CNewNPC` and every script class that extends it: only they run `OnDeath`'s kill rule.
+// Scripts are read in path order, so two files that declare one class keep the later path.
 export function readNpcClasses(game: Pick<Game, "root">): ReadonlySet<string> {
   const root = join(game.root, "content", "content0", "scripts");
   const parents = new Map<string, string>();
-  const files = readdirSync(root, { recursive: true, encoding: "utf8" });
-  for (const file of files.filter((name) => name.endsWith(".ws"))) {
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".ws"))
+    .toSorted(Order.String);
+  for (const file of files) {
     const source = readFileSync(join(root, file), "latin1");
     for (const [, child, parent] of source.matchAll(/\bclass\s+(\w+)\s+extends\s+(\w+)/g)) {
       if (child !== undefined && parent !== undefined) parents.set(child, parent);
