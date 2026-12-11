@@ -11,7 +11,7 @@ import { CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Input } from "@ui-sdk/react/input";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { CheckIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button as TextButton } from "../components/ui/button.tsx";
 import { Checkbox } from "../components/ui/checkbox.tsx";
@@ -616,6 +616,37 @@ function QuestDetail({
     return text === undefined ? [] : [{ id, text: plainGameText(text) }];
   });
   const after = questAfterText(quest, strings, i18n.language);
+  const rows = objectiveRows(quest, revealed, strings, done);
+  const ordered = rows.filter((row) => !row.orderUnknown);
+  const unordered = rows.filter((row) => row.orderUnknown);
+  const unorderedHeading = useId();
+  // Numbers run on across both lists, so each check box keeps its own name.
+  const renderRow = (row: ObjectiveRow): ReactNode => {
+    const number = rows.indexOf(row);
+    const focus = focusOf(row, quest.id, interiors);
+    const keys = row.ids.map(objectiveProgressKey);
+    const current = focusedObjective !== undefined && row.ids.includes(focusedObjective);
+    return (
+      <QuestObjectiveRow
+        key={row.id}
+        text={row.text}
+        labels={labelsOf(quest.id, row)}
+        done={keys.every((key) => found(progress, key))}
+        current={current}
+        onFocusObjective={focus === undefined ? undefined : () => onFocus(focus, row.id)}
+        check={
+          <ObjectiveCheck
+            keys={keys}
+            label={t("progress.markObjective", {
+              name: row.text,
+              number: formatNumber(number + 1, i18n.language),
+            })}
+            keyShortcut={current ? progressShortcut : undefined}
+          />
+        }
+      />
+    );
+  };
   return (
     <div className="flex flex-col items-start gap-2.5">
       <QuestDetailHeader
@@ -650,33 +681,18 @@ function QuestDetail({
           {text}
         </p>
       ))}
-      <ol className="w-full space-y-1.5">
-        {objectiveRows(quest, revealed, strings, done).map((row, number) => {
-          const focus = focusOf(row, quest.id, interiors);
-          const keys = row.ids.map(objectiveProgressKey);
-          const current = focusedObjective !== undefined && row.ids.includes(focusedObjective);
-          return (
-            <QuestObjectiveRow
-              key={row.id}
-              text={row.text}
-              labels={labelsOf(quest.id, row)}
-              done={keys.every((key) => found(progress, key))}
-              current={current}
-              onFocusObjective={focus === undefined ? undefined : () => onFocus(focus, row.id)}
-              check={
-                <ObjectiveCheck
-                  keys={keys}
-                  label={t("progress.markObjective", {
-                    name: row.text,
-                    number: formatNumber(number + 1, i18n.language),
-                  })}
-                  keyShortcut={current ? progressShortcut : undefined}
-                />
-              }
-            />
-          );
-        })}
-      </ol>
+      <ol className="w-full space-y-1.5">{ordered.map(renderRow)}</ol>
+      {unordered.length === 0 ? null : (
+        <>
+          {/* The quest graph never reaches these steps, so their place among the others is a guess. */}
+          <h3 id={unorderedHeading} className="text-2xl/[1.1] text-w3-muted uppercase">
+            {t("quests.orderUnknown")}
+          </h3>
+          <ol aria-labelledby={unorderedHeading} className="w-full space-y-1.5">
+            {unordered.map(renderRow)}
+          </ol>
+        </>
+      )}
       {hidden === 0 ? null : (
         <p className="text-w3-body w3-type-body">{t("quests.hidden", { count: hidden })}</p>
       )}

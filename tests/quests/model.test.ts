@@ -34,6 +34,7 @@ import {
   q2,
   strings,
   vaultFloor,
+  withUnorderedErrand,
 } from "./data.ts";
 
 const summary = (markers: ReturnType<typeof markersOf>) =>
@@ -65,6 +66,24 @@ test("until revealed, the objectives read in play order up to the third not done
     0, 1, 2, 3, 4, 5,
   ]);
   expect(hiddenCount(errand!, true)).toBe(0);
+});
+
+test("objectives flagged as unordered come last, whatever their play order, and their rows say so", () => {
+  const flagged = withUnorderedErrand([0, 3]);
+  const quest = flagged.quests.find(({ id }) => id === q1)!;
+  expect(visibleObjectives(quest, true).map(({ order }) => order)).toEqual([1, 2, 4, 5, 0, 3]);
+  expect(
+    objectiveRows(quest, true, strings).map(({ text, orderUnknown }) => [text, orderUnknown]),
+  ).toEqual([
+    ["Search the old orchard.", false],
+    ["Find the strongbox in the vault.", false],
+    ["Talk to the courier.", false],
+    ["Open the sealed door.", false],
+    ["Read the notice at the crossing.", true],
+    ["Wait until dusk.", true],
+  ]);
+  // Without a flag the ranks alone decide, as before.
+  expect(objectiveRows(errand!, true, strings).some((row) => row.orderUnknown)).toBe(false);
 });
 
 test("each location variant gives the markers its stored positions allow", () => {

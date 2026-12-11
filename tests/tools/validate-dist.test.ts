@@ -189,6 +189,31 @@ test("a hub's totals must match its region's places and quests", () => {
   ]);
 });
 
+test("an objective flagged as unordered must come after the ordered ones", () => {
+  const dist = goodDist();
+  const manifestPath = entryOf(dist).regions[0]!.manifest;
+  const questsPath = join(
+    dist,
+    posix.dirname(manifestPath),
+    manifestOf(join(dist, manifestPath)).files.quests!,
+  );
+  const file = readJson(questsPath) as {
+    quests: Array<{
+      objectives: Array<{ id: string; playOrder?: number; orderUnknown?: true }>;
+    }>;
+  };
+  const quest = file.quests.find(({ objectives }) =>
+    objectives.some(({ orderUnknown }) => orderUnknown === true),
+  )!;
+  expect(validateDist(dist)).toEqual([]);
+  const flagged = quest.objectives.find(({ orderUnknown }) => orderUnknown === true)!;
+  flagged.playOrder = 0;
+  writeFileSync(questsPath, JSON.stringify(file));
+  expect(validateDist(dist)).toEqual([
+    `objective with an unknown order not after the ordered ones: ${flagged.id}`,
+  ]);
+});
+
 test("catalogue projections must be present and match their schemas", () => {
   const dist = goodDist();
   const manifestPath = manifestPathOf(dist);

@@ -229,8 +229,18 @@ test("objectives take their play order from the quest graph, and those it never 
       .objectives.toSorted((a, b) => (a.playOrder ?? 0) - (b.playOrder ?? 0))
       .map(({ id }) => id.slice(-1)),
   ).toEqual(["2", "1", "5", "3", "4", "6", "7", "8", "9", "A", "B"]);
-  // The graph reaches none of quest 2's objectives: no play order, the journal's stands.
+  // The eight it never reaches carry the flag the journal lists them apart by.
+  expect(
+    quest(Q1)
+      .objectives.filter(({ orderUnknown }) => orderUnknown === true)
+      .map(({ id }) => id.slice(-1)),
+  ).toEqual(["3", "4", "6", "7", "8", "9", "A", "B"]);
+  expect(quest(Q1).objectives.filter(({ orderUnknown }) => orderUnknown === undefined).length).toBe(
+    3,
+  );
+  // The graph reaches none of quest 2's objectives: no play order and no flag, the journal's stands.
   expect(quest(Q2).objectives.map(({ playOrder }) => playOrder)).toEqual([undefined]);
+  expect(quest(Q2).objectives.map(({ orderUnknown }) => orderUnknown)).toEqual([undefined]);
   expect(
     data.coverage.sources.filter(
       ({ family, region }) => /play-order/.test(family) && region === undefined,
@@ -264,8 +274,14 @@ test("an objective the graph never reaches comes after every reached one, in jou
   expect(playOrderOf(steps, ["a", "b", "c", "d", "e", "f"])).toEqual({
     reached: 3,
     ranks: [2, 3, 0, 4, 1, 5],
+    unreached: [false, true, false, true, false, true],
   });
-  expect(playOrderOf(undefined, ["a", "b"])).toEqual({ reached: 0, ranks: undefined });
+  // Nothing reached: no rank and nothing singled out.
+  expect(playOrderOf(undefined, ["a", "b"])).toEqual({
+    reached: 0,
+    ranks: undefined,
+    unreached: [false, false],
+  });
 });
 
 test("two quests that share an objective GUID get two objective IDs", () => {

@@ -409,6 +409,9 @@ export const QuestObjective = Schema.Struct({
   // Its place among the quest's objectives in play order from 0, which the quest graph gives;
   // absent when the graph reaches none of them (docs/data-sources.md, Objective play order).
   playOrder: Schema.optionalKey(Schema.Natural),
+  // True when the graph walk reached other objectives of the quest but not this one, so its
+  // `playOrder` is a guess; the journal lists it apart (docs/data-sources.md, Objective play order).
+  orderUnknown: Schema.optionalKey(Schema.Literal(true)),
 });
 export type QuestObjective = typeof QuestObjective.Type;
 
