@@ -77,20 +77,19 @@ export function MonsterView(props: {
             {status}
           </p>
         </div>
-        <CloseButton
-          label={t("monster.view.close", { heading })}
-          onClick={props.onClose}
-          className="-me-1.5 -mt-1.5"
-        />
+        {/* 6 px out, so the × sits 4 px inside the frame, as the item view's does. */}
+        <div className="-me-1.5 -mt-1.5 flex">
+          <CopyLinkButton name={t("monster.view.copy")} onCopy={props.onCopy} />
+          <CloseButton label={t("monster.view.close", { heading })} onClick={props.onClose} />
+        </div>
       </div>
-      <div className="flex flex-wrap items-stretch gap-2.5">
-        {props.onFit === undefined ? null : (
+      {props.onFit === undefined ? null : (
+        <div className="flex flex-wrap items-stretch gap-2.5">
           <Button className={`${TEXT_BUTTON} min-h-10`} onClick={props.onFit}>
             {t("monster.view.fit")}
           </Button>
-        )}
-        <CopyLinkButton name={t("monster.view.copy")} onCopy={props.onCopy} className="min-h-10" />
-      </div>
+        </div>
+      )}
       {others.length === 0 ? null : (
         <section className="grid gap-1">
           <h3 className="text-w3-title w3-type-counter">{t("monster.view.otherRegions")}</h3>

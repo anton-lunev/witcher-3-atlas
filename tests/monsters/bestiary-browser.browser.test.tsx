@@ -168,3 +168,27 @@ test("a region link in the view stacks its name over its count on one left edge,
   expect(Math.abs(name!.left - count!.left)).toBeLessThanOrEqual(0.5);
   expect(count!.top).toBeGreaterThanOrEqual(name!.bottom - 0.5);
 });
+
+test("the view's Copy link sits in the header beside its ×, and Show all on the map keeps a row", async () => {
+  await openApp(`/fixture-land?monster=${WOLF}`);
+  const view = page.getByRole("region", { name: heading(wolf) });
+  const copy = view.getByRole("button", { name: en.monster.view.copy });
+  const close = view.getByRole("button", {
+    name: fill(en.monster.view.close, { heading: heading(wolf) }),
+  });
+  const fit = view.getByRole("button", { name: en.monster.view.fit });
+  await expect.element(fit).toBeVisible();
+  const [c, x, f, title] = [
+    copy,
+    close,
+    fit,
+    view.getByRole("heading", { name: heading(wolf) }),
+  ].map((each) => each.element().getBoundingClientRect());
+  const within = (value: number) => expect(value).toBeLessThanOrEqual(0.5);
+  within(Math.abs(c!.width - 44));
+  within(Math.abs(c!.height - 44));
+  within(Math.abs(c!.top - x!.top));
+  within(Math.abs(c!.right - x!.left));
+  expect(f!.top).toBeGreaterThan(title!.bottom);
+  expect(f!.top).toBeGreaterThanOrEqual(c!.bottom - 0.5 - 6);
+});
