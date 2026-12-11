@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
@@ -79,7 +79,7 @@ import { openPlace, showInOpen } from "../interiors/go-inside.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { coveredBoxes, fitOpen, levelAtLeast, showOpen } from "../interiors/go-inside.ts";
 import { entranceFloors } from "../interiors/model.ts";
-import { AtlasMap } from "../map/AtlasMap.tsx";
+import { AtlasMap, type AtlasMapProps } from "../map/AtlasMap.tsx";
 import { PIN_ZOOM } from "../map/camera.ts";
 import { isFastTravel } from "../map/features.ts";
 import { pinsInExtent } from "../map/selection.ts";
@@ -114,6 +114,7 @@ import {
   interiorsOnMapAtom,
   lastViewAtom,
   legendOpenAtom,
+  type StoredView,
   placeNamesAtom,
   questJournalAtom,
   spoilersAtom,
@@ -126,10 +127,12 @@ import {
 } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import {
-  cameraOf,
   itemOf,
   itemParam,
   parseRegionSearch,
+  useHasCamera,
+  useReadCamera,
+  useRegionCamera,
   useRegionParam,
   useRegionSearch,
 } from "../state/url.ts";
@@ -174,6 +177,17 @@ const indoorLevels = memoize(
   (index: InteriorIndex) => (feature: Feature) => indoorAt(index, feature.floorId),
 );
 const noIndoorLevel = () => undefined;
+const isStored = (view: StoredView | undefined): boolean => view !== undefined;
+
+// The one part of the page that follows the camera, so a pan or zoom renders the map alone; the
+// children are the page's elements, which React then skips.
+function CameraMap(props: Omit<AtlasMapProps, "camera"> & { readonly id: RegionId }): ReactNode {
+  const { id, ...rest } = props;
+  const camera = useRegionCamera();
+  const lastView = useAtomValue(lastViewAtom(id));
+  return <AtlasMap {...rest} camera={camera ?? lastView} />;
+}
+
 function subscribeFocus(change: () => void): () => void {
   document.addEventListener("focusin", change);
   document.addEventListener("focusout", change);
@@ -211,7 +225,10 @@ function RegionPage(): ReactNode {
   const [placeNames, setPlaceNames] = useAtom(placeNamesAtom);
   const shownLevels = useAtomValue(shownLevelsAtom);
   const spoilers = useAtomValue(spoilersAtom);
-  const [lastView, setLastView] = useAtom(lastViewAtom(id));
+  const setLastView = useAtomSet(lastViewAtom(id));
+  const viewStored = useAtomValue(lastViewAtom(id), isStored);
+  const hasCamera = useHasCamera();
+  const readCamera = useReadCamera();
   const [map, setMap] = useState<OlMap>();
   // The region the map was made for: one render can still hold the last region's map.
   const mapRegion = useRef<RegionId>(undefined);
@@ -422,7 +439,7 @@ function RegionPage(): ReactNode {
   // does, fits it once. Read on arrival: the map writes its first camera before the quests load.
   const arrivalOf = () => ({
     region: id,
-    quest: cameraOf(search) === undefined ? search.quest : undefined,
+    quest: hasCamera ? undefined : search.quest,
   });
   const [arrival, setArrival] = useState(arrivalOf);
   if (arrival.region !== id) setArrival(arrivalOf());
@@ -481,9 +498,7 @@ function RegionPage(): ReactNode {
   // A link without a camera opens on its pin; with no stored view either, a region whose pins
   // gather in a small part of it opens on them (docs/ui.md section 6.20).
   const opening = useRef(
-    cameraOf(search) === undefined
-      ? { sel: search.sel, pins: search.sel === undefined && lastView === undefined }
-      : undefined,
+    hasCamera ? undefined : { sel: search.sel, pins: search.sel === undefined && !viewStored },
   );
   const openView = useEffectEvent((ready: OlMap) => {
     const wanted = opening.current;
@@ -559,7 +574,7 @@ function RegionPage(): ReactNode {
     fitOpen(map, extent, (fit) => levelAtLeast(map, Math.max(fit, PIN_ZOOM)));
   };
   const itemKey = itemName === undefined ? undefined : `${id} ${itemName}`;
-  const itemFitted = useRef(cameraOf(search) === undefined ? undefined : itemKey);
+  const itemFitted = useRef(hasCamera ? itemKey : undefined);
   const fitArrivedItem = useEffectEvent(() => afterLayout(fitItem));
   useEffect(() => {
     if (itemKey === undefined) {
@@ -596,8 +611,6 @@ function RegionPage(): ReactNode {
     );
   }
 
-  const camera = cameraOf(search);
-  const restored = camera === undefined ? lastView : undefined;
   const revealed = quest !== undefined && spoilers.includes(quest.id);
   // A journal line can stand for several objectives of one text; they are marked together.
   const focusedRow =
@@ -704,7 +717,7 @@ function RegionPage(): ReactNode {
   // Choosing an objective zooms in to it, never out (docs/ui.md §6.13, Quest camera). Like a chosen
   // place, it comes to the map's open part once its card is laid out.
   const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) => {
-    const res = camera?.res ?? map?.getView().getResolution();
+    const res = readCamera()?.res ?? map?.getView().getResolution();
     setSearch(
       {
         x,
@@ -1450,9 +1463,9 @@ function RegionPage(): ReactNode {
       />
       {desktop ? desktopTop : phoneBefore}
       <div className={MAP_BOX}>
-        <AtlasMap
+        <CameraMap
+          id={id}
           region={region}
-          camera={camera ?? restored}
           onMapReady={(ready) => {
             mapRegion.current = id;
             setMap(ready);
@@ -1561,7 +1574,7 @@ function RegionPage(): ReactNode {
             card={desktop ? cardBox : null}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
           />
-        </AtlasMap>
+        </CameraMap>
       </div>
       {desktop ? desktopBottom : phoneAfter}
     </div>
