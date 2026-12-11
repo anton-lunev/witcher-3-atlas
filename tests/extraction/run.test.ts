@@ -3,7 +3,18 @@ import { join, resolve } from "node:path";
 import { Order, Schema } from "effect";
 import { expect, test } from "vitest";
 import { ITEM_DETAIL_SHARDS } from "../../src/data/item-details.ts";
-import { type AtlasEntry, type Feature, LegendFile, SearchFile } from "../../src/data/schema.ts";
+import { completionKeys } from "../../src/data/completion.ts";
+import {
+  type AtlasEntry,
+  CompletionFile,
+  CompletionKeysFile,
+  ContainersFile,
+  type Feature,
+  LegendFile,
+  MerchantsFile,
+  QuestIndex,
+  SearchFile,
+} from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import { buildIndex } from "../../src/search/index.ts";
 import { openBundle } from "../../tools/extract/bundles.ts";
@@ -84,6 +95,8 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
   ).toEqual([
     "atlas.json",
     "data/.atlas-export",
+    "data/completion-keys.<hash>.json",
+    "data/completion.<hash>.json",
     "data/coverage.<hash>.json",
     "data/gwent.<hash>.json",
     "data/gwent/fixture_hero_art-small.<hash>.webp",
@@ -140,6 +153,8 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
       },
     ],
     coverage: expect.stringMatching(/^data\/coverage\.[0-9a-f]{16}\.json$/),
+    completion: expect.stringMatching(/^data\/completion\.[0-9a-f]{16}\.json$/),
+    completionKeys: expect.stringMatching(/^data\/completion-keys\.[0-9a-f]{16}\.json$/),
     gwent: expect.stringMatching(/^data\/gwent\.[0-9a-f]{16}\.json$/),
     legend: expect.stringMatching(/^data\/legend\.[0-9a-f]{16}\.json$/),
     loot: expect.stringMatching(/^data\/loot\.[0-9a-f]{16}\.json$/),
@@ -147,6 +162,38 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     search: expect.stringMatching(/^data\/search\.[0-9a-f]{16}\.json$/),
     worldView: expect.stringMatching(/^data\/world-view\.[0-9a-f]{16}\.json$/),
   });
+});
+
+test("the completion files hold the region's legend counts, by the region page's own rule", () => {
+  const regionFile = <S extends Schema.ConstraintDecoder<unknown>>(
+    file: string | undefined,
+    schema: S,
+  ): S["Type"] =>
+    Schema.decodeUnknownSync(schema)(readJson(join(out, "data/regions/fixture-land", file ?? "")));
+  const groups = completionKeys({
+    features: data.features.features,
+    featured: regionFile(data.manifest.files.featuredContainers, ContainersFile),
+    quests: regionFile(data.manifest.files.quests, QuestIndex),
+    merchants: regionFile(data.manifest.files.merchants, MerchantsFile),
+  });
+  const keys = Schema.decodeUnknownSync(CompletionKeysFile)(
+    readJson(join(out, entry.completionKeys ?? "")),
+  );
+  const totals = Schema.decodeUnknownSync(CompletionFile)(
+    readJson(join(out, entry.completion ?? "")),
+  );
+  expect(keys).toEqual({ regions: [{ region: "fixture-land", groups }] });
+  expect(totals.regions[0]?.groups).toEqual(
+    groups.map(({ group, keys: members }) => ({ group, total: members.length })),
+  );
+  // Every pin and quest of the fixture is in one group, and only notable containers count.
+  const counted = groups.flatMap(({ keys: members }) => members);
+  expect(counted.filter((key) => key.startsWith("quest:"))).toHaveLength(
+    regionFile(data.manifest.files.quests, QuestIndex).quests.length,
+  );
+  expect(groups.map(({ group }) => group)).toEqual(
+    expect.arrayContaining(["general", "exploration", "notable", "merchants"]),
+  );
 });
 
 test("the region manifest has the map's bounds and both layers", () => {

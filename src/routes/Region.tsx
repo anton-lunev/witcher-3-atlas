@@ -133,6 +133,7 @@ import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
+import { RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
@@ -920,6 +921,7 @@ function RegionPage(): ReactNode {
         />
       }
       catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+      summary={<RegionCompletion region={id} legend={legend} strings={strings} />}
       catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
       onResetCatalog={catalog.reset}
       onHideCatalog={catalog.hide}

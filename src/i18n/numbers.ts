@@ -10,6 +10,22 @@ export function formatNumber(value: number, language: string | undefined): strin
   return format.format(value);
 }
 
+const percentFormats = new Map<string, Intl.NumberFormat>();
+
+// A share from 0 to 1 as the language writes a whole percentage.
+export function formatPercent(share: number, language: string | undefined): string {
+  const key = language ?? "";
+  let format = percentFormats.get(key);
+  if (format === undefined) {
+    format = new Intl.NumberFormat(key === "" ? undefined : key, {
+      style: "percent",
+      maximumFractionDigits: 0,
+    });
+    percentFormats.set(key, format);
+  }
+  return format.format(share);
+}
+
 const listFormats = new Map<string, Intl.ListFormat>();
 
 export function formatList(

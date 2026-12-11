@@ -2,8 +2,11 @@ import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { Predicate, Schema } from "effect";
+import { completionKeys, type GroupKeys } from "../src/data/completion.ts";
 import {
   AtlasEntry,
+  CompletionFile,
+  CompletionKeysFile,
   ContainersFile,
   FeaturesFile,
   FloorContainers,
@@ -250,6 +253,18 @@ export function validateDist(
     else if (!tableIds.has(table)) problems.add(`unknown loot table: ${table} in ${file}`);
   };
 
+  const completion =
+    atlas.completion === undefined
+      ? undefined
+      : readManifest(atlas.completion, Schema.decodeUnknownSync(CompletionFile));
+  const completionKeysFile =
+    atlas.completionKeys === undefined
+      ? undefined
+      : readManifest(atlas.completionKeys, Schema.decodeUnknownSync(CompletionKeysFile));
+  if ((atlas.completion === undefined) !== (atlas.completionKeys === undefined))
+    problems.add("completion totals and keys must ship together");
+  const expectedCompletion = new Map<string, ReadonlyArray<GroupKeys>>();
+
   const playerPins = new Set<string>();
   const merchantIds = new Set<string>();
   // A file that does not decode is reported once; the Gwent checks then skip what it would list.
@@ -291,10 +306,12 @@ export function validateDist(
       }
     }
     const containerCounts: Array<number | undefined> = [];
+    let featuredFile: ContainersFile | undefined;
     for (const file of [containers, featuredContainers]) {
       if (file === undefined) continue;
       const name = posix.join(manifestDir, file);
       const read = readManifest(name, decodeContainers);
+      if (file === featuredContainers) featuredFile = read;
       containerCounts.push(file === featuredContainers ? read?.total : read?.containers.length);
       for (const template of read?.templates ?? []) {
         for (const { table } of template.params.flatMap((param) => param.tables)) {
@@ -330,9 +347,10 @@ export function validateDist(
         quests === undefined ? undefined : (questIndex?.quests.length ?? hub.totals.quests);
       if (hub.totals.quests !== questTotal) problems.add(`world view quests total: ${hub.hub}`);
     }
+    let merchantsFile: MerchantsFile | undefined;
     if (merchants !== undefined) {
       const file = posix.join(manifestDir, merchants);
-      const merchantsFile = readManifest(file, decodeMerchants);
+      merchantsFile = readManifest(file, decodeMerchants);
       if (merchantsFile === undefined) regionsRead = false;
       for (const merchant of merchantsFile?.merchants ?? []) {
         merchantIds.add(merchant.id);
@@ -340,6 +358,15 @@ export function validateDist(
           if (!UNDEFINED_STOCK.has(table)) requireTable(file, table);
         }
       }
+    }
+    if (featuresFile !== undefined) {
+      const groups = completionKeys({
+        features: featuresFile.features,
+        featured: featuredFile,
+        quests: questIndex,
+        merchants: merchantsFile,
+      });
+      if (groups.length > 0) expectedCompletion.set(region.id, groups);
     }
     if (interiors !== undefined) {
       const index = readManifest(posix.join(manifestDir, interiors), decodeInteriors);
@@ -351,6 +378,26 @@ export function validateDist(
     }
     for (const layer of manifest.layers) {
       if (layer._tag === "Available") checkTiles(files, problems, manifestDir, layer);
+    }
+  }
+
+  // The start page counts with these files in place of the region files (docs/ui.md section 6.16).
+  if (regionsRead && completion !== undefined && completionKeysFile !== undefined) {
+    const shipped = (rows: ReadonlyArray<{ region: string; groups: ReadonlyArray<unknown> }>) =>
+      new Map(rows.map(({ region, groups }) => [region, JSON.stringify(groups)]));
+    const totals = shipped(completion.regions);
+    const keys = shipped(completionKeysFile.regions);
+    for (const region of new Set([
+      ...expectedCompletion.keys(),
+      ...totals.keys(),
+      ...keys.keys(),
+    ])) {
+      const groups = expectedCompletion.get(region) ?? [];
+      const expectedTotals = JSON.stringify(
+        groups.map(({ group, keys: members }) => ({ group, total: members.length })),
+      );
+      if (totals.get(region) !== expectedTotals) problems.add(`completion totals: ${region}`);
+      if (keys.get(region) !== JSON.stringify(groups)) problems.add(`completion keys: ${region}`);
     }
   }
 

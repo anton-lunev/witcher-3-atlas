@@ -2,7 +2,8 @@ import { createAgent } from "@ui-sdk/react/agent";
 import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { QuestIndex } from "../../src/data/schema.ts";
+import { completionKeys } from "../../src/data/completion.ts";
+import { FeaturesFile, QuestIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, manifestOf, NO_ARTWORK, recordImages, requestedUrls, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
@@ -464,6 +465,123 @@ test("on a phone the page scrolls as one and ends with the attribution, under th
     last.getBoundingClientRect().bottom,
   );
   expect(page.getByRole("contentinfo").query()).toBeNull();
+});
+
+// The extractor's own files for FILES' region: the totals for the first load, the keys behind them.
+const GROUPS = completionKeys({
+  features: Schema.decodeSync(FeaturesFile)({ region: "fixture-land", features: PLACES }).features,
+  featured: undefined,
+  quests: index,
+  merchants: undefined,
+});
+const KEYS_URL = "/data/completion-keys.1111111111111111.json";
+const COMPLETED: Readonly<Record<string, unknown>> = {
+  ...FILES,
+  "/atlas.json": {
+    ...(FILES["/atlas.json"] as object),
+    completion: "data/completion.2222222222222222.json",
+    completionKeys: KEYS_URL.slice(1),
+  },
+  "/data/completion.2222222222222222.json": {
+    regions: [
+      {
+        region: "fixture-land",
+        groups: GROUPS.map(({ group, keys }) => ({ group, total: keys.length })),
+      },
+    ],
+  },
+  [KEYS_URL]: { regions: [{ region: "fixture-land", groups: GROUPS }] },
+};
+const TOTAL = PLACES.length + index.quests.length;
+const meter = (name: string) => page.getByRole("meter", { name });
+const valueOf = (name: string) => () =>
+  meter(name).query()?.querySelector('[data-slot="meter-value"]')?.textContent;
+const figure = (found: number) =>
+  fill(en.completion.figure, {
+    found,
+    total: TOTAL,
+    percent: `${Math.floor((found / TOTAL) * 100)}%`,
+  });
+// Another tab marks a place: the page hears the storage event, as it does for a mark of its own.
+const markInAnotherTab = (key: string) => {
+  const value = JSON.stringify({ version: 1, entries: { [key]: FOUND } });
+  localStorage.setItem("atlas.progress", value);
+  dispatchEvent(new StorageEvent("storage", { key: "atlas.progress", newValue: value }));
+};
+
+test("the start page shows the game's completion and each region's in its card, with no region file or keys", async () => {
+  const spy = serve(COMPLETED);
+  await openApp("/");
+  const game = meter(en.completion.gameMeter);
+  await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(0));
+  await expect
+    .element(game)
+    .toHaveAttribute(
+      "aria-valuetext",
+      fill(en.completion.value_other, { found: 0, total: TOTAL, percent: "0%" }),
+    );
+  await userEvent.hover(regions().getByRole("link", { name: "Fixture Coast" }));
+  await expect.element(cardOf("Fixture Coast")).toBeVisible();
+  await expect
+    .poll(valueOf(fill(en.completion.regionMeter, { name: "Fixture Coast" })))
+    .toBe(figure(0));
+  // The counts come from the completion file, not the world view's older totals.
+  expect(cardOf("Fixture Coast").element().textContent).toContain(
+    `${en.home.card.places}${PLACES.length}`,
+  );
+  await expect.element(page.getByRole("status")).toHaveTextContent(
+    fill(en.home.card.announcementCompletion, {
+      name: "Fixture Coast",
+      places: PLACES.length,
+      quests: index.quests.length,
+      completion: "0%",
+    }),
+  );
+  // A region the totals do not name shows no figure in the Other regions list.
+  expect(meter(fill(en.completion.regionMeter, { name: "outdoor-only" })).query()).toBeNull();
+  expect(requestedUrls(spy).filter((url) => url.includes("/regions/") || url === KEYS_URL)).toEqual(
+    [],
+  );
+});
+
+test("a place marked found raises the world view's figures, from the keys file alone", async () => {
+  const spy = serve(COMPLETED);
+  await openApp("/");
+  await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(0));
+  markInAnotherTab("feature:fixture-land/RoadSign/sign-a");
+  await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(1));
+  await userEvent.hover(regions().getByRole("link", { name: "Fixture Land" }));
+  const card = cardOf("Fixture Land");
+  await expect.element(card).toBeVisible();
+  await expect
+    .poll(() => card.element().textContent)
+    .toContain(fill(en.progress.foundDescription, { found: "1", total: String(PLACES.length) }));
+  await expect
+    .poll(valueOf(fill(en.completion.regionMeter, { name: "Fixture Land" })))
+    .toBe(figure(1));
+  const urls = requestedUrls(spy);
+  expect(urls.filter((url) => url === KEYS_URL)).toHaveLength(1);
+  expect(urls.filter((url) => url.includes("/regions/"))).toEqual([]);
+});
+
+test("on a phone each region in the list shows its completion, which a mark raises", async () => {
+  await page.viewport(390, 844);
+  serve(COMPLETED);
+  await openApp("/");
+  const coast = valueOf(fill(en.completion.regionMeter, { name: "Fixture Coast" }));
+  await expect.poll(coast).toBe(figure(0));
+  await expect.element(meter(en.completion.gameMeter)).toBeVisible();
+  markInAnotherTab(`quest:${Q1}`);
+  await expect.poll(coast).toBe(figure(1));
+  await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(1));
+  // The figure sits outside the link, so the region's name stays the link's name for agents.
+  await expect
+    .element(
+      page
+        .getByRole("list", { name: en.home.allRegions })
+        .getByRole("link", { name: "Fixture Coast", exact: true }),
+    )
+    .toBeVisible();
 });
 
 test("without a world view the home page lists the regions", async () => {

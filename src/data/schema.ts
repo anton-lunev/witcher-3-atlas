@@ -1377,6 +1377,49 @@ export const WorldViewFile = Schema.Struct({
 });
 export type WorldViewFile = typeof WorldViewFile.Type;
 
+// What a region's completion counts, as the legend's badges count it (docs/ui.md section 6.5):
+// the five pin categories, the four quest types, the notable containers and the placed merchants.
+export const CompletionGroup = Schema.Literals([
+  "general",
+  "exploration",
+  "buffs",
+  "other",
+  "hidden",
+  "main",
+  "secondary",
+  "contract",
+  "treasure-hunt",
+  "notable",
+  "merchants",
+]);
+export type CompletionGroup = typeof CompletionGroup.Type;
+
+// Each region's group totals, small enough for the start page's first load. A group with no
+// members is left out, and so is a region with no group.
+export const CompletionFile = Schema.Struct({
+  regions: Schema.Array(
+    Schema.Struct({
+      region: RegionId,
+      groups: Schema.Array(Schema.Struct({ group: CompletionGroup, total: Schema.Natural })),
+    }),
+  ),
+});
+export type CompletionFile = typeof CompletionFile.Type;
+
+// The progress keys behind each total, as `atlas.progress` stores them, loaded only once
+// something is marked. A key repeats where the legend counts two pins of one container.
+export const CompletionKeysFile = Schema.Struct({
+  regions: Schema.Array(
+    Schema.Struct({
+      region: RegionId,
+      groups: Schema.Array(
+        Schema.Struct({ group: CompletionGroup, keys: Schema.Array(Schema.String) }),
+      ),
+    }),
+  ),
+});
+export type CompletionKeysFile = typeof CompletionKeysFile.Type;
+
 // The game's names of the pin types that occur in this build and of the five filter categories.
 // A type or category whose key the English table lacks has no `nameStringId`.
 // `sharedNameStringIds`: character names more than one of the game's characters carries ("Merchant").
@@ -1428,5 +1471,9 @@ export const AtlasEntry = Schema.Struct({
   // The search index relative to atlas.json, loaded when the search field is first used; absent
   // in extracts before 2026-12-10.
   search: Schema.optionalKey(Schema.String),
+  // Each region's completion totals and, loaded once something is marked, the keys behind them,
+  // both relative to atlas.json; absent in extracts before 2026-12-10.
+  completion: Schema.optionalKey(Schema.String),
+  completionKeys: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;

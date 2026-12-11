@@ -158,6 +158,10 @@ export function containerPin(details: ContainerDetails, strings: StringsFile | u
 const containersByFile = new WeakMap<ContainersFile, ReadonlyMap<FeatureId, ContainerDetails>>();
 const emptyContainers: ReadonlyMap<FeatureId, ContainerDetails> = new Map();
 
+// A notable container that no pin of the features file stands for: the map draws its own pin.
+export const isFeatured = (container: Container): boolean =>
+  container.notable !== undefined && container.pins === undefined;
+
 export function containerDetails(
   file: ContainersFile | undefined,
 ): ReadonlyMap<FeatureId, ContainerDetails> {

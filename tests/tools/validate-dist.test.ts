@@ -189,6 +189,44 @@ test("a hub's totals must match its region's places and quests", () => {
   ]);
 });
 
+test("the completion totals and keys must match the region's files and ship together", () => {
+  const dist = goodDist();
+  const entry = entryOf(dist);
+  const totalsPath = join(dist, entry.completion!);
+  const keysPath = join(dist, entry.completionKeys!);
+  const totals = readJson(totalsPath) as {
+    regions: Array<{ groups: Array<{ group: string; total: number }> }>;
+  };
+  const keys = readJson(keysPath) as {
+    regions: Array<{ groups: Array<{ group: string; keys: Array<string> }> }>;
+  };
+  writeFileSync(
+    totalsPath,
+    JSON.stringify({
+      regions: totals.regions.map((region) => ({
+        ...region,
+        groups: region.groups.map((group) => ({ ...group, total: group.total + 1 })),
+      })),
+    }),
+  );
+  writeFileSync(
+    keysPath,
+    JSON.stringify({
+      regions: keys.regions.map((region) => ({
+        ...region,
+        groups: region.groups.map((group) => ({ ...group, keys: group.keys.slice(1) })),
+      })),
+    }),
+  );
+  expect(validateDist(dist)).toEqual([
+    "completion keys: fixture-land",
+    "completion totals: fixture-land",
+  ]);
+  const { completionKeys: _keys, ...withoutKeys } = entry;
+  writeFileSync(join(dist, "atlas.json"), stableJson(Schema.encodeSync(AtlasEntry)(withoutKeys)));
+  expect(validateDist(dist)).toEqual(["completion totals and keys must ship together"]);
+});
+
 test("catalogue projections must be present and match their schemas", () => {
   const dist = goodDist();
   const manifestPath = manifestPathOf(dist);

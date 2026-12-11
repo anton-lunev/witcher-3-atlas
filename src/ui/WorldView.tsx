@@ -22,6 +22,13 @@ import {
   successOf,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
+import {
+  type GroupTally,
+  PIN_GROUPS,
+  QUEST_GROUPS,
+  completionShare,
+  sumTallies,
+} from "../data/completion.ts";
 import { regionName, textOf } from "../data/names.ts";
 import {
   type Tally,
@@ -30,9 +37,11 @@ import {
   placesTally,
   questsTally,
 } from "../data/region-summary.ts";
+import { useCompletion, type WorldCompletion } from "../data/useCompletion.ts";
 import type { AtlasEntry, StringsFile, WorldArt, WorldHub, WorldViewFile } from "../data/schema.ts";
-import { formatList, formatNumber } from "../i18n/numbers.ts";
+import { formatList, formatNumber, formatPercent } from "../i18n/numbers.ts";
 import { progressAtom } from "../state/progress-storage.ts";
+import { CompletionMeter } from "./CompletionMeter.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { HINT_LABEL, PANEL, TEXT_BUTTON } from "./classes.ts";
 import { GameSymbol, GameUiContext, artFile, usePixelRatio } from "./gameUi.tsx";
@@ -61,6 +70,7 @@ type Row = Tally | null | undefined;
 interface Summary {
   readonly places: Row;
   readonly quests: Row;
+  readonly completion: Row;
 }
 
 // Stage px above and below the icons, and round a label for its shadow (docs/ui.md section 6.16).
@@ -69,8 +79,10 @@ const LABEL_SHADOW = 8;
 // The labels' readable minimum and the window's side gutter, in rem (docs/ui.md section 6.16).
 const LABEL_MIN = 0.875;
 const GUTTER = 0.625;
-// Room above the stage for the title and the hint, from Tailwind's sm.
+// Room above the stage for the title and the hint, from Tailwind's sm, and with the game's
+// completion line under them (docs/ui.md section 6.16).
 const HINT_ROOM = 4.5;
+const COMPLETION_ROOM = 6.25;
 // The smallest touch target, in rem (docs/ui.md section 10).
 const TARGET = 2.75;
 // A label's width per px of type before it is measured: the game's font sets about 0.45 em a letter.
@@ -84,6 +96,8 @@ const CARD_OFFSET = 12;
 const CARD_PADDING = 10;
 const CARD_WIDTH = 18;
 const CARD_HEIGHT = { alone: 7.75, sharing: 11 } as const;
+// The completion meter under the counts (docs/ui.md section 6.16).
+const CARD_COMPLETION = 3;
 const SIDES: ReadonlyArray<Side> = ["right", "left", "bottom", "top"];
 // Tailwind's sm: below it the labels no longer fit at their minimum, so the map is a list as well.
 const SMALL = "(max-width: 39.99rem)";
@@ -189,6 +203,7 @@ function fit(
   painting: Box,
   widths: ReadonlyMap<string, number>,
   labelled: boolean,
+  hintRoom: number,
 ): Fit {
   const icons = shown.map(({ hub }) => hub.rest.box);
   // Under the hint, its room is the room above the icons.
@@ -225,7 +240,7 @@ function fit(
       ...(away > 0 ? [`calc((${half} - ${label.perPx * LABEL_MIN}rem) / ${away})`] : []),
     ];
   });
-  const room = labelled ? `${HINT_ROOM}rem` : "0rem";
+  const room = labelled ? `${hintRoom}rem` : "0rem";
   const smallest = Math.min(
     ...[...hits.values()].flatMap(([, , width, height]) => [width, height]),
   );
@@ -310,16 +325,26 @@ export function WorldView(props: {
     undefined,
   );
   const { file, regions, strings } = props;
+  const completion = useCompletion();
+  const tallies = completion.status === "ready" ? completion.tallies : undefined;
+  const game = tallies === undefined ? undefined : sumTallies([...tallies.values()].flat());
   const places = worldPlaces(file.hubs, regions, strings);
   const shown = places.flatMap(({ hub, name }): Array<Shown> =>
     hub === undefined ? [] : [{ hub, name }],
   );
   const others = places.filter(({ hub }) => hub === undefined);
   const hits = hitBoxes(shown);
-  const stage = fit(shown, hits, file.backdrop.box, widths, !small);
+  const stage = fit(
+    shown,
+    hits,
+    file.backdrop.box,
+    widths,
+    !small,
+    completion.status === "absent" ? HINT_ROOM : COMPLETION_ROOM,
+  );
   const src = (art: WorldArt): string => `${import.meta.env.BASE_URL}${artFile(art.files, ratio)}`;
   const opened = shown.find(({ hub }) => hub.hub === card?.hub);
-  const summary = useSummary(opened?.hub);
+  const summary = useSummary(opened?.hub, completion);
   const sharingOf = (each: Shown): ReadonlyArray<string> =>
     shown.flatMap(({ hub, name }) =>
       hub.region === each.hub.region && hub !== each.hub ? [name] : [],
@@ -338,11 +363,21 @@ export function WorldView(props: {
           note={t("home.otherRegionsNote")}
           className="absolute top-20 left-2.5 z-20 lg:left-15"
           items={others}
+          completion={completion}
         />
       )}
       <div className="pointer-events-none px-2.5 pt-2.5 text-center sm:absolute sm:inset-x-0 sm:top-0 sm:z-10 sm:ps-85 lg:ps-97.5">
         <p className="text-w3-title uppercase w3-type-header w3-glow">{t("app.title")}</p>
         <p className={HINT_LABEL}>{t("home.intro")}</p>
+        {game === undefined || game.total === 0 ? null : (
+          <CompletionMeter
+            label={t("completion.gameMeter")}
+            caption={t("completion.game")}
+            found={game.found}
+            total={game.total}
+            className="mx-auto mt-1 w-full max-w-72"
+          />
+        )}
       </div>
       {/* Only a window too short for TARGET-sized hubs scrolls, and only up and down. */}
       <div
@@ -396,6 +431,7 @@ export function WorldView(props: {
                             each.hub.hub,
                             shown.map(({ hub }) => hub.hub),
                             sharingOf(each).length > 0,
+                            completion.status !== "absent",
                           ),
                         }
                       : current?.hub === each.hub.hub
@@ -406,6 +442,7 @@ export function WorldView(props: {
                 labelEms={widths.get(each.hub.hub)}
                 card={
                   <RegionCard
+                    region={each.hub.region}
                     name={each.name}
                     sharing={sharingOf(each)}
                     summary={card?.hub === each.hub.hub ? summary : undefined}
@@ -426,7 +463,12 @@ export function WorldView(props: {
       {/* The list scrolls, so it ends with the attribution rather than passing under it. */}
       {small ? (
         <>
-          <RegionList heading={t("home.allRegions")} className="px-2.5 pt-5" items={places} />
+          <RegionList
+            heading={t("home.allRegions")}
+            className="px-2.5 pt-5"
+            items={places}
+            completion={completion}
+          />
           <Attribution data-world-list className="m-2.5 self-start" />
         </>
       ) : null}
@@ -467,12 +509,18 @@ const overlapArea = (a: DOMRect, b: DOMRect): number =>
 
 // The side whose card covers the least of the other hubs, among those with room for it, as the
 // card shifts along its side to stay in the window. The first side wins a tie.
-function cardSide(hub: string, hubs: ReadonlyArray<string>, sharing: boolean): Side {
+function cardSide(
+  hub: string,
+  hubs: ReadonlyArray<string>,
+  sharing: boolean,
+  completed: boolean,
+): Side {
   const anchor = hubRect(hub);
   const others = hubs.filter((other) => other !== hub).map(hubRect);
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   const width = Math.min(CARD_WIDTH * rem, innerWidth - 2 * CARD_PADDING);
-  const height = (sharing ? CARD_HEIGHT.sharing : CARD_HEIGHT.alone) * rem;
+  const height =
+    ((sharing ? CARD_HEIGHT.sharing : CARD_HEIGHT.alone) + (completed ? CARD_COMPLETION : 0)) * rem;
   const along = (start: number, size: number, room: number): number =>
     Math.min(Math.max(start, CARD_PADDING), room - CARD_PADDING - size);
   const rectOf = (side: Side): DOMRect | undefined => {
@@ -504,20 +552,31 @@ function cardSide(hub: string, hubs: ReadonlyArray<string>, sharing: boolean): S
   return SIDES.reduce((best, side) => (covered(side) < covered(best) ? side : best));
 }
 
-// The totals come with the world view; a region's files load only to count what is found in it.
-function useSummary(hub: WorldHub | undefined): Summary | undefined {
+// The completion files count the card without any region file. Without them, the totals come with
+// the world view and a region's files load only to count what is found in it.
+function useSummary(hub: WorldHub | undefined, completion: WorldCompletion): Summary | undefined {
   const progress = useAtomValue(progressAtom);
   const region = hub?.region ?? ("" as Region["id"]);
   const totals = hub?.totals;
-  const placesWanted =
-    hub !== undefined && (totals === undefined || hasFoundPlaces(progress, region));
+  const legacy = hub !== undefined && completion.status === "absent";
+  const placesWanted = legacy && (totals === undefined || hasFoundPlaces(progress, region));
   const questsWanted =
-    hub !== undefined &&
-    (totals === undefined || (totals.quests !== undefined && hasFoundQuests(progress)));
+    legacy && (totals === undefined || (totals.quests !== undefined && hasFoundQuests(progress)));
   const features = useOptionalDataAtom(placesWanted, featuresAtom(region));
   const featured = useOptionalDataAtom(placesWanted, featuredContainersAtom(region));
   const quests = useOptionalDataAtom(questsWanted, questsAtom(region));
   if (hub === undefined) return undefined;
+  if (completion.status === "loading")
+    return { places: undefined, quests: undefined, completion: undefined };
+  if (completion.status === "ready") {
+    const groups = completion.tallies.get(region) ?? [];
+    const questTally = sumTallies(groups, QUEST_GROUPS);
+    return {
+      places: sumTallies(groups, PIN_GROUPS),
+      quests: questTally.total === 0 ? null : questTally,
+      completion: sumTallies(groups),
+    };
+  }
   const featuresFile = successOf(features);
   const placesFile =
     featuresFile === undefined || AsyncResult.isInitial(featured)
@@ -532,6 +591,7 @@ function useSummary(hub: WorldHub | undefined): Summary | undefined {
       quests,
       questsFile === undefined ? undefined : questsTally(questsFile, progress),
     ),
+    completion: null,
   };
 }
 
@@ -559,15 +619,21 @@ const tallyText = (t: Translate, language: string, tally: Tally): string =>
 function announcement(t: Translate, language: string, name: string, summary: Summary): string {
   const text = (row: Row): string =>
     row === null ? "" : row === undefined ? t("loading") : tallyText(t, language, row);
-  return t("home.card.announcement", {
-    name,
-    places: text(summary.places),
-    quests: text(summary.quests),
+  const counts = { name, places: text(summary.places), quests: text(summary.quests) };
+  const share = summary.completion;
+  if (share === null) return t("home.card.announcement", counts);
+  return t("home.card.announcementCompletion", {
+    ...counts,
+    completion:
+      share === undefined
+        ? t("loading")
+        : formatPercent(completionShare(share.found, share.total), language),
   });
 }
 
 // The game's map tooltip (docs/ui.md section 6.8): the title on its band, then the region's counts.
 function RegionCard(props: {
+  readonly region: Region["id"];
   readonly name: string;
   readonly sharing: ReadonlyArray<string>;
   readonly summary: Summary | undefined;
@@ -610,6 +676,17 @@ function RegionCard(props: {
           </div>
         ))}
       </dl>
+      {props.summary?.completion === undefined ||
+      props.summary.completion === null ||
+      props.summary.completion.total === 0 ? null : (
+        <CompletionMeter
+          label={t("completion.regionMeter", { name: props.name })}
+          caption={t("home.card.completion")}
+          found={props.summary.completion.found}
+          total={props.summary.completion.total}
+          className="mt-2 px-3.5"
+        />
+      )}
     </div>
   );
 }
@@ -620,8 +697,10 @@ function RegionList(props: {
   readonly note?: string;
   readonly className: string;
   readonly items: ReadonlyArray<WorldPlace>;
+  readonly completion: WorldCompletion;
 }): ReactNode {
   const heading = useId();
+  const tallies = props.completion.status === "ready" ? props.completion.tallies : undefined;
   return (
     <div className={props.className}>
       <h2 id={heading} className={`${HINT_LABEL} ${props.note === undefined ? "mb-2.5" : ""}`}>
@@ -646,10 +725,29 @@ function RegionList(props: {
             >
               {item.name}
             </Button>
+            <ListCompletion name={item.name} groups={tallies?.get(item.region)} />
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+// Under its button, outside the link, so the region's name stays the link's name for the bridge.
+function ListCompletion(props: {
+  readonly name: string;
+  readonly groups: ReadonlyArray<GroupTally> | undefined;
+}): ReactNode {
+  const { t } = useTranslation();
+  if (props.groups === undefined) return null;
+  const { found, total } = sumTallies(props.groups);
+  return total === 0 ? null : (
+    <CompletionMeter
+      label={t("completion.regionMeter", { name: props.name })}
+      found={found}
+      total={total}
+      className="mt-1 px-1"
+    />
   );
 }
 

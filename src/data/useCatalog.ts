@@ -1,7 +1,6 @@
 import { memoize } from "effect/Function";
 import { useAtom } from "@effect/atom-react";
 import type {
-  Container,
   Feature,
   FeatureId,
   ItemId,
@@ -35,6 +34,7 @@ import {
   herbName,
   herbRows,
   isContainerId,
+  isFeatured,
   merchantName,
   merchantPosition,
   type ContainerFilter,
@@ -91,8 +91,6 @@ function memoizeOptional<A extends object, O extends {} | null>(
   return (a) => (a === undefined ? (missing ??= f(undefined)) : present(a));
 }
 
-export const isFeatured = (container: Container): boolean =>
-  container.notable !== undefined && container.pins === undefined;
 const featuredPins = memoize((file: ContainersFile) =>
   memoizeOptional((strings: StringsFile | undefined) =>
     file.containers.flatMap((container) =>

@@ -20,10 +20,23 @@
       "shared": "Shares its map with {{names}}",
       "places": "Places",
       "quests": "Quests",
-      "announcement": "{{name}}: places {{places}}, quests {{quests}}"
+      "announcement": "{{name}}: places {{places}}, quests {{quests}}",
+      "announcementCompletion": "{{name}}: places {{places}}, quests {{quests}}, completion {{completion}}",
+      "completion": "Completion"
     },
     "noData": "No map data was found. Run the extractor first.",
     "otherRegionsNote": "Not on the world map: the game reaches them only through the story."
+  },
+  "completion": {
+    "heading": "Completion",
+    "figure": "{{found}} / {{total}} · {{percent}}",
+    "region": "Region completion",
+    "game": "Whole game",
+    "gameMeter": "Whole game completion",
+    "regionMeter": "Completion of {{name}}",
+    "value_one": "{{found}} of {{total}} place or quest found, {{percent}}",
+    "value_other": "{{found}} of {{total}} places and quests found, {{percent}}",
+    "details": "Completion by category"
   },
   "region": {
     "loading": "Loading the region…",

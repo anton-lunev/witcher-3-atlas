@@ -4,6 +4,8 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { use, useEffect } from "react";
 import {
   AtlasEntry,
+  CompletionFile,
+  CompletionKeysFile,
   ContainersFile,
   FeaturesFile,
   FloorContainers,
@@ -114,6 +116,9 @@ export class AtlasData extends Context.Service<
     readonly worldView: Effect.Effect<WorldViewFile | undefined, ManifestError>;
     // No request, and undefined, when the entry names no search index.
     readonly search: Effect.Effect<SearchFile | undefined, ManifestError>;
+    // No request, and undefined, when the entry names no completion file.
+    readonly completion: Effect.Effect<CompletionFile | undefined, ManifestError>;
+    readonly completionKeys: Effect.Effect<CompletionKeysFile | undefined, ManifestError>;
   }
 >()("atlas/data/AtlasData") {
   static readonly layer: Layer.Layer<AtlasData> = Layer.effect(
@@ -214,6 +219,18 @@ export class AtlasData extends Context.Service<
         return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, SearchFile);
       }).pipe(Effect.withSpan("AtlasData.search"));
 
+      const completion = Effect.gen(function* () {
+        const file = (yield* entry).completion;
+        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, CompletionFile);
+      }).pipe(Effect.withSpan("AtlasData.completion"));
+
+      const completionKeys = Effect.gen(function* () {
+        const file = (yield* entry).completionKeys;
+        return file === undefined
+          ? undefined
+          : yield* fetchJson(`${base}${file}`, CompletionKeysFile);
+      }).pipe(Effect.withSpan("AtlasData.completionKeys"));
+
       return AtlasData.of({
         entry,
         region,
@@ -232,6 +249,8 @@ export class AtlasData extends Context.Service<
         pinSymbols,
         worldView,
         search,
+        completion,
+        completionKeys,
       });
     }),
   );
@@ -283,6 +302,9 @@ export const pinSymbolsAtom = dataAtom((data) => data.pinSymbols);
 export const worldViewAtom = dataAtom((data) => data.worldView);
 // Read only once the search field is first used.
 export const searchAtom = dataAtom((data) => data.search);
+export const completionAtom = dataAtom((data) => data.completion);
+// Read only once progress holds a found mark (docs/ui.md section 6.16).
+export const completionKeysAtom = dataAtom((data) => data.completionKeys);
 
 // An effect, not a handler: any link, address or history entry can mount the page.
 // A mount refreshes a settled failure. Strict Mode runs the effect twice and starts one retry.
