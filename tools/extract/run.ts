@@ -487,7 +487,7 @@ async function extractOpened(
   // Bestiary); before the layer scan, whose monster collector joins as it reads.
   const bestiarySources = readBestiary(game);
   const shippedCreatures = bestiarySources.creatures.filter((creature) =>
-    shipsCreature(creature, (id) => english.strings.has(id)),
+    shipsCreature(creature, english.strings),
   );
   const shippedEntries = new Set(shippedCreatures.map(({ guid }) => guid));
   // A game without bestiary journals (a stage test's) has no kill rule to read.
@@ -981,7 +981,7 @@ async function extractOpened(
       context,
       {
         sources: bestiarySources,
-        hasText: (id) => english.strings.has(id),
+        english: english.strings,
         rules: killRules,
         templates: monsterTemplates,
         art: bestiaryArt,

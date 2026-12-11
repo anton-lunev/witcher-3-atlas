@@ -327,7 +327,7 @@
     --w3-type-scale: 0.8;
   }
 }
-/* Five panel tabs share the 20 rem side panel of a turned phone or tablet (docs/ui.md section 9.4). */
+/* Panel tabs share the 20 rem side panel of a turned phone or tablet (docs/ui.md section 9.4). */
 @media (width < 64rem) and (orientation: landscape) {
   :root {
     --w3-panel-tab-scale: 0.8;
@@ -493,9 +493,9 @@
   background-color: var(--w3-glass);
   -webkit-backdrop-filter: blur(var(--w3-panel-blur));
   backdrop-filter: blur(var(--w3-panel-blur));
-  /* A blur inside a blurred panel would blur only that panel's painting, so the map behind would
-     read through it sharply; there a second glass takes the plain panel fill. */
-  & .w3-glass {
+  /* A nested blur sees only the panel's painting. A modal dialog is in the browser's top layer
+     even when its DOM parent is a panel. */
+  & .w3-glass:not(.w3-frame-dialog) {
     background-color: var(--w3-panel);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

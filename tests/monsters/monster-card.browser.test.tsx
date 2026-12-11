@@ -210,7 +210,7 @@ test("a story spawn without a slot says it comes later, and a save's upscaled le
   await view.unmount();
 });
 
-test("the card follows the English 12-hour and Russian 24-hour clocks", async () => {
+test("the card localizes the clock and signs without a game label", async () => {
   await i18nReady;
   const original = i18n.language;
   onTestFinished(async () => {
@@ -226,6 +226,8 @@ test("the card follows the English 12-hour and Russian 24-hour clocks", async ()
   await expect
     .element(page.getByText(fill(ru.monster.when.nightFromStart, { begin: "21:00", end: "5:00" })))
     .toBeVisible();
+  expect(page.getByText(ru.monster.sign.Aard).query()).not.toBeNull();
+  await expect.element(page.getByText("Igni Sign")).toBeVisible();
 });
 
 test("without a save the bestiary text shows its first paragraph until spoilers are shown", async () => {
