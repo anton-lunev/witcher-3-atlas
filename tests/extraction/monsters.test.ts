@@ -45,10 +45,10 @@ const GUID_A = "A1000000-00000000-00000000-00000001";
 const GUID_NOWHERE = "A1000000-00000000-00000000-000000FF";
 
 const JOINS: ReadonlyMap<string, MonsterJoin> = new Map([
-  [WOLF, { entry: "WOLF-GUID", level: 5 }],
-  [WOLF_BIG, { entry: "WOLF-GUID", level: 7 }],
-  [BAT, { entry: "BAT-GUID", level: 30 }],
-  [DROWNER, { entry: "DROWNER-GUID", level: 12 }],
+  [WOLF, { entry: "BE570000-00000000-00000000-00000001", level: 5 }],
+  [WOLF_BIG, { entry: "BE570000-00000000-00000000-00000001", level: 7 }],
+  [BAT, { entry: "BE570000-00000000-00000000-00000002", level: 30 }],
+  [DROWNER, { entry: "BE570000-00000000-00000000-00000003", level: 12 }],
 ]);
 const join: JoinTemplate = (template) => JOINS.get(template);
 
@@ -284,7 +284,7 @@ test("every encounter is counted; only those with a joined creature become spawn
 test("a monster and a human definition give one spawn whose entry spans its templates' levels and limits", () => {
   expect(byId.get("fixture-land/Encounter/fixture_wolves~1")).toMatchObject({
     position: { x: 100, y: 0, z: 0 },
-    entries: [{ entry: "WOLF-GUID", level: 5, levelMax: 7, limit: 5 }],
+    entries: [{ entry: "BE570000-00000000-00000000-00000001", level: 5, levelMax: 7, limit: 5 }],
     availability: "new-game",
     expansion: "base",
     source: { _tag: "Encounter", bundle: "world.bundle", depotPath: LAYER, chunk: 1 },
@@ -299,7 +299,7 @@ test("a night slot is a TimeSlot, and the trigger area's diagonal is rounded to 
 
 test("an included tree's definition joins, and a disabled encounter waits for the story", () => {
   expect(byId.get("fixture-land/Encounter/fixture_wolves~2")).toMatchObject({
-    entries: [{ entry: "BAT-GUID", level: 30 }],
+    entries: [{ entry: "BE570000-00000000-00000000-00000002", level: 30 }],
     conditions: [{ _tag: "DisabledEncounter" }],
     availability: "story",
     across: 0,
@@ -332,8 +332,8 @@ test("a nest links its spawn by idTag GUID or by tag, through the nest pin under
 test("entries follow definition name, and a definition no entry names still makes the spawn", () => {
   expect(byId.get("fixture-land/Encounter/fixture_unnamed")).toMatchObject({
     entries: [
-      { entry: "DROWNER-GUID", level: 12 },
-      { entry: "WOLF-GUID", level: 5 },
+      { entry: "BE570000-00000000-00000000-00000003", level: 12 },
+      { entry: "BE570000-00000000-00000000-00000001", level: 5 },
     ],
     conditions: [],
     availability: "new-game",
@@ -345,8 +345,10 @@ test("an entry's spawns are counted per region for the bestiary", () => {
     { region: "fixture-land" as never, spawns },
     { region: "far-land" as never, spawns: spawns.slice(0, 1) },
   ]);
-  expect(regions.get("WOLF-GUID")).toEqual([{ region: "fixture-land", spawns: 2 }]);
-  expect(regions.get("DROWNER-GUID")).toEqual([
+  expect(regions.get("BE570000-00000000-00000000-00000001")).toEqual([
+    { region: "fixture-land", spawns: 2 },
+  ]);
+  expect(regions.get("BE570000-00000000-00000000-00000003")).toEqual([
     { region: "fixture-land", spawns: 2 },
     { region: "far-land", spawns: 1 },
   ]);
@@ -579,7 +581,7 @@ test("a monster community gives a spawn per place, each with its story phase", (
       id: "fixture-land/Community/fixture_nekkers",
       position: { x: 500, y: 0, z: 0 },
       across: 0,
-      entries: [{ entry: "DROWNER-GUID", level: 12, limit: 3 }],
+      entries: [{ entry: "BE570000-00000000-00000000-00000003", level: 12, limit: 3 }],
       conditions: [
         { _tag: "StoryPhase", phase: "Default" },
         { _tag: "HiddenLayer", layer: HOLLOW },
@@ -598,7 +600,7 @@ test("a monster community gives a spawn per place, each with its story phase", (
       id: "fixture-land/Community/fixture_wolf_pack~1",
       position: { x: 200, y: 0, z: 0 },
       across: 0,
-      entries: [{ entry: "WOLF-GUID", level: 5 }],
+      entries: [{ entry: "BE570000-00000000-00000000-00000001", level: 5 }],
       conditions: [{ _tag: "StoryPhase", phase: "Default" }],
       availability: "story",
       expansion: "base",
@@ -608,7 +610,7 @@ test("a monster community gives a spawn per place, each with its story phase", (
       id: "fixture-land/Community/fixture_wolf_pack~2",
       position: { x: 300, y: 40, z: 0 },
       across: 0,
-      entries: [{ entry: "WOLF-GUID", level: 5 }],
+      entries: [{ entry: "BE570000-00000000-00000000-00000001", level: 5 }],
       conditions: [{ _tag: "StoryPhase", phase: "q101_hunt" }],
       availability: "story",
       expansion: "base",
