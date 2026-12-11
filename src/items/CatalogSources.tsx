@@ -7,11 +7,10 @@ import { QuestLink } from "../quests/QuestLink.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import type { CatalogEntry, QuestRef } from "./catalog-browse.ts";
 import type { LootWays } from "./loot-ways.ts";
+import { QUEST_LIST } from "./quest-list.ts";
 
 const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
-// Quest links in the row type, indented as the creature rows.
-const QUEST_LIST = "grid gap-0.5 px-2 w3-type-row";
 const ROW_BUTTON =
   "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start odd:bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";
 const ROW = "flex w-full items-center gap-2 px-2 py-1 odd:bg-w3-row";

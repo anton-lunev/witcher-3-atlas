@@ -251,6 +251,7 @@ const CATEGORIES = new Map([
   ["Fixture Trophy", "trophy"],
   ["Fixture Crossbow", "crossbow"],
   ["Fixture Crossbow schematic", "crafting_schematic"],
+  ["Fixture Hood schematic", "crafting_schematic"],
   ["Fixture Blade", "steelsword"],
   ["Fixture Essence", "crafting_ingredient"],
   ["Fixture Fang", "crafting_ingredient"],
@@ -386,6 +387,10 @@ const ITEMS_XML = xml([
   ...item("Fixture Crossbow", "item_name_fixture_crossbow", ["\t\t\t<tags>GryphonSet</tags>"]),
   ...item("Fixture Crossbow schematic", "item_name_fixture_crossbow_schematic"),
   ...item("Fixture Blade", "item_name_fixture_blade", ["\t\t\t<tags>WolfSet</tags>"]),
+  // A hood with no name that a diagram crafts: the catalogue adds it, whatever its name. The diagram
+  // borrows the crossbow diagram's name.
+  '\t\t<item name="Fixture Hood" category="armor" />',
+  ...item("Fixture Hood schematic", "item_name_fixture_crossbow_schematic"),
   // Dropped by creatures and drawn from the nest's table, never always held.
   ...item("Fixture Essence", "item_name_fixture_essence"),
   // Only creatures drop the fang, and only a quest's loot holds the pouch: no placed source names them.
@@ -409,6 +414,11 @@ const ITEMS_XML = xml([
   "\t\t\t\t\t</ingredients>",
   "\t\t\t\t</schematic>",
   '\t\t\t\t<schematic name_name="Fixture Crossbow schematic" craftedItem_name="Fixture Crossbow" craftedItemQuantity="1" craftsmanType_name="Blacksmith" craftsmanLevel_name="Journeyman" price="60">',
+  "\t\t\t\t\t<ingredients>",
+  '\t\t\t\t\t\t<ingredient item_name="Fixture Bolt" quantity="1" />',
+  "\t\t\t\t\t</ingredients>",
+  "\t\t\t\t</schematic>",
+  '\t\t\t\t<schematic name_name="Fixture Hood schematic" craftedItem_name="Fixture Hood" craftedItemQuantity="1" craftsmanType_name="Armorer" craftsmanLevel_name="Journeyman" price="50">',
   "\t\t\t\t\t<ingredients>",
   '\t\t\t\t\t\t<ingredient item_name="Fixture Bolt" quantity="1" />',
   "\t\t\t\t\t</ingredients>",

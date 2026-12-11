@@ -30,7 +30,7 @@ export const FIXTURE_WEREWOLF = "characters/npc_entities/monsters/fixture_werewo
 export const BANDIT_NAME = 9000760;
 const WEREWOLF_NAME = 9000751;
 
-interface FixtureInventoryEntry {
+export interface FixtureInventoryEntry {
   readonly item: string;
   readonly lootable?: boolean;
   readonly probability?: number;
@@ -41,15 +41,16 @@ interface FixtureInventoryEntry {
  * `CEntityTemplate`, chunk 1 its entity object, chunk 2 the definition, then each entry followed
  * by its uniform initializer.
  */
-function inventoryTemplate(
+export function inventoryTemplate(
   entityClass: string,
   entries: ReadonlyArray<FixtureInventoryEntry>,
   displayName?: number,
   components: ReadonlyArray<string> = [],
+  includes: ReadonlyArray<string> = [],
 ): Uint8Array {
   const entryAt = (index: number) => 3 + index * 2;
   return writeResource({
-    imports: [],
+    imports: includes.map((path) => ({ path, className: TEMPLATE_CLASS, flags: 0 })),
     chunks: [
       {
         className: TEMPLATE_CLASS,

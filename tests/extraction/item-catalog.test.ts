@@ -10,6 +10,8 @@ import {
   StringsFile,
 } from "../../src/data/schema.ts";
 import { TEST_ITEM } from "../../tools/extract/item-catalog.ts";
+import { keyHash } from "../../tools/extract/locales.ts";
+import { useNameKey } from "../../tools/extract/loot.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
 
@@ -58,6 +60,15 @@ test("an item only a diagram crafts is a whole item: its row, its level and its 
   expect(row("Fixture Sword")?.craftedBy).toEqual(["Fixture Sword schematic"]);
 });
 
+test("an item with no name that a diagram crafts is still in the catalogue, with no name text", () => {
+  const hood = row("Fixture Hood");
+  expect(hood).toMatchObject({ category: "armor", craftedBy: ["Fixture Hood schematic"] });
+  expect(hood?.nameStringId).toBeUndefined();
+  expect(row("Fixture Hood schematic")?.nameStringId).toBe(
+    row("Fixture Crossbow schematic")?.nameStringId,
+  );
+});
+
 test("an item only a quest reward gives names that quest, with its title", () => {
   expect(row("Fixture Trophy")).toMatchObject({
     nameStringId: "9000742",
@@ -80,8 +91,8 @@ test("a test item and an item with no name are left out and counted", () => {
   expect(row("Fixture Scabbard")).toBeUndefined();
   expect(data.coverage.sources.find((source) => source.family === "item-catalog")).toEqual({
     family: "item-catalog",
-    found: 49,
-    emitted: 47,
+    found: 51,
+    emitted: 49,
     skipped: [
       { reason: "a test item (TEST_ITEM)", count: 1 },
       { reason: "no name text in the English table", count: 1 },
@@ -131,4 +142,30 @@ test("the search index gives no row to an item with no place", () => {
   const search = read(data.atlas.search, SearchFile);
   const names = new Set<string>(search.items.map((each) => each.nameStringId));
   for (const id of ["9000740", "9000741", "9000742"]) expect(names.has(id), id).toBe(false);
+});
+
+test("a name key is marked only when its English text says something", () => {
+  const marked: Array<string> = [];
+  const context = {
+    english: {
+      version: 164 as const,
+      languageKey: 0,
+      strings: new Map([
+        [1, "Fixture Sword"],
+        [2, "  "],
+        [3, ""],
+      ]),
+      keys: new Map([
+        [keyHash("named"), 1],
+        [keyHash("blank"), 2],
+        [keyHash("empty"), 3],
+      ]),
+    },
+    useKey: (key: string) => {
+      marked.push(key);
+      return undefined;
+    },
+  };
+  for (const key of ["named", "blank", "empty", "absent", undefined]) useNameKey(context, key);
+  expect(marked).toEqual(["named"]);
 });

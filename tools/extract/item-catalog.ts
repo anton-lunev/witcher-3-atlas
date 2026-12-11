@@ -15,8 +15,7 @@ import { NPC_WEAPONS_FILE } from "./inventories.ts";
 import type { QuestGivers } from "./quest-givers.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
 import { stableJson } from "./json.ts";
-import { keyHash } from "./locales.ts";
-import { type LootIndex, kindStringId } from "./loot.ts";
+import { type LootIndex, kindStringId, nameText, useNameKey } from "./loot.ts";
 import { expansionOf } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 
@@ -25,14 +24,6 @@ export const TEST_ITEM = /(?:^|[\s_])test(?:$|[\s_])/i;
 
 /** Why an item the game defines is left out of the catalogue. */
 export type CatalogSkip = "no-name" | "test";
-
-/** The name text of `nameKey` in the English table; `undefined` for none or an empty one. */
-function nameText(context: Pick<ExtractContext, "english">, nameKey: string | undefined) {
-  if (nameKey === undefined) return undefined;
-  const id = context.english.keys.get(keyHash(nameKey));
-  const text = id === undefined ? undefined : context.english.strings.get(id);
-  return text === undefined || text.trim() === "" ? undefined : text;
-}
 
 /**
  * The items of the catalogue: every item of `index` with a name text in the English table, less
@@ -122,7 +113,7 @@ export function buildItemCatalog(
     const item = index.items.get(name);
     if (item === undefined) return [];
     const marking = shown.has(name) ? context : itemContext;
-    const nameStringId = item.nameKey === undefined ? undefined : marking.useKey(item.nameKey);
+    const nameStringId = useNameKey(marking, item.nameKey);
     const kindId = nameStringId === undefined ? kindStringId(marking, item.category) : undefined;
     const icon = sources.icons.get(name);
     const browse = sources.browse.get(name);

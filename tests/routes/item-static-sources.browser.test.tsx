@@ -11,7 +11,7 @@ import { AtlasEntry, SearchFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, LOOT_REQUEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
-import { restoreUrl } from "../open-app.ts";
+import { openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 
 const CATALOG = "data/items/catalog.eeeeeeeeeeeeeeee.json";
@@ -101,6 +101,14 @@ const FILES: Readonly<Record<string, unknown>> = {
         rolls: { min: 1, max: 1 },
         source: 0,
         giver: { _tag: "Quest", quest: Q1 },
+      },
+      // A second quest table of the pouch names no quest: its line shows beside the named link.
+      {
+        id: "q002_pouch",
+        entries: [guaranteed("fixture_pouch")],
+        rolls: { min: 1, max: 1 },
+        source: 0,
+        giver: { _tag: "Quest" },
       },
       // Two tables of one hound, at two chances: one line, both chances, the widest drops.
       ...[
@@ -350,4 +358,18 @@ test("a placed item's view links its quest apart, an unnamed quest's says so, an
     getComputedStyle(viewHeading("Fixture Pouch").element()).fontSize,
   );
   await expect.element(page.getByText(en.items.givenIn, { exact: true })).not.toBeInTheDocument();
+  await expect.element(page.getByText(en.items.questLootUnknown)).toBeVisible();
+});
+
+test("a Gwent card's quest reward is a link in the row type, as the other ways are", async () => {
+  await openApp("/fixture-land?item=9000901");
+  const heading = viewHeading("Fixture Lute Card");
+  await expect.element(heading).toBeVisible();
+  const link = page
+    .getByRole("region", { name: fill(en.items.heading, { name: "Fixture Lute Card" }) })
+    .getByRole("button", { name: fill(en.catalog.questLink, { name: "The Fixture Errand" }) });
+  await expect.element(link).toBeVisible();
+  expect(getComputedStyle(link.element()).fontSize).toBe(
+    getComputedStyle(heading.element()).fontSize,
+  );
 });

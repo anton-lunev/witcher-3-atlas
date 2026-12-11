@@ -18,6 +18,7 @@ import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { CatalogSources } from "./CatalogSources.tsx";
 import { LootSources } from "./LootSources.tsx";
 import { hasLootWays, lootWays } from "./loot-ways.ts";
+import { QUEST_LIST } from "./quest-list.ts";
 import { catalogEntry, withCatalogStrings } from "./catalog-browse.ts";
 import { type ItemSources, type RegionTotal, regionTotals } from "./sources.ts";
 import type { ItemCatalogState } from "./useItemCatalog.ts";
@@ -235,9 +236,11 @@ export function ItemSourcesPanel(props: {
       {quests.length === 0 ? null : (
         <div className="grid gap-1">
           <h3 className={HEADING}>{t("items.rewards")}</h3>
-          {quests.map((quest) => (
-            <QuestLink key={quest.id} quest={quest.id} title={questTitle(quest.titleStringId)} />
-          ))}
+          <div className={QUEST_LIST}>
+            {quests.map((quest) => (
+              <QuestLink key={quest.id} quest={quest.id} title={questTitle(quest.titleStringId)} />
+            ))}
+          </div>
         </div>
       )}
       {others.length === 0 ? null : (

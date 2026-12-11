@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { ItemCatalogFile, LootFile, SearchFile } from "../../src/data/schema.ts";
 import { lootWays } from "../../src/items/loot-ways.ts";
 import { openGame } from "../../tools/extract/game.ts";
-import { fixedTableId } from "../../tools/extract/loot-placements.ts";
+import { createTemplateLootReader, fixedTableId } from "../../tools/extract/loot-placements.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import {
   calledWith,
@@ -14,8 +14,9 @@ import {
   newGamePlusSwaps,
   readStartingKnowledge,
 } from "../../tools/extract/script-lists.ts";
-import { personTable, votedName } from "../../tools/extract/template-scan.ts";
-import { emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
+import { mergeRepeats, personTable, votedName } from "../../tools/extract/template-scan.ts";
+import { inventoryTemplate } from "../../tools/fixtures/inventories.ts";
+import { emptyDir, fixtureGame, gameWith, loadAtlas, readJson } from "./helpers.ts";
 
 const gameRoot = fixtureGame();
 const out = emptyDir();
@@ -102,6 +103,26 @@ test("a person's item carried with another chance or quantity by one template is
     ["a", undefined, 1],
     ["b", -1, 1],
     ["c", -1, 3],
+  ]);
+});
+
+test("an item a template lists twice is one entry: the higher chance, the wider quantity", () => {
+  const entry = (item: string, probability: number | undefined, min: number, max: number) => ({
+    item,
+    quantity: { min, max },
+    probability,
+    lootable: true,
+  });
+  expect(
+    mergeRepeats([
+      entry("a", 20, 1, 1),
+      entry("b", 10, 2, 2),
+      entry("a", 60, 2, 3),
+      entry("b", undefined, 1, 1),
+    ]).map(({ item, probability, quantity }) => [item, probability, quantity.min, quantity.max]),
+  ).toEqual([
+    ["a", 60, 1, 3],
+    ["b", undefined, 1, 2],
   ]);
 });
 
@@ -210,4 +231,31 @@ test("a script function's body and the names it passes to a call", () => {
   const body = functionBody(source, "A");
   expect(calledWith(body ?? "", "B")).toEqual(["one", "two"]);
   expect(functionBody(source, "D")).toBeUndefined();
+});
+
+test("an inventory a template states itself replaces the one of a template it includes", () => {
+  const base = "fixtures/containers/base_box.w2ent";
+  const own = "fixtures/containers/own_box.w2ent";
+  const bare = "fixtures/containers/bare_box.w2ent";
+  const game = gameWith({
+    [base]: inventoryTemplate("W3Container", [{ item: "Fixture Sword", lootable: true }]),
+    [own]: inventoryTemplate(
+      "W3Container",
+      [{ item: "Fixture Armor", lootable: true }],
+      undefined,
+      [],
+      [base],
+    ),
+    // Holds only an unlootable item, so no fixed table of its own: the include's stays.
+    [bare]: inventoryTemplate(
+      "W3Container",
+      [{ item: "Fixture Coin", lootable: false }],
+      undefined,
+      [],
+      [base],
+    ),
+  });
+  const read = createTemplateLootReader(game, (entry) => entry.lootable);
+  expect(read(own)?.params.map(({ name }) => name)).toEqual([fixedTableId(own)]);
+  expect(read(bare)?.params.map(({ name }) => name)).toEqual([fixedTableId(base)]);
 });

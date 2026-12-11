@@ -67,7 +67,12 @@ export interface TemplateLoot {
  * the template's path, which the loot file's `files` already holds (Fixed inventories).
  */
 export const fixedTableId = (path: string): string =>
-  `inventory ${contentHash(new TextEncoder().encode(path)).slice(0, 8)}`;
+  `${FIXED_PREFIX}${contentHash(new TextEncoder().encode(path)).slice(0, 8)}`;
+
+const FIXED_PREFIX = "inventory ";
+// A fixed inventory's parameter is named for the one table it holds.
+const isFixedParam = (param: LootParamDraft): boolean =>
+  param.name.startsWith(FIXED_PREFIX) && param.tables.every(({ table }) => table === param.name);
 
 /** Which inventory entries a container gives: the loot window's rule, by default none. */
 export type FixedEntryRule = (entry: InventoryEntry) => boolean;
@@ -205,6 +210,9 @@ export function createTemplateLootReader(
       hollowTree ||= deeper.hollowTree;
       displayName ??= deeper.displayName;
       for (const param of deeper.params) {
+        // An inventory a template states itself replaces an included template's, as the includer's
+        // stored properties do (docs/data-sources.md, Fixed inventories).
+        if (fixed.length > 0 && isFixedParam(param)) continue;
         if (!names.has(paramKey(param))) {
           names.add(paramKey(param));
           params.push(param);

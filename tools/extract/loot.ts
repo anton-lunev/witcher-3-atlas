@@ -15,6 +15,7 @@ import { contentHash, writeHashed } from "../hash.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { stableJson } from "./json.ts";
+import { keyHash } from "./locales.ts";
 import type { ExtractContext } from "./run.ts";
 import type { TemplateScan } from "./template-scan.ts";
 import { type XmlElement, elementsUnder, parseXml } from "./xml.ts";
@@ -501,6 +502,27 @@ export function kindStringId(
   return NO_KIND_WORD.has(category) ? undefined : context.useKey(kindKey(category));
 }
 
+/** The name text of `nameKey` in the English table; `undefined` for none or a blank one. */
+export function nameText(
+  context: Pick<ExtractContext, "english">,
+  nameKey: string | undefined,
+): string | undefined {
+  if (nameKey === undefined) return undefined;
+  const id = context.english.keys.get(keyHash(nameKey));
+  const text = id === undefined ? undefined : context.english.strings.get(id);
+  return text === undefined || text.trim() === "" ? undefined : text;
+}
+
+/** Marks the name text of `nameKey` for the strings file; `undefined` where `nameText` is. */
+export function useNameKey(
+  context: Pick<ExtractContext, "english" | "useKey">,
+  nameKey: string | undefined,
+): StringId | undefined {
+  return nameKey === undefined || nameText(context, nameKey) === undefined
+    ? undefined
+    : context.useKey(nameKey);
+}
+
 const decodeQuestId = Schema.decodeSync(QuestId);
 const encodeLoot = Schema.encodeSync(LootFile);
 const decodeLoot = Schema.decodeSync(LootFile);
@@ -549,7 +571,7 @@ export function buildLoot(
       let nameStringId: StringId | undefined;
       let kindId: StringId | undefined;
       if (usedItems.has(item.name)) {
-        nameStringId = item.nameKey === undefined ? undefined : context.useKey(item.nameKey);
+        nameStringId = useNameKey(context, item.nameKey);
         if (nameStringId === undefined) {
           coverage.unresolved({
             kind: "item-name",

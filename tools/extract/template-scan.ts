@@ -206,12 +206,43 @@ export function votedName(
 
 const NO_LEVEL = { min: 0, max: 0 };
 
+/**
+ * One entry per item: an item a template lists twice keeps the higher chance (no stored chance
+ * always gives it) and the wider quantity, as `personTable` merges the templates of a name.
+ */
+export function mergeRepeats(
+  entries: ReadonlyArray<InventoryEntry>,
+): ReadonlyArray<InventoryEntry> {
+  const merged = new Map<string, InventoryEntry>();
+  for (const entry of entries) {
+    const known = merged.get(entry.item);
+    merged.set(
+      entry.item,
+      known === undefined
+        ? entry
+        : {
+            item: entry.item,
+            quantity: {
+              min: Math.min(known.quantity.min, entry.quantity.min),
+              max: Math.max(known.quantity.max, entry.quantity.max),
+            },
+            probability:
+              known.probability === undefined || entry.probability === undefined
+                ? undefined
+                : Math.max(known.probability, entry.probability),
+            lootable: known.lootable || entry.lootable,
+          },
+    );
+  }
+  return [...merged.values()];
+}
+
 function fixedTable(
   path: string,
   file: number,
   entries: ReadonlyArray<InventoryEntry>,
 ): LootTableDraft {
-  const unique = [...new Map(entries.map((entry) => [entry.item, entry])).values()];
+  const unique = mergeRepeats(entries);
   return {
     name: fixedTableId(path),
     file,
@@ -240,7 +271,7 @@ export function personTable(
 ): LootTableDraft {
   const items = new Map<string, Array<InventoryEntry>>();
   for (const held of holders) {
-    for (const entry of new Map(held.map((each) => [each.item, each])).values()) {
+    for (const entry of mergeRepeats(held)) {
       items.set(entry.item, [...(items.get(entry.item) ?? []), entry]);
     }
   }
