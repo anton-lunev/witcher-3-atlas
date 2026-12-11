@@ -19,6 +19,8 @@ import {
 import {
   PIN_RENDER_BUFFER,
   isFastTravel,
+  layerDataVersion,
+  layerHovered,
   pinInkBox,
   pinsNear,
   placeLabelStyle,
@@ -85,14 +87,20 @@ function sameSpot(one: Feature, other: Feature): boolean {
   );
 }
 
+const nameKeyCache = new Map<string, string>();
+
 function nameKey(name: string): string {
-  return plainGameText(name)
+  const cached = nameKeyCache.get(name);
+  if (cached !== undefined) return cached;
+  const key = plainGameText(name)
     .normalize("NFKC")
     .toLowerCase()
     .replaceAll(/\p{P}/gu, " ")
     .trim()
     .replace(/^the(?:\s+|$)/u, "")
     .replaceAll(/\s+/gu, "");
+  nameKeyCache.set(name, key);
+  return key;
 }
 
 function duplicateNames(places: Array<Place>): ReadonlySet<FeatureId> {
@@ -194,8 +202,12 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const source = pins.getSource();
   if (source === null) throw new Error("a pin layer without a source");
   let version = 0;
+  let lastDataVersion = layerDataVersion(pins);
+  let lastHovered: { readonly id: FeatureId; readonly layer: NameLayer } | undefined;
+  let hoverInvalidated = false;
   let rotation = 0;
   let cover = NO_COVER;
+  let coversDirty = true;
   let plan: Plan | undefined;
   let marksSeen: { readonly layer: unknown; readonly revision: number } = {
     layer: undefined,
@@ -311,12 +323,16 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
           other !== undefined && suppressed.has(other.feature.id) && nameKey(other.text) === key
         );
       };
-      const free = (box: RestingBox | undefined, { blocks, underMarks }: Tier) =>
-        box !== undefined &&
-        !placed.some((other) => overlaps(textOf(box), other)) &&
-        !panels.some((panel) => overlaps(textOf(box), panel)) &&
-        (underMarks || !marks.some((mark) => overlaps(box, mark))) &&
-        !obstacles.some(({ pin: near, ink }) => blocks(near) && !twin(near) && overlaps(box, ink));
+      const free = (box: RestingBox | undefined, { blocks, underMarks }: Tier) => {
+        if (box === undefined) return false;
+        const textBox = textOf(box);
+        return (
+          !placed.some((other) => overlaps(textBox, other)) &&
+          !panels.some((panel) => overlaps(textBox, panel)) &&
+          (underMarks || !marks.some((mark) => overlaps(box, mark))) &&
+          !obstacles.some(({ pin: near, ink }) => blocks(near) && !twin(near) && overlaps(box, ink))
+        );
+      };
       // A navigation hub matters more than a lesser signpost's or harbour's icon; of those, a
       // lesser hub's pin is covered last.
       const lesser = (hubs: boolean) => (near: FeatureLike) => {
@@ -365,13 +381,15 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     const inks = new Map<FeatureLike, RestingBox>();
     for (const { pin, place } of others) {
       const { boxes, obstacles } = sidesOf(pin, place, resolution, inks);
-      const index = boxes.findIndex(
-        (box) =>
-          box !== undefined &&
-          !obstacles.some(({ ink }) => overlaps(textOf(box), ink)) &&
-          !marks.some((mark) => overlaps(textOf(box), mark)) &&
-          !panels.some((panel) => overlaps(textOf(box), panel)),
-      );
+      const index = boxes.findIndex((box) => {
+        if (box === undefined) return false;
+        const textBox = textOf(box);
+        return (
+          !obstacles.some(({ ink }) => overlaps(textBox, ink)) &&
+          !marks.some((mark) => overlaps(textBox, mark)) &&
+          !panels.some((panel) => overlaps(textBox, panel))
+        );
+      });
       const side = SIDES[index];
       if (side !== undefined) sides.set(place.feature.id, side);
     }
@@ -388,6 +406,17 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       plan.sourceRevision === sourceRevision &&
       plan.version === version &&
       plan.cover === cover &&
+      plan.ranks === ranks
+    )
+      return plan;
+    // Reuse the last placement while a zoom animation or gesture is under way, then place once at rest.
+    const view = over.getMapInternal()?.getView();
+    if (
+      plan !== undefined &&
+      view !== undefined &&
+      (view.getAnimating() || view.getInteracting()) &&
+      plan.rotation === rotation &&
+      plan.version === version &&
       plan.ranks === ranks
     )
       return plan;
@@ -440,34 +469,39 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     over: FAST_TRAVEL_LABEL_LAYER_Z,
     lit: HIGHLIGHT_LABEL_LAYER_Z,
   };
-  const layerOf = (kind: NameLayer): VectorLayer<Cluster> =>
-    new VectorLayer({
+  const ownLayer = (place: Place): NameLayer =>
+    place.active ? "lit" : isFastTravel(place.feature.pinType) ? "over" : "under";
+  const layerOf = (kind: NameLayer): VectorLayer<Cluster> => {
+    const layer = new VectorLayer({
       source,
       zIndex: Z[kind],
       properties: { overlay: PLACE_LABEL_OVERLAY },
       // One group: names under the pins give way to the names over them.
       declutter: "place-names",
+      // Existing label sprites stay crisp while transformed during zoom animations; rebuilding only on rest avoids sorting every pin per zoom frame.
       updateWhileInteracting: true,
-      updateWhileAnimating: true,
+      updateWhileAnimating: false,
       renderBuffer: PIN_RENDER_BUFFER,
-      // Under the pins the first name drawn wins an overlap; over them the last is on top.
-      renderOrder: (left, right) => {
-        const a = placeOf(pins, left);
-        const b = placeOf(pins, right);
-        const sign = kind === "under" ? 1 : -1;
-        return (
-          sign * (order(a) - order(b)) || (a?.feature.id ?? "").localeCompare(b?.feature.id ?? "")
-        );
-      },
+      // OpenLayers maxResolution is exclusive; ordinary names appear at resolution <= MAX_RESOLUTION.
+      ...(kind === "under" ? { maxResolution: MAX_RESOLUTION + 1e-9 } : {}),
+      ...(kind === "under"
+        ? {
+            renderOrder: (left, right) => {
+              const a = placeOf(pins, left);
+              const b = placeOf(pins, right);
+              const aOwn = a !== undefined && ownLayer(a) === "under";
+              const bOwn = b !== undefined && ownLayer(b) === "under";
+              if (!aOwn && !bOwn) return 0;
+              if (!aOwn) return 1;
+              if (!bOwn) return -1;
+              return order(a) - order(b) || a.feature.id.localeCompare(b.feature.id);
+            },
+          }
+        : {}),
       style: (feature, resolution): Style | undefined => {
         const place = placeOf(pins, feature);
         if (place === undefined || !eligible(place, resolution <= MAX_RESOLUTION)) return;
-        const own: NameLayer = place.active
-          ? "lit"
-          : isFastTravel(place.feature.pinType)
-            ? "over"
-            : "under";
-        if (own !== kind) return;
+        if (ownLayer(place) !== kind) return;
         const { suppressed, sides, underSides } = planFor(resolution);
         if (suppressed.has(place.feature.id)) return;
         if (kind === "under") {
@@ -479,22 +513,63 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
           return placeLabelStyle(pins, feature, place.text, side, true);
       },
     });
+    // Fast-travel names are placed non-overlapping and `lit` holds at most one active name, so skip OpenLayers' default UID sort.
+    if (kind !== "under") layer.setRenderOrder(null);
+    return layer;
+  };
 
   const under = layerOf("under");
   const over = layerOf("over");
   const lit = layerOf("lit");
-  const restyle = () => {
+  const layerByKind = (kind: NameLayer) =>
+    kind === "under" ? under : kind === "over" ? over : lit;
+  const invalidate = () => {
     version++;
     under.changed();
     over.changed();
     lit.changed();
+  };
+  // Hover moves at most one pin onto or off `lit` without changing the resting placement plan.
+  const restyle = () => {
+    const dataVersion = layerDataVersion(pins);
+    if (dataVersion !== lastDataVersion) {
+      lastDataVersion = dataVersion;
+      lastHovered = undefined;
+      hoverInvalidated = false;
+      invalidate();
+      return;
+    }
+    const hoveredPin = layerHovered(pins);
+    const nextPlace = hoveredPin === undefined ? undefined : placeOf(pins, hoveredPin);
+    const next: { readonly id: FeatureId; readonly layer: NameLayer } | undefined =
+      nextPlace === undefined
+        ? undefined
+        : {
+            id: nextPlace.feature.id,
+            layer: isFastTravel(nextPlace.feature.pinType) ? "over" : "under",
+          };
+    const prev = lastHovered;
+    lastHovered = next;
+    if (prev?.id === next?.id) return;
+    if (hoverInvalidated || (next !== undefined && plan?.suppressed.has(next.id))) {
+      hoverInvalidated = next !== undefined && plan?.suppressed.has(next.id) === true;
+      invalidate();
+      return;
+    }
+    lit.changed();
+    if (prev !== undefined) layerByKind(prev.layer).changed();
+    if (next !== undefined && next.layer !== prev?.layer) layerByKind(next.layer).changed();
   };
   // A panel that opens, closes or resizes while the map rests draws the map once, which reads it.
   let watched: { readonly map: OlMap; readonly stop: () => void } | undefined;
   const watch = (map: OlMap) => {
     if (watched?.map === map) return;
     watched?.stop();
-    const sizes = new ResizeObserver(() => map.render());
+    const sizes = new ResizeObserver(() => {
+      coversDirty = true;
+      map.render();
+    });
+    const targetElement = map.getTargetElement();
     let covers: ReadonlyArray<Element> = [];
     const observe = (): boolean => {
       const now = [...document.querySelectorAll(COVERS)];
@@ -502,12 +577,16 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         return false;
       }
       sizes.disconnect();
+      if (targetElement instanceof HTMLElement) sizes.observe(targetElement);
       covers = now;
       for (const cover of now) sizes.observe(cover);
+      coversDirty = true;
       return true;
     };
+    if (targetElement instanceof HTMLElement) sizes.observe(targetElement);
     observe();
     const appeared = new MutationObserver(() => {
+      coversDirty = true;
       if (observe()) map.render();
     });
     appeared.observe(document.body, {
@@ -536,7 +615,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     if (turned !== rotation || objectives !== marksSeen.layer || revision !== marksSeen.revision) {
       rotation = turned;
       marksSeen = { layer: objectives, revision };
-      restyle();
+      invalidate();
     }
     // The panels are read only at rest: during a drag a name may pass under one for a moment.
     const map = over.getMapInternal();
@@ -547,16 +626,31 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     if ((hints[ViewHint.ANIMATING] ?? 0) > 0 || (hints[ViewHint.INTERACTING] ?? 0) > 0) return;
     const [x = 0, y = 0] = frameState.viewState.center;
     const [width = 0, height = 0] = frameState.size;
-    const boxes = coverBoxes(target);
-    const same =
+    const settledPlanStale =
+      plan !== undefined &&
+      (plan.resolution !== frameState.viewState.resolution ||
+        plan.sourceRevision !== source.getRevision());
+    const sameView =
       cover.centre[0] === x &&
       cover.centre[1] === y &&
       cover.size[0] === width &&
-      cover.size[1] === height &&
+      cover.size[1] === height;
+    if (!coversDirty && sameView) {
+      if (settledPlanStale) {
+        under.changed();
+        over.changed();
+        lit.changed();
+      }
+      return;
+    }
+    coversDirty = false;
+    const boxes = coverBoxes(target);
+    const same =
+      sameView &&
       cover.boxes.length === boxes.length &&
       cover.boxes.every((box, index) => box.every((edge, at) => edge === boxes[index]?.[at]));
-    if (same) return;
-    cover = { centre: [x, y], size: [width, height], boxes };
+    if (same && !settledPlanStale) return;
+    if (!same) cover = { centre: [x, y], size: [width, height], boxes };
     under.changed();
     over.changed();
     lit.changed();

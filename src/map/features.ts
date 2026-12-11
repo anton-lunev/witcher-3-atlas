@@ -91,8 +91,10 @@ interface PinLayerState {
   hovered: FeatureLike | undefined;
   indoor: IndoorPins;
   progress: Progress;
+  hasProgress: boolean;
   aliases: ProgressAliases;
   hideFound: boolean;
+  dataVersion: number;
   readonly styles: PinStyles;
   readonly features: WeakMap<
     FeatureLike,
@@ -101,7 +103,7 @@ interface PinLayerState {
 }
 
 const isFound = (state: PinLayerState, id: FeatureId): boolean =>
-  found(state.progress, progressKeyOf(state.aliases, id));
+  state.hasProgress && found(state.progress, progressKeyOf(state.aliases, id));
 
 const states = new WeakMap<BaseLayer, PinLayerState>();
 
@@ -136,7 +138,10 @@ function styleOf(
   resting = false,
 ): Style | Array<Style> {
   const { members, shared } = factsOf(cluster);
-  const selected = !resting && members.some((member) => member.id === state.selected);
+  const selected =
+    !resting &&
+    state.selected !== undefined &&
+    members.some((member) => member.id === state.selected);
   const hovered = !resting && cluster === state.hovered;
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
@@ -151,7 +156,7 @@ function styleOf(
     shared,
     selected,
     hovered,
-    members.length > 0 && members.every(({ id }) => isFound(state, id)),
+    state.hasProgress && members.length > 0 && members.every(({ id }) => isFound(state, id)),
   );
 }
 
@@ -368,8 +373,10 @@ export function createFeatureLayer(
     hovered: undefined,
     indoor: NO_INDOOR,
     progress: EMPTY_PROGRESS,
+    hasProgress: false,
     aliases: EMPTY_ALIASES,
     hideFound: false,
+    dataVersion: 0,
     // The map's pixel ratio is fixed when it is made (section 7.3).
     styles: new PinStyles(
       art,
@@ -439,7 +446,9 @@ export function createFeatureLayer(
 }
 
 const recluster = (layer: VectorLayer<Cluster>): void => {
-  stateOf(layer).hovered = undefined;
+  const state = stateOf(layer);
+  state.hovered = undefined;
+  state.dataVersion += 1;
   layer.getSource()?.refresh();
 };
 
@@ -453,6 +462,7 @@ export function setLayerFeatures(
   if (state.inventory === features || !cluster || !source) return;
   state.inventory = features;
   state.hovered = undefined;
+  state.dataVersion += 1;
   // Detached first, so a kept pin that moves does not recluster the layer.
   cluster.setSource(null);
   // Pins whose ids stay are kept, so toggling one herb kind does not rebuild every herb pin.
@@ -508,10 +518,14 @@ export function setLayerProgress(
     return;
   const wasHidden = state.hideFound;
   state.progress = progress;
+  state.hasProgress = Object.keys(progress.entries).length > 0;
   state.aliases = aliases;
   state.hideFound = hideFound;
   if (wasHidden || hideFound) recluster(layer);
-  else layer.changed();
+  else {
+    state.dataVersion += 1;
+    layer.changed();
+  }
 }
 
 export function setLayerSelection(
@@ -525,13 +539,16 @@ export function setLayerSelection(
   if (state.selected === own) return;
   state.selected = own;
   state.hovered = undefined;
+  state.dataVersion += 1;
   const cluster = layer.getSource();
   if (cluster instanceof PinCluster) cluster.select();
   layer.changed();
 }
 
 export function setLayerArt(layer: VectorLayer<Cluster>, art: PinArtSet | undefined): void {
-  stateOf(layer).styles.setArt(art);
+  const state = stateOf(layer);
+  state.styles.setArt(art);
+  state.dataVersion += 1;
   layer.changed();
 }
 
@@ -539,30 +556,32 @@ export function setLayerLabels(
   layer: VectorLayer<Cluster>,
   labels: ReadonlyMap<FeatureId, string>,
 ): void {
-  stateOf(layer).labels = labels;
+  const state = stateOf(layer);
+  state.labels = labels;
+  state.dataVersion += 1;
   layer.changed();
 }
 
 export function setPlaceNames(layer: BaseLayer, shown: boolean): void {
-  stateOf(layer).placeNames = shown;
+  const state = stateOf(layer);
+  state.placeNames = shown;
+  state.dataVersion += 1;
   layer.changed();
 }
 
+export const layerDataVersion = (layer: BaseLayer): number => stateOf(layer).dataVersion;
+
+export const layerHovered = (layer: BaseLayer): FeatureLike | undefined => stateOf(layer).hovered;
+
 export function placeOf(layer: BaseLayer, pin: FeatureLike) {
   const state = stateOf(layer);
+  if (!state.placeNames) return undefined;
   const { members } = factsOf(pin);
   const [feature] = members;
-  if (
-    !state.placeNames ||
-    members.length !== 1 ||
-    feature === undefined ||
-    !isVisible(feature, state.filters)
-  )
-    return undefined;
+  if (members.length !== 1 || feature === undefined) return undefined;
   const text = state.labels.get(feature.id);
-  return text === undefined
-    ? undefined
-    : { feature, text, active: feature.id === state.selected || pin === state.hovered };
+  if (text === undefined || !isVisible(feature, state.filters)) return undefined;
+  return { feature, text, active: feature.id === state.selected || pin === state.hovered };
 }
 
 const restingStyles = (state: PinLayerState, pin: FeatureLike): Array<Style> => {
@@ -570,10 +589,8 @@ const restingStyles = (state: PinLayerState, pin: FeatureLike): Array<Style> => 
   return Array.isArray(styles) ? styles : [styles];
 };
 
-// The pin's ink at rest, in CSS px round its anchor: what covers a name drawn under it.
-export function pinInkBox(layer: BaseLayer, pin: FeatureLike): RestingBox {
-  const state = stateOf(layer);
-  return restingStyles(state, pin).reduce<RestingBox>(
+const inkBoxOf = (state: PinLayerState, styles: ReadonlyArray<Style>): RestingBox =>
+  styles.reduce<RestingBox>(
     (box, style) => {
       const ink = state.styles.inkBox(style);
       if (ink === undefined) return box;
@@ -586,6 +603,11 @@ export function pinInkBox(layer: BaseLayer, pin: FeatureLike): RestingBox {
     },
     [0, 0, 0, 0],
   );
+
+// The pin's ink at rest, in CSS px round its anchor: what covers a name drawn under it.
+export function pinInkBox(layer: BaseLayer, pin: FeatureLike): RestingBox {
+  const state = stateOf(layer);
+  return inkBoxOf(state, restingStyles(state, pin));
 }
 
 export function placeLabelStyle(
@@ -596,13 +618,14 @@ export function placeLabelStyle(
   placed = false,
 ): Style {
   const state = stateOf(layer);
-  const glowBottom = restingStyles(state, pin).reduce(
+  const resting = restingStyles(state, pin);
+  const glowBottom = resting.reduce(
     (bottom, style) => Math.max(bottom, state.styles.restingBox(style)?.[3] ?? 0),
     0,
   );
   return state.styles.placeLabel(
     plainGameText(name).replaceAll(/\s+/gu, " ").trim(),
-    pinInkBox(layer, pin),
+    inkBoxOf(state, resting),
     Math.ceil(glowBottom),
     side,
     placed,
@@ -653,9 +676,10 @@ export function setLayerHover(layer: BaseLayer, cluster: FeatureLike | undefined
 }
 
 export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
-  const { styles } = stateOf(layer);
-  styles.setTokens(readMapTokens(document.documentElement));
-  layer.getSource()?.setDistance(CLUSTER_DISTANCE * styles.groupScale());
+  const state = stateOf(layer);
+  state.styles.setTokens(readMapTokens(document.documentElement));
+  layer.getSource()?.setDistance(CLUSTER_DISTANCE * state.styles.groupScale());
+  state.dataVersion += 1;
   layer.changed();
 }
 
@@ -684,6 +708,7 @@ export function setLayerRegionPins(
   const state = stateOf(layer);
   if (state.regionPins === pins) return;
   state.regionPins = pins;
+  state.dataVersion += 1;
   layer.changed();
 }
 
