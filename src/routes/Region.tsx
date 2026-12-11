@@ -65,6 +65,9 @@ import {
   type StringId,
 } from "../data/schema.ts";
 import { ItemSourcesPanel, type ItemSourcesState } from "../items/ItemSourcesPanel.tsx";
+import { givenAt, setSources } from "../items/browse.ts";
+import { ItemBrowser } from "../items/ItemBrowser.tsx";
+import { ItemSetPanel, type ItemSetState, SetItemsNote } from "../items/ItemSetPanel.tsx";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources, regionSourcePins } from "../items/sources.ts";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
@@ -136,6 +139,7 @@ import {
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import {
   itemOf,
+  itemsOf,
   itemParam,
   parseRegionSearch,
   useHasCamera,
@@ -353,7 +357,10 @@ function RegionPage(): ReactNode {
   // The item view (docs/ui.md section 6.22): the item's sources from the search file, and this
   // region's as pins.
   const itemName = itemOf(search);
-  const searchResult = useOptionalDataAtom(itemName !== undefined, searchAtom);
+  // Show on map's items (docs/ui.md section 6.25): the same view for several items at once.
+  const itemNames = itemName === undefined ? itemsOf(search) : undefined;
+  const viewOpen = itemName !== undefined || itemNames !== undefined;
+  const searchResult = useOptionalDataAtom(viewOpen, searchAtom);
   const searchFile = successOf(searchResult);
   const itemFound =
     itemName === undefined || searchFile === undefined
@@ -365,12 +372,23 @@ function RegionPage(): ReactNode {
       : isSettledFailure(searchResult) || searchResult._tag === "Success"
         ? { _tag: "failed" }
         : { _tag: "loading" };
+  const shownSet =
+    itemNames === undefined || searchFile === undefined
+      ? undefined
+      : setSources(searchFile, itemNames);
+  const setState: ItemSetState =
+    shownSet !== undefined && searchFile !== undefined
+      ? { _tag: "ready", file: searchFile, found: shownSet }
+      : itemState._tag === "ready"
+        ? { _tag: "failed" }
+        : itemState;
+  const viewFound = itemFound ?? shownSet;
   const itemRegion = searchFile?.regions.indexOf(id) ?? -1;
   const itemPins =
-    itemFound === undefined
+    viewFound === undefined
       ? EMPTY_PINS
       : regionSourcePins(
-          itemFound,
+          viewFound,
           itemRegion,
           features ?? EMPTY_PINS,
           catalog.pins,
@@ -379,10 +397,10 @@ function RegionPage(): ReactNode {
           legend,
         );
   const herbsWanted =
-    itemFound?.sources.some(({ spot }) => spot.region === itemRegion && spot._tag === "Herb") ===
+    viewFound?.sources.some(({ spot }) => spot.region === itemRegion && spot._tag === "Herb") ===
     true;
   const itemReady =
-    itemFound !== undefined && features !== undefined && (!herbsWanted || catalog.herbsSettled);
+    viewFound !== undefined && features !== undefined && (!herbsWanted || catalog.herbsSettled);
   const featureKey = (id: FeatureId) => progressKeyOf(catalog.progressAliases, id);
   const selectedKey =
     search.sel !== undefined &&
@@ -422,11 +440,15 @@ function RegionPage(): ReactNode {
   }
   const hasGwent = successOf(entry)?.gwent !== undefined;
   // A stored Gwent tab falls back to Filters until the atlas is known to have a Gwent file.
-  const leftTab: LeftTab = panelTab === "gwent" && !hasGwent ? "filters" : panelTab;
+  const hasItems = successOf(entry)?.search !== undefined;
+  const leftTab: LeftTab =
+    (panelTab === "gwent" && !hasGwent) || (panelTab === "items" && !hasItems)
+      ? "filters"
+      : panelTab;
   const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : leftTab;
   const raised = layout === "side" || snap !== PEEK;
   const journalShown = desktop
-    ? panelOpen && panelTab === "quests" && itemName === undefined
+    ? panelOpen && panelTab === "quests" && !viewOpen
     : shownTab === "quests" && raised;
   // Once the user moves the sheet, closing the card leaves it where they put it.
   const moveSheet = (next: SnapPoint) => {
@@ -560,7 +582,15 @@ function RegionPage(): ReactNode {
   const kept = pinById(search.sel)?.position;
   const keptX = kept?.x;
   const keptY = kept?.y;
-  const panelKey = [layout, panelOpen, panelTab, snap, shownTab, search.item].join(" ");
+  const panelKey = [
+    layout,
+    panelOpen,
+    panelTab,
+    snap,
+    shownTab,
+    search.item,
+    itemNames?.length,
+  ].join(" ");
   const keptCause = `${search.sel} ${panelKey}`;
   // What sizes the panels over the map, for the plan in focus: the data that fills them included.
   const panelState = [panelKey, cardKey, quests, features, strings]
@@ -605,7 +635,7 @@ function RegionPage(): ReactNode {
     const extent = boundingExtent(itemPins.map(({ position }) => [position.x, position.y]));
     fitOpen(map, extent, (fit) => levelAtLeast(map, Math.max(fit, PIN_ZOOM)));
   };
-  const itemKey = itemName === undefined ? undefined : `${id} ${itemName}`;
+  const itemKey = !viewOpen ? undefined : `${id} ${itemName ?? itemNames?.join(",")}`;
   const itemFitted = useRef(hasCamera ? itemKey : undefined);
   const fitArrivedItem = useEffectEvent(() => afterLayout(fitItem));
   useEffect(() => {
@@ -876,7 +906,7 @@ function RegionPage(): ReactNode {
   };
   const toggleQuests = () => {
     // The item view hides the tabs: Q asks for the quests, so it clears the view and shows them.
-    if (itemName !== undefined) {
+    if (viewOpen) {
       closeItem();
       showJournal();
     } else if (desktop) chooseLeft("quests");
@@ -904,12 +934,20 @@ function RegionPage(): ReactNode {
     setSearch(
       {
         item: itemParam(name),
+        items: undefined,
         ...(fromSearch ? { sel: undefined, start: undefined, floor: undefined } : {}),
       },
       { replace: name === itemName, state: { focusedObjective: undefined } },
     );
   };
-  const closeItem = () => setSearch({ item: undefined }, { replace: true });
+  const openItems = (names: ReadonlyArray<StringId>) => {
+    if (names.join(",") === itemNames?.join(",")) afterLayout(fitItem);
+    setSearch(
+      { item: undefined, items: names.map(itemParam) },
+      { replace: names.join(",") === itemNames?.join(","), state: { focusedObjective: undefined } },
+    );
+  };
+  const closeItem = () => setSearch({ item: undefined, items: undefined }, { replace: true });
   // Clear removes the focused button: focus goes to the selected tab, back in the panel's place,
   // or below 64 rem to the map the panel lay over.
   const clearItem = () => {
@@ -920,7 +958,7 @@ function RegionPage(): ReactNode {
     void navigate({
       to: "/$region",
       params: { region: other },
-      search: parseRegionSearch({ item: search.item }),
+      search: parseRegionSearch({ item: search.item, items: search.items }),
     });
   // N and Shift+N on the focused map step through the pins and quest starts no panel covers, top
   // to bottom, so a card that hides some keeps the others' order (docs/ui.md section 6.12). The
@@ -996,7 +1034,7 @@ function RegionPage(): ReactNode {
     if (selected !== undefined || startQuest !== undefined) close = clearSelection;
     else if (layout === "sheet" && snap !== PEEK) close = () => moveSheet(PEEK);
     else if (search.sel !== undefined) close = clearSelection;
-    else if (itemName !== undefined) close = closeItem;
+    else if (viewOpen) close = closeItem;
     else if (search.quest !== undefined) close = closeQuest;
   }
 
@@ -1108,8 +1146,38 @@ function RegionPage(): ReactNode {
     />
   );
   const cardKinds = placeKinds(itemFound, search.sel, gwent);
+  const setGiven = givenAt(shownSet, search.sel);
+  const browser = (shown: boolean) => (
+    <ItemBrowser
+      shown={shown}
+      strings={strings}
+      chosen={itemFound?.kind === "item" ? itemName : undefined}
+      onChoose={(name) => {
+        // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
+        if (layout === "sheet") moveSheet(PEEK);
+        openItem(name);
+      }}
+      onShowOnMap={(names) => {
+        if (layout === "sheet") moveSheet(PEEK);
+        openItems(names);
+      }}
+    />
+  );
   const itemPanel = (className: string) =>
-    itemName === undefined ? null : (
+    itemNames !== undefined ? (
+      <ItemSetPanel
+        names={itemNames}
+        state={setState}
+        region={id}
+        regions={successOf(entry)?.regions ?? []}
+        strings={strings}
+        onFit={itemPins.length === 0 ? undefined : fitItem}
+        onOpenItem={(name) => openItem(name)}
+        onRegion={showItemIn}
+        onClose={clearItem}
+        className={className}
+      />
+    ) : itemName === undefined ? null : (
       <OpenQuest value={questOpener}>
         <ItemSourcesPanel
           name={itemName}
@@ -1194,8 +1262,10 @@ function RegionPage(): ReactNode {
             vendor === undefined &&
             !catalog.wantsContainer &&
             plant === undefined &&
-            cardKinds.length === 0 ? null : (
+            cardKinds.length === 0 &&
+            setGiven.length === 0 ? null : (
               <>
+                {setGiven.length === 0 ? null : <SetItemsNote given={setGiven} strings={strings} />}
                 {cardKinds.length === 0 || itemName === undefined ? null : (
                   <ChosenCardNote
                     kinds={cardKinds}
@@ -1280,7 +1350,7 @@ function RegionPage(): ReactNode {
           {questFailure}
         </div>
       )}
-      {itemName === undefined ? null : (
+      {!viewOpen ? null : (
         <div
           data-map-cover="left"
           className={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
@@ -1290,11 +1360,7 @@ function RegionPage(): ReactNode {
       )}
       {/* While an item's sources show, its panel takes the tabs' place (docs/ui.md 6.22); hidden
           keeps the tab and its state, inert keeps them from keys and the agent bridge too. */}
-      <div
-        ref={leftPanelBox}
-        className={itemName === undefined ? "contents" : "hidden"}
-        inert={itemName !== undefined}
-      >
+      <div ref={leftPanelBox} className={viewOpen ? "hidden" : "contents"} inert={viewOpen}>
         <LeftPanel
           value={panelTab}
           open={panelOpen}
@@ -1332,6 +1398,15 @@ function RegionPage(): ReactNode {
               <LeftBox>
                 <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll">
                   {checklist}
+                </div>
+              </LeftBox>
+            ) : undefined
+          }
+          items={
+            hasItems ? (
+              <LeftBox>
+                <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll">
+                  {browser(desktop && panelOpen && leftTab === "items")}
                 </div>
               </LeftBox>
             ) : undefined
@@ -1444,6 +1519,7 @@ function RegionPage(): ReactNode {
         </div>
       }
       gwent={hasGwent ? checklist : undefined}
+      items={hasItems ? browser(shownTab === "items") : undefined}
     />
   );
   const phoneBefore =

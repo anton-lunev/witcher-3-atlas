@@ -4,6 +4,7 @@ import { Atom } from "effect/reactivity";
 import { DEFAULT_LOCALE } from "../data/atlas-data.ts";
 import { containerFilters, type ContainerFilter } from "../data/catalog.ts";
 import { Expansion, ItemId, LocaleTag, QuestId, QuestType, type RegionId } from "../data/schema.ts";
+import { type BrowseFilters, NO_FILTERS } from "../items/browse.ts";
 
 // `hiddenCategories` is plain strings, so a later version's extra categories still decode.
 export const Filters = Schema.Struct({
@@ -55,9 +56,9 @@ export const placeNamesAtom = Atom.kvs({
   defaultValue: () => true,
 });
 
-// The left panel's tab, Filters, Quest journal or Gwent cards, on the desktop and in the sheet
-// (docs/ui.md section 9.2).
-export const LeftTab = Schema.Literals(["filters", "quests", "gwent"]);
+// The left panel's tab, Filters, Quest journal, Gwent cards or Items, on the desktop and in the
+// sheet (docs/ui.md section 9.2).
+export const LeftTab = Schema.Literals(["filters", "quests", "gwent", "items"]);
 export type LeftTab = typeof LeftTab.Type;
 export const leftTabAtom = Atom.kvs({
   runtime,
@@ -194,3 +195,6 @@ export const hideOwnedCardsAtom = Atom.kvs({
 });
 
 export const cardFilterAtom = Atom.make("").pipe(Atom.keepAlive);
+
+// The Items tab's tools, kept for the visit only (docs/ui.md section 6.25).
+export const itemBrowseAtom = Atom.make<BrowseFilters>(NO_FILTERS).pipe(Atom.keepAlive);

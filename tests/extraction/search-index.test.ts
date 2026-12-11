@@ -44,7 +44,18 @@ const details = Schema.decodeSync(ItemDetailsFile)({
       stats: [],
       craft: {
         kind: "Schematic",
-        crafted: { ...ref("sword", "101"), icon: "data/items/sword.0000000000000000.webp" },
+        crafted: {
+          ...ref("sword", "101"),
+          icon: "data/items/sword.0000000000000000.webp",
+          facts: {
+            category: "steelsword",
+            level: 12,
+            levelMax: 14,
+            setTag: "GryphonSet",
+            expansion: "blood-and-wine",
+            stats: [],
+          },
+        },
         ingredients: [ref("coin", "102")],
       },
     },
@@ -71,14 +82,23 @@ test("a diagram with a place crafts its item, which needs no place of its own", 
   const diagram = byName.get("100");
   expect(diagram?.each.sold.length).toBeGreaterThan(0);
   // The sword is crafted only: a row of its own, with the crafted item's look.
+  // Its facts are the craft's, and the diagram takes the crafted item's level and set.
   expect(byName.get("101")?.each).toEqual({
     nameStringId: "101",
     icon: "data/items/sword.0000000000000000.webp",
+    category: "steelsword",
+    level: 12,
+    levelMax: 14,
+    setTag: "GryphonSet",
+    expansion: "blood-and-wine",
     sold: [],
     found: [],
     picked: [],
     crafted: [diagram?.at],
   });
+  expect(diagram?.each).toMatchObject({ level: 12, levelMax: 14, setTag: "GryphonSet" });
+  expect(diagram?.each.expansion).toBeUndefined();
+  expect(file.itemLabels?.categories).toEqual([]);
   // A formula no one sells or holds gives no place, so its oil gets no row.
   expect(byName.has("104")).toBe(false);
   expect(byName.get("102")?.each.crafted).toBeUndefined();

@@ -15,7 +15,7 @@ import { PANEL } from "./classes.ts";
 
 // The panels below 64 rem: one top row over the map, and the card, filters, journal and Gwent cards
 // as tabs in a bottom sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
-export type PanelTab = "card" | "quests" | "filters" | "gwent";
+export type PanelTab = "card" | "quests" | "filters" | "gwent" | "items";
 
 // Section 9.4: the peek shows the handle and the tabs, as --spacing-w3-sheet-peek.
 export const PEEK: SnapPoint = "6.5rem";
@@ -26,7 +26,7 @@ const ICON_BUTTON = `${PANEL} w3-sel-map grid size-12 shrink-0 cursor-pointer pl
 // The game menu's tab: its label colour at rest, its band and a black label when selected, no pulse
 // and equal widths, so a change of tab moves nothing (docs/ui.md section 12).
 const TAB =
-  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-1 basis-0 cursor-pointer items-center justify-center px-2 pt-px text-w3-arrow-tab w3-type-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
+  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-auto cursor-pointer items-center justify-center px-2 pt-px text-w3-arrow-tab w3-type-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
 const TAB_LIST = `${PANEL} flex shrink-0 gap-1 p-1`;
 
 export function MapTopRow(props: {
@@ -96,6 +96,8 @@ export function PanelTabs(props: {
   readonly filters: ReactNode;
   // Absent when the atlas has no Gwent cards.
   readonly gwent?: ReactNode;
+  // Absent when the atlas has no search file.
+  readonly items?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   // The negative margin and padding leave room for a focused row's outline inside the scroller.
@@ -136,6 +138,11 @@ export function PanelTabs(props: {
             <span className="truncate">{t("gwent.checklist.tab")}</span>
           </TabsTab>
         )}
+        {props.items === undefined ? null : (
+          <TabsTab value="items" className={TAB} onClick={() => props.onValueChange("items")}>
+            <span className="truncate">{t("items.browse.tab")}</span>
+          </TabsTab>
+        )}
       </TabsList>
       {props.card === undefined ? null : (
         <TabsPanel value="card" keepMounted className={scroll} onFocus={props.onPanelFocus}>
@@ -156,6 +163,11 @@ export function PanelTabs(props: {
       {props.gwent === undefined ? null : (
         <TabsPanel value="gwent" className={scroll} onFocus={props.onPanelFocus}>
           {props.gwent}
+        </TabsPanel>
+      )}
+      {props.items === undefined ? null : (
+        <TabsPanel value="items" className={scroll} onFocus={props.onPanelFocus}>
+          {props.items}
         </TabsPanel>
       )}
     </Tabs>
@@ -218,7 +230,7 @@ export function PanelSheet(props: {
   );
 }
 
-// The desktop left column's panel: Filters, Quest journal and Gwent cards as tabs over one panel
+// The desktop left column's panel: Filters, Quest journal, Gwent cards and Items as tabs over one panel
 // (docs/ui.md section 9.2). A press of the open tab closes the panel, as the Filters toggle did.
 export function LeftPanel(props: {
   readonly value: LeftTab;
@@ -229,12 +241,18 @@ export function LeftPanel(props: {
   readonly quests: ReactNode;
   // Absent when the atlas has no Gwent cards.
   readonly gwent?: ReactNode;
+  // Absent when the atlas has no search file.
+  readonly items?: ReactNode;
   readonly listRef?: Ref<HTMLDivElement>;
   readonly listClassName: string;
   readonly panelClassName: string;
 }): ReactNode {
   const { t } = useTranslation();
-  const value = props.gwent === undefined && props.value === "gwent" ? "filters" : props.value;
+  const value =
+    (props.gwent === undefined && props.value === "gwent") ||
+    (props.items === undefined && props.value === "items")
+      ? "filters"
+      : props.value;
   const tab = (id: LeftTab, label: string, keys?: string) => (
     <TabsTab
       value={id}
@@ -275,10 +293,12 @@ export function LeftPanel(props: {
         {tab("filters", t("filters.heading"))}
         {tab("quests", t("quests.heading"), props.questKeys)}
         {props.gwent === undefined ? null : tab("gwent", t("gwent.checklist.heading"))}
+        {props.items === undefined ? null : tab("items", t("items.browse.heading"))}
       </TabsList>
       {panel("filters", props.filters)}
       {panel("quests", props.quests)}
       {props.gwent === undefined ? null : panel("gwent", props.gwent)}
+      {props.items === undefined ? null : panel("items", props.items)}
     </Tabs>
   );
 }

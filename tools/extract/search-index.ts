@@ -9,6 +9,7 @@ import {
   type GwentFile,
   type HerbsFile,
   type ItemDetailsFile,
+  type ItemFacts,
   type LootFile,
   type MerchantId,
   type MerchantsFile,
@@ -337,11 +338,81 @@ export function searchIndex(sources: SearchSources): SearchFile {
     const diagrams = craftedFrom.get(nameStringId);
     return diagrams === undefined ? {} : { crafted: ascending(diagrams) };
   };
+  // What the Items tab filters by (docs/ui.md section 6.25), from the tooltips of every item of a
+  // name, or of the craft that is an item's only source.
+  const factsById = new Map<string, ItemDetailsFile["items"][number]>();
+  const craftedFacts = new Map<StringId, ItemFacts>();
+  const categoryWords = new Map<string, StringId>();
+  const noteWord = (facts: ItemFacts | undefined) => {
+    if (facts?.category !== undefined && facts.typeStringId !== undefined)
+      if (!categoryWords.has(facts.category)) categoryWords.set(facts.category, facts.typeStringId);
+  };
+  for (const file of sources.details ?? []) {
+    for (const detail of file.items) {
+      factsById.set(detail.id, detail);
+      noteWord(detail);
+      const crafted = detail.craft?.crafted;
+      noteWord(crafted?.facts);
+      if (crafted?.nameStringId !== undefined && crafted.facts !== undefined)
+        if (!craftedFacts.has(crafted.nameStringId))
+          craftedFacts.set(crafted.nameStringId, crafted.facts);
+    }
+  }
+  const namesakes = new Map<StringId, Array<LootFile["items"][number]>>();
+  for (const item of sources.loot?.items ?? []) {
+    if (item.nameStringId === undefined) continue;
+    namesakes.set(item.nameStringId, [...(namesakes.get(item.nameStringId) ?? []), item]);
+  }
+  const browseOf = (nameStringId: StringId): Partial<SearchItem> => {
+    const namesakesOf = namesakes.get(nameStringId) ?? [];
+    const own = namesakesOf.flatMap((item) => {
+      const detail = factsById.get(item.id);
+      if (detail === undefined) return [];
+      const levels = detail.craft?.crafted.facts ?? detail;
+      return [
+        {
+          category: detail.category ?? item.category,
+          level: levels.level,
+          levelMax: levels.levelMax ?? levels.level,
+          setTag: levels.setTag ?? detail.setTag,
+          expansion: detail.expansion,
+        },
+      ];
+    });
+    const crafted = craftedFacts.get(nameStringId);
+    const all =
+      own.length > 0
+        ? own
+        : crafted !== undefined
+          ? [{ ...crafted, levelMax: crafted.levelMax ?? crafted.level }]
+          : namesakesOf.slice(0, 1).map(({ category }) => ({
+              category,
+              level: undefined,
+              levelMax: undefined,
+              setTag: undefined,
+              expansion: undefined,
+            }));
+    const first = all[0];
+    if (first === undefined) return {};
+    const levels = all.flatMap(({ level }) => level ?? []);
+    const highs = all.flatMap(({ levelMax }) => levelMax ?? []);
+    const level = levels.length === 0 ? undefined : Math.min(...levels);
+    const levelMax = highs.length === 0 ? undefined : Math.max(...highs);
+    const setTag = all.find((each) => each.setTag !== undefined)?.setTag;
+    return {
+      ...(first.category === undefined ? {} : { category: first.category }),
+      ...(level === undefined ? {} : { level }),
+      ...(levelMax === undefined || levelMax === level ? {} : { levelMax }),
+      ...(setTag === undefined ? {} : { setTag }),
+      ...(first.expansion === undefined ? {} : { expansion: first.expansion }),
+    };
+  };
   const items = [
     ...[...byName].map(([nameStringId, { first, places }]): SearchItem => ({
       nameStringId,
       ...(first.icon === undefined ? {} : { icon: first.icon }),
       ...(first.quality === undefined ? {} : { quality: first.quality }),
+      ...browseOf(nameStringId),
       sold: ascending(places.sold),
       found: ascending(places.found),
       picked: ascending(places.picked),
@@ -350,12 +421,15 @@ export function searchIndex(sources: SearchSources): SearchFile {
     ...[...craftedLook].map(([nameStringId, look]): SearchItem => ({
       nameStringId,
       ...look,
+      ...browseOf(nameStringId),
       sold: [],
       found: [],
       picked: [],
       ...withCrafts(nameStringId),
     })),
   ];
+  const usedCategories = new Set(items.flatMap(({ category }) => category ?? []));
+  const rarity = sources.loot?.labels?.rarity ?? [];
 
   const players = new Map(sources.gwent?.players.map((player) => [player.id, player]));
   const playerSpots = (features: ReadonlyArray<FeatureId>): ReadonlyArray<number> =>
@@ -418,5 +492,16 @@ export function searchIndex(sources: SearchSources): SearchFile {
     items,
     cards,
     random: ascending(random),
+    ...(sources.details === undefined || sources.details.length === 0
+      ? {}
+      : {
+          itemLabels: {
+            categories: [...categoryWords]
+              .filter(([category]) => usedCategories.has(category))
+              .toSorted(([one], [other]) => Order.String(one, other))
+              .map(([category, nameStringId]) => ({ category, nameStringId })),
+            rarity,
+          },
+        }),
   };
 }

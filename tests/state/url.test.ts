@@ -5,6 +5,7 @@ import {
   cameraOf,
   itemOf,
   itemParam,
+  itemsOf,
   oneSelection,
   parseRegionSearch,
 } from "../../src/state/url.ts";
@@ -19,6 +20,7 @@ const EMPTY = {
   quest: undefined,
   start: undefined,
   item: undefined,
+  items: undefined,
 };
 
 test("valid fields are kept, every key is always present, and the retired layer is dropped", () => {
@@ -29,6 +31,7 @@ test("valid fields are kept, every key is always present, and the retired layer 
   expect(Object.keys(parseRegionSearch({})).sort()).toEqual([
     "floor",
     "item",
+    "items",
     "layer",
     "quest",
     "res",
@@ -70,6 +73,15 @@ test("an item is its name's string ID, written bare", () => {
   expect(itemParam(Schema.decodeSync(StringId)("1077"))).toBe(1077);
   expect(parseRegionSearch({ item: "swallow" }).item).toBeUndefined();
   expect(parseRegionSearch({ item: -1 }).item).toBeUndefined();
+});
+
+test("Show on map's items are a list of 1 to 100 name IDs", () => {
+  expect(itemsOf(parseRegionSearch({ items: [1077, 1078] }))).toEqual(["1077", "1078"]);
+  expect(parseRegionSearch({ items: [] }).items).toBeUndefined();
+  expect(parseRegionSearch({ items: [1, -2] }).items).toBeUndefined();
+  expect(parseRegionSearch({ items: Array.from({ length: 101 }, (_, at) => at) }).items).toBe(
+    undefined,
+  );
 });
 
 test("a camera needs all three numbers", () => {

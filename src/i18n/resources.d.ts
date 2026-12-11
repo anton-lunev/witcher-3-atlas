@@ -300,6 +300,52 @@ export default interface Resources {
       "unpictured": "The game has no plan of this floor"
     },
     "items": {
+      "browse": {
+        "allCategories": "All categories",
+        "allExpansions": "All expansions",
+        "anyQuality": "Any quality",
+        "category": "Category",
+        "choose": "Show where to get {{name}}",
+        "count_one": "{{formatted}} item",
+        "count_other": "{{formatted}} items",
+        "expansion": "Expansion",
+        "failed": "The items could not load. Try again later.",
+        "filter": "Filter items",
+        "filterPlaceholder": "Filter by name",
+        "heading": "Items",
+        "kind": {
+          "crafted": "Crafted from {{formatted}}",
+          "found": "Found in {{formatted}}",
+          "picked": "Picked at {{formatted}}",
+          "sold": "Sold by {{formatted}}"
+        },
+        "level": "Level {{level}}",
+        "levelFrom": "From level",
+        "levelRange": "Level {{from}}–{{to}}",
+        "levelTo": "To level",
+        "loading": "Loading the items…",
+        "more_one": "Show {{formatted}} more ({{left}} left)",
+        "more_other": "Show {{formatted}} more ({{left}} left)",
+        "none": "No item matches these filters.",
+        "quality": "Quality",
+        "school": {
+          "BearSet": "Bear School",
+          "GryphonSet": "Griffin School",
+          "LynxSet": "Cat School",
+          "NetflixSet": "Netflix set",
+          "RedWolfSet": "Manticore School",
+          "VampireSet": "Vampire set",
+          "ViperSet": "Viper School",
+          "WolfSet": "Wolf School"
+        },
+        "schools": "Witcher school sets",
+        "showOnMap": "Show on map",
+        "sort": "Sort by",
+        "sortLevel": "Level, then name",
+        "sortName": "Name",
+        "tab": "Items",
+        "tooMany": "Too many to show at once: {{formatted}} items. Narrow the filters to {{max}} or fewer."
+      },
       "close": "Clear",
       "closeLabel": "Clear {{heading}}",
       "craftedFrom": "Crafted from",
@@ -318,6 +364,16 @@ export default interface Resources {
       "randomFromCount_other": "Maybe won as a random card at {{formatted}} places",
       "regionLabel": "{{region}}, {{summary}}",
       "rewards": "Reward in",
+      "set": {
+        "heading_one": "{{formatted}} item on the map",
+        "heading_other": "{{formatted}} items on the map",
+        "note": {
+          "found": "{{item}} can be found here.",
+          "picked": "{{item}} grows here.",
+          "sold": "Sells {{item}}."
+        },
+        "shown": "Shown items"
+      },
       "unknown": "The atlas knows no merchant, fixed container, plant or recipe that gives this.",
       "unnamed": "This item",
       "wonFromCount_one": "Won from {{formatted}} player",

@@ -45,6 +45,7 @@ function Harness(): ReactNode {
         filters={<p>filters</p>}
         quests={<p>quests</p>}
         gwent={<p>gwent</p>}
+        items={<p>items</p>}
         listClassName=""
         panelClassName=""
       />
@@ -59,7 +60,7 @@ const boxes = () =>
     return [x, width];
   });
 
-test("the left panel's tabs keep equal fixed boxes, draw the game's band without a pulse and show no arrow", async () => {
+test("the left panel's tabs keep fixed boxes as wide as their labels, draw the game's band without a pulse and show no arrow", async () => {
   await i18nReady;
   installGameUi(FILE, root, 1, "/");
   const view = await render(<Harness />);
@@ -67,7 +68,12 @@ test("the left panel's tabs keep equal fixed boxes, draw the game's band without
   const quests = page.getByRole("tab", { name: en.quests.heading });
   await expect.element(filters).toHaveAttribute("aria-expanded", "true");
   const first = boxes();
-  expect(new Set(first.map(([, width]) => width)).size).toBe(1);
+  // Each tab fits its label, so four tabs leave "Quest journal" whole (docs/ui.md section 6.1).
+  for (const label of tabs().map((tab) => tab.querySelector("span"))) {
+    expect(label?.scrollWidth, label?.textContent ?? "").toBeLessThanOrEqual(
+      label?.clientWidth ?? 0,
+    );
+  }
   expect(document.querySelector('[role="tab"] svg')).toBeNull();
 
   const before = getComputedStyle(filters.element(), "::before");
