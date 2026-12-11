@@ -63,6 +63,15 @@ export interface BestiaryCreature {
   readonly expansion: Expansion;
 }
 
+// A creature the atlas ships: in a family, and any name it stores has English text. A cut entry
+// such as `bigbadwolf.journal` names a string no table holds, and nothing unlocks it.
+export const shipsCreature = (
+  creature: BestiaryCreature,
+  hasText: (stringId: number) => boolean,
+): boolean =>
+  creature.family !== undefined &&
+  (creature.nameStringId === undefined || hasText(creature.nameStringId));
+
 export interface BestiaryFamilyDraft {
   readonly tag: string;
   readonly nameStringId: number | undefined;
@@ -237,6 +246,8 @@ const isSign = (name: string): name is BestiarySign => SIGNS.some((sign) => sign
 
 export interface BestiaryInputs {
   readonly sources: BestiarySources;
+  // Whether a creature's name has English text (`shipsCreature`); every name has by default.
+  readonly hasText?: (stringId: number) => boolean;
   readonly rules: KillRules;
   readonly templates: MonsterTemplateScan;
   readonly art: ReadonlyMap<string, BestiaryArt>;
@@ -260,7 +271,9 @@ export function buildBestiary(
       .toSorted(Order.String)
       .map((table) => decodeTable(table));
   const { coverage } = context;
-  const shipped = sources.creatures.filter((creature) => creature.family !== undefined);
+  const hasText = inputs.hasText ?? (() => true);
+  const shipped = sources.creatures.filter((creature) => shipsCreature(creature, hasText));
+  const familyless = sources.creatures.filter(({ family }) => family === undefined).length;
   const familyTags = [...new Set(shipped.flatMap(({ family }) => family ?? []))].toSorted(
     Order.mapInput(Order.Number, (tag) => sources.families.get(tag)?.order ?? 0),
   );
@@ -337,7 +350,17 @@ export function buildBestiary(
     family: "bestiary-entries",
     found: sources.creatures.length,
     emitted: entries.length,
-    skipped: [{ reason: "no family", count: sources.creatures.length - entries.length }],
+    skipped: [
+      { reason: "no family", count: familyless },
+      ...(entries.length + familyless < sources.creatures.length
+        ? [
+            {
+              reason: "name without text",
+              count: sources.creatures.length - familyless - entries.length,
+            },
+          ]
+        : []),
+    ],
   });
   const activating = rules.rules.filter(({ alias }) => alias !== undefined);
   const resolved = activating.filter(({ alias }) => {

@@ -43,12 +43,21 @@ const BANDIT = "fixtures/humans/bandit.w2ent";
 const NEST = "fixtures/monsters/nest.w2ent";
 const GUID_A = "A1000000-00000000-00000000-00000001";
 const GUID_NOWHERE = "A1000000-00000000-00000000-000000FF";
+const QUEST_TAG = "fixture_quest_drowners";
 
-const JOINS: ReadonlyMap<string, MonsterJoin> = new Map([
+const JOINS: ReadonlyMap<string, MonsterJoin> = new Map<string, MonsterJoin>([
   [WOLF, { entry: "BE570000-00000000-00000000-00000001", level: 5 }],
   [WOLF_BIG, { entry: "BE570000-00000000-00000000-00000001", level: 7 }],
   [BAT, { entry: "BE570000-00000000-00000000-00000002", level: 30 }],
-  [DROWNER, { entry: "BE570000-00000000-00000000-00000003", level: 12 }],
+  // A contract monster: neutral to the player unless its spawn gives the tag a quest turns hostile.
+  [
+    DROWNER,
+    {
+      entry: "BE570000-00000000-00000000-00000003",
+      level: undefined,
+      levelWith: (_change, { tags }) => (tags.includes(QUEST_TAG) ? 12 : undefined),
+    },
+  ],
 ]);
 const join: JoinTemplate = (template) => JOINS.get(template);
 
@@ -67,6 +76,7 @@ const definition = (
   name: string,
   template: number,
   limit?: number,
+  tags?: ReadonlyArray<string>,
 ): FixtureChunk => ({
   className: "CEncounterCreatureDefinition",
   parent,
@@ -74,12 +84,27 @@ const definition = (
     prop("definitionName", "CName", name),
     prop("entityTemplate", "soft:CEntityTemplate", { import: template }),
     ...(limit === undefined ? [] : [prop("totalSpawnLimit", "Uint32", limit)]),
+    ...optionalProp("tags", "TagList", tags),
   ],
 });
-const entry = (parent: number, name: string): FixtureChunk => ({
+const entry = (
+  parent: number,
+  name: string,
+  initializers: ReadonlyArray<number> = [],
+): FixtureChunk => ({
   className: "CCreatureEntry",
   parent,
-  properties: [prop("creatureDefinition", "CName", name)],
+  properties: [
+    prop("creatureDefinition", "CName", name),
+    ...(initializers.length === 0
+      ? []
+      : [prop("initializers", "array:2,0,ptr:ISpawnTreeInitializer", handles(initializers))]),
+  ],
+});
+const attitudeInitializer = (parent: number, group: string): FixtureChunk => ({
+  className: "CSpawnTreeInitializerAttitude",
+  parent,
+  properties: [prop("attitudeGroup", "CName", group)],
 });
 const encounter = (
   properties: ReadonlyArray<FixtureProperty>,
@@ -208,7 +233,7 @@ const layer = writeResource({
       24,
       [23, 25],
     ),
-    /* 23 */ definition(22, "drowner", 4),
+    /* 23 */ definition(22, "drowner", 4, undefined, [QUEST_TAG]),
     // The wolf entry names its definition. The drowner is never named, and one entry stores no name.
     /* 24 */ {
       className: "CSpawnTreeNode",
@@ -216,8 +241,9 @@ const layer = writeResource({
       properties: [prop("entries", "array:2,0,ptr:ISpawnTreeBaseNode", handles([26, 27]))],
     },
     /* 25 */ definition(22, "wolf", 0),
-    /* 26 */ entry(24, "wolf"),
+    /* 26 */ entry(24, "wolf", [28]),
     /* 27 */ { className: "CCreatureEntry", parent: 24, properties: [] },
+    /* 28 */ attitudeInitializer(26, "fixture_tamed"),
   ],
 });
 
@@ -329,6 +355,42 @@ test("a nest links its spawn by idTag GUID or by tag, through the nest pin under
   expect(drafts.nests).toEqual({ linked: 2, noSpawn: 2, noPin: 0 });
 });
 
+test("a spawn's attitude initializer is read: an encounter entry's and a community entity's", () => {
+  const unnamed = drafts.drafts.find(({ tag }) => tag === "fixture_unnamed");
+  expect(unnamed?.creatures).toEqual([
+    { template: DROWNER, limit: undefined, tags: [QUEST_TAG] },
+    { template: WOLF, limit: undefined, attitudeGroups: ["fixture_tamed"] },
+  ]);
+  expect(monsterCommunities.find(({ source }) => source.depotPath === NEKKERS)).toMatchObject({
+    attitudeGroup: "fixture_nekker_pack",
+  });
+  const pack = monsterCommunities.find(({ source }) => source.depotPath === PACK);
+  expect(pack?.attitudeGroup).toBeUndefined();
+  expect(pack?.phases.map(({ attitudeGroup }) => attitudeGroup)).toEqual([
+    undefined,
+    "fixture_hunters",
+  ]);
+  // One draft per place: the hunt's place carries its phase's group.
+  expect(
+    placed.drafts
+      .filter(({ source }) => source.depotPath === PACK)
+      .map(({ creatures }) => creatures[0]?.attitudeGroups),
+  ).toEqual([undefined, ["fixture_hunters"]]);
+});
+
+test("a spawn's tags reach the join: an encounter definition's and a community entity's", () => {
+  // Encounter D's drowner carries no quest tag, so it has no level; E's and the nekkers' do.
+  expect(byId.get("fixture-land/Encounter/fixture_drowners")?.entries).toEqual([
+    { entry: "BE570000-00000000-00000000-00000003" },
+  ]);
+  expect(byId.get("fixture-land/Encounter/fixture_unnamed")?.entries[0]).toMatchObject({
+    level: 12,
+  });
+  expect(communitySpawns.spawns[0]?.entries).toEqual([
+    { entry: "BE570000-00000000-00000000-00000003", level: 12, limit: 3 },
+  ]);
+});
+
 test("entries follow definition name, and a definition no entry names still makes the spawn", () => {
   expect(byId.get("fixture-land/Encounter/fixture_unnamed")).toMatchObject({
     entries: [
@@ -401,12 +463,17 @@ interface FixturePhase {
   readonly cached?: readonly [number, number, number];
   // `spawnTimetable[].quantity` per slot.
   readonly quantities?: ReadonlyArray<number>;
+  // Given by the phase's initializers at spawn.
+  readonly attitudeGroup?: string;
 }
 
 const community = (
   imports: ReadonlyArray<string>,
   entries: ReadonlyArray<{
     readonly template: number;
+    readonly spawnTags?: ReadonlyArray<string>;
+    // Given by the entity's initializers at spawn.
+    readonly attitudeGroup?: string;
     readonly phases: ReadonlyArray<FixturePhase>;
   }>,
   timetables: ReadonlyArray<{
@@ -414,8 +481,16 @@ const community = (
     readonly layer: string;
     readonly apTag: string;
   }>,
-): Uint8Array =>
-  writeResource({
+): Uint8Array => {
+  // After the entries' two chunks each, two per phase that names an attitude group.
+  let next = 1 + 2 * entries.length;
+  const phaseAt = new Map<FixturePhase, number>();
+  for (const phase of entries.flatMap(({ phases }) => phases)) {
+    if (phase.attitudeGroup === undefined) continue;
+    phaseAt.set(phase, next);
+    next += 2;
+  }
+  return writeResource({
     imports: imports.map((path) => ({ path, className: "CEntityTemplate", flags: 0 })),
     chunks: [
       {
@@ -424,10 +499,20 @@ const community = (
           prop(
             "communityTable",
             "array:2,0,CSTableEntry",
-            entries.map(({ template, phases }) =>
+            entries.map(({ template, spawnTags, attitudeGroup, phases }, index) =>
               struct([
                 prop("entities", "array:2,0,CSEntitiesEntry", [
-                  struct([prop("entityTemplate", "soft:CEntityTemplate", { import: template })]),
+                  struct([
+                    prop("entityTemplate", "soft:CEntityTemplate", { import: template }),
+                    ...optionalProp("entitySpawnTags", "TagList", spawnTags),
+                    ...(attitudeGroup === undefined
+                      ? []
+                      : [
+                          prop("initializers", "ptr:CCommunityInitializers", {
+                            chunk: 1 + 2 * index,
+                          }),
+                        ]),
+                  ]),
                 ]),
                 prop(
                   "storyPhases",
@@ -440,6 +525,13 @@ const community = (
                         struct([prop("tags", "TagList", [phase.name])]),
                       ),
                       ...optionalProp("timetableName", "CName", phase.timetable),
+                      ...(phaseAt.has(phase)
+                        ? [
+                            prop("initializers", "ptr:CCommunityInitializers", {
+                              chunk: phaseAt.get(phase) ?? 0,
+                            }),
+                          ]
+                        : []),
                       ...optionalProp("spawnPointTags", "TagList", phase.spawnTags),
                       ...optionalProp(
                         "spawnTimetable",
@@ -493,8 +585,30 @@ const community = (
           ),
         ],
       },
+      // Two chunks per entry, so an entry's initializers stand at 1 + 2 × its index.
+      ...entries.flatMap(({ attitudeGroup }, index): ReadonlyArray<FixtureChunk> => [
+        {
+          className: "CCommunityInitializers",
+          parent: 0,
+          properties: [
+            prop("initializers", "array:2,0,ptr:ISpawnTreeInitializer", handles([2 + 2 * index])),
+          ],
+        },
+        attitudeInitializer(1 + 2 * index, attitudeGroup ?? "none"),
+      ]),
+      ...[...phaseAt].flatMap(([phase, at]): ReadonlyArray<FixtureChunk> => [
+        {
+          className: "CCommunityInitializers",
+          parent: 0,
+          properties: [
+            prop("initializers", "array:2,0,ptr:ISpawnTreeInitializer", handles([at + 1])),
+          ],
+        },
+        attitudeInitializer(at, phase.attitudeGroup ?? "none"),
+      ]),
     ],
   });
+};
 
 const communityGame = gameWith({
   [PACK]: community(
@@ -504,7 +618,7 @@ const communityGame = gameWith({
         template: 0,
         phases: [
           { name: "Default", timetable: "pack_day" },
-          { name: "q101_hunt", cached: [300, 40, 0] },
+          { name: "q101_hunt", cached: [300, 40, 0], attitudeGroup: "fixture_hunters" },
         ],
       },
       { template: 1, phases: [{ name: "Default", timetable: "pack_day" }] },
@@ -522,6 +636,8 @@ const communityGame = gameWith({
     [
       {
         template: 0,
+        spawnTags: [QUEST_TAG],
+        attitudeGroup: "fixture_nekker_pack",
         phases: [
           { name: "Default", spawnTags: ["nekker_sp"], cached: [510, 0, 0], quantities: [1, 3] },
           { name: "q102_gone", spawnTags: ["nowhere_sp"] },

@@ -385,6 +385,14 @@ export function baseLevel(facts: TemplateFacts, abilityLevel: (ability: string) 
   return added + (skipped ? 0 : Math.max(0, level - 1)) + facts.levelFakeAddon;
 }
 
+export interface SpawnFacts {
+  readonly tags: ReadonlyArray<string>;
+  // Per occurrence or story phase; undefined, or none at all, is the template's own group.
+  readonly attitudeGroups?: ReadonlyArray<string | undefined> | undefined;
+}
+
+const NO_SPAWN: SpawnFacts = { tags: [] };
+
 export interface MonsterJoin {
   // The entry's GUID; by the entry's own `entityTemplate` first, then by the kill rule.
   readonly entry: string;
@@ -394,7 +402,8 @@ export interface MonsterJoin {
   // Absent when a quest sets it at run time or the monster is not hostile to the player
   // (docs/data-sources.md, Bestiary, Level).
   readonly level: number | undefined;
-  readonly levelWith: (change: LevelChange) => number | undefined;
+  // After a spawn's level initializer, with the tags and attitude group the spawn gives.
+  readonly levelWith: (change: LevelChange | undefined, spawn?: SpawnFacts) => number | undefined;
 }
 
 // A quest's `SetNPCLevel(npcTag, level)`, or a level the quest computes when it runs
@@ -413,30 +422,45 @@ const variantValue = (parameters: unknown, name: string): unknown => {
   return isRecord(value) ? value["value"] : undefined;
 };
 
-// Every quest script block that sets an NPC's level, by tag; two different levels for one tag
-// read as run time, since the story picks between them. The engine's test quests are left out.
-export function readQuestLevels(game: Game): ReadonlyMap<string, QuestLevel> {
-  const levels = new Map<string, QuestLevel>();
+interface QuestCall {
+  readonly fn: string;
+  readonly parameter: (name: string) => unknown;
+}
+
+// Every quest script block that calls one of `functions`. The engine's test quests are left out.
+function questCalls(game: Game, functions: ReadonlyArray<string>): ReadonlyArray<QuestCall> {
+  const calls: Array<QuestCall> = [];
   for (const { entry } of QUEST_SUFFIXES.flatMap((suffix) => game.list(suffix))) {
     if (entry.path.startsWith("engine/")) continue;
     const bytes = game.read(entry.path);
     const names = namesText(bytes);
-    if (!QUEST_LEVEL_FUNCTIONS.some((name) => names.includes(name))) continue;
+    if (!functions.some((name) => names.includes(name))) continue;
     for (const chunk of parseResource(bytes, entry.path).chunks) {
       if (chunk.className !== "CQuestScriptBlock") continue;
       const fn = chunk.properties["functionName"];
-      if (typeof fn !== "string" || !QUEST_LEVEL_FUNCTIONS.includes(fn)) continue;
-      const tag = variantValue(chunk.properties["parameters"], "npcTag");
-      const level = variantValue(chunk.properties["parameters"], "level");
-      if (typeof tag !== "string") continue;
-      const next: QuestLevel =
-        fn === "SetNPCLevel" && typeof level === "number"
-          ? { _tag: "Set", level }
-          : { _tag: "Runtime" };
-      const known = levels.get(tag);
-      const same = known?._tag === "Set" && next._tag === "Set" && known.level === next.level;
-      levels.set(tag, known === undefined || same ? next : { _tag: "Runtime" });
+      if (typeof fn !== "string" || !functions.includes(fn)) continue;
+      const parameters = chunk.properties["parameters"];
+      calls.push({ fn, parameter: (name) => variantValue(parameters, name) });
     }
+  }
+  return calls;
+}
+
+// Every quest script block that sets an NPC's level, by tag; two different levels for one tag
+// read as run time, since the story picks between them.
+export function readQuestLevels(game: Game): ReadonlyMap<string, QuestLevel> {
+  const levels = new Map<string, QuestLevel>();
+  for (const { fn, parameter } of questCalls(game, QUEST_LEVEL_FUNCTIONS)) {
+    const tag = parameter("npcTag");
+    const level = parameter("level");
+    if (typeof tag !== "string") continue;
+    const next: QuestLevel =
+      fn === "SetNPCLevel" && typeof level === "number"
+        ? { _tag: "Set", level }
+        : { _tag: "Runtime" };
+    const known = levels.get(tag);
+    const same = known?._tag === "Set" && next._tag === "Set" && known.level === next.level;
+    levels.set(tag, known === undefined || same ? next : { _tag: "Runtime" });
   }
   return levels;
 }
@@ -448,10 +472,18 @@ const PLAYER_GROUP = "player";
 const isAttitude = (value: string | undefined): value is Attitude =>
   ATTITUDES.some((attitude) => attitude === value);
 
-// The attitude toward `player` that the attitude files state for a group or its nearest parent
-// group. The add-ons' files are read after the base game's, so their pairs win.
-export function readPlayerAttitudes(game: Game): (group: string) => Attitude | undefined {
-  const toPlayer = new Map<string, Attitude>();
+export interface PlayerAttitudes {
+  // The first pair the attitude files state between the group or a parent group, nearest first,
+  // and `player` or a parent group of the player's (`humans`).
+  readonly toPlayer: (group: string) => Attitude | undefined;
+  // The group, then its parent groups.
+  readonly lineage: (group: string) => ReadonlyArray<string>;
+}
+
+// The add-ons' attitude files are read after the base game's, so their pairs win.
+export function readPlayerAttitudes(game: Game): PlayerAttitudes {
+  const pairs = new Map<string, Attitude>();
+  const pairKey = (one: string, two: string) => `${one}\u0000${two}`;
   const parents = new Map<string, string>();
   const files = game
     .list(".xml")
@@ -465,27 +497,78 @@ export function readPlayerAttitudes(game: Game): (group: string) => Attitude | u
       const at = (name: string) => element.attributes.get(name);
       if (element.name === "Attitude") {
         const [one, two, value] = [at("GroupName1"), at("GroupName2"), at("AttitudeValue")];
-        const other = one === PLAYER_GROUP ? two : two === PLAYER_GROUP ? one : undefined;
-        if (other !== undefined && isAttitude(value)) toPlayer.set(other, value);
+        if (one === undefined || two === undefined || !isAttitude(value)) continue;
+        pairs.set(pairKey(one, two), value);
+        pairs.set(pairKey(two, one), value);
       } else if (element.name === "ParentGroup") {
         const [group, parent] = [at("Group"), at("Parent")];
         if (group !== undefined && parent !== undefined) parents.set(group, parent);
       }
     }
   }
-  return (group) => {
-    const seen = new Set<string>();
+  const lineage = (group: string): ReadonlyArray<string> => {
+    const chain: Array<string> = [];
     for (
       let at: string | undefined = group;
-      at !== undefined && !seen.has(at);
+      at !== undefined && !chain.includes(at);
       at = parents.get(at)
     ) {
-      seen.add(at);
-      const attitude = toPlayer.get(at);
-      if (attitude !== undefined) return attitude;
+      chain.push(at);
     }
-    return undefined;
+    return chain;
   };
+  const player = lineage(PLAYER_GROUP);
+  return {
+    lineage,
+    toPlayer: (group) =>
+      lineage(group).flatMap((at) =>
+        player.flatMap((other) => pairs.get(pairKey(at, other)) ?? []),
+      )[0],
+  };
+}
+
+export interface QuestHostility {
+  readonly group: (group: string) => boolean;
+  readonly tag: (tag: string) => boolean;
+}
+
+const PLAYER_TAG = "PLAYER";
+const HOSTILE = "AIA_Hostile";
+
+// What is hostile to the player or a quest makes so (quest_attitude.ws): a group, stated or by
+// `SetGroupAttitudeQuest`; a tag a quest moves into such a group or sets hostile to the player.
+export function readQuestHostility(game: Game, attitudes: PlayerAttitudes): QuestHostility {
+  const calls = questCalls(game, [
+    "SetGroupAttitudeQuest",
+    "AssignNPCGroupAttitudeQuest",
+    "AssignNPCTemporaryGroupAttitudeQuest",
+    "SetAttitudeTowardsNPC",
+  ]);
+  const groups = new Set<string>();
+  for (const { fn, parameter } of calls) {
+    if (fn !== "SetGroupAttitudeQuest" || parameter("attitude") !== HOSTILE) continue;
+    const [one, two] = [parameter("srcGroup"), parameter("dstGroup")];
+    const other = one === PLAYER_GROUP ? two : two === PLAYER_GROUP ? one : undefined;
+    if (typeof other === "string") groups.add(other);
+  }
+  const group = (name: string) =>
+    attitudes.toPlayer(name) === "Hostile" || attitudes.lineage(name).some((at) => groups.has(at));
+  const tags = new Set<string>();
+  for (const { fn, parameter } of calls) {
+    const tag = parameter("npcTag");
+    const target = parameter("attGroup");
+    if (typeof tag !== "string") continue;
+    const assigns =
+      fn === "AssignNPCGroupAttitudeQuest" ||
+      (fn === "AssignNPCTemporaryGroupAttitudeQuest" && parameter("value") !== false);
+    const moved = assigns && typeof target === "string" && group(target);
+    const toward =
+      fn === "SetAttitudeTowardsNPC" &&
+      parameter("targetTag") === PLAYER_TAG &&
+      parameter("attitude") === HOSTILE;
+    if (moved || toward) tags.add(tag);
+  }
+  return { group, tag: (tag) => tags.has(tag) };
 }
 
 export const NPC_CLASS = "CNewNPC";
@@ -525,6 +608,7 @@ export function createMonsterJoin(
   const npcClasses = readNpcClasses(game);
   const questLevels = readQuestLevels(game);
   const attitudes = readPlayerAttitudes(game);
+  const hostility = readQuestHostility(game, attitudes);
   const known = new Map<string, MonsterJoin | undefined>();
   return (template) => {
     if (known.has(template)) return known.get(template);
@@ -543,13 +627,27 @@ export function createMonsterJoin(
           : new Set(quests.map((each) => (each._tag === "Set" ? each.level : 0))).size > 1
             ? "Runtime"
             : quests[0];
-        const attitude =
-          facts.attitudeGroup === undefined ? undefined : attitudes(facts.attitudeGroup);
-        // The game shows no level for an NPC that is not hostile (`GetExperienceDifferenceLevelName`).
-        const peaceful = attitude === "Friendly" || attitude === "Neutral";
+        // The game shows no level for an NPC that is not hostile (`GetExperienceDifferenceLevelName`),
+        // unless a quest turns it hostile, as before a fight. A spawn's attitude groups replace the template's;
+        // one that is not peaceful in any of them keeps its level.
+        const peaceful = (spawn: SpawnFacts): boolean => {
+          const given = spawn.attitudeGroups ?? [];
+          const groups = given.length === 0 ? [facts.attitudeGroup] : given;
+          const calm = (each: string | undefined): boolean => {
+            const group = each ?? facts.attitudeGroup;
+            const attitude = group === undefined ? undefined : attitudes.toPlayer(group);
+            return (
+              (attitude === "Friendly" || attitude === "Neutral") &&
+              !(group !== undefined && hostility.group(group))
+            );
+          };
+          return (
+            groups.every(calm) && ![...facts.tags, ...spawn.tags].some((tag) => hostility.tag(tag))
+          );
+        };
         // The quest's `SetNPCLevel` runs after the spawn, so it wins over an initializer.
-        const levelAt = (level: number | undefined): number | undefined =>
-          quest === "Runtime" || peaceful
+        const levelAt = (level: number | undefined, spawn: SpawnFacts): number | undefined =>
+          quest === "Runtime" || peaceful(spawn)
             ? undefined
             : baseLevel(
                 { ...facts, level: quest?._tag === "Set" ? quest.level : level },
@@ -559,9 +657,16 @@ export function createMonsterJoin(
           entry,
           by: own === undefined ? "rule" : "template",
           ruleEntry: own !== undefined && ruleEntry !== own ? ruleEntry : undefined,
-          level: levelAt(facts.level),
-          levelWith: (change) =>
-            levelAt(change._tag === "Set" ? change.level : (facts.level ?? 1) + change.level),
+          level: levelAt(facts.level, NO_SPAWN),
+          levelWith: (change, spawn = NO_SPAWN) =>
+            levelAt(
+              change === undefined
+                ? facts.level
+                : change._tag === "Set"
+                  ? change.level
+                  : (facts.level ?? 1) + change.level,
+              spawn,
+            ),
         };
       }
     }

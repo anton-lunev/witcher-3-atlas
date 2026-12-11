@@ -52,8 +52,17 @@ import { storedFields } from "./stored-fields.ts";
 export interface MonsterJoin {
   readonly entry: string;
   readonly level: number | undefined;
-  readonly levelWith?: ((change: LevelChange) => number | undefined) | undefined;
+  readonly levelWith?:
+    | ((change: LevelChange | undefined, spawn: SpawnFacts) => number | undefined)
+    | undefined;
 }
+// The tags a spawn gives a creature and, per occurrence or story phase, the attitude group it
+// gives at spawn (undefined: the template's own).
+export interface SpawnFacts {
+  readonly tags: ReadonlyArray<string>;
+  readonly attitudeGroups?: ReadonlyArray<string | undefined> | undefined;
+}
+
 export type JoinTemplate = (template: string) => MonsterJoin | undefined;
 
 const AREA_CLASS = "CTriggerAreaComponent";
@@ -69,6 +78,8 @@ const decodeBestiaryId = Schema.decodeSync(BestiaryId);
 export interface SpawnCreature {
   readonly template: string;
   readonly limit: number | undefined;
+  readonly tags?: ReadonlyArray<string> | undefined;
+  readonly attitudeGroups?: ReadonlyArray<string | undefined> | undefined;
   // The level initializer of the creature's entries; "Mixed" when they disagree.
   readonly level?: LevelChange | "Mixed" | undefined;
 }
@@ -350,17 +361,21 @@ export function encounterDrafts(
             name,
             definition,
             level: levelOfOccurrences(occurrences),
+            attitudeGroups: occurrences.map(({ attitudeGroup }) => attitudeGroup),
           })),
           ...encounter.unnamed.map(({ name, definition }) => ({
             name,
             definition,
             level: undefined,
+            attitudeGroups: [],
           })),
         ]
           .toSorted(byDefinitionName)
-          .map(({ definition, level }) => ({
+          .map(({ definition, level, attitudeGroups }) => ({
             template: definition.template,
             limit: definition.limit,
+            ...(definition.tags.length === 0 ? {} : { tags: definition.tags }),
+            ...(attitudeGroups.every((group) => group === undefined) ? {} : { attitudeGroups }),
             ...(level === undefined ? {} : { level }),
           })),
         // A creature no node names has no path of its own: the encounter's conditions alone.
@@ -441,6 +456,7 @@ export function communityDrafts(
         readonly position: WorldPosition;
         readonly phases: Array<SpawnPhase>;
         readonly quantities: Array<number | undefined>;
+        readonly groups: Array<string | undefined>;
       }
     >();
     for (const phase of first.phases) {
@@ -482,12 +498,13 @@ export function communityDrafts(
       }
       counts.placed++;
       const key = keyOf(position);
-      const known = places.get(key) ?? { position, phases: [], quantities: [] };
+      const known = places.get(key) ?? { position, phases: [], quantities: [], groups: [] };
       known.phases.push({ conditions, slot: undefined });
       known.quantities.push(phase.quantity);
+      known.groups.push(phase.attitudeGroup);
       places.set(key, known);
     }
-    return [...places.values()].map(({ position, phases, quantities }) => {
+    return [...places.values()].map(({ position, phases, quantities, groups }) => {
       const limit = quantities.every((quantity) => quantity !== undefined)
         ? Math.max(...quantities.map((quantity) => quantity ?? 0))
         : undefined;
@@ -496,7 +513,16 @@ export function communityDrafts(
         tag: posix.basename(first.source.depotPath, COMMUNITY_SUFFIX),
         position,
         across: 0,
-        creatures: members.map(({ template }) => ({ template, limit })),
+        // The entity's own initializer, else each phase's here.
+        creatures: members.map(({ template, spawnTags, attitudeGroup }) => {
+          const attitudeGroups = groups.map((group) => attitudeGroup ?? group);
+          return {
+            template,
+            limit,
+            ...(spawnTags.length === 0 ? {} : { tags: spawnTags }),
+            ...(attitudeGroups.every((group) => group === undefined) ? {} : { attitudeGroups }),
+          };
+        }),
         phases,
         nest: undefined,
         source: first.source,
@@ -549,11 +575,14 @@ function entriesOf(
     if (joined === undefined) continue;
     const change = creature.level;
     const level =
-      change === undefined
-        ? joined.level
-        : change === "Mixed"
-          ? undefined
-          : (joined.levelWith?.(change) ?? joined.level);
+      change === "Mixed"
+        ? undefined
+        : joined.levelWith === undefined
+          ? joined.level
+          : joined.levelWith(change, {
+              tags: creature.tags ?? [],
+              attitudeGroups: creature.attitudeGroups,
+            });
     groups.set(joined.entry, [
       ...(groups.get(joined.entry) ?? []),
       { level, limit: creature.limit },

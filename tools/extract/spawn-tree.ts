@@ -36,11 +36,12 @@ const OPERATORS: ReadonlyMap<string, Operator> = new Map([
 ]);
 
 // A creature definition: the template it spawns, the tree file that defines it (undefined for the
-// encounter's own) and its `totalSpawnLimit`.
+// encounter's own), its `totalSpawnLimit` and the tags it gives the creatures it spawns.
 export interface Definition {
   readonly template: string;
   readonly spawnTree: string | undefined;
   readonly limit: number | undefined;
+  readonly tags: ReadonlyArray<string>;
 }
 
 // A time slot of the day in seconds; `end` may be smaller than `begin` when it runs past midnight.
@@ -69,6 +70,24 @@ export interface Occurrence {
   readonly layers: ReadonlyArray<string>;
   // The creature entry's level initializer, the last when it has several, as they run in order.
   readonly level?: LevelChange | undefined;
+  // The attitude group a `CSpawnTreeInitializerAttitude` gives at spawn: the entry's, else its party's.
+  readonly attitudeGroup?: string | undefined;
+}
+
+export const ATTITUDE_INITIALIZER = "CSpawnTreeInitializerAttitude";
+
+// The last attitude initializer's group among the chunks `handles` point to.
+export function attitudeGroupOf(
+  file: Resource,
+  handles: ReadonlyArray<number>,
+): string | undefined {
+  let group: string | undefined;
+  for (const index of handles) {
+    const initializer = file.chunks[index];
+    if (initializer?.className !== ATTITUDE_INITIALIZER) continue;
+    group = chunkFields(file, initializer).string("attitudeGroup") ?? group;
+  }
+  return group;
 }
 
 function levelChangeOf(file: Resource, chunk: Cr2wChunk): LevelChange | undefined {
@@ -94,7 +113,7 @@ export const timeOf = (fields: StoredFields | undefined): number =>
   fields?.finite("m_seconds") ?? 0;
 
 // The handles to chunks in a decoded value, in order; a null handle is skipped.
-function handlesIn(value: unknown, out: Array<number>): Array<number> {
+export function handlesIn(value: unknown, out: Array<number>): Array<number> {
   if (Array.isArray(value)) {
     for (const item of value) handlesIn(item, out);
   } else if (isRecord(value)) {
@@ -121,7 +140,12 @@ export function definitionsOf(
     const name = fields.string("definitionName");
     const template = fields.importPath("entityTemplate");
     if (name !== undefined && template !== undefined && !definitions.has(name)) {
-      definitions.set(name, { template, spawnTree, limit: fields.finite("totalSpawnLimit") });
+      definitions.set(name, {
+        template,
+        spawnTree,
+        limit: fields.finite("totalSpawnLimit"),
+        tags: fields.strings("tags") ?? [],
+      });
     }
   }
   return definitions;
@@ -214,6 +238,7 @@ interface WalkContext {
   readonly definitions: ReadonlyMap<string, Definition>;
   // The action point tags of an enclosing party entry's initializers.
   readonly inherited: ReadonlyArray<string>;
+  readonly attitudeGroup?: string | undefined;
 }
 
 // A walked tree: the wanted creatures its nodes put to work, by definition name and defining
@@ -311,6 +336,9 @@ export function walkSpawnTree(
             ...context.inherited,
             ...actionPointTags(file, handlesIn(chunk.properties["initializers"], [])),
           ],
+          attitudeGroup:
+            attitudeGroupOf(file, handlesIn(chunk.properties["initializers"], [])) ??
+            context.attitudeGroup,
         });
         break;
       default: {
@@ -321,7 +349,11 @@ export function walkSpawnTree(
           const entry = found.get(key) ?? { name, definition, occurrences: [] };
           found.set(key, entry);
           const level = levelChangeOf(file, chunk);
+          const attitudeGroup =
+            attitudeGroupOf(file, handlesIn(chunk.properties["initializers"], [])) ??
+            context.attitudeGroup;
           entry.occurrences.push({
+            ...(attitudeGroup === undefined ? {} : { attitudeGroup }),
             conditions: context.conditions,
             slot: context.slot,
             apTags: [...new Set([...context.inherited, ...actionPointTags(file, [chunk.index])])],

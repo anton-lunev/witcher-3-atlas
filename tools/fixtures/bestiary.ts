@@ -7,6 +7,7 @@ import type { TextureFixture } from "./write-texture-cache.ts";
 import {
   type FixtureChunk,
   type FixtureProperty,
+  type FixtureValue,
   optionalProp,
   prop,
   writeResource,
@@ -31,6 +32,8 @@ export const TAME_WOLF = "characters/npc_entities/monsters/fixture_wolf_tame.w2e
 export const LOST_WOLF = "dlc/bob/data/characters/npc_entities/monsters/fixture_wolf_lost.w2ent";
 export const DOG = "characters/npc_entities/animals/fixture_dog.w2ent";
 export const GUARD_WOLF = "characters/npc_entities/monsters/fixture_wolf_guard.w2ent";
+export const CONTRACT_WOLF = "characters/npc_entities/monsters/fixture_wolf_contract.w2ent";
+export const ATTITUDE_PHASE = "quests/fixture/fixture_wolf_attitudes.w2phase";
 
 const guidOf = (n: number): string =>
   `BE570000-00000000-00000000-${n.toString(16).toUpperCase().padStart(8, "0")}`;
@@ -42,6 +45,8 @@ export const WOLF_N = 0x10;
 export const HOUND_N = 0x20;
 export const BAT_N = 0x30;
 const ORPHAN_N = 0x40;
+export const CUT_N = 0x50;
+export const CUT_GUID = guidOf(CUT_N);
 export const WOLF_GUID = guidOf(WOLF_N);
 export const HOUND_GUID = guidOf(HOUND_N);
 export const BAT_GUID = guidOf(BAT_N);
@@ -197,28 +202,33 @@ interface MonsterTemplate {
   readonly npcGroupType?: string;
 }
 
-// A quest's script block that sets an NPC's level; quests.ts has the general form but imports this file.
-const levelBlock = (fn: string, tag: string, name: string, level: number): FixtureChunk => ({
+// A quest's script block; quests.ts has the general form but imports this file.
+const questBlock = (
+  fn: string,
+  parameters: ReadonlyArray<readonly [string, string, FixtureValue]>,
+): FixtureChunk => ({
   className: "CQuestScriptBlock",
   parent: 0,
   properties: [
     prop("functionName", "CName", fn),
-    prop("parameters", "array:2,0,QuestScriptParam", [
-      {
-        struct: [
-          prop("name", "CName", "npcTag"),
-          prop("value", "CVariant", { variant: { type: "CName", value: tag } }),
-        ],
-      },
-      {
+    prop(
+      "parameters",
+      "array:2,0,QuestScriptParam",
+      parameters.map(([name, type, value]) => ({
         struct: [
           prop("name", "CName", name),
-          prop("value", "CVariant", { variant: { type: "Int32", value: level } }),
+          prop("value", "CVariant", { variant: { type, value } }),
         ],
-      },
-    ]),
+      })),
+    ),
   ],
 });
+
+const levelBlock = (fn: string, tag: string, name: string, level: number): FixtureChunk =>
+  questBlock(fn, [
+    ["npcTag", "CName", tag],
+    [name, "Int32", level],
+  ]);
 
 // A template as the game cooks one: the entity object, then its parameters as children of chunk 0.
 const monsterTemplate = (spec: MonsterTemplate): Uint8Array =>
@@ -514,6 +524,17 @@ export const bestiaryPart: FixturePart = {
         descriptions: [[0, 9001114]],
       }),
     ),
+    // A cut creature: its name is a string no table holds, as `bigbadwolf.journal`'s.
+    resource(
+      `${BESTIARY}/fixture_cut.journal`,
+      creature({
+        n: CUT_N,
+        tag: "FixtureCut",
+        parent: FAMILY_GUID,
+        name: 9001199,
+        descriptions: [[0, 9001114]],
+      }),
+    ),
     resource(
       "gameplay/globals/resources/gameplay.xml",
       aliases([
@@ -622,6 +643,16 @@ export const bestiaryPart: FixturePart = {
         monsterCategory: 14,
       }),
     ),
+    // Neutral until its quest moves it into a group hostile to the player's parent group.
+    resource(
+      CONTRACT_WOLF,
+      monsterTemplate({
+        level: 6,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+        attitudeGroups: ["fixture_contract_wolves"],
+      }),
+    ),
     // Level 2 and no ability level: a guard still gets the bonus.
     resource(
       GUARD_WOLF,
@@ -639,7 +670,11 @@ export const bestiaryPart: FixturePart = {
         '    <Attitude GroupName1="fixture_lost_wolves" GroupName2="player" AttitudeValue="Hostile" />',
         '    <Attitude GroupName1="fixture_wild_wolves" GroupName2="player" AttitudeValue="Hostile" />',
         '    <Attitude GroupName1="monsters" GroupName2="fixture_pets" AttitudeValue="Hostile" />',
+        '    <Attitude GroupName1="fixture_contract_wolves" GroupName2="player" AttitudeValue="Neutral" />',
+        '    <Attitude GroupName1="fixture_monsters" GroupName2="humans" AttitudeValue="Hostile" />',
         '    <ParentGroup Group="fixture_tame_wolves" Parent="fixture_pets" />',
+        '    <ParentGroup Group="player" Parent="humans" />',
+        '    <ParentGroup Group="fixture_den_wolves" Parent="fixture_monsters" />',
       ]),
     ),
     resource(
@@ -647,6 +682,40 @@ export const bestiaryPart: FixturePart = {
       attitudes([
         '    <Attitude GroupName1="fixture_lost_wolves" GroupName2="player" AttitudeValue="Neutral" />',
       ]),
+    ),
+    resource(
+      ATTITUDE_PHASE,
+      writeResource({
+        chunks: [
+          { className: "CQuestPhase", properties: [] },
+          questBlock("AssignNPCGroupAttitudeQuest", [
+            ["npcTag", "CName", "fixture_contract_wolf"],
+            ["attGroup", "CName", "fixture_den_wolves"],
+          ]),
+          questBlock("SetGroupAttitudeQuest", [
+            ["srcGroup", "CName", "player"],
+            ["dstGroup", "CName", "fixture_raiders"],
+            ["attitude", "EAIAttitude", "AIA_Hostile"],
+          ]),
+          questBlock("SetGroupAttitudeQuest", [
+            ["srcGroup", "CName", "fixture_pets"],
+            ["dstGroup", "CName", "fixture_raiders"],
+            ["attitude", "EAIAttitude", "AIA_Hostile"],
+          ]),
+          // Resetting a temporary group moves the NPC nowhere.
+          questBlock("AssignNPCTemporaryGroupAttitudeQuest", [
+            ["npcTag", "CName", "fixture_calm_wolf"],
+            ["attGroup", "CName", "fixture_monsters"],
+            ["priority", "EAttitudeGroupPriority", "AGP_Default"],
+            ["value", "Bool", false],
+          ]),
+          questBlock("SetAttitudeTowardsNPC", [
+            ["npcTag", "CName", "fixture_angry_wolf"],
+            ["targetTag", "CName", "PLAYER"],
+            ["attitude", "EAIAttitude", "AIA_Hostile"],
+          ]),
+        ],
+      }),
     ),
     resource(
       LEVEL_PHASE,

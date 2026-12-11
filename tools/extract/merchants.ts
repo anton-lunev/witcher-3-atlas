@@ -34,7 +34,9 @@ import {
   ENCOUNTER_CLASS,
   type Occurrence,
   type Slot,
+  attitudeGroupOf,
   createEncounterWalker,
+  handlesIn,
   spawnTreesFor,
   timeOf,
 } from "./spawn-tree.ts";
@@ -158,6 +160,8 @@ export interface CommunityPhase {
   // one; the merchants read neither, the monsters place a phase without a world by its spawn points.
   readonly spawnTags: ReadonlyArray<string>;
   readonly quantity: number | undefined;
+  // The attitude group the phase's initializers give at spawn.
+  readonly attitudeGroup?: string | undefined;
   /** The timetable's slots, by start time. */
   readonly slots: ReadonlyArray<
     Slot & {
@@ -172,6 +176,10 @@ export interface CommunityPhase {
 export interface CommunityMerchant {
   readonly source: Extract<MerchantSource, { readonly _tag: "Community" }>;
   readonly template: string;
+  // The entity's `entitySpawnTags`, which the spawned NPC carries, and the attitude group its
+  // initializers give it at spawn.
+  readonly spawnTags: ReadonlyArray<string>;
+  readonly attitudeGroup?: string | undefined;
   /** World folders the file's timetable actions name, sorted. */
   readonly worlds: ReadonlyArray<string>;
   readonly phases: ReadonlyArray<CommunityPhase>;
@@ -378,10 +386,18 @@ export function readCommunityMerchants(
       if (name !== undefined && !timetables.has(name)) timetables.set(name, slotsOf(categories));
     }
     for (const [index, element] of table.entries()) {
+      const groupOf = (initializers: number | undefined): string | undefined => {
+        const list = initializers === undefined ? undefined : resource.chunks[initializers];
+        return list === undefined
+          ? undefined
+          : attitudeGroupOf(resource, handlesIn(list.properties["initializers"], []));
+      };
       const phases = element.records("storyPhases").map((phase): CommunityPhase => {
         const cached = phase.struct("cachedMapPinPosition");
         const x = cached?.finite("X");
+        const attitudeGroup = groupOf(phase.chunk("initializers"));
         return {
+          ...(attitudeGroup === undefined ? {} : { attitudeGroup }),
           names: phase.struct("storyPhaseName")?.strings("tags") ?? [],
           spawnTags: phase.strings("spawnPointTags") ?? [],
           quantity: quantityOf(phase.records("spawnTimetable")),
@@ -395,9 +411,12 @@ export function readCommunityMerchants(
       for (const [entity, spawn] of element.records("entities").entries()) {
         const template = spawn.importPath("entityTemplate");
         if (template === undefined || !spawns(template)) continue;
+        const attitudeGroup = groupOf(spawn.chunk("initializers"));
         merchants.push({
+          ...(attitudeGroup === undefined ? {} : { attitudeGroup }),
           source: { _tag: "Community", bundle, depotPath: entry.path, entry: index, entity },
           template,
+          spawnTags: spawn.strings("entitySpawnTags") ?? [],
           worlds: [...worlds].toSorted(Order.String),
           phases,
         });

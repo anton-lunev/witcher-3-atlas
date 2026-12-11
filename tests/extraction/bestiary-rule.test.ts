@@ -10,6 +10,7 @@ import {
   readKillRules,
   readNpcClasses,
   readPlayerAttitudes,
+  readQuestHostility,
   readQuestLevels,
   readTemplateFacts,
   type TemplateInputs,
@@ -22,6 +23,7 @@ import {
   BAT,
   BAT_GUID,
   BAT_JOURNAL,
+  CONTRACT_WOLF,
   DOG,
   GHOST,
   GUARD_WOLF,
@@ -143,8 +145,13 @@ test("a template gives its own attitude group, whether it is an animal and wheth
 });
 
 test("a group's attitude toward the player: either way round, through parents, the add-on's file last", () => {
-  const toPlayer = readPlayerAttitudes(game);
+  const { toPlayer, lineage } = readPlayerAttitudes(game);
   expect(toPlayer("fixture_tame_wolves")).toBe("Friendly");
+  expect(toPlayer("fixture_contract_wolves")).toBe("Neutral");
+  // Through the player's parent group, and through the group's own parent.
+  expect(toPlayer("fixture_monsters")).toBe("Hostile");
+  expect(toPlayer("fixture_den_wolves")).toBe("Hostile");
+  expect(lineage("fixture_den_wolves")).toEqual(["fixture_den_wolves", "fixture_monsters"]);
   expect(toPlayer("fixture_lost_wolves")).toBe("Neutral");
   expect(toPlayer("fixture_wild_wolves")).toBe("Hostile");
   // A pair with another group says nothing about the player.
@@ -265,6 +272,17 @@ test("a level set outside the template: by an initializer, by a quest, or by a q
   expect(join(ALPHA_WOLF)?.levelWith({ _tag: "Set", level: 4 })).toBe(20);
 });
 
+test("what a quest turns hostile to the player: groups by SetGroupAttitudeQuest, tags by the others", () => {
+  const hostile = readQuestHostility(game, readPlayerAttitudes(game));
+  expect(hostile.group("fixture_raiders")).toBe(true);
+  expect(hostile.group("fixture_wild_wolves")).toBe(true);
+  expect(hostile.group("fixture_pets")).toBe(false);
+  expect(hostile.tag("fixture_contract_wolf")).toBe(true);
+  expect(hostile.tag("fixture_angry_wolf")).toBe(true);
+  expect(hostile.tag("fixture_calm_wolf")).toBe(false);
+  expect(hostile.tag("unknown")).toBe(false);
+});
+
 test("a monster friendly or neutral toward the player has no level; a hostile one keeps it", () => {
   const sources = readBestiary(game);
   const join = createMonsterJoin(
@@ -275,6 +293,17 @@ test("a monster friendly or neutral toward the player has no level; a hostile on
   );
   expect(join(TAME_WOLF)).toMatchObject({ entry: WOLF_GUID, level: undefined });
   expect(join(TAME_WOLF)?.levelWith({ _tag: "Set", level: 12 })).toBeUndefined();
+  // A contract monster, neutral until its quest moves the tag its spawn gives into a hostile group.
+  expect(join(CONTRACT_WOLF)).toMatchObject({ entry: WOLF_GUID, level: undefined });
+  expect(join(CONTRACT_WOLF)?.levelWith(undefined, { tags: ["fixture_contract_wolf"] })).toBe(6);
+  expect(join(TAME_WOLF)?.levelWith(undefined, { tags: ["fixture_calm_wolf"] })).toBeUndefined();
+  // A spawn's attitude group replaces the template's, either way.
+  expect(
+    join(TAME_WOLF)?.levelWith(undefined, { tags: [], attitudeGroups: ["fixture_wild_wolves"] }),
+  ).toBe(5);
+  expect(
+    join(DOG)?.levelWith(undefined, { tags: [], attitudeGroups: ["fixture_pets"] }),
+  ).toBeUndefined();
   expect(join(LOST_WOLF)).toMatchObject({ entry: WOLF_GUID, level: undefined });
   expect(join(DOG)).toMatchObject({ entry: WOLF_GUID, level: 1 });
   expect(join(GUARD_WOLF)).toMatchObject({ entry: WOLF_GUID, level: 1 });
