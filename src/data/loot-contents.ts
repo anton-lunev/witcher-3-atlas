@@ -59,6 +59,8 @@ export function contentsOf(details: ContainerDetails, tables: ReadonlyMap<LootTa
         (table.chance ?? CERTAIN_CHANCE) >= CERTAIN_CHANCE;
       const pool: Array<LootEntry> = [];
       for (const entry of entriesAtLevel(table, table.entries)) {
+        // An entry of 0 can never be had: the game's Gwent card tables carry one of Orens, with 0 rolls.
+        if (entry.quantity.max === 0) continue;
         switch (entry.odds._tag) {
           case "Guaranteed":
             (certain ? guaranteed : possible).push(entry);
@@ -72,7 +74,7 @@ export function contentsOf(details: ContainerDetails, tables: ReadonlyMap<LootTa
             break;
         }
       }
-      if (pool.length > 0) {
+      if (pool.length > 0 && table.rolls.max > 0) {
         pools.push({
           id: `${index}:${offset}`,
           rolls: certain ? table.rolls : { min: 0, max: table.rolls.max },

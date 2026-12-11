@@ -619,6 +619,27 @@ test("an agent searches for a quest and chooses it", async () => {
   expect(duplicates()).toEqual([]);
 });
 
+test("an agent expands a tall place card and collapses it again", async () => {
+  serve(CATALOG_FILES);
+  await openRegion(`/fixture-land?sel=${encodeURIComponent(CHEST)}`);
+  await expect.element(card().getByText("Fixture Sword")).toBeVisible();
+  // A window this short makes the chest's contents taller than the compact card.
+  await page.viewport(1920, 400);
+  await expect.element(page.getByRole("button", { name: en.feature.expand })).toBeVisible();
+  expect(expectEveryoneNamed()).toContain(en.feature.expand);
+  expect(duplicates()).toEqual([]);
+  const compact = card().element().getBoundingClientRect().height;
+  await act({ ref: en.feature.expand, action: "press" });
+  await expect
+    .element(page.getByRole("button", { name: en.feature.collapse }))
+    .toHaveAttribute("aria-expanded", "true");
+  expect(expectEveryoneNamed()).toContain(en.feature.collapse);
+  await expect.poll(() => card().element().getBoundingClientRect().height).toBeGreaterThan(compact);
+  await act({ ref: en.feature.collapse, action: "press" });
+  await expect.element(page.getByRole("button", { name: en.feature.expand })).toBeVisible();
+  await expect.poll(() => card().element().getBoundingClientRect().height).toBe(compact);
+});
+
 test("an agent finds a notable item, and the loot groups stand open", async () => {
   const requests = serve(CATALOG_FILES);
   await openRegion("/fixture-land");

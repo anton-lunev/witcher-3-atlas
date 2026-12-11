@@ -33,11 +33,10 @@ export const PAGE_GUTTER = "p-2.5 lg:px-15";
 
 export const PAGE_HEADING = "text-w3-title w3-type-title";
 
-// The place card and the quest-start card share the map tooltip's frame and one action row, whose
-// controls stretch to the tallest so they line up (docs/ui.md §6.8).
+// The desktop place card opens at this share of the window's height, 540 px at 1080 (docs/ui.md §6.8).
+export const CARD_COMPACT_PERCENT = 50;
+// The place card and the quest-start card share the map tooltip's frame; the quest-start card's
+// action row stretches its controls to the tallest so they line up (docs/ui.md §6.8).
 export const CARD_PANEL = `${PANEL_SOLID} w-full max-w-full lg:w-155`;
-// The place card keeps its 16 px of space under the frame on the card itself, so the scrolling body
-// ends at the buttons.
-export const CARD_ACTIONS_FLUSH =
-  "mt-6 flex flex-wrap justify-center gap-2.5 px-2.5 [[data-details]+&]:mt-4";
-export const CARD_ACTIONS = `${CARD_ACTIONS_FLUSH} mb-4`;
+export const CARD_ACTIONS =
+  "mt-6 mb-4 flex flex-wrap justify-center gap-2.5 px-2.5 [[data-details]+&]:mt-4";

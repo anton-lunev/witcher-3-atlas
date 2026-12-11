@@ -159,7 +159,9 @@ function ItemPopover(props: {
           role="region"
           aria-label={t("catalog.itemDetails")}
           tabIndex={0}
-          className="min-h-0 overflow-y-auto w3-scroll"
+          // The last text line's box is taller than its line height, so it overflows the box by a pixel
+          // and a bare box showed a scrollbar; the padding takes that overflow (docs/ui.md §6.8).
+          className="min-h-0 overflow-y-auto pb-0.5 w3-scroll"
         >
           <ItemTip id={props.id} />
         </div>

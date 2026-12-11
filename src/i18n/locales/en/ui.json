@@ -84,6 +84,8 @@
     "card": "Selected place",
     "goInside": "Go inside",
     "close": "Close",
+    "expand": "Expand",
+    "collapse": "Collapse",
     "quests": "Quests that start here",
     "titleAt": "{{name}}, {{place}}",
     "leadsIntoBuilding": "Leads into a building.",
