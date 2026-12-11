@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select";
 import { Schema } from "effect";
+import type { Atom } from "effect/reactivity";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import type { TFunction } from "i18next";
@@ -93,6 +94,7 @@ type OwnedFilter = "hidden" | "loading" | "ready" | "failed";
 export interface ItemBrowserProps {
   // Whether the tab is in view: the search file is asked for the first time it is.
   readonly shown: boolean;
+  readonly pagesAtom: Atom.Writable<number>;
   readonly strings: StringsFile | undefined;
   // The item view's item: its row shows as chosen.
   readonly chosen: StringId | undefined;
@@ -132,15 +134,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         ? "failed"
         : "loading";
   const [source, setSource] = useAtom(itemSourceAtom);
-  const [pages, setPages] = useState(1);
-  const [pagedFor, setPagedFor] = useState(filters);
-  const [pagedSource, setPagedSource] = useState(source);
-  // A new filter starts again at the first page.
-  if (pagedFor !== filters || pagedSource !== source) {
-    setPagedFor(filters);
-    setPagedSource(source);
-    setPages(1);
-  }
+  const [pages, setPages] = useAtom(props.pagesAtom);
   if (file === undefined) {
     return (
       <Shell>
@@ -173,7 +167,10 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const waiting = filters.owned === true && ownedFilter === "loading";
   const shown = rows.slice(0, pages * ROWS_PER_PAGE);
   const left = rows.length - shown.length;
-  const update = (patch: Partial<BrowseFilters>) => setFilters({ ...filters, ...patch });
+  const replace = (next: BrowseFilters) => {
+    if (next !== filters) setPages(1);
+    setFilters(next);
+  };
   const tooMany = mapRows.length > MAP_ITEMS_MAX;
   const entries = catalog._tag === "ready" ? addedEntries(catalog.catalog, file) : NO_ENTRIES;
   const catalogNote =
@@ -190,11 +187,14 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         file={file}
         strings={strings}
         filters={filters}
-        onChange={update}
-        onReplace={setFilters}
+        onChange={(patch) => replace({ ...filters, ...patch })}
+        onReplace={replace}
         ownedFilter={ownedFilter}
         source={catalog._tag === "absent" ? undefined : source}
-        onSource={setSource}
+        onSource={(next) => {
+          if (next !== source) setPages(1);
+          setSource(next);
+        }}
         extraCategories={addedCategories(entries)}
         extraSets={addedSets(entries)}
       />

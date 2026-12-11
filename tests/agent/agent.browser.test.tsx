@@ -281,11 +281,12 @@ test("an agent reads the region's completion and its categories, and a found mar
       fill(en.progress.foundCount, { found: 0, total: 1 }),
     ]);
   // The categories add up to the region's figure.
-  const sum = categoryRows().reduce(
-    (count, [, figure]) => count + Number(figure?.split(" / ")[1]),
-    0,
-  );
+  const categories = categoryRows();
+  const sum = categories.reduce((count, [, figure]) => count + Number(figure?.split(" / ")[1]), 0);
   expect(sum).toBe(total);
+  await showTab("quests");
+  await showTab("filters");
+  await expect.poll(categoryRows).toEqual(categories);
   await act({
     ref: fill(en.progress.markFeature, { name: "Fixture Crossing" }),
     action: "setChecked",

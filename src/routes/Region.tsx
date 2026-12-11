@@ -370,8 +370,14 @@ function RegionPage(): ReactNode {
     Atom.make<ReadonlyArray<QuestType>>([...QuestType.literals]),
   );
   const [gwentClosedAtom] = useState(() => Atom.make<ReadonlyArray<GwentFaction>>([]));
+  const [completionOpenAtom] = useState(() => Atom.make(false));
+  const [herbsOpenAtom] = useState(() => Atom.make(false));
+  const [itemPagesAtom] = useState(() => Atom.make(1));
   useAtomMount(questGroupsAtom);
   useAtomMount(gwentClosedAtom);
+  useAtomMount(completionOpenAtom);
+  useAtomMount(herbsOpenAtom);
+  useAtomMount(itemPagesAtom);
   const leftTabs = useRef<HTMLDivElement>(null);
   const leftPanelBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
@@ -1291,12 +1297,24 @@ function RegionPage(): ReactNode {
             {desktop ? saveChip : null}
           </>
         }
-        catalog={<CatalogFilters catalog={catalog.filterState} strings={strings} art={art} />}
+        catalog={
+          <CatalogFilters
+            catalog={catalog.filterState}
+            strings={strings}
+            art={art}
+            herbsOpenAtom={herbsOpenAtom}
+          />
+        }
         summary={
           <>
             {/* Below 64 rem the chip heads the Filters tab (docs/ui.md 6.24). */}
             {desktop ? null : saveChip}
-            <RegionCompletion region={id} legend={legend} strings={strings} />
+            <RegionCompletion
+              region={id}
+              legend={legend}
+              strings={strings}
+              openAtom={completionOpenAtom}
+            />
           </>
         }
         catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
@@ -1326,6 +1344,7 @@ function RegionPage(): ReactNode {
       <Suspense fallback={null}>
         <LazyItemBrowser
           shown={shown}
+          pagesAtom={itemPagesAtom}
           strings={strings}
           chosen={itemFound?.kind === "card" ? undefined : itemName}
           onChoose={(name) => {
