@@ -4,7 +4,7 @@ import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/fi
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { HardDriveDownloadIcon } from "lucide-react";
-import { createContext, use, useEffect, useId, useState, type ReactNode } from "react";
+import { use, useEffect, useId, useState, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -27,24 +27,11 @@ import type { SyncEvent } from "./folder.ts";
 import { SAVE_FILE_LIMIT } from "./formats/sav3.ts";
 import type { SaveSource } from "./progress.ts";
 import { joinIndexAtom, saveSourceAtom } from "./save-store.ts";
+import { SaveImportContext, type ImportState } from "./save-import-context.ts";
 import { SavePicker } from "./SavePicker.tsx";
 
 const SAVE_FILE_LIMIT_MIB = SAVE_FILE_LIMIT / 1024 / 1024;
 const MINUTE = 60_000;
-
-type ImportState =
-  | { readonly kind: "idle" | "importing" | "imported" | "corrupt" | "notSave" }
-  | { readonly kind: "unsupported"; readonly version: number }
-  | { readonly kind: "tooLarge" };
-
-interface SaveImportState {
-  readonly state: ImportState;
-  readonly pending: boolean;
-}
-const SaveImportContext = createContext<SaveImportState>({
-  state: { kind: "idle" },
-  pending: false,
-});
 
 const useSource = (): SaveSource | undefined => {
   const result = useAtomValue(saveSourceAtom);
@@ -86,6 +73,43 @@ const notReadReason = (last: SyncEvent | undefined, t: TFunction): string | unde
   }
   return last.reason === "pinned-file-gone" ? t("save.goneFromFolder") : t("save.keptLast");
 };
+
+// Runs the worker-backed save import for a file chosen or dropped in ProgressSettings while keeping
+// folder-atoms out of the initial Region chunk.
+export function SaveImportWorker(props: {
+  readonly file: File | undefined;
+  readonly onStateChange: (state: ImportState) => void;
+  readonly onHandled: () => void;
+}): null {
+  const importSave = useAtomSet(importSaveAtom, { mode: "promiseExit" });
+  // Warmed while the dialog shows, so choosing a file fetches nothing.
+  useAtomValue(joinIndexAtom);
+  useEffect(() => {
+    const file = props.file;
+    if (file === undefined) return;
+    props.onHandled();
+    if (file.size > SAVE_FILE_LIMIT) {
+      props.onStateChange({ kind: "tooLarge" });
+      return;
+    }
+    props.onStateChange({ kind: "importing" });
+    void importSave(file).then((exit) => {
+      if (Exit.isSuccess(exit)) {
+        props.onStateChange({ kind: "imported" });
+        return;
+      }
+      const error = Option.getOrUndefined(Exit.findErrorOption(exit));
+      props.onStateChange(
+        error?._tag === "UnsupportedSaveVersion"
+          ? { kind: "unsupported", version: error.saveVersion }
+          : error?._tag === "FileTooLarge"
+            ? { kind: "tooLarge" }
+            : { kind: "corrupt" },
+      );
+    });
+  }, [props, importSave]);
+  return null;
+}
 
 // The save file input: the "Import a save" trigger in the save section, and the whole dialog as
 // its drop target (docs/ui.md 6.24). The decode never leaves the page. A dropped progress file
