@@ -1,9 +1,12 @@
-import { BrowserWorker } from "@effect/platform-browser";
-import { Cause, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
-import { RpcClient } from "effect/rpc";
-import { afterAll, describe, expect, test } from "vitest";
+import { Cause, Effect, Exit, Fiber, ManagedRuntime } from "effect";
+import { afterAll, describe, expect, test, vi } from "vitest";
 import { decodeSave } from "../../src/saves/decode.ts";
-import { SaveDecoder, SaveDecoderClient, SaveDecoderLive } from "../../src/saves/decoder-client.ts";
+import {
+  SPAWN_LIMIT,
+  SaveDecoder,
+  SaveDecoderLive,
+  decoderLayer,
+} from "../../src/saves/decoder-client.ts";
 import { FIXTURE_SAVE, fixtureSaves, writeSave } from "../../tools/fixtures/save.ts";
 
 // The same bytes `pnpm data:fixtures` writes under .fixture-game/saves/, built in the page.
@@ -14,6 +17,22 @@ const fixture = (name: string): Uint8Array<ArrayBuffer> => {
   const bytes = FIXTURES.get(name);
   if (bytes === undefined) throw new Error(`no fixture save ${name}`);
   return new Uint8Array(bytes);
+};
+
+// Counts the Workers a layer creates and terminates.
+const counted = (make: () => Worker) => {
+  const workers = { created: 0, terminated: 0, make: (): Worker => worker() };
+  const worker = () => {
+    const created = make();
+    workers.created += 1;
+    const terminate = created.terminate.bind(created);
+    created.terminate = () => {
+      workers.terminated += 1;
+      terminate();
+    };
+    return created;
+  };
+  return workers;
 };
 
 const expected = (name: string) => {
@@ -57,51 +76,130 @@ describe("the decoder worker", () => {
     expect(bytes.byteLength).toBe(0);
   });
 
-  test("returns two calls in a row in order", async () => {
-    const first = decode(fixture("fixture-68.sav"));
-    const second = decode(fixture("fixture-other-playthrough.sav"));
-    const results = await Promise.all([first, second]);
-    expect(results.map((snapshot) => snapshot.playthrough)).toEqual([
-      "0123456789abcdef",
-      "fedcba9876543210",
-    ]);
+  test("terminates the worker when the layer closes", async () => {
+    const workers = counted(
+      () =>
+        new Worker(new URL("../../src/saves/decoder.worker.ts", import.meta.url), {
+          type: "module",
+        }),
+    );
+    const own = ManagedRuntime.make(decoderLayer(workers.make));
+    const snapshot = await own.runPromise(
+      Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(fixture("fixture-68.sav"))),
+    );
+    expect(snapshot.playthrough).toBe("0123456789abcdef");
+    expect([workers.created, workers.terminated]).toEqual([1, 0]);
+    await own.dispose();
+    expect([workers.created, workers.terminated]).toEqual([1, 1]);
   });
 
-  test("drops the result of an interrupted call and decodes the next one", async () => {
-    const results = await runtime.runPromise(
-      Effect.gen(function* () {
-        const decoder = yield* SaveDecoder;
-        const stale = yield* Effect.forkChild(decoder.decode(fixture("fixture-68.sav")), {
-          startImmediately: true,
-        });
-        const staleExit = yield* Fiber.interrupt(stale).pipe(Effect.andThen(Fiber.await(stale)));
-        const latest = yield* decoder.decode(fixture("fixture-other-playthrough.sav"));
-        return { staleExit, latest };
-      }),
+  test("turns a worker that fails to load into a defect and stops respawning it", async () => {
+    const url = URL.createObjectURL(
+      new Blob(["throw new Error('boom');"], { type: "text/javascript" }),
     );
-    expect(Exit.hasInterrupts(results.staleExit)).toBe(true);
-    expect(results.latest.playthrough).toBe("fedcba9876543210");
-  });
-
-  test("turns a broken worker into a defect, not a typed error", async () => {
-    // A worker that signals ready, then throws on the first request.
-    const script = "self.postMessage([0]); self.onmessage = () => { throw new Error('boom'); };";
-    const url = URL.createObjectURL(new Blob([script], { type: "text/javascript" }));
-    const broken = SaveDecoderClient.pipe(
-      Layer.provide(RpcClient.layerProtocolWorker({ size: 1 })),
-      Layer.provide(BrowserWorker.layer(() => new Worker(url))),
-      Layer.orDie,
+    const workers = counted(() => new Worker(url));
+    const broken = ManagedRuntime.make(decoderLayer(workers.make));
+    const exit = await broken.runPromiseExit(
+      Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(fixture("fixture-68.sav"))),
     );
-    const exit = await Effect.runPromiseExit(
-      Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(fixture("fixture-68.sav"))).pipe(
-        Effect.provide(broken),
-      ),
-    );
-    URL.revokeObjectURL(url);
     expect(Exit.isFailure(exit)).toBe(true);
     if (Exit.isFailure(exit)) {
       expect(Cause.hasFails(exit.cause)).toBe(false);
       expect(Cause.squash(exit.cause)).toMatchObject({ _tag: "RpcClientError" });
     }
+    // The pool retries every second; past the limit no Worker is created and every one is gone.
+    await vi.waitFor(() => expect(workers.created).toBe(SPAWN_LIMIT), { timeout: 8000 });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect([workers.created, workers.terminated]).toEqual([SPAWN_LIMIT, SPAWN_LIMIT]);
+    await broken.dispose();
+    URL.revokeObjectURL(url);
+  }, 15_000);
+});
+
+describe("one decode at a time", () => {
+  const channel = new BroadcastChannel("atlas-decoder-gate");
+  const events: Array<string> = [];
+  channel.addEventListener("message", (event: MessageEvent<{ event: string; size: number }>) => {
+    events.push(`${event.data.event} ${event.data.size}`);
+  });
+  const open = () => channel.postMessage("open");
+  const gated = ManagedRuntime.make(
+    decoderLayer(
+      () => new Worker(new URL("./gated-decoder.worker.ts", import.meta.url), { type: "module" }),
+    ),
+  );
+  const decodeGated = (bytes: Uint8Array<ArrayBuffer>) =>
+    gated.runPromise(Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(bytes)));
+  // Long enough for a second request to reach the worker if nothing held it back.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+  afterAll(() => {
+    channel.close();
+    return gated.dispose();
+  });
+
+  const first = () => fixture("fixture-68.sav");
+  const second = () => fixture("fixture-64.sav");
+  const [A, B] = [first().length, second().length];
+
+  test("the fixtures tell the two decodes apart by size", () => {
+    expect(A).not.toBe(B);
+  });
+
+  test("starts the second decode only after the first finishes", async () => {
+    events.length = 0;
+    const a = decodeGated(first());
+    const bBytes = second();
+    const b = decodeGated(bBytes);
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]));
+    await settle();
+    expect(events).toEqual([`start ${A}`]);
+    expect(bBytes.byteLength).toBeGreaterThan(0);
+    open();
+    expect((await a).playthrough).toBe("0123456789abcdef");
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]));
+    open();
+    expect((await b).saveVersion).toBe(64);
+    // The channel and the RPC reply are separate queues, so "end" may land after the result.
+    await vi.waitFor(() =>
+      expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`, `end ${B}`]),
+    );
+  });
+
+  test("drops an interrupted call's result, and the next call waits for its decode", async () => {
+    events.length = 0;
+    const stale = gated.runFork(Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(first())));
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]));
+    // The interrupt returns at once: the decode already sent is left to finish.
+    await gated.runPromise(Fiber.interrupt(stale));
+    const bBytes = second();
+    const b = decodeGated(bBytes);
+    await settle();
+    expect(events).toEqual([`start ${A}`]);
+    expect(bBytes.byteLength).toBeGreaterThan(0);
+    open();
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]));
+    open();
+    expect((await b).saveVersion).toBe(64);
+    const staleExit = await gated.runPromise(Fiber.await(stale));
+    expect(Exit.hasInterrupts(staleExit)).toBe(true);
+  });
+
+  test("never sends a call interrupted while it waits for the decode before it", async () => {
+    events.length = 0;
+    const a = decodeGated(first());
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]));
+    const queuedBytes = fixture("fixture-66.sav");
+    const queued = gated.runFork(
+      Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(queuedBytes)),
+    );
+    await settle();
+    await gated.runPromise(Fiber.interrupt(queued));
+    const b = decodeGated(second());
+    open();
+    await a;
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]));
+    open();
+    expect((await b).saveVersion).toBe(64);
+    expect(queuedBytes.byteLength).toBeGreaterThan(0);
   });
 });

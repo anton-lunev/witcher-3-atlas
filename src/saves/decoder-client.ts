@@ -7,8 +7,8 @@ import { SaveRpcs } from "./rpc.ts";
 export class SaveDecoder extends Context.Service<
   SaveDecoder,
   {
-    // One decode runs at a time. Interrupting a caller drops its result without stopping the
-    // worker, so a started decode always finishes before the next one begins.
+    // One decode runs at a time. Interrupting a caller drops its result; a decode already sent
+    // still runs to the end before the next one is sent, unless the layer closes first.
     readonly decode: (
       bytes: Uint8Array<ArrayBuffer>,
     ) => Effect.Effect<SaveSnapshot, UnsupportedSaveVersion | CorruptSave>;
@@ -24,26 +24,57 @@ export const SaveDecoderClient = Layer.effect(
     const decode = (bytes: Uint8Array<ArrayBuffer>) =>
       Effect.uninterruptibleMask((restore) =>
         Effect.gen(function* () {
-          yield* restore(Semaphore.take(permit, 1));
-          const call = yield* client.DecodeSave({ bytes }).pipe(
+          let sent = false;
+          // The permit is taken and released inside the child, so no interrupt of the caller can
+          // leak it. The caller cancels the child only while it still waits for the permit.
+          const call = yield* Effect.sync(() => {
+            sent = true;
+          }).pipe(
+            Effect.andThen(client.DecodeSave({ bytes })),
             Effect.catchTag("RpcClientError", (error) => Effect.die(error)),
-            Effect.ensuring(Semaphore.release(permit, 1)),
+            Semaphore.withPermits(permit, 1),
             Effect.forkIn(scope),
           );
-          return yield* restore(Fiber.join(call));
+          return yield* restore(Fiber.join(call)).pipe(
+            Effect.onInterrupt(() => (sent ? Effect.void : Fiber.interrupt(call))),
+          );
         }),
       );
     return SaveDecoder.of({ decode });
   }),
 );
 
-// The worker is our own, so failing to start it is a defect, not an error a caller handles.
-export const SaveDecoderLive = SaveDecoderClient.pipe(
-  Layer.provide(RpcClient.layerProtocolWorker({ size: 1 })),
-  Layer.provide(
-    BrowserWorker.layer(
-      () => new Worker(new URL("./decoder.worker.ts", import.meta.url), { type: "module" }),
+// The pool respawns a failed worker every second without end, so spawns past this many throw:
+// the waiting decode dies and no further Worker is created (one start and three retries).
+export const SPAWN_LIMIT = 4;
+
+// Each respawn and the layer's close terminate the previous Worker, which the pool never does.
+export const decoderLayer = (makeWorker: () => Worker) =>
+  SaveDecoderClient.pipe(
+    Layer.provide(RpcClient.layerProtocolWorker({ size: 1 })),
+    Layer.provide(
+      Layer.unwrap(
+        Effect.gen(function* () {
+          let current: Worker | undefined;
+          let spawns = 0;
+          yield* Effect.addFinalizer(() => Effect.sync(() => current?.terminate()));
+          // The pool's retry spawns again under the same id, so the layer counts the spawns itself.
+          return BrowserWorker.layer(() => {
+            current?.terminate();
+            current = undefined;
+            if (spawns++ >= SPAWN_LIMIT) {
+              throw new Error(`the save decoder worker failed to start ${SPAWN_LIMIT} times`);
+            }
+            current = makeWorker();
+            return current;
+          });
+        }),
+      ),
     ),
-  ),
-  Layer.orDie,
+    // The worker is our own, so failing to start it is a defect, not an error a caller handles.
+    Layer.orDie,
+  );
+
+export const SaveDecoderLive = decoderLayer(
+  () => new Worker(new URL("./decoder.worker.ts", import.meta.url), { type: "module" }),
 );
