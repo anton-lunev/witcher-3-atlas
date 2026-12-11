@@ -17,6 +17,9 @@ import { FOUND_OPACITY } from "../map/pin-symbols.ts";
 import type { LevelBadge } from "../interiors/plans.ts";
 import type { QuestId } from "../data/schema.ts";
 import type { Coordinate } from "ol/coordinate";
+import type { EventsKey } from "ol/events";
+import type BaseLayer from "ol/layer/Base";
+import { unByKey } from "ol/Observable";
 import {
   HOVER_GLOW_OPACITY,
   imageBox,
@@ -342,6 +345,7 @@ export function createObjectiveLayer(
     },
   });
   if (art !== undefined) layerArt.set(layer, art);
+  watchNudgeFrames(layer);
   markerKeys.set(layer, markers.map(markerKey).join(";"));
   return layer;
 }
@@ -495,6 +499,8 @@ export function restingMark(
 // docs/ui.md §7.2, Quest start beside a group: a start whose pin would cover a group of pins is
 // drawn this far left of the group's ink, so the group's count stays readable and clickable.
 const NUDGE_GAP = 2;
+// docs/ui.md §7.2: how many times the new spot is checked again for a group or another start.
+const NUDGE_TRIES = 4;
 
 interface Nudge {
   readonly key: string;
@@ -502,69 +508,193 @@ interface Nudge {
 }
 const nudges = new WeakMap<FeatureLike, Nudge>();
 
-const pinLayersOf = (layer: VectorLayer<VectorSource>) =>
-  layer
-    .getMapInternal()
-    ?.getAllLayers()
-    .filter((each) => each.get("overlay") === PIN_OVERLAY && each.getVisible()) ?? [];
+// The visible pin layers and what the nudges depend on, read once a frame rather than per start.
+interface NudgeFrame {
+  readonly key: string;
+  readonly rotation: number;
+  readonly pinLayers: ReadonlyArray<BaseLayer>;
+}
+const nudgeFrames = new WeakMap<VectorLayer<VectorSource>, NudgeFrame>();
+
+function nudgeFrameOf(layer: VectorLayer<VectorSource>): NudgeFrame {
+  const known = nudgeFrames.get(layer);
+  if (known !== undefined) return known;
+  const map = layer.getMapInternal();
+  const rotation = map?.getView().getRotation() ?? 0;
+  const pinLayers =
+    map
+      ?.getAllLayers()
+      .filter((each) => each.get("overlay") === PIN_OVERLAY && each.getVisible()) ?? [];
+  const key = [
+    rotation,
+    layerArt.get(layer) === undefined,
+    markRevision(layer),
+    ...pinLayers.map((each) => (each instanceof VectorLayer ? each.getSource()?.getRevision() : 0)),
+  ].join();
+  const frame = { key, rotation, pinLayers };
+  nudgeFrames.set(layer, frame);
+  return frame;
+}
+
+// A new frame reads the pin layers again; between frames, hit tests read what the last one drew.
+function watchNudgeFrames(layer: VectorLayer<VectorSource>): void {
+  let listening: EventsKey | undefined;
+  layer.on("propertychange", ({ key }) => {
+    if (key !== "map") return;
+    if (listening !== undefined) unByKey(listening);
+    listening = layer.getMapInternal()?.on("precompose", () => nudgeFrames.delete(layer));
+  });
+}
 
 // Where a start is drawn when a group lies under it: undefined where it stands at its own point.
-// Kept per resolution, turn and pin revision, so the styles and the hit test read the same spot.
+// Kept per resolution and frame key, so the styles and the hit test read the same spot.
 export function nudgeStart(
   layer: VectorLayer<VectorSource>,
   feature: FeatureLike,
   resolution: number,
 ): Coordinate | undefined {
   if (feature.get("source") !== "start") return undefined;
-  const view = layer.getMapInternal()?.getView();
-  const rotation = view?.getRotation() ?? 0;
-  const pinLayers = pinLayersOf(layer);
-  const key = [
-    resolution,
-    rotation,
-    layerArt.get(layer) === undefined,
-    ...pinLayers.map((each) => (each instanceof VectorLayer ? each.getSource()?.getRevision() : 0)),
-  ].join();
+  const frame = nudgeFrameOf(layer);
+  const key = `${resolution},${frame.key}`;
   const known = nudges.get(feature);
   if (known?.key === key) return known.at;
-  const at = nudgedPoint(layer, feature, resolution, rotation, pinLayers);
+  const at = nudgedPoint(layer, feature, resolution, frame, key);
   nudges.set(feature, { key, at });
   return at;
 }
 
-function nudgedPoint(
+// What a moved start must keep clear of: a group's ink or another start's mark, round its point.
+interface Obstacle {
+  readonly at: Coordinate;
+  readonly box: RestingBox;
+}
+
+// A start's mark and how it lies against an obstacle when moved `shift` screen px to the left
+// or right, as the map draws upright sprites on a turned view.
+interface Placement extends Obstacle {
+  readonly right: number;
+  readonly reach: number;
+  readonly pointAt: (shift: number) => Coordinate;
+  readonly offset: (obstacle: Obstacle) => number;
+  readonly covers: (obstacle: Obstacle, shift: number) => boolean;
+}
+
+function placementOf(
   layer: VectorLayer<VectorSource>,
   feature: FeatureLike,
   resolution: number,
   rotation: number,
-  pinLayers: ReadonlyArray<ReturnType<typeof pinLayersOf>[number]>,
-): Coordinate | undefined {
-  if (pinLayers.length === 0 || pinStyle(layer, feature, "rest") === undefined) return undefined;
+): Placement | undefined {
+  if (pinStyle(layer, feature, "rest") === undefined) return undefined;
   const mark = markBox(layer, feature, resolution);
   if (mark === undefined) return undefined;
   const [x = 0, y = 0] = mark.at;
   const [left, top, right, bottom] = mark.box;
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
-  const reach = Math.max(-left, right, -top, bottom);
-  let shift = 0;
-  for (const pins of pinLayers) {
-    for (const group of pinsNear(pins, mark.at, resolution, rotation, reach)) {
+  const along = ([ox = 0, oy = 0]: Coordinate) => (cos * (x - ox) + sin * (y - oy)) / resolution;
+  const across = ([ox = 0, oy = 0]: Coordinate) => (sin * (x - ox) - cos * (y - oy)) / resolution;
+  return {
+    at: mark.at,
+    box: mark.box,
+    right,
+    reach: Math.max(-left, right, -top, bottom),
+    pointAt: (shift) => [x + cos * shift * resolution, y + sin * shift * resolution],
+    offset: (obstacle) => along(obstacle.at),
+    covers: (obstacle, shift) => {
+      const sx = along(obstacle.at) + shift;
+      const sy = across(obstacle.at);
+      const [inkLeft, inkTop, inkRight, inkBottom] = obstacle.box;
+      return (
+        sx + left < inkRight && inkLeft < sx + right && sy + top < inkBottom && inkTop < sy + bottom
+      );
+    },
+  };
+}
+
+function groupsNear(
+  pinLayers: ReadonlyArray<BaseLayer>,
+  at: Coordinate,
+  resolution: number,
+  rotation: number,
+  reach: number,
+): Array<Obstacle> {
+  return pinLayers.flatMap((pins) =>
+    pinsNear(pins, at, resolution, rotation, reach).flatMap((group) => {
       const geometry = group.getGeometry();
-      if (clusterFeatures(group).length < 2 || !(geometry instanceof Point)) continue;
-      const [gx = 0, gy = 0] = geometry.getCoordinates();
-      // The start's point in screen px from the group's, as the map draws upright sprites.
-      const sx = (cos * (x - gx) + sin * (y - gy)) / resolution;
-      const sy = (sin * (x - gx) - cos * (y - gy)) / resolution;
-      const [inkLeft, inkTop, inkRight, inkBottom] = pinInkBox(pins, group);
-      const over =
-        sx + left < inkRight &&
-        inkLeft < sx + right &&
-        sy + top < inkBottom &&
-        inkTop < sy + bottom;
-      if (over) shift = Math.min(shift, inkLeft - NUDGE_GAP - (sx + right));
-    }
+      if (clusterFeatures(group).length < 2 || !(geometry instanceof Point)) return [];
+      return [{ at: geometry.getCoordinates(), box: pinInkBox(pins, group) }];
+    }),
+  );
+}
+
+// A start at its own point and the groups round it, read once a frame for it and its neighbours.
+interface Standing {
+  readonly key: string;
+  readonly placement: Placement | undefined;
+  readonly groups: ReadonlyArray<Obstacle>;
+  readonly onGroup: boolean;
+}
+const standings = new WeakMap<FeatureLike, Standing>();
+
+function standingOf(
+  layer: VectorLayer<VectorSource>,
+  feature: FeatureLike,
+  resolution: number,
+  { rotation, pinLayers }: NudgeFrame,
+  key: string,
+): Standing {
+  const known = standings.get(feature);
+  if (known?.key === key) return known;
+  const placement =
+    pinLayers.length === 0 ? undefined : placementOf(layer, feature, resolution, rotation);
+  const groups =
+    placement === undefined
+      ? []
+      : groupsNear(pinLayers, placement.at, resolution, rotation, placement.reach);
+  const onGroup = placement !== undefined && groups.some((group) => placement.covers(group, 0));
+  const standing = { key, placement, groups, onGroup };
+  standings.set(feature, standing);
+  return standing;
+}
+
+function nudgedPoint(
+  layer: VectorLayer<VectorSource>,
+  feature: FeatureLike,
+  resolution: number,
+  frame: NudgeFrame,
+  key: string,
+): Coordinate | undefined {
+  const own = standingOf(layer, feature, resolution, frame, key);
+  if (own.placement === undefined || !own.onGroup) return undefined;
+  const { reach, right, pointAt, offset, covers } = own.placement;
+  const passing = (obstacles: ReadonlyArray<Obstacle>, shift: number) =>
+    obstacles
+      .filter((obstacle) => covers(obstacle, shift))
+      .reduce(
+        (most, obstacle) =>
+          Math.min(most, obstacle.box[0] - NUDGE_GAP - (offset(obstacle) + right)),
+        shift,
+      );
+  // Other starts where they stand; one on a group moves aside as well, so it is no obstacle.
+  const startsNear = ([ax = 0, ay = 0]: Coordinate): Array<Obstacle> => {
+    const radius = 2 * Math.hypot(reach, reach) * resolution;
+    const near = layer
+      .getSource()
+      ?.getFeaturesInExtent([ax - radius, ay - radius, ax + radius, ay + radius]);
+    return (near ?? []).flatMap((other) => {
+      if (other === feature || other.get("source") !== "start") return [];
+      const { placement, onGroup } = standingOf(layer, other, resolution, frame, key);
+      return placement === undefined || onGroup ? [] : [placement];
+    });
+  };
+  let shift = passing(own.groups, 0);
+  for (let tries = 0; tries < NUDGE_TRIES; tries++) {
+    const at = pointAt(shift);
+    const groups = groupsNear(frame.pinLayers, at, resolution, frame.rotation, reach);
+    const next = passing([...groups, ...startsNear(at)], shift);
+    if (next === shift) break;
+    shift = next;
   }
-  if (shift === 0) return undefined;
-  return [x + cos * shift * resolution, y + sin * shift * resolution];
+  return pointAt(shift);
 }

@@ -622,6 +622,27 @@ test("a link's pin that resolves after the player panned leaves the view where t
   expect(camera(location.search)).toEqual(camera(panned));
 });
 
+test("a link's pin that resolves after a resize changed the zoom through the constraints still lands", async () => {
+  const release = holdContainers();
+  await page.viewport(414, 700);
+  await openApp(`/fixture-land?sel=${LATE_BARREL}`);
+  await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
+  await quiet();
+  const before = viewParam("res");
+  // A taller map, as when a phone's URL bar slides away, lowers the zoom-out limit under the view.
+  await page.viewport(414, 896);
+  await expect.poll(() => viewParam("res")).toBeLessThan(before);
+  await quiet();
+  const resized = location.search;
+  release();
+  await expect
+    .element(card().getByRole("heading", { level: 3, name: new RegExp(en.catalog.kind.barrel) }))
+    .toBeVisible();
+  await expect.poll(() => camera(location.search)).not.toEqual(camera(resized));
+  await quiet();
+  expect(inOpenMap(-101, -150)).toBe(true);
+});
+
 test("a pin without a name of its own is searchable by its type", async () => {
   await open("/fixture-land?x=0&y=0&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
