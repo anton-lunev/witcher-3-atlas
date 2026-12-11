@@ -1,4 +1,9 @@
+import { TEXTURE_FORMAT_DXT5, TEXTURE_FORMAT_RGBA } from "../extract/textures.ts";
+import { ICON_FOLDER, PICTURE_FOLDER } from "../extract/bestiary-art.ts";
 import type { FixturePart } from "./build.ts";
+import { drawRects } from "./draw.ts";
+import { paramProperties } from "./loot.ts";
+import type { TextureFixture } from "./write-texture-cache.ts";
 import {
   type FixtureChunk,
   type FixtureProperty,
@@ -174,6 +179,8 @@ interface MonsterTemplate {
   // Abilities of a template it includes, compiled in and marked `wasIncluded`.
   readonly included?: ReadonlyArray<string>;
   readonly sfx?: string;
+  // The loot tables of its one `CR4LootParam`.
+  readonly loot?: ReadonlyArray<string>;
 }
 
 // A template as the game cooks one: the entity object, then its parameters as children of chunk 0.
@@ -216,6 +223,15 @@ const monsterTemplate = (spec: MonsterTemplate): Uint8Array =>
                 prop("name", "String", "base_abilities"),
                 prop("abilities", "array:2,0,CName", spec.included),
               ],
+            },
+          ]),
+      ...(spec.loot === undefined
+        ? []
+        : [
+            {
+              className: "CR4LootParam",
+              parent: 0,
+              properties: paramProperties({ name: "monster", tables: spec.loot }),
             },
           ]),
       ...(spec.sfx === undefined
@@ -304,6 +320,58 @@ const NPC_SCRIPT = [
   "",
 ].join("\r\n");
 
+// The abilities' `<level type="add">`; a sub-ability adds its own. The `abilities_plus` copy is ignored.
+const abilities = (wolf: number): Uint8Array =>
+  new TextEncoder().encode(
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      "<redxml>",
+      "\t<definitions>",
+      "\t\t<abilities>",
+      `\t\t\t<ability name="mon_fixture_wolf"><level type="add" min="${wolf}" /><vitality type="base" min="900" /></ability>`,
+      '\t\t\t<ability name="mon_fixture_wolf_big"><level type="add" min="1" /><mon_fixture_wolf_pack is_ability="true" /></ability>',
+      '\t\t\t<ability name="mon_fixture_wolf_pack"><level type="add" min="1" /></ability>',
+      '\t\t\t<ability name="mon_fixture_bat"><level type="add" min="1" /></ability>',
+      "\t\t</abilities>",
+      "\t</definitions>",
+      "</redxml>",
+      "",
+    ].join("\r\n"),
+  );
+
+// The icons are DXT5 like the game's (channels 0 or 255 for the writer); the pictures raw RGBA. The hound has no picture, the
+// bat's icon is only in its add-on's folder.
+const art = (
+  path: string,
+  size: number,
+  format: number,
+  colour: readonly [number, number, number, number],
+): TextureFixture => ({
+  path,
+  width: size,
+  height: size,
+  format,
+  rgba: drawRects(size, size, [0, 0, 0, 0], [{ rect: [4, 4, size - 8, size - 8], colour }]),
+});
+
+export const BESTIARY_TEXTURES: ReadonlyArray<TextureFixture> = [
+  art(`${ICON_FOLDER}bestiary_fixture_wolf.png`, 64, TEXTURE_FORMAT_DXT5, [255, 255, 255, 255]),
+  art(`${PICTURE_FOLDER}bestiary_fixture_wolf.png`, 48, TEXTURE_FORMAT_RGBA, [96, 96, 96, 255]),
+  art(`${ICON_FOLDER}bestiary_fixture_hound.png`, 64, TEXTURE_FORMAT_DXT5, [255, 0, 0, 255]),
+  art(
+    `dlc/bob/data/${ICON_FOLDER}bestiary_fixture_bat.png`,
+    64,
+    TEXTURE_FORMAT_DXT5,
+    [255, 0, 255, 255],
+  ),
+  art(
+    `dlc/bob/data/${PICTURE_FOLDER}bestiary_fixture_bat.png`,
+    48,
+    TEXTURE_FORMAT_RGBA,
+    [32, 0, 96, 255],
+  ),
+];
+
 const resource = (path: string, bytes: Uint8Array) => ({
   bundle: BUNDLE,
   path,
@@ -382,6 +450,8 @@ export const bestiaryPart: FixturePart = {
       "dlc/bob/data/gameplay/globals/resources/gameplay.xml",
       aliases([["BestiaryFixtureBat", BAT_JOURNAL]]),
     ),
+    resource("gameplay/abilities/fixture_monsters.xml", abilities(1)),
+    resource("gameplay/abilities_plus/fixture_monsters.xml", abilities(5)),
     resource(
       WOLF_LVL1,
       monsterTemplate({
@@ -390,6 +460,7 @@ export const bestiaryPart: FixturePart = {
         displayName: 9001120,
         abilities: ["mon_fixture_wolf"],
         sfx: "sfx_fixture_wolf",
+        loot: ["_monster__Fixture_wolf"],
       }),
     ),
     resource(
@@ -406,7 +477,12 @@ export const bestiaryPart: FixturePart = {
     // The rule names the wolf; the hound entry names this template itself, and wins.
     resource(
       HOUND_CONTRACT,
-      monsterTemplate({ level: 12, abilities: ["mon_fixture_wolf"], sfx: "sfx_fixture_wolf" }),
+      monsterTemplate({
+        level: 12,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+        loot: ["_monster__Fixture_wolf", "_monster_add__Fixture_trophies"],
+      }),
     ),
     resource(
       BAT,
@@ -424,7 +500,7 @@ export const bestiaryPart: FixturePart = {
       monsterTemplate({ level: 3, displayName: 9001121, abilities: ["fixture_bandit_abl"] }),
     ),
   ],
-  textures: [],
+  textures: BESTIARY_TEXTURES,
   strings: [
     { id: 9001100, text: "Fixture Beasts" },
     { id: 9001105, text: "Fixture Empty Family" },
@@ -439,6 +515,9 @@ export const bestiaryPart: FixturePart = {
     { id: 9001114, text: "A creature no family lists." },
     { id: 9001120, text: "Wolf" },
     { id: 9001121, text: "Bandit" },
+    // The menu labels a sign by the key of its name, which the table stores in lower case.
+    { id: 9001130, text: "Igni", key: "igni" },
+    { id: 9001131, text: "Aard", key: "aard" },
   ],
   scripts: [{ path: "game/npc/npc.ws", text: NPC_SCRIPT }],
 };

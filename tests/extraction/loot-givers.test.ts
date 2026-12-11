@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import { ItemCatalogFile, LootFile, SearchFile, StringsFile } from "../../src/data/schema.ts";
 import { hasLootWays, lootWays } from "../../src/items/loot-ways.ts";
 import { readableCreature } from "../../tools/extract/loot-givers.ts";
+import { HOUND_GUID, WOLF_GUID } from "../../tools/fixtures/bestiary.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
 
@@ -49,6 +50,18 @@ test("each table names its giver: a creature by its templates' name, a nest's po
   expect(giver("q999_fixture_pouch")).toEqual({ _tag: "Quest" });
 });
 
+test("a creature table names the bestiary entries whose templates drop it", () => {
+  expect(giver("_monster__Fixture_wolf")).toEqual({
+    _tag: "Creature",
+    name: "Wolf",
+    nameStringId: "9001120",
+    bestiary: [WOLF_GUID, HOUND_GUID],
+  });
+  // A table every creature of a kind adds stays the many creatures'.
+  expect(giver("_monster_add__Fixture_trophies")).toEqual({ _tag: "ManyCreatures" });
+  expect(giver("_monster__Werewolf")).not.toHaveProperty("bestiary");
+});
+
 test("an essence lists the creatures that drop it with each entry's chance and the drops per kill", () => {
   const essence = nameOf("Fixture Essence");
   expect(essence).toBeDefined();
@@ -85,6 +98,7 @@ test("an item only a creature drops or only a quest's loot holds has its ways th
   expect(search.items.some((item) => item.nameStringId === fang)).toBe(false);
   expect(lootWays(loot, fang!, catalog)).toMatchObject({
     creatures: [
+      { name: "Wolf", nameStringId: "9001120", odds: [{ _tag: "Stated", value: 20 }] },
       { name: "Werewolf", nameStringId: "9000751", odds: [{ _tag: "Stated", value: 10 }] },
     ],
     manyCreatures: true,
