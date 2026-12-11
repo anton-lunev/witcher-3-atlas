@@ -19,6 +19,7 @@ import {
 import { writeHashed } from "../hash.ts";
 import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
+import { writeBestiary, writeMonsters } from "./bestiary.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
 import { type RegionContainers, buildContainers } from "./containers.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
@@ -430,6 +431,8 @@ async function extractOpened(
       }
       return undefined;
     };
+  // The bestiary's descriptions, which ship only in the locale's bestiary strings file.
+  const bestiaryMarked = new Map<StringId, string>();
   const markString = marker(marked, missing);
   const markItemString = marker(itemMarked, itemMissing);
   const context: ExtractContext = {
@@ -662,6 +665,7 @@ async function extractOpened(
     let merchants: string | undefined;
     let herbs: RegionHerbs | undefined;
     let containers: RegionContainers | undefined;
+    let monsters: string | undefined;
     let players: ReadonlyArray<Feature> = [];
     const regionContainers = withPlacedContainers(
       placements.containers(),
@@ -757,6 +761,7 @@ async function extractOpened(
       );
       for (const table of [...herbs.tables, ...containers.tables]) usedTables.add(table);
       for (const table of containers.tables) containerTables.add(table);
+      monsters = writeMonsters(region.id, regionDir, []);
     } else {
       skipQuests(context, region, questSources);
     }
@@ -795,6 +800,7 @@ async function extractOpened(
               featuredContainers: containers.featured,
               containerFloors: containers.floors,
             }),
+        ...(monsters === undefined ? {} : { monsters }),
       },
     };
     const manifestFile = writeHashed(
@@ -889,6 +895,7 @@ async function extractOpened(
           gives,
           questPlacements.givers,
         );
+  const bestiary = writeBestiary(dataDir, { families: [], entries: [], quests: [] });
   const worldView = await buildWorldView(context, areas, regions, totals);
   const search = buildSearch(context, written, lootFile?.file, gwentFile);
   const completion = buildCompletion(context, written);
@@ -920,6 +927,7 @@ async function extractOpened(
     const table = found.table === ENGLISH_TABLE ? english : readLocaleTable(found.files, "");
     const main = localeStrings(marked, table);
     const items = localeStrings(englishItems, table);
+    const descriptions = localeStrings(bestiaryMarked, table);
     const shipped = SHIPPED_TABLES.includes(found.table);
     coverage.locale({
       table: found.table,
@@ -961,6 +969,12 @@ async function extractOpened(
             "json",
             stableJson(encodeStrings({ locale, strings: Record.fromEntries(items.strings) })),
           );
+    const bestiaryStringsFile = writeHashed(
+      stringsDir,
+      `bestiary-${locale}`,
+      "json",
+      stableJson(encodeStrings({ locale, strings: Record.fromEntries(descriptions.strings) })),
+    );
     writtenLocales.set(found.table, {
       tag: locale,
       table: found.table,
@@ -968,6 +982,7 @@ async function extractOpened(
       ...(itemStringsFile === undefined
         ? {}
         : { itemStrings: `${DATA}/strings/${itemStringsFile}` }),
+      bestiaryStrings: `${DATA}/strings/${bestiaryStringsFile}`,
     });
   }
   for (const file of tables.unknown) {
@@ -1021,6 +1036,7 @@ async function extractOpened(
     search: `${DATA}/${search}`,
     completion: `${DATA}/${completion.totals}`,
     completionKeys: `${DATA}/${completion.keys}`,
+    bestiary: `${DATA}/${bestiary}`,
   };
   writeFileSync(join(out, ATLAS_FILE), stableJson(encodeAtlas(atlas)));
   return atlas;

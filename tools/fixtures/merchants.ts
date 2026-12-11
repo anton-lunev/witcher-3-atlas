@@ -1,3 +1,4 @@
+import { BANDIT, WOLF_LVL1, WOLF_LVL2 } from "./bestiary.ts";
 import type { FixturePart } from "./build.ts";
 import { type FixtureEntity, type Triple, writeLayer } from "./write-layer.ts";
 import {
@@ -26,6 +27,7 @@ const QUEST_SCENE = "fixtures/scenes/fixture_quest_haggle.w2scene";
 export const UNUSED_VENDOR = "fixtures/merchants/fixture_unused_vendor.w2ent";
 const STALLS_TREE = "fixtures/merchants/fixture_stalls.spawntree";
 
+export const WILDS_LAYER = "levels/fixture_land/living_world/fixture_wilds/encounter.w2l";
 export const MARKET_LAYER = "levels/fixture_land/living_world/fixture_market/encounter.w2l";
 const ACTION_POINTS = "levels/fixture_land/living_world/fixture_market/actionpoints.w2l";
 export const COMMUNITY = "gameplay/community/fixture_merchants.w2comm";
@@ -266,6 +268,72 @@ function marketLayer(): Uint8Array {
   return writeResource({ chunks, imports });
 }
 
+// Wolves of two templates and a bandit, out at night only, in a 200 m square trigger area.
+function wildsLayer(): Uint8Array {
+  const imports: ReadonlyArray<FixtureImport> = [WOLF_LVL1, WOLF_LVL2, BANDIT].map((path) => ({
+    path,
+    className: TEMPLATE_CLASS,
+    flags: 0,
+  }));
+  const [x, y, z] = [120, -40, 3];
+  const corners = [
+    [x - 100, y - 100],
+    [x + 100, y - 100],
+    [x + 100, y + 100],
+    [x - 100, y + 100],
+  ].map(([cx, cy]) => vector(cx!, cy!, z));
+  const limited = (chunk: FixtureChunk, limit: number): FixtureChunk => ({
+    ...chunk,
+    properties: [...chunk.properties, prop("totalSpawnLimit", "Uint32", limit)],
+  });
+  const chunks: ReadonlyArray<FixtureChunk> = [
+    /* 0 */ { className: "CLayer", properties: [] },
+    /* 1 */ {
+      className: "CEncounter",
+      parent: 0,
+      properties: [
+        prop("tags", "TagList", ["fixture_wolves"]),
+        prop("transform", "EngineTransform", { transform: { position: { x, y, z } } }),
+        prop("spawnTree", "ptr:ISpawnTreeBaseNode", { chunk: 5 }),
+        prop(
+          "creatureDefinition",
+          "array:2,0,ptr:CEncounterCreatureDefinition",
+          handles([2, 3, 4]),
+        ),
+      ],
+    },
+    /* 2 */ limited(definition(1, "wolf", 0), 4),
+    /* 3 */ definition(1, "wolf_big", 1),
+    /* 4 */ definition(1, "bandit", 2),
+    /* 5 */ {
+      className: "CSpawnTreeTimetableEntry",
+      parent: 1,
+      properties: [
+        prop("entries", "array:2,0,ptr:ISpawnTreeBaseNode", handles([6, 7, 8])),
+        prop("begin", "GameTime", gameTime(75600)),
+        prop("end", "GameTime", gameTime(18000)),
+      ],
+    },
+    /* 6 */ entry(5, "wolf", []),
+    /* 7 */ entry(5, "wolf_big", []),
+    /* 8 */ entry(5, "bandit", []),
+    /* 9 */ {
+      className: "CTriggerAreaComponent",
+      parent: 1,
+      properties: [
+        prop("worldPoints", "array:2,0,Vector", corners),
+        prop("boundingBox", "Box", {
+          struct: [
+            prop("Min", "Vector", vector(x - 100, y - 100, z - 10)),
+            prop("Max", "Vector", vector(x + 100, y + 100, z + 10)),
+          ],
+        }),
+      ],
+    },
+  ];
+  return writeResource({ chunks, imports });
+}
+
 // Condition chunks have no parent; only a handle reaches them, as in the game's files.
 const factCondition = (fact: string, value: number, operator: string): FixtureChunk => ({
   className: "W3FactCondition",
@@ -493,6 +561,7 @@ export const merchantsPart: FixturePart = {
     resource(QUEST_VENDOR, merchantTemplate({ component: "W3MerchantComponent", stock: [] })),
     resource(STALLS_TREE, stallsTree()),
     resource(MARKET_LAYER, marketLayer()),
+    resource(WILDS_LAYER, wildsLayer()),
     resource(CELLAR, writeLayer([actionPoint(undefined, [-60, -40, 0])])),
     resource(
       ACTION_POINTS,
