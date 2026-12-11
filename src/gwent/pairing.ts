@@ -42,13 +42,27 @@ export function mapSelection(
   pins: ReadonlyArray<Feature>,
   gwent: GwentFile | undefined,
   filters: Filters,
+  features?: ReadonlyArray<Feature>,
 ): FeatureId | undefined {
   if (selected === undefined || pins.some((pin) => pin.id === selected)) return selected;
+  const paired = features?.find((feature) => feature.id === selected)?.pairedMerchants;
+  if (paired !== undefined) {
+    return shownMerchantForIds(paired, pins, filters)?.id ?? selected;
+  }
   return shownMerchantAt(selected, gwent, pins, filters)?.id ?? selected;
 }
 
 export function merchantsOf(player: GwentPlayer): ReadonlyArray<MerchantId> {
   return [...new Set((player.merchants ?? []).map((pair) => pair.merchant))];
+}
+
+function shownMerchantForIds<Pin extends { readonly id: string; readonly pinType: string }>(
+  ids: ReadonlyArray<string>,
+  pins: ReadonlyArray<Pin>,
+  filters: Filters,
+): Pin | undefined {
+  if (ids.length === 0) return undefined;
+  return pins.find(({ id, pinType }) => ids.includes(id) && pinTypeShown(pinType, filters));
 }
 
 function shownMerchantAt<Pin extends { readonly id: string; readonly pinType: string }>(
@@ -59,22 +73,37 @@ function shownMerchantAt<Pin extends { readonly id: string; readonly pinType: st
 ): Pin | undefined {
   const player = playerOfFeature(gwent, feature);
   if (player === undefined) return undefined;
-  const ids: ReadonlyArray<string> = merchantsAt(player, feature);
-  return pins.find(({ id, pinType }) => ids.includes(id) && pinTypeShown(pinType, filters));
+  return shownMerchantForIds(merchantsAt(player, feature), pins, filters);
+}
+
+function filterPaired(
+  features: ReadonlyArray<Feature>,
+  gwent: GwentFile | undefined,
+  merchants: MerchantsFile,
+  filters: Filters,
+): ReadonlyArray<Feature> {
+  const kept = features.filter((feature) => {
+    if (feature.pinType !== "GwentPlayer") return true;
+    const shown =
+      feature.pairedMerchants !== undefined
+        ? shownMerchantForIds(feature.pairedMerchants, merchants.merchants, filters)
+        : shownMerchantAt(feature.id, gwent, merchants.merchants, filters);
+    return shown === undefined;
+  });
+  return kept.length === features.length ? features : kept;
 }
 
 // Memoized per input so the map keeps one array, and its pins, until an input changes.
+const keptPinsWithoutGwent = memoize((features: ReadonlyArray<Feature>) =>
+  memoize((merchants: MerchantsFile) =>
+    memoize((filters: Filters) => filterPaired(features, undefined, merchants, filters)),
+  ),
+);
+
 const keptPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((gwent: GwentFile) =>
     memoize((merchants: MerchantsFile) =>
-      memoize((filters: Filters) => {
-        const kept = features.filter(
-          (feature) =>
-            feature.pinType !== "GwentPlayer" ||
-            shownMerchantAt(feature.id, gwent, merchants.merchants, filters) === undefined,
-        );
-        return kept.length === features.length ? features : kept;
-      }),
+      memoize((filters: Filters) => filterPaired(features, gwent, merchants, filters)),
     ),
   ),
 );
@@ -85,7 +114,8 @@ export function withoutPairedPlayers(
   merchants: MerchantsFile | undefined,
   filters: Filters,
 ): ReadonlyArray<Feature> {
-  return gwent === undefined || merchants === undefined
-    ? features
+  if (merchants === undefined) return features;
+  return gwent === undefined
+    ? keptPinsWithoutGwent(features)(merchants)(filters)
     : keptPins(features)(gwent)(merchants)(filters);
 }

@@ -395,6 +395,7 @@ export function validateDist(
   const expectedTags = new Map<string, string>();
 
   const playerPins = new Set<string>();
+  const featurePairs = new Map<string, ReadonlyArray<string>>();
   const merchantIds = new Set<string>();
   // A file that does not decode is reported once; the Gwent checks then skip what it would list.
   let regionsRead = true;
@@ -420,6 +421,9 @@ export function validateDist(
     if (featuresFile === undefined) regionsRead = false;
     for (const feature of featuresFile?.features ?? []) {
       if (feature.pinType === GWENT_PLAYER) playerPins.add(feature.id);
+      if (feature.pairedMerchants !== undefined) {
+        featurePairs.set(feature.id, feature.pairedMerchants);
+      }
     }
     if (containerFloors !== undefined) {
       readManifest(
@@ -430,16 +434,19 @@ export function validateDist(
       problems.add(`containers require a containerFloors file in ${region.manifest}`);
     }
     let herbTags = false;
+    let hasHerbs = false;
     if (herbs !== undefined) {
       const name = posix.join(manifestDir, herbs);
       const herbsFile = readManifest(name, decodeHerbs);
       herbTags = herbsFile?.tags !== undefined;
+      hasHerbs = (herbsFile?.kinds.length ?? 0) > 0;
       for (const kind of herbsFile?.kinds ?? []) {
         for (const table of kind.tables) requireTable(name, table);
       }
     }
     // A save tracks herbs only where they carry IdTags; atlas.json says so before any herbs file loads.
     if ((region.herbTags === true) !== herbTags) problems.add(`herbTags: ${region.id}`);
+    if ((manifest.hasHerbs === true) !== hasHerbs) problems.add(`hasHerbs: ${region.id}`);
     const containerCounts: Array<number | undefined> = [];
     let featuredFile: ContainersFile | undefined;
     for (const file of [containers, featuredContainers]) {
@@ -616,6 +623,7 @@ export function validateDist(
     const cards = new Set<string>(gwent.cards.map((card) => card.id));
     const decks = new Set<string>(gwent.decks.map((deck) => deck.id));
     const owned = new Set<string>();
+    const gwentPairs = new Map<string, Array<string>>();
     for (const player of gwent.players) {
       for (const id of player.features) {
         owned.add(id);
@@ -623,12 +631,32 @@ export function validateDist(
           problems.add(`unknown Gwent player pin: ${id} in ${atlas.gwent}`);
       }
       for (const { feature, merchant } of player.merchants ?? []) {
+        const list = gwentPairs.get(feature);
+        if (list === undefined) gwentPairs.set(feature, [merchant]);
+        else list.push(merchant);
         if (!player.features.includes(feature))
           problems.add(
             `Gwent merchant pair on a pin of another player: ${feature} in ${atlas.gwent}`,
           );
         if (regionsRead && !merchantIds.has(merchant))
           problems.add(`unknown merchant: ${merchant} in ${atlas.gwent}`);
+      }
+    }
+    if (regionsRead) {
+      for (const [feature, merchants] of featurePairs) {
+        if (!playerPins.has(feature)) {
+          problems.add(`pairedMerchants on non-GwentPlayer feature: ${feature}`);
+        }
+        const expected = (gwentPairs.get(feature) ?? []).toSorted();
+        const actual = [...merchants].toSorted();
+        if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+          problems.add(`pairedMerchants mismatch: ${feature}`);
+        }
+      }
+      for (const [feature, merchants] of gwentPairs) {
+        if (playerPins.has(feature) && !featurePairs.has(feature) && merchants.length > 0) {
+          problems.add(`missing pairedMerchants on feature: ${feature}`);
+        }
       }
     }
     for (const game of [...gwent.players.flatMap((player) => player.games), ...gwent.games]) {

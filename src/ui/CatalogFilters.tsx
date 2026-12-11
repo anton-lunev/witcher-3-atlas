@@ -200,41 +200,51 @@ export function CatalogFilters(props: {
           ) : null}
         </div>
       ) : null}
-      {catalog.herbs === undefined || catalog.herbs.length === 0 ? null : (
-        <Collapsible>
+      {!catalog.hasHerbs ? null : (
+        <Collapsible
+          onOpenChange={(open) => {
+            if (open) catalog.openHerbs();
+          }}
+        >
           <CollapsibleTrigger className={CATALOG_ACTION}>
             {t("catalog.herbs")}
             <ExpanderArrow />
           </CollapsibleTrigger>
           <CollapsiblePanel className="mt-1">
-            <FilterGroup label={t("catalog.herbKinds")}>
-              <FilterGrid
-                fit={badgeFit(
-                  catalog.herbs.map((kind) => ({
-                    found: herbs.get(kind.item) ?? 0,
-                    total: kind.count,
-                  })),
-                )}
-              >
-                {catalog.herbs.map((kind) => {
-                  const name = herbName(kind, strings);
-                  const marked = herbs.get(kind.item);
-                  return (
-                    <FilterRow
-                      key={kind.item}
-                      name={name}
-                      ariaLabel={t("catalog.herbFilter", { name })}
-                      number={kind.count}
-                      found={marked ?? 0}
-                      hideCount={hideCounts}
-                      icon={iconOf("Herb")}
-                      shown={catalog.pickedHerbs.includes(kind.item)}
-                      onToggle={() => catalog.toggleHerb(kind.item)}
-                    />
-                  );
-                })}
-              </FilterGrid>
-            </FilterGroup>
+            {catalog.herbs === undefined ? (
+              <p role="status" className="text-w3-body w3-type-counter">
+                {catalog.herbsFailed ? t("catalog.detailsUnavailable") : t("catalog.loading")}
+              </p>
+            ) : (
+              <FilterGroup label={t("catalog.herbKinds")}>
+                <FilterGrid
+                  fit={badgeFit(
+                    catalog.herbs.map((kind) => ({
+                      found: herbs.get(kind.item) ?? 0,
+                      total: kind.count,
+                    })),
+                  )}
+                >
+                  {catalog.herbs.map((kind) => {
+                    const name = herbName(kind, strings);
+                    const marked = herbs.get(kind.item);
+                    return (
+                      <FilterRow
+                        key={kind.item}
+                        name={name}
+                        ariaLabel={t("catalog.herbFilter", { name })}
+                        number={kind.count}
+                        found={marked ?? 0}
+                        hideCount={hideCounts}
+                        icon={iconOf("Herb")}
+                        shown={catalog.pickedHerbs.includes(kind.item)}
+                        onToggle={() => catalog.toggleHerb(kind.item)}
+                      />
+                    );
+                  })}
+                </FilterGrid>
+              </FilterGroup>
+            )}
           </CollapsiblePanel>
         </Collapsible>
       )}

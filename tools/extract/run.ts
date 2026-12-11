@@ -839,7 +839,10 @@ async function extractOpened(
           const floorId = pinFloors.get(feature.id);
           return floorId === undefined ? feature : { ...feature, floorId };
         }),
-        ...players,
+        ...players.map((player) => {
+          const pairedMerchants = gwentMerchants.get(player.id);
+          return pairedMerchants === undefined ? player : { ...player, pairedMerchants };
+        }),
       ].toSorted(Order.mapInput(Order.String, (feature: Feature) => feature.id)),
     );
     totals.set(region.id, {
@@ -867,6 +870,7 @@ async function extractOpened(
             }),
         ...(monsters === undefined ? {} : { monsters }),
       },
+      ...(herbs?.hasHerbs === true ? { hasHerbs: true as const } : {}),
     };
     const manifestFile = writeHashed(
       regionDir,

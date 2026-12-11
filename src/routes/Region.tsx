@@ -36,6 +36,7 @@ import {
   stringsAtom,
   successOf,
   useDataAtom,
+  useDeferredDataAtom,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
 import { pinsById } from "../data/by-id.ts";
@@ -413,7 +414,31 @@ function RegionPage(): ReactNode {
       ? undefined
       : pinsById(features).get(search.sel);
   const indoor = useIndoorFloor({ index, map });
-  const catalog = useCatalog(id, search.sel, strings);
+  // The item view (docs/ui.md section 6.22): the item's sources from the search file, and Show on
+  // map's items (section 6.25). Computed before useCatalog so herb item sources load herbs at once.
+  const itemName = itemOf(search);
+  const itemNames = itemName === undefined ? itemsOf(search) : undefined;
+  const viewOpen = itemName !== undefined || itemNames !== undefined;
+  const searchResult = useOptionalDataAtom(viewOpen, searchAtom);
+  const searchFile = successOf(searchResult);
+  const itemFound =
+    itemName === undefined || searchFile === undefined
+      ? undefined
+      : findSources(searchFile, itemName);
+  const shownSet =
+    itemNames === undefined || searchFile === undefined
+      ? undefined
+      : setSources(searchFile, itemNames);
+  const viewFound = itemFound ?? shownSet;
+  const itemRegion = searchFile?.regions.indexOf(id) ?? -1;
+  const herbsWanted =
+    viewFound?.sources.some(({ spot }) => spot.region === itemRegion && spot._tag === "Herb") ===
+    true;
+  const catalog = useCatalog(id, search.sel, strings, {
+    hasHerbs: region?.manifest.hasHerbs === true,
+    canPrefetchHerbs: map !== undefined && region?.manifest.files.herbs !== undefined,
+    herbsWanted,
+  });
   const monsters = useMonsters(id, search.sel, strings);
   const spawn = monsters.spawn;
   const spawnName =
@@ -426,8 +451,6 @@ function RegionPage(): ReactNode {
       ? undefined
       : monsterPinArt(monsters.index.file, pixelRatio, art);
   const vendor = catalog.vendor?.merchant;
-  const gwentResult = useDataAtom(gwentAtom);
-  const gwent = successOf(gwentResult);
   const plant = catalog.herb;
   const containerFloorRow = catalog.containerFloorRow;
   const selectedLabel =
@@ -487,22 +510,6 @@ function RegionPage(): ReactNode {
               containerFloorRow?.position,
           ),
         });
-  const allMapPins = withCatalogPins(
-    withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
-  )(catalog.pins);
-  const mapPins = saveKnows === undefined ? allMapPins : allMapPins.filter(saveKnows.pin);
-  // The item view (docs/ui.md section 6.22): the item's sources from the search file, and this
-  // region's as pins.
-  const itemName = itemOf(search);
-  // Show on map's items (docs/ui.md section 6.25): the same view for several items at once.
-  const itemNames = itemName === undefined ? itemsOf(search) : undefined;
-  const viewOpen = itemName !== undefined || itemNames !== undefined;
-  const searchResult = useOptionalDataAtom(viewOpen, searchAtom);
-  const searchFile = successOf(searchResult);
-  const itemFound =
-    itemName === undefined || searchFile === undefined
-      ? undefined
-      : findSources(searchFile, itemName);
   const itemState: ItemSourcesState =
     searchFile !== undefined
       ? { _tag: "ready", file: searchFile, found: itemFound }
@@ -515,18 +522,12 @@ function RegionPage(): ReactNode {
   );
   // Drops, quest loot and unplaced shops come from the loot tables (docs/ui.md 6.22).
   const itemLoot = successOf(useOptionalDataAtom(itemName !== undefined, lootAtom));
-  const shownSet =
-    itemNames === undefined || searchFile === undefined
-      ? undefined
-      : setSources(searchFile, itemNames);
   const setState: ItemSetState =
     shownSet !== undefined && searchFile !== undefined
       ? { _tag: "ready", file: searchFile, found: shownSet }
       : itemState._tag === "ready"
         ? { _tag: "failed" }
         : itemState;
-  const viewFound = itemFound ?? shownSet;
-  const itemRegion = searchFile?.regions.indexOf(id) ?? -1;
   const itemPins =
     viewFound === undefined
       ? EMPTY_PINS
@@ -539,9 +540,6 @@ function RegionPage(): ReactNode {
           strings,
           legend,
         );
-  const herbsWanted =
-    viewFound?.sources.some(({ spot }) => spot.region === itemRegion && spot._tag === "Herb") ===
-    true;
   const itemReady =
     viewFound !== undefined && features !== undefined && (!herbsWanted || catalog.herbsSettled);
   const featureKey = (id: FeatureId) => progressKeyOf(catalog.progressAliases, id);
@@ -553,16 +551,6 @@ function RegionPage(): ReactNode {
       catalog.container !== undefined)
       ? featureKey(search.sel)
       : undefined;
-  const pinById = (id: string | undefined): Feature | undefined =>
-    id === undefined
-      ? undefined
-      : (pinsById(allMapPins).get(id) ??
-        pinsById(catalog.extraContainers).get(id) ??
-        pinsById(catalog.herbPins).get(id) ??
-        pinsById(catalog.selectionPins).get(id) ??
-        pinsById(monsters.pins).get(id) ??
-        pinsById(monsters.selectionPins).get(id) ??
-        pinsById(itemPins).get(id));
   // The open quest's own start shows no second card: the journal already holds it.
   const startQuest =
     selectedLabel === undefined && search.start !== search.quest
@@ -593,6 +581,28 @@ function RegionPage(): ReactNode {
   const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : leftTab;
   const raised = layout === "side" || snap !== PEEK;
   const desktopPanelOpen = panelOpen && !viewOpen;
+  const gwentShown = desktop ? desktopPanelOpen && leftTab === "gwent" : shownTab === "gwent";
+  const gwentImmediate =
+    gwentShown ||
+    itemFound?.kind === "card" ||
+    search.sel?.startsWith(`${id}/GwentPlayer/`) === true ||
+    vendor !== undefined;
+  const gwentResult = useDeferredDataAtom(gwentImmediate, map !== undefined && hasGwent, gwentAtom);
+  const gwent = successOf(gwentResult);
+  const allMapPins = withCatalogPins(
+    withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
+  )(catalog.pins);
+  const mapPins = saveKnows === undefined ? allMapPins : allMapPins.filter(saveKnows.pin);
+  const pinById = (id: string | undefined): Feature | undefined =>
+    id === undefined
+      ? undefined
+      : (pinsById(allMapPins).get(id) ??
+        pinsById(catalog.extraContainers).get(id) ??
+        pinsById(catalog.herbPins).get(id) ??
+        pinsById(catalog.selectionPins).get(id) ??
+        pinsById(monsters.pins).get(id) ??
+        pinsById(monsters.selectionPins).get(id) ??
+        pinsById(itemPins).get(id));
   const journalShown = desktop
     ? desktopPanelOpen && panelTab === "quests"
     : shownTab === "quests" && raised;
@@ -1253,11 +1263,15 @@ function RegionPage(): ReactNode {
         if (target.kind === "region") return;
         const { spot } = target;
         if (spot._tag === "Herb") {
-          const point = catalog.selectHerb(`herb:${spot.item}`);
+          const point = catalog.selectHerb(spot.item);
           if (point !== undefined) {
             const { floorId, ...place } = point;
             if (floorId === undefined) selectPin(place);
             else indoor.goInside(floorId, place.id);
+          } else if (spot.floor !== undefined) {
+            indoor.goInside(spot.floor, spot.sel);
+          } else {
+            setSearch({ sel: spot.sel });
           }
           return;
         }
@@ -1648,9 +1662,7 @@ function RegionPage(): ReactNode {
               <div
                 className={cn(
                   PANEL_SCROLL,
-                  (catalog.hasContainers ||
-                    catalog.herbs !== undefined ||
-                    catalog.merchants !== undefined) &&
+                  (catalog.hasContainers || catalog.hasHerbs || catalog.merchants !== undefined) &&
                     "pb-6",
                 )}
               >
@@ -1913,7 +1925,7 @@ function RegionPage(): ReactNode {
               features={mapPins}
               regionPins={features}
               filters={filters}
-              selected={mapSelection(search.sel, mapPins, gwent, filters)}
+              selected={mapSelection(search.sel, mapPins, gwent, filters, features)}
               art={art}
               labels={labels}
               placeNames={placeNames}

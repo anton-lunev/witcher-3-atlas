@@ -65,6 +65,8 @@ export interface RegionHerbs {
   readonly file: string;
   /** The loot tables the herbs draw from. */
   readonly tables: ReadonlySet<string>;
+  /** True when the region holds at least one herb kind. */
+  readonly hasHerbs: boolean;
 }
 
 /**
@@ -204,5 +206,6 @@ export function buildHerbs(
   return {
     file: writeHashed(regionDir, "herbs", "json", stableJson(encodeHerbs(file))),
     tables: new Set(kept.map(({ table }) => table)),
+    hasHerbs: kindRows.length > 0,
   };
 }

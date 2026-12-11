@@ -640,3 +640,32 @@ test("a bestiary entry a spawn or search row names, a spawn's nest pin and an en
     `unknown nest pin: fixture-land/MonsterNest/none in ${monsters}`,
   ]);
 });
+
+test("hasHerbs and pairedMerchants mismatches are reported", () => {
+  const dist = goodDist();
+  const entry = entryOf(dist);
+  const manifestPath = entry.regions[0]!.manifest;
+  const manifest = readJson(join(dist, manifestPath)) as Record<string, unknown>;
+  delete manifest["hasHerbs"];
+  writeFileSync(join(dist, manifestPath), JSON.stringify(manifest));
+
+  const featuresPath = posix.join(
+    posix.dirname(manifestPath),
+    manifestOf(join(dist, manifestPath)).files.features,
+  );
+  const features = readJson(join(dist, featuresPath)) as {
+    region: string;
+    features: Array<{ id: string; pairedMerchants?: Array<string> }>;
+  };
+  for (const feature of features.features) {
+    if (feature.id === "fixture-land/GwentPlayer/fixture_innkeeper") {
+      delete feature.pairedMerchants;
+    }
+  }
+  writeFileSync(join(dist, featuresPath), JSON.stringify(features));
+
+  expect(validateDist(dist)).toEqual([
+    "hasHerbs: fixture-land",
+    "missing pairedMerchants on feature: fixture-land/GwentPlayer/fixture_innkeeper",
+  ]);
+});

@@ -1,0 +1,178 @@
+/// <reference types="@vitest/browser-playwright" />
+// Deferred loading of herbs.json and gwent.json: immediate when state needs them, otherwise idle
+// after the map's first paint, with no Herbs section jump and immediate paired-player dedup.
+import { Schema } from "effect";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { AtlasEntry } from "../../src/data/schema.ts";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { CATALOG_FILES, PLACES, prepare } from "../agent/fixture.ts";
+import { featureJson } from "../builders.ts";
+import { requestedUrls, serve } from "../browser.ts";
+import { card, openApp, restoreUrl, showing } from "../open-app.ts";
+
+const atlas = Schema.decodeUnknownSync(AtlasEntry)(CATALOG_FILES["/atlas.json"]);
+const HERBS_URL = Object.keys(CATALOG_FILES).find((url) => url.includes("/herbs."))!;
+const GWENT_URL = `/${atlas.gwent!}`;
+const FEATURES_URL = Object.keys(CATALOG_FILES).find((url) => url.includes("/features."))!;
+const HERB_SEL = "fixture-land/W3Herb/fixture_root/-90/-100/-3";
+const SMITH_SEL = "fixture-land/Blacksmith/fixture_smith";
+const PAIRED_PLAYER_SEL = "fixture-land/GwentPlayer/fixture_smith";
+// Fixture Root (herb item) and Fixture Lute Card (Gwent card) in CATALOG_FILES.
+const HERB_ITEM = 9000700;
+const GWENT_CARD_ITEM = 9000901;
+
+// Adds a GwentPlayer pin paired with fixture_smith via `pairedMerchants` so pairing dedup can be
+// verified before gwent.json loads.
+const DEFERRED_FILES: Readonly<Record<string, unknown>> = {
+  ...CATALOG_FILES,
+  [FEATURES_URL]: {
+    region: "fixture-land",
+    features: [
+      ...PLACES,
+      {
+        ...featureJson("fixture_smith", "GwentPlayer", 60, -40, { nameStringId: "9000902" }),
+        pairedMerchants: [SMITH_SEL],
+      },
+    ],
+  },
+};
+
+function holdIdleCallbacks() {
+  const pending = new Map<number, IdleRequestCallback>();
+  let nextId = 1;
+  vi.spyOn(globalThis, "requestIdleCallback").mockImplementation((cb) => {
+    const id = nextId++;
+    pending.set(id, cb);
+    return id;
+  });
+  vi.spyOn(globalThis, "cancelIdleCallback").mockImplementation((id) => {
+    pending.delete(id);
+  });
+  return {
+    get count() {
+      return pending.size;
+    },
+    flush() {
+      const callbacks = [...pending.values()];
+      pending.clear();
+      for (const cb of callbacks) {
+        cb({ didTimeout: false, timeRemaining: () => 50 });
+      }
+    },
+  };
+}
+
+describe("deferred herbs.json and gwent.json loading", () => {
+  beforeEach(async () => {
+    await prepare();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    restoreUrl();
+  });
+
+  test("neither herbs.json nor gwent.json loads eagerly; Herbs shows without jump, paired player is deduped immediately, and both load at idle", async () => {
+    const idle = holdIdleCallbacks();
+    const spy = serve(DEFERRED_FILES);
+    await openApp("/fixture-land");
+
+    // Herbs button renders immediately from manifest.hasHerbs before herbs.json loads.
+    await expect.element(page.getByRole("button", { name: en.catalog.herbs })).toBeVisible();
+    // Paired GwentPlayer pin is already deduplicated before gwent.json loads (10 pins, not 11).
+    await expect.element(showing(10, 10)).toBeVisible();
+
+    // Wait for both post-paint idle callbacks to register (2 rAFs after map ready).
+    await expect.poll(() => idle.count).toBeGreaterThanOrEqual(2);
+
+    // Neither file was fetched eagerly (even though the Gwent tab is mounted inside hidden Activity).
+    expect(requestedUrls(spy)).not.toContain(HERBS_URL);
+    expect(requestedUrls(spy)).not.toContain(GWENT_URL);
+
+    // Once idle runs, both prefetch in the background.
+    idle.flush();
+    await expect.poll(() => requestedUrls(spy)).toContain(HERBS_URL);
+    await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
+  });
+
+  test("herbs.json loads immediately when the Herbs section is opened", async () => {
+    holdIdleCallbacks();
+    const spy = serve(DEFERRED_FILES);
+    await openApp("/fixture-land");
+    const herbsButton = page.getByRole("button", { name: en.catalog.herbs });
+    await expect.element(herbsButton).toBeVisible();
+    expect(requestedUrls(spy)).not.toContain(HERBS_URL);
+
+    await herbsButton.click();
+    await expect.poll(() => requestedUrls(spy)).toContain(HERBS_URL);
+    await expect.element(page.getByRole("button", { name: /Fixture Root/ })).toBeVisible();
+  });
+
+  test("herbs.json loads immediately when pickedHerbs is restored from storage", async () => {
+    holdIdleCallbacks();
+    localStorage.setItem("atlas.herbs", JSON.stringify(["fixture_root"]));
+    const spy = serve(DEFERRED_FILES);
+    await openApp("/fixture-land");
+
+    await expect.poll(() => requestedUrls(spy)).toContain(HERBS_URL);
+    // The restored herb pin is counted in the legend (10 base + 1 herb = 11).
+    await expect.element(showing(11, 11)).toBeVisible();
+  });
+
+  test("herbs.json loads immediately when a herb pin is selected in the URL", async () => {
+    holdIdleCallbacks();
+    const spy = serve(DEFERRED_FILES);
+    await openApp(`/fixture-land?sel=${encodeURIComponent(HERB_SEL)}`);
+
+    await expect.poll(() => requestedUrls(spy)).toContain(HERBS_URL);
+    await expect.element(card().getByRole("heading", { name: /Fixture Root/ })).toBeVisible();
+  });
+
+  test("herbs.json loads immediately when an herb item source is shown", async () => {
+    holdIdleCallbacks();
+    const spy = serve(DEFERRED_FILES);
+    await openApp(`/fixture-land?item=${HERB_ITEM}`);
+
+    await expect.poll(() => requestedUrls(spy)).toContain(HERBS_URL);
+  });
+
+  test("gwent.json loads immediately when the Gwent tab becomes visible", async () => {
+    holdIdleCallbacks();
+    const spy = serve(DEFERRED_FILES);
+    await openApp("/fixture-land");
+    const gwentTab = page.getByRole("tab", { name: en.gwent.checklist.heading });
+    await expect.element(gwentTab).toBeVisible();
+    expect(requestedUrls(spy)).not.toContain(GWENT_URL);
+
+    await gwentTab.click();
+    await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
+    await expect.element(page.getByText("Fixture Lute Card")).toBeVisible();
+  });
+
+  test("gwent.json loads immediately when a Gwent card source is shown", async () => {
+    holdIdleCallbacks();
+    const spy = serve(DEFERRED_FILES);
+    await openApp(`/fixture-land?item=${GWENT_CARD_ITEM}`);
+
+    await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
+  });
+
+  test("gwent.json loads immediately when a Gwent player or paired merchant is selected", async () => {
+    holdIdleCallbacks();
+    const spy = serve(DEFERRED_FILES);
+    await openApp(`/fixture-land?sel=${encodeURIComponent(SMITH_SEL)}`);
+
+    await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
+    await expect.element(card().getByRole("region", { name: en.gwent.section })).toBeVisible();
+  });
+
+  test("gwent.json loads immediately when a GwentPlayer pin is selected in the URL", async () => {
+    holdIdleCallbacks();
+    const spy = serve(DEFERRED_FILES);
+    await openApp(`/fixture-land?sel=${encodeURIComponent(PAIRED_PLAYER_SEL)}`);
+
+    await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
+  });
+});

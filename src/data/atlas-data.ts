@@ -1,7 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Schedule, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { use, useEffect } from "react";
+import { use, useEffect, useState } from "react";
 import {
   AtlasEntry,
   BestiaryFile,
@@ -417,4 +417,30 @@ export function useOptionalDataAtom<A, E>(
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
 ): AsyncResult.AsyncResult<A, E> {
   return useDataAtom(enabled ? atom : inactive);
+}
+
+// An idle callback waits at most this long on a busy page, and a browser without one waits this long.
+const IDLE_TIMEOUT_MS = 2000;
+const IDLE_FALLBACK_MS = 200;
+
+// Loads `atom` at once when `immediate` is true; otherwise, once `canPrefetch` is true (the map
+// exists), at the browser's next idle time. Safari has no requestIdleCallback.
+export function useDeferredDataAtom<A, E>(
+  immediate: boolean,
+  canPrefetch: boolean,
+  atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
+): AsyncResult.AsyncResult<A, E> {
+  const [prefetched, setPrefetched] = useState<Atom.Atom<unknown>>();
+  const active = immediate || prefetched === atom;
+  useEffect(() => {
+    if (active || !canPrefetch) return;
+    const load = () => setPrefetched(atom);
+    if (typeof requestIdleCallback !== "function") {
+      const timer = setTimeout(load, IDLE_FALLBACK_MS);
+      return () => clearTimeout(timer);
+    }
+    const handle = requestIdleCallback(load, { timeout: IDLE_TIMEOUT_MS });
+    return () => cancelIdleCallback(handle);
+  }, [active, canPrefetch, atom]);
+  return useOptionalDataAtom(active, atom);
 }

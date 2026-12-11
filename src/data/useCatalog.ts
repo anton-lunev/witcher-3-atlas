@@ -1,5 +1,7 @@
 import { memoize } from "effect/Function";
+import { AsyncResult } from "effect/reactivity";
 import { useAtom } from "@effect/atom-react";
+import { useState } from "react";
 import type {
   Feature,
   FeatureId,
@@ -21,6 +23,7 @@ import {
   merchantsAtom,
   successOf,
   useDataAtom,
+  useDeferredDataAtom,
   useOptionalDataAtom,
 } from "./atlas-data.ts";
 import {
@@ -35,6 +38,7 @@ import {
   herbRows,
   isContainerId,
   isFeatured,
+  isHerbId,
   merchantName,
   merchantPosition,
   type ContainerFilter,
@@ -169,16 +173,31 @@ function pinsForSelection(pin: Feature | undefined): ReadonlyArray<Feature> {
   return next;
 }
 
+export interface CatalogHerbOptions {
+  readonly hasHerbs: boolean;
+  readonly canPrefetchHerbs: boolean;
+  readonly herbsWanted: boolean;
+}
+
 export function useCatalog(
   region: RegionId,
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
+  herbOptions: CatalogHerbOptions,
 ) {
   const [allContainers, setAllContainers] = useAtom(allContainersAtom);
   const [hiddenKinds, setHiddenKinds] = useAtom(hiddenContainerKindsAtom);
   const [pickedHerbs, setPickedHerbs] = useAtom(pickedHerbsAtom);
+  const [herbsOpened, setHerbsOpened] = useState(false);
   const featured = successOf(useDataAtom(featuredContainersAtom(region)));
-  const herbsResult = useDataAtom(herbsAtom(region));
+  const wantsHerb = isHerbId(region, selected);
+  const herbsImmediate =
+    herbsOpened || pickedHerbs.length > 0 || wantsHerb || herbOptions.herbsWanted;
+  const herbsResult = useDeferredDataAtom(
+    herbsImmediate,
+    herbOptions.canPrefetchHerbs,
+    herbsAtom(region),
+  );
   const herbs = successOf(herbsResult);
   const merchants = successOf(useDataAtom(merchantsAtom(region)));
   const featuredById = containerDetails(featured);
@@ -256,7 +275,10 @@ export function useCatalog(
     toggleHerb,
     hasContainers: featured !== undefined,
     notableContainers: featured === undefined ? 0 : notableCount(featured),
+    hasHerbs: herbs !== undefined ? herbs.kinds.length > 0 : herbOptions.hasHerbs,
     herbs: herbs?.kinds,
+    herbsFailed: isSettledFailure(herbsResult),
+    openHerbs: () => setHerbsOpened(true),
     herbRows: rows,
     containers: full ?? featured,
     allContainersLoaded: full !== undefined,
@@ -267,16 +289,14 @@ export function useCatalog(
   return {
     ...filterState,
     filterState,
-    selectHerb: (id: string) => {
-      const kind = herbs?.kinds.find(({ item }) => `herb:${item}` === id);
-      if (kind === undefined) return undefined;
-      setPickedHerbs((picked) => (picked.includes(kind.item) ? picked : [...picked, kind.item]));
-      return rows.byKind.get(kind.item)?.[0];
+    selectHerb: (item: ItemId) => {
+      setPickedHerbs((picked) => (picked.includes(item) ? picked : [...picked, item]));
+      return rows.byKind.get(item)?.[0];
     },
     reset,
     hide,
     // Loaded or failed: what waits for the plants stops waiting either way.
-    herbsSettled: herbs !== undefined || isSettledFailure(herbsResult),
+    herbsSettled: AsyncResult.isSuccess(herbsResult) || isSettledFailure(herbsResult),
     progressAliases,
     pins,
     extraContainers,
