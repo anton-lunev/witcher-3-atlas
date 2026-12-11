@@ -529,19 +529,19 @@ test.each([
     localStorage.setItem("atlas.leftTab", '"filters"');
     serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
     await open(`/fixture-land?sel=${feature.id}`);
-    const indoor = page.getByRole("checkbox", { name: en.interior.onMap });
+    const layers = page.getByRole("button", { name: en.filters.layers });
     const opener = page.getByRole("button", { name: en.shortcuts.open });
     const legend = page.getByRole("tabpanel", { name: en.filters.heading });
     const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });
     await expect.element(card()).toBeVisible();
     const cardBox = bounds(card().element());
-    for (const control of [indoor.element(), opener.element(), legend.element()]) {
-      expect.soft(cardBox.left).toBeGreaterThanOrEqual(bounds(control).right + 10);
+    expect.soft(cardBox.left).toBeGreaterThanOrEqual(bounds(legend.element()).right + 10);
+    for (const control of [layers, opener, zoomIn]) {
+      expect(cardBox.right).toBeLessThanOrEqual(bounds(control.element()).left - 10 + 0.5);
     }
     expect.soft(Math.abs(cardBox.left - left)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(height - cardBox.bottom - 82)).toBeLessThanOrEqual(2);
-    expect(cardBox.right).toBeLessThanOrEqual(bounds(zoomIn.element()).left - 10 + 0.5);
   },
 );
 

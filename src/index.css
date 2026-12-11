@@ -128,8 +128,8 @@
   --text-w3-tracker-objective: 23px;
   --text-w3-quest-detail: 25px;
   --spacing-w3-legend-wide: 28rem;
-  /* Section 9.2: the room between the Filters toggle and the Shortcuts button. */
-  --spacing-w3-legend-desktop: max(--spacing(0), 100svh - --spacing(88));
+  /* Section 9.2: the room between the tabs and attribution. */
+  --spacing-w3-legend-desktop: max(--spacing(0), 100svh - --spacing(63));
   --spacing-w3-left-clearance: calc(
     --spacing(15) + var(--spacing-w3-legend-wide) + --spacing(1) + var(--spacing-w3-edge-gutter)
   );
@@ -152,11 +152,14 @@
   /* The dialog less its title, padding and footer: docs/ui.md 6.28, Picture. */
   --spacing-w3-picture: calc(var(--spacing-w3-dialog-height) - 11rem);
   --spacing-w3-journal-right: 46px;
-  /* Section 6.19: the slim corner column (40 px) and its 16 px right inset, plus the 10 px gutter. */
-  --spacing-w3-corner-clearance: calc(--spacing(14) + var(--spacing-w3-edge-gutter));
-  /* Sections 6.19 and 9.2: the tracker ends a gutter above the corner column, which is 16 px up, four buttons and one gap tall, and a button and a gap taller with Follow player. */
+  /* Section 6.19: the slim corner column and its 16 px right inset, plus the 10 px gutter. */
+  --spacing-w3-corner-clearance: calc(
+    --spacing(4) + var(--w3-corner-button) + var(--spacing-w3-edge-gutter)
+  );
+  /* Sections 6.19 and 9.2: the tracker ends one gutter above the column. */
   --spacing-w3-journal-bottom: calc(
-    --spacing(4) + 4 * var(--w3-corner-button) + --spacing(2) + var(--spacing-w3-edge-gutter)
+    --spacing(4) + var(--w3-corner-count) * var(--w3-corner-button) + --spacing(4) +
+      var(--spacing-w3-edge-gutter)
   );
   --spacing-w3-journal-bottom-follow: calc(
     var(--spacing-w3-journal-bottom) + var(--w3-corner-button) + --spacing(2)
@@ -347,10 +350,12 @@
 /* A corner column button's side, as the buttons set it at 64 rem and wider (docs/ui.md section 6.19). */
 :root {
   --w3-corner-button: --spacing(10);
+  --w3-corner-count: 6;
 }
 @media (pointer: coarse) {
   :root {
     --w3-corner-button: --spacing(11);
+    --w3-corner-count: 5;
   }
 }
 

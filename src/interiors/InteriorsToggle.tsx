@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
-import { CHECK_CONTROL } from "../ui/classes.ts";
+import { LAYER_CHECK } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 
 export function InteriorsToggle(): ReactNode {
@@ -19,7 +19,7 @@ export function InteriorsToggle(): ReactNode {
     setShown(next);
   };
   return (
-    <label className={CHECK_CONTROL}>
+    <label className={LAYER_CHECK}>
       <GameCheckbox checked={shown} onChange={change} />
       <span>{t("interior.onMap")}</span>
     </label>
