@@ -998,7 +998,6 @@ export type FloorContainers = typeof FloorContainers.Type;
 
 // Merchants and craftsmen: where the game spawns each vendor, what kind it is and what it sells
 // (docs/data-sources.md, Merchants).
-// Merchants (docs/data-sources.md, Merchants).
 
 // "day" when the time slot holds 12:00.
 export const MerchantSchedule = Schema.Literals(["day", "night"]);

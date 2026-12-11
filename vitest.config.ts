@@ -12,7 +12,7 @@ const SCROLLBARS = "tests/**/scrollbars.browser.test.{ts,tsx}";
 // after another, after the rest.
 const SAVES = [
   "tests/agent/agent.browser.test.tsx",
-  "tests/data/decode-schedule.browser.test.ts",
+  "tests/data/full-size-manifests.browser.test.ts",
   "tests/routes/region-corner.browser.test.tsx",
   "tests/saves/character.browser.test.tsx",
   "tests/saves/folder.browser.test.ts",

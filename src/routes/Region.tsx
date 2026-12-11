@@ -586,7 +586,6 @@ function RegionPage(): ReactNode {
     gwentShown ||
     itemFound?.kind === "card" ||
     search.sel?.startsWith(`${id}/GwentPlayer/`) === true ||
-    selected?.pinType === "GwentPlayer" ||
     vendor !== undefined;
   const gwentResult = useDeferredDataAtom(gwentImmediate, map !== undefined && hasGwent, gwentAtom);
   const gwent = successOf(gwentResult);

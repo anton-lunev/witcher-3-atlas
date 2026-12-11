@@ -183,7 +183,7 @@ export function useCatalog(
   region: RegionId,
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
-  herbOptions?: CatalogHerbOptions,
+  herbOptions: CatalogHerbOptions,
 ) {
   const [allContainers, setAllContainers] = useAtom(allContainersAtom);
   const [hiddenKinds, setHiddenKinds] = useAtom(hiddenContainerKindsAtom);
@@ -192,10 +192,10 @@ export function useCatalog(
   const featured = successOf(useDataAtom(featuredContainersAtom(region)));
   const wantsHerb = isHerbId(region, selected);
   const herbsImmediate =
-    herbsOpened || pickedHerbs.length > 0 || wantsHerb || herbOptions?.herbsWanted === true;
+    herbsOpened || pickedHerbs.length > 0 || wantsHerb || herbOptions.herbsWanted;
   const herbsResult = useDeferredDataAtom(
     herbsImmediate,
-    herbOptions?.canPrefetchHerbs ?? false,
+    herbOptions.canPrefetchHerbs,
     herbsAtom(region),
   );
   const herbs = successOf(herbsResult);
@@ -275,7 +275,7 @@ export function useCatalog(
     toggleHerb,
     hasContainers: featured !== undefined,
     notableContainers: featured === undefined ? 0 : notableCount(featured),
-    hasHerbs: herbs !== undefined ? herbs.kinds.length > 0 : herbOptions?.hasHerbs === true,
+    hasHerbs: herbs !== undefined ? herbs.kinds.length > 0 : herbOptions.hasHerbs,
     herbs: herbs?.kinds,
     herbsFailed: isSettledFailure(herbsResult),
     openHerbs: () => setHerbsOpened(true),

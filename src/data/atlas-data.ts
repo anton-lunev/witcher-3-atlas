@@ -2,7 +2,6 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Schedule, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { use, useEffect, useState } from "react";
-import { decodeJsonScheduled, scheduleIdle } from "./schedule.ts";
 import {
   AtlasEntry,
   BestiaryFile,
@@ -90,7 +89,9 @@ export const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
   }).pipe(
     Effect.retry({ times: MANIFEST_RETRIES, schedule: Schedule.spaced(MANIFEST_RETRY_DELAY) }),
     Effect.flatMap((text) =>
-      decodeJsonScheduled(text, schema, (issue) => new ManifestDecodeError({ url, issue })),
+      Schema.decodeEffect(Schema.fromJsonString(schema))(text).pipe(
+        Effect.mapError((issue) => new ManifestDecodeError({ url, issue: String(issue) })),
+      ),
     ),
   );
 
@@ -418,8 +419,12 @@ export function useOptionalDataAtom<A, E>(
   return useDataAtom(enabled ? atom : inactive);
 }
 
-// Loads `atom` at once when `immediate` is true; otherwise waits until `canPrefetch` is true and
-// triggers a low-priority idle load after first paint.
+// An idle callback waits at most this long on a busy page, and a browser without one waits this long.
+const IDLE_TIMEOUT_MS = 2000;
+const IDLE_FALLBACK_MS = 200;
+
+// Loads `atom` at once when `immediate` is true; otherwise, once `canPrefetch` is true (the map
+// exists), at the browser's next idle time. Safari has no requestIdleCallback.
 export function useDeferredDataAtom<A, E>(
   immediate: boolean,
   canPrefetch: boolean,
@@ -429,7 +434,13 @@ export function useDeferredDataAtom<A, E>(
   const active = immediate || prefetched === atom;
   useEffect(() => {
     if (active || !canPrefetch) return;
-    return scheduleIdle(() => setPrefetched(atom));
+    const load = () => setPrefetched(atom);
+    if (typeof requestIdleCallback !== "function") {
+      const timer = setTimeout(load, IDLE_FALLBACK_MS);
+      return () => clearTimeout(timer);
+    }
+    const handle = requestIdleCallback(load, { timeout: IDLE_TIMEOUT_MS });
+    return () => cancelIdleCallback(handle);
   }, [active, canPrefetch, atom]);
   return useOptionalDataAtom(active, atom);
 }
