@@ -13,7 +13,7 @@ import { SaveReader } from "./formats/reader.ts";
 import {
   SAVE_HEADER_SIZE,
   type SaveBody,
-  type SaveItem,
+  type SaveRow,
   type SaveVersions,
   readBody,
   readContainer,
@@ -24,7 +24,7 @@ const decodePlaythrough = Schema.decodeSync(PlaythroughId);
 const decodeMetres = Schema.decodeSync(WorldMetres);
 const decodeItem = Schema.decodeSync(ItemId);
 
-const items = (rows: ReadonlyArray<SaveItem>): SaveInventory["items"] =>
+const items = (rows: ReadonlyArray<SaveRow>): SaveInventory["items"] =>
   rows.map(({ item, quantity }) => ({ item: decodeItem(item), quantity }));
 
 const inventory = ({

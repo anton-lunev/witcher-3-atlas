@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { CorruptSave, SaveDecodeResult } from "../../src/data/schema.ts";
+import { EquipmentSlot, type CorruptSave, type SaveDecodeResult } from "../../src/data/schema.ts";
 import { decodeSave } from "../../src/saves/decode.ts";
 import {
   SAVE_HEADER_SIZE,
@@ -133,11 +133,11 @@ const patched = (spec: SaveSpec, at: number, value: number): Uint8Array => {
 
 describe("a supported save decodes to the spec's values", () => {
   test("version 68", () => {
-    expect(decodeSave(writeSave(SPEC))).toEqual({ _tag: "Decoded", snapshot: SNAPSHOT });
+    expect(decodeSave(writeSave(SPEC))).toStrictEqual({ _tag: "Decoded", snapshot: SNAPSHOT });
   });
 
   test("version 66", () => {
-    expect(decodeSave(writeSave({ ...SPEC, saveVersion: 66 }))).toEqual({
+    expect(decodeSave(writeSave({ ...SPEC, saveVersion: 66 }))).toStrictEqual({
       _tag: "Decoded",
       snapshot: { ...SNAPSHOT, saveVersion: 66 },
     });
@@ -145,7 +145,7 @@ describe("a supported save decodes to the spec's values", () => {
 
   test("version 64, whose strings end with a NUL", () => {
     const spec = { ...SPEC, saveVersion: 64, gameVersion: 23, resourceVersion: 163 };
-    expect(decodeSave(writeSave(spec))).toEqual({
+    expect(decodeSave(writeSave(spec))).toStrictEqual({
       _tag: "Decoded",
       snapshot: { ...SNAPSHOT, saveVersion: 64 },
     });
@@ -154,7 +154,7 @@ describe("a supported save decodes to the spec's values", () => {
   test("a body of two chunks", () => {
     const bytes = writeSave({ ...SPEC, padding: 1_500_000 });
     expect(new DataView(bytes.buffer).getUint32(8, true)).toBe(2);
-    expect(decodeSave(bytes)).toEqual({ _tag: "Decoded", snapshot: SNAPSHOT });
+    expect(decodeSave(bytes)).toStrictEqual({ _tag: "Decoded", snapshot: SNAPSHOT });
   });
 
   test("no level manager gives no level and no inventory, and no tracked quest gives none", () => {
@@ -162,7 +162,7 @@ describe("a supported save decodes to the spec's values", () => {
       writeSave({ ...SPEC, player: { ...SPEC.player, level: undefined }, trackedQuest: undefined }),
     );
     const { trackedQuest: _, inventory: __, ...rest } = SNAPSHOT;
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       _tag: "Decoded",
       snapshot: { ...rest, player: { x: 2510.5, y: 2418.75, z: 3.5, yaw: 35.5 } },
     });
@@ -172,7 +172,7 @@ describe("a supported save decodes to the spec's values", () => {
     const result = decodeSave(
       writeSave({ ...SPEC, inventory: { items: [], slots: [] }, horse: undefined }),
     );
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       _tag: "Decoded",
       snapshot: { ...SNAPSHOT, inventory: { items: [], equipped: [] } },
     });
@@ -180,9 +180,44 @@ describe("a supported save decodes to the spec's values", () => {
 
   test("a player store with no inventory component gives no inventory", () => {
     const { inventory: _, ...rest } = SNAPSHOT;
-    expect(decodeSave(writeSave({ ...SPEC, inventory: undefined }))).toEqual({
+    expect(decodeSave(writeSave({ ...SPEC, inventory: undefined }))).toStrictEqual({
       _tag: "Decoded",
       snapshot: rest,
+    });
+  });
+
+  test("an entity whose component is not an inventory gives no inventory", () => {
+    const { inventory: _, ...rest } = SNAPSHOT;
+    const result = decodeSave(writeSave({ ...SPEC, fault: { _tag: "OtherComponent" } }));
+    expect(result).toStrictEqual({ _tag: "Decoded", snapshot: rest });
+  });
+
+  test("each of the 31 slots names its own place, in the game's order", () => {
+    const items = Array.from({ length: 31 }, (_, index) => ({
+      name: `Gear ${index + 1}`,
+      quantity: 1,
+      uid: index + 1,
+      tags: [],
+      abilities: [],
+      runes: [],
+    }));
+    const slots = items.map(({ uid }) => [uid, uid] as const);
+    const result = decodeSave(
+      writeSave({ ...SPEC, inventory: { items, slots }, horse: undefined }),
+    );
+    expect(EquipmentSlot.literals).toHaveLength(31);
+    expect(result).toStrictEqual({
+      _tag: "Decoded",
+      snapshot: {
+        ...SNAPSHOT,
+        inventory: {
+          items: items.map(({ name }) => ({ item: name, quantity: 1 })),
+          equipped: EquipmentSlot.literals.map((slot, index) => ({
+            slot,
+            item: `Gear ${index + 1}`,
+          })),
+        },
+      },
     });
   });
 
@@ -315,7 +350,28 @@ describe("a damaged save is corrupt", () => {
     [
       "an inventory with a byte too many after its items",
       { _tag: "ItemTrailer" },
-      /^the inventory has 7 bytes after its items, not 6$/,
+      /^the inventory has 7 bytes after its items, not 6 \(a second component, or a save a mod edited\)$/,
+    ],
+    [
+      "an item that declares 255 attributes",
+      { _tag: "AttributeCount" },
+      /^an item runs past its inventory$/,
+    ],
+    [
+      "a rune that declares 255 enhancements",
+      { _tag: "EnhancementCount" },
+      /^an item runs past its inventory$/,
+    ],
+    ["tags that end in no 0", { _tag: "TagsNoEnd" }, /^an item's tags have no end$/],
+    [
+      "an entity with no itemSlots",
+      { _tag: "NoSlots" },
+      /^the inventory's entity has no itemSlots$/,
+    ],
+    [
+      "a byte after the 32 slots",
+      { _tag: "SlotsTrailer" },
+      /^itemSlots has bytes after its slots$/,
     ],
     ["33 item slots", { _tag: "SlotCount", count: 33 }, /^itemSlots has 33 slots, not 32$/],
     [
@@ -333,6 +389,34 @@ describe("a damaged save is corrupt", () => {
     expect(error.reason).toMatch(reason);
     expect(error.truncated).toBe(false);
     expect(error.offset).toBeGreaterThan(SAVE_HEADER_SIZE);
+  });
+
+  test("an item in EES_InvalidSlot", () => {
+    const { items } = SPEC.inventory ?? { items: [] };
+    const error = corrupt(
+      decodeSave(writeSave({ ...SPEC, inventory: { items, slots: [[0, 4]] } })),
+    );
+    expect(error.reason).toBe("an item sits in EES_InvalidSlot");
+  });
+
+  test("a slot that holds a unique ID two items share", () => {
+    const [first, second] = SPEC.inventory?.items ?? [];
+    if (first === undefined || second === undefined) throw new Error("The spec lost its items");
+    const items = [first, { ...second, uid: first.uid }];
+    const error = corrupt(
+      decodeSave(writeSave({ ...SPEC, inventory: { items, slots: [[1, first.uid]] } })),
+    );
+    expect(error.reason).toBe(
+      `the silverSword slot holds item ${first.uid}, which two items share`,
+    );
+  });
+
+  test("a shared unique ID that no slot holds is no fault", () => {
+    const [first, second] = SPEC.inventory?.items ?? [];
+    if (first === undefined || second === undefined) throw new Error("The spec lost its items");
+    const items = [first, { ...second, uid: first.uid }];
+    const result = decodeSave(writeSave({ ...SPEC, inventory: { items, slots: [] } }));
+    expect(result._tag).toBe("Decoded");
   });
 
   test("a playthrough ID that is not 16 hex digits", () => {

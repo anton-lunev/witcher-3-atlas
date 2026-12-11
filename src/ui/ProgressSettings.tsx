@@ -136,10 +136,9 @@ function ProgressDialog({
         return;
       }
       const result = await validate(incoming);
-      // Each source takes its own half of the file; neither touches the other source.
+      // Each source takes its own half of the file; neither touches the other source. The save,
+      // the larger write, goes first: if it throws, no mark was imported either.
       const { manual, save } = splitProgress(result.progress);
-      const written = await edit((current) => (replace ? manual : mergeProgress(current, manual)));
-      if (!written) return;
       if (Object.keys(save).length > 0) {
         await storeSave({
           save,
@@ -149,6 +148,8 @@ function ProgressDialog({
           now: Date.now(),
         });
       } else if (replace) await clearProgressFile();
+      const written = await edit((current) => (replace ? manual : mergeProgress(current, manual)));
+      if (!written) return;
       setFiles([]);
       setStatus({
         kind: "imported",

@@ -34,15 +34,16 @@ export interface SaveContainer {
   readonly guid: string;
 }
 
-export interface SaveItem {
+// A row as the file names it; the schema's SaveItem is the same row with a branded ItemId.
+export interface SaveRow {
   readonly item: string;
   readonly quantity: number;
 }
 
 export interface SaveInventory {
-  readonly items: ReadonlyArray<SaveItem>;
+  readonly items: ReadonlyArray<SaveRow>;
   readonly equipped: ReadonlyArray<{ readonly slot: EquipmentSlot; readonly item: string }>;
-  readonly stash: ReadonlyArray<SaveItem> | undefined;
+  readonly stash: ReadonlyArray<SaveRow> | undefined;
 }
 
 export interface SaveBody {
@@ -537,7 +538,7 @@ function readLevel(tree: SaveTree, at: number, end: number): number | undefined 
   }
 }
 
-interface StoredItem extends SaveItem {
+interface StoredItem extends SaveRow {
   readonly uid: number;
 }
 
@@ -571,8 +572,8 @@ function entityComponents(tree: SaveTree, stream: number, end: number): number {
   }
 }
 
-// docs/data-sources.md, Save files, Inventory: a component count, u32, u16 class name, u16, u16
-// item count, the items, then 6 bytes. Undefined when the entity's component is something else.
+// docs/data-sources.md, Save files, Inventory. Undefined when the entity's component is something
+// else.
 function readItems(
   tree: SaveTree,
   start: number,
@@ -586,8 +587,7 @@ function readItems(
   if (tree.nameAt(start + 5) !== "CInventoryComponent") return undefined;
   const count = reader.u16(start + 9);
   const first = start + 11;
-  // The least an item can be: 24 fixed bytes, its unique ID, two empty lists and, after version
-  // 64, the 0 that ends its tags.
+  // The least an item takes (docs/data-sources.md, Inventory): 28 bytes in version 64, 30 later.
   const least = saveVersion === 64 ? 28 : 30;
   if (count * least > end - first) {
     reader.fail(`an inventory of ${count} items has only ${end - first} bytes`, start + 9);
@@ -628,12 +628,16 @@ function readItems(
     items.push({ item, quantity, uid });
     at = next;
   }
-  if (end - at !== 6) reader.fail(`the inventory has ${end - at} bytes after its items, not 6`, at);
+  if (end - at !== 6) {
+    reader.fail(
+      `the inventory has ${end - at} bytes after its items, not 6 (a second component, or a save a mod edited)`,
+      at,
+    );
+  }
   return items;
 }
 
-// `itemSlots` holds one SItemUniqueId per EEquipmentSlots value: a byte, then CR2W properties up
-// to a u16 0, where `value` is the unique ID and an empty slot has none.
+// `itemSlots`, one SItemUniqueId per EEquipmentSlots value (docs/data-sources.md, Inventory).
 function readSlots(
   tree: SaveTree,
   stream: number,
@@ -642,14 +646,16 @@ function readSlots(
 ): EntityInventory["equipped"] {
   const reader: SaveReader = tree.reader;
   const at = findProperty(tree, stream, end, "itemSlots", "array:2,0,SItemUniqueId");
-  if (at === undefined) return [];
+  if (at === undefined) reader.fail("the inventory's entity has no itemSlots", stream);
   const start = at + 12;
   const stop = start + reader.u32(at + 8);
   if (stop > end || stop - start < 4) reader.fail("itemSlots runs past its entity", at);
   const count = reader.u32(start);
   if (count !== SLOTS.length)
     reader.fail(`itemSlots has ${count} slots, not ${SLOTS.length}`, start);
-  const byUid = new Map(items.map(({ item, uid }) => [uid, item]));
+  // A unique ID that two items share maps to undefined: no slot can say which one it holds.
+  const byUid = new Map<number, string | undefined>();
+  for (const { item, uid } of items) byUid.set(uid, byUid.has(uid) ? undefined : item);
   const equipped: Array<{
     readonly slot: EquipmentSlot;
     readonly item: string;
@@ -678,9 +684,12 @@ function readSlots(
     property += 2;
     if (uid === 0) continue;
     if (slot === undefined) reader.fail("an item sits in EES_InvalidSlot", property);
+    if (!byUid.has(uid)) {
+      reader.fail(`the ${slot} slot holds item ${uid}, which the inventory lacks`, property);
+    }
     const item =
       byUid.get(uid) ??
-      reader.fail(`the ${slot} slot holds item ${uid}, which the inventory lacks`, property);
+      reader.fail(`the ${slot} slot holds item ${uid}, which two items share`, property);
     equipped.push({ slot, item, uid });
   }
   if (property !== stop) reader.fail("itemSlots has bytes after its slots", property);
@@ -701,7 +710,7 @@ function readEntityInventory(
   return { items, equipped: readSlots(tree, stream, end, items) };
 }
 
-const row = ({ item, quantity }: StoredItem): SaveItem => ({ item, quantity });
+const row = ({ item, quantity }: StoredItem): SaveRow => ({ item, quantity });
 
 // Geralt's store is the one with `levelManager`; the shared stash is the inventory of the horse
 // manager (W3HorseManager, the only class with `horseAbilities`), less the gear the horse wears.
