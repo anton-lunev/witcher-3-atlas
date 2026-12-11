@@ -891,6 +891,7 @@
   },
   "language": {
     "heading": "Язык",
-    "choose": "Язык: {{name}}"
+    "choose": "Язык: {{name}}",
+    "failed": "Не удалось загрузить язык"
   }
 }

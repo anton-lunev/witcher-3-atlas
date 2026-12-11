@@ -22,18 +22,35 @@ const loadStrings = (
     ),
   );
 
+// Only the latest request may change the language: an earlier one that lands later is dropped.
+let latest = 0;
+
 // Everything the locale needs loads first, so the interface and the game text change together and
-// the map never draws a label before its face (locales plan, section 6). Stores nothing.
-export async function applyLocale(registry: AtomRegistry.AtomRegistry, tag: Locale): Promise<void> {
+// the map never draws a label before its face (locales plan, section 6). Stores nothing. False when
+// a later request superseded this one; a failure leaves the language as it was.
+export async function applyLocale(
+  registry: AtomRegistry.AtomRegistry,
+  tag: Locale,
+): Promise<boolean> {
+  const request = ++latest;
   const locale = toLocaleTag(tag);
   const english = tag === defaultLocale;
-  const [, , strings] = await Promise.all([
-    loadLocaleFont(tag),
-    i18n.loadLanguages(tag),
-    english ? undefined : loadStrings(registry, locale),
-  ]);
-  if (strings !== undefined) overlayGameUi(i18n, tag, strings.strings);
-  await i18n.changeLanguage(tag);
-  document.documentElement.lang = tag;
+  let strings: StringsFile | undefined;
+  try {
+    [, , strings] = await Promise.all([
+      loadLocaleFont(tag),
+      i18n.loadLanguages(tag),
+      english ? undefined : loadStrings(registry, locale),
+    ]);
+  } catch (error) {
+    if (request !== latest) return false;
+    throw error;
+  }
+  if (request !== latest) return false;
+  if (strings !== undefined) overlayGameUi(i18n, tag, strings);
+  // The game text and the interface change in the same task, so no frame mixes two languages.
   registry.set(activeLocaleAtom, english || strings !== undefined ? locale : DEFAULT_LOCALE);
+  document.documentElement.lang = tag;
+  await i18n.changeLanguage(tag);
+  return request === latest;
 }

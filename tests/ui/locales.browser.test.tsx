@@ -72,6 +72,7 @@ const files: Readonly<Record<string, unknown>> = {
   // Made-up Russian, as the extract's `ru` file holds it; the filters heading is a mapped ID.
   "/data/strings/ru.cccccccccccccccc.json": {
     locale: "ru",
+    gameUi: { "filters.heading": FILTERS_ID },
     strings: {
       "9000000": "Фикстурный край",
       "9000001": "Перекрёсток фикстуры",
@@ -92,6 +93,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
   restoreUrl();
   await i18n.changeLanguage("en");
+  // The overlay lives in the shared i18next instance, so the next test starts from the catalogue.
+  i18n.addResource("ru", "ui", "filters.heading", ru.filters.heading, { silent: true });
   document.documentElement.lang = "en";
   await page.viewport(414, 896);
 });
@@ -142,6 +145,59 @@ test("the switch shows each language in itself and changes the page without a re
   await expect.element(page.getByRole("tab", { name: en.filters.heading })).toBeVisible();
   await expect.element(page.getByRole("heading", { name: "Fixture Land" })).toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem("atlas.locale") ?? "null")).toBe("en");
+});
+
+test("a fast switch keeps the last pick: English picked while Russian loads wins, and is stored", async () => {
+  await open();
+  const fetches = vi.mocked(fetch);
+  const answer = fetches.getMockImplementation();
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let landed: Promise<unknown> = Promise.resolve();
+  fetches.mockImplementation((input, init) => {
+    const response = answer?.(input, init) ?? Promise.reject(new Error("no answer"));
+    if (!String(input instanceof Request ? input.url : input).includes("/strings/ru.")) {
+      return response;
+    }
+    landed = gate.then(() => response);
+    return landed as Promise<Response>;
+  });
+  await switchTo(["English", en.language.choose], "Русский");
+  // The menu shows the pending pick at once, marked busy, while the page is still English.
+  const pending = trigger("Русский", en.language.choose);
+  await expect.element(pending).toHaveAttribute("aria-busy", "true");
+  expect(document.documentElement.lang).toBe("en");
+  await pending.click();
+  await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
+  await expect
+    .element(trigger("English", en.language.choose))
+    .toHaveAttribute("aria-busy", "false");
+  release();
+  await landed;
+  await quiet();
+  expect(document.documentElement.lang).toBe("en");
+  expect(i18n.language).toBe("en");
+  await expect.element(page.getByRole("tab", { name: en.filters.heading })).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Fixture Land" })).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem("atlas.locale") ?? "null")).toBe("en");
+});
+
+test("a switch that fails to load keeps the language and says so quietly", async () => {
+  await open();
+  vi.spyOn(i18n, "loadLanguages").mockRejectedValueOnce(new Error("offline"));
+  await switchTo(["English", en.language.choose], "Русский");
+  await expect
+    .element(page.getByRole("status").filter({ hasText: en.language.failed }))
+    .toBeVisible();
+  expect(document.documentElement.lang).toBe("en");
+  await expect
+    .element(trigger("English", en.language.choose))
+    .toHaveAttribute("aria-busy", "false");
+  expect(JSON.parse(localStorage.getItem("atlas.locale") ?? "null")).not.toBe("ru");
+  await toRussian();
+  await expect.element(page.getByText(en.language.failed)).not.toBeInTheDocument();
 });
 
 test("a place is found by its Russian name after switching, and opens on its floor", async () => {

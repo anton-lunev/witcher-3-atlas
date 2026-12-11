@@ -451,6 +451,7 @@ export default interface Resources {
     },
     "language": {
       "choose": "Language: {{name}}",
+      "failed": "The language could not be loaded",
       "heading": "Language"
     },
     "layout": {

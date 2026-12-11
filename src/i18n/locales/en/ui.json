@@ -831,6 +831,7 @@
   },
   "language": {
     "heading": "Language",
-    "choose": "Language: {{name}}"
+    "choose": "Language: {{name}}",
+    "failed": "The language could not be loaded"
   }
 }

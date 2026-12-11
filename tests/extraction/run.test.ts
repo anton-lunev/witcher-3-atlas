@@ -442,6 +442,11 @@ test("a tag with a space and capitals is escaped in the ID and exact in sourceTa
 test("the strings file holds only the strings a manifest or the legend refers to", () => {
   expect(data.strings).toEqual({
     locale: "en",
+    gameUi: {
+      "filters.heading": "1065949",
+      "nav.worldMap": "1065955",
+      "shortcuts.hints.filters": "1065949",
+    },
     strings: {
       "175619": "Innkeeper",
       "1065949": "Filters",
@@ -898,19 +903,29 @@ test("the search index places every spot by its nearest signpost and gives each 
 });
 
 test("the strings files carry the game's interface texts mapped in game-ui.json; unmatched ones are reported", () => {
-  const textOf = (tag: string, id: number) => {
+  const fileOf = (tag: string) => {
     const locale = entry.locales.find((candidate) => candidate.tag === tag);
-    const file = Schema.decodeUnknownSync(StringsFile)(readJson(join(out, locale?.strings ?? "")));
-    return file.strings[Schema.decodeSync(StringId)(String(id))];
+    return Schema.decodeUnknownSync(StringsFile)(readJson(join(out, locale?.strings ?? "")));
   };
+  const textOf = (tag: string, id: number) =>
+    fileOf(tag).strings[Schema.decodeSync(StringId)(String(id))];
   for (const { id, english, russian } of GAME_UI_FIXTURE) {
     expect(textOf("en", id)).toBe(english);
     expect(textOf("ru", id)).toBe(russian);
   }
   // The fixture game has no other mapped string, so every other key is reported, not shipped.
-  const shared = Object.entries(gameUi).filter(([, id]) =>
+  const verified = Object.entries(gameUi).filter(([, id]) =>
     GAME_UI_FIXTURE.some((fixture) => fixture.id === id),
-  ).length;
+  );
+  expect(verified.map(([key]) => key)).toEqual(
+    expect.arrayContaining(GAME_UI_FIXTURE.map(({ key }) => key)),
+  );
+  for (const tag of ["en", "ru"]) {
+    expect(fileOf(tag).gameUi).toEqual(
+      Object.fromEntries(verified.map(([key, id]) => [key, String(id)])),
+    );
+  }
+  const shared = verified.length;
   const total = Object.keys(gameUi).length;
   expect(sourceRow(data.coverage, "game-ui", undefined)).toEqual({
     family: "game-ui",

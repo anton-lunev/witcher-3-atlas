@@ -12,8 +12,12 @@ import { defaultNS, locales } from "../../src/i18n/settings.ts";
 import { catalogueLeaves } from "../../tools/i18n/catalogue.ts";
 import { draftedKeys } from "../../tools/i18n/report.ts";
 
-const strings = (entries: Record<string, string>) =>
-  Schema.decodeSync(StringsFile)({ locale: "ru", strings: entries }).strings;
+const strings = (entries: Record<string, string>, gameUi?: Record<string, string>) =>
+  Schema.decodeSync(StringsFile)({
+    locale: "ru",
+    strings: entries,
+    ...(gameUi === undefined ? {} : { gameUi }),
+  });
 
 test("the atlas ships English and Russian", () => {
   expect(locales).toEqual(["en", "ru"]);
@@ -59,8 +63,15 @@ test("every key of the game map is an English key without a parameter", () => {
 });
 
 test("a mapped key whose ID the strings file lacks, or holds empty, keeps the catalogue's line", () => {
-  const map = { "a.one": 1, "a.two": 2, "a.three": 3 };
-  expect(gameUiTexts(strings({ "1": "Один", "3": "" }), map)).toEqual([["a.one", "Один"]]);
+  const gameUi = { "a.one": "1", "a.two": "2", "a.three": "3" };
+  expect(gameUiTexts(strings({ "1": "Один", "3": "" }, gameUi))).toEqual([["a.one", "Один"]]);
+});
+
+// Another extract stage may ship the same ID, so the ID alone in `strings` proves nothing.
+test("a key the extract did not verify keeps the catalogue's line even when its ID is shipped", () => {
+  const file = strings({ "7": "Карта (игра)", "8": "Об игре" }, { "nav.map": "7" });
+  expect(gameUiTexts(file)).toEqual([["nav.map", "Карта (игра)"]]);
+  expect(gameUiTexts(strings({ "7": "Карта (игра)" }))).toEqual([]);
 });
 
 // Locales plan, section 3: a bundle added before the catalogue loads stops the backend from
@@ -75,7 +86,7 @@ test("the overlay after the catalogue gives the game's text for mapped keys and 
     .use(resourcesToBackend((lng: string) => Promise.resolve(catalogues[lng] ?? {})))
     .init({ lng: "en", fallbackLng: "en", ns: [defaultNS], defaultNS });
   await i18n.loadLanguages("ru");
-  overlayGameUi(i18n, "ru", strings({ "7": "Карта (игра)" }), { "nav.map": 7 });
+  overlayGameUi(i18n, "ru", strings({ "7": "Карта (игра)" }, { "nav.map": "7" }));
   await i18n.changeLanguage("ru");
   expect([i18n.t("nav.map"), i18n.t("nav.about")]).toEqual(["Карта (игра)", "Об атласе"]);
   await i18n.changeLanguage("en");

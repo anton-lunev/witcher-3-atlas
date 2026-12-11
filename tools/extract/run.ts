@@ -753,14 +753,14 @@ async function extractOpened(
     new Map(catalogueLeaves(readJson(catalogueFile(ENGLISH_TABLE)))),
     gameUiMap,
   );
-  for (const id of gameUi.ship) markString(id);
+  for (const [, id] of gameUi.shipped) markString(id);
   for (const { key, id, reason } of gameUi.drift) {
     coverage.unresolved({ kind: "game-ui", reference: `${key} ${id}`, reason });
   }
   coverage.source({
     family: "game-ui",
     found: Object.keys(gameUiMap).length,
-    emitted: Object.keys(gameUiMap).length - gameUi.drift.length,
+    emitted: gameUi.shipped.length,
     skipped: Object.entries(Arr.groupBy(gameUi.drift, ({ reason }) => reason)).map(
       ([reason, rows]) => ({ reason, count: rows.length }),
     ),
@@ -790,7 +790,20 @@ async function extractOpened(
       stringsDir,
       locale,
       "json",
-      stableJson(encodeStrings({ locale, strings: Record.fromEntries(main.strings) })),
+      stableJson(
+        encodeStrings({
+          locale,
+          strings: Record.fromEntries(main.strings),
+          // A key whose ID falls back to English here keeps the catalogue's drafted line.
+          gameUi: Object.fromEntries(
+            gameUi.shipped.flatMap(([key, id]) =>
+              found.table === ENGLISH_TABLE || (table.strings.get(id) ?? "") !== ""
+                ? [[key, decodeStringId(String(id))]]
+                : [],
+            ),
+          ),
+        }),
+      ),
     );
     const itemStringsFile =
       lootFile === undefined

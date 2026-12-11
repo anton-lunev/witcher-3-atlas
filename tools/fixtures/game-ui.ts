@@ -2,10 +2,8 @@ import gameUi from "../../src/i18n/game-ui.json" with { type: "json" };
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import type { FixturePart } from "./build.ts";
 
-/**
- * Two keys of `src/i18n/game-ui.json`, with the fixture's own Russian for them: the extract ships
- * their IDs, and the app shows that Russian over the catalogue's drafted line.
- */
+// Two keys of `src/i18n/game-ui.json`, with the fixture's own Russian for them: the extract ships
+// their IDs, and the app shows that Russian over the catalogue's drafted line.
 export const GAME_UI_FIXTURE = [
   {
     key: "filters.heading",
