@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { memoize } from "effect/Function";
 import { createContext, use, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import {
   atlasRuntime,
@@ -93,25 +94,38 @@ const gameUiAtom = atlasRuntime.atom((get) =>
   }),
 );
 
-// A resolution query matches only the current ratio, so it is made again after each change.
+// One resolution media query shared by every caller, renewed whenever the ratio changes.
+const pixelRatioListeners = new Set<() => void>();
+let pixelRatioQuery: MediaQueryList | undefined;
+const onPixelRatioChange = (): void => {
+  attachPixelRatioQuery();
+  for (const listener of pixelRatioListeners) listener();
+};
+function attachPixelRatioQuery(): void {
+  pixelRatioQuery?.removeEventListener("change", onPixelRatioChange);
+  pixelRatioQuery = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  pixelRatioQuery.addEventListener("change", onPixelRatioChange);
+}
 function subscribePixelRatio(onChange: () => void): () => void {
-  let query: MediaQueryList | undefined;
-  const listen = (): void => {
-    query?.removeEventListener("change", changed);
-    query = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
-    query.addEventListener("change", changed);
+  if (pixelRatioListeners.size === 0) attachPixelRatioQuery();
+  pixelRatioListeners.add(onChange);
+  return () => {
+    pixelRatioListeners.delete(onChange);
+    if (pixelRatioListeners.size === 0) {
+      pixelRatioQuery?.removeEventListener("change", onPixelRatioChange);
+      pixelRatioQuery = undefined;
+    }
   };
-  const changed = (): void => {
-    listen();
-    onChange();
-  };
-  listen();
-  return () => query?.removeEventListener("change", changed);
 }
 
 const pixelRatio = (): number => window.devicePixelRatio;
 
 export const usePixelRatio = (): number => useSyncExternalStore(subscribePixelRatio, pixelRatio);
+
+const symbolsByFile = memoize(
+  (file: UiElementsFile): ReadonlyMap<string, UiSymbolArt> =>
+    new Map(file.symbols.map((symbol) => [symbol.name, symbol])),
+);
 
 export function GameUiProvider(props: { readonly children: ReactNode }): ReactNode {
   const file = successOf(useDataAtom(gameUiAtom));
@@ -127,7 +141,7 @@ export function GameUiProvider(props: { readonly children: ReactNode }): ReactNo
         file === undefined
           ? undefined
           : {
-              symbols: new Map(file.symbols.map((symbol) => [symbol.name, symbol])),
+              symbols: symbolsByFile(file),
               pixelRatio: ratio,
             }
       }

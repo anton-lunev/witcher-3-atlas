@@ -12,8 +12,17 @@ import {
   createAutocompleteController,
   type ListData,
 } from "@ui-sdk/react/autocomplete";
-import { type ComponentProps, type ReactNode, type Ref, use, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  use,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Effect, Exit } from "effect";
+import { memoize } from "effect/Function";
 import { AtomRegistry } from "effect/reactivity";
 import { useTranslation } from "react-i18next";
 import {
@@ -28,27 +37,42 @@ import {
   useDataAtom,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
-import type { RegionId, StringId } from "../data/schema.ts";
+import type { ArtFiles, PinSymbolsFile, RegionId, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { busiestRegion, findSources, itemHome, regionTotals } from "../items/sources.ts";
 import {
-  buildIndex,
   EXPANDED_LIMIT,
   GROUP_PREVIEW,
   type ItemTarget,
   labelOf,
+  type SearchData,
   type SearchGroup,
   type SearchIcon,
   type SearchIndex,
   type SearchRow,
   SEARCH_GROUPS,
   type SearchTarget,
-} from "../search/index.ts";
+} from "../search/types.ts";
 import { itemParam, parseRegionSearch } from "../state/url.ts";
 import { leftTabAtom, panelOpenAtom, pickedHerbsAtom } from "../state/preferences.ts";
 import { FIELD_FRAME } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
-import { QUALITY } from "./ItemList.tsx";
+import { QUALITY } from "./item-quality.ts";
+
+type BuildIndex = (data: SearchData) => SearchIndex;
+let loadedBuildIndex: BuildIndex | undefined;
+let searchModulePromise: Promise<BuildIndex> | undefined;
+function loadBuildIndex(): Promise<BuildIndex> {
+  return (searchModulePromise ??= import("../search/index.ts").then((mod) => {
+    loadedBuildIndex = mod.buildIndex;
+    return mod.buildIndex;
+  }));
+}
+
+const symbolFilesById = memoize(
+  (file: PinSymbolsFile): ReadonlyMap<string, ArtFiles> =>
+    new Map(file.symbols.map((symbol) => [symbol.id, symbol.legend.files])),
+);
 
 const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
 const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere pointer-coarse:min-h-11 transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
@@ -105,28 +129,26 @@ export function SearchField(props: {
   );
 }
 
-function ResultIcon(props: { readonly icon: SearchIcon }): ReactNode {
-  const ratio = usePixelRatio();
-  const symbols = successOf(useDataAtom(pinSymbolsAtom));
-  const { icon } = props;
-  const file =
-    icon.kind === "pin"
-      ? symbols?.symbols.find((symbol) => symbol.id === icon.pinType)?.legend.files
-      : undefined;
-  const src =
-    icon.kind === "item" || icon.kind === "card"
-      ? icon.file
-      : file === undefined
-        ? undefined
-        : artFile(file, ratio);
-  if (src === undefined) {
+function iconSrc(
+  icon: SearchIcon,
+  symbols: ReadonlyMap<string, ArtFiles> | undefined,
+  ratio: number,
+): string | undefined {
+  if (icon.kind === "item" || icon.kind === "card") return icon.file;
+  if (icon.kind !== "pin") return undefined;
+  const file = symbols?.get(icon.pinType);
+  return file === undefined ? undefined : artFile(file, ratio);
+}
+
+function ResultIcon(props: { readonly src: string | undefined }): ReactNode {
+  if (props.src === undefined) {
     return <span aria-hidden="true" className="size-8 shrink-0" />;
   }
   return (
     <img
       alt=""
       aria-hidden="true"
-      src={`${import.meta.env.BASE_URL}${src}`}
+      src={`${import.meta.env.BASE_URL}${props.src}`}
       loading="lazy"
       decoding="async"
       width={32}
@@ -136,12 +158,15 @@ function ResultIcon(props: { readonly icon: SearchIcon }): ReactNode {
   );
 }
 
-function ResultRow(props: { readonly row: SearchRow }): ReactNode {
+function ResultRow(props: {
+  readonly row: SearchRow;
+  readonly iconSrc: string | undefined;
+}): ReactNode {
   const { row } = props;
   const quality = row.icon.kind === "item" ? QUALITY.get(row.icon.quality ?? 1) : undefined;
   return (
     <span className="flex items-center gap-2.5">
-      <ResultIcon icon={row.icon} />
+      <ResultIcon src={props.iconSrc} />
       <span className="flex min-w-0 flex-col">
         <span className={quality}>{row.name}</span>
         <span className="w3-type-counter text-w3-sub">{row.detail}</span>
@@ -186,7 +211,7 @@ export function SearchListSample(props: { readonly text: string }): ReactNode {
                 aria-label={labelOf(row)}
                 className={`${RESULT_OPTION} after:visible`}
               >
-                <ResultRow row={row} />
+                <ResultRow row={row} iconSrc={undefined} />
               </AutocompleteItem>
             </AutocompleteList>
           </AutocompleteContent>
@@ -224,19 +249,35 @@ export function SearchBox({
   const [expanded, setExpanded] = useState<ReadonlyArray<SearchGroup>>([]);
   // The index loads on the field's first use, never with the page (docs/ui.md section 6.4).
   const [wanted, setWanted] = useState(false);
+  const [buildSearchIndex, setBuildSearchIndex] = useState<BuildIndex | undefined>(
+    () => loadedBuildIndex,
+  );
+  useEffect(() => {
+    if (!wanted || buildSearchIndex !== undefined) return;
+    let active = true;
+    void loadBuildIndex().then((fn) => {
+      if (active) setBuildSearchIndex(() => fn);
+    });
+    return () => {
+      active = false;
+    };
+  }, [wanted, buildSearchIndex]);
   const [controller] = useState(createAutocompleteController);
   const highlighted = useRef<string | null>(null);
   const selectedItem = useRef<string>(undefined);
   const registry = use(RegistryContext);
+  const ratio = usePixelRatio();
   const fileResult = useOptionalDataAtom(wanted, searchAtom);
   const strings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const legend = successOf(useOptionalDataAtom(wanted, legendAtom));
+  const symbolsFile = successOf(useOptionalDataAtom(wanted, pinSymbolsAtom));
+  const symbolFiles = symbolsFile === undefined ? undefined : symbolFilesById(symbolsFile);
   const entry = successOf(useDataAtom(entryAtom));
   const file = successOf(fileResult);
   const index =
-    file === undefined
+    file === undefined || buildSearchIndex === undefined
       ? undefined
-      : buildIndex({ file, strings, legend, entry, language: i18n.language });
+      : buildSearchIndex({ file, strings, legend, entry, language: i18n.language });
   const typed = query.trim() !== "";
   const results: ReadonlyArray<readonly [SearchGroup, string, ReadonlyArray<SearchRow>]> =
     typed && index !== undefined
@@ -262,26 +303,31 @@ export function SearchBox({
             disabled: true,
           }
         : undefined;
-    return { group, label, rows: rows.slice(0, shownCount), more };
+    const shownSlice = rows.slice(0, shownCount).map((row) => ({
+      row,
+      optionLabel: labelOf(row),
+      iconSrc: iconSrc(row.icon, symbolFiles, ratio),
+    }));
+    return { group, label, rows: shownSlice, more };
   });
   const items: ListData = groups.map(({ label, rows, more }) => ({
     type: "group" as const,
     label,
     items: [
-      ...rows.map((row) => ({ value: row.key, label: labelOf(row) })),
+      ...rows.map(({ row, optionLabel }) => ({ value: row.key, label: optionLabel })),
       ...(more === undefined ? [] : [more]),
     ],
   }));
-  const shownRows = groups.flatMap(({ rows }) => rows);
+  const shownRows = groups.flatMap(({ rows }) => rows.map(({ row }) => row));
   // What the lists reach: a group's rows past the limit are only counted in its note.
   const count = results.reduce((sum, [, , rows]) => sum + Math.min(rows.length, EXPANDED_LIMIT), 0);
   const shown = open && groups.length > 0;
   // A settled file with no search entry is an old extract: say so, not "Nothing found".
   const status = !typed
     ? null
-    : file !== undefined
+    : index !== undefined
       ? t("search.noResults")
-      : fileResult._tag === "Success"
+      : fileResult._tag === "Success" && file === undefined
         ? t("search.unavailable")
         : isSettledFailure(fileResult)
           ? t("search.failed")
@@ -391,12 +437,12 @@ export function SearchBox({
       AtomRegistry.getResult(registry, searchAtom),
       Effect.orElseSucceed(AtomRegistry.getResult(registry, legendAtom), () => undefined),
     ]);
-    const exit = await Effect.runPromiseExit(read);
+    const [exit, build] = await Promise.all([Effect.runPromiseExit(read), loadBuildIndex()]);
     if (Exit.isFailure(exit)) return undefined;
     const [loaded, loadedLegend] = exit.value;
     return loaded === undefined
       ? undefined
-      : buildIndex({ file: loaded, strings, legend: loadedLegend, entry });
+      : build({ file: loaded, strings, legend: loadedLegend, entry });
   }
 
   // An agent's query lists every result up to the limit: its list has no Show all to choose.
@@ -522,17 +568,17 @@ export function SearchBox({
               <AutocompleteGroupLabel className="px-2.5 pt-1.5 pb-0.5 w3-type-tab text-w3-sub">
                 {label}
               </AutocompleteGroupLabel>
-              {rows.map((row) => (
+              {rows.map(({ row, optionLabel, iconSrc }) => (
                 <AutocompleteItem
                   key={row.key}
                   value={row.key}
                   data-result-id={row.key}
-                  label={labelOf(row)}
+                  label={optionLabel}
                   // The name and the detail are two lines, which the content would run together.
-                  aria-label={labelOf(row)}
+                  aria-label={optionLabel}
                   className={RESULT_OPTION}
                 >
-                  <ResultRow row={row} />
+                  <ResultRow row={row} iconSrc={iconSrc} />
                 </AutocompleteItem>
               ))}
               {more === undefined ? null : (

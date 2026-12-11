@@ -121,8 +121,8 @@ function resolve(file: SearchFile, name: StringId): ItemSources | undefined {
   };
 }
 
-// Each region with a source, in the file's order.
-export function regionTotals(found: ItemSources): ReadonlyArray<RegionTotal> {
+// Each region with a source, in the file's order; cached per ItemSources across row renders.
+export const regionTotals = memoize((found: ItemSources): ReadonlyArray<RegionTotal> => {
   const totals = new Map<number, Record<SourceHow, number>>();
   for (const { spot, how } of found.sources) {
     const total = totals.get(spot.region) ?? {
@@ -139,7 +139,7 @@ export function regionTotals(found: ItemSources): ReadonlyArray<RegionTotal> {
   return [...totals]
     .toSorted(([one], [other]) => one - other)
     .map(([region, total]) => ({ region, ...total }));
-}
+});
 
 // The region with the most sources, the first in the file's order on a tie.
 export function busiestRegion(totals: ReadonlyArray<RegionTotal>): number | undefined {
