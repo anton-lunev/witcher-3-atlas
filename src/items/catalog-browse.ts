@@ -53,6 +53,10 @@ export interface CatalogEntry {
   readonly quest: boolean;
   readonly craftedBy: ReadonlyArray<CatalogItem>;
   readonly rewardOf: ReadonlyArray<{ readonly id: QuestId; readonly titleStringId?: StringId }>;
+  // Any definition: known from the start, an account reward; every definition never given.
+  readonly known: boolean;
+  readonly account: boolean;
+  readonly notGiven: boolean;
 }
 
 export interface CatalogRow {
@@ -100,6 +104,9 @@ const entriesOf = memoize((catalog: ItemCatalogFile): ReadonlyMap<StringId, Cata
       quest: items.every((item) => item.quest === true),
       craftedBy,
       rewardOf,
+      known: items.some((item) => item.known === true),
+      account: items.some((item) => item.account === true),
+      notGiven: items.every((item) => item.notGiven !== undefined),
     });
   }
   return entries;

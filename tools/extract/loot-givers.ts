@@ -11,6 +11,7 @@ const CREATURE_FILE = /def_loot_(?:monsters|animals)\.xml$/;
 const QUEST_FILE = /def_loot_quests?\.xml$/;
 const SHOP_FILE = /(?:def_loot_shops|_shop)\.xml$/;
 const CONTAINER_FILE = /def_loot_(?:containers|livingworld|living_world|treasurehunt|unique)\.xml$/;
+const HERB_FILE = /def_loot_herbs\.xml$/;
 const CREATURE_PREFIX = "_monster__";
 // A table every creature of a kind adds to its own, such as `_monster_add__Mutagens_lesser`.
 const ADD_ON_PREFIX = "_monster_add__";
@@ -33,51 +34,61 @@ export function readableCreature(table: string): string {
 
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** What the template pass adds to the givers (docs/data-sources.md, Fixed inventories). */
+export interface TemplateNames {
+  /** The voted `displayName` of each `_monster__` table. */
+  readonly votes: ReadonlyMap<string, number>;
+  /** A person's table's `displayName`, by table ID. */
+  readonly people: ReadonlyMap<string, number>;
+  /** The tables a placed herb draws from. */
+  readonly herbs: ReadonlySet<string>;
+}
+
+const NO_NAMES: TemplateNames = { votes: new Map(), people: new Map(), herbs: new Set() };
+
 /**
  * The giver of each table of `index`. A creature's `_monster__` table stays the creature's when a
  * container also draws from it (a corpse holds the drop). Any other table a container draws from
  * (`containerTables`) is a container's pool, whatever file defines it: a nest's tables sit with the
- * creatures'. A creature
- * table is named by the English text equal to its readable name, ignoring case, the lowest such
- * string ID, marked for the strings file. A quest table's quest is the one journal its code names.
+ * creatures'. A creature table is named by its templates' vote (`names.votes`), marked for the
+ * strings file, else by a readable form of its ID; a person's table by its `displayName`. A quest
+ * table's quest is the one journal its code names. A herb table no placed herb draws from is a
+ * herb's.
  */
 export function lootGivers(
   context: ExtractContext,
   index: LootIndex,
   containerTables: ReadonlySet<string>,
   journals: ReadonlyArray<QuestJournal>,
+  names: TemplateNames = NO_NAMES,
 ): ReadonlyMap<string, LootGiver> {
-  const byText = new Map<string, number>();
-  for (const [id, text] of context.english.strings) {
-    const key = text.trim().toLowerCase();
-    const known = byText.get(key);
-    if (known === undefined || id < known) byText.set(key, id);
-  }
   const byCode = journalsByCode(journals);
   const givers = new Map<string, LootGiver>();
+  const named = (stringId: number | undefined, fallback: string): LootGiver => {
+    const nameStringId = stringId === undefined ? undefined : context.useString(stringId);
+    const text = stringId === undefined ? undefined : context.english.strings.get(stringId);
+    return {
+      _tag: "Creature",
+      name: text ?? capitalised(fallback),
+      ...(nameStringId === undefined ? {} : { nameStringId }),
+    };
+  };
   for (const table of index.tables.values()) {
     const file = index.files[table.file]?.depotPath ?? "";
+    const person = names.people.get(table.name);
     const creature =
       CREATURE_FILE.test(file) &&
       !table.name.startsWith(ADD_ON_PREFIX) &&
       !NEST_SUFFIX.test(table.name) &&
       (table.name.startsWith(CREATURE_PREFIX) || !containerTables.has(table.name));
     const giver = ((): LootGiver | undefined => {
+      if (person !== undefined) return named(person, table.name);
       if (!creature && containerTables.has(table.name)) return { _tag: "Container" };
       if (CREATURE_FILE.test(file) && table.name.startsWith(ADD_ON_PREFIX))
         return { _tag: "ManyCreatures" };
       // A nest's pool no placed container draws from still names a nest's loot.
       if (CREATURE_FILE.test(file) && NEST_SUFFIX.test(table.name)) return { _tag: "Container" };
-      if (creature) {
-        const name = readableCreature(table.name);
-        const found = byText.get(name.toLowerCase());
-        const nameStringId = found === undefined ? undefined : context.useString(found);
-        return {
-          _tag: "Creature",
-          name: capitalised(name),
-          ...(nameStringId === undefined ? {} : { nameStringId }),
-        };
-      }
+      if (creature) return named(names.votes.get(table.name), readableCreature(table.name));
       if (QUEST_FILE.test(file)) {
         const quests = byCode.get(questCode(table.name) ?? "") ?? [];
         const quest = quests.length === 1 ? quests[0] : undefined;
@@ -85,6 +96,7 @@ export function lootGivers(
       }
       if (SHOP_FILE.test(file) || table.name.includes("_store_")) return { _tag: "Shop" };
       if (CONTAINER_FILE.test(file)) return { _tag: "Container" };
+      if (HERB_FILE.test(file) && !names.herbs.has(table.name)) return { _tag: "Herb" };
       return undefined;
     })();
     if (giver !== undefined) givers.set(table.name, giver);

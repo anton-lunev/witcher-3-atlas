@@ -119,7 +119,9 @@ export function ItemSourcesPanel(props: {
     props.loot === undefined
       ? undefined
       : lootWays(props.loot, props.name, catalog._tag === "ready" ? catalog.catalog : undefined);
-  const given = (how: "sold" | "found" | "may") => totals.some((total) => total[how] > 0);
+  const given = (how: "sold" | "found" | "may" | "picked") =>
+    totals.some((total) => total[how] > 0);
+  const baseName = namedItemText(strings, found?.ngPlusOf);
   const status =
     state._tag === "loading"
       ? t("items.loading")
@@ -131,10 +133,14 @@ export function ItemSourcesPanel(props: {
             ? t("items.catalogFailed")
             : entry !== undefined
               ? entry.craftedBy.length + entry.rewardOf.length > 0 ||
+                entry.known ||
+                entry.account ||
                 ways === undefined ||
                 hasLootWays(ways)
                 ? t("items.noPlace")
-                : t("items.noSource")
+                : entry.notGiven
+                  ? t("items.notGiven")
+                  : t("items.noSource")
               : found === undefined ||
                   (totals.length === 0 && diagrams.length === 0 && quests.length === 0)
                 ? t("items.unknown")
@@ -177,6 +183,9 @@ export function ItemSourcesPanel(props: {
           {t("items.close")}
         </Button>
       </div>
+      {baseName === undefined ? null : (
+        <p className={SUB}>{t("items.ngPlus", { base: baseName })}</p>
+      )}
       {props.onFit === undefined ? null : (
         <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10 justify-self-start`}>
           {t("items.fit")}
@@ -191,6 +200,7 @@ export function ItemSourcesPanel(props: {
           strings={strings}
           soldOnMap={given("sold")}
           heldOnMap={given("found") || given("may")}
+          pickedOnMap={given("picked")}
         />
       )}
       {diagrams.length === 0 ? null : (

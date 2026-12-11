@@ -102,8 +102,9 @@ test("a template's loot comes from its own parameters and those of its includes,
     ["coins", true, undefined],
     ["odds", false, { min: 1, max: 1 }],
   ]);
+  // The letter box holds its own inventory, which this collector is not asked to read.
   expect(collector.tally).toEqual({
-    noLootParam: 1,
+    noLootParam: 2,
     missingTemplate: 0,
     noPosition: 0,
     herbNoPosition: 0,
@@ -136,7 +137,7 @@ test("the notable chest has N1 with its relic and quest item, N3 from the treasu
     className: "W3AnimatedContainer",
     kind: "chest",
     position: { x: 60, y: -40, z: 2 },
-    template: 8,
+    template: 9,
     notable: [
       {
         _tag: "GuaranteedTreasure",
@@ -158,7 +159,7 @@ test("the notable chest has N1 with its relic and quest item, N3 from the treasu
     pins: ["fixture-land/TreasureHuntMappin/fixture_treasure"],
     source: { layer: 1, chunk: 5 },
   });
-  expect(containers.templates[8]?.path).toBe("fixtures/containers/treasure_chest.w2ent");
+  expect(containers.templates[9]?.path).toBe("fixtures/containers/treasure_chest.w2ent");
 });
 
 test("the sack is not notable, the diagram chest has N1 and N2, and in a quest layer a relic counts but a quest item alone does not (C1)", () => {
@@ -232,6 +233,7 @@ test("the featured file holds exactly the notable and pinned containers, with it
     "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000014",
     "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000015",
     "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000017",
+    "fixture-land/W3AnimatedContainer/D1000000-00000000-00000000-00000030",
     "fixture-land/W3BeehiveStandingEntity/C0000000-00000000-00000000-00000004",
     "fixture-land/W3Container/C0000000-00000000-00000000-00000001",
     "fixture-land/W3treasureHuntContainer/D1000000-00000000-00000000-00000012",

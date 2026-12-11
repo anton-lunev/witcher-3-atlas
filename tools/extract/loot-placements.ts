@@ -6,6 +6,7 @@ import { HOLLOW_TREE_MESHES, hiddenAtStart } from "./collectibles.ts";
 import { type Cr2wChunk, parseResource } from "./cr2w.ts";
 import type { Game, GameResource } from "./game.ts";
 import type { RegionInteriors } from "./interiors.ts";
+import { FIXED_CONTAINER_CLASSES, type InventoryEntry, inventoryEntries } from "./inventories.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import type { Bounds } from "./loot.ts";
 import { type StoredFields, chunkFields, storedFields } from "./stored-fields.ts";
@@ -53,7 +54,23 @@ export interface TemplateLoot {
   readonly hollowTree: boolean;
   /** The entity object's `displayName` string ID, else the first include's; `undefined` for none. */
   readonly displayName: number | undefined;
+  /** The entity object's class, else the template's `entityClass`. */
+  readonly entityClass?: string | undefined;
+  /** Its own `CInventoryDefinition` entries (docs/data-sources.md, Fixed inventories). */
+  readonly inventory?: ReadonlyArray<InventoryEntry>;
+  /** Its own inventory entries that name no one item. */
+  readonly inventoryUnread?: number;
 }
+
+/**
+ * A fixed container's inventory as a loot table and the parameter that names it: a short hash of
+ * the template's path, which the loot file's `files` already holds (Fixed inventories).
+ */
+export const fixedTableId = (path: string): string =>
+  `inventory ${contentHash(new TextEncoder().encode(path)).slice(0, 8)}`;
+
+/** Which inventory entries a container gives: the loot window's rule, by default none. */
+export type FixedEntryRule = (entry: InventoryEntry) => boolean;
 
 /** An entity placed from a template with loot. */
 export interface LootPlacement {
@@ -129,7 +146,10 @@ const paramKey = (param: LootParamDraft): string =>
  * the parameters of its includes, recursively, that it has no parameter of the same name
  * for. Each template is read at most once; a template the game lacks is `undefined`.
  */
-export function createTemplateLootReader(game: Game): (path: string) => TemplateLoot | undefined {
+export function createTemplateLootReader(
+  game: Game,
+  fixedEntry: FixedEntryRule = () => false,
+): (path: string) => TemplateLoot | undefined {
   const known = new Map<string, TemplateLoot | undefined>();
   const reading = new Set<string>();
   const read = (path: string): TemplateLoot | undefined => {
@@ -148,9 +168,29 @@ export function createTemplateLootReader(game: Game): (path: string) => Template
     const object: Cr2wChunk | undefined =
       objectChunk === undefined ? undefined : resource.chunks[objectChunk];
     const objectFields = object === undefined ? undefined : chunkFields(resource, object);
-    const own = resource.chunks
-      .filter((chunk) => chunk.className === LOOT_PARAM_CLASS)
-      .map((chunk) => paramOf(chunkFields(resource, chunk)));
+    const entityClass = object?.className ?? rootFields?.string("entityClass");
+    const inventory = inventoryEntries(resource);
+    // A container class's own fixed items read as one more parameter, always present, whose one
+    // table is the template's inventory (docs/data-sources.md, Fixed inventories).
+    const fixed =
+      entityClass !== undefined &&
+      FIXED_CONTAINER_CLASSES.has(entityClass) &&
+      inventory.entries.some(fixedEntry)
+        ? [
+            {
+              name: fixedTableId(path),
+              tables: [{ table: fixedTableId(path), chance: undefined }],
+              use: undefined,
+              alwaysPresent: true,
+            },
+          ]
+        : [];
+    const own = [
+      ...resource.chunks
+        .filter((chunk) => chunk.className === LOOT_PARAM_CLASS)
+        .map((chunk) => paramOf(chunkFields(resource, chunk))),
+      ...fixed,
+    ];
     const includes = resource.imports
       .map((entry) => entry.path)
       .filter((include) => include.endsWith(TEMPLATE_SUFFIX));
@@ -182,6 +222,9 @@ export function createTemplateLootReader(game: Game): (path: string) => Template
       keyItemName: objectFields?.string("keyItemName"),
       hollowTree,
       displayName,
+      entityClass,
+      inventory: inventory.entries,
+      inventoryUnread: inventory.unread,
     };
     reading.delete(path);
     known.set(path, loot);
@@ -200,8 +243,9 @@ export function createTemplateLootReader(game: Game): (path: string) => Template
 export function createLootPlacementCollector(
   game: Game,
   hidden: ReadonlyArray<string>,
+  fixedEntry?: FixedEntryRule,
 ): LootPlacementCollector {
-  const templateLoot = createTemplateLootReader(game);
+  const templateLoot = createTemplateLootReader(game, fixedEntry);
   const herbs: Array<LootPlacement> = [];
   const containers: Array<LootPlacement> = [];
   const tally: PlacementTally = {

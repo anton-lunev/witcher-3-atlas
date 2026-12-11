@@ -141,6 +141,21 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000751, "Werewolf"],
     [9000753, "Fixture Fang"],
     [9000754, "Fixture Pouch"],
+    [9000760, "Fixture Bandit"],
+    [9000761, "Fixture Letter"],
+    [9000762, "Fixture Cudgel"],
+    [9000763, "Fixture Halberd"],
+    [9000764, "Diagram: Fixture Thread"],
+    [9000765, "Diagram: Fixture Ingot"],
+    [9000766, "Diagram: Fixture Sword (New Game+)"],
+    [9000767, "Fixture Saddle"],
+    [9000768, "Fixture Lotus"],
+    [9000769, "Fixture Pike"],
+    [9000770, "Fixture Mongrel"],
+    [9000771, "Fixture Pelt"],
+    [9000772, "Fixture Warg"],
+    [9000773, "Fixture Badge"],
+    [9000774, "Fixture Blinders"],
     [9000800, "Fixture Smith"],
     [9000801, "Fixture Armorer"],
     [9000802, "Fixture Herbalist"],
@@ -172,7 +187,7 @@ test("the fixture has an obfuscated English table and a plain second table", () 
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(70);
+  expect(en.keys.size).toBe(85);
   game.close();
 });
 
@@ -201,6 +216,8 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
     "content/content0/bundles/startup.bundle",
     "content/content0/en.w3strings",
     "content/content0/ru.w3strings",
+    "content/content0/scripts/game/gameplay/containers/container.ws",
+    "content/content0/scripts/game/player/playerWitcher.ws",
     "content/content0/texture.cache",
     "saves/fixture-64-no-playthrough.sav",
     "saves/fixture-64.sav",

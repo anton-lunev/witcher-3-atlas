@@ -9,6 +9,7 @@ import { collectiblesPart } from "./collectibles.ts";
 import { denseLabelsPart } from "./dense-labels.ts";
 import { gwentPart } from "./gwent.ts";
 import { interiorsPart } from "./interiors.ts";
+import { inventoriesPart } from "./inventories.ts";
 import { merchantsPart } from "./merchants.ts";
 import { GAME_UI_FIXTURE, gameUiPart } from "./game-ui.ts";
 import { RUSSIAN_LANGUAGE_KEY, RUSSIAN_MISSING, RUSSIAN_TEXTS } from "./locales.ts";
@@ -38,6 +39,8 @@ export interface FixturePart {
     readonly text: string;
     readonly key?: string;
   }>;
+  /** Loose scripts, by their path under `content/content0/scripts`. */
+  readonly scripts?: ReadonlyArray<{ readonly path: string; readonly text: string }>;
 }
 
 /** Every part of the fixture set; Plans 03 to 05 each add one. */
@@ -51,6 +54,7 @@ export const FIXTURE_PARTS: ReadonlyArray<FixturePart> = [
   merchantsPart,
   lootPart,
   gwentPart,
+  inventoriesPart,
   gameUiPart,
 ];
 
@@ -119,6 +123,11 @@ export function buildFixtureGame(
     (entry) => entry.id,
     "the string ID",
   ).toSorted(byId);
+  const scripts = distinct(
+    parts.flatMap((part) => part.scripts ?? []),
+    (script) => script.path,
+    "the script path",
+  );
   const keys = strings
     .flatMap(({ id, key }) => (key === undefined ? [] : [{ hash: keyHash(key), id }]))
     .toSorted(byHash);
@@ -136,6 +145,12 @@ export function buildFixtureGame(
     writeFile(join(paths.bundles, bundle), writeBundle(entries.toSorted(byPath)));
   }
   writeFile(paths.textureCache, writeTextureCache(textures));
+  for (const script of scripts) {
+    writeFile(
+      join(outDir, "content", "content0", "scripts", script.path),
+      new TextEncoder().encode(script.text),
+    );
+  }
   writeFile(
     paths.stringTable("en"),
     writeStringTable({ languageKey: ENGLISH_LANGUAGE_KEY, strings, keys }),

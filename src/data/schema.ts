@@ -513,9 +513,9 @@ export const LootEntry = Schema.Struct({
 export type LootEntry = typeof LootEntry.Type;
 
 // Who gives a table's items, where the atlas can tell (docs/data-sources.md, Loot givers): a
-// creature that drops them, by the game's name for it when the English table has one, else by a
-// readable form of the table's ID; a quest's loot, with the quest when one is known; a shop's stock;
-// or a container's random pool.
+// creature or person that drops them, by the game's name for it, else by a readable form of the
+// table's ID; a quest's loot, with the quest when one is known; a shop's stock; a container's random
+// pool; or herbs the map places nowhere (absent before 2026-12-12).
 export const LootGiver = Schema.Union([
   Schema.TaggedStruct("Creature", {
     name: Schema.String,
@@ -526,6 +526,7 @@ export const LootGiver = Schema.Union([
   Schema.TaggedStruct("Quest", { quest: Schema.optionalKey(QuestId) }),
   Schema.TaggedStruct("Shop", {}),
   Schema.TaggedStruct("Container", {}),
+  Schema.TaggedStruct("Herb", {}),
 ]);
 export type LootGiver = typeof LootGiver.Type;
 
@@ -542,6 +543,9 @@ export const LootTable = Schema.Struct({
   source: Schema.Natural,
   // Absent for a herb's table and in extracts before 2026-12-12.
   giver: Schema.optionalKey(LootGiver),
+  // A template's own inventory, read as a table (absent before 2026-12-12): each entry is given
+  // on its own, none is drawn, so `rolls` says nothing (docs/data-sources.md, Fixed inventories).
+  fixed: Schema.optionalKey(Schema.Literal(true)),
 });
 export type LootTable = typeof LootTable.Type;
 
@@ -601,10 +605,19 @@ export const LootFile = Schema.Struct({
   quests: Schema.optionalKey(
     Schema.Array(Schema.Struct({ id: QuestId, titleStringId: Schema.optionalKey(StringId) })),
   ),
+  // Each New Game+ diagram the game swaps in where a container holds its base diagram, both listed
+  // in `items` (docs/data-sources.md, Item catalogue, Static lists). Absent before 2026-12-12.
+  ngPlus: Schema.optionalKey(Schema.Array(Schema.Struct({ item: ItemId, base: ItemId }))),
 }).check(
-  Schema.makeFilter(({ files, tables }) => {
+  Schema.makeFilter(({ files, tables, items, ngPlus }) => {
     const check = indexesIn("file", files.length);
-    return tables.flatMap(({ source }) => check(source) ?? []).at(0);
+    const listed = new Set<string>(items.map(({ id }) => id));
+    return [
+      ...tables.flatMap(({ source }) => check(source) ?? []),
+      ...(ngPlus ?? []).flatMap(({ item, base }) =>
+        [item, base].filter((id) => !listed.has(id)).map((id) => `${id} is not listed`),
+      ),
+    ].at(0);
   }),
 );
 export type LootFile = typeof LootFile.Type;
@@ -733,6 +746,14 @@ export const CatalogItem = Schema.Struct({
   rewardOf: Schema.optionalKey(Schema.Array(QuestId)),
   // The quest a quest item belongs to (docs/data-sources.md, Quest items).
   questId: Schema.optionalKey(QuestId),
+  // The rest are absent before 2026-12-12 (docs/data-sources.md, Item catalogue). Geralt knows the
+  // diagram or formula from the start.
+  known: Schema.optionalKey(Schema.Literal(true)),
+  // An account or platform reward of `rewardsmap.csv`.
+  account: Schema.optionalKey(Schema.Literal(true)),
+  // The files show it is never given: every inventory that holds it marks it unlootable, or the
+  // game defines it as an NPC's weapon only.
+  notGiven: Schema.optionalKey(Schema.Literals(["unlootable", "npc-weapon"])),
 });
 export type CatalogItem = typeof CatalogItem.Type;
 
@@ -1311,6 +1332,9 @@ export const SearchItem = Schema.Struct({
   // The pinned containers whose random tables may give it, apart from the places that always do
   // (docs/data-sources.md, Search index). Absent when none and before 2026-12-12.
   mayHold: Schema.optionalKey(Schema.Array(Schema.Natural)),
+  // A New Game+ diagram the game swaps in where its base diagram, this index in `items`, is held;
+  // its places are the base's containers (absent before 2026-12-12).
+  ngPlusOf: Schema.optionalKey(Schema.Natural),
 });
 export type SearchItem = typeof SearchItem.Type;
 
@@ -1372,6 +1396,9 @@ export const SearchFile = Schema.Struct({
         ...(item.crafted ?? []).flatMap((at) =>
           at < items.length ? [] : [`diagram ${at} is past the ${items.length} items`],
         ),
+        ...(item.ngPlusOf === undefined || item.ngPlusOf < items.length
+          ? []
+          : [`base diagram ${item.ngPlusOf} is past the ${items.length} items`]),
         ...item.sold.flatMap((at) => merchant(at) ?? []),
         ...item.found.flatMap((at) => holder(at) ?? []),
         ...(item.mayHold ?? []).flatMap((at) => holder(at) ?? []),

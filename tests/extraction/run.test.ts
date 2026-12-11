@@ -508,6 +508,10 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000745": "Diagram: Fixture Crossbow",
       "9000750": "Fixture Essence",
       "9000751": "Werewolf",
+      "9000760": "Fixture Bandit",
+      "9000761": "Fixture Letter",
+      "9000766": "Diagram: Fixture Sword (New Game+)",
+      "9000772": "Fixture Warg",
       "9000800": "Fixture Smith",
       "9000801": "Fixture Armorer",
       "9000802": "Fixture Herbalist",
@@ -559,8 +563,8 @@ test("the coverage report counts every family", () => {
     // hanging hive by its GUID and the standing one 0.1 m away.
     {
       family: "containers",
-      found: 16,
-      emitted: 13,
+      found: 17,
+      emitted: 14,
       skipped: [
         { reason: "less than 0.2 m from a hollow tree or beehive of its kind", count: 1 },
         { reason: "no-loot-param", count: 1 },
@@ -570,8 +574,8 @@ test("the coverage report counts every family", () => {
     {
       family: "containers",
       region: "fixture-land",
-      found: 16,
-      emitted: 13,
+      found: 17,
+      emitted: 14,
       skipped: [
         { reason: "less than 0.2 m from a hollow tree or beehive of its kind", count: 1 },
         { reason: "no-loot-param", count: 1 },
@@ -594,16 +598,16 @@ test("the coverage report counts every family", () => {
     // The crafted-only armour and its diagram, the reward trophy, the test item and the scabbard.
     {
       family: "items",
-      found: 25,
-      emitted: 18,
-      skipped: [{ reason: "in no loot table", count: 7 }],
+      found: 37,
+      emitted: 24,
+      skipped: [{ reason: "in no loot table", count: 13 }],
     },
-    { family: "loot-tables", found: 18, emitted: 18, skipped: [] },
+    { family: "loot-tables", found: 22, emitted: 22, skipped: [] },
     { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
     { family: "pin-types", found: 9, emitted: 9, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
-    { family: "strings", found: 87, emitted: 87, skipped: [] },
+    { family: "strings", found: 91, emitted: 91, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 16, emitted: 0, skipped: [] },
   ]);

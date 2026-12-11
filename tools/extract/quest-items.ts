@@ -71,7 +71,8 @@ export const mayBelongToQuest = (item: ItemDraft): boolean =>
  * failing that, the one quest whose code the item's name or one of its tags starts with. And
  * the quests whose rewards give an item: each `CQuestRewardBlock` of a reward of `rewardItems`
  * counts for the quests its graph belongs to, or else for the one quest whose code the reward's
- * name starts with.
+ * name starts with, or else for the one quest whose code a folder or file name of the blocks'
+ * files starts with.
  */
 export function readQuestItems(
   game: Game,
@@ -83,6 +84,7 @@ export function readQuestItems(
   const guids = new Set(journals.map((journal) => journal.guid));
   const seen = new Map<string, Set<string>>();
   const rewardQuests = new Map<string, Set<string>>();
+  const rewardFiles = new Map<string, Set<string>>();
   for (const { entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
     const resource = parseResource(game.read(entry.path), entry.path);
     let questOf: ReturnType<typeof ownQuestAttribution> | undefined;
@@ -93,6 +95,7 @@ export function readQuestItems(
         questOf ??= ownQuestAttribution(resource, guids);
         const list = rewardQuests.get(reward) ?? new Set<string>();
         rewardQuests.set(reward, list);
+        rewardFiles.set(reward, (rewardFiles.get(reward) ?? new Set<string>()).add(entry.path));
         for (const quest of questOf(chunk) ?? []) list.add(quest);
         continue;
       }
@@ -140,7 +143,22 @@ export function readQuestItems(
   const rewards = new Map<string, Set<string>>();
   for (const [reward, found] of rewardQuests) {
     const candidates = byCodeOf.get(questCode(reward) ?? "") ?? [];
-    const given = found.size > 0 ? [...found] : candidates.length === 1 ? candidates : [];
+    // A block outside every journal quest's graph still sits in its quest's folder or file.
+    const byPath = [
+      ...new Set(
+        [...(rewardFiles.get(reward) ?? [])].flatMap((path) =>
+          path.split("/").flatMap((part) => byCodeOf.get(questCode(part) ?? "") ?? []),
+        ),
+      ),
+    ];
+    const given =
+      found.size > 0
+        ? [...found]
+        : candidates.length === 1
+          ? candidates
+          : byPath.length === 1
+            ? byPath
+            : [];
     for (const item of rewardItems.get(reward) ?? []) {
       if (given.length === 0) continue;
       const list = rewards.get(item) ?? new Set<string>();

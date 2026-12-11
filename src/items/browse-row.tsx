@@ -6,7 +6,8 @@ import type { StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import type { CatalogRow } from "./catalog-browse.ts";
-import type { LootWays } from "./loot-ways.ts";
+import { type LootWays, creatureCount } from "./loot-ways.ts";
+import type { RegionTotal } from "./sources.ts";
 
 export const ROW_SUB = "text-w3-sub";
 export const ROW_BUTTON =
@@ -29,26 +30,47 @@ export function levelText(
   });
 }
 
+// A Gwent card's places summed over the regions, for a catalogue row of its name.
+export type CardTotal = Pick<RegionTotal, "won" | "sold" | "found" | "random">;
+
 // "No place on the map · Dropped by 9 · Crafted from 2", "No known source": a catalogue row says
-// first that it has no place, so it never reads as a row with pins (docs/ui.md section 6.25).
+// first that it has no place, so it never reads as a row with pins (docs/ui.md section 6.25). A
+// Gwent card of the name has its places, so its row says those instead.
 function catalogFacts(
   row: CatalogRow,
   ways: LootWays | undefined,
+  card: CardTotal | undefined,
   t: T,
   language: string,
 ): ReadonlyArray<string> {
   const { entry } = row;
-  const count = (key: "items.browse.kind.crafted" | "items.browse.kind.dropped", value: number) =>
-    value === 0 ? [] : [t(key, { formatted: formatNumber(value, language) })];
+  const count = (
+    key:
+      | "items.browse.kind.crafted"
+      | "items.browse.kind.dropped"
+      | "items.browse.kind.won"
+      | "items.browse.kind.sold"
+      | "items.browse.kind.found",
+    value: number,
+  ) => (value === 0 ? [] : [t(key, { formatted: formatNumber(value, language) })]);
+  if (card !== undefined && card.won + card.sold + card.found + card.random > 0)
+    return [
+      ...count("items.browse.kind.won", card.won),
+      ...count("items.browse.kind.sold", card.sold),
+      ...count("items.browse.kind.found", card.found),
+      ...(card.random > 0 ? [t("items.browse.kind.random")] : []),
+    ];
   const rewards = entry.rewardOf.length;
   const how = [
-    ...count("items.browse.kind.dropped", ways?.creatures.length ?? 0),
+    ...(entry.known ? [t("items.browse.kind.known")] : []),
+    ...count("items.browse.kind.dropped", ways === undefined ? 0 : creatureCount(ways)),
     ...(ways?.manyCreatures === true ? [t("items.browse.kind.droppedByMany")] : []),
     ...(ways !== undefined && (ways.quests.length > 0 || ways.questLoot)
       ? [t("items.browse.kind.questLoot")]
       : []),
     ...(ways?.shop === true ? [t("items.browse.kind.shop")] : []),
     ...(ways?.containers === true ? [t("items.browse.kind.containers")] : []),
+    ...(ways?.herb === true ? [t("items.browse.kind.herb")] : []),
     ...count("items.browse.kind.crafted", entry.craftedBy.length),
     ...(rewards === 0
       ? []
@@ -58,15 +80,18 @@ function catalogFacts(
             formatted: formatNumber(rewards, language),
           }),
         ]),
+    ...(entry.account ? [t("items.browse.kind.account")] : []),
   ];
   if (how.length > 0) return [t("items.browse.kind.noPlace"), ...how];
   // Until the loot file says how, no row claims that nothing gives it.
-  return [ways === undefined ? t("items.browse.kind.noPlace") : t("items.browse.kind.noSource")];
+  if (ways === undefined) return [t("items.browse.kind.noPlace")];
+  return [entry.notGiven ? t("items.browse.kind.notGiven") : t("items.browse.kind.noSource")];
 }
 
 export function CatalogRowButton(props: {
   readonly row: CatalogRow;
   readonly ways: LootWays | undefined;
+  readonly card?: CardTotal | undefined;
   // Where the chosen save holds the item, as the map rows say it.
   readonly badges: ReadonlyArray<string>;
   readonly current: boolean;
@@ -77,7 +102,7 @@ export function CatalogRowButton(props: {
   const { entry, name } = props.row;
   const facts = [
     levelText(entry, t, i18n.language),
-    ...catalogFacts(props.row, props.ways, t, i18n.language),
+    ...catalogFacts(props.row, props.ways, props.card, t, i18n.language),
   ];
   return (
     <Button

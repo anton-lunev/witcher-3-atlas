@@ -1,19 +1,51 @@
 // No browser import: the unit tests run this module in Node.
 import { memoize } from "effect/Function";
 import type {
+  CountRange,
   ItemCatalogFile,
   ItemId,
   LootFile,
+  LootOdds,
   LootTable,
   QuestId,
   StringId,
 } from "../data/schema.ts";
 
+// One name's line (docs/ui.md section 6.22, Loot): every table of that name merged, each distinct
+// odds as the game writes them, never a computed percentage, and the widest drops per kill.
 export interface Creature {
+  // The first table of the name, a stable key.
+  readonly table: string;
   readonly name: string;
   readonly nameStringId: StringId | undefined;
-  // The entry's stated weight of the table's whole, when every weight is a whole number.
-  readonly chance: { readonly weight: number; readonly total: number } | undefined;
+  readonly odds: ReadonlyArray<LootOdds>;
+  // Absent when a carried inventory is among the tables: its items are each given on their own.
+  readonly rolls: CountRange | undefined;
+}
+
+const sameOdds = (one: LootOdds, other: LootOdds): boolean =>
+  one._tag === other._tag &&
+  (one._tag !== "Stated" || (other._tag === "Stated" && one.value === other.value));
+const ODDS_ORDER = { Guaranteed: 0, Stated: 1, Pool: 2, Unstated: 3 } as const;
+const byOdds = (one: LootOdds, other: LootOdds): number =>
+  ODDS_ORDER[one._tag] - ODDS_ORDER[other._tag] ||
+  (one._tag === "Stated" && other._tag === "Stated" ? one.value - other.value : 0);
+
+function merged(one: Creature, other: Creature): Creature {
+  return {
+    ...one,
+    odds: [
+      ...one.odds,
+      ...other.odds.filter((odds) => !one.odds.some((each) => sameOdds(each, odds))),
+    ].toSorted(byOdds),
+    rolls:
+      one.rolls === undefined || other.rolls === undefined
+        ? undefined
+        : {
+            min: Math.min(one.rolls.min, other.rolls.min),
+            max: Math.max(one.rolls.max, other.rolls.max),
+          },
+  };
 }
 
 // How the loot tables give an item that no fixed place gives (docs/ui.md section 6.22, Loot): the
@@ -28,6 +60,8 @@ export interface LootWays {
   readonly questLoot: boolean;
   readonly shop: boolean;
   readonly containers: boolean;
+  // A herb table no placed herb draws from.
+  readonly herb: boolean;
 }
 
 const NONE: LootWays = {
@@ -37,6 +71,7 @@ const NONE: LootWays = {
   questLoot: false,
   shop: false,
   containers: false,
+  herb: false,
 };
 
 // The loot file names only the items of the tables a placed source draws from; the catalogue
@@ -63,15 +98,6 @@ const idsByName = memoize(
     return byName as ReadonlyMap<StringId, ReadonlySet<ItemId>>;
   },
 );
-
-const chanceOf = (table: LootTable, names: ReadonlySet<string>): Creature["chance"] => {
-  const weights = table.entries.map(({ odds }) => (odds._tag === "Stated" ? odds.value : NaN));
-  if (!weights.every((weight) => Number.isInteger(weight) && weight > 0)) return undefined;
-  const weight = table.entries
-    .filter(({ item }) => names.has(item))
-    .reduce((sum, { odds }) => sum + (odds._tag === "Stated" ? odds.value : 0), 0);
-  return { weight, total: weights.reduce((sum, value) => sum + value, 0) };
-};
 
 const lastWays = new WeakMap<LootFile, WeakMap<object, Map<StringId, LootWays>>>();
 const NO_CATALOG = {};
@@ -100,17 +126,27 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
   let questLoot = false;
   let shop = false;
   let containers = false;
+  let herb = false;
   for (const table of tables) {
     const giver = table.giver;
     switch (giver?._tag) {
-      case "Creature":
-        if (!creatures.has(giver.name))
-          creatures.set(giver.name, {
-            name: giver.name,
-            nameStringId: giver.nameStringId,
-            chance: chanceOf(table, ids),
-          });
+      case "Creature": {
+        const held = table.entries.filter(({ item }) => ids.has(item));
+        const [entry] = held;
+        // Two definitions of the name roll on their own, so no one value is the name's chance.
+        if (entry === undefined) break;
+        const line: Creature = {
+          table: table.id,
+          name: giver.name,
+          nameStringId: giver.nameStringId,
+          odds: [held.length === 1 ? entry.odds : { _tag: "Unstated" }],
+          rolls: table.fixed === true ? undefined : table.rolls,
+        };
+        const key = giver.nameStringId ?? giver.name;
+        const known = creatures.get(key);
+        creatures.set(key, known === undefined ? line : merged(known, line));
         break;
+      }
       case "ManyCreatures":
         manyCreatures = true;
         break;
@@ -123,6 +159,9 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
         break;
       case "Container":
         containers = true;
+        break;
+      case "Herb":
+        herb = true;
         break;
       case undefined:
         break;
@@ -138,6 +177,7 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
           questLoot,
           shop,
           containers,
+          herb,
         };
   cached.set(name, ways);
   return ways;
@@ -148,4 +188,8 @@ export const hasLootWays = (ways: LootWays): boolean =>
   ways.manyCreatures ||
   ways.questLoot ||
   ways.shop ||
-  ways.containers;
+  ways.containers ||
+  ways.herb;
+
+// How many creatures or people, by name: a name with several tables is one line, so counts once.
+export const creatureCount = (ways: LootWays): number => ways.creatures.length;

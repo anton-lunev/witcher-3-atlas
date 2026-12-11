@@ -16,6 +16,7 @@ import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { stableJson } from "./json.ts";
 import type { ExtractContext } from "./run.ts";
+import type { TemplateScan } from "./template-scan.ts";
 import { type XmlElement, elementsUnder, parseXml } from "./xml.ts";
 
 /** The item definition folders the game reads: the base one and each add-on's, never `items_plus` (Loot definitions, C3). */
@@ -52,6 +53,8 @@ export interface LootTableDraft {
   readonly level: Bounds;
   readonly chance: number | undefined;
   readonly entries: ReadonlyArray<LootEntryDraft>;
+  /** A template's own inventory (Fixed inventories): each entry given on its own, none drawn. */
+  readonly fixed?: boolean;
 }
 
 /** One `<item>`. */
@@ -69,6 +72,8 @@ export interface ItemDraft {
 export interface ItemDefinition {
   /** `icon_path`, under `gameplay/gui_new/`. */
   readonly icon: string | undefined;
+  /** The depot path of the file that defines it, last. */
+  readonly file?: string;
   /** The add-on folder of the defining file, `dlc/<name>/data/`, or `""` for the base game. */
   readonly folder: string;
   readonly descriptionKey: string | undefined;
@@ -107,6 +112,8 @@ export interface LootIndex {
   readonly itemsRead: number;
   /** Each `items_plus` file whose definitions differ from its `items` twin, with what differs. */
   readonly plusDifferences: ReadonlyArray<{ readonly file: string; readonly reason: string }>;
+  /** The template pass whose tables were added (`withTemplateTables`). */
+  readonly templates?: TemplateScan;
 }
 
 interface Definitions {
@@ -307,7 +314,10 @@ function difference(base: Definitions | undefined, plus: Definitions): string | 
 export function readLootIndex(game: Game): LootIndex {
   const files: Array<SourceFile> = [];
   const tables = new Map<string, LootTableDraft>();
-  const items = new Map<string, Definitions["items"][number] & { readonly folder: string }>();
+  const items = new Map<
+    string,
+    Definitions["items"][number] & { readonly folder: string; readonly file: string }
+  >();
   const abilities = new Map<string, number>();
   const attributes = new Map<string, ReadonlyArray<AbilityAttribute>>();
   const crafts = new Map<string, CraftDraft>();
@@ -331,7 +341,7 @@ export function readLootIndex(game: Game): LootIndex {
     itemsRead += definitions.items.length;
     for (const table of definitions.tables) tables.set(table.name, { ...table, file });
     const folder = /^dlc\/[^/]+\/data\//.exec(path)?.[0] ?? "";
-    for (const item of definitions.items) items.set(item.name, { ...item, folder });
+    for (const item of definitions.items) items.set(item.name, { ...item, folder, file: path });
     for (const [name, quality] of definitions.abilities) abilities.set(name, quality);
   }
 
@@ -343,14 +353,14 @@ export function readLootIndex(game: Game): LootIndex {
   });
 
   const withQuality = new Map<string, ItemDraft>();
-  for (const [name, { abilities: names, extra, folder, ...item }] of items) {
+  for (const [name, { abilities: names, extra, folder, file, ...item }] of items) {
     const qualities = names.flatMap((ability) => abilities.get(ability) ?? []);
     const best = qualities.length === 0 ? undefined : Math.max(...qualities);
     withQuality.set(name, {
       ...item,
       quality:
         best !== undefined && Number.isInteger(best) && best >= 1 && best <= 5 ? best : undefined,
-      definition: { ...extra, folder, abilities: names },
+      definition: { ...extra, folder, file, abilities: names },
     });
   }
   return {
@@ -378,6 +388,12 @@ const certain = (entry: LootEntryDraft): boolean =>
  * `Unstated`. Any other chance is the game's number as `Stated`.
  */
 export function oddsOf(entry: LootEntryDraft, table: LootTableDraft): LootOdds {
+  // An inventory gives each entry on its own: no chance is always, a negative one unknown.
+  if (table.fixed === true) {
+    const { chance } = entry;
+    if (chance === undefined || chance >= CERTAIN_CHANCE) return { _tag: "Guaranteed" };
+    return chance < 0 ? { _tag: "Unstated" } : { _tag: "Stated", value: chance };
+  }
   const coversAll =
     (table.chance === undefined || table.chance >= CERTAIN_CHANCE) &&
     table.rolls.min >= table.entries.length;
@@ -434,15 +450,24 @@ function tableJson(table: LootTableDraft): LootTableJson {
       };
     }),
     source: table.file,
+    ...(table.fixed === true ? { fixed: true as const } : {}),
   };
 }
 
 /** The items a table of `used` can give that an item file defines: the items the atlas lists. */
-export function usedItemsOf(index: LootIndex, used: ReadonlySet<string>): ReadonlySet<string> {
+export function usedItemsOf(
+  index: LootIndex,
+  used: ReadonlySet<string>,
+  ngPlus: ReadonlyMap<string, string> = new Map(),
+): ReadonlySet<string> {
   const items = new Set<string>();
   for (const table of index.tables.values()) {
     if (!used.has(table.name)) continue;
     for (const entry of table.entries) if (index.items.has(entry.item)) items.add(entry.item);
+  }
+  // A New Game+ diagram is shown where its base diagram is: the game swaps it in there.
+  for (const [item, base] of ngPlus) {
+    if (items.has(base) && index.items.has(item)) items.add(item);
   }
   return items;
 }
@@ -457,6 +482,8 @@ export interface LootExtras {
   readonly titles: ReadonlyMap<string, number | undefined>;
   /** Who gives each table's items (`lootGivers`). */
   readonly givers?: ReadonlyMap<string, LootGiver>;
+  /** Each New Game+ diagram and its base diagram (`readNewGamePlusSwaps`). */
+  readonly ngPlus?: ReadonlyMap<string, string>;
 }
 
 /** The categories whose game word, "Currency" and "Other", says nothing of an item (`item_category_other`, `item_category_misc`). */
@@ -505,10 +532,16 @@ export function buildLoot(
       }
     }
   }
-  const shownQuests = new Set<string>();
-  const named = new Set(
-    [...index.tables.values()].flatMap((table) => table.entries.map((entry) => entry.item)),
+  // A New Game+ diagram is shown where its base diagram is: the game swaps it in there.
+  const swaps = [...(extras?.ngPlus ?? [])].filter(
+    ([item, base]) => usedItems.has(base) && index.items.has(item),
   );
+  for (const [item] of swaps) usedItems.add(item);
+  const shownQuests = new Set<string>();
+  const named = new Set([
+    ...[...index.tables.values()].flatMap((table) => table.entries.map((entry) => entry.item)),
+    ...swaps.map(([item]) => item),
+  ]);
   const items = [...index.items.values()]
     .filter((item) => named.has(item.name))
     .toSorted(Order.mapInput(byName, (item: ItemDraft) => item.name))
@@ -588,6 +621,13 @@ export function buildLoot(
     tables,
     ...(extras?.details === undefined ? {} : extras.details),
     ...(quests.length === 0 ? {} : { quests }),
+    ...(swaps.length === 0
+      ? {}
+      : {
+          ngPlus: swaps
+            .toSorted(([one], [other]) => byName(one, other))
+            .map(([item, base]) => ({ item, base })),
+        }),
   });
   return { file: writeHashed(context.dataDir, "loot", "json", stableJson(encodeLoot(file))) };
 }

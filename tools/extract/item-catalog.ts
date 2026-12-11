@@ -11,6 +11,7 @@ import {
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import type { BrowseFacts } from "./item-details.ts";
+import { NPC_WEAPONS_FILE } from "./inventories.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
 import { stableJson } from "./json.ts";
 import { keyHash } from "./locales.ts";
@@ -79,6 +80,12 @@ export interface CatalogSources {
   readonly rewards: ReadonlyMap<string, ReadonlySet<string>>;
   /** Quest GUID to its journal title string. */
   readonly titles: ReadonlyMap<string, number | undefined>;
+  /** The diagrams and formulae Geralt knows from the start (`readStartingKnowledge`). */
+  readonly known?: ReadonlySet<string>;
+  /** The account and platform rewards (`readAccountRewards`). */
+  readonly account?: ReadonlySet<string>;
+  /** Items every inventory that holds them marks unlootable (`scanTemplates`). */
+  readonly unlootable?: ReadonlySet<string>;
 }
 
 const decodeQuestId = Schema.decodeSync(QuestId);
@@ -122,6 +129,20 @@ export function buildItemCatalog(
     const by = craftedBy.get(name);
     if (quest !== undefined) questIds.add(quest);
     for (const each of rewardOf) questIds.add(each);
+    // Only an item with no other way the catalogue knows; a drop's way the page checks itself.
+    const otherWay =
+      shown.has(name) ||
+      by !== undefined ||
+      rewardOf.length > 0 ||
+      sources.known?.has(name) === true ||
+      sources.account?.has(name) === true;
+    const notGiven = otherWay
+      ? undefined
+      : sources.unlootable?.has(name)
+        ? ("unlootable" as const)
+        : NPC_WEAPONS_FILE.test(item.definition?.file ?? "")
+          ? ("npc-weapon" as const)
+          : undefined;
     return [
       {
         id: decodeItemId(name),
@@ -139,6 +160,9 @@ export function buildItemCatalog(
           ? {}
           : { rewardOf: rewardOf.map((quest) => decodeQuestId(quest)) }),
         ...(quest === undefined ? {} : { questId: decodeQuestId(quest) }),
+        ...(sources.known?.has(name) === true ? { known: true as const } : {}),
+        ...(sources.account?.has(name) === true ? { account: true as const } : {}),
+        ...(notGiven === undefined ? {} : { notGiven }),
       },
     ];
   });
