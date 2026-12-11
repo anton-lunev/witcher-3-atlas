@@ -4,6 +4,8 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { use, useEffect } from "react";
 import {
   AtlasEntry,
+  BestiaryFile,
+  BestiaryStringsFile,
   CompletionFile,
   CompletionKeysFile,
   ContainersFile,
@@ -16,6 +18,7 @@ import {
   LocaleTag,
   LootFile,
   MerchantsFile,
+  MonstersFile,
   PinSymbolsFile,
   QuestIndex,
   RegionManifest,
@@ -114,6 +117,13 @@ export class AtlasData extends Context.Service<
     floorContainers(id: RegionId): Effect.Effect<FloorContainers | undefined, ManifestError>;
     herbs(id: RegionId): Effect.Effect<HerbsFile | undefined, ManifestError>;
     merchants(id: RegionId): Effect.Effect<MerchantsFile | undefined, ManifestError>;
+    monsters(id: RegionId): Effect.Effect<MonstersFile | undefined, ManifestError>;
+    // No request, and undefined, when the entry names no bestiary.
+    readonly bestiary: Effect.Effect<BestiaryFile | undefined, ManifestError>;
+    // The locale's description texts; undefined when the locale lists none.
+    bestiaryStrings(
+      locale: LocaleTag,
+    ): Effect.Effect<BestiaryStringsFile | undefined, ManifestError>;
     readonly loot: Effect.Effect<LootFile | undefined, ManifestError>;
     // No request, and undefined, when the entry names no interface elements file.
     readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>;
@@ -231,6 +241,20 @@ export class AtlasData extends Context.Service<
         return file === undefined ? undefined : yield* fetchJson(base + file, LootFile);
       });
 
+      const bestiary = Effect.gen(function* () {
+        const file = (yield* entry).bestiary;
+        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, BestiaryFile);
+      }).pipe(Effect.withSpan("AtlasData.bestiary"));
+
+      const bestiaryStrings = Effect.fn("AtlasData.bestiaryStrings")(function* (locale: LocaleTag) {
+        const listed = (yield* entry).locales.find((candidate) => candidate.tag === locale);
+        if (listed === undefined) return yield* notListed(locale);
+        const file = listed.bestiaryStrings;
+        return file === undefined
+          ? undefined
+          : yield* fetchJson(`${base}${file}`, BestiaryStringsFile);
+      });
+
       const uiElements = Effect.gen(function* () {
         const file = (yield* entry).uiElements;
         return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, UiElementsFile);
@@ -282,6 +306,9 @@ export class AtlasData extends Context.Service<
         floorContainers: regionalFile("containerFloors", FloorContainers),
         herbs: regionalFile("herbs", HerbsFile),
         merchants: regionalFile("merchants", MerchantsFile),
+        monsters: regionalFile("monsters", MonstersFile),
+        bestiary,
+        bestiaryStrings,
         loot,
         uiElements,
         pinSymbols,
@@ -340,6 +367,11 @@ export const floorContainersAtom = Atom.family((id: RegionId) =>
 );
 export const herbsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.herbs(id)));
 export const merchantsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.merchants(id)));
+export const monstersAtom = Atom.family((id: RegionId) => dataAtom((data) => data.monsters(id)));
+export const bestiaryAtom = dataAtom((data) => data.bestiary);
+export const bestiaryStringsAtom = Atom.family((locale: LocaleTag) =>
+  dataAtom((data) => data.bestiaryStrings(locale)),
+);
 export const lootAtom = dataAtom((data) => data.loot);
 export const uiElementsAtom = dataAtom((data) => data.uiElements);
 export const pinSymbolsAtom = dataAtom((data) => data.pinSymbols);

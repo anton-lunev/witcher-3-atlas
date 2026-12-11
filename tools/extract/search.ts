@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
 import {
+  BestiaryFile,
   ContainersFile,
   FeaturesFile,
   GwentFile,
@@ -9,6 +10,7 @@ import {
   ItemDetailsFile,
   LootFile,
   MerchantsFile,
+  MonstersFile,
   QuestIndex,
   type RegionId,
   type RegionManifest,
@@ -43,6 +45,7 @@ export function buildSearch(
   regions: ReadonlyArray<WrittenRegion>,
   loot: string | undefined,
   gwent: string | undefined,
+  bestiary?: string,
 ): string {
   const optional = <S extends Schema.ConstraintDecoder<unknown>>(
     dir: string,
@@ -63,10 +66,12 @@ export function buildSearch(
       featured: optional(dir, files.featuredContainers, ContainersFile),
       containers: optional(dir, files.containers, ContainersFile),
       herbs: optional(dir, files.herbs, HerbsFile),
+      monsters: optional(dir, files.monsters, MonstersFile),
     })),
     loot: lootFile,
     gwent: optional(context.dataDir, gwent, GwentFile),
     details,
+    bestiary: optional(context.dataDir, bestiary, BestiaryFile),
   });
   return writeHashed(context.dataDir, "search", "json", stableJson(encodeSearch(index)));
 }

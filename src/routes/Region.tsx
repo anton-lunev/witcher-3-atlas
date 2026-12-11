@@ -101,6 +101,11 @@ import { countFeatures, isVisible, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { zoomBy } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
+import { monsterPinArt } from "../map/monsters.ts";
+import { MonsterCard } from "../monsters/MonsterCard.tsx";
+import { NestMonsters } from "../monsters/NestMonsters.tsx";
+import { spawnTitle, useMonsters } from "../monsters/useMonsters.ts";
+import { MonsterFilters } from "../ui/MonsterFilters.tsx";
 import { RegionOverview } from "../map/RegionOverview.tsx";
 import {
   mapMarkers,
@@ -337,7 +342,8 @@ function RegionPage(): ReactNode {
   const questsResult = useDataAtom(questsAtom(id));
   const quests = successOf(questsResult);
   const legend = successOf(useDataAtom(legendAtom));
-  const art = usePinArt(id, usePixelRatio());
+  const pixelRatio = usePixelRatio();
+  const art = usePinArt(id, pixelRatio);
   const filters = useAtomValue(filtersAtom);
   const storage = useAtomValue(progressStorageAtom);
   // What shows; marking writes the manual source, so the M hint reads that one.
@@ -404,6 +410,17 @@ function RegionPage(): ReactNode {
       : pinsById(features).get(search.sel);
   const indoor = useIndoorFloor({ index, map });
   const catalog = useCatalog(id, search.sel, strings);
+  const monsters = useMonsters(id, search.sel, strings);
+  const spawn = monsters.spawn;
+  const spawnName =
+    spawn === undefined || monsters.index === undefined
+      ? undefined
+      : spawnTitle(spawn, monsters.index, strings);
+  const monsterArt =
+    monsters.index === undefined ||
+    (monsters.pins.length === 0 && monsters.selectionPins.length === 0)
+      ? undefined
+      : monsterPinArt(monsters.index.file, pixelRatio, art);
   const vendor = catalog.vendor?.merchant;
   const gwentResult = useDataAtom(gwentAtom);
   const gwent = successOf(gwentResult);
@@ -416,13 +433,15 @@ function RegionPage(): ReactNode {
         ? merchantName(vendor, catalog.merchants, strings)
         : plant !== undefined
           ? herbName(plant.kind, strings)
-          : catalog.container !== undefined
-            ? containerDetailsTitle(catalog.container, strings)
-            : catalog.wantsContainer
-              ? containerFloorRow === undefined
-                ? search.sel
-                : containerTitle(containerFloorRow.kind, containerFloorRow.nameStringId, strings)
-              : undefined;
+          : spawnName !== undefined
+            ? spawnName
+            : catalog.container !== undefined
+              ? containerDetailsTitle(catalog.container, strings)
+              : catalog.wantsContainer
+                ? containerFloorRow === undefined
+                  ? search.sel
+                  : containerTitle(containerFloorRow.kind, containerFloorRow.nameStringId, strings)
+                : undefined;
   // Guides have pages for game-named things only: a pin type's or container kind's name is not one,
   // nor a name several of the game's characters carry ("Merchant", docs/ui.md §6.8).
   const typeName =
@@ -435,7 +454,13 @@ function RegionPage(): ReactNode {
   const gameNamed =
     (nameStringId !== undefined && legend?.sharedNameStringIds?.includes(nameStringId) !== true) ||
     plant !== undefined;
-  const guideTitle = gameNamed && selectedLabel !== typeName ? selectedLabel : undefined;
+  // A spawn of one entry has that monster's page.
+  const guideTitle =
+    gameNamed && selectedLabel !== typeName
+      ? selectedLabel
+      : spawn?.entries.length === 1
+        ? spawnName
+        : undefined;
   const vendorAt =
     catalog.vendor === undefined ? undefined : merchantPosition(catalog.vendor.phase.location);
   const title =
@@ -453,6 +478,7 @@ function RegionPage(): ReactNode {
             selected?.position ??
               vendorAt ??
               plant?.position ??
+              spawn?.position ??
               catalog.container?.container.position ??
               containerFloorRow?.position,
           ),
@@ -530,6 +556,8 @@ function RegionPage(): ReactNode {
         pinsById(catalog.extraContainers).get(id) ??
         pinsById(catalog.herbPins).get(id) ??
         pinsById(catalog.selectionPins).get(id) ??
+        pinsById(monsters.pins).get(id) ??
+        pinsById(monsters.selectionPins).get(id) ??
         pinsById(itemPins).get(id));
   // The open quest's own start shows no second card: the journal already holds it.
   const startQuest =
@@ -902,24 +930,30 @@ function RegionPage(): ReactNode {
   // Hidden tabs stay mounted (docs/ui.md 9.2), but the Items code loads on the tab's first visit.
   const itemsShown = desktop ? panelOpen && leftTab === "items" : shownTab === "items";
   if (itemsShown && !itemsSeen) setItemsSeen(true);
+  const filtersShown = desktop ? panelOpen && leftTab === "filters" : shownTab === "filters";
   // The legend's summary counts everything drawn: pins, catalogue layers and quest marks.
   const shownPin = (pin: Feature, pinFilters: Filters) =>
     isVisible(pin, pinFilters) &&
     !(filters.hideFound === true && found(progress, featureKey(pin.id)));
-  const drawn = {
-    visible:
-      mapPins.filter((pin) => shownPin(pin, filters)).length +
-      catalog.herbPins.length +
-      catalog.extraContainers.filter((pin) =>
-        shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)),
-      ).length +
-      drawnMarkers.length,
-    total:
-      allMapPins.length +
-      catalog.herbPins.length +
-      catalog.extraContainers.length +
-      (quests === undefined ? 0 : mapMarkers(quests.quests, search.quest, spoilers, []).length),
-  };
+  const drawn = filtersShown
+    ? {
+        visible:
+          mapPins.filter((pin) => shownPin(pin, filters)).length +
+          catalog.herbPins.length +
+          catalog.extraContainers.filter((pin) =>
+            shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)),
+          ).length +
+          monsters.pins.filter((pin) => shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)))
+            .length +
+          drawnMarkers.length,
+        total:
+          allMapPins.length +
+          catalog.herbPins.length +
+          catalog.extraContainers.length +
+          monsters.pins.length +
+          (quests === undefined ? 0 : mapMarkers(quests.quests, search.quest, spoilers, []).length),
+      }
+    : undefined;
   const questLoadFailed = isSettledFailure(questsResult);
   const interiors = index?.interiors ?? [];
   // docs/ui.md §6.13, Quest camera: an opened quest is fitted into the open map once the journal
@@ -984,6 +1018,7 @@ function RegionPage(): ReactNode {
   const selectedFloor =
     (selected === undefined ? undefined : (floors.get(selected.id) ?? selected.floorId)) ??
     plant?.floorId ??
+    spawn?.floorId ??
     catalog.vendor?.phase.interior?.floorId ??
     (containerFloor === undefined
       ? containerFloorRow?.floorId
@@ -1293,6 +1328,7 @@ function RegionPage(): ReactNode {
         </>
       }
       catalog={<CatalogFilters catalog={catalog.filterState} strings={strings} art={art} />}
+      monsters={<MonsterFilters monsters={monsters} strings={strings} />}
       summary={
         <>
           {/* Below 64 rem the chip heads the Filters tab (docs/ui.md 6.24). */}
@@ -1303,7 +1339,7 @@ function RegionPage(): ReactNode {
       catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
       onResetCatalog={catalog.reset}
       onHideCatalog={catalog.hide}
-      drawn={drawn}
+      {...(drawn === undefined ? {} : { drawn })}
     />
   );
   const checklist = (
@@ -1433,6 +1469,62 @@ function RegionPage(): ReactNode {
       }
     />
   );
+  const otherDetails =
+    vendor === undefined &&
+    !catalog.wantsContainer &&
+    plant === undefined &&
+    cardKinds.length === 0 &&
+    setGiven.length === 0 ? null : (
+      <>
+        {setGiven.length === 0 ? null : (
+          <Suspense fallback={null}>
+            <LazySetItemsNote given={setGiven} strings={strings} />
+          </Suspense>
+        )}
+        {cardKinds.length === 0 || itemName === undefined ? null : (
+          <ChosenCardNote
+            kinds={cardKinds}
+            card={namedItemText(strings, itemName) ?? t("items.unnamed")}
+          />
+        )}
+        {vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
+          <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
+            <Suspense fallback={null}>
+              {vendor === undefined ? null : (
+                <LazyMerchantDetails
+                  merchant={vendor}
+                  phaseNumber={catalog.vendor?.index ?? 0}
+                  kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
+                  merchants={catalog.merchants}
+                  strings={strings}
+                  onPosition={selectMerchant}
+                />
+              )}
+              {!catalog.wantsContainer ? null : (
+                <LazyContainerContents
+                  details={catalog.container}
+                  loot={catalog.loot}
+                  strings={strings}
+                  failed={catalog.failed}
+                />
+              )}
+            </Suspense>
+          </div>
+        )}
+      </>
+    );
+  const nestSpawns = monsters.nestSpawns(selected?.id);
+  const monsterDetails =
+    monsters.index === undefined ? null : spawn !== undefined ? (
+      <MonsterCard spawn={spawn} index={monsters.index} strings={strings} />
+    ) : (
+      <NestMonsters
+        spawns={nestSpawns}
+        index={monsters.index}
+        strings={strings}
+        onSelect={(linked) => selectPin(linked)}
+      />
+    );
   const featureCard =
     selectedLabel === undefined ? null : (
       <OpenQuest value={questOpener}>
@@ -1458,49 +1550,10 @@ function RegionPage(): ReactNode {
           progressKey={selectedKey}
           progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
           details={
-            vendor === undefined &&
-            !catalog.wantsContainer &&
-            plant === undefined &&
-            cardKinds.length === 0 &&
-            setGiven.length === 0 ? null : (
-              <>
-                {setGiven.length === 0 ? null : (
-                  <Suspense fallback={null}>
-                    <LazySetItemsNote given={setGiven} strings={strings} />
-                  </Suspense>
-                )}
-                {cardKinds.length === 0 || itemName === undefined ? null : (
-                  <ChosenCardNote
-                    kinds={cardKinds}
-                    card={namedItemText(strings, itemName) ?? t("items.unnamed")}
-                  />
-                )}
-                {vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
-                  <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
-                    <Suspense fallback={null}>
-                      {vendor === undefined ? null : (
-                        <LazyMerchantDetails
-                          merchant={vendor}
-                          phaseNumber={catalog.vendor?.index ?? 0}
-                          kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
-                          merchants={catalog.merchants}
-                          strings={strings}
-                          onPosition={selectMerchant}
-                        />
-                      )}
-                      {!catalog.wantsContainer ? null : (
-                        <LazyContainerContents
-                          details={catalog.container}
-                          loot={catalog.loot}
-                          strings={strings}
-                          failed={catalog.failed}
-                        />
-                      )}
-                    </Suspense>
-                  </div>
-                )}
-              </>
-            )
+            <>
+              {otherDetails}
+              {monsterDetails}
+            </>
           }
           onGoInside={
             selectedFloor === undefined || inside
@@ -1889,6 +1942,26 @@ function RegionPage(): ReactNode {
               labels={catalog.herbLabels}
               indoor={indoor.pins}
               forceGrouping
+            />
+          )}
+          {monsters.pins.length === 0 ? null : (
+            <FeatureLayer
+              features={monsters.pins}
+              filters={ownSwitchFilters(filters.hiddenExpansions)}
+              selected={search.sel}
+              art={monsterArt}
+              labels={catalog.herbLabels}
+              indoor={indoor.pins}
+            />
+          )}
+          {monsters.selectionPins.length === 0 ? null : (
+            <FeatureLayer
+              features={monsters.selectionPins}
+              filters={EVERY_PIN}
+              selected={search.sel}
+              art={monsterArt}
+              labels={catalog.herbLabels}
+              indoor={indoor.pins}
             />
           )}
           {catalog.selectionPins.length === 0 ? null : (

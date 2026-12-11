@@ -1,10 +1,12 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import {
+  BestiaryFile,
   ContainersFile,
   ItemDetailsFile,
   FeaturesFile,
   LootFile,
+  MonstersFile,
   QuestIndex,
   RegionId,
   SearchFile,
@@ -355,4 +357,74 @@ test("a quest with no start on the map is placed by its first objective with a p
     ["started", "400"],
     ["nowhere", undefined],
   ]);
+});
+
+test("each named bestiary entry is one monster row counting the spawns of each region", () => {
+  const entry = (id: string, nameStringId?: string, icon?: string) => ({
+    id,
+    tag: id,
+    ...(nameStringId === undefined ? {} : { nameStringId }),
+    ...(icon === undefined ? {} : { icon }),
+    weaknesses: [],
+    descriptions: [],
+    drops: [],
+    quests: [],
+    expansion: "base",
+    regions: [],
+    source: { ...layer, recordIndex: 0 },
+  });
+  const bestiary = Schema.decodeUnknownSync(BestiaryFile)({
+    families: [],
+    entries: [
+      entry("WOLF", "300", "data/bestiary/wolf.0000000000000000.webp"),
+      entry("BAT", "301"),
+      entry("NAMELESS"),
+    ],
+    quests: [],
+  });
+  const spawn = (id: string, entries: ReadonlyArray<string>) => ({
+    id,
+    position: { x: 0, y: 0, z: 0 },
+    across: 100,
+    entries: entries.map((each) => ({ entry: each })),
+    conditions: [],
+    availability: "new-game",
+    expansion: "base",
+    source: { _tag: "Encounter", bundle: "b", depotPath: "p", chunk: 1 },
+  });
+  const monsters = (region: string, spawns: ReadonlyArray<unknown>) =>
+    Schema.decodeUnknownSync(MonstersFile)({ region, spawns });
+  const file = searchIndex({
+    regions: [
+      {
+        id: FIXTURE_LAND,
+        features: [],
+        monsters: monsters("fixture-land", [
+          spawn("fixture-land/Encounter/a", ["WOLF", "NAMELESS"]),
+          spawn("fixture-land/Encounter/b", ["WOLF"]),
+        ]),
+      },
+      { id: Schema.decodeSync(RegionId)("other-land"), features: [] },
+      {
+        id: Schema.decodeSync(RegionId)("far-land"),
+        features: [],
+        monsters: monsters("far-land", [spawn("far-land/Encounter/c", ["WOLF"])]),
+      },
+    ],
+    bestiary,
+  });
+  expect(file.monsters).toEqual([
+    {
+      entry: "WOLF",
+      nameStringId: "300",
+      icon: "data/bestiary/wolf.0000000000000000.webp",
+      spawns: [
+        { region: 0, count: 2 },
+        { region: 2, count: 1 },
+      ],
+    },
+    { entry: "BAT", nameStringId: "301", spawns: [] },
+  ]);
+  expect(() => Schema.decodeSync(SearchFile)(file)).not.toThrow();
+  expect(searchIndex({ regions: [] }).monsters).toBeUndefined();
 });

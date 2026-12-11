@@ -5,6 +5,7 @@ import { Predicate, Schema } from "effect";
 import { completionKeys, completionTags, type GroupKeys } from "../src/data/completion.ts";
 import {
   AtlasEntry,
+  BestiaryFile,
   CompletionFile,
   CompletionKeysFile,
   ContainersFile,
@@ -18,6 +19,7 @@ import {
   LegendFile,
   LootFile,
   MerchantsFile,
+  MonstersFile,
   PinSymbolsFile,
   QuestIndex,
   RegionManifest,
@@ -58,6 +60,8 @@ const decodeInteriors = Schema.decodeUnknownSync(InteriorIndex);
 const decodeFeatures = Schema.decodeUnknownSync(FeaturesFile);
 const decodeQuests = Schema.decodeUnknownSync(QuestIndex);
 const decodeMerchants = Schema.decodeUnknownSync(MerchantsFile);
+const decodeBestiary = Schema.decodeUnknownSync(BestiaryFile);
+const decodeMonsters = Schema.decodeUnknownSync(MonstersFile);
 const decodeStrings = Schema.decodeUnknownSync(StringsFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
@@ -317,6 +321,26 @@ export function validateDist(
     if (loot === undefined) problems.add(`no loot file for ${file}`);
     else if (!tableIds.has(table)) problems.add(`unknown loot table: ${table} in ${file}`);
   };
+  // Every bestiary entry a spawn, search row or creature giver names, and every table an entry drops.
+  const bestiary =
+    atlas.bestiary === undefined ? undefined : readManifest(atlas.bestiary, decodeBestiary);
+  const bestiaryIds = new Set<string>(bestiary?.entries.map(({ id }) => id) ?? []);
+  const requireEntry = (file: string, id: string): void => {
+    if (atlas.bestiary === undefined) problems.add(`no bestiary file for ${file}`);
+    else if (bestiary !== undefined && !bestiaryIds.has(id))
+      problems.add(`unknown bestiary entry: ${id} in ${file}`);
+  };
+  for (const entry of bestiary?.entries ?? []) {
+    for (const table of entry.drops) requireTable(atlas.bestiary ?? "", table);
+  }
+  for (const table of loot?.tables ?? []) {
+    if (table.giver?._tag !== "Creature") continue;
+    for (const id of table.giver.bestiary ?? []) requireEntry(atlas.loot ?? "", id);
+  }
+  for (const row of search?.monsters ?? []) {
+    requireEntry(atlas.search ?? "", row.entry);
+    if (row.icon !== undefined) requireHashed(row.icon);
+  }
   // A quest-placed table is a container's and its quest's; docs/data-sources.md, Quest-placed items.
   const lootTables = new Map(loot?.tables.map((table) => [table.id, table]) ?? []);
   const placedNamed = new Set<string>();
@@ -354,6 +378,7 @@ export function validateDist(
       containers,
       featuredContainers,
       containerFloors,
+      monsters,
     } = manifest.files;
     const featuresFile = readManifest(posix.join(manifestDir, features), decodeFeatures);
     if (featuresFile === undefined) regionsRead = false;
@@ -439,6 +464,15 @@ export function validateDist(
       const questTotal =
         quests === undefined ? undefined : (questIndex?.quests.length ?? hub.totals.quests);
       if (hub.totals.quests !== questTotal) problems.add(`world view quests total: ${hub.hub}`);
+    }
+    if (monsters !== undefined) {
+      const file = posix.join(manifestDir, monsters);
+      const featureIds = new Set<string>(featuresFile?.features.map(({ id }) => id) ?? []);
+      for (const spawn of readManifest(file, decodeMonsters)?.spawns ?? []) {
+        for (const { entry } of spawn.entries) requireEntry(file, entry);
+        if (spawn.nest !== undefined && featuresFile !== undefined && !featureIds.has(spawn.nest))
+          problems.add(`unknown nest pin: ${spawn.nest} in ${file}`);
+      }
     }
     let merchantsFile: MerchantsFile | undefined;
     if (merchants !== undefined) {
