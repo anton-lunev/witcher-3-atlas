@@ -13,9 +13,13 @@ import {
   overlapOf,
   wallAngle,
 } from "../../tools/extract/picture-fit.ts";
-import { keepBuildingsWhole } from "../../tools/extract/interiors.ts";
+import {
+  adoptBuildingScale,
+  fitPictures,
+  keepBuildingsWhole,
+} from "../../tools/extract/interiors.ts";
 import type { Picture } from "../../tools/extract/plan-levels.ts";
-import { floor } from "../builders.ts";
+import { floor, index, interior } from "../builders.ts";
 
 // A 96 × 64 px picture whose drawn pixels are those `inside` picks, by offset from the centre in
 // pixels with `a` right and `b` up.
@@ -184,13 +188,17 @@ test("a small building standing free is corrected, and the same building inside 
   expect(fitted.fix?.metresPerPixel).toBe(0.125);
   // Inside the roof of a wall walk, every placement reads roof inside and out alike.
   const surround: RoofSampler = () => 1;
-  expect(fitPicture(building(0, 10, 10), [hut(surround), hut(surround)], SCALES)).toEqual({
-    verdict: "roofs-flat",
-  });
+  expect(fitPicture(building(0, 10, 10), [hut(surround), hut(surround)], SCALES).verdict).toBe(
+    "roofs-flat",
+  );
 });
 
 test("without roofs to confirm it, a correction is not made", () => {
-  expect(fitPicture(building(0), [instance(0.375)], SCALES)).toEqual({ verdict: "no-roofs" });
+  const unconfirmed = fitPicture(building(0), [instance(0.375)], SCALES);
+  expect(unconfirmed.verdict).toBe("no-roofs");
+  expect(unconfirmed.fix).toBeUndefined();
+  // What the outlines chose is kept for the building to adopt.
+  expect(unconfirmed.proposal?.metresPerPixel).toBe(0.25);
 });
 
 test("a building drawn turned inside its picture is turned back onto its footprint", () => {
@@ -264,4 +272,92 @@ test("when the roofs refuse one picture of a building, the building's other pict
   expect([...kept.fixes.keys()].toSorted()).toEqual(["hut", "tower_floor_3"]);
   expect(kept.verdicts.get("tower_floor_2")).toBe("building-refused");
   expect(kept.verdicts.get("hut")).toBe("fitted");
+});
+
+const scaleFix = (metresPerPixel: number | undefined, turn = 0): PictureFix => ({
+  turn,
+  metresPerPixel,
+  before: 0.4,
+  after: 0.9,
+  roofBefore: 0.3,
+  roofAfter: 0.5,
+});
+const names = (...each: ReadonlyArray<string>) =>
+  each.map((name) => ({ name, image: { path: `floors-0/${name}.webp` } }));
+
+test("a picture that loses its scale with one building takes it from every other building it is drawn in", () => {
+  const kept = keepBuildingsWhole(
+    // The second house is listed first: one pass would judge it before `shared` lost its scale.
+    [
+      { kind: "component", floors: names("shared", "annex") },
+      { kind: "component", floors: names("cellar", "shared") },
+    ],
+    new Map([
+      ["shared", scaleFix(0.25)],
+      ["annex", scaleFix(0.25)],
+    ]),
+    new Map<string, FitVerdict>([
+      ["cellar", "roofs-worse"],
+      ["shared", "fitted"],
+      ["annex", "fitted"],
+    ]),
+  );
+  expect([...kept.fixes.keys()]).toEqual([]);
+  expect(kept.verdicts.get("annex")).toBe("building-refused");
+});
+
+test("a floor the roofs leave unconfirmed takes its building's scale when its outlines chose the same", () => {
+  const house = [{ kind: "component" as const, floors: names("ground", "upper", "attic") }];
+  const fits = {
+    fixes: new Map([
+      ["upper", scaleFix(0.25)],
+      ["attic", scaleFix(0.25)],
+    ]),
+    verdicts: new Map<string, FitVerdict>([
+      ["ground", "roofs-flat"],
+      ["upper", "fitted"],
+      ["attic", "fitted"],
+    ]),
+  };
+  const adopted = adoptBuildingScale(house, fits, new Map([["ground", scaleFix(0.25)]]));
+  expect(adopted.fixes.get("ground")?.metresPerPixel).toBe(0.25);
+  expect(adopted.verdicts.get("ground")).toBe("building-scale");
+  // Outlines that chose another scale, or a turn, do not agree.
+  for (const proposal of [scaleFix(0.375), scaleFix(0.25, 90)]) {
+    const kept = adoptBuildingScale(house, fits, new Map([["ground", proposal]]));
+    expect(kept.fixes.has("ground")).toBe(false);
+    expect(kept.verdicts.get("ground")).toBe("roofs-flat");
+  }
+  // Roofs that disagree refuse it.
+  const worse = { ...fits, verdicts: new Map(fits.verdicts).set("ground", "roofs-worse") };
+  expect(
+    adoptBuildingScale(house, worse, new Map([["ground", scaleFix(0.25)]])).fixes.has("ground"),
+  ).toBe(false);
+  // Another building drawing it at its stored scale keeps it there.
+  const shed = { kind: "component" as const, floors: names("ground", "loft") };
+  expect(
+    adoptBuildingScale([...house, shed], fits, new Map([["ground", scaleFix(0.25)]])).fixes.has(
+      "ground",
+    ),
+  ).toBe(false);
+});
+
+test("a turn decided by the floor below is judged again once that floor is corrected", () => {
+  // The ground floor draws its L turned 110°, which its own walls correct; as stored it registers
+  // with the upper floor's two quarter turns alike (0.33 and 0.36), corrected it decides one.
+  const stored = (id: string, name: string, minZ: number) => ({
+    ...floor(id, name, CENTRE, 30, FOOTPRINT, minZ, minZ + 3, [96, 64]),
+    metresPerPixel: 0.25,
+  });
+  const house = index([interior("h", [stored("h.1", "ground", 0), stored("h.2", "upper", 3)])]);
+  const pictures = new Map([
+    ["ground", ell(110)],
+    ["upper", ell(90)],
+  ]);
+  const fits = fitPictures([{ index: house, scale: 0.25, roofs: roofs() }], SCALES, (name) =>
+    pictures.get(name),
+  );
+  // Within the 1° its jagged walls allow, as above.
+  expect(Math.abs((fits.fixes.get("ground")?.turn ?? 0) - 70)).toBeLessThan(1.5);
+  expect(fits.fixes.get("upper")?.turn).toBe(90);
 });

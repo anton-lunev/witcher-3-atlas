@@ -870,63 +870,107 @@ export function fitAllPictures(
   textures: TextureCache,
   regions: ReadonlyArray<FitRegion>,
   scales: ReadonlyArray<number>,
-): {
-  readonly fixes: ReadonlyMap<string, PictureFix>;
-  readonly verdicts: ReadonlyMap<string, FitVerdict>;
-} {
+): PictureFits {
   const known = interiorTextures(textures);
   const pictures = new Map<string, Picture | undefined>();
-  const pictureOf = (name: string): Picture | undefined => {
+  return fitPictures(regions, scales, (name) => {
     if (!pictures.has(name)) {
       const entry = known.get(name);
       pictures.set(name, entry === undefined ? undefined : alphaOf(textures.decode(entry)));
     }
     return pictures.get(name);
-  };
-  const byName = new Map<string, Array<PictureInstance & { readonly id: string }>>();
-  for (const region of regions) {
-    for (const interior of region.index.interiors) {
-      if (interior.kind !== "component") continue;
-      const floors = interior.floors.filter(isMapped).toSorted(byFloorId);
-      for (const floor of floors) {
-        const name = floor.name.toLowerCase();
-        if (known.get(name) === undefined) continue;
-        const siblings = floors.flatMap((other) => {
-          const picture = other === floor ? undefined : pictureOf(other.name.toLowerCase());
-          return picture === undefined
-            ? []
-            : [{ placement: { ...other, metresPerPixel: region.scale }, picture }];
-        });
-        const instance = {
-          id: floor.id,
-          floor,
-          scale: region.scale,
-          siblings,
-          ...(region.roofs === undefined ? {} : { roofs: region.roofs }),
-        };
-        byName.set(name, [...(byName.get(name) ?? []), instance]);
+  });
+}
+
+export interface PictureFits {
+  readonly fixes: ReadonlyMap<string, PictureFix>;
+  readonly verdicts: ReadonlyMap<string, FitVerdict>;
+}
+
+type FitResult = ReturnType<typeof fitPicture>;
+
+/**
+ * `fitAllPictures` over the pictures `pictureOf` decodes by lower-case name. A turn that the
+ * building's other floors decide is judged twice: against them as stored, then as corrected.
+ */
+export function fitPictures(
+  regions: ReadonlyArray<FitRegion>,
+  scales: ReadonlyArray<number>,
+  pictureOf: (name: string) => Picture | undefined,
+): PictureFits {
+  const interiors = regions.flatMap((region) => region.index.interiors);
+  // The instances of each picture with its siblings placed as `fixes` correct them, and the
+  // pictures with a corrected sibling.
+  const instancesOf = (fixes: ReadonlyMap<string, PictureFix>) => {
+    const byName = new Map<string, Array<PictureInstance>>();
+    const moved = new Set<string>();
+    for (const region of regions) {
+      for (const interior of region.index.interiors) {
+        if (interior.kind !== "component") continue;
+        const floors = interior.floors.filter(isMapped).toSorted(byFloorId);
+        for (const floor of floors) {
+          const name = floor.name.toLowerCase();
+          if (pictureOf(name) === undefined) continue;
+          const siblings = floors.flatMap((other) => {
+            const otherName = other.name.toLowerCase();
+            const picture = other === floor ? undefined : pictureOf(otherName);
+            if (picture === undefined) return [];
+            const fix = fixes.get(otherName);
+            if (fix !== undefined) moved.add(name);
+            const placement = {
+              centre: other.centre,
+              yaw: other.yaw + (fix?.turn ?? 0),
+              metresPerPixel: fix?.metresPerPixel ?? region.scale,
+            };
+            return [{ placement, picture }];
+          });
+          const instance = {
+            floor,
+            scale: region.scale,
+            siblings,
+            ...(region.roofs === undefined ? {} : { roofs: region.roofs }),
+          };
+          byName.set(name, [...(byName.get(name) ?? []), instance]);
+        }
       }
     }
-  }
-  const fixes = new Map<string, PictureFix>();
-  const verdicts = new Map<string, FitVerdict>();
-  for (const [name, instances] of [...byName].toSorted(byKey)) {
-    const picture = pictureOf(name);
-    if (picture === undefined) continue;
-    const { verdict, fix } = fitPicture(picture, instances, scales);
-    verdicts.set(name, verdict);
-    if (fix !== undefined) fixes.set(name, fix);
-  }
-  return keepBuildingsWhole(
-    regions.flatMap((region) => region.index.interiors),
-    fixes,
-    verdicts,
+    return { byName, moved };
+  };
+  const decide = (results: ReadonlyMap<string, FitResult>): PictureFits => {
+    const fixes = new Map<string, PictureFix>();
+    const verdicts = new Map<string, FitVerdict>();
+    const proposals = new Map<string, PictureFix>();
+    for (const [name, { verdict, fix, proposal }] of results) {
+      verdicts.set(name, verdict);
+      if (fix !== undefined) fixes.set(name, fix);
+      if (proposal !== undefined) proposals.set(name, proposal);
+    }
+    return adoptBuildingScale(interiors, keepBuildingsWhole(interiors, fixes, verdicts), proposals);
+  };
+  const fitEach = (
+    byName: ReadonlyMap<string, ReadonlyArray<PictureInstance>>,
+    again: (name: string) => FitResult | undefined,
+  ) =>
+    new Map(
+      [...byName].toSorted(byKey).flatMap(([name, instances]) => {
+        const picture = pictureOf(name);
+        if (picture === undefined) return [];
+        return [[name, again(name) ?? fitPicture(picture, instances, scales)] as const];
+      }),
+    );
+  const stored = fitEach(instancesOf(new Map()).byName, () => undefined);
+  // A later correction may move the floors a turn was judged against; only pictures with a
+  // corrected sibling can change. One more pass, not a loop: a turn decided on corrected floors stands.
+  const corrected = instancesOf(decide(stored).fixes);
+  return decide(
+    fitEach(corrected.byName, (name) => (corrected.moved.has(name) ? undefined : stored.get(name))),
   );
 }
 
 /**
  * The floors of one building were drawn together: when the roofs refuse one picture of a
  * component-kind building, no picture drawn with it changes scale, so its floors keep one scale.
+ * A picture that so loses its scale refuses the other buildings it is drawn in, until none changes.
  */
 export function keepBuildingsWhole(
   interiors: ReadonlyArray<{
@@ -935,26 +979,75 @@ export function keepBuildingsWhole(
   }>,
   fixes: ReadonlyMap<string, PictureFix>,
   verdicts: ReadonlyMap<string, FitVerdict>,
-): {
-  readonly fixes: ReadonlyMap<string, PictureFix>;
-  readonly verdicts: ReadonlyMap<string, FitVerdict>;
-} {
+): PictureFits {
   const kept = new Map(fixes);
   const judged = new Map(verdicts);
   const refused = new Set(
     [...verdicts].flatMap(([name, verdict]) => (verdict === "roofs-worse" ? [name] : [])),
   );
-  for (const interior of interiors) {
-    if (interior.kind !== "component") continue;
-    const names = interior.floors.map((floor) => floor.name.toLowerCase());
-    if (!names.some((name) => refused.has(name))) continue;
-    for (const name of names) {
-      if (kept.get(name)?.metresPerPixel === undefined) continue;
-      kept.delete(name);
-      judged.set(name, "building-refused");
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const interior of interiors) {
+      if (interior.kind !== "component") continue;
+      const names = interior.floors.map((floor) => floor.name.toLowerCase());
+      if (!names.some((name) => refused.has(name))) continue;
+      for (const name of names) {
+        if (kept.get(name)?.metresPerPixel === undefined) continue;
+        kept.delete(name);
+        judged.set(name, "building-refused");
+        refused.add(name);
+        changed = true;
+      }
     }
   }
   return { fixes: kept, verdicts: judged };
+}
+
+/**
+ * A picture whose outlines chose a scale that the roofs only left unconfirmed (`no-roofs`,
+ * `roofs-flat`) takes it, unturned, when every other drawn floor of each building it is drawn in
+ * was corrected to that same scale (`building-scale`). Otherwise a building would keep one floor
+ * at its stored scale under floors drawn at another.
+ */
+export function adoptBuildingScale(
+  interiors: ReadonlyArray<{
+    readonly kind: Interior["kind"];
+    readonly floors: ReadonlyArray<{ readonly name: string; readonly image?: unknown }>;
+  }>,
+  fits: PictureFits,
+  proposals: ReadonlyMap<string, PictureFix>,
+): PictureFits {
+  const fixes = new Map(fits.fixes);
+  const verdicts = new Map(fits.verdicts);
+  const buildings = interiors.flatMap((interior) =>
+    interior.kind === "component"
+      ? [
+          new Set(
+            interior.floors
+              .filter((floor) => floor.image !== undefined)
+              .map((floor) => floor.name.toLowerCase()),
+          ),
+        ]
+      : [],
+  );
+  for (const [name, proposal] of proposals) {
+    const verdict = fits.verdicts.get(name);
+    if (verdict !== "no-roofs" && verdict !== "roofs-flat") continue;
+    if (proposal.turn !== 0 || proposal.metresPerPixel === undefined) continue;
+    const others = buildings
+      .filter((names) => names.has(name))
+      .flatMap((names) => [...names].filter((other) => other !== name));
+    // Judged on the fits before any adoption, so one adopted picture never carries another.
+    if (
+      others.length > 0 &&
+      others.every((other) => fits.fixes.get(other)?.metresPerPixel === proposal.metresPerPixel)
+    ) {
+      fixes.set(name, proposal);
+      verdicts.set(name, "building-scale");
+    }
+  }
+  return { fixes, verdicts };
 }
 
 /** `index` with each component-kind floor whose picture `fixes` names turned by the fix and drawn at its scale. */

@@ -1162,12 +1162,12 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       {
         family: "interior-picture-fits",
         found: 177,
-        emitted: 45,
+        emitted: 46,
         skipped: [
           { reason: "building-refused", count: 2 },
           { reason: "fits", count: 62 },
           { reason: "no-roofs", count: 2 },
-          { reason: "roofs-flat", count: 2 },
+          { reason: "roofs-flat", count: 1 },
           { reason: "roofs-worse", count: 42 },
           { reason: "small-gain", count: 22 },
         ],
@@ -1208,6 +1208,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "gwent-player",
       "gwent-reward",
       "interior-duplicate-guid",
+      "interior-picture-fit",
       "interior-scale",
       "interior-texture",
       "item-name",
@@ -1230,6 +1231,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         "quest-start",
       ].map((kind) => unresolvedKinds.filter((each) => each === kind).length),
     ).toEqual([1, 1, 26, 15, 114, 59]);
+    // One row per picture the fit refused: 2 + 1 + 2 + 42 + 22 in the picture-fits row above.
+    expect(unresolvedKinds.filter((kind) => kind === "interior-picture-fit")).toHaveLength(69);
     expect(
       ["container-loot-table", "item-name", "items-plus", "loot-item"].map(
         (kind) => unresolvedKinds.filter((each) => each === kind).length,
