@@ -1,5 +1,11 @@
 import { Atom, type AsyncResult } from "effect/reactivity";
-import { DEFAULT_LOCALE, featuresAtom, legendAtom, stringsAtom, successOf } from "./atlas-data.ts";
+import {
+  activeLocaleAtom,
+  featuresAtom,
+  legendAtom,
+  stringsAtom,
+  successOf,
+} from "./atlas-data.ts";
 import { pinTypeName, textOf } from "./names.ts";
 import type { FeatureId, FeaturesFile, LegendFile, RegionId, StringsFile } from "./schema.ts";
 
@@ -27,7 +33,7 @@ function labelsOf(
 export const regionNamesAtom = Atom.family((region: RegionId) =>
   Atom.make((get) => ({
     labels: labelsOf(
-      get(stringsAtom(DEFAULT_LOCALE)),
+      get(stringsAtom(get(activeLocaleAtom))),
       get(featuresAtom(region)),
       successOf(get(legendAtom)),
     ),

@@ -1,4 +1,4 @@
-import { RegistryContext, useAtom } from "@effect/atom-react";
+import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Autocomplete,
@@ -16,7 +16,7 @@ import { Effect, Exit } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { useTranslation } from "react-i18next";
 import {
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   entryAtom,
   isSettledFailure,
   legendAtom,
@@ -227,11 +227,14 @@ export function SearchBox({
   const selectedItem = useRef<string>(undefined);
   const registry = use(RegistryContext);
   const fileResult = useOptionalDataAtom(wanted, searchAtom);
-  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const strings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const legend = successOf(useOptionalDataAtom(wanted, legendAtom));
   const entry = successOf(useDataAtom(entryAtom));
   const file = successOf(fileResult);
-  const index = file === undefined ? undefined : buildIndex({ file, strings, legend, entry });
+  const index =
+    file === undefined
+      ? undefined
+      : buildIndex({ file, strings, legend, entry, language: i18n.language });
   const typed = query.trim() !== "";
   const results: ReadonlyArray<readonly [SearchGroup, string, ReadonlyArray<SearchRow>]> =
     typed && index !== undefined

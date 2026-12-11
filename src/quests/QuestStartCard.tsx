@@ -1,8 +1,9 @@
+import { useAtomValue } from "@effect/atom-react";
 import { use, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import {
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   questsAtom,
   stringsAtom,
   successOf,
@@ -38,7 +39,7 @@ export function QuestStartTip(props: {
 }): ReactNode {
   const { t } = useTranslation();
   const quests = successOf(useDataAtom(questsAtom(useRegionParam())));
-  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const strings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const quest = quests?.quests.find(({ id }) => id === props.quest);
   const title = quest === undefined ? undefined : titleOf(strings, quest);
   if (quest === undefined || title === undefined) return null;

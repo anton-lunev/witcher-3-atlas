@@ -102,7 +102,8 @@ export function MapFilters(props: {
       </p>
       {props.summary}
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
-        <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-0.5">
+        {/* Guide links never narrower than its longest word: longer labels wrap, as Russian's do. */}
+        <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(min-content,1fr)_auto] lg:gap-x-0.5">
           <GroupPinsSetting />
           <GuideLinksSetting />
           <label className={LEGEND_CHECK_ROW}>

@@ -828,5 +828,10 @@
     "slotBlinders": "Blinders",
     "slotTrophy": "Trophy",
     "followPlayer": "Follow player"
+  },
+  "language": {
+    "heading": "Language",
+    "choose": "Language: {{name}}",
+    "failed": "The language could not be loaded"
   }
 }

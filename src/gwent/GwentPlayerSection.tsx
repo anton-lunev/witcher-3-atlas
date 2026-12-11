@@ -1,9 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { ReactNode } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Trans, useTranslation } from "react-i18next";
 import { formatList } from "../i18n/numbers.ts";
 import {
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   merchantsAtom,
   stringsAtom,
   successOf,
@@ -43,7 +44,7 @@ type Props =
 export function GwentPlayerSection(props: Props & { readonly region: RegionId }): ReactNode {
   const { t, i18n } = useTranslation();
   const gwent = successOf(useDataAtom(gwentAtom));
-  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const strings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const merchantsFile = successOf(useDataAtom(merchantsAtom(props.region)));
   const player =
     props.feature === undefined

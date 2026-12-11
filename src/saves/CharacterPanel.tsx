@@ -5,7 +5,7 @@ import { type ReactNode, use, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   catalogStringsAtom,
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   isSettledFailure,
   itemCatalogAtom,
   successOf,
@@ -75,7 +75,10 @@ export function CharacterPanel(props: { readonly onLeave: () => void }): ReactNo
 function Contents(props: { readonly inventory: SaveInventory }): ReactNode {
   const { t, i18n } = useTranslation();
   const catalogResult = useOptionalDataAtom(true, itemCatalogAtom);
-  const stringsResult = useOptionalDataAtom(true, catalogStringsAtom(DEFAULT_LOCALE));
+  const stringsResult = useOptionalDataAtom(
+    true,
+    catalogStringsAtom(useAtomValue(activeLocaleAtom)),
+  );
   const strings = successOf(stringsResult);
   if (isSettledFailure(catalogResult) || isSettledFailure(stringsResult)) {
     return <p className="w3-type-counter">{t("save.characterFailed")}</p>;

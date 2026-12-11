@@ -888,5 +888,10 @@
     "slotBlinders": "Шоры",
     "slotTrophy": "Трофей",
     "followPlayer": "Следить за игроком"
+  },
+  "language": {
+    "heading": "Язык",
+    "choose": "Язык: {{name}}",
+    "failed": "Не удалось загрузить язык"
   }
 }

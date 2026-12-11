@@ -165,6 +165,9 @@ const StringIdKey = Schema.String.pipe(Schema.decodeTo(StringId));
 export const StringsFile = Schema.Struct({
   locale: LocaleTag,
   strings: Schema.Record(StringIdKey, Schema.String),
+  // The atlas keys whose game string the extractor checked against `en/ui.json`, and that ID: the
+  // app lays only these over a catalogue (locales plan, D8). Absent before 2026-12-11.
+  gameUi: Schema.optionalKey(Schema.Record(Schema.String, StringId)),
 });
 export type StringsFile = typeof StringsFile.Type;
 
