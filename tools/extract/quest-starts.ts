@@ -261,6 +261,51 @@ export function ownQuestAttribution(
 /** How many phase blocks up the playing-graph rule looks. */
 const MAX_PLAYING_LEVELS = 4;
 
+/**
+ * The quests of the phase blocks that play a graph file, by the playing-graph rule: a block's own
+ * graph's quests, else those of the blocks that play its file, up to `MAX_PLAYING_LEVELS` up.
+ */
+function playingRule(graphs: QuestGraphs, questGuids: ReadonlySet<string>) {
+  const scopes = new Map<string, ReadonlyMap<number, ReadonlySet<string>>>();
+  const scopeOfFile = (path: string): ReadonlyMap<number, ReadonlySet<string>> => {
+    let scope = scopes.get(path);
+    const file = graphs.files.get(path);
+    if (scope === undefined && file !== undefined) {
+      scope = questsByGraphOf(file.resource, questGuids);
+      scopes.set(path, scope);
+    }
+    return scope ?? new Map();
+  };
+  const playing = (path: string, level: number, seen: Set<string>): ReadonlySet<string> => {
+    const quests = new Set<string>();
+    if (level > MAX_PLAYING_LEVELS || seen.has(path)) return quests;
+    seen.add(path);
+    for (const key of graphs.playedBy(path)) {
+      const block = graphs.block(key);
+      if (block === undefined) continue;
+      const parent = block.file.resource;
+      const named = scopeQuests(parent, block.chunk, scopeOfFile(parent.file));
+      for (const quest of named ?? playing(parent.file, level + 1, seen)) quests.add(quest);
+    }
+    return quests;
+  };
+  return { scopeOfFile, playing };
+}
+
+/** Each graph file another file plays, to the quests of its players (`playingRule`), where any. */
+export function playingQuests(
+  graphs: QuestGraphs,
+  questGuids: ReadonlySet<string>,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const { playing } = playingRule(graphs, questGuids);
+  return new Map(
+    [...graphs.files.keys()].flatMap((path) => {
+      const quests = playing(path, 1, new Set());
+      return quests.size === 0 ? [] : [[path, quests] as const];
+    }),
+  );
+}
+
 // A quest code at the start of a tag, file or journal name: q104, sq101, mq1033, mh105, cg700, th1009, hr201.
 const QUEST_CODE = /^(?:q|sq|mq|mh|cg|th|hr|br|ff)\d{3,4}(?=[^0-9]|$)/i;
 
@@ -287,29 +332,7 @@ export function readStartMarkers(
   codes: ReadonlyMap<string, ReadonlyArray<string>> = new Map(),
   located: ReadonlySet<string> = questGuids,
 ): StartScan {
-  const scopes = new Map<string, ReadonlyMap<number, ReadonlySet<string>>>();
-  const scopeOfFile = (path: string): ReadonlyMap<number, ReadonlySet<string>> => {
-    let scope = scopes.get(path);
-    const file = graphs.files.get(path);
-    if (scope === undefined && file !== undefined) {
-      scope = questsByGraphOf(file.resource, questGuids);
-      scopes.set(path, scope);
-    }
-    return scope ?? new Map();
-  };
-  const playing = (path: string, level: number, seen: Set<string>): ReadonlySet<string> => {
-    const quests = new Set<string>();
-    if (level > MAX_PLAYING_LEVELS || seen.has(path)) return quests;
-    seen.add(path);
-    for (const key of graphs.playedBy(path)) {
-      const block = graphs.block(key);
-      if (block === undefined) continue;
-      const parent = block.file.resource;
-      const named = scopeQuests(parent, block.chunk, scopeOfFile(parent.file));
-      for (const quest of named ?? playing(parent.file, level + 1, seen)) quests.add(quest);
-    }
-    return quests;
-  };
+  const { scopeOfFile, playing } = playingRule(graphs, questGuids);
   const byCode = (candidates: Iterable<string>, names: ReadonlyArray<string>) => {
     const wanted = new Set(names.flatMap((name) => questCode(name) ?? []));
     const matched = [...candidates].filter((quest) =>

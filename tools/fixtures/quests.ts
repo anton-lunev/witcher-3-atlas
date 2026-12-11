@@ -1,6 +1,7 @@
 import { QUEST_LEVELS_FILE, QUEST_MOUNTER_CLASS } from "../extract/quest-levels.ts";
 import { QUEST_PINS_CLASS } from "../extract/quests.ts";
 import type { FixturePart } from "./build.ts";
+import { SHARED_SCENE, THANKS_SCENE } from "./quest-givers.ts";
 import { flatPicture, roomEntity } from "./interiors.ts";
 import { pinRecord } from "./pins.ts";
 import { DLC_DEFINITION_CLASS, pinFile, pinsMounter } from "./regions.ts";
@@ -426,7 +427,12 @@ export const dynamicMappin = (
 /** `AddErrandsToTheNoticeBoard('fq_board', errands)` with one errand of `errand`'s stored fields. */
 const boardErrand = (
   parent: number,
-  errand: { readonly key?: string; readonly fact?: string; readonly fluff?: boolean },
+  errand: {
+    readonly key?: string;
+    readonly fact?: string;
+    readonly fluff?: boolean;
+    readonly added?: string;
+  },
 ): FixtureChunk =>
   scriptBlock(parent, "AddErrandsToTheNoticeBoard", [
     param("boardTag", "CName", "fq_board"),
@@ -436,6 +442,7 @@ const boardErrand = (
           ...optionalProp("errandStringKey", "String", errand.key),
           ...optionalProp("newQuestFact", "String", errand.fact),
           ...optionalProp("displayAsFluff", "Bool", errand.fluff),
+          ...optionalProp("addedItemName", "CName", errand.added),
         ],
       },
     ]),
@@ -503,6 +510,8 @@ const errandGraph = writeResource({
   imports: [
     { path: ROASTER_COMMUNITY, className: "CCommunity", flags: 0 },
     { path: PLAYED_GRAPH, className: "CQuestPhase", flags: 0 },
+    { path: THANKS_SCENE, className: "CStoryScene", flags: 0 },
+    { path: SHARED_SCENE, className: "CStoryScene", flags: 0 },
   ],
   chunks: [
     { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
@@ -547,6 +556,39 @@ const errandGraph = writeResource({
       parent: 1,
       properties: [prop("rewardName", "CName", "fixture_errand_reward")],
     },
+    // Quest 1 hands over the medal its scene's reward also gives, puts a lantern in the strongbox
+    // and a notice on the board, and plays the scene that gives the ring (tools/fixtures/quest-givers.ts).
+    scriptBlock(1, "AddItemQuest", [
+      param("targetTag", "CName", "PLAYER"),
+      param("itemName", "CName", "Fixture Medal"),
+      param("quantity", "Int32", 1),
+    ]),
+    scriptBlock(1, "AddItemQuest", [
+      param("targetTag", "CName", "fq_strongbox"),
+      param("itemName", "CName", "Fixture Lantern"),
+    ]),
+    // Arms a bandit with a halberd no bandit ever drops (tools/fixtures/inventories.ts).
+    scriptBlock(1, "AddItemQuest", [
+      param("targetTag", "CName", "fq_bandit"),
+      param("itemName", "CName", "Fixture Halberd"),
+    ]),
+    boardErrand(1, { key: "fixture_notice", added: "Fixture Notice" }),
+    {
+      className: "CQuestSceneBlock",
+      parent: 1,
+      properties: [prop("scene", "soft:CStoryScene", { import: 2 })],
+    },
+    {
+      className: "CQuestSceneBlock",
+      parent: 1,
+      properties: [prop("scene", "soft:CStoryScene", { import: 3 })],
+    },
+    // Geralt hands the miller a pebble: no give.
+    scriptBlock(1, "TransferItemQuest", [
+      param("sourceTag", "CName", "PLAYER"),
+      param("targetTag", "CName", "fq_miller"),
+      param("itemName", "CName", "Fixture Pebble"),
+    ]),
   ],
 });
 
@@ -556,8 +598,42 @@ const playedGraph = writeResource({
     { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
     { className: "CQuestGraph", parent: 0, properties: [] },
     dynamicMappin(1, "fq_ferry", true, "EDM_QuestAvailable"),
+    // Quest 1 plays the graph, so the cup it hands over is quest 1's.
+    scriptBlock(1, "AddItemQuest", [
+      param("targetTag", "CName", "PLAYER"),
+      param("itemName", "CName", "Fixture Cup"),
+    ]),
   ],
 });
+
+/** Quest 2's graph that plays the scene quest 1 also plays (tools/fixtures/quest-givers.ts). */
+const contractThanksGraph = writeResource({
+  imports: [{ path: SHARED_SCENE, className: "CStoryScene", flags: 0 }],
+  chunks: [
+    { className: "CQuestPhase", properties: [] },
+    { className: "CQuestGraph", parent: 0, properties: [] },
+    journalBlock(1, 3),
+    journalPath(2, Q2),
+    {
+      className: "CQuestSceneBlock",
+      parent: 1,
+      properties: [prop("scene", "soft:CStoryScene", { import: 0 })],
+    },
+  ],
+});
+
+/** A debug graph's give, and a living-world event's: neither is a quest's. */
+const giveGraph = (item: string) =>
+  writeResource({
+    chunks: [
+      { className: "CQuestPhase", properties: [] },
+      { className: "CQuestGraph", parent: 0, properties: [] },
+      scriptBlock(1, "AddItemQuest", [
+        param("targetTag", "CName", "PLAYER"),
+        param("itemName", "CName", item),
+      ]),
+    ],
+  });
 
 /**
  * Quest 2's start: reading the map, entering the gate's trigger, talking to
@@ -710,6 +786,26 @@ const looseGraph = writeResource({
     { className: "CQuest", properties: [] },
     { className: "CQuestGraph", parent: 0, properties: [] },
     dynamicMappin(1, "fq_miller", true, "EDM_QuestAvailable"),
+    // A graph no quest plays hands Geralt a towel and a spear: an unnamed quest's.
+    scriptBlock(1, "AddItemQuestExt", [
+      param("targetTag", "CName", "PLAYER"),
+      param("items", "array:2,0,SItemExt", [
+        {
+          struct: [
+            prop("itemName", "SItemNameProperty", {
+              struct: [prop("itemName", "CName", "Fixture Towel")],
+            }),
+          ],
+        },
+        {
+          struct: [
+            prop("itemName", "SItemNameProperty", {
+              struct: [prop("itemName", "CName", "Fixture Spear")],
+            }),
+          ],
+        },
+      ]),
+    ]),
   ],
 });
 
@@ -844,6 +940,9 @@ export const questsPart: FixturePart = {
     resource("gameplay/quests/fixture_shared.w2phase", sharedGraph),
     resource("gameplay/quests/fixture_loose.w2quest", looseGraph),
     resource(PLAYED_GRAPH, playedGraph),
+    resource("gameplay/quests/fixture_contract_thanks.w2phase", contractThanksGraph),
+    resource("gameplay/quests/debug/fixture_debug_gifts.w2phase", giveGraph("Fixture Trinket")),
+    resource("living_world/fixture_fair.w2phase", giveGraph("Fixture Club")),
     resource("gameplay/quests/fixture_contract.w2phase", contractGraph),
     resource("gameplay/quests/fixture_errand_play.w2phase", errandPlayGraph),
     // The add-on raises the contract from level 1; the wide world's level 1 is shown as none.

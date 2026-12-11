@@ -132,7 +132,12 @@ export function ItemSourcesPanel(props: {
           : found === undefined && catalog._tag === "failed"
             ? t("items.catalogFailed")
             : entry !== undefined
-              ? entry.craftedBy.length + entry.rewardOf.length > 0 ||
+              ? entry.craftedBy.length +
+                  entry.rewardOf.length +
+                  entry.givenBy.length +
+                  entry.placedBy.length >
+                  0 ||
+                entry.unnamedQuest !== undefined ||
                 entry.known ||
                 entry.account ||
                 ways === undefined ||
@@ -192,7 +197,12 @@ export function ItemSourcesPanel(props: {
         </Button>
       )}
       {entry === undefined || catalog._tag !== "ready" ? null : (
-        <CatalogSources entry={entry} strings={catalog.strings} onOpenItem={props.onOpenItem} />
+        <CatalogSources
+          entry={entry}
+          strings={catalog.strings}
+          onOpenItem={props.onOpenItem}
+          ways={ways}
+        />
       )}
       {ways === undefined || state._tag !== "ready" ? null : (
         <LootSources
