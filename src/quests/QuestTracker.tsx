@@ -9,7 +9,7 @@ import { textOf } from "../data/names.ts";
 import type { ObjectiveId, Quest, StringsFile } from "../data/schema.ts";
 import { found, objectiveProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { SHOWN_AHEAD, focusOf, objectiveRows, type FloorOwner, type Focus } from "./model.ts";
 
@@ -19,7 +19,7 @@ export function TrackerTitle(props: {
     readonly keys: string | undefined;
   };
 }): ReactNode {
-  const titleClass = `${PANEL} relative block h-w3-tracker-title w-max min-w-0 shrink-0 rounded-none pt-2.5 pr-13 pl-6 text-right text-2xl/[1.1] font-normal text-w3-title`;
+  const titleClass = `${PANEL_GLASS} relative block h-w3-tracker-title w-max min-w-0 shrink-0 rounded-none pt-2.5 pr-13 pl-6 text-right text-2xl/[1.1] font-normal text-w3-title`;
   const content = (
     <>
       {props.title}
@@ -101,7 +101,7 @@ export function QuestTracker(props: {
   return (
     <section
       aria-label={t("quests.tracker")}
-      className={`${PANEL_SOLID} pointer-events-auto flex w-w3-tracker max-w-full min-w-0 flex-col items-stretch gap-1.5 p-2.5 ${props.className ?? ""}`}
+      className={`${PANEL_GLASS} pointer-events-auto flex w-w3-tracker max-w-full min-w-0 flex-col items-stretch gap-1.5 p-2.5 ${props.className ?? ""}`}
     >
       <p className="relative min-h-9 pt-1 pr-11 pl-2 text-right text-2xl/[1.1] break-words text-w3-title">
         {title}

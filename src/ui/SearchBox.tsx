@@ -463,8 +463,8 @@ export function SearchBox({
         if (row !== undefined) choose(row);
       }}
     >
-      {/* Solid, so no map label shows through the field (docs/ui.md section 6.4). */}
-      <div className="relative bg-w3-panel-solid">
+      {/* The blur keeps map labels from reading through the field (docs/ui.md section 6.4). */}
+      <div className="relative w3-glass">
         <SearchInput
           ref={ref}
           live
@@ -484,7 +484,7 @@ export function SearchBox({
             what follows the field, as the list does. */}
         <AutocompleteEmpty
           data-label-cover=""
-          className={`${RESULT_ROW} absolute inset-x-0 top-full z-1 bg-w3-screen text-w3-sub empty:hidden`}
+          className={`${RESULT_ROW} absolute inset-x-0 top-full z-1 w3-glass text-w3-sub empty:hidden`}
         >
           {status}
         </AutocompleteEmpty>
@@ -495,15 +495,15 @@ export function SearchBox({
         data-label-cover=""
         sideOffset={0}
         collisionPadding={0}
-        className="w-(--anchor-width) overflow-visible bg-w3-screen lg:bg-transparent [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
+        className="w-(--anchor-width) overflow-visible [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
       >
         <AutocompleteList
           aria-label={t("search.results")}
-          className="max-h-(--list-height) overflow-y-auto bg-w3-screen"
+          className="max-h-(--list-height) overflow-y-auto w3-glass"
         >
           {groups.map(({ group, label, rows, more }) => (
             <AutocompleteGroup key={group}>
-              <AutocompleteGroupLabel className="bg-w3-panel-solid px-2.5 pt-1.5 pb-0.5 w3-type-tab text-w3-sub">
+              <AutocompleteGroupLabel className="px-2.5 pt-1.5 pb-0.5 w3-type-tab text-w3-sub">
                 {label}
               </AutocompleteGroupLabel>
               {rows.map((row) => (

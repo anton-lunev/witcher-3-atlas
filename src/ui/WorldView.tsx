@@ -50,7 +50,7 @@ import { formatList, formatNumber, formatPercent } from "../i18n/numbers.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { CompletionMeter } from "./CompletionMeter.tsx";
 import { SearchBox } from "./SearchBox.tsx";
-import { HINT_LABEL, PANEL, TEXT_BUTTON } from "./classes.ts";
+import { HINT_LABEL, PANEL_GLASS, TEXT_BUTTON } from "./classes.ts";
 import { GameSymbol, GameUiContext, artFile, usePixelRatio } from "./gameUi.tsx";
 import "./world-view.css";
 
@@ -665,7 +665,7 @@ function RegionCard(props: {
     { key: "quests", label: t("home.card.quests"), row: props.summary?.quests },
   ].filter(({ row }) => row !== null);
   return (
-    <div className={`${PANEL} w-72 max-w-[calc(100vw-2*--spacing(2.5))] pb-3`}>
+    <div className={`${PANEL_GLASS} w-72 max-w-[calc(100vw-2*--spacing(2.5))] pb-3`}>
       <div className="relative">
         {band === undefined ? null : (
           <div

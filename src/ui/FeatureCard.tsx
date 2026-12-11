@@ -118,10 +118,9 @@ export function FeatureCard({
       // The floating card keeps its 16 px under the frame, as the tooltip does (docs/ui.md §6.8).
       className={`${CARD_PANEL} flex max-h-full min-h-0 flex-col ${props.floating === true ? "mb-4" : ""}`}
     >
-      {/* The title block is opaque and holds the whole band, so the body starts under the band and
-          nothing scrolls behind it; the band follows the last line when the title wraps (docs/ui.md
-          §6.8). */}
-      <div className="relative shrink-0 bg-w3-panel-solid pb-2.25">
+      {/* The title block holds the whole band, so the body starts under the band and nothing scrolls
+          behind it; the band follows the last line when the title wraps (docs/ui.md §6.8). */}
+      <div className="relative shrink-0 pb-2.25">
         {band === undefined ? null : (
           <div
             className="pointer-events-none absolute right-px bottom-0 left-0.5"
@@ -162,9 +161,9 @@ export function FeatureCard({
           )}
         </div>
       </div>
-      {/* Outside the body, so these stay in view in both heights, on an opaque fill of their own. */}
+      {/* Outside the body, so these stay in view in both heights. */}
       {hasActions ? (
-        <div className="flex shrink-0 flex-wrap justify-center gap-2.5 bg-w3-panel-solid px-2.5 py-4">
+        <div className="flex shrink-0 flex-wrap justify-center gap-2.5 px-2.5 py-4">
           {props.onGoInside === undefined ? null : (
             <Button className={TEXT_BUTTON} onClick={props.onGoInside}>
               {t("feature.goInside")}

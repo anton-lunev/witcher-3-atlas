@@ -107,7 +107,7 @@ export function Entries(props: {
 function Group(props: { readonly heading: string; readonly children: ReactNode }): ReactNode {
   return (
     <div>
-      <h5 className={`${HEADING} sticky top-0 z-1 bg-w3-panel-solid py-1`}>{props.heading}</h5>
+      <h5 className={`${HEADING} sticky top-0 z-1 w3-glass py-1`}>{props.heading}</h5>
       {props.children}
     </div>
   );
@@ -446,7 +446,7 @@ function MerchantStock(props: {
           <Collapsible key={`${group}/${wanted === "" ? "" : "found"}`} defaultOpen={wanted !== ""}>
             {/* The name stays the group's while a filter changes the count (docs/ui.md §6.8). */}
             {/* An open group's row stays under the card's title while its rows scroll; the solid fill stops them showing through. */}
-            <div className="sticky top-0 z-1 bg-w3-panel-solid">
+            <div className="sticky top-0 z-1 w3-glass">
               <CollapsibleTrigger
                 className={CATALOG_ACTION}
                 aria-description={t("catalog.stockGroupItems", {

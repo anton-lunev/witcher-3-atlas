@@ -21,7 +21,7 @@ import { useMap } from "../map/MapContext.ts";
 import { pinsInExtent } from "../map/selection.ts";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
-import { PANEL } from "../ui/classes.ts";
+import { PANEL_GLASS } from "../ui/classes.ts";
 import { coveredRoom, flyInside, openMiddle } from "./go-inside.ts";
 import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
 import { levelWords } from "./level-words.ts";
@@ -322,7 +322,7 @@ export function IndoorMaps(props: {
       ref={beside}
       data-plan-panel=""
       data-label-cover=""
-      className={`${PANEL} absolute top-0 left-0 z-10 flex max-w-60 flex-col will-change-transform`}
+      className={`${PANEL_GLASS} absolute top-0 left-0 z-10 flex max-w-60 flex-col will-change-transform`}
     >
       {name === undefined ? null : (
         <p className="px-2.5 py-1 text-center text-w3-bright w3-type-header">
