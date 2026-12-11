@@ -335,8 +335,12 @@ test("the region manifest has the map's bounds and both layers", () => {
       monsters: expect.stringMatching(/^monsters\.[0-9a-f]{16}\.json$/),
       quests: expect.stringMatching(/^quests\.[0-9a-f]{16}\.json$/),
     },
+    hasHerbs: true,
   });
   expect(data.features.region).toBe("fixture-land");
+  expect(featureById.get("fixture-land/GwentPlayer/fixture_innkeeper")?.pairedMerchants).toEqual([
+    "fixture-land/Innkeeper/fixture_innkeeper",
+  ]);
 });
 
 test("the bestiary ships the entries a family holds, with their links and descriptions", () => {

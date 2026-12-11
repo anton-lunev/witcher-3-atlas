@@ -8,9 +8,11 @@ import { defineConfig } from "vitest/config";
 // does, since a track takes room from every box that scrolls and the other tests measure without it.
 const SCROLLBARS = "tests/**/scrollbars.browser.test.{ts,tsx}";
 // Test files share one origin, so a save one file stores shows in every other open file's
-// progress. The files that store saves run alone, one after another, after the rest.
+// progress; timing-sensitive long-task tests also need uncontended CPU. These files run alone, one
+// after another, after the rest.
 const SAVES = [
   "tests/agent/agent.browser.test.tsx",
+  "tests/data/full-size-manifests.browser.test.ts",
   "tests/routes/region-corner.browser.test.tsx",
   "tests/saves/character.browser.test.tsx",
   "tests/saves/folder.browser.test.ts",
@@ -25,6 +27,7 @@ const browserProject = (
   alone = false,
 ) => ({
   plugins: [react({ compiler: true }), tailwindcss()],
+  define: { "import.meta.env.VITE_CI": JSON.stringify(process.env["CI"] ?? "") },
   optimizeDeps: {
     include: [
       "@ui-sdk/react/accordion",

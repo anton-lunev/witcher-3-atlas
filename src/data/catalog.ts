@@ -62,8 +62,11 @@ export const containerSymbol = (kind: ContainerKind): string => {
 };
 
 export const featureId = Schema.decodeSync(FeatureId);
+const herbIdPrefix = (region: RegionId) => `${region}/W3Herb/`;
+export const isHerbId = (region: RegionId, id: string | undefined): boolean =>
+  id?.startsWith(herbIdPrefix(region)) === true;
 export const herbId = (file: HerbsFile, item: ItemId, x: number, y: number, z: number) =>
-  featureId(`${file.region}/W3Herb/${item}/${x}/${y}/${z}`);
+  featureId(`${herbIdPrefix(file.region)}${item}/${x}/${y}/${z}`);
 const containerIdPrefix = (region: RegionId) => `${region}/Container/`;
 export const isContainerId = (region: RegionId, id: string | undefined): boolean =>
   id?.startsWith(containerIdPrefix(region)) === true;
