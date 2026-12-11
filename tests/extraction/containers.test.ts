@@ -146,6 +146,52 @@ test("a template takes loot parameters from what it includes and the loot entity
   expect(names("fixtures/containers/body.w2ent")).toEqual(["own"]);
 });
 
+test("a template takes its displayName from what it includes, never from a loot entity, remains or other template it only names", () => {
+  const named = "fixtures/names/named.w2ent";
+  const unnamed = "fixtures/names/unnamed.w2ent";
+  const remains = "fixtures/names/remains.w2ent";
+  const loot = "fixtures/names/stash_loot.w2ent";
+  const param = [{ name: "own", tables: ["fixture_own"] }];
+  const game = gameWith({
+    [named]: lootTemplate("W3Container", param, { displayName: 9000501 }),
+    [unnamed]: lootTemplate("W3Container", param),
+    [remains]: lootTemplate("W3ActorRemains", param, { displayName: 9000502 }),
+    [loot]: lootTemplate("W3Container", param, { displayName: 9000503 }),
+    "fixtures/names/own.w2ent": lootTemplate("W3Container", param, {
+      includes: [named],
+      displayName: 9000504,
+    }),
+    "fixtures/names/derived.w2ent": lootTemplate("W3Container", param, {
+      includes: [unnamed, named],
+    }),
+    // The unnamed include comes first, so the old rule took the remains' name it only names.
+    "fixtures/names/body.w2ent": lootTemplate("W3AnimatedContainer", param, {
+      includes: [unnamed],
+      refers: { containerTemplate: remains },
+    }),
+    "fixtures/names/stash.w2ent": lootTemplate("W3ClueStash", [], {
+      refers: { lootEntityTemplate: loot },
+    }),
+    "fixtures/names/nest.w2ent": lootTemplate("CMonsterNestEntity", [], {
+      refers: { lootOnNestDestroyed: loot },
+    }),
+    "fixtures/names/deep.w2ent": lootTemplate("W3Container", param, {
+      includes: ["fixtures/names/body.w2ent"],
+    }),
+  });
+  const read = createTemplateLootReader(game);
+  const name = (file: string) => read(`fixtures/names/${file}.w2ent`)?.displayName;
+  expect(name("own")).toBe(9000504);
+  expect(name("derived")).toBe(9000501);
+  expect(name("body")).toBeUndefined();
+  expect(name("stash")).toBeUndefined();
+  expect(name("nest")).toBeUndefined();
+  // An include passes on only what it holds by its own includes.
+  expect(name("deep")).toBeUndefined();
+  // The stash still takes its loot entity's parameters.
+  expect(read("fixtures/names/stash.w2ent")?.params.map((each) => each.name)).toEqual(["own"]);
+});
+
 test("a container always holds the guaranteed entries of the parameters and tables it always takes", () => {
   expect(guaranteedEntries(placement("10").template, undefined, lootIndex)).toEqual([
     { table: "fixture_treasure", item: "Fixture Sword" },
