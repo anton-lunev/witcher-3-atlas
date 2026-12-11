@@ -47,10 +47,12 @@ import { picturePass } from "./picture-pass.ts";
 import { buildLegend, sharedDisplayNames } from "./legend.ts";
 import { createLootPlacementCollector } from "./loot-placements.ts";
 import { buildItemDetails, craftedItems } from "./item-details.ts";
+import { buildItemCatalog, catalogItemsOf } from "./item-catalog.ts";
 import { writeItemIcons } from "./item-icons.ts";
 import { writeGwentPictures } from "./gwent-art.ts";
 import { type ItemDraft, type LootIndex, buildLoot, readLootIndex, usedItemsOf } from "./loot.ts";
 import { mayBelongToQuest, readQuestItems } from "./quest-items.ts";
+import { readRewardItems } from "./quest-rewards.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
 import { byKey, stableJson } from "./json.ts";
 import type { FitVerdict } from "./picture-fit.ts";
@@ -213,42 +215,68 @@ export async function runExtract(options: ExtractOptions): Promise<AtlasEntry> {
 }
 
 /**
- * The loot stage with the items it lists: their icons, the tooltips and the quests of quest
- * items, with the `quest-items` coverage row.
+ * The loot stage with the items it lists, and the item catalogue: their icons, the tooltips and
+ * the quests of quest items, with the `quest-items` coverage row. Texts only the catalogue's
+ * items need are marked through `itemContext`.
  */
 async function buildItems(
   context: ExtractContext,
+  itemContext: ExtractContext,
   loot: LootIndex,
   usedTables: ReadonlySet<string>,
   journals: QuestSources["journals"],
-): Promise<ReturnType<typeof buildLoot>> {
+): Promise<{ readonly file: string; readonly catalog: string }> {
   const shown = usedItemsOf(loot, usedTables);
+  const catalog = catalogItemsOf(context, loot, shown);
   const drafts = (names: Iterable<string>): ReadonlyArray<ItemDraft> =>
     [...names].flatMap((name) => loot.items.get(name) ?? []);
   const icons = await writeItemIcons(
     context,
-    drafts(new Set([...shown, ...craftedItems(loot, shown)])),
+    drafts(new Set([...catalog.items, ...craftedItems(loot, catalog.items)])),
   );
-  const details = buildItemDetails(context, loot, shown, icons);
-  const questItems = drafts(shown).filter(mayBelongToQuest);
-  const quests = readQuestItems(context.game, questItems, journals);
+  const details = buildItemDetails(context, loot, catalog.items, icons, (name) =>
+    shown.has(name) ? context : itemContext,
+  );
+  const questItems = drafts(catalog.items).filter(mayBelongToQuest);
+  const quests = readQuestItems(context.game, questItems, journals, readRewardItems(context.game));
+  const shownQuestItems = questItems.filter((item) => shown.has(item.name));
+  const shownWithQuest = shownQuestItems.filter((item) => quests.quests.has(item.name)).length;
   context.coverage.source({
     family: "quest-items",
-    found: questItems.length,
-    emitted: quests.quests.size,
+    found: shownQuestItems.length,
+    emitted: shownWithQuest,
     skipped: [
       {
         reason: "no one quest checks, takes or is coded in the item",
-        count: questItems.length - quests.quests.size,
+        count: shownQuestItems.length - shownWithQuest,
       },
     ],
   });
-  return buildLoot(context, loot, usedTables, {
+  const titles = new Map(journals.map((journal) => [journal.guid, journal.titleStringId]));
+  const { file } = buildLoot(context, loot, usedTables, {
     icons,
     details,
     quests: quests.quests,
-    titles: new Map(journals.map((journal) => [journal.guid, journal.titleStringId])),
+    titles,
   });
+  return {
+    file,
+    catalog: buildItemCatalog(
+      context,
+      itemContext,
+      loot,
+      {
+        items: catalog.items,
+        shown,
+        icons,
+        levels: details.levels,
+        quests: quests.quests,
+        rewards: quests.rewards,
+        titles,
+      },
+      catalog.skipped,
+    ),
+  };
 }
 
 /** `runExtract` from the English table on, with the game and the texture cache open. */
@@ -263,20 +291,26 @@ async function extractOpened(
   const coverage = createCoverage();
   const dataDir = join(out, DATA);
   const marked = new Map<StringId, string>();
+  // The texts the item catalogue marks; those the strings file also holds are left out at the end.
+  const itemMarked = new Map<StringId, string>();
   const missing = new Set<number>();
-  const markString = (id: number): StringId | undefined => {
-    const text = english.strings.get(id);
-    if (text !== undefined) {
-      const stringId = decodeStringId(String(id));
-      marked.set(stringId, text);
-      return stringId;
-    }
-    if (!missing.has(id)) {
-      missing.add(id);
-      coverage.unresolved({ kind: "string", reference: String(id), reason: NOT_IN_TABLE });
-    }
-    return undefined;
-  };
+  const marker =
+    (into: Map<StringId, string>) =>
+    (id: number): StringId | undefined => {
+      const text = english.strings.get(id);
+      if (text !== undefined) {
+        const stringId = decodeStringId(String(id));
+        into.set(stringId, text);
+        return stringId;
+      }
+      if (!missing.has(id)) {
+        missing.add(id);
+        coverage.unresolved({ kind: "string", reference: String(id), reason: NOT_IN_TABLE });
+      }
+      return undefined;
+    };
+  const markString = marker(marked);
+  const markItemString = marker(itemMarked);
   const context: ExtractContext = {
     game,
     textures,
@@ -287,6 +321,14 @@ async function extractOpened(
     useKey: (key) => {
       const id = english.keys.get(keyHash(key));
       return id === undefined ? undefined : markString(id);
+    },
+  };
+  const itemContext: ExtractContext = {
+    ...context,
+    useString: markItemString,
+    useKey: (key) => {
+      const id = english.keys.get(keyHash(key));
+      return id === undefined ? undefined : markItemString(id);
     },
   };
 
@@ -678,7 +720,7 @@ async function extractOpened(
   const lootFile =
     loot.tables.size === 0
       ? undefined
-      : await buildItems(context, loot, usedTables, questSources.journals);
+      : await buildItems(context, itemContext, loot, usedTables, questSources.journals);
   const worldView = await buildWorldView(context, areas, regions, totals);
   const search = buildSearch(context, written, lootFile?.file, gwentFile);
   const completion = buildCompletion(context, written);
@@ -691,6 +733,24 @@ async function extractOpened(
     "json",
     stableJson(encodeStrings({ locale, strings })),
   );
+  const itemStrings = Record.fromEntries([...itemMarked].filter(([id]) => !marked.has(id)));
+  const itemStringsFile =
+    lootFile === undefined
+      ? undefined
+      : writeHashed(
+          join(dataDir, "strings"),
+          `items-${ENGLISH}`,
+          "json",
+          stableJson(encodeStrings({ locale, strings: itemStrings })),
+        );
+  coverage.source({
+    family: "item-strings",
+    found: itemMarked.size,
+    emitted: Object.keys(itemStrings).length,
+    skipped: [
+      { reason: "in the strings file", count: itemMarked.size - Object.keys(itemStrings).length },
+    ],
+  });
   coverage.source({
     family: "strings",
     found: marked.size + missing.size,
@@ -709,12 +769,23 @@ async function extractOpened(
     schemaVersion: 1,
     gameBuild: game.build,
     regions: entries,
-    locales: [{ tag: locale, table: ENGLISH, strings: `${DATA}/strings/${stringsFile}` }],
+    locales: [
+      {
+        tag: locale,
+        table: ENGLISH,
+        strings: `${DATA}/strings/${stringsFile}`,
+        ...(itemStringsFile === undefined
+          ? {}
+          : { itemStrings: `${DATA}/strings/${itemStringsFile}` }),
+      },
+    ],
     coverage: `${DATA}/${coverageFile}`,
     legend: `${DATA}/${legend}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),
     ...(uiElements === undefined ? {} : { uiElements: `${DATA}/${uiElements}` }),
-    ...(lootFile === undefined ? {} : { loot: `${DATA}/${lootFile.file}` }),
+    ...(lootFile === undefined
+      ? {}
+      : { loot: `${DATA}/${lootFile.file}`, itemCatalog: lootFile.catalog }),
     ...(worldView === undefined ? {} : { worldView: `${DATA}/${worldView}` }),
     ...(gwentFile === undefined ? {} : { gwent: `${DATA}/${gwentFile}` }),
     search: `${DATA}/${search}`,

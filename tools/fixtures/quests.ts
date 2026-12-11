@@ -541,6 +541,12 @@ const errandGraph = writeResource({
     },
     // Quest 1 alone checks for the letter, so the seal's quest is quest 1.
     { className: "CQCHasItem", parent: 1, properties: [prop("itemName", "CName", "Fixture Seal")] },
+    // Quest 1's reward, whose definition gives the trophy (tools/fixtures/loot.ts).
+    {
+      className: "CQuestRewardBlock",
+      parent: 1,
+      properties: [prop("rewardName", "CName", "fixture_errand_reward")],
+    },
   ],
 });
 

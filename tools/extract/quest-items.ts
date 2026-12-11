@@ -20,6 +20,8 @@ const ITEM_CONDITIONS: ReadonlySet<string> = new Set([
   "W3QuestCond_ItemSelected",
 ]);
 const SCRIPT_BLOCK = "CQuestScriptBlock";
+// The block that gives a reward of gameplay/rewards by its `rewardName` (docs/data-sources.md, Item catalogue).
+const REWARD_BLOCK = "CQuestRewardBlock";
 // A script block's function that gives, takes or tests an item: AddItemQuest, RemoveItemQuest, …
 const ITEM_FUNCTION = /item/i;
 
@@ -35,6 +37,8 @@ export interface QuestItems {
   /** How each item found its quest, for the coverage report. */
   readonly byGraph: number;
   readonly byCode: number;
+  /** Item name to the quest GUIDs whose rewards give it. */
+  readonly rewards: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /**
@@ -48,20 +52,34 @@ export const mayBelongToQuest = (item: ItemDraft): boolean =>
 /**
  * The quest of each item of `items`: the one quest of `journals` that the graphs holding an
  * item condition or an item script block naming the item belong to (`ownQuestAttribution`);
- * failing that, the one quest whose code the item's name or one of its tags starts with.
+ * failing that, the one quest whose code the item's name or one of its tags starts with. And
+ * the quests whose rewards give an item: each `CQuestRewardBlock` of a reward of `rewardItems`
+ * counts for the quests its graph belongs to, or else for the one quest whose code the reward's
+ * name starts with.
  */
 export function readQuestItems(
   game: Game,
   items: ReadonlyArray<ItemDraft>,
   journals: ReadonlyArray<QuestJournal>,
+  rewardItems: ReadonlyMap<string, ReadonlyArray<string>> = new Map(),
 ): QuestItems {
   const wanted = new Set(items.map((item) => item.name));
   const guids = new Set(journals.map((journal) => journal.guid));
   const seen = new Map<string, Set<string>>();
+  const rewardQuests = new Map<string, Set<string>>();
   for (const { entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
     const resource = parseResource(game.read(entry.path), entry.path);
     let questOf: ReturnType<typeof ownQuestAttribution> | undefined;
     for (const chunk of resource.chunks) {
+      if (chunk.className === REWARD_BLOCK) {
+        const reward = chunkFields(resource, chunk).string("rewardName") ?? "";
+        if (!rewardItems.has(reward)) continue;
+        questOf ??= ownQuestAttribution(resource, guids);
+        const list = rewardQuests.get(reward) ?? new Set<string>();
+        rewardQuests.set(reward, list);
+        for (const quest of questOf(chunk) ?? []) list.add(quest);
+        continue;
+      }
       const isScript = chunk.className === SCRIPT_BLOCK;
       if (!isScript && !ITEM_CONDITIONS.has(chunk.className)) continue;
       if (
@@ -111,5 +129,16 @@ export function readQuestItems(
       byCode++;
     }
   }
-  return { quests, byGraph, byCode };
+  const rewards = new Map<string, Set<string>>();
+  for (const [reward, found] of rewardQuests) {
+    const candidates = byCodeOf.get(questCode(reward) ?? "") ?? [];
+    const given = found.size > 0 ? [...found] : candidates.length === 1 ? candidates : [];
+    for (const item of rewardItems.get(reward) ?? []) {
+      if (given.length === 0) continue;
+      const list = rewards.get(item) ?? new Set<string>();
+      rewards.set(item, list);
+      for (const quest of given) list.add(quest);
+    }
+  }
+  return { quests, byGraph, byCode, rewards };
 }

@@ -1,0 +1,106 @@
+import { join } from "node:path";
+import { Schema } from "effect";
+import { expect, test } from "vitest";
+import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
+import {
+  ItemCatalogFile,
+  ItemDetailsFile,
+  LootFile,
+  SearchFile,
+  StringsFile,
+} from "../../src/data/schema.ts";
+import { TEST_ITEM } from "../../tools/extract/item-catalog.ts";
+import { runExtract } from "../../tools/extract/run.ts";
+import { emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
+
+const out = emptyDir();
+await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
+const data = loadAtlas(out);
+const read = <S extends Schema.ConstraintDecoder<unknown>>(path: string | undefined, schema: S) =>
+  Schema.decodeUnknownSync(schema)(readJson(join(out, path ?? "")));
+const catalog = read(data.atlas.itemCatalog, ItemCatalogFile);
+const loot = read(data.atlas.loot, LootFile);
+const [locale] = data.atlas.locales;
+const strings = read(locale?.strings, StringsFile);
+const itemStrings = read(locale?.itemStrings, StringsFile);
+const shipped = new Map<string, string>(Object.entries(strings.strings));
+const row = (id: string) => catalog.items.find((each) => each.id === id);
+const detail = (id: string) =>
+  read(loot.details?.[itemShard(id, ITEM_DETAIL_SHARDS)], ItemDetailsFile).items.find(
+    (each) => each.id === id,
+  );
+
+test("the catalogue lists every named item and every item a map source gives, sorted by ID", () => {
+  const ids = catalog.items.map((each) => each.id);
+  expect(ids).toEqual(ids.toSorted());
+  for (const each of loot.items.filter((entry) => entry.nameStringId !== undefined)) {
+    expect(row(each.id), each.id).toMatchObject({ nameStringId: each.nameStringId, onMap: true });
+  }
+  expect(row("Fixture Gryphon Armor")?.onMap).toBeUndefined();
+});
+
+test("an item only a diagram crafts is a whole item: its row, its level and its tooltip", () => {
+  expect(loot.items.find((each) => each.id === "Fixture Gryphon Armor")).toBeUndefined();
+  expect(row("Fixture Gryphon Armor")).toEqual({
+    id: "Fixture Gryphon Armor",
+    nameStringId: "9000740",
+    category: "armor",
+    quality: 5,
+    level: 30,
+    levelMax: 34,
+    craftedBy: ["Fixture Gryphon Armor schematic"],
+  });
+  expect(detail("Fixture Gryphon Armor")).toMatchObject({ level: 30, levelMax: 34 });
+  expect(detail("Fixture Gryphon Armor schematic")?.craft?.crafted.item).toBe(
+    "Fixture Gryphon Armor",
+  );
+  expect(row("Fixture Sword")?.craftedBy).toEqual(["Fixture Sword schematic"]);
+});
+
+test("an item only a quest reward gives names that quest, with its title", () => {
+  expect(row("Fixture Trophy")).toMatchObject({
+    nameStringId: "9000742",
+    rewardOf: ["A0000000-00000000-00000000-00000001"],
+  });
+  expect(catalog.quests).toEqual([
+    { id: "A0000000-00000000-00000000-00000001", titleStringId: "9000400" },
+  ]);
+  expect(row("Fixture Seal")?.questId).toBe("A0000000-00000000-00000000-00000001");
+});
+
+test("a test item and an item with no name are left out and counted", () => {
+  expect(TEST_ITEM.test("axe_test")).toBe(true);
+  expect(TEST_ITEM.test("Test Player Override Sword")).toBe(true);
+  expect(TEST_ITEM.test("Potestaquisitor")).toBe(false);
+  expect(TEST_ITEM.test("mq7006_contest")).toBe(false);
+  expect(row("fixture_sword_test")).toBeUndefined();
+  expect(row("Fixture Scabbard")).toBeUndefined();
+  expect(data.coverage.sources.find((source) => source.family === "item-catalog")).toEqual({
+    family: "item-catalog",
+    found: 19,
+    emitted: 17,
+    skipped: [
+      { reason: "a test item (TEST_ITEM)", count: 1 },
+      { reason: "no name text in the English table", count: 1 },
+    ],
+  });
+});
+
+test("texts only catalogue items need go to the item strings, never to the strings file", () => {
+  expect(itemStrings.strings).toEqual({
+    "9000740": "Fixture Gryphon Armor",
+    "9000741": "Diagram: Fixture Gryphon Armor",
+    "9000742": "Fixture Trophy",
+    "9000743": "A grateful errand-giver's token.",
+  });
+  for (const id of Object.keys(itemStrings.strings)) expect(shipped.has(id), id).toBe(false);
+  expect(detail("Fixture Trophy")?.descriptionStringId).toBe("9000743");
+  // A shown item's texts stay in the strings file, as before.
+  expect(shipped.get("9000702")).toBe("Fixture Sword");
+});
+
+test("the search index gives no row to an item with no place", () => {
+  const search = read(data.atlas.search, SearchFile);
+  const names = new Set<string>(search.items.map((each) => each.nameStringId));
+  for (const id of ["9000740", "9000741", "9000742"]) expect(names.has(id), id).toBe(false);
+});

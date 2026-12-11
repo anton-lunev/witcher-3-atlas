@@ -123,6 +123,10 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000721, "Upgrade the piece to unlock its bonuses."],
     [9000722, "Fixture Treasure Chest"],
     [9000723, "Armor"],
+    [9000740, "Fixture Gryphon Armor"],
+    [9000741, "Diagram: Fixture Gryphon Armor"],
+    [9000742, "Fixture Trophy"],
+    [9000743, "A grateful errand-giver's token."],
     [9000800, "Fixture Smith"],
     [9000801, "Fixture Armorer"],
     [9000802, "Fixture Herbalist"],
@@ -154,7 +158,7 @@ test("the fixture has an obfuscated English table and a plain second table", () 
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(59);
+  expect(en.keys.size).toBe(63);
   game.close();
 });
 
