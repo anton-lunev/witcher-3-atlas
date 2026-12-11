@@ -186,6 +186,16 @@ interface MonsterTemplate {
   readonly sfx?: string;
   // The loot tables of its one `CR4LootParam`.
   readonly loot?: ReadonlyArray<string>;
+  // `CBuffImmunityParam.immunityTo`: indexes in the fixture's `EEffectType`.
+  readonly immunities?: ReadonlyArray<number>;
+  // `CMonsterParam.monsterCategory`: an index in the fixture's `EMonsterCategory`.
+  readonly category?: number;
+  // `CAutoEffectsParam.autoEffects`.
+  readonly autoEffects?: ReadonlyArray<string>;
+  // An AI tree with `CAIFlyingMonsterCombat`, or with only the flying spawn animation.
+  readonly ai?: "flying" | "spawn-flying";
+  // `CInventoryInitializerUniform.itemName` of each `CInventoryDefinitionEntry`.
+  readonly inventory?: ReadonlyArray<string>;
 }
 
 // A quest's script block that sets an NPC's level; quests.ts has the general form but imports this file.
@@ -271,8 +281,88 @@ const monsterTemplate = (spec: MonsterTemplate): Uint8Array =>
               properties: [prop("sfxTag", "CName", spec.sfx)],
             },
           ]),
+      ...traitChunks(spec),
     ],
   });
+
+// The parameters the traits read (docs/data-sources.md, Monster traits), after the ones above, so
+// the chunk indexes the inventory names count from `start`.
+const traitChunks = (spec: MonsterTemplate): ReadonlyArray<FixtureChunk> => {
+  const start =
+    3 +
+    (spec.included === undefined ? 0 : 1) +
+    (spec.loot === undefined ? 0 : 1) +
+    (spec.sfx === undefined ? 0 : 1);
+  const chunks: Array<FixtureChunk> = [];
+  if (spec.immunities !== undefined) {
+    chunks.push({
+      className: "CBuffImmunityParam",
+      parent: 0,
+      properties: [
+        prop("name", "String", "buff_immunity"),
+        prop("immunityTo", "array:2,0,Int32", spec.immunities),
+      ],
+    });
+  }
+  if (spec.category !== undefined) {
+    chunks.push({
+      className: "CMonsterParam",
+      parent: 0,
+      properties: [
+        prop("name", "String", "monster_params"),
+        prop("monsterCategory", "Int32", spec.category),
+      ],
+    });
+  }
+  if (spec.autoEffects !== undefined) {
+    chunks.push({
+      className: "CAutoEffectsParam",
+      parent: 0,
+      properties: [
+        prop("name", "String", "autobuffs"),
+        prop("autoEffects", "array:2,0,CName", spec.autoEffects),
+      ],
+    });
+  }
+  if (spec.ai !== undefined) {
+    // The game cooks the AI tree's nodes as chunks without a parent.
+    chunks.push({ className: "CAIMonsterSpawnFlying", properties: [] });
+    if (spec.ai === "flying") chunks.push({ className: "CAIFlyingMonsterCombat", properties: [] });
+  }
+  if (spec.inventory !== undefined) {
+    const definition = start + chunks.length;
+    chunks.push({
+      className: "CInventoryDefinition",
+      parent: 0,
+      properties: [
+        prop(
+          "entries",
+          "array:2,0,ptr:CInventoryDefinitionEntry",
+          spec.inventory.map((_, at) => ({ chunk: definition + 1 + at * 2 })),
+        ),
+      ],
+    });
+    spec.inventory.forEach((itemName, at) => {
+      const entry = definition + 1 + at * 2;
+      chunks.push(
+        {
+          className: "CInventoryDefinitionEntry",
+          parent: definition,
+          properties: [
+            prop("category", "CName", "fixture"),
+            prop("initializer", "ptr:CInventoryInitializerUniform", { chunk: entry + 1 }),
+          ],
+        },
+        {
+          className: "CInventoryInitializerUniform",
+          parent: entry,
+          properties: [prop("itemName", "CName", itemName)],
+        },
+      );
+    });
+  }
+  return chunks;
+};
 
 // The resource lists' aliases, with the game's backslashes and tab padding.
 const aliases = (entries: ReadonlyArray<readonly [string, string]>): Uint8Array =>
@@ -356,16 +446,138 @@ const abilities = (wolf: number): Uint8Array =>
       "<redxml>",
       "\t<definitions>",
       "\t\t<abilities>",
-      `\t\t\t<ability name="mon_fixture_wolf"><level type="add" min="${wolf}" /><vitality type="base" min="900" /></ability>`,
+      `\t\t\t<ability name="mon_fixture_wolf"><level type="add" min="${wolf}" /><vitality type="base" min="900" />`,
+      '\t\t\t\t<fire_resistance_perc type="add" min="-0.2" /><poison_resistance_perc type="add" min="0.15" />',
+      "\t\t\t</ability>",
+      // The pack's sub-ability adds poison resistance, so the two wolves differ.
       '\t\t\t<ability name="mon_fixture_wolf_big"><level type="add" min="1" /><mon_fixture_wolf_pack is_ability="true" /></ability>',
-      '\t\t\t<ability name="mon_fixture_wolf_pack"><level type="add" min="1" /></ability>',
-      '\t\t\t<ability name="mon_fixture_bat"><level type="add" min="1" /></ability>',
+      '\t\t\t<ability name="mon_fixture_wolf_pack"><level type="add" min="1" /><poison_resistance_perc type="add" min="0.1" /></ability>',
+      // The spirit wolf has essence, not vitality: the wolf entry mixes health types.
+      `\t\t\t<ability name="mon_fixture_wolf_spirit"><level type="add" min="${wolf}" /><essence type="base" min="1200" /></ability>`,
+      '\t\t\t<ability name="mon_fixture_bat"><level type="add" min="1" /><essence type="base" min="500" />',
+      '\t\t\t\t<poison_resistance_perc type="add" min="1" /><bleeding_resistance_perc type="add" min="1.5" />',
+      "\t\t\t</ability>",
+      '\t\t\t<ability name="mon_fixture_regen"><vitalityRegen type="add" min="12" /></ability>',
       "\t\t</abilities>",
       "\t</definitions>",
       "</redxml>",
       "",
     ].join("\r\n"),
   );
+
+// `AddLevelBonuses` adds one of these per level above 1 (npc.ws): a vitality NPC the first, an
+// essence monster one of the others by group and armour. Invented values.
+const LEVEL_BONUS_ABILITIES = new TextEncoder().encode(
+  [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    "<redxml>",
+    "\t<definitions>",
+    "\t\t<abilities>",
+    ...[
+      ["NPCLevelBonus", "vitality", "0.01"],
+      ["MonsterLevelBonus", "essence", "0.01"],
+      ["MonsterLevelBonusGroup", "essence", "0.01"],
+      ["MonsterLevelBonusArmored", "essence", "0.02"],
+      ["MonsterLevelBonusGroupArmored", "essence", "0.02"],
+    ].map(
+      ([name, health, step]) =>
+        `\t\t\t<ability name="${name}"><level type="add" min="1" /><${health} type="base" min="50" />` +
+        ["force", "burning", "will", "shock"]
+          .map((type) => `<${type}_resistance_perc type="add" min="${step}" />`)
+          .join("") +
+        "</ability>",
+    ),
+    "\t\t</abilities>",
+    "\t</definitions>",
+    "</redxml>",
+    "",
+  ].join("\r\n"),
+);
+
+// The trophies, mutagens and oils the traits name, and a claw the body never gives (`NoDrop`).
+// An oil's `vs<Category>_attack_power` names the category it is for; level 1 is the base oil.
+const MONSTER_ITEMS = new TextEncoder().encode(
+  [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    "<redxml>",
+    "\t<definitions>",
+    "\t\t<abilities>",
+    '\t\t\t<ability name="FixtureBeastOil_1"><tags>OilBonus</tags><level type="add" min="1" /><vsBeast_attack_power type="mult" min="0.1" /></ability>',
+    '\t\t\t<ability name="FixtureBeastOil_2"><tags>OilBonus</tags><level type="add" min="2" /><vsBeast_attack_power type="mult" min="0.25" /></ability>',
+    '\t\t\t<ability name="FixtureVampireOil_1"><tags>OilBonus</tags><level type="add" min="1" /><vsVampire_attack_power type="mult" min="0.1" /></ability>',
+    "\t\t</abilities>",
+    "\t\t<items>",
+    // Listed out of level order.
+    '\t\t<item name="Fixture Beast Oil 2" category="oil" localisation_key_name="item_name_fixture_beast_oil_2"><tags>SilverOil, SteelOil</tags><base_abilities><a>FixtureBeastOil_2</a></base_abilities></item>',
+    '\t\t<item name="Fixture Beast Oil 1" category="oil" localisation_key_name="item_name_fixture_beast_oil_1"><tags>SilverOil, SteelOil</tags><base_abilities><a>FixtureBeastOil_1</a></base_abilities></item>',
+    '\t\t<item name="Fixture Vampire Oil 1" category="oil" localisation_key_name="item_name_fixture_vampire_oil_1"><tags>SilverOil, SteelOil</tags><base_abilities><a>FixtureVampireOil_1</a></base_abilities></item>',
+    '\t\t<item name="Fixture Wolf trophy" category="trophy" localisation_key_name="item_name_fixture_wolf_trophy"><tags>Quest,Trophy</tags></item>',
+    '\t\t<item name="Fixture Bat mutagen" category="alchemy_ingredient" localisation_key_name="item_name_fixture_bat_mutagen"><tags>MutagenIngredient</tags></item>',
+    '\t\t<item name="fixture_wolf_claws" category="monster_weapon"><tags>NoDrop</tags></item>',
+    "\t\t</items>",
+    "\t</definitions>",
+    "</redxml>",
+    "",
+  ].join("\r\n"),
+);
+
+// The effect enum, shorter than the game's and in another order: the stored immunities are indexes
+// in it. `WellFed` and `ShrineAard` are the player's own buffs, which a monster's list drops.
+export const EFFECT_INDEX = {
+  AutoVitalityRegen: 1,
+  AutoEssenceRegen: 2,
+  Knockdown: 3,
+  WellFed: 4,
+  Burning: 5,
+  Poison: 6,
+  Bleeding: 7,
+  ShrineAard: 8,
+  AxiiGuardMe: 9,
+  Frozen: 10,
+} as const;
+const EFFECT_SCRIPT = [
+  "enum EEffectType",
+  "{",
+  "\tEET_Undefined,",
+  "\t",
+  "\tEET_AutoVitalityRegen,",
+  "\tEET_AutoEssenceRegen,",
+  "\t// Critical states.",
+  "\tEET_Knockdown,",
+  "\tEET_WellFed,",
+  "\tEET_Burning,",
+  "\tEET_Poison,",
+  "\tEET_Bleeding,",
+  "\tEET_ShrineAard,",
+  "\tEET_AxiiGuardMe,",
+  "\tEET_Frozen,",
+  "}",
+  "",
+].join("\r\n");
+
+export const CATEGORY_INDEX = { Beast: 1, Vampire: 2, Specter: 3 } as const;
+const TYPES_SCRIPT = [
+  "enum EMonsterCategory",
+  "{",
+  "\tMC_NotSet,",
+  "\tMC_Beast,",
+  "\tMC_Vampire,",
+  "MC_Specter",
+  "}",
+  "",
+  "function MonsterCategoryToAttackPowerBonus(type : EMonsterCategory) : name",
+  "{",
+  "\tswitch(type)",
+  "\t{",
+  "\t\tcase MC_Beast :\t\t\treturn 'vsBeast_attack_power';",
+  "\t\tcase MC_Vampire :\t\treturn 'vsVampire_attack_power';",
+  "\t\tcase MC_Specter :\t\treturn 'vsSpecter_attack_power';",
+  "\t\t",
+  "\t\tdefault :\t\t\t\treturn '';",
+  "\t}",
+  "}",
+  "",
+].join("\r\n");
 
 // The icons are DXT5 like the game's (channels 0 or 255 for the writer); the pictures raw RGBA. The hound has no picture, the
 // bat's icon is only in its add-on's folder.
@@ -480,6 +692,8 @@ export const bestiaryPart: FixturePart = {
     ),
     resource("gameplay/abilities/fixture_monsters.xml", abilities(1)),
     resource("gameplay/abilities_plus/fixture_monsters.xml", abilities(5)),
+    resource("gameplay/abilities/fixture_level_bonus.xml", LEVEL_BONUS_ABILITIES),
+    resource("gameplay/items/def_item_fixture_monsters.xml", MONSTER_ITEMS),
     resource(
       WOLF_LVL1,
       monsterTemplate({
@@ -489,6 +703,10 @@ export const bestiaryPart: FixturePart = {
         abilities: ["mon_fixture_wolf"],
         sfx: "sfx_fixture_wolf",
         loot: ["_monster__Fixture_wolf"],
+        immunities: [EFFECT_INDEX.Knockdown, EFFECT_INDEX.WellFed, EFFECT_INDEX.Burning],
+        category: CATEGORY_INDEX.Beast,
+        autoEffects: ["AutoVitalityRegen"],
+        inventory: ["Fixture Wolf trophy", "fixture_wolf_claws"],
       }),
     ),
     resource(
@@ -500,6 +718,10 @@ export const bestiaryPart: FixturePart = {
         abilities: ["mon_fixture_wolf_big"],
         included: ["mon_fixture_wolf"],
         sfx: "sfx_fixture_wolf",
+        immunities: [EFFECT_INDEX.Knockdown, EFFECT_INDEX.ShrineAard],
+        category: CATEGORY_INDEX.Beast,
+        ai: "spawn-flying",
+        inventory: ["Fixture Wolf trophy"],
       }),
     ),
     // The rule names the wolf; the hound entry names this template itself, and wins.
@@ -507,14 +729,24 @@ export const bestiaryPart: FixturePart = {
       HOUND_CONTRACT,
       monsterTemplate({
         level: 12,
-        abilities: ["mon_fixture_wolf"],
+        abilities: ["mon_fixture_wolf", "mon_fixture_regen"],
         sfx: "sfx_fixture_wolf",
         loot: ["_monster__Fixture_wolf", "_monster_add__Fixture_trophies"],
+        category: CATEGORY_INDEX.Beast,
+        autoEffects: ["AutoVitalityRegen"],
       }),
     ),
     resource(
       BAT,
-      monsterTemplate({ tags: ["fixture_bat"], level: 30, abilities: ["mon_fixture_bat"] }),
+      monsterTemplate({
+        tags: ["fixture_bat"],
+        level: 30,
+        abilities: ["mon_fixture_bat"],
+        immunities: [EFFECT_INDEX.Poison, EFFECT_INDEX.Bleeding, EFFECT_INDEX.AxiiGuardMe],
+        category: CATEGORY_INDEX.Vampire,
+        ai: "flying",
+        inventory: ["Fixture Bat mutagen"],
+      }),
     ),
     resource(
       GHOST,
@@ -532,7 +764,7 @@ export const bestiaryPart: FixturePart = {
       monsterTemplate({
         tags: ["fixture_wolf_spirit"],
         level: 5,
-        abilities: ["mon_fixture_wolf"],
+        abilities: ["mon_fixture_wolf_spirit"],
         sfx: "sfx_fixture_wolf",
       }),
     ),
@@ -574,9 +806,18 @@ export const bestiaryPart: FixturePart = {
     { id: 9001114, text: "A creature no family lists." },
     { id: 9001120, text: "Wolf" },
     { id: 9001121, text: "Bandit" },
+    { id: 9001140, text: "Fixture Beast Oil", key: "item_name_fixture_beast_oil_1" },
+    { id: 9001141, text: "Enhanced Fixture Beast Oil", key: "item_name_fixture_beast_oil_2" },
+    { id: 9001142, text: "Fixture Vampire Oil", key: "item_name_fixture_vampire_oil_1" },
+    { id: 9001143, text: "Fixture wolf trophy", key: "item_name_fixture_wolf_trophy" },
+    { id: 9001144, text: "Fixture bat mutagen", key: "item_name_fixture_bat_mutagen" },
     // The menu labels a sign by the key of its name, which the table stores in lower case.
     { id: 9001130, text: "Igni", key: "igni" },
     { id: 9001131, text: "Aard", key: "aard" },
   ],
-  scripts: [{ path: "game/npc/npc.ws", text: NPC_SCRIPT }],
+  scripts: [
+    { path: "game/npc/npc.ws", text: NPC_SCRIPT },
+    { path: "game/gameplay/effects/effectTypes.ws", text: EFFECT_SCRIPT },
+    { path: "game/types.ws", text: TYPES_SCRIPT },
+  ],
 };

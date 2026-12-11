@@ -10,6 +10,8 @@ export const BESTIARY = "data/bestiary.4444444444444444.json";
 export const BESTIARY_STRINGS = "data/strings/en-bestiary.5555555555555555.json";
 export const MONSTERS = "monsters.6666666666666666.json";
 export const WOLF_ICON = "data/bestiary/bestiary_fixture_wolf.0123456789abcdef.webp";
+// Carried by every wolf: the card's "Always carries".
+export const WOLF_TROPHY = "fixture_trophy";
 export const DROWNER_ICON = "data/bestiary/bestiary_fixture_drowner.0123456789abcdef.webp";
 const paragraph = (n: number) => ({
   stringId: String(9001110 + n),
@@ -55,6 +57,19 @@ export const bestiaryJson = {
       quests: ["A0000000-00000000-00000000-00000009"],
       expansion: "base",
       levels: { min: 5, max: 7 },
+      // Mixed health; fire hurts it more; one effect it shrugs off; a trophy on every body.
+      healthTypes: [
+        { type: "Vitality", kinds: 2 },
+        { type: "Essence", kinds: 1 },
+      ],
+      regenerates: true,
+      resistances: [
+        { type: "Fire", min: -0.2, max: -0.2 },
+        { type: "Force", min: 0.028, max: 0.042 },
+      ],
+      immunities: ["Knockdown"],
+      oils: ["fixture_oil"],
+      carries: [WOLF_TROPHY],
       regions: [{ region: "fixture-land", spawns: 1 }],
       source: source("gameplay/journal/bestiary/fixture_wolf.journal"),
     },
@@ -69,6 +84,15 @@ export const bestiaryJson = {
       quests: [],
       expansion: "base",
       levels: { min: 3, max: 3 },
+      // A flier with essence, immune to poison and bleeding.
+      healthTypes: [{ type: "Essence", kinds: 1 }],
+      flies: true,
+      resistances: [
+        { type: "Poison", min: 1, max: 1 },
+        { type: "Bleeding", min: 1, max: 1 },
+        { type: "Force", min: 0.014, max: 0.014 },
+      ],
+      immunities: ["Poison", "Bleeding", "Burning"],
       regions: [{ region: "fixture-land", spawns: 1 }],
       source: source("gameplay/journal/bestiary/fixture_drowner.journal"),
     },
@@ -84,7 +108,21 @@ export const monstersJson = {
       id: WOLVES,
       position: { x: 120, y: -40, z: 3 },
       across: 280,
-      entries: [{ entry: WOLF, level: 5, levelMax: 7, limit: 4 }],
+      // No health type: the spawn's templates mix them.
+      entries: [
+        {
+          entry: WOLF,
+          level: 5,
+          levelMax: 7,
+          limit: 4,
+          resistances: [
+            { type: "Fire", value: -0.2 },
+            { type: "Force", value: 0.028, valueMax: 0.042 },
+          ],
+          immunities: ["Knockdown"],
+          carries: [WOLF_TROPHY],
+        },
+      ],
       conditions: [{ _tag: "TimeSlot", begin: 75600, end: 18000 }],
       availability: "new-game",
       expansion: "base",
@@ -94,7 +132,20 @@ export const monstersJson = {
       id: DROWNERS,
       position: { x: -40, y: 120, z: 0 },
       across: 0,
-      entries: [{ entry: DROWNER, level: 3 }],
+      entries: [
+        {
+          entry: DROWNER,
+          level: 3,
+          healthType: "Essence",
+          flies: true,
+          resistances: [
+            { type: "Poison", value: 1 },
+            { type: "Bleeding", value: 1 },
+            { type: "Force", value: 0.014 },
+          ],
+          immunities: ["Poison", "Bleeding", "Burning"],
+        },
+      ],
       conditions: [],
       availability: "story",
       nest: NEST,

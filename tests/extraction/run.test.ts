@@ -713,15 +713,16 @@ test("the coverage report counts every family", () => {
       emitted: 3,
       skipped: [{ reason: "repeats a herb of its kind within 0.1 m", count: 1 }],
     },
-    // The crafted-only armour and its diagram, the reward trophy, the test item, the scabbard and
-    // the twelve items only quests give.
+    // The crafted-only armour and its diagram, the reward trophy, the test item, the scabbard,
+    // the twelve items only quests give, and the monsters' oils, mutagen and claws. The wolf's
+    // trophy is in its template's fixed inventory, a table of its own.
     {
       family: "items",
-      found: 51,
-      emitted: 24,
-      skipped: [{ reason: "in no loot table", count: 27 }],
+      found: 57,
+      emitted: 25,
+      skipped: [{ reason: "in no loot table", count: 32 }],
     },
-    { family: "loot-tables", found: 23, emitted: 23, skipped: [] },
+    { family: "loot-tables", found: 24, emitted: 24, skipped: [] },
     { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
     { family: "pin-types", found: 9, emitted: 9, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
