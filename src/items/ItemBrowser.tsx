@@ -8,7 +8,6 @@ import {
   SelectGroup,
   SelectGroupLabel,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select";
@@ -628,8 +627,8 @@ function Choice(props: {
         if (typeof value === "string") props.onChange(value);
       }}
     >
-      <SelectLabel className="sr-only">{props.label}</SelectLabel>
-      <SelectTrigger className={TRIGGER}>
+      {/* Named on the trigger: a hidden <Activity> stops a SelectLabel's link (docs/ui.md 9.2). */}
+      <SelectTrigger aria-label={props.label} className={TRIGGER}>
         <span className="min-w-0 truncate">
           <SelectValue />
         </span>
