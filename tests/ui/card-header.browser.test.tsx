@@ -9,7 +9,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { FeatureCard } from "../../src/ui/FeatureCard.tsx";
 import { card, rect, scroller } from "./card-fixture.tsx";
-import { expectHeaderRow } from "./header-geometry.ts";
+import { expectHeaderRow, headingLines } from "./header-geometry.ts";
 
 const SHORT = "Barrel, Fixture Tree";
 // Long enough to wrap in the narrowest header: the words are the game's own place names.
@@ -32,6 +32,7 @@ for (const [width, height, left, wide, label] of [
         card(left, { floating: label === "desktop", maxHeight: 740, width: wide, title }),
       );
       await expect.element(control(en.feature.close)).toBeVisible();
+      await document.fonts.ready;
       const names =
         label === "desktop"
           ? [en.share.place, en.feature.expand, en.feature.close]
@@ -42,13 +43,25 @@ for (const [width, height, left, wide, label] of [
         names.map((name) => control(name).element()),
       );
       if (title === LONG) {
-        const lines = rect(heading(title)).height;
-        expect(lines, "the long title wraps").toBeGreaterThan(40);
+        expect(headingLines(heading(title)).length, "the long title wraps").toBeGreaterThan(1);
       }
       await view.unmount();
     });
   }
 }
+
+test("an unbroken title wraps before the phone header controls", async () => {
+  await i18nReady;
+  await page.viewport(320, 844);
+  const title = "Fixturenamewithoutspacesfromthelocalisedcatalogue";
+  const view = await render(card(10, { title, width: 300, short: true, footer: false }));
+  await document.fonts.ready;
+  const titleElement = heading(title);
+  const controls = [en.share.place, en.feature.close].map((name) => control(name).element());
+  expect(headingLines(titleElement).length).toBeGreaterThan(1);
+  expectHeaderRow(titleElement, controls);
+  await view.unmount();
+});
 
 test("Copy link and Expand look like the ×: size, icon, colour and tooltip", async () => {
   await i18nReady;

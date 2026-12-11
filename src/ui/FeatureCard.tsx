@@ -41,7 +41,7 @@ import { HeaderButton } from "./HeaderButton.tsx";
 
 // Header control insets are derived in docs/ui.md §6.8.
 const TITLE_ROOM = { 1: "px-12", 2: "px-23", 3: "px-34" } as const;
-const TITLE = "pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title";
+const TITLE = "pt-2.25 text-center leading-w3-card! wrap-anywhere text-w3-title w3-type-title";
 
 interface Entrance {
   readonly building: boolean;

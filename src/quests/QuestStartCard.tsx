@@ -76,7 +76,7 @@ export function QuestStartCard(props: {
           </div>
         )}
         <h3
-          className={`relative ${props.onCopyLink === undefined ? "px-12" : "px-23"} pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title`}
+          className={`relative ${props.onCopyLink === undefined ? "px-12" : "px-23"} pt-2.25 text-center leading-w3-card! wrap-anywhere text-w3-title w3-type-title`}
         >
           {title}
         </h3>
