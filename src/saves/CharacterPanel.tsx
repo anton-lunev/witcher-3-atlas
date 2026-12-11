@@ -20,6 +20,7 @@ import {
   ItemIcon,
   ItemLine,
   ItemTipsProvider,
+  LINE_TEXT,
   lineContexts,
   type TipCatalog,
   type TipItem,
@@ -315,8 +316,8 @@ function Row(props: {
       section={props.where}
       context={props.context}
     >
-      {props.caption}
-      {count}
+      <span className={LINE_TEXT}>{props.caption}</span>
+      {count === null ? null : <span className={LINE_TEXT}>{count}</span>}
     </ItemLine>
   );
 }

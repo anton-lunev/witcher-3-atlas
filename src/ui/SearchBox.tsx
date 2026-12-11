@@ -463,25 +463,28 @@ export function SearchBox({
         if (row !== undefined) choose(row);
       }}
     >
-      {/* The blur keeps map labels from reading through the field (docs/ui.md section 6.4). */}
-      <div className="relative w3-glass">
-        <SearchInput
-          ref={ref}
-          live
-          aria-keyshortcuts={keyShortcuts}
-          onFocus={() => setWanted(true)}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-            // The list's own Escape keeps the text and reaches the page, whose Escape clears the
-            // map's selection. Here Escape clears the field, and while results show it stops there.
-            if (shown) event.stopPropagation();
-            setQuery("");
-            setExpanded([]);
-            setOpen(false);
-          }}
-        />
+      <div className="relative">
+        {/* The blur keeps map labels from reading through the field (docs/ui.md section 6.4). */}
+        <div className="w3-glass">
+          <SearchInput
+            ref={ref}
+            live
+            aria-keyshortcuts={keyShortcuts}
+            onFocus={() => setWanted(true)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+              // The list's own Escape keeps the text and reaches the page, whose Escape clears the
+              // map's selection. Here Escape clears the field, and while results show it stops there.
+              if (shown) event.stopPropagation();
+              setQuery("");
+              setExpanded([]);
+              setOpen(false);
+            }}
+          />
+        </div>
         {/* Outside the popup, so the status is in the page before its message; it lies over
-            what follows the field, as the list does. */}
+            what follows the field, as the list does. A sibling of the field's glass, not inside
+            it: a blur inside another blurs nothing but its parent. */}
         <AutocompleteEmpty
           data-label-cover=""
           className={`${RESULT_ROW} absolute inset-x-0 top-full z-1 w3-glass text-w3-sub empty:hidden`}
@@ -489,8 +492,8 @@ export function SearchBox({
           {status}
         </AutocompleteEmpty>
       </div>
-      {/* Below 64 rem the list lies over the map and its panels on the page's fill, so they do not
-          show through the translucent rows. Place names keep clear of it while it is open. */}
+      {/* Below 64 rem the list lies over the map and its panels on the glass fill, so they do not
+          read through its rows. Place names keep clear of it while it is open. */}
       <AutocompleteContent
         data-label-cover=""
         sideOffset={0}

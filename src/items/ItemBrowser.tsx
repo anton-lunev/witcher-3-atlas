@@ -39,7 +39,7 @@ import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { itemBrowseAtom } from "../state/preferences.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
-import { LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
+import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
 import { TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
@@ -488,7 +488,7 @@ function Tools(props: {
               describedBy={props.ownedFilter === "failed" ? ownedWhy : undefined}
               onChange={(owned) => onChange({ owned })}
             />
-            <span>{t("items.owned")}</span>
+            <span className={LEGEND_CHECK_LABEL}>{t("items.owned")}</span>
           </label>
           {props.ownedFilter === "failed" ? (
             <p id={ownedWhy} className={SUB}>

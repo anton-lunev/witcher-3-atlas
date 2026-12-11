@@ -429,6 +429,13 @@
   background-color: var(--w3-glass);
   -webkit-backdrop-filter: blur(var(--w3-panel-blur));
   backdrop-filter: blur(var(--w3-panel-blur));
+  /* A blur inside a blurred panel would blur only that panel's painting, so the map behind would
+     read through it sharply; there a second glass takes the plain panel fill. */
+  & .w3-glass {
+    background-color: var(--w3-panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 /* The journal's scroll thumb and track on the browser's own thin bar (docs/ui.md section 6.8). */
 @utility w3-scroll {

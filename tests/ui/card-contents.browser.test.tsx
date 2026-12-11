@@ -43,9 +43,10 @@ test("the card's title stays put and a group heading sticks under it while the r
   // The first group's heading scrolled away with its rows.
   const always = page.getByRole("heading", { name: en.catalog.always }).element();
   expect(rect(always).bottom).toBeLessThanOrEqual(rect(body).top + 1);
-  // Rows pass under the heading, so it has the glass fill and blurs them (docs/ui.md section 4.2).
-  expect(getComputedStyle(pool).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
-  expect(getComputedStyle(pool).backdropFilter).toMatch(/blur/u);
+  // Rows pass under the heading, so its fill is solid: inside the card's glass it takes no blur of
+  // its own (docs/ui.md section 4.2).
+  expect(getComputedStyle(pool).backgroundColor).toMatch(/^rgb\(/u);
+  expect(getComputedStyle(pool).backdropFilter).toBe("none");
   await view.unmount();
 });
 

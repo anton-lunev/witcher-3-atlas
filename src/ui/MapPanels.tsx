@@ -27,7 +27,7 @@ const ICON_BUTTON = `${PANEL_GLASS} w3-sel-map grid size-12 shrink-0 cursor-poin
 // and widths from the labels, not the selection, so a change of tab moves nothing (docs/ui.md section 12).
 const TAB =
   "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-auto cursor-pointer items-center justify-center px-2 pt-px text-w3-arrow-tab w3-type-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
-// Solid like the panel it opens, so no map label shows through its labels (docs/ui.md §9.6).
+// Glass over the map like the panel it opens; inside the phone's glass sheet it takes the plain fill (docs/ui.md §4.2).
 const TAB_LIST = `${PANEL_GLASS} flex shrink-0 gap-1 p-1`;
 
 export function MapTopRow(props: {

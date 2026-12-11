@@ -2,7 +2,8 @@
 export const PANEL = "w3-frame bg-w3-panel";
 // Every panel over the map: translucent, blurring what lies under it so no pin reads through (docs/ui.md §4.2).
 export const PANEL_GLASS = "w3-frame w3-glass";
-export const DIALOG_FILL = "w3-glass";
+// A dialog lies over the 0.9 backdrop, where a blur would show nothing, so it takes the plain panel fill.
+export const DIALOG_FILL = "bg-w3-panel";
 
 // The generated dialog parts supply their own font size and leading.
 export const DIALOG_TITLE =

@@ -33,6 +33,9 @@ import { OpenItem } from "../items/open-item.ts";
 import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 
+// 1 px on top centres a line's text on its 32 px icon by the caps, as in every row (docs/ui.md §6.8).
+export const LINE_TEXT = "pt-px";
+
 export const QUALITY = new Map<number, string>([
   [1, "text-w3-quality-common"],
   [2, "text-w3-quality-master"],
@@ -168,7 +171,7 @@ function ItemPopover(props: {
       <PopoverTrigger
         ref={trigger}
         aria-label={props.label}
-        className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1 text-start hover:bg-w3-row-hover [&>:not(:first-child)]:pt-px"
+        className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1 text-start hover:bg-w3-row-hover"
       >
         {props.children}
       </PopoverTrigger>
@@ -321,8 +324,7 @@ export function ItemLine(props: {
     <>
       <span className="flex items-center gap-2">
         <ItemIcon icon={item?.icon} />
-        {/* 1 px on top centres the caps on the icon, as in every row (docs/ui.md §6.8). */}
-        <span className={`pt-px ${QUALITY.get(item?.quality ?? 1) ?? ""}`}>{name}</span>
+        <span className={`${LINE_TEXT} ${QUALITY.get(item?.quality ?? 1) ?? ""}`}>{name}</span>
       </span>
       {props.children}
     </>
@@ -330,7 +332,7 @@ export function ItemLine(props: {
   return (
     <li className="flex flex-wrap items-center odd:bg-w3-row">
       {tips === undefined ? (
-        <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1 [&>:not(:first-child)]:pt-px">
+        <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1">
           {content}
         </span>
       ) : (

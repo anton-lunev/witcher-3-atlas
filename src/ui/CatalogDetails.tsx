@@ -24,7 +24,13 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
-import { ItemLine, ItemTipsProvider, type LineContext, lineContexts } from "./ItemList.tsx";
+import {
+  ItemLine,
+  ItemTipsProvider,
+  LINE_TEXT,
+  type LineContext,
+  lineContexts,
+} from "./ItemList.tsx";
 
 const ENTRY_LIMIT = 10;
 
@@ -65,16 +71,16 @@ export function Entries(props: {
           section={props.section}
           context={props.contexts?.[index]}
         >
-          <span className="text-w3-sub tabular-nums">
+          <span className={`${LINE_TEXT} text-w3-sub tabular-nums`}>
             {t("catalog.quantity", { number: range(entry.quantity) })}
           </span>
           {entry.minLevel === undefined ? null : (
-            <span className="text-w3-sub">
+            <span className={`${LINE_TEXT} text-w3-sub`}>
               {t("catalog.minLevel", { level: formatNumber(entry.minLevel, i18n.language) })}
             </span>
           )}
           {entry.maxLevel === undefined ? null : (
-            <span className="text-w3-sub">
+            <span className={`${LINE_TEXT} text-w3-sub`}>
               {t("catalog.maxLevel", { level: formatNumber(entry.maxLevel, i18n.language) })}
             </span>
           )}
@@ -107,7 +113,7 @@ export function Entries(props: {
 function Group(props: { readonly heading: string; readonly children: ReactNode }): ReactNode {
   return (
     <div>
-      <h5 className={`${HEADING} sticky top-0 z-1 w3-glass py-1`}>{props.heading}</h5>
+      <h5 className={`${HEADING} sticky top-0 z-1 bg-w3-panel-solid py-1`}>{props.heading}</h5>
       {props.children}
     </div>
   );
@@ -446,7 +452,7 @@ function MerchantStock(props: {
           <Collapsible key={`${group}/${wanted === "" ? "" : "found"}`} defaultOpen={wanted !== ""}>
             {/* The name stays the group's while a filter changes the count (docs/ui.md §6.8). */}
             {/* An open group's row stays under the card's title while its rows scroll; the solid fill stops them showing through. */}
-            <div className="sticky top-0 z-1 w3-glass">
+            <div className="sticky top-0 z-1 bg-w3-panel-solid">
               <CollapsibleTrigger
                 className={CATALOG_ACTION}
                 aria-description={t("catalog.stockGroupItems", {
