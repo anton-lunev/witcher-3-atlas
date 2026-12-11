@@ -346,6 +346,8 @@ export function kindByName(templatePath: string): NamedContainerKind {
 /** Remembers placements by a key and answers whether one of the same key was near a position. */
 export interface NearIndex {
   readonly near: (key: string, position: WorldPosition) => boolean;
+  /** The added position (the object that `add` got) that `near` found first, or `undefined`. */
+  readonly nearest: (key: string, position: WorldPosition) => WorldPosition | undefined;
   readonly add: (key: string, position: WorldPosition) => void;
 }
 
@@ -359,27 +361,26 @@ export function createNearIndex(
   const cells = new Map<string, Array<WorldPosition>>();
   const cell = (key: string, x: number, y: number, z: number): string => `${key}|${x}|${y}|${z}`;
   const index = (value: number): number => Math.floor(value / metres);
-  return {
-    near: (key, position) => {
-      const [cx, cy, cz] = [index(position.x), index(position.y), index(position.z)];
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dz = -1; dz <= 1; dz++) {
-            const others = cells.get(cell(key, cx + dx, cy + dy, cz + dz)) ?? [];
-            if (
-              others.some((other) =>
-                within(
-                  Math.hypot(other.x - position.x, other.y - position.y, other.z - position.z),
-                ),
-              )
-            ) {
-              return true;
-            }
+  const nearest = (key: string, position: WorldPosition): WorldPosition | undefined => {
+    const [cx, cy, cz] = [index(position.x), index(position.y), index(position.z)];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const others = cells.get(cell(key, cx + dx, cy + dy, cz + dz)) ?? [];
+          const found = others.find((other) =>
+            within(Math.hypot(other.x - position.x, other.y - position.y, other.z - position.z)),
+          );
+          if (found !== undefined) {
+            return found;
           }
         }
       }
-      return false;
-    },
+    }
+    return undefined;
+  };
+  return {
+    nearest,
+    near: (key, position) => nearest(key, position) !== undefined,
     add: (key, position) => {
       const at = cell(key, index(position.x), index(position.y), index(position.z));
       cells.set(at, [...(cells.get(at) ?? []), position]);

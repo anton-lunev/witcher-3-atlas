@@ -5,6 +5,7 @@ import {
   Feature,
   FeatureId,
   FloorId,
+  HerbsFile,
   InteriorFloor,
   LayerPixels,
   LocaleTag,
@@ -120,6 +121,72 @@ test("a region manifest round-trips, with both layer variants", () => {
   const decoded = Schema.decodeUnknownSync(RegionManifest)(manifest);
   expect(Schema.encodeSync(RegionManifest)(decoded)).toEqual(manifest);
   expect(decoded.layers.map((layer) => layer._tag)).toEqual(["Available", "Unavailable"]);
+});
+
+const herbs = {
+  region: "velen-novigrad",
+  kinds: [
+    {
+      item: "Celandine",
+      tables: ["_herb__Celandine"],
+      templates: ["gameplay/containers/herbs/celandine.w2ent"],
+      count: 2,
+    },
+  ],
+  floors: [],
+  points: { x: [1, 2], y: [3, 4], z: [5, 6] },
+  inside: [],
+};
+const tagA = "D3000000-00000000-00000000-00000001";
+const tagB = "D3000000-00000000-00000000-00000002";
+const tagC = "D3000000-00000000-00000000-00000003";
+
+test("a herbs file with a tag for every row and its alsoTags round-trips", () => {
+  const file = { ...herbs, tags: [tagA, tagB], alsoTags: [[1, tagC]] };
+  const decoded = Schema.decodeUnknownSync(HerbsFile)(file);
+  expect(Schema.encodeSync(HerbsFile)(decoded)).toEqual(file);
+});
+
+test("a herbs file from before the tags existed is accepted", () => {
+  expect(() => Schema.decodeSync(HerbsFile)(herbs)).not.toThrow();
+});
+
+test.each([[[tagA]], [[tagA, tagB, tagC]]])(
+  "a herbs file with %j as tags for two rows fails and names tags",
+  (tags) => {
+    expect(() => Schema.decodeSync(HerbsFile)({ ...herbs, tags })).toThrow(
+      /tags must have one value per herb/,
+    );
+  },
+);
+
+test("an alsoTags row past the last herb fails and names the row", () => {
+  expect(() =>
+    Schema.decodeSync(HerbsFile)({ ...herbs, tags: [tagA, tagB], alsoTags: [[2, tagC]] }),
+  ).toThrow(/row 2 is past the 2 listed/);
+});
+
+test("an atlas entry's region may list its worlds", () => {
+  const entry = {
+    schemaVersion: 1,
+    gameBuild: "5.0.1145604",
+    regions: [
+      {
+        id: "white-orchard",
+        manifest: "data/regions/white-orchard/manifest.0123456789abcdef.json",
+        nameStringIds: [],
+        worlds: [
+          "levels/prolog_village/prolog_village.w2w",
+          "levels/prolog_village_winter/prolog_village.w2w",
+        ],
+      },
+    ],
+    locales: [],
+    coverage: "data/coverage.0123456789abcdef.json",
+    legend: "data/legend.0123456789abcdef.json",
+  };
+  const decoded = Schema.decodeUnknownSync(AtlasEntry)(entry);
+  expect(Schema.encodeSync(AtlasEntry)(decoded)).toEqual(entry);
 });
 
 test("a wrong field type fails and names the field", () => {

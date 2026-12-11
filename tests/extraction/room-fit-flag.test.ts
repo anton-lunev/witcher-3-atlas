@@ -72,6 +72,7 @@ test("the picture pass reads the furniture and runs the room fit only when asked
     id: "toussaint" as RegionId,
     gameWorld: "bob",
     worldDirs: [],
+    worlds: [],
     areaNames: [],
     nameKeys: [],
     pinFiles: [],

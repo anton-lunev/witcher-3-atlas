@@ -35,7 +35,11 @@ test("the fixture game root opens like an installed game", () => {
     {
       id: "fixture-land",
       gameWorld: "fixture_land",
-      worldDirs: ["fixture_land"],
+      worldDirs: ["fixture_land", "fixture_land_winter"],
+      worlds: [
+        "levels/fixture_land/fixture_land.w2w",
+        "levels/fixture_land_winter/fixture_land.w2w",
+      ],
       areaNames: ["AN_FixtureLand"],
       nameKeys: ["map_location_fixture_land"],
       pinFiles: [

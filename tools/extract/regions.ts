@@ -17,6 +17,8 @@ export interface RegionSource {
   readonly id: RegionId;
   readonly gameWorld: string;
   readonly worldDirs: ReadonlyArray<string>;
+  /** The depot path of every world file of the region, distinct, sorted. */
+  readonly worlds: ReadonlyArray<string>;
   readonly areaNames: ReadonlyArray<string>;
   readonly nameKeys: ReadonlyArray<string>;
   readonly pinFiles: ReadonlyArray<PinFile>;
@@ -123,6 +125,7 @@ interface RegionDraft {
   /** The depot path of the first file that named the world, for errors. */
   readonly source: string;
   readonly worldDirs: Set<string>;
+  readonly worlds: Set<string>;
   readonly areaNames: Array<string>;
   readonly nameKeys: Set<string>;
   readonly pinFiles: Set<string>;
@@ -166,6 +169,7 @@ export function discoverRegions(game: Game): ReadonlyArray<RegionSource> {
       draft = {
         source,
         worldDirs: new Set(),
+        worlds: new Set(),
         areaNames: [],
         nameKeys: new Set(),
         pinFiles: new Set(storedOrNone(`game/hub_pins/${gameWorld}.w2em`)),
@@ -174,6 +178,7 @@ export function discoverRegions(game: Game): ReadonlyArray<RegionSource> {
       drafts.set(gameWorld, draft);
     }
     draft.worldDirs.add(posix.basename(posix.dirname(worldPath)));
+    draft.worlds.add(worldPath);
     return draft;
   };
 
@@ -221,6 +226,7 @@ export function discoverRegions(game: Game): ReadonlyArray<RegionSource> {
       id: regionIdFor(gameWorld),
       gameWorld,
       worldDirs: [...draft.worldDirs].toSorted(Order.String),
+      worlds: [...draft.worlds].toSorted(Order.String),
       areaNames: draft.areaNames,
       nameKeys: [...draft.nameKeys],
       pinFiles: [...draft.pinFiles]

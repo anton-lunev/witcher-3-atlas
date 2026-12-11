@@ -682,8 +682,14 @@ export const HerbsFile = Schema.Struct({
   points: HerbPoints,
   // The herbs inside an interior floor: [row, index in `floors`], by row.
   inside: Schema.Array(Schema.Tuple([Schema.Natural, Schema.Natural])),
+  // The entity IdTag GUID of each row, in the text form of a container's `sourceTag`, "" when the
+  // herb stores none: what a save's opened-container list names. Absent in extracts before 2026-12-11.
+  tags: Schema.optionalKey(Schema.Array(Schema.String)),
+  // [row, IdTag] of each herb left out as a repeat of the kept herb of that row: same kind, same
+  // place. Absent in extracts before 2026-12-11.
+  alsoTags: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.Natural, Schema.String]))),
 }).check(
-  Schema.makeFilter(({ kinds, floors, points, inside }) => {
+  Schema.makeFilter(({ kinds, floors, points, inside, tags, alsoTags }) => {
     const rows = points.x.length;
     if (points.y.length !== rows || points.z.length !== rows) {
       return "every column of points must have one value per herb";
@@ -691,9 +697,15 @@ export const HerbsFile = Schema.Struct({
     if (kinds.reduce((sum, kind) => sum + kind.count, 0) !== rows) {
       return "the kinds' counts must add up to the rows of points";
     }
+    if (tags !== undefined && tags.length !== rows) {
+      return `tags must have one value per herb: ${tags.length} tags for ${rows} rows`;
+    }
     const row = indexesIn("row", rows);
     const floor = indexesIn("floor", floors.length);
-    return inside.flatMap(([at, index]) => [row(at) ?? [], floor(index) ?? []].flat()).at(0);
+    return [
+      ...inside.flatMap(([at, index]) => [row(at) ?? [], floor(index) ?? []].flat()),
+      ...(alsoTags ?? []).flatMap(([at]) => row(at) ?? []),
+    ].at(0);
   }),
 );
 export type HerbsFile = typeof HerbsFile.Type;
@@ -1467,6 +1479,9 @@ export const AtlasEntry = Schema.Struct({
       id: RegionId,
       manifest: Schema.String,
       nameStringIds: Schema.Array(StringId),
+      // The depot paths of the region's world files, sorted, as a save's `worldInfo/world` names
+      // one with `/` for `\`. Absent in extracts before 2026-12-11.
+      worlds: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
   ),
   locales: Schema.Array(

@@ -611,6 +611,7 @@ async function extractOpened(
         const id = context.useKey(key);
         return id === undefined ? [] : [id];
       }),
+      worlds: region.worlds,
     });
   }
   reportQuestsWithoutRegion(context, questSources);

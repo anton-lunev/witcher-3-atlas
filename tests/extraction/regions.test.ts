@@ -189,6 +189,7 @@ test("regions are grouped by world file and carry their pin files", () => {
       id: "alpha",
       gameWorld: "alpha",
       worldDirs: ["alpha", "alpha_winter"],
+      worlds: ["levels/alpha/alpha.w2w", "levels/alpha_winter/alpha.w2w"],
       areaNames: ["AN_One", "AN_Two", "AN_OneWinter"],
       nameKeys: ["map_location_alpha", "map_location_alpha_south"],
       pinFiles: [
@@ -201,6 +202,7 @@ test("regions are grouped by world file and carry their pin files", () => {
       id: "beta",
       gameWorld: "beta",
       worldDirs: ["beta"],
+      worlds: ["dlc/bob/data/levels/beta/beta.w2w"],
       areaNames: ["AN_Beta"],
       nameKeys: ["map_location_beta"],
       pinFiles: [
@@ -209,6 +211,22 @@ test("regions are grouped by world file and carry their pin files", () => {
       questPinFiles: [],
     },
   ]);
+  game.close();
+});
+
+test("every region lists its world files, and no world file is in two regions", () => {
+  const game = makeGame(resources);
+  const regions = discoverRegions(game);
+  expect(regions.find((region) => region.id === "alpha")?.worlds).toEqual([
+    "levels/alpha/alpha.w2w",
+    "levels/alpha_winter/alpha.w2w",
+  ]);
+  for (const region of regions) {
+    expect(region.worlds.length, region.id).toBeGreaterThan(0);
+    expect(region.worlds).toEqual(region.worlds.toSorted());
+  }
+  const paths = regions.flatMap((region) => region.worlds);
+  expect(new Set(paths).size).toBe(paths.length);
   game.close();
 });
 
@@ -236,6 +254,7 @@ test("a mounter for a world without an area record makes a region with no names"
       id: "gamma",
       gameWorld: "gamma",
       worldDirs: ["gamma"],
+      worlds: ["dlc/zz/levels/gamma/gamma.w2w"],
       areaNames: [],
       nameKeys: [],
       pinFiles: [{ depotPath: "dlc/zz/pins.w2em", expansion: "base" }],

@@ -10,6 +10,7 @@ import {
   CompletionKeysFile,
   ContainersFile,
   type Feature,
+  HerbsFile,
   LegendFile,
   MerchantsFile,
   QuestIndex,
@@ -143,6 +144,11 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
           /^data\/regions\/fixture-land\/manifest\.[0-9a-f]{16}\.json$/,
         ),
         nameStringIds: ["9000000"],
+        // The pins fixture's mounter names the winter world beside the area's own.
+        worlds: [
+          "levels/fixture_land/fixture_land.w2w",
+          "levels/fixture_land_winter/fixture_land.w2w",
+        ],
       },
     ],
     locales: [
@@ -194,6 +200,21 @@ test("the completion files hold the region's legend counts, by the region page's
   expect(groups.map(({ group }) => group)).toEqual(
     expect.arrayContaining(["general", "exploration", "notable", "merchants"]),
   );
+});
+
+test("each herb row carries its IdTag, and a herb repeating a place adds its tag to the row it repeats", () => {
+  const herbs = Schema.decodeUnknownSync(HerbsFile)(
+    readJson(join(out, "data/regions/fixture-land", data.manifest.files.herbs ?? "")),
+  );
+  const rowAt = (x: number, y: number) =>
+    herbs.points.x.findIndex((value, row) => value === x && herbs.points.y[row] === y);
+  // Fixture herbs 01, 02 and 04 are kept; 03 stands 0.045 m from 01, so it repeats its place.
+  expect(herbs.tags).toHaveLength(herbs.points.x.length);
+  expect(herbs.tags).toHaveLength(3);
+  expect(herbs.tags?.[rowAt(10, 10)]).toBe("D3000000-00000000-00000000-00000001");
+  expect(herbs.tags?.[rowAt(12, 10)]).toBe("D3000000-00000000-00000000-00000002");
+  expect(herbs.tags?.[rowAt(-90, -110)]).toBe("D3000000-00000000-00000000-00000004");
+  expect(herbs.alsoTags).toEqual([[rowAt(10, 10), "D3000000-00000000-00000000-00000003"]]);
 });
 
 test("the region manifest has the map's bounds and both layers", () => {

@@ -419,6 +419,7 @@ There is no `bob.w2qm`. Types: SideQuest 645, ChapterQuest 424, MonsterQuest 265
 - `localisationDescription` is the same key with `map_description_` in place of `map_location_`.
 - One world file can serve two areas: Novigrad and Velen share `novigrad.w2w`. The script splits them by position: a point in that world is in Velen when `X > 970` or `Y < 1600` (`commonMapManager.ws` lines 346–365). The same function maps the winter prologue to the prologue.
 - Toussaint is not in this file. `dlc\bob\activation_bob.reddlc` (in `bob.bundle`) has a `CR4WorldDLCMounter` holding a `CR4WorldDescriptionDLC` with `worldName` `bob` and a `mapPinInfo` of the same struct: `areaName` `AN_Bob`, `worldPath` `dlc\bob\data\levels\bob\bob.w2w`, `flashAreaName` `bob`, `requiredChunk` `content4`, `localisationName` `map_location_bob`. The script gives it area number 11.
+- **Region worlds.** `discoverRegions` groups world files by base name (`gameWorld`), so a region lists every world file under it: `RegionSource.worlds`, the depot paths in forward slashes, distinct and sorted, written to `atlas.json` as each region's `worlds` (absent in extracts before 2026-12-11). A save's `worldInfo/world` names a world file with `\` for `/`, so the join is a plain replace and a lookup. Each path belongs to exactly one region; a region has one or more. White Orchard has two on this build, `levels/prolog_village/prolog_village.w2w` and `levels/prolog_village_winter/prolog_village.w2w`; Toussaint has `dlc/bob/data/levels/bob/bob.w2w`. On build 5.0.0.1145604 the nine world files fall into the eight regions.
 - The area numbers 0 to 11 are mapped to names in `commonMapManager.ws` lines 619–652. `GetMapName` (lines 814–831) is the base name of the world path without `.w2w`.
 
 **Map settings.** `world.w2am` has no scale, tile or zoom settings. For the base worlds they are in `gameplay\globals\minimap_settings.csv` in `startup.bundle` (1,455 bytes, `;`-separated). Columns: map name; world size; tile number; minimap texture size; interior texture size; world map texture size; worldmap min lod; worldmap max lod; minimap texture extension; interior texture extension; world map extension, marked unused; vminx; vmaxx; vminy; vmaxy; sminx; smaxx; sminy; smaxy; minzoom; maxzoom; zoom12; zoom23; zoom34; gradient scale; preview_available; map area.
@@ -1647,6 +1648,7 @@ Each detail region gets `herbs.<hash>.json` (`HerbsFile`, `tools/extract/herbs.t
 - **Points:** `x`, `y` and `z` columns in metres rounded to the centimetre, grouped by kind in kind order, sorted by x, y and z within a kind. A herb's ID is its place, `<region>/W3Herb/<item>/<x>/<y>/<z>` (those metres, such as `-434.36`), not its GUID: the GUID column was 631 KB of the 1.04 MB Velen file.
 - **Inside:** pairs of row and floor index, by the floor rule of Container loot.
 - **Left out:** a herb in a layer group hidden at start (as Collectibles does), one whose table no file defines (`herb-loot-table`) or is empty, one with the GUID of one before it, and one of the same kind within 0.1 m of one kept before it (`HERB_REPEAT_METRES`).
+- **Tags:** `tags` holds the entity's `idTag` GUID of each row, in the text form of a container's `sourceTag` (`""` when the herb stores none), and `alsoTags` holds pairs of row and IdTag for each herb left out as a repeat of that row's herb (the last rule above). A herb left out for a hidden layer group, an unknown table, an empty table or a repeated GUID adds nothing. A save lists a herb it opened by this IdTag in `ContainerManagerSaveInfo` (layout in `docs/superpowers/plans/2026-12-10-save-sync.md`, section 1), so the join is `tags` and `alsoTags` against the save's opened containers. Both fields are absent in extracts before 2026-12-11.
 
 Build 5.0.0.1145604 (`herbs` rows of the coverage report):
 
@@ -1661,6 +1663,12 @@ Build 5.0.0.1145604 (`herbs` rows of the coverage report):
 | Vizima | 5 | 2 | 5 | | 0.6 KB | 0.4 KB |
 | The Spiral | 0 | 0 | 0 | | 0.1 KB | 0.1 KB |
 | Total | 34,025 | | | | | |
+
+**Tags measured** on build 5.0.0.1145604 (extract of 2026-12-10, newest save of one playthrough, counts only):
+
+- The game places 34,309 `W3Herb` entities. Every one stores an `idTag`, and all 34,309 GUIDs differ. They split into 34,025 kept herbs (`tags`, one per row, no blank), 137 repeats of a kept herb's place (`alsoTags`: Velen and Novigrad 109, Kaer Morhen 13, Toussaint 8, Skellige 7) and 147 herbs in layer groups hidden at start.
+- That save lists 2,204 opened containers. 1,701 match an atlas container by `sourceTag`, and 503 match none. Of those 503, 445 (88.5%) are herb tags: 444 in `tags` and 1 only in `alsoTags`. 15 are herbs of layer groups hidden at start, which the atlas leaves out, so no feature carries them. 43 are not herbs (research lane bi's split of them: 11 `W3AnimatedContainer`s the extract drops, and 32 more that include the 19 dynamic tags).
+- So a herb marks its `feature:` key through `tags` and `alsoTags`, and a save's opened herb in a hidden layer group counts as unmatched.
 
 The most common in Velen-Novigrad are White myrtle (1,527), Celandine (1,460) and Han (1,332); the rarest Mistletoe (6), Bryonia (63) and Longrube (75). Fourleaf clover grows only in Toussaint (49). Not verified: whether a cluster of foliage herbs (`CSwitchableFoliageComponent`) is one entity per plant.
 

@@ -11,6 +11,8 @@ import {
 import { type FixtureProperty, type FixtureValue, prop, vector } from "./write-resource.ts";
 
 const WORLD = "levels/fixture_land/fixture_land.w2w";
+// The region's second world file, like White Orchard's winter world: a mounter names it.
+export const WINTER_WORLD = "levels/fixture_land_winter/fixture_land.w2w";
 const BASE_PINS = "game/hub_pins/fixture_land.w2em";
 const EXPANSION_PINS = "dlc/ep1/data/game/hub_pins/fixture_land.w2em";
 
@@ -75,7 +77,8 @@ const expansionPins = pinFile([pinRecord("Whetstone", "Whetstone", ["Whetstone"]
  * so the two whetstones collide. Two strings name the region and the signpost;
  * a third is in the tables but no manifest refers to it. Five more name the
  * Entrance and RoadSign pin types and three categories for the legend; the
- * Whetstone and ArmorRepairTable types have no name.
+ * Whetstone and ArmorRepairTable types have no name. A second mounter names the
+ * region's winter world, which only adds a world path.
  */
 export const pinsPart: FixturePart = {
   resources: [
@@ -102,6 +105,18 @@ export const pinsPart: FixturePart = {
       bytes: pinsMounter(WORLD, EXPANSION_PINS),
     },
     { bundle: "ep1.bundle", path: EXPANSION_PINS, compression: 1, bytes: expansionPins },
+    {
+      bundle: "startup.bundle",
+      path: WINTER_WORLD,
+      compression: 0,
+      bytes: emptyResource(WORLD_CLASS),
+    },
+    {
+      bundle: "ep1.bundle",
+      path: "dlc/ep1/ep1_winter.reddlc",
+      compression: 0,
+      bytes: pinsMounter(WINTER_WORLD, EXPANSION_PINS),
+    },
   ],
   textures: [],
   strings: [

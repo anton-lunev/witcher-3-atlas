@@ -331,11 +331,15 @@ const ITEMS_XML = xml([
   "</redxml>",
 ]);
 
+// The IdTag of the herb of the entity `n`: its own GUID range, so no test confuses the two.
+const herbTag = (n: string) => `D3000000-00000000-00000000-000000${n}`;
+
 const herb = (n: string, template: string, x: number, y: number, z: number): FixtureEntity => ({
   className: "W3Herb",
   guid: guid(n),
   transform: at(x, y, z),
   template,
+  properties: [idTag(herbTag(n))],
 });
 
 const treasureChest: FixtureEntity = {
