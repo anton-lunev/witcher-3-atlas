@@ -247,6 +247,8 @@ export function createIndoorOverlay(
         shownFeatures.clear();
         shownFeatures.extend(wanted.map(({ feature }) => feature));
       }
+      // A changed collection redraws the layer itself; only a new focus changes the styles.
+      if (focus === inFocus) return;
       focus = inFocus;
       version += 1;
       layer.changed();

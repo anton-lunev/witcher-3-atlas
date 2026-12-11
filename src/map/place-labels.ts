@@ -33,6 +33,7 @@ import {
   clusterFeatures,
 } from "./features.ts";
 import { ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
+import { coversOver, LABEL_COVER, MAP_COVER } from "./covers.ts";
 import { imageBox, LABEL_ROOM, type LabelSide, type RestingBox } from "./symbols.ts";
 
 export const PLACE_LABEL_OVERLAY = "place-labels";
@@ -155,23 +156,16 @@ interface Cover {
 const NO_COVER: Cover = { centre: [0, 0], size: [0, 0], boxes: [] };
 
 // The panels a camera fit keeps clear of, and the controls only names keep clear of.
-const COVERS = "[data-map-cover], [data-label-cover]";
+const COVERS = `${MAP_COVER}, ${LABEL_COVER}`;
 
 function coverBoxes(target: HTMLElement): ReadonlyArray<RestingBox> {
   const box = target.getBoundingClientRect();
-  return [...document.querySelectorAll(COVERS)].flatMap((cover) => {
-    const rect = cover.getBoundingClientRect();
-    const over =
-      rect.width > 0 &&
-      rect.height > 0 &&
-      rect.right > box.left &&
-      rect.left < box.right &&
-      rect.bottom > box.top &&
-      rect.top < box.bottom;
-    return over
-      ? [[rect.left - box.left, rect.top - box.top, rect.right - box.left, rect.bottom - box.top]]
-      : [];
-  });
+  return coversOver(target, COVERS).map(({ rect }) => [
+    rect.left - box.left,
+    rect.top - box.top,
+    rect.right - box.left,
+    rect.bottom - box.top,
+  ]);
 }
 
 // What a name may cover on one try: the pins `blocks` lets through, and the quest marks or not.
@@ -644,9 +638,11 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     });
     const targetElement = map.getTargetElement();
     // A panel the page moves by its style, as the plan panel beside its plan, covers other names.
+    // A moving view draws anyway, and the panels are read only once it rests.
     const moved = new MutationObserver(() => {
       coversDirty = true;
-      map.render();
+      const view = map.getView();
+      if (!view.getInteracting() && !view.getAnimating()) map.render();
     });
     let covers: ReadonlyArray<Element> = [];
     const observe = (): boolean => {
