@@ -279,8 +279,7 @@ export function IndoorMaps(props: {
       const next = `${x}|${y}`;
       if (next === lastSpot) return;
       lastSpot = next;
-      panel.style.left = `${x}px`;
-      panel.style.top = `${y}px`;
+      panel.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     };
     place(true);
     const keys = [
@@ -300,7 +299,7 @@ export function IndoorMaps(props: {
     <div
       ref={beside}
       data-plan-panel=""
-      className={`${PANEL} absolute top-0 left-0 z-10 flex max-w-60 flex-col`}
+      className={`${PANEL} absolute top-0 left-0 z-10 flex max-w-60 flex-col will-change-transform`}
     >
       {name === undefined ? null : (
         <p className="px-2.5 py-1 text-center text-w3-bright w3-type-header">
