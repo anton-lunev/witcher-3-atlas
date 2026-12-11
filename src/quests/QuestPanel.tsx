@@ -570,7 +570,7 @@ function JournalTools(): ReactNode {
           className={FILTER_INPUT}
         />
       </div>
-      {/* Each switch is as wide as its labels, so a longer language wraps the second to its own row. */}
+      {/* On a desktop a switch is never narrower than its labels, so a longer language wraps the second. */}
       <div className="flex flex-wrap gap-1.5">
         <SegmentedControl
           aria-label={t("quests.order")}
@@ -578,7 +578,7 @@ function JournalTools(): ReactNode {
           onValueChange={(order) => {
             if (order !== null) setView({ ...view, order });
           }}
-          className={`${PANEL} flex min-w-0 flex-auto`}
+          className={`${PANEL} flex min-w-0 flex-1 basis-56 lg:min-w-fit`}
         >
           <SegmentedControlItem value="suggested" className={SEGMENT}>
             {t("quests.orderSuggested")}
@@ -591,7 +591,7 @@ function JournalTools(): ReactNode {
           aria-label={t("quests.scope")}
           value={view.allRegions ? "all" : "region"}
           onValueChange={(scope) => setView({ ...view, allRegions: scope === "all" })}
-          className={`${PANEL} flex min-w-0 flex-auto`}
+          className={`${PANEL} flex min-w-0 flex-1 basis-56 lg:min-w-fit`}
         >
           <SegmentedControlItem value="region" className={SEGMENT}>
             {t("quests.scopeRegion")}
