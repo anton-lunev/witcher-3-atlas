@@ -1,12 +1,8 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { RegionId } from "../../src/data/schema.ts";
-import {
-  ICON_TWIPS,
-  PIN_OUTLINE,
-  collectibleSymbols,
-} from "../../tools/extract/collectible-symbols.ts";
-import { PinSymbol } from "../../tools/extract/model.ts";
+import { ICON_TWIPS, collectibleSymbols } from "../../tools/extract/collectible-symbols.ts";
+import { PIN_OUTLINE } from "../../tools/extract/white-pin.ts";
 import {
   createCollectibleCollector,
   hiddenAtStart,
@@ -80,16 +76,10 @@ test("the hollow tree, the two hives and nothing else are kept, once each and ou
   }
 });
 
-test("the collectibles and the Gwent player are white vector symbols in the pins' outline", () => {
-  const coverage = createCoverage();
-  const found = collectibleSymbols(
-    { symbols: [], skipped: [], bitmaps: new Map() },
-    new Set(["HollowTree", "Beehive", "GwentPlayer"]),
-    coverage,
-  );
-  expect(found.symbols.map(({ id }) => id)).toEqual(["HollowTree", "Beehive", "GwentPlayer"]);
-  expect(found.bitmaps.size).toBe(0);
-  for (const symbol of found.symbols) {
+test("the collectibles, the Gwent player and the corpse are white vector symbols in the pins' outline", () => {
+  const found = collectibleSymbols(new Set(["HollowTree", "Beehive", "GwentPlayer"]));
+  expect(found.map(({ id }) => id)).toEqual(["HollowTree", "Beehive", "GwentPlayer", "Corpse"]);
+  for (const symbol of found) {
     const paints = new Set(
       symbol.layers.map((layer) => layer._tag + " " + ("paint" in layer ? layer.paint.colour : "")),
     );
@@ -103,47 +93,14 @@ test("the collectibles and the Gwent player are white vector symbols in the pins
     expect(x + width / 2).toBeCloseTo(0, -1);
     expect(y + height / 2).toBeCloseTo(0, -1);
   }
-  // A corpse needs the movie's EnemyDead frame, which this set lacks.
-  expect(coverage.build("0.0.0.1").unresolved).toEqual([
-    {
-      kind: "pin-symbol",
-      reference: "Corpse",
-      reason: "the movie has no EnemyDead frame; drawn as a badge",
-    },
-  ]);
 });
 
-test("a corpse is the game's EnemyDead cross, outlined and filled white like the other pins", () => {
-  const cross = "M-101 100L-1 0L-101 -100M99 -100L-1 0L99 100";
-  const enemyDead = Schema.decodeSync(PinSymbol)({
-    id: "EnemyDead",
-    frame: 3,
-    viewBox: [-155, -155, 320, 320],
-    layers: [
-      {
-        _tag: "Stroke",
-        d: cross,
-        paint: { colour: "#000000" },
-        width: 20,
-        cap: "round",
-        join: "round",
-      },
-    ],
-  });
-  const found = collectibleSymbols(
-    { symbols: [enemyDead], skipped: [], bitmaps: new Map() },
-    new Set(),
-    createCoverage(),
-  );
-  const corpse = found.symbols.find(({ id }) => id === "Corpse");
-  expect(corpse?.frame).toBe(3);
-  expect(
-    corpse?.layers.map((layer) =>
-      layer._tag === "Stroke" ? [layer.d, layer.paint.colour, layer.width] : [],
-    ),
-  ).toEqual([
-    [cross, PIN_OUTLINE, 50],
-    [cross, "#ffffff", 30],
-  ]);
-  expect(corpse?.viewBox).toEqual([-126, -125, 250, 250]);
+test("a corpse is a skull whatever the movie holds, and a region's pin types add nothing to it", () => {
+  const [corpse] = collectibleSymbols(new Set());
+  expect(corpse?.id).toBe("Corpse");
+  const paints = corpse?.layers.map((layer) => ("paint" in layer ? layer.paint.colour : ""));
+  // The cranium and jaw in white under the outline, then the sockets, nose and two tooth gaps.
+  expect(paints?.slice(0, 2)).toEqual(["#ffffff", PIN_OUTLINE]);
+  expect(paints?.slice(2)).toEqual(Array(5).fill(PIN_OUTLINE));
+  expect(corpse?.viewBox).toEqual([-117, -133, 234, 272]);
 });
