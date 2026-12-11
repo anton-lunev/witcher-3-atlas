@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { successOf, useDataAtom, worldViewAtom } from "../data/atlas-data.ts";
+import { successOf, useOptionalDataAtom, worldViewAtom } from "../data/atlas-data.ts";
 import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
 import { formatList } from "../i18n/numbers.ts";
 import { HEADER_LINE, PANEL_GLASS } from "./classes.ts";
@@ -19,14 +19,20 @@ export function RegionSwitcher(props: {
   readonly strings: StringsFile | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
+  const [opened, setOpened] = useState(false);
   const ratio = usePixelRatio();
-  const world = successOf(useDataAtom(worldViewAtom));
+  // Hub art and cameras are only shown in the open menu, so a region page does not fetch world-view.json on load.
+  const world = successOf(useOptionalDataAtom(opened, worldViewAtom));
   // As the world view lists them: Velen's two hubs are two entries, each with its own camera.
-  const places = worldPlaces(world?.hubs ?? [], props.regions, props.strings);
+  const places = opened ? worldPlaces(world?.hubs ?? [], props.regions, props.strings) : [];
   return (
     <div className="min-w-0">
       <h2 className="sr-only">{props.name}</h2>
-      <Menu>
+      <Menu
+        onOpenChange={(open) => {
+          if (open) setOpened(true);
+        }}
+      >
         <MenuTrigger
           aria-label={t("region.switch", { name: props.name })}
           className={`${PANEL_GLASS} ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 text-w3-muted transition-colors ease-out w3-type-header hover:bg-w3-row-hover hover:text-w3-bright aria-expanded:after:visible`}
