@@ -32,7 +32,7 @@ Every lane below is merged into the branch and into main; `git log --first-paren
 | `2307e69` | A link's pin drops only on a real move; the quest-start nudge re-checks its spot, built once per frame |
 | `b9af5be` to `0328417` | Final wave: extractor and docs cleanup, search, cards and accessibility, saves hardening, inventories (a stated inventory replaces only a real include's), map races and the quest-start nudge, loot parameters passed only through includes and spawned loot entities |
 
-Last verification: cold-cache `pnpm check` on `2307e69` passed (1988 tests). A fresh real extract of `2307e69` serves the preview.
+Last verification: cold-cache `pnpm check` on `b328bf2` passed (1989 tests). A fresh real extract of `2307e69` serves the preview.
 
 ## Left to do
 
@@ -49,7 +49,7 @@ Nothing below is decided. Ask the owner.
 
 ### Final-wave Minors
 
-`final-wave-minors.md` holds what reviews parked; the 2026-12-11 triage marked 85 still valid and 8 for the owner. Newest: ci-O1 (`displayName` still inherited through every import), and two load flakes (run.test empty data folder, region-phone scroller bottom). cf-M2 to M6 are fixed by `2307e69`.
+`final-wave-minors.md` holds what reviews parked; the 2026-12-11 triage marked 85 still valid and 8 for the owner. cf-M2 to M6 are fixed by `2307e69`, the load flakes by `6df22f0` (sheet rest waits, longer polls, a 30 s unit-test timeout) and ci-O1 by `b328bf2` (a name passes only through real includes; the page output is byte-identical).
 
 ### Worktrees
 
