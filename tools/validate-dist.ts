@@ -556,6 +556,12 @@ export function validateDist(
             if (range === undefined || value < range.min || (valueMax ?? value) > range.max)
               problems.add(`resistance outside its entry's range: ${type} of ${at}`);
           }
+          for (const table of traits.drops ?? [])
+            if (!entry.drops.includes(table))
+              problems.add(`drop table not in its entry: ${table} of ${at}`);
+          for (const table of traits.uncertainDrops ?? [])
+            if (!(traits.drops ?? []).includes(table))
+              problems.add(`uncertain drop table not in the spawn's drops: ${table} of ${at}`);
         }
         if (spawn.nest !== undefined && featuresFile !== undefined && !featureIds.has(spawn.nest))
           problems.add(`unknown nest pin: ${spawn.nest} in ${file}`);

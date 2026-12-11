@@ -9,6 +9,7 @@ import {
   type FloorId,
   type Feature,
   type LootGiver,
+  LootTableId,
   type MerchantId,
   type MerchantSource,
   RegionManifest,
@@ -717,6 +718,15 @@ async function extractOpened(
   // (docs/data-sources.md, Monster traits).
   const monsterPlacements: Array<Placement> = [];
   const carried = carriedItems(loot);
+  const decodeTable = Schema.decodeSync(LootTableId);
+  // A spawn's own tables, kept as the bestiary keeps an entry's: only those the loot file holds.
+  const spawnDrops = (template: string) => {
+    const own = monsterTemplates.loot.get(template);
+    if (own === undefined) return undefined;
+    const shipped = (tables: ReadonlySet<string>) =>
+      [...tables].filter((table) => loot.tables.has(table)).map((table) => decodeTable(table));
+    return { tables: shipped(own.tables), certain: new Set(shipped(own.certain)) };
+  };
   for (const region of regions) {
     const regionDir = join(dataDir, "regions", region.id);
     const detailed = detail.includes(region.id);
@@ -844,6 +854,7 @@ async function extractOpened(
         hidden: hiddenGroups,
         worldDirs: region.worldDirs,
         carried,
+        drops: spawnDrops,
       });
       monsters = built.file;
       regionSpawns.push({ region: region.id, spawns: built.spawns });

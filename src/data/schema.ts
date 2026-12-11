@@ -1383,6 +1383,10 @@ export const MonsterSpawnEntry = Schema.Struct({
   immunities: Schema.optionalKey(Immunities),
   // Trophies and mutagens a template's inventory holds, which go to the body.
   carries: Schema.optionalKey(Carried),
+  // The loot tables the spawn's own templates name, a subset of the entry's `drops` (since
+  // 2026-12-11), and those some of them do not always drop.
+  drops: Schema.optionalKey(Schema.Array(LootTableId)),
+  uncertainDrops: Schema.optionalKey(Schema.Array(LootTableId)),
 }).check(
   Schema.makeFilter(({ level, levelMax }) =>
     levelMax === undefined || (level !== undefined && level < levelMax)

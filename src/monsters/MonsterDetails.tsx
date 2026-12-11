@@ -108,9 +108,12 @@ export function MonsterDetails(props: {
         </>
       )}
       <MonsterDrops
-        drops={entry.drops}
+        // The spawn's own templates' tables where the extract gives them, not every kind's of the entry.
+        drops={props.traits?.drops ?? entry.drops}
         carries={props.traits?.carries}
-        uncertain={entry.uncertainDrops}
+        uncertain={
+          props.traits?.drops === undefined ? entry.uncertainDrops : props.traits.uncertainDrops
+        }
         name={controlName}
         loot={props.loot}
         strings={strings}

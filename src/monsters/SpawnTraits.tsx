@@ -7,6 +7,10 @@ import { resistanceFormatter, traitList } from "./traits.ts";
 
 const HEADING = "text-w3-title w3-type-counter";
 
+// A line centred in the icon slot's height, so a wrapped name keeps its value on its first line
+// (docs/ui.md section 6.28, Traits).
+const FIRST_LINE = "my-[calc((--spacing(8)-1lh)/2)]";
+
 const valueKey = ({ value, valueMax }: SpawnResistance) => `${value}:${valueMax ?? value}`;
 
 function resistanceRows(resistances: ReadonlyArray<SpawnResistance>) {
@@ -56,15 +60,17 @@ export function SpawnResistances(props: {
           {rows.map((row) => (
             <tr key={valueKey(row.value)} className="odd:bg-w3-list-band">
               <th scope="row" className="w3-list-inset py-1 text-start font-normal">
-                <span className="flex items-center gap-2">
+                <span className="flex items-start gap-2">
                   <span aria-hidden="true" className="size-8 shrink-0" />
-                  <span className={LINE_TEXT}>
+                  <span className={`${LINE_TEXT} ${FIRST_LINE}`}>
                     {traitList(row.types.map(names.resistance), i18n.language)}
                   </span>
                 </span>
               </th>
-              <td className="w3-list-inset py-1 text-end whitespace-nowrap text-w3-text tabular-nums">
-                <span className={LINE_TEXT}>{valueText(row.value)}</span>
+              <td className="w3-list-inset py-1 text-end align-top whitespace-nowrap text-w3-text tabular-nums">
+                <span className={`${LINE_TEXT} ${FIRST_LINE} inline-block`}>
+                  {valueText(row.value)}
+                </span>
               </td>
             </tr>
           ))}

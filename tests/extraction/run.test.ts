@@ -415,6 +415,9 @@ test("the bestiary ships the entries a family holds, with their links and descri
           immunities: ["Knockdown"],
           // The trophy both carry; the claws are `NoDrop`.
           carries: ["Fixture Wolf trophy"],
+          // The table its own wolves name, not the entry's union; one wolf drops it with a chance.
+          drops: ["_monster__Fixture_wolf"],
+          uncertainDrops: ["_monster__Fixture_wolf"],
         },
       ],
     },

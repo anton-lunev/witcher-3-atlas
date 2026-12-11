@@ -122,6 +122,7 @@ test("a missing paragraph and weakness are listed, and a missing name string exc
         drops: new Map(),
         uncertain: new Map(),
         droppers: new Map(),
+        loot: new Map(),
         read: 0,
       },
       art: new Map(),

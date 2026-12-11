@@ -671,6 +671,37 @@ test("an entry's uncertain drops must be among its drops", () => {
   ]);
 });
 
+test("a spawn's drops must be its entry's, and its uncertain drops its own", () => {
+  const dist = goodDist();
+  const entry = entryOf(dist);
+  const manifestPath = entry.regions[0]!.manifest;
+  const monsters = posix.join(
+    posix.dirname(manifestPath),
+    manifestOf(join(dist, manifestPath)).files.monsters!,
+  );
+  const file = readJson(join(dist, monsters)) as {
+    spawns: Array<{ id: string; entries: Array<{ entry: string }> }>;
+  };
+  const spawn = file.spawns.find(({ entries }) =>
+    entries.some((each) => each.entry === WOLF_GUID),
+  )!;
+  spawn.entries = spawn.entries.map((each) =>
+    each.entry === WOLF_GUID
+      ? {
+          ...each,
+          drops: ["_monster__Fixture_wolf", "_monster__Fixture_other"],
+          uncertainDrops: ["_monster__Fixture_bat"],
+        }
+      : each,
+  );
+  writeFileSync(join(dist, monsters), JSON.stringify(file));
+  const at = `${spawn.id} in ${monsters}`;
+  expect(validateDist(dist)).toEqual([
+    `drop table not in its entry: _monster__Fixture_other of ${at}`,
+    `uncertain drop table not in the spawn's drops: _monster__Fixture_bat of ${at}`,
+  ]);
+});
+
 test("hasHerbs and pairedMerchants mismatches are reported", () => {
   const dist = goodDist();
   const entry = entryOf(dist);

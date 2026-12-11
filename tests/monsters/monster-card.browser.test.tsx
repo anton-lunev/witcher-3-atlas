@@ -471,4 +471,42 @@ test("the card adds the spawn's health type, flight, resistances by value, immun
   const icon = box(sign.querySelector("[aria-hidden]")!);
   expect(Math.abs(row.right - value.right - (icon.left - row.left))).toBeLessThanOrEqual(0.5);
   await view.unmount();
+  // Six types that share a value stay one row: the names wrap, the value keeps to their first line.
+  const [drownerEntry] = drowners.entries;
+  const physical = [
+    "Physical",
+    "Slashing",
+    "Piercing",
+    "Bludgeoning",
+    "Rending",
+    "Elemental",
+  ] as const;
+  const wide = await render(
+    shell(
+      <MonsterCard
+        spawn={{
+          ...drowners,
+          entries: [
+            { ...drownerEntry!, resistances: physical.map((type) => ({ type, value: 0.25 })) },
+          ],
+        }}
+        index={index}
+        strings={strings}
+      />,
+    ),
+  );
+  const rowsOf = resistances("FixtureDrowner").element().querySelectorAll("tr");
+  expect(rowsOf).toHaveLength(1);
+  const words = rowsOf[0]!.querySelector("th > span > span:last-child")!;
+  const range = document.createRange();
+  range.selectNodeContents(words);
+  const lines = [...new Set([...range.getClientRects()].map(({ bottom }) => Math.round(bottom)))];
+  expect(lines.length).toBeGreaterThan(1);
+  const firstLine = [...range.getClientRects()][0]!;
+  const share = text(rowsOf[0]!.querySelector("td > span")!);
+  expect(Math.abs(share.bottom - firstLine.bottom)).toBeLessThanOrEqual(0.5);
+  expect(
+    Math.abs(share.right - (box(rowsOf[0]!).right - (icon.left - row.left))),
+  ).toBeLessThanOrEqual(0.5);
+  await wide.unmount();
 });

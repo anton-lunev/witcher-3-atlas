@@ -10,6 +10,7 @@ import {
   type MonsterSource,
   type MonsterSpawn,
   type ItemId,
+  type LootTableId,
   type MonsterSpawnEntry,
   type RegionId,
   type SpawnResistance,
@@ -626,12 +627,33 @@ function spawnTraits(
   };
 }
 
+// A template's shipped loot tables and those it always drops; undefined for a template with none.
+export type SpawnDrops = (
+  template: string,
+) =>
+  | { readonly tables: ReadonlyArray<LootTableId>; readonly certain: ReadonlySet<LootTableId> }
+  | undefined;
+
+// The tables the spawn's own templates name: the entry's drops can hold another kind's, such as the
+// q502 forktail the kill rule counts as a wyvern (docs/data-sources.md, Bestiary, Drops).
+function spawnDrops(
+  members: ReadonlyArray<Member>,
+  drops: SpawnDrops,
+): Pick<MonsterSpawnEntry, "drops" | "uncertainDrops"> {
+  const own = members.map(({ template }) => drops(template));
+  const tables = [...new Set(own.flatMap((each) => each?.tables ?? []))].toSorted(Order.String);
+  if (tables.length === 0) return {};
+  const uncertain = tables.filter((table) => own.some((each) => !each?.certain.has(table)));
+  return { drops: tables, ...(uncertain.length === 0 ? {} : { uncertainDrops: uncertain }) };
+}
+
 // One entry per joined entry, in definition-name order: the templates' level range and their
 // summed `totalSpawnLimit`, when every creature of the entry stores one, and their traits.
 function entriesOf(
   creatures: ReadonlyArray<SpawnCreature>,
   join: JoinTemplate,
   carried: (item: string) => ItemId | undefined,
+  drops: SpawnDrops,
 ): {
   readonly entries: ReadonlyArray<MonsterSpawnEntry>;
   readonly placements: ReadonlyArray<Omit<Placement, "encounter">>;
@@ -684,6 +706,7 @@ function entriesOf(
       ...(shown && levelMax > level ? { levelMax } : {}),
       ...(limit === undefined ? {} : { limit }),
       ...spawnTraits(members, carried),
+      ...spawnDrops(members, drops),
     };
   });
   return { entries, placements };
@@ -717,10 +740,11 @@ export function resolveSpawns(
   join: JoinTemplate,
   floorAt: ((position: WorldPosition) => FloorId | undefined) | undefined,
   carried: (item: string) => ItemId | undefined = () => undefined,
+  drops: SpawnDrops = () => undefined,
 ): ResolvedSpawns {
   const placements: Array<Placement> = [];
   const records = drafts.flatMap((draft) => {
-    const resolved = entriesOf(draft.creatures, join, carried);
+    const resolved = entriesOf(draft.creatures, join, carried, drops);
     const [first, ...rest] = resolved.entries;
     if (first === undefined) return [];
     const encounter = draft.source._tag === "Encounter";
@@ -804,6 +828,7 @@ export function buildMonsters(
     readonly worldDirs: ReadonlyArray<string>;
     // The carried items a body gives, as `carriedItems` keeps them.
     readonly carried?: (item: string) => ItemId | undefined;
+    readonly drops?: SpawnDrops;
   },
 ): {
   readonly file: string;
@@ -823,6 +848,7 @@ export function buildMonsters(
     join,
     input.floorAt,
     input.carried,
+    input.drops,
   );
   const found = collector.found();
   const fromCommunities = spawns.filter(({ source }) => source._tag === "Community").length;

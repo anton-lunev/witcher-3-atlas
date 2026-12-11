@@ -73,7 +73,10 @@ export function ItemIcon(props: {
 export type TipItem = Pick<
   LootItem,
   "nameStringId" | "kindStringId" | "category" | "quality" | "icon" | "questId"
->;
+> & {
+  // An item the catalogue names brings its quest's title, which the loot file may not list.
+  readonly questTitleStringId?: StringId | undefined;
+};
 
 // Items the loot file may lack, from the item catalogue, with the strings that name them.
 export interface TipCatalog {
@@ -363,7 +366,8 @@ export function ItemLine(props: {
             owner={props.context?.nameShared === true ? label : name}
             title={textOf(
               strings,
-              props.loot?.quests?.find((each) => each.id === quest)?.titleStringId,
+              item?.questTitleStringId ??
+                props.loot?.quests?.find((each) => each.id === quest)?.titleStringId,
             )}
           />
         </span>
