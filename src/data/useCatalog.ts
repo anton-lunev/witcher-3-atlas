@@ -235,39 +235,49 @@ export function useCatalog(
   }
   const selectionPins = pinsForSelection(selectionPin);
 
-  return {
+  const toggleKind = (kind: ContainerFilter) => setHiddenKinds((hidden) => toggled(hidden, kind));
+  const toggleHerb = (item: ItemId) => setPickedHerbs((picked) => toggled(picked, item));
+  const reset = () => {
+    setAllContainers(false);
+    setHiddenKinds([]);
+    setPickedHerbs([]);
+  };
+  const hide = () => {
+    setAllContainers(false);
+    setPickedHerbs([]);
+  };
+  // Filter-only slice: excludes selection fields so opening a pin card keeps CatalogFilters memoized.
+  const filterState = {
     allContainers,
     setAllContainers,
     hiddenKinds,
-    toggleKind: (kind: ContainerFilter) => setHiddenKinds((hidden) => toggled(hidden, kind)),
+    toggleKind,
     pickedHerbs,
-    toggleHerb: (item: ItemId) => setPickedHerbs((picked) => toggled(picked, item)),
+    toggleHerb,
+    hasContainers: featured !== undefined,
+    notableContainers: featured === undefined ? 0 : notableCount(featured),
+    herbs: herbs?.kinds,
+    herbRows: rows,
+    containers: full ?? featured,
+    allContainersLoaded: full !== undefined,
+    containerTotal: full?.containers.length ?? featured?.total,
+    merchants,
+  };
+
+  return {
+    ...filterState,
+    filterState,
     selectHerb: (id: string) => {
       const kind = herbs?.kinds.find(({ item }) => `herb:${item}` === id);
       if (kind === undefined) return undefined;
       setPickedHerbs((picked) => (picked.includes(kind.item) ? picked : [...picked, kind.item]));
       return rows.byKind.get(kind.item)?.[0];
     },
-    reset: () => {
-      setAllContainers(false);
-      setHiddenKinds([]);
-      setPickedHerbs([]);
-    },
-    hide: () => {
-      setAllContainers(false);
-      setPickedHerbs([]);
-    },
-    hasContainers: featured !== undefined,
-    notableContainers: featured === undefined ? 0 : notableCount(featured),
-    herbs: herbs?.kinds,
+    reset,
+    hide,
     // Loaded or failed: what waits for the plants stops waiting either way.
     herbsSettled: herbs !== undefined || isSettledFailure(herbsResult),
-    herbRows: rows,
-    containers: full ?? featured,
-    allContainersLoaded: full !== undefined,
-    containerTotal: full?.containers.length ?? featured?.total,
     progressAliases,
-    merchants,
     pins,
     extraContainers,
     selectionPins,
@@ -285,3 +295,4 @@ export function useCatalog(
 }
 
 export type Catalog = ReturnType<typeof useCatalog>;
+export type CatalogFilterState = Catalog["filterState"];

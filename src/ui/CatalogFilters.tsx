@@ -16,7 +16,7 @@ import {
   type ContainerFilter,
   type HerbRows,
 } from "../data/catalog.ts";
-import type { Catalog } from "../data/useCatalog.ts";
+import type { CatalogFilterState } from "../data/useCatalog.ts";
 import type { ContainersFile, MerchantsFile, ItemId, StringsFile } from "../data/schema.ts";
 import { pinTypeShown } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
@@ -107,7 +107,7 @@ const herbCounts = memoize((rows: HerbRows) =>
 );
 
 export function CatalogFilters(props: {
-  readonly catalog: Catalog;
+  readonly catalog: CatalogFilterState;
   readonly strings: StringsFile | undefined;
   readonly art: PinArtSet | undefined;
 }): ReactNode {

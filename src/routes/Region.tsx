@@ -19,6 +19,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
+import type { LoadedRegion } from "../data/atlas-data.ts";
 import {
   activeLocaleAtom,
   entryAtom,
@@ -117,10 +118,15 @@ import { QuestStartCard } from "../quests/QuestStartCard.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { useTrackerClearance } from "./tracker-clearance.ts";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
+import type { ShortcutId } from "../shortcuts/registry.ts";
 import { ShortcutCheckRow, ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
-import { FeatureProgressAliases, progressKeyOf } from "../state/feature-progress.ts";
+import {
+  FeatureProgressAliases,
+  progressKeyOf,
+  type ProgressAliases,
+} from "../state/feature-progress.ts";
 import {
   DEFAULT_FILTERS,
   filtersAtom,
@@ -138,6 +144,7 @@ import {
   objectiveProgressKey,
   questProgressKey,
   setFound,
+  type Progress,
 } from "../state/progress-model.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import {
@@ -214,7 +221,68 @@ const EVERY_PIN: Filters = { hiddenCategories: [], hiddenExpansions: [] };
 const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((pins: ReadonlyArray<Feature>) => features.concat(pins)),
 );
+const regionFeatureCounts = memoize((features: ReadonlyArray<Feature>) =>
+  memoize((filters: Filters) =>
+    memoize((progress: Progress) =>
+      memoize((aliases: ProgressAliases) =>
+        countFeatures(features, filters, (id) => found(progress, progressKeyOf(aliases, id))),
+      ),
+    ),
+  ),
+);
 const isStored = (view: StoredView | undefined): boolean => view !== undefined;
+
+// Keeps map focus subscription out of RegionPage so focusing or blurring the map never re-renders the page.
+function RegionMapShortcuts(props: {
+  readonly map: OlMap | undefined;
+  readonly dialogOpen: boolean;
+  readonly onStepPin: (direction: 1 | -1) => void;
+  readonly handlers: Readonly<
+    Record<Exclude<ShortcutId, "nextPin" | "previousPin">, (() => void) | undefined>
+  >;
+}): ReactNode {
+  const mapFocused = useSyncExternalStore(
+    subscribeFocus,
+    () => props.map !== undefined && document.activeElement === props.map.getTargetElement(),
+  );
+  return (
+    <MapShortcuts
+      handlers={{
+        ...props.handlers,
+        nextPin: props.dialogOpen || !mapFocused ? undefined : () => props.onStepPin(1),
+        previousPin: props.dialogOpen || !mapFocused ? undefined : () => props.onStepPin(-1),
+      }}
+    />
+  );
+}
+
+// Keeps card/tracker DOM box updates out of RegionPage state so opening or closing a card skips a second full render.
+function TrackerClearance(props: {
+  readonly trackerAtom: Atom.Atom<HTMLDivElement | null>;
+  readonly cardAtom: Atom.Atom<HTMLDivElement | null>;
+  readonly desktop: boolean;
+}): null {
+  const tracker = useAtomValue(props.trackerAtom);
+  const card = useAtomValue(props.cardAtom);
+  useTrackerClearance(tracker, props.desktop ? card : null);
+  return null;
+}
+
+function OverviewWithCard(props: {
+  readonly region: LoadedRegion;
+  readonly cardAtom: Atom.Atom<HTMLDivElement | null>;
+  readonly desktop: boolean;
+  readonly zoomKeys: { readonly in: string | undefined; readonly out: string | undefined };
+}): ReactNode {
+  const card = useAtomValue(props.cardAtom);
+  return (
+    <RegionOverview
+      region={props.region}
+      card={props.desktop ? card : null}
+      zoomKeys={props.zoomKeys}
+    />
+  );
+}
 
 // The one part of the page that follows the camera, so a pan or zoom renders the map alone; the
 // children are the page's elements, which React then skips.
@@ -284,10 +352,6 @@ function RegionPage(): ReactNode {
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
   const layout = useLayout();
   const desktop = layout === "desktop";
-  const mapFocused = useSyncExternalStore(
-    subscribeFocus,
-    () => map !== undefined && document.activeElement === map.getTargetElement(),
-  );
   const [pinStatus, setPinStatus] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   // The left panel's tab, on the desktop and below 64 rem, where the card can be in front of it,
@@ -307,9 +371,17 @@ function RegionPage(): ReactNode {
   const leftTabs = useRef<HTMLDivElement>(null);
   const leftPanelBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
-  const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
-  const [trackerBox, setTrackerBox] = useState<HTMLDivElement | null>(null);
-  useTrackerClearance(trackerBox, desktop ? cardBox : null);
+  const [cardBoxAtom] = useState(() => Atom.make<HTMLDivElement | null>(null));
+  const [trackerBoxAtom] = useState(() => Atom.make<HTMLDivElement | null>(null));
+  useAtomMount(cardBoxAtom);
+  useAtomMount(trackerBoxAtom);
+  const setCardBoxAtom = useAtomSet(cardBoxAtom);
+  const setTrackerBox = useAtomSet(trackerBoxAtom);
+  const cardBoxRef = useRef<HTMLDivElement | null>(null);
+  const setCardBox = (node: HTMLDivElement | null) => {
+    cardBoxRef.current = node;
+    setCardBoxAtom(node);
+  };
   const { search, setSearch, writeSearch, historyState } = useRegionSearch();
   const navigate = useNavigate();
   const { labels } = useAtomValue(regionNamesAtom(id));
@@ -456,7 +528,7 @@ function RegionPage(): ReactNode {
       : undefined;
   // A new card comes to the front and raises a resting sheet, which its closing lowers again.
   const cardKey = selectedLabel !== undefined ? (vendor?.id ?? search.sel) : startQuest?.id;
-  if (cardKey !== shownCard) {
+  if (!desktop && cardKey !== shownCard) {
     setShownCard(cardKey);
     if (cardKey !== undefined) {
       setCardFront(true);
@@ -655,7 +727,17 @@ function RegionPage(): ReactNode {
   });
   useEffect(() => {
     if (map !== undefined) openView(map);
-  });
+  }, [
+    map,
+    region,
+    features,
+    search.sel,
+    catalog.pins,
+    catalog.extraContainers,
+    catalog.herbPins,
+    catalog.selectionPins,
+    itemPins,
+  ]);
 
   // The selected place stays in the map's open part (docs/ui.md section 9.5). A link puts it there
   // unless it names a floor, whose fly places the view, or the view moved before its pin resolved;
@@ -990,7 +1072,7 @@ function RegionPage(): ReactNode {
     setHelpOpen(true);
   };
   const clearSelection = () => {
-    if (cardBox?.contains(document.activeElement))
+    if (cardBoxRef.current?.contains(document.activeElement))
       map?.getTargetElement()?.focus({ preventScroll: true });
     setSearch(
       { sel: undefined, start: undefined, ...indoor.leaving.patch },
@@ -1187,7 +1269,9 @@ function RegionPage(): ReactNode {
       <MapFilters
         legend={legend}
         strings={strings}
-        counts={countFeatures(features ?? [], filters, (id) => found(progress, featureKey(id)))}
+        counts={regionFeatureCounts(features ?? EMPTY_PINS)(filters)(progress)(
+          catalog.progressAliases,
+        )}
         art={art}
         quests={quests}
         settings={
@@ -1200,7 +1284,7 @@ function RegionPage(): ReactNode {
             {desktop ? saveChip : null}
           </>
         }
-        catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+        catalog={<CatalogFilters catalog={catalog.filterState} strings={strings} art={art} />}
         summary={
           <>
             {/* Below 64 rem the chip heads the Filters tab (docs/ui.md 6.24). */}
@@ -1693,7 +1777,11 @@ function RegionPage(): ReactNode {
       <span role="status" className="sr-only">
         {pinStatus}
       </span>
-      <MapShortcuts
+      <TrackerClearance trackerAtom={trackerBoxAtom} cardAtom={cardBoxAtom} desktop={desktop} />
+      <RegionMapShortcuts
+        map={map}
+        dialogOpen={dialogOpen}
+        onStepPin={stepPin}
         handlers={{
           search: dialogOpen ? undefined : focusSearch,
           searchPalette: dialogOpen ? undefined : focusSearch,
@@ -1702,8 +1790,6 @@ function RegionPage(): ReactNode {
           filters: dialogOpen || desktop ? undefined : () => togglePanel("filters"),
           zoomIn: dialogOpen ? undefined : () => zoomFromKeys(1),
           zoomOut: dialogOpen ? undefined : () => zoomFromKeys(-1),
-          nextPin: dialogOpen || !mapFocused ? undefined : () => stepPin(1),
-          previousPin: dialogOpen || !mapFocused ? undefined : () => stepPin(-1),
           floorDown: dialogOpen ? undefined : indoor.floorDown,
           floorUp: dialogOpen ? undefined : indoor.floorUp,
           help: dialogOpen ? undefined : showHelp,
@@ -1835,9 +1921,10 @@ function RegionPage(): ReactNode {
             }}
           />
           {/* Below 64 rem the card sits in the panels, which the overview stays clear of anyway. */}
-          <RegionOverview
+          <OverviewWithCard
             region={region}
-            card={desktop ? cardBox : null}
+            cardAtom={cardBoxAtom}
+            desktop={desktop}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
           />
         </CameraMap>
