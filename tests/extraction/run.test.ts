@@ -15,6 +15,8 @@ import {
   MerchantsFile,
   QuestIndex,
   SearchFile,
+  StringId,
+  StringsFile,
 } from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import { buildIndex } from "../../src/search/index.ts";
@@ -121,6 +123,8 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/search.<hash>.json",
     "data/strings/en.<hash>.json",
     "data/strings/items-en.<hash>.json",
+    "data/strings/items-ru.<hash>.json",
+    "data/strings/ru.<hash>.json",
     "data/ui/world-backdrop.<hash>.webp",
     "data/ui/world-edge.<hash>.webp",
     "data/ui/world-fixture_land-rest.<hash>.svg",
@@ -162,6 +166,12 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
         strings: expect.stringMatching(/^data\/strings\/en\.[0-9a-f]{16}\.json$/),
         itemStrings: expect.stringMatching(/^data\/strings\/items-en\.[0-9a-f]{16}\.json$/),
       },
+      {
+        tag: "ru",
+        table: "ru",
+        strings: expect.stringMatching(/^data\/strings\/ru\.[0-9a-f]{16}\.json$/),
+        itemStrings: expect.stringMatching(/^data\/strings\/items-ru\.[0-9a-f]{16}\.json$/),
+      },
     ],
     coverage: expect.stringMatching(/^data\/coverage\.[0-9a-f]{16}\.json$/),
     completion: expect.stringMatching(/^data\/completion\.[0-9a-f]{16}\.json$/),
@@ -174,6 +184,58 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     search: expect.stringMatching(/^data\/search\.[0-9a-f]{16}\.json$/),
     worldView: expect.stringMatching(/^data\/world-view\.[0-9a-f]{16}\.json$/),
   });
+});
+
+test("each shipped locale holds the English string IDs, falling back to English by ID", () => {
+  const filesOfLocale = (tag: string) => {
+    const locale = entry.locales.find((candidate) => candidate.tag === tag);
+    const read = (file: string | undefined) =>
+      Schema.decodeUnknownSync(StringsFile)(readJson(join(out, file ?? "")));
+    return { strings: read(locale?.strings), items: read(locale?.itemStrings) };
+  };
+  const en = filesOfLocale("en");
+  const ru = filesOfLocale("ru");
+  expect(ru.strings.locale).toBe("ru");
+  expect(Object.keys(ru.strings.strings).toSorted()).toEqual(
+    Object.keys(en.strings.strings).toSorted(),
+  );
+  expect(Object.keys(ru.items.strings).toSorted()).toEqual(
+    Object.keys(en.items.strings).toSorted(),
+  );
+  // Translated texts by their first characters, and the fixture's missing texts in English.
+  const ruText = { ...ru.strings.strings, ...ru.items.strings };
+  const firstCharacters = (id: string) => ruText[Schema.decodeSync(StringId)(id)]?.slice(0, 4);
+  expect(["9000000", "9000400", "9000740", "9000001", "9000742"].map(firstCharacters)).toEqual([
+    "Фикс",
+    "Пору",
+    "Гриф",
+    "Fixt",
+    "Fixt",
+  ]);
+  // The `ar` table is found and counted but not shipped; the strings fallback and the item strings fallback are counted apart.
+  expect(data.coverage.locales).toEqual([
+    {
+      table: "ar",
+      tag: "ar",
+      files: ["content/content0/ar.w3strings"],
+      shipped: false,
+      fallbacks: { strings: 0, itemStrings: 0 },
+    },
+    {
+      table: "en",
+      tag: "en",
+      files: ["content/content0/en.w3strings"],
+      shipped: true,
+      fallbacks: { strings: 0, itemStrings: 0 },
+    },
+    {
+      table: "ru",
+      tag: "ru",
+      files: ["content/content0/ru.w3strings"],
+      shipped: true,
+      fallbacks: { strings: 1, itemStrings: 1 },
+    },
+  ]);
 });
 
 test("the completion files hold the region's legend counts, by the region page's own rule", () => {

@@ -144,6 +144,7 @@ OpenLayers has 156 modules in the lazy `Region` chunk and 24 in `SearchBox`. The
   - `i18next-cli sync` rewrites files and added empty `_one` keys to Japanese, Korean and Chinese in the prototype, so do not run it unreviewed.
 - `i18next-cli` was first published in September 2025 and had 69 releases in the 90 days before this decision. Pin it.
 - Not verified: a real browser, `<Trans>` rich text, date and number arguments, real translations.
+- Checked on 2026-12-10 for Russian (`2026-12-10-locales.md`, section 4): `_one`, `_few`, `_many` and `_other` resolve as `Intl.PluralRules` does; `i18next-cli status` fails on a Russian file without `_few` and `_many`; a bundle added with `addResourceBundle` before the locale's catalogue has loaded stops `i18next-resources-to-backend` from loading it, so load first, then add.
 
 Rejected after prototypes:
 

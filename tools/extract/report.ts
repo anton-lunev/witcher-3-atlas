@@ -36,6 +36,9 @@ export type UnresolvedRow = CoverageReport["unresolved"][number];
 /** The setting and size of the encoded images of one layer of a region: a row of the coverage report. */
 export type EncodingRow = CoverageReport["encodings"][number];
 
+/** A text table found and its English fallbacks: a row of the coverage report. */
+export type LocaleRow = NonNullable<CoverageReport["locales"]>[number];
+
 /** Everything a coverage report is built from, in any order. */
 export interface CoverageInput {
   readonly gameBuild: string;
@@ -43,6 +46,7 @@ export interface CoverageInput {
   readonly collisions: ReadonlyArray<FeatureCollision>;
   readonly unresolved: ReadonlyArray<UnresolvedRow>;
   readonly encodings: ReadonlyArray<EncodingRow>;
+  readonly locales?: ReadonlyArray<LocaleRow>;
 }
 
 type Counts = Pick<CoverageSource, "found" | "emitted" | "skipped">;
@@ -54,6 +58,7 @@ const byKindReferenceReason = Order.Struct({
   reason: Order.String,
 });
 const byRegionLayer = Order.Struct({ region: Order.String, layer: Order.String });
+const byTable = Order.Struct({ table: Order.String });
 
 /**
  * The sums of `rows`' counts, with the counts of each skip reason added up and
@@ -82,7 +87,8 @@ function counts(rows: ReadonlyArray<SourceCount>): Counts {
  * reported, not thrown. Every row's `skipped` is merged by reason, without a
  * reason whose count is 0, and sorted by reason, empty when nothing was
  * skipped. `collisions` are sorted by region, kind and source tag,
- * `unresolved` by kind, reference and reason, `encodings` by region and layer.
+ * `unresolved` by kind, reference and reason, `encodings` by region and layer,
+ * `locales` by table and left out when empty.
  * Rows that tie keep their given order; `createCoverage` refuses the source
  * and encoding rows that could tie, so the report it builds is the same for
  * the same rows in any order.
@@ -111,6 +117,9 @@ export function buildCoverage(input: CoverageInput): CoverageReport {
     collisions: input.collisions.toSorted(byCollision),
     unresolved: input.unresolved.toSorted(byKindReferenceReason),
     encodings: input.encodings.toSorted(byRegionLayer),
+    ...(input.locales === undefined || input.locales.length === 0
+      ? {}
+      : { locales: input.locales.toSorted(byTable) }),
   };
 }
 
@@ -120,20 +129,22 @@ export interface CoverageCollector {
   collision(row: FeatureCollision): void;
   unresolved(row: UnresolvedRow): void;
   encoding(row: EncodingRow): void;
+  locale(row: LocaleRow): void;
   /** `buildCoverage` of every row added so far; it can be called again after more rows. */
   build(gameBuild: string): CoverageReport;
 }
 
 /**
  * A collector with no rows. A second source row with the same family and
- * region (or none), or a second encoding with the same region and layer, is a
- * program mistake: a plain `Error`.
+ * region (or none), a second encoding with the same region and layer, or a
+ * second locale row for one table, is a program mistake: a plain `Error`.
  */
 export function createCoverage(): CoverageCollector {
   const sources: Array<SourceCount> = [];
   const collisions: Array<FeatureCollision> = [];
   const unresolved: Array<UnresolvedRow> = [];
   const encodings: Array<EncodingRow> = [];
+  const locales: Array<LocaleRow> = [];
   return {
     source: (row) => {
       if (sources.some((other) => other.family === row.family && other.region === row.region)) {
@@ -153,6 +164,12 @@ export function createCoverage(): CoverageCollector {
       }
       encodings.push(row);
     },
+    locale: (row) => {
+      if (locales.some((other) => other.table === row.table)) {
+        throw new Error(`coverage: a second locale row for the ${row.table} table`);
+      }
+      locales.push(row);
+    },
     build: (gameBuild) =>
       buildCoverage({
         gameBuild,
@@ -160,6 +177,7 @@ export function createCoverage(): CoverageCollector {
         collisions: [...collisions],
         unresolved: [...unresolved],
         encodings: [...encodings],
+        locales: [...locales],
       }),
   };
 }

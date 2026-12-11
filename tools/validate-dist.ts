@@ -182,19 +182,46 @@ export function validateDist(
   let englishIds: ReadonlySet<string> | undefined;
   // The English strings file with the item catalogue's texts, which the catalogue's rows name.
   let catalogIds: ReadonlySet<string> | undefined;
-  for (const locale of atlas.locales) {
-    const table = readManifest(locale.strings, decodeStrings);
-    const items =
+  // Every locale ships the string IDs English ships, in the same two files (docs/data-sources.md, Item catalogue).
+  const localeFiles = atlas.locales.map((locale) => ({
+    locale,
+    table: readManifest(locale.strings, decodeStrings),
+    items:
       locale.itemStrings === undefined
         ? undefined
-        : readManifest(locale.itemStrings, decodeStrings);
-    if (locale.tag !== "en" || table === undefined) continue;
-    englishIds = new Set(Object.keys(table.strings));
-    catalogIds = new Set([...englishIds, ...Object.keys(items?.strings ?? {})]);
+        : readManifest(locale.itemStrings, decodeStrings),
+  }));
+  const english = localeFiles.find(({ locale }) => locale.tag === "en");
+  if (english?.table !== undefined) {
+    englishIds = new Set(Object.keys(english.table.strings));
+    catalogIds = new Set([...englishIds, ...Object.keys(english.items?.strings ?? {})]);
+  }
+  const englishItemIds = new Set(Object.keys(english?.items?.strings ?? {}));
+  const sameIds = (ids: ReadonlyArray<string>, expected: ReadonlySet<string>): boolean =>
+    ids.length === expected.size && ids.every((id) => expected.has(id));
+  for (const { locale, table, items } of localeFiles) {
+    if (table === undefined) continue;
+    if (table.locale !== locale.tag)
+      problems.add(`strings file of ${locale.tag} names ${table.locale}`);
+    if (items !== undefined && items.locale !== locale.tag) {
+      problems.add(`item strings file of ${locale.tag} names ${items.locale}`);
+    }
+    const tableIds = new Set(Object.keys(table.strings));
     for (const id of Object.keys(items?.strings ?? {})) {
-      if (englishIds.has(id)) problems.add(`item string also in the strings file: ${id}`);
+      if (tableIds.has(id))
+        problems.add(`item string also in the strings file of ${locale.tag}: ${id}`);
+    }
+    if (englishIds === undefined || locale.tag === "en") continue;
+    if (!sameIds([...tableIds], englishIds)) {
+      problems.add(`strings file of ${locale.tag} does not hold the English string IDs`);
+    }
+    if ((locale.itemStrings === undefined) !== (english?.locale.itemStrings === undefined)) {
+      problems.add(`item strings file of ${locale.tag} is listed only for one of it and English`);
+    } else if (items !== undefined && !sameIds(Object.keys(items.strings), englishItemIds)) {
+      problems.add(`item strings file of ${locale.tag} does not hold the English item string IDs`);
     }
   }
+  if (english === undefined) problems.add("no en locale is listed");
   if (atlas.pinSymbols !== undefined) {
     const pins = readManifest(atlas.pinSymbols, decodePinSymbols);
     for (const symbol of pins?.symbols ?? []) {
