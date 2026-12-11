@@ -5,19 +5,21 @@ import {
   lazyRouteComponent,
   type SearchSchemaInput,
 } from "@tanstack/react-router";
-import { About } from "./routes/About.tsx";
-import { Home } from "./routes/Home.tsx";
 import { NotFound, Pending, Root } from "./routes/Root.tsx";
 import { parseRegionSearch, type RegionSearch } from "./state/url.ts";
 
 export const rootRoute = createRootRoute({ component: Root, notFoundComponent: NotFound });
 
-const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Home });
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  component: lazyRouteComponent(() => import("./routes/Home.tsx"), "Home"),
+});
 
 const aboutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/about",
-  component: About,
+  component: lazyRouteComponent(() => import("./routes/About.tsx"), "About"),
 });
 
 // The components page: every element and state the atlas draws, for review and the fidelity check.

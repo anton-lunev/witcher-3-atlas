@@ -8,7 +8,7 @@ import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
 import { formatList } from "../i18n/numbers.ts";
 import { HEADER_LINE, PANEL_GLASS } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
-import { worldPlaces } from "./WorldView.tsx";
+import { worldPlaces } from "../data/world-places.ts";
 
 type Region = AtlasEntry["regions"][number];
 

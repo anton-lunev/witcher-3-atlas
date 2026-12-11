@@ -32,17 +32,11 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
+import { QUALITY } from "./item-quality.ts";
 
 // 1 px on top centres a line's text on its 32 px icon by the caps, as in every row (docs/ui.md §6.8).
 export const LINE_TEXT = "pt-px";
-
-export const QUALITY = new Map<number, string>([
-  [1, "text-w3-quality-common"],
-  [2, "text-w3-quality-master"],
-  [3, "text-w3-quality-magic"],
-  [4, "text-w3-quality-relic"],
-  [5, "text-w3-quality-set"],
-]);
+export { QUALITY };
 const SUB = "text-w3-sub";
 const HEADING = "font-medium text-w3-title";
 const CARD_ITEM = "gwint";
