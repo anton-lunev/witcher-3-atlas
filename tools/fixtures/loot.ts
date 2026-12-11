@@ -206,6 +206,10 @@ const CATEGORIES = new Map([
   ["Fixture Sword schematic", "crafting_schematic"],
   ["Fixture Armor", "armor"],
   ["Fixture Gloves", "gloves"],
+  ["Fixture Gryphon Armor", "armor"],
+  ["Fixture Gryphon Armor schematic", "crafting_schematic"],
+  ["Fixture Trophy", "trophy"],
+  ["fixture_sword_test", "steelsword"],
 ]);
 
 const item = (name: string, key: string, body: ReadonlyArray<string> = [], extra = "") => [
@@ -273,6 +277,9 @@ const ITEMS_XML = xml([
   '\t\t\t<ability name="fixture_armor_range"><quality type="add" min="3" max="3" />',
   '\t\t\t\t<item_level_min type="add" min="30" /><item_level_max type="add" min="34" />',
   "\t\t\t</ability>",
+  '\t\t\t<ability name="fixture_gryphon_range"><quality type="add" min="5" max="5" />',
+  '\t\t\t\t<item_level_min type="add" min="30" /><item_level_max type="add" min="34" />',
+  "\t\t\t</ability>",
   "\t\t</abilities>",
   "\t\t<items>",
   ...item("Fixture root", "item_name_fixture_root"),
@@ -317,6 +324,21 @@ const ITEMS_XML = xml([
     "\t\t\t<base_abilities><a>fixture_armor_range</a></base_abilities>",
   ]),
   ...item("Fixture Gloves", "item_name_fixture_gloves", ["\t\t\t<tags>Autogen</tags>"]),
+  // In no loot table: armour only its diagram crafts, the diagram itself, and a quest reward.
+  ...item("Fixture Gryphon Armor", "item_name_fixture_gryphon_armor", [
+    "\t\t\t<tags>Autogen, AutogenUseLevelRange, GryphonSet</tags>",
+    "\t\t\t<base_abilities><a>fixture_gryphon_range</a></base_abilities>",
+  ]),
+  ...item("Fixture Gryphon Armor schematic", "item_name_fixture_gryphon_armor_schematic"),
+  ...item(
+    "Fixture Trophy",
+    "item_name_fixture_trophy",
+    [],
+    ' localisation_key_description="item_desc_fixture_trophy" icon_path="icons/inventory/food/fixture_loaf_64x64.png"',
+  ),
+  // Left out of the catalogue: a test item that borrows the sword's name, and a scabbard with no name.
+  ...item("fixture_sword_test", "item_name_fixture_sword"),
+  '\t\t<item name="Fixture Scabbard" category="steel_scabbards" />',
   "\t\t</items>",
   "\t\t<custom>",
   "\t\t\t<crafting_schematics>",
@@ -326,9 +348,25 @@ const ITEMS_XML = xml([
   '\t\t\t\t\t\t<ingredient item_name="Fixture Coin" quantity="1" />',
   "\t\t\t\t\t</ingredients>",
   "\t\t\t\t</schematic>",
+  '\t\t\t\t<schematic name_name="Fixture Gryphon Armor schematic" craftedItem_name="Fixture Gryphon Armor" craftedItemQuantity="1" craftsmanType_name="Armorer" craftsmanLevel_name="Master" price="400">',
+  "\t\t\t\t\t<ingredients>",
+  '\t\t\t\t\t\t<ingredient item_name="Fixture Bolt" quantity="3" />',
+  "\t\t\t\t\t</ingredients>",
+  "\t\t\t\t</schematic>",
   "\t\t\t</crafting_schematics>",
   "\t\t</custom>",
   "\t</definitions>",
+  "</redxml>",
+]);
+
+// Quest 1's reward block gives `fixture_errand_reward` (tools/fixtures/quests.ts); the other gives no item.
+const REWARDS_XML = xml([
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  "<redxml>",
+  '\t<reward name="fixture_errand_reward" level="1" experience="10" gold="5" achievement="0" script="">',
+  '\t\t<items><item name="Fixture Trophy" amount="1" /></items>',
+  "\t</reward>",
+  '\t<reward name="fixture_xp_only" level="1" experience="5" gold="0" achievement="0" script="" />',
   "</redxml>",
 ]);
 
@@ -387,6 +425,12 @@ export const lootPart: FixturePart = {
       path: "gameplay/items/def_item_fixture.xml",
       compression: 1,
       bytes: ITEMS_XML,
+    },
+    {
+      bundle: BUNDLE,
+      path: "gameplay/rewards/rewards.xml",
+      compression: 1,
+      bytes: REWARDS_XML,
     },
     {
       bundle: BUNDLE,
@@ -589,5 +633,13 @@ export const lootPart: FixturePart = {
     { id: 9000707, text: "Fixture Bolt", key: "item_name_fixture_bolt" },
     { id: 9000708, text: "Fixture Lute", key: "item_name_fixture_lute" },
     { id: FIXTURE_CHEST_NAME, text: "Fixture Treasure Chest", key: "fixture_treasure_chest" },
+    { id: 9000740, text: "Fixture Gryphon Armor", key: "item_name_fixture_gryphon_armor" },
+    {
+      id: 9000741,
+      text: "Diagram: Fixture Gryphon Armor",
+      key: "item_name_fixture_gryphon_armor_schematic",
+    },
+    { id: 9000742, text: "Fixture Trophy", key: "item_name_fixture_trophy" },
+    { id: 9000743, text: "A grateful errand-giver's token.", key: "item_desc_fixture_trophy" },
   ],
 };
