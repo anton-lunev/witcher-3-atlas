@@ -5,7 +5,7 @@ import type OlMap from "ol/Map";
 import ImageTile from "ol/source/ImageTile";
 import { Suspense } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import type { LoadedRegion } from "../../src/data/atlas-data.ts";
 import { RegionManifest } from "../../src/data/schema.ts";
@@ -76,8 +76,9 @@ const mount = async (props: Partial<AtlasMapProps> = {}) => {
   return { map: map!, moves, screen, base };
 };
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
+  await cdp().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
 test("without a camera the map fits the bounds, and children get the map", async () => {
@@ -427,6 +428,50 @@ test("the wheel over the map zooms while another control has focus", async () =>
   } finally {
     outside.remove();
   }
+});
+
+test("wheel zoom starts immediately, stacks rapid notches, and obeys reduced motion", async () => {
+  recordImages();
+  const { map, moves } = await mount({ camera: { x: 0, y: 0, res: 8 } });
+  const view = map.getView();
+  const viewport = map.getViewport()!;
+  const box = viewport.getBoundingClientRect();
+  const wheel = (deltaY: number) =>
+    viewport.dispatchEvent(
+      new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+        deltaY,
+      }),
+    );
+  // Zero debounce wait: the view is already animating right after the first wheel event.
+  wheel(-150);
+  expect(view.getAnimating()).toBe(true);
+  // Two more rapid notches stack onto the in-flight target instead of dropping the first notch.
+  wheel(-150);
+  wheel(-150);
+  await expect.poll(() => view.getAnimating()).toBe(false);
+  // 450 px of wheel delta is 1.5 zoom levels (each level is a factor of 2 here: 8 / 2^1.5 ≈ 2.83).
+  expect(view.getResolution()!).toBeLessThan(3.5);
+
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  const before = view.getResolution()!;
+  const reported = moves.length;
+  wheel(150);
+  expect(view.getAnimating()).toBe(false);
+  expect(view.getResolution()!).toBeGreaterThan(before);
+  // A burst of instant steps is one gesture: the camera is reported once, after the last notch.
+  wheel(150);
+  wheel(150);
+  expect(view.getInteracting()).toBe(true);
+  await expect.poll(() => view.getInteracting()).toBe(false);
+  await expect.poll(() => moves.length).toBe(reported + 1);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(moves).toHaveLength(reported + 1);
 });
 
 test("the map component was compiled by React Compiler", () => {

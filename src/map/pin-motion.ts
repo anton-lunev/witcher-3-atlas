@@ -7,9 +7,10 @@ import Point from "ol/geom/Point";
 import { getVectorContext } from "ol/render";
 import type RenderEvent from "ol/render/Event";
 import type Style from "ol/style/Style";
+import { ZOOM_DURATION_MS } from "./motion.ts";
 
 // docs/ui.md section 8.
-export const GLIDE_MS = 250;
+export const GLIDE_MS = ZOOM_DURATION_MS;
 
 interface Glide {
   readonly feature: Feature;
@@ -19,6 +20,7 @@ interface Glide {
 
 // Clusters whose members changed with a zoom step: drawn by `drawGlides`, hidden from the layer.
 export interface PinMotion {
+  readonly planned: number;
   readonly start: number;
   readonly glides: ReadonlyArray<Glide>;
   readonly hidden: ReadonlySet<FeatureLike>;
@@ -64,7 +66,7 @@ export function planGlides<Pin>(
   after: ReadonlyArray<Feature>,
   pinsOf: (cluster: FeatureLike) => ReadonlyArray<Pin>,
   part: (from: Coordinate, pins: Array<Pin>) => Feature,
-  start: number,
+  planned: number,
 ): PinMotion | undefined {
   const glides: Array<Glide> = [];
   const hidden = new Set<FeatureLike>();
@@ -96,8 +98,17 @@ export function planGlides<Pin>(
     }
     if (sources.size > 1) hidden.add(cluster);
   }
-  return glides.length === 0 ? undefined : { start, glides, hidden };
+  return glides.length === 0 ? undefined : { planned, start: UNSTARTED, glides, hidden };
 }
+
+const UNSTARTED = Number.POSITIVE_INFINITY;
+
+// The clock starts with the first frame begun after the clusters were made: the task that made
+// them, names and React included, can outlast a glide on real data (docs/ui.md section 8).
+export const startedAt = (motion: PinMotion, frameTime: number): PinMotion =>
+  motion.start === UNSTARTED && frameTime > motion.planned
+    ? { ...motion, start: frameTime }
+    : motion;
 
 const progress = (motion: PinMotion, time: number): number =>
   easeOut(Math.min(1, Math.max(0, (time - motion.start) / GLIDE_MS)));

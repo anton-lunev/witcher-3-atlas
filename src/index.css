@@ -601,6 +601,8 @@
     background-image: var(--w3-bitmap-vignette);
     background-size: 100% 100%;
     background-repeat: no-repeat;
+    /* Keep the stretched vignette bitmap on its own GPU compositor layer over the live canvas. */
+    will-change: transform;
   }
 }
 
