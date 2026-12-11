@@ -15,7 +15,7 @@ import { MAP_ITEMS_MAX, ROWS_PER_PAGE } from "../../src/items/browse.ts";
 import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
-import { card, openApp, restoreUrl } from "../open-app.ts";
+import { card, historyIndex, openApp, restoreUrl } from "../open-app.ts";
 
 const SWORD = "9000702";
 const MOSS = "9000701";
@@ -233,10 +233,10 @@ test("Show on map draws every listed item's places, and Back leaves", async () =
   await openTab();
   await choose(en.items.browse.category, "Alchemy Ingredient");
   await expect.poll(rowNames).toEqual(["Fixture Moss", "Fixture Root"]);
-  const before = history.length;
+  const before = historyIndex();
   await panel().getByRole("button", { name: en.items.browse.showOnMap }).click();
   await expect.poll(() => param("items")).toBe(JSON.stringify([Number(MOSS), Number(ROOT)]));
-  expect(history.length).toBe(before + 1);
+  expect(historyIndex()).toBe(before + 1);
   const heading = fill(en.items.set.heading_other, { formatted: 2 });
   await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
   // Both plants and the herbalist who sells them, each place once.
