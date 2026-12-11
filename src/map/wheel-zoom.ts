@@ -30,10 +30,13 @@ export class WheelZoom extends Interaction {
     super.setMap(map);
   }
 
+  // A pending timer means this interaction holds one `beginInteraction`: end it, or the view stays
+  // interacting for good and never sends `moveend`.
   private clearTrackpad(): void {
     if (this.trackpadTimer !== undefined) {
       clearTimeout(this.trackpadTimer);
       this.trackpadTimer = undefined;
+      this.getMap()?.getView().endInteraction();
     }
     this.mode = undefined;
     this.pendingZoom = undefined;
