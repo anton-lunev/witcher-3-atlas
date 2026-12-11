@@ -62,7 +62,7 @@ test("the type roles have the game's sizes and case, and shrink by 0.8 below 48 
   await expect.poll(() => style("select").fontSize).toBe("16.8px");
 });
 
-test("a text button: solid panel fill, 24 px cream text in upper case, square; #ede0ce under the pointer, #635f5e disabled (section 12)", async () => {
+test("a text button: solid panel fill, the 20 px sentence-case control label, square, 40 px tall; #ede0ce under the pointer, #635f5e disabled (sections 9.6, 12)", async () => {
   await render(
     <>
       <Button className={TEXT_BUTTON}>{LABEL}</Button>
@@ -80,7 +80,8 @@ test("a text button: solid panel fill, 24 px cream text in upper case, square; #
     style.textTransform,
     style.borderRadius,
     style.cursor,
-  ]).toEqual(["rgb(14, 13, 12)", "rgb(235, 227, 217)", "24px", "uppercase", "0px", "pointer"]);
+  ]).toEqual(["rgb(14, 13, 12)", "rgb(235, 227, 217)", "20px", "none", "0px", "pointer"]);
+  expect(active!.getBoundingClientRect().height).toBe(40);
   expect(getComputedStyle(disabled!).color).toBe("rgb(99, 95, 94)");
   await userEvent.hover(active!);
   await expect.poll(() => getComputedStyle(active!).color).toBe("rgb(237, 224, 206)");
@@ -98,7 +99,7 @@ function baselineBelowTop(element: Element): number {
   return mark.getBoundingClientRect().top - element.getBoundingClientRect().top;
 }
 
-test("a text button and the region name have the region box's baseline, 31.51 px down (sections 6.7, 12)", async () => {
+test("the region name keeps the region box's baseline, 31.51 px down; a text button has its caps on its middle (sections 6.7, 9.6)", async () => {
   await render(
     <>
       <Button className={TEXT_BUTTON}>{LABEL}</Button>
@@ -108,8 +109,9 @@ test("a text button and the region name have the region box's baseline, 31.51 px
   await document.fonts.ready;
   const button = baselineBelowTop(page.getByRole("button").element());
   const heading = baselineBelowTop(page.getByRole("heading").element());
-  expect(Math.abs(button - 31.51)).toBeLessThanOrEqual(2);
-  expect(Math.abs(heading - button)).toBeLessThanOrEqual(2);
+  expect(Math.abs(heading - 31.51)).toBeLessThanOrEqual(2);
+  // Cap height 0.707 of the 20 px label (docs/ui.md §3.3): the caps' middle 20 px down the 40 px box.
+  expect(Math.abs(button - 0.707 * 20 * 0.5 - 20)).toBeLessThanOrEqual(0.5);
 });
 
 test("keyboard focus is a 2 px #ff9900 outline 2 px out (section 10)", async () => {

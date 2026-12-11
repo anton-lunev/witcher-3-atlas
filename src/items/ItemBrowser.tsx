@@ -239,7 +239,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
           {left <= 0 ? null : (
             <Button
               onClick={() => setPages(pages + 1)}
-              className={`${TEXT_BUTTON} min-h-10 justify-self-start`}
+              className={`${TEXT_BUTTON} justify-self-start`}
             >
               {t("items.browse.more", {
                 count: Math.min(left, ROWS_PER_PAGE),
@@ -280,7 +280,7 @@ function ShowOnMap(props: {
         disabled={props.tooMany}
         focusableWhenDisabled
         aria-describedby={props.tooMany ? why : undefined}
-        className={`${TEXT_BUTTON} min-h-10 justify-self-start aria-disabled:cursor-default aria-disabled:text-w3-disabled aria-disabled:hover:bg-w3-panel aria-disabled:hover:text-w3-disabled`}
+        className={`${TEXT_BUTTON} justify-self-start aria-disabled:cursor-default aria-disabled:text-w3-disabled aria-disabled:hover:bg-w3-panel aria-disabled:hover:text-w3-disabled`}
       >
         {t("items.browse.showOnMap")}
       </Button>
@@ -505,7 +505,7 @@ function Tools(props: {
           placeholder={t("items.browse.filterPlaceholder")}
           value={filters.text}
           onValueChange={(text) => onChange({ text })}
-          className="h-10 min-w-0 flex-1 cursor-text px-2.25 text-xl placeholder:text-w3-muted"
+          className="h-10 min-w-0 flex-1 cursor-text px-2 text-xl placeholder:text-w3-muted"
         />
       </div>
       {props.source === undefined ? null : (
@@ -602,7 +602,7 @@ function Levels(props: {
         <NumberInputControl
           aria-label={label}
           placeholder={label}
-          className="h-10 w-full min-w-0 cursor-text px-2.25 text-xl placeholder:text-w3-muted"
+          className="h-10 w-full min-w-0 cursor-text px-2 text-xl placeholder:text-w3-muted"
         />
       </NumberInputGroup>
     </NumberInput>

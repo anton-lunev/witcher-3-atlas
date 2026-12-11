@@ -137,6 +137,13 @@
   --spacing-w3-card-anchor: 318px;
   --spacing-w3-card-bottom: --spacing(16.5);
   --spacing-w3-edge-gutter: 10px;
+  /* The spacing scale by role, docs/ui.md section 9.6. */
+  --spacing-w3-control: --spacing(10);
+  --spacing-w3-control-coarse: --spacing(11);
+  --spacing-w3-inset: --spacing(2);
+  --spacing-w3-tools: --spacing(1.5);
+  --spacing-w3-block: --spacing(2.5);
+  --spacing-w3-heading: --spacing(1);
   /* Section 9.4: the phone's top row, its 48 px controls between two 10 px gutters. */
   --spacing-w3-top-row: calc(48px + 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-sheet-peek: --spacing(26);
@@ -445,6 +452,17 @@
 @utility w3-type-counter {
   font-size: calc(var(--w3-size-counter) * var(--w3-type-scale));
   line-height: 1.15;
+}
+/* Every control's label: buttons, check rows, disclosures and links in a frame (section 9.6). */
+@utility w3-type-control {
+  font-size: calc(var(--w3-size-counter) * var(--w3-type-scale));
+  line-height: 1.15;
+}
+@utility w3-control-size {
+  min-height: var(--spacing-w3-control);
+  @media (pointer: coarse) {
+    min-height: var(--spacing-w3-control-coarse);
+  }
 }
 @utility w3-type-tab {
   font-size: calc(var(--w3-size-tab) * var(--w3-type-scale));

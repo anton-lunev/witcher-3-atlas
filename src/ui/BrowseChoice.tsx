@@ -11,8 +11,9 @@ import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { FIELD_FRAME, SELECT_OPTION, CONTROL_FRAME } from "./classes.ts";
 
-// A longer label wraps and the pair beside it grows with it, so no choice is cut off.
-const TRIGGER = `${FIELD_FRAME} min-h-10 self-stretch w-full py-1 cursor-pointer justify-between gap-2 px-2.25 text-start text-xl data-open:after:visible`;
+// A longer label wraps and the pair beside it grows with it, so no choice is cut off; 2 px more
+// above than below puts the caps on the middle (docs/ui.md §9.6, Control labels).
+const TRIGGER = `${FIELD_FRAME} min-h-10 self-stretch w-full pt-1.5 pb-1 cursor-pointer justify-between gap-2 px-2 text-start text-xl data-open:after:visible`;
 const POPUP = `${CONTROL_FRAME} max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`;
 interface Option {
   readonly value: string;

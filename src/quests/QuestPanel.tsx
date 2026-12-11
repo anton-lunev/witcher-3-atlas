@@ -55,7 +55,14 @@ import {
   questProgressKey,
   setFound,
 } from "../state/progress-model.ts";
-import { FIELD_FRAME, FILTER_CHECK, FILTER_INPUT, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import {
+  CONTROL_SIZE,
+  FIELD_FRAME,
+  FILTER_CHECK,
+  FILTER_INPUT,
+  PANEL,
+  TEXT_BUTTON,
+} from "../ui/classes.ts";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
@@ -569,8 +576,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   );
 }
 
-const SEGMENT =
-  "w3-sel-map min-h-10 pointer-coarse:min-h-11 min-w-0 flex-auto cursor-pointer px-2 text-w3-muted w3-type-counter transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright";
+const SEGMENT = `w3-sel-map ${CONTROL_SIZE} min-w-0 flex-auto cursor-pointer px-2 pt-px text-w3-muted w3-type-control transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright`;
 
 // The list's filter field and switches (docs/ui.md §6.13, Journal tools).
 function JournalTools(): ReactNode {
@@ -578,7 +584,7 @@ function JournalTools(): ReactNode {
   const [view, setView] = useAtom(journalViewAtom);
   const [filter, setFilter] = useAtom(journalFilterAtom);
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-w3-tools">
       <div className={FIELD_FRAME}>
         <Input
           type="search"
@@ -590,7 +596,7 @@ function JournalTools(): ReactNode {
         />
       </div>
       {/* On a desktop a switch is never narrower than its labels, so a longer language wraps the second. */}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-w3-tools">
         <SegmentedControl
           aria-label={t("quests.order")}
           value={view.order}
@@ -625,7 +631,7 @@ function JournalTools(): ReactNode {
             checked={view.hideDone}
             onChange={(hideDone) => setView({ ...view, hideDone })}
           />
-          {t("quests.hideDone")}
+          <span className="pt-px">{t("quests.hideDone")}</span>
         </label>
       </div>
     </div>
