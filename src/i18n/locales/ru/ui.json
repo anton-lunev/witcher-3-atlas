@@ -888,5 +888,9 @@
     "slotBlinders": "Шоры",
     "slotTrophy": "Трофей",
     "followPlayer": "Следовать за игроком"
+  },
+  "language": {
+    "heading": "Язык",
+    "choose": "Язык: {{name}}"
   }
 }

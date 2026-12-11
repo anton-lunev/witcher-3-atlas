@@ -24,6 +24,9 @@ import { openBundle } from "../../tools/extract/bundles.ts";
 import { gamePaths, openGame } from "../../tools/extract/game.ts";
 import { AREAS_FILE } from "../../tools/extract/regions.ts";
 import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts";
+import { NOT_IN_ENGLISH } from "../../tools/extract/game-ui.ts";
+import { GAME_UI_FIXTURE } from "../../tools/fixtures/game-ui.ts";
+import gameUi from "../../src/i18n/game-ui.json" with { type: "json" };
 import { UI_MOVIES } from "../../tools/extract/ui-elements.ts";
 import { WORLD_CLASS, areaFile, areaRecord, emptyResource } from "../../tools/fixtures/regions.ts";
 import { contentHash } from "../../tools/hash.ts";
@@ -441,6 +444,8 @@ test("the strings file holds only the strings a manifest or the legend refers to
     locale: "en",
     strings: {
       "175619": "Innkeeper",
+      "1065949": "Filters",
+      "1065955": "World Map",
       "9000000": "Fixture Land",
       "9000001": "Fixture Crossing",
       "9000200": "Entrance",
@@ -593,7 +598,7 @@ test("the coverage report counts every family", () => {
     { family: "pin-types", found: 9, emitted: 9, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
-    { family: "strings", found: 85, emitted: 85, skipped: [] },
+    { family: "strings", found: 87, emitted: 87, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 16, emitted: 0, skipped: [] },
   ]);
@@ -890,4 +895,30 @@ test("the search index places every spot by its nearest signpost and gives each 
     emitted: search.spots.length + search.quests.length + search.items.length + search.cards.length,
     skipped: [],
   });
+});
+
+test("the strings files carry the game's interface texts mapped in game-ui.json; unmatched ones are reported", () => {
+  const textOf = (tag: string, id: number) => {
+    const locale = entry.locales.find((candidate) => candidate.tag === tag);
+    const file = Schema.decodeUnknownSync(StringsFile)(readJson(join(out, locale?.strings ?? "")));
+    return file.strings[Schema.decodeSync(StringId)(String(id))];
+  };
+  for (const { id, english, russian } of GAME_UI_FIXTURE) {
+    expect(textOf("en", id)).toBe(english);
+    expect(textOf("ru", id)).toBe(russian);
+  }
+  // The fixture game has no other mapped string, so every other key is reported, not shipped.
+  const shared = Object.entries(gameUi).filter(([, id]) =>
+    GAME_UI_FIXTURE.some((fixture) => fixture.id === id),
+  ).length;
+  const total = Object.keys(gameUi).length;
+  expect(sourceRow(data.coverage, "game-ui", undefined)).toEqual({
+    family: "game-ui",
+    found: total,
+    emitted: shared,
+    skipped: [{ reason: NOT_IN_ENGLISH, count: total - shared }],
+  });
+  expect(data.coverage.unresolved.filter(({ kind }) => kind === "game-ui")).toHaveLength(
+    total - shared,
+  );
 });
