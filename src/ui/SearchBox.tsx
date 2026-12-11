@@ -61,12 +61,15 @@ import { QUALITY } from "./item-quality.ts";
 
 type BuildIndex = (data: SearchData) => SearchIndex;
 let loadedBuildIndex: BuildIndex | undefined;
-let searchModulePromise: Promise<BuildIndex> | undefined;
-function loadBuildIndex(): Promise<BuildIndex> {
-  return (searchModulePromise ??= import("../search/index.ts").then((mod) => {
-    loadedBuildIndex = mod.buildIndex;
-    return mod.buildIndex;
-  }));
+let searchModulePromise: Promise<BuildIndex | null> | undefined;
+function loadBuildIndex(): Promise<BuildIndex | null> {
+  return (searchModulePromise ??= import("../search/index.ts").then(
+    (mod) => {
+      loadedBuildIndex = mod.buildIndex;
+      return mod.buildIndex;
+    },
+    () => null,
+  ));
 }
 
 const symbolFilesById = memoize(
@@ -249,7 +252,7 @@ export function SearchBox({
   const [expanded, setExpanded] = useState<ReadonlyArray<SearchGroup>>([]);
   // The index loads on the field's first use, never with the page (docs/ui.md section 6.4).
   const [wanted, setWanted] = useState(false);
-  const [buildSearchIndex, setBuildSearchIndex] = useState<BuildIndex | undefined>(
+  const [buildSearchIndex, setBuildSearchIndex] = useState<BuildIndex | null | undefined>(
     () => loadedBuildIndex,
   );
   useEffect(() => {
@@ -275,7 +278,7 @@ export function SearchBox({
   const entry = successOf(useDataAtom(entryAtom));
   const file = successOf(fileResult);
   const index =
-    file === undefined || buildSearchIndex === undefined
+    file === undefined || typeof buildSearchIndex !== "function"
       ? undefined
       : buildSearchIndex({ file, strings, legend, entry, language: i18n.language });
   const typed = query.trim() !== "";
@@ -329,7 +332,7 @@ export function SearchBox({
       ? t("search.noResults")
       : fileResult._tag === "Success" && file === undefined
         ? t("search.unavailable")
-        : isSettledFailure(fileResult)
+        : buildSearchIndex === null || isSettledFailure(fileResult)
           ? t("search.failed")
           : t("search.loading");
 
@@ -438,7 +441,7 @@ export function SearchBox({
       Effect.orElseSucceed(AtomRegistry.getResult(registry, legendAtom), () => undefined),
     ]);
     const [exit, build] = await Promise.all([Effect.runPromiseExit(read), loadBuildIndex()]);
-    if (Exit.isFailure(exit)) return undefined;
+    if (Exit.isFailure(exit) || build === null) return undefined;
     const [loaded, loadedLegend] = exit.value;
     return loaded === undefined
       ? undefined
