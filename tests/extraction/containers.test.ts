@@ -7,6 +7,7 @@ import {
   HerbsFile,
   LootFile,
   RegionId,
+  StringId,
   WorldPosition,
 } from "../../src/data/schema.ts";
 import { hiddenLayerGroups } from "../../tools/extract/collectibles.ts";
@@ -505,15 +506,70 @@ test("a template names its containers by its displayName when the text table has
   expect(coverage.unresolved.map(({ reference }) => reference)).not.toContain("9000799");
 });
 
-test("a name that names another kind of container is left out; one that names no kind stays", () => {
+test("a name that names another kind of container is left out; one that names no kind stays", async () => {
   const bag = containers.templates.find(
     ({ path }) => path === "fixtures/containers/quest_bag.w2ent",
   );
   expect(bag).toBeDefined();
   expect(bag?.nameStringId).toBeUndefined();
-  expect(["treasure chest", "adventurer", "stash", "ravens' nest", "jester"].map(kindWord)).toEqual(
-    ["chest", "other", "other", "other", "other"],
+  expect(
+    [
+      "treasure chest",
+      "adventurer",
+      "stash",
+      "ravens' nest",
+      "jester",
+      "strongbox",
+      "deadwood",
+      "baggage",
+      "wooden box",
+      "wooden crates",
+    ].map(kindWord),
+  ).toEqual([
+    "chest",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "crate",
+    "crate",
+  ]);
+  const strongboxId = 9000901;
+  const boxId = 9000902;
+  const chest = placement("10");
+  const sack = placement("11");
+  const file = await withStageContext(
+    { useString: (id) => Schema.decodeSync(StringId)(String(id)) },
+    (context) => {
+      const strings = new Map(context.english.strings);
+      strings.set(strongboxId, "Strongbox");
+      strings.set(boxId, "Wooden Box");
+      const written = buildContainers(
+        { ...context, english: { ...context.english, strings } },
+        region,
+        join(context.dataDir, "regions", "fixture-land"),
+        [
+          { ...chest, template: { ...chest.template, displayName: strongboxId } },
+          { ...sack, template: { ...sack.template, displayName: boxId } },
+        ],
+        { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
+        [],
+        undefined,
+        lootIndex,
+        collector.layerHashes,
+      );
+      return Schema.decodeUnknownSync(ContainersFile)(
+        readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
+      );
+    },
   );
+  expect(file.templates.map(({ path, nameStringId }) => [path, nameStringId])).toEqual([
+    ["fixtures/containers/supply_sack.w2ent", undefined],
+    ["fixtures/containers/treasure_chest.w2ent", String(strongboxId)],
+  ]);
 });
 
 test("the featured file counts the full file's containers, and a container in an add-on's layer keeps its expansion", async () => {
