@@ -300,10 +300,26 @@ async function extractOpened(
       family: "interior-room-fits",
       found: rooms.length,
       emitted: rooms.filter((verdict) => verdict === "fitted").length,
-      skipped: ["fits", "disagree", "no-roofs", "roofs-worse"].map((reason) => ({
+      skipped: [
+        "fits",
+        "disagree",
+        "low-overlap",
+        "small-gain",
+        "no-roofs",
+        "roofs-worse",
+        "roofs-flat",
+        "building-refused",
+      ].map((reason) => ({
         reason,
         count: rooms.filter((verdict) => verdict === reason).length,
       })),
+    });
+  }
+  if (pictures.furnitureCollisions > 0) {
+    context.coverage.unresolved({
+      kind: "interior-furniture-guid",
+      reference: "templates",
+      reason: `${pictures.furnitureCollisions} area GUIDs are defined by two templates with different furniture; the first by depot path is used`,
     });
   }
 

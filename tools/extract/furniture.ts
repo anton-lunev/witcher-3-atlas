@@ -86,12 +86,17 @@ function meshesOf(file: string, chunks: ReadonlyArray<Cr2wChunk>): ReadonlyArray
 /**
  * The furniture of every interior area defined in an entity template, by the area's GUID: a
  * layer entity built from a template keeps the GUID of the template's area, but its own
- * streaming buffer holds no furniture.
+ * streaming buffer holds no furniture. Of templates that define one GUID with different furniture,
+ * the first by depot path wins, and the GUID is listed in `collisions`.
  */
-export function readAreaFurniture(game: Game): ReadonlyMap<string, ReadonlyArray<PlanePoint>> {
-  const result = new Map<string, ReadonlyArray<PlanePoint>>();
-  for (const resource of game.list(TEMPLATE_SUFFIX)) {
-    const file = resource.entry.path;
+export function readAreaFurniture(game: Game): {
+  readonly byGuid: ReadonlyMap<string, ReadonlyArray<PlanePoint>>;
+  readonly collisions: ReadonlyArray<string>;
+} {
+  const byGuid = new Map<string, ReadonlyArray<PlanePoint>>();
+  const collisions = new Set<string>();
+  const files = game.list(TEMPLATE_SUFFIX).map((resource) => resource.entry.path);
+  for (const file of files.toSorted((p, q) => (p < q ? -1 : p > q ? 1 : 0))) {
     const bytes = game.read(file);
     // A text scan first: parsing all templates would take minutes.
     if (!Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(AREA_MARKER)) {
@@ -103,8 +108,10 @@ export function readAreaFurniture(game: Game): ReadonlyMap<string, ReadonlyArray
     );
     if (areas.length === 0) continue;
     for (const [guid, points] of furnitureByArea(areas, meshesOf(file, chunks))) {
-      result.set(guid, points);
+      const known = byGuid.get(guid);
+      if (known === undefined) byGuid.set(guid, points);
+      else if (JSON.stringify(known) !== JSON.stringify(points)) collisions.add(guid);
     }
   }
-  return result;
+  return { byGuid, collisions: [...collisions] };
 }

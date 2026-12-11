@@ -1,10 +1,20 @@
 import { type PlanePoint, RADIANS_PER_DEGREE, pointInPolygon } from "../../src/interiors/model.ts";
-import { ROOFED, type RoofSampler, pictureShape, roofAgreement } from "./picture-fit.ts";
+import { ROOFED, ROOF_GAIN, type RoofSampler, pictureShape, roofAgreement } from "./picture-fit.ts";
 import type { Picture } from "./plan-levels.ts";
 
 // The derivation of these numbers is in docs/data-sources.md, Interiors, Picture fit, Room fit.
 /** Metres within which the fit to the trigger and the fit to the furniture must place the drawn floor. */
-export const ROOM_TOLERANCE = 1.3;
+export const ROOM_TOLERANCE = 1.48;
+/** Metres the fit must move the drawn floor by: a smaller move is the fits' own noise. */
+export const MOVE_LIMIT = 0.69;
+/** Overlap each fit must reach, with the triggers and with the furniture. */
+export const MIN_TRIGGER_OVERLAP = 0.6;
+export const MIN_FURNITURE_OVERLAP = 0.58;
+/** Overlap the fit must gain over the stored placement, with the triggers and with the furniture. */
+export const TRIGGER_GAIN = 0.14;
+export const FURNITURE_GAIN = 0.12;
+/** Natural log of the largest ratio of two scales that still draw one building at one scale. */
+export const SCALE_TOLERANCE = 0.24;
 /** Furniture meshes a floor needs for its furniture to count. */
 export const MIN_FURNITURE = 4;
 /** Scale factors on the placement as stored that the fit tries, and its coarse steps. */
@@ -43,7 +53,16 @@ export interface RoomFix extends RoomPlacement {
 }
 
 /** Why a picture keeps its placement; `fitted` when it does not. */
-export type RoomVerdict = "fits" | "disagree" | "no-roofs" | "roofs-worse" | "fitted";
+export type RoomVerdict =
+  | "fits"
+  | "disagree"
+  | "low-overlap"
+  | "small-gain"
+  | "no-roofs"
+  | "roofs-worse"
+  | "roofs-flat"
+  | "building-refused"
+  | "fitted";
 
 const STORED: RoomPlacement = { factor: 1, shift: { a: 0, b: 0 } };
 
@@ -140,18 +159,13 @@ function distinctReferences(
   return [...groups.values()];
 }
 
-/**
- * The placement under which the drawn area best overlaps the references, pooled: a coarse grid of
- * scales and shifts, refined twice around its best.
- */
-function fitTo(
-  points: ReadonlyArray<{ readonly a: number; readonly b: number }>,
-  drawnPerPoint: number,
-  references: ReadonlyArray<{ readonly reference: Reference; readonly weight: number }>,
-  reach: number,
-): RoomPlacement & { readonly overlap: number } {
+type References = ReadonlyArray<{ readonly reference: Reference; readonly weight: number }>;
+type Samples = ReadonlyArray<{ readonly a: number; readonly b: number }>;
+
+/** The pooled overlap of the drawn samples with `references` under a placement. */
+function overlapScorer(samples: Samples, drawnPerPoint: number, references: References) {
   const total = references.reduce((sum, { weight }) => sum + weight, 0);
-  const score = (factor: number, sa: number, sb: number): number => {
+  return (factor: number, sa: number, sb: number): number => {
     let sum = 0;
     for (const {
       reference: { polygon, area, metresPerPixel },
@@ -159,17 +173,25 @@ function fitTo(
     } of references) {
       const scale = metresPerPixel * factor;
       let inside = 0;
-      for (const { a, b } of points) {
-        const u = (a + sa) * scale;
-        const v = (b + sb) * scale;
-        if (pointInPolygon(polygon, { x: u, y: v })) inside += 1;
+      for (const { a, b } of samples) {
+        if (pointInPolygon(polygon, { x: (a + sa) * scale, y: (b + sb) * scale })) inside += 1;
       }
       const cell = drawnPerPoint * scale * scale;
       const overlap = inside * cell;
-      sum += (weight * overlap) / (points.length * cell + area - overlap);
+      sum += (weight * overlap) / (samples.length * cell + area - overlap);
     }
     return sum / total;
   };
+}
+
+/**
+ * The placement under which `score` is best: a coarse grid of scales and shifts, refined twice
+ * around its best.
+ */
+function fitTo(
+  score: (factor: number, sa: number, sb: number) => number,
+  reach: number,
+): RoomPlacement & { readonly overlap: number } {
   let best = { factor: 1, sa: 0, sb: 0, overlap: score(1, 0, 0) };
   const search = (factors: ReadonlyArray<number>, shifts: ReadonlyArray<number>) => {
     const { factor: f0, sa: a0, sb: b0 } = best;
@@ -227,19 +249,26 @@ function displacement(
   return sum / Math.max(1, points.length * instances.length);
 }
 
-/** The two fits of a picture, to the trigger outlines and to the furniture, and how far apart they put the drawn floor; `undefined` without furniture. */
+/** What `fitRoom` decides by: the two fits, the overlaps as stored and how far the fits lie apart and from the stored placement. */
+export interface RoomFits {
+  readonly trigger: RoomPlacement & { readonly overlap: number };
+  readonly furniture: RoomPlacement & { readonly overlap: number };
+  /** Overlaps of the stored placement with the triggers and with the furniture. */
+  readonly storedTrigger: number;
+  readonly storedFurniture: number;
+  /** Overlap of the fit to the trigger with the furniture. */
+  readonly triggerOnFurniture: number;
+  /** Metres between the drawn floor as the two fits place it. */
+  readonly disagreement: number;
+  /** Metres from the stored placement to the fit to the trigger. */
+  readonly moved: number;
+}
+
+/** The two fits of a picture over its floors with furniture; `undefined` when none has any. */
 export function roomFits(
   picture: Picture,
   instances: ReadonlyArray<RoomInstance>,
-):
-  | {
-      readonly trigger: RoomPlacement & { readonly overlap: number };
-      readonly furniture: RoomPlacement & { readonly overlap: number };
-      readonly disagreement: number;
-      /** Metres from the stored placement to the fit to the trigger. */
-      readonly moved: number;
-    }
-  | undefined {
+): RoomFits | undefined {
   const shape = pictureShape(picture);
   const furnished = instances.filter(({ furniture }) => furniture.length >= MIN_FURNITURE);
   if (furnished.length === 0 || shape.points.length < 4) return undefined;
@@ -247,13 +276,24 @@ export function roomFits(
   const points = shape.points.filter((_, at) => at % every === 0);
   const drawnPerPoint = (shape.points.length / points.length) * shape.step * shape.step;
   const reach = Math.max(picture.width, picture.height) / 2;
-  const fit = (of: (instance: RoomInstance) => ReadonlyArray<PlanePoint>) =>
-    fitTo(points, drawnPerPoint, distinctReferences(furnished, of), reach);
-  const trigger = fit(({ floor }) => floor.footprint);
-  const furniture = fit(({ furniture: meshes }) => convexHull(meshes));
+  const onTrigger = overlapScorer(
+    points,
+    drawnPerPoint,
+    distinctReferences(furnished, ({ floor }) => floor.footprint),
+  );
+  const onFurniture = overlapScorer(
+    points,
+    drawnPerPoint,
+    distinctReferences(furnished, ({ furniture }) => convexHull(furniture)),
+  );
+  const trigger = fitTo(onTrigger, reach);
+  const furniture = fitTo(onFurniture, reach);
   return {
     trigger,
     furniture,
+    storedTrigger: onTrigger(1, 0, 0),
+    storedFurniture: onFurniture(1, 0, 0),
+    triggerOnFurniture: onFurniture(trigger.factor, trigger.shift.a, trigger.shift.b),
     disagreement: displacement(points, furnished, trigger, furniture),
     moved: displacement(points, furnished, STORED, trigger),
   };
@@ -263,9 +303,11 @@ export function roomFits(
  * The placement of a picture drawn off its building, from two references the game gives its floors
  * independently: the trigger outline and the convex hull of the template's furniture. Each is fitted
  * on its own over a free scale and a shift in picture pixels; the turn stays the game's, which
- * neither reference tells apart on a near-square room. A fit is kept when both put the drawn floor
- * within `ROOM_TOLERANCE` of each other, the stored placement is farther than that from it, and the
- * roofs agree with it no less.
+ * neither reference tells apart on a near-square room. The fit to the trigger is kept when the two
+ * fits agree within `ROOM_TOLERANCE`, it moves the drawn floor by more than `MOVE_LIMIT`, both fits
+ * reach `MIN_TRIGGER_OVERLAP` and `MIN_FURNITURE_OVERLAP`, it gains `TRIGGER_GAIN` and
+ * `FURNITURE_GAIN` over the stored placement, and the roofs agree more by `ROOF_GAIN`. A
+ * disagreement counts against a stored placement that is itself under either overlap.
  */
 export function fitRoom(
   picture: Picture,
@@ -273,11 +315,23 @@ export function fitRoom(
 ): { readonly verdict: RoomVerdict; readonly fix?: RoomFix } {
   const fits = roomFits(picture, instances);
   if (fits === undefined) return { verdict: "fits" };
-  const { trigger, disagreement, moved } = fits;
-  if (disagreement > ROOM_TOLERANCE) return { verdict: "disagree" };
-  if (moved <= ROOM_TOLERANCE) return { verdict: "fits" };
+  const { trigger, furniture, disagreement, moved } = fits;
+  const storedOff =
+    fits.storedTrigger < MIN_TRIGGER_OVERLAP || fits.storedFurniture < MIN_FURNITURE_OVERLAP;
+  if (disagreement > ROOM_TOLERANCE) return { verdict: storedOff ? "disagree" : "fits" };
+  if (moved <= MOVE_LIMIT) return { verdict: "fits" };
+  if (trigger.overlap < MIN_TRIGGER_OVERLAP || furniture.overlap < MIN_FURNITURE_OVERLAP) {
+    return { verdict: "low-overlap" };
+  }
+  if (
+    trigger.overlap - fits.storedTrigger < TRIGGER_GAIN ||
+    fits.triggerOnFurniture - fits.storedFurniture < FURNITURE_GAIN
+  ) {
+    return { verdict: "small-gain" };
+  }
+  const furnished = instances.filter((instance) => instance.furniture.length >= MIN_FURNITURE);
   const shape = pictureShape(picture);
-  const checks = instances.flatMap((instance) => {
+  const checks = furnished.flatMap((instance) => {
     if (instance.roofs === undefined) return [];
     const before = roofAgreement(shape, placeRoom(instance, STORED), instance.roofs);
     const after = roofAgreement(shape, placeRoom(instance, trigger), instance.roofs);
@@ -290,6 +344,11 @@ export function fitRoom(
   const roofBefore = checks.reduce((sum, check) => sum + check.before, 0) / checks.length;
   const roofAfter = checks.reduce((sum, check) => sum + check.after, 0) / checks.length;
   if (roofAfter < roofBefore) return { verdict: "roofs-worse" };
+  if (roofAfter - roofBefore < ROOF_GAIN) return { verdict: "roofs-flat" };
   const { factor, shift } = trigger;
   return { verdict: "fitted", fix: { factor, shift, disagreement, roofBefore, roofAfter } };
 }
+
+/** Whether two scale factors draw a floor at one scale, within `SCALE_TOLERANCE`. */
+export const sameScale = (p: number, q: number): boolean =>
+  Math.abs(Math.log(p / q)) <= SCALE_TOLERANCE;

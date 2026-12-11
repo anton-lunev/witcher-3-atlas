@@ -1,9 +1,11 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { InteriorFloor } from "../../src/data/schema.ts";
+import { InteriorFloor, type RegionId } from "../../src/data/schema.ts";
 import { type PlanePoint, RADIANS_PER_DEGREE, isMapped } from "../../src/interiors/model.ts";
+import { furnitureByArea } from "../../tools/extract/furniture.ts";
 import { applyRoomFixes } from "../../tools/extract/interiors.ts";
 import type { RoofSampler } from "../../tools/extract/picture-fit.ts";
+import { gatedRoomInstances, keepRoomBuildingsWhole } from "../../tools/extract/picture-pass.ts";
 import type { Picture } from "../../tools/extract/plan-levels.ts";
 import { ROOM_TOLERANCE, type RoomInstance, fitRoom } from "../../tools/extract/room-fit.ts";
 import { floor, index, interior } from "../builders.ts";
@@ -109,4 +111,118 @@ test("a picture whose furniture stands where it is drawn keeps its placement, th
   const { verdict, fix } = fitRoom(PICTURE, [instance(alongWalls(-3, 7, -1.5, 3.5))]);
   expect(fix).toBeUndefined();
   expect(verdict).toBe("disagree");
+});
+
+test("template furniture is turned back into its area's frame and kept within the area's height", () => {
+  // An area at (10, 0) facing north (yaw 90), 0 to 3 m high: north of it is its own +x.
+  const furniture = furnitureByArea(
+    [
+      {
+        guid: "g",
+        transform: {
+          position: { x: 10, y: 0, z: 0 },
+          rotation: { roll: 0, pitch: 0, yaw: 90 },
+          scale: { x: 1, y: 1, z: 1 },
+        },
+        minZ: 0,
+        maxZ: 3,
+      },
+    ],
+    [
+      { x: 10, y: 5, z: 1 },
+      { x: 8, y: 0, z: 1 },
+      { x: 10, y: 5, z: 4 },
+    ],
+  ).get("g");
+  expect(
+    furniture?.map(({ x, y }) => [Math.round(x * 1e6) / 1e6 + 0, Math.round(y * 1e6) / 1e6 + 0]),
+  ).toEqual([
+    [5, 0],
+    [0, 2],
+  ]);
+});
+
+const roomFloor = (id: string, name: string) => ({
+  ...floor(id, name, CENTRE, YAW, box(-8, 8, -4, 4), 0, 4, [96, 64]),
+  metresPerPixel: METRES_PER_PIXEL,
+});
+
+test("the room fit judges only Toussaint pictures that no correction moved and no other region draws", () => {
+  const furniture = new Map([
+    ["a", alongWalls(-8, 8, -4, 4)],
+    ["b", alongWalls(-8, 8, -4, 4)],
+    ["c", alongWalls(-8, 8, -4, 4)],
+    ["d", alongWalls(-8, 8, -4, 4)],
+  ]);
+  const toussaint = {
+    region: "toussaint" as RegionId,
+    index: index([
+      interior("h", [
+        roomFloor("h.a", "only_here"),
+        roomFloor("h.b", "drawn_elsewhere"),
+        roomFloor("h.c", "corrected"),
+      ]),
+    ]),
+  };
+  const velen = {
+    region: "velen-novigrad" as RegionId,
+    index: index([
+      interior("v", [roomFloor("v.b", "drawn_elsewhere"), roomFloor("v.d", "velen_only")]),
+    ]),
+  };
+  const corrected = new Map([
+    [
+      "corrected",
+      { turn: 0, metresPerPixel: 0.5, before: 0, after: 1, roofBefore: 0, roofAfter: 1 },
+    ],
+  ]);
+  const judged = gatedRoomInstances([toussaint, velen], corrected, new Map(), furniture);
+  expect([...judged.keys()]).toEqual(["only_here"]);
+  expect(
+    judged
+      .get("only_here")
+      ?.map(({ id, region, furniture: meshes }) => [id, region, meshes.length]),
+  ).toEqual([["h.a", "toussaint", 24]]);
+});
+
+const fix = (factor: number) => ({
+  factor,
+  shift: { a: 0, b: 0 },
+  disagreement: 0,
+  roofBefore: 0,
+  roofAfter: 1,
+});
+
+test("a room fit that would leave one building at two scales is refused for the whole building", () => {
+  const houses = [
+    index([interior("one", [roomFloor("one.1", "ground"), roomFloor("one.2", "upper")])]),
+    index([interior("two", [roomFloor("two.2", "upper"), roomFloor("two.3", "attic")])]),
+  ];
+  // The upper floor's fit scales it ×1.4 while the ground floor stays as stored.
+  const refused = keepRoomBuildingsWhole(
+    houses,
+    new Map([["upper", fix(1.4)]]),
+    new Map([
+      ["ground", "disagree"],
+      ["upper", "fitted"],
+      ["attic", "fits"],
+    ]),
+  );
+  expect(refused.fixes.size).toBe(0);
+  expect(refused.verdicts.get("upper")).toBe("building-refused");
+  // Fitted together at one scale, and against floors at a compatible one, the fits stand.
+  const whole = keepRoomBuildingsWhole(
+    houses,
+    new Map([
+      ["ground", fix(1.4)],
+      ["upper", fix(1.42)],
+      ["attic", fix(1.4)],
+    ]),
+    new Map([
+      ["ground", "fitted"],
+      ["upper", "fitted"],
+      ["attic", "fitted"],
+    ]),
+  );
+  expect([...whole.fixes.keys()]).toEqual(["ground", "upper", "attic"]);
 });

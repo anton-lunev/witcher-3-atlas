@@ -26,6 +26,7 @@ import {
   type RoomInstance,
   type RoomVerdict,
   fitRoom,
+  sameScale,
 } from "./room-fit.ts";
 import type { TextureCache } from "./textures.ts";
 import { variantTwins } from "./variant-twins.ts";
@@ -43,11 +44,13 @@ export interface PicturePass {
   readonly roomFixes: ReadonlyMap<RegionId, ReadonlyMap<string, RoomFix>>;
   /** The verdict of each picture `fitRoom` judged. */
   readonly roomVerdicts: ReadonlyMap<string, RoomVerdict>;
+  /** Area GUIDs that two templates define with different furniture. */
+  readonly furnitureCollisions: number;
 }
 
 // The room fit runs only where its tolerance was measured; elsewhere it would reach other templates
 // (docs/data-sources.md, Interiors, Picture fit, Room fit).
-const ROOM_FIT_REGIONS: ReadonlySet<RegionId> = new Set(["toussaint" as RegionId]);
+export const ROOM_FIT_REGIONS: ReadonlySet<RegionId> = new Set(["toussaint" as RegionId]);
 
 /** The area GUID of a floor ID: `<interior>.<area GUID>`, with `~<n>` after a GUID the interior repeats. */
 const areaGuidOf = (floorId: string): string =>
@@ -93,6 +96,120 @@ export function roomInstances(
     }
   }
   return result;
+}
+
+type GatedInstance = RoomInstance & { readonly id: string; readonly region: RegionId };
+
+/**
+ * The floors the room fit judges, by picture name: those of `ROOM_FIT_REGIONS`, without the floors
+ * `skipFloors` leaves out, of pictures that `pictureFixes` does not correct and no other region draws.
+ */
+export function gatedRoomInstances(
+  regions: ReadonlyArray<Pick<FitRegion, "index" | "roofs"> & { readonly region: RegionId }>,
+  pictureFixes: ReadonlyMap<string, PictureFix>,
+  skipFloors: ReadonlyMap<RegionId, ReadonlySet<string>>,
+  furniture: ReadonlyMap<string, ReadonlyArray<PlanePoint>>,
+): ReadonlyMap<string, ReadonlyArray<GatedInstance>> {
+  const elsewhere = new Set(
+    regions.flatMap(({ region, index }) =>
+      ROOM_FIT_REGIONS.has(region)
+        ? []
+        : index.interiors.flatMap((interior) =>
+            interior.floors.map((floor) => floor.name.toLowerCase()),
+          ),
+    ),
+  );
+  const byName = new Map<string, Array<GatedInstance>>();
+  for (const { region, index, roofs } of regions) {
+    if (!ROOM_FIT_REGIONS.has(region)) continue;
+    const skip = skipFloors.get(region) ?? new Set<string>();
+    for (const [name, instances] of roomInstances(index, pictureFixes, furniture, skip, roofs)) {
+      if (elsewhere.has(name) || pictureFixes.has(name)) continue;
+      byName.set(name, [
+        ...(byName.get(name) ?? []),
+        ...instances.map((instance) => ({ ...instance, region })),
+      ]);
+    }
+  }
+  return byName;
+}
+
+/**
+ * One building, one scale: a picture's room fit stands only when every other picture of each
+ * building that draws it ends at the same scale, within `SCALE_TOLERANCE`. A picture left as stored
+ * keeps the scale it has. Otherwise the fitted pictures of that building are refused
+ * (`building-refused`), and so on until no building is left with two scales.
+ */
+export function keepRoomBuildingsWhole(
+  indexes: ReadonlyArray<Pick<InteriorIndex, "interiors">>,
+  fixes: ReadonlyMap<string, RoomFix>,
+  verdicts: ReadonlyMap<string, RoomVerdict>,
+): {
+  readonly fixes: ReadonlyMap<string, RoomFix>;
+  readonly verdicts: ReadonlyMap<string, RoomVerdict>;
+} {
+  const kept = new Map(fixes);
+  const judged = new Map(verdicts);
+  const buildings = indexes.flatMap(({ interiors }) =>
+    interiors.flatMap((interior) =>
+      interior.kind === "component"
+        ? [[...new Set(interior.floors.filter(isMapped).map((f) => f.name.toLowerCase()))]]
+        : [],
+    ),
+  );
+  const factorOf = (name: string) => kept.get(name)?.factor ?? 1;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const names of buildings) {
+      const fitted = names.filter((name) => kept.has(name));
+      if (fitted.length === 0) continue;
+      if (
+        names.every((name) => names.every((other) => sameScale(factorOf(name), factorOf(other))))
+      ) {
+        continue;
+      }
+      for (const name of fitted) {
+        kept.delete(name);
+        judged.set(name, "building-refused");
+      }
+      changed = true;
+    }
+  }
+  return { fixes: kept, verdicts: judged };
+}
+
+/**
+ * The room fit of each picture of `instances` with furniture, its buildings kept whole over
+ * `indexes`; the fixes go, by region and floor ID, to the floors that took part in the fit.
+ */
+export function fitRooms(
+  instances: ReadonlyMap<string, ReadonlyArray<GatedInstance>>,
+  indexes: ReadonlyArray<Pick<InteriorIndex, "interiors">>,
+  pictureOf: (name: string) => Picture | undefined,
+): {
+  readonly fixes: ReadonlyMap<RegionId, ReadonlyMap<string, RoomFix>>;
+  readonly verdicts: ReadonlyMap<string, RoomVerdict>;
+} {
+  const byPicture = new Map<string, RoomFix>();
+  const verdicts = new Map<string, RoomVerdict>();
+  for (const [name, floors] of [...instances].toSorted(byKey)) {
+    const picture = pictureOf(name);
+    if (picture === undefined) continue;
+    if (floors.every(({ furniture }) => furniture.length < MIN_FURNITURE)) continue;
+    const { verdict, fix } = fitRoom(picture, floors);
+    verdicts.set(name, verdict);
+    if (fix !== undefined) byPicture.set(name, fix);
+  }
+  const whole = keepRoomBuildingsWhole(indexes, byPicture, verdicts);
+  const fixes = new Map<RegionId, Map<string, RoomFix>>();
+  for (const [name, fix] of whole.fixes) {
+    for (const { region, id, furniture } of instances.get(name) ?? []) {
+      if (furniture.length < MIN_FURNITURE) continue;
+      fixes.set(region, (fixes.get(region) ?? new Map<string, RoomFix>()).set(id, fix));
+    }
+  }
+  return { fixes, verdicts: whole.verdicts };
 }
 
 /**
@@ -163,46 +280,26 @@ export function picturePass(
     twinned += twins.twinned;
     if (twins.dropped.length > 0) skipFloors.set(region, new Set(twins.dropped));
   }
-  const roomFixes = new Map<RegionId, Map<string, RoomFix>>();
-  const roomVerdicts = new Map<string, RoomVerdict>();
   const gated = fitRegions.filter(({ region }) => ROOM_FIT_REGIONS.has(region));
-  if (gated.length > 0) {
-    const elsewhere = new Set(
-      fitRegions.flatMap(({ region, index }) =>
-        ROOM_FIT_REGIONS.has(region)
-          ? []
-          : index.interiors.flatMap((interior) =>
-              interior.floors.map((floor) => floor.name.toLowerCase()),
-            ),
-      ),
-    );
-    const furniture = readAreaFurniture(game);
-    const byName = new Map<
-      string,
-      Array<RoomInstance & { readonly id: string; region: RegionId }>
-    >();
-    for (const { region, index, roofs } of gated) {
-      const skip = skipFloors.get(region) ?? new Set<string>();
-      for (const [name, instances] of roomInstances(index, fitted.fixes, furniture, skip, roofs)) {
-        if (elsewhere.has(name) || fitted.fixes.has(name)) continue;
-        byName.set(name, [
-          ...(byName.get(name) ?? []),
-          ...instances.map((instance) => ({ ...instance, region })),
-        ]);
-      }
-    }
-    for (const [name, instances] of [...byName].toSorted(byKey)) {
-      const picture = pictureOf(name);
-      if (picture === undefined) continue;
-      if (instances.every(({ furniture: meshes }) => meshes.length < MIN_FURNITURE)) continue;
-      const { verdict, fix } = fitRoom(picture, instances);
-      roomVerdicts.set(name, verdict);
-      if (fix === undefined) continue;
-      for (const { region, id } of instances) {
-        const fixes = roomFixes.get(region) ?? new Map<string, RoomFix>();
-        roomFixes.set(region, fixes.set(id, fix));
-      }
-    }
-  }
-  return { sources, ...fitted, skipFloors, twinned, roomFixes, roomVerdicts };
+  const furniture = gated.length > 0 ? readAreaFurniture(game) : undefined;
+  const rooms =
+    furniture === undefined
+      ? { fixes: new Map(), verdicts: new Map(), collisions: 0 }
+      : {
+          ...fitRooms(
+            gatedRoomInstances(fitRegions, fitted.fixes, skipFloors, furniture.byGuid),
+            gated.map(({ index }) => index),
+            pictureOf,
+          ),
+          collisions: furniture.collisions.length,
+        };
+  return {
+    sources,
+    ...fitted,
+    skipFloors,
+    twinned,
+    roomFixes: rooms.fixes,
+    roomVerdicts: rooms.verdicts,
+    furnitureCollisions: rooms.collisions,
+  };
 }
