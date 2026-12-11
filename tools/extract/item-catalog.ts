@@ -12,6 +12,7 @@ import {
 import { writeHashed } from "../hash.ts";
 import type { BrowseFacts } from "./item-details.ts";
 import { NPC_WEAPONS_FILE } from "./inventories.ts";
+import type { QuestGivers } from "./quest-givers.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
 import { stableJson } from "./json.ts";
 import { keyHash } from "./locales.ts";
@@ -86,6 +87,8 @@ export interface CatalogSources {
   readonly account?: ReadonlySet<string>;
   /** Items every inventory that holds them marks unlootable (`scanTemplates`). */
   readonly unlootable?: ReadonlySet<string>;
+  /** The quests whose files give or place each item (`readQuestGivers`). */
+  readonly givers?: QuestGivers;
 }
 
 const decodeQuestId = Schema.decodeSync(QuestId);
@@ -125,15 +128,25 @@ export function buildItemCatalog(
     const browse = sources.browse.get(name);
     const expansion = expansionOf(item.definition?.folder ?? "");
     const quest = sources.quests.get(name);
-    const rewardOf = ascending(sources.rewards.get(name) ?? []);
+    const givers = sources.givers;
+    const rewardOf = ascending([
+      ...(sources.rewards.get(name) ?? []),
+      ...(givers?.rewards.get(name) ?? []),
+    ]);
+    // Only the view of an item with no place reads these, so a shown item carries none.
+    const unplaced = !shown.has(name);
+    const givenBy = unplaced
+      ? ascending(givers?.given.get(name) ?? []).filter((each) => !rewardOf.includes(each))
+      : [];
     const by = craftedBy.get(name);
-    if (quest !== undefined) questIds.add(quest);
-    for (const each of rewardOf) questIds.add(each);
-    // Only an item with no other way the catalogue knows; a drop's way the page checks itself.
+    // Only an item with no other way the catalogue knows; a drop's way the page checks itself. A
+    // quest that hands the item to Geralt is a way; one that puts it on someone is not.
     const otherWay =
       shown.has(name) ||
       by !== undefined ||
       rewardOf.length > 0 ||
+      givenBy.length > 0 ||
+      givers?.unnamedGiven.has(name) === true ||
       sources.known?.has(name) === true ||
       sources.account?.has(name) === true;
     const notGiven = otherWay
@@ -143,6 +156,23 @@ export function buildItemCatalog(
         : NPC_WEAPONS_FILE.test(item.definition?.file ?? "")
           ? ("npc-weapon" as const)
           : undefined;
+    // An item the files show is never given is put on someone who never gives it.
+    const placedBy =
+      unplaced && notGiven === undefined
+        ? ascending(givers?.placed.get(name) ?? []).filter(
+            (each) => !rewardOf.includes(each) && !givenBy.includes(each),
+          )
+        : [];
+    const unnamedQuest =
+      !unplaced || rewardOf.length + givenBy.length + placedBy.length > 0
+        ? undefined
+        : givers?.unnamedGiven.has(name) === true
+          ? ("given" as const)
+          : notGiven === undefined && givers?.unnamedPlaced.has(name) === true
+            ? ("placed" as const)
+            : undefined;
+    if (quest !== undefined) questIds.add(quest);
+    for (const each of [...rewardOf, ...givenBy, ...placedBy]) questIds.add(each);
     return [
       {
         id: decodeItemId(name),
@@ -163,6 +193,9 @@ export function buildItemCatalog(
         ...(sources.known?.has(name) === true ? { known: true as const } : {}),
         ...(sources.account?.has(name) === true ? { account: true as const } : {}),
         ...(notGiven === undefined ? {} : { notGiven }),
+        ...(givenBy.length === 0 ? {} : { givenBy: givenBy.map((each) => decodeQuestId(each)) }),
+        ...(placedBy.length === 0 ? {} : { placedBy: placedBy.map((each) => decodeQuestId(each)) }),
+        ...(unnamedQuest === undefined ? {} : { unnamedQuest }),
       },
     ];
   });

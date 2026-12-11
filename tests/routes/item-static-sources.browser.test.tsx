@@ -1,15 +1,18 @@
 /// <reference types="@vitest/browser-playwright" />
 // The ways outside the map and the loot tables (docs/ui.md sections 6.22 and 6.25): a diagram
 // known from the start, an account reward, an item the files say nothing gives, a herb the map
-// does not place, a person's carried item, and a New Game+ diagram at its base diagram's places.
+// does not place, a person's carried item, a New Game+ diagram at its base diagram's places, and
+// what quests hand over or put in the world (docs/data-sources.md, Quest givers).
 import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { agent } from "../../src/agent.ts";
 import { AtlasEntry, SearchFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { CATALOG_FILES, LOOT_REQUEST, openRegion, prepare } from "../agent/fixture.ts";
+import { CATALOG_FILES, LOOT_REQUEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
 import { restoreUrl } from "../open-app.ts";
+import { Q1 } from "../quests/data.ts";
 
 const CATALOG = "data/items/catalog.eeeeeeeeeeeeeeee.json";
 const ITEM_STRINGS = "data/strings/items-en.ffffffffffffffff.json";
@@ -21,6 +24,11 @@ const PELT = "9000771";
 const CUDGEL = "9000762";
 const BANDIT = "9000760";
 const NGP = "9000766";
+const TOWEL = "9000780";
+const LANTERN = "9000782";
+const NOTE = "9000783";
+const POUCH = "9000754";
+const QUEST_TITLE = "9000400";
 const atlas = Schema.encodeSync(AtlasEntry)(
   Schema.decodeUnknownSync(AtlasEntry)(CATALOG_FILES["/atlas.json"]),
 );
@@ -67,6 +75,7 @@ const FILES: Readonly<Record<string, unknown>> = {
       { id: "fixture_cudgel", nameStringId: CUDGEL, category: "misc", quest: false },
       { id: "fixture_lotus", nameStringId: LOTUS, category: "misc", quest: false },
       { id: "fixture_pelt", nameStringId: PELT, category: "misc", quest: false },
+      { id: "fixture_pouch", nameStringId: POUCH, category: "misc", quest: false },
     ],
     tables: [
       ...loot.tables,
@@ -84,6 +93,14 @@ const FILES: Readonly<Record<string, unknown>> = {
         rolls: { min: 1, max: 1 },
         source: 0,
         giver: { _tag: "Herb" },
+      },
+      // Quest 1's loot holds the pouch that quest 1 also hands over: one group says so.
+      {
+        id: "q001_pouch",
+        entries: [guaranteed("fixture_pouch")],
+        rolls: { min: 1, max: 1 },
+        source: 0,
+        giver: { _tag: "Quest", quest: Q1 },
       },
       // Two tables of one hound, at two chances: one line, both chances, the widest drops.
       ...[
@@ -131,8 +148,12 @@ const FILES: Readonly<Record<string, unknown>> = {
         category: "crafting_schematic",
         known: true,
       }),
+      catalogItem("Fixture Towel", TOWEL, { category: "pants", givenBy: [Q1] }),
+      catalogItem("Fixture Lantern", LANTERN, { placedBy: [Q1] }),
+      catalogItem("Fixture Note", NOTE, { unnamedQuest: "given" }),
+      catalogItem("fixture_pouch", POUCH, { givenBy: [Q1] }),
     ],
-    quests: [],
+    quests: [{ id: Q1, titleStringId: QUEST_TITLE }],
   },
   [`/${ITEM_STRINGS}`]: {
     locale: "en",
@@ -143,6 +164,11 @@ const FILES: Readonly<Record<string, unknown>> = {
       [LOTUS]: "Fixture Lotus",
       [PELT]: "Fixture Pelt",
       [CUDGEL]: "Fixture Cudgel",
+      [TOWEL]: "Fixture Towel",
+      [LANTERN]: "Fixture Lantern",
+      [NOTE]: "Fixture Note",
+      [POUCH]: "Fixture Pouch",
+      [QUEST_TITLE]: "The Fixture Errand",
     },
   },
 };
@@ -248,4 +274,80 @@ test("a New Game+ diagram's view says it takes the place of its base item", asyn
   await mapRow("Diagram: Fixture Thing (New Game+)").click();
   await expect.element(viewHeading("Diagram: Fixture Thing (New Game+)")).toBeVisible();
   await expect.element(page.getByText(fill(en.items.ngPlus, { base: baseName }))).toBeVisible();
+});
+
+const questLink = (owner: string) =>
+  fill(en.catalog.questLinkOf, {
+    label: fill(en.catalog.questLink, { name: "The Fixture Errand" }),
+    owner,
+  });
+
+test("a row says an item comes from a quest or turns up during one, and an unnamed quest's is quest loot", async () => {
+  await openRegion("/fixture-land");
+  await openTab();
+  await expect
+    .element(catalogRow("Fixture Towel").getByText(noPlace(en.items.browse.kind.given_one)))
+    .toBeVisible();
+  await expect
+    .element(catalogRow("Fixture Lantern").getByText(noPlace(en.items.browse.kind.placed_one)))
+    .toBeVisible();
+  await expect
+    .element(catalogRow("Fixture Note").getByText(noPlace(en.items.browse.kind.givenUnknown)))
+    .toBeVisible();
+  // Quest 1's loot holds the pouch, so its hand-over in quest 1 is not said again.
+  await expect
+    .element(catalogRow("Fixture Pouch").getByText(noPlace(en.items.browse.kind.questLoot)))
+    .toBeVisible();
+});
+
+test("a given item's view links the quest that hands it over, and an agent opens the quest", async () => {
+  await openRegion("/fixture-land");
+  await openTab();
+  await catalogRow("Fixture Towel").click();
+  await expect.element(viewHeading("Fixture Towel")).toBeVisible();
+  await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
+  await expect.element(page.getByText(en.items.givenIn, { exact: true })).toBeVisible();
+  // The links are in the row type, indented as the creature rows (docs/ui.md section 6.22).
+  const heading = viewHeading("Fixture Towel").element();
+  const groupHeading = page.getByText(en.items.givenIn, { exact: true }).element();
+  const link = page
+    .getByRole("button", { name: questLink(en.items.givenIn), exact: true })
+    .element();
+  const text = document.createRange();
+  text.selectNodeContents(link);
+  expect(getComputedStyle(link).fontSize).toBe(getComputedStyle(heading).fontSize);
+  expect(
+    Math.abs(text.getBoundingClientRect().left - groupHeading.getBoundingClientRect().left - 8),
+  ).toBeLessThanOrEqual(0.5);
+  const given = questLink(en.items.givenIn);
+  const named = agent.snapshot().filter((entry) => entry.offPage !== true && entry.label === given);
+  expect(named).toHaveLength(1);
+  const result = await agent.act({ steps: [{ ref: given, action: "press" }] });
+  expect(result.ok, result.error?.message).toBe(true);
+  await expect.poll(() => param("quest")).toBe(Q1);
+});
+
+test("a placed item's view links its quest apart, an unnamed quest's says so, and quest loot is said once", async () => {
+  await openRegion("/fixture-land");
+  await openTab();
+  await catalogRow("Fixture Lantern").click();
+  await expect.element(page.getByText(en.items.placedIn, { exact: true })).toBeVisible();
+  const placed = questLink(en.items.placedIn);
+  await expect.element(page.getByRole("button", { name: placed, exact: true })).toBeVisible();
+  expect(
+    agent.snapshot().filter((entry) => entry.offPage !== true && entry.label === placed),
+  ).toHaveLength(1);
+  history.back();
+  await catalogRow("Fixture Note").click();
+  await expect.element(page.getByText(en.items.givenUnknown)).toBeVisible();
+  await expect.element(page.getByText(en.items.questLootUnknown)).not.toBeInTheDocument();
+  await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
+  history.back();
+  await catalogRow("Fixture Pouch").click();
+  const loot = page.getByRole("button", { name: questLink(en.items.questLoot), exact: true });
+  await expect.element(loot).toBeVisible();
+  expect(getComputedStyle(loot.element()).fontSize).toBe(
+    getComputedStyle(viewHeading("Fixture Pouch").element()).fontSize,
+  );
+  await expect.element(page.getByText(en.items.givenIn, { exact: true })).not.toBeInTheDocument();
 });

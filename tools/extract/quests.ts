@@ -50,6 +50,7 @@ import {
   questCode,
   readPhaseSetters,
   preferBooks,
+  playingQuests,
   readStartMarkers,
   readActivationSteps,
   readObjectiveSteps,
@@ -164,6 +165,8 @@ export interface QuestSources {
   readonly phases: ReadonlyMap<string, StoryPhaseRef>;
   /** The community entities of the quest givers as merchant sources, for the merchants resolver. */
   readonly givers: MerchantSources;
+  /** Each graph file another file plays, to its players' quests (`playingQuests`). */
+  readonly playing?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** What the quest stage of one detail region joins the journals with. */
@@ -607,6 +610,7 @@ export function readQuestSources(game: Game, regions: ReadonlyArray<RegionSource
     objectiveSteps: readObjectiveSteps(graphs, guids, objectiveOwners(journals)),
     phases,
     givers: readGivers(game, spawns, tags),
+    playing: playingQuests(graphs, guids),
   };
 }
 
