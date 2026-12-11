@@ -204,6 +204,19 @@ export const CoverageReport = Schema.Struct({
       bytes: Schema.Finite,
     }),
   ),
+  // Each text table found, by table: its files, whether the atlas ships it, and how many of the
+  // shipped string IDs fall back to English. Absent before 2026-12-11.
+  locales: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        table: Schema.String,
+        tag: LocaleTag,
+        files: Schema.Array(Schema.String),
+        shipped: Schema.Boolean,
+        fallbacks: Schema.Struct({ strings: Schema.Finite, itemStrings: Schema.Finite }),
+      }),
+    ),
+  ),
 });
 export type CoverageReport = typeof CoverageReport.Type;
 

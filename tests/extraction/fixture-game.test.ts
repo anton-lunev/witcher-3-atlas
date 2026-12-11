@@ -12,6 +12,11 @@ import {
 import { discoverRegions } from "../../tools/extract/regions.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
 import { type FixturePart, buildFixtureGame } from "../../tools/fixtures/build.ts";
+import {
+  RUSSIAN_LANGUAGE_KEY,
+  RUSSIAN_MISSING,
+  RUSSIAN_TEXTS,
+} from "../../tools/fixtures/locales.ts";
 import { pinsPart } from "../../tools/fixtures/pins.ts";
 import { contentsOf, emptyDir, filesOf, fixtureGame, tempDir } from "./helpers.ts";
 
@@ -169,6 +174,20 @@ test("the fixture has an obfuscated English table and a plain second table", () 
   game.close();
 });
 
+test("the fixture's obfuscated ru table translates a few texts and lacks the missing ones", () => {
+  const game = openGame(root);
+  const en = readStringTable(game.stringTable("en"));
+  const ru = readStringTable(game.stringTable("ru"));
+  expect(ru.languageKey).toBe(RUSSIAN_LANGUAGE_KEY);
+  expect([...ru.strings.keys()]).toEqual(
+    [...en.strings.keys()].filter((id) => !RUSSIAN_MISSING.has(id)),
+  );
+  for (const [id, text] of RUSSIAN_TEXTS) expect(ru.strings.get(id)).toBe(text);
+  expect(ru.strings.get(9000002)).toBe(en.strings.get(9000002));
+  expect([...ru.keys]).toEqual([...en.keys]);
+  game.close();
+});
+
 test("building twice gives the same bytes, and a folder that is not a fixture is left alone", () => {
   const second = fixtureGame();
   buildFixtureGame(second);
@@ -179,6 +198,7 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
     "content/content0/bundles/ep1.bundle",
     "content/content0/bundles/startup.bundle",
     "content/content0/en.w3strings",
+    "content/content0/ru.w3strings",
     "content/content0/texture.cache",
     "saves/fixture-64-no-playthrough.sav",
     "saves/fixture-64.sav",

@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { expect, expectTypeOf, test } from "vitest";
-import { CoverageReport, FeatureId, RegionId } from "../../src/data/schema.ts";
+import { CoverageReport, FeatureId, LocaleTag, RegionId } from "../../src/data/schema.ts";
 import { type Json, stableJson } from "../../tools/extract/json.ts";
 import { EXPECTED, buildCoverage, createCoverage } from "../../tools/extract/report.ts";
 import { caught } from "./helpers.ts";
@@ -351,4 +351,35 @@ test("a regionless row of a family that also has regional rows counts only in th
     { family: "pins", found: 9, emitted: 8, skipped: [{ reason: "x", count: 1 }] },
     { family: "pins", region: "spiral", found: 2, emitted: 2, skipped: [] },
   ]);
+});
+
+const tag = (value: string) => Schema.decodeSync(LocaleTag)(value);
+const localeRow = (table: string, fallbacks = 0) => ({
+  table,
+  tag: tag(table),
+  files: [`content/content0/${table}.w3strings`],
+  shipped: table === "en",
+  fallbacks: { strings: fallbacks, itemStrings: 0 },
+});
+
+test("locale rows are sorted by table, refused twice for one table, and absent when there are none", () => {
+  const coverage = createCoverage();
+  coverage.locale(localeRow("ru", 3));
+  coverage.locale(localeRow("en"));
+  expect(caught(() => coverage.locale(localeRow("ru")))).toBeInstanceOf(Error);
+  const report = coverage.build("0.0.0.1");
+  expect(report.locales?.map((row) => row.table)).toEqual(["en", "ru"]);
+  expect(Schema.decodeSync(CoverageReport)(report)).toEqual(report);
+  expect(createCoverage().build("0.0.0.1")).not.toHaveProperty("locales");
+});
+
+test("the coverage schema accepts a report without locales and refuses a locale row without its fallbacks", () => {
+  const decode = Schema.decodeUnknownSync(CoverageReport);
+  const report = createCoverage().build("0.0.0.1");
+  expect(decode(report)).toEqual(report);
+  const { fallbacks: _, ...withoutFallbacks } = localeRow("ru");
+  expect(() => decode({ ...report, locales: [withoutFallbacks] })).toThrow(/fallbacks/);
+  expect(() =>
+    decode({ ...report, locales: [{ ...localeRow("ru"), fallbacks: { strings: 1 } }] }),
+  ).toThrow(/itemStrings/);
 });
