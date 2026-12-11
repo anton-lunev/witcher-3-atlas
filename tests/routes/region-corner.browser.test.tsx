@@ -229,6 +229,40 @@ test("on a phone at 390 × 844 the corner column aligns and rides the sheet from
   checkColumnAboveSheet("half", 422);
 });
 
+test("on a phone a full-height sheet takes the corner column out of sight and the tab order", async () => {
+  await page.viewport(390, 844);
+  await storeSave();
+  await openApp("/fixture-land?x=0&y=0&res=0.5");
+  const { follow, zoomIn, zoomOut, copyView, overviewToggle } = cornerButtons();
+  const handle = page.getByRole("button", { name: en.layout.handle });
+  const sheet = handle.element().closest('[role="dialog"]')!;
+  await expect.element(follow).toBeVisible();
+  await quiet();
+  const corner = overviewToggle.element().closest("[data-map-cover]")!;
+  expect(corner.hasAttribute("inert")).toBe(false);
+  const controls = [follow, zoomIn, zoomOut, copyView, overviewToggle].map(
+    (control) => control.element() as HTMLElement,
+  );
+
+  await handle.click();
+  await expect.poll(() => handle.element().getAttribute("data-snap-point")).toBe("0.5");
+  await handle.click();
+  await expect.poll(() => handle.element().getAttribute("data-snap-point")).toBe("1");
+  await atRest(sheet);
+  expect(corner.hasAttribute("inert")).toBe(true);
+  for (const control of controls) {
+    expect(getComputedStyle(control).visibility, control.ariaLabel ?? "").toBe("hidden");
+    control.focus();
+    expect(document.activeElement, `${control.ariaLabel} took focus`).not.toBe(control);
+  }
+
+  await handle.click();
+  await expect.poll(() => handle.element().getAttribute("data-snap-point")).not.toBe("1");
+  await atRest(sheet);
+  expect(corner.hasAttribute("inert")).toBe(false);
+  await expect.element(follow).toBeVisible();
+});
+
 test("in the World view at 1280 × 600 nothing overlaps the attribution", async () => {
   await page.viewport(1280, 600);
   const art = (stem: string) =>

@@ -293,6 +293,7 @@ function OverviewWithCard(props: {
   readonly desktop: boolean;
   readonly zoomKeys: { readonly in: string | undefined; readonly out: string | undefined };
   readonly onCopyView: (opener: HTMLElement) => void;
+  readonly sheetFull: boolean;
 }): ReactNode {
   const card = useAtomValue(props.cardAtom);
   return (
@@ -301,6 +302,7 @@ function OverviewWithCard(props: {
       card={props.desktop ? card : null}
       zoomKeys={props.zoomKeys}
       onCopyView={props.onCopyView}
+      sheetFull={props.sheetFull}
     />
   );
 }
@@ -2045,6 +2047,7 @@ function RegionPage(): ReactNode {
             region={region}
             cardAtom={cardBoxAtom}
             desktop={desktop}
+            sheetFull={layout === "sheet" && snap !== PEEK && snap !== HALF}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
             // What the map shows without the selection, at the sender's camera (docs/ui.md 6.27).
             onCopyView={(opener) =>

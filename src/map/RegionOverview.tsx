@@ -51,6 +51,7 @@ export function RegionOverview(props: {
   readonly card: HTMLElement | null;
   readonly zoomKeys?: { readonly in: string | undefined; readonly out: string | undefined };
   readonly onCopyView?: ((opener: HTMLElement) => void) | undefined;
+  readonly sheetFull?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   const [choice, setChoice] = useAtom(overviewAtom);
@@ -85,7 +86,9 @@ export function RegionOverview(props: {
   return (
     <div
       data-map-cover="right"
-      className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex items-end gap-2 transition-[bottom] duration-250 ease-out sheet:bottom-[calc(var(--sheet-top,var(--spacing-w3-sheet-peek))+var(--spacing-w3-edge-gutter))] lg:right-4 lg:bottom-4"
+      // A full sheet leaves no map, and its column would sit above the viewport, still in the tab order.
+      inert={props.sheetFull}
+      className={`${props.sheetFull === true ? "invisible " : ""}pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex items-end gap-2 transition-[bottom] duration-250 ease-out sheet:bottom-[calc(var(--sheet-top,var(--spacing-w3-sheet-peek))+var(--spacing-w3-edge-gutter))] lg:right-4 lg:bottom-4`}
     >
       {requested ? (
         <div

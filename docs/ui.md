@@ -766,6 +766,8 @@ Owner's option A (2026-12-11): one slim column at the right edge holds the map c
 
 From the top, separated by 8 px (`gap-2`), the column holds square buttons (`size-10` 40 px on desktop, `size-9` 36 px below 64 rem, `size-11` 44 px under `pointer: coarse`):
 
+While the upright sheet is raised to its full height, the column is `inert` and invisible, since it would lie above the viewport.
+
 - **Follow player** (`save.followPlayer`, section 6.26): a UI SDK `Toggle` in its own framed glass panel (`PANEL_GLASS`), shown only while the chosen save has a position on a mapped region, with lucide's locate icon (`LocateFixedIcon` when pressed).
 - **Zoom in** over **Zoom out** (`overview.zoomIn`, `overview.zoomOut`): two buttons in one framed glass panel separated by a 1 px `--w3-frame` divider (`divide-y divide-w3-frame`), with lucide's plus and minus. Each steps one zoom level about the centre, eased over 120 ms (section 8), disables at its end of the zoom range, names `+` or `-` in `aria-keyshortcuts`, and shows its key in its tooltip ("Zoom in (+)", "Zoom out (-)") while single-key shortcuts are on.
 - **Copy link to this view** (`share.view`, section 6.27) over **Show overview** (`overview.show`): one framed glass panel with a 1 px `--w3-frame` divider, lucide's link and map icons.
