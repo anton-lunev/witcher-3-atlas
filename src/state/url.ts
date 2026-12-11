@@ -36,6 +36,7 @@ export const SEARCH_FIELDS = {
     Schema.isMaxLength(MAP_ITEMS_MAX),
   ),
   monster: BestiaryId,
+  entity: Schema.String.check(Schema.isPattern(/^bestiary\/[a-z0-9]+(?:-[a-z0-9]+)*$/)),
 } as const;
 
 export type RegionSearch = {
@@ -46,6 +47,7 @@ export type RegionSearch = {
 };
 
 export interface RegionHistory {
+  readonly entitySession?: number | undefined;
   readonly focusedObjective?: ObjectiveId | undefined;
   // Who wrote the URL's floor: a selection (its plan hides with it) or, when absent, the player
   // (docs/ui.md, 6.17, Ruling: a plan follows its selection).
@@ -83,6 +85,7 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
     item: pick(SEARCH_FIELDS.item, input["item"]),
     items: pick(SEARCH_FIELDS.items, input["items"]),
     monster: pick(SEARCH_FIELDS.monster, input["monster"]),
+    entity: pick(SEARCH_FIELDS.entity, input["entity"]),
     layer: undefined,
   };
 }
@@ -165,11 +168,15 @@ export function useRegionSearch(): {
     item: regionApi.useSearch({ select: (search) => search.item }),
     items: sameItems(regionApi.useSearch({ select: (search) => search.items?.join(",") })),
     monster: regionApi.useSearch({ select: (search) => search.monster }),
+    entity: regionApi.useSearch({ select: (search) => search.entity }),
     layer: undefined,
   };
   const navigate = regionApi.useNavigate();
   // Every write spreads a new state object, a camera write too, so each key is selected alone.
   const historyState: RegionHistory = {
+    entitySession: useRouterState({
+      select: ({ location }) => location.state.atlasRegion?.entitySession,
+    }),
     focusedObjective: useRouterState({
       select: ({ location }) => location.state.atlasRegion?.focusedObjective,
     }),

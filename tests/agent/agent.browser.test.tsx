@@ -60,7 +60,7 @@ import {
   WOLVES,
 } from "../monsters/data.ts";
 import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
-import { BESTIARY_BROWSER_FILES } from "../monsters/browser-fixture.ts";
+import { BESTIARY_BROWSER_FILES, FULL_ENTRY_FILES } from "../monsters/browser-fixture.ts";
 import { bestiary, WOLF } from "../monsters/data.ts";
 
 beforeEach(prepare);
@@ -1860,6 +1860,91 @@ test("an agent filters the Bestiary, opens the monster view and follows its cont
   await expect.poll(() => location.pathname).toBe("/other-land");
   await act({ ref: close, action: "press" });
   await expect.poll(() => param("monster")).toBeNull();
+});
+
+test("an agent previews and reads a full entry, then follows the map and oil links", async () => {
+  serve(FULL_ENTRY_FILES);
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  await openApp("/fixture-land");
+  const { full, browse } = en.monster;
+  const name = "Fixture Wolf";
+  const preview = fill(full.preview, { name });
+  const open = fill(full.openOf, { name });
+  const fromPreview = fill(full.openPreview, { name });
+  const mapPreview = fill(full.mapPreview, { name });
+  const show = fill(full.mapOf, { name });
+  const close = fill(full.close, { name });
+  const owner = fill(en.monster.entryOf, { name });
+  const spoilers = fill(en.monster.spoilersOf, { name: owner });
+  const enlarge = fill(en.monster.pictureEnlarge, { name: owner });
+  const oil = fill(full.oilOf, { oil: "Beast Oil", name });
+  const quest = fill(en.catalog.questLinkOf, { label: "Contract: The Fixture Pack", owner });
+  const visible = async (label: string) =>
+    expect.element(page.getByRole("button", { name: label, exact: true })).toBeVisible();
+  await expect.element(page.getByRole("tab", { name: browse.tab })).toBeVisible();
+  await act({ ref: en.layout.choose, action: "setValue", args: ["bestiary"] });
+  await visible(open);
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([preview, open]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: preview, action: "setOpen", args: [true] });
+  await visible(fromPreview);
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([fromPreview, mapPreview]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: fromPreview, action: "press" });
+  await visible(spoilers);
+  await visible(oil);
+
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([full.copy, close, show, spoilers, enlarge, oil, quest]),
+  );
+  expect(duplicates()).toEqual([]);
+  for (const [title, section] of [
+    ["Beast Oil", fill(en.monster.weaknessesOf, { name: owner })],
+    ["Wolf Trophy", fill(en.monster.dropGroup, { group: full.carries, name: owner })],
+    ["Fixture Sword", fill(en.monster.dropGroup, { group: en.catalog.may, name: owner })],
+  ] as const) {
+    const ref = fill(en.catalog.itemIn, { name: title, section });
+    expect(expectEveryoneNamed()).toContain(ref);
+    await act({ ref, action: "setOpen", args: [true] });
+    const tip = page.getByRole("dialog", { name: title, exact: true });
+    await expect.element(tip).toBeVisible();
+    await act({ ref: title, action: "setOpen", args: [false] });
+    await expect.element(tip).not.toBeInTheDocument();
+  }
+  await act({ ref: spoilers, action: "press" });
+  await expect.element(page.getByText("They fear fire.")).toBeVisible();
+  await act({ ref: enlarge, action: "press" });
+  const done = fill(en.monster.pictureCloseOf, { name: owner });
+  await visible(done);
+  await act({ ref: done, action: "press" });
+  await act({ ref: full.copy, action: "press" });
+  await expect
+    .poll(() => new URL(write.mock.lastCall?.[0] ?? location.origin).searchParams.get("entity"))
+    .toBe("bestiary/fixture-wolf");
+  await act({ ref: close, action: "press" });
+  await expect.poll(() => param("entity")).toBeNull();
+  await act({ ref: open, action: "press" });
+  await visible(show);
+  await act({ ref: show, action: "press" });
+  await expect.poll(() => param("monster")).toBe(WOLF);
+  await visible(open);
+  await act({ ref: open, action: "press" });
+  await visible(quest);
+  await act({ ref: quest, action: "press" });
+  await expect.poll(() => param("quest")).toBe(Q1);
+  expect(param("entity")).toBeNull();
+  await act({ ref: en.layout.choose, action: "setValue", args: ["bestiary"] });
+  await visible(preview);
+  await act({ ref: preview, action: "setOpen", args: [true] });
+  await visible(mapPreview);
+  await act({ ref: mapPreview, action: "press" });
+  await expect.poll(() => param("monster")).toBe(WOLF);
+  await visible(open);
+  await act({ ref: open, action: "press" });
+  await visible(oil);
+  await act({ ref: oil, action: "press" });
+  await expect.poll(() => param("item")).toBe("9001150");
+  expect(param("entity")).toBeNull();
 });
 
 test("an agent opens a spawn's shared view and chooses one monster search result", async () => {

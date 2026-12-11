@@ -1,5 +1,4 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { useState, type ReactNode } from "react";
@@ -9,24 +8,22 @@ import { lootIndex } from "../data/loot-contents.ts";
 import { namedItemText, plainGameText, regionName, textOf } from "../data/names.ts";
 import type { AtlasEntry, BestiaryId, BestiaryWeakness, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { ROW_BUTTON } from "../items/browse-row.tsx";
+import { BestiaryRow, type OpenEntry } from "./BestiaryRow.tsx";
 import { knownBestiaryAtom } from "../saves/save-view.ts";
 import { fold } from "../search/normalize.ts";
 import { bestiaryBrowseAtom, type BestiaryFilters } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { FIELD_FRAME } from "../ui/classes.ts";
+import { useLayout } from "../ui/layout.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
 import {
   distinctMonsterNames,
-  entryLevel,
   entryName,
   familyName,
   familyOf,
-  levelLabel,
   type BestiaryIndex,
 } from "./model.ts";
-import { MonsterIcon } from "./MonsterIcon.tsx";
 import { useNamedItems } from "./useNamedItems.ts";
 
 const ANY = "all";
@@ -49,6 +46,7 @@ export function BestiaryBrowser(props: {
   readonly failed: boolean;
   readonly strings: StringsFile | undefined;
   readonly regions: AtlasEntry["regions"];
+  readonly onEntry: OpenEntry | undefined;
   readonly onChoose: (entry: BestiaryId) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -150,6 +148,7 @@ export function BestiaryBrowser(props: {
           <BestiaryRows
             index={index}
             strings={strings}
+            onEntry={props.onEntry}
             onChoose={props.onChoose}
             query={fold(query.trim())}
             family={family}
@@ -257,10 +256,12 @@ function BestiaryRows(props: {
   readonly to: number | null;
   readonly known: ReadonlySet<BestiaryId> | undefined;
   readonly language: string;
+  readonly onEntry: OpenEntry | undefined;
   readonly onChoose: (entry: BestiaryId) => void;
 }): ReactNode {
   const { t } = useTranslation();
   const { index, strings, from, to, known, language } = props;
+  const layout = useLayout();
   const unnamed = t("monster.browse.unnamed");
   const entries = index.file.entries.map((entry) => ({
     entry,
@@ -308,27 +309,18 @@ function BestiaryRows(props: {
               {label ?? t("monster.browse.otherFamily")}
             </h3>
             <div className="grid min-w-0">
-              {group.map(({ entry, name }) => {
-                const level = entryLevel(entry);
-                return (
-                  <Button
-                    key={entry.id}
-                    aria-label={t("monster.browse.choose", { name })}
-                    className={ROW_BUTTON}
-                    onClick={() => props.onChoose(entry.id)}
-                  >
-                    <MonsterIcon file={entry.icon} />
-                    <span className="grid min-w-0">
-                      <span className="text-w3-title w3-type-row">{name}</span>
-                      <span className="text-w3-sub w3-type-counter">
-                        {level === undefined
-                          ? t("monster.browse.levelUnknown")
-                          : t("monster.level", { level: levelLabel(level, t, language) })}
-                      </span>
-                    </span>
-                  </Button>
-                );
-              })}
+              {group.map(({ entry, name }) => (
+                <BestiaryRow
+                  sheet={layout === "sheet"}
+                  key={entry.id}
+                  entry={entry}
+                  strings={strings}
+                  name={name}
+                  family={label ?? t("monster.browse.otherFamily")}
+                  onEntry={props.onEntry}
+                  onChoose={props.onChoose}
+                />
+              ))}
             </div>
           </div>
         );
