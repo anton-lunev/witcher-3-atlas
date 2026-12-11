@@ -897,6 +897,7 @@ Below 64 rem names draw at 0.8 of their size (`--w3-map-label-scale`, 18.4 px fo
 | Selection pulse, journal | 1.16667 s, 35 steps, 1 → 0.398 → 1 | game files (112) | Off |
 | Selection pulse, check box row | 1.45833 s, 35 steps, 1 → 0.41 → 1 | game files (406) | Off |
 | Pan or zoom the atlas starts | 250 ms (`MOVE_DURATION_MS`) | Plan 04 | Instant |
+| Pins that join a cluster or split from one at a zoom step | 250 ms (`GLIDE_MS`), OpenLayers' `easeOut` | atlas | Instant: the clusters change with no glide |
 | A pin's name on hover | At once, on the pointermove whose hit test finds the pin; gone when the pointer leaves it or the map starts to move | atlas | Unchanged |
 | Hover before a cluster's card | 350 ms (`HOVER_DELAY_MS`); at once while another card shows | atlas | Unchanged; a delay, not motion |
 | A cluster's card after the pointer leaves | 300 ms (`CLUSTER_CARD_GRACE_MS`), time to reach the card; it stays while the pointer is on it or the focus is in it | atlas | Unchanged; a delay, not motion |
@@ -904,6 +905,7 @@ Below 64 rem names draw at 0.8 of their size (`--w3-map-label-scale`, 18.4 px fo
 | A world view hub under the pointer or focus | 150 ms ease-out: brightness, glow, scale and label colour | atlas, as the text buttons' hover (section 6.16) | Instant |
 | Hover or focus before a world view hub's card, and after the pointer leaves | 350 ms and 300 ms, the cluster card's | atlas | Unchanged; delays, not motion |
 
+- Pin glides (owner's request of 2026-12-10). When a zoom step changes a cluster's members (section 7.2), a cluster that splits sends its pins out from its own spot to theirs, and pins or clusters that join glide to the new cluster's spot, which then shows; a cluster whose members stay does not move. 250 ms is the length of a zoom step (`MOVE_DURATION_MS`): a wheel step crosses one or two half-octave clustering steps on its way, the glide starts at the step the drawn resolution crosses, not at `moveend`, so the pins move with the zoom and settle at most a step's length after it, and a pause of a full zoom step would read as lag. Under 200 ms the eye loses which pin went where in a split of ten; past 300 ms a burst of wheel steps would keep pins in flight. A step during a glide starts the next glide from where the pins are drawn. The glide is drawn over the pin layer on OpenLayers' render loop, in its `postrender`, from the clusters the step made: the layer leaves the gliding clusters, and the place names their names, out of its frame until the glide ends, then draws them once; no React render, no clustering and no name placement runs per frame. Hit tests already answer for the clusters' final spots.
 - The durations and steps above are the game's; the atlas eases one pulse per period, rounded as section 2.4 says.
 - The reduced-motion block in the stylesheet sets every animation and transition to 0 s and one iteration. A test confirms the pulse stops under it.
 - The game's other timings (MapMenu ANIM_TIME 0.22 s, the tab highlight 47 frames at 30 fps) belong to transitions the atlas does not have.
