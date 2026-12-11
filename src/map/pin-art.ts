@@ -26,7 +26,9 @@ export interface MapSymbol {
 
 export interface MapArt {
   readonly symbols: ReadonlyMap<string, MapSymbol>;
-  readonly images: ReadonlyMap<string, HTMLImageElement>;
+  readonly images: ReadonlyMap<string, HTMLImageElement | HTMLCanvasElement>;
+  readonly loadImage?: (id: string) => HTMLCanvasElement | undefined;
+  readonly onImageLoad?: (redraw: () => void) => () => void;
   readonly glow: { readonly picture: PinPicture; readonly image: HTMLImageElement } | undefined;
 }
 

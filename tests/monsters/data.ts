@@ -10,6 +10,7 @@ export const BESTIARY = "data/bestiary.4444444444444444.json";
 export const BESTIARY_STRINGS = "data/strings/en-bestiary.5555555555555555.json";
 export const MONSTERS = "monsters.6666666666666666.json";
 export const WOLF_ICON = "data/bestiary/bestiary_fixture_wolf.0123456789abcdef.webp";
+export const DROWNER_ICON = "data/bestiary/bestiary_fixture_drowner.0123456789abcdef.webp";
 const paragraph = (n: number) => ({
   stringId: String(9001110 + n),
   guid: `BE570000-00000000-00000000-0000001${n}`,
@@ -60,6 +61,7 @@ export const bestiaryJson = {
       id: DROWNER,
       tag: "FixtureDrowner",
       family: 1,
+      icon: DROWNER_ICON,
       weaknesses: [],
       descriptions: [],
       drops: [],

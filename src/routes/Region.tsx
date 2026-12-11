@@ -98,7 +98,7 @@ import { countFeatures, isVisible, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { zoomBy } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
-import { useMonsterArt } from "../map/monsters.ts";
+import { monsterPinArt } from "../map/monsters.ts";
 import { MonsterCard } from "../monsters/MonsterCard.tsx";
 import { NestMonsters } from "../monsters/NestMonsters.tsx";
 import { spawnTitle, useMonsters } from "../monsters/useMonsters.ts";
@@ -315,12 +315,11 @@ function RegionPage(): ReactNode {
     spawn === undefined || monsters.index === undefined
       ? undefined
       : spawnTitle(spawn, monsters.index, strings);
-  const monsterArt = useMonsterArt(
-    monsters.pins.length > 0 || monsters.selectionPins.length > 0,
-    id,
-    pixelRatio,
-    art,
-  );
+  const monsterArt =
+    monsters.index === undefined ||
+    (monsters.pins.length === 0 && monsters.selectionPins.length === 0)
+      ? undefined
+      : monsterPinArt(monsters.index.file, pixelRatio, art);
   const vendor = catalog.vendor?.merchant;
   const gwentResult = useDataAtom(gwentAtom);
   const gwent = successOf(gwentResult);

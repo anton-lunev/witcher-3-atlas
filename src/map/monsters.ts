@@ -1,18 +1,5 @@
-// Monster pins (docs/ui.md section 6.28): each bestiary entry's own 64 × 64 icon on a round plate
-// in the white pins' look, drawn once per entry and device pixel ratio.
-import { Effect } from "effect";
 import { memoize } from "effect/Function";
-import { Atom } from "effect/reactivity";
-import { useState } from "react";
-import {
-  atlasRuntime,
-  bestiaryAtom,
-  MANIFEST_IDLE,
-  monstersAtom,
-  successOf,
-  useOptionalDataAtom,
-} from "../data/atlas-data.ts";
-import type { BestiaryEntry, BestiaryId, RegionId } from "../data/schema.ts";
+import type { BestiaryArtFile, BestiaryFile, BestiaryId } from "../data/schema.ts";
 import { artScale } from "../ui/gameUi.tsx";
 import type { MapArt, MapSymbol, PinArtSet } from "./pin-art.ts";
 import { MAP_SCALE, TWIPS_PER_PIXEL } from "./pin-symbols.ts";
@@ -38,8 +25,7 @@ const decodedImage = async (url: string): Promise<HTMLImageElement> => {
   return image;
 };
 
-// Drawn on a canvas, then made an image: the pin layer's styles take images of a natural size.
-async function plateImage(icon: HTMLImageElement | undefined, ratio: number) {
+function plateImage(icon: BestiaryArtFile | undefined, ratio: number, redraw: () => void) {
   const size = MONSTER_PIN_SIZE * ratio;
   const canvas = document.createElement("canvas");
   canvas.width = size;
@@ -64,14 +50,21 @@ async function plateImage(icon: HTMLImageElement | undefined, ratio: number) {
   context.fillStyle = PLATE_FILL;
   context.fill();
   if (icon !== undefined) {
-    context.save();
-    context.clip();
-    context.imageSmoothingQuality = "high";
-    const side = 2 * ICON_RADIUS * ratio;
-    context.drawImage(icon, middle - side / 2, middle - side / 2, side, side);
-    context.restore();
+    // OpenLayers keeps the canvas in its styles, so a failed decode can leave the plate as is.
+    void decodedImage(`${import.meta.env.BASE_URL}${icon}`).then(
+      (image) => {
+        context.save();
+        context.clip();
+        context.imageSmoothingQuality = "high";
+        const side = 2 * ICON_RADIUS * ratio;
+        context.drawImage(image, middle - side / 2, middle - side / 2, side, side);
+        context.restore();
+        redraw();
+      },
+      () => undefined,
+    );
   }
-  return decodedImage(canvas.toDataURL());
+  return canvas;
 }
 
 const TWIPS = TWIPS_PER_PIXEL / MAP_SCALE;
@@ -86,48 +79,36 @@ const SYMBOL: MapSymbol = {
   },
 };
 
-export interface MonsterArt {
-  readonly symbols: ReadonlyMap<string, MapSymbol>;
-  readonly images: ReadonlyMap<string, HTMLImageElement>;
-}
+type MonsterArt = Omit<MapArt, "glow">;
 
-const monsterArt = (region: RegionId, ratio: number) =>
-  atlasRuntime
-    .atom((get) =>
-      Effect.gen(function* () {
-        const bestiary = yield* get.result(bestiaryAtom);
-        const spawns = yield* get.result(monstersAtom(region));
-        if (bestiary === undefined || spawns === undefined) return undefined;
-        const byId = new Map(bestiary.entries.map((entry) => [entry.id, entry]));
-        const used = new Set(spawns.spawns.flatMap(({ entries }) => entries.map((e) => e.entry)));
-        // A missing or broken icon leaves the plate empty rather than the pin undrawn.
-        const draw = (entry: BestiaryEntry) =>
-          Effect.promise(async () => {
-            const icon =
-              entry.icon === undefined
-                ? undefined
-                : await decodedImage(`${import.meta.env.BASE_URL}${entry.icon}`).catch(
-                    () => undefined,
-                  );
-            return [monsterPinType(entry.id), await plateImage(icon, ratio)] as const;
-          });
-        const images = yield* Effect.forEach(
-          [...used].flatMap((id) => byId.get(id) ?? []),
-          draw,
-          { concurrency: "unbounded" },
-        );
-        const art: MonsterArt = {
-          symbols: new Map(images.map(([pinType]) => [pinType, SYMBOL])),
-          images: new Map(images),
-        };
-        return art;
-      }),
-    )
-    .pipe(Atom.setIdleTTL(MANIFEST_IDLE));
-
-const monsterArtFamily = Atom.family((region: RegionId) =>
-  Atom.family((ratio: number) => monsterArt(region, ratio)),
-);
+const platesOf = memoize((bestiary: BestiaryFile) => {
+  const icons = new Map(bestiary.entries.map((entry) => [monsterPinType(entry.id), entry.icon]));
+  const symbols = new Map([...icons.keys()].map((type) => [type, SYMBOL]));
+  const scales = new Map<number, MonsterArt>();
+  return (scale: number): MonsterArt => {
+    const known = scales.get(scale);
+    if (known !== undefined) return known;
+    const images = new Map<string, HTMLCanvasElement>();
+    const listeners = new Set<() => void>();
+    const art: MonsterArt = {
+      symbols,
+      images,
+      loadImage: (type) => {
+        const plate = plateImage(icons.get(type), scale, () => {
+          for (const listener of listeners) listener();
+        });
+        images.set(type, plate);
+        return plate;
+      },
+      onImageLoad: (redraw) => {
+        listeners.add(redraw);
+        return () => listeners.delete(redraw);
+      },
+    };
+    scales.set(scale, art);
+    return art;
+  };
+});
 
 // The selection glow is the pins' own, so a monster pin selects and hovers as every pin does.
 const NO_PINS: Pick<PinArtSet, "glow"> = { glow: undefined };
@@ -135,18 +116,10 @@ const withGlow = memoize((art: MonsterArt) =>
   memoize((pins: Pick<PinArtSet, "glow">): MapArt => ({ ...art, glow: pins.glow })),
 );
 
-// Loaded once the map draws a monster pin, so a page with the group off fetches no icon.
-export function useMonsterArt(
-  enabled: boolean,
-  region: RegionId,
+export function monsterPinArt(
+  bestiary: BestiaryFile,
   ratio: number,
   pins: PinArtSet | undefined,
-): MapArt | undefined {
-  const current = successOf(
-    useOptionalDataAtom(enabled, monsterArtFamily(region)(artScale(ratio))),
-  );
-  const [kept, setKept] = useState<{ readonly region: RegionId; readonly art: MonsterArt }>();
-  if (current !== undefined && current !== kept?.art) setKept({ region, art: current });
-  const art = current ?? (kept?.region === region ? kept.art : undefined);
-  return art === undefined ? undefined : withGlow(art)(pins ?? NO_PINS);
+): MapArt {
+  return withGlow(platesOf(bestiary)(artScale(ratio)))(pins ?? NO_PINS);
 }

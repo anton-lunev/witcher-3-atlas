@@ -109,6 +109,7 @@ export function FeatureLayer(props: {
   }, [layer, props.selected, props.features]);
   useEffect(() => {
     setLayerArt(layer, props.art);
+    return props.art?.onImageLoad?.(() => layer.changed());
   }, [layer, props.art]);
   useEffect(() => {
     setLayerLabels(layer, props.labels);
