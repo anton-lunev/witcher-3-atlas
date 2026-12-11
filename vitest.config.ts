@@ -7,11 +7,21 @@ import { defineConfig } from "vitest/config";
 // Headless Chromium hides scrollbars. Only the "scrollbars" project shows them as a user's browser
 // does, since a track takes room from every box that scrolls and the other tests measure without it.
 const SCROLLBARS = "tests/**/scrollbars.browser.test.{ts,tsx}";
+// Test files share one origin, so a save one file stores shows in every other open file's
+// progress. The files that store saves run alone, one after another, after the rest.
+const SAVES = [
+  "tests/agent/agent.browser.test.tsx",
+  "tests/saves/character.browser.test.tsx",
+  "tests/saves/folder.browser.test.ts",
+  "tests/saves/player.browser.test.tsx",
+  "tests/saves/save-store.browser.test.ts",
+];
 const browserProject = (
   name: string,
   include: Array<string>,
   exclude: Array<string>,
   launchOptions: { readonly ignoreDefaultArgs?: Array<string> },
+  alone = false,
 ) => ({
   plugins: [react({ compiler: true }), tailwindcss()],
   optimizeDeps: {
@@ -28,8 +38,10 @@ const browserProject = (
       "@ui-sdk/react/hover-card",
       "@ui-sdk/react/input",
       "@ui-sdk/react/menu",
+      "@ui-sdk/react/number-input",
       "@ui-sdk/react/popover",
       "@ui-sdk/react/scroll-area",
+      "@ui-sdk/react/select",
       "@ui-sdk/react/tabs",
       "@ui-sdk/react/toggle",
       "@ui-sdk/react/toolbar",
@@ -57,6 +69,7 @@ const browserProject = (
     setupFiles: ["./tests/setup/ui-sdk-strict.ts"],
     include,
     exclude,
+    ...(alone ? { fileParallelism: false, sequence: { groupOrder: 1 } } : {}),
     browser: {
       enabled: true,
       provider: playwright({ launchOptions }),
@@ -78,7 +91,8 @@ export default defineConfig({
           exclude: ["tests/**/*.browser.test.ts"],
         },
       },
-      browserProject("browser", ["tests/**/*.browser.test.{ts,tsx}"], [SCROLLBARS], {}),
+      browserProject("browser", ["tests/**/*.browser.test.{ts,tsx}"], [SCROLLBARS, ...SAVES], {}),
+      browserProject("saves", SAVES, [], {}, true),
       browserProject("scrollbars", [SCROLLBARS], [], { ignoreDefaultArgs: ["--hide-scrollbars"] }),
     ],
   },

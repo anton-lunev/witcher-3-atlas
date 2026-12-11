@@ -29,6 +29,7 @@ import {
   toggled,
 } from "./FilterRow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
+import { FollowPlayerSetting } from "../saves/FollowPlayerSetting.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { MapKey } from "./MapKey.tsx";
@@ -108,6 +109,7 @@ export function MapFilters(props: {
             />
             <span>{t("progress.hideFound")}</span>
           </label>
+          <FollowPlayerSetting />
         </div>
         <div className="flex flex-wrap gap-1 *:grow lg:gap-x-0.5">
           <Button className={ACTION} onClick={() => setAllPins(true)}>

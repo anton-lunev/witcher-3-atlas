@@ -1481,7 +1481,7 @@ Every loot table and item the game defines is read from XML files in the bundles
 - **Quality** is the highest `<quality min>` of the item's base abilities, from any of the files; only a whole number from 1 to 5 is kept. The game treats quality 4 and above as relic or better (`components/inventoryComponent.ws` lines 801–804 and 5089–5106 request an autosave when such an item or a `Quest` item is picked up).
 - **Quest item:** the tag `Quest` in `<tags>`.
 - **Name:** `localisation_key_name` through the text table's key hash (`useKey`). An empty key counts as none.
-- The loot file holds every item a table names, defined or not. Only items of a table that a shipped container, herb or merchant (its `stock`) can draw from carry a `nameStringId`, so only their names go into the strings files. An item without a key, or whose key is not in the English table, is an `item-name` row; an item a table names that no file defines is a `loot-item` row.
+- The loot file holds every item a table names, defined or not. Only items of a table that a shipped container, herb or merchant (its `stock`) can draw from carry a `nameStringId`, so only their names go into the strings files. Every other item with a name is in the item catalogue (below), whose texts ship apart. An item without a key, or whose key is not in the English table, is an `item-name` row; an item a table names that no file defines is a `loot-item` row.
 - **Kind word (owner's ruling, 2026-12-10).** A shown item with no name text, and a diagram's or formula's `ItemRef` of one, carries `kindStringId`: the key `item_category_<category>` of its definition, the same word the tooltip's type line reads ("Chest Armor", "Gauntlets", "Boots", "Trousers", "Crafting Diagram"; `kindStringId` in `tools/extract/loot.ts`). The `item-name` row stays, as the name is still missing. The categories `other` and `misc` get none, as the game's words for them, "Currency" and "Other", name no kind. On the build of 2026-12-10, 39 shown items have no name: 32 `Guard Lvl1/2 A` and `Knight Geralt A` pieces (8 of the Guard ones are diagrams), a Gwent card item ("Gwent Card"), a lore book ("Book") and 5 of `other` or `misc` (`Armor maintenancet`, `Recipe for Broadhead Bolt`, `Sea shell`, `poi_gor_a_01_note`, `q205_gaelnos_root`) that read "Item". The 12 crafted results of the Guard and Knight diagrams are refs without a name too. The page shows the kind word, else "Item", and never the ID (`itemName`, `src/data/names.ts`).
 
 ### Counts
@@ -1498,7 +1498,7 @@ Every loot table and item the game defines is read from XML files in the bundles
 
 ## Item icons
 
-Each item's `icon_path` is decoded from the texture cache into WebP by `tools/extract/item-icons.ts`, for the items a shipped container, herb or merchant stock table can give, and for what their diagrams and formulae craft and use. The files are `data/items/<texture name>.<hash>.webp`, and `LootItem.icon` names one. Read on 2026-12-09 from build `5.0.0.1145604`.
+Each item's `icon_path` is decoded from the texture cache into WebP by `tools/extract/item-icons.ts`, for every item of the item catalogue (from 2026-12-11; before, only the items a shipped container, herb or merchant stock table can give), and for what their diagrams and formulae craft and use. The files are `data/items/<texture name>.<hash>.webp`, and `LootItem.icon` names one. Read on 2026-12-09 from build `5.0.0.1145604`.
 
 - **Where the texture is.** `icon_path` is relative to `gameplay/gui_new/`, written with either slash and in any case; the cache keys it in lower case. It is looked up in the base game first, then in the folder of the add-on whose file defines the item (`dlc/<add-on>/data/`), then in any add-on's folder, the first in path order.
 - **Formats.** Icons are 64 × 64, swords 64 × 128. Most are BC3; 175 are BC2 (DXT3, format 13 in the cache), which keeps 4 bits of alpha per pixel, so `tools/extract/dxt.ts` decodes both.
@@ -1507,14 +1507,14 @@ Each item's `icon_path` is decoded from the texture cache into WebP by `tools/ex
 
 | Measure | Build 5.0.0.1145604, every region a detail region |
 |---|---|
-| Items with an `icon_path` (`item-icons` found); with a file | 2,725; 2,723 |
-| Files; bytes | 1,278; 3,670,352 (2.9 KB each on average) |
+| Items with an `icon_path` (`item-icons` found); with a file | 4,077; 4,001 (2,725; 2,723 before the catalogue) |
+| Files; bytes | 1,650; 4,712,234 (2.9 KB each on average; 1,278 and 3,670,352 before the catalogue) |
 | A chest's card: requests and bytes for its icons | 6 icons, 18,796 B (the Bowdon-area camp `ep1_poi12_mp`) |
 | A merchant's stock opened | 15 icons, 37,144 B |
 
 ## Item tooltip
 
-What the game's inventory tooltip shows of an item that its definition holds (`tools/extract/item-details.ts`), in 32 files, `data/items/details-<n>.<hash>.json` (`ItemDetailsFile`). An item's file is `details[itemShard(id, 32)]`, where `itemShard` is FNV-1a 32 of the ID modulo the count (`src/data/item-details.ts`, shared by the extractor and the page), so an opened tooltip loads one file and every later tooltip of the same file loads nothing.
+What the game's inventory tooltip shows of an item that its definition holds (`tools/extract/item-details.ts`), for every item of the item catalogue, in 64 files, `data/items/details-<n>.<hash>.json` (`ItemDetailsFile`; 32 files of the shown items before 2026-12-11). An item's file is `details[itemShard(id, 64)]`, where `itemShard` is FNV-1a 32 of the ID modulo the count (`src/data/item-details.ts`, shared by the extractor and the page), so an opened tooltip loads one file and every later tooltip of the same file loads nothing.
 
 - **Type.** The key `item_category_<category>`, lower case with spaces as `_`; an item tagged `SecondaryWeapon` takes `item_category_secondary`.
 - **Stats.** The attributes of the item's base abilities, summed per attribute over the types `base`, `add` and none; `mult` scales another attribute and has no line. `weight`, `quality`, `level`, `item_level_min`, `item_level_max` and `durability` are not stats. A steel sword's `SilverDamage` and a silver sword's `SlashingDamage` are placeholders and are dropped (`GetItemPrimaryStat`). A stat is shipped only when the key `attribute_name_<attribute, lower case>` is in the text table, so every line has the game's own name. A stat is a percentage when its name matches `_perc$`, `chance`, `_mult$`, `bonus`, `lifesteal` or `focus_gain`, or when both values are fractions under 1 (`AddItemStats`, `guiTooltipComponent.ws`); the page shows `+15 %` for 0.15.
@@ -1529,11 +1529,12 @@ What the game's inventory tooltip shows of an item that its definition holds (`t
 - **Rarity.** The keys `panel_inventory_item_rarity_type_common`, `_masterwork`, `_magic`, `_relic` and `_set` by quality 1 to 5, in `LootFile.labels`.
 - **Diagrams and formulae.** `<schematic>` under `<custom><crafting_schematics>` and `<recipe>` under `<alchemy_recipes>` and `<cooking_recipes>`, joined to the item of the same name. The tooltip names the crafted item with its quantity, icon, quality and facts, and each ingredient with its icon and quantity, so it needs no other file.
 - **Set bonuses.** As the game's tooltip (`AddSetAttributes` in `guiTooltipComponent.ws`): an item tagged `BearSet`, `GryphonSet`, `LynxSet`, `WolfSet`, `RedWolfSet`, `VampireSet` or `NetflixSet` (`CheckSetType` in `playerWitcher.ws`; the Viper set has no tooltip bonus) gets the minor bonus at 3 pieces and the major at 6. The texts are `skill_desc_<set>_set_ability1` and `_ability2` (`GetSetBonusTooltipDescription`), whose `$S$` placeholders take the values of the set's abilities in `dlc/bob/data/gameplay/abilities/*.xml` (`tools/extract/item-sets.ts`): the multiplicative part as a percentage, the additive part as a number, and 0 where the game shows the current value of the pieces worn, since a map wears none. The Wolf set's two keys are swapped in the script, and the Vampire set has only the minor bonus. An item without the `SetBonusPiece` tag shows `tooltip_set_bonus_not_avilable_yet` instead. The game has no set-name string; the rarity "Witcher gear" names the kind. 12 shown items carry a set.
+- **Browse facts** (2026-12-11, for the Items tab, Search index below). `category` is the definition's category (`secondary` for an item tagged `SecondaryWeapon`, as Type), `setTag` the first of the eight set tags the definition carries (Set bonuses, plus `ViperSet`), and `expansion` the definition's folder (`dlc/ep1/` `hearts-of-stone`, `dlc/bob/` `blood-and-wine`), absent for the base game.
 - **Not shown.** The item's enchantment slots.
 
 | Measure | Build 5.0.0.1145604 |
 |---|---|
-| Files; bytes | 32; 913,687 (6.6 KB gzip at most) |
+| Files; bytes | 64; 1,481,117, 260,099 gzip in all; one file 5,680 B gzip at most, 4,116 B median (before the catalogue: 32; 913,975, 6,431 B gzip at most, 4,810 B median) |
 | An opened armour tooltip (the Order of the Flaming Rose armor) | one file, 42,842 B, 6,572 B gzip |
 | An opened diagram tooltip (its diagram) | one file, 29,197 B, 5,375 B gzip, and the icons of what it crafts and of its ingredients |
 | Shown weapons and armour | 359 |
@@ -1558,6 +1559,67 @@ An item with no quest keeps the plain Quest tag. `LootFile.quests` lists the jou
 |---|---|
 | Candidates shown (`quest-items` found); with a quest | 512; 352 |
 | Without one | 160, checked by several quests or by none, and coded for no single journal |
+
+## Item catalogue
+
+Every item the game defines with a name, in one file the Items tab and the save's character panel load on demand: `data/items/catalog.<hash>.json` (`ItemCatalogFile`, `tools/extract/item-catalog.ts`), named by `AtlasEntry.itemCatalog`. Read on 2026-12-11 from build `5.0.0.1145604`. The loot file still lists only the items a loot table names, so a region page loads nothing new.
+
+- **Which items.** Every item of the item definitions (Loot definitions, The XML files) whose `localisation_key_name` has a non-empty text in the English table; every item a shipped container, herb or merchant stock table gives (`onMap`), whatever its name; and what a listed diagram or formula crafts, whatever its name, so every craft opens a whole item.
+- **Left out.** An item with no name text (841: no key, a key the table lacks or an empty text; they are body parts, hair, scabbards, fists, heads, NPC weapons and work tools, `Body torso 01`, `Steel scabbard`, `fists_lightning`), and a test item, "test" as a word of its ID (`TEST_ITEM`): `axe_test`, `mace_test`, `guisarme_test`, `dwarven_hammer_test` and `Test Player Override Sword`, each of which borrows the name key of a real sword (`axe_test` reads "Velen longsword", `Test Player Override Sword` "Gildorf sword"), so listing them would show a second, wrong item under that name. The word must stand alone, so "Potestaquisitor" is kept.
+- **A row** has the item's ID, name (or, for a nameless one, the kind word of Loot definitions, Items), category, quality, the Quest tag, icon, the tooltip's required level or range (`level`, `levelMax`), the expansion of the defining file (`expansion`, by its add-on folder, absent for the base game), `onMap`, the diagrams and formulae that craft it (`craftedBy`), the quests whose reward gives it (`rewardOf`) and the quest of a quest item (`questId`, Quest items, run over every catalogue item). `quests` titles every quest a row names; the schema checks that, that every `craftedBy` is a listed item and that a level range has its start.
+- **Its tooltip** is in the loot file's shards (Item tooltip), so an item opened from the catalogue loads one shard as any other.
+- **Quest rewards.** `gameplay/rewards/rewards.xml` and each add-on's (`REWARDS_FOLDER`, `tools/extract/quest-rewards.ts`) define `<reward name>` with `<items><item name amount>`; a later file's definition of a name wins. A quest graph's `CQuestRewardBlock` gives one by its `rewardName`. The block counts for the quests of the innermost graph around it that names one (`ownQuestAttribution`, as for quest items), else for the one quest whose code the reward's name starts with. Rewards given from scenes or scripts (`AddItemQuest` is Quest items' rule) are not read here.
+- **Texts apart.** The names, tooltip words and quest titles that only catalogue items need are marked into a second table and written to `data/strings/items-<locale>.<hash>.json` (`AtlasEntry.locales[].itemStrings`), less every text the strings file already holds. The strings file is byte for byte what it was, and the page's `catalogStringsAtom(locale)` loads both and merges them. `tools/validate-dist.ts` checks that no text is in both, that every catalogue row's name and every tooltip's type, description and stat name is in one of them, and that every icon exists.
+- **Search.** A catalogue item with no map place gets no search row: the rule "a Gwent card no one gives gets no search row" (`src/search/index.ts`) stands, since choosing such a row would land on nothing. The search file's rows are the same set as before the catalogue; only the order of the crafted-only rows (which follows the shard order) and the stems of some icon file names (the first texture of equal pixels names the file) moved. The Items tab may list a catalogue row with no `onMap`, `craftedBy` or `rewardOf` as an item with no known source.
+
+| Measure | Build 5.0.0.1145604, every region a detail region |
+|---|---|
+| Items defined (`item-catalog` found); listed | 4,933; 4,087 (2,299 `onMap`, 1,788 new) |
+| Left out | 841 with no name text, 5 test items |
+| Rows without a name | 51: 39 shown items (Loot definitions, Items) and 12 crafted results of the Guard and Knight diagrams; 46 of them carry a kind word |
+| With an icon; with a required level | 4,001; 674 |
+| Crafted by a listed diagram or formula | 604 items, 625 links; 457 new items are crafted only |
+| Diagrams and formulae whose result is not a whole item | 19 of 644: 18 `NGP Netflix` pieces defined only in `items_plus` (Loot definitions, C3) and `mq7023_mutation_serum`, which no file defines |
+| Rewards | 898 definitions, 120 with items (187 item names, 181 defined); 1,010 reward blocks; 110 listed items name a quest by reward, 30 of them given by nothing else |
+| Quest items with a quest (`questId`) | 789 (437 new) |
+| Item strings | 1,146 texts, 44,197 bytes, 14,817 gzip; 1,167 more the catalogue needs are already in the strings file |
+| `catalog.<hash>.json` | 752,964 bytes, 105,454 gzip |
+
+New items by category: misc 423, steelsword 165, crafting_schematic 136, gwint 119, book 96, armor 83, alchemy_ingredient 80, silversword 74, potion 74, boots 65, pants 65, mask 62, gloves 61, key 43, trophy 38, oil 36, petard 31, secondary 30, usable 18, crossbow 15, alchemy_recipe 15, junk 13, edibles 12, horse_saddle 7, crafting_ingredient 6, bolt 4, bow 3, horse_bag 2, horse_blinder 2, horse_reins 2, upgrade 2, cooking_recipe 2, shield 1, other 1, polearm 1, decorations 1. All 4,087 by category: misc 897, crafting_schematic 462, book 291, steelsword 263, gwint 201, alchemy_ingredient 183, alchemy_recipe 182, junk 180, armor 167, crafting_ingredient 139, silversword 117, edibles 114, boots 113, pants 103, gloves 96, key 79, potion 76, mask 74, upgrade 59, trophy 39, oil 36, petard 32, secondary 30, crossbow 28, horse_saddle 28, usable 22, bolt 16, horse_blinder 14, dye 14, horse_bag 9, other 7, tool 6, bow 3, horse_reins 2, cooking_recipe 2, shield 1, polearm 1, decorations 1.
+
+| Quality | none | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| New | 884 | 103 | 69 | 195 | 271 | 266 |
+| All | 2,144 | 206 | 215 | 602 | 525 | 395 |
+
+| Expansion | Base game | Hearts of Stone | Blood and Wine |
+|---|---|---|---|
+| New | 1,286 | 111 | 391 |
+| All | 2,873 | 265 | 949 |
+
+**Cost to the page.** Measured gzip at level 9, before and after the catalogue: strings file 315,927 and 315,927 (the same file); loot file 152,431 and 152,879 (the 32 more shard paths); search file 117,887 and 117,904; one tooltip shard at most 6,431 and 5,680. The catalogue (105,454) and the item strings (14,817) load only with a view that lists items.
+
+**Save join.** Against the owner's newest save (inventory decoded by `src/saves/decode.ts`, Save files): distinct inventory names in the catalogue 889 of 911 (790 in the loot file before), 888 with a name and 889 with an icon; equipped items 21 of 21 (10 before). The 22 left are items with no name key (scabbards 14, heads 2, and one each of hair, fist, trousers, gloves and boots) and one armour whose key the table lacks.
+
+### Reproduce
+
+```sh
+pnpm run extract --game-root "<game root>"
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+const atlas = JSON.parse(readFileSync("public/atlas.json", "utf8"));
+for (const path of [atlas.itemCatalog, atlas.locales[0].itemStrings, atlas.locales[0].strings]) {
+  const raw = readFileSync("public/" + path);
+  console.log(path, raw.length, gzipSync(raw, { level: 9 }).length);
+}
+const { items } = JSON.parse(readFileSync("public/" + atlas.itemCatalog, "utf8"));
+const tally = (values) => Object.fromEntries([...values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map())]);
+const fresh = items.filter((item) => !item.onMap);
+console.log(items.length, fresh.length, tally(fresh.map((item) => item.category)));
+console.log(tally(fresh.map((item) => item.quality ?? 0)), tally(fresh.map((item) => item.expansion ?? "base")));
+'
+```
 
 ## Container loot
 
@@ -2321,10 +2383,11 @@ console.log(coverage.unresolved.filter((row) => row.kind.startsWith("gwent")));
 | `regions` | The regions in the atlas's order; every `region` field is an index into it |
 | `spots` | Where a result opens: per region, every pin (`Pin`), every merchant at its default phase or, when that phase has no place, its first placed alternative (`Merchant`, `sel` `<merchant id>/phase/<n>`), the notable containers that always hold an item and the containers a Gwent card's loot table names (`Container`), and one spot per herb kind at its first plant (`Herb`, with the kind's plant `count`) |
 | `quests` | One row per quest ID, at its first region, placed by its first start that has a point |
-| `items` | One row per item name, its places as spot indexes in three lists by how each gives it: `sold` by the merchants whose stock tables give it, `found` in the notable containers (or the pins that show them) that always hold it, and `picked` from the herbs that give it; `crafted`, the rows of the diagrams and formulae that craft it (absent when none). An item only a diagram or formula gives is a row with three empty lists and its `crafted`, its icon and quality taken from the craft. Gwent card items are left to `cards` |
+| `items` | One row per item name, its places as spot indexes in three lists by how each gives it: `sold` by the merchants whose stock tables give it, `found` in the notable containers (or the pins that show them) that always hold it, and `picked` from the herbs that give it; `crafted`, the rows of the diagrams and formulae that craft it (absent when none). An item only a diagram or formula gives is a row with three empty lists and its `crafted`, its icon and quality taken from the craft. Gwent card items are left to `cards` ; each row also carries the Items tab's facts (below) |
 | `cards` | The Gwent cards someone gives: `won` from a player (the paired merchant's spot when the player's pin stands at a merchant, Gwent, Players on the map), `sold` by a merchant, `found` in a container or the pin that shows it, and `quests` that reward it, and `random: true` for a random card (below). A card nobody gives and no random reward may give is left out |
 | `kinds` | The merchants' trade names, by pin type |
 | `random` | The spots of the players whose game has `randomReward`, a random card's places in its item view (`docs/ui.md` sections 6.22 and 6.23); a player at a merchant is the merchant's spot |
+| `itemLabels` | The words of the Items tab's filters (`docs/ui.md` section 6.25): `categories`, each used category with the type word of its first item, and `rarity`, each quality with the loot's rarity word |
 
 - **Nearest named place.** Each spot and quest names the nearest signpost or harbour of its region by horizontal distance (`near`), other than itself. A harbour less than 500 m from a signpost of the same name is the signpost's destination (`docs/ui.md` section 7.6): it gets no spot of its own.
 - **How a place gives a thing** is the list that names it, never the spot's kind: the schema checks that `sold` names only merchants, `found` only containers and pins, `picked` only herbs, and `won` only players and merchants, so the page's "Sold by", "Found in", "Picked at" and "Won from" follow the data.
@@ -2332,6 +2395,9 @@ console.log(coverage.unresolved.filter((row) => row.kind.startsWith("gwent")));
 - **One character, one spot.** A Gwent player whose pin stands at a merchant of its template is that merchant; the player's pin gets no spot.
 - **A random card** is one whose `origins` name the area `Random`: `card_sources.csv` marks exactly the 52 cards of `GiveMerchantRandomGwintCardToPlayerQuest`'s list that way (51 cards; `fire_elemental` is on the list and also sold). Its row carries `random: true`, also when nothing else gives it, and the item view lists every `random` spot for it, so the random players need no copy per card.
 - **Crafted from** comes from the item tooltip shards (Item tooltip, above): each diagram or formula with a row of its own adds its row to the row of the item its craft names, matched by name string ID. A craft of itself and a craft of a Gwent card are left out. The item view lists these diagrams and pins none: a diagram has its own places (`docs/ui.md` section 6.22).
+- **Browse facts** (`category`, `level`, `levelMax`, `setTag`, `expansion`) come from the item tooltip facts of the row's name. A name several definitions share takes the first category and set, the lowest `level` and the highest `levelMax`; a diagram takes the level and set of the item it crafts, so a set's diagrams sort with its pieces; an item without tooltip facts takes the crafted facts of a diagram that makes it, then its loot category. `setTag` is the definition's first tag among the eight set tags (`BearSet`, `GryphonSet`, `LynxSet`, `WolfSet`, `RedWolfSet`, `ViperSet`, `VampireSet`, `NetflixSet`), and `expansion` the definition's folder (`dlc/ep1` Hearts of Stone, `dlc/bob` Blood and Wine).
+- **Categories the tab folds.** The page lists 23 categories by name and folds every other category into `misc`, the game's "Other": the type words of the rest are unusable as filter labels (`horse_bag`'s is a sentence, `misc` and `usable` both read "Other", `other` reads "Currency", `horse_saddle` and `horse_blinder` have none).
+- **Not rows**: quest rewards and drops from creatures are not places in this file, so an item only those give has no row; and 21 crafted names have no row because no diagram that makes them has a place.
 - **Random loot is not a place**: a container's possible contents are draws from a pool, so only the items it always holds are `found` in it.
 - **Positions** are rounded to 0.1 m. A spot without a position (a merchant the game never places) opens its region with the selection only.
 
@@ -2348,8 +2414,9 @@ Build 5.0.0.1145604, every region a detail region:
 | Items | 1,602 names: 1,329 with a place, 273 only crafted; 429 crafted from a diagram or formula (438 links). 18,265 places that give one: 17,766 sold, 335 found (133 of them in a pin: 109 treasure hunts, 18 bandit camps, 3 hideouts, 1 each of spoils of war, a boss's treasure and a rescued town), 164 picked; 32 items are picked, 310 found |
 | Gwent cards | 173: 41 won, 75 sold, 8 found, 6 quest rewards; 51 marked `random`, 50 of them given by nothing else |
 | Random-card spots | 76, all merchants: Velen and Novigrad 46, Skellige 29, White Orchard 1 |
+| Items tab facts (2026-12-11) | 415 rows with a level; 138 gear rows only crafted, of 317 gear rows; categories crafting_schematic 284, alchemy_recipe 154, misc 125, crafting_ingredient 107, book 106, edibles 93, alchemy_ingredient 85, steelsword 72, potion 65, junk 63, armor 60, upgrade 57, silversword 47, boots 45, pants 38, gloves 37, oil 36, petard 24, key 23, horse_saddle 14, horse_blinder 11, secondary 11, dye 10, bolt 7, crossbow 7, horse_bag 7, tool 6, mask 4, usable 2, other 1, trophy 1; sets Griffin 60 (30 of them diagrams), Bear 56, Cat 54, Wolf 54, Manticore 10, Viper 8; base 1,246, Hearts of Stone 77, Blood and Wine 279 |
 | Coverage row (`search`) | 4,107 found and emitted |
-| File size | 745,428 bytes, 117,887 gzipped (level 9); 122,992 at gzip's default level (before the random cards, 2026-12-10: 737,674 and 116,756; before `crafted`, 2026-12-09: 693,179 and 110,449) |
+| File size | 806,519 bytes, 123,454 gzipped (level 9); 129,240 at gzip's default level (before the Items tab facts, 2026-12-11: 745,428 and 117,887; before the random cards, 2026-12-10: 737,674 and 116,756; before `crafted`, 2026-12-09: 693,179 and 110,449) |
 
 ### Reproduce
 

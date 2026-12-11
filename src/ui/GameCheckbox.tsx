@@ -10,6 +10,7 @@ export function GameCheckbox(props: {
   readonly checked: boolean;
   readonly disabled?: boolean | undefined;
   readonly keyShortcut?: string | undefined;
+  readonly describedBy?: string | undefined;
   readonly onChange: (checked: boolean) => void;
 }): ReactNode {
   const symbols = use(GameUiContext)?.symbols;
@@ -20,6 +21,7 @@ export function GameCheckbox(props: {
       <Checkbox
         aria-label={props.label}
         aria-keyshortcuts={props.keyShortcut}
+        aria-describedby={props.describedBy}
         checked={props.checked}
         disabled={props.disabled === true}
         onCheckedChange={(checked) => props.onChange(checked === true)}

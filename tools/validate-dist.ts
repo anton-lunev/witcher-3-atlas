@@ -13,6 +13,7 @@ import {
   GwentFile,
   HerbsFile,
   InteriorIndex,
+  ItemCatalogFile,
   ItemDetailsFile,
   LegendFile,
   LootFile,
@@ -72,6 +73,7 @@ const decodeHerbs = Schema.decodeUnknownSync(HerbsFile);
 const decodeContainers = Schema.decodeUnknownSync(ContainersFile);
 const decodeGwent = Schema.decodeUnknownSync(GwentFile);
 const decodeItemDetails = Schema.decodeUnknownSync(ItemDetailsFile);
+const decodeItemCatalog = Schema.decodeUnknownSync(ItemCatalogFile);
 // The folders whose every file a data file names, each named by its content hash.
 const ART_FOLDERS: ReadonlyArray<string> = ["data/items/", "data/gwent/"];
 const HASHED_NAME = /\.([0-9a-f]{16})\.[a-z]+$/;
@@ -178,10 +180,20 @@ export function validateDist(
   requireFile("_headers");
   // Undefined when the English strings file does not decode, which is reported once.
   let englishIds: ReadonlySet<string> | undefined;
+  // The English strings file with the item catalogue's texts, which the catalogue's rows name.
+  let catalogIds: ReadonlySet<string> | undefined;
   for (const locale of atlas.locales) {
     const table = readManifest(locale.strings, decodeStrings);
-    if (locale.tag === "en" && table !== undefined)
-      englishIds = new Set(Object.keys(table.strings));
+    const items =
+      locale.itemStrings === undefined
+        ? undefined
+        : readManifest(locale.itemStrings, decodeStrings);
+    if (locale.tag !== "en" || table === undefined) continue;
+    englishIds = new Set(Object.keys(table.strings));
+    catalogIds = new Set([...englishIds, ...Object.keys(items?.strings ?? {})]);
+    for (const id of Object.keys(items?.strings ?? {})) {
+      if (englishIds.has(id)) problems.add(`item string also in the strings file: ${id}`);
+    }
   }
   if (atlas.pinSymbols !== undefined) {
     const pins = readManifest(atlas.pinSymbols, decodePinSymbols);
@@ -230,11 +242,32 @@ export function validateDist(
     named.add(posix.normalize(shard));
     const details = readManifest(shard, decodeItemDetails);
     for (const detail of details?.items ?? []) {
+      const texts = [
+        detail.typeStringId,
+        detail.descriptionStringId,
+        ...detail.stats.map((stat) => stat.nameStringId),
+      ];
+      for (const id of texts) {
+        if (id !== undefined && catalogIds !== undefined && !catalogIds.has(id))
+          problems.add(`unknown string: ${id} in ${shard}`);
+      }
       const craft = detail.craft;
       if (craft === undefined) continue;
       for (const ref of [craft.crafted, ...craft.ingredients]) {
         if (ref.icon !== undefined) requireHashed(ref.icon);
       }
+    }
+  }
+  const catalog =
+    atlas.itemCatalog === undefined
+      ? undefined
+      : readManifest(atlas.itemCatalog, decodeItemCatalog);
+  if (atlas.itemCatalog !== undefined) named.add(posix.normalize(atlas.itemCatalog));
+  for (const item of catalog?.items ?? []) {
+    if (item.icon !== undefined) requireHashed(item.icon);
+    for (const id of [item.nameStringId, item.kindStringId]) {
+      if (id !== undefined && catalogIds !== undefined && !catalogIds.has(id))
+        problems.add(`unknown string: ${id} in ${atlas.itemCatalog ?? ""}`);
     }
   }
   const search = atlas.search === undefined ? undefined : readManifest(atlas.search, decodeSearch);

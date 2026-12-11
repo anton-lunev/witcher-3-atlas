@@ -610,9 +610,28 @@ export const ItemScaling = Schema.Struct({
 });
 export type ItemScaling = typeof ItemScaling.Type;
 
+// The witcher school set tags of gameParams.ws (`ITEM_SET_TAG_*`), in its order.
+export const ItemSetTag = Schema.Literals([
+  "BearSet",
+  "GryphonSet",
+  "LynxSet",
+  "WolfSet",
+  "RedWolfSet",
+  "ViperSet",
+  "VampireSet",
+  "NetflixSet",
+]);
+export type ItemSetTag = typeof ItemSetTag.Type;
+
 // What an item tooltip says about one item, from its definition and base abilities. `level` to
 // `levelMax` is the required level's range where an item's level is drawn from one.
+// `category`, `setTag` and `expansion` are absent before 2026-12-11; `expansion` is absent for the
+// base game.
 export const ItemFacts = Schema.Struct({
+  // The tooltip's category: the definition's, or `secondary` for a secondary weapon.
+  category: Schema.optionalKey(Schema.String),
+  setTag: Schema.optionalKey(ItemSetTag),
+  expansion: Schema.optionalKey(Expansion),
   typeStringId: Schema.optionalKey(StringId),
   descriptionStringId: Schema.optionalKey(StringId),
   level: Schema.optionalKey(Schema.Int),
@@ -652,6 +671,58 @@ export type ItemDetail = typeof ItemDetail.Type;
 
 export const ItemDetailsFile = Schema.Struct({ items: Schema.Array(ItemDetail) });
 export type ItemDetailsFile = typeof ItemDetailsFile.Type;
+
+// One item of the item catalogue: every item the game defines with a name, and every item a map
+// source gives (docs/data-sources.md, Item catalogue). Its tooltip is in the loot file's shards.
+export const CatalogItem = Schema.Struct({
+  id: ItemId,
+  nameStringId: Schema.optionalKey(StringId),
+  // The game's word for the category, only for an item that has no name text.
+  kindStringId: Schema.optionalKey(StringId),
+  category: Schema.String,
+  quality: Schema.optionalKey(ItemQuality),
+  quest: Schema.optionalKey(Schema.Literal(true)),
+  icon: Schema.optionalKey(ItemIconFile),
+  // The required level, or its range, as the tooltip's.
+  level: Schema.optionalKey(Schema.Int),
+  levelMax: Schema.optionalKey(Schema.Int),
+  // Absent for the base game.
+  expansion: Schema.optionalKey(Expansion),
+  // A shipped container, herb or merchant stock table can give it: the loot file lists it by name.
+  onMap: Schema.optionalKey(Schema.Literal(true)),
+  // The diagrams and formulae that craft it, by item ID.
+  craftedBy: Schema.optionalKey(Schema.Array(ItemId)),
+  // The quests whose reward gives it.
+  rewardOf: Schema.optionalKey(Schema.Array(QuestId)),
+  // The quest a quest item belongs to (docs/data-sources.md, Quest items).
+  questId: Schema.optionalKey(QuestId),
+});
+export type CatalogItem = typeof CatalogItem.Type;
+
+export const ItemCatalogFile = Schema.Struct({
+  items: Schema.Array(CatalogItem),
+  // The journal title of every quest an item names.
+  quests: Schema.Array(Schema.Struct({ id: QuestId, titleStringId: Schema.optionalKey(StringId) })),
+}).check(
+  Schema.makeFilter(({ items, quests }) => {
+    const ids = new Set<string>(items.map((item) => item.id));
+    const titled = new Set<string>(quests.map((quest) => quest.id));
+    return items
+      .flatMap((item) => [
+        ...(item.craftedBy ?? []).flatMap((by) =>
+          ids.has(by) ? [] : [`${item.id} is crafted by ${by}, which is not listed`],
+        ),
+        ...[...(item.rewardOf ?? []), ...(item.questId === undefined ? [] : [item.questId])]
+          .filter((quest) => !titled.has(quest))
+          .map((quest) => `${item.id} names the quest ${quest}, which is not listed`),
+        ...(item.levelMax !== undefined && (item.level === undefined || item.levelMax < item.level)
+          ? [`${item.id} has a level range without its start`]
+          : []),
+      ])
+      .at(0);
+  }),
+);
+export type ItemCatalogFile = typeof ItemCatalogFile.Type;
 
 export const FloorRef = Schema.Struct({ interior: InteriorId, floor: FloorId });
 export type FloorRef = typeof FloorRef.Type;
@@ -1185,10 +1256,17 @@ export type SearchQuest = typeof SearchQuest.Type;
 // How the item is had, as indexes in the file's `spots`: the merchants who sell it, the notable
 // containers or treasure pins that always hold it, and the herb kinds it is picked from; and as
 // indexes in `items`, the diagrams and formulae that craft it (absent before 2026-12-10).
+// `category` to `expansion` come from the item tooltips (absent before 2026-12-11): a diagram's
+// level and set are its crafted item's, and a name several items share takes the widest levels.
 export const SearchItem = Schema.Struct({
   nameStringId: StringId,
   icon: Schema.optionalKey(ItemIconFile),
   quality: Schema.optionalKey(ItemQuality),
+  category: Schema.optionalKey(Schema.String),
+  level: Schema.optionalKey(Schema.Int),
+  levelMax: Schema.optionalKey(Schema.Int),
+  setTag: Schema.optionalKey(ItemSetTag),
+  expansion: Schema.optionalKey(Expansion),
   sold: Schema.Array(Schema.Natural),
   found: Schema.Array(Schema.Natural),
   picked: Schema.Array(Schema.Natural),
@@ -1221,6 +1299,13 @@ export const SearchFile = Schema.Struct({
   // The players whose win may give a random card (`randomReward`), as spots: the places of every
   // card marked `random` (docs/data-sources.md, Search index).
   random: Schema.Array(Schema.Natural),
+  // The game's words for the items' categories and rarities (absent before 2026-12-11).
+  itemLabels: Schema.optionalKey(
+    Schema.Struct({
+      categories: Schema.Array(Schema.Struct({ category: Schema.String, nameStringId: StringId })),
+      rarity: Schema.Array(Schema.Struct({ quality: ItemQuality, nameStringId: StringId })),
+    }),
+  ),
 }).check(
   Schema.makeFilter(({ regions, spots, quests, items, cards, random }) => {
     const region = indexesIn("region", regions.length);
@@ -1497,6 +1582,9 @@ export const AtlasEntry = Schema.Struct({
       tag: LocaleTag,
       table: Schema.String,
       strings: Schema.String,
+      // The texts only the item catalogue's items need, loaded with the catalogue (docs/data-sources.md,
+      // Item catalogue). Absent in extracts before 2026-12-11.
+      itemStrings: Schema.optionalKey(Schema.String),
     }),
   ),
   coverage: Schema.String,
@@ -1519,6 +1607,10 @@ export const AtlasEntry = Schema.Struct({
   // both relative to atlas.json; absent in extracts before 2026-12-10.
   completion: Schema.optionalKey(Schema.String),
   completionKeys: Schema.optionalKey(Schema.String),
+  // Every item the game defines with a name, relative to atlas.json, loaded only by the views that
+  // list items without a place (docs/data-sources.md, Item catalogue). Absent in extracts before
+  // 2026-12-11 and when the game defines no loot table.
+  itemCatalog: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;
 

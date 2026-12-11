@@ -10,6 +10,7 @@ import {
   type ItemIconFile,
   type ItemLabels,
   type ItemRef,
+  ItemSetTag,
   type ItemStat,
   ItemId,
 } from "../../src/data/schema.ts";
@@ -19,6 +20,7 @@ import { PRIMARY, levelFacts } from "./item-levels.ts";
 import { type SetAbilities, itemSet, readSetAbilities } from "./item-sets.ts";
 import { stableJson } from "./json.ts";
 import { type ItemDraft, type LootIndex, kindKey, kindStringId } from "./loot.ts";
+import { expansionOf } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 
 /** Attributes with a line of their own, or that the tooltip does not show as a stat. */
@@ -58,6 +60,7 @@ const RARITY_KEYS: ReadonlyArray<readonly [number, string]> = [
 ];
 
 const decodeItemId = Schema.decodeSync(ItemId);
+const isSetTag = Schema.is(ItemSetTag);
 const encodeDetails = Schema.encodeSync(ItemDetailsFile);
 const decodeDetails = Schema.decodeSync(ItemDetailsFile);
 
@@ -148,7 +151,12 @@ export function itemFacts(
     definition.descriptionKey === undefined || NO_DESCRIPTION.has(category)
       ? undefined
       : context.useKey(definition.descriptionKey);
+  const setTag = definition.tags.find(isSetTag);
+  const expansion = expansionOf(definition.folder);
   return {
+    category,
+    ...(setTag === undefined ? {} : { setTag }),
+    ...(expansion === "base" ? {} : { expansion }),
     ...(typeStringId === undefined ? {} : { typeStringId }),
     ...(descriptionStringId === undefined ? {} : { descriptionStringId }),
     ...(level === undefined ? {} : { level: level.min }),
@@ -199,41 +207,58 @@ export function craftedItems(index: LootIndex, items: Iterable<string>): Readonl
   return named;
 }
 
+/** What `buildItemDetails` writes: the shard paths, the labels and each item's required level. */
+export interface ItemDetailsBuilt {
+  readonly details: ReadonlyArray<string>;
+  readonly labels: ItemLabels;
+  readonly levels: ReadonlyMap<string, Pick<ItemFacts, "level" | "levelMax">>;
+}
+
 /**
- * Writes the tooltips of `shown` (item names) in `ITEM_DETAIL_SHARDS` files, an item in the
+ * Writes the tooltips of `items` (item names) in `ITEM_DETAIL_SHARDS` files, an item in the
  * shard `itemShard` picks, and returns their paths in shard order with the tooltip's labels.
- * An item no file defines has no tooltip.
+ * An item no file defines has no tooltip. Each item's texts are marked through `contextOf` its
+ * name, so the strings file holds only the shown items' texts (Item catalogue).
  */
 export function buildItemDetails(
   context: ExtractContext,
   index: LootIndex,
-  shown: ReadonlySet<string>,
+  items: ReadonlySet<string>,
   icons: ReadonlyMap<string, ItemIconFile>,
-): { readonly details: ReadonlyArray<string>; readonly labels: ItemLabels } {
+  contextOf: (item: string) => ExtractContext = () => context,
+): ItemDetailsBuilt {
   const shards: Array<Array<ItemDetailsFile["items"][number]>> = Array.from(
     { length: ITEM_DETAIL_SHARDS },
     () => [],
   );
   const sets = readSetAbilities(context.game);
-  for (const name of [...shown].toSorted(Order.String)) {
+  const levels = new Map<string, Pick<ItemFacts, "level" | "levelMax">>();
+  for (const name of [...items].toSorted(Order.String)) {
     const item = index.items.get(name);
     if (item === undefined) continue;
-    const facts = itemFacts(context, index, item, sets);
+    const marking = contextOf(name);
+    const facts = itemFacts(marking, index, item, sets);
     if (facts === undefined) continue;
+    if (facts.level !== undefined) {
+      levels.set(name, {
+        level: facts.level,
+        ...(facts.levelMax === undefined ? {} : { levelMax: facts.levelMax }),
+      });
+    }
     const draft = index.crafts?.get(name);
     let craft: ItemCraft | undefined;
     if (draft !== undefined) {
       const crafted = index.items.get(draft.crafted);
       const craftedFacts =
-        crafted === undefined ? undefined : itemFacts(context, index, crafted, sets);
+        crafted === undefined ? undefined : itemFacts(marking, index, crafted, sets);
       craft = {
         kind: draft.kind,
         crafted: {
-          ...itemRef(context, index, icons, draft.crafted, draft.quantity),
+          ...itemRef(marking, index, icons, draft.crafted, draft.quantity),
           ...(craftedFacts === undefined ? {} : { facts: craftedFacts }),
         },
         ingredients: draft.ingredients.map((ingredient) =>
-          itemRef(context, index, icons, ingredient.item, ingredient.quantity),
+          itemRef(marking, index, icons, ingredient.item, ingredient.quantity),
         ),
       };
     }
@@ -257,6 +282,7 @@ export function buildItemDetails(
   const weight = context.useKey("attribute_name_weight");
   return {
     details,
+    levels,
     labels: {
       ...(requiredLevel === undefined ? {} : { requiredLevel }),
       ...(weight === undefined ? {} : { weight }),

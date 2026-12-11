@@ -85,7 +85,7 @@ export function sourceKinds(card: GwentCard): ReadonlyArray<SourceKind> {
 export type PlaceKind = Exclude<SourceKind, "quest">;
 
 // A merchant's phases share its base ID, so any phase of a place's merchant is that place.
-const baseOf = (sel: string): string => sel.replace(/\/phase\/\d+$/, "");
+export const baseOf = (sel: string): string => sel.replace(/\/phase\/\d+$/, "");
 
 // The Gwent player pins that stand at this merchant: one character with the merchant.
 const pairedPlayers = (gwent: GwentFile | undefined, merchant: string): ReadonlyArray<FeatureId> =>
