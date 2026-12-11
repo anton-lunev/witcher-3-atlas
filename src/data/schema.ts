@@ -1448,6 +1448,11 @@ export const CompletionKeysFile = Schema.Struct({
       groups: Schema.Array(
         Schema.Struct({ group: CompletionGroup, keys: Schema.Array(Schema.String) }),
       ),
+      // [progress key, sourceTag, pin type] of each pin a save gives evidence for, so a save joins
+      // against the pins without the region files. Absent in extracts before 2026-12-11.
+      tags: Schema.optionalKey(
+        Schema.Array(Schema.Tuple([Schema.String, Schema.String, Schema.String])),
+      ),
     }),
   ),
 });

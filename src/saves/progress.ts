@@ -1,0 +1,480 @@
+import { Option, Schema } from "effect";
+import {
+  type GwentCardId,
+  ObjectiveId,
+  PlaythroughId,
+  QuestId,
+  RegionId,
+  SaveSnapshot,
+} from "../data/schema.ts";
+import {
+  gwentProgressKey,
+  objectiveProgressKey,
+  type Progress,
+  questProgressKey,
+} from "../state/progress-model.ts";
+import { regionOfWorld } from "./worlds.ts";
+
+// Save sync, sections 4 and 8 of docs/superpowers/plans/2026-12-10-save-sync.md.
+export const SaveStateSchema = Schema.Literals([
+  "known",
+  "discovered",
+  "active",
+  "completed",
+  "failed",
+]);
+// Failed shows as completed with a Failed badge.
+export type SaveState = typeof SaveStateSchema.Type;
+
+export const SaveKindSchema = Schema.Literals(["auto", "quick", "manual", "checkpoint", "other"]);
+export type SaveKind = typeof SaveKindSchema.Type;
+
+export const SaveLabel = Schema.Struct({
+  file: Schema.String,
+  size: Schema.Int,
+  // File.lastModified
+  modified: Schema.Int,
+  kind: SaveKindSchema,
+  playthrough: PlaythroughId,
+  level: Schema.optionalKey(Schema.Int),
+  // Absent for a world the atlas doesn't map.
+  region: Schema.optionalKey(RegionId),
+  saveVersion: Schema.Literals([64, 66, 68]),
+  imported: Schema.optionalKey(Schema.Literal(true)),
+});
+export type SaveLabel = typeof SaveLabel.Type;
+
+export type SaveLabelRead =
+  | { readonly _tag: "Read"; readonly label: SaveLabel }
+  | { readonly _tag: "Unsupported"; readonly saveVersion: number }
+  | { readonly _tag: "Corrupt" };
+
+export const UnmatchedCounts = Schema.Struct({
+  quests: Schema.Int,
+  objectives: Schema.Int,
+  pins: Schema.Int,
+  containers: Schema.Int,
+});
+export type UnmatchedCounts = typeof UnmatchedCounts.Type;
+
+export const SaveSource = Schema.Struct({
+  version: Schema.Literal(1),
+  // The build the keys were joined against; another build re-joins from `snapshot`.
+  atlasBuild: Schema.String,
+  label: SaveLabel,
+  syncedAt: Schema.Int,
+  // Absent only for a source made from a progress file, which has no save to re-join.
+  snapshot: Schema.optionalKey(SaveSnapshot),
+  entries: Schema.Record(Schema.String, SaveStateSchema),
+  unmatched: UnmatchedCounts,
+  player: Schema.Struct({
+    region: Schema.optionalKey(RegionId),
+    x: Schema.Finite,
+    y: Schema.Finite,
+    z: Schema.Finite,
+    yaw: Schema.Finite,
+  }),
+  trackedQuest: Schema.optionalKey(QuestId),
+  // known ∪ discovered ∪ disabled, for the filter.
+  knownTags: Schema.Array(Schema.String),
+  // Quests with any journal entry, for the filter and reveal.
+  journalQuests: Schema.Array(QuestId),
+});
+export type SaveSource = typeof SaveSource.Type;
+
+export const SaveChoice = Schema.Union([
+  Schema.Struct({ mode: Schema.Literal("latest") }),
+  Schema.Struct({ mode: Schema.Literal("manual") }),
+  Schema.Struct({
+    mode: Schema.Literal("pinned"),
+    file: Schema.String,
+    modified: Schema.Int,
+    size: Schema.Int,
+    imported: Schema.optionalKey(Schema.Literal(true)),
+  }),
+]);
+export type SaveChoice = typeof SaveChoice.Type;
+
+// The `file` of the source a progress file's save entries go to; the picker names it.
+export const PROGRESS_FILE_SOURCE = "atlas-progress-file";
+
+export const DISCOVERY_PIN_TYPES: ReadonlySet<string> = new Set([
+  "RoadSign",
+  "Harbor",
+  "Entrance",
+  "NoticeBoard",
+  "NoticeBoardFull",
+  "Whetstone",
+  "ArmorRepairTable",
+  "Teleport",
+]);
+export const ACTIVITY_PIN_TYPES: ReadonlySet<string> = new Set([
+  "BanditCamp",
+  "BanditCampfire",
+  "BossAndTreasure",
+  "MonsterNest",
+  "PlaceOfPower",
+  "RescuingTown",
+  "SpoilsOfWar",
+  "Contraband",
+  "ContrabandShip",
+  "DungeonCrawl",
+  "TreasureHuntMappin",
+  "InfestedVineyard",
+  "Hideout",
+]);
+export const isSavePinType = (pinType: string): boolean =>
+  DISCOVERY_PIN_TYPES.has(pinType) || ACTIVITY_PIN_TYPES.has(pinType);
+
+// A pin the save can give evidence for, under the key its mark is stored by: an activity pin that
+// owns a nest's loot is stored under the nest's `container:` key.
+export interface SavePin {
+  readonly key: string;
+  readonly pinType: string;
+}
+
+export interface SaveJoinIndex {
+  readonly featuresByTag: ReadonlyMap<string, ReadonlyArray<SavePin>>;
+  readonly containersByTag: ReadonlyMap<string, string>;
+  // Empty for an extract before 2026-12-11, whose herbs carry no IdTags.
+  readonly herbsByTag: ReadonlyMap<string, string>;
+  readonly quests: ReadonlySet<QuestId>;
+  readonly objectives: ReadonlySet<ObjectiveId>;
+  readonly cardsByIndex: ReadonlyMap<number, GwentCardId>;
+  readonly regionsByWorld: ReadonlyMap<string, RegionId>;
+  readonly evidence: (key: string) => boolean;
+}
+
+// Feature IDs are `<region>/<pinType>/…`, merchants' too, so a key names its pin type.
+// `herbRegions`: the regions whose herbs carry IdTags.
+export function saveEvidence(herbRegions: ReadonlySet<string>): (key: string) => boolean {
+  return (key) => {
+    const colon = key.indexOf(":");
+    const kind = key.slice(0, colon);
+    if (kind === "quest" || kind === "objective" || kind === "container" || kind === "gwent") {
+      return true;
+    }
+    if (kind !== "feature") return false;
+    const slash = key.indexOf("/", colon + 1);
+    const end = key.indexOf("/", slash + 1);
+    if (slash === -1 || end === -1) return false;
+    const pinType = key.slice(slash + 1, end);
+    if (pinType === "W3Herb") return herbRegions.has(key.slice(colon + 1, slash));
+    return isSavePinType(pinType);
+  };
+}
+
+const KIND_PREFIXES: ReadonlyArray<readonly [string, SaveKind]> = [
+  ["AutoSave_", "auto"],
+  ["QuickSave_", "quick"],
+  ["ManualSave_", "manual"],
+  ["CheckPoint_", "checkpoint"],
+];
+export const saveKindOf = (file: string): SaveKind =>
+  KIND_PREFIXES.find(([prefix]) => file.startsWith(prefix))?.[1] ?? "other";
+
+const RANK: Readonly<Record<SaveState, number>> = {
+  known: 0,
+  discovered: 1,
+  active: 2,
+  completed: 3,
+  failed: 4,
+};
+
+const questId = Schema.decodeSync(QuestId);
+const objectiveId = Schema.decodeSync(ObjectiveId);
+
+const STATUS_STATE = {
+  inactive: undefined,
+  active: "active",
+  success: "completed",
+  failed: "failed",
+} as const;
+
+type SaveFile = Pick<File, "name" | "size" | "lastModified">;
+
+export function labelOf(
+  snapshot: SaveSnapshot,
+  file: SaveFile,
+  index: Pick<SaveJoinIndex, "regionsByWorld">,
+): SaveLabel {
+  return completeLabel(
+    {
+      file: file.name,
+      size: file.size,
+      modified: file.lastModified,
+      kind: saveKindOf(file.name),
+    },
+    snapshot,
+    index,
+  );
+}
+
+function completeLabel(
+  label: Omit<SaveLabel, "playthrough" | "level" | "region" | "saveVersion">,
+  snapshot: SaveSnapshot,
+  index: Pick<SaveJoinIndex, "regionsByWorld">,
+): SaveLabel {
+  const region = regionOfWorld(index.regionsByWorld, snapshot.world);
+  const { level } = snapshot.player;
+  // Picked field by field: a stored label passed for a re-join still carries the old region.
+  const { file, size, modified, kind, imported } = label;
+  return {
+    file,
+    size,
+    modified,
+    kind,
+    ...(imported === undefined ? {} : { imported }),
+    playthrough: snapshot.playthrough,
+    ...(level === undefined ? {} : { level }),
+    ...(region === undefined ? {} : { region }),
+    saveVersion: snapshot.saveVersion,
+  };
+}
+
+// Each journal entry's chain from its group down to itself. A broken or looping chain stops.
+function journalChains(journal: SaveSnapshot["journal"]): Map<string, ReadonlyArray<string>> {
+  const parents = new Map(journal.map(({ guid, parent }) => [guid, parent]));
+  const chains = new Map<string, ReadonlyArray<string>>();
+  for (const { guid } of journal) {
+    const chain = [guid];
+    let parent = parents.get(guid);
+    while (parent !== undefined && !chain.includes(parent)) {
+      chain.unshift(parent);
+      parent = parents.get(parent);
+    }
+    chains.set(guid, chain);
+  }
+  return chains;
+}
+
+export function joinSnapshot(
+  snapshot: SaveSnapshot,
+  label: Omit<SaveLabel, "playthrough" | "level" | "region" | "saveVersion">,
+  index: SaveJoinIndex,
+  atlasBuild: string,
+  syncedAt: number = Date.now(),
+): SaveSource {
+  const entries: Record<string, SaveState> = {};
+  const put = (key: string, state: SaveState | undefined): void => {
+    if (state === undefined || !index.evidence(key)) return;
+    const current = entries[key];
+    if (current === undefined || RANK[state] > RANK[current]) entries[key] = state;
+  };
+  const unmatched = { quests: 0, objectives: 0, pins: 0, containers: 0 };
+
+  // A save names no entry's class, so a quest is an entry in a group that holds a known quest,
+  // and an objective sits two levels below its quest, as in the game's .journal files.
+  const chains = journalChains(snapshot.journal);
+  const questOf = (guid: string | undefined): QuestId | undefined => {
+    const id = guid === undefined ? undefined : questId(guid);
+    return id !== undefined && index.quests.has(id) ? id : undefined;
+  };
+  const objectiveOf = (chain: ReadonlyArray<string>): ObjectiveId =>
+    objectiveId(`${chain[1]}/${chain[3]}`);
+  const questGroups = new Set<string>();
+  const phases = new Set<string>();
+  const journalQuests = new Set<QuestId>();
+  for (const { guid } of snapshot.journal) {
+    const chain = chains.get(guid) ?? [];
+    if (chain.length === 2 && questOf(guid) !== undefined && chain[0] !== undefined) {
+      questGroups.add(chain[0]);
+    }
+    if (chain.length === 4 && index.objectives.has(objectiveOf(chain)) && chain[2] !== undefined) {
+      phases.add(chain[2]);
+    }
+  }
+  for (const { guid, status } of snapshot.journal) {
+    const chain = chains.get(guid) ?? [];
+    if (chain[0] === undefined || !questGroups.has(chain[0])) continue;
+    const state = STATUS_STATE[status];
+    if (chain.length === 2) {
+      const quest = questOf(guid);
+      if (quest === undefined) unmatched.quests += 1;
+      else {
+        journalQuests.add(quest);
+        put(questProgressKey(quest), state);
+      }
+    } else if (chain.length === 4) {
+      const objective = objectiveOf(chain);
+      if (index.objectives.has(objective)) put(objectiveProgressKey(objective), state);
+      // Under a known quest only a phase's entries are objectives; the rest are descriptions.
+      else if (questOf(chain[1]) === undefined || phases.has(chain[2] ?? "")) {
+        unmatched.objectives += 1;
+      }
+    }
+  }
+
+  const known = new Set(snapshot.known);
+  const discovered = new Set(snapshot.discovered);
+  const disabled = new Set(snapshot.disabled);
+  const knownTags = new Set([...snapshot.known, ...snapshot.discovered, ...snapshot.disabled]);
+  for (const tag of knownTags) {
+    const pins = index.featuresByTag.get(tag);
+    if (pins === undefined) {
+      unmatched.pins += 1;
+      continue;
+    }
+    for (const { key, pinType } of pins) {
+      if (ACTIVITY_PIN_TYPES.has(pinType)) {
+        put(
+          key,
+          disabled.has(tag)
+            ? "completed"
+            : discovered.has(tag)
+              ? "discovered"
+              : known.has(tag)
+                ? "known"
+                : undefined,
+        );
+      } else if (discovered.has(tag)) put(key, "discovered");
+    }
+  }
+
+  // Without herb IdTags the herbs among the opened tags can't be told apart, so none count.
+  const herbsTagged = index.herbsByTag.size > 0;
+  for (const tag of new Set(snapshot.opened)) {
+    const key = index.containersByTag.get(tag) ?? index.herbsByTag.get(tag);
+    if (key !== undefined) put(key, "completed");
+    else if (herbsTagged) unmatched.containers += 1;
+  }
+
+  for (const [cardIndex, copies] of snapshot.gwent) {
+    const card = index.cardsByIndex.get(cardIndex);
+    if (card !== undefined && copies > 0) put(gwentProgressKey(card), "completed");
+  }
+
+  const full = completeLabel(label, snapshot, index);
+  const { x, y, z, yaw } = snapshot.player;
+  const tracked = questOf(snapshot.trackedQuest);
+  return {
+    version: 1,
+    atlasBuild,
+    label: full,
+    syncedAt,
+    snapshot,
+    entries,
+    unmatched,
+    player: {
+      ...(full.region === undefined ? {} : { region: full.region }),
+      x,
+      y,
+      z,
+      yaw,
+    },
+    ...(tracked === undefined ? {} : { trackedQuest: tracked }),
+    knownTags: [...knownTags].sort(),
+    journalQuests: [...journalQuests].sort(),
+  };
+}
+
+// A save state as the stored progress enum has it: failed reads as completed (ruling B2).
+const shownState = (state: SaveState) => (state === "failed" ? "completed" : state);
+
+// While a save is active, a key of a kind it gives evidence for shows the save's state, and no
+// entry when the save lacks it; the manual mark there is hidden, not deleted.
+export function showProgress(
+  manual: Progress,
+  source: SaveSource | undefined,
+  choice: SaveChoice,
+  evidence: (key: string) => boolean,
+): Progress {
+  if (choice.mode === "manual" || source === undefined) return manual;
+  const entries: Record<string, Progress["entries"][string]> = {};
+  for (const [key, entry] of Object.entries(manual.entries)) {
+    if (!evidence(key)) entries[key] = entry;
+  }
+  for (const [key, state] of Object.entries(source.entries)) {
+    if (evidence(key)) entries[key] = { save: { source: "save", state: shownState(state) } };
+  }
+  return { version: 1, entries };
+}
+
+export const savedStateOf = (source: SaveSource | undefined, key: string): SaveState | undefined =>
+  source?.entries[key];
+
+export const failedOf = (source: SaveSource | undefined, key: string): boolean =>
+  savedStateOf(source, key) === "failed";
+
+const decodeLabel = Schema.decodeUnknownOption(SaveLabel);
+const encodeLabel = Schema.encodeSync(SaveLabel);
+const playthroughId = Schema.decodeSync(PlaythroughId);
+
+type StoredSave = NonNullable<Progress["entries"][string]["save"]>["state"];
+const fromStored = (state: StoredSave): SaveState => (state === "disabled" ? "completed" : state);
+
+// Export writes both sources in the version 1 format; failed travels as completed.
+export function progressFileOf(
+  manual: Progress,
+  source: SaveSource | undefined,
+  atlasBuild: string,
+) {
+  const entries: Record<string, Progress["entries"][string]> = {};
+  for (const [key, entry] of Object.entries(manual.entries)) {
+    if (entry.manual !== undefined) entries[key] = { manual: entry.manual };
+  }
+  for (const [key, state] of Object.entries(source?.entries ?? {})) {
+    entries[key] = { ...entries[key], save: { source: "save", state: shownState(state) } };
+  }
+  return {
+    version: 1,
+    entries,
+    atlasBuild,
+    ...(source === undefined ? {} : { save: encodeLabel(source.label) }),
+  } as const;
+}
+
+// A progress file's manual marks go to atlas.progress, its save entries to a source of their own.
+export function splitProgress(incoming: Progress): {
+  readonly manual: Progress;
+  readonly save: Readonly<Record<string, SaveState>>;
+} {
+  const manual: Record<string, Progress["entries"][string]> = {};
+  const save: Record<string, SaveState> = {};
+  for (const [key, entry] of Object.entries(incoming.entries)) {
+    if (entry.manual !== undefined) manual[key] = { manual: entry.manual };
+    if (entry.save !== undefined) save[key] = fromStored(entry.save.state);
+  }
+  return { manual: { version: 1, entries: manual }, save };
+}
+
+export const isProgressFileSource = (source: SaveSource): boolean =>
+  source.label.file === PROGRESS_FILE_SOURCE;
+
+// "From a progress file": Merge adds to the last such source, Replace starts it afresh. It has no
+// snapshot, so it is never re-joined, and no position.
+export function progressFileSource(options: {
+  readonly save: Readonly<Record<string, SaveState>>;
+  readonly label: unknown;
+  readonly previous: SaveSource | undefined;
+  readonly replace: boolean;
+  readonly atlasBuild: string;
+  readonly now: number;
+}): SaveSource {
+  const { previous } = options;
+  const label = Option.getOrUndefined(decodeLabel(options.label)) ?? previous?.label;
+  const entries = options.replace ? { ...options.save } : { ...previous?.entries, ...options.save };
+  const journalQuests = Object.keys(entries).flatMap((key) =>
+    key.startsWith("quest:") ? [questId(key.slice("quest:".length))] : [],
+  );
+  return {
+    version: 1,
+    atlasBuild: options.atlasBuild,
+    label: {
+      file: PROGRESS_FILE_SOURCE,
+      size: 0,
+      modified: options.now,
+      kind: "other",
+      playthrough: label?.playthrough ?? playthroughId(""),
+      ...(label?.level === undefined ? {} : { level: label.level }),
+      saveVersion: label?.saveVersion ?? 68,
+      imported: true,
+    },
+    syncedAt: options.now,
+    entries,
+    unmatched: { quests: 0, objectives: 0, pins: 0, containers: 0 },
+    player: { x: 0, y: 0, z: 0, yaw: 0 },
+    knownTags: [],
+    journalQuests: journalQuests.sort(),
+  };
+}

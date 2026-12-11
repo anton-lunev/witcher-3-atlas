@@ -2385,7 +2385,8 @@ console.log(search.items.filter((item) => item.crafted).length, search.items.fil
 
 - **Groups** are the legend's badges summed, by the badge rules of `docs/ui.md` section 6.5: a pin type's features under its category (`categoryOf`), a pin standing for a notable container under the container's key, every quest of the region's index under its journal type, the notable containers no pin stands for, and the merchants with a position. Herbs and All containers have no badge and are left out.
 - **Two pins, one container** count twice, as their two badges do.
-- **Checked at build**: `tools/validate-dist.ts` recomputes both files from the shipped region files with the same rule and reports a region whose groups differ, a region listed twice, and one file without the other.
+- **Pin tags** (`tags`, from 2026-12-11): per region, `[progress key, sourceTag, pin type]` for every pin of a type a save gives evidence for (save-sync plan, section 4), under the key the pin's mark is stored by, so a pin that owns a nest's loot carries the nest's `container:` key. A save joins against the pins with them and loads no features file. Container tags are not written: the join needs every container, so it reads the full containers files anyway.
+- **Checked at build**: `tools/validate-dist.ts` recomputes both files from the shipped region files with the same rule and reports a region whose groups or pin tags differ, a region listed twice, and one file without the other.
 
 ### Counts
 

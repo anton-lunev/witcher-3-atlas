@@ -1,0 +1,323 @@
+import { Schema } from "effect";
+import { expect, test } from "vitest";
+import {
+  AtlasEntry,
+  CompletionKeysFile,
+  GwentCardId,
+  HerbsFile,
+  ObjectiveId,
+  QuestId,
+  SaveSnapshot,
+} from "../../src/data/schema.ts";
+import { buildJoinIndex } from "../../src/saves/join-index.ts";
+import {
+  failedOf,
+  joinSnapshot,
+  labelOf,
+  progressFileOf,
+  progressFileSource,
+  type SaveChoice,
+  type SaveJoinIndex,
+  savedStateOf,
+  showProgress,
+  splitProgress,
+} from "../../src/saves/progress.ts";
+import { regionOfWorld, regionsByWorld } from "../../src/saves/worlds.ts";
+import {
+  decodeProgressFile,
+  found,
+  mergeProgress,
+  type Progress,
+} from "../../src/state/progress-model.ts";
+
+const WORLD = "levels/land/land.w2w";
+const entry = Schema.decodeSync(AtlasEntry)({
+  schemaVersion: 1,
+  gameBuild: "test",
+  regions: [
+    {
+      id: "land",
+      manifest: "data/regions/land/manifest.0.json",
+      nameStringIds: [],
+      worlds: [WORLD],
+    },
+    {
+      id: "winter",
+      manifest: "data/regions/winter/manifest.0.json",
+      nameStringIds: [],
+      worlds: ["levels/winter/a.w2w", "levels/winter/b.w2w"],
+    },
+  ],
+  locales: [],
+  coverage: "coverage.json",
+  legend: "legend.json",
+});
+const completionKeys = Schema.decodeSync(CompletionKeysFile)({
+  regions: [
+    {
+      region: "land",
+      groups: [],
+      tags: [
+        ["feature:land/RoadSign/crossing", "crossing", "RoadSign"],
+        ["feature:land/Harbor/crossing", "crossing", "Harbor"],
+        ["feature:land/BanditCamp/camp", "camp", "BanditCamp"],
+        ["feature:land/PlaceOfPower/stone", "stone", "PlaceOfPower"],
+        ["container:land/W3Container/nest", "nest", "MonsterNest"],
+      ],
+    },
+  ],
+});
+const herbs = (tagged: boolean) =>
+  Schema.decodeSync(HerbsFile)({
+    region: "land",
+    kinds: [{ item: "herb_a", tables: [], templates: [], count: 2 }],
+    floors: [],
+    points: { x: [1, 2], y: [3, 4], z: [0, 0] },
+    inside: [],
+    ...(tagged ? { tags: ["HERB-1", ""], alsoTags: [[1, "HERB-2"]] } : {}),
+  });
+const HERB_1 = "feature:land/W3Herb/herb_a/1/3/0";
+const HERB_2 = "feature:land/W3Herb/herb_a/2/4/0";
+
+const quest = Schema.decodeSync(QuestId);
+const objective = Schema.decodeSync(ObjectiveId);
+const card = Schema.decodeSync(GwentCardId);
+
+const joinIndex = (tagged = true): SaveJoinIndex => ({
+  ...buildJoinIndex({
+    entry,
+    completionKeys,
+    gwent: undefined,
+    regions: [{ id: entry.regions[0]!.id, herbs: herbs(tagged) }],
+  }),
+  quests: new Set([quest("Q"), quest("Q2")]),
+  objectives: new Set([objective("Q/O1")]),
+  containersByTag: new Map([["CHEST", "container:land/W3Container/chest"]]),
+  cardsByIndex: new Map([
+    [7, card("gwent_card_7")],
+    [8, card("gwent_card_8")],
+  ]),
+});
+
+const snapshot = (overrides: Partial<typeof SaveSnapshot.Encoded> = {}): SaveSnapshot =>
+  Schema.decodeSync(SaveSnapshot)({
+    saveVersion: 68,
+    playthrough: "0123456789abcdef",
+    world: WORLD,
+    player: { x: 10, y: 20, z: 1, yaw: 90, level: 12 },
+    known: ["camp", "stone"],
+    discovered: ["crossing", "stone"],
+    disabled: ["stone", "nest", "nowhere"],
+    journal: [
+      { guid: "G", status: "active" },
+      { guid: "Q", parent: "G", status: "success" },
+      { guid: "P", parent: "Q", status: "active" },
+      { guid: "O1", parent: "P", status: "active" },
+      { guid: "O2", parent: "P", status: "active" },
+      { guid: "D", parent: "Q", status: "active" },
+      { guid: "D1", parent: "D", status: "active" },
+      { guid: "Q2", parent: "G", status: "failed" },
+      { guid: "Q3", parent: "G", status: "active" },
+      { guid: "P3", parent: "Q3", status: "active" },
+      { guid: "O3", parent: "P3", status: "active" },
+      { guid: "C", status: "active" },
+      { guid: "X", parent: "C", status: "active" },
+    ],
+    opened: ["CHEST", "HERB-1", "HERB-2", "LOST"],
+    gwent: [
+      [7, 2],
+      [8, 0],
+      [99, 1],
+    ],
+    trackedQuest: "Q2",
+    ...overrides,
+  });
+
+const label = { file: "AutoSave_0001.sav", size: 100, modified: 1_000, kind: "auto" } as const;
+const join = (snap = snapshot(), index = joinIndex()) =>
+  joinSnapshot(snap, label, index, "build-1", 5_000);
+const latest: SaveChoice = { mode: "latest" };
+const progress = (entries: Progress["entries"]): Progress => ({ version: 1, entries });
+const MARK = { manual: { source: "manual", state: "found" } } as const;
+
+test("a world maps to its region; an unknown world gives no position, never an error", () => {
+  const worlds = regionsByWorld(entry);
+  expect(regionOfWorld(worlds, "levels\\winter\\b.w2w")).toBe("winter");
+  expect(join().player).toEqual({ region: "land", x: 10, y: 20, z: 1, yaw: 90 });
+  const lost = join(snapshot({ world: "levels/elsewhere/elsewhere.w2w" }));
+  expect(lost.player.region).toBeUndefined();
+  expect(lost.label.region).toBeUndefined();
+});
+
+test("the label reads the kind from the name and the level and region from the save", () => {
+  const index = joinIndex();
+  const file = { name: "CheckPoint_12.sav", size: 4, lastModified: 9 };
+  expect(labelOf(snapshot(), file, index)).toEqual({
+    file: "CheckPoint_12.sav",
+    size: 4,
+    modified: 9,
+    kind: "checkpoint",
+    playthrough: "0123456789abcdef",
+    level: 12,
+    region: "land",
+    saveVersion: 68,
+  });
+  expect(labelOf(snapshot(), { ...file, name: "save.sav" }, index).kind).toBe("other");
+});
+
+test("a shared tag marks the signpost and the harbour", () => {
+  const { entries } = join();
+  expect(entries["feature:land/RoadSign/crossing"]).toBe("discovered");
+  expect(entries["feature:land/Harbor/crossing"]).toBe("discovered");
+});
+
+test("an activity pin: disabled is completed, else discovered, else known", () => {
+  const { entries } = join();
+  expect(entries["feature:land/PlaceOfPower/stone"]).toBe("completed");
+  expect(entries["feature:land/BanditCamp/camp"]).toBe("known");
+  // A nest pin that owns the nest's loot is marked under the nest's container key.
+  expect(entries["container:land/W3Container/nest"]).toBe("completed");
+});
+
+test("a failed quest is completed with the Failed flag, and stored as failed", () => {
+  const source = join();
+  expect(source.entries["quest:Q"]).toBe("completed");
+  expect(source.entries["quest:Q2"]).toBe("failed");
+  expect(failedOf(source, "quest:Q2")).toBe(true);
+  expect(failedOf(source, "quest:Q")).toBe(false);
+  expect(savedStateOf(source, "quest:Q2")).toBe("failed");
+  const shown = showProgress(progress({}), source, latest, joinIndex().evidence);
+  expect(shown.entries["quest:Q2"]).toEqual({ save: { source: "save", state: "completed" } });
+  expect(found(shown, "quest:Q2")).toBe(true);
+  expect(source.trackedQuest).toBe("Q2");
+  expect(source.journalQuests).toEqual(["Q", "Q2"]);
+});
+
+test("unmapped quests and objectives count as unmatched; descriptions and characters don't", () => {
+  const source = join();
+  expect(source.entries["objective:Q/O1"]).toBe("active");
+  // O2 sits in a phase beside a known objective; Q3 and its objective O3 are not on the atlas.
+  expect(source.unmatched).toEqual({ quests: 1, objectives: 2, pins: 1, containers: 1 });
+});
+
+test("an owned card is completed under its gwent: key", () => {
+  const { entries } = join();
+  expect(entries["gwent:gwent_card_7"]).toBe("completed");
+  expect(entries["gwent:gwent_card_8"]).toBeUndefined();
+});
+
+test("an opened container marks its container key, and a herb's tags and alsoTags its feature key", () => {
+  const { entries } = join();
+  expect(entries["container:land/W3Container/chest"]).toBe("completed");
+  expect(entries[HERB_1]).toBe("completed");
+  expect(entries[HERB_2]).toBe("completed");
+});
+
+test("herbs without IdTags are neither evidenced nor counted as unmatched", () => {
+  const index = joinIndex(false);
+  expect(index.evidence(HERB_1)).toBe(false);
+  const source = join(snapshot(), index);
+  expect(source.entries[HERB_1]).toBeUndefined();
+  expect(source.unmatched.containers).toBe(0);
+  const shown = showProgress(progress({ [HERB_1]: MARK }), source, latest, index.evidence);
+  expect(found(shown, HERB_1)).toBe(true);
+});
+
+test("the save wins where it has evidence; the manual mark decides elsewhere", () => {
+  const index = joinIndex();
+  const source = join();
+  const merchant = "feature:land/Blacksmith/smith";
+  const missing = "container:land/W3Container/unopened";
+  const manual = progress({ [missing]: MARK, [merchant]: MARK });
+  const shown = showProgress(manual, source, latest, index.evidence);
+  expect(found(shown, missing)).toBe(false);
+  expect(found(shown, merchant)).toBe(true);
+  expect(index.evidence(merchant)).toBe(false);
+  expect(index.evidence("feature:land/RoadSign/crossing")).toBe(true);
+  expect(index.evidence("feature:land/Beehive/hive")).toBe(false);
+});
+
+test("manual mode shows the manual record, whatever the source holds", () => {
+  const manual = progress({ "quest:Q": MARK });
+  expect(showProgress(manual, join(), { mode: "manual" }, joinIndex().evidence)).toBe(manual);
+  expect(showProgress(manual, undefined, latest, joinIndex().evidence)).toBe(manual);
+});
+
+test("both sources are kept: switching to manual and back shows the same states", () => {
+  const index = joinIndex();
+  const manual = progress({ "quest:Q3": MARK, "feature:land/Blacksmith/smith": MARK });
+  const before = JSON.stringify(manual);
+  const source = join();
+  const first = showProgress(manual, source, latest, index.evidence);
+  showProgress(manual, source, { mode: "manual" }, index.evidence);
+  expect(showProgress(manual, source, latest, index.evidence)).toEqual(first);
+  expect(JSON.stringify(manual)).toBe(before);
+});
+
+test("export writes both sources, failed as completed, with the label under save", () => {
+  const source = join();
+  const manual = progress({ "quest:Q2": MARK, "feature:land/Blacksmith/smith": MARK });
+  const file = progressFileOf(manual, source, "build-1");
+  expect(file.entries["quest:Q2"]).toEqual({
+    manual: { source: "manual", state: "found" },
+    save: { source: "save", state: "completed" },
+  });
+  expect(file.entries["feature:land/Blacksmith/smith"]).toEqual(MARK);
+  expect(file.save).toEqual({ ...source.label });
+  const read = decodeProgressFile(JSON.stringify(file));
+  expect(read?.save).toEqual(source.label);
+  expect(read?.entries["quest:Q2"]?.save?.state).toBe("completed");
+});
+
+test("Merge and Replace act per source: manual marks and save entries never cross", () => {
+  const incoming = progress({
+    "quest:Q": { save: { source: "save", state: "completed" } },
+    "feature:land/BanditCamp/camp": { save: { source: "save", state: "disabled" } },
+    "feature:land/Blacksmith/smith": MARK,
+  });
+  const { manual, save } = splitProgress(incoming);
+  expect(manual).toEqual(progress({ "feature:land/Blacksmith/smith": MARK }));
+  expect(save).toEqual({ "quest:Q": "completed", "feature:land/BanditCamp/camp": "completed" });
+
+  const current = progress({ "quest:Q3": MARK });
+  expect(mergeProgress(current, manual).entries).toEqual({
+    "quest:Q3": MARK,
+    "feature:land/Blacksmith/smith": MARK,
+  });
+
+  const previous = progressFileSource({
+    save: { "quest:Q2": "failed" },
+    label: undefined,
+    previous: undefined,
+    replace: false,
+    atlasBuild: "build-1",
+    now: 1,
+  });
+  const options = { save, label: join().label, previous, atlasBuild: "build-1", now: 2 };
+  const merged = progressFileSource({ ...options, replace: false });
+  expect(merged.entries).toEqual({ ...save, "quest:Q2": "failed" });
+  expect(merged.label).toMatchObject({
+    playthrough: "0123456789abcdef",
+    imported: true,
+    level: 12,
+  });
+  expect(merged.snapshot).toBeUndefined();
+  expect(merged.journalQuests).toEqual(["Q", "Q2"]);
+  expect(progressFileSource({ ...options, replace: true }).entries).toEqual(save);
+});
+
+test("a source joined under another build is joined again from its snapshot", () => {
+  const source = join(snapshot(), joinIndex(false));
+  expect(source.entries[HERB_1]).toBeUndefined();
+  const again = joinSnapshot(
+    source.snapshot!,
+    source.label,
+    joinIndex(),
+    "build-2",
+    source.syncedAt,
+  );
+  expect(again.atlasBuild).toBe("build-2");
+  expect(again.entries[HERB_1]).toBe("completed");
+  expect(again.label).toEqual(source.label);
+  expect(again.syncedAt).toBe(source.syncedAt);
+});

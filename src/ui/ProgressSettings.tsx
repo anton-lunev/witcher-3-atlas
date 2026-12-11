@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
+import { AsyncResult } from "effect/reactivity";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -13,8 +14,10 @@ import {
 } from "../components/ui/dialog.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import type { AtlasEntry } from "../data/schema.ts";
+import { progressFileOf, splitProgress } from "../saves/progress.ts";
+import { saveSourceAtom, storeProgressFileAtom } from "../saves/save-store.ts";
 import { validateImportAtom } from "../state/progress-import.ts";
-import { decodeProgressFile, mergeProgress } from "../state/progress-model.ts";
+import { atlasBuildOf, decodeProgressFile, mergeProgress } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
@@ -31,15 +34,7 @@ export function ProgressSettings(props: {
 }): ReactNode {
   const { t } = useTranslation();
   const [pending, setPending] = useState(false);
-  const atlasBuild =
-    props.atlas === undefined
-      ? undefined
-      : [
-          props.atlas.gameBuild,
-          ...props.atlas.regions
-            .map(({ manifest }) => manifest.slice(manifest.lastIndexOf("/") + 1))
-            .sort(),
-        ].join("/");
+  const atlasBuild = props.atlas === undefined ? undefined : atlasBuildOf(props.atlas);
   return (
     <Dialog
       open={props.open}
@@ -85,6 +80,9 @@ function ProgressDialog({
   const writable = edit !== undefined && storage.writable;
   const resettable = edit !== undefined && storage.resettable;
   const validate = useAtomSet(validateImportAtom, { mode: "promise" });
+  const storeSave = useAtomSet(storeProgressFileAtom, { mode: "promise" });
+  const sourceResult = useAtomValue(saveSourceAtom);
+  const source = AsyncResult.isSuccess(sourceResult) ? sourceResult.value : undefined;
   const fileHint = useId();
   const [files, setFiles] = useState<Array<File>>([]);
   const [status, setStatus] = useState<ImportStatus>();
@@ -94,9 +92,13 @@ function ProgressDialog({
     storage.status === "future" || storage.status === "invalid" ? storage.raw : undefined;
   const exportFile = (): void => {
     if (atlasBuild === undefined && exportRaw === undefined) return;
-    const data = new Blob([exportRaw ?? JSON.stringify({ ...storage.progress, atlasBuild })], {
-      type: "application/json",
-    });
+    const text =
+      exportRaw ??
+      (atlasBuild === undefined
+        ? undefined
+        : JSON.stringify(progressFileOf(storage.progress, source, atlasBuild)));
+    if (text === undefined) return;
+    const data = new Blob([text], { type: "application/json" });
     const url = URL.createObjectURL(data);
     const link = document.createElement("a");
     link.href = url;
@@ -120,10 +122,19 @@ function ProgressDialog({
         return;
       }
       const result = await validate(incoming);
-      const written = await edit((current) =>
-        replace ? result.progress : mergeProgress(current, result.progress),
-      );
+      // Each source takes its own half of the file; neither touches the other source.
+      const { manual, save } = splitProgress(result.progress);
+      const written = await edit((current) => (replace ? manual : mergeProgress(current, manual)));
       if (!written) return;
+      if (Object.keys(save).length > 0) {
+        await storeSave({
+          save,
+          label: incoming.save,
+          replace,
+          atlasBuild: incoming.atlasBuild,
+          now: Date.now(),
+        });
+      }
       setFiles([]);
       setStatus({
         kind: "imported",

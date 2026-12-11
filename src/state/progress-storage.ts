@@ -2,6 +2,15 @@ import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Effect } from "effect";
 import { KeyValueStore } from "effect/persistence/KeyValueStore";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { entryAtom } from "../data/atlas-data.ts";
+import { saveEvidence, showProgress, splitProgress } from "../saves/progress.ts";
+import {
+  pinnedChoiceOf,
+  rejoinAtom,
+  saveChoiceAtom,
+  saveSourceAtom,
+  storeProgressFileSave,
+} from "../saves/save-store.ts";
 import {
   EMPTY_PROGRESS,
   PROGRESS_KEY,
@@ -19,15 +28,57 @@ const unavailable: ProgressSnapshot = { ...loading, status: "unavailable" };
 const canReset = (status: ProgressSnapshot["status"]): boolean =>
   status === "ready" || status === "invalid";
 
+const hasSaveEntries = (progress: Progress): boolean =>
+  Object.values(progress.entries).some((entry) => entry.save !== undefined);
+
+// Save entries in atlas.progress, which only an import before 2026-12-11 wrote, move to a
+// "From a progress file" source once, under the progress lock; the manual parts stay.
+const migrate = (
+  store: KeyValueStore,
+  onPinned: (choice: ReturnType<typeof pinnedChoiceOf>) => void,
+) =>
+  Effect.promise(() =>
+    navigator.locks.request(PROGRESS_KEY, () =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const current = readStoredProgress(yield* store.get(PROGRESS_KEY));
+          if (current.status !== "ready" || !hasSaveEntries(current.progress)) return;
+          const { manual, save } = splitProgress(current.progress);
+          const { source, activated } = yield* storeProgressFileSave({
+            save,
+            label: undefined,
+            replace: false,
+            atlasBuild: "",
+            now: Date.now(),
+            activate: "if-none",
+          });
+          if (activated) onPinned(pinnedChoiceOf(source));
+          const entries = { ...manual.entries, ...current.unreadable };
+          yield* store.set(PROGRESS_KEY, JSON.stringify({ ...manual, entries }));
+        }).pipe(Effect.ignore),
+      ),
+    ),
+  );
+
 const readAtom = runtime.atom((get) => {
   const onStorage = (event: StorageEvent): void => {
     if (event.key === PROGRESS_KEY || event.key === null) get.refreshSelf();
   };
   window.addEventListener("storage", onStorage);
   get.addFinalizer(() => window.removeEventListener("storage", onStorage));
-  return KeyValueStore.use((store) => Effect.map(store.get(PROGRESS_KEY), readStoredProgress));
+  return KeyValueStore.use((store) =>
+    Effect.gen(function* () {
+      const snapshot = readStoredProgress(yield* store.get(PROGRESS_KEY));
+      if (snapshot.status !== "ready" || !hasSaveEntries(snapshot.progress)) return snapshot;
+      if (navigator.locks !== undefined) {
+        yield* migrate(store, (choice) => get.set(saveChoiceAtom, choice));
+      }
+      return readStoredProgress(yield* store.get(PROGRESS_KEY));
+    }),
+  );
 });
 
+// The manual source: atlas.progress, as it is stored.
 export const progressStorageAtom = Atom.make((get) => {
   const result = get(readAtom);
   const snapshot = AsyncResult.isSuccess(result)
@@ -43,7 +94,30 @@ export const progressStorageAtom = Atom.make((get) => {
   };
 });
 
-export const progressAtom = Atom.map(progressStorageAtom, (storage) => storage.progress);
+export const manualProgressAtom = Atom.map(progressStorageAtom, (storage) => storage.progress);
+
+// Herbs carry IdTags in the same extracts that list region worlds (both from 2026-12-11), and
+// atlas.json is at hand before any herbs file is.
+export const saveEvidenceAtom = Atom.make((get) => {
+  const entry = get(entryAtom);
+  const regions = AsyncResult.isSuccess(entry) ? entry.value.regions : [];
+  return saveEvidence(
+    new Set(regions.flatMap(({ id, worlds }) => (worlds === undefined ? [] : [id]))),
+  );
+});
+
+// What shows: the save decides the kinds it gives evidence for while it is chosen, the manual
+// marks decide the rest (save-sync plan, section 8).
+export const progressAtom = Atom.make((get) => {
+  get.mount(rejoinAtom);
+  const source = get(saveSourceAtom);
+  return showProgress(
+    get(manualProgressAtom),
+    AsyncResult.isSuccess(source) ? source.value : undefined,
+    get(saveChoiceAtom),
+    get(saveEvidenceAtom),
+  );
+});
 
 const editAtom = runtime.atom((get) => {
   const registry = get.registry;
@@ -81,6 +155,7 @@ const editAtom = runtime.atom((get) => {
   });
 });
 
+// Writes the manual source only: setFound, Reset and the manual half of Merge and Replace.
 export const editProgressAtom = Atom.map(editAtom, (result) =>
   AsyncResult.isSuccess(result) ? result.value : undefined,
 );
