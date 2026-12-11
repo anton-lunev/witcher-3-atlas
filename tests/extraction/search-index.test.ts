@@ -3,7 +3,9 @@ import { expect, test } from "vitest";
 import {
   ContainersFile,
   ItemDetailsFile,
+  FeaturesFile,
   LootFile,
+  QuestIndex,
   RegionId,
   SearchFile,
 } from "../../src/data/schema.ts";
@@ -183,4 +185,174 @@ test("a container a nest pin owns may hold what its tables draw, apart from what
   expect(byName.get("102")?.found).toEqual([nest]);
   expect(byName.get("102")?.mayHold).toBeUndefined();
   expect(() => Schema.decodeSync(SearchFile)(file)).not.toThrow();
+});
+
+test("a pinned container holds what its always-taken tables always give and may hold the rest", () => {
+  const pinnedLoot = Schema.decodeUnknownSync(LootFile)({
+    files: [layer],
+    items: [item("coin", "102"), item("ring", "201"), item("pearl", "202"), item("dust", "203")],
+    tables: [
+      {
+        id: "always",
+        rolls: { min: 2, max: 2 },
+        entries: [guaranteed("coin"), guaranteed("ring")],
+        source: 0,
+      },
+      {
+        id: "sometimes",
+        rolls: { min: 1, max: 1 },
+        entries: [guaranteed("pearl"), { ...guaranteed("dust"), quantity: { min: 0, max: 0 } }],
+        source: 0,
+      },
+    ],
+  });
+  const featured = Schema.decodeSync(ContainersFile)({
+    region: "fixture-land",
+    layers: [layer],
+    templates: [
+      {
+        path: "stash.w2ent",
+        params: [
+          { tables: [{ table: "always" }], alwaysPresent: true },
+          { tables: [{ table: "sometimes" }], alwaysPresent: false },
+        ],
+        pick: { min: 1, max: 1 },
+      },
+    ],
+    floors: [],
+    containers: [
+      {
+        id: "fixture-land/container/stash",
+        className: "W3Stash",
+        kind: "chest",
+        position: { x: 0, y: 0, z: 0 },
+        template: 0,
+        notable: [
+          { _tag: "PinnedByGame", featureId: "fixture-land/PlayerStash/stash", distance: 0 },
+        ],
+        pins: ["fixture-land/PlayerStash/stash"],
+        source: { layer: 0, chunk: 0 },
+      },
+    ],
+  });
+  const file = searchIndex({
+    regions: [
+      { id: FIXTURE_LAND, features: [], merchants: { ...merchants, merchants: [] }, featured },
+    ],
+    loot: pinnedLoot,
+  });
+  const byName = new Map<string, SearchFile["items"][number]>(
+    file.items.map((each) => [each.nameStringId, each]),
+  );
+  const stash = file.spots.findIndex((spot) => spot.sel === "fixture-land/PlayerStash/stash");
+  // Every entry of the always-present table is drawn at two rolls; the other param is one pick in two.
+  expect(byName.get("102")).toMatchObject({ found: [stash] });
+  expect(byName.get("201")).toMatchObject({ found: [stash] });
+  expect(byName.get("202")).toMatchObject({ found: [], mayHold: [stash] });
+  // An entry that gives none is no place at all.
+  expect(byName.has("203")).toBe(false);
+});
+
+test("a merchant's stock entry that gives none is no sale", () => {
+  const stockLoot = Schema.decodeUnknownSync(LootFile)({
+    files: [layer],
+    items: [item("sword_diagram", "100"), item("coin", "102")],
+    tables: [
+      {
+        id: "_store__fixture_trader",
+        rolls: { min: 1, max: 1 },
+        entries: [
+          guaranteed("sword_diagram"),
+          { ...guaranteed("coin"), quantity: { min: 0, max: 0 } },
+        ],
+        source: 0,
+      },
+    ],
+  });
+  const file = searchIndex({
+    regions: [{ id: FIXTURE_LAND, features: [], merchants }],
+    loot: stockLoot,
+  });
+  expect(file.items.map((each) => each.nameStringId)).toEqual(["100"]);
+});
+
+test("a quest with no start on the map is placed by its first objective with a point", () => {
+  const evidence = { join: "layer-entity", bundle: "b", depotPath: "p", index: 0 };
+  const point = (x: number) => ({
+    _tag: "Point",
+    tag: "t",
+    position: { x, y: 0, z: 0 },
+    evidence,
+  });
+  const quest = (id: string, objectives: ReadonlyArray<object>, starts: ReadonlyArray<object>) => ({
+    id,
+    type: "secondary",
+    titleStringId: "300",
+    expansion: "base",
+    journal: { bundle: "b", depotPath: `${id}.journal` },
+    starts,
+    objectives,
+  });
+  const objective = (
+    id: string,
+    order: number,
+    locations: ReadonlyArray<object>,
+    playOrder?: number,
+  ) => ({
+    id,
+    order,
+    stage: 0,
+    textStringId: "301",
+    locations,
+    ...(playOrder === undefined ? {} : { playOrder }),
+  });
+  const features = Schema.decodeUnknownSync(FeaturesFile)({
+    region: "fixture-land",
+    features: ["west", "east"].map((name, at) => ({
+      id: `fixture-land/RoadSign/${name}`,
+      sourceTag: name,
+      kind: "RoadSign",
+      pinType: "RoadSign",
+      position: { x: at * 1000, y: 0, z: 0 },
+      nameStringId: String(400 + at),
+      expansion: "base",
+      source: { bundle: "b", depotPath: "p", recordIndex: 0, contentHash: "" },
+    })),
+  }).features;
+  const quests = Schema.decodeUnknownSync(QuestIndex)({
+    region: "fixture-land",
+    quests: [
+      // No start: the objective that plays first, near the east signpost, though it is listed second.
+      quest(
+        "no-start",
+        [
+          objective("a", 0, [point(10)], 1),
+          objective("b", 1, [], 0),
+          objective("c", 2, [point(990)], 0),
+        ],
+        [],
+      ),
+      // A start with a point wins over any objective.
+      quest(
+        "started",
+        [objective("a", 0, [point(990)])],
+        [
+          {
+            marker: "notice-board",
+            graph: { bundle: "b", depotPath: "g", index: 0 },
+            location: point(5),
+          },
+        ],
+      ),
+      quest("nowhere", [objective("a", 0, [])], []),
+    ],
+  });
+  const file = searchIndex({
+    regions: [{ id: FIXTURE_LAND, features, quests }],
+  });
+  expect(file.quests.map(({ id, near }) => [id, near])).toEqual([
+    ["no-start", "401"],
+    ["started", "400"],
+    ["nowhere", undefined],
+  ]);
 });

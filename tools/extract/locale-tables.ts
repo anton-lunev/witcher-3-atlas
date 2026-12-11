@@ -51,10 +51,11 @@ export interface TableDiscovery {
   readonly unknown: ReadonlyArray<string>;
 }
 
-/** The table name and tag of a text table file name such as `esmx.w3strings`; `undefined` for any other name. */
+/** The table name and tag of a text table file name such as `esmx.w3strings`, in any letter case; `undefined` for any other name. */
 export function tableOf(fileName: string): { table: string; tag: LocaleTag } | undefined {
-  if (!fileName.endsWith(TABLE_SUFFIX)) return undefined;
-  const table = fileName.slice(0, -TABLE_SUFFIX.length);
+  const lower = fileName.toLowerCase();
+  if (!lower.endsWith(TABLE_SUFFIX)) return undefined;
+  const table = lower.slice(0, -TABLE_SUFFIX.length);
   const tag = TABLE_TAGS.get(table);
   return tag === undefined ? undefined : { table, tag };
 }
@@ -70,7 +71,7 @@ const directories = (dir: string): ReadonlyArray<string> =>
 const tableFiles = (dir: string): ReadonlyArray<string> =>
   existsSync(dir)
     ? readdirSync(dir)
-        .filter((name) => name.endsWith(TABLE_SUFFIX))
+        .filter((name) => name.toLowerCase().endsWith(TABLE_SUFFIX))
         .toSorted()
         .map((name) => join(dir, name))
     : [];
@@ -108,7 +109,8 @@ export function discoverTables(root: string): TableDiscovery {
 
 /**
  * One table from several: an ID or key the first table has wins over a later
- * one, so an expansion table only adds what the base game's lacks.
+ * one, so an expansion table only adds what the base game's lacks. An empty
+ * text counts as lacking, so a later table's text replaces it.
  */
 export function mergeTables(
   tables: readonly [StringTable, ...ReadonlyArray<StringTable>],
@@ -118,7 +120,8 @@ export function mergeTables(
   const strings = new Map(first.strings);
   const keys = new Map(first.keys);
   for (const table of rest) {
-    for (const [id, text] of table.strings) if (!strings.has(id)) strings.set(id, text);
+    for (const [id, text] of table.strings)
+      if ((strings.get(id) ?? "") === "") strings.set(id, text);
     for (const [hash, id] of table.keys) if (!keys.has(hash)) keys.set(hash, id);
   }
   return { ...first, strings, keys };
