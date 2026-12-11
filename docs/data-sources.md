@@ -1280,7 +1280,35 @@ The extractor corrects such pictures with two facts it has: the trigger outlines
   - **No metadata.** The picture exists only as a texture-cache entry (one mip, its pixel size); no `.xbm` or other file names it. The minimap script passes the area's position and yaw and the texture name, nothing else (`hudModuleMinimap2.ws` lines 324 to 332).
   - **No mirror, quarter turn or swap.** Flipped, turned by quarter turns or drawn at another world's scale, no picture fits clearly better against both the outline and the furniture; under a free shift, turn and scale a mirrored picture fits no better than the picture as drawn. Swapping in another floor's picture gives no consistent order: the largest picture of a house fits each of its floors best, as anything filling the box would.
   - **The furniture confirms the outlines, not the pictures.** The decoration's furniture lies along the outline's edges: the rooms fill the box. At their placement the pictures miss it. For example, under `04_a_2v_1f` only 0.46 of the furniture lies within 0.4 m of the drawn floor, and 0.18 is the picture's overlap with the outline. Fitting it needs ×1.7 and a shift of 3 to 5.5 m, depending on the reference, a scale and shift nothing in the data gives.
-  - These pictures are drawn smaller, off-centre or turned against their own building, the game shows them so, and the atlas leaves them as stored.
+  - These pictures are drawn smaller, off-centre or turned against their own building, and the game shows them so. The room fit below would place them only where two independent references agree on where they belong; none qualifies.
+- **Room fit.** After the variant twins, `fitRoom` (`tools/extract/room-fit.ts`) measures once more whether each Toussaint picture that the fit above left unchanged could be placed better. In build `5.0.0.1145604` it places none; it stays as a measured, gated check whose verdicts the coverage row `interior-room-fits` counts.
+  - **The furniture.** A layer entity built from a template keeps the GUID of the template's interior area, but its own `streamingDataBuffer` holds no furniture. `readAreaFurniture` (`tools/extract/furniture.ts`) reads every `.w2ent` that holds a `CR4InteriorAreaComponent`. A text scan comes first. For each area it keeps the template's meshes (`*MeshComponent`) whose height lies within the area's own height range, in the area's frame. A floor's furniture is then placed by its area as stored. In build `5.0.0.1145604`, 311 floors in all regions get 4 or more meshes (`MIN_FURNITURE`): 203 in Toussaint, 83 in Velen and Novigrad, 19 in White Orchard and 6 in Skellige. 4 area GUIDs appear in templates whose furniture differs; the template first by depot path is kept and the unresolved row `interior-furniture-guid` counts them.
+  - **Two fits.** The drawn area is fitted twice, by intersection over union pooled over the picture's floors with furniture: once to the trigger outlines, and once to the convex hull of the furniture. Each fit searches a free scale from ×0.5 to ×2 and a shift in picture pixels (4 px, refined to 0.5 px), so one picture gets one shift wherever it is drawn. The turn stays the game's: on near-square rooms neither reference tells quarter turns apart, and with turns allowed, `bob_house_rich_03_a_2v_1f`, which is aligned, would turn by 90°. The disagreement is the mean distance between where the two fits put the drawn samples; the move is the same distance between the stored placement and the trigger fit.
+  - **Rule.** In order, a picture is:
+    - `fits` or `disagree` when the two fits lie farther apart than `ROOM_TOLERANCE`: `disagree` only when the stored placement is also off (its overlap with the trigger or the furniture below the minimum below), `fits` otherwise.
+    - `fits` when the trigger fit moves the drawn floor by no more than `MOVE_LIMIT`.
+    - `low-overlap` when either fit's overlap is below `MIN_TRIGGER_OVERLAP` or `MIN_FURNITURE_OVERLAP`.
+    - `small-gain` when the trigger fit beats the stored placement by less than `TRIGGER_GAIN` against the trigger, or by less than `FURNITURE_GAIN` against the furniture.
+    - Refused by the roofs, as in the roof check above: `no-roofs`, `roofs-worse`, or `roofs-flat` when the mean roof score rises by less than `ROOF_GAIN`.
+    - Otherwise `fitted`, placed by its fit to the trigger: the floor's `centre` moves by the shift and its `metresPerPixel` takes the scale; the schema is unchanged. Only floors with furniture take part in the fit, so only they are moved.
+  - **Buildings stay whole.** A building's floors are judged together, as in the fit above. A fit stands only when every picture on that interior's floors has a consistent scale: fitted at scales within `SCALE_TOLERANCE` of each other, with a picture left as stored counting as ×1. Otherwise all its fitted pictures are refused as `building-refused`, repeated until nothing changes. Without this, the floor switcher would jump in scale between floors of one house.
+  - **Thresholds from aligned pictures.** They are measured on the Toussaint pictures with at least one floor with furniture that the plan alignment check grades not off against both the roofs and the trigger, one value per picture. Measured on 2026-12-10 with the shared extract of commit `2672289`, these are 9 pictures (24 floors; one picture has 6). Each threshold is a Tukey fence over the 9 values, with quartiles by linear interpolation:
+
+    | Threshold | Measured on the 9 aligned pictures | Q1 | Q3 | Fence | Value |
+    |---|---|---|---|---|---|
+    | `ROOM_TOLERANCE` | disagreement of the two fits, 0.07 to 4.13 m | 0.23 | 0.73 | upper, 1.48 | 1.48 m |
+    | `MOVE_LIMIT` | move of the trigger fit, 0.10 to 0.80 m | 0.19 | 0.39 | upper, 0.69 | 0.69 m |
+    | `MIN_TRIGGER_OVERLAP` | trigger fit overlap, 0.65 to 0.97 | 0.81 | 0.95 | lower, 0.60 | 0.6 |
+    | `MIN_FURNITURE_OVERLAP` | furniture fit overlap, 0.51 to 0.90 | 0.75 | 0.86 | lower, 0.58 | 0.58 |
+    | `TRIGGER_GAIN` | trigger overlap gained over the stored placement, 0.01 to 0.11 | 0.016 | 0.066 | upper, 0.14 | 0.14 |
+    | `FURNITURE_GAIN` | furniture overlap gained, −0.03 to 0.11 | −0.007 | 0.042 | upper, 0.12 | 0.12 |
+    | `SCALE_TOLERANCE` | \|ln\| of the ratio of the two fits' scales, 0.005 to 0.28 | 0.010 | 0.103 | upper, 0.24 | 0.24 |
+
+    On aligned pictures the fit's move and gain are search noise, so a correction must exceed their upper fence; a fit on a misplaced picture must overlap at least as well as the worst usual fit on an aligned one. The disagreement fence sets apart `bob_house_rich_05_a_corner_1v_1f` (1.93 m, 8 meshes) and `bob_house_poor_11_interior_3v_structure_02` (4.13 m), whose furniture lies largely outside the trigger.
+  - **Sensitivity.** Moving each threshold by one search step (0.2 m for the distances, 0.02 for the overlaps and gains) flips 6 of the 29 pictures, all between refusals: `bob_house_poor_01_interior_1v_structure_01` (move 0.70 m), `bob_house_rich_01_c_1v_1f` and `bob_house_rich_04_b_1v_1f` between `small-gain` and `fits`; `bob_house_rich_03_a_1v_2f` (move 0.57 m) from `fits` to `small-gain`; `bob_house_rich_03_a_1v_1f` and `bob_house_rich_04_b_2v_2f` (disagreement 1.56 and 1.52 m) from `disagree` to `fits` or `small-gain`. None would be placed. The nearest to placement is `bob_house_poor_01_interior_1v_structure_01`, whose gains (0.10 and 0.11) fall 0.04 and 0.01 short.
+  - **Gate.** The check runs only in `ROOM_FIT_REGIONS` (Toussaint). It skips pictures that the fit above corrected and pictures also drawn in another region. Outside Toussaint the same rule would reach other templates: thatched houses, beach houses and contraband ships. With the gate, no other region reads the furniture or changes.
+  - **Cost.** Reading the furniture takes about 5 s, the fits over the 29 Toussaint pictures about 49 s; together about 54 s of a 2 min extract on the machine measured, almost all of the picture stage's 57 s.
+  - **Result.** In build `5.0.0.1145604`, 29 pictures with furniture are judged and none is placed: 12 disagree, 9 already fit, 7 gain too little and 1 overlaps too little. `bob_house_rich_01_c_2v_2f`, placed by the first version of this rule at ×1.345, gains 0.16 against the trigger but only 0.01 against the furniture, and would also be refused with its building: its ground floor `01_c_2v_1f` stays as stored. `bob_house_rich_04_a_2v_1f` and `_2f` and `bob_house_rich_03_a_1v_3f` disagree. Under `03_a_1v_3f` the furniture stands where the picture is drawn, a top floor smaller than its building, while the trigger is the whole building and asks for ×1.49: the trigger is the wrong reference there, and the picture stays as stored.
 - **Roof resolution.** The roofs tell scales apart only to about twice the ring over the building's length, about 15% on an 8 m house. They judge whether a correction is worse, not which of two near scales is right. With the ring at 1.5 m the score plateaued and told neither scale nor turn apart.
 - The entity kind is left alone: its pictures are aligned to the world axes and drawn at their world's scale (Evidence, below).
 - The coverage row `interior-picture-fits` counts the pictures corrected and the reason for each one left alone; the `interior-scale` row of a region counts the corrected pictures it uses. In build `5.0.0.1145604`, over all regions, 58 of 259 pictures are corrected (55 in scale, 6 in turn). 86 already fit, 56 gain too little, 47 are refused because the roofs agree less, 2 because they agree no more (the tower above and `nov_very_rich_maison_reims_interior_sq310_1`), 6 have no roofed floor and 4 are refused with their building.
@@ -2271,7 +2299,7 @@ console.log(coverage.unresolved.filter((row) => row.kind.startsWith("gwent")));
 - **How a place gives a thing** is the list that names it, never the spot's kind: the schema checks that `sold` names only merchants, `found` only containers and pins, `picked` only herbs, and `won` only players and merchants, so the page's "Sold by", "Found in", "Picked at" and "Won from" follow the data.
 - **A container a pin shows** is that pin's spot: a notable container whose first pin is a map pin, such as a treasure hunt's hoard or a bandit camp's chest, gives its items `found` in the pin ("Found in Hidden Treasure").
 - **One character, one spot.** A Gwent player whose pin stands at a merchant of its template is that merchant; the player's pin gets no spot.
-- **Crafted from** comes from the item tooltip shards (Item tooltip, above): each diagram or formula with a row of its own adds its row to the row of the item its craft names, matched by name string ID. A craft of itself and a craft of a Gwent card are left out. The item view lists these diagrams and pins none: a diagram has its own places (`docs/ui.md` section 6.21).
+- **Crafted from** comes from the item tooltip shards (Item tooltip, above): each diagram or formula with a row of its own adds its row to the row of the item its craft names, matched by name string ID. A craft of itself and a craft of a Gwent card are left out. The item view lists these diagrams and pins none: a diagram has its own places (`docs/ui.md` section 6.22).
 - **Random loot is not a place**: a container's possible contents are draws from a pool, so only the items it always holds are `found` in it.
 - **Positions** are rounded to 0.1 m. A spot without a position (a merchant the game never places) opens its region with the selection only.
 
@@ -2311,3 +2339,58 @@ console.log(search.items.filter((item) => item.crafted).length, search.items.fil
 
 - The rules are the atlas's own, built on the merchants, Gwent, loot and quest sections above.
 - Not verified: that the nearest signpost by straight-line distance is the place a player would name; a quest is placed by its first start only, so a quest that starts in two places names the first.
+
+## Completion files
+
+`tools/extract/completion.ts` reads back each region's features, notable containers, quest index and merchants, as the extraction has just written them, and writes two files that `atlas.json` lists (`completion`, `completionKeys`). The world view's figures (`docs/ui.md` section 6.21) come from them without a region file. The grouping rule is `completionKeys` in `src/data/completion.ts`, which has no Node imports: the extractor writes with it, the browser counts with it, and `tools/validate-dist.ts` recomputes both files from the region files with it and reports any difference.
+
+| File | What it holds |
+|---|---|
+| `data/completion.<hash>.json` (`CompletionFile`) | Per region, per group, the total: the number the region's legend badges add up to |
+| `data/completion-keys.<hash>.json` (`CompletionKeysFile`) | The same groups with the progress keys they count (`feature:…` for pins and merchants, `container:…`, `quest:…`), so found counts need only the player's progress |
+
+- **Groups** are the legend's badges summed, by the badge rules of `docs/ui.md` section 6.5: a pin type's features under its category (`categoryOf`), a pin standing for a notable container under the container's key, every quest of the region's index under its journal type, the notable containers no pin stands for, and the merchants with a position. Herbs and All containers have no badge and are left out.
+- **Two pins, one container** count twice, as their two badges do.
+- **Checked at build**: `tools/validate-dist.ts` recomputes both files from the shipped region files with the same rule and reports a region whose groups differ, a region listed twice, and one file without the other.
+
+### Counts
+
+Build 5.0.0.1145604, extracted on 2026-12-10:
+
+| Region | Total | Groups |
+|---|---|---|
+| Velen and Novigrad | 1,209 | General 144, Exploration 199, Buffs 37, Other 424, hidden 29, Main 43, Secondary 85, Contracts 20, Treasure hunts 37, Notable 66, Merchants 125 |
+| Skellige | 663 | General 82, Exploration 193, Buffs 28, Other 180, hidden 5, Main 14, Secondary 43, Contracts 9, Treasure hunts 21, Notable 40, Merchants 48 |
+| Toussaint | 472 | General 60, Exploration 140, Buffs 27, Other 74, Main 15, Secondary 42, Contracts 5, Treasure hunts 20, Notable 26, Merchants 63 |
+| White Orchard | 157 | General 12, Exploration 21, Buffs 10, Other 82, Main 4, Secondary 6, Contracts 1, Treasure hunts 4, Notable 5, Merchants 12 |
+| Kaer Morhen | 93 | General 6, Exploration 18, Buffs 5, Other 5, hidden 29, Main 9, Secondary 5, Treasure hunts 4, Notable 10, Merchants 2 |
+| Isle of Mists | 10 | Other 10 |
+| The Spiral | 8 | Buffs 1, Other 6, hidden 1 |
+| Vizima | 4 | General 1, Other 1, Main 2 |
+| Whole game | 2,616 | |
+
+| Measure | Value |
+|---|---|
+| Coverage row (`completion`) | 2,616 found and emitted |
+| Totals file | 2,133 bytes, 449 gzipped, 335 brotli |
+| Keys file | 168,563 bytes, 45,851 gzipped, 35,690 brotli |
+
+One file of keys and totals together would have put the 45 KB on every first visit; split, a visitor with nothing found loads 449 bytes.
+
+### Reproduce
+
+```sh
+pnpm run extract --game-root "<game root>"
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+const atlas = JSON.parse(readFileSync("public/atlas.json", "utf8"));
+for (const path of [atlas.completion, atlas.completionKeys]) {
+  const raw = readFileSync("public/" + path);
+  console.log(path, raw.length, gzipSync(raw, { level: 9 }).length);
+}
+const totals = JSON.parse(readFileSync("public/" + atlas.completion, "utf8"));
+for (const { region, groups } of totals.regions)
+  console.log(region, groups.reduce((sum, group) => sum + group.total, 0), groups.map((group) => group.group + " " + group.total).join(", "));
+'
+```

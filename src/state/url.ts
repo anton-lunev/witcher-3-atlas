@@ -24,7 +24,7 @@ export const SEARCH_FIELDS = {
   quest: QuestId,
   // A quest-start pin chosen on the map; never together with `sel`.
   start: QuestId,
-  // The item whose sources the map shows, by its name's string ID (docs/ui.md section 6.21). A
+  // The item whose sources the map shows, by its name's string ID (docs/ui.md section 6.22). A
   // number, as the router reads a bare `item=1077`; a string would be written quoted.
   item: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 } as const;

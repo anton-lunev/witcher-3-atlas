@@ -474,7 +474,7 @@ export function createFeatureLayer(
     const { motion } = cluster;
     if (motion === undefined) return;
     // OpenLayers hands postrender the full-opacity target, not the layer's dimmed canvas
-    // (docs/ui.md 6.21), so a glide on a dimmed layer takes the layer's opacity itself.
+    // (docs/ui.md 6.22), so a glide on a dimmed layer takes the layer's opacity itself.
     const context = event.context as CanvasRenderingContext2D | undefined;
     const alpha = context?.globalAlpha ?? 1;
     if (context !== undefined) context.globalAlpha = alpha * layer.getOpacity();

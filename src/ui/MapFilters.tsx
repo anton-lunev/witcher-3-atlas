@@ -45,6 +45,8 @@ export function MapFilters(props: {
   readonly catalogPinTypes?: ReadonlyArray<string>;
   readonly quests?: QuestIndex | undefined;
   readonly settings?: ReactNode;
+  // The region's completion figure, above the legend's settings (docs/ui.md section 6.21).
+  readonly summary?: ReactNode;
   readonly onResetCatalog?: () => void;
   // Hide all also takes the catalogue's own layers off: all containers and picked herbs.
   readonly onHideCatalog?: () => void;
@@ -93,6 +95,7 @@ export function MapFilters(props: {
           total: formatNumber(drawn.total, i18n.language),
         })}
       </p>
+      {props.summary}
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
         <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
           <GroupPinsSetting />

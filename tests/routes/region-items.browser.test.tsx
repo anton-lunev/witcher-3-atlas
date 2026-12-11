@@ -1,5 +1,5 @@
 /// <reference types="@vitest/browser-playwright" />
-// The item view (docs/ui.md section 6.21): an item's sources as pins over the dimmed map, a panel
+// The item view (docs/ui.md section 6.22): an item's sources as pins over the dimmed map, a panel
 // that sums them up per region, opened from search or an item line, left by Close, Escape or Back.
 import { Schema } from "effect";
 import OlMap from "ol/Map";

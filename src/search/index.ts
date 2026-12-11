@@ -29,7 +29,7 @@ export type SearchTarget =
   | { readonly kind: "quest"; readonly region: RegionId; readonly quest: SearchQuest }
   | { readonly kind: "spot"; readonly region: RegionId; readonly spot: SearchSpot };
 
-// An item row opens the item's sources on the map rather than a place (docs/ui.md section 6.21).
+// An item row opens the item's sources on the map rather than a place (docs/ui.md section 6.22).
 export interface ItemTarget {
   readonly kind: "item";
   readonly item: number;

@@ -4,7 +4,7 @@ import type { CollectionEvent } from "ol/Collection";
 import { OBJECTIVE_OVERLAY } from "../quests/objective-layer.ts";
 import { PIN_OVERLAY } from "./features.ts";
 
-// docs/ui.md section 6.21: the other pins stay readable for orientation, the asked-for ones lead.
+// docs/ui.md section 6.22: the other pins stay readable for orientation, the asked-for ones lead.
 export const DIMMED_OPACITY = 0.3;
 
 const dims = (layer: BaseLayer, highlight: BaseLayer): boolean => {

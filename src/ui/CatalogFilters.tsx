@@ -10,12 +10,13 @@ import {
   containerSymbol,
   filterKind,
   herbName,
+  isFeatured,
   merchantKindName,
   merchantPosition,
   type ContainerFilter,
   type HerbRows,
 } from "../data/catalog.ts";
-import { isFeatured, type Catalog } from "../data/useCatalog.ts";
+import type { Catalog } from "../data/useCatalog.ts";
 import type { ContainersFile, MerchantsFile, ItemId, StringsFile } from "../data/schema.ts";
 import { pinTypeShown } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";

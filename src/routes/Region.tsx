@@ -146,6 +146,7 @@ import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
+import { RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
@@ -164,7 +165,7 @@ const STATE = `${MAP_SCREEN} flex items-center justify-center p-2.5`;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
 const NOTABLE_ROW = [CONTAINER_PIN];
 const NO_ROWS: ReadonlyArray<string> = [];
-// An item's sources answer no legend row: the user asked for them (docs/ui.md section 6.21).
+// An item's sources answer no legend row: the user asked for them (docs/ui.md section 6.22).
 const EVERY_PIN: Filters = { hiddenCategories: [], hiddenExpansions: [] };
 const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((pins: ReadonlyArray<Feature>) => features.concat(pins)),
@@ -303,7 +304,7 @@ function RegionPage(): ReactNode {
   const mapPins = withCatalogPins(
     withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
   )(catalog.pins);
-  // The item view (docs/ui.md section 6.21): the item's sources from the search file, and this
+  // The item view (docs/ui.md section 6.22): the item's sources from the search file, and this
   // region's as pins.
   const itemName = itemOf(search);
   const searchResult = useOptionalDataAtom(itemName !== undefined, searchAtom);
@@ -1006,6 +1007,7 @@ function RegionPage(): ReactNode {
         />
       }
       catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+      summary={<RegionCompletion region={id} legend={legend} strings={strings} />}
       catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
       onResetCatalog={catalog.reset}
       onHideCatalog={catalog.hide}
@@ -1189,7 +1191,7 @@ function RegionPage(): ReactNode {
       <Collapsible
         open={legendOpen}
         onOpenChange={setLegendOpen}
-        // While an item's sources show, its panel takes the legend's place (docs/ui.md 6.21).
+        // While an item's sources show, its panel takes the legend's place (docs/ui.md 6.22).
         className={itemName === undefined ? "contents" : "hidden"}
       >
         <div data-map-cover="left" className={`${PART} lg:top-32 lg:left-15`}>

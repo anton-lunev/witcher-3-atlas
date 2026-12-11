@@ -301,7 +301,7 @@ export function SearchBox({
   }
 
   // The page's region when it has a source of the item, else the region with the most
-  // (docs/ui.md section 6.21).
+  // (docs/ui.md section 6.22).
   function openItem(target: ItemTarget, loaded: SearchIndex): void {
     const { file: searched } = loaded;
     const found = findSources(searched, target.name);

@@ -204,7 +204,7 @@ function ItemPopover(props: {
 }
 
 // A nameless item has no item view, as it has no search row: a view titled by its kind word would
-// stand for every nameless item of that kind (docs/ui.md 6.21).
+// stand for every nameless item of that kind (docs/ui.md 6.22).
 const viewable = (strings: StringsFile | undefined, id: StringId | undefined) =>
   namedItemText(strings, id) === undefined ? undefined : id;
 

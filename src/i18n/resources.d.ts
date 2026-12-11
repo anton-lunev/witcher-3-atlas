@@ -147,6 +147,19 @@ export default interface Resources {
         "nightLater": "Here at night, once the story has moved them here."
       }
     },
+    "completion": {
+      "details": "Completion by category",
+      "figure": "{{found}} / {{total}} · {{percent}}",
+      "game": "Whole game",
+      "gameMeter": "Whole game completion",
+      "heading": "Completion",
+      "region": "Region completion",
+      "regionMeter": "Completion of {{name}}",
+      "totalOnly_one": "{{total}} place or quest",
+      "totalOnly_other": "{{total}} places and quests",
+      "value_one": "{{found}} of {{total}} place or quest found, {{percent}}",
+      "value_other": "{{found}} of {{total}} places and quests found, {{percent}}"
+    },
     "design": {
       "family": {
         "barlow": "Barlow Condensed",
@@ -227,6 +240,8 @@ export default interface Resources {
       "allRegions": "All regions",
       "card": {
         "announcement": "{{name}}: places {{places}}, quests {{quests}}",
+        "announcementCompletion": "{{name}}: places {{places}}, quests {{quests}}, completion {{completion}}",
+        "completion": "Completion",
         "label": "{{name}} summary",
         "places": "Places",
         "quests": "Quests",

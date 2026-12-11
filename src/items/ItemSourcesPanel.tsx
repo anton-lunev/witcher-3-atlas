@@ -38,7 +38,7 @@ export type ItemSourcesState =
   | { readonly _tag: "failed" }
   | { readonly _tag: "ready"; readonly file: SearchFile; readonly found: ItemSources | undefined };
 
-// docs/ui.md section 6.21: the panel chooses, the map shows. It names the item, sums up this
+// docs/ui.md section 6.22: the panel chooses, the map shows. It names the item, sums up this
 // region's sources and lists the other regions that have any; no place is listed.
 export function ItemSourcesPanel(props: {
   readonly name: StringId;
