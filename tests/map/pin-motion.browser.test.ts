@@ -20,6 +20,7 @@ import {
 } from "../../src/map/features.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
+import { ZoomFrozenLayer } from "../../src/map/zoom-frozen-layer.ts";
 import { pinArtSet } from "../browser.ts";
 import { feature } from "../builders.ts";
 
@@ -248,21 +249,50 @@ test("a glide that ends while the view animates stays drawn until the animation 
   expect(pinGlides(pins)).toEqual([]);
 });
 
-test("the pin layer is drawn anew on every frame of a pan, and kept while a zoom animates", async () => {
+test("the pin layer is built at the view's resolution through a pan, at the zoom's start through a zoom", async () => {
   const { map, view, pins } = await mount();
-  const updating = async () =>
-    new Promise<boolean>((resolve) =>
-      pins.once("postrender", () => resolve(pins.getUpdateWhileAnimating())),
+  if (!(pins instanceof ZoomFrozenLayer)) throw new Error("not a zoom-frozen layer");
+  const built = async () =>
+    new Promise<readonly [number | undefined, number]>((resolve) =>
+      pins.once("postrender", (event) =>
+        resolve([pins.builtResolution(), event.frameState!.viewState.resolution]),
+      ),
     );
   view.animate({ center: [20, 0], duration: GLIDE_MS * 4 });
   await new Promise((resolve) => map.once("postrender", resolve));
   expect(view.getAnimating()).toBe(true);
-  expect(await updating()).toBe(true);
+  const [panBuilt, panAt] = await built();
+  expect(panBuilt).toBe(panAt);
   await expect.poll(() => view.getAnimating(), { timeout: GLIDE_MS * 12 }).toBe(false);
   view.animate({ resolution: 0.5, duration: GLIDE_MS * 4 });
   await new Promise((resolve) => map.once("postrender", resolve));
   expect(view.getAnimating()).toBe(true);
-  expect(await updating()).toBe(false);
+  const [zoomBuilt, zoomAt] = await built();
+  expect(zoomBuilt).toBe(1);
+  expect(zoomAt).toBeLessThan(1);
+});
+
+test("a zoom out draws the pins it uncovers before it lands, without reclustering", async () => {
+  // 150 m out: past the view and the render buffer at the split, in view at 1 m per px.
+  const { map, view, pins } = await mount([feature("c", "NoticeBoard", 150, 0)]);
+  view.setResolution(SPLIT);
+  await new Promise((resolve) => map.once("postrender", resolve));
+  await expect.poll(() => hidden(pins).length === 0 && pinGlides(pins).length === 0).toBe(true);
+  const apart = positions(pins);
+  expect(apart).toHaveLength(3);
+  const seen: Array<{ readonly ink: number; readonly clusters: number }> = [];
+  const record = (event: RenderEvent) => {
+    const resolution = event.frameState!.viewState.resolution;
+    if (view.getAnimating() && resolution > 0.8) {
+      seen.push({ ink: inkAt(map, event, [150, 0]), clusters: positions(pins).length });
+    }
+  };
+  pins.on("postrender", record);
+  view.animate({ resolution: 1, duration: GLIDE_MS * 8 });
+  await expect.poll(() => view.getAnimating(), { timeout: GLIDE_MS * 16 }).toBe(false);
+  pins.un("postrender", record);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every(({ ink, clusters }) => ink > 0 && clusters === 3)).toBe(true);
 });
 
 test("with reduced motion a split is drawn at once, without a glide", async () => {

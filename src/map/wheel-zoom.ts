@@ -1,4 +1,3 @@
-import { easeOut } from "ol/easing";
 import EventType from "ol/events/EventType";
 import Interaction from "ol/interaction/Interaction";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
@@ -17,6 +16,28 @@ const MAX_DELTA = 2;
 const TRACKPAD_THRESHOLD = 4;
 const TRACKPAD_GAP_MS = 400;
 const TRACKPAD_IDLE_MS = 80;
+// easeOut's slope at its start; a steeper start would overshoot the target (docs/ui.md section 8).
+const MAX_SLOPE = 3;
+
+// A cubic from slope `slope` at its start to rest at its end; slope 3 is OpenLayers' easeOut.
+export const easeFrom =
+  (slope: number) =>
+  (t: number): number =>
+    slope * t * (1 - t) ** 2 + t * t * (3 - 2 * t);
+
+const slopeAt = (slope: number, t: number): number => (1 - t) * (slope * (1 - 3 * t) + 6 * t);
+
+// How far a negative slope's ease turns back past its start, as a share of its distance (≤ 0).
+const dip = (slope: number): number => (slope >= 0 ? 0 : easeFrom(slope)(slope / (3 * slope - 6)));
+
+// The wheel zoom under way, in resolution, which OpenLayers' animation moves in a straight line.
+interface Flight {
+  readonly from: number;
+  readonly to: number;
+  readonly start: number;
+  readonly duration: number;
+  readonly slope: number;
+}
 
 // Replaces OpenLayers' MouseWheelZoom, whose 80 ms debounce stalls the first frame of every wheel
 // notch and whose cancelAnimations drops the remaining delta during rapid scrolling (docs/ui.md §8).
@@ -27,6 +48,7 @@ export class WheelZoom extends Interaction {
   private pendingZoom: number | undefined;
   private lastDelta = 0;
   private lastPixel: Pixel = [0, 0];
+  private flight: Flight | undefined;
 
   override setMap(map: OlMap | null): void {
     if (map === null) this.clearTrackpad();
@@ -43,6 +65,7 @@ export class WheelZoom extends Interaction {
     }
     this.mode = undefined;
     this.pendingZoom = undefined;
+    this.flight = undefined;
   }
 
   // One interaction until no wheel event has come for TRACKPAD_IDLE_MS: `moveend` waits for it.
@@ -107,7 +130,10 @@ export class WheelZoom extends Interaction {
     const targetResolution = view.getResolutionForZoom(targetZoom);
     if (targetResolution === undefined) return false;
 
+    const from = view.getResolution();
+    const speed = view.getAnimating() ? this.speed(Date.now()) : 0;
     if (view.getAnimating()) view.cancelAnimations();
+    this.flight = undefined;
     if (prefersReducedMotion()) {
       this.pendingZoom = undefined;
       // Instant steps in a burst are one gesture, so the URL, React and the names update once at
@@ -123,12 +149,55 @@ export class WheelZoom extends Interaction {
     }
 
     this.pendingZoom = targetZoom;
+    // A tick mid-zoom carries on at the zoom's speed: the next ease starts at that slope, and
+    // shorter where the target is too near to reach at it without overshooting. A reversal's
+    // negative slope turns back past the start by its momentum, about 0.15 × speed × duration,
+    // held within the view's resolutions, which OpenLayers does not hold an animation to.
+    const distance = from === undefined ? 0 : targetResolution - from;
+    const reach = distance === 0 ? 0 : (speed * ZOOM_DURATION_MS) / distance;
+    let slope = speed === 0 ? MAX_SLOPE : Math.min(reach, MAX_SLOPE);
+    if (slope < 0 && from !== undefined) {
+      const limit = distance > 0 ? view.getMinResolution() : view.getMaxResolution();
+      const room = (limit - from) / distance;
+      if (dip(slope) < room) {
+        let low = slope;
+        let high = 0;
+        for (let step = 0; step < 32; step++) {
+          const middle = (low + high) / 2;
+          if (dip(middle) < room) low = middle;
+          else high = middle;
+        }
+        slope = high;
+      }
+    }
+    const flight: Flight = {
+      from: from ?? targetResolution,
+      to: targetResolution,
+      start: Date.now(),
+      duration: reach > MAX_SLOPE ? (MAX_SLOPE * distance) / speed : ZOOM_DURATION_MS,
+      slope,
+    };
+    this.flight = flight;
     view.animate(
-      { resolution: targetResolution, anchor, duration: ZOOM_DURATION_MS, easing: easeOut },
+      {
+        resolution: targetResolution,
+        anchor,
+        duration: flight.duration,
+        easing: easeFrom(flight.slope),
+      },
       (completed) => {
+        if (this.flight === flight) this.flight = undefined;
         if (completed && this.pendingZoom === targetZoom) this.pendingZoom = undefined;
       },
     );
     return false;
+  }
+
+  // Resolution per ms of the wheel zoom under way, on OpenLayers' clock.
+  private speed(now: number): number {
+    const flight = this.flight;
+    if (flight === undefined || flight.duration <= 0) return 0;
+    const t = clamp((now - flight.start) / flight.duration, 0, 1);
+    return ((flight.to - flight.from) / flight.duration) * slopeAt(flight.slope, t);
   }
 }

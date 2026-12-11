@@ -129,14 +129,10 @@ export function CatalogRowButton(props: {
     >
       <ItemIcon icon={entry.icon} />
       <span className="grid min-w-0">
-        <span className={`truncate w3-type-row ${QUALITY.get(entry.quality ?? 1) ?? ""}`}>
-          {name}
-        </span>
-        <span className={`truncate ${ROW_SUB}`}>
-          {facts.filter((fact) => fact !== "").join(" · ")}
-        </span>
+        <span className={`w3-type-row ${QUALITY.get(entry.quality ?? 1) ?? ""}`}>{name}</span>
+        <span className={ROW_SUB}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
         {props.badges.length === 0 ? null : (
-          <span id={badgesId} className="truncate text-w3-quest w3-type-counter">
+          <span id={badgesId} className="text-w3-quest w3-type-counter">
             {props.badges.join(" · ")}
           </span>
         )}

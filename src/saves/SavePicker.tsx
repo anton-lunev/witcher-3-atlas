@@ -15,6 +15,7 @@ import { activeLocaleAtom, entryAtom, stringsAtom, successOf } from "../data/atl
 import { regionName } from "../data/names.ts";
 import type { AtlasEntry, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { useTruncatedTitle } from "../ui/truncated-title.ts";
 import { chooseSaveAtom, importedApartAtom, saveListAtom } from "./folder-atoms.ts";
 import type { SaveListing } from "./folder.ts";
 import {
@@ -217,6 +218,7 @@ const goneLabel = (
 export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
   const { t } = useTranslation();
   const { value, fixed, groups, short } = useSaveOptions();
+  const chipTitle = useTruncatedTitle(props.compact ? short : "");
   const listings = [...useAtomValue(saveListAtom), ...useAtomValue(importedApartAtom)];
   const choose = useAtomSet(chooseSaveAtom, { mode: "promise" });
   const setChoice = useAtomSet(saveChoiceAtom);
@@ -263,9 +265,15 @@ export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
           Filters tab, docs/ui.md 9.2) never links, as its effects wait for the tab. */}
       <SelectTrigger
         aria-label={props.compact ? t("save.pickerCompact") : t("save.picker")}
-        className={`${FIELD} cursor-pointer justify-between gap-2 text-start text-w3-input hover:text-w3-bright data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "h-10 w-full px-2 text-xl"}`}
+        className={`${FIELD} cursor-pointer justify-between gap-2 text-start text-w3-input hover:text-w3-bright data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "min-h-10 w-full px-2 py-1 text-xl"}`}
       >
-        <span className="min-w-0 truncate pt-px">
+        {/* The compact chip truncates beside the status, its list showing each save whole; the full
+            picker wraps a longer label. */}
+        <span
+          ref={chipTitle.ref}
+          className={`min-w-0 pt-px ${props.compact ? "truncate" : "text-pretty"}`}
+          title={chipTitle.title}
+        >
           {props.compact
             ? short
             : (items.flatMap(flat).find((each) => each.value === value)?.label ?? short)}

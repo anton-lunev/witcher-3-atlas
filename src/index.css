@@ -315,6 +315,12 @@
     --w3-type-scale: 0.8;
   }
 }
+/* Five panel tabs share the 20 rem side panel of a turned phone or tablet (docs/ui.md section 9.4). */
+@media (width < 64rem) and (orientation: landscape) {
+  :root {
+    --w3-panel-tab-scale: 0.8;
+  }
+}
 
 /* A part scrolled into view stops above the attribution (docs/ui.md section 6.3). */
 :root:has(.atlas-map) {
@@ -420,6 +426,12 @@
 }
 @utility w3-type-tab {
   font-size: calc(var(--w3-size-tab) * var(--w3-type-scale));
+  line-height: 1.15;
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+@utility w3-type-panel-tab {
+  font-size: calc(var(--w3-size-tab) * min(var(--w3-type-scale), var(--w3-panel-tab-scale, 1)));
   line-height: 1.15;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
