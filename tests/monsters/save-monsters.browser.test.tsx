@@ -114,6 +114,54 @@ test("with a save the card shows the paragraphs it unlocked, its known line and 
     .toBeVisible();
 });
 
+test("the monster view and the Bestiary tab read the same save as the card", async () => {
+  const [, second = ""] = PARAGRAPH_GUIDS;
+  await storeSave(
+    savedWith(
+      [
+        { guid: WOLF, parent: "BE570000-00000000-00000000-000000FF", status: "active" },
+        { guid: second, parent: WOLF, status: "active" },
+      ],
+      30,
+    ),
+  );
+  await openApp(`/fixture-land?x=120&y=-40&res=0.5&monster=${WOLF}`);
+  const view = page.getByRole("region", {
+    name: fill(en.monster.view.heading, { name: "Fixture Wolf" }),
+  });
+  await expect.element(view.getByText(/; 30 with enemy upscaling$/u), SAVED).toBeVisible();
+  await expect.element(view.getByText(en.monster.known)).toBeVisible();
+  await expect.element(view.getByText("They fear fire.")).toBeVisible();
+  expect(view.getByText("Wolves hunt in packs.").query()).toBeNull();
+  const details = fill(en.monster.view.detailsOf, { name: "Fixture Wolf" });
+  await view.getByRole("button", { name: fill(en.monster.spoilersOf, { name: details }) }).click();
+  await expect.element(view.getByText("Wolves hunt in packs.")).toBeVisible();
+  await view
+    .getByRole("button", {
+      name: fill(en.monster.view.close, {
+        heading: fill(en.monster.view.heading, { name: "Fixture Wolf" }),
+      }),
+    })
+    .click();
+  await page.getByRole("tab", { name: en.monster.browse.tab }).click();
+  const library = page.getByRole("region", { name: en.monster.browse.library });
+  const known = library.getByRole("checkbox", { name: en.monster.browse.known });
+  await expect.element(known).toBeEnabled();
+  await known.click();
+  await expect
+    .element(
+      library.getByRole("button", {
+        name: fill(en.monster.browse.choose, { name: "Fixture Wolf" }),
+      }),
+    )
+    .toBeVisible();
+  expect(
+    library
+      .getByRole("button", { name: fill(en.monster.browse.choose, { name: "FixtureDrowner" }) })
+      .query(),
+  ).toBeNull();
+});
+
 test("a save whose player is above the monster raises it to the player's level", async () => {
   await storeSave(savedWith([{ guid: PARAGRAPH_GUIDS[0], parent: WOLF, status: "active" }], 30));
   await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
