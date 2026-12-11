@@ -23,6 +23,16 @@ const search = Schema.decodeUnknownSync(SearchFile)(CATALOG_FILES[SEARCH]);
 const stringsPath = `/${atlas.locales[0]?.strings ?? ""}`;
 const strings = Schema.decodeUnknownSync(StringsFile)(CATALOG_FILES[stringsPath]);
 
+const browserSearch = {
+  ...search,
+  regions: [...search.regions, "other-land"],
+  monsters: search.monsters?.map((monster) =>
+    monster.entry === WOLF
+      ? { ...monster, spawns: [...monster.spawns, { region: 1, count: 1 }] }
+      : monster,
+  ),
+};
+
 export const BESTIARY_BROWSER_FILES = {
   ...CATALOG_FILES,
   [ATLAS]: {
@@ -40,15 +50,7 @@ export const BESTIARY_BROWSER_FILES = {
     ...strings,
     strings: { ...strings.strings, "9001200": "Other Land" },
   },
-  [SEARCH]: {
-    ...search,
-    regions: [...search.regions, "other-land"],
-    monsters: search.monsters?.map((monster) =>
-      monster.entry === WOLF
-        ? { ...monster, spawns: [...monster.spawns, { region: 1, count: 1 }] }
-        : monster,
-    ),
-  },
+  [SEARCH]: browserSearch,
   [FEATURES]: {
     region: "fixture-land",
     features: [...PLACES, featureJson("fixture_nest", "MonsterNest", -20, 70)],
@@ -80,6 +82,19 @@ const loot = CATALOG_FILES[LOOT_REQUEST] as {
 const journal = BESTIARY_BROWSER_FILES[`/${BESTIARY}`];
 export const FULL_ENTRY_FILES = {
   ...BESTIARY_BROWSER_FILES,
+  [SEARCH]: {
+    ...browserSearch,
+    items: [
+      ...search.items,
+      {
+        nameStringId: "9001150",
+        quality: 2,
+        sold: [search.spots.findIndex((spot) => spot._tag === "Merchant")],
+        found: [],
+        picked: [],
+      },
+    ],
+  },
   [`/${BESTIARY}`]: {
     ...journal,
     quests: [{ id: Q1, titleStringId: "9001180" }],

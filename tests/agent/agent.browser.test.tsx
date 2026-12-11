@@ -1862,6 +1862,36 @@ test("an agent filters the Bestiary, opens the monster view and follows its cont
   await expect.poll(() => param("monster")).toBeNull();
 });
 
+test("an agent can distinguish two oils with the same name", async () => {
+  const journal = FULL_ENTRY_FILES[`/${BESTIARY}`];
+  const loot = FULL_ENTRY_FILES[LOOT_REQUEST];
+  serve({
+    ...FULL_ENTRY_FILES,
+    [`/${BESTIARY}`]: {
+      ...journal,
+      entries: journal.entries.map((entry) =>
+        entry.id === WOLF ? { ...entry, oils: ["fixture_oil", "second_oil"] } : entry,
+      ),
+    },
+    [LOOT_REQUEST]: {
+      ...loot,
+      items: [
+        ...loot.items,
+        { id: "second_oil", nameStringId: "9001150", quality: 2, category: "oil", quest: false },
+      ],
+    },
+  });
+  await openApp("/fixture-land?entity=bestiary/fixture-wolf");
+  const labels = [1, 2].map((number) =>
+    fill(en.monster.full.oilOf, { oil: `Beast Oil (${number})`, name: "Fixture Wolf" }),
+  );
+  for (const name of labels) await expect.element(page.getByRole("button", { name })).toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining(labels));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: labels[1]!, action: "press" });
+  await expect.poll(() => param("item")).toBe("9001150");
+});
+
 test("an agent previews and reads a full entry, then follows the map and oil links", async () => {
   serve(FULL_ENTRY_FILES);
   const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
@@ -1883,8 +1913,9 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
     expect.element(page.getByRole("button", { name: label, exact: true })).toBeVisible();
   await expect.element(page.getByRole("tab", { name: browse.tab })).toBeVisible();
   await act({ ref: en.layout.choose, action: "setValue", args: ["bestiary"] });
-  await visible(open);
-  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([preview, open]));
+  await visible(preview);
+  expect(expectEveryoneNamed()).toContain(preview);
+  expect(expectEveryoneNamed()).not.toContain(open);
   expect(duplicates()).toEqual([]);
   await act({ ref: preview, action: "setOpen", args: [true] });
   await visible(fromPreview);
@@ -1916,6 +1947,7 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
   await act({ ref: enlarge, action: "press" });
   const done = fill(en.monster.pictureCloseOf, { name: owner });
   await visible(done);
+  expect(duplicates()).toEqual([]);
   await act({ ref: done, action: "press" });
   await act({ ref: full.copy, action: "press" });
   await expect
@@ -1923,13 +1955,16 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
     .toBe("bestiary/fixture-wolf");
   await act({ ref: close, action: "press" });
   await expect.poll(() => param("entity")).toBeNull();
-  await act({ ref: open, action: "press" });
+  await act({ ref: preview, action: "setOpen", args: [true] });
+  await visible(fromPreview);
+  await act({ ref: fromPreview, action: "press" });
   await visible(show);
   await act({ ref: show, action: "press" });
   await expect.poll(() => param("monster")).toBe(WOLF);
   await visible(open);
   await act({ ref: open, action: "press" });
   await visible(quest);
+  expect(duplicates()).toEqual([]);
   await act({ ref: quest, action: "press" });
   await expect.poll(() => param("quest")).toBe(Q1);
   expect(param("entity")).toBeNull();
@@ -1944,6 +1979,7 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
   await visible(oil);
   await act({ ref: oil, action: "press" });
   await expect.poll(() => param("item")).toBe("9001150");
+  await expect.element(page.getByRole("heading", { name: "Where to get Beast Oil" })).toBeVisible();
   expect(param("entity")).toBeNull();
 });
 

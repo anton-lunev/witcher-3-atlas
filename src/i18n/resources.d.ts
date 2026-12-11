@@ -579,6 +579,7 @@ export default interface Resources {
         "carries": "Always carries",
         "close": "Close full entry for {{name}}",
         "copy": "Copy link to this bestiary entry",
+        "dialog": "{{name}} · Full bestiary entry",
         "flies": "Flies · inside Yrden it cannot take off",
         "immune": "Not affected by",
         "kinds_one": "{{type}} ({{number}} kind)",

@@ -37,6 +37,8 @@ import { QUALITY } from "./item-quality.ts";
 // 1 px on top centres a line's text on its 32 px icon by the caps, as in every row (docs/ui.md §6.8).
 export const LINE_TEXT = "pt-px";
 export { QUALITY };
+export const ITEM_LINK =
+  "text-start underline decoration-w3-sub underline-offset-2 hover:text-w3-bright";
 const SUB = "text-w3-sub";
 const HEADING = "font-medium text-w3-title";
 const CARD_ITEM = "gwint";
@@ -83,6 +85,7 @@ interface Tips {
   readonly list: { readonly current: HTMLElement | null };
   // In a merchant's stock an item takes the player's level (docs/data-sources.md, Item tooltip).
   readonly stock: boolean;
+  readonly linkNames: boolean;
   readonly catalog: TipCatalog | undefined;
 }
 
@@ -114,11 +117,19 @@ const sideFor = (list: HTMLElement | null): "left" | "right" | "bottom" => {
 export function ItemTipsProvider(props: {
   readonly children: ReactNode;
   readonly stock?: boolean;
+  readonly linkNames?: boolean;
   readonly catalog?: TipCatalog | undefined;
 }): ReactNode {
   const list = useRef<HTMLDivElement>(null);
   return (
-    <ItemTips value={{ list, stock: props.stock === true, catalog: props.catalog }}>
+    <ItemTips
+      value={{
+        list,
+        stock: props.stock === true,
+        linkNames: props.linkNames === true,
+        catalog: props.catalog,
+      }}
+    >
       <div ref={list}>{props.children}</div>
     </ItemTips>
   );
@@ -318,7 +329,11 @@ export function ItemLine(props: {
     <>
       <span className="flex items-center gap-2">
         <ItemIcon icon={item?.icon} />
-        <span className={`${LINE_TEXT} ${QUALITY.get(item?.quality ?? 1) ?? ""}`}>{name}</span>
+        <span
+          className={`${LINE_TEXT} ${tips?.linkNames ? ITEM_LINK : ""} ${QUALITY.get(item?.quality ?? 1) ?? ""}`}
+        >
+          {name}
+        </span>
       </span>
       {props.children}
     </>
@@ -487,7 +502,7 @@ function RefLine(props: {
         <Button
           onClick={() => openItem(nameStringId)}
           aria-label={t("items.openLabel", { name })}
-          className={`text-start underline decoration-w3-sub underline-offset-2 hover:text-w3-bright ${QUALITY.get(item.quality ?? 1) ?? ""}`}
+          className={`${ITEM_LINK} ${QUALITY.get(item.quality ?? 1) ?? ""}`}
         >
           {name}
         </Button>

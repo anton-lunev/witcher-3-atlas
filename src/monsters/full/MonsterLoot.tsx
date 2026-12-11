@@ -35,7 +35,7 @@ export function MonsterLoot(props: {
       <h5 className="font-medium text-w3-title w3-type-counter">{t("monster.drops")}</h5>
       {carries.length === 0 ? null : (
         <div className="grid gap-1">
-          <h6 className="w3-list-icon-heading text-w3-sub">{t("monster.full.carries")}</h6>
+          <h6 className="text-w3-sub">{t("monster.full.carries")}</h6>
           <ul>
             {carries.map((id, i) => (
               <ItemLine
@@ -53,7 +53,7 @@ export function MonsterLoot(props: {
       )}
       {drops.length === 0 ? null : (
         <div className="grid gap-1">
-          <h6 className="w3-list-icon-heading text-w3-sub">{t("catalog.may")}</h6>
+          <h6 className="text-w3-sub">{t("catalog.may")}</h6>
           <Entries
             entries={drops}
             items={items}

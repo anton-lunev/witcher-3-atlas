@@ -5,13 +5,13 @@ import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import { lootIndex } from "../data/loot-contents.ts";
-import { itemName, plainGameText, textOf } from "../data/names.ts";
+import { itemName } from "../data/names.ts";
 import type { BestiaryEntry, BestiaryId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ROW_BUTTON } from "../items/browse-row.tsx";
-import { TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
-import { entryLevel, levelLabel } from "./model.ts";
+import { entryLevel, levelLabel, signName } from "./model.ts";
 import { MonsterIcon } from "./MonsterIcon.tsx";
 import { Resistances } from "./Resistances.tsx";
 import { healthLabel, places } from "./traits.ts";
@@ -85,7 +85,7 @@ export function BestiaryRow(props: {
       >
         <Button
           aria-label={t("monster.browse.choose", { name })}
-          className={`${ROW_BUTTON} pe-36! odd:bg-transparent! hover:bg-w3-row-hover!`}
+          className={`${ROW_BUTTON} pe-11! odd:bg-transparent! hover:bg-w3-row-hover!`}
           onFocus={() => setOpen(true)}
           onClick={choose}
         >
@@ -96,14 +96,6 @@ export function BestiaryRow(props: {
           </span>
         </Button>
         <div className="absolute inset-y-0 end-0 flex items-center">
-          <Button
-            disabled={props.onEntry === undefined}
-            aria-label={t("monster.full.openOf", { name })}
-            className="min-h-11 cursor-pointer px-2 text-w3-quest underline underline-offset-2 hover:text-w3-bright"
-            onClick={(event) => show(event.currentTarget)}
-          >
-            {t("monster.full.open")}
-          </Button>
           <PopoverTrigger
             ref={info}
             aria-label={preview}
@@ -113,13 +105,15 @@ export function BestiaryRow(props: {
           </PopoverTrigger>
         </div>
         <PopoverContent
+          container={document.body}
+          sideOffset={0}
           initialFocus="none"
           anchor={anchor}
           side={props.sheet ? "bottom" : "right"}
           align="start"
           collisionPadding={8}
           aria-label={preview}
-          className="z-50 grid max-h-[calc(100dvh-1rem)] w-88 max-w-w3-viewport-inner w3-frame gap-3 overflow-y-auto bg-w3-panel p-3 text-w3-body w3-type-counter w3-scroll"
+          className={`${PANEL_GLASS} z-50 grid max-h-[calc(100dvh-1rem)] w-88 max-w-w3-viewport-inner gap-3 overflow-y-auto p-3 text-w3-body w3-type-counter w3-scroll`}
         >
           {open ? (
             <>
@@ -178,10 +172,7 @@ function PreviewTraits(props: {
           <h5 className="text-w3-title">{t("monster.weaknesses")}</h5>
           <ul className="flex flex-wrap items-center gap-2">
             {entry.weaknesses.map((w) => {
-              if (w._tag === "Sign")
-                return (
-                  <li key={w.sign}>{plainGameText(textOf(strings, w.labelStringId) ?? w.sign)}</li>
-                );
+              if (w._tag === "Sign") return <li key={w.sign}>{signName(w, props.strings, t)}</li>;
               const item = items.get(w.item);
               const name = itemName(strings, item);
               return (
