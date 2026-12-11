@@ -54,7 +54,7 @@ export interface TemplateLoot {
   readonly keyItemName: string | undefined;
   /** It includes a mesh of `HOLLOW_TREE_MESHES`, directly or through another template. */
   readonly hollowTree: boolean;
-  /** The entity object's `displayName` string ID, else the first include's; `undefined` for none. */
+  /** The entity object's `displayName` string ID, else the first of its `includes` that has one. */
   readonly displayName: number | undefined;
   /** The entity object's class, else the template's `entityClass`. */
   readonly entityClass?: string | undefined;
@@ -238,7 +238,9 @@ export function createTemplateLootReader(
       const deeper = read(include);
       if (deeper === undefined) continue;
       hollowTree ||= deeper.hollowTree;
-      displayName ??= deeper.displayName;
+      // A name passes down only through `includes`; no spawned loot entity has a readable one
+      // (docs/data-sources.md, Container loot, Referred templates).
+      if (stated.has(include)) displayName ??= deeper.displayName;
       // Loot comes only from an include or a loot entity the scripts spawn, not from a remains or
       // an appearance's template (docs/data-sources.md, Container loot, Referred templates).
       if (!stated.has(include) && !spawned.has(include)) continue;
