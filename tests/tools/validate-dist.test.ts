@@ -582,3 +582,55 @@ test("a quest-placed table must be marked placed, be a quest's, and be named by 
     `placed table without placed: true and a quest giver: ${plain!.id} in ${full}`,
   ]);
 });
+
+test("a bestiary entry a spawn or search row names, a spawn's nest pin and an entry's drops must exist", () => {
+  const dist = goodDist();
+  const entry = entryOf(dist);
+  const manifestPath = entry.regions[0]!.manifest;
+  const monsters = posix.join(
+    posix.dirname(manifestPath),
+    manifestOf(join(dist, manifestPath)).files.monsters!,
+  );
+  const spawn = {
+    id: "fixture-land/Encounter/fixture_wolves",
+    position: { x: 0, y: 0, z: 0 },
+    across: 100,
+    entries: [{ entry: "WOLF-GUID" }, { entry: "NOWHERE-GUID" }],
+    conditions: [],
+    availability: "new-game",
+    nest: "fixture-land/MonsterNest/none",
+    expansion: "base",
+    source: { _tag: "Encounter", bundle: "b", depotPath: "p", chunk: 1 },
+  };
+  writeFileSync(join(dist, monsters), JSON.stringify({ region: "fixture-land", spawns: [spawn] }));
+  const bestiary = entry.bestiary!;
+  writeFileSync(
+    join(dist, bestiary),
+    JSON.stringify({
+      families: [],
+      entries: [
+        {
+          id: "WOLF-GUID",
+          tag: "FixtureWolf",
+          weaknesses: [],
+          descriptions: [],
+          drops: ["fixture_unknown_table"],
+          quests: [],
+          expansion: "base",
+          regions: [],
+          source: { bundle: "b", depotPath: "p", recordIndex: 0, contentHash: "" },
+        },
+      ],
+      quests: [],
+    }),
+  );
+  const search = readJson(join(dist, entry.search!)) as { monsters?: Array<unknown> };
+  search.monsters = [{ entry: "LOST-GUID", nameStringId: "9001101", spawns: [] }];
+  writeFileSync(join(dist, entry.search!), JSON.stringify(search));
+  expect(validateDist(dist)).toEqual([
+    `unknown bestiary entry: LOST-GUID in ${entry.search}`,
+    `unknown bestiary entry: NOWHERE-GUID in ${monsters}`,
+    `unknown loot table: fixture_unknown_table in ${bestiary}`,
+    `unknown nest pin: fixture-land/MonsterNest/none in ${monsters}`,
+  ]);
+});

@@ -909,7 +909,7 @@ async function extractOpened(
         );
   const bestiary = writeBestiary(dataDir, { families: [], entries: [], quests: [] });
   const worldView = await buildWorldView(context, areas, regions, totals);
-  const search = buildSearch(context, written, lootFile?.file, gwentFile);
+  const search = buildSearch(context, written, lootFile?.file, gwentFile, bestiary);
   const completion = buildCompletion(context, written);
 
   // The game's own interface texts the app lays over a catalogue (locales plan, D8).
