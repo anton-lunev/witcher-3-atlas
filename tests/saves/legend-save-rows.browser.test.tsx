@@ -49,12 +49,7 @@ for (const width of [1920, 1440]) {
     const icon = label.previousElementSibling!;
     const iconMiddle = box(icon).left + box(icon).width / 2 - box(row).left;
     const labelLeft = box(label).left - box(row).left;
-    for (const name of [
-      en.filters.groupPins,
-      en.progress.hideFound,
-      en.save.followPlayer,
-      en.save.onlyKnown,
-    ]) {
+    for (const name of [en.filters.groupPins, en.progress.hideFound, en.save.onlyKnown]) {
       const check = page.getByRole("checkbox", { name }).element();
       const line = check.closest("label")!;
       const text = textOf(line);

@@ -44,7 +44,7 @@ const playerLayer = () =>
     | VectorLayer<VectorSource<Feature<Point>>>
     | undefined;
 const marker = () => playerLayer()?.getSource()?.getFeatures()[0];
-const follow = () => page.getByRole("checkbox", { name: en.save.followPlayer });
+const follow = () => page.getByRole("button", { name: en.save.followPlayer });
 
 test("the marker sits on the player, turned by the save's yaw as the game's map turns it", async () => {
   await storeSave();
@@ -109,7 +109,7 @@ test("Manual marks only hides the marker", async () => {
 test("Follow player centres the map, the zoom buttons keep it, and a pan turns it off", async () => {
   await storeSave();
   await openRegion("/fixture-land?x=0&y=0&res=0.25");
-  await expect.element(follow()).not.toBeChecked();
+  await expect.element(follow()).toHaveAttribute("aria-pressed", "false");
   await follow().click();
   await expect
     .poll(() => [param("x"), param("y")], FOLLOWED)
@@ -121,12 +121,12 @@ test("Follow player centres the map, the zoom buttons keep it, and a pan turns i
   zoomBy(lastMap().getView(), 1);
   await expect.poll(() => param("res"), FOLLOWED).not.toBe("0.25");
   await quiet();
-  await expect.element(follow()).toBeChecked();
+  await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
   // A drag moves the centre off the player.
   lastMap()
     .getView()
     .setCenter([PLAYER.x + 60, PLAYER.y]);
-  await expect.element(follow()).not.toBeChecked();
+  await expect.element(follow()).toHaveAttribute("aria-pressed", "false");
   expect(localStorage.getItem("atlas.followPlayer")).toBe("false");
 });
 
@@ -148,7 +148,7 @@ test("the first follow from the whole region zooms in to a middle level, never t
   await storeSave(saveSource({ syncedAt: 2 }));
   await quiet();
   expect(view.getZoom()).toBe(1);
-  await expect.element(follow()).toBeChecked();
+  await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a new snapshot moves a following map, and a selection stops it", async () => {
@@ -158,12 +158,12 @@ test("a new snapshot moves a following map, and a selection stops it", async () 
   await expect.poll(() => param("x"), FOLLOWED).toBe(String(PLAYER.x));
   await storeSave(saveSource({ syncedAt: 2, player: { ...saveSource().player, x: -60, y: 10 } }));
   await expect.poll(() => [param("x"), param("y")], FOLLOWED).toEqual(["-60", "10"]);
-  await expect.element(follow()).toBeChecked();
+  await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
   const url = new URL(location.href);
   url.searchParams.set("sel", "fixture-land/RoadSign/fixture_crossing");
   history.pushState(history.state, "", url);
   dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
-  await expect.element(follow()).not.toBeChecked();
+  await expect.element(follow()).toHaveAttribute("aria-pressed", "false");
 });
 
 test("a following map switches to the region the player is in", async () => {
@@ -184,7 +184,7 @@ test("a following map switches to the region the player is in", async () => {
   await expect
     .poll(() => marker()?.getGeometry()?.getCoordinates(), FOLLOWED)
     .toEqual([PLAYER.x, PLAYER.y]);
-  await expect.element(follow()).toBeChecked();
+  await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
 });
 
 // Counts the moveend events that arrive with no animation running: where Follow checks the centre.
@@ -229,7 +229,7 @@ test("in a landscape phone Follow stays on and puts the player clear of the cont
   const ends = restingMoveEnds();
   await follow().click();
   await expect.poll(() => ends.value, FOLLOWED).toBeGreaterThan(0);
-  await expect.element(follow()).toBeChecked();
+  await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
   const box = overMap();
   const [x = 0, y = 0] = playerPixel();
   const at = { x: box.left + x, y: box.top + y };

@@ -31,7 +31,6 @@ import {
   toggled,
 } from "./FilterRow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
-import { FollowPlayerSetting } from "../saves/FollowPlayerSetting.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { LanguageSwitch } from "./LanguageSwitch.tsx";
@@ -123,9 +122,8 @@ export function MapFilters(props: {
             <span className={LEGEND_CHECK_LABEL}>{t("progress.hideFound")}</span>
           </label>
           {saveActive ? (
-            // One full-width row: in the auto column the longer labels would squeeze Guide links.
+            // One full-width row: in the auto column the longer label would squeeze Guide links.
             <div className="flex flex-wrap gap-1 lg:col-span-full lg:gap-x-0.5">
-              <FollowPlayerSetting />
               <label className={LEGEND_CHECK_ROW}>
                 <GameCheckbox
                   checked={filters.onlyKnown === true}

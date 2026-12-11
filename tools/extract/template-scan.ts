@@ -54,7 +54,7 @@ export interface TemplateScan {
 }
 
 /** The names-table text of a resource, read without parsing it, to skip templates cheaply. */
-function namesText(bytes: Uint8Array): string {
+export function namesText(bytes: Uint8Array): string {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < CR2W_TABLE_HEADERS_AT + 8) return "";
   const offset = view.getUint32(CR2W_TABLE_HEADERS_AT, true);

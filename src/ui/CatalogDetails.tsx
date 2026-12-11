@@ -31,6 +31,7 @@ import {
   LINE_TEXT,
   type LineContext,
   lineContexts,
+  type TipItem,
 } from "./ItemList.tsx";
 
 const merchantPinType = pinTypeLookup<MerchantsFile["pinTypes"][number]>();
@@ -49,7 +50,7 @@ function useRange() {
 
 export function Entries(props: {
   readonly entries: ReadonlyArray<LootEntry>;
-  readonly items: ReturnType<typeof lootIndex>["items"];
+  readonly items: ReadonlyMap<ItemId, TipItem>;
   readonly loot: LootFile | undefined;
   readonly strings: StringsFile | undefined;
   readonly section: string;

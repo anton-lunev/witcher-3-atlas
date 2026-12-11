@@ -8,6 +8,7 @@ import { stableJson } from "../../tools/extract/json.ts";
 import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts";
 import { UI_ELEMENTS, buildUiElements } from "../../tools/extract/ui-elements.ts";
 import { FIXTURE_PARTS } from "../../tools/fixtures/build.ts";
+import { WOLF_GUID } from "../../tools/fixtures/bestiary.ts";
 import { uiElementsPart } from "../../tools/fixtures/ui-elements.ts";
 import { writeRoutePages } from "../../tools/route-pages.ts";
 import {
@@ -583,6 +584,26 @@ test("a quest-placed table must be marked placed, be a quest's, and be named by 
   ]);
 });
 
+test("the bestiary's art, names and every locale's descriptions are checked", () => {
+  const dist = goodDist();
+  const entry = entryOf(dist);
+  const bestiary = readJson(join(dist, entry.bestiary!)) as {
+    entries: Array<{ icon?: string; nameStringId?: string }>;
+  };
+  const icon = bestiary.entries.find(({ icon }) => icon !== undefined)!.icon!;
+  rmSync(join(dist, icon));
+  writeFileSync(join(dist, "data/bestiary/stray.0000000000000000.webp"), "");
+  bestiary.entries[0]!.nameStringId = "123";
+  writeFileSync(join(dist, entry.bestiary!), JSON.stringify(bestiary));
+  const russian = entry.locales.find(({ tag }) => tag === "ru")!.bestiaryStrings!;
+  writeFileSync(join(dist, russian), JSON.stringify({ locale: "ru", strings: {} }));
+  const problems = validateDist(dist);
+  expect(problems).toContain(`missing file: ${icon}`);
+  expect(problems).toContain("file no data file names: data/bestiary/stray.0000000000000000.webp");
+  expect(problems).toContain(`unknown string: 123 in ${entry.bestiary}`);
+  expect(problems).toContain("bestiary strings of ru do not hold the bestiary's paragraphs");
+});
+
 test("a bestiary entry a spawn or search row names, a spawn's nest pin and an entry's drops must exist", () => {
   const dist = goodDist();
   const entry = entryOf(dist);
@@ -595,7 +616,7 @@ test("a bestiary entry a spawn or search row names, a spawn's nest pin and an en
     id: "fixture-land/Encounter/fixture_wolves",
     position: { x: 0, y: 0, z: 0 },
     across: 100,
-    entries: [{ entry: "WOLF-GUID" }, { entry: "NOWHERE-GUID" }],
+    entries: [{ entry: WOLF_GUID }, { entry: "NOWHERE-GUID" }],
     conditions: [],
     availability: "new-game",
     nest: "fixture-land/MonsterNest/none",
@@ -604,26 +625,11 @@ test("a bestiary entry a spawn or search row names, a spawn's nest pin and an en
   };
   writeFileSync(join(dist, monsters), JSON.stringify({ region: "fixture-land", spawns: [spawn] }));
   const bestiary = entry.bestiary!;
-  writeFileSync(
-    join(dist, bestiary),
-    JSON.stringify({
-      families: [],
-      entries: [
-        {
-          id: "WOLF-GUID",
-          tag: "FixtureWolf",
-          weaknesses: [],
-          descriptions: [],
-          drops: ["fixture_unknown_table"],
-          quests: [],
-          expansion: "base",
-          regions: [],
-          source: { bundle: "b", depotPath: "p", recordIndex: 0, contentHash: "" },
-        },
-      ],
-      quests: [],
-    }),
-  );
+  const bestiaryFile = readJson(join(dist, bestiary)) as {
+    entries: Array<{ id: string; drops: Array<string> }>;
+  };
+  bestiaryFile.entries[0]!.drops.push("fixture_unknown_table");
+  writeFileSync(join(dist, bestiary), JSON.stringify(bestiaryFile));
   const search = readJson(join(dist, entry.search!)) as { monsters?: Array<unknown> };
   search.monsters = [{ entry: "LOST-GUID", nameStringId: "9001101", spawns: [] }];
   writeFileSync(join(dist, entry.search!), JSON.stringify(search));

@@ -39,7 +39,7 @@ export interface FixtureLootParam {
 }
 
 /** Each stored property of `param`, typed as the game stores it. */
-function paramProperties(param: FixtureLootParam): ReadonlyArray<FixtureProperty> {
+export function paramProperties(param: FixtureLootParam): ReadonlyArray<FixtureProperty> {
   return [
     prop("name", "CName", param.name),
     prop(
@@ -225,6 +225,10 @@ const MONSTERS_XML = xml([
   // A nest's pool that no placed container draws from.
   '\t<loot name="_monster__Fixture_Nest" quantity_min="1" quantity_max="1">',
   entry("Fixture Fang", 1),
+  "\t</loot>",
+  // The fixture wolf's and hound's templates name it (tools/fixtures/bestiary.ts).
+  '\t<loot name="_monster__Fixture_wolf" quantity_min="1" quantity_max="1">',
+  entry("Fixture Fang", 20),
   "\t</loot>",
   '\t<loot name="_monster__Panther_guardian" quantity_min="1" quantity_max="1">',
   entry("Fixture Essence", 2.5),

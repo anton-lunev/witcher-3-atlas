@@ -82,7 +82,13 @@ export function MonsterEntry(props: {
         loot={props.loot}
         strings={strings}
       />
-      <MonsterDrops drops={entry.drops} name={controlName} loot={props.loot} strings={strings} />
+      <MonsterDrops
+        drops={entry.drops}
+        uncertain={entry.uncertainDrops}
+        name={controlName}
+        loot={props.loot}
+        strings={strings}
+      />
       {entry.quests.length === 0 ? null : (
         <section
           aria-label={t("monster.contractsOf", { name: controlName })}

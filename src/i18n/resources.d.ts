@@ -654,7 +654,6 @@ export default interface Resources {
       "title": "Atlas progress",
       "tooLarge": "Choose a progress file no larger than {{size}} MiB.",
       "unavailable": "Could not check this file against the atlas. Try again.",
-      "unmark": "Unmark",
       "unreadable": "Some progress entries could not be read. They are kept until you reset progress."
     },
     "quests": {
@@ -893,13 +892,6 @@ export default interface Resources {
       "goInside": "Go inside the selected place (map focused)",
       "heading": "Keyboard shortcuts",
       "help": "Show this list",
-      "hints": {
-        "close": "Close",
-        "filters": "Filters",
-        "help": "Shortcuts",
-        "quests": "Quests",
-        "search": "Search"
-      },
       "keys": {
         "enter": "Enter",
         "space": "Space"
@@ -913,6 +905,7 @@ export default interface Resources {
       "search": "Go to the search field",
       "searchPalette": "Go to the search field, even from another field",
       "singleKeys": "Single-key shortcuts",
+      "withKey": "{{label}} ({{key}})",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out"
     }

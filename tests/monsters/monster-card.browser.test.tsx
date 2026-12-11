@@ -6,8 +6,14 @@ import type { ReactNode } from "react";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { bestiaryStringsAtom, DEFAULT_LOCALE, lootAtom } from "../../src/data/atlas-data.ts";
-import { LootFile, type BestiaryId } from "../../src/data/schema.ts";
+import {
+  bestiaryStringsAtom,
+  catalogStringsAtom,
+  DEFAULT_LOCALE,
+  itemCatalogAtom,
+  lootAtom,
+} from "../../src/data/atlas-data.ts";
+import { ItemCatalogFile, LootFile, type BestiaryId } from "../../src/data/schema.ts";
 import i18n, { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
@@ -112,6 +118,54 @@ test("the card says when and where the spawn is out, then the entry's level, wea
     .toBeVisible();
   // No save: neither the known line nor an upscaled level.
   expect(page.getByText(en.monster.known).query()).toBeNull();
+  await view.unmount();
+});
+
+test("an item the loot file lacks or leaves unnamed takes its name and icon from the item catalogue", async () => {
+  await i18nReady;
+  const OIL_ICON = "data/items/fixture_oil.0123456789abcdef.webp";
+  const catalog = Schema.decodeSync(ItemCatalogFile)({
+    items: [
+      { id: "fixture_oil", nameStringId: "9001160", category: "oil", icon: OIL_ICON },
+      { id: "wolf_pelt", nameStringId: "9001161", category: "crafting" },
+    ],
+    quests: [],
+  });
+  const value = AtomRegistry.make({
+    initialValues: [
+      [
+        lootAtom,
+        // No oil, and the pelt without a name, as a creature-only item is in the real loot file.
+        AsyncResult.success({
+          ...loot,
+          items: [{ id: loot.items[1]!.id, category: "crafting", quality: 1, quest: false }],
+        }),
+        { skipInitialRun: true },
+      ],
+      [itemCatalogAtom, AsyncResult.success(catalog), { skipInitialRun: true }],
+      [
+        catalogStringsAtom(DEFAULT_LOCALE),
+        AsyncResult.success({
+          locale: "en",
+          strings: { "9001160": "Catalogue Oil", "9001161": "Catalogue Pelt" },
+        }),
+        { skipInitialRun: true },
+      ],
+    ],
+  });
+  const view = await render(
+    shell(<MonsterCard spawn={wolves} index={index} strings={strings} />, value),
+  );
+  const weak = page.getByRole("region", {
+    name: fill(en.monster.weaknessesOf, { name: "Fixture Wolf" }),
+  });
+  await expect.element(weak.getByText("Catalogue Oil")).toBeVisible();
+  const icon = weak.getByRole("listitem").first().element().querySelector("img");
+  expect(icon?.getAttribute("src")).toMatch(/fixture_oil\.0123456789abcdef\.webp$/);
+  const drops = page.getByRole("region", {
+    name: fill(en.monster.dropsOf, { name: "Fixture Wolf" }),
+  });
+  await expect.element(drops.getByText("Catalogue Pelt")).toBeVisible();
   await view.unmount();
 });
 

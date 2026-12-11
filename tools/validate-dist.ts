@@ -79,7 +79,7 @@ const decodeGwent = Schema.decodeUnknownSync(GwentFile);
 const decodeItemDetails = Schema.decodeUnknownSync(ItemDetailsFile);
 const decodeItemCatalog = Schema.decodeUnknownSync(ItemCatalogFile);
 // The folders whose every file a data file names, each named by its content hash.
-const ART_FOLDERS: ReadonlyArray<string> = ["data/items/", "data/gwent/"];
+const ART_FOLDERS: ReadonlyArray<string> = ["data/items/", "data/gwent/", "data/bestiary/"];
 const HASHED_NAME = /\.([0-9a-f]{16})\.[a-z]+$/;
 // The pin type of a Gwent player (docs/data-sources.md, Gwent).
 const GWENT_PLAYER = "GwentPlayer";
@@ -340,6 +340,42 @@ export function validateDist(
   for (const row of search?.monsters ?? []) {
     requireEntry(atlas.search ?? "", row.entry);
     if (row.icon !== undefined) requireHashed(row.icon);
+  }
+  // The bestiary's art, names in the strings file, descriptions in each locale's bestiary strings
+  // with the English IDs (docs/data-sources.md, Bestiary).
+  if (atlas.bestiary !== undefined && bestiary !== undefined) {
+    const file = atlas.bestiary;
+    for (const { icon, picture } of bestiary.entries) {
+      if (icon !== undefined) requireHashed(icon);
+      if (picture !== undefined) requireHashed(picture);
+    }
+    const names = [
+      ...bestiary.families.map(({ nameStringId }) => nameStringId),
+      ...bestiary.entries.flatMap(({ nameStringId, weaknesses }) => [
+        nameStringId,
+        ...weaknesses.map((weakness) =>
+          weakness._tag === "Sign" ? weakness.labelStringId : undefined,
+        ),
+      ]),
+      ...bestiary.quests.map(({ titleStringId }) => titleStringId),
+    ];
+    for (const id of names) {
+      if (id !== undefined && englishIds !== undefined && !englishIds.has(id))
+        problems.add(`unknown string: ${id} in ${file}`);
+    }
+    const paragraphs = new Set<string>(
+      bestiary.entries.flatMap(({ descriptions }) => descriptions.map(({ stringId }) => stringId)),
+    );
+    for (const locale of atlas.locales) {
+      if (locale.bestiaryStrings === undefined) {
+        problems.add(`no bestiary strings for ${locale.tag}`);
+        continue;
+      }
+      const texts = readManifest(locale.bestiaryStrings, decodeStrings);
+      if (texts === undefined) continue;
+      if (!sameIds(Object.keys(texts.strings), paragraphs))
+        problems.add(`bestiary strings of ${locale.tag} do not hold the bestiary's paragraphs`);
+    }
   }
   // A quest-placed table is a container's and its quest's; docs/data-sources.md, Quest-placed items.
   const lootTables = new Map(loot?.tables.map((table) => [table.id, table]) ?? []);

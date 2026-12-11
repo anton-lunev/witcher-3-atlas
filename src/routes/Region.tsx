@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -123,9 +124,9 @@ import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { useTrackerClearance } from "./tracker-clearance.ts";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import type { ShortcutId } from "../shortcuts/registry.ts";
-import { ShortcutCheckRow, ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
+import { ShortcutCheckRow, ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
-import { useShortcutAria } from "../shortcuts/useShortcutAria.ts";
+import { useShortcutAria, useShortcutTooltip } from "../shortcuts/useShortcutAria.ts";
 import {
   FeatureProgressAliases,
   progressKeyOf,
@@ -291,6 +292,7 @@ function OverviewWithCard(props: {
   readonly desktop: boolean;
   readonly zoomKeys: { readonly in: string | undefined; readonly out: string | undefined };
   readonly onCopyView: (opener: HTMLElement) => void;
+  readonly sheetFull: boolean;
 }): ReactNode {
   const card = useAtomValue(props.cardAtom);
   return (
@@ -299,6 +301,7 @@ function OverviewWithCard(props: {
       card={props.desktop ? card : null}
       zoomKeys={props.zoomKeys}
       onCopyView={props.onCopyView}
+      sheetFull={props.sheetFull}
     />
   );
 }
@@ -367,6 +370,7 @@ function RegionPage(): ReactNode {
   const mapRegion = useRef<RegionId>(undefined);
   const searchField = useRef<HTMLInputElement>(null);
   const ariaKeys = useShortcutAria();
+  const shortcutTooltip = useShortcutTooltip();
   const [helpOpen, setHelpOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
@@ -904,9 +908,6 @@ function RegionPage(): ReactNode {
       ? objectiveProgressKey(focusedObjective.id)
       : (selectedKey ?? startKey ?? (quest === undefined ? undefined : questProgressKey(quest.id)));
   const progressShortcut = ariaKeys(["markFound"]);
-  // Quests and objectives are done, not found (docs/ui.md §6.18).
-  const questTarget =
-    focusedObjective !== undefined || (selectedKey === undefined && shortcutKey !== undefined);
   const shortcutKeys =
     focusedRow === undefined || shortcutKey === undefined
       ? [shortcutKey]
@@ -1479,6 +1480,7 @@ function RegionPage(): ReactNode {
             />
           }
           aria-keyshortcuts={ariaKeys(["help"])}
+          title={shortcutTooltip(t("shortcuts.open"), "?")}
         >
           {t("shortcuts.open")}
         </DialogTrigger>
@@ -1701,17 +1703,6 @@ function RegionPage(): ReactNode {
   const desktopBottom = (
     <div className={STAGE}>
       <div aria-hidden="true" className="absolute inset-0 w3-vignette" />
-      {dialogOpen ? null : (
-        <ShortcutHintBar
-          hints={
-            shortcutKey !== undefined && found(storage.progress, shortcutKey)
-              ? { markFound: t("progress.unmark") }
-              : questTarget
-                ? { markFound: t("progress.markDone") }
-                : {}
-          }
-        />
-      )}
       <div
         data-label-cover=""
         className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15 lg:max-w-w3-legend-wide`}
@@ -1724,7 +1715,7 @@ function RegionPage(): ReactNode {
           key={vendor?.id ?? search.sel}
           ref={setCardBox}
           data-map-cover="bottom"
-          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--tracker-bottom,--spacing(0))-var(--spacing-w3-edge-gutter))] lg:flex lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:flex-col lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--tracker-bottom,--spacing(0))-var(--spacing-w3-edge-gutter))] lg:flex lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-corner-clearance))] lg:flex-col lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
         >
           {featureCard}
         </div>
@@ -1734,7 +1725,7 @@ function RegionPage(): ReactNode {
           key={cardKey}
           ref={setCardBox}
           data-map-cover="bottom"
-          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-corner-clearance))] lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
         >
           {startCard}
         </div>
@@ -1855,7 +1846,13 @@ function RegionPage(): ReactNode {
 
   const screen = (
     <div
-      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-overview-viewport]]:[--spacing-w3-journal-bottom:--spacing(79)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
+      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-corner-follow]]:[--spacing-w3-journal-bottom:var(--spacing-w3-journal-bottom-follow)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
+      style={
+        {
+          "--sheet-top":
+            snap === PEEK ? "var(--spacing-w3-sheet-peek)" : snap === HALF ? "50dvh" : "100dvh",
+        } as CSSProperties
+      }
     >
       <Button
         className={`${TEXT_BUTTON} sr-only focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-50`}
@@ -2035,6 +2032,7 @@ function RegionPage(): ReactNode {
             region={region}
             cardAtom={cardBoxAtom}
             desktop={desktop}
+            sheetFull={layout === "sheet" && snap !== PEEK && snap !== HALF}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
             // What the map shows without the selection, at the sender's camera (docs/ui.md 6.27).
             onCopyView={(opener) =>

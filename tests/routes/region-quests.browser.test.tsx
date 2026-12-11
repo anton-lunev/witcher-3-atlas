@@ -160,35 +160,6 @@ test("the desktop journal keeps the stage width and inset of the group header", 
   expect(Math.abs(header.left - row.left - 12)).toBeLessThanOrEqual(2);
 });
 
-test.each([
-  [1920, 1080],
-  [1024, 768],
-])("the open journal clears the key hints by 16 px at %i × %i", async (width, height) => {
-  await page.viewport(width, height);
-  serveLongQuest();
-  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
-  const hints = page.getByTestId("shortcut-hints");
-  await expect.element(panel()).toBeVisible();
-  await expect.element(hints).toBeVisible();
-  expect(bounds(hints.element()).top - bounds(panel().element()).bottom).toBeGreaterThanOrEqual(16);
-});
-
-test("the key hint says Mark as done while a quest is the target and Mark as found on a place", async () => {
-  await page.viewport(1920, 1080);
-  serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
-  await open(`/fixture-land?quest=${Q1}`);
-  const hints = page.getByTestId("shortcut-hints");
-  await expect.element(hints.getByText(en.progress.markDone)).toBeInTheDocument();
-  await expect.element(hints.getByText(en.progress.mark)).not.toBeInTheDocument();
-  await field().fill("Fixture Land");
-  await page
-    .getByRole("option", { name: /^Fixture Land, (?!Map)/u })
-    .first()
-    .click();
-  await expect.element(card()).toBeVisible();
-  await expect.element(hints.getByText(en.progress.mark)).toBeInTheDocument();
-});
-
 // Below 64 rem the sheet draws the frame around the journal (docs/ui.md section 9.4).
 test.each([[1920, 1080]])(
   "the journal frame stays above the scrolling rows at %i × %i",
@@ -549,10 +520,10 @@ test("the map draws the quest dot and the translucent search area", async () => 
 
 test.each([
   [1280, 800, 521, 618.28],
-  [1024, 768, 521, 492],
+  [1024, 768, 521, 436],
   [1920, 1080, 642, 618.28],
 ])(
-  "the feature card clears the legend and overview at %i × %i",
+  "the feature card clears the legend and corner column at %i × %i",
   async (width, height, left, cardWidth) => {
     await page.viewport(width, height);
     localStorage.setItem("atlas.leftTab", '"filters"');
@@ -561,6 +532,7 @@ test.each([
     const indoor = page.getByRole("checkbox", { name: en.interior.onMap });
     const opener = page.getByRole("button", { name: en.shortcuts.open });
     const legend = page.getByRole("tabpanel", { name: en.filters.heading });
+    const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });
     await expect.element(card()).toBeVisible();
     const cardBox = bounds(card().element());
     for (const control of [indoor.element(), opener.element(), legend.element()]) {
@@ -569,7 +541,7 @@ test.each([
     expect.soft(Math.abs(cardBox.left - left)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(height - cardBox.bottom - 82)).toBeLessThanOrEqual(2);
-    expect(cardBox.right).toBeLessThanOrEqual(width - 10);
+    expect(cardBox.right).toBeLessThanOrEqual(bounds(zoomIn.element()).left - 10 + 0.5);
   },
 );
 
@@ -600,7 +572,7 @@ test.each([
     const heading = card().getByRole("heading", { name: "Fixture Crossing" });
     await expect.element(heading).toBeVisible();
     expect(bounds(heading.element()).top).toBeGreaterThanOrEqual(0);
-    expect(bounds(card().element()).width).toBeGreaterThanOrEqual(width === 1024 ? 490 : 618);
+    expect(bounds(card().element()).width).toBeGreaterThanOrEqual(width === 1024 ? 434 : 618);
     const overview = page.getByRole("button", { name: en.overview.centre });
     await expect.element(overview).not.toBeInTheDocument();
     await page.getByRole("button", { name: en.feature.close }).click();

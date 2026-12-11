@@ -1850,6 +1850,73 @@ node tools/review/loot-counts.ts --out <folder>
 
 The second command prints the loot, herb and container counts and file sizes of the tables above from the extraction in `<folder>`. The Velen-Novigrad counts are also asserted by `tests/extraction/real-game.test.ts` with `ATLAS_GAME_ROOT` set. The extraction adds about 2.5 s to a Velen-Novigrad run (22.6 s to 24.4 s, median of three).
 
+## Bestiary
+
+The game's bestiary, written once for the whole atlas to `data/bestiary.<hash>.json` (`BestiaryFile`) since 2026-12-11, with its pictures under `data/bestiary/` and each locale's descriptions in `data/strings/bestiary-<locale>.<hash>.json`. Read from build `5.0.0.1145604` (`tools/extract/bestiary.ts`, `bestiary-rule.ts`, `bestiary-art.ts`, `monster-templates.ts`). The measurements behind the rulings are in `docs/superpowers/plans/2026-12-11-monsters.md`, section 2.
+
+### Journals
+
+- **Which files.** Every `.journal` under a `journal/bestiary/` folder: the base game's, `dlc/bob/`, `dlc/ep1/` and `dlc/dlc3/`. The root entry's class says what it is: `CJournalCreature` (an entry), `CJournalCreatureGroup` (a family), `CJournalCreatureVirtualGroup` (an add-on's link to a base family; `linkedObjectPath` names the base family's journal with backslashes).
+- **An entry** keeps its `guid` (the entry's `BestiaryId`, the form a save's journal stores), `uniqueScriptIdentifier` (its `tag`), `name`, `image`, `entityTemplate`, `itemsUsedAgainstCreature` (its weaknesses, trimmed, in the stored order) and its paragraphs: the `CJournalCreatureDescriptionEntry` children of its `CJournalCreatureDescriptionGroup`, sorted by `index` (not stored when 0), each with its own `guid`.
+- **Family.** `linkedParentGuid`, else `parentGuid` (the menu groups by `GetLinkedParentGUID()`, `glossaryBestiaryMenu.ws`); a parent that is a virtual group resolves through its `linkedObjectPath`. An entry whose parent no journal holds has no family and is not shipped (the `bestiary-entries` row's "no family"). Two journals of one family tag (the base game's and `dlc3`'s `Ogrowate`) are one family, the first in path order naming it. Only families that hold a shipped entry are written, sorted by the group journal's stored `order` (the journal editor's sibling key: `Constructs` 2147483647, `MonsterType2` 3221225470, up to `Ogrowate` 4294959102). The menu script hands the Flash movie its entries in activation order and the movie groups them (`glossaryBestiaryMenu.ws`, `PopulateData`), so the scripts state no family order of their own; whether the menu shows this order was not compared in the game.
+- **Weaknesses.** A name that is a sign (`Aard`, `Axii`, `Igni`, `Quen`, `Yrden`) is a `Sign`, labelled by the localisation key of its name as the menu does (`TryGetSignData`); the table stores keys in lower case and `GetLocStringByKeyExt` ignores case. Any other name is an `Item` when the loot definitions define it, else a `bestiary-weakness` row of the unresolved list (`Chain Proto`, named by 3 entries, is in no item file).
+- **Contracts.** A quest journal's `huntingQuestPath` and any objective's `monsterShortcut` are a `CJournalPath` chain (`guid`, `child`); the innermost `guid` is the entry. The quest's journal `guid` is the `QuestId`, its `title` the file's `quests` title.
+- **Text.** Entry and family names and the sign labels go to the strings file; the paragraphs only to the locale's bestiary strings file, loaded when a card or view opens them. A paragraph whose string has no English text, or a blank one, is left out and is a `bestiary-paragraph` row of the unresolved list (one on this build); an entry without a name text is shipped without `nameStringId` and is a `bestiary-name` row (`The Big Bad Wolf` on this build), so the page never shows an empty string.
+
+### The kill rule and the templates
+
+- **The rule.** `AddBestiaryKnowledgeEP2` and then `AddBestiaryKnowledge` in `content/content0/scripts/game/npc/npc.ws`, read from the installed scripts: each `if … else` branch's condition over `GetSfxTag() == / != '…'`, `HasAbility('…')` (a second argument ignored), `HasTag('…')`, `!`, `&&`, `||` and parentheses, and the alias its `activateBaseBestiaryEntryWithAlias` or `activateJournalBestiaryEntryWithAlias` call names. A branch that first loads another alias and checks `GetEntryStatus(…) == JS_Inactive` keeps that alias as `whileInactive`. `HasAbility('NoJournalEntry')` stops the chain, the tag `NoBestiaryEntry` skips it (`OnDeath`). The parse stops the extract naming the file when the branches it parsed are fewer than the activation calls the functions hold, or when an alias is in no resource list.
+- **Aliases.** `<res alias path>` of every `gameplay/globals/resources/*.xml`, the add-ons' copies included; the first file in path order wins an alias two define.
+- **A template's inputs.** One parse of the `.w2ent`: the entity object's class, `tags`, `level` and `levelFakeAddon`; the union of every `CCharacterStatsParam.abilities` (an included template's are compiled in, marked `wasIncluded`); the first `CAnimGlobalParam.sfxTag`. Only `CNewNPC` and the script classes that extend it (`class … extends …` over all loose scripts) run `OnDeath`, so only their templates join.
+- **The join.** An entry whose own `entityTemplate` is the template wins; else the first rule whose condition holds gives the alias, the alias the journal, the journal the entry. Where both give one and they differ, the template's own entry wins and the template is a `monster-template` row of the unresolved list. Every `.w2ent` whose names hold `CCharacterStatsParam` is read; the pass takes about 6 s.
+- **Drops.** Each joined template's loot tables through `createTemplateLootReader` (Container loot, The chain); an entry's `drops` are the union over its templates, kept when the loot file holds the table. `uncertainDrops` are those of them that some joined template does not always drop: it names no such table, or names it only by chance (`certainTables`, the rule a container's "always" uses: a parameter always present or taken with all, every table of it taken, no chance below 100). The card shows nothing of such a table under "Always", and its rolls start at 0. Each `Creature` giver gains `bestiary`, the shipped entries whose templates name its table (Loot givers); a `ManyCreatures` table (`_monster_add__…`) stays without.
+
+### Level
+
+The level the game shows (`GetExperienceDifferenceLevelName`: `GetLevel() + levelFakeAddon`) comes from `npc.ws`:
+
+- `GetLevel()` is the `level` attribute: the sum of the `<level type="add" min>` of the NPC's abilities, each with the sub-abilities it lists with `is_ability="true"` (`gameplay/abilities/*.xml` and the add-ons' copies; `gameplay/abilities_plus/` is left out). Call it A. Nearly every monster has A = 1 (`monster_base_abl.xml`).
+- `AddLevelBonuses` (lines 1243–1450) adds `MonsterLevelBonus` (or its armoured, group or `EnemyLevelBonus` twin), each adding level 1, `npcLevel − 1` times, where `npcLevel` starts as the template's `level` (L, default 1). It adds none when the NPC has `NPCDoNotGainBoost`, `animal_rat_base` or `mon_djinn`, or is an animal, and none when L + A ≤ 2 for an NPC that is not a guard, unless upscaling is on and it is an enemy or quest NPC.
+- So the **base level** is `A + max(0, L − 1) + levelFakeAddon`, and A + 0 + `levelFakeAddon` when skipped (`baseLevel` in `tools/extract/bestiary-rule.ts`). For A = 1 it is the template's level itself, not one more.
+- **Enemy upscaling.** When it is on, an NPC (not while playing Ciri, not in the fist-fight minigame) with `L + levelFakeAddon < P`, P the player's level, gets `npcLevel = P − A + 1 − levelFakeAddon` when A ≠ L, else `P − levelFakeAddon` (lines 1296–1308). The shown level `A + npcLevel − 1 + levelFakeAddon` is then P, or `P + A − 1` when A = L. For the common A = 1 that is **`max(base, P)`** in every case, so the page can compute the upscaled level from the base level and the save's player level alone; for the few templates with A ≠ 1 it is exact once P exceeds `L + levelFakeAddon`. A boss (an ability tagged `Boss`) also gains `BOSS_NGP_BONUS` abilities. New Game+ adds its own levels (`GetNewGamePlusLevel`), not covered here.
+- **The newer balancing** (`ShouldApplyLevelBalancing`, `CalculateLevelBalancing` and `AddLevelBonusesBalancing`, lines 1452–1501 onwards) applies when the setting `LevelBalancing` is on: the same raise, but only below `P − levelDelta`, and then lowered by `levelDelta` and the setting `LevelBalancingModifier` (0 to 10). `levelDelta` is the template's `levelTrailing`, else the abilities' `levelTrailing` attribute.
+- **Where the setting lives.** `EnemyUpscaling`, `LevelBalancing` and `LevelBalancingModifier` are in-game options of the `Gameplay` group (`bin/config/r4game/user_config_matrix/pc/gameplay.xml`), which `player.ws` reads at spawn (`SetEnemyUpscaling`, line 256). The game keeps changed options in the user settings files (`Documents/The Witcher 3/user.settings` and `dx12user.settings`, section `[Gameplay]`), not in the save; the save holds only the player's level. On the inspected machine neither file holds the three keys, so the game's defaults apply; the matrix file states no default. So the atlas ships the base level, and the page can raise it from the save's player level when the reader turns upscaling on.
+
+### Saves
+
+`CJournalManager/JActiveEntries` holds the paragraphs' GUIDs as well as the entries': on the newest local save (player level 21), 69 of the 138 entries are active, and 119 of the 279 paragraphs, 68 of them a first paragraph (index 0). No status other than active or absent appears. So the page can show only the paragraphs a save has unlocked, by each paragraph's `guid`.
+
+### Art
+
+The entry's `image` names both pictures: the 64 × 64 icon under `gameplay/gui_new/icons/monsters/` (`preparationMenu.ws` builds `icons/monsters/` + `GetImage()`), DXT5, and the journal picture under `gameplay/gui_new/textures/journal/bestiary/`, 654 × 727 raw RGBA (format 253). Each is looked up in the entry's own add-on's `dlc/<add-on>/data/` folder first, then the base game's, then the other add-ons'. Written as item icons are (Item icons): lossy WebP at quality 90 with lossless alpha, at full size, one file per distinct texture and per distinct pixels, named `<image>_icon` or `<image>_picture` and the content hash. A texture the cache lacks or cannot decode is a `bestiary-art` row of the unresolved list.
+
+### Counts
+
+| Measure | Build 5.0.0.1145604, every region a detail region, 2026-12-11 |
+|---|---|
+| Entries read; shipped (`bestiary-entries`) | 138; 130 (8 without a family) |
+| Families shipped | 11 |
+| Paragraphs shipped | 278 of 279 (one names a string the English table lacks) |
+| Weaknesses | 352 named: 113 signs, each labelled by its key; 236 items (23 distinct); 3 unresolved |
+| Kill rules (`bestiary-rules`) | 83 branches, 82 activating, every alias found (1,901 aliases in all) |
+| Templates read; joined (`monster-templates`) | 5,354; 832, joining 119 entries; 94 by the entry's own template, 28 of them where the rule gives another entry |
+| Base levels of the joined templates | 0 to 100, median 21; 6 templates store a `levelFakeAddon` (10 to 70) |
+| Entries with drops; tables | 110; 99 (90 `_monster__`) |
+| Entries with `uncertainDrops`; tables | 42; 77 (3 entries' cards lose an "Always" item; no pool's rolls change) |
+| Creature givers with `bestiary` | 91 of 459 |
+| Entries with contracts; contracts | 30; 35 |
+| Icons; pictures (`bestiary-art`) | 129; 129 (125 distinct images; 248 files after merging identical pixels) |
+| Files | `bestiary.<hash>.json` 105 KB; icons 344 KB; pictures 10.7 MB (83 KB each); descriptions 178 KB (en), 295 KB (ru) |
+| Time | the template pass about 6 s of a 121 s extract of every region |
+
+### Reproduce
+
+```sh
+node tools/extract/cli.ts --game-root "<game root>" --out <folder>
+```
+
+The counts above are the `bestiary-entries`, `bestiary-rules`, `monster-templates` and `bestiary-art` rows of `data/coverage.<hash>.json` and the file `data/bestiary.<hash>.json` in `<folder>`; `tests/extraction/real-game.test.ts` asserts the entries, families and rules with `ATLAS_GAME_ROOT` set.
+
 ## Quests
 
 How a quest in the journal leads to the places its objectives point at. Read on 2026-12-08 from build `5.0.0.1145604` with the container reader above: all 1,442 `.journal` files and all 1,041 quest graph files (168 `.w2quest`, 873 `.w2phase`) parse without error.

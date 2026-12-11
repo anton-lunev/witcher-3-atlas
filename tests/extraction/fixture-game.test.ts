@@ -208,11 +208,13 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9001114, "A creature no family lists."],
     [9001120, "Wolf"],
     [9001121, "Bandit"],
+    [9001130, "Igni"],
+    [9001131, "Aard"],
   ]);
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(97);
+  expect(en.keys.size).toBe(99);
   game.close();
 });
 

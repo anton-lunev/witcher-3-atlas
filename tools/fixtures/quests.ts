@@ -1,5 +1,6 @@
 import { QUEST_LEVELS_FILE, QUEST_MOUNTER_CLASS } from "../extract/quest-levels.ts";
 import { QUEST_PINS_CLASS } from "../extract/quests.ts";
+import { FAMILY_GUID, HOUND_GUID } from "./bestiary.ts";
 import type { FixturePart } from "./build.ts";
 import { SHARED_SCENE, THANKS_SCENE } from "./quest-givers.ts";
 import { flatPicture, roomEntity } from "./interiors.ts";
@@ -49,6 +50,8 @@ interface FixtureQuest {
   /** The description entries as stored: each its `order` and string ID. */
   readonly descriptions?: ReadonlyArray<readonly [order: number, stringId: number]>;
   readonly phases: ReadonlyArray<ReadonlyArray<FixtureObjective>>;
+  // The bestiary entry a contract hunts: the GUIDs of its `huntingQuestPath`.
+  readonly hunts?: ReadonlyArray<string>;
 }
 
 /** A journal entry: a chunk of `className` with `properties`, whose `children` are its child entries. */
@@ -56,6 +59,8 @@ interface JournalEntry {
   readonly className: string;
   readonly properties: ReadonlyArray<FixtureProperty>;
   readonly children?: ReadonlyArray<JournalEntry>;
+  // A `CJournalPath` chain stored after the children, outermost GUID first (`huntingQuestPath`).
+  readonly path?: { readonly field: string; readonly guids: ReadonlyArray<string> };
 }
 
 const guid = (value: string): FixtureProperty => prop("guid", "CGUID", value);
@@ -73,18 +78,35 @@ function writeJournal(root: JournalEntry): Uint8Array {
       properties: [prop("entry", "handle:CJournalBase", { chunk: 1 })],
     },
   ];
-  const add = ({ className, properties, children = [] }: JournalEntry, parent: number): number => {
+  const add = (
+    { className, properties, children = [], path }: JournalEntry,
+    parent: number,
+  ): number => {
     const index = chunks.length;
     // Held until the children have their chunk indexes.
     chunks.push({ className, parent, properties: [] });
     const pointers: ReadonlyArray<FixtureValue> = children.map((child) => ({
       chunk: add(child, index),
     }));
+    const pathAt = chunks.length;
+    (path?.guids ?? []).forEach((value, at, guids) => {
+      chunks.push({
+        className: "CJournalPath",
+        parent: at === 0 ? index : pathAt + at - 1,
+        properties: [
+          guid(value),
+          ...(at === guids.length - 1
+            ? []
+            : [prop("child", "handle:CJournalPath", { chunk: pathAt + at + 1 })]),
+        ],
+      });
+    });
     chunks[index] = {
       className,
       parent,
       properties: [
         ...properties,
+        ...(path === undefined ? [] : [prop(path.field, "handle:CJournalPath", { chunk: pathAt })]),
         ...(pointers.length === 0
           ? []
           : [prop("children", "array:2,0,ptr:CJournalContainerEntry", pointers)]),
@@ -129,6 +151,7 @@ const questJournal = (spec: FixtureQuest): Uint8Array =>
       ...optionalProp("world", "Uint32", spec.world),
       ...optionalProp("baseName", "String", spec.baseName),
     ],
+    ...(spec.hunts === undefined ? {} : { path: { field: "huntingQuestPath", guids: spec.hunts } }),
     children: [
       {
         className: "CJournalQuestDescriptionGroup",
@@ -194,6 +217,7 @@ const contract = questJournal({
   contentType: "EJCT_EP1",
   world: 1,
   baseName: "fixture_contract",
+  hunts: [FAMILY_GUID, HOUND_GUID],
   descriptions: [[0, 9000419]],
   phases: [[{ n: "1", title: 9000414, pins: [{ tag: "fq_tracks", radius: 12 }] }]],
 });
