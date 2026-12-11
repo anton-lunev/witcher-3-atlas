@@ -2307,3 +2307,58 @@ console.log(tally(search.spots.map((spot) => spot._tag)), search.quests.length, 
 
 - The rules are the atlas's own, built on the merchants, Gwent, loot and quest sections above.
 - Not verified: that the nearest signpost by straight-line distance is the place a player would name; a quest is placed by its first start only, so a quest that starts in two places names the first.
+
+## Completion files
+
+`tools/extract/completion.ts` reads back each region's features, notable containers, quest index and merchants, as the extraction has just written them, and writes two files that `atlas.json` lists (`completion`, `completionKeys`). The world view's figures (`docs/ui.md` section 6.21) come from them without a region file. The grouping rule is `completionKeys` in `src/data/completion.ts`, which has no Node imports: the extractor writes with it, the browser counts with it, and `tools/validate-dist.ts` recomputes both files from the region files with it and reports any difference.
+
+| File | What it holds |
+|---|---|
+| `data/completion.<hash>.json` (`CompletionFile`) | Per region, per group, the total: the number the region's legend badges add up to |
+| `data/completion-keys.<hash>.json` (`CompletionKeysFile`) | The same groups with the progress keys they count (`feature:…` for pins and merchants, `container:…`, `quest:…`), so found counts need only the player's progress |
+
+- **Groups** are the legend's badges summed, by the badge rules of `docs/ui.md` section 6.5: a pin type's features under its category (`categoryOf`), a pin standing for a notable container under the container's key, every quest of the region's index under its journal type, the notable containers no pin stands for, and the merchants with a position. Herbs and All containers have no badge and are left out.
+- **Two pins, one container** count twice, as their two badges do.
+- **The two files ship together**: `validate-dist` reports one without the other.
+
+### Counts
+
+Build 5.0.0.1145604, extracted on 2026-12-10:
+
+| Region | Total | Groups |
+|---|---|---|
+| Velen and Novigrad | 1,209 | General 144, Exploration 199, Buffs 37, Other 424, hidden 29, Main 43, Secondary 85, Contracts 20, Treasure hunts 37, Notable 66, Merchants 125 |
+| Skellige | 663 | General 82, Exploration 193, Buffs 28, Other 180, hidden 5, Main 14, Secondary 43, Contracts 9, Treasure hunts 21, Notable 40, Merchants 48 |
+| Toussaint | 472 | General 60, Exploration 140, Buffs 27, Other 74, Main 15, Secondary 42, Contracts 5, Treasure hunts 20, Notable 26, Merchants 63 |
+| White Orchard | 157 | General 12, Exploration 21, Buffs 10, Other 82, Main 4, Secondary 6, Contracts 1, Treasure hunts 4, Notable 5, Merchants 12 |
+| Kaer Morhen | 93 | General 6, Exploration 18, Buffs 5, Other 5, hidden 29, Main 9, Secondary 5, Treasure hunts 4, Notable 10, Merchants 2 |
+| Isle of Mists | 10 | Other 10 |
+| The Spiral | 8 | Buffs 1, Other 6, hidden 1 |
+| Vizima | 4 | General 1, Other 1, Main 2 |
+| Whole game | 2,616 | |
+
+| Measure | Value |
+|---|---|
+| Coverage row (`completion`) | 2,616 found and emitted |
+| Totals file | 2,133 bytes, 449 gzipped, 335 brotli |
+| Keys file | 168,563 bytes, 45,851 gzipped, 35,690 brotli |
+
+One file of keys and totals together would have put the 45 KB on every first visit; split, a visitor with nothing found loads 449 bytes.
+
+### Reproduce
+
+```sh
+pnpm run extract --game-root "<game root>"
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+const atlas = JSON.parse(readFileSync("public/atlas.json", "utf8"));
+for (const path of [atlas.completion, atlas.completionKeys]) {
+  const raw = readFileSync("public/" + path);
+  console.log(path, raw.length, gzipSync(raw, { level: 9 }).length);
+}
+const totals = JSON.parse(readFileSync("public/" + atlas.completion, "utf8"));
+for (const { region, groups } of totals.regions)
+  console.log(region, groups.reduce((sum, group) => sum + group.total, 0), groups.map((group) => group.group + " " + group.total).join(", "));
+'
+```

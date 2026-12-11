@@ -97,7 +97,7 @@ const CARD_PADDING = 10;
 const CARD_WIDTH = 18;
 const CARD_HEIGHT = { alone: 7.75, sharing: 11 } as const;
 // The completion meter under the counts (docs/ui.md section 6.16).
-const CARD_COMPLETION = 3;
+const CARD_COMPLETION = 2.5;
 const SIDES: ReadonlyArray<Side> = ["right", "left", "bottom", "top"];
 // Tailwind's sm: below it the labels no longer fit at their minimum, so the map is a list as well.
 const SMALL = "(max-width: 39.99rem)";
