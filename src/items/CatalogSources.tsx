@@ -5,23 +5,39 @@ import { namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type { StringId, StringsFile } from "../data/schema.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
-import type { CatalogEntry } from "./catalog-browse.ts";
+import type { CatalogEntry, QuestRef } from "./catalog-browse.ts";
+import type { LootWays } from "./loot-ways.ts";
 
 const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
+// Quest links in the row type, indented as the creature rows.
+const QUEST_LIST = "grid gap-0.5 px-2 w3-type-row";
 const ROW_BUTTON =
   "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start odd:bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";
 const ROW = "flex w-full items-center gap-2 px-2 py-1 odd:bg-w3-row";
 
 // docs/ui.md section 6.22, An item with no place: how to get it instead. A diagram opens its own
-// view, whose places are pins; a quest opens in the journal when this region lists it.
+// view, whose places are pins; a quest opens in the journal when this region lists it. A quest
+// whose loot already holds the item is left to the loot's group.
 export function CatalogSources(props: {
   readonly entry: CatalogEntry;
   readonly strings: StringsFile;
   readonly onOpenItem: (name: StringId) => void;
+  readonly ways?: LootWays | undefined;
 }): ReactNode {
   const { t } = useTranslation();
-  const { entry, strings } = props;
+  const { entry, strings, ways } = props;
+  const notLoot = (quests: ReadonlyArray<QuestRef>) =>
+    quests.filter((quest) => !ways?.quests.some((each) => each.id === quest.id));
+  const groups = [
+    { heading: t("items.givenIn"), quests: notLoot(entry.givenBy) },
+    { heading: t("items.placedIn"), quests: notLoot(entry.placedBy) },
+  ].filter(({ quests }) => quests.length > 0);
+  // The loot's own line says so when a quest's loot holds it.
+  const unnamed =
+    ways === undefined || (!ways.questLoot && ways.quests.length === 0)
+      ? entry.unnamedQuest
+      : undefined;
   const diagrams = entry.craftedBy.map((diagram) => ({
     diagram,
     name:
@@ -68,17 +84,42 @@ export function CatalogSources(props: {
       {entry.rewardOf.length === 0 ? null : (
         <div className="grid gap-1">
           <h3 className={HEADING}>{t("items.rewards")}</h3>
-          {entry.rewardOf.map((quest) => {
-            const title = textOf(strings, quest.titleStringId);
-            return (
-              <QuestLink
-                key={quest.id}
-                quest={quest.id}
-                title={title === undefined ? undefined : plainGameText(title)}
-              />
-            );
-          })}
+          <div className={QUEST_LIST}>
+            {entry.rewardOf.map((quest) => {
+              const title = textOf(strings, quest.titleStringId);
+              return (
+                <QuestLink
+                  key={quest.id}
+                  quest={quest.id}
+                  title={title === undefined ? undefined : plainGameText(title)}
+                />
+              );
+            })}
+          </div>
         </div>
+      )}
+      {groups.map(({ heading, quests }) => (
+        <div key={heading} className="grid gap-1">
+          <h3 className={HEADING}>{heading}</h3>
+          <div className={QUEST_LIST}>
+            {quests.map((quest) => {
+              const title = textOf(strings, quest.titleStringId);
+              return (
+                <QuestLink
+                  key={quest.id}
+                  quest={quest.id}
+                  title={title === undefined ? undefined : plainGameText(title)}
+                  owner={heading}
+                />
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      {unnamed === undefined ? null : (
+        <p className={SUB}>
+          {t(unnamed === "given" ? "items.givenUnknown" : "items.placedUnknown")}
+        </p>
       )}
     </>
   );

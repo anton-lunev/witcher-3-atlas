@@ -61,13 +61,24 @@ function catalogFacts(
       ...(card.random > 0 ? [t("items.browse.kind.random")] : []),
     ];
   const rewards = entry.rewardOf.length;
+  // A quest whose loot already holds the item is said once, as quest loot.
+  const notLoot = (quests: CatalogRow["entry"]["givenBy"]) =>
+    quests.filter((quest) => !ways?.quests.some((each) => each.id === quest.id)).length;
+  const given = notLoot(entry.givenBy);
+  const placed = notLoot(entry.placedBy);
+  const plural = (key: "items.browse.kind.given" | "items.browse.kind.placed", value: number) =>
+    value === 0 ? [] : [t(key, { count: value, formatted: formatNumber(value, language) })];
   const how = [
     ...(entry.known ? [t("items.browse.kind.known")] : []),
     ...count("items.browse.kind.dropped", ways === undefined ? 0 : creatureCount(ways)),
     ...(ways?.manyCreatures === true ? [t("items.browse.kind.droppedByMany")] : []),
     ...(ways !== undefined && (ways.quests.length > 0 || ways.questLoot)
       ? [t("items.browse.kind.questLoot")]
-      : []),
+      : entry.unnamedQuest === "given"
+        ? [t("items.browse.kind.givenUnknown")]
+        : entry.unnamedQuest === "placed"
+          ? [t("items.browse.kind.placedUnknown")]
+          : []),
     ...(ways?.shop === true ? [t("items.browse.kind.shop")] : []),
     ...(ways?.containers === true ? [t("items.browse.kind.containers")] : []),
     ...(ways?.herb === true ? [t("items.browse.kind.herb")] : []),
@@ -80,6 +91,8 @@ function catalogFacts(
             formatted: formatNumber(rewards, language),
           }),
         ]),
+    ...plural("items.browse.kind.given", given),
+    ...plural("items.browse.kind.placed", placed),
     ...(entry.account ? [t("items.browse.kind.account")] : []),
   ];
   if (how.length > 0) return [t("items.browse.kind.noPlace"), ...how];
