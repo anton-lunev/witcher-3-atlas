@@ -9,7 +9,7 @@ const HEADING = "text-w3-title w3-type-counter";
 
 // A line centred in the icon slot's height, so a wrapped name keeps its value on its first line
 // (docs/ui.md section 6.28, Traits).
-const FIRST_LINE = "my-[calc((--spacing(8)-1lh)/2)]";
+const FIRST_LINE = "my-[calc((--spacing(8)-1lh-1px)/2)]";
 
 const valueKey = ({ value, valueMax }: SpawnResistance) => `${value}:${valueMax ?? value}`;
 
@@ -68,9 +68,7 @@ export function SpawnResistances(props: {
                 </span>
               </th>
               <td className="w3-list-inset py-1 text-end align-top whitespace-nowrap text-w3-text tabular-nums">
-                <span className={`${LINE_TEXT} ${FIRST_LINE} inline-block`}>
-                  {valueText(row.value)}
-                </span>
+                <span className={`${LINE_TEXT} ${FIRST_LINE} block`}>{valueText(row.value)}</span>
               </td>
             </tr>
           ))}
