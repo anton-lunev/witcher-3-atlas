@@ -11,13 +11,15 @@ import { HALF, PEEK } from "./MapPanels.tsx";
 
 const SNAP_POINTS: Array<SnapPoint> = [PEEK, HALF, 1];
 
-export function PanelSheet(props: {
+export interface PanelSheetProps {
   readonly snap: SnapPoint;
   readonly onSnapChange: (snap: SnapPoint) => void;
   // The page's Escape: the drawer takes every Escape inside it, even when it is not dismissible.
   readonly onEscape: (() => void) | undefined;
   readonly children: ReactNode;
-}): ReactNode {
+}
+
+export function PanelSheet(props: PanelSheetProps): ReactNode {
   const { t } = useTranslation();
   return (
     // Always open and never modal: the map stays usable beside it, and it rests at its peek.

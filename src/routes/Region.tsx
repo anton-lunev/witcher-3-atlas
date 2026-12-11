@@ -175,6 +175,7 @@ import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 import { Attribution } from "../ui/Attribution.tsx";
 import { useLayout } from "../ui/layout.ts";
 import { HALF, LeftPanel, MapTopRow, PanelTabs, PEEK, type PanelTab } from "../ui/MapPanels.tsx";
+import { getLoadedPanelSheet, loadPanelSheet } from "../ui/panel-sheet-loader.ts";
 import { FollowPlayer } from "../saves/FollowPlayer.tsx";
 import { PlayerMarker } from "../saves/PlayerMarker.tsx";
 
@@ -196,9 +197,7 @@ const LazyMerchantDetails = lazy(() =>
 const LazyContainerContents = lazy(() =>
   loadItemPanels().then((mod) => ({ default: mod.ContainerContents })),
 );
-const LazyPanelSheet = lazy(() =>
-  import("../ui/PanelSheet.tsx").then((mod) => ({ default: mod.PanelSheet })),
-);
+const LazyPanelSheet = lazy(() => loadPanelSheet().then((Sheet) => ({ default: Sheet })));
 
 // The map fills the window at every width; from 64 rem its panels float over it, and below it
 // they sit in a side panel or a bottom sheet (docs/ui.md section 9.4).
@@ -1662,9 +1661,20 @@ function RegionPage(): ReactNode {
             data-map-cover="bottom"
             className={`pointer-events-none absolute inset-x-0 bottom-0 ${snap === PEEK ? "h-w3-sheet-peek" : snap === HALF ? "h-[50dvh]" : "h-[calc(100dvh-var(--spacing-w3-top-row))]"}`}
           />
-          <LazyPanelSheet snap={snap} onSnapChange={moveSheet} onEscape={close}>
-            {panels}
-          </LazyPanelSheet>
+          {(() => {
+            const Sheet = getLoadedPanelSheet();
+            return Sheet !== undefined ? (
+              <Sheet snap={snap} onSnapChange={moveSheet} onEscape={close}>
+                {panels}
+              </Sheet>
+            ) : (
+              <Suspense fallback={null}>
+                <LazyPanelSheet snap={snap} onSnapChange={moveSheet} onEscape={close}>
+                  {panels}
+                </LazyPanelSheet>
+              </Suspense>
+            );
+          })()}
         </>
       ) : null}
     </>
