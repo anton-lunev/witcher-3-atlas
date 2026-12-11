@@ -9,7 +9,6 @@ import type Projection from "ol/proj/Projection";
 import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type Style from "ol/style/Style";
-import ViewHint from "ol/ViewHint";
 import { plainGameText } from "../data/names.ts";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
 import { type IndoorAt, levelShown } from "../interiors/plans.ts";
@@ -633,11 +632,8 @@ export function createFeatureLayer(
       frameState.animate = true;
       return;
     }
-    // A zoom animating keeps the layer's last replay, which lacks the hidden clusters: they stay
-    // drawn here, at their spots, until it lands.
-    if (!layer.getUpdateWhileAnimating() && (frameState.viewHints[ViewHint.ANIMATING] ?? 0) > 0)
-      return;
-    // One restyle when the glide ends draws the clusters it hid and their names.
+    // One restyle when the glide ends draws the clusters it hid and their names; mid-zoom it is
+    // built at the clusters' own resolution, so nothing reclusters.
     cluster.motion = undefined;
     layer.changed();
   });

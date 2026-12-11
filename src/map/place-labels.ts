@@ -40,6 +40,8 @@ export const PLACE_LABEL_OVERLAY = "place-labels";
 
 // docs/ui.md section 7.6.
 const MAX_RESOLUTION = 1;
+// Octaves an animated zoom moves before the names are placed again (docs/ui.md section 7.6).
+const NAME_STEP = 0.5;
 const SAME_BUILDING_METRES = 16;
 const SAME_DESTINATION_METRES = 500;
 // The default side first, so a name with room stays where it always was (docs/ui.md section 7.6).
@@ -138,6 +140,13 @@ const moved = ([left, top, right, bottom]: RestingBox, x: number, y: number): Re
 const overlaps = (one: RestingBox, other: RestingBox): boolean =>
   one[0] < other[2] && other[0] < one[2] && one[1] < other[3] && other[1] < one[3];
 
+const inside = (one: RestingBox, other: RestingBox): boolean =>
+  one[0] >= other[0] && one[1] >= other[1] && one[2] <= other[2] && one[3] <= other[3];
+
+// What a name's text may not cover: a panel, or the map's edge. `beyond` lets a text wholly
+// outside the map pass, so a pan or a zoom out brings in a name already placed.
+type Covered = (text: RestingBox, beyond: boolean) => boolean;
+
 // A name's text without its shadow's room: one name's text keeps that room from another's.
 const textOf = ([left, top, right, bottom]: RestingBox): RestingBox => [
   left + LABEL_ROOM,
@@ -232,25 +241,20 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     return pixelAt(geometry instanceof Point ? geometry.getCoordinates() : [], resolution);
   };
 
-  // The panels in the frame of `pixelOf`: map px moved by the view's centre at rest.
-  const panelsAt = (resolution: number): ReadonlyArray<RestingBox> => {
+  // The panels and the map in the frame of `pixelOf`: map px moved by the view's centre.
+  const coveredAt = (resolution: number, [x = 0, y = 0]: ReadonlyArray<number>): Covered => {
     const [width, height] = cover.size;
-    const [x, y] = cover.centre;
     const cos = Math.cos(rotation);
     const sin = Math.sin(rotation);
     const shiftX = (cos * x + sin * y) / resolution - width / 2;
     const shiftY = (sin * x - cos * y) / resolution - height / 2;
+    const panels = cover.boxes.map((box) => moved(box, shiftX, shiftY));
     // The map's own edges too, so no name is cut off by them.
-    const edges: ReadonlyArray<RestingBox> =
-      width > 0 && height > 0
-        ? [
-            [-Infinity, -Infinity, 0, Infinity],
-            [width, -Infinity, Infinity, Infinity],
-            [-Infinity, -Infinity, Infinity, 0],
-            [-Infinity, height, Infinity, Infinity],
-          ]
-        : [];
-    return [...cover.boxes, ...edges].map((box) => moved(box, shiftX, shiftY));
+    const map: RestingBox | undefined =
+      width > 0 && height > 0 ? moved([0, 0, width, height], shiftX, shiftY) : undefined;
+    return (text, beyond) =>
+      panels.some((panel) => overlaps(text, panel)) ||
+      (map !== undefined && !inside(text, map) && !(beyond && !overlaps(text, map)));
   };
 
   // The quest marks drawn at rest, which no name covers, in the frame of `pixelOf`.
@@ -308,7 +312,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const placeTravelNames = (
     travel: ReadonlyArray<{ readonly pin: FeatureLike; readonly place: Place }>,
     resolution: number,
-    panels: ReadonlyArray<RestingBox>,
+    covered: Covered,
     marks: ReadonlyArray<RestingBox>,
     suppressed: ReadonlySet<FeatureId>,
     { scores, top }: PlaceRanks,
@@ -317,60 +321,68 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     const inks = new Map<FeatureLike, RestingBox>();
     const placed: Array<RestingBox> = [];
     const ranked = rankOrder(scores);
-    for (const { pin, place } of travel) {
-      const { boxes, obstacles } = sidesOf(pin, place, resolution, inks);
-      // A harbour and its signpost are one destination with one name: the other's pin is its own.
-      const key = nameKey(place.text);
-      const twin = (near: FeatureLike) => {
-        const other = placeOf(pins, near);
-        return (
-          other !== undefined && suppressed.has(other.feature.id) && nameKey(other.text) === key
-        );
-      };
-      const free = (box: RestingBox | undefined, { blocks, underMarks }: Tier) => {
-        if (box === undefined) return false;
-        const textBox = textOf(box);
-        return (
-          !placed.some((other) => overlaps(textBox, other)) &&
-          !panels.some((panel) => overlaps(textBox, panel)) &&
-          (underMarks || !marks.some((mark) => overlaps(box, mark))) &&
-          !obstacles.some(({ pin: near, ink }) => blocks(near) && !twin(near) && overlaps(box, ink))
-        );
-      };
-      // A navigation hub matters more than a lesser signpost's or harbour's icon; of those, a
-      // lesser hub's pin is covered last.
-      const lesser = (hubs: boolean) => (near: FeatureLike) => {
-        const [only, ...more] = clusterFeatures(near);
-        return (
-          only !== undefined &&
-          more.length === 0 &&
-          isFastTravel(only.pinType) &&
-          ranked(place.feature, only) < 0 &&
-          (hubs || !top.has(only.id))
-        );
-      };
-      // Pins come first: with no side clear of them, other names, panels and quest marks, the name
-      // waits, unless it is a hub, which tries in turn a group's badge or a low-value pin, a lesser
-      // signpost outside the top quarter, a lesser hub, and last a side under quest marks alone.
-      const lesserHubs = (near: FeatureLike) => !yieldsToName(near) && !lesser(true)(near);
-      const tiers: ReadonlyArray<Tier> = top.has(place.feature.id)
-        ? [
-            { blocks: () => true, underMarks: false },
-            { blocks: (near) => !yieldsToName(near), underMarks: false },
-            { blocks: (near) => !yieldsToName(near) && !lesser(false)(near), underMarks: false },
-            { blocks: lesserHubs, underMarks: false },
-            { blocks: lesserHubs, underMarks: true },
-          ]
-        : [{ blocks: () => true, underMarks: false }];
-      const index =
-        tiers.map((tier) => boxes.findIndex((box) => free(box, tier))).find((at) => at !== -1) ??
-        -1;
-      const box = boxes[index];
-      const side = SIDES[index];
-      if (box === undefined || side === undefined) continue;
-      placed.push(box);
-      sides.set(place.feature.id, side);
-    }
+    const around = new Map<FeatureLike, ReturnType<typeof sidesOf>>();
+    // Names in the map first, so the rest, on sides wholly outside it, change none of them; a pan
+    // or a zoom out then brings those in as placed.
+    for (const beyond of [false, true])
+      for (const { pin, place } of travel) {
+        if (sides.has(place.feature.id)) continue;
+        const { boxes, obstacles } = around.get(pin) ?? sidesOf(pin, place, resolution, inks);
+        around.set(pin, { boxes, obstacles });
+        // A harbour and its signpost are one destination with one name: the other's pin is its own.
+        const key = nameKey(place.text);
+        const twin = (near: FeatureLike) => {
+          const other = placeOf(pins, near);
+          return (
+            other !== undefined && suppressed.has(other.feature.id) && nameKey(other.text) === key
+          );
+        };
+        const free = (box: RestingBox | undefined, { blocks, underMarks }: Tier) => {
+          if (box === undefined) return false;
+          const textBox = textOf(box);
+          return (
+            !placed.some((other) => overlaps(textBox, other)) &&
+            !covered(textBox, beyond) &&
+            (underMarks || !marks.some((mark) => overlaps(box, mark))) &&
+            !obstacles.some(
+              ({ pin: near, ink }) => blocks(near) && !twin(near) && overlaps(box, ink),
+            )
+          );
+        };
+        // A navigation hub matters more than a lesser signpost's or harbour's icon; of those, a
+        // lesser hub's pin is covered last.
+        const lesser = (hubs: boolean) => (near: FeatureLike) => {
+          const [only, ...more] = clusterFeatures(near);
+          return (
+            only !== undefined &&
+            more.length === 0 &&
+            isFastTravel(only.pinType) &&
+            ranked(place.feature, only) < 0 &&
+            (hubs || !top.has(only.id))
+          );
+        };
+        // Pins come first: with no side clear of them, other names, panels and quest marks, the name
+        // waits, unless it is a hub, which tries in turn a group's badge or a low-value pin, a lesser
+        // signpost outside the top quarter, a lesser hub, and last a side under quest marks alone.
+        const lesserHubs = (near: FeatureLike) => !yieldsToName(near) && !lesser(true)(near);
+        const tiers: ReadonlyArray<Tier> = top.has(place.feature.id)
+          ? [
+              { blocks: () => true, underMarks: false },
+              { blocks: (near) => !yieldsToName(near), underMarks: false },
+              { blocks: (near) => !yieldsToName(near) && !lesser(false)(near), underMarks: false },
+              { blocks: lesserHubs, underMarks: false },
+              { blocks: lesserHubs, underMarks: true },
+            ]
+          : [{ blocks: () => true, underMarks: false }];
+        const index =
+          tiers.map((tier) => boxes.findIndex((box) => free(box, tier))).find((at) => at !== -1) ??
+          -1;
+        const box = boxes[index];
+        const side = SIDES[index];
+        if (box === undefined || side === undefined) continue;
+        placed.push(box);
+        sides.set(place.feature.id, side);
+      }
     return sides;
   };
 
@@ -378,23 +390,24 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const placeOtherNames = (
     others: ReadonlyArray<{ readonly pin: FeatureLike; readonly place: Place }>,
     resolution: number,
-    panels: ReadonlyArray<RestingBox>,
+    covered: Covered,
     marks: ReadonlyArray<RestingBox>,
   ): Plan["underSides"] => {
     const sides = new Map<FeatureId, LabelSide>();
     const inks = new Map<FeatureLike, RestingBox>();
     for (const { pin, place } of others) {
       const { boxes, obstacles } = sidesOf(pin, place, resolution, inks);
-      const index = boxes.findIndex((box) => {
+      const free = (box: RestingBox | undefined, beyond: boolean) => {
         if (box === undefined) return false;
         const textBox = textOf(box);
         return (
           !obstacles.some(({ ink }) => overlaps(textBox, ink)) &&
           !marks.some((mark) => overlaps(textBox, mark)) &&
-          !panels.some((panel) => overlaps(textBox, panel))
+          !covered(textBox, beyond)
         );
-      });
-      const side = SIDES[index];
+      };
+      const inMap = boxes.findIndex((box) => free(box, false));
+      const side = SIDES[inMap === -1 ? boxes.findIndex((box) => free(box, true)) : inMap];
       if (side !== undefined) sides.set(place.feature.id, side);
     }
     return sides;
@@ -413,12 +426,13 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       plan.ranks === ranks
     )
       return plan;
-    // Reuse the last placement while a zoom animation or gesture is under way, then place once at rest.
+    // A gesture reuses the last placement and places once at rest; an animated zoom asks only at
+    // its layers' steps (`NAME_STEP`).
     const view = over.getMapInternal()?.getView();
     if (
       plan !== undefined &&
       view !== undefined &&
-      (view.getAnimating() || view.getInteracting()) &&
+      view.getInteracting() &&
       plan.rotation === rotation &&
       plan.version === version &&
       plan.ranks === ranks
@@ -449,7 +463,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
             !suppressed.has(place.feature.id),
         )
       : [];
-    const panels = panelsAt(resolution);
+    const covered = coveredAt(resolution, view?.getCenter() ?? cover.centre);
     const marks = marksAt(resolution);
     plan = {
       close,
@@ -460,8 +474,8 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       cover,
       ranks,
       suppressed,
-      sides: placeTravelNames(travel, resolution, panels, marks, suppressed, ranks),
-      underSides: placeOtherNames(others, resolution, panels, marks),
+      sides: placeTravelNames(travel, resolution, covered, marks, suppressed, ranks),
+      underSides: placeOtherNames(others, resolution, covered, marks),
     };
     return plan;
   };
@@ -514,50 +528,55 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const ownLayer = (place: Place): NameLayer =>
     place.active ? "lit" : isFastTravel(place.feature.pinType) ? "over" : "under";
   const layerOf = (kind: NameLayer): VectorLayer<VectorSource> => {
-    const layer = new ZoomFrozenLayer({
-      source: sourceByKind(kind),
-      zIndex: Z[kind],
-      properties: { overlay: PLACE_LABEL_OVERLAY },
-      // One group: names under the pins give way to the names over them.
-      declutter: "place-names",
-      // A zoom animating keeps the names as drawn; they are placed once it lands.
-      updateWhileInteracting: true,
-      renderBuffer: PIN_RENDER_BUFFER,
-      // OpenLayers maxResolution is exclusive; ordinary names appear at resolution <= MAX_RESOLUTION.
-      ...(kind === "under" ? { maxResolution: MAX_RESOLUTION + 1e-9 } : {}),
-      ...(kind === "under"
-        ? {
-            renderOrder: (left, right) => {
-              const a = placeOf(pins, left);
-              const b = placeOf(pins, right);
-              const aOwn = a !== undefined && ownLayer(a) === "under";
-              const bOwn = b !== undefined && ownLayer(b) === "under";
-              if (!aOwn && !bOwn) return 0;
-              if (!aOwn) return 1;
-              if (!bOwn) return -1;
-              return order(a) - order(b) || a.feature.id.localeCompare(b.feature.id);
-            },
+    const layer = new ZoomFrozenLayer(
+      {
+        source: sourceByKind(kind),
+        zIndex: Z[kind],
+        properties: { overlay: PLACE_LABEL_OVERLAY },
+        // One group: names under the pins give way to the names over them.
+        declutter: "place-names",
+        // A zoom animating keeps the names as drawn; they are placed once it lands.
+        updateWhileInteracting: true,
+        renderBuffer: PIN_RENDER_BUFFER,
+        // OpenLayers maxResolution is exclusive; ordinary names appear at resolution <= MAX_RESOLUTION.
+        ...(kind === "under" ? { maxResolution: MAX_RESOLUTION + 1e-9 } : {}),
+        ...(kind === "under"
+          ? {
+              renderOrder: (left, right) => {
+                const a = placeOf(pins, left);
+                const b = placeOf(pins, right);
+                const aOwn = a !== undefined && ownLayer(a) === "under";
+                const bOwn = b !== undefined && ownLayer(b) === "under";
+                if (!aOwn && !bOwn) return 0;
+                if (!aOwn) return 1;
+                if (!bOwn) return -1;
+                return order(a) - order(b) || a.feature.id.localeCompare(b.feature.id);
+              },
+            }
+          : {}),
+        style: (feature, resolution): Style | undefined => {
+          const place = placeOf(pins, feature);
+          if (place === undefined || !eligible(place, resolution <= MAX_RESOLUTION)) return;
+          if (gliding(pins, feature)) {
+            glideHidden = true;
+            return;
           }
-        : {}),
-      style: (feature, resolution): Style | undefined => {
-        const place = placeOf(pins, feature);
-        if (place === undefined || !eligible(place, resolution <= MAX_RESOLUTION)) return;
-        if (gliding(pins, feature)) {
-          glideHidden = true;
-          return;
-        }
-        if (ownLayer(place) !== kind) return;
-        const { suppressed, sides, underSides } = planFor(resolution);
-        if (suppressed.has(place.feature.id)) return;
-        if (kind === "under") {
-          const side = underSides.get(place.feature.id);
-          return side === undefined ? undefined : placeLabelStyle(pins, feature, place.text, side);
-        }
-        const side = sides.get(place.feature.id);
-        if (side !== undefined || kind === "lit")
-          return placeLabelStyle(pins, feature, place.text, side, true);
+          if (ownLayer(place) !== kind) return;
+          const { suppressed, sides, underSides } = planFor(resolution);
+          if (suppressed.has(place.feature.id)) return;
+          if (kind === "under") {
+            const side = underSides.get(place.feature.id);
+            return side === undefined
+              ? undefined
+              : placeLabelStyle(pins, feature, place.text, side);
+          }
+          const side = sides.get(place.feature.id);
+          if (side !== undefined || kind === "lit")
+            return placeLabelStyle(pins, feature, place.text, side, true);
+        },
       },
-    });
+      NAME_STEP,
+    );
     // Fast-travel names are placed non-overlapping and `lit` holds at most one active name, so skip OpenLayers' default UID sort.
     if (kind !== "under") layer.setRenderOrder(null);
     return layer;
