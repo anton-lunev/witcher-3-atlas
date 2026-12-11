@@ -149,6 +149,11 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000767, "Fixture Saddle"],
     [9000768, "Fixture Lotus"],
     [9000769, "Fixture Pike"],
+    [9000770, "Fixture Mongrel"],
+    [9000771, "Fixture Pelt"],
+    [9000772, "Fixture Warg"],
+    [9000773, "Fixture Badge"],
+    [9000774, "Fixture Blinders"],
     [9000800, "Fixture Smith"],
     [9000801, "Fixture Armorer"],
     [9000802, "Fixture Herbalist"],
@@ -180,7 +185,7 @@ test("the fixture has an obfuscated English table and a plain second table", () 
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(80);
+  expect(en.keys.size).toBe(85);
   game.close();
 });
 

@@ -11,15 +11,41 @@ import type {
   StringId,
 } from "../data/schema.ts";
 
-// One drop table's line (docs/ui.md section 6.22, Loot): the entry's odds as the game writes them,
-// never a computed percentage, and the table's drops per kill.
+// One name's line (docs/ui.md section 6.22, Loot): every table of that name merged, each distinct
+// odds as the game writes them, never a computed percentage, and the widest drops per kill.
 export interface Creature {
+  // The first table of the name, a stable key.
   readonly table: string;
   readonly name: string;
   readonly nameStringId: StringId | undefined;
-  readonly odds: LootOdds;
-  // Absent for a carried inventory, whose items are each given on their own.
+  readonly odds: ReadonlyArray<LootOdds>;
+  // Absent when a carried inventory is among the tables: its items are each given on their own.
   readonly rolls: CountRange | undefined;
+}
+
+const sameOdds = (one: LootOdds, other: LootOdds): boolean =>
+  one._tag === other._tag &&
+  (one._tag !== "Stated" || (other._tag === "Stated" && one.value === other.value));
+const ODDS_ORDER = { Guaranteed: 0, Stated: 1, Pool: 2, Unstated: 3 } as const;
+const byOdds = (one: LootOdds, other: LootOdds): number =>
+  ODDS_ORDER[one._tag] - ODDS_ORDER[other._tag] ||
+  (one._tag === "Stated" && other._tag === "Stated" ? one.value - other.value : 0);
+
+function merged(one: Creature, other: Creature): Creature {
+  return {
+    ...one,
+    odds: [
+      ...one.odds,
+      ...other.odds.filter((odds) => !one.odds.some((each) => sameOdds(each, odds))),
+    ].toSorted(byOdds),
+    rolls:
+      one.rolls === undefined || other.rolls === undefined
+        ? undefined
+        : {
+            min: Math.min(one.rolls.min, other.rolls.min),
+            max: Math.max(one.rolls.max, other.rolls.max),
+          },
+  };
 }
 
 // How the loot tables give an item that no fixed place gives (docs/ui.md section 6.22, Loot): the
@@ -94,7 +120,7 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
   // In the file's order of tables, which is by ID.
   const tables = drawn.size === 0 ? [] : loot.tables.filter((table) => drawn.has(table));
   const titles = new Map((loot.quests ?? []).map((quest) => [quest.id, quest]));
-  const creatures: Array<Creature> = [];
+  const creatures = new Map<string, Creature>();
   const quests = new Map<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }>();
   let manyCreatures = false;
   let questLoot = false;
@@ -108,14 +134,17 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
         const held = table.entries.filter(({ item }) => ids.has(item));
         const [entry] = held;
         // Two definitions of the name roll on their own, so no one value is the name's chance.
-        if (entry !== undefined)
-          creatures.push({
-            table: table.id,
-            name: giver.name,
-            nameStringId: giver.nameStringId,
-            odds: held.length === 1 ? entry.odds : { _tag: "Unstated" },
-            rolls: table.fixed === true ? undefined : table.rolls,
-          });
+        if (entry === undefined) break;
+        const line: Creature = {
+          table: table.id,
+          name: giver.name,
+          nameStringId: giver.nameStringId,
+          odds: [held.length === 1 ? entry.odds : { _tag: "Unstated" }],
+          rolls: table.fixed === true ? undefined : table.rolls,
+        };
+        const key = giver.nameStringId ?? giver.name;
+        const known = creatures.get(key);
+        creatures.set(key, known === undefined ? line : merged(known, line));
         break;
       }
       case "ManyCreatures":
@@ -142,7 +171,7 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
     tables.length === 0
       ? NONE
       : {
-          creatures,
+          creatures: [...creatures.values()],
           manyCreatures,
           quests: [...quests.values()],
           questLoot,
@@ -162,6 +191,5 @@ export const hasLootWays = (ways: LootWays): boolean =>
   ways.containers ||
   ways.herb;
 
-// How many creatures or people, by name: a name with several tables counts once.
-export const creatureCount = (ways: LootWays): number =>
-  new Set(ways.creatures.map(({ name }) => name)).size;
+// How many creatures or people, by name: a name with several tables is one line, so counts once.
+export const creatureCount = (ways: LootWays): number => ways.creatures.length;

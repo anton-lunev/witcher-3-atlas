@@ -501,6 +501,7 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000760": "Fixture Bandit",
       "9000761": "Fixture Letter",
       "9000766": "Diagram: Fixture Sword (New Game+)",
+      "9000772": "Fixture Warg",
       "9000800": "Fixture Smith",
       "9000801": "Fixture Armorer",
       "9000802": "Fixture Herbalist",
@@ -587,16 +588,16 @@ test("the coverage report counts every family", () => {
     // The crafted-only armour and its diagram, the reward trophy, the test item and the scabbard.
     {
       family: "items",
-      found: 34,
-      emitted: 22,
-      skipped: [{ reason: "in no loot table", count: 12 }],
+      found: 37,
+      emitted: 24,
+      skipped: [{ reason: "in no loot table", count: 13 }],
     },
-    { family: "loot-tables", found: 21, emitted: 21, skipped: [] },
+    { family: "loot-tables", found: 22, emitted: 22, skipped: [] },
     { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
     { family: "pin-types", found: 9, emitted: 9, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
-    { family: "strings", found: 88, emitted: 88, skipped: [] },
+    { family: "strings", found: 89, emitted: 89, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 16, emitted: 0, skipped: [] },
   ]);

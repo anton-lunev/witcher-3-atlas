@@ -78,8 +78,8 @@ test("a test item and an item with no name are left out and counted", () => {
   expect(row("Fixture Scabbard")).toBeUndefined();
   expect(data.coverage.sources.find((source) => source.family === "item-catalog")).toEqual({
     family: "item-catalog",
-    found: 34,
-    emitted: 32,
+    found: 37,
+    emitted: 35,
     skipped: [
       { reason: "a test item (TEST_ITEM)", count: 1 },
       { reason: "no name text in the English table", count: 1 },
@@ -103,6 +103,9 @@ test("texts only catalogue items need go to the item strings, never to the strin
     "9000767": "Fixture Saddle",
     "9000768": "Fixture Lotus",
     "9000769": "Fixture Pike",
+    "9000771": "Fixture Pelt",
+    "9000773": "Fixture Badge",
+    "9000774": "Fixture Blinders",
   });
   for (const id of Object.keys(itemStrings.strings)) expect(shipped.has(id), id).toBe(false);
   expect(detail("Fixture Trophy")?.descriptionStringId).toBe("9000743");

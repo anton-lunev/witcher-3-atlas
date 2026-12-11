@@ -70,21 +70,62 @@ export function readStartingKnowledge(game: Game): ReadonlySet<string> {
   return known;
 }
 
+/** The text after `open`, an opening bracket, up to its matching `close`. */
+function balanced(source: string, open: number, close: string): string | undefined {
+  const opener = source[open];
+  let depth = 0;
+  for (let at = open; at < source.length; at++) {
+    if (source[at] === opener) depth++;
+    else if (source[at] === close && --depth === 0) return source.slice(open + 1, at);
+  }
+  return undefined;
+}
+
+const SWAP_TEST = /\bitemName\s*==\s*'([^']+)'/g;
+
 /**
- * Each New Game+ diagram and the base diagram it is swapped in for: the pairs of
- * `itemName == 'X'` and the `AddAnItem('Y'` that follows it in `AddWolfNewGamePlusSchematics`.
+ * Each New Game+ diagram and the base diagram it is swapped in for: every `if` of
+ * `AddWolfNewGamePlusSchematics` whose condition tests `itemName == 'base'` and whose body, a
+ * block or one statement, calls `AddAnItem('item'`. A shape this does not read, a test of two
+ * names (`||`), an `if` that adds nothing or a test outside an `if`, throws, so a changed script
+ * is never read by half.
  */
-export function readNewGamePlusSwaps(game: Pick<Game, "root">): ReadonlyMap<string, string> {
-  const body = functionBody(readScript(game, CONTAINER_SCRIPT) ?? "", NEW_GAME_PLUS_FUNCTION);
+export function newGamePlusSwaps(body: string): ReadonlyMap<string, string> {
   const swaps = new Map<string, string>();
-  for (const match of (body ?? "").matchAll(
-    /itemName\s*==\s*'([^']+)'[^{]*\{[^}]*?\bAddAnItem\(\s*'([^']+)'/g,
-  )) {
-    const [, base, swapped] = match;
-    if (base !== undefined && swapped !== undefined && !swaps.has(swapped))
-      swaps.set(swapped, base);
+  let tests = 0;
+  for (const match of body.matchAll(/\bif\s*\(/g)) {
+    const open = match.index + match[0].length - 1;
+    const condition = balanced(body, open, ")") ?? "";
+    const bases = [...condition.matchAll(SWAP_TEST)].flatMap((test) => test[1] ?? []);
+    if (bases.length === 0) continue;
+    tests += bases.length;
+    const [base] = bases;
+    if (bases.length > 1 || condition.includes("||")) {
+      throw new Error(`a New Game+ swap tests more than one name: if (${condition.trim()})`);
+    }
+    const after = open + condition.length + 2;
+    const start = after + (/^\s*/.exec(body.slice(after))?.[0].length ?? 0);
+    const block =
+      body[start] === "{"
+        ? balanced(body, start, "}")
+        : body.slice(start, body.indexOf(";", start));
+    const added = calledWith(block ?? "", "AddAnItem");
+    if (base === undefined || added.length === 0) {
+      throw new Error(`a New Game+ swap adds no item: if (${condition.trim()})`);
+    }
+    for (const item of added) if (!swaps.has(item)) swaps.set(item, base);
+  }
+  const all = [...body.matchAll(SWAP_TEST)].length;
+  if (all !== tests) {
+    throw new Error(`${all - tests} New Game+ tests of itemName stand outside an if's condition`);
   }
   return swaps;
+}
+
+/** `newGamePlusSwaps` of the game's container script; none when the game has no loose scripts. */
+export function readNewGamePlusSwaps(game: Pick<Game, "root">): ReadonlyMap<string, string> {
+  const body = functionBody(readScript(game, CONTAINER_SCRIPT) ?? "", NEW_GAME_PLUS_FUNCTION);
+  return body === undefined ? new Map() : newGamePlusSwaps(body);
 }
 
 /** The `GameItemName` of every row of the account rewards files. */

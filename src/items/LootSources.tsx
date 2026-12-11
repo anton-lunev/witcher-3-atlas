@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { plainGameText, textOf } from "../data/names.ts";
 import type { StringsFile } from "../data/schema.ts";
-import { formatNumber } from "../i18n/numbers.ts";
+import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import type { Creature, LootWays } from "./loot-ways.ts";
 
@@ -14,12 +14,18 @@ const SUB = "w3-type-counter text-w3-sub";
 // table's drops, never a computed percentage (docs/ui.md section 6.22, Loot).
 export function dropLine(creature: Creature, name: string, t: TFunction, language: string): string {
   const { odds, rolls } = creature;
-  const chance =
-    odds._tag === "Guaranteed"
-      ? t("items.dropAlways")
-      : odds._tag === "Stated"
-        ? t("items.dropStated", { value: formatNumber(odds.value, language) })
-        : t("items.dropMay");
+  // Several tables of one name: "chance 25 or 35", in the language's own word for "or".
+  const either = (items: ReadonlyArray<string>) => formatList(items, language, "disjunction");
+  const stated = odds.flatMap((each) =>
+    each._tag === "Stated" ? [formatNumber(each.value, language)] : [],
+  );
+  const chance = either([
+    ...(odds.some(({ _tag }) => _tag === "Guaranteed") ? [t("items.dropAlways")] : []),
+    ...(stated.length === 0 ? [] : [t("items.dropStated", { value: either(stated) })]),
+    ...(odds.some(({ _tag }) => _tag === "Pool" || _tag === "Unstated")
+      ? [t("items.dropMay")]
+      : []),
+  ]);
   const drops =
     rolls === undefined
       ? []

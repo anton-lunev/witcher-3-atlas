@@ -17,6 +17,7 @@ const THREAD = "9000764";
 const SADDLE = "9000767";
 const HALBERD = "9000763";
 const LOTUS = "9000768";
+const PELT = "9000771";
 const CUDGEL = "9000762";
 const BANDIT = "9000760";
 const NGP = "9000766";
@@ -65,6 +66,7 @@ const FILES: Readonly<Record<string, unknown>> = {
       ...loot.items,
       { id: "fixture_cudgel", nameStringId: CUDGEL, category: "misc", quest: false },
       { id: "fixture_lotus", nameStringId: LOTUS, category: "misc", quest: false },
+      { id: "fixture_pelt", nameStringId: PELT, category: "misc", quest: false },
     ],
     tables: [
       ...loot.tables,
@@ -83,6 +85,19 @@ const FILES: Readonly<Record<string, unknown>> = {
         source: 0,
         giver: { _tag: "Herb" },
       },
+      // Two tables of one hound, at two chances: one line, both chances, the widest drops.
+      ...[
+        ["_monster__Hound_a", 25, 3],
+        ["_monster__Hound_b", 35, 2],
+      ].map(([id, value, min]) => ({
+        id,
+        entries: [
+          { item: "fixture_pelt", quantity: { min: 1, max: 1 }, odds: { _tag: "Stated", value } },
+        ],
+        rolls: { min, max: 4 },
+        source: 0,
+        giver: { _tag: "Creature", name: "Fixture Hound" },
+      })),
     ],
   },
   "/atlas.json": {
@@ -110,6 +125,7 @@ const FILES: Readonly<Record<string, unknown>> = {
       catalogItem("fixture_cudgel", CUDGEL),
       catalogItem("Fixture Halberd", HALBERD, { notGiven: "unlootable" }),
       catalogItem("fixture_lotus", LOTUS),
+      catalogItem("fixture_pelt", PELT),
       catalogItem("Fixture Saddle", SADDLE, { account: true }),
       catalogItem("Fixture Thread schematic", THREAD, {
         category: "crafting_schematic",
@@ -125,6 +141,7 @@ const FILES: Readonly<Record<string, unknown>> = {
       [SADDLE]: "Fixture Saddle",
       [HALBERD]: "Fixture Halberd",
       [LOTUS]: "Fixture Lotus",
+      [PELT]: "Fixture Pelt",
       [CUDGEL]: "Fixture Cudgel",
     },
   },
@@ -202,6 +219,27 @@ test("an item's view names the way: the carrier, the start, the account, the fil
   history.back();
   await catalogRow("Fixture Lotus").click();
   await expect.element(page.getByText(en.items.herbUnplaced)).toBeVisible();
+});
+
+test("one name's tables are one line, with each chance, and the row counts the name once", async () => {
+  await openRegion("/fixture-land");
+  await openTab();
+  await expect
+    .element(
+      catalogRow("Fixture Pelt").getByText(
+        noPlace(fill(en.items.browse.kind.dropped, { formatted: "1" })),
+      ),
+    )
+    .toBeVisible();
+  await catalogRow("Fixture Pelt").click();
+  await expect
+    .element(
+      page.getByText("Fixture Hound · chance 25 or 35 · 2–4 drops per kill", { exact: true }),
+    )
+    .toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "Fixture Hound" }).elements(),
+  ).toHaveLength(1);
 });
 
 test("a New Game+ diagram's view says it takes the place of its base item", async () => {

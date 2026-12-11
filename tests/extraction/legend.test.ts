@@ -167,6 +167,7 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9000760": "Fixture Bandit",
     "9000761": "Fixture Letter",
     "9000766": "Diagram: Fixture Sword (New Game+)",
+    "9000772": "Fixture Warg",
     "9000800": "Fixture Smith",
     "9000801": "Fixture Armorer",
     "9000802": "Fixture Herbalist",

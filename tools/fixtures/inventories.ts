@@ -8,8 +8,23 @@ const TEMPLATE_CLASS = "CEntityTemplate";
 
 /** A container whose template's own inventory holds a letter and a diagram (Fixed inventories). */
 export const LETTER_BOX = "fixtures/containers/fixture_letter_box.w2ent";
-/** A person whose inventory holds a lootable cudgel and an unlootable halberd. */
+/**
+ * Three templates of one bandit: the first carries a lootable cudgel, an unlootable halberd and a
+ * badge, the other two the badge alone, so only the badge is a sure drop.
+ */
 export const FIXTURE_BANDIT = "fixtures/characters/fixture_bandit.w2ent";
+const BANDIT_TWO = "fixtures/characters/fixture_bandit_2.w2ent";
+const BANDIT_THREE = "fixtures/characters/fixture_bandit_3.w2ent";
+/** A horse with unlootable blinders: tack, so no evidence the blinders are never given. */
+const FIXTURE_HORSE = "fixtures/characters/fixture_horse.w2ent";
+/**
+ * Two hound templates name `_monster__Fixture_hound` once each, a tie: the creatures' folder's
+ * "Fixture Warg" wins over the lower ID's "Fixture Mongrel", and neither is the readable form.
+ */
+const HOUND = "characters/npc_entities/monsters/fixture_hound.w2ent";
+const QUEST_HOUND = "fixtures/characters/fixture_hound_quest.w2ent";
+export const WARG_NAME = 9000772;
+const MONGREL_NAME = 9000770;
 /** A werewolf whose loot parameter names `_monster__Werewolf`, voting its `displayName`. */
 export const FIXTURE_WEREWOLF = "characters/npc_entities/monsters/fixture_werewolf.w2ent";
 export const BANDIT_NAME = 9000760;
@@ -30,6 +45,7 @@ function inventoryTemplate(
   entityClass: string,
   entries: ReadonlyArray<FixtureInventoryEntry>,
   displayName?: number,
+  components: ReadonlyArray<string> = [],
 ): Uint8Array {
   const entryAt = (index: number) => 3 + index * 2;
   return writeResource({
@@ -79,6 +95,7 @@ function inventoryTemplate(
           properties: [prop("itemName", "CName", entry.item)],
         },
       ]),
+      ...components.map((className) => ({ className, parent: 1, properties: [] })),
     ],
   });
 }
@@ -116,7 +133,19 @@ const ITEMS_XML = xml([
   '\t<item name="NGP Fixture Sword schematic" category="crafting_schematic" localisation_key_name="item_name_ngp_fixture_sword_schematic" />',
   '\t<item name="Fixture Saddle" category="horse_saddle" localisation_key_name="item_name_fixture_saddle" />',
   '\t<item name="Fixture Lotus" category="alchemy_ingredient" localisation_key_name="item_name_fixture_lotus" />',
+  '\t<item name="Fixture Pelt" category="crafting_ingredient" localisation_key_name="item_name_fixture_pelt" />',
+  '\t<item name="Fixture Badge" category="misc" localisation_key_name="item_name_fixture_badge" />',
+  '\t<item name="Fixture Blinders" category="horse_blinder" localisation_key_name="item_name_fixture_blinders" />',
   "</items></definitions></redxml>",
+]);
+
+const ANIMALS_XML = xml([
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  "<redxml><definitions><loot_definitions>",
+  '\t<loot name="_monster__Fixture_hound" quantity_min="1" quantity_max="2">',
+  '\t\t<loot_entry name="Fixture Pelt" chance="50" quantity_min="1" quantity_max="1" />',
+  "\t</loot>",
+  "</loot_definitions></definitions></redxml>",
 ]);
 
 // The game defines its NPCs' own weapons in a file of their own.
@@ -229,9 +258,58 @@ export const inventoriesPart: FixturePart = {
       compression: 1,
       bytes: inventoryTemplate(
         "CNewNPC",
-        [{ item: "Fixture Cudgel" }, { item: "Fixture Halberd", lootable: false }],
+        [
+          { item: "Fixture Cudgel" },
+          { item: "Fixture Halberd", lootable: false },
+          { item: "Fixture Badge" },
+        ],
         BANDIT_NAME,
       ),
+    },
+    {
+      bundle: BUNDLE,
+      path: BANDIT_TWO,
+      compression: 1,
+      bytes: inventoryTemplate("CNewNPC", [{ item: "Fixture Badge" }], BANDIT_NAME),
+    },
+    {
+      bundle: BUNDLE,
+      path: BANDIT_THREE,
+      compression: 1,
+      bytes: inventoryTemplate("CNewNPC", [{ item: "Fixture Badge" }], BANDIT_NAME),
+    },
+    {
+      bundle: BUNDLE,
+      path: FIXTURE_HORSE,
+      compression: 1,
+      bytes: inventoryTemplate(
+        "CNewNPC",
+        [{ item: "Fixture Blinders", lootable: false }],
+        undefined,
+        ["W3HorseComponent"],
+      ),
+    },
+    {
+      bundle: BUNDLE,
+      path: "gameplay/items/def_loot_animals.xml",
+      compression: 1,
+      bytes: ANIMALS_XML,
+    },
+    {
+      bundle: BUNDLE,
+      path: HOUND,
+      compression: 1,
+      bytes: lootTemplate("CNewNPC", [{ name: "loot", tables: ["_monster__Fixture_hound"] }], {
+        displayName: WARG_NAME,
+      }),
+    },
+    {
+      bundle: BUNDLE,
+      path: QUEST_HOUND,
+      compression: 1,
+      bytes: lootTemplate("CNewNPC", [{ name: "loot", tables: ["_monster__Fixture_hound"] }], {
+        displayName: MONGREL_NAME,
+      }),
     },
     {
       bundle: BUNDLE,
@@ -281,6 +359,11 @@ export const inventoriesPart: FixturePart = {
     { id: 9000767, text: "Fixture Saddle", key: "item_name_fixture_saddle" },
     { id: 9000768, text: "Fixture Lotus", key: "item_name_fixture_lotus" },
     { id: 9000769, text: "Fixture Pike", key: "item_name_fixture_pike" },
+    { id: MONGREL_NAME, text: "Fixture Mongrel", key: "fixture_mongrel" },
+    { id: 9000771, text: "Fixture Pelt", key: "item_name_fixture_pelt" },
+    { id: WARG_NAME, text: "Fixture Warg", key: "fixture_warg" },
+    { id: 9000773, text: "Fixture Badge", key: "item_name_fixture_badge" },
+    { id: 9000774, text: "Fixture Blinders", key: "item_name_fixture_blinders" },
   ],
   scripts: [
     { path: "game/player/playerWitcher.ws", text: PLAYER_SCRIPT },

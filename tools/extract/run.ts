@@ -52,7 +52,12 @@ import { writeGwentPictures } from "./gwent-art.ts";
 import { type ItemDraft, type LootIndex, buildLoot, readLootIndex, usedItemsOf } from "./loot.ts";
 import { lootGivers } from "./loot-givers.ts";
 import { readAccountRewards, readNewGamePlusSwaps, readStartingKnowledge } from "./script-lists.ts";
-import { lootableEntry, scanTemplates, withTemplateTables } from "./template-scan.ts";
+import {
+  lootableEntry,
+  scanTemplates,
+  withTemplateTables,
+  withoutUnplaced,
+} from "./template-scan.ts";
 import { mayBelongToQuest, readQuestItems } from "./quest-items.ts";
 import { readRewardItems } from "./quest-rewards.ts";
 import { type StringTable, keyHash } from "./locales.ts";
@@ -232,11 +237,12 @@ export async function runExtract(options: ExtractOptions): Promise<AtlasEntry> {
 async function buildItems(
   context: ExtractContext,
   itemContext: ExtractContext,
-  loot: LootIndex,
+  allLoot: LootIndex,
   usedTables: ReadonlySet<string>,
   containerTables: ReadonlySet<string>,
   journals: QuestSources["journals"],
 ): Promise<{ readonly file: string; readonly catalog: string }> {
+  const { index: loot, dropped } = withoutUnplaced(allLoot, usedTables);
   const ngPlus = readNewGamePlusSwaps(context.game);
   const shown = usedItemsOf(loot, usedTables, ngPlus);
   const catalog = catalogItemsOf(context, loot, shown);
@@ -278,7 +284,7 @@ async function buildItems(
     }),
     ngPlus,
   });
-  reportTemplates(context, loot, templates);
+  reportTemplates(context, loot, templates, dropped);
   return {
     file,
     catalog: buildItemCatalog(
@@ -307,6 +313,7 @@ function reportTemplates(
   context: ExtractContext,
   loot: LootIndex,
   templates: LootIndex["templates"],
+  dropped: number,
 ): void {
   if (templates === undefined) return;
   const { counts } = templates;
@@ -314,8 +321,9 @@ function reportTemplates(
   context.coverage.source({
     family: "templates",
     found: counts.templates,
-    emitted: counts.fixed + counts.people,
+    emitted: counts.fixed - dropped + counts.people,
     skipped: [
+      { reason: "a container template no layer places", count: dropped },
       { reason: "an actor with lootable items but no named displayName", count: counts.nameless },
       { reason: "inventory entries that name no one item", count: counts.unread },
     ],

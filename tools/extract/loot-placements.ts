@@ -62,8 +62,12 @@ export interface TemplateLoot {
   readonly inventoryUnread?: number;
 }
 
-/** A fixed container's inventory as a loot table: its ID is the template's path (Fixed inventories). */
-export const fixedParamName = (path: string): string => `inventory:${path}`;
+/**
+ * A fixed container's inventory as a loot table and the parameter that names it: a short hash of
+ * the template's path, which the loot file's `files` already holds (Fixed inventories).
+ */
+export const fixedTableId = (path: string): string =>
+  `inventory ${contentHash(new TextEncoder().encode(path)).slice(0, 8)}`;
 
 /** Which inventory entries a container gives: the loot window's rule, by default none. */
 export type FixedEntryRule = (entry: InventoryEntry) => boolean;
@@ -174,8 +178,8 @@ export function createTemplateLootReader(
       inventory.entries.some(fixedEntry)
         ? [
             {
-              name: fixedParamName(path),
-              tables: [{ table: path, chance: undefined }],
+              name: fixedTableId(path),
+              tables: [{ table: fixedTableId(path), chance: undefined }],
               use: undefined,
               alwaysPresent: true,
             },

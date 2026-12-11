@@ -59,14 +59,14 @@ test("an essence lists the creatures that drop it with each entry's chance and t
       table: "_monster__Panther_guardian",
       name: "Panther guardian",
       nameStringId: undefined,
-      odds: { _tag: "Stated", value: 2.5 },
+      odds: [{ _tag: "Stated", value: 2.5 }],
       rolls: { min: 1, max: 1 },
     },
     {
       table: "_monster__Werewolf",
       name: "Werewolf",
       nameStringId: "9000751",
-      odds: { _tag: "Stated", value: 35 },
+      odds: [{ _tag: "Stated", value: 35 }],
       rolls: { min: 1, max: 1 },
     },
   ]);
@@ -84,7 +84,9 @@ test("an item only a creature drops or only a quest's loot holds has its ways th
   const pouch = catalogName("Fixture Pouch");
   expect(search.items.some((item) => item.nameStringId === fang)).toBe(false);
   expect(lootWays(loot, fang!, catalog)).toMatchObject({
-    creatures: [{ name: "Werewolf", nameStringId: "9000751", odds: { _tag: "Stated", value: 10 } }],
+    creatures: [
+      { name: "Werewolf", nameStringId: "9000751", odds: [{ _tag: "Stated", value: 10 }] },
+    ],
     manyCreatures: true,
     containers: true,
     quests: [],

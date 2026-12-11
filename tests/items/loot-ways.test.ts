@@ -49,7 +49,7 @@ test("the trophy's ways: creatures with the game's chance and drops per kill, qu
         table: "_monster__Giant",
         name: "Giant",
         nameStringId: undefined,
-        odds: { _tag: "Stated", value: 4.17 },
+        odds: [{ _tag: "Stated", value: 4.17 }],
         rolls: { min: 1, max: 1 },
       },
       // Each definition rolls on its own, so the name has no one chance.
@@ -57,7 +57,7 @@ test("the trophy's ways: creatures with the game's chance and drops per kill, qu
         table: "_monster__Wolf",
         name: "Wolf",
         nameStringId: "9",
-        odds: { _tag: "Unstated" },
+        odds: [{ _tag: "Unstated" }],
         rolls: { min: 1, max: 1 },
       },
     ],

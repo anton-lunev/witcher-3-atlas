@@ -12,13 +12,20 @@ import {
   type InventoryEntry,
   lootableItem,
 } from "./inventories.ts";
-import { type FixedEntryRule, createTemplateLootReader } from "./loot-placements.ts";
+import { type FixedEntryRule, createTemplateLootReader, fixedTableId } from "./loot-placements.ts";
+import { MERCHANT_COMPONENTS } from "./merchants.ts";
 import type { LootEntryDraft, LootIndex, LootTableDraft } from "./loot.ts";
 
 const TEMPLATE_SUFFIX = ".w2ent";
 const CREATURE_PREFIX = "_monster__";
 const LOOT_PARAM_NAME = "CR4LootParam";
 const INVENTORY_NAME = "CInventoryDefinition";
+/** A names-table word every actor class holds (`CNewNPC`, `W3MonsterHuntNPC`); `CActor` itself is rare. */
+const ACTOR_NAME = /NPC|CActor/;
+/** Components that make an actor a merchant or a horse, whose inventory is stock or tack, not a drop. */
+const NOT_A_DROP_COMPONENTS = [...MERCHANT_COMPONENTS, "W3HorseComponent"];
+/** The player's own templates, Geralt's and Ciri's debug and release inventories among them. */
+const PLAYER_FOLDER = /(?:^|\/)player_entities\//;
 /** Where the game keeps its creatures' own templates, which win a tied vote over quest copies. */
 export const MONSTER_FOLDER = "characters/npc_entities/monsters/";
 /** The prefix of a person's table: the inventories of every template of one `displayName`. */
@@ -81,9 +88,10 @@ export function scanTemplates(
   const files: Array<SourceFile> = [];
   const tables: Array<LootTableDraft> = [];
   const votes = new Map<string, Map<number, { all: number; own: number }>>();
+  // Every actor template of a name counts, so an item only some of them carry is no sure drop.
   const people = new Map<
     number,
-    { readonly file: number; readonly holders: Array<ReadonlyArray<InventoryEntry>> }
+    { file?: number; templates: number; readonly holders: Array<ReadonlyArray<InventoryEntry>> }
   >();
   const lootableHeld = new Set<string>();
   const unlootableHeld = new Set<string>();
@@ -98,32 +106,48 @@ export function scanTemplates(
     const path = resource.entry.path;
     const bytes = game.read(path);
     const names = namesText(bytes);
-    if (!names.includes(LOOT_PARAM_NAME) && !names.includes(INVENTORY_NAME)) continue;
+    const holds = names.includes(LOOT_PARAM_NAME) || names.includes(INVENTORY_NAME);
+    if (!holds && !ACTOR_NAME.test(names)) continue;
     const template = read(path);
     if (template === undefined) continue;
+    const entityClass = template.entityClass ?? "";
+    const container = FIXED_CONTAINER_CLASSES.has(entityClass);
+    const actor =
+      ACTOR_CLASS.test(entityClass) &&
+      !PLAYER_FOLDER.test(path) &&
+      !NOT_A_DROP_COMPONENTS.some((component) => names.includes(component));
+    if (actor && template.displayName !== undefined && hasText(template.displayName)) {
+      const known = people.get(template.displayName) ?? { templates: 0, holders: [] };
+      known.templates++;
+      people.set(template.displayName, known);
+    }
+    if (!holds) continue;
     counts.templates++;
     counts.unread += template.inventoryUnread ?? 0;
     const inventory = template.inventory ?? [];
-    for (const entry of inventory) {
-      if (!loot.items.has(entry.item)) continue;
-      (entry.lootable ? lootableHeld : unlootableHeld).add(entry.item);
+    // Only what a container or remains would hold is evidence that an item is never given.
+    if (container || actor) {
+      for (const entry of inventory) {
+        if (!loot.items.has(entry.item)) continue;
+        (entry.lootable ? lootableHeld : unlootableHeld).add(entry.item);
+      }
     }
     const kept = inventory.filter(rule);
-    const entityClass = template.entityClass ?? "";
-    if (kept.length > 0 && FIXED_CONTAINER_CLASSES.has(entityClass)) {
+    if (kept.length > 0 && container) {
       counts.fixed++;
-      tables.push(fixedTable(path, fileOf(path, resource.bundle, bytes), kept));
-    } else if (kept.length > 0 && ACTOR_CLASS.test(entityClass)) {
-      const name = template.displayName;
-      if (name === undefined || !hasText(name)) {
+      const table = fixedTable(path, fileOf(path, resource.bundle, bytes), kept);
+      if (tables.some((each) => each.name === table.name)) {
+        throw new Error(`two fixed containers hash to ${table.name}; ${path} is one`);
+      }
+      tables.push(table);
+    } else if (kept.length > 0 && actor) {
+      const known =
+        template.displayName === undefined ? undefined : people.get(template.displayName);
+      if (known === undefined) {
         counts.nameless++;
       } else {
-        const known = people.get(name) ?? {
-          file: fileOf(path, resource.bundle, bytes),
-          holders: [],
-        };
+        known.file ??= fileOf(path, resource.bundle, bytes);
         known.holders.push(kept);
-        people.set(name, known);
       }
     }
     const name = template.displayName;
@@ -142,19 +166,19 @@ export function scanTemplates(
     }
   }
   const peopleTables = new Map<string, number>();
-  for (const [name, { file, holders }] of [...people].toSorted(([one], [other]) => one - other)) {
+  for (const [name, { file, templates, holders }] of [...people].toSorted(
+    ([one], [other]) => one - other,
+  )) {
+    if (file === undefined) continue;
     counts.people++;
     const id = `${PERSON_TABLE}${name}`;
     peopleTables.set(id, name);
-    tables.push(personTable(id, file, holders));
+    tables.push(personTable(id, file, holders, templates));
   }
   const winners = new Map<string, number>();
   for (const [table, tally] of votes) {
-    const [best] = [...tally].toSorted(
-      ([oneId, one], [otherId, other]) =>
-        other.all - one.all || other.own - one.own || oneId - otherId,
-    );
-    if (best !== undefined) winners.set(table, best[0]);
+    const best = votedName(tally);
+    if (best !== undefined) winners.set(table, best);
   }
   return {
     tables,
@@ -166,6 +190,20 @@ export function scanTemplates(
   };
 }
 
+/**
+ * The `displayName` a table's templates vote for: the most votes, a tie going to more votes from
+ * `MONSTER_FOLDER` (`own`), then to the lowest string ID.
+ */
+export function votedName(
+  tally: ReadonlyMap<number, { readonly all: number; readonly own: number }>,
+): number | undefined {
+  const [best] = [...tally].toSorted(
+    ([oneId, one], [otherId, other]) =>
+      other.all - one.all || other.own - one.own || oneId - otherId,
+  );
+  return best?.[0];
+}
+
 const NO_LEVEL = { min: 0, max: 0 };
 
 function fixedTable(
@@ -175,7 +213,7 @@ function fixedTable(
 ): LootTableDraft {
   const unique = [...new Map(entries.map((entry) => [entry.item, entry])).values()];
   return {
-    name: path,
+    name: fixedTableId(path),
     file,
     rolls: { min: unique.length, max: unique.length },
     level: NO_LEVEL,
@@ -190,27 +228,41 @@ function fixedTable(
   };
 }
 
-/** One person's table: an item every template carries keeps its chance, one only some carry is `SOME_CARRY`. */
-function personTable(
+/**
+ * One person's table: an item each of the name's `templates` carries alike keeps its chance; one
+ * only some carry, or carried with another chance or quantity, is `SOME_CARRY`.
+ */
+export function personTable(
   id: string,
   file: number,
   holders: ReadonlyArray<ReadonlyArray<InventoryEntry>>,
+  templates: number,
 ): LootTableDraft {
-  const items = new Map<string, { entry: InventoryEntry; holders: number }>();
+  const items = new Map<string, Array<InventoryEntry>>();
   for (const held of holders) {
     for (const entry of new Map(held.map((each) => [each.item, each])).values()) {
-      const known = items.get(entry.item);
-      items.set(entry.item, { entry: known?.entry ?? entry, holders: (known?.holders ?? 0) + 1 });
+      items.set(entry.item, [...(items.get(entry.item) ?? []), entry]);
     }
   }
-  const entries = [...items.values()]
-    .toSorted((one, other) => byPath(one.entry.item, other.entry.item))
-    .map(({ entry, holders: count }): LootEntryDraft => ({
-      item: entry.item,
-      quantity: entry.quantity,
-      level: NO_LEVEL,
-      chance: count === holders.length ? entry.probability : SOME_CARRY,
-    }));
+  const same = (one: InventoryEntry, other: InventoryEntry) =>
+    one.probability === other.probability &&
+    one.quantity.min === other.quantity.min &&
+    one.quantity.max === other.quantity.max;
+  const entries = [...items]
+    .toSorted(([one], [other]) => byPath(one, other))
+    .map(([item, carried]): LootEntryDraft => {
+      const [first] = carried as [InventoryEntry, ...Array<InventoryEntry>];
+      const sure = carried.length === templates && carried.every((each) => same(each, first));
+      return {
+        item,
+        quantity: {
+          min: Math.min(...carried.map((each) => each.quantity.min)),
+          max: Math.max(...carried.map((each) => each.quantity.max)),
+        },
+        level: NO_LEVEL,
+        chance: sure ? first.probability : SOME_CARRY,
+      };
+    });
   return {
     name: id,
     file,
@@ -238,5 +290,42 @@ export function withTemplateTables(loot: LootIndex, scan: TemplateScan): LootInd
     tables,
     tablesRead: loot.tablesRead + added,
     templates: scan,
+  };
+}
+
+/**
+ * `loot` without the fixed containers' tables no placed source draws from, and without the files
+ * only they name: nothing reads them (Fixed inventories). `dropped` counts them.
+ */
+export function withoutUnplaced(
+  loot: LootIndex,
+  used: ReadonlySet<string>,
+): { readonly index: LootIndex; readonly dropped: number } {
+  const unplaced = (table: LootTableDraft) =>
+    table.fixed === true && !table.name.startsWith(PERSON_TABLE) && !used.has(table.name);
+  const kept = [...loot.tables].filter(([, table]) => !unplaced(table));
+  const dropped = loot.tables.size - kept.length;
+  if (dropped === 0) return { index: loot, dropped };
+  const orphaned = new Set([...loot.tables.values()].filter(unplaced).map((table) => table.file));
+  for (const [, table] of kept) orphaned.delete(table.file);
+  const remap = new Map<number, number>();
+  const files = loot.files.filter((_, at) => {
+    if (orphaned.has(at)) return false;
+    remap.set(at, remap.size);
+    return true;
+  });
+  return {
+    index: {
+      ...loot,
+      files,
+      tables: new Map(
+        kept.map(([name, table]) => [
+          name,
+          { ...table, file: remap.get(table.file) ?? table.file },
+        ]),
+      ),
+      tablesRead: loot.tablesRead - dropped,
+    },
+    dropped,
   };
 }
