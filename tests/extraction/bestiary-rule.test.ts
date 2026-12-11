@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Schema } from "effect";
 import { expect, test } from "vitest";
+import { RegionId, WorldPosition } from "../../src/data/schema.ts";
 import {
   aliasOf,
   baseLevel,
@@ -17,6 +19,11 @@ import {
 } from "../../tools/extract/bestiary-rule.ts";
 import { entriesByTemplate, readBestiary } from "../../tools/extract/bestiary.ts";
 import { openGame } from "../../tools/extract/game.ts";
+import {
+  resolveSpawns,
+  type SpawnCreature,
+  type SpawnDraft,
+} from "../../tools/extract/monsters.ts";
 import {
   ALPHA_WOLF,
   BANDIT,
@@ -324,6 +331,43 @@ test("a monster friendly or neutral toward the player has no level; a hostile on
   expect(join(LOST_WOLF)).toMatchObject({ entry: WOLF_GUID, level: undefined });
   expect(join(DOG)).toMatchObject({ entry: WOLF_GUID, level: 1 });
   expect(join(GUARD_WOLF)).toMatchObject({ entry: WOLF_GUID, level: 1 });
+});
+
+test("a peaceful member does not hide the level of its hostile pack mates", () => {
+  const sources = readBestiary(game);
+  const join = createMonsterJoin(
+    game,
+    readKillRules(game),
+    sources.byJournal,
+    entriesByTemplate(sources),
+  );
+  const pack = (...creatures: Array<SpawnCreature>) => {
+    const draft: SpawnDraft = {
+      kind: "Encounter",
+      tag: "pack",
+      position: Schema.decodeSync(WorldPosition)({ x: 0, y: 0, z: 0 }),
+      across: 0,
+      creatures,
+      phases: [],
+      nest: undefined,
+      source: { _tag: "Encounter", bundle: "fixture", depotPath: "pack.w2l", chunk: 1 },
+    };
+    const region = Schema.decodeSync(RegionId)("fixture-land");
+    // Only the level and limit; the traits are tested in run.test.ts.
+    return resolveSpawns(region, [draft], join, undefined).spawns[0]?.entries.map(
+      ({ entry, level, limit }) => ({ entry, ...(level === undefined ? {} : { level }), limit }),
+    );
+  };
+  const tame = { template: TAME_WOLF, limit: 1 };
+  const hostile = { ...tame, attitudeGroups: ["fixture_wild_wolves"] };
+  expect(pack(tame)).toEqual([{ entry: WOLF_GUID, limit: 1 }]);
+  expect(pack(tame, hostile)).toEqual([{ entry: WOLF_GUID, level: 5, limit: 2 }]);
+  expect(
+    pack(tame, { template: CONTRACT_WOLF, tags: ["fixture_contract_wolf"], limit: 2 }),
+  ).toEqual([{ entry: WOLF_GUID, level: 6, limit: 3 }]);
+  expect(pack(hostile, { template: SPIRIT_WOLF, limit: 1 })).toEqual([
+    { entry: WOLF_GUID, limit: 2 },
+  ]);
 });
 
 test("the quests' level calls by NPC tag; two levels for one tag read as run time", () => {

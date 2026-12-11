@@ -16,6 +16,7 @@ import {
   WorldPosition,
 } from "../../src/data/schema.ts";
 import { writeMonsters } from "./bestiary.ts";
+import type { SpawnFacts } from "./bestiary-rule.ts";
 import { type MonsterTraits, RESISTANCE_ORDER, isLiveTemplate } from "./monster-traits.ts";
 import { NEST_CLASS, NEST_METRES, NEST_PIN_TYPES } from "./containers.ts";
 import { type Resource, parseResource } from "./cr2w.ts";
@@ -55,6 +56,7 @@ import { storedFields } from "./stored-fields.ts";
 export interface MonsterJoin {
   readonly entry: string;
   readonly level: number | undefined;
+  readonly peaceful?: (spawn: SpawnFacts) => boolean;
   readonly levelWith?:
     | ((change: LevelChange | undefined, spawn: SpawnFacts) => number | undefined)
     | undefined;
@@ -63,12 +65,6 @@ export interface MonsterJoin {
   readonly traits?: MonsterTraits | undefined;
   readonly bonusesWith?: ((change: LevelChange | undefined) => number | undefined) | undefined;
   readonly levelFakeAddon?: number | undefined;
-}
-// The tags a spawn gives a creature and, per occurrence or story phase, the attitude group it
-// gives at spawn (undefined: the template's own).
-export interface SpawnFacts {
-  readonly tags: ReadonlyArray<string>;
-  readonly attitudeGroups?: ReadonlyArray<string | undefined> | undefined;
 }
 
 export type JoinTemplate = (template: string) => MonsterJoin | undefined;
@@ -583,6 +579,7 @@ interface Member {
   readonly template: string;
   readonly joined: MonsterJoin;
   readonly level: number | undefined;
+  readonly peaceful: boolean;
   readonly bonuses: number | undefined;
   readonly limit: number | undefined;
 }
@@ -646,19 +643,18 @@ function entriesOf(
     const joined = join(creature.template);
     if (joined === undefined) continue;
     const change = creature.level;
+    const spawn = { tags: creature.tags ?? [], attitudeGroups: creature.attitudeGroups };
     const level =
       change === "Mixed"
         ? undefined
         : joined.levelWith === undefined
           ? joined.level
-          : joined.levelWith(change, {
-              tags: creature.tags ?? [],
-              attitudeGroups: creature.attitudeGroups,
-            });
+          : joined.levelWith(change, spawn);
+    const peaceful = level === undefined && joined.peaceful?.(spawn) === true;
     const bonuses = change === "Mixed" ? undefined : joined.bonusesWith?.(change);
     groups.set(joined.entry, [
       ...(groups.get(joined.entry) ?? []),
-      { template: creature.template, joined, level, bonuses, limit: creature.limit },
+      { template: creature.template, joined, level, peaceful, bonuses, limit: creature.limit },
     ]);
   }
   const placements = [...groups.values()]
@@ -673,11 +669,12 @@ function entriesOf(
       bonuses,
     }));
   const entries = [...groups].map(([entry, members]) => {
-    // A member whose level the data cannot give leaves the entry without one, not a wrong range.
-    const known = members.flatMap(({ level }) =>
+    // Peaceful members count toward the limit. Only an unknown combat level invalidates the range.
+    const combatants = members.filter(({ peaceful }) => !peaceful);
+    const known = combatants.flatMap(({ level }) =>
       level === undefined ? [] : [Math.max(0, Math.round(level))],
     );
-    const shown = known.length === members.length && known.length > 0;
+    const shown = known.length === combatants.length && known.length > 0;
     const [level, levelMax] = shown ? [Math.min(...known), Math.max(...known)] : [0, 0];
     const limits = members.map(({ limit }) => limit);
     const limit = limits.every((each) => each !== undefined)
