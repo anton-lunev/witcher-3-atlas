@@ -7,6 +7,7 @@ import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import {
   card,
   clickMapUntil,
+  historyIndex,
   levelButton,
   map,
   openApp,
@@ -128,19 +129,19 @@ test("with indoor maps off a URL with a floor draws that level, and the picker r
   await expect.poll(() => drawn("fixture_house_2")).toBe(true);
   expect(drawn("fixture_cave")).toBe(false);
   expect(param("sel")).toBeNull();
-  const entries = history.length;
+  const before = historyIndex();
   await expectHover(levelButton(GROUND));
   await levelButton(GROUND).click();
   await expect.poll(() => param("floor")).toBe("house.1");
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
-  expect(history.length).toBe(entries);
+  expect(historyIndex()).toBe(before);
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
 test("Go inside zooms to the house, draws its floor and keeps the door selected", async () => {
   await open(`/fixture-land?x=0&y=0&res=1&sel=${DOOR}`);
   await expect.element(levelButton(GROUND)).not.toBeInTheDocument();
-  const entries = history.length;
+  const before = historyIndex();
   await expectHover(goInside());
   expect(goInside().element().hasAttribute("aria-haspopup")).toBe(false);
   await goInside().click();
@@ -154,7 +155,7 @@ test("Go inside zooms to the house, draws its floor and keeps the door selected"
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
   await expect.element(card()).toBeVisible();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  expect(history.length).toBe(entries);
+  expect(historyIndex()).toBe(before);
 });
 
 test("a click on an entrance pin goes inside its cave and selects the entrance", async () => {

@@ -9,7 +9,16 @@ import { createAppRouter } from "../../src/router.tsx";
 import { expectHover, fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS, PICTURELESS_INTERIORS } from "../builders.ts";
 import { Registrations, resetHotkeys } from "../hotkeys.tsx";
-import { card, field, levelButton, map, restoreUrl, saveUrl, showing } from "../open-app.ts";
+import {
+  card,
+  field,
+  historyIndex,
+  levelButton,
+  map,
+  restoreUrl,
+  saveUrl,
+  showing,
+} from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
@@ -177,7 +186,7 @@ test("[ and ] step the floors from the level picker and keep the selected place"
   await expect
     .element(registrations())
     .toHaveTextContent(registered(["close", "floorUp", "markFound", ...PAGE_KEYS]));
-  const entries = history.length;
+  const before = historyIndex();
   await userEvent.keyboard("]");
   await expect.poll(() => param("floor")).toBe("house.2");
   await expect.element(ground(1)).toHaveAttribute("aria-pressed", "false");
@@ -188,7 +197,7 @@ test("[ and ] step the floors from the level picker and keep the selected place"
   await expect.poll(() => param("floor")).toBe("house.1");
   await userEvent.keyboard("[[");
   expect(param("floor")).toBe("house.1");
-  expect(history.length).toBe(entries);
+  expect(historyIndex()).toBe(before);
   expect(param("sel")).toBe(DOOR);
   await expect.element(card()).toBeVisible();
 });

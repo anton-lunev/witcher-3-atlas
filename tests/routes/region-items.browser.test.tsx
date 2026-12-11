@@ -16,7 +16,7 @@ import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
 import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, quiet, serve } from "../browser.ts";
-import { card, field, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
+import { card, field, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 
 const itemChunk = vi.hoisted(() => ({ ready: undefined as Promise<void> | undefined }));
@@ -26,6 +26,7 @@ vi.mock("../../src/items/lazy-panels.ts", async (load) => {
 });
 
 const SWORD = "9000702";
+const MOSS = "9000701";
 const STRINGS = "/data/strings/en.cccccccccccccccc.json";
 const atlas = Schema.decodeUnknownSync(AtlasEntry)(CATALOG_FILES["/atlas.json"]);
 const SEARCH = `/${atlas.search ?? ""}`;
@@ -126,11 +127,11 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   });
   onTestFinished(() => release());
   await openRegion("/fixture-land?x=0&y=0&res=1");
-  const before = history.length;
+  const before = historyIndex();
   await field().fill("Fixture Sword");
   await resultOption("Fixture Sword").click();
   await expect.poll(() => param("item")).toBe(SWORD);
-  expect(history.length).toBe(before + 1);
+  expect(historyIndex()).toBe(before + 1);
   await expect.element(page.getByText(en.items.loading)).toBeVisible();
   await expect.poll(highlighted).toEqual([CHEST]);
   expect([param("x"), param("y"), param("res")]).toEqual(["0", "0", "1"]);
@@ -151,7 +152,7 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   await closeButton().click();
   await expect.poll(() => param("item")).toBeNull();
   // Closing replaces the entry, as clearing a selection does.
-  expect(history.length).toBe(before + 1);
+  expect(historyIndex()).toBe(before + 1);
   await expect.element(heading()).not.toBeInTheDocument();
   await expect.poll(highlight).toBeUndefined();
   expect(dimmed().every((opacity) => opacity === 1)).toBe(true);
@@ -175,9 +176,30 @@ test("Back undoes opening an item, Forward brings it back, and Escape closes it"
   await expect.poll(() => param("item")).toBeNull();
 });
 
+test("choosing another item after Back drops the old choice and adds one Back step", async () => {
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await field().fill("Fixture Sword");
+  await resultOption("Fixture Sword").click();
+  await expect.element(heading()).toBeVisible();
+  history.back();
+  await expect.element(heading()).not.toBeInTheDocument();
+  expect(window.navigation.canGoForward).toBe(true);
+
+  const before = historyIndex();
+  await field().fill("Fixture Moss");
+  await resultOption("Fixture Moss").click();
+  await expect.element(heading("Fixture Moss")).toBeVisible();
+  expect(historyIndex()).toBe(before + 1);
+  expect(window.navigation.canGoForward).toBe(false);
+  history.back();
+  await expect.poll(() => param("item")).toBeNull();
+  history.forward();
+  await expect.poll(() => param("item")).toBe(MOSS);
+  await expect.element(heading("Fixture Moss")).toBeVisible();
+});
+
 // A smith far from the chest that sells the sword and the moss too, so a fit has to move the map.
 const FAR = "fixture-land/Blacksmith/far";
-const MOSS = "9000701";
 const mossAt = catalogSearch.items.findIndex(({ nameStringId }) => nameStringId === MOSS);
 const farSearch = ITEM_FILES[SEARCH] as typeof encodedSearch;
 const FAR_FILES: Readonly<Record<string, unknown>> = {

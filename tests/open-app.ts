@@ -10,6 +10,10 @@ import "../src/index.css";
 import { createAppRouter } from "../src/router.tsx";
 import { fill, wait } from "./browser.ts";
 
+// Vitest reuses a tab across test iframes. A push discards its forward entries, so the tab's
+// history.length can stay the same or shrink even as this frame moves forward one step.
+export const historyIndex = (): number => window.navigation.currentEntry!.index;
+
 let savedUrl = "";
 /** Remembers the page's URL; call from `beforeEach`. */
 export const saveUrl = (): void => {

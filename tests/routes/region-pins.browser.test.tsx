@@ -30,6 +30,7 @@ import {
   clickMapUntil,
   field as searchField,
   HIDDEN,
+  historyIndex,
   inOpenMap,
   map,
   openApp,
@@ -439,7 +440,7 @@ test.each([
 test("a click on a pin puts it in the URL in a new history entry and shows its card, and Close clears it", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
-  const entries = history.length;
+  const before = historyIndex();
   await clickMapUntil(() => sel() === CROSSING);
   await expect
     .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
@@ -447,7 +448,7 @@ test("a click on a pin puts it in the URL in a new history entry and shows its c
   await expect
     .element(card().getByRole("button", { name: en.feature.goInside }))
     .not.toBeInTheDocument();
-  expect(history.length).toBe(entries + 1);
+  expect(historyIndex()).toBe(before + 1);
   expect(new URLSearchParams(location.search).get("x")).toBe("100");
   expect(document.title).toBe(`Fixture Crossing · Fixture Land – ${en.app.title}`);
   await card().getByRole("button", { name: en.feature.close }).click();
@@ -519,7 +520,7 @@ const chooseCrossing = async (): Promise<void> => {
 
 test("choosing a search result with the keyboard selects the place and brings it to the open map", async () => {
   await open("/fixture-land?x=-100&y=-100&res=2");
-  const entries = history.length;
+  const before = historyIndex();
   await chooseCrossing();
   await expect.poll(sel).toBe(CROSSING);
   // It ends in the middle of the part of the map no panel covers (docs/ui.md section 9.5).
@@ -529,7 +530,7 @@ test("choosing a search result with the keyboard selects the place and brings it
   await expect
     .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
     .toBeVisible();
-  expect(history.length).toBe(entries + 1);
+  expect(historyIndex()).toBe(before + 1);
   // Back undoes the selection and returns the camera the choice moved.
   history.back();
   await expect.poll(sel).toBeNull();
