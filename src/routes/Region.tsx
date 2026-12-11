@@ -717,7 +717,7 @@ function RegionPage(): ReactNode {
   // Choosing an objective zooms in to it, never out (docs/ui.md §6.13, Quest camera). Like a chosen
   // place, it comes to the map's open part once its card is laid out.
   const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) => {
-    const res = readCamera()?.res ?? map?.getView().getResolution();
+    const res = map?.getView().getResolution() ?? readCamera()?.res;
     setSearch(
       {
         x,
