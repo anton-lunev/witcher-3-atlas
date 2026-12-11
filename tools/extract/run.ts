@@ -345,11 +345,16 @@ async function extractOpened(
   );
   const verdicts = [...pictures.verdicts.values()];
   const verdictCount = (verdict: string) => verdicts.filter((each) => each === verdict).length;
+  // Corrected pictures are those fitted or given their building's scale; found = emitted + skipped.
+  const corrected = verdictCount("fitted") + verdictCount("building-scale");
+  if (corrected !== pictures.fixes.size) {
+    throw new Error(`${pictures.fixes.size} picture fixes for ${corrected} corrected verdicts`);
+  }
   if (verdicts.length > 0) {
     context.coverage.source({
       family: "interior-picture-fits",
       found: verdicts.length,
-      emitted: pictures.fixes.size,
+      emitted: corrected,
       skipped: [
         "fits",
         "small-gain",
