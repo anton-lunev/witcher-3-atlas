@@ -87,6 +87,9 @@ const expectEveryoneNamed = (): Array<string> => {
   return entries.map((entry) => entry.label ?? "");
 };
 
+const filterAction = (name: string) =>
+  act({ ref: en.filters.actions, action: "press" }, { ref: name, action: "press" });
+
 const act = async (...steps: Array<{ ref: string; action: string; args?: Array<unknown> }>) => {
   const result = await agent.act({ steps });
   expect(result.ok, result.error?.message).toBe(true);
@@ -284,7 +287,7 @@ test("an agent marks places, quests and objectives and hides found pins without 
     .toHaveAttribute("aria-description", "1 of 1 found");
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
   await expect.element(showing(8, 9)).toBeVisible();
-  await act({ ref: en.filters.hideCounts, action: "press" });
+  await filterAction(en.filters.hideCounts);
   await expect.element(pinFilter("Signpost", "RoadSign")).not.toHaveAttribute("aria-description");
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
   await showTab("quests");
@@ -347,14 +350,14 @@ test("an agent reads the region's completion and its categories, and a found mar
     ]);
   // Hide found and the filters leave the totals as they are, as they leave the badges.
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
-  await act({ ref: en.filters.hideAll, action: "press" });
+  await filterAction(en.filters.hideAll);
   expect(reading()).toEqual([1, total]);
-  await act({ ref: en.filters.showAll, action: "press" });
+  await filterAction(en.filters.showAll);
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
   // Hide counts takes the figure away with the badges.
-  await act({ ref: en.filters.hideCounts, action: "press" });
+  await filterAction(en.filters.hideCounts);
   await expect.element(regionMeter()).not.toBeInTheDocument();
-  await act({ ref: en.filters.showCounts, action: "press" });
+  await filterAction(en.filters.showCounts);
   await expect.element(regionMeter()).toBeVisible();
 });
 
@@ -383,7 +386,7 @@ test("a counted file that fails takes the region's figure away rather than drop 
   const spy = serve(FILES, { [merchantsUrl]: 500 });
   await openApp("/fixture-land?x=100&y=50&res=0.5");
   // The legend has counted its rows from the features file, so the figure would show by now.
-  await expect.element(page.getByRole("button", { name: en.filters.hideCounts })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: en.filters.actions })).toBeVisible();
   await expect.poll(() => requestedUrls(spy).includes(merchantsUrl)).toBe(true);
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(regionMeter().query()).toBeNull();
@@ -630,16 +633,18 @@ test("the bridge lists every legend control, the journal sections and the indoor
     ...LEGEND_ROWS,
     // A category's header button is a part of its group's toolbar, pressed by its name.
     ...CATEGORY_HEADERS.map(([name]) => name),
-    en.filters.showAll,
-    en.filters.hideAll,
-    en.filters.reset,
-    en.filters.hideCounts,
+    en.filters.actions,
     en.completion.region,
     en.completion.details,
     en.interior.onMap,
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);
   }
+  await act({ ref: en.filters.actions, action: "press" });
+  await expect
+    .poll(() => onPage().find((entry) => entry.label === en.filters.actions)?.buttons)
+    .toEqual([en.filters.showAll, en.filters.hideAll, en.filters.reset, en.filters.hideCounts]);
+  await act({ ref: en.filters.actions, action: "setOpen", args: [false] });
   await showTab("quests");
   expect(expectEveryoneNamed()).toContain(en.quests.journalGroups);
 });
@@ -1264,16 +1269,16 @@ test("an agent can toggle every category header", async () => {
 test("an agent can hide all pins, show them again, hide counts and reset", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const entrance = pinFilter("Entrance", "Entrance");
-  await act({ ref: en.filters.hideAll, action: "press" });
+  await filterAction(en.filters.hideAll);
   await expect.element(showing(0, 9)).toBeVisible();
-  await act({ ref: en.filters.showAll, action: "press" });
+  await filterAction(en.filters.showAll);
   await expect.element(showing(9, 9)).toBeVisible();
-  await act({ ref: en.filters.hideCounts, action: "press" });
+  await filterAction(en.filters.hideCounts);
   await expect.element(entrance).not.toHaveAttribute("aria-description");
-  await act({ ref: en.filters.showCounts, action: "press" });
+  await filterAction(en.filters.showCounts);
   await expect.element(entrance).toHaveAccessibleDescription("0 of 2 found");
-  await act({ ref: en.filters.hideCounts, action: "press" });
-  await act({ ref: en.filters.reset, action: "press" });
+  await filterAction(en.filters.hideCounts);
+  await filterAction(en.filters.reset);
   await expect.element(entrance).toHaveAccessibleDescription("0 of 2 found");
 });
 
@@ -1745,17 +1750,17 @@ test("an agent turns monster pins and a family on and off, and no two names clas
   await act({ ref: other, action: "setPressed", args: [true] });
   await act({ ref: family, action: "setPressed", args: [false] });
   await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...HIDDEN);
-  await act({ ref: en.filters.showAll, action: "press" });
+  await filterAction(en.filters.showAll);
   await expect.element(row).toHaveAttribute(...SHOWN);
   await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...HIDDEN);
-  await act({ ref: en.filters.hideAll, action: "press" });
+  await filterAction(en.filters.hideAll);
   await expect.element(row).toHaveAttribute(...HIDDEN);
   await expect.element(page.getByRole("button", { name: family })).not.toBeInTheDocument();
-  await act({ ref: en.filters.showAll, action: "press" });
+  await filterAction(en.filters.showAll);
   await expect.element(row).toHaveAttribute(...HIDDEN);
   await act({ ref: en.monster.layer, action: "setPressed", args: [true] });
   await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...HIDDEN);
-  await act({ ref: en.filters.reset, action: "press" });
+  await filterAction(en.filters.reset);
   await expect.element(row).toHaveAttribute(...HIDDEN);
   await act({ ref: en.monster.layer, action: "setPressed", args: [true] });
   await expect.element(page.getByRole("button", { name: family })).toHaveAttribute(...SHOWN);

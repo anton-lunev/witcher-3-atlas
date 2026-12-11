@@ -26,7 +26,7 @@ export function NestMonsters(props: {
       aria-label={t("monster.nest")}
       className="mt-2 grid gap-1 px-3.5 text-w3-body w3-type-counter"
     >
-      <h4 className="font-medium text-w3-title">{t("monster.nest")}</h4>
+      <h4 className="text-w3-title w3-type-counter">{t("monster.nest")}</h4>
       {props.spawns.map((spawn, row) => (
         <Button
           key={spawn.id}

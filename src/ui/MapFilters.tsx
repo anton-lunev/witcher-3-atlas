@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Button } from "@ui-sdk/react/button";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { ChevronDownIcon } from "lucide-react";
 import { ToolbarButton } from "@ui-sdk/react/toolbar";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,6 +31,7 @@ import {
   LegendIcon,
   toggled,
 } from "./FilterRow.tsx";
+import { CONTROL, CONTROL_FRAME, CONTROL_SIZE } from "./classes.ts";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
@@ -37,9 +39,10 @@ import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { useLayout } from "./layout.ts";
 import { MapKey } from "./MapKey.tsx";
 
-const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
+const ACTION = `${CONTROL} w3-sel-map relative cursor-pointer px-1.5 pt-px transition-colors ease-out focus-visible:after:visible`;
 
-const LANGUAGE_BUTTON = `${ACTION} inline-flex items-center justify-center gap-1`;
+const LANGUAGE_BUTTON = `${ACTION} inline-flex w-11 items-center justify-center`;
+const MENU_ITEM = `${CONTROL_SIZE} flex cursor-pointer items-center px-w3-inset pt-px w3-type-control transition-colors ease-out data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright`;
 
 export function MapFilters(props: {
   readonly legend: LegendFile | undefined;
@@ -54,6 +57,8 @@ export function MapFilters(props: {
   readonly catalogPinTypes?: ReadonlyArray<string>;
   readonly quests?: QuestIndex | undefined;
   readonly settings?: ReactNode;
+  // The save status chip on a desktop, a row of its own as wide as the toolbar (docs/ui.md 6.24).
+  readonly status?: ReactNode;
   // The region's completion figure, above the legend's settings (docs/ui.md section 6.21).
   readonly summary?: ReactNode;
   readonly onResetCatalog?: () => void;
@@ -109,11 +114,9 @@ export function MapFilters(props: {
         })}
       </p>
       {props.summary}
-      <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
-        {/* Guide links never narrower than its longest word: longer labels wrap, as Russian's do. */}
-        <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(min-content,1fr)_auto] lg:gap-x-0.5">
+      <div className="grid gap-w3-tools border-b border-w3-frame pb-1">
+        <div className="flex flex-wrap gap-w3-tools *:grow">
           <GroupPinsSetting />
-          <GuideLinksSetting />
           <label className={LEGEND_CHECK_ROW}>
             <GameCheckbox
               checked={filters.hideFound === true}
@@ -122,43 +125,62 @@ export function MapFilters(props: {
             <span className={LEGEND_CHECK_LABEL}>{t("progress.hideFound")}</span>
           </label>
           {saveActive ? (
-            // One full-width row: in the auto column the longer label would squeeze Guide links.
-            <div className="flex flex-wrap gap-1 lg:col-span-full lg:gap-x-0.5">
-              <label className={LEGEND_CHECK_ROW}>
-                <GameCheckbox
-                  checked={filters.onlyKnown === true}
-                  onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
-                />
-                <span className={LEGEND_CHECK_LABEL}>{t("save.onlyKnown")}</span>
-              </label>
-            </div>
+            <label className={LEGEND_CHECK_ROW}>
+              <GameCheckbox
+                checked={filters.onlyKnown === true}
+                onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
+              />
+              <span className={LEGEND_CHECK_LABEL}>{t("save.onlyKnown")}</span>
+            </label>
           ) : null}
         </div>
-        <div className="flex flex-wrap gap-1 *:grow lg:gap-x-0.5">
-          <Button className={ACTION} onClick={() => setAllPins(true)}>
-            {t("filters.showAll")}
-          </Button>
-          <Button className={ACTION} onClick={() => setAllPins(false)}>
-            {t("filters.hideAll")}
-          </Button>
-          <Button
-            className={ACTION}
-            onClick={() => {
-              setFilters(DEFAULT_FILTERS);
-              setHideCounts(false);
-              props.onResetCatalog?.();
-            }}
-          >
-            {t("filters.reset")}
-          </Button>
-          <Button className={ACTION} onClick={() => setHideCounts((hidden) => !hidden)}>
-            {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
-          </Button>
-          {props.settings}
+        <div className="flex flex-wrap items-start gap-w3-tools">
+          <GuideLinksSetting />
+          {props.settings ? <div className="grid grow">{props.settings}</div> : null}
+          <Menu>
+            <MenuTrigger
+              className={`${ACTION} inline-flex grow items-center justify-center gap-1 aria-expanded:after:visible`}
+            >
+              {t("filters.actions")}
+              <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
+            </MenuTrigger>
+            <MenuContent
+              aria-label={t("filters.actions")}
+              align="end"
+              sideOffset={4}
+              className={`${CONTROL_FRAME} pointer-events-auto max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-contain p-1`}
+            >
+              <MenuItem value="showAll" className={MENU_ITEM} onSelect={() => setAllPins(true)}>
+                {t("filters.showAll")}
+              </MenuItem>
+              <MenuItem value="hideAll" className={MENU_ITEM} onSelect={() => setAllPins(false)}>
+                {t("filters.hideAll")}
+              </MenuItem>
+              <MenuItem
+                value="reset"
+                className={MENU_ITEM}
+                onSelect={() => {
+                  setFilters(DEFAULT_FILTERS);
+                  setHideCounts(false);
+                  props.onResetCatalog?.();
+                }}
+              >
+                {t("filters.reset")}
+              </MenuItem>
+              <MenuItem
+                value="counts"
+                className={MENU_ITEM}
+                onSelect={() => setHideCounts((hidden) => !hidden)}
+              >
+                {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
+              </MenuItem>
+            </MenuContent>
+          </Menu>
           {/* Below 64 rem the attribution lies at the end of this tab, out of reach; the switch is
               here as a button, 44 px on touch (docs/ui.md section 6.3). */}
           {desktop ? null : <LanguageSwitch triggerClassName={LANGUAGE_BUTTON} />}
         </div>
+        {props.status}
       </div>
       {CATEGORIES.map(({ id }) => {
         const rows = [...pinTypes].flatMap((pinType) => {

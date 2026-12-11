@@ -5,7 +5,8 @@ import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { plainGameText } from "../data/names.ts";
 import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
-import { FILTER_CONTROL, toggled } from "./FilterRow.tsx";
+import { CONTROL } from "./classes.ts";
+import { toggled } from "./FilterRow.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
@@ -44,7 +45,7 @@ export function GuideLinks(props: { readonly title: string }): ReactNode {
             render={
               <a href={guideUrl(site, props.title)} target="_blank" rel="noopener noreferrer" />
             }
-            className={`${FILTER_CONTROL} w3-sel-map relative inline-flex min-h-8.75 items-center border border-w3-frame px-2 py-1 text-w3-body w3-type-counter`}
+            className={`${CONTROL} w3-sel-map relative inline-flex cursor-pointer items-center px-2 pt-px transition-colors ease-out focus-visible:after:visible`}
           >
             {names[site]}
           </Button>
@@ -61,6 +62,7 @@ export function GuideLinksSetting(): ReactNode {
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <Collapsible
+      className="contents"
       open={open}
       onOpenChange={setOpen}
       // Escape folds the open list first, as it closes the other panels, before it reaches the map.
@@ -74,12 +76,14 @@ export function GuideLinksSetting(): ReactNode {
     >
       <CollapsibleTrigger
         ref={trigger}
-        className={`${FILTER_CONTROL} w3-sel-map relative flex min-h-8.75 w-full items-center px-2 text-start text-w3-body w3-type-counter lg:min-h-7.5`}
+        aria-label={t("guides.settings")}
+        title={t("guides.settings")}
+        className={`${CONTROL} w3-sel-map relative flex grow cursor-pointer items-center justify-center px-1.5 pt-px text-start transition-colors ease-out focus-visible:after:visible`}
       >
-        {t("guides.settings")}
+        {t("guides.settingsLabel")}
         <ExpanderArrow />
       </CollapsibleTrigger>
-      <CollapsiblePanel className="mt-1 grid gap-1">
+      <CollapsiblePanel className="order-last flex basis-full flex-wrap gap-w3-tools">
         {GuideSite.literals.map((site) => (
           <label key={site} className={LEGEND_CHECK_ROW}>
             <GameCheckbox

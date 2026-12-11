@@ -186,6 +186,7 @@ export default interface Resources {
       "titleAt": "{{name}}, {{place}}"
     },
     "filters": {
+      "actions": "Actions",
       "category": {
         "buffs": "Buffs",
         "exploration": "Exploration",
@@ -201,6 +202,7 @@ export default interface Resources {
       },
       "expansions": "Expansions",
       "groupPins": "Group nearby pins",
+      "groupPinsLabel": "Group nearby pins",
       "heading": "Filters",
       "hideAll": "Hide all",
       "hideCounts": "Hide counts",
@@ -220,6 +222,7 @@ export default interface Resources {
       "links": "External guides",
       "open": "Open {{name}} on {{wiki}}",
       "settings": "Guide links",
+      "settingsLabel": "Guide links",
       "toggle": "Show {{wiki}} guide links"
     },
     "gwent": {
@@ -772,6 +775,7 @@ export default interface Resources {
       "reset": "Reset progress",
       "resetDone": "Atlas progress cleared.",
       "settings": "Progress settings",
+      "settingsLabel": "Progress",
       "shortcut": "Toggle found on the selected item",
       "skipped_one": "Skipped {{number}} unknown ID.",
       "skipped_other": "Skipped {{number}} unknown IDs.",

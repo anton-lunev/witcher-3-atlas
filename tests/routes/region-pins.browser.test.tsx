@@ -292,7 +292,8 @@ test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of th
     .soft(guide.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
     .toBeGreaterThanOrEqual(10);
   const groupingLabel = legend.getByText(en.filters.groupPins, { exact: true }).element();
-  expect.soft(groupingLabel.parentElement!.getBoundingClientRect().height).toBe(30);
+  // docs/ui.md §9.6: the legend's toolbar takes the one control height.
+  expect.soft(groupingLabel.parentElement!.getBoundingClientRect().height).toBe(40);
   const clipped = LEGEND_TYPES.filter(([type, name]) => {
     const label = pinFilter(name, type).element().querySelector("[data-part=label]")!;
     return label.scrollWidth > label.clientWidth;
@@ -387,8 +388,9 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   await page.viewport(1366, 768);
   serve(LARGE_LEGEND_FILES);
   await open("/fixture-land?x=100&y=50&res=2");
-  const hideAll = page.getByRole("button", { name: en.filters.hideAll, exact: true });
-  await expect.element(hideAll).toBeVisible();
+  const actions = page.getByRole("button", { name: en.filters.actions, exact: true });
+  await expect.element(actions).toBeVisible();
+  const grouping = page.getByText(en.filters.groupPins, { exact: true }).element().parentElement!;
   await searchField().fill("fixture");
   const results = page.getByRole("listbox", { name: en.search.results });
   await expect.element(results).toBeVisible();
@@ -400,10 +402,12 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   expect.soft(box.left).toBe(legendBox.left);
   expect.soft(box.right).toBe(legendBox.right);
   expect.soft(box.height).toBeGreaterThanOrEqual(231);
-  expect.soft(box.bottom).toBeGreaterThan(hideAll.element().getBoundingClientRect().bottom);
+  // The results cover the legend's toolbar (docs/ui.md §9.2): its first row of controls at least.
+  expect.soft(box.bottom).toBeGreaterThan(grouping.getBoundingClientRect().bottom);
   await userEvent.keyboard("{Escape}");
   await expect.element(results).not.toBeInTheDocument();
-  await hideAll.click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: en.filters.hideAll, exact: true }).click();
   await expect.element(showing(0, 26)).toBeVisible();
 });
 

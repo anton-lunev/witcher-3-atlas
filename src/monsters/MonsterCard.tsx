@@ -58,7 +58,7 @@ export function MonsterCard(props: {
   );
   return (
     <ItemTipsProvider>
-      <div data-details className="mt-1 grid gap-2 px-3.5 pb-2 text-w3-body w3-type-counter">
+      <div data-details className="mt-1 grid gap-w3-block px-3.5 pb-2 text-w3-body w3-type-counter">
         <p>{whenText(spawn, t, i18n.language)}</p>
         {spawn.across === 0 ? null : (
           <p>{t("monster.area", { metres: formatNumber(spawn.across, i18n.language) })}</p>

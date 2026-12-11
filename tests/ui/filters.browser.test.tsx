@@ -93,6 +93,11 @@ const rift = () => pinFilter("Rift", "Rift");
 const whetstone = () => pinFilter("Whetstone", "Whetstone");
 const general = () => categoryFilter("Common places", "general");
 const action = (name: string) => page.getByRole("button", { name, exact: true });
+const menuItem = (name: string) => page.getByRole("menuitem", { name, exact: true });
+const choose = async (name: string) => {
+  await action(en.filters.actions).click();
+  await menuItem(name).click();
+};
 const contract = () => action(en.quests.legendType.contract);
 
 test("regional pin rows show localized names and counts, even when a type is hidden", async () => {
@@ -243,35 +248,38 @@ test("an older stored filter loads and individual pin and quest choices survive 
 
 test("the bulk actions reach the quest types, allow individual recovery, and Reset restores the defaults", async () => {
   await mount();
-  await action(en.filters.hideAll).click();
+  await choose(en.filters.hideAll);
   await expect.element(showing(0, 6)).toBeVisible();
   // Hide all empties the map, quest starts included (docs/ui.md §6.5).
   await expect.element(contract()).toHaveAttribute(...HIDDEN);
   await signpost().click();
   await expect.element(showing(2, 6)).toBeVisible();
-  await action(en.filters.showAll).click();
+  await choose(en.filters.showAll);
   await expect.element(showing(6, 6)).toBeVisible();
   await expect.element(contract()).toHaveAttribute(...SHOWN);
   await contract().click();
-  await action(en.filters.reset).click();
+  await choose(en.filters.reset);
   await expect.element(showing(5, 6)).toBeVisible();
   await expect.element(rift()).toHaveAttribute(...HIDDEN);
   await expect.element(contract()).toHaveAttribute(...SHOWN);
 });
 
 test("Hide counts removes badges and survives a new registry until Reset", async () => {
-  const counts = action(en.filters.hideCounts);
-  const showCounts = action(en.filters.showCounts);
+  const counts = menuItem(en.filters.hideCounts);
+  const showCounts = menuItem(en.filters.showCounts);
   const first = await mount();
-  await counts.click();
+  await choose(en.filters.hideCounts);
+  await action(en.filters.actions).click();
   await expect.element(showCounts).not.toHaveAttribute("aria-pressed");
   await expect.element(signpost()).not.toHaveAttribute("aria-description");
   expect(signpost().element().textContent).toBe("Signpost");
   await expect.element(action(en.filters.expansion.base)).toBeVisible();
   await first.unmount();
   await mount();
+  await action(en.filters.actions).click();
   await expect.element(showCounts).toBeVisible();
-  await action(en.filters.reset).click();
+  await menuItem(en.filters.reset).click();
+  await action(en.filters.actions).click();
   await expect.element(counts).not.toHaveAttribute("aria-pressed");
   await expect.element(signpost()).toHaveAccessibleDescription("0 of 2 found");
 });
@@ -301,9 +309,7 @@ test("all the legend controls visibly respond to hover", async () => {
   const groupPinsRow = page.elementLocator(groupPinsLabel.parentElement!);
   await expectHover(groupPinsRow, { paint: "background" });
   for (const control of [
-    ...[en.filters.showAll, en.filters.hideAll, en.filters.reset, en.filters.hideCounts].map(
-      action,
-    ),
+    action(en.filters.actions),
     general(),
     rift(),
     signpost(),

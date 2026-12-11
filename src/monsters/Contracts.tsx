@@ -16,8 +16,11 @@ export function Contracts(props: {
   if (entry.quests.length === 0) return null;
   const titles = new Map(index.file.quests.map((quest) => [quest.id, quest.titleStringId]));
   return (
-    <section aria-label={t("monster.contractsOf", { name: controlName })} className="grid gap-1">
-      <h5 className="font-medium text-w3-title w3-type-counter">{t("monster.contracts")}</h5>
+    <section
+      aria-label={t("monster.contractsOf", { name: controlName })}
+      className="grid gap-w3-heading"
+    >
+      <h5 className="text-w3-title w3-type-counter">{t("monster.contracts")}</h5>
       {entry.quests.map((quest) => (
         <QuestLink
           key={quest}

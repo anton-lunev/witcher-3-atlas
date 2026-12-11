@@ -40,7 +40,7 @@ export { QUALITY };
 export const ITEM_LINK =
   "text-start underline decoration-w3-sub underline-offset-2 hover:text-w3-bright";
 const SUB = "text-w3-sub";
-const HEADING = "font-medium text-w3-title";
+const HEADING = "text-w3-title w3-type-counter";
 const CARD_ITEM = "gwint";
 
 // Icons are 64 px squares, or 64 × 128 for a sword; a list shows them in a 32 px box, the tooltip

@@ -31,10 +31,10 @@ export function MonsterLoot(props: {
     strings,
   );
   return (
-    <section className="grid gap-1" aria-label={t("monster.dropsOf", { name })}>
-      <h5 className="font-medium text-w3-title w3-type-counter">{t("monster.drops")}</h5>
+    <section className="grid gap-w3-heading" aria-label={t("monster.dropsOf", { name })}>
+      <h5 className="text-w3-title w3-type-counter">{t("monster.drops")}</h5>
       {carries.length === 0 ? null : (
-        <div className="grid gap-1">
+        <div className="grid gap-w3-heading">
           <h6 className="text-w3-sub">{t("monster.full.carries")}</h6>
           <ul>
             {carries.map((id, i) => (
@@ -52,7 +52,7 @@ export function MonsterLoot(props: {
         </div>
       )}
       {drops.length === 0 ? null : (
-        <div className="grid gap-1">
+        <div className="grid gap-w3-heading">
           <h6 className="text-w3-sub">{t("catalog.may")}</h6>
           <Entries
             entries={drops}

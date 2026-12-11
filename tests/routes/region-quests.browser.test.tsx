@@ -249,9 +249,9 @@ test("the desktop Filters, Quest journal and Gwent tabs start and end their tool
   const range = (element: Element) => [bounds(element).left, bounds(element).right];
   // The legend's action row, then the journal's and the Gwent list's filter fields.
   await tab(en.filters.heading).click();
-  const showAll = page.getByRole("button", { name: en.filters.showAll });
-  await expect.element(showAll).toBeVisible();
-  const filters = range(showAll.element().parentElement!);
+  const actions = page.getByRole("button", { name: en.filters.actions });
+  await expect.element(actions).toBeVisible();
+  const filters = range(actions.element().parentElement!);
   await tab(en.quests.heading).click();
   const quests = page.getByRole("searchbox", { name: en.quests.filter });
   await expect.element(quests).toBeVisible();

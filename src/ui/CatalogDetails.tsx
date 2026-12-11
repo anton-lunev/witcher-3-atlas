@@ -22,8 +22,7 @@ import type {
 import { itemName, pinTypeLookup, plainGameText, textOf } from "../data/names.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
-import { FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
-import { FILTER_CONTROL } from "./FilterRow.tsx";
+import { CONTROL, FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import {
   ItemLine,
@@ -37,9 +36,10 @@ import {
 const merchantPinType = pinTypeLookup<MerchantsFile["pinTypes"][number]>();
 const ENTRY_LIMIT = 10;
 
-export const CATALOG_ACTION = `${FILTER_CONTROL} w3-sel-map relative flex min-h-8.75 w-full items-center border border-w3-frame px-2 py-1 text-start text-w3-body w3-type-counter`;
-const HEADING = "font-medium text-w3-title w3-type-counter";
-const SECTION = "grid gap-1 border-t border-w3-frame pt-2";
+export const CATALOG_ACTION = `${CONTROL} w3-sel-map relative flex w-full cursor-pointer items-center px-2 pt-px text-start transition-colors ease-out focus-visible:after:visible`;
+const HEADING = "text-w3-title w3-type-counter";
+// A divided block: one block gap above its line and below it, its heading 4 px over its content (§9.6).
+const SECTION = "grid gap-w3-heading border-t border-w3-frame pt-w3-block";
 
 function useRange() {
   const { t, i18n } = useTranslation();
@@ -301,7 +301,7 @@ function MerchantPosition(props: {
   const at = merchantPosition(phase.location);
   // docs/ui.md §6.8: no coordinates or story conditions; they are raw data and can spoil quests.
   return (
-    <div className="grid gap-1">
+    <div className="grid gap-w3-heading">
       <h5 className={HEADING}>{label}</h5>
       {at === undefined ? <p>{t("catalog.unplaced")}</p> : null}
       {at === undefined ? null : <p>{WHEN[phase.availability][scheduleOf(phase)](t)}</p>}
@@ -353,26 +353,28 @@ export function MerchantDetails(props: {
     Undefined: t("catalog.craftsman.Undefined"),
   };
   return (
-    <div className="grid gap-2">
-      <p className="text-w3-title">{props.kind}</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-        {merchant.craftsman.length === 0 ? null : (
-          <>
-            <dt className="text-w3-sub">{t("catalog.craftsmanLevel")}</dt>
-            <dd>
-              <ul>
-                {merchant.craftsman.map(({ type, level }) => (
-                  <li key={type}>
-                    {t("catalog.craftsmanEntry", { type: types[type], level: levels[level] })}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </>
-        )}
-        <dt className="text-w3-sub">{t("catalog.funds")}</dt>
-        <dd>{funds[merchant.funds]}</dd>
-      </dl>
+    <div className="grid gap-w3-block">
+      <div className="grid gap-w3-heading">
+        <p className="text-w3-title">{props.kind}</p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          {merchant.craftsman.length === 0 ? null : (
+            <>
+              <dt className="text-w3-sub">{t("catalog.craftsmanLevel")}</dt>
+              <dd>
+                <ul>
+                  {merchant.craftsman.map(({ type, level }) => (
+                    <li key={type}>
+                      {t("catalog.craftsmanEntry", { type: types[type], level: levels[level] })}
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </>
+          )}
+          <dt className="text-w3-sub">{t("catalog.funds")}</dt>
+          <dd>{funds[merchant.funds]}</dd>
+        </dl>
+      </div>
       <div className={SECTION}>
         <MerchantPosition
           phase={merchant}
@@ -389,7 +391,7 @@ export function MerchantDetails(props: {
               {t("catalog.alternatives")}
               <ExpanderArrow />
             </CollapsibleTrigger>
-            <CollapsiblePanel className="grid gap-2 pt-1">
+            <CollapsiblePanel className="grid gap-w3-block pt-w3-heading">
               {merchant.alternatives.map((phase, index) => (
                 <MerchantPosition
                   key={index}
@@ -405,15 +407,15 @@ export function MerchantDetails(props: {
             </CollapsiblePanel>
           </Collapsible>
         )}
-        <section aria-label={t("catalog.stock")} className="grid gap-1">
-          <h5 className={`${HEADING} w3-list-icon-heading`}>{t("catalog.stock")}</h5>
-          {merchant.stock.length === 0 ? (
-            <p>{t("catalog.empty")}</p>
-          ) : (
-            <MerchantStock merchant={merchant} strings={props.strings} />
-          )}
-        </section>
       </div>
+      <section aria-label={t("catalog.stock")} className={SECTION}>
+        <h5 className={HEADING}>{t("catalog.stock")}</h5>
+        {merchant.stock.length === 0 ? (
+          <p>{t("catalog.empty")}</p>
+        ) : (
+          <MerchantStock merchant={merchant} strings={props.strings} />
+        )}
+      </section>
     </div>
   );
 }
@@ -510,7 +512,7 @@ function MerchantStock(props: {
             {/* An open group's row stays under the card's title while its rows scroll; the solid fill stops them showing through. */}
             <div className="sticky top-0 z-1 bg-w3-panel-solid">
               <CollapsibleTrigger
-                className={`${CATALOG_ACTION} ps-[calc(--spacing(12)-var(--w3-line))]`}
+                className={CATALOG_ACTION}
                 aria-description={t("catalog.stockGroupItems", {
                   count: ids.length,
                   number: formatNumber(ids.length, i18n.language),

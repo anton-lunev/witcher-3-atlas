@@ -73,7 +73,7 @@ export function RegionCompletion(props: {
     merchants: t("catalog.merchants"),
   };
   return (
-    <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-1">
+    <div className="grid gap-w3-tools border-b border-w3-frame pb-1">
       <CompletionMeter
         label={t("completion.region")}
         caption={t("completion.heading")}

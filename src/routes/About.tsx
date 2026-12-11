@@ -10,7 +10,7 @@ import {
   KEY_CAP_TEXT,
   PAGE_GUTTER,
   PAGE_HEADING,
-  QUIET_LINK,
+  TEXT_BUTTON,
 } from "../ui/classes.ts";
 
 const SECTION_HEADING = "text-w3-title w3-type-header";
@@ -36,7 +36,7 @@ export function About(): ReactNode {
   const build = successOf(useDataAtom(entryAtom))?.gameBuild;
   return (
     <div className={`${PAGE_GUTTER} flex flex-col items-start gap-5 pb-12`}>
-      <Button render={<Link to="/" />} className={QUIET_LINK}>
+      <Button render={<Link to="/" />} className={TEXT_BUTTON}>
         {t("nav.home")}
       </Button>
       <h2 className={PAGE_HEADING}>{t("about.heading")}</h2>

@@ -7,14 +7,11 @@ import {
   AccordionTrigger,
 } from "@ui-sdk/react/accordion";
 import { Button } from "@ui-sdk/react/button";
-import { CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Input } from "@ui-sdk/react/input";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { CheckIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button as TextButton } from "../components/ui/button.tsx";
-import { Checkbox } from "../components/ui/checkbox.tsx";
 import {
   allQuestsAtom,
   entryAtom,
@@ -55,7 +52,14 @@ import {
   questProgressKey,
   setFound,
 } from "../state/progress-model.ts";
-import { FIELD_FRAME, FILTER_CHECK, FILTER_INPUT, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import {
+  CONTROL_SIZE,
+  FIELD_FRAME,
+  FILTER_CHECK,
+  FILTER_INPUT,
+  PANEL,
+  TEXT_BUTTON,
+} from "../ui/classes.ts";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
@@ -229,8 +233,6 @@ export function QuestDetailHeader(props: {
   );
 }
 
-// The objective's own check frame is its done box; the game's frame takes an atlas tick when done
-// (docs/ui.md §6.13, as the place card's box in §5.1).
 function ObjectiveCheck(props: {
   readonly keys: ReadonlyArray<string>;
   readonly label: string;
@@ -249,28 +251,23 @@ function ObjectiveCheck(props: {
     edit === undefined ||
     props.keys.some((key) => Object.hasOwn(storage.unreadable, key));
   return (
-    <Checkbox
-      aria-label={props.label}
-      aria-description={decides ? t("save.decides") : undefined}
+    <label
       title={decides ? t("save.decides") : undefined}
-      aria-keyshortcuts={disabled ? undefined : props.keyShortcut}
-      checked={checked}
-      disabled={disabled}
-      onCheckedChange={(next) =>
-        void edit?.((current) =>
-          props.keys.reduce((progress, key) => setFound(progress, key, next === true), current),
-        )
-      }
-      className="group/objective-check absolute top-0 left-2 z-1 size-7.25 cursor-pointer rounded-none border-transparent! bg-transparent! transition-[filter] ease-out hover:brightness-150 focus-visible:ring-0! focus-visible:outline-2! focus-visible:outline-w3-accent! disabled:cursor-default"
-      render={(buttonProps) => (
-        <button {...buttonProps}>
-          <GameSymbol name="objectiveCheck" className="pointer-events-none absolute inset-0" />
-          <CheckboxIndicator className="pointer-events-none absolute inset-0 grid place-items-center">
-            <CheckIcon aria-hidden="true" strokeWidth={3} className="size-5 text-w3-active" />
-          </CheckboxIndicator>
-        </button>
-      )}
-    />
+      className="group/shortcut-check absolute start-0 top-0 z-1 grid h-8 w-11 cursor-pointer place-items-center has-disabled:cursor-default has-focus-visible:outline-2 has-focus-visible:outline-w3-accent pointer-coarse:h-11"
+    >
+      <GameCheckbox
+        label={props.label}
+        description={decides ? t("save.decides") : undefined}
+        keyShortcut={disabled ? undefined : props.keyShortcut}
+        checked={checked}
+        disabled={disabled}
+        onChange={(next) =>
+          void edit?.((current) =>
+            props.keys.reduce((progress, key) => setFound(progress, key, next), current),
+          )
+        }
+      />
+    </label>
   );
 }
 
@@ -291,10 +288,10 @@ export function QuestObjectiveRow(props: {
     </span>
   );
   const row =
-    "relative block min-h-8 pointer-coarse:min-h-11 w-full pt-0.5 pl-13 text-left text-2xl/[1.1] text-w3-quiet";
+    "relative block min-h-8 pointer-coarse:min-h-11 w-full pt-0.5 ps-13 text-start text-2xl/[1.1] text-w3-quiet";
   return (
     <li className="relative w-137.5 max-w-full">
-      {props.check ?? <GameSymbol name="objectiveCheck" className="absolute top-0 left-2" />}
+      {props.check ?? <GameSymbol name="objectiveCheck" className="absolute start-2 top-0" />}
       {props.onFocusObjective === undefined ? (
         <div className={row}>{content}</div>
       ) : (
@@ -311,7 +308,7 @@ export function QuestObjectiveRow(props: {
         </Button>
       )}
       {props.labels?.map((label) => (
-        <p key={label} className="pl-13 text-xl/[1.1] text-w3-quiet">
+        <p key={label} className="ps-13 text-xl/[1.1] text-w3-quiet">
           {label}
         </p>
       ))}
@@ -569,8 +566,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   );
 }
 
-const SEGMENT =
-  "w3-sel-map min-h-10 pointer-coarse:min-h-11 min-w-0 flex-auto cursor-pointer px-2 text-w3-muted w3-type-counter transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright";
+const SEGMENT = `w3-sel-map ${CONTROL_SIZE} min-w-0 flex-auto cursor-pointer px-2 pt-px text-w3-muted w3-type-control transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright`;
 
 // The list's filter field and switches (docs/ui.md §6.13, Journal tools).
 function JournalTools(): ReactNode {
@@ -578,7 +574,7 @@ function JournalTools(): ReactNode {
   const [view, setView] = useAtom(journalViewAtom);
   const [filter, setFilter] = useAtom(journalFilterAtom);
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-w3-tools">
       <div className={FIELD_FRAME}>
         <Input
           type="search"
@@ -590,7 +586,7 @@ function JournalTools(): ReactNode {
         />
       </div>
       {/* On a desktop a switch is never narrower than its labels, so a longer language wraps the second. */}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-w3-tools">
         <SegmentedControl
           aria-label={t("quests.order")}
           value={view.order}
@@ -625,7 +621,7 @@ function JournalTools(): ReactNode {
             checked={view.hideDone}
             onChange={(hideDone) => setView({ ...view, hideDone })}
           />
-          {t("quests.hideDone")}
+          <span className="pt-px">{t("quests.hideDone")}</span>
         </label>
       </div>
     </div>

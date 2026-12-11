@@ -113,6 +113,7 @@ import { OpenMonster } from "../monsters/open-monster.ts";
 import { NestMonsters } from "../monsters/NestMonsters.tsx";
 import { spawnTitle, useMonsters } from "../monsters/useMonsters.ts";
 import { MonsterFilters } from "../ui/MonsterFilters.tsx";
+import { layerExtent } from "../map/region.ts";
 import { RegionOverview } from "../map/RegionOverview.tsx";
 import {
   mapMarkers,
@@ -849,7 +850,7 @@ function RegionPage(): ReactNode {
     const { minX, minY, maxX, maxY } = region.manifest.bounds;
     const [west = 0, south = 0, east = 0, north = 0] = pins;
     if (east - west >= (maxX - minX) / 2 || north - south >= (maxY - minY) / 2) return;
-    fitOpen(ready, pins, (fit) => levelAtLeast(ready, Math.max(fit, PIN_ZOOM)), false);
+    fitOpen(ready, pins, (fit) => levelAtLeast(ready, Math.max(fit, PIN_ZOOM)), { animate: false });
   });
   useEffect(() => {
     if (map !== undefined) openView(map);
@@ -923,7 +924,14 @@ function RegionPage(): ReactNode {
   const fitSources = () => {
     if (map === undefined || sourcePins.length === 0) return;
     const extent = boundingExtent(sourcePins.map(({ position }) => [position.x, position.y]));
-    fitOpen(map, extent, (fit) => levelAtLeast(map, Math.max(fit, PIN_ZOOM)));
+    fitOpen(
+      map,
+      extent,
+      (fit) => levelAtLeast(map, Math.max(fit, PIN_ZOOM)),
+      monsterId !== undefined && region !== undefined
+        ? { artwork: layerExtent(region.manifest) }
+        : {},
+    );
   };
   const viewKey = monsterId ?? itemName ?? (itemNames && `set:${itemNames.join(",")}`);
   // Back and Forward already carry the camera. Only a fresh choice or a camera-less link asks to fit.
@@ -1457,15 +1465,13 @@ function RegionPage(): ReactNode {
       art={art}
       quests={quests}
       settings={
-        <>
-          <ProgressSettings
-            atlas={successOf(entry)}
-            open={progressOpen}
-            onOpenChange={setProgressOpen}
-          />
-          {desktop ? saveChip : null}
-        </>
+        <ProgressSettings
+          atlas={successOf(entry)}
+          open={progressOpen}
+          onOpenChange={setProgressOpen}
+        />
       }
+      status={desktop ? saveChip : null}
       catalog={<CatalogFilters catalog={catalog.filterState} strings={strings} art={art} />}
       monsters={<MonsterFilters monsters={monsters} strings={strings} />}
       summary={
@@ -1569,6 +1575,7 @@ function RegionPage(): ReactNode {
     ) : itemNames !== undefined ? (
       <Suspense fallback={loadingItem}>
         <LazyItemSetPanel
+          embedded={layout === "side"}
           ref={setViewPanelBox}
           names={itemNames}
           state={setState}
@@ -1587,6 +1594,7 @@ function RegionPage(): ReactNode {
       <OpenQuest value={questOpener}>
         <Suspense fallback={loadingItem}>
           <LazyItemSourcesPanel
+            embedded={layout === "side"}
             ref={setViewPanelBox}
             name={itemName}
             state={itemState}
@@ -1632,7 +1640,7 @@ function RegionPage(): ReactNode {
               className={cn(
                 buttonVariants({
                   variant: "outline",
-                  className: `${TEXT_BUTTON} min-h-10.5 min-w-34 max-w-full pointer-coarse:hidden`,
+                  className: `${TEXT_BUTTON} min-w-34 max-w-full pointer-coarse:hidden`,
                 }),
               )}
             />
@@ -2029,7 +2037,7 @@ function RegionPage(): ReactNode {
       }
     >
       <Button
-        className={`${TEXT_BUTTON} sr-only focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-50`}
+        className={`${TEXT_BUTTON} sr-only not-focus:whitespace-nowrap focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-50`}
         onClick={() => map?.getTargetElement()?.focus()}
       >
         {t("region.skipToMap")}

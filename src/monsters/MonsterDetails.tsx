@@ -18,7 +18,7 @@ import {
 import { MonsterDrops } from "./MonsterDrops.tsx";
 import { Weaknesses } from "./Weaknesses.tsx";
 
-const HEADING = "font-medium text-w3-title w3-type-counter";
+const HEADING = "text-w3-title w3-type-counter";
 
 // One bestiary entry: its icon, name, family and level, what it is weak to, what it drops, its
 // contracts and its bestiary text. The card shows one per entry of a spawn; the monster view shows
@@ -53,8 +53,11 @@ export function MonsterDetails(props: {
       ? undefined
       : upscaledLevel(props.level, props.playerLevel);
   return (
-    <section aria-label={controlName} className="grid gap-2 border-t border-w3-frame pt-2">
-      <div className="flex items-center gap-2">
+    <section
+      aria-label={controlName}
+      className="grid gap-w3-block border-t border-w3-frame pt-w3-block"
+    >
+      <div className="flex flex-row-reverse items-center gap-2">
         {entry.icon === undefined ? null : (
           <img
             src={`${import.meta.env.BASE_URL}${entry.icon}`}
@@ -64,7 +67,7 @@ export function MonsterDetails(props: {
             className="size-12 shrink-0 rounded-full border border-w3-frame"
           />
         )}
-        <div className="grid min-w-0">
+        <div className="grid min-w-0 flex-1 gap-w3-heading">
           <h4 className={HEADING}>{name}</h4>
           {kind === undefined ? null : <p className="text-w3-sub">{kind}</p>}
           {level === undefined ? null : (

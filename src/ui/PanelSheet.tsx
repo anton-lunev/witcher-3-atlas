@@ -44,7 +44,9 @@ export function PanelSheet(props: PanelSheetProps): ReactNode {
             event.nativeEvent.isComposing ||
             props.onEscape === undefined ||
             own !== event.currentTarget ||
-            target.closest('[aria-haspopup][aria-expanded="true"], [role="listbox"]') !== null
+            target.closest(
+              '[aria-haspopup][aria-expanded="true"], [role="listbox"], [role="menu"]',
+            ) !== null
           )
             return;
           event.preventDefault();

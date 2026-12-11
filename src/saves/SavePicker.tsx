@@ -263,7 +263,7 @@ export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
           Filters tab, docs/ui.md 9.2) never links, as its effects wait for the tab. */}
       <SelectTrigger
         aria-label={props.compact ? t("save.pickerCompact") : t("save.picker")}
-        className={`${FIELD_FRAME} cursor-pointer justify-between gap-2 text-start data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "min-h-10 w-full px-2 py-1 text-xl"}`}
+        className={`${FIELD_FRAME} cursor-pointer justify-between gap-2 text-start data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "w3-control-size w-full px-w3-inset py-1 w3-type-control"}`}
       >
         {/* The compact chip truncates beside the status, its list showing each save whole; the full
             picker wraps a longer label. */}

@@ -157,7 +157,8 @@ test("item and monster region bands share their panel edges and text inset", asy
     const regionName = "Other Land";
     const row = textElement(listSection, regionName).closest("li")!;
     const label = labelX(row, regionName);
-    near(labelX(heading.element(), en.monster.view.otherRegions), label);
+    near(labelX(heading.element(), en.monster.view.otherRegions), box(listSection).left);
+    near(label, box(row).left + 8);
     near(box(row).left, box(listSection).left);
     near(box(row).right, box(listSection).right);
     expect(getComputedStyle(row).backgroundColor).toBe(token("list-band"));
@@ -172,7 +173,7 @@ test("item and monster region bands share their panel edges and text inset", asy
   near(monster.label, item.label);
 });
 
-test("weakness bands fill the list and the heading aligns with item and sign labels", async () => {
+test("weakness bands start at the heading and signs keep the item text inset", async () => {
   await openRegion(`/fixture-land?sel=${WOLVES}`);
   const weaknesses = page.getByRole("region", {
     name: fill(en.monster.weaknessesOf, { name: "Fixture Wolf" }),
@@ -186,7 +187,8 @@ test("weakness bands fill the list and the heading aligns with item and sign lab
   const signRow = textElement(list, sign).closest("li")!;
   const aard = "Aard";
   const aardRow = textElement(list, aard).closest("li")!;
-  near(labelX(weakness, en.monster.weaknesses), labelX(signRow, sign));
+  near(labelX(weakness, en.monster.weaknesses), box(list).left);
+  near(labelX(signRow, sign), box(list).left + 48);
   near(labelX(aardRow, aard), labelX(signRow, sign));
   near(box(oilRow).left, box(weaknesses.element()).left);
   near(box(oilRow).right, box(weaknesses.element()).right);

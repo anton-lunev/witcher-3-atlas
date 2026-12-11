@@ -9,7 +9,7 @@ import { itemName } from "../data/names.ts";
 import type { BestiaryEntry, BestiaryId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ROW_BUTTON } from "../items/browse-row.tsx";
-import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL_GLASS, PANEL_STACK, TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { entryLevel, levelLabel, signName } from "./model.ts";
 import { MonsterIcon } from "./MonsterIcon.tsx";
@@ -113,20 +113,20 @@ export function BestiaryRow(props: {
           align="start"
           collisionPadding={8}
           aria-label={preview}
-          className={`${PANEL_GLASS} z-50 grid max-h-[calc(100dvh-1rem)] w-88 max-w-w3-viewport-inner gap-3 overflow-y-auto p-3 text-w3-body w3-type-counter w3-scroll`}
+          className={`${PANEL_GLASS} ${PANEL_STACK} z-50 max-h-[calc(100dvh-1rem)] w-88 max-w-w3-viewport-inner overflow-y-auto overscroll-contain p-w3-inset text-w3-body w3-type-counter w3-scroll`}
         >
           {open ? (
             <>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-row-reverse items-center gap-2">
                 <MonsterIcon file={entry.icon} />
-                <div className="min-w-0">
+                <div className="grid min-w-0 flex-1 gap-w3-heading">
                   <h4 className="text-w3-title w3-type-row">{name}</h4>
                   <p>{props.family}</p>
                   <p>{label}</p>
                 </div>
               </div>
               <PreviewTraits entry={entry} strings={props.strings} />
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-w3-block">
                 <Button
                   className={TEXT_BUTTON}
                   disabled={props.onEntry === undefined}
@@ -168,8 +168,8 @@ function PreviewTraits(props: {
     <>
       {health ? <p>{health}</p> : null}
       {entry.weaknesses.length === 0 ? null : (
-        <section className="grid gap-1">
-          <h5 className="text-w3-title">{t("monster.weaknesses")}</h5>
+        <section className="grid gap-w3-heading">
+          <h5 className="text-w3-title w3-type-counter">{t("monster.weaknesses")}</h5>
           <ul className="flex flex-wrap items-center gap-2">
             {entry.weaknesses.map((w) => {
               if (w._tag === "Sign") return <li key={w.sign}>{signName(w, props.strings, t)}</li>;

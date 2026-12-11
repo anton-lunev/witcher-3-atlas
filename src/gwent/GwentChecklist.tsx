@@ -25,7 +25,7 @@ import { matchesFilter } from "../quests/model.ts";
 import { cardFilterAtom, hideOwnedCardsAtom } from "../state/preferences.ts";
 import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { FIELD_FRAME, FILTER_CHECK, FILTER_INPUT } from "../ui/classes.ts";
+import { COUNT_LINE, FIELD_FRAME, FILTER_CHECK, FILTER_INPUT, PANEL_STACK } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { useTruncatedTitle } from "../ui/truncated-title.ts";
 import {
@@ -119,13 +119,13 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
   };
   return (
     <Shell>
-      <p className="px-2 text-w3-title w3-type-counter">
+      <ChecklistTools />
+      <p className={COUNT_LINE}>
         {t("gwent.checklist.total", {
           owned: formatNumber(ownedTotal, i18n.language),
           total: formatNumber(total, i18n.language),
         })}
       </p>
-      <ChecklistTools />
       {shown.length === 0 ? (
         <p className="text-w3-body w3-type-body">{t("gwent.checklist.none")}</p>
       ) : (
@@ -212,7 +212,7 @@ function Shell(props: { readonly children: ReactNode }): ReactNode {
   return (
     <section
       aria-label={t("gwent.checklist.heading")}
-      className={`grid content-start gap-2.5 text-w3-body w3-type-counter ${SCROLL}`}
+      className={`${PANEL_STACK} content-start text-w3-body w3-type-counter ${SCROLL}`}
     >
       {props.children}
     </section>
@@ -290,7 +290,7 @@ function ChecklistTools(): ReactNode {
   const [filter, setFilter] = useAtom(cardFilterAtom);
   const [hideOwned, setHideOwned] = useAtom(hideOwnedCardsAtom);
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-w3-tools">
       <div className={`${FIELD_FRAME} min-w-0 flex-1 basis-48`}>
         <Input
           type="search"
@@ -307,7 +307,7 @@ function ChecklistTools(): ReactNode {
           checked={hideOwned}
           onChange={setHideOwned}
         />
-        {t("gwent.checklist.hideOwned")}
+        <span className="pt-px">{t("gwent.checklist.hideOwned")}</span>
       </label>
     </div>
   );

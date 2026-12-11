@@ -708,7 +708,8 @@ function RegionList(props: {
                   search={item.hub?.camera ?? {}}
                 />
               }
-              className={`${TEXT_BUTTON} flex w-full`}
+              // Region names, upper case as the hub labels beside them (docs/ui.md §3.3).
+              className={`${TEXT_BUTTON} flex w-full uppercase`}
             >
               {item.name}
             </Button>

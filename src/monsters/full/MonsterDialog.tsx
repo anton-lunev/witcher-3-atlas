@@ -64,7 +64,7 @@ export function MonsterDialog(props: {
             }
           />
         </div>
-        <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 pb-5 w3-scroll lg:px-6 lg:pb-6">
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-w3-inset w3-scroll">
           {entry === undefined || index === undefined ? (
             <p role="status" className="text-w3-body w3-type-body">
               {props.failed

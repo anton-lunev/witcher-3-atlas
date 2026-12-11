@@ -9,7 +9,6 @@ import { useNamedItems } from "./useNamedItems.ts";
 // What the game's bestiary lists under an entry, in its order: items open their view, signs read
 // by their own key's text (docs/ui.md section 6.28).
 export function Weaknesses(props: {
-  readonly flushHeading?: boolean;
   readonly weaknesses: ReadonlyArray<BestiaryWeakness>;
   readonly name: string;
   readonly loot: LootFile | undefined;
@@ -25,12 +24,8 @@ export function Weaknesses(props: {
   const [contexts] = lineContexts([{ section, ids }], items, strings);
   const rows = new Map(ids.map((id, row) => [id, row]));
   return (
-    <section aria-label={section} className="grid gap-1">
-      <h5
-        className={`${props.flushHeading ? "" : "w3-list-icon-heading"} font-medium text-w3-title w3-type-counter`}
-      >
-        {t("monster.weaknesses")}
-      </h5>
+    <section aria-label={section} className="grid gap-w3-heading">
+      <h5 className="text-w3-title w3-type-counter">{t("monster.weaknesses")}</h5>
       <ul className="grid">
         {props.weaknesses.map((weakness) => {
           if (weakness._tag === "Sign") {
