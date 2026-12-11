@@ -297,6 +297,7 @@ export type FitVerdict =
   | "roofs-worse"
   | "roofs-flat"
   | "building-refused"
+  | "building-scale"
   | "fitted";
 
 const normalTurn = (turn: number): number => {
@@ -321,7 +322,12 @@ export function fitPicture(
   picture: Picture,
   instances: ReadonlyArray<PictureInstance>,
   scales: ReadonlyArray<number>,
-): { readonly verdict: FitVerdict; readonly fix?: PictureFix } {
+): {
+  readonly verdict: FitVerdict;
+  readonly fix?: PictureFix;
+  // The correction the outlines chose when only the roofs left it unconfirmed (`no-roofs`, `roofs-flat`).
+  readonly proposal?: PictureFix;
+} {
   const shape = pictureShape(picture);
   if (instances.length === 0 || shape.points.length < 4) return { verdict: "fits" };
   const placementOf = (instance: PictureInstance, candidate: Omit<Candidate, "overlap">) => ({
@@ -403,20 +409,21 @@ export function fitPicture(
       ? [{ before: before.score, after: after.score }]
       : [];
   });
-  if (checks.length === 0) return { verdict: "no-roofs" };
+  const correction = (roofBefore: number, roofAfter: number): PictureFix => ({
+    turn: chosen.turn,
+    metresPerPixel: chosen.metresPerPixel,
+    before: stored.overlap,
+    after: chosen.overlap,
+    roofBefore,
+    roofAfter,
+  });
+  // No roofed floor: no roof score was measured.
+  if (checks.length === 0) return { verdict: "no-roofs", proposal: correction(0, 0) };
   const roofBefore = checks.reduce((sum, check) => sum + check.before, 0) / checks.length;
   const roofAfter = checks.reduce((sum, check) => sum + check.after, 0) / checks.length;
   if (roofAfter < roofBefore) return { verdict: "roofs-worse" };
-  if (roofAfter - roofBefore < ROOF_GAIN) return { verdict: "roofs-flat" };
-  return {
-    verdict: "fitted",
-    fix: {
-      turn: chosen.turn,
-      metresPerPixel: chosen.metresPerPixel,
-      before: stored.overlap,
-      after: chosen.overlap,
-      roofBefore,
-      roofAfter,
-    },
-  };
+  if (roofAfter - roofBefore < ROOF_GAIN) {
+    return { verdict: "roofs-flat", proposal: correction(roofBefore, roofAfter) };
+  }
+  return { verdict: "fitted", fix: correction(roofBefore, roofAfter) };
 }

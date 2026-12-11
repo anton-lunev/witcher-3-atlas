@@ -35,7 +35,12 @@ import {
   readPlayerSources,
   withCardItems,
 } from "./gwent.ts";
-import { type RegionInteriors, buildInteriors, interiorTextures } from "./interiors.ts";
+import {
+  type RegionInteriors,
+  buildInteriors,
+  createInteriorCollector,
+  interiorTextures,
+} from "./interiors.ts";
 import { type RegionHerbs, buildHerbs } from "./herbs.ts";
 import { scanLayers } from "./layers.ts";
 import { picturePass } from "./picture-pass.ts";
@@ -47,7 +52,9 @@ import { writeGwentPictures } from "./gwent-art.ts";
 import { type ItemDraft, type LootIndex, buildLoot, readLootIndex, usedItemsOf } from "./loot.ts";
 import { mayBelongToQuest, readQuestItems } from "./quest-items.ts";
 import { type StringTable, keyHash, readStringTable } from "./locales.ts";
-import { stableJson } from "./json.ts";
+import { byKey, stableJson } from "./json.ts";
+import type { FitVerdict } from "./picture-fit.ts";
+import type { RoomVerdict } from "./room-fit.ts";
 import {
   type EncounterMerchant,
   buildMerchants,
@@ -77,7 +84,28 @@ export interface ExtractOptions {
   readonly gameRoot: string;
   readonly out: string;
   readonly detailRegions?: ReadonlyArray<string>;
+  // The Toussaint room fit, which places nothing in build 5.0.0.1145604 and costs about 54 s.
+  readonly roomFit?: boolean;
 }
+
+// One line per picture a fit left as stored, by verdict (docs/data-sources.md, Interiors, Picture fit).
+const PICTURE_REFUSALS: { readonly [V in FitVerdict]?: string } = {
+  "small-gain":
+    "small-gain: the best correction gains too little overlap with the trigger outlines",
+  "no-roofs": "no-roofs: no floor of the picture has roofs to confirm the correction",
+  "roofs-worse": "roofs-worse: the roofs agree less with the correction",
+  "roofs-flat": "roofs-flat: the roofs agree no more with the correction",
+  "building-refused": "building-refused: the roofs refused another picture of its building",
+};
+const ROOM_REFUSALS: { readonly [V in RoomVerdict]?: string } = {
+  disagree: "disagree: the trigger fit and the furniture fit lie too far apart",
+  "low-overlap": "low-overlap: a fit overlaps its reference too little",
+  "small-gain": "small-gain: the trigger fit gains too little over the stored placement",
+  "no-roofs": "no-roofs: no floor of the picture has roofs to confirm the fit",
+  "roofs-worse": "roofs-worse: the roofs agree less with the fit",
+  "roofs-flat": "roofs-flat: the roofs agree no more with the fit",
+  "building-refused": "building-refused: its building would be left at two scales",
+};
 
 /** What every stage of one run shares. */
 export interface ExtractContext {
@@ -169,7 +197,13 @@ export async function runExtract(options: ExtractOptions): Promise<AtlasEntry> {
   try {
     const textures = openTextureCache(game.textureCache);
     try {
-      return await extractOpened(game, textures, out, options.detailRegions);
+      return await extractOpened(
+        game,
+        textures,
+        out,
+        options.detailRegions,
+        options.roomFit ?? false,
+      );
     } finally {
       textures.close();
     }
@@ -223,6 +257,7 @@ async function extractOpened(
   textures: TextureCache,
   out: string,
   detailRegions: ReadonlyArray<string> | undefined,
+  roomFit: boolean,
 ): Promise<AtlasEntry> {
   const english = readStringTable(game.stringTable(ENGLISH));
   const coverage = createCoverage();
@@ -262,8 +297,52 @@ async function extractOpened(
   if (unknown !== undefined) {
     throw new UnknownRegion({ region: unknown, known });
   }
+  const questSources = readQuestSources(game, regions);
+  const hiddenGroups = hiddenLayerGroups(game);
+  const merchantSources = readMerchantSources(game);
+  const gwentCatalogue = readGwentCatalogue(game);
+  const gwentScan = readGwentGames(
+    game,
+    gwentCatalogue,
+    new Set(questSources.journals.map((journal) => journal.guid)),
+  );
+  const gwentPlayers = groupPlayers(gwentScan.games);
+  const gwentSources = readPlayerSources(game, gwentPlayers);
+  // One pass over each detailed region's layers feeds the picture pass and the region stage.
+  const scans = new Map(
+    regions.map((region) => {
+      const scan = {
+        interiors: createInteriorCollector(game),
+        places: createTagIndex(),
+        collectibles: createCollectibleCollector(game, hiddenGroups),
+        merchants: createMerchantCollector(game, merchantSources, hiddenGroups),
+        givers: createMerchantCollector(game, questSources.givers, hiddenGroups),
+        placements: createLootPlacementCollector(game, hiddenGroups),
+        players: createMerchantCollector(game, gwentSources, hiddenGroups),
+      };
+      if (detail.includes(region.id)) {
+        scanLayers(game, region.worldDirs, [
+          scan.interiors.visitor,
+          scan.places.visitor,
+          scan.collectibles.visitor,
+          scan.merchants.visitor,
+          scan.placements.visitor,
+          scan.players.visitor,
+          scan.givers.visitor,
+        ]);
+      }
+      return [region.id, scan] as const;
+    }),
+  );
   // Before the regions: a picture is fitted over its floors in every region.
-  const pictures = picturePass(game, context.textures, regions, detail);
+  const pictures = picturePass(
+    game,
+    context.textures,
+    regions,
+    detail,
+    new Map([...scans].map(([id, scan]) => [id, scan.interiors.sources()])),
+    roomFit,
+  );
   const verdicts = [...pictures.verdicts.values()];
   const verdictCount = (verdict: string) => verdicts.filter((each) => each === verdict).length;
   if (verdicts.length > 0) {
@@ -283,6 +362,13 @@ async function extractOpened(
         count: verdictCount(reason),
       })),
     });
+  }
+
+  for (const [name, verdict] of [...pictures.verdicts].toSorted(byKey)) {
+    const reason = PICTURE_REFUSALS[verdict];
+    if (reason !== undefined) {
+      coverage.unresolved({ kind: "interior-picture-fit", reference: name, reason });
+    }
   }
 
   const leftOut = [...pictures.skipFloors.values()].reduce((sum, floors) => sum + floors.size, 0);
@@ -316,6 +402,12 @@ async function extractOpened(
       })),
     });
   }
+  for (const [name, verdict] of [...pictures.roomVerdicts].toSorted(byKey)) {
+    const reason = ROOM_REFUSALS[verdict];
+    if (reason !== undefined) {
+      coverage.unresolved({ kind: "interior-room-fit", reference: name, reason });
+    }
+  }
   if (pictures.furnitureCollisions > 0) {
     context.coverage.unresolved({
       kind: "interior-furniture-guid",
@@ -339,20 +431,9 @@ async function extractOpened(
     skipped: [{ reason: "world file not in the build", count: areas.length - areasEmitted }],
   });
 
-  const questSources = readQuestSources(game, regions);
-  const hiddenGroups = hiddenLayerGroups(game);
-  const merchantSources = readMerchantSources(game);
   const merchantEncounters: Array<EncounterMerchant> = [];
   const merchantTemplates = new Set<string>();
   const unplacedMerchants: Array<MerchantSource> = [];
-  const gwentCatalogue = readGwentCatalogue(game);
-  const gwentScan = readGwentGames(
-    game,
-    gwentCatalogue,
-    new Set(questSources.journals.map((journal) => journal.guid)),
-  );
-  const gwentPlayers = groupPlayers(gwentScan.games);
-  const gwentSources = readPlayerSources(game, gwentPlayers);
   const gwentPins = new Map<FeatureId, string>();
   const gwentMerchants = new Map<FeatureId, ReadonlyArray<MerchantId>>();
   const stockTables = new Map<string, Set<MerchantId>>();
@@ -370,23 +451,12 @@ async function extractOpened(
     const regionDir = join(dataDir, "regions", region.id);
     const detailed = detail.includes(region.id);
 
-    const places = createTagIndex();
-    const collectibles = createCollectibleCollector(game, hiddenGroups);
-    const merchantCollector = createMerchantCollector(game, merchantSources, hiddenGroups);
-    const giverCollector = createMerchantCollector(game, questSources.givers, hiddenGroups);
-    const placements = createLootPlacementCollector(game, hiddenGroups);
-    const playerCollector = createMerchantCollector(game, gwentSources, hiddenGroups);
-    if (detailed) {
-      scanLayers(game, region.worldDirs, [
-        places.visitor,
-        collectibles.visitor,
-        merchantCollector.visitor,
-        placements.visitor,
-        playerCollector.visitor,
-        giverCollector.visitor,
-      ]);
-      collectibles.report(coverage, region.id);
-    }
+    const scan = scans.get(region.id)!;
+    const { places, collectibles, placements } = scan;
+    const merchantCollector = scan.merchants;
+    const giverCollector = scan.givers;
+    const playerCollector = scan.players;
+    if (detailed) collectibles.report(coverage, region.id);
     const { features } = buildFeatures(context, region, collectibles.features());
     for (const feature of features) {
       pinTypes.add(feature.pinType);
@@ -404,7 +474,7 @@ async function extractOpened(
         context,
         region,
         regionDir,
-        pictures.sources.get(region.id) ?? [],
+        scan.interiors.sources(),
         features,
         pictures.fixes,
         pictures.skipFloors.get(region.id),
