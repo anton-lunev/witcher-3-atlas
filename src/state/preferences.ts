@@ -16,6 +16,10 @@ export const Filters = Schema.Struct({
   hideFound: Schema.optionalKey(Schema.Boolean),
   // "Show only what my save knows" (docs/ui.md 6.24); applies only while a save is active.
   onlyKnown: Schema.optionalKey(Schema.Boolean),
+  // The Monsters group, off until switched on, and the families it hides by script tag
+  // (docs/ui.md 6.28).
+  monsters: Schema.optionalKey(Schema.Boolean),
+  hiddenFamilies: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type Filters = typeof Filters.Type;
 
@@ -186,6 +190,10 @@ export const journalViewAtom = Atom.kvs({
 // Not stored: a new visit opens every place card compact; the choice holds from card to card
 // until the page is reloaded (docs/ui.md section 6.8).
 export const cardExpandedAtom = Atom.make(false).pipe(Atom.keepAlive);
+
+// Bestiary entries whose spoilers the user revealed, for this visit only (docs/ui.md section 6.28).
+const NONE_REVEALED: ReadonlySet<string> = new Set<string>();
+export const revealedEntriesAtom = Atom.make(NONE_REVEALED).pipe(Atom.keepAlive);
 
 export const journalFilterAtom = Atom.make("").pipe(Atom.keepAlive);
 
