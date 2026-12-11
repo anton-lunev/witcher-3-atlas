@@ -42,9 +42,8 @@ const overlaps = (one: DOMRect, other: DOMRect): boolean =>
   other.top < one.bottom;
 
 const CORNER_BUTTON =
-  "w3-sel-map relative grid size-9 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright lg:size-10 pointer-coarse:size-11";
-const CORNER_DISABLED =
-  "disabled:cursor-default disabled:text-w3-disabled disabled:hover:bg-transparent";
+  "w3-control w3-sel-map relative grid size-9 cursor-pointer place-items-center transition-colors ease-out disabled:cursor-default lg:size-10 pointer-coarse:size-11";
+const CORNER_GROUP = "w3-frame pointer-events-auto flex flex-col [&>:not(:first-child)]:border-t-0";
 
 export function RegionOverview(props: {
   readonly region: LoadedRegion;
@@ -106,9 +105,7 @@ export function RegionOverview(props: {
       <div className="flex flex-col items-center gap-2">
         <FollowButton />
         <ZoomButtons keys={props.zoomKeys} />
-        <div
-          className={`${PANEL_GLASS} pointer-events-auto flex flex-col divide-y divide-w3-frame`}
-        >
+        <div className={CORNER_GROUP}>
           {props.onCopyView === undefined ? null : (
             <Button
               aria-label={t("share.view")}
@@ -125,7 +122,7 @@ export function RegionOverview(props: {
             onPressedChange={setChoice}
             aria-label={t("overview.show")}
             title={t("overview.show")}
-            className={`${CORNER_BUTTON} ${CORNER_DISABLED} aria-pressed:text-w3-bright`}
+            className={`${CORNER_BUTTON} aria-pressed:text-w3-bright`}
           >
             <MapIcon aria-hidden="true" className="size-4" />
           </Toggle>
@@ -147,7 +144,7 @@ function FollowButton(): ReactNode {
       onPressedChange={setFollow}
       aria-label={t("save.followPlayer")}
       title={t("save.followPlayer")}
-      className={`${PANEL_GLASS} pointer-events-auto ${CORNER_BUTTON} aria-pressed:text-w3-bright`}
+      className={`w3-frame pointer-events-auto ${CORNER_BUTTON} aria-pressed:text-w3-bright`}
     >
       {follow ? (
         <LocateFixedIcon aria-hidden="true" className="size-4" />
@@ -172,15 +169,14 @@ function ZoomButtons(props: {
     },
     () => view.getZoom(),
   );
-  const button = `${CORNER_BUTTON} ${CORNER_DISABLED}`;
   return (
-    <div className={`${PANEL_GLASS} pointer-events-auto flex flex-col divide-y divide-w3-frame`}>
+    <div className={CORNER_GROUP}>
       <Button
         aria-label={t("overview.zoomIn")}
         title={tooltip(t("overview.zoomIn"), "+")}
         aria-keyshortcuts={props.keys?.in}
         disabled={zoom !== undefined && zoom >= view.getMaxZoom()}
-        className={button}
+        className={CORNER_BUTTON}
         onClick={() => zoomBy(view, 1)}
       >
         <PlusIcon aria-hidden="true" className="size-4" />
@@ -190,7 +186,7 @@ function ZoomButtons(props: {
         title={tooltip(t("overview.zoomOut"), "-")}
         aria-keyshortcuts={props.keys?.out}
         disabled={zoom !== undefined && zoom <= view.getMinZoom()}
-        className={button}
+        className={CORNER_BUTTON}
         onClick={() => zoomBy(view, -1)}
       >
         <MinusIcon aria-hidden="true" className="size-4" />

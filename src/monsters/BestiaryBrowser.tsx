@@ -13,7 +13,8 @@ import { ROW_BUTTON } from "../items/browse-row.tsx";
 import { knownBestiaryAtom } from "../saves/save-view.ts";
 import { fold } from "../search/normalize.ts";
 import { bestiaryBrowseAtom, type BestiaryFilters } from "../state/preferences.ts";
-import { BROWSE_FIELD, BrowseChoice } from "../ui/BrowseChoice.tsx";
+import { BrowseChoice } from "../ui/BrowseChoice.tsx";
+import { FIELD_FRAME } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
 import {
@@ -29,8 +30,7 @@ import { MonsterIcon } from "./MonsterIcon.tsx";
 import { useNamedItems } from "./useNamedItems.ts";
 
 const ANY = "all";
-const FIELD_INPUT =
-  "h-10 w-full min-w-0 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright";
+const FIELD_INPUT = "h-10 w-full min-w-0 cursor-text px-2.25 text-xl placeholder:text-w3-muted";
 
 const weaknessKey = (weakness: BestiaryWeakness): string =>
   weakness._tag === "Sign" ? `sign:${weakness.sign}` : `item:${weakness.item}`;
@@ -79,7 +79,7 @@ export function BestiaryBrowser(props: {
       ) : (
         <>
           <div className="grid min-w-0 gap-1.5">
-            <div className={BROWSE_FIELD}>
+            <div className={FIELD_FRAME}>
               <Input
                 type="search"
                 aria-label={t("monster.browse.nameFilter")}
@@ -179,7 +179,7 @@ function LevelBound(props: {
       className="min-w-0"
       onValueChange={(value) => props.onChange(value === null ? null : Math.round(value))}
     >
-      <NumberInputGroup className={BROWSE_FIELD}>
+      <NumberInputGroup className={FIELD_FRAME}>
         <NumberInputControl
           aria-label={props.label}
           placeholder={props.placeholder}

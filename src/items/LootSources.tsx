@@ -12,7 +12,7 @@ import { QuestLink } from "../quests/QuestLink.tsx";
 import type { Creature, LootWays, MonsterDrop } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
 
-const HEADING = "w3-type-counter text-w3-title";
+const HEADING = "w3-list-inset w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
 const LINK =
   "justify-self-start text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright pointer-coarse:min-h-11";
@@ -39,10 +39,13 @@ function MonsterLinks(props: {
   if (rows.length === 0) return null;
   return (
     <div className="grid gap-0.5">
-      <h4 className={SUB}>{t("items.droppedByMonsters")}</h4>
-      <ul className="grid gap-0.5 px-2 w3-type-row">
+      <h4 className={`${SUB} w3-list-inset`}>{t("items.droppedByMonsters")}</h4>
+      <ul className="grid gap-0.5 w3-type-row">
         {rows.map(({ id, name, uncertain, placed }) => (
-          <li key={id} className="flex flex-wrap items-baseline gap-x-1.5">
+          <li
+            key={id}
+            className="flex flex-wrap items-baseline gap-x-1.5 w3-list-inset odd:bg-w3-list-band"
+          >
             {openMonster === undefined || !placed ? (
               <span className="text-w3-text">{name}</span>
             ) : (
@@ -125,9 +128,9 @@ export function LootSources(props: {
       {creatures.length === 0 ? null : (
         <div className="grid gap-1">
           <h3 className={HEADING}>{t("items.droppedBy")}</h3>
-          <ul className="grid gap-0.5 px-2">
+          <ul className="grid gap-0.5">
             {creatures.map(({ key, text }) => (
-              <li key={key} className="w3-type-row text-w3-text">
+              <li key={key} className="w3-list-inset w3-type-row text-w3-text odd:bg-w3-list-band">
                 {text}
               </li>
             ))}

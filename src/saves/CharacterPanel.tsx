@@ -35,7 +35,7 @@ type Quests = Pick<ItemCatalogFile, "quests"> | undefined;
 const HEADING = "text-w3-title w3-type-counter";
 const SUB = "text-w3-sub";
 const TRIGGER =
-  "w3-sel-map flex min-h-10 w-full cursor-pointer items-center gap-2 px-1 py-0.5 text-start transition-colors ease-out hover:bg-w3-row-hover pointer-coarse:min-h-11";
+  "w3-sel-map flex min-h-10 w-full cursor-pointer items-center gap-2 pe-1 py-0.5 text-start transition-colors ease-out hover:bg-w3-row-hover pointer-coarse:min-h-11";
 
 // The Character disclosure of Progress settings (docs/ui.md 6.26): the chosen save's equipped gear
 // in its slots, then the inventory and the stash by category. The item catalogue loads on opening.
@@ -48,7 +48,7 @@ export function CharacterPanel(props: { readonly onLeave: () => void }): ReactNo
   if (inventory === undefined) return null;
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="w3-frame-input-area grid gap-2 p-1">
-      <CollapsibleTrigger className={`${TRIGGER} text-w3-text w3-type-row`}>
+      <CollapsibleTrigger className={`${TRIGGER} ps-1 text-w3-text w3-type-row`}>
         {t("save.character")}
         <ExpanderArrow />
       </CollapsibleTrigger>
@@ -162,9 +162,9 @@ function Slots(props: {
   );
   return (
     <section aria-label={t("save.equipped")} className="grid gap-1">
-      <h4 className={HEADING}>{t("save.equipped")}</h4>
+      <h4 className={`${HEADING} w3-list-icon-heading`}>{t("save.equipped")}</h4>
       {list(GEAR_SLOTS)}
-      <h5 className={`${SUB} w3-type-counter`}>{t("save.horse")}</h5>
+      <h5 className={`${SUB} w3-list-icon-heading w3-type-counter`}>{t("save.horse")}</h5>
       {list(HORSE_SLOTS)}
     </section>
   );
@@ -184,7 +184,7 @@ function Slot(props: {
   const caption = <span className={SUB}>{label}</span>;
   if (props.id === undefined || name === undefined) {
     return (
-      <li className="flex min-h-10 items-center gap-2 px-2 py-1 odd:bg-w3-row">
+      <li className="flex min-h-10 items-center gap-2 w3-list-inset py-1 odd:bg-w3-list-band">
         <span aria-hidden="true" className="size-8 shrink-0 border border-dashed border-w3-frame" />
         <span className="grid">
           {caption}
@@ -257,7 +257,7 @@ function Group(props: {
             count: group.rows.length,
             formatted: formatNumber(group.rows.length, i18n.language),
           })}
-          className={`${TRIGGER} text-w3-text w3-type-counter`}
+          className={`${TRIGGER} w3-list-icon-heading text-w3-text w3-type-counter`}
         >
           <span className="min-w-0 flex-1 truncate">{name}</span>
           <span className={SUB}>{formatNumber(group.rows.length, i18n.language)}</span>
@@ -300,7 +300,7 @@ function Row(props: {
     ) : null;
   if (row.item === undefined) {
     return (
-      <li className="flex min-h-10 flex-wrap items-center gap-x-2 px-2 py-1 odd:bg-w3-row">
+      <li className="flex min-h-10 flex-wrap items-center gap-x-2 w3-list-inset py-1 odd:bg-w3-list-band">
         <ItemIcon icon={undefined} />
         <span className="grid min-w-0">
           {props.caption}

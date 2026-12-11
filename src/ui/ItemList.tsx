@@ -165,7 +165,7 @@ function ItemPopover(props: {
       <PopoverTrigger
         ref={trigger}
         aria-label={props.label}
-        className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1 text-start hover:bg-w3-row-hover"
+        className="flex min-w-0 grow flex-wrap items-center gap-x-2 w3-list-inset py-1 text-start hover:bg-w3-row-hover"
       >
         {props.children}
       </PopoverTrigger>
@@ -324,9 +324,9 @@ export function ItemLine(props: {
     </>
   );
   return (
-    <li className="flex flex-wrap items-center odd:bg-w3-row">
+    <li className="flex flex-wrap items-center odd:bg-w3-list-band">
       {tips === undefined ? (
-        <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1">
+        <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 w3-list-inset py-1">
           {content}
         </span>
       ) : (

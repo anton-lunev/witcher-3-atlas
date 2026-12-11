@@ -28,7 +28,6 @@ import { validateImportAtom } from "../state/progress-import.ts";
 import { atlasBuildOf, decodeProgressFile, mergeProgress } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "./classes.ts";
-import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { DialogFooter, GameDialogPanel } from "./GameDialog.tsx";
 import { ProgressNotice } from "./ProgressNotice.tsx";
 
@@ -51,9 +50,7 @@ export function ProgressSettings(props: {
         if (!pending) props.onOpenChange(open);
       }}
     >
-      <DialogTrigger
-        className={`${FILTER_CONTROL} w3-sel-map relative min-h-8.75 w-fit rounded-sm border border-w3-frame px-2 text-w3-text w3-type-counter lg:px-1 lg:text-lg/5`}
-      >
+      <DialogTrigger className="w3-control w3-sel-map relative min-h-8.75 w-fit rounded-sm px-2 w3-type-counter lg:px-1 lg:text-lg/5">
         {t("progress.settings")}
       </DialogTrigger>
       {props.open ? (

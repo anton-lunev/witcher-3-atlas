@@ -27,10 +27,10 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { itemBrowseAtom } from "../state/preferences.ts";
-import { BrowseChoice, BROWSE_FIELD } from "../ui/BrowseChoice.tsx";
+import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
-import { TEXT_BUTTON } from "../ui/classes.ts";
+import { FIELD_FRAME, TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
   ALL_CATEGORIES,
@@ -498,14 +498,14 @@ function Tools(props: {
   ];
   return (
     <div className="grid gap-1.5">
-      <div className={`${BROWSE_FIELD} w-full`}>
+      <div className={`${FIELD_FRAME} w-full`}>
         <Input
           type="search"
           aria-label={t("items.browse.filter")}
           placeholder={t("items.browse.filterPlaceholder")}
           value={filters.text}
           onValueChange={(text) => onChange({ text })}
-          className="h-10 min-w-0 flex-1 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright"
+          className="h-10 min-w-0 flex-1 cursor-text px-2.25 text-xl placeholder:text-w3-muted"
         />
       </div>
       {props.source === undefined ? null : (
@@ -598,11 +598,11 @@ function Levels(props: {
         props.onReplace(value === null ? rest : { ...rest, [key]: Math.round(value) });
       }}
     >
-      <NumberInputGroup className={BROWSE_FIELD}>
+      <NumberInputGroup className={FIELD_FRAME}>
         <NumberInputControl
           aria-label={label}
           placeholder={label}
-          className="h-10 w-full min-w-0 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright"
+          className="h-10 w-full min-w-0 cursor-text px-2.25 text-xl placeholder:text-w3-muted"
         />
       </NumberInputGroup>
     </NumberInput>

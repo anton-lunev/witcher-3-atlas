@@ -12,8 +12,7 @@ import { knownBestiaryAtom, saveBestiaryAtom } from "../saves/save-view.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
-import { ROW_BUTTON } from "../items/browse-row.tsx";
-import { PANEL, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { LIST_ACTION, PANEL, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
 import { MonsterEntry } from "./MonsterEntry.tsx";
 
@@ -92,31 +91,36 @@ export function MonsterView(props: {
       )}
       {others.length === 0 ? null : (
         <section className="grid gap-1">
-          <h3 className="text-w3-title w3-type-counter">{t("monster.view.otherRegions")}</h3>
-          {others.map(({ listed, count }) => {
-            const name = regionName(listed, strings);
-            const spawns = t("monster.view.spawns", {
-              count,
-              formatted: formatNumber(count, i18n.language),
-            });
-            return (
-              <Button
-                key={listed.id}
-                className={`${ROW_BUTTON} flex-col items-start gap-0`}
-                aria-label={t("monster.view.region", { name, spawns })}
-                render={
-                  <Link
-                    to="/$region"
-                    params={{ region: listed.id }}
-                    search={parseRegionSearch({ monster: props.id })}
-                  />
-                }
-              >
-                <span className="w3-type-row text-w3-text">{name}</span>
-                <span className="text-w3-sub w3-type-counter">{spawns}</span>
-              </Button>
-            );
-          })}
+          <h3 className="w3-list-inset text-w3-title w3-type-counter">
+            {t("monster.view.otherRegions")}
+          </h3>
+          <ul>
+            {others.map(({ listed, count }) => {
+              const name = regionName(listed, strings);
+              const spawns = t("monster.view.spawns", {
+                count,
+                formatted: formatNumber(count, i18n.language),
+              });
+              return (
+                <li key={listed.id} className="odd:bg-w3-list-band">
+                  <Button
+                    className={`${LIST_ACTION} flex-col items-start gap-0`}
+                    aria-label={t("monster.view.region", { name, spawns })}
+                    render={
+                      <Link
+                        to="/$region"
+                        params={{ region: listed.id }}
+                        search={parseRegionSearch({ monster: props.id })}
+                      />
+                    }
+                  >
+                    <span className="w3-type-row text-w3-text">{name}</span>
+                    <span className="text-w3-sub w3-type-counter">{spawns}</span>
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
       {entry === undefined || index === undefined || name === undefined ? null : (
