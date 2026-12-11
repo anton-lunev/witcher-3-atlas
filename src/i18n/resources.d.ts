@@ -266,6 +266,28 @@ export default interface Resources {
       "planNear": "Near {{place}}",
       "unpictured": "The game has no plan of this floor"
     },
+    "items": {
+      "close": "Clear",
+      "closeLabel": "Clear {{heading}}",
+      "craftedFrom": "Crafted from",
+      "craftedFromItem": "Crafted from {{name}}",
+      "failed": "Where to get it could not load. Try again later.",
+      "fit": "Show all on the map",
+      "heading": "Where to get {{name}}",
+      "headingRich": "Where to get <name>{{name}}</name>",
+      "here": "Here: {{summary}}",
+      "loading": "Loading where to get it…",
+      "noneHere": "None in this region",
+      "open": "Where to get it",
+      "openLabel": "Where to get {{name}}",
+      "otherRegions": "Other regions",
+      "regionLabel": "{{region}}, {{summary}}",
+      "rewards": "Reward in",
+      "unknown": "The atlas knows no merchant, fixed container, plant or recipe that gives this.",
+      "unnamed": "This item",
+      "wonFromCount_one": "Won from {{formatted}} player",
+      "wonFromCount_other": "Won from {{formatted}} players"
+    },
     "layout": {
       "card": "Place",
       "choose": "Choose a panel",
@@ -478,7 +500,8 @@ export default interface Resources {
       "switch": "{{name}}, choose another region"
     },
     "search": {
-      "back": "Back to all results",
+      "craftedCount_one": "Crafted from {{formatted}} diagram or formula",
+      "craftedCount_other": "Crafted from {{formatted}} diagrams or formulae",
       "failed": "The search could not load. Try again later.",
       "foundIn": "Found in {{container}}",
       "foundInCount_one": "Found in {{formatted}} place",
@@ -506,7 +529,6 @@ export default interface Resources {
       "picked_one": "Picked at {{formatted}} spot",
       "picked_other": "Picked at {{formatted}} spots",
       "placeholder": "Search…",
-      "placesOf": "Where to get {{name}}",
       "resultCount_one": "{{formatted}} result found",
       "resultCount_other": "{{formatted}} results found",
       "results": "Search results",

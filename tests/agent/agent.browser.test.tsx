@@ -1031,7 +1031,7 @@ test("an agent goes inside, finds the merchant there, follows a phase and checks
   await expect.poll(() => param("sel")).toMatch(/fixture_herbalist$/u);
   await expect.element(card().getByText(en.catalog.when.dayFromStart)).not.toBeInTheDocument();
   await act({ ref: en.search.label, action: "setValue", args: ["Moss"] });
-  // The item's row opens its places, the herb among them.
+  // The item's row opens its sources on the map.
   const moss = resultOption("Fixture Moss");
   await expect.element(moss).toBeVisible();
   await act({
@@ -1039,18 +1039,9 @@ test("an agent goes inside, finds the merchant there, follows a phase and checks
     action: "setValue",
     args: [moss.element().getAttribute("aria-label")],
   });
-  await expect.element(page.getByRole("option", { name: en.search.back })).toBeVisible();
-  const herb = page.getByRole("option", {
-    name: new RegExp(`^Fixture Moss, ${fill(en.search.picked_one, { formatted: 1 })} · `, "u"),
-  });
-  await expect.element(herb).toBeVisible();
-  await act({
-    ref: en.search.label,
-    action: "setValue",
-    args: [herb.element().getAttribute("aria-label")],
-  });
+  await expect.poll(() => param("item")).toBe("9000701");
   await expect
-    .element(card().getByRole("heading", { name: "Fixture Moss, Fixture Crossing" }))
+    .element(page.getByRole("heading", { name: fill(en.items.heading, { name: "Fixture Moss" }) }))
     .toBeVisible();
   await act({ ref: en.search.label, action: "setValue", args: ["Blacksmith"] });
   await expect.element(resultOption("Fixture Smith")).toBeVisible();

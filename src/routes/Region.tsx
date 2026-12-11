@@ -28,9 +28,11 @@ import {
   legendAtom,
   questsAtom,
   regionAtom,
+  searchAtom,
   stringsAtom,
   successOf,
   useDataAtom,
+  useOptionalDataAtom,
 } from "../data/atlas-data.ts";
 import { cardTitle, namedPlaces, nearestPlace } from "../data/card-title.ts";
 import { featureLabel, pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
@@ -54,7 +56,11 @@ import {
   type ObjectiveId,
   type Quest,
   type RegionId,
+  type StringId,
 } from "../data/schema.ts";
+import { ItemSourcesPanel, type ItemSourcesState } from "../items/ItemSourcesPanel.tsx";
+import { OpenItem } from "../items/open-item.ts";
+import { findSources, regionSourcePins } from "../items/sources.ts";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { shownLevelsAtom } from "../interiors/indoor-state.ts";
@@ -119,7 +125,14 @@ import {
   setFound,
 } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
-import { cameraOf, parseRegionSearch, useRegionParam, useRegionSearch } from "../state/url.ts";
+import {
+  cameraOf,
+  itemOf,
+  itemParam,
+  parseRegionSearch,
+  useRegionParam,
+  useRegionSearch,
+} from "../state/url.ts";
 import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
 import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
@@ -152,6 +165,8 @@ const STATE = `${MAP_SCREEN} flex items-center justify-center p-2.5`;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
 const NOTABLE_ROW = [CONTAINER_PIN];
 const NO_ROWS: ReadonlyArray<string> = [];
+// An item's sources answer no legend row: the user asked for them (docs/ui.md section 6.22).
+const EVERY_PIN: Filters = { hiddenCategories: [], hiddenExpansions: [] };
 const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((pins: ReadonlyArray<Feature>) => features.concat(pins)),
 );
@@ -201,6 +216,7 @@ function RegionPage(): ReactNode {
   // The region the map was made for: one render can still hold the last region's map.
   const mapRegion = useRef<RegionId>(undefined);
   const searchField = useRef<HTMLInputElement>(null);
+  const legendToggle = useRef<HTMLButtonElement>(null);
   const ariaKeys = useShortcutAria();
   const [helpOpen, setHelpOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
@@ -289,6 +305,39 @@ function RegionPage(): ReactNode {
   const mapPins = withCatalogPins(
     withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
   )(catalog.pins);
+  // The item view (docs/ui.md section 6.22): the item's sources from the search file, and this
+  // region's as pins.
+  const itemName = itemOf(search);
+  const searchResult = useOptionalDataAtom(itemName !== undefined, searchAtom);
+  const searchFile = successOf(searchResult);
+  const itemFound =
+    itemName === undefined || searchFile === undefined
+      ? undefined
+      : findSources(searchFile, itemName);
+  const itemState: ItemSourcesState =
+    searchFile !== undefined
+      ? { _tag: "ready", file: searchFile, found: itemFound }
+      : isSettledFailure(searchResult) || searchResult._tag === "Success"
+        ? { _tag: "failed" }
+        : { _tag: "loading" };
+  const itemRegion = searchFile?.regions.indexOf(id) ?? -1;
+  const itemPins =
+    itemFound === undefined
+      ? EMPTY_PINS
+      : regionSourcePins(
+          itemFound,
+          itemRegion,
+          features ?? EMPTY_PINS,
+          catalog.pins,
+          catalog.herbRows,
+          strings,
+          legend,
+        );
+  const herbsWanted =
+    itemFound?.sources.some(({ spot }) => spot.region === itemRegion && spot._tag === "Herb") ===
+    true;
+  const itemReady =
+    itemFound !== undefined && features !== undefined && (!herbsWanted || catalog.herbsSettled);
   const featureKey = (id: FeatureId) => progressKeyOf(catalog.progressAliases, id);
   const selectedKey =
     search.sel !== undefined &&
@@ -304,7 +353,8 @@ function RegionPage(): ReactNode {
       : (mapPins.find((pin) => pin.id === id) ??
         catalog.extraContainers.find((pin) => pin.id === id) ??
         catalog.herbPins.find((pin) => pin.id === id) ??
-        catalog.selectionPins.find((pin) => pin.id === id));
+        catalog.selectionPins.find((pin) => pin.id === id) ??
+        itemPins.find((pin) => pin.id === id));
   // The open quest's own start shows no second card: the journal already holds it.
   const startQuest =
     selectedLabel === undefined && search.start !== search.quest
@@ -500,6 +550,27 @@ function RegionPage(): ReactNode {
       else keptOpen.current = place === "open";
     });
   }, [map, keptX, keptY, keptCause, floorLink, search.sel]);
+
+  // Opening an item fits its sources into the open map, never closer than the place-name zoom; a
+  // link with a camera keeps it.
+  const fitItem = () => {
+    if (map === undefined || itemPins.length === 0) return;
+    const extent = boundingExtent(itemPins.map(({ position }) => [position.x, position.y]));
+    fitOpen(map, extent, (fit) => levelAtLeast(map, Math.max(fit, PIN_ZOOM)));
+  };
+  const itemKey = itemName === undefined ? undefined : `${id} ${itemName}`;
+  const itemFitted = useRef(cameraOf(search) === undefined ? undefined : itemKey);
+  const fitArrivedItem = useEffectEvent(() => afterLayout(fitItem));
+  useEffect(() => {
+    if (itemKey === undefined) {
+      itemFitted.current = undefined;
+      return;
+    }
+    if (!itemReady || map === undefined || mapRegion.current !== id) return;
+    if (itemFitted.current === itemKey) return;
+    itemFitted.current = itemKey;
+    fitArrivedItem();
+  }, [itemKey, itemReady, map, id]);
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -789,6 +860,33 @@ function RegionPage(): ReactNode {
       { replace: true, state: { focusedObjective: undefined, ...indoor.leaving.state } },
     );
   };
+  // Opening an item is a choice Back undoes; closing it clears, as clearing a selection does.
+  const openItem = (name: StringId, fromSearch = false) => {
+    // The same item again keeps its key, so the fit runs here.
+    if (name === itemName) afterLayout(fitItem);
+    setSearch(
+      {
+        item: itemParam(name),
+        ...(fromSearch ? { sel: undefined, start: undefined, floor: undefined } : {}),
+      },
+      { replace: name === itemName, state: { focusedObjective: undefined } },
+    );
+  };
+  const closeItem = () => setSearch({ item: undefined }, { replace: true });
+  // Clear removes the focused button: focus goes to the legend's toggle, back in the panel's place,
+  // or below 64 rem to the map the panel lay over.
+  const clearItem = () => {
+    closeItem();
+    requestAnimationFrame(() =>
+      (desktop ? legendToggle.current : map?.getTargetElement())?.focus(),
+    );
+  };
+  const showItemIn = (other: RegionId) =>
+    void navigate({
+      to: "/$region",
+      params: { region: other },
+      search: parseRegionSearch({ item: search.item }),
+    });
   // N and Shift+N on the focused map step through the pins no panel covers, top to bottom, so a
   // card that hides some keeps the others' order (docs/ui.md section 6.12).
   const stepPin = (direction: 1 | -1) => {
@@ -837,16 +935,14 @@ function RegionPage(): ReactNode {
     if (selected !== undefined || startQuest !== undefined) close = clearSelection;
     else if (layout === "sheet" && snap !== PEEK) close = () => moveSheet(PEEK);
     else if (search.sel !== undefined) close = clearSelection;
+    else if (itemName !== undefined) close = closeItem;
     else if (search.quest !== undefined) close = closeQuest;
   }
 
   const searchBox = (
     <SearchBox
       region={id}
-      centre={() => {
-        const [x, y] = map?.getView().getCenter() ?? [];
-        return x === undefined || y === undefined ? undefined : { x, y };
-      }}
+      onItem={(name) => openItem(name, true)}
       ref={searchField}
       keyShortcuts={ariaKeys(["search", "searchPalette"])}
       onChosen={() => {
@@ -937,6 +1033,23 @@ function RegionPage(): ReactNode {
       drawn={drawn}
     />
   );
+  const itemPanel = (className: string) =>
+    itemName === undefined ? null : (
+      <OpenQuest value={questOpener}>
+        <ItemSourcesPanel
+          name={itemName}
+          state={itemState}
+          region={id}
+          regions={successOf(entry)?.regions ?? []}
+          strings={strings}
+          onFit={itemPins.length === 0 ? undefined : fitItem}
+          onOpenItem={(name) => openItem(name)}
+          onRegion={showItemIn}
+          onClose={clearItem}
+          className={className}
+        />
+      </OpenQuest>
+    );
   const viewToggles = (
     <div className="flex flex-wrap gap-1">
       <InteriorsToggle />
@@ -1086,9 +1199,25 @@ function RegionPage(): ReactNode {
         {tracker}
         {questFailure}
       </Collapsible>
-      <Collapsible open={legendOpen} onOpenChange={setLegendOpen} className="contents">
+      {itemName === undefined ? null : (
+        <div
+          data-map-cover="left"
+          className={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
+        >
+          {itemPanel("max-h-w3-legend-desktop overflow-y-auto overscroll-y-contain")}
+        </div>
+      )}
+      <Collapsible
+        open={legendOpen}
+        onOpenChange={setLegendOpen}
+        // While an item's sources show, its panel takes the legend's place (docs/ui.md 6.22).
+        className={itemName === undefined ? "contents" : "hidden"}
+        // Hidden keeps its open state; inert keeps it from keys and the agent bridge too.
+        inert={itemName !== undefined}
+      >
         <div data-map-cover="left" className={`${PART} lg:top-32 lg:left-15`}>
           <CollapsibleTrigger
+            ref={legendToggle}
             render={
               <button
                 type="button"
@@ -1238,6 +1367,7 @@ function RegionPage(): ReactNode {
       >
         {topRow}
         <ProgressNotice />
+        {itemPanel("max-h-[45svh] shrink-0 overflow-y-auto")}
         {panels}
       </aside>
     ) : (
@@ -1247,6 +1377,7 @@ function RegionPage(): ReactNode {
       >
         {topRow}
         <ProgressNotice className="bg-w3-panel-solid p-1 text-center" />
+        {itemPanel("max-h-[35svh] overflow-y-auto")}
       </div>
     );
   const phoneAfter = (
@@ -1384,6 +1515,19 @@ function RegionPage(): ReactNode {
               indoor={indoorPins}
             />
           )}
+          {itemPins.length === 0 ? null : (
+            <FeatureLayer
+              key={itemKey}
+              features={itemPins}
+              filters={EVERY_PIN}
+              selected={search.sel}
+              art={art}
+              labels={catalog.herbLabels}
+              indoor={indoorPins}
+              forceGrouping
+              highlight
+            />
+          )}
           {quests === undefined ? null : (
             <ObjectiveLayer
               markers={drawnMarkers}
@@ -1422,7 +1566,11 @@ function RegionPage(): ReactNode {
       {desktop ? desktopBottom : phoneAfter}
     </div>
   );
-  return <FeatureProgressAliases value={catalog.progressAliases}>{screen}</FeatureProgressAliases>;
+  return (
+    <FeatureProgressAliases value={catalog.progressAliases}>
+      <OpenItem value={openItem}>{screen}</OpenItem>
+    </FeatureProgressAliases>
+  );
 }
 
 // Hotkeys load with this route. The home page has none, so the library stays out of the entry.

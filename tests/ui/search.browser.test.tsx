@@ -11,7 +11,7 @@ import { expectHover, fill, requestedUrls } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { field } from "../open-app.ts";
 import { Schema } from "effect";
-import { SearchFile } from "../../src/data/schema.ts";
+import { SearchFile, type StringId } from "../../src/data/schema.ts";
 import {
   SEARCH,
   renderAtRegion,
@@ -473,9 +473,10 @@ test("a group shows its first results and a Show all option, and an agent sees e
   await expect.element(more).not.toBeInTheDocument();
 });
 
-// Wolfsbane: picked from a herb, found in a chest, sold by two merchants, at known places.
+// Wolfsbane: picked from a herb, found in a chest, sold by two merchants, at known places; mead is
+// sold only in Skellige, by a merchant there.
 const WOLFSBANE = Schema.decodeSync(SearchFile)({
-  regions: ["fixture-land"],
+  regions: ["fixture-land", "skellige"],
   kinds: [],
   spots: [
     {
@@ -515,11 +516,25 @@ const WOLFSBANE = Schema.decodeSync(SearchFile)({
       x: 90,
       y: 95,
     },
+    {
+      _tag: "Merchant",
+      region: 1,
+      sel: "skellige/Innkeeper/c",
+      pinType: "Innkeeper",
+      kinds: ["Innkeeper"],
+      x: 10,
+      y: 10,
+    },
   ],
   quests: [],
   items: [
     { nameStringId: "9100110", sold: [0, 1], found: [3], picked: [2] },
     { nameStringId: "9100111", sold: [0], found: [], picked: [] },
+    { nameStringId: "9100112", sold: [4], found: [], picked: [] },
+    // Crafted only, from the wolf pelt as if it were a diagram.
+    { nameStringId: "9100113", sold: [], found: [], picked: [], crafted: [1] },
+    // Crafted only, from the mead, which only Skellige sells.
+    { nameStringId: "9100114", sold: [], found: [], picked: [], crafted: [2] },
   ],
   cards: [],
 });
@@ -528,42 +543,63 @@ const WOLFSBANE_NAMES = {
   "9100102": "Bert",
   "9100110": "Wolfsbane",
   "9100111": "Wolf pelt",
+  "9100112": "Mead",
+  "9100113": "Wolf armour",
+  "9100114": "Mead horn",
 };
 
-test("an item is one row; choosing it lists its places, nearest the map's centre first, and Back returns", async () => {
+test("an item is one row; choosing it opens its sources on the page, with no list of places", async () => {
   serveSearchFile(WOLFSBANE, WOLFSBANE_NAMES);
-  await renderSearch(chosen, { x: 95, y: 95 });
+  const items: Array<StringId> = [];
+  await renderSearch(chosen, items);
   await field().fill("wolf");
   const item = option("Wolfsbane");
   await expect
     .element(item)
     .toHaveAccessibleName("Wolfsbane, Picked at 7 spots · Sold by 2 merchants · Found in 1 place");
-  expect(names()).toEqual(["Wolf pelt", "Wolfsbane"]);
+  expect(names()).toEqual(["Wolf pelt", "Wolf armour", "Wolfsbane"]);
+  await expect
+    .element(option("Wolf armour"))
+    .toHaveAccessibleName("Wolf armour, Crafted from 1 diagram or formula");
   await item.click();
-  const where = page.getByRole("group", { name: fill(en.search.placesOf, { name: "Wolfsbane" }) });
-  await expect.element(where).toBeVisible();
-  await expect.element(field()).toHaveValue("wolf");
+  await expect.poll(() => items).toEqual(["9100110"]);
+  await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+  await expect.element(field()).toHaveValue("Wolfsbane");
   expect(picked()).toEqual([]);
-  // The herb's spots spread over the region, so they come first; then the nearest place.
-  expect(options()).toEqual([
-    null,
-    "Wolfsbane, Picked at 7 spots · Velen",
-    "Wolfsbane, Found in Chest · Velen",
-    "Wolfsbane, Sold by Bert · Velen",
-    "Wolfsbane, Sold by Ada · Velen",
-  ]);
-  await expect.element(page.getByRole("option").first()).toHaveAccessibleName(en.search.back);
-  await page.getByRole("option", { name: en.search.back }).click();
-  await expect.element(item).toBeVisible();
-  await expect.element(field()).toHaveValue("wolf");
-  await item.click();
-  await option("Wolfsbane").first().click();
-  expect(picked()).toEqual(["fixture-land/W3Herb/wolfsbane/500/500/0"]);
 });
 
-test("an agent opens an item's places by the item's option name and chooses one of them", async () => {
+test("an item with no source in the page's region opens the region with the most", async () => {
   serveSearchFile(WOLFSBANE, WOLFSBANE_NAMES);
-  await renderSearch(chosen, { x: 0, y: 0 });
+  const items: Array<StringId> = [];
+  const { router } = await renderSearch(chosen, items);
+  await field().fill("mead");
+  await option("Mead").click();
+  await expect.poll(() => router.state.location.pathname).toBe("/skellige");
+  expect(router.state.location.search).toMatchObject({ item: 9100112 });
+  expect(items).toEqual([]);
+});
+
+test("an item only a craft gives opens on the page; from the world view, where its diagrams are", async () => {
+  serveSearchFile(WOLFSBANE, WOLFSBANE_NAMES);
+  const items: Array<StringId> = [];
+  const { router, screen } = await renderSearch(chosen, items);
+  await field().fill("mead horn");
+  await option("Mead horn").click();
+  await expect.poll(() => items).toEqual(["9100114"]);
+  expect(router.state.location.pathname).toBe("/fixture-land");
+  await screen.unmount();
+  // The world view has no page region: the diagram's busiest region, else the first.
+  const world = await renderAtRegion(() => <SearchBox />);
+  await field().fill("mead horn");
+  await option("Mead horn").click();
+  await expect.poll(() => world.router.state.location.pathname).toBe("/skellige");
+  expect(world.router.state.location.search).toMatchObject({ item: 9100114 });
+});
+
+test("an agent opens an item's sources by the item's option name", async () => {
+  serveSearchFile(WOLFSBANE, WOLFSBANE_NAMES);
+  const items: Array<StringId> = [];
+  await renderSearch(chosen, items);
   const step = async (value: string) => {
     const result = await agent.act({
       steps: [{ ref: en.search.label, action: "setValue", args: [value] }],
@@ -572,9 +608,7 @@ test("an agent opens an item's places by the item's option name and chooses one 
   };
   await step("wolf");
   await step("Wolfsbane, Picked at 7 spots · Sold by 2 merchants · Found in 1 place");
-  await expect.element(page.getByRole("option", { name: en.search.back })).toBeVisible();
-  await step("Wolfsbane, Sold by Ada · Velen");
-  await expect.poll(picked).toEqual(["fixture-land/Herbalist/a"]);
+  await expect.poll(() => items).toEqual(["9100110"]);
 });
 
 test("the index is asked for when the field is first used, never with the page", async () => {

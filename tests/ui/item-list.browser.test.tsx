@@ -5,6 +5,7 @@ import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { agent } from "../../src/agent.ts";
 import { DEFAULT_LOCALE, lootAtom, stringsAtom } from "../../src/data/atlas-data.ts";
 import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
 import { itemDetailsAtom } from "../../src/data/item-details-data.ts";
@@ -14,11 +15,13 @@ import {
   LootEntry,
   LootFile,
   type QuestId,
+  type StringId,
   StringsFile,
 } from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
+import { OpenItem } from "../../src/items/open-item.ts";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
 import { Entries } from "../../src/ui/CatalogDetails.tsx";
 import { ItemLine, ItemTipsProvider, lineContexts } from "../../src/ui/ItemList.tsx";
@@ -164,29 +167,32 @@ const SECTION = "Always";
 const lines = (
   opener: (quest: QuestId) => (() => void) | undefined = () => undefined,
   stock = false,
+  openItem?: (name: StringId) => void,
 ) => (
   <RegistryContext.Provider value={registry()}>
-    <OpenQuest value={opener}>
-      <div data-testid="outside" className="h-8" />
-      <div className="w-80">
-        <ItemTipsProvider stock={stock}>
-          <ul>
-            {loot.items.map((item) => (
-              <ItemLine
-                key={item.id}
-                id={item.id}
-                item={item}
-                loot={loot}
-                strings={strings}
-                section={SECTION}
-              >
-                <span>×1</span>
-              </ItemLine>
-            ))}
-          </ul>
-        </ItemTipsProvider>
-      </div>
-    </OpenQuest>
+    <OpenItem value={openItem}>
+      <OpenQuest value={opener}>
+        <div data-testid="outside" className="h-8" />
+        <div className="w-80">
+          <ItemTipsProvider stock={stock}>
+            <ul>
+              {loot.items.map((item) => (
+                <ItemLine
+                  key={item.id}
+                  id={item.id}
+                  item={item}
+                  loot={loot}
+                  strings={strings}
+                  section={SECTION}
+                >
+                  <span>×1</span>
+                </ItemLine>
+              ))}
+            </ul>
+          </ItemTipsProvider>
+        </div>
+      </OpenQuest>
+    </OpenItem>
   </RegistryContext.Provider>
 );
 // A pointer left resting on a line would open that line's popover over a keyboard one.
@@ -266,6 +272,45 @@ test("a diagram's popover names what it crafts and the ingredients; Enter opens 
   await userEvent.keyboard("{Escape}");
   await expect.element(tip).not.toBeInTheDocument();
   await expect.element(trigger("Diagram: Fixture Sword")).toHaveFocus();
+  await view.unmount();
+});
+
+test("a line's Where to get it and a diagram's craft lines open the item view and close the popover", async () => {
+  await i18nReady;
+  const opened: Array<StringId> = [];
+  const view = await render(lines(undefined, false, (name) => opened.push(name)));
+  await pointerAway();
+  await trigger("Fixture Sword").click();
+  const sword = page.getByRole("dialog", { name: "Fixture Sword" });
+  await sword.getByRole("button", { name: "Where to get Fixture Sword" }).click();
+  await expect.element(sword).not.toBeInTheDocument();
+  await trigger("Diagram: Fixture Sword").click();
+  const diagram = page.getByRole("dialog", { name: "Diagram: Fixture Sword" });
+  await diagram.getByRole("button", { name: "Where to get Fixture Bolt" }).click();
+  await expect.element(diagram).not.toBeInTheDocument();
+  await trigger("Diagram: Fixture Sword").click();
+  await page
+    .getByRole("dialog", { name: "Diagram: Fixture Sword" })
+    .getByRole("button", { name: "Where to get Fixture Sword" })
+    .click();
+  expect(opened).toEqual(["9000702", "9000707", "9000702"]);
+  await view.unmount();
+});
+
+test("an agent presses a diagram's crafted line by its own name", async () => {
+  await i18nReady;
+  const opened: Array<StringId> = [];
+  const view = await render(lines(undefined, false, (name) => opened.push(name)));
+  const act = async (ref: string) => {
+    const result = await agent.act({ steps: [{ ref, action: "press" }] });
+    expect(result.ok, result.error?.message).toBe(true);
+  };
+  await act(
+    en.catalog.itemIn.replace("{{name}}", "Diagram: Fixture Sword").replace("{{section}}", SECTION),
+  );
+  await expect.element(page.getByRole("dialog", { name: "Diagram: Fixture Sword" })).toBeVisible();
+  await act(en.items.openLabel.replace("{{name}}", "Fixture Bolt"));
+  expect(opened).toEqual(["9000707"]);
   await view.unmount();
 });
 

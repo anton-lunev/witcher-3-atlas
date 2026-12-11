@@ -1,3 +1,5 @@
+import { RegistryContext } from "@effect/atom-react";
+import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { createContext, type ReactNode, use, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -5,6 +7,7 @@ import {
   DEFAULT_LOCALE,
   isSettledFailure,
   lootAtom,
+  searchAtom,
   stringsAtom,
   successOf,
   useDataAtom,
@@ -12,7 +15,7 @@ import {
 } from "../data/atlas-data.ts";
 import { itemShard } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
-import { itemName, plainGameText, textOf } from "../data/names.ts";
+import { itemName, namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type {
   ItemFacts,
   ItemIconFile,
@@ -26,6 +29,8 @@ import type {
 import { CardFactList, cardFacts } from "../gwent/GwentCardView.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { OpenItem } from "../items/open-item.ts";
+import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 
 export const QUALITY = new Map<number, string>([
@@ -114,12 +119,19 @@ export function ItemTipsProvider(props: {
 function ItemPopover(props: {
   readonly id: ItemId;
   readonly label: string;
+  // The item's own name and its string ID, which the item view opens by.
+  readonly name: string;
+  readonly nameStringId: StringId | undefined;
   readonly tips: Tips;
   readonly children: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
+  const openItem = use(OpenItem);
+  const { nameStringId } = props;
   const trigger = useRef<HTMLButtonElement>(null);
   const [side, setSide] = useState<"left" | "right" | "bottom">("left");
+  // Held here so Where to get it can close it as the map takes over.
+  const [open, setOpen] = useState(false);
   const [anchor] = useState(() => ({
     getBoundingClientRect: (): DOMRect => {
       const outer = frameOf(props.tips.list.current)?.getBoundingClientRect();
@@ -130,11 +142,13 @@ function ItemPopover(props: {
   }));
   return (
     <Popover
+      open={open}
       openOnHover
       delay={0}
       closeDelay={0}
-      onOpenChange={(open) => {
-        if (open) setSide(sideFor(props.tips.list.current));
+      onOpenChange={(next) => {
+        if (next) setSide(sideFor(props.tips.list.current));
+        setOpen(next);
       }}
     >
       <PopoverTrigger
@@ -161,12 +175,66 @@ function ItemPopover(props: {
           tabIndex={0}
           className="min-h-0 overflow-y-auto w3-scroll"
         >
-          <ItemTip id={props.id} />
+          {/* The craft's lines open their own view, closing this popover as the map takes over. */}
+          <OpenItem
+            value={
+              openItem === undefined
+                ? undefined
+                : (name) => {
+                    setOpen(false);
+                    openItem(name);
+                  }
+            }
+          >
+            <ItemTip id={props.id} />
+          </OpenItem>
         </div>
+        {openItem === undefined || nameStringId === undefined ? null : (
+          <WhereToGet
+            name={props.name}
+            nameStringId={nameStringId}
+            onOpen={() => {
+              setOpen(false);
+              openItem(nameStringId);
+            }}
+          />
+        )}
       </PopoverContent>
     </Popover>
   );
 }
+
+// False only when the search file is already loaded and holds no row of the item; the check never
+// fetches the file, which the item view loads when opened (docs/ui.md 6.22).
+function useKnownToSearch(name: StringId | undefined): boolean {
+  const registry = use(RegistryContext);
+  const [loaded] = useState(() => registry.has(searchAtom));
+  const file = successOf(useOptionalDataAtom(loaded && name !== undefined, searchAtom));
+  return name !== undefined && (file === undefined || findSources(file, name) !== undefined);
+}
+
+function WhereToGet(props: {
+  readonly name: string;
+  readonly nameStringId: StringId;
+  readonly onOpen: () => void;
+}): ReactNode {
+  const { t } = useTranslation();
+  if (!useKnownToSearch(props.nameStringId)) return null;
+  return (
+    <Button
+      onClick={props.onOpen}
+      aria-label={t("items.openLabel", { name: props.name })}
+      className="mt-2 self-start text-start text-w3-quest underline underline-offset-2 transition-colors ease-out hover:text-w3-bright pointer-coarse:min-h-11"
+    >
+      {t("items.open")}
+    </Button>
+  );
+}
+
+// A nameless item has no item view, as it has no search row: a view titled by its kind word would
+// stand for every nameless item of that kind (docs/ui.md 6.22).
+const viewable = (strings: StringsFile | undefined, id: StringId | undefined) =>
+  namedItemText(strings, id) === undefined ? undefined : id;
 
 // What sets lines apart whose names would read the same: their place among the lines of their name
 // in their section, and whether their name is shared anywhere in the card.
@@ -248,7 +316,13 @@ export function ItemLine(props: {
           {content}
         </span>
       ) : (
-        <ItemPopover id={props.id} tips={tips} label={label}>
+        <ItemPopover
+          id={props.id}
+          tips={tips}
+          label={label}
+          name={name}
+          nameStringId={viewable(strings, item?.nameStringId)}
+        >
           {content}
         </ItemPopover>
       )}
@@ -385,11 +459,25 @@ function RefLine(props: {
   readonly strings: StringsFile | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
+  const openItem = use(OpenItem);
   const { item, strings } = props;
+  const name = itemName(strings, item);
+  const viewableName = viewable(strings, item.nameStringId);
+  const nameStringId = useKnownToSearch(viewableName) ? viewableName : undefined;
   return (
     <li className="flex items-center gap-2">
       <ItemIcon icon={item.icon} />
-      <span className={QUALITY.get(item.quality ?? 1)}>{itemName(strings, item)}</span>
+      {openItem === undefined || nameStringId === undefined ? (
+        <span className={QUALITY.get(item.quality ?? 1)}>{name}</span>
+      ) : (
+        <Button
+          onClick={() => openItem(nameStringId)}
+          aria-label={t("items.openLabel", { name })}
+          className={`text-start underline decoration-w3-sub underline-offset-2 hover:text-w3-bright ${QUALITY.get(item.quality ?? 1) ?? ""}`}
+        >
+          {name}
+        </Button>
+      )}
       <span className={`${SUB} tabular-nums`}>
         {t("catalog.quantity", { number: formatNumber(item.quantity, i18n.language) })}
       </span>

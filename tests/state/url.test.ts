@@ -1,7 +1,13 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { FeatureId, QuestId } from "../../src/data/schema.ts";
-import { cameraOf, oneSelection, parseRegionSearch } from "../../src/state/url.ts";
+import { FeatureId, QuestId, StringId } from "../../src/data/schema.ts";
+import {
+  cameraOf,
+  itemOf,
+  itemParam,
+  oneSelection,
+  parseRegionSearch,
+} from "../../src/state/url.ts";
 
 const EMPTY = {
   x: undefined,
@@ -12,6 +18,7 @@ const EMPTY = {
   floor: undefined,
   quest: undefined,
   start: undefined,
+  item: undefined,
 };
 
 test("valid fields are kept, every key is always present, and the retired layer is dropped", () => {
@@ -21,6 +28,7 @@ test("valid fields are kept, every key is always present, and the retired layer 
   expect(parseRegionSearch({})).toEqual(EMPTY);
   expect(Object.keys(parseRegionSearch({})).sort()).toEqual([
     "floor",
+    "item",
     "layer",
     "quest",
     "res",
@@ -55,6 +63,13 @@ test("a pin and a quest start are never selected together", () => {
   expect(oneSelection({ sel })).toEqual({ sel, start: undefined });
   expect(oneSelection({ start })).toEqual({ start, sel: undefined });
   expect(oneSelection({ quest: start })).toEqual({ quest: start });
+});
+
+test("an item is its name's string ID, written bare", () => {
+  expect(itemOf(parseRegionSearch({ item: 1077 }))).toBe("1077");
+  expect(itemParam(Schema.decodeSync(StringId)("1077"))).toBe(1077);
+  expect(parseRegionSearch({ item: "swallow" }).item).toBeUndefined();
+  expect(parseRegionSearch({ item: -1 }).item).toBeUndefined();
 });
 
 test("a camera needs all three numbers", () => {

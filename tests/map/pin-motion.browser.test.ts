@@ -162,3 +162,21 @@ test("with reduced motion a split is drawn at once, without a glide", async () =
   expect(pinGlides(pins)).toEqual([]);
   expect(hidden(pins)).toEqual([]);
 });
+
+test("a glide on a dimmed layer is drawn at the layer's opacity", async () => {
+  const { map, view, pins } = await mount();
+  pins.setOpacity(0.3);
+  const ink: Array<number> = [];
+  pins.on("postrender", (event) => {
+    for (const { at } of pinGlides(pins, event.frameState!.time)) ink.push(inkAt(map, event, at));
+  });
+  view.setResolution(SPLIT);
+  await new Promise((resolve) => map.once("postrender", resolve));
+  await expect.poll(() => pinGlides(pins), { timeout: GLIDE_MS * 8 }).toEqual([]);
+  expect(ink.length).toBeGreaterThan(0);
+  // Both pins leave from one spot, where two 0.3 layers of ink make about 0.51; full ink is 255.
+  expect(ink.every((alpha) => alpha > 0 && alpha <= Math.ceil((1 - 0.7 ** 2) * 255) + 1)).toBe(
+    true,
+  );
+  expect(Math.min(...ink)).toBeLessThanOrEqual(Math.ceil(0.3 * 255) + 1);
+});
