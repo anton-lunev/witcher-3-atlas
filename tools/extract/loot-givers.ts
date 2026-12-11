@@ -14,6 +14,8 @@ const CONTAINER_FILE = /def_loot_(?:containers|livingworld|living_world|treasure
 const CREATURE_PREFIX = "_monster__";
 // A table every creature of a kind adds to its own, such as `_monster_add__Mutagens_lesser`.
 const ADD_ON_PREFIX = "_monster_add__";
+// A nest's own pool, such as `_monster__Kikimore_Nest`: a container's, though named as a creature's.
+const NEST_SUFFIX = /_Nest$/i;
 // A quest or living-world code in front of a creature's name: `q701_Bruxa`, `lw_kenny`.
 const CODE_PREFIX = /^(?:[a-z]+\d+[a-z]?|lw)\s+/i;
 
@@ -32,8 +34,10 @@ export function readableCreature(table: string): string {
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
- * The giver of each table of `index`. A table any container draws from (`containerTables`) is a
- * container's pool, whatever file defines it: a nest's tables sit with the creatures'. A creature
+ * The giver of each table of `index`. A creature's `_monster__` table stays the creature's when a
+ * container also draws from it (a corpse holds the drop). Any other table a container draws from
+ * (`containerTables`) is a container's pool, whatever file defines it: a nest's tables sit with the
+ * creatures'. A creature
  * table is named by the English text equal to its readable name, ignoring case, the lowest such
  * string ID, marked for the strings file. A quest table's quest is the one journal its code names.
  */
@@ -53,9 +57,14 @@ export function lootGivers(
   const givers = new Map<string, LootGiver>();
   for (const table of index.tables.values()) {
     const file = index.files[table.file]?.depotPath ?? "";
+    const creature =
+      CREATURE_FILE.test(file) &&
+      !table.name.startsWith(ADD_ON_PREFIX) &&
+      !NEST_SUFFIX.test(table.name) &&
+      (table.name.startsWith(CREATURE_PREFIX) || !containerTables.has(table.name));
     const giver = ((): LootGiver | undefined => {
-      if (containerTables.has(table.name)) return { _tag: "Container" };
-      if (CREATURE_FILE.test(file) && !table.name.startsWith(ADD_ON_PREFIX)) {
+      if (!creature && containerTables.has(table.name)) return { _tag: "Container" };
+      if (creature) {
         const name = readableCreature(table.name);
         const found = byText.get(name.toLowerCase());
         const nameStringId = found === undefined ? undefined : context.useString(found);
