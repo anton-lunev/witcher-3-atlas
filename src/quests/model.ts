@@ -161,7 +161,7 @@ export function markersOf(
 }
 
 // The quest-available pin of each expansion, for a start whose marker names none.
-const EXPANSION_PIN: Readonly<Record<Expansion, QuestStartPin>> = {
+export const EXPANSION_PIN: Readonly<Record<Expansion, QuestStartPin>> = {
   base: "QuestAvailable",
   "hearts-of-stone": "QuestAvailableHoS",
   "blood-and-wine": "QuestAvailableBaW",

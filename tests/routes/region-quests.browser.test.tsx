@@ -18,6 +18,7 @@ import {
 } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
+import { CATALOG_FILES } from "../agent/fixture.ts";
 import { card, field, inOpenMap, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { Q1, Q2, errand, index, strings, vaultFloor } from "../quests/data.ts";
@@ -266,6 +267,29 @@ test.each([
   const range = document.createRange();
   range.selectNodeContents(objective.element());
   expect(range.getClientRects().length).toBeGreaterThan(1);
+});
+
+test("the desktop Filters, Quest journal and Gwent tabs start and end their tools at one x (docs/ui.md section 9.6)", async () => {
+  await page.viewport(1920, 1080);
+  serve(CATALOG_FILES);
+  await open("/fixture-land");
+  const tab = (name: string) => page.getByRole("tab", { name });
+  const range = (element: Element) => [bounds(element).left, bounds(element).right];
+  // The legend's action row, then the journal's and the Gwent list's filter fields.
+  await tab(en.filters.heading).click();
+  const showAll = page.getByRole("button", { name: en.filters.showAll });
+  await expect.element(showAll).toBeVisible();
+  const filters = range(showAll.element().parentElement!);
+  await tab(en.quests.heading).click();
+  const quests = page.getByRole("searchbox", { name: en.quests.filter });
+  await expect.element(quests).toBeVisible();
+  await tab(en.gwent.checklist.heading).click();
+  const cards = page.getByRole("searchbox", { name: en.gwent.checklist.filter });
+  await expect.element(cards).toBeVisible();
+  const frame = (field: Element) => field.closest(".w3-frame-input")?.parentElement ?? field;
+  expect(range(frame(cards.element()))).toEqual(filters);
+  await tab(en.quests.heading).click();
+  expect(range(frame(quests.element()))).toEqual(filters);
 });
 
 test("on a phone the tracker title and journal fit within the 10 px gutters", async () => {

@@ -34,9 +34,13 @@ import { GameCheckbox } from "./GameCheckbox.tsx";
 import { FollowPlayerSetting } from "../saves/FollowPlayerSetting.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
+import { LanguageSwitch } from "./LanguageSwitch.tsx";
+import { useLayout } from "./layout.ts";
 import { MapKey } from "./MapKey.tsx";
 
 const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
+
+const LANGUAGE_BUTTON = `${ACTION} inline-flex items-center justify-center gap-1`;
 
 export function MapFilters(props: {
   readonly legend: LegendFile | undefined;
@@ -61,6 +65,7 @@ export function MapFilters(props: {
   const [filters, setFilters] = useAtom(filtersAtom);
   const [hideCounts, setHideCounts] = useAtom(hideLegendCountsAtom);
   const saveActive = useAtomValue(shownSaveAtom) !== undefined;
+  const desktop = useLayout() === "desktop";
   const categoryId = useId();
   const expansionsId = useId();
   const catalogCategory: Readonly<Record<CategoryId, string>> = {
@@ -148,6 +153,9 @@ export function MapFilters(props: {
             {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
           </Button>
           {props.settings}
+          {/* Below 64 rem the attribution lies at the end of this tab, out of reach; the switch is
+              here as a button, 44 px on touch (docs/ui.md section 6.3). */}
+          {desktop ? null : <LanguageSwitch triggerClassName={LANGUAGE_BUTTON} />}
         </div>
       </div>
       {CATEGORIES.map(({ id }) => {

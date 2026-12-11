@@ -7,7 +7,7 @@ import {
   MenuRadioItem,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, GlobeIcon } from "lucide-react";
 import { type ReactNode, use, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isLocale, type Locale, localeName } from "../i18n/locales.ts";
@@ -16,9 +16,14 @@ import { applyLocale } from "../i18n/switch-locale.ts";
 import { localeAtom } from "../state/preferences.ts";
 import { QUIET_LINK } from "./classes.ts";
 
-// Each language is named in itself, so someone who cannot read the page still finds theirs
-// (locales plan, section 6).
-export function LanguageSwitch(): ReactNode {
+const NOTICE_TRIGGER = `${QUIET_LINK} ml-1 inline-flex min-h-6 items-center justify-center gap-0.5 no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-11`;
+
+// Each language is named in itself, and the globe is the same in every language, so someone who
+// cannot read the page still finds theirs (locales plan, section 6). Below 64 rem the Filters tab
+// holds it as a button (`triggerClassName`) instead of the attribution's quiet link.
+export function LanguageSwitch(props: {
+  readonly triggerClassName?: string | undefined;
+}): ReactNode {
   const { t, i18n } = useTranslation();
   const registry = use(RegistryContext);
   const storeLocale = useAtomSet(localeAtom);
@@ -46,10 +51,15 @@ export function LanguageSwitch(): ReactNode {
         <MenuTrigger
           aria-label={t("language.choose", { name: localeName(shown) })}
           aria-busy={pending !== undefined}
-          className={`${QUIET_LINK} pointer-events-auto aria-busy:text-w3-muted ml-1 inline-flex min-h-6 items-center justify-center gap-0.5 no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-11`}
+          className={`${props.triggerClassName ?? NOTICE_TRIGGER} pointer-events-auto aria-busy:text-w3-muted`}
         >
-          <span lang={shown} className="underline">
-            {localeName(shown)}
+          {/* The globe sits in the text's own line: as a flex item of its own it would take the
+              trigger's baseline from the notice's text line, 2 px off. */}
+          <span>
+            <GlobeIcon aria-hidden="true" className="mr-0.5 inline size-3 align-text-bottom" />
+            <span lang={shown} className={props.triggerClassName === undefined ? "underline" : ""}>
+              {localeName(shown)}
+            </span>
           </span>
           <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0" />
         </MenuTrigger>
