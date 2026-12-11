@@ -170,3 +170,20 @@ test("a following map switches to the region the player is in", async () => {
   await expect.poll(() => marker()?.getGeometry()?.getCoordinates()).toEqual([PLAYER.x, PLAYER.y]);
   await expect.element(follow()).toBeChecked();
 });
+
+test("on a phone Follow puts the player in the map above the sheet, not under it", async () => {
+  localStorage.setItem("atlas.followPlayer", "true");
+  await page.viewport(390, 844);
+  await storeSave();
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  const handle = page.getByRole("button", { name: en.layout.handle });
+  await handle.click();
+  await expect.poll(() => handle.element().getAttribute("data-snap-point")).toBe("0.5");
+  // A new snapshot places the player again, now beside the raised sheet.
+  await storeSave(saveSource({ syncedAt: 2 }));
+  const playerY = () => lastMap().getPixelFromCoordinate([PLAYER.x, PLAYER.y])?.[1] ?? Infinity;
+  // The raised sheet covers the lower half; the window's middle is at its top edge.
+  await expect.poll(playerY).toBeLessThan(innerHeight / 2 - 100);
+  expect(playerY()).toBeGreaterThan(0);
+  expect(localStorage.getItem("atlas.followPlayer")).toBe("true");
+});
