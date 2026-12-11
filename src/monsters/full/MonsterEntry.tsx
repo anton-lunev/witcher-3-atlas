@@ -23,8 +23,7 @@ import {
 } from "../model.ts";
 import { MonsterPicture } from "../MonsterPicture.tsx";
 import { Resistances } from "../Resistances.tsx";
-import { EFFECT_NAME } from "../trait-names.ts";
-import { places } from "../traits.ts";
+import { places, useTraitNames } from "../traits.ts";
 import { useNamedItems } from "../useNamedItems.ts";
 import { Weaknesses } from "../Weaknesses.tsx";
 import { MonsterLoot } from "./MonsterLoot.tsx";
@@ -63,7 +62,8 @@ export function MonsterEntry(props: {
   const count = places(entry);
   const counts = new Map(entry.regions.map((site) => [site.region, site.spawns]));
   const number = (value: number) => formatNumber(value, i18n.language);
-  const immunities = (entry.immunities ?? []).map((effect) => t(EFFECT_NAME[effect]));
+  const names = useTraitNames(strings);
+  const immunities = (entry.immunities ?? []).map((effect) => names.effect(effect));
   return (
     <ItemTipsProvider catalog={catalog}>
       <article
@@ -87,7 +87,7 @@ export function MonsterEntry(props: {
               )}
             </div>
           )}
-          <MonsterTraits entry={entry} name={name} catalog={catalog} />
+          <MonsterTraits entry={entry} name={name} catalog={catalog} names={names} />
           {count === 0 ? null : (
             <section className="grid gap-1">
               <h5 className="font-medium text-w3-title w3-type-counter">
@@ -127,7 +127,7 @@ export function MonsterEntry(props: {
             </div>
           )}
           <Weaknesses weaknesses={entry.weaknesses} name={owner} loot={loot} strings={strings} />
-          <Resistances values={entry.resistances ?? []} />
+          <Resistances values={entry.resistances ?? []} names={names} />
           {immunities.length === 0 ? null : (
             <section className="grid gap-1">
               <h5 className="font-medium text-w3-title w3-type-counter">

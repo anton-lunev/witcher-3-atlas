@@ -9,6 +9,8 @@ import {
   ItemId,
   type ResistanceType,
   type SpawnResistance,
+  type StringId,
+  type TraitLabels,
 } from "../../src/data/schema.ts";
 import type { Abilities } from "./abilities.ts";
 import type { Game } from "./game.ts";
@@ -19,6 +21,57 @@ import { functionBody, readScript } from "./script-lists.ts";
 export const EFFECT_SCRIPT = "game/gameplay/effects/effectTypes.ws";
 export const TYPES_SCRIPT = "game/types.ws";
 const CATEGORY_FUNCTION = "MonsterCategoryToAttackPowerBonus";
+
+// The localisation keys of the game's names for the traits; Will and some effects have none.
+const RESISTANCE_KEYS: ReadonlyArray<readonly [ResistanceType, string]> = [
+  ["Physical", "attribute_name_physical_resistance_perc"],
+  ["Slashing", "attribute_name_slashing_resistance_perc"],
+  ["Piercing", "attribute_name_piercing_resistance_perc"],
+  ["Bludgeoning", "attribute_name_bludgeoning_resistance_perc"],
+  ["Rending", "attribute_name_rending_resistance_perc"],
+  ["Elemental", "attribute_name_elemental_resistance_perc"],
+  ["Fire", "attribute_name_fire_resistance"],
+  ["Frost", "attribute_name_frost_resistance"],
+  ["Poison", "attribute_name_poison_resistance_perc"],
+  ["Bleeding", "attribute_name_bleeding_resistance_perc"],
+  ["Burning", "attribute_name_burning_resistance_perc"],
+  ["Force", "attribute_name_force_resistance"],
+  ["Shock", "attribute_name_shock_resistance"],
+];
+const EFFECT_KEYS: ReadonlyArray<readonly [EffectKind, string]> = [
+  ["Knockdown", "effect_knockdown"],
+  ["HeavyKnockdown", "attribute_name_heavyknockdown"],
+  ["Stagger", "effect_stagger"],
+  ["Burning", "effect_burning"],
+  ["Poison", "effect_poison"],
+  ["Bleeding", "effect_bleeding"],
+  ["Confusion", "effect_confusion"],
+  ["Hypnotized", "effect_hypnotized"],
+  ["Blindness", "effect_blindness"],
+  ["Paralyzed", "effect_paralyzed"],
+  ["Immobilized", "effect_immobilized"],
+];
+const HEALTH_KEYS: ReadonlyArray<readonly [HealthType, string]> = [
+  ["Vitality", "attribute_name_vitality"],
+  ["Essence", "attribute_name_essence"],
+];
+
+// The traits' names the string table holds, through `useKey`.
+export function traitLabels(useKey: (key: string) => StringId | undefined): TraitLabels {
+  const found = <K>(keys: ReadonlyArray<readonly [K, string]>) =>
+    keys.flatMap(([name, key]) => {
+      const nameStringId = useKey(key);
+      return nameStringId === undefined ? [] : [{ name, nameStringId }];
+    });
+  return {
+    resistances: found(RESISTANCE_KEYS).map(({ name, nameStringId }) => ({
+      type: name,
+      nameStringId,
+    })),
+    effects: found(EFFECT_KEYS).map(({ name, nameStringId }) => ({ effect: name, nameStringId })),
+    health: found(HEALTH_KEYS).map(({ name, nameStringId }) => ({ type: name, nameStringId })),
+  };
+}
 
 // `GetResistForDamage` (damageManagerTypes.ws) reads `<stem>_resistance_perc`.
 export const RESISTANCE_ATTRIBUTES: ReadonlyArray<readonly [ResistanceType, string]> = [

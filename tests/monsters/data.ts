@@ -98,6 +98,12 @@ export const bestiaryJson = {
     },
   ],
   quests: [{ id: "A0000000-00000000-00000000-00000009", titleStringId: "9001180" }],
+  // The game names Fire and Knockdown; the rest take the page's own words.
+  labels: {
+    resistances: [{ type: "Fire", nameStringId: "9001191" }],
+    effects: [{ effect: "Knockdown", nameStringId: "9001192" }],
+    health: [],
+  },
 } satisfies typeof BestiaryFile.Encoded;
 export const bestiary = Schema.decodeSync(BestiaryFile)(bestiaryJson);
 
@@ -164,6 +170,8 @@ export const monsterStringsJson = {
     "9001102": "Fixture Wolf",
     "9001180": "Contract: The Fixture Pack",
     "9001190": "Igni Sign",
+    "9001191": "Fire resistance",
+    "9001192": "Knock-down",
   },
 };
 export const monsterStrings = Schema.decodeSync(StringsFile)(monsterStringsJson);

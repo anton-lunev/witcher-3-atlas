@@ -30,6 +30,7 @@ import {
   monsters,
   PARAGRAPH_GUIDS,
   WOLF,
+  WOLF_TROPHY,
 } from "./data.ts";
 
 const index = bestiaryIndex(bestiary);
@@ -43,6 +44,7 @@ const loot = Schema.decodeSync(LootFile)({
   items: [
     { id: "fixture_oil", nameStringId: "9001150", category: "oil", quality: 2, quest: false },
     { id: "wolf_pelt", nameStringId: "9001151", category: "crafting", quality: 1, quest: false },
+    { id: WOLF_TROPHY, nameStringId: "9001152", category: "trophy", quality: 2, quest: true },
   ],
   tables: [
     {
@@ -57,7 +59,12 @@ const loot = Schema.decodeSync(LootFile)({
 });
 const strings = {
   ...monsterStrings,
-  strings: { ...monsterStrings.strings, "9001150": "Beast Oil", "9001151": "Wolf Pelt" },
+  strings: {
+    ...monsterStrings.strings,
+    "9001150": "Beast Oil",
+    "9001151": "Wolf Pelt",
+    "9001152": "Wolf Trophy",
+  },
 } as typeof monsterStrings;
 
 const registry = (
@@ -323,5 +330,87 @@ test("a sign's name lines up with the items' names, its row as tall, and the ent
     entry.getByText(fill(en.monster.level, { level: "5–7" })).element(),
   ].map((element) => box(element).left);
   for (const left of lefts) expect(Math.abs(left - lefts[0]!)).toBeLessThanOrEqual(0.5);
+  await view.unmount();
+});
+
+test("the card adds the spawn's health type, flight, resistances by value, immunities and carried items", async () => {
+  await i18nReady;
+  const view = await render(
+    shell(
+      <>
+        <MonsterCard spawn={wolves} index={index} strings={strings} />
+        <MonsterCard spawn={drowners} index={index} strings={strings} />
+      </>,
+    ),
+  );
+  const resistances = (name: string) =>
+    page.getByRole("region", { name: fill(en.monster.resistancesOf, { name }) });
+  const rows = (name: string) =>
+    [...resistances(name).element().querySelectorAll("tr")].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    );
+  // Highest first; the game's own name where its string table has one.
+  expect(rows("Fixture Wolf")).toEqual([
+    ["Force", "2.8%–4.2%"],
+    ["Fire resistance", "-20%"],
+  ]);
+  // Types that share a value share a row; 100% says the monster is immune.
+  expect(rows("FixtureDrowner")).toEqual([
+    ["Poison, Bleeding", fill(en.monster.immuneValue, { value: "100%" })],
+    ["Force", "1.4%"],
+  ]);
+  const immune = (name: string) =>
+    page.getByRole("region", { name: fill(en.monster.immuneOf, { name }) });
+  await expect.element(immune("Fixture Wolf").getByText("Knock-down")).toBeVisible();
+  await expect
+    .element(immune("FixtureDrowner").getByText("Poison, Bleeding, Burning"))
+    .toBeVisible();
+  // The wolves' templates mix health types, so their card names none.
+  const drowner = page.getByRole("region", { name: "FixtureDrowner" });
+  await expect
+    .element(drowner.getByText(`${en.monster.health.Essence} · ${en.monster.full.flies}`))
+    .toBeVisible();
+  expect(
+    page
+      .getByRole("region", { name: "Fixture Wolf" })
+      .getByText(en.monster.health.Vitality)
+      .query(),
+  ).toBeNull();
+  const drops = page.getByRole("region", {
+    name: fill(en.monster.dropsOf, { name: "Fixture Wolf" }),
+  });
+  await expect.element(drops.getByText(en.monster.full.carries, { exact: true })).toBeVisible();
+  const trophy = drops.getByText("Wolf Trophy").element();
+  const pelt = drops.getByText("Wolf Pelt").element();
+  // A carried item is an item line like the drops', in its quality's colour.
+  expect(getComputedStyle(trophy).color).toBe("rgb(43, 123, 255)");
+  const box = (element: Element) => element.getBoundingClientRect();
+  const line = (element: Element) => box(element.closest("li")!);
+  expect(Math.abs(box(trophy).left - box(pelt).left)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(line(trophy).height - line(pelt).height)).toBeLessThanOrEqual(0.5);
+  // The new sections' headings share the card's heading edge, their rows the item lines' edges,
+  // and the immunities start where the resistance names do.
+  const entry = page.getByRole("region", { name: "Fixture Wolf" });
+  const headings = [
+    en.monster.weaknesses,
+    en.monster.full.resistances,
+    en.monster.full.immune,
+    en.monster.drops,
+  ].map((name) => box(entry.getByRole("heading", { name, exact: true }).element()).left);
+  for (const left of headings) expect(Math.abs(left - headings[0]!)).toBeLessThanOrEqual(0.5);
+  const row = box(resistances("Fixture Wolf").element().querySelector("tr")!);
+  expect(Math.abs(row.left - line(pelt).left)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(row.right - line(pelt).right)).toBeLessThanOrEqual(0.5);
+  const text = (element: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect();
+  };
+  const name = text(resistances("Fixture Wolf").element().querySelector("th")!);
+  const effects = text(immune("Fixture Wolf").element().querySelector("p")!);
+  expect(Math.abs(name.left - effects.left)).toBeLessThanOrEqual(0.5);
+  // The value ends as far from the row's edge as the name starts from it.
+  const value = text(resistances("Fixture Wolf").element().querySelector("td")!);
+  expect(Math.abs(row.right - value.right - (name.left - row.left))).toBeLessThanOrEqual(0.5);
   await view.unmount();
 });

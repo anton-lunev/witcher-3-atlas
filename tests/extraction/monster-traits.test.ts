@@ -1,4 +1,6 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
+import { StringId } from "../../src/data/schema.ts";
 import { readAbilities } from "../../tools/extract/abilities.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import { readLootIndex } from "../../tools/extract/loot.ts";
@@ -7,6 +9,7 @@ import {
   carriedItems,
   createTraits,
   readTraitRules,
+  traitLabels,
 } from "../../tools/extract/monster-traits.ts";
 import { CATEGORY_INDEX, EFFECT_INDEX } from "../../tools/fixtures/bestiary.ts";
 import { fixtureGame, gameOf } from "./helpers.ts";
@@ -124,4 +127,23 @@ test("a body gives its trophies and mutagens, never a NoDrop item; the level 1 o
   expect(oil("vsBeast_attack_power")).toBe("Fixture Beast Oil 1");
   expect(oil("vsVampire_attack_power")).toBe("Fixture Vampire Oil 1");
   expect(oil("vsSpecter_attack_power")).toBeUndefined();
+});
+
+test("the traits' game names are the keys the string table holds; the rest stay unnamed", () => {
+  const ids = new Map([
+    ["attribute_name_fire_resistance", "1"],
+    ["effect_knockdown", "2"],
+    ["attribute_name_essence", "3"],
+  ]);
+  const labels = traitLabels((key) => Schema.decodeSync(StringId)(ids.get(key) ?? "0"));
+  expect(
+    traitLabels((key) => (ids.has(key) ? Schema.decodeSync(StringId)(ids.get(key)!) : undefined)),
+  ).toEqual({
+    resistances: [{ type: "Fire", nameStringId: "1" }],
+    effects: [{ effect: "Knockdown", nameStringId: "2" }],
+    health: [{ type: "Essence", nameStringId: "3" }],
+  });
+  // Will and the effects the game never names have no key at all.
+  expect(labels.resistances.map(({ type }) => type)).not.toContain("Will");
+  expect(labels.effects.map(({ effect }) => effect)).not.toContain("Frozen");
 });

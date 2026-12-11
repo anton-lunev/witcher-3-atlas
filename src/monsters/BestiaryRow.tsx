@@ -5,16 +5,16 @@ import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import { lootIndex } from "../data/loot-contents.ts";
-import { itemName, plainGameText, textOf } from "../data/names.ts";
+import { itemName } from "../data/names.ts";
 import type { BestiaryEntry, BestiaryId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ROW_BUTTON } from "../items/browse-row.tsx";
 import { TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
-import { entryLevel, levelLabel } from "./model.ts";
+import { entryLevel, levelLabel, signName } from "./model.ts";
 import { MonsterIcon } from "./MonsterIcon.tsx";
 import { Resistances } from "./Resistances.tsx";
-import { healthLabel, places } from "./traits.ts";
+import { healthLabel, places, useTraitNames } from "./traits.ts";
 import { useNamedItems } from "./useNamedItems.ts";
 
 export type OpenEntry = (id: BestiaryId, opener: HTMLElement) => void;
@@ -168,7 +168,8 @@ function PreviewTraits(props: {
   const ids = entry.weaknesses.flatMap((w) => (w._tag === "Item" ? [w.item] : []));
   const loot = successOf(useDataAtom(lootAtom));
   const { items, strings } = useNamedItems(ids, lootIndex(loot).items, props.strings);
-  const health = healthLabel(entry, t, i18n.language);
+  const names = useTraitNames(props.strings);
+  const health = healthLabel(entry, names, t, i18n.language);
   const count = places(entry);
   return (
     <>
@@ -178,10 +179,7 @@ function PreviewTraits(props: {
           <h5 className="text-w3-title">{t("monster.weaknesses")}</h5>
           <ul className="flex flex-wrap items-center gap-2">
             {entry.weaknesses.map((w) => {
-              if (w._tag === "Sign")
-                return (
-                  <li key={w.sign}>{plainGameText(textOf(strings, w.labelStringId) ?? w.sign)}</li>
-                );
+              if (w._tag === "Sign") return <li key={w.sign}>{signName(w, strings, t)}</li>;
               const item = items.get(w.item);
               const name = itemName(strings, item);
               return (
@@ -200,7 +198,7 @@ function PreviewTraits(props: {
           </ul>
         </section>
       )}
-      <Resistances compact values={entry.resistances ?? []} />
+      <Resistances compact values={entry.resistances ?? []} names={names} />
       <p className="text-w3-sub">
         {count === 0
           ? t("monster.view.unplaced")

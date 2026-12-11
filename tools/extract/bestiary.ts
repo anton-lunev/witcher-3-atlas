@@ -23,7 +23,7 @@ import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import { stableJson } from "./json.ts";
 import type { MonsterTemplateScan } from "./monster-templates.ts";
-import { type EntryTemplate, entryTraits } from "./monster-traits.ts";
+import { type EntryTemplate, entryTraits, traitLabels } from "./monster-traits.ts";
 import type { Placement } from "./monsters.ts";
 import type { ExtractContext } from "./run.ts";
 import { chunkFields } from "./stored-fields.ts";
@@ -432,6 +432,7 @@ export function buildBestiary(
         ...(titleStringId === undefined ? {} : { titleStringId }),
       };
     }),
+    labels: traitLabels((key) => context.useKey(key)),
   };
 }
 

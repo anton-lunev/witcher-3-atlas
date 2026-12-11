@@ -1,19 +1,29 @@
 import type { TFunction } from "i18next";
 import type { BestiaryEntry, EntryResistance } from "../data/schema.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
-import { HEALTH_NAME } from "./trait-names.ts";
+import { useTranslation } from "react-i18next";
+import { bestiaryAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
+import type { StringsFile } from "../data/schema.ts";
+import { type TraitNames, traitNames } from "./trait-names.ts";
+
+export function useTraitNames(strings: StringsFile | undefined): TraitNames {
+  const { t } = useTranslation();
+  const file = successOf(useDataAtom(bestiaryAtom));
+  return traitNames(file?.labels, strings, t);
+}
 
 export function healthLabel(
   { healthTypes = [] }: BestiaryEntry,
+  names: TraitNames,
   t: TFunction,
   language: string,
 ): string {
   return formatList(
     healthTypes.map(({ type, kinds }) =>
       healthTypes.length === 1
-        ? t(HEALTH_NAME[type])
+        ? names.health(type)
         : t("monster.full.kinds", {
-            type: t(HEALTH_NAME[type]),
+            type: names.health(type),
             count: kinds,
             number: formatNumber(kinds, language),
           }),

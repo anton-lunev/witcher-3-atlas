@@ -74,6 +74,7 @@ export function MonsterCard(props: {
             level={levelOf(each)}
             playerLevel={props.playerLevel}
             limit={each.limit}
+            traits={each}
             known={props.known?.has(each.entry)}
             unlocked={props.unlocked}
             onShowAll={onShowAll === undefined ? undefined : () => onShowAll(each.entry)}

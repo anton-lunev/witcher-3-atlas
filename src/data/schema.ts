@@ -1304,10 +1304,27 @@ export const BestiaryEntry = Schema.Struct({
 });
 export type BestiaryEntry = typeof BestiaryEntry.Type;
 
+// The game's own names for the traits, where its string table has one (docs/data-sources.md,
+// Traits); the page falls back to its own words for the rest.
+export const TraitLabels = Schema.Struct({
+  resistances: Schema.Array(Schema.Struct({ type: ResistanceType, nameStringId: StringId })).check(
+    uniqueBy(({ type }: { readonly type: string }) => type, "a resistance type"),
+  ),
+  effects: Schema.Array(Schema.Struct({ effect: EffectKind, nameStringId: StringId })).check(
+    uniqueBy(({ effect }: { readonly effect: string }) => effect, "an effect"),
+  ),
+  health: Schema.Array(Schema.Struct({ type: HealthType, nameStringId: StringId })).check(
+    uniqueBy(({ type }: { readonly type: string }) => type, "a health type"),
+  ),
+});
+export type TraitLabels = typeof TraitLabels.Type;
+
 export const BestiaryFile = Schema.Struct({
   families: Schema.Array(BestiaryFamily),
   entries: Schema.Array(BestiaryEntry),
   quests: Schema.Array(Schema.Struct({ id: QuestId, titleStringId: Schema.optionalKey(StringId) })),
+  // Since 2026-12-11.
+  labels: Schema.optionalKey(TraitLabels),
 }).check(
   Schema.makeFilter(({ families, entries, quests }) => {
     const family = indexesIn("family", families.length);
