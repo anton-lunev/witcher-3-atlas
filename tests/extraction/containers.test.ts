@@ -43,6 +43,7 @@ const region: RegionSource = {
   id: regionId,
   gameWorld: "fixture_land",
   worldDirs: ["fixture_land"],
+  worlds: ["levels/fixture_land/fixture_land.w2w"],
   areaNames: [],
   nameKeys: [],
   pinFiles: [],

@@ -1,5 +1,10 @@
 import { Order, Schema } from "effect";
-import { type HerbKind, HerbsFile, type RegionId } from "../../src/data/schema.ts";
+import {
+  type HerbKind,
+  HerbsFile,
+  type RegionId,
+  type WorldPosition,
+} from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import { encodeTag } from "./ids.ts";
 import { stableJson } from "./json.ts";
@@ -38,6 +43,9 @@ interface Row {
   readonly x: number;
   readonly y: number;
   readonly z: number;
+  readonly tag: string;
+  /** The IdTags of the herbs left out as repeats of this one. */
+  readonly also: Array<string>;
 }
 
 const byKindAndPosition: Order.Order<Row> = Order.combineAll([
@@ -64,7 +72,8 @@ export interface RegionHerbs {
  * of `herbs` is of the kind of the first item of the first table its template names. In layer
  * path and chunk order, a herb in a layer group hidden at start, a herb whose table no loot
  * file defines or is empty, a herb with the GUID of one before it, and a herb of the kind and
- * place of one before it (within `HERB_REPEAT_METRES`) are left out.
+ * place of one before it (within `HERB_REPEAT_METRES`) are left out. Each row's entity IdTag is
+ * `tags`; the IdTag of a herb left out as a place repeat goes to `alsoTags` under the row it repeats.
  * Writes `herbs.<hash>.json` into `regionDir` in the layout of `HerbsFile`, each herb's floor
  * of `interiors` (`floorLocator`), adds the region's `herbs` coverage row and returns the file name.
  * `withoutPosition` herbs were passed over for having no stored position.
@@ -84,6 +93,7 @@ export function buildHerbs(
   const guids = new Set<string>();
   const places = createNearIndex(HERB_REPEAT_METRES);
   const kept: Array<Row> = [];
+  const keptAt = new Map<WorldPosition, Row>();
   for (const herb of herbs.toSorted(byPlace)) {
     if (herb.hiddenAtStart) {
       skipped.hidden++;
@@ -110,12 +120,18 @@ export function buildHerbs(
     const x = centimetres(position.x);
     const y = centimetres(position.y);
     const z = centimetres(position.z);
-    if (places.near(item, position)) {
+    const repeated = places.nearest(item, position);
+    if (repeated !== undefined) {
       skipped.place++;
+      if (herb.idTag !== "") {
+        keptAt.get(repeated)?.also.push(herb.idTag);
+      }
       continue;
     }
     places.add(item, position);
-    kept.push({ herb, item, table: name, x, y, z });
+    const row: Row = { herb, item, table: name, x, y, z, tag: herb.idTag, also: [] };
+    keptAt.set(position, row);
+    kept.push(row);
   }
   for (const [name, count] of unknown) {
     coverage.unresolved({
@@ -168,6 +184,8 @@ export function buildHerbs(
       const index = at === undefined ? undefined : floorIndex.get(`${at.interior}\n${at.floor}`);
       return index === undefined ? [] : [[row, index] as const];
     }),
+    tags: rows.map((row) => row.tag),
+    alsoTags: rows.flatMap((row, at) => row.also.map((tag) => [at, tag] as const)),
   });
   coverage.source({
     family: "herbs",

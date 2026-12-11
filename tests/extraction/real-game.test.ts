@@ -255,6 +255,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(byId.get("white-orchard")).toMatchObject({
       gameWorld: "prolog_village",
       worldDirs: ["prolog_village", "prolog_village_winter"],
+      worlds: [
+        "levels/prolog_village/prolog_village.w2w",
+        "levels/prolog_village_winter/prolog_village.w2w",
+      ],
       areaNames: ["AN_Prologue_Village", "AN_Prologue_Village_Winter"],
       nameKeys: ["map_location_prolog_village"],
     });
@@ -267,6 +271,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       id: "toussaint",
       gameWorld: "bob",
       worldDirs: ["bob"],
+      worlds: ["dlc/bob/data/levels/bob/bob.w2w"],
       areaNames: ["AN_Bob"],
       nameKeys: ["map_location_bob"],
       pinFiles: [{ depotPath: "dlc/bob/data/game/hub_pins/bob.w2em", expansion: "blood-and-wine" }],
