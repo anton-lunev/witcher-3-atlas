@@ -153,6 +153,8 @@ export const RegionManifest = Schema.Struct({
     containers: Schema.optionalKey(Schema.String),
     featuredContainers: Schema.optionalKey(Schema.String),
     containerFloors: Schema.optionalKey(Schema.String),
+    // The region's monster spawns (absent before 2026-12-11).
+    monsters: Schema.optionalKey(Schema.String),
   }),
 });
 export type RegionManifest = typeof RegionManifest.Type;
@@ -512,6 +514,11 @@ export const LootEntry = Schema.Struct({
 });
 export type LootEntry = typeof LootEntry.Type;
 
+// A bestiary entry: its journal creature's GUID, the form a save's journal stores
+// (docs/superpowers/plans/2026-12-11-monsters.md, section 6).
+export const BestiaryId = Schema.String.pipe(Schema.brand("BestiaryId"));
+export type BestiaryId = typeof BestiaryId.Type;
+
 // Who gives a table's items, where the atlas can tell (docs/data-sources.md, Loot givers): a
 // creature or person that drops them, by the game's name for it, else by a readable form of the
 // table's ID; a quest's loot, with the quest when one is known; a shop's stock; a container's random
@@ -520,6 +527,8 @@ export const LootGiver = Schema.Union([
   Schema.TaggedStruct("Creature", {
     name: Schema.String,
     nameStringId: Schema.optionalKey(StringId),
+    // The bestiary entries whose templates name the table (absent before 2026-12-11 and when none).
+    bestiary: Schema.optionalKey(Schema.Array(BestiaryId)),
   }),
   // A `_monster_add__` table, which every creature of a kind adds to its own drop.
   Schema.TaggedStruct("ManyCreatures", {}),
@@ -1124,6 +1133,141 @@ export const MerchantsFile = Schema.Struct({
 });
 export type MerchantsFile = typeof MerchantsFile.Type;
 
+// The bestiary and the monsters' spawns (docs/superpowers/plans/2026-12-11-monsters.md, section 6).
+// An entry's 64 × 64 icon or large picture, relative to atlas.json: a WebP named by its content hash.
+export const BestiaryArtFile = Schema.String.check(
+  Schema.isPattern(/^data\/bestiary\/[a-z0-9_-]+\.[0-9a-f]{16}\.webp$/),
+);
+export type BestiaryArtFile = typeof BestiaryArtFile.Type;
+
+// The signs the game's bestiary names by their localisation key (glossaryBestiaryMenu.ws, TryGetSignData).
+export const BestiarySign = Schema.Literals(["Aard", "Axii", "Igni", "Quen", "Yrden"]);
+export type BestiarySign = typeof BestiarySign.Type;
+
+// One name of the entry's `itemsUsedAgainstCreature`, in the game's order.
+export const BestiaryWeakness = Schema.TaggedUnion({
+  Item: { item: ItemId },
+  Sign: { sign: BestiarySign, labelStringId: Schema.optionalKey(StringId) },
+});
+export type BestiaryWeakness = typeof BestiaryWeakness.Type;
+
+// One paragraph: its text and its journal GUID, which a save activates when the story unlocks it.
+export const BestiaryParagraph = Schema.Struct({
+  stringId: StringId,
+  guid: Schema.String,
+});
+export type BestiaryParagraph = typeof BestiaryParagraph.Type;
+
+export const BestiaryFamily = Schema.Struct({
+  // The family group's script tag, never shown.
+  id: Schema.String,
+  nameStringId: Schema.optionalKey(StringId),
+});
+export type BestiaryFamily = typeof BestiaryFamily.Type;
+
+export const BestiaryEntry = Schema.Struct({
+  id: BestiaryId,
+  // The creature's script identifier, never shown.
+  tag: Schema.String,
+  nameStringId: Schema.optionalKey(StringId),
+  // An index in the file's `families`.
+  family: Schema.optionalKey(Schema.Natural),
+  icon: Schema.optionalKey(BestiaryArtFile),
+  picture: Schema.optionalKey(BestiaryArtFile),
+  weaknesses: Schema.Array(BestiaryWeakness),
+  // In the journal's index order; their texts are in the locale's `bestiaryStrings` file.
+  descriptions: Schema.Array(BestiaryParagraph),
+  drops: Schema.Array(LootTableId),
+  // Contracts that name the entry (`huntingQuestPath`, `monsterShortcut`), titled in `quests`.
+  quests: Schema.Array(QuestId),
+  expansion: Expansion,
+  // How many spawns each region places, for the tab and the search row.
+  regions: Schema.Array(Schema.Struct({ region: RegionId, spawns: Schema.Natural })),
+  source: SourceRef,
+});
+export type BestiaryEntry = typeof BestiaryEntry.Type;
+
+export const BestiaryFile = Schema.Struct({
+  families: Schema.Array(BestiaryFamily),
+  entries: Schema.Array(BestiaryEntry),
+  quests: Schema.Array(Schema.Struct({ id: QuestId, titleStringId: Schema.optionalKey(StringId) })),
+}).check(
+  Schema.makeFilter(({ families, entries, quests }) => {
+    const family = indexesIn("family", families.length);
+    const titled = new Set<string>(quests.map(({ id }) => id));
+    return [
+      ...entries.flatMap((entry) =>
+        entry.family === undefined ? [] : (family(entry.family) ?? []),
+      ),
+      ...entries.flatMap((entry) =>
+        entry.quests
+          .filter((quest) => !titled.has(quest))
+          .map((quest) => `${quest} is not in quests`),
+      ),
+    ].at(0);
+  }),
+);
+export type BestiaryFile = typeof BestiaryFile.Type;
+
+// The locale's description texts, in the strings file's form.
+export const BestiaryStringsFile = StringsFile;
+export type BestiaryStringsFile = StringsFile;
+
+// The merchants' conditions, and an entry's time slot in game seconds of the day.
+export const MonsterCondition = Schema.Union([
+  MerchantCondition,
+  Schema.TaggedStruct("TimeSlot", { begin: Schema.Natural, end: Schema.Natural }),
+]);
+export type MonsterCondition = typeof MonsterCondition.Type;
+
+// `Community` is reserved for the communities' second phase (monsters plan, section 1.4).
+export const MonsterSource = Schema.TaggedUnion({
+  Encounter: { bundle: Schema.String, depotPath: Schema.String, chunk: Schema.Natural },
+});
+export type MonsterSource = typeof MonsterSource.Type;
+
+const MonsterLevel = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+export const MonsterSpawnEntry = Schema.Struct({
+  entry: BestiaryId,
+  // The templates' stored level; `levelMax` only when they differ.
+  level: Schema.optionalKey(MonsterLevel),
+  levelMax: Schema.optionalKey(MonsterLevel),
+  // `totalSpawnLimit`.
+  limit: Schema.optionalKey(Schema.Natural),
+}).check(
+  Schema.makeFilter(({ level, levelMax }) =>
+    levelMax === undefined || (level !== undefined && level < levelMax)
+      ? undefined
+      : "levelMax needs a lower level",
+  ),
+);
+export type MonsterSpawnEntry = typeof MonsterSpawnEntry.Type;
+
+// One encounter whose creatures join the bestiary. Its ID has the feature form
+// `<region>/Encounter/<tag>`, so the URL's `sel` can select it.
+export const MonsterSpawn = Schema.Struct({
+  id: FeatureId,
+  position: WorldPosition,
+  floorId: Schema.optionalKey(FloorId),
+  // The trigger area's diagonal in metres, rounded to 10.
+  across: Schema.Natural,
+  entries: Schema.NonEmptyArray(MonsterSpawnEntry),
+  conditions: Schema.Array(MonsterCondition),
+  availability: MerchantAvailability,
+  // The nest pin that links the encounter.
+  nest: Schema.optionalKey(FeatureId),
+  expansion: Expansion,
+  source: MonsterSource,
+});
+export type MonsterSpawn = typeof MonsterSpawn.Type;
+
+export const MonstersFile = Schema.Struct({
+  region: RegionId,
+  spawns: Schema.Array(MonsterSpawn),
+});
+export type MonstersFile = typeof MonstersFile.Type;
+
 // Gwent: the game's cards, the decks its players use, the characters who play and where each card
 // comes from (docs/data-sources.md, Gwent).
 // A card's `name` in def_gwint_cards_final.xml or def_gwint_battle_king_cards.xml, such as "geralt".
@@ -1374,6 +1518,18 @@ export const SearchCard = Schema.Struct({
 });
 export type SearchCard = typeof SearchCard.Type;
 
+// One bestiary entry: how many spawns each region places (`region` an index in `regions`); none
+// when the map places it nowhere (absent before 2026-12-11).
+export const SearchMonster = Schema.Struct({
+  entry: BestiaryId,
+  nameStringId: StringId,
+  icon: Schema.optionalKey(BestiaryArtFile),
+  spawns: Schema.Array(
+    Schema.Struct({ region: Schema.Natural, count: Schema.Int.check(Schema.isGreaterThan(0)) }),
+  ),
+});
+export type SearchMonster = typeof SearchMonster.Type;
+
 export const SearchFile = Schema.Struct({
   regions: Schema.Array(RegionId),
   // The names of the merchants' pin types, which no legend lists.
@@ -1385,6 +1541,8 @@ export const SearchFile = Schema.Struct({
   // The players whose win may give a random card (`randomReward`), as spots: the places of every
   // card marked `random` (docs/data-sources.md, Search index).
   random: Schema.Array(Schema.Natural),
+  // The bestiary's entries (absent before 2026-12-11).
+  monsters: Schema.optionalKey(Schema.Array(SearchMonster)),
   // The game's words for the items' categories and rarities (absent before 2026-12-11).
   itemLabels: Schema.optionalKey(
     Schema.Struct({
@@ -1393,7 +1551,7 @@ export const SearchFile = Schema.Struct({
     }),
   ),
 }).check(
-  Schema.makeFilter(({ regions, spots, quests, items, cards, random }) => {
+  Schema.makeFilter(({ regions, spots, quests, items, cards, random, monsters }) => {
     const region = indexesIn("region", regions.length);
     const quest = indexesIn("quest", quests.length);
     // A place's verb comes from its list, so each list holds only spots of its kind.
@@ -1407,6 +1565,7 @@ export const SearchFile = Schema.Struct({
     const itemNames = new Set(items.map(({ nameStringId }) => nameStringId));
     return [
       ...[...spots, ...quests].flatMap((entry) => region(entry.region) ?? []),
+      ...(monsters ?? []).flatMap(({ spawns }) => spawns.flatMap((at) => region(at.region) ?? [])),
       ...items.flatMap((item) => [
         ...(item.sold.length +
           item.found.length +
@@ -1681,6 +1840,8 @@ export const AtlasEntry = Schema.Struct({
       // The texts only the item catalogue's items need, loaded with the catalogue (docs/data-sources.md,
       // Item catalogue). Absent in extracts before 2026-12-11.
       itemStrings: Schema.optionalKey(Schema.String),
+      // The bestiary's description texts, loaded on first use. Absent before 2026-12-11.
+      bestiaryStrings: Schema.optionalKey(Schema.String),
     }),
   ),
   coverage: Schema.String,
@@ -1707,6 +1868,8 @@ export const AtlasEntry = Schema.Struct({
   // list items without a place (docs/data-sources.md, Item catalogue). Absent in extracts before
   // 2026-12-11 and when the game defines no loot table.
   itemCatalog: Schema.optionalKey(Schema.String),
+  // The bestiary relative to atlas.json. Absent before 2026-12-11.
+  bestiary: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;
 
