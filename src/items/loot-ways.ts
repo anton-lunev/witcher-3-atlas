@@ -58,6 +58,10 @@ export interface LootWays {
   readonly quests: ReadonlyArray<{ readonly id: QuestId; readonly titleStringId?: StringId }>;
   // A quest's loot whose quest the atlas does not know.
   readonly questLoot: boolean;
+  // The quests that put it in a container, and whether one the atlas cannot name does
+  // (docs/data-sources.md, Quest-placed items).
+  readonly placed: ReadonlyArray<{ readonly id: QuestId; readonly titleStringId?: StringId }>;
+  readonly placedUnknown: boolean;
   readonly shop: boolean;
   readonly containers: boolean;
   // A herb table no placed herb draws from.
@@ -69,6 +73,8 @@ const NONE: LootWays = {
   manyCreatures: false,
   quests: [],
   questLoot: false,
+  placed: [],
+  placedUnknown: false,
   shop: false,
   containers: false,
   herb: false,
@@ -124,6 +130,8 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
   const quests = new Map<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }>();
   let manyCreatures = false;
   let questLoot = false;
+  const placed = new Map<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }>();
+  let placedUnknown = false;
   let shop = false;
   let containers = false;
   let herb = false;
@@ -151,7 +159,10 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
         manyCreatures = true;
         break;
       case "Quest":
-        if (giver.quest === undefined) questLoot = true;
+        if (table.placed === true) {
+          if (giver.quest === undefined) placedUnknown = true;
+          else placed.set(giver.quest, titles.get(giver.quest) ?? { id: giver.quest });
+        } else if (giver.quest === undefined) questLoot = true;
         else quests.set(giver.quest, titles.get(giver.quest) ?? { id: giver.quest });
         break;
       case "Shop":
@@ -175,6 +186,8 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
           manyCreatures,
           quests: [...quests.values()],
           questLoot,
+          placed: [...placed.values()],
+          placedUnknown,
           shop,
           containers,
           herb,
@@ -184,7 +197,8 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
 }
 
 export const hasLootWays = (ways: LootWays): boolean =>
-  ways.creatures.length + ways.quests.length > 0 ||
+  ways.creatures.length + ways.quests.length + ways.placed.length > 0 ||
+  ways.placedUnknown ||
   ways.manyCreatures ||
   ways.questLoot ||
   ways.shop ||

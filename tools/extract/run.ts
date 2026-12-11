@@ -7,6 +7,7 @@ import {
   type FeatureId,
   type FloorId,
   type Feature,
+  type LootGiver,
   type MerchantId,
   type MerchantSource,
   RegionManifest,
@@ -44,7 +45,7 @@ import { type RegionHerbs, buildHerbs } from "./herbs.ts";
 import { scanLayers } from "./layers.ts";
 import { picturePass } from "./picture-pass.ts";
 import { buildLegend, sharedDisplayNames } from "./legend.ts";
-import { createLootPlacementCollector } from "./loot-placements.ts";
+import { CONTAINER_LIKE, createLootPlacementCollector } from "./loot-placements.ts";
 import { buildItemDetails, craftedItems } from "./item-details.ts";
 import { buildItemCatalog, catalogItemsOf } from "./item-catalog.ts";
 import { writeItemIcons } from "./item-icons.ts";
@@ -59,7 +60,20 @@ import {
   withoutUnplaced,
 } from "./template-scan.ts";
 import { mayBelongToQuest, readQuestItems } from "./quest-items.ts";
-import { readQuestGivers } from "./quest-givers.ts";
+import {
+  type QuestGiveScan,
+  type TagGive,
+  givesByTag,
+  questGiversOf,
+  readQuestGives,
+} from "./quest-givers.ts";
+import {
+  type QuestPlacements,
+  type TagMiss,
+  joinQuestPlacements,
+  withPlacedContainers,
+  withPlacedTables,
+} from "./quest-placed.ts";
 import { readRewardItems } from "./quest-rewards.ts";
 import { type StringTable, keyHash } from "./locales.ts";
 import {
@@ -244,7 +258,8 @@ async function buildItems(
   usedTables: ReadonlySet<string>,
   containerTables: ReadonlySet<string>,
   journals: QuestSources["journals"],
-  playing?: QuestSources["playing"],
+  gives: QuestGiveScan,
+  placedGivers: ReadonlyMap<string, LootGiver>,
 ): Promise<{ readonly file: string; readonly catalog: string }> {
   const { index: loot, dropped } = withoutUnplaced(allLoot, usedTables);
   const ngPlus = readNewGamePlusSwaps(context.game);
@@ -262,7 +277,7 @@ async function buildItems(
   const questItems = drafts(catalog.items).filter(mayBelongToQuest);
   const rewardItems = readRewardItems(context.game);
   const quests = readQuestItems(context.game, questItems, journals, rewardItems);
-  const givers = readQuestGivers(context.game, catalog.items, journals, rewardItems, playing);
+  const givers = questGiversOf(gives, catalog.items);
   context.coverage.source({
     family: "quest-givers",
     found: givers.found,
@@ -311,11 +326,15 @@ async function buildItems(
     details,
     quests: quests.quests,
     titles,
-    givers: lootGivers(context, loot, containerTables, journals, {
-      votes: templates?.votes ?? new Map(),
-      people: templates?.people ?? new Map(),
-      herbs: usedTables,
-    }),
+    // A quest-placed table is in a container yet given by its quest.
+    givers: new Map([
+      ...lootGivers(context, loot, containerTables, journals, {
+        votes: templates?.votes ?? new Map(),
+        people: templates?.people ?? new Map(),
+        herbs: usedTables,
+      }),
+      ...placedGivers,
+    ]),
     ngPlus,
   });
   reportTemplates(context, loot, templates, dropped);
@@ -341,6 +360,31 @@ async function buildItems(
       catalog.skipped,
     ),
   };
+}
+
+const TAG_MISSES: Record<TagMiss, string> = {
+  "no-entity": "no positioned entity carries the tag",
+  "several-entities": "several positioned entities carry the tag",
+  "not-a-container": "the one entity is no container",
+  "no-template": "the one entity's template is not in the game",
+};
+
+// The `quest-placed` row: the tags quest blocks put items on, those joined to one container.
+function reportQuestPlacements(
+  context: ExtractContext,
+  byTag: ReadonlyMap<string, ReadonlyArray<TagGive>>,
+  placements: QuestPlacements,
+): void {
+  const missed = [...placements.missed.values()];
+  context.coverage.source({
+    family: "quest-placed",
+    found: byTag.size,
+    emitted: [...placements.joined.values()].reduce((sum, tags) => sum + tags.length, 0),
+    skipped: (Object.keys(TAG_MISSES) as Array<TagMiss>).map((miss) => ({
+      reason: TAG_MISSES[miss],
+      count: missed.filter((each) => each === miss).length,
+    })),
+  });
 }
 
 /** The `templates` coverage row: what the template pass read and what it made tables of. */
@@ -455,11 +499,20 @@ async function extractOpened(
   // Card items some loot tables name that only a card definition defines, then the tables of the
   // templates' own inventories (docs/data-sources.md, Fixed inventories).
   const definedLoot = withCardItems(readLootIndex(game), gwentCatalogue).index;
-  const loot = withTemplateTables(
+  const scannedLoot = withTemplateTables(
     definedLoot,
     scanTemplates(game, definedLoot, (id) => english.strings.has(id)),
   );
   const gwentSources = readPlayerSources(game, gwentPlayers);
+  // Read before the layers, whose scan looks for the tags quests put items on.
+  const gives = readQuestGives(
+    game,
+    new Set(scannedLoot.items.keys()),
+    questSources.journals,
+    readRewardItems(game),
+    questSources.playing,
+  );
+  const placedTags = givesByTag(gives);
   // One pass over each detailed region's layers feeds the picture pass and the region stage.
   const scans = new Map(
     regions.map((region) => {
@@ -469,7 +522,12 @@ async function extractOpened(
         collectibles: createCollectibleCollector(game, hiddenGroups),
         merchants: createMerchantCollector(game, merchantSources, hiddenGroups),
         givers: createMerchantCollector(game, questSources.givers, hiddenGroups),
-        placements: createLootPlacementCollector(game, hiddenGroups, lootableEntry(loot)),
+        placements: createLootPlacementCollector(
+          game,
+          hiddenGroups,
+          lootableEntry(scannedLoot),
+          new Set(placedTags.keys()),
+        ),
         players: createMerchantCollector(game, gwentSources, hiddenGroups),
       };
       if (detail.includes(region.id)) {
@@ -486,6 +544,14 @@ async function extractOpened(
       return [region.id, scan] as const;
     }),
   );
+  const questPlacements = joinQuestPlacements(
+    game,
+    scannedLoot,
+    placedTags,
+    new Map([...scans].map(([id, scan]) => [id, scan.placements.tagged])),
+  );
+  const loot = withPlacedTables(scannedLoot, questPlacements);
+  reportQuestPlacements(context, placedTags, questPlacements);
   // Before the regions: a picture is fitted over its floors in every region.
   const pictures = picturePass(
     game,
@@ -624,6 +690,11 @@ async function extractOpened(
     let herbs: RegionHerbs | undefined;
     let containers: RegionContainers | undefined;
     let players: ReadonlyArray<Feature> = [];
+    const regionContainers = withPlacedContainers(
+      placements.containers(),
+      placements.tagged,
+      questPlacements,
+    );
     if (detailed) {
       interiors = await buildInteriors(
         context,
@@ -648,7 +719,7 @@ async function extractOpened(
           features,
           floorAt: interiors?.floorAt,
           givers: { layerPoints: giverCollector.actionPoints(), hidden: hiddenGroups },
-          containers: { placements: placements.containers(), loot },
+          containers: { placements: regionContainers.containers, loot },
         },
         tiles.bounds,
       );
@@ -698,8 +769,14 @@ async function extractOpened(
         context,
         region,
         regionDir,
-        placements.containers(),
-        placements.tally,
+        regionContainers.containers,
+        {
+          ...placements.tally,
+          // An entity a quest fills was counted as one without loot.
+          noLootParam:
+            placements.tally.noLootParam -
+            regionContainers.added.filter((each) => CONTAINER_LIKE.test(each.className)).length,
+        },
         features,
         interiors,
         loot,
@@ -835,7 +912,8 @@ async function extractOpened(
           usedTables,
           containerTables,
           questSources.journals,
-          questSources.playing,
+          gives,
+          questPlacements.givers,
         );
   const worldView = await buildWorldView(context, areas, regions, totals);
   const search = buildSearch(context, written, lootFile?.file, gwentFile);

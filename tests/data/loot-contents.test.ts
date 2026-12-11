@@ -76,3 +76,44 @@ test("a pool that rolls 0 times and an entry of 0 never reach a container's cont
   // A guaranteed entry of 0 goes too; the one that gives something stays.
   expect(contents(1).guaranteed.map(({ item }) => item)).toEqual(["sword"]);
 });
+
+test("what a quest puts in a container is grouped by quest, apart from the template's loot", () => {
+  const quest = "A0000000-00000000-00000000-00000001";
+  const placedLoot = Schema.decodeSync(LootFile)({
+    ...Schema.encodeSync(LootFile)(loot),
+    tables: [
+      ...Schema.encodeSync(LootFile)(loot).tables,
+      {
+        ...table("placed a", 1, [entry("sword", qty(1), "Guaranteed")]),
+        placed: true,
+        giver: { _tag: "Quest", quest },
+      },
+      {
+        ...table("placed b", 1, [entry("gold", qty(5), "Guaranteed")]),
+        placed: true,
+        giver: { _tag: "Quest" },
+      },
+      {
+        ...table("placed c", 1, [entry("card", qty(1), "Guaranteed")]),
+        placed: true,
+        giver: { _tag: "Quest" },
+      },
+    ],
+  });
+  const file = Schema.decodeSync(ContainersFile)({
+    ...Schema.encodeSync(ContainersFile)(containers),
+    containers: Schema.encodeSync(ContainersFile)(containers).containers.map((each, at) =>
+      at === 1 ? { ...each, placed: ["placed a", "placed b", "placed c"] } : each,
+    ),
+  });
+  const { placed, guaranteed } = contentsOf(
+    { file, container: file.containers[1]! },
+    lootIndex(placedLoot).tables,
+  );
+  // Tables that name no quest share one group.
+  expect(placed.map((group) => [group.quest, group.entries.map(({ item }) => item)])).toEqual([
+    [quest, ["sword"]],
+    [undefined, ["gold", "card"]],
+  ]);
+  expect(guaranteed.map(({ item }) => item)).toEqual(["sword"]);
+});

@@ -20,6 +20,7 @@ import type {
   StringsFile,
 } from "../data/schema.ts";
 import { itemName, pinTypeLookup, plainGameText, textOf } from "../data/names.ts";
+import { QuestLink } from "../quests/QuestLink.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
@@ -136,10 +137,27 @@ export function ContainerContents(props: {
       : contentsOf(props.details, tables);
   const hasPossible = list !== undefined && (list.possible.length !== 0 || list.pools.length !== 0);
   const poolSection = (rolls: CountRange) => t("catalog.rolls", { number: range(rolls) });
+  const quests = new Map((props.loot?.quests ?? []).map((quest) => [quest.id, quest]));
+  // docs/ui.md section 6.8: what a quest puts here, under its quest's title when the atlas names it.
+  const placed = (list?.placed ?? []).map(({ quest, entries }) => {
+    const raw =
+      quest === undefined ? undefined : textOf(props.strings, quests.get(quest)?.titleStringId);
+    const title = raw === undefined ? undefined : plainGameText(raw);
+    return {
+      quest,
+      title,
+      entries,
+      section:
+        quest === undefined
+          ? t("catalog.placed")
+          : t("catalog.placedDuring", { quest: title ?? t("gwent.unnamedQuest") }),
+    };
+  });
   const groups =
     list === undefined
       ? []
       : [
+          ...placed.map(({ section, entries }) => ({ section, entries })),
           { section: t("catalog.always"), entries: list.guaranteed },
           ...list.pools.map((pool) => ({
             section: poolSection(pool.rolls),
@@ -172,9 +190,29 @@ export function ContainerContents(props: {
         {list === undefined ? (
           <p role="status">{props.failed ? t("catalog.unavailable") : t("catalog.loading")}</p>
         ) : null}
-        {list !== undefined && list.guaranteed.length === 0 && !hasPossible ? (
+        {list !== undefined &&
+        list.guaranteed.length === 0 &&
+        !hasPossible &&
+        placed.length === 0 ? (
           <p>{t("catalog.empty")}</p>
         ) : null}
+        {placed.map((group, index) => (
+          <Group key={group.quest ?? ""} heading={t("catalog.placed")}>
+            {group.quest === undefined ? null : (
+              <div className="grid pb-1">
+                <QuestLink quest={group.quest} title={group.title} owner={t("catalog.placed")} />
+              </div>
+            )}
+            <Entries
+              entries={group.entries}
+              items={items}
+              loot={props.loot}
+              strings={props.strings}
+              section={group.section}
+              contexts={contexts[index]}
+            />
+          </Group>
+        ))}
         {list !== undefined && list.guaranteed.length !== 0 ? (
           <Group heading={t("catalog.always")}>
             <Entries
@@ -183,7 +221,7 @@ export function ContainerContents(props: {
               loot={props.loot}
               strings={props.strings}
               section={t("catalog.always")}
-              contexts={contexts[0]}
+              contexts={contexts[placed.length]}
             />
           </Group>
         ) : null}
@@ -195,7 +233,7 @@ export function ContainerContents(props: {
               loot={props.loot}
               strings={props.strings}
               section={poolSection(pool.rolls)}
-              contexts={contexts[index + 1]}
+              contexts={contexts[placed.length + index + 1]}
             />
           </Group>
         ))}

@@ -393,6 +393,9 @@ export function validateDist(
           problems.add(`unknown string: ${nameId} in ${name}`);
         }
       }
+      for (const table of (read?.containers ?? []).flatMap((container) => container.placed ?? [])) {
+        requireTable(name, table);
+      }
     }
     const [fullCount, featuredTotal] = containerCounts;
     if (

@@ -147,6 +147,16 @@ export function guaranteedEntries(
   });
 }
 
+// A quest puts every item of its placed tables in the container, whatever the template's pick.
+const placedEntries = (
+  placement: LootPlacement,
+  loot: LootIndex,
+): ReadonlyArray<{ readonly table: string; readonly item: string }> =>
+  (placement.placed ?? []).flatMap((table) => {
+    const known = loot.tables.get(table);
+    return known === undefined ? [] : guaranteedItems(known).map((item) => ({ table, item }));
+  });
+
 /** The quest or place codes in a pin's tag, such as `gf200` in `gf200_mp_nml`, lower case. */
 export function pinCodes(tag: string): ReadonlyArray<string> {
   return tag
@@ -298,7 +308,10 @@ export function buildContainers(
   const drafts: Array<ContainerDraft> = [];
   for (const placement of containers.toSorted(byVisibilityAndPlace)) {
     const { template } = placement;
-    const names = template.params.flatMap((param) => param.tables.map(({ table }) => table));
+    const names = [
+      ...template.params.flatMap((param) => param.tables.map(({ table }) => table)),
+      ...(placement.placed ?? []),
+    ];
     const known = names.filter((name) => loot.tables.has(name));
     for (const name of names) {
       if (!loot.tables.has(name)) unknownNames.set(name, (unknownNames.get(name) ?? 0) + 1);
@@ -321,11 +334,14 @@ export function buildContainers(
       }
       collectiblePlaces.add(kind, placement.position);
     } else {
-      if (places.near(template.path, placement.position)) {
+      // Containers that hold different quest-placed items are not copies: the Camerlengo's reports
+      // share one shelf, closer than REPEAT_METRES.
+      const placeKey = [template.path, ...(placement.placed ?? [])].join("\n");
+      if (places.near(placeKey, placement.position)) {
         skipped.place++;
         continue;
       }
-      places.add(template.path, placement.position);
+      places.add(placeKey, placement.position);
     }
     const locked = placement.lockedByKey ?? template.lockedByKey;
     const flags: Array<ContainerFlag> = [
@@ -339,7 +355,10 @@ export function buildContainers(
       kind,
       template,
       flags,
-      guaranteed: guaranteedEntries(template, placement.pick ?? template.pick, loot),
+      guaranteed: [
+        ...guaranteedEntries(template, placement.pick ?? template.pick, loot),
+        ...placedEntries(placement, loot),
+      ],
       interior: floorOf(placement.position),
     });
   }
@@ -427,34 +446,44 @@ export function buildContainers(
   // (docs/data-sources.md, Fixed inventories).
   const fixedFind = ({ table, item }: { readonly table: string; readonly item: string }) =>
     loot.tables.get(table)?.fixed === true && loot.items.get(item)?.quest === false;
+  const placedTable = (table: string) => loot.tables.get(table)?.placed === true;
   const rows = drafts.map((draft, at) => {
     const { placement, kind, guaranteed } = draft;
+    const questLayer = draft.flags.includes("quest-layer");
+    // A non-quest item a quest puts in a container is a find as a fixed one is, but not in a quest
+    // layer, whose props (snowballs, bombs, herbs) serve one quest (docs/data-sources.md, Quest-placed items).
+    const find = (entry: { readonly table: string; readonly item: string }) =>
+      fixedFind(entry) ||
+      (!questLayer && placedTable(entry.table) && loot.items.get(entry.item)?.quest === false);
     const treasure = guaranteed.filter((entry) => {
       const known = loot.items.get(entry.item);
       return (
-        known !== undefined &&
-        (known.quest || (known.quality ?? 0) >= RELIC_QUALITY || fixedFind(entry))
+        known !== undefined && (known.quest || (known.quality ?? 0) >= RELIC_QUALITY || find(entry))
       );
     });
+    // A quest item a quest puts there is the journal's: it is listed but makes nothing notable.
+    const counted = treasure.filter(
+      ({ table, item }) => !(placedTable(table) && loot.items.get(item)?.quest === true),
+    );
     const owned = (owners.get(at) ?? []).toSorted(
       Order.mapInput(byText, (entry: { readonly featureId: string }) => entry.featureId),
     );
     const collectible = isCollectible(kind);
     const treasureHunt = !collectible && placement.className === TREASURE_HUNT_CLASS;
-    const questLayer = draft.flags.includes("quest-layer");
     // A quest prop whose only treasure is a quest item is the journal's business, not a find.
     const keepsRelic = treasure.some((entry) => {
       const known = loot.items.get(entry.item);
       return (
         known !== undefined &&
         !known.quest &&
-        ((known.quality ?? 0) >= RELIC_QUALITY || fixedFind(entry))
+        ((known.quality ?? 0) >= RELIC_QUALITY || find(entry))
       );
     });
     const [firstTreasure, ...moreTreasure] = treasure;
     const guaranteedTreasure =
       !collectible &&
       firstTreasure !== undefined &&
+      counted.length > 0 &&
       (!questLayer || treasureHunt || owned.length > 0 || keepsRelic);
     const notable: Array<NotableJson> = [
       ...(guaranteedTreasure && firstTreasure !== undefined
@@ -488,6 +517,7 @@ export function buildContainers(
     const notableList = nonEmpty(notable);
     const badgeList = nonEmpty(badges);
     const flagList = nonEmpty(draft.flags);
+    const placedList = nonEmpty(placement.placed ?? []);
     const expansion = expansionOf(placement.layer);
     return {
       draft,
@@ -502,6 +532,7 @@ export function buildContainers(
           z: centimetres(placement.position.z),
         },
         ...(placement.pick === undefined ? {} : { pick: placement.pick }),
+        ...(placedList === undefined ? {} : { placed: placedList }),
         ...(notableList === undefined ? {} : { notable: notableList }),
         ...(badgeList === undefined ? {} : { badges: badgeList }),
         ...(flagList === undefined ? {} : { flags: flagList }),
@@ -555,10 +586,11 @@ export function buildContainers(
     ],
   });
   const tables = new Set(
-    drafts.flatMap(({ template }) =>
-      template.params.flatMap((param) =>
-        param.tables.map(({ table }) => table).filter((table) => loot.tables.has(table)),
-      ),
+    drafts.flatMap(({ template, placement }) =>
+      [
+        ...template.params.flatMap((param) => param.tables.map(({ table }) => table)),
+        ...(placement.placed ?? []),
+      ].filter((table) => loot.tables.has(table)),
     ),
   );
   return {

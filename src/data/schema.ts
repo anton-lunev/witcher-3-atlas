@@ -546,6 +546,9 @@ export const LootTable = Schema.Struct({
   // A template's own inventory, read as a table (absent before 2026-12-12): each entry is given
   // on its own, none is drawn, so `rolls` says nothing (docs/data-sources.md, Fixed inventories).
   fixed: Schema.optionalKey(Schema.Literal(true)),
+  // Items a quest puts in one container, its giver that quest (absent before 2026-12-12): each
+  // entry is given on its own (docs/data-sources.md, Quest-placed items).
+  placed: Schema.optionalKey(Schema.Literal(true)),
 });
 export type LootTable = typeof LootTable.Type;
 
@@ -916,6 +919,9 @@ export const Container = Schema.Struct({
   template: Schema.Natural,
   // The placement's own pick, which replaces the template's.
   pick: Schema.optionalKey(CountRange),
+  // The tables a quest puts in it, apart from the template's (absent before 2026-12-12;
+  // docs/data-sources.md, Quest-placed items).
+  placed: Schema.optionalKey(Schema.NonEmptyArray(LootTableId)),
   // Absent for a container that is not notable.
   notable: Schema.optionalKey(Schema.NonEmptyArray(NotableRule)),
   // From the items it always holds: a `Quest`-tagged item, an item of quality 4 or more.

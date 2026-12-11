@@ -64,6 +64,7 @@ export function LootSources(props: {
   const lines = [
     ...(ways.manyCreatures ? [t("items.droppedByMany")] : []),
     ...(ways.questLoot ? [t("items.questLootUnknown")] : []),
+    ...(ways.placedUnknown ? [t("items.placedUnknown")] : []),
     ...(ways.shop && !props.soldOnMap ? [t("items.soldUnplaced")] : []),
     ...(ways.containers && !props.heldOnMap ? [t("items.containerLoot")] : []),
     ...(ways.herb && props.pickedOnMap !== true ? [t("items.herbUnplaced")] : []),
@@ -94,6 +95,24 @@ export function LootSources(props: {
                   quest={quest.id}
                   title={title === undefined ? undefined : plainGameText(title)}
                   owner={t("items.questLoot")}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {ways.placed.length === 0 ? null : (
+        <div className="grid gap-1">
+          <h3 className={HEADING}>{t("items.placedIn")}</h3>
+          <div className={QUEST_LIST}>
+            {ways.placed.map((quest) => {
+              const title = textOf(strings, quest.titleStringId);
+              return (
+                <QuestLink
+                  key={quest.id}
+                  quest={quest.id}
+                  title={title === undefined ? undefined : plainGameText(title)}
+                  owner={t("items.placedIn")}
                 />
               );
             })}

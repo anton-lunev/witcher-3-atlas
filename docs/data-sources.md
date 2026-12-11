@@ -1661,37 +1661,39 @@ Since 2026-12-12 the catalogue reads the quest and scene files that hand items o
 | Unnamed, by folder | 154: `dlc/bob/data/quests/` 115, `quests/` 18 (files at its root), `dlc/ep1/data/quests/` 6, `quests/part_2/` 4, `gameplay/community/` 4, `quests/part_1/` 2, and one each in `dlc/dlc15/data/quests/`, `living_world/dialogue/`, `living_world/phases/`, `quests/prologue/` and `quests/sidequests/`; 6 of them outside the quest folders |
 | Scenes parsed (`quest-giver-scenes`); skipped | 156 of 6,222; none |
 | `givenBy` | 274 items, 374 links |
-| `placedBy` | 108 items, 183 links |
-| `unnamedQuest` | 19 items: 17 `given`, 2 `placed` |
+| `placedBy` | 108 items, 183 links; 76 and 134 since Quest-placed items gave 32 of them a place |
+| `unnamedQuest` | 19 items: 17 `given`, 2 `placed` (1 since Quest-placed items) |
 | `rewardOf` | 155 items (110 before, the rest scene rewards) |
 | `notGiven` | 66 (68 before: the Plank and the Zireael sword are given) |
 | Items tab "No known source" | 145 (299 before). Those left are mostly the `NGP Netflix` diagrams, NPC weapons, debug items and 15 notices tied only by `errandStringKey` |
 | Extract time, whole run | 80.2 s (83.7 s on main b56d0d6, which reads no givers) |
 | Catalogue cost | 761,602 to 793,333 bytes, gzip 106,314 to 119,020 (+12.7 KB); the strings, item strings, loot and search files are byte for byte the same |
 
-Not verified: that every placed item can be picked up where it is placed. The atlas draws no pin for it, since the tag would have to be joined to a placed entity. Measured on build 5.0.0.1145604 (debug files left out): 194 `AddItemQuest`, `AddItemQuestExt` and `TransferItemQuest` blocks name a target tag other than `PLAYER`, 118 distinct tags; 65 of the tags are on a layer entity with a stored position, 63 on exactly one. Those entities are mostly containers (`W3AnimatedContainer` 36, `W3Container` 23, `W3treasureHuntContainer` 4, `W3ClueStash` 2): 108 gives of 90 items land on one, most of them the Cammerlengo's `camm_poi_*` chests and `poi_*` notes. Of those containers 28 have a loot parameter and so a container record, 37 have none and are not in the containers file. A pin would need those items in a loot table (the search index lists only the items of shown tables), a container record for the 37, and a rule that a quest item a quest puts there counts as treasure (a guaranteed quest item does not today); it is a design choice, left open. A scene played by a script rather than a quest block is unnamed unless its path carries a quest code.
+A scene played by a script rather than a quest block is unnamed unless its path carries a quest code.
 
-**Save join.** Against the owner's newest save (inventory decoded by `src/saves/decode.ts`, Save files): distinct inventory names in the catalogue 889 of 911 (790 in the loot file before), 888 with a name and 889 with an icon; equipped items 21 of 21 (10 before). The 22 left are items with no name key (scabbards 14, heads 2, and one each of hair, fist, trousers, gloves and boots) and one armour whose key the table lacks.
+### Quest-placed items
 
-### Reproduce
+Since 2026-12-12 an item a quest block puts on a tagged entity counts as that container's content when the tag is on one positioned container (`tools/extract/quest-placed.ts`, owner's ruling of 2026-12-11). Before, such an item only got a `placedBy` line in the catalogue and no pin.
 
-```sh
-pnpm run extract --game-root "<game root>"
-node --input-type=module -e '
-import { readFileSync } from "node:fs";
-import { gzipSync } from "node:zlib";
-const atlas = JSON.parse(readFileSync("public/atlas.json", "utf8"));
-for (const path of [atlas.itemCatalog, atlas.locales[0].itemStrings, atlas.locales[0].strings]) {
-  const raw = readFileSync("public/" + path);
-  console.log(path, raw.length, gzipSync(raw, { level: 9 }).length);
-}
-const { items } = JSON.parse(readFileSync("public/" + atlas.itemCatalog, "utf8"));
-const tally = (values) => Object.fromEntries([...values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map())]);
-const fresh = items.filter((item) => !item.onMap);
-console.log(items.length, fresh.length, tally(fresh.map((item) => item.category)));
-console.log(tally(fresh.map((item) => item.quality ?? 0)), tally(fresh.map((item) => item.expansion ?? "base")));
-'
-```
+- **The gives.** `AddItemQuest`, `AddItemQuestExt` and `TransferItemQuest` blocks whose target tag is not `PLAYER` (Quest givers), from files that count there: a named quest, or an unnamed one in a quest folder. Each give keeps its tag and quantity. The quantity is `quantity` beside `itemName`, or each `items` entry's own (`SItem`, or `SItemExt` with its nested `itemName`). 0 or none stored adds one (`quest_function.ws`), and `TransferItemQuest`'s −1 ("all") is read as one. The quest files are read once, before the layers, so the layer scan knows which tags to look for. The catalogue's gives come from the same pass, narrowed to its items, so the `quest-givers` row is unchanged.
+- **The join.** The layer scan lists every entity with a stored position that carries a wanted tag, in every detailed region (`LootPlacementCollector.tagged`). A tag joins when exactly one such entity carries it in the whole game and that entity is a container: its template has a loot parameter, or its class is container-like (`CONTAINER_LIKE`, Container loot) or one of the fixed container classes (Fixed inventories). A tag on several entities, on none, or on a non-container stays in the catalogue only. `AddItemQuest` fills every entity of its tag (`GetEntitiesByTag`), so a tag on several entities has no one place.
+- **The tables.** Each joined tag gets one loot table per set of quests: `placed <tag>`, then `placed <tag>~2` and so on in quest-set order. `placed: true` marks it. Each entry is given on its own, as a fixed inventory's are, so every entry is `Guaranteed`. Its giver is `Quest` with the quest when exactly one quest plays the give, and with none when no quest or several do. The Camerlengo's reports, for example, are played by both quests the played-file rule finds for the living-world phase. An item two gives of one set put there is one entry with the larger quantity, since such gives may be branches. The table's `source` is the quest file that fills it.
+- **The container.** The joined placement lists its tables in `placed` (`Container.placed`), apart from its template's parameters. A quest puts them there whatever the template's pick, so their items are always held. An entity without a loot parameter of its own becomes a container record, with its template's empty `params` list. It is no longer counted as `no-loot-param`. Two containers of one template within `REPEAT_METRES` are copies only when they hold the same placed tables: the 15 Camerlengo report entities stand on one shelf, a few centimetres apart, each with its own report.
+- **Treasure or plain container.** The rule follows from what quests put there. A placed item that is not a quest item is a find, as a fixed item is (N1), outside a quest layer: the Camerlengo's reports, the Margrave's two lore books, the Lynx sword chest and the Wolf armour. In a quest layer it is not, since those props serve one quest phase (q110's snowballs, q403's bombs, the q401 herb crate, the wine-war bottles). There, as before, only a relic, a treasure hunt or a pin makes the container notable. A placed quest item is the journal's business: it is listed among the container's treasure entries, and it gives the `quest` badge, but on its own it makes nothing notable (the q401 bread, cheese and sausages in Kaer Morhen's kitchen, the q303 wine bottles). So a guaranteed quest item placed this way shows under All containers, unless the container is notable for another reason.
+- **Search and the item view.** A notable container's treasure entries are search finds (Search index), so the reports and lore books gain "Found in" rows. A container a nest or treasure pin owns counts its placed items as found too. In the item view a placed table is no quest loot: its quest is listed under "Placed in the world during", and a table that names no quest adds "Placed in the world during a quest the atlas cannot name." (docs/ui.md section 6.22). An item that now has a place leaves the catalogue's `placedBy`, which lists only items with no place.
+
+| Measure | Build 5.0.0.1145604, read 2026-12-11, on main 0328417 plus this change |
+|---|---|
+| Blocks and tags | 197 add blocks name a tag other than `PLAYER`, 119 tags (debug files left out). 107 tags have a give that counts (`quest-placed` found). Of the 12 left, 3 only move Geralt's own item (`q704_dropped_potion_container_01` and `_02`, `q001_herbs_storage`) and 9 name no item an item file defines (among them the `th1010_*_fix` tags, which name loot tables, and the `mq2010_chest_*` tags) |
+| Joined | 53 tags, 53 containers. Classes: `W3AnimatedContainer` 29, `W3Container` 20, `W3treasureHuntContainer` 4. By region: Toussaint 18, Kaer Morhen 24, Velen-Novigrad 9, Skellige 1, Vizima 1 |
+| Left in the catalogue | 51 tags on no positioned entity, 2 on several, 1 on a non-container (`painting_slot_05`, a `W3HouseGenericDecoration` of Corvo Bianco) |
+| Tables and items | 55 placed tables (2 tags have two quest sets), 81 entries, 68 items; 29 tables name their quest |
+| Container records | 24 joined containers already had one; 29 are new (18,324 → 18,353 containers). No existing container or table changed, except `placed`, `notable` and `badges` on the joined ones |
+| Notable | 746 → 765 (+19: 14 Camerlengo reports, the two lore bookshelves, the Kaer Morhen alchemy shelves, the Wolf armour chest and the Lynx sword chest). 27 of the 53 are notable. Outside quest layers, all 24 that hold a non-quest item; of the 9 that hold only quest items, 3 for another reason (treasure hunt or pin). None of the 20 in quest layers |
+| Catalogue | `placedBy` 108 items, 183 links → 76 items, 134 links; `unnamedQuest` `placed` 2 → 1; `onMap` 2,440 → 2,475; loot items with a name 2,401 → 2,436; search item rows 1,958 → 1,979 |
+| Cost, gzip at level 9 | loot +3.2 KB, search +0.8 KB, catalogue −0.4 KB, English strings +0.5 KB, every region's full containers file together +4.0 KB, featured files +2.4 KB |
+
+Not verified: that the quest whose block fills a container has run when the player opens it. The card says which quest puts each item there, and a container in a quest layer is flagged as before. Also not verified: that a tag the layers place nowhere names an entity spawned at run time, an NPC or a community's. A scene's `AddItemOnNPC_S` that places an item is not joined: it names a person.
 
 ## Container loot
 
@@ -1721,7 +1723,7 @@ Placed effect: 9 bodies (sk31, sk103, sk38, de11, gr34, gr39, gr40, gr41, sb24) 
 
 ### Rules
 
-- **Repeats (C2).** Containers visible from the start come first, then each group in layer path and chunk order, so a visible copy is kept before a hidden one. A container with the class and GUID of one before it is left out, and so is one with the template of one kept before it within 0.1 m (`REPEAT_METRES`). A hollow tree or beehive instead follows the Collectibles rule: less than 0.2 m from one of its kind (`REPEAT_DISTANCE`), so each such pin keeps exactly its own container. White Orchard's winter world repeats most of the summer world's containers (153 by GUID, 178 by template, 6 hives by the Collectibles rule).
+- **Repeats (C2).** Containers visible from the start come first, then each group in layer path and chunk order, so a visible copy is kept before a hidden one. A container with the class and GUID of one before it is left out, and so is one with the template and quest-placed tables (Item catalogue, Quest-placed items) of one kept before it within 0.1 m (`REPEAT_METRES`). A hollow tree or beehive instead follows the Collectibles rule: less than 0.2 m from one of its kind (`REPEAT_DISTANCE`), so each such pin keeps exactly its own container. White Orchard's winter world repeats most of the summer world's containers (153 by GUID, 178 by template, 6 hives by the Collectibles rule).
 - **Unknown tables.** A container all of whose tables are in no loot file is left out (`unknown-loot-name`); one with some known tables keeps those.
 - **Kind.** A beehive or hollow tree by the rules of Collectibles; otherwise from the template's file name, then its folder: `corpse|remains|body|dead`, `barrel`, `chest|trunk`, `sack|bag`, `crate|box`, else `other`. `other` holds market bundles, cupboards, bookshelves, shelves and baskets.
 - **Flags.** `quest-layer` for a layer under a `quest/` or `quests/` folder (C1: many are props of one quest phase; the extractor has no layer-activation model). `hidden-at-start` for a layer group hidden at start (Collectibles). `locked` from the placement's `lockedByKey`, else its template's; `key` the item that opens it. `looting-disabled` from `disableLooting`. `factOnOpen` from `factOnContainerOpened`.
@@ -1734,7 +1736,7 @@ Placed effect: 9 bodies (sk31, sk103, sk38, de11, gr34, gr39, gr40, gr41, sb24) 
 
 The game's own test for an important item is the tag `Quest` or quality 4 and above (Items, above). A container is notable when one of these holds, each kept with its evidence:
 
-- **N1, `GuaranteedTreasure`:** it always holds a quest item or one of quality 4 or more. "Always" means: the parameter is always present or the pick takes every parameter; the parameter takes every one of its tables; the table carries no chance below 100; and the entry's odds are `Guaranteed`. The entries are listed. Not for hollow trees and beehives. In a quest layer (C1), N1 holds when a guaranteed item has quality 4 or more and no `Quest` tag, or when N2 or N3 also holds: a quest prop whose only treasure is a quest item (letters, keys, `q308` sermons) is the journal's business, while Blood and Wine places its Grandmaster and Manticore schematic chests in `quests/minor_quests/th700_red_wolf/**` and `th701_archmaster_gear/**` as plain containers.
+- **N1, `GuaranteedTreasure`:** it always holds a quest item or one of quality 4 or more (for what a quest puts in it, Item catalogue, Quest-placed items). "Always" means: the parameter is always present or the pick takes every parameter; the parameter takes every one of its tables; the table carries no chance below 100; and the entry's odds are `Guaranteed`. The entries are listed. Not for hollow trees and beehives. In a quest layer (C1), N1 holds when a guaranteed item has quality 4 or more and no `Quest` tag, or when N2 or N3 also holds: a quest prop whose only treasure is a quest item (letters, keys, `q308` sermons) is the journal's business, while Blood and Wine places its Grandmaster and Manticore schematic chests in `quests/minor_quests/th700_red_wolf/**` and `th701_archmaster_gear/**` as plain containers.
 - **N2, `TreasureHunt`:** the class `W3treasureHuntContainer`, the game's class for diagram and treasure-hunt chests.
 - **N3, `PinnedByGame`:** a treasure pin or a nest pin owns it; the pin's ID and distance are kept.
 

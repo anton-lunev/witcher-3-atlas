@@ -27,14 +27,19 @@ export function CatalogSources(props: {
   const { t } = useTranslation();
   const { entry, strings, ways } = props;
   const notLoot = (quests: ReadonlyArray<QuestRef>) =>
-    quests.filter((quest) => !ways?.quests.some((each) => each.id === quest.id));
+    quests.filter(
+      (quest) =>
+        !ways?.quests.some((each) => each.id === quest.id) &&
+        !ways?.placed.some((each) => each.id === quest.id),
+    );
   const groups = [
     { heading: t("items.givenIn"), quests: notLoot(entry.givenBy) },
     { heading: t("items.placedIn"), quests: notLoot(entry.placedBy) },
   ].filter(({ quests }) => quests.length > 0);
   // The loot's own line says so when a quest's loot holds it.
   const unnamed =
-    ways === undefined || (!ways.questLoot && ways.quests.length === 0)
+    ways === undefined ||
+    (!ways.questLoot && ways.quests.length === 0 && !ways.placedUnknown && ways.placed.length === 0)
       ? entry.unnamedQuest
       : undefined;
   const diagrams = entry.craftedBy.map((diagram) => ({
