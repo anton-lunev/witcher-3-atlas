@@ -169,6 +169,12 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
     "content/content0/bundles/startup.bundle",
     "content/content0/en.w3strings",
     "content/content0/texture.cache",
+    "saves/fixture-64-no-playthrough.sav",
+    "saves/fixture-64.sav",
+    "saves/fixture-66.sav",
+    "saves/fixture-68.sav",
+    "saves/fixture-other-playthrough.sav",
+    "saves/fixture-truncated.sav",
   ]);
   expect(contentsOf(second)).toEqual(contentsOf(root));
   const foreign = emptyDir();

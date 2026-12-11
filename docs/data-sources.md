@@ -21,7 +21,7 @@ Local examples include `velen-novigrad-overview.jpg`, `werewolf-lair.png` and `c
 | Additional locations | World layers include cave, herb, loot and encounter resources. A Crow's Perch werewolf-lair world layer and a matching named floor texture were observed. | Link by instance references and transforms. A matching filename alone cannot verify the floor or the entrance. |
 | Quests | Join `.journal`, `.w2quest`, `.w2phase` and world layers. Verified resource family `sq107` includes the journal, graph, phase and map layers for the vault gate, clue-search area and uncursing circle. | Extract objective IDs, links, radii, branches, conditions and localized strings. These source files were identified; objective placements have not been validated end to end. |
 | Locales | 18 files named `{ar,br,cn,cz,de,en,es,esmx,fr,hu,it,jp,kr,pl,ru,tr,ua,zh}.w3strings`. | Map depot codes to browser locale tags and retain untranslated IDs in a coverage report. Decoded on 2026-12-07: container version 164 with UTF-8 text, about 97,000 strings and 17,100 keyed strings per locale. `cn` is Simplified Chinese and `zh` is Traditional Chinese, checked on four place names. Arabic text is stored as presentation forms (U+FB50–FDFF, U+FE70–FEFF) in 99.5% of Arabic strings, with transliterated names in parentheses: apply compatibility normalisation for search (NFKC before tokenising, NFKD in the fold) and verify rendering. This installation has no `dlc/` folder: Hearts of Stone and Blood and Wine text is in the same `content/content0` tables. The container layout is described under Text tables below. |
-| Progress | Read a user-selected PC `.sav`. A local format-68 sample used SNFHFZLC, LZ4 blocks and a SAV3 stream. Verified `worldInfo/world`, `universe/Player/position` and `rotation`, `CCommonMapManager` tag lists, quest-pin states and journal statuses. In that single sample, 271 of 276 distinct discovered tags matched extracted pin names exactly. | Validate versions independently and preserve unknown IDs and overlapping tag sets. Completion, interior visits, and cross-playthrough selection need explicit evidence. No production watcher or browser decoder has been built. |
+| Progress | Read a user-selected PC `.sav`. A local format-68 sample used SNFHFZLC, LZ4 blocks and a SAV3 stream. Verified `worldInfo/world`, `universe/Player/position` and `rotation`, `CCommonMapManager` tag lists, quest-pin states and journal statuses. In that single sample, 271 of 276 distinct discovered tags matched extracted pin names exactly. | Validate versions independently and preserve unknown IDs and overlapping tag sets. Completion, interior visits, and cross-playthrough selection need explicit evidence. The decoder is described under Save files below; no production watcher has been built. |
 
 ## Primary references
 
@@ -2045,7 +2045,6 @@ Not verified:
 - Starts for the 276 quests with no marker, and the 20 ambiguous and 44 unattached markers.
 - Why 33 cache tags and 159 journal pins have no entity anywhere.
 - Whether an interior area's polygon equals the walkable cave or building. It is the minimap's trigger region. Component-kind interiors were not part of the inside test.
-- Save files, and references to quests by GUID inside them.
 - The game's mount order for add-on quest level tables: the extractor applies them in `.reddlc` path order and does not report a same-name conflict (`tools/extract/quest-levels.ts`).
 
 ## Merchants
@@ -2429,3 +2428,111 @@ for (const { region, groups } of totals.regions)
   console.log(region, groups.reduce((sum, group) => sum + group.total, 0), groups.map((group) => group.group + " " + group.total).join(", "));
 '
 ```
+
+## Save files
+
+The layout of the PC `.sav` files of save versions 64, 66 and 68, as `src/saves/` reads them. Read on 2026-12-10 from the owner's 55 saves, written by builds up to `5.0.0.1145604`; checked again on the same 55 files with `decodeSave`. The saves are personal data: only counts are recorded here, and the fixtures (`tools/fixtures/save.ts`) are written from values in the tests.
+
+### File
+
+Every multi-byte number is little-endian.
+
+| Offset | Size | Meaning |
+|---|---|---|
+| 0 | 8 | `SNFH` `FZLC` |
+| 8 | u32 | chunk count, 1 to 64 |
+| 12 | u32 | header size, 3,084 in every save of versions 64, 66 and 68 inspected (55 files) |
+| 16 | 12 × count | per chunk: compressed size, decompressed size, the file offset where the next chunk starts (0 after the last) |
+| header size | | the chunks back to back, up to the last byte of the file |
+
+**Chunks.** Each chunk is one raw LZ4 block, with no frame and no checksum, decoded by `src/saves/formats/lz4.ts` (hand-written, D10). Every chunk but the last decompresses to exactly 1,048,576 bytes. Version 64 saves with a body under 1 MiB have one chunk. The bodies inspected run from 731,975 to 5,731,042 bytes.
+
+### Body
+
+| Where | Meaning |
+|---|---|
+| 0 | `SAV3`, then u32 save version (68), u32 game version (29), u32 resource version (164) |
+| 16 | `BS`/`VL`/`OP`/`SS` records in tree order |
+| end − 6 | u32: the file offset of the variable index |
+| end − 2 | `SE` |
+
+The body stores positions as **file offsets**: body offset plus header size. Just before the variable index sit four tables:
+
+- `RB`: the root index. A u32 count, then per root a u16 name and a u32 file offset. The newest save has 34 roots.
+- `NM` `MANU`: the string table. A u32 count, a u32 0, then per string a u8 length and the ASCII bytes. Name indexes are 1-based. The newest save has 8,930 names. Four zero bytes follow the last string.
+- `ENOD`: a u32 file offset of `NM`, then a u32 file offset of `RB`.
+- `SC`: the variable index. A u32 count, then per variable a u32 file offset and a u32 size, up to end − 6. A `BS` record's size spans its children. The newest save has 89,823 variables; the index is not in offset order, and no two variables share an offset.
+
+A block's children follow one another with no gap, so the decoder steps from a child to the next by the child's size in the index. About 3,900 entries point inside `VL` values (the fields of a `Vector` and the like) and are never reached that way.
+
+**Records.**
+
+- `BS`: a u16 name.
+- `VL`: a u16 name, a u16 type, then the value. Its size comes from the index.
+- `SS`: a u32 size of the payload (the index counts the 6 bytes before it too), then a nested stream that the index does not enter. The stream begins with `SXAP` and the same three u32 as `SAV3`, followed by:
+  - `BLCK`: a u16 name, a u32 size, then children;
+  - `AVAL` and `PORP`: a u16 name, a u16 type, a u32 size, then the value;
+  - `ROTS`: a u32 size, then a nested `SXAP`, ending at the 4-byte marker `STOR`.
+- A `PORP` of a `handle:` type holds 9 bytes (a u8, a u8, a u32, the u16 class name, a u8) and then a CR2W property list: per property a u16 name, a u16 type and a u32 size that counts those 4 bytes, then the value. Name 0 ends the list. Only the level manager's meaning is used.
+
+**Values.**
+
+- `Bool`, `Uint8`: 1 byte.
+- `Int32`, `Uint32`, `Float`: 4 bytes. `Uint64`: 8 bytes.
+- `String` (versions 66 and 68): a u8 header, then the bytes. Bit 7 set means one byte per character, and the low 7 bits are the length. No string the atlas reads lacks bit 7.
+- `StringAnsi` (version 64 only, in place of `String`): a u8 length, then the bytes, which end with a NUL. The NUL is stripped; a `String`'s bytes are kept as they are.
+- `CName` and enums: a u16 name index.
+- `CGUID`: 16 bytes, written in the atlas as four little-endian u32 in upper-case hex joined by `-`, the extractor's `readGuid` form.
+- `IdTag`: a u8 dynamic flag, then a `CGUID`.
+- `Vector`, `EulerAngles`: 1 byte, then per field a u16 name, a u16 type and an f32, ending with a u16 0.
+
+### Blocks the atlas reads
+
+The counts are from the newest save.
+
+| Data | Path | Layout | Newest save |
+|---|---|---|---|
+| Playthrough | `saveInfo/playthroughId` | `String`, 16 hex digits | present in 68, 66 and in 64 from game version 23; absent in game version 18 |
+| World | `worldInfo/world` | `String`, a depot path with `\`; the snapshot writes `/` | |
+| Player | `universe/Player/position`, `rotation` | `Vector` x, y, z, w in metres; `EulerAngles` pitch, yaw, roll in degrees | |
+| Level | the first `PORP levelManager` of type `handle:W3LevelManager` inside `universe`, in a world's entity store | class `W3LevelManager`; its CR2W property `level`, `Int32` | present |
+| Journal | `CJournalManager/JActiveEntries`: `Size`, then `SJournalEntryStatus` × `Size` | each holds `path` (the chain of `guid` `CGUID`, `resource` `String`, `flags` `Uint8` from the journal group down to the entry), `status` `EJournalStatus` (`JS_Inactive`, `JS_Active`, `JS_Success`, `JS_Failed`), `JEntryUnread` `Bool` | 2,264 entries |
+| Tracked quest | `CWitcherJournalManager/JTrackedQuest/guid` | `CGUID`; all zero when nothing is tracked | present |
+| Map pins | `CCommonMapManager/KnownMapPinTags`, `DiscoveredMapPinTags`, `DisabledMapPinTags` | `Size`, then `MapPinTag` `CName` × `Size`, 8 bytes each | 190, 283, 107 |
+| Opened containers | `ContainerManagerSaveInfo` → `SS` → `SXAP` | u32 count, then per entry a u8 dynamic flag, a 16-byte GUID and a u16 (probably a slot mask; unused) | 2,204, of which 2,185 static |
+| Gwent | `CR4GwintManager/SBCollectionCardSize`, `SBLeaderCollectionCardSize` | `Size`, then `SBCollectionCard`/`SBLeaderCollectionCard` (`cardIndex` `Int32`, `numCopies` `Int32`) × `Size` | 59 distinct cards |
+
+**Not read.** `facts` (8,566 facts in 385 KB), `community`, `questSystem`, the world entity stores apart from the level scan, and the sidecar `.json` and `.png`. The `.json` exists only from version 66. It holds the build, the versions, the platform and the mod list, and no progress or time. Its repeated `mod` keys make it lossy under `JSON.parse`.
+
+### Checks
+
+`decodeSave` (`src/saves/decode.ts`) returns `Decoded`, `UnsupportedVersion` or `Corrupt` (`SaveDecodeResult` in `src/data/schema.ts`). Every read goes through `src/saves/formats/reader.ts`, which checks bounds and names the offset of a failure: a file offset in the header and the chunks, body offset plus 3,084 in the body.
+
+- A file over 64 MiB (`SAVE_FILE_LIMIT`), a header size other than 3,084 (`SAVE_HEADER_SIZE`), a chunk count outside 1 to 64, a chunk over 1 MiB, a short chunk before the last, a wrong next-chunk offset, or bytes after the last chunk are corrupt.
+- Compressed sizes that add up to more than the bytes after the header give `truncated: true`, as does a file shorter than its header: a save still being written. Nothing else is truncated.
+- LZ4 fails on output past the declared size, on a block that ends early or decodes short, and on a match offset of 0 or one that reaches before the block's start.
+- Every stored file offset minus 3,084 must fall inside the body. The variable index must end exactly at end − 6, and no two variables may share an offset.
+- Counts have caps, checked before the bytes because a list of repeated entries compresses into a small file: names at most 65,535 (`SAVE_NAME_LIMIT`; name indexes are u16), roots at most 1,024 (`SAVE_ROOT_LIMIT`; 34 in the newest save), variables at most 2,097,152 (`SAVE_VARIABLE_LIMIT`; the newest save's density gives about 1.05 million in a 64 MiB body), and each journal, pin tag, container and Gwent list at most 131,072 (`SAVE_LIST_LIMIT`; the newest save's largest list is 2,264, and the atlas has about 57,726 keys a save can mark).
+- Every count is checked against the bytes left before the loop that reads it: names (1 byte each), roots (6), variables (8), journal entries (38), pin tags (8), containers (19) and Gwent cards (24). A list must end where its block ends.
+- A playthrough ID that is not 16 lower-case hex digits (all 51 decodable saves match), a name index of 0 or past the string table, a value of an unexpected type, `StringAnsi` outside version 64, a journal status outside the four, a container flag other than 0 or 1 and a float that is not finite are corrupt.
+- Save versions other than 64, 66 and 68 are `UnsupportedVersion`, and so is a version 64 save without `playthroughId`, with its game version: switch detection needs the ID.
+
+### Measured
+
+`decodeSave` in Node 26.14.0 on 2026-12-10, over the 55 saves:
+
+| Save version / game version | Files | Result |
+|---|---|---|
+| 68 / 29 | 13 | Decoded |
+| 66 / 29 | 1 | Decoded |
+| 64 / 27 | 12 | Decoded |
+| 64 / 23 | 25 | Decoded |
+| 64 / 18 | 4 | `UnsupportedVersion` (no playthrough ID) |
+
+The newest save (a 1.5 MB file, a 5.7 MB body in 6 chunks) decodes in about 20 ms median, about 7 ms of it LZ4. Over 10 runs of each of the 13 version 68 saves, the slowest run took 26.1 ms.
+
+### Not verified
+
+- The meaning of the u16 after each opened container, the 9 handle bytes before the class name, and the 4 zero bytes after the string table.
+- `String` values longer than 127 characters or without bit 7, which no block the atlas reads holds.
+- Saves of other platforms, of New Game+, and of builds other than those listed; saves from Toussaint, whose world path did not occur.

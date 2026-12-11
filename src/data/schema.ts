@@ -1513,3 +1513,62 @@ export const AtlasEntry = Schema.Struct({
   completionKeys: Schema.optionalKey(Schema.String),
 });
 export type AtlasEntry = typeof AtlasEntry.Type;
+
+// Save sync (Task 7): what the decoder reads from a save, and why a save is not read
+// (docs/superpowers/plans/2026-12-10-save-sync.md, section 2).
+export const PlaythroughId = Schema.String.pipe(Schema.brand("PlaythroughId"));
+export type PlaythroughId = typeof PlaythroughId.Type;
+
+export const JournalStatus = Schema.Literals(["inactive", "active", "success", "failed"]);
+export type JournalStatus = typeof JournalStatus.Type;
+
+export const SaveSnapshot = Schema.Struct({
+  saveVersion: Schema.Literals([64, 66, 68]),
+  playthrough: PlaythroughId,
+  // A depot path with "/" separators, as atlas.json's region worlds.
+  world: Schema.String,
+  player: Schema.Struct({
+    x: WorldMetres,
+    y: WorldMetres,
+    z: WorldMetres,
+    yaw: Schema.Finite,
+    level: Schema.optionalKey(Schema.Int),
+  }),
+  known: Schema.Array(Schema.String),
+  discovered: Schema.Array(Schema.String),
+  disabled: Schema.Array(Schema.String),
+  // Every journal entry: its GUID, its parent's GUID (absent for a group) and its status.
+  journal: Schema.Array(
+    Schema.Struct({
+      guid: Schema.String,
+      parent: Schema.optionalKey(Schema.String),
+      status: JournalStatus,
+    }),
+  ),
+  // The static IdTags of the opened containers. Dynamic ones (19 in the newest save) are dropped.
+  opened: Schema.Array(Schema.String),
+  // [cardIndex, copies], collection and leader cards together.
+  gwent: Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])),
+  trackedQuest: Schema.optionalKey(Schema.String),
+});
+export type SaveSnapshot = typeof SaveSnapshot.Type;
+
+export class UnsupportedSaveVersion extends Schema.TaggedError<
+  UnsupportedSaveVersion,
+  { readonly brand: unique symbol }
+>()("UnsupportedSaveVersion", { saveVersion: Schema.Int, gameVersion: Schema.Int }) {}
+
+export class CorruptSave extends Schema.TaggedError<
+  CorruptSave,
+  { readonly brand: unique symbol }
+>()("CorruptSave", {
+  offset: Schema.Int,
+  reason: Schema.String,
+  // True when the bytes stop early: a file still being written. Only these are retried.
+  truncated: Schema.Boolean,
+}) {}
+
+export type SaveDecodeResult =
+  | { readonly _tag: "Decoded"; readonly snapshot: SaveSnapshot }
+  | { readonly _tag: "UnsupportedVersion"; readonly error: UnsupportedSaveVersion }
+  | { readonly _tag: "Corrupt"; readonly error: CorruptSave };
