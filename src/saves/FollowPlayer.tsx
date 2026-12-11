@@ -1,9 +1,9 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
+import type OlMap from "ol/Map";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { RegionId } from "../data/schema.ts";
-import type OlMap from "ol/Map";
-import { coveredPadding } from "../interiors/go-inside.ts";
+import { centreFor, coveredPadding } from "../interiors/go-inside.ts";
 import { useMap } from "../map/MapContext.ts";
 import { moveAndZoomTo, moveTo } from "../map/motion.ts";
 import { parseRegionSearch } from "../state/url.ts";
@@ -17,28 +17,27 @@ const ON_PLAYER_PX = 2;
 // 6.26).
 const FOLLOW_ZOOM = 2;
 
-// The view centre that puts a point in the middle of the map the panels leave open, as OpenLayers'
-// centerOn does for a turned view. Under the phone's sheet the window's middle is not in view.
+// The view centre that puts the player in the middle of the map the panels leave open.
 function centreInOpen(
   map: OlMap,
-  [x, y]: readonly [number, number],
+  player: readonly [number, number],
   resolution: number,
 ): [number, number] {
   const [width = 0, height = 0] = map.getSize() ?? [];
   const [top, right, bottom, left] = coveredPadding(map, width, height);
-  const rotation = map.getView().getRotation();
-  const cos = Math.cos(-rotation);
-  const sin = Math.sin(-rotation);
-  const turnedX =
-    x * cos - y * sin + (width / 2 - (left + (width - left - right) / 2)) * resolution;
-  const turnedY = y * cos + x * sin + (top + (height - top - bottom) / 2 - height / 2) * resolution;
-  return [turnedX * cos + turnedY * sin, turnedY * cos - turnedX * sin];
+  const open = [left + (width - left - right) / 2, top + (height - top - bottom) / 2] as const;
+  const [x = 0, y = 0] = centreFor(
+    [...player],
+    [width, height],
+    open,
+    resolution,
+    map.getView().getRotation(),
+  );
+  return [x, y];
 }
 
-// Follow player (docs/ui.md 6.26): each new snapshot centres the map on the player at the current
-// zoom, switching region when needed; on a phone the player sits in the part the sheet leaves open.
-// A move that leaves the player, or a selection, turns it off; the zoom buttons zoom about the
-// centre, so they keep it on.
+// Follow player (docs/ui.md 6.26): each snapshot centres the player, on a phone in the map the
+// sheet leaves open. A move off the player or a selection turns it off; the zoom buttons do not.
 export function FollowPlayer(props: {
   readonly region: RegionId;
   readonly selected: string | undefined;

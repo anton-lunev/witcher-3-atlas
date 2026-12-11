@@ -186,6 +186,12 @@ describe("a supported save decodes to the spec's values", () => {
     });
   });
 
+  test("an entity without itemSlots gives no inventory, and the rest of the save decodes", () => {
+    const { inventory: _, ...rest } = SNAPSHOT;
+    const result = decodeSave(writeSave({ ...SPEC, fault: { _tag: "NoSlots" } }));
+    expect(result).toStrictEqual({ _tag: "Decoded", snapshot: rest });
+  });
+
   test("an entity whose component is not an inventory gives no inventory", () => {
     const { inventory: _, ...rest } = SNAPSHOT;
     const result = decodeSave(writeSave({ ...SPEC, fault: { _tag: "OtherComponent" } }));
@@ -363,11 +369,6 @@ describe("a damaged save is corrupt", () => {
       /^an item runs past its inventory$/,
     ],
     ["tags that end in no 0", { _tag: "TagsNoEnd" }, /^an item's tags have no end$/],
-    [
-      "an entity with no itemSlots",
-      { _tag: "NoSlots" },
-      /^the inventory's entity has no itemSlots$/,
-    ],
     [
       "a byte after the 32 slots",
       { _tag: "SlotsTrailer" },

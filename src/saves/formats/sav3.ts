@@ -638,15 +638,16 @@ function readItems(
 }
 
 // `itemSlots`, one SItemUniqueId per EEquipmentSlots value (docs/data-sources.md, Inventory).
+// Undefined without the property: the gear is unknown, so the entity gives no inventory.
 function readSlots(
   tree: SaveTree,
   stream: number,
   end: number,
   items: ReadonlyArray<StoredItem>,
-): EntityInventory["equipped"] {
+): EntityInventory["equipped"] | undefined {
   const reader: SaveReader = tree.reader;
   const at = findProperty(tree, stream, end, "itemSlots", "array:2,0,SItemUniqueId");
-  if (at === undefined) reader.fail("the inventory's entity has no itemSlots", stream);
+  if (at === undefined) return undefined;
   const start = at + 12;
   const stop = start + reader.u32(at + 8);
   if (stop > end || stop - start < 4) reader.fail("itemSlots runs past its entity", at);
@@ -707,7 +708,8 @@ function readEntityInventory(
   const end = stream + tree.size(stream);
   const items = readItems(tree, entityComponents(tree, stream, end), end, saveVersion);
   if (items === undefined) return undefined;
-  return { items, equipped: readSlots(tree, stream, end, items) };
+  const equipped = readSlots(tree, stream, end, items);
+  return equipped === undefined ? undefined : { items, equipped };
 }
 
 const row = ({ item, quantity }: StoredItem): SaveRow => ({ item, quantity });

@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { progressFileOf } from "../../src/saves/progress.ts";
-import { readSaveSource, writeSaveSource } from "../../src/saves/save-store.ts";
+import { PROGRESS_FILE_SOURCE, progressFileOf } from "../../src/saves/progress.ts";
+import { readImportedSaves, readSaveSource, writeSaveSource } from "../../src/saves/save-store.ts";
 import { addImportedSave } from "../../src/saves/save-store.ts";
 import { fill, quiet, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
@@ -619,4 +619,80 @@ test("a progress file whose save cannot be stored imports no marks and says so",
       Object.keys(JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries ?? {}),
     )
     .toEqual([`quest:${Q1}`]);
+});
+
+const FOUND = { manual: { source: "manual", state: "found" } } as const;
+const progressInput = () => {
+  const input = settings()
+    .element()
+    .querySelector<HTMLInputElement>('input[type="file"][accept=".json,application/json"]');
+  if (input === null) throw new Error("Missing progress file input");
+  return input;
+};
+const chooseProgress = (text: string) =>
+  userEvent.upload(
+    progressInput(),
+    new File([text], "progress.json", { type: "application/json" }),
+  );
+const progressText = (marks: ReadonlyArray<string>, withSave: boolean) =>
+  JSON.stringify(
+    progressFileOf(
+      { version: 1, entries: Object.fromEntries(marks.map((key) => [key, FOUND])) },
+      withSave ? saveSource({ entries: { [`feature:${CROSSING}`]: "discovered" } }) : undefined,
+      "fixture",
+    ),
+  );
+// Only the marks' key fails, as a full or blocked localStorage does; the save choice still writes.
+const failMarks = () => {
+  const write = Object.getOwnPropertyDescriptor(Storage.prototype, "setItem")?.value;
+  return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    key,
+    value,
+  ) {
+    if (key === "atlas.progress") throw new DOMException("full", "QuotaExceededError");
+    Reflect.apply(write, this, [key, value]);
+  });
+};
+const savedChoice = () =>
+  JSON.parse(localStorage.getItem("atlas.saveChoice") ?? '{"mode":"latest"}');
+
+test("a Replace with a save whose marks cannot be written puts the stored save and its pin back", async () => {
+  await Effect.runPromise(writeSaveSource(saveSource()));
+  const marks = JSON.stringify({ version: 1, entries: { [`quest:${Q1}`]: FOUND } });
+  localStorage.setItem("atlas.progress", marks);
+  await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
+  await openSettings();
+  await chooseProgress(progressText([`feature:${CROSSING}`], true));
+  const failing = failMarks();
+  await settings().getByRole("button", { name: en.progress.replace, exact: true }).click();
+  await expect.element(settings().getByText(en.progress.unavailable)).toBeVisible();
+  failing.mockRestore();
+  expect((await Effect.runPromise(readSaveSource))?.label.file).toBe("QuickSave_1.sav");
+  expect(await Effect.runPromise(readImportedSaves)).toEqual([]);
+  expect(savedChoice()).toEqual({ mode: "latest" });
+  expect(localStorage.getItem("atlas.progress")).toBe(marks);
+});
+
+test("a Replace without a save whose marks cannot be written keeps the progress file's save", async () => {
+  await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
+  await openSettings();
+  await chooseProgress(progressText([`quest:${Q1}`], true));
+  await settings().getByRole("button", { name: en.progress.merge, exact: true }).click();
+  await expect
+    .poll(() => Effect.runPromise(readSaveSource).then((source) => source?.label.file))
+    .toBe(PROGRESS_FILE_SOURCE);
+  const marks = localStorage.getItem("atlas.progress");
+  const pinned = savedChoice();
+  expect(pinned.mode).toBe("pinned");
+  const imported = await Effect.runPromise(readImportedSaves);
+  await chooseProgress(progressText([`feature:${CROSSING}`], false));
+  const failing = failMarks();
+  await settings().getByRole("button", { name: en.progress.replace, exact: true }).click();
+  await expect.element(settings().getByText(en.progress.unavailable)).toBeVisible();
+  failing.mockRestore();
+  expect((await Effect.runPromise(readSaveSource))?.label.file).toBe(PROGRESS_FILE_SOURCE);
+  expect(await Effect.runPromise(readImportedSaves)).toEqual(imported);
+  expect(savedChoice()).toEqual(pinned);
+  expect(localStorage.getItem("atlas.progress")).toBe(marks);
 });
