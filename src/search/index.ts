@@ -355,6 +355,9 @@ class MiniSearchIndex implements SearchIndex {
         const card = file.cards[at];
         const name = game(strings, card?.nameStringId);
         if (card === undefined || name === undefined) return [];
+        // A card no one gives would open a view with nothing on it.
+        if ([card.won, card.sold, card.found, card.quests].every((list) => list.length === 0))
+          return [];
         const detail = [
           this.#count(card.won.length, (count, formatted) =>
             i18next.t("items.wonFromCount", { count, formatted }),

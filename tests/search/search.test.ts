@@ -376,6 +376,27 @@ test("a card is one row that counts its places, and opens like an item", () => {
   expect(index.row("card:0")).toEqual(crach);
 });
 
+test("a card no one gives has no row, since choosing it would land on nothing", () => {
+  const unsourced = buildIndex({
+    file: Schema.decodeSync(SearchFile)({
+      ...encoded,
+      cards: [...encoded.cards, { nameStringId: "51", won: [], sold: [], found: [], quests: [] }],
+    }),
+    strings: Schema.decodeSync(StringsFile)({
+      locale: "en",
+      strings: { ...strings.strings, "51": "Crach's Shadow" },
+    }),
+    legend: undefined,
+    entry,
+  });
+  expect(
+    unsourced
+      .search("crach")
+      .get("cards")
+      ?.map((row) => row.name),
+  ).toEqual(["Crach an Craite"]);
+});
+
 test("a row is found again by its key, also one the list would number", () => {
   const rows = index.search("blacksmith").get("people") ?? [];
   const second = rows[1] ?? fail();
