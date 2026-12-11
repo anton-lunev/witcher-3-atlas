@@ -14,7 +14,7 @@ import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { entryLevel, levelLabel, signName } from "./model.ts";
 import { MonsterIcon } from "./MonsterIcon.tsx";
 import { Resistances } from "./Resistances.tsx";
-import { healthLabel, places } from "./traits.ts";
+import { healthLabel, places, useTraitNames } from "./traits.ts";
 import { useNamedItems } from "./useNamedItems.ts";
 
 export type OpenEntry = (id: BestiaryId, opener: HTMLElement) => void;
@@ -162,7 +162,8 @@ function PreviewTraits(props: {
   const ids = entry.weaknesses.flatMap((w) => (w._tag === "Item" ? [w.item] : []));
   const loot = successOf(useDataAtom(lootAtom));
   const { items, strings } = useNamedItems(ids, lootIndex(loot).items, props.strings);
-  const health = healthLabel(entry, t, i18n.language);
+  const names = useTraitNames(props.strings);
+  const health = healthLabel(entry, names, t, i18n.language);
   const count = places(entry);
   return (
     <>
@@ -191,7 +192,7 @@ function PreviewTraits(props: {
           </ul>
         </section>
       )}
-      <Resistances compact values={entry.resistances ?? []} />
+      <Resistances compact values={entry.resistances ?? []} names={names} />
       <p className="text-w3-sub">
         {count === 0
           ? t("monster.view.unplaced")

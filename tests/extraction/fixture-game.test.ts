@@ -210,6 +210,8 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9001121, "Bandit"],
     [9001130, "Igni"],
     [9001131, "Aard"],
+    [9001132, "Knock-down"],
+    [9001133, "Essence"],
     [9001140, "Fixture Beast Oil"],
     [9001141, "Enhanced Fixture Beast Oil"],
     [9001142, "Fixture Vampire Oil"],
@@ -219,7 +221,7 @@ test("the fixture has an obfuscated English table and a plain second table", () 
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(104);
+  expect(en.keys.size).toBe(106);
   game.close();
 });
 

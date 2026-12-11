@@ -175,3 +175,16 @@ test("a card item is the loot file's when it names it, else the item catalogue's
   expect(namedItems([bomb], unnamed, catalog).get(bomb)?.nameStringId).toBe("3");
   expect(namedItems([bomb], unnamed, undefined).get(bomb)).toStrictEqual({ category: "bomb" });
 });
+
+test("a trophy named by the catalogue brings the title of its quest", () => {
+  const quest = "A0000000-00000000-00000000-00000009";
+  const titled = Schema.decodeSync(ItemCatalogFile)({
+    items: [{ id: "fixture_trophy", nameStringId: "4", category: "trophy", questId: quest }],
+    quests: [{ id: quest, titleStringId: "5" }],
+  });
+  const trophy = Schema.decodeSync(ItemId)("fixture_trophy");
+  expect(namedItems([trophy], new Map(), titled).get(trophy)).toMatchObject({
+    questId: quest,
+    questTitleStringId: "5",
+  });
+});

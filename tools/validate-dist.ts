@@ -330,7 +330,20 @@ export function validateDist(
     else if (bestiary !== undefined && !bestiaryIds.has(id))
       problems.add(`unknown bestiary entry: ${id} in ${file}`);
   };
+  // The items the traits name open their view, so the loot file or the catalogue names each one
+  // (docs/data-sources.md, Monster traits).
+  const knownItems = new Set<string>([
+    ...(loot?.items.map(({ id }) => id) ?? []),
+    ...(catalog?.items.map(({ id }) => id) ?? []),
+  ]);
+  const requireItem = (file: string, item: string): void => {
+    if (!knownItems.has(item)) problems.add(`unknown item: ${item} in ${file}`);
+  };
+  const entryById = new Map(bestiary?.entries.map((entry) => [entry.id, entry]));
   for (const entry of bestiary?.entries ?? []) {
+    for (const item of [...(entry.oils ?? []), ...(entry.carries ?? [])]) {
+      requireItem(atlas.bestiary ?? "", item);
+    }
     for (const table of entry.drops) requireTable(atlas.bestiary ?? "", table);
     const drops = new Set(entry.drops);
     for (const table of entry.uncertainDrops ?? []) {
@@ -364,6 +377,8 @@ export function validateDist(
         ),
       ]),
       ...bestiary.quests.map(({ titleStringId }) => titleStringId),
+      ...(bestiary.labels?.effects ?? []).map(({ nameStringId }) => nameStringId),
+      ...(bestiary.labels?.health ?? []).map(({ nameStringId }) => nameStringId),
     ];
     for (const id of names) {
       if (id !== undefined && englishIds !== undefined && !englishIds.has(id))
@@ -519,6 +534,35 @@ export function validateDist(
       const featureIds = new Set<string>(featuresFile?.features.map(({ id }) => id) ?? []);
       for (const spawn of readManifest(file, decodeMonsters)?.spawns ?? []) {
         for (const { entry } of spawn.entries) requireEntry(file, entry);
+        // A spawn's traits are some of its entry's: the entry aggregates every template it places.
+        for (const traits of spawn.entries) {
+          const entry = entryById.get(traits.entry);
+          if (entry === undefined) continue;
+          const at = `${spawn.id} in ${file}`;
+          for (const item of traits.carries ?? []) {
+            requireItem(file, item);
+            if (!(entry.carries ?? []).includes(item))
+              problems.add(`carried item not in its entry: ${item} of ${at}`);
+          }
+          if (
+            traits.healthType !== undefined &&
+            !(entry.healthTypes ?? []).some(({ type }) => type === traits.healthType)
+          )
+            problems.add(`health type not in its entry: ${at}`);
+          if (traits.flies === true && entry.flies !== true)
+            problems.add(`flier its entry does not list: ${at}`);
+          for (const { type, value, valueMax } of traits.resistances ?? []) {
+            const range = entry.resistances?.find((each) => each.type === type);
+            if (range === undefined || value < range.min || (valueMax ?? value) > range.max)
+              problems.add(`resistance outside its entry's range: ${type} of ${at}`);
+          }
+          for (const table of traits.drops ?? [])
+            if (!entry.drops.includes(table))
+              problems.add(`drop table not in its entry: ${table} of ${at}`);
+          for (const table of traits.uncertainDrops ?? [])
+            if (!(traits.drops ?? []).includes(table))
+              problems.add(`uncertain drop table not in the spawn's drops: ${table} of ${at}`);
+        }
         if (spawn.nest !== undefined && featuresFile !== undefined && !featureIds.has(spawn.nest))
           problems.add(`unknown nest pin: ${spawn.nest} in ${file}`);
       }

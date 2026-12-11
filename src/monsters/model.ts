@@ -42,8 +42,18 @@ export function namedItems(
   return new Map(
     ids.flatMap((id) => {
       const own = loot.get(id);
+      const listed = unnamedIn(loot, id) ? catalog && catalogById(catalog).get(id) : undefined;
+      const quest = listed?.questId;
+      const questTitleStringId =
+        quest === undefined
+          ? undefined
+          : catalog?.quests.find((each) => each.id === quest)?.titleStringId;
       const item =
-        (unnamedIn(loot, id) ? catalog && catalogById(catalog).get(id) : undefined) ?? own;
+        listed === undefined
+          ? own
+          : questTitleStringId === undefined
+            ? listed
+            : { ...listed, questTitleStringId };
       return item === undefined ? [] : [[id, item] as const];
     }),
   );

@@ -615,6 +615,8 @@ export default interface Resources {
       },
       "hiddenParagraphs_one": "{{number}} more paragraph unlocks as the story goes on.",
       "hiddenParagraphs_other": "{{number}} more paragraphs unlock as the story goes on.",
+      "immuneOf": "Not affected by: {{name}}",
+      "immuneValue": "{{value}} · immune",
       "known": "Known in your save",
       "layer": "Monster pins",
       "legend": "Monsters",
@@ -641,11 +643,12 @@ export default interface Resources {
         "Physical": "Physical",
         "Piercing": "Piercing",
         "Poison": "Poison",
-        "Rending": "Rending",
+        "Rending": "Monster",
         "Shock": "Shock",
         "Slashing": "Slashing",
         "Will": "Will"
       },
+      "resistancesOf": "Resistances of {{name}}",
       "showAll": "Show all {{name}} on the map",
       "sign": {
         "Aard": "Aard",

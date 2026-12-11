@@ -317,6 +317,40 @@ test("a monster and a human definition give one spawn whose entry spans its temp
   });
 });
 
+test("a spawn names its own templates' drop tables, not every table of its entry", () => {
+  // The entry may join a third template elsewhere, as q502's Forktail joins the wyverns; only the
+  // wolves placed here count, and the table only one of them names is no sure drop.
+  const tables = new Map([
+    [WOLF, ["_monster__Fixture_wolf"]],
+    [WOLF_BIG, ["_monster__Fixture_wolf", "_monster__Fixture_big"]],
+    [DROWNER, []],
+  ]);
+  const own = resolveSpawns(
+    "fixture-land" as never,
+    drafts.drafts,
+    join,
+    undefined,
+    undefined,
+    (template) => {
+      const named = tables.get(template);
+      return named === undefined
+        ? undefined
+        : { tables: named as never, certain: new Set(named as never) };
+    },
+  );
+  const wolves = own.spawns.find(({ id }) => id === "fixture-land/Encounter/fixture_wolves~1");
+  expect(wolves?.entries).toMatchObject([
+    {
+      drops: ["_monster__Fixture_big", "_monster__Fixture_wolf"],
+      uncertainDrops: ["_monster__Fixture_big"],
+    },
+  ]);
+  const empty = own.spawns.find(({ id }) => id === "fixture-land/Encounter/fixture_drowners");
+  expect(empty?.entries[0].drops).toEqual([]);
+  expect(empty?.entries[0].uncertainDrops).toBeUndefined();
+  expect(byId.get("fixture-land/Encounter/fixture_drowners")?.entries[0].drops).toBeUndefined();
+});
+
 test("a night slot is a TimeSlot, and the trigger area's diagonal is rounded to 10 m", () => {
   const wolves = byId.get("fixture-land/Encounter/fixture_wolves~1");
   expect(wolves?.conditions).toEqual([{ _tag: "TimeSlot", begin: 75600, end: 18000 }]);

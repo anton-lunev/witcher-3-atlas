@@ -20,7 +20,14 @@ export interface MonsterTemplateScan {
   readonly uncertain: ReadonlyMap<string, ReadonlySet<string>>;
   // The entries whose templates name each table.
   readonly droppers: ReadonlyMap<string, ReadonlySet<string>>;
+  // Each joined template's tables and those it always drops, for a spawn's own drops.
+  readonly loot: ReadonlyMap<string, TemplateDrops>;
   readonly read: number;
+}
+
+export interface TemplateDrops {
+  readonly tables: ReadonlySet<string>;
+  readonly certain: ReadonlySet<string>;
 }
 
 const add = (into: Map<string, Set<string>>, key: string, value: string) => {
@@ -39,6 +46,7 @@ export function scanMonsterTemplates(
   const droppers = new Map<string, Set<string>>();
   const templates = new Map<string, number>();
   const certain = new Map<string, Map<string, number>>();
+  const own = new Map<string, TemplateDrops>();
   let read = 0;
   const paths = game
     .list(TEMPLATE_SUFFIX)
@@ -58,6 +66,14 @@ export function scanMonsterTemplates(
     ))
       counts.set(table, (counts.get(table) ?? 0) + 1);
     certain.set(joined.entry, counts);
+    own.set(path, {
+      tables: new Set(
+        (template?.params ?? []).flatMap((param) =>
+          param.tables.flatMap(({ table }) => (table === "" ? [] : [table])),
+        ),
+      ),
+      certain: new Set(template === undefined ? [] : certainTables(template, template.pick)),
+    });
     for (const param of template?.params ?? []) {
       for (const { table } of param.tables) {
         if (table === "") continue;
@@ -73,5 +89,5 @@ export function scanMonsterTemplates(
       return [entry, new Set([...tables].filter((table) => counts?.get(table) !== all))] as const;
     }),
   );
-  return { joins, drops, uncertain, droppers, read };
+  return { joins, drops, uncertain, droppers, loot: own, read };
 }

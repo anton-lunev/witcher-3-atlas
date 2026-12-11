@@ -19,6 +19,8 @@ import {
 } from "../../tools/extract/bestiary-rule.ts";
 import { entriesByTemplate, readBestiary } from "../../tools/extract/bestiary.ts";
 import { openGame } from "../../tools/extract/game.ts";
+import { readLootIndex } from "../../tools/extract/loot.ts";
+import { carriedItems } from "../../tools/extract/monster-traits.ts";
 import {
   resolveSpawns,
   type SpawnCreature,
@@ -28,6 +30,8 @@ import {
   ALPHA_WOLF,
   BANDIT,
   BAT,
+  CATEGORY_INDEX,
+  EFFECT_INDEX,
   BAT_GUID,
   BAT_JOURNAL,
   CONTRACT_WOLF,
@@ -133,6 +137,16 @@ test("a template gives its sfx, abilities with the included ones, tags and level
     attitudeGroup: undefined,
     animal: false,
     guard: false,
+    // Stored as the fixture enum's indexes; the flying spawn animation is not flight.
+    immunities: [EFFECT_INDEX.Knockdown, EFFECT_INDEX.ShrineAard],
+    flies: false,
+    group: false,
+    category: CATEGORY_INDEX.Beast,
+    carried: ["Fixture Wolf trophy"],
+  });
+  expect(readTemplateFacts(game, BAT)).toMatchObject({
+    flies: true,
+    carried: ["Fixture Bat mutagen"],
   });
   expect(readTemplateFacts(game, "characters/none.w2ent")).toBeUndefined();
 });
@@ -185,6 +199,11 @@ test("the base level is the abilities' sum plus the template level above 1", () 
     attitudeGroup: undefined,
     animal: false,
     guard: false,
+    immunities: [],
+    flies: false,
+    group: false,
+    category: undefined,
+    carried: [],
   });
   expect(baseLevel(facts(["a"], 5), level)).toBe(5);
   expect(baseLevel(facts(["a", "big"], 7), level)).toBe(10);
@@ -270,13 +289,16 @@ test("a level set outside the template: by an initializer, by a quest, or by a q
   );
   // An initializer replaces the template level, or adds to it, before the bonuses.
   expect(join(WOLF_LVL2)?.levelWith({ _tag: "Set", level: 12 })).toBe(14);
+  expect(join(WOLF_LVL2)?.bonusesWith({ _tag: "Set", level: 12 })).toBe(11);
   expect(join(WOLF_LVL2)?.levelWith({ _tag: "Add", level: 2 })).toBe(11);
   // Upscaled to the player by a quest: unknown until it runs, whatever an initializer says.
   expect(join(SPIRIT_WOLF)).toMatchObject({ entry: WOLF_GUID, level: undefined });
   expect(join(SPIRIT_WOLF)?.levelWith({ _tag: "Set", level: 12 })).toBeUndefined();
+  expect(join(SPIRIT_WOLF)?.bonusesWith({ _tag: "Set", level: 12 })).toBeUndefined();
   // Set by a quest, which runs after the spawn, so an initializer gives way.
   expect(join(ALPHA_WOLF)).toMatchObject({ entry: WOLF_GUID, level: 20 });
   expect(join(ALPHA_WOLF)?.levelWith({ _tag: "Set", level: 4 })).toBe(20);
+  expect(join(ALPHA_WOLF)?.bonusesWith({ _tag: "Set", level: 4 })).toBe(19);
 });
 
 test("what a quest turns hostile to the player: groups by SetGroupAttitudeQuest, tags by the others", () => {
@@ -316,7 +338,7 @@ test("a monster friendly or neutral toward the player has no level; a hostile on
   expect(join(GUARD_WOLF)).toMatchObject({ entry: WOLF_GUID, level: 1 });
 });
 
-test("a peaceful member does not hide the level of its hostile pack mates", () => {
+function wolfPack() {
   const sources = readBestiary(game);
   const join = createMonsterJoin(
     game,
@@ -324,7 +346,8 @@ test("a peaceful member does not hide the level of its hostile pack mates", () =
     sources.byJournal,
     entriesByTemplate(sources),
   );
-  const pack = (...creatures: Array<SpawnCreature>) => {
+  const carried = carriedItems(readLootIndex(game));
+  return (...creatures: Array<SpawnCreature>) => {
     const draft: SpawnDraft = {
       kind: "Encounter",
       tag: "pack",
@@ -336,8 +359,19 @@ test("a peaceful member does not hide the level of its hostile pack mates", () =
       source: { _tag: "Encounter", bundle: "fixture", depotPath: "pack.w2l", chunk: 1 },
     };
     const region = Schema.decodeSync(RegionId)("fixture-land");
-    return resolveSpawns(region, [draft], join, undefined).spawns[0]?.entries;
+    return resolveSpawns(region, [draft], join, undefined, carried).spawns[0]!.entries;
   };
+}
+
+test("a peaceful member does not hide the level of its hostile pack mates", () => {
+  const resolve = wolfPack();
+  const pack = (...creatures: Array<SpawnCreature>) =>
+    resolve(...creatures).map(({ entry, level, levelMax, limit }) => ({
+      entry,
+      level,
+      levelMax,
+      limit,
+    }));
   const tame = { template: TAME_WOLF, limit: 1 };
   const hostile = { ...tame, attitudeGroups: ["fixture_wild_wolves"] };
   expect(pack(tame)).toEqual([{ entry: WOLF_GUID, limit: 1 }]);
@@ -347,6 +381,27 @@ test("a peaceful member does not hide the level of its hostile pack mates", () =
   ).toEqual([{ entry: WOLF_GUID, level: 6, limit: 3 }]);
   expect(pack(hostile, { template: SPIRIT_WOLF, limit: 1 })).toEqual([
     { entry: WOLF_GUID, limit: 2 },
+  ]);
+});
+
+test("a mixed pack shares only common immunities and items, and skips unknown levels only for scaling", () => {
+  const pack = wolfPack();
+  const first = { template: WOLF_LVL1, limit: 1 };
+  const spirit = { template: SPIRIT_WOLF, limit: 1 };
+  const [member] = pack(first);
+  expect(member.immunities).toEqual(["Knockdown", "Burning"]);
+  expect(member.carries).toEqual(["Fixture Wolf trophy"]);
+  const [mixed] = pack(first, spirit);
+  expect(mixed.immunities).toBeUndefined();
+  expect(mixed.carries).toBeUndefined();
+  expect(mixed.healthType).toBeUndefined();
+  expect(mixed.resistances).toEqual([
+    { type: "Fire", value: -0.2, valueMax: 0 },
+    { type: "Poison", value: 0, valueMax: 0.15 },
+    { type: "Burning", value: 0.04 },
+    { type: "Force", value: 0.04 },
+    { type: "Shock", value: 0.04 },
+    { type: "Will", value: 0.04 },
   ]);
 });
 

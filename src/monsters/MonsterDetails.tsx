@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { BestiaryEntry, LootFile, StringsFile } from "../data/schema.ts";
+import type { BestiaryEntry, LootFile, MonsterSpawnEntry, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { Contracts } from "./Contracts.tsx";
 import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
@@ -16,6 +16,8 @@ import {
   type LevelRange,
 } from "./model.ts";
 import { MonsterDrops } from "./MonsterDrops.tsx";
+import { traitNames } from "./trait-names.ts";
+import { SpawnImmunities, SpawnResistances, SpawnTraitLine } from "./SpawnTraits.tsx";
 import { Weaknesses } from "./Weaknesses.tsx";
 
 const HEADING = "text-w3-title w3-type-counter";
@@ -35,6 +37,7 @@ export function MonsterDetails(props: {
   readonly playerLevel?: number | undefined;
   // `totalSpawnLimit`, how many the spawn makes in all.
   readonly limit?: number | undefined;
+  readonly traits?: MonsterSpawnEntry | undefined;
   readonly known?: boolean | undefined;
   readonly unlocked?: ReadonlySet<string> | undefined;
   readonly textOpen?: boolean | undefined;
@@ -44,6 +47,7 @@ export function MonsterDetails(props: {
   const { entry, index, strings } = props;
   const name = props.displayName ?? entryName(entry, strings);
   const controlName = props.controlName ?? name;
+  const names = traitNames(index.file.labels, strings, t);
   const family = familyOf(index, entry);
   const kind = family === undefined ? undefined : familyName(family, strings);
   const number = (value: number) => formatNumber(value, i18n.language);
@@ -80,6 +84,9 @@ export function MonsterDetails(props: {
                   })}
             </p>
           )}
+          {props.traits === undefined ? null : (
+            <SpawnTraitLine traits={props.traits} names={names} />
+          )}
           {props.limit === undefined ? null : (
             <p className="text-w3-sub">
               {t("monster.limit", { count: props.limit, number: number(props.limit) })}
@@ -94,9 +101,19 @@ export function MonsterDetails(props: {
         loot={props.loot}
         strings={strings}
       />
+      {props.traits === undefined ? null : (
+        <>
+          <SpawnResistances traits={props.traits} name={controlName} names={names} />
+          <SpawnImmunities traits={props.traits} name={controlName} names={names} />
+        </>
+      )}
       <MonsterDrops
-        drops={entry.drops}
-        uncertain={entry.uncertainDrops}
+        // The spawn's own templates' tables where the extract gives them, not every kind's of the entry.
+        drops={props.traits?.drops ?? entry.drops}
+        carries={props.traits?.carries}
+        uncertain={
+          props.traits?.drops === undefined ? entry.uncertainDrops : props.traits.uncertainDrops
+        }
         name={controlName}
         loot={props.loot}
         strings={strings}

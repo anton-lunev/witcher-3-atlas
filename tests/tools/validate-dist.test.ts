@@ -604,6 +604,20 @@ test("the bestiary's art, names and every locale's descriptions are checked", ()
   expect(problems).toContain("bestiary strings of ru do not hold the bestiary's paragraphs");
 });
 
+test("trait labels must resolve in the main strings file", () => {
+  const dist = goodDist();
+  const file = entryOf(dist).bestiary!;
+  const path = join(dist, file);
+  const labels = {
+    effects: [{ effect: "Burning", nameStringId: "123" }],
+    health: [{ type: "Essence", nameStringId: "124" }],
+  };
+  writeFileSync(path, JSON.stringify({ ...(readJson(path) as object), labels }));
+  expect(validateDist(dist)).toEqual(
+    ["123", "124"].map((id) => `unknown string: ${id} in ${file}`),
+  );
+});
+
 test("a bestiary entry a spawn or search row names, a spawn's nest pin and an entry's drops must exist", () => {
   const dist = goodDist();
   const entry = entryOf(dist);
@@ -654,6 +668,37 @@ test("an entry's uncertain drops must be among its drops", () => {
   writeFileSync(join(dist, bestiary), JSON.stringify(bestiaryFile));
   expect(validateDist(dist)).toEqual([
     `uncertain drop not in drops: fixture_elsewhere of ${first.id} in ${bestiary}`,
+  ]);
+});
+
+test("a spawn's drops must be its entry's, and its uncertain drops its own", () => {
+  const dist = goodDist();
+  const entry = entryOf(dist);
+  const manifestPath = entry.regions[0]!.manifest;
+  const monsters = posix.join(
+    posix.dirname(manifestPath),
+    manifestOf(join(dist, manifestPath)).files.monsters!,
+  );
+  const file = readJson(join(dist, monsters)) as {
+    spawns: Array<{ id: string; entries: Array<{ entry: string }> }>;
+  };
+  const spawn = file.spawns.find(({ entries }) =>
+    entries.some((each) => each.entry === WOLF_GUID),
+  )!;
+  spawn.entries = spawn.entries.map((each) =>
+    each.entry === WOLF_GUID
+      ? {
+          ...each,
+          drops: ["_monster__Fixture_other"],
+          uncertainDrops: ["_monster__Fixture_wolf"],
+        }
+      : each,
+  );
+  writeFileSync(join(dist, monsters), JSON.stringify(file));
+  const at = `${spawn.id} in ${monsters}`;
+  expect(validateDist(dist)).toEqual([
+    `drop table not in its entry: _monster__Fixture_other of ${at}`,
+    `uncertain drop table not in the spawn's drops: _monster__Fixture_wolf of ${at}`,
   ]);
 });
 

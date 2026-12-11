@@ -57,7 +57,7 @@ export function MonsterCard(props: {
     (name, number) => t("monster.numbered", { name, number: formatNumber(number, i18n.language) }),
   );
   return (
-    <ItemTipsProvider>
+    <ItemTipsProvider linkNames>
       <div data-details className="mt-1 grid gap-w3-block px-3.5 pb-2 text-w3-body w3-type-counter">
         <p>{whenText(spawn, t, i18n.language)}</p>
         {spawn.across === 0 ? null : (
@@ -74,6 +74,7 @@ export function MonsterCard(props: {
             level={levelOf(each)}
             playerLevel={props.playerLevel}
             limit={each.limit}
+            traits={each}
             known={props.known?.has(each.entry)}
             unlocked={props.unlocked}
             onShowAll={onShowAll === undefined ? undefined : () => onShowAll(each.entry)}

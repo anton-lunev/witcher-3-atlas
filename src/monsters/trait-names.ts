@@ -1,4 +1,13 @@
-import type { EffectKind, HealthType, ResistanceType } from "../data/schema.ts";
+import type { TFunction } from "i18next";
+import { plainGameText, textOf } from "../data/names.ts";
+import type {
+  EffectKind,
+  HealthType,
+  ResistanceType,
+  StringId,
+  StringsFile,
+  TraitLabels,
+} from "../data/schema.ts";
 
 export const RESISTANCE_NAME = {
   Physical: "monster.resistance.Physical",
@@ -41,3 +50,28 @@ export const HEALTH_NAME = {
   Vitality: "monster.health.Vitality",
   Essence: "monster.health.Essence",
 } as const satisfies Record<HealthType, string>;
+
+export interface TraitNames {
+  readonly resistance: (type: ResistanceType) => string;
+  readonly effect: (effect: EffectKind) => string;
+  readonly health: (type: HealthType) => string;
+}
+
+export function traitNames(
+  labels: TraitLabels | undefined,
+  strings: StringsFile | undefined,
+  t: TFunction,
+): TraitNames {
+  const game = (id: StringId | undefined) => {
+    const text = textOf(strings, id);
+    return text === undefined ? undefined : plainGameText(text).trim() || undefined;
+  };
+  return {
+    resistance: (type) => t(RESISTANCE_NAME[type]),
+    effect: (effect) =>
+      game(labels?.effects.find((each) => each.effect === effect)?.nameStringId) ??
+      t(EFFECT_NAME[effect]),
+    health: (type) =>
+      game(labels?.health.find((each) => each.type === type)?.nameStringId) ?? t(HEALTH_NAME[type]),
+  };
+}

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 // Header control insets are derived in docs/ui.md §6.8.
 export const TITLE_ROOM = { 1: "px-12", 2: "px-23", 3: "px-34" } as const;
@@ -11,13 +11,20 @@ export const CARD_TITLE =
 // row at its top right (docs/ui.md §6.8, Header).
 export function CardHeader(props: {
   readonly title: string;
+  readonly titleRef?: Ref<HTMLHeadingElement>;
   readonly room: keyof typeof TITLE_ROOM;
   readonly controls: ReactNode;
   readonly children?: ReactNode;
 }): ReactNode {
   return (
     <div className="relative shrink-0">
-      <h3 className={`${TITLE_ROOM[props.room]} ${CARD_TITLE}`}>{props.title}</h3>
+      <h3
+        ref={props.titleRef}
+        tabIndex={props.titleRef === undefined ? undefined : -1}
+        className={`${TITLE_ROOM[props.room]} ${CARD_TITLE} focus:outline-none!`}
+      >
+        {props.title}
+      </h3>
       {props.children}
       <div className="absolute top-0 right-1 flex">{props.controls}</div>
     </div>

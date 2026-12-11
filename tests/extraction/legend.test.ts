@@ -204,6 +204,8 @@ test("a run writes the legend, names it in atlas.json and ships its strings", as
     "9001120": "Wolf",
     "9001130": "Igni",
     "9001131": "Aard",
+    "9001132": "Knock-down",
+    "9001133": "Essence",
   });
 });
 

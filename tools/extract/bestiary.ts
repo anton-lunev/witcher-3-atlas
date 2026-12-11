@@ -23,6 +23,8 @@ import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import { stableJson } from "./json.ts";
 import type { MonsterTemplateScan } from "./monster-templates.ts";
+import { type EntryTemplate, entryTraits, traitLabels } from "./monster-traits.ts";
+import type { Placement } from "./monsters.ts";
 import type { ExtractContext } from "./run.ts";
 import { chunkFields } from "./stored-fields.ts";
 
@@ -254,6 +256,10 @@ export interface BestiaryInputs {
   readonly tables: ReadonlySet<string>;
   readonly items: ReadonlySet<string>;
   readonly regions?: ReadonlyMap<string, BestiaryEntry["regions"]>;
+  // The templates the map's spawns place, for the level ranges and the traits.
+  readonly placements?: ReadonlyArray<Placement>;
+  readonly carried?: (item: string) => ItemId | undefined;
+  readonly oil?: (bonus: string) => ItemId | undefined;
 }
 
 // The shipped bestiary: the entries a family holds, names marked for the strings file and
@@ -276,17 +282,26 @@ export function buildBestiary(
     Order.mapInput(Order.Number, (tag) => sources.families.get(tag)?.order ?? 0),
   );
   const familyIndex = new Map(familyTags.map((tag, at) => [tag, at]));
-  const levels = new Map<string, { readonly min: number; readonly max: number }>();
-  for (const joined of templates.joins.values()) {
-    // A level the quest sets at run time is unknown here (docs/data-sources.md, Bestiary, Level).
-    if (joined.level === undefined) continue;
-    const level = Math.max(0, Math.round(joined.level));
-    const previous = levels.get(joined.entry);
-    levels.set(joined.entry, {
-      min: Math.min(level, previous?.min ?? level),
-      max: Math.max(level, previous?.max ?? level),
-    });
+  const placements = inputs.placements ?? [];
+  const levels = levelRanges(templates, placements);
+  const placed = new Map<string, Array<number | undefined>>();
+  for (const { template, bonuses } of placements) {
+    placed.set(template, [...(placed.get(template) ?? []), bonuses]);
   }
+  const byEntry = new Map<string, Array<EntryTemplate>>();
+  for (const [path, joined] of templates.joins) {
+    byEntry.set(joined.entry, [
+      ...(byEntry.get(joined.entry) ?? []),
+      { path, traits: joined.traits, bonuses: joined.bonusesWith(undefined) },
+    ]);
+  }
+  const traitsOf = (entry: string) =>
+    entryTraits(
+      byEntry.get(entry) ?? [],
+      (path) => placed.get(path) ?? [],
+      inputs.carried ?? (() => undefined),
+      inputs.oil ?? (() => undefined),
+    );
   const quests = new Set<string>();
   const entries = shipped.map((creature): BestiaryEntry => {
     const nameStringId =
@@ -348,6 +363,7 @@ export function buildBestiary(
       quests: contracts.map((quest) => decodeQuestId(quest)),
       expansion: creature.expansion,
       ...(range === undefined ? {} : { levels: range }),
+      ...traitsOf(creature.guid),
       regions: inputs.regions?.get(creature.guid) ?? [],
       source: {
         bundle: creature.bundle,
@@ -416,7 +432,37 @@ export function buildBestiary(
         ...(titleStringId === undefined ? {} : { titleStringId }),
       };
     }),
+    labels: traitLabels((key) => context.useKey(key)),
   };
+}
+
+// Prefer encounter levels so unplaced templates cannot widen the range (docs/data-sources.md, Level).
+function levelRanges(
+  templates: Pick<MonsterTemplateScan, "joins">,
+  placements: ReadonlyArray<Placement>,
+): ReadonlyMap<string, { readonly min: number; readonly max: number }> {
+  const levels = new Map<string, { readonly min: number; readonly max: number }>();
+  const add = (entry: string, level: number) => {
+    const previous = levels.get(entry);
+    levels.set(entry, {
+      min: Math.min(level, previous?.min ?? level),
+      max: Math.max(level, previous?.max ?? level),
+    });
+  };
+  for (const { entry, level } of placements.filter(({ encounter }) => encounter)) {
+    if (level !== undefined) add(entry, level);
+  }
+  const encountered = new Set(levels.keys());
+  for (const { entry, level } of placements) {
+    if (level !== undefined && !encountered.has(entry)) add(entry, level);
+  }
+  const spawned = new Set(levels.keys());
+  for (const joined of templates.joins.values()) {
+    // A level the quest sets at run time is unknown here.
+    if (joined.level === undefined || spawned.has(joined.entry)) continue;
+    add(joined.entry, Math.max(0, Math.round(joined.level - joined.levelFakeAddon)));
+  }
+  return levels;
 }
 
 // The entry GUID each entry's own `entityTemplate` names, by template path.

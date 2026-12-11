@@ -1,20 +1,18 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { EntryResistance } from "../data/schema.ts";
-import { RESISTANCE_NAME } from "./trait-names.ts";
-import { resistanceLabel } from "./traits.ts";
+import type { TraitNames } from "./trait-names.ts";
+import { resistanceFormatter } from "./traits.ts";
 
 export function Resistances(props: {
   readonly values: ReadonlyArray<EntryResistance>;
+  readonly names: TraitNames;
   readonly compact?: boolean;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { values, compact } = props;
   if (values.length === 0) return null;
-  const percent = new Intl.NumberFormat(i18n.language, {
-    style: "percent",
-    maximumFractionDigits: 2,
-  });
+  const valueText = resistanceFormatter(t, i18n.language);
   const rows = compact
     ? values
         .toSorted(
@@ -34,10 +32,10 @@ export function Resistances(props: {
           {rows.map((row) => (
             <tr key={row.type} className="odd:bg-w3-list-band">
               <th scope="row" className="w3-list-inset py-1 text-start font-normal">
-                {t(RESISTANCE_NAME[row.type])}
+                {props.names.resistance(row.type)}
               </th>
               <td className="w3-list-inset py-1 text-end text-w3-text tabular-nums">
-                {resistanceLabel(row, t, percent)}
+                {valueText(row)}
               </td>
             </tr>
           ))}

@@ -167,9 +167,13 @@ const spawnTraits = {
   resistances: [
     { type: "Fire", value: -0.2 },
     { type: "Force", value: 0.028, valueMax: 0.042 },
+    { type: "Poison", value: 0, valueMax: 1 },
+    { type: "Frost", value: -0.1, valueMax: 0 },
   ],
   immunities: ["Burning"],
   carries: ["Wyvern mutagen"],
+  drops: entry.drops,
+  uncertainDrops: entry.drops,
 };
 
 test("an entry's and a spawn's traits round-trip", () => {
@@ -179,7 +183,25 @@ test("an entry's and a spawn's traits round-trip", () => {
   expect(roundTrip(MonstersFile, monsters)).toEqual(monsters);
 });
 
-test("a resistance above 100%, zero, a range upside down or a repeat fails", () => {
+test("trait names may share a string, but each trait has at most one label", () => {
+  const label = { effect: "Knockdown", nameStringId: "9001192" };
+  const labels = {
+    effects: [label, { ...label, effect: "HeavyKnockdown" }],
+    health: [{ type: "Essence", nameStringId: "9001194" }],
+  };
+  const file = { ...bestiary, labels };
+  expect(roundTrip(BestiaryFile, file)).toEqual(file);
+  for (const key of ["effects", "health"] as const) {
+    expect(() =>
+      roundTrip(BestiaryFile, {
+        ...file,
+        labels: { ...labels, [key]: [...labels[key], labels[key][0]] },
+      }),
+    ).toThrow(/repeats/);
+  }
+});
+
+test("a resistance above 100%, zero alone, a range upside down or a repeat fails", () => {
   const spawnWith = (changes: object) => ({
     region: "fixture-land",
     spawns: [{ ...spawn, entries: [{ ...spawnTraits, ...changes }] }],
@@ -187,6 +209,10 @@ test("a resistance above 100%, zero, a range upside down or a repeat fails", () 
   const decodeSpawn = (changes: object) => () =>
     Schema.decodeUnknownSync(MonstersFile)(spawnWith(changes));
   expect(decodeSpawn({ resistances: [{ type: "Fire", value: 1.1 }] })).toThrow();
+  expect(decodeSpawn({ resistances: [{ type: "Fire", value: 0, valueMax: 1.1 }] })).toThrow();
+  expect(decodeSpawn({ resistances: [{ type: "Fire", value: 0, valueMax: -0.1 }] })).toThrow(
+    /below valueMax/,
+  );
   expect(decodeSpawn({ resistances: [{ type: "Fire", value: 0 }] })).toThrow(/nonzero/);
   expect(decodeSpawn({ resistances: [{ type: "Fire", value: 0.5, valueMax: 0.5 }] })).toThrow(
     /below valueMax/,

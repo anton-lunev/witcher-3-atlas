@@ -7,17 +7,19 @@ import { formatNumber } from "../../i18n/numbers.ts";
 import { OpenItem } from "../../items/open-item.ts";
 import { ITEM_LINK, QUALITY, type TipCatalog } from "../../ui/ItemList.tsx";
 import { distinctMonsterNames } from "../model.ts";
+import type { TraitNames } from "../trait-names.ts";
 import { healthLabel } from "../traits.ts";
 
 export function MonsterTraits(props: {
   readonly entry: BestiaryEntry;
   readonly catalog: TipCatalog;
   readonly name: string;
+  readonly names: TraitNames;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const open = use(OpenItem);
   const { entry, catalog } = props;
-  const health = healthLabel(entry, t, i18n.language);
+  const health = healthLabel(entry, props.names, t, i18n.language);
   const oils = (entry.oils ?? []).flatMap((id) => {
     const item = catalog.items.get(id);
     const key = item?.nameStringId;

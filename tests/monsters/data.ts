@@ -57,7 +57,7 @@ export const bestiaryJson = {
       quests: ["A0000000-00000000-00000000-00000009"],
       expansion: "base",
       levels: { min: 5, max: 7 },
-      // Mixed health; fire hurts it more; one effect it shrugs off; a trophy on every body.
+      // Two distinct effects share a name in the English game strings.
       healthTypes: [
         { type: "Vitality", kinds: 2 },
         { type: "Essence", kinds: 1 },
@@ -67,7 +67,7 @@ export const bestiaryJson = {
         { type: "Fire", min: -0.2, max: -0.2 },
         { type: "Force", min: 0.028, max: 0.042 },
       ],
-      immunities: ["Knockdown"],
+      immunities: ["Knockdown", "HeavyKnockdown", "Burning"],
       oils: ["fixture_oil"],
       carries: [WOLF_TROPHY],
       regions: [{ region: "fixture-land", spawns: 1 }],
@@ -98,6 +98,13 @@ export const bestiaryJson = {
     },
   ],
   quests: [{ id: "A0000000-00000000-00000000-00000009", titleStringId: "9001180" }],
+  labels: {
+    effects: [
+      { effect: "Knockdown", nameStringId: "9001192" },
+      { effect: "HeavyKnockdown", nameStringId: "9001193" },
+    ],
+    health: [],
+  },
 } satisfies typeof BestiaryFile.Encoded;
 export const bestiary = Schema.decodeSync(BestiaryFile)(bestiaryJson);
 
@@ -119,7 +126,7 @@ export const monstersJson = {
             { type: "Fire", value: -0.2 },
             { type: "Force", value: 0.028, valueMax: 0.042 },
           ],
-          immunities: ["Knockdown"],
+          immunities: ["Knockdown", "HeavyKnockdown", "Burning"],
           carries: [WOLF_TROPHY],
         },
       ],
@@ -164,6 +171,8 @@ export const monsterStringsJson = {
     "9001102": "Fixture Wolf",
     "9001180": "Contract: The Fixture Pack",
     "9001190": "Igni Sign",
+    "9001192": "Knock-down",
+    "9001193": "Knock-down",
   },
 };
 export const monsterStrings = Schema.decodeSync(StringsFile)(monsterStringsJson);

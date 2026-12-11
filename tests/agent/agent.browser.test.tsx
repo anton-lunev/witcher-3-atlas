@@ -1776,11 +1776,24 @@ test("an agent turns monster pins and a family on and off, and no two names clas
 });
 
 test("an agent opens a spawn's bestiary text and shows its spoilers", async () => {
+  // With the loot file, so the card lists the spawn's drops and carried trophy.
+  serve(FULL_ENTRY_FILES);
   await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
   await showTab("quests");
   const entry = fill(en.monster.entryOf, { name: "Fixture Wolf" });
   await expect.element(page.getByRole("button", { name: entry })).toBeVisible();
   expect(expectEveryoneNamed()).toContain(entry);
+  // The spawn's carried trophy is an item line of its own, named by its group.
+  const trophy = fill(en.catalog.itemIn, {
+    name: "Wolf Trophy",
+    section: fill(en.monster.dropGroup, { group: en.monster.full.carries, name: "Fixture Wolf" }),
+  });
+  expect(expectEveryoneNamed()).toContain(trophy);
+  await act({ ref: trophy, action: "setOpen", args: [true] });
+  const tip = page.getByRole("dialog", { name: "Wolf Trophy", exact: true });
+  await expect.element(tip).toBeVisible();
+  await act({ ref: "Wolf Trophy", action: "setOpen", args: [false] });
+  await expect.element(tip).not.toBeInTheDocument();
   await act({ ref: entry, action: "press" });
   await expect.element(card().getByText("Wolves hunt in packs.")).toBeVisible();
   const spoilers = fill(en.monster.spoilersOf, { name: "Fixture Wolf" });

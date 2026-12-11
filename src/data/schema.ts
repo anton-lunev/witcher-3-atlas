@@ -1230,13 +1230,13 @@ const uniqueBy = <T>(key: (each: T) => string, what: string) =>
 export const SpawnResistance = Schema.Struct({
   type: ResistanceType,
   value: ResistanceValue,
-  // Only when the spawn's templates differ, and only above `value`.
+  // Only when the spawn's templates differ, and only above `value`, which may then be 0.
   valueMax: Schema.optionalKey(ResistanceValue),
 }).check(
   Schema.makeFilter(({ value, valueMax }) =>
-    value !== 0 && (valueMax === undefined || value < valueMax)
+    (valueMax === undefined ? value !== 0 : value < valueMax)
       ? undefined
-      : "a resistance needs a nonzero value below valueMax",
+      : "a resistance needs a nonzero value, or one below valueMax",
   ),
 );
 export type SpawnResistance = typeof SpawnResistance.Type;
@@ -1304,10 +1304,24 @@ export const BestiaryEntry = Schema.Struct({
 });
 export type BestiaryEntry = typeof BestiaryEntry.Type;
 
+// The game's own names for the effects and health types, where its string table has one (docs/data-sources.md,
+// Traits); the page falls back to its own words for the rest.
+export const TraitLabels = Schema.Struct({
+  effects: Schema.Array(Schema.Struct({ effect: EffectKind, nameStringId: StringId })).check(
+    uniqueBy(({ effect }: { readonly effect: string }) => effect, "an effect"),
+  ),
+  health: Schema.Array(Schema.Struct({ type: HealthType, nameStringId: StringId })).check(
+    uniqueBy(({ type }: { readonly type: string }) => type, "a health type"),
+  ),
+});
+export type TraitLabels = typeof TraitLabels.Type;
+
 export const BestiaryFile = Schema.Struct({
   families: Schema.Array(BestiaryFamily),
   entries: Schema.Array(BestiaryEntry),
   quests: Schema.Array(Schema.Struct({ id: QuestId, titleStringId: Schema.optionalKey(StringId) })),
+  // Since 2026-12-11.
+  labels: Schema.optionalKey(TraitLabels),
 }).check(
   Schema.makeFilter(({ families, entries, quests }) => {
     const family = indexesIn("family", families.length);
@@ -1369,6 +1383,10 @@ export const MonsterSpawnEntry = Schema.Struct({
   immunities: Schema.optionalKey(Immunities),
   // Trophies and mutagens a template's inventory holds, which go to the body.
   carries: Schema.optionalKey(Carried),
+  // The loot tables the spawn's own templates name, a subset of the entry's `drops` (since
+  // 2026-12-11), and those some of them do not always drop.
+  drops: Schema.optionalKey(Schema.Array(LootTableId)),
+  uncertainDrops: Schema.optionalKey(Schema.Array(LootTableId)),
 }).check(
   Schema.makeFilter(({ level, levelMax }) =>
     levelMax === undefined || (level !== undefined && level < levelMax)
