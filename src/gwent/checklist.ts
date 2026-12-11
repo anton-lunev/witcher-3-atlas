@@ -57,7 +57,9 @@ export function cardLabels(
   const byName = new Map<string, Array<GwentCard>>();
   for (const card of cards.toSorted((one, other) => one.index - other.index)) {
     const name = nameOf(card);
-    byName.set(name, [...(byName.get(name) ?? []), card]);
+    const list = byName.get(name);
+    if (list === undefined) byName.set(name, [card]);
+    else list.push(card);
   }
   const labels = new Map<GwentCardId, string>();
   for (const [name, same] of byName) {

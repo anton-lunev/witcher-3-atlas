@@ -84,7 +84,9 @@ const entriesOf = memoize((catalog: ItemCatalogFile): ReadonlyMap<StringId, Cata
   const groups = new Map<StringId, Array<CatalogItem>>();
   for (const item of catalog.items) {
     if (item.nameStringId === undefined) continue;
-    groups.set(item.nameStringId, [...(groups.get(item.nameStringId) ?? []), item]);
+    const list = groups.get(item.nameStringId);
+    if (list === undefined) groups.set(item.nameStringId, [item]);
+    else list.push(item);
   }
   const entries = new Map<StringId, CatalogEntry>();
   for (const [nameStringId, items] of groups) {
@@ -268,9 +270,13 @@ function sorted(
 }
 
 // The categories and sets the added names hold, for the tab's Selects.
-export const addedCategories = (entries: ReadonlyArray<CatalogEntry>): ReadonlyArray<string> => [
-  ...new Set(entries.flatMap(({ categories }) => categories)),
-];
-export const addedSets = (entries: ReadonlyArray<CatalogEntry>): ReadonlyArray<ItemSetTag> => [
-  ...new Set(entries.flatMap(({ setTag }) => setTag ?? [])),
-];
+export const addedCategories = memoize(
+  (entries: ReadonlyArray<CatalogEntry>): ReadonlyArray<string> => [
+    ...new Set(entries.flatMap(({ categories }) => categories)),
+  ],
+);
+export const addedSets = memoize(
+  (entries: ReadonlyArray<CatalogEntry>): ReadonlyArray<ItemSetTag> => [
+    ...new Set(entries.flatMap(({ setTag }) => setTag ?? [])),
+  ],
+);

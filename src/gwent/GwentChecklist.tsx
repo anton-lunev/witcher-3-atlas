@@ -1,4 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import {
   Accordion,
   AccordionHeader,
@@ -47,6 +48,8 @@ export interface GwentChecklistProps {
   readonly chosen: StringId | undefined;
   // Opens the item view for the card's name (docs/ui.md §6.22).
   readonly onChoose: (name: StringId) => void;
+  // Keeps collapsed decks across tab switches without keeping the panel mounted.
+  readonly closedAtom?: Atom.Writable<ReadonlyArray<GwentFaction>>;
 }
 
 // Every Gwent card by deck, with the owned marks; choosing a card opens its item view
@@ -62,7 +65,8 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
     textOf(strings, gwent?.factions.find((each) => each.faction === faction)?.nameStringId) ??
     faction;
   // UI SDK looks up accordion actions by item value, so the values are the visible names.
-  const [closed, setClosed] = useState<ReadonlyArray<GwentFaction>>([]);
+  const [fallbackClosedAtom] = useState(() => Atom.make<ReadonlyArray<GwentFaction>>([]));
+  const [closed, setClosed] = useAtom(props.closedAtom ?? fallbackClosedAtom);
   if (gwent === undefined) {
     return (
       <Shell>
