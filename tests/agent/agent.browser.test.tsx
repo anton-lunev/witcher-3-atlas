@@ -619,7 +619,7 @@ test("an agent searches for a quest and chooses it", async () => {
   expect(duplicates()).toEqual([]);
 });
 
-test("an agent finds a notable item and opens the collapsed loot groups on demand", async () => {
+test("an agent finds a notable item, and the loot groups stand open", async () => {
   const requests = serve(CATALOG_FILES);
   await openRegion("/fixture-land");
   await expect.element(page.getByRole("button", { name: en.catalog.allContainers })).toBeVisible();
@@ -664,7 +664,6 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   // "Chest" is the atlas's word for the kind, so no guide gets a link for it.
   await expect.element(card().getByRole("link")).not.toBeInTheDocument();
   expect(requestedUrls(requests)).toEqual(expect.arrayContaining([LOOT_REQUEST, FULL_REQUEST]));
-  await act({ ref: en.catalog.otherContents, action: "press" });
   await expect.element(card().getByText("1 of these")).toBeVisible();
   await expect.element(card().getByText("×2–4")).toBeVisible();
   await expect.element(card().getByText("from level 4")).toBeVisible();

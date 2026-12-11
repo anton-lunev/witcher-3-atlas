@@ -421,6 +421,11 @@
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
 }
+/* The journal's scroll thumb and track on the browser's own thin bar (docs/ui.md section 6.8). */
+@utility w3-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--w3-scroll-thumb-inner) var(--w3-scroll-track);
+}
 /* Not scaled by --w3-type-scale: the map's label is not. Its shadow is drawn twice (strength 2). */
 @utility w3-pin-label {
   font-size: var(--w3-pin-label-size);

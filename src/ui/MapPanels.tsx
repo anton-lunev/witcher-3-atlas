@@ -93,7 +93,7 @@ export function PanelTabs(props: {
   const { t } = useTranslation();
   // The negative margin and padding leave room for a focused row's outline inside the scroller.
   const scroll =
-    "-m-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain p-1 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin] not-[[data-selected]]:hidden";
+    "-m-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain p-1 w3-scroll not-[[data-selected]]:hidden";
   return (
     <Tabs
       value={props.value}

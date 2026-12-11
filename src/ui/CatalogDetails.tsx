@@ -53,7 +53,7 @@ export function Entries(props: {
   const shown = all ? props.entries : props.entries.slice(0, ENTRY_LIMIT);
   const rest = props.entries.length - shown.length;
   return (
-    <ul className="grid gap-1">
+    <ul className="grid">
       {shown.map((entry, index) => (
         <ItemLine
           key={`${entry.item}/${index}`}
@@ -80,7 +80,7 @@ export function Entries(props: {
         </ItemLine>
       ))}
       {rest === 0 ? null : (
-        <li>
+        <li className="pt-1">
           <Button
             className={CATALOG_ACTION}
             aria-label={t("catalog.moreEntriesIn", {
@@ -98,6 +98,17 @@ export function Entries(props: {
         </li>
       )}
     </ul>
+  );
+}
+
+// Its heading sticks under the card's title while the group's rows scroll; the solid fill keeps
+// the rows from showing through.
+function Group(props: { readonly heading: string; readonly children: ReactNode }): ReactNode {
+  return (
+    <div>
+      <h5 className={`${HEADING} sticky top-0 z-1 bg-w3-panel-solid py-1`}>{props.heading}</h5>
+      {props.children}
+    </div>
   );
 }
 
@@ -157,8 +168,7 @@ export function ContainerContents(props: {
           <p>{t("catalog.empty")}</p>
         ) : null}
         {list !== undefined && list.guaranteed.length !== 0 ? (
-          <div className="space-y-1">
-            <h5 className={HEADING}>{t("catalog.always")}</h5>
+          <Group heading={t("catalog.always")}>
             <Entries
               entries={list.guaranteed}
               items={items}
@@ -167,44 +177,32 @@ export function ContainerContents(props: {
               section={t("catalog.always")}
               contexts={contexts[0]}
             />
-          </div>
+          </Group>
         ) : null}
-        {list !== undefined && hasPossible ? (
-          <Collapsible>
-            <CollapsibleTrigger className={CATALOG_ACTION}>
-              {t("catalog.otherContents")}
-              <ExpanderArrow />
-            </CollapsibleTrigger>
-            <CollapsiblePanel className="grid gap-2 pt-1">
-              {list.pools.map((pool, index) => (
-                <div key={pool.id}>
-                  <h5 className={HEADING}>{poolSection(pool.rolls)}</h5>
-                  <Entries
-                    entries={pool.entries}
-                    items={items}
-                    loot={props.loot}
-                    strings={props.strings}
-                    section={poolSection(pool.rolls)}
-                    contexts={contexts[index + 1]}
-                  />
-                </div>
-              ))}
-              {list.possible.length === 0 ? null : (
-                <div>
-                  <h5 className={HEADING}>{t("catalog.may")}</h5>
-                  <Entries
-                    entries={list.possible}
-                    items={items}
-                    loot={props.loot}
-                    strings={props.strings}
-                    section={t("catalog.may")}
-                    contexts={contexts.at(-1)}
-                  />
-                </div>
-              )}
-            </CollapsiblePanel>
-          </Collapsible>
-        ) : null}
+        {list?.pools.map((pool, index) => (
+          <Group key={pool.id} heading={poolSection(pool.rolls)}>
+            <Entries
+              entries={pool.entries}
+              items={items}
+              loot={props.loot}
+              strings={props.strings}
+              section={poolSection(pool.rolls)}
+              contexts={contexts[index + 1]}
+            />
+          </Group>
+        ))}
+        {list === undefined || list.possible.length === 0 ? null : (
+          <Group heading={t("catalog.may")}>
+            <Entries
+              entries={list.possible}
+              items={items}
+              loot={props.loot}
+              strings={props.strings}
+              section={t("catalog.may")}
+              contexts={contexts.at(-1)}
+            />
+          </Group>
+        )}
       </section>
     </ItemTipsProvider>
   );
@@ -444,25 +442,28 @@ function MerchantStock(props: {
           // A filter opens every group it finds something in; otherwise the groups start closed.
           <Collapsible key={`${group}/${wanted === "" ? "" : "found"}`} defaultOpen={wanted !== ""}>
             {/* The name stays the group's while a filter changes the count (docs/ui.md §6.8). */}
-            <CollapsibleTrigger
-              className={CATALOG_ACTION}
-              aria-description={t("catalog.stockGroupItems", {
-                count: ids.length,
-                number: formatNumber(ids.length, i18n.language),
-              })}
-            >
-              <span className="flex gap-1">
-                <span>{section}</span>
-                <span aria-hidden="true">
-                  {t("catalog.stockGroupNumber", {
-                    number: formatNumber(ids.length, i18n.language),
-                  })}
+            {/* An open group's row stays under the card's title while its rows scroll; the solid fill stops them showing through. */}
+            <div className="sticky top-0 z-1 bg-w3-panel-solid">
+              <CollapsibleTrigger
+                className={CATALOG_ACTION}
+                aria-description={t("catalog.stockGroupItems", {
+                  count: ids.length,
+                  number: formatNumber(ids.length, i18n.language),
+                })}
+              >
+                <span className="flex gap-1">
+                  <span>{section}</span>
+                  <span aria-hidden="true">
+                    {t("catalog.stockGroupNumber", {
+                      number: formatNumber(ids.length, i18n.language),
+                    })}
+                  </span>
                 </span>
-              </span>
-              <ExpanderArrow />
-            </CollapsibleTrigger>
+                <ExpanderArrow />
+              </CollapsibleTrigger>
+            </div>
             <CollapsiblePanel className="pt-1">
-              <ul className="grid gap-1">
+              <ul className="grid">
                 {ids.map((item, row) => (
                   <ItemLine
                     key={item}
