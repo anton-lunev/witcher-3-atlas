@@ -1,0 +1,688 @@
+import { clear, get } from "idb-keyval";
+import { Effect, Layer, ManagedRuntime, Schema, Stream } from "effect";
+import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { PlaythroughId, RegionId } from "../../src/data/schema.ts";
+import { SaveDecoder, SaveDecoderLive, decoderLayer } from "../../src/saves/decoder-client.ts";
+import { saveListAtom } from "../../src/saves/folder-atoms.ts";
+import {
+  FolderTimings,
+  SAVE_FOLDER_KEY,
+  SaveFolder,
+  SaveFolderLive,
+  SaveJoin,
+  type FolderStatus,
+  type SaveListing,
+  SaveStoreLive,
+  type SyncEvent,
+} from "../../src/saves/folder.ts";
+import { SAVE_FILE_LIMIT } from "../../src/saves/formats/sav3.ts";
+import type { SaveJoinIndex, SaveSource } from "../../src/saves/progress.ts";
+import {
+  addImportedSave,
+  readImportedSaves,
+  readSaveSource,
+  saveSourceAtom,
+} from "../../src/saves/save-store.ts";
+import { FIXTURE_SAVE, type SaveSpec, writeSave } from "../../tools/fixtures/save.ts";
+
+const FIXTURE_WORLD = "levels/fixture_land/fixture_land.w2w";
+const FIXTURE_REGION = Schema.decodeSync(RegionId)("fixture-land");
+const OTHER_PLAYTHROUGH = "fedcba9876543210";
+
+const index: SaveJoinIndex = {
+  featuresByTag: new Map(),
+  containersByTag: new Map(),
+  herbsByTag: new Map(),
+  quests: new Set(),
+  objectives: new Set(),
+  cardsByIndex: new Map(),
+  regionsByWorld: new Map([[FIXTURE_WORLD, FIXTURE_REGION]]),
+  evidence: () => true,
+};
+const FakeJoin = Layer.succeed(SaveJoin)(
+  SaveJoin.of({
+    index: Effect.succeed(index),
+    regions: Effect.succeed(index.regionsByWorld),
+    atlasBuild: Effect.succeed("build-1"),
+  }),
+);
+
+// Distinct paddings give distinct sizes, which the gated worker reports.
+const save = (overrides: Partial<SaveSpec> = {}): Uint8Array =>
+  writeSave({ ...FIXTURE_SAVE, ...overrides });
+const truncated = (bytes: Uint8Array): Uint8Array => bytes.slice(0, bytes.length - 16);
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// File.lastModified has millisecond resolution; a gap keeps "newest" unambiguous.
+const writeFile = async (dir: FileSystemDirectoryHandle, name: string, bytes: Uint8Array) => {
+  const handle = await dir.getFileHandle(name, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(new Uint8Array(bytes));
+  await writable.close();
+  await pause(20);
+  return handle;
+};
+
+// Chromium's move() on an origin-private file, which TypeScript's DOM library leaves out.
+interface MovableHandle extends FileSystemFileHandle {
+  move(name: string): Promise<void>;
+}
+const isMovable = (handle: FileSystemFileHandle): handle is MovableHandle => "move" in handle;
+
+// A stand-in for Chromium's experimental FileSystemObserver: the test fires its callback.
+class StubObserver {
+  static current: StubObserver | undefined;
+  observed = false;
+  readonly callback: (records: ReadonlyArray<unknown>) => void;
+  constructor(callback: (records: ReadonlyArray<unknown>) => void) {
+    this.callback = callback;
+    StubObserver.current = this;
+  }
+  observe(): Promise<void> {
+    this.observed = true;
+    return Promise.resolve();
+  }
+  disconnect(): void {
+    this.observed = false;
+  }
+}
+const changed = () => StubObserver.current?.callback([{ type: "modified" }]);
+
+// Chromium's permission methods, replaced for the restored-handle and revoked tests.
+const PERMISSION_METHODS = ["queryPermission", "requestPermission"] as const;
+const savedPermissions = PERMISSION_METHODS.map(
+  (name) => [name, Object.getOwnPropertyDescriptor(FileSystemHandle.prototype, name)] as const,
+);
+const setPermission = (name: (typeof PERMISSION_METHODS)[number], state: PermissionState) =>
+  Object.defineProperty(FileSystemHandle.prototype, name, {
+    configurable: true,
+    writable: true,
+    value: () => Promise.resolve(state),
+  });
+
+let visibility: DocumentVisibilityState = "visible";
+const setVisibility = (state: DocumentVisibilityState) => {
+  visibility = state;
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+
+const TIMINGS = {
+  debounce: "100 millis",
+  retryDelay: "30 millis",
+  retryCount: 3,
+  pollInterval: "10 seconds",
+  fallbackLimit: 5,
+} satisfies FolderTimings;
+
+// Every arrayBuffer() call on a File, by name: a save read.
+let reads: Array<string> = [];
+let root: FileSystemDirectoryHandle;
+let dir: FileSystemDirectoryHandle;
+let folderCount = 0;
+const runtimes: Array<ManagedRuntime.ManagedRuntime<SaveFolder | SaveDecoder, never>> = [];
+
+beforeEach(async () => {
+  localStorage.clear();
+  await clear();
+  root = await navigator.storage.getDirectory();
+  folderCount += 1;
+  dir = await root.getDirectoryHandle(`saves-${folderCount}`, { create: true });
+  vi.stubGlobal("showDirectoryPicker", () => Promise.resolve(dir));
+  vi.stubGlobal("FileSystemObserver", StubObserver);
+  StubObserver.current = undefined;
+  visibility = "visible";
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visibility,
+  });
+  reads = [];
+  vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(function (this: Blob) {
+    if (this instanceof File) reads.push(this.name);
+    // Response reads the blob without the spied method.
+    return new Response(this).arrayBuffer();
+  });
+});
+
+afterEach(async () => {
+  for (const runtime of runtimes.splice(0)) await runtime.dispose();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(document, "visibilityState");
+  for (const [name, descriptor] of savedPermissions) {
+    if (descriptor === undefined) Reflect.deleteProperty(FileSystemHandle.prototype, name);
+    else Object.defineProperty(FileSystemHandle.prototype, name, descriptor);
+  }
+  await root.removeEntry(`saves-${folderCount}`, { recursive: true });
+});
+
+interface Harness {
+  readonly folder: SaveFolder["Service"];
+  readonly events: Array<SyncEvent>;
+  readonly status: () => FolderStatus | undefined;
+  readonly listing: () => ReadonlyArray<SaveListing>;
+  readonly lists: Array<ReadonlyArray<SaveListing>>;
+  readonly run: <A, E>(effect: Effect.Effect<A, E, SaveFolder | SaveDecoder>) => Promise<A>;
+}
+
+const start = async (
+  options: {
+    readonly decoder?: Layer.Layer<SaveDecoder>;
+    readonly timings?: Partial<FolderTimings>;
+  } = {},
+): Promise<Harness> => {
+  const decoder = options.decoder ?? SaveDecoderLive;
+  const layer = Layer.merge(
+    SaveFolderLive.pipe(
+      Layer.provide(Layer.mergeAll(decoder, SaveStoreLive, FakeJoin)),
+      Layer.provide(AtomRegistry.layer),
+      Layer.provide(Layer.succeed(FolderTimings)({ ...TIMINGS, ...options.timings })),
+    ),
+    decoder,
+  );
+  const runtime = ManagedRuntime.make(layer);
+  runtimes.push(runtime);
+  const folder = await runtime.runPromise(Effect.flatMap(SaveFolder, Effect.succeed));
+  const events: Array<SyncEvent> = [];
+  const lists: Array<ReadonlyArray<SaveListing>> = [];
+  let status: FolderStatus | undefined;
+  runtime.runFork(
+    Stream.runForEach(folder.syncs, (event) => Effect.sync(() => events.push(event))),
+  );
+  runtime.runFork(Stream.runForEach(folder.status, (next) => Effect.sync(() => (status = next))));
+  runtime.runFork(Stream.runForEach(folder.list, (next) => Effect.sync(() => lists.push(next))));
+  await pause(0);
+  return {
+    folder,
+    events,
+    lists,
+    status: () => status,
+    listing: () => lists.at(-1) ?? [],
+    run: (effect) => runtime.runPromise(effect),
+  };
+};
+
+const synced = (events: ReadonlyArray<SyncEvent>) =>
+  events.flatMap((event) => (event._tag === "Synced" ? [event.source.label.file] : []));
+const storedSource = () => Effect.runPromise(readSaveSource);
+const storedChoice = (): unknown => JSON.parse(localStorage.getItem("atlas.saveChoice") ?? "null");
+const listingOf = (harness: Harness, file: string): SaveListing => {
+  const listing = harness.listing().find((row) => row.file === file);
+  if (listing === undefined) throw new Error(`${file} is not listed`);
+  return listing;
+};
+const readsOf = (file: string) => reads.filter((name) => name === file).length;
+const settled = (harness: Harness) =>
+  expect
+    .poll(
+      () =>
+        harness.listing().length > 0 &&
+        harness.listing().every((row) => row.read._tag !== "Pending"),
+      {
+        timeout: 5000,
+      },
+    )
+    .toBe(true);
+const linked = async (harness: Harness) => {
+  await harness.run(harness.folder.link);
+  await expect.poll(() => harness.status()?._tag).toBe("Watching");
+};
+
+describe("latest mode", () => {
+  test("a save written under a temporary name and moved over gives one Synced after the debounce", async () => {
+    const harness = await start();
+    await linked(harness);
+    expect(harness.status()).toEqual({ _tag: "Watching", name: dir.name, mode: "observe" });
+    const temporary = await writeFile(dir, "AutoSave_1.sav.tmp", save());
+    changed();
+    if (!isMovable(temporary)) throw new Error("this browser cannot move an origin-private file");
+    await temporary.move("AutoSave_1.sav");
+    changed();
+    await expect.poll(() => synced(harness.events), { timeout: 3000 }).toEqual(["AutoSave_1.sav"]);
+    await pause(300);
+    expect(harness.events).toHaveLength(1);
+    expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_1.sav", level: 12 });
+  });
+
+  test("a newer autosave wins", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    const harness = await start();
+    await linked(harness);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_1.sav"]);
+    await writeFile(dir, "AutoSave_2.sav", save({ player: { ...FIXTURE_SAVE.player, level: 13 } }));
+    changed();
+    await expect
+      .poll(() => synced(harness.events), { timeout: 3000 })
+      .toEqual(["AutoSave_1.sav", "AutoSave_2.sav"]);
+    expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_2.sav", level: 13 });
+  });
+
+  test("a truncated newest save is retried three times, then the next older save of the playthrough is used", async () => {
+    await writeFile(dir, "AutoSave_0.sav", save());
+    const harness = await start();
+    await linked(harness);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_0.sav"]);
+    await writeFile(dir, "AutoSave_1.sav", save({ padding: 100 }));
+    await writeFile(dir, "QuickSave_2.sav", truncated(save({ padding: 200 })));
+    changed();
+    await expect
+      .poll(() => synced(harness.events), { timeout: 3000 })
+      .toEqual(["AutoSave_0.sav", "AutoSave_1.sav"]);
+    expect(readsOf("QuickSave_2.sav")).toBe(4);
+    expect(harness.events[1]).toMatchObject({
+      _tag: "Skipped",
+      file: "QuickSave_2.sav",
+      error: { _tag: "CorruptSave", truncated: true },
+    });
+  });
+
+  test("a truncated newest save over another playthrough's save keeps the last source", async () => {
+    await writeFile(dir, "AutoSave_0.sav", save());
+    const harness = await start();
+    await linked(harness);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_0.sav"]);
+    await writeFile(dir, "AutoSave_1.sav", save({ playthrough: OTHER_PLAYTHROUGH }));
+    await writeFile(dir, "QuickSave_2.sav", truncated(save({ padding: 200 })));
+    changed();
+    await expect
+      .poll(() => harness.events.at(-1), { timeout: 3000 })
+      .toEqual({ _tag: "KeptLast", reason: "other-playthrough" });
+    expect((await storedSource())?.label.file).toBe("AutoSave_0.sav");
+  });
+
+  test("an unsupported newest save is skipped once and never retried", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    const harness = await start();
+    await linked(harness);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_1.sav"]);
+    await writeFile(dir, "AutoSave_2.sav", save({ saveVersion: 70 }));
+    changed();
+    await expect.poll(() => harness.events.length, { timeout: 3000 }).toBe(2);
+    expect(harness.events[1]).toMatchObject({
+      _tag: "Skipped",
+      file: "AutoSave_2.sav",
+      error: { _tag: "UnsupportedSaveVersion", saveVersion: 70 },
+    });
+    await pause(300);
+    expect(harness.events).toHaveLength(2);
+    expect(readsOf("AutoSave_2.sav")).toBe(1);
+    expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
+  });
+});
+
+describe("choose", () => {
+  test("a pinned save stays while newer saves arrive, and a deleted pinned file keeps the source", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 }));
+    const harness = await start();
+    await linked(harness);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_2.sav"]);
+    const pinned = listingOf(harness, "AutoSave_1.sav");
+    await harness.run(harness.folder.choose(pinned));
+    expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
+    expect(storedChoice()).toEqual({
+      mode: "pinned",
+      file: "AutoSave_1.sav",
+      modified: pinned.modified,
+      size: pinned.size,
+    });
+
+    await writeFile(dir, "AutoSave_3.sav", save({ padding: 200 }));
+    changed();
+    await expect
+      .poll(() => harness.listing().map((row) => row.file), { timeout: 3000 })
+      .toContain("AutoSave_3.sav");
+    await pause(200);
+    expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
+    expect(synced(harness.events)).not.toContain("AutoSave_3.sav");
+
+    await dir.removeEntry("AutoSave_1.sav");
+    changed();
+    await expect
+      .poll(() => harness.events.at(-1), { timeout: 3000 })
+      .toEqual({ _tag: "KeptLast", reason: "pinned-file-gone" });
+    expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
+  });
+
+  test("Manual marks only stops syncing and keeps the source; latest resumes", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    const harness = await start();
+    await linked(harness);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_1.sav"]);
+    await harness.run(harness.folder.choose("manual"));
+    expect(storedChoice()).toEqual({ mode: "manual" });
+    await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 }));
+    changed();
+    await expect
+      .poll(() => harness.listing().map((row) => row.file), { timeout: 3000 })
+      .toContain("AutoSave_2.sav");
+    await pause(200);
+    expect(synced(harness.events)).toEqual(["AutoSave_1.sav"]);
+    expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
+
+    await harness.run(harness.folder.choose("latest"));
+    expect(storedChoice()).toEqual({ mode: "latest" });
+    await expect
+      .poll(() => synced(harness.events), { timeout: 3000 })
+      .toEqual(["AutoSave_1.sav", "AutoSave_2.sav"]);
+  });
+});
+
+describe("list", () => {
+  const fill = async () => {
+    await writeFile(dir, "CheckPoint_1.sav", save({ playthrough: OTHER_PLAYTHROUGH }));
+    await writeFile(dir, "ManualSave_2.sav", save({ fault: { _tag: "NameZero" } }));
+    await writeFile(dir, "QuickSave_3.sav", save({ saveVersion: 70 }));
+    await writeFile(dir, "QuickSave_3.json", new TextEncoder().encode("{}"));
+    await writeFile(dir, "QuickSave_3.png", new Uint8Array([137, 80, 78, 71]));
+    await writeFile(dir, "AutoSave_4.sav", save({ padding: 100 }));
+  };
+
+  test("every .sav is listed newest first and pending, then labelled newest first", async () => {
+    await fill();
+    const harness = await start();
+    await linked(harness);
+    await settled(harness);
+    const first = harness.lists.find((rows) => rows.length > 0) ?? [];
+    expect(first.map(({ file, kind, read }) => [file, kind, read._tag])).toEqual([
+      ["AutoSave_4.sav", "auto", "Pending"],
+      ["QuickSave_3.sav", "quick", "Pending"],
+      ["ManualSave_2.sav", "manual", "Pending"],
+      ["CheckPoint_1.sav", "checkpoint", "Pending"],
+    ]);
+    // The order in which each save's label arrived.
+    const labelled: Array<string> = [];
+    for (const rows of harness.lists) {
+      for (const row of rows) {
+        if (row.read._tag !== "Pending" && !labelled.includes(row.file)) labelled.push(row.file);
+      }
+    }
+    expect(labelled).toEqual([
+      "AutoSave_4.sav",
+      "QuickSave_3.sav",
+      "ManualSave_2.sav",
+      "CheckPoint_1.sav",
+    ]);
+    const reads = Object.fromEntries(harness.listing().map(({ file, read }) => [file, read]));
+    expect(reads["AutoSave_4.sav"]).toMatchObject({
+      _tag: "Read",
+      label: { level: 12, region: FIXTURE_REGION, playthrough: FIXTURE_SAVE.playthrough },
+    });
+    expect(reads["QuickSave_3.sav"]).toEqual({ _tag: "Unsupported", saveVersion: 70 });
+    expect(reads["ManualSave_2.sav"]).toEqual({ _tag: "Corrupt" });
+    expect(reads["CheckPoint_1.sav"]).toMatchObject({
+      _tag: "Read",
+      label: { playthrough: OTHER_PLAYTHROUGH },
+    });
+  });
+
+  test("a second link reads none of the labelled saves again, and a changed file is read again", async () => {
+    await fill();
+    const harness = await start();
+    await linked(harness);
+    await settled(harness);
+    await harness.run(harness.folder.unlink);
+    expect(harness.status()).toEqual({ _tag: "Unlinked" });
+    await expect.poll(() => harness.listing()).toEqual([]);
+    reads = [];
+
+    await linked(harness);
+    await settled(harness);
+    await pause(200);
+    expect(reads).toEqual([]);
+
+    await writeFile(dir, "ManualSave_2.sav", save({ padding: 300 }));
+    changed();
+    await expect
+      .poll(() => listingOf(harness, "ManualSave_2.sav").read._tag, { timeout: 3000 })
+      .toBe("Read");
+    expect(reads).toEqual(["ManualSave_2.sav"]);
+  });
+
+  test("a save's playthrough groups it: the current playthrough's saves come first", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    await writeFile(dir, "AutoSave_2.sav", save({ playthrough: OTHER_PLAYTHROUGH }));
+    await writeFile(dir, "AutoSave_3.sav", save({ padding: 100 }));
+    const harness = await start();
+    await linked(harness);
+    await settled(harness);
+    expect(harness.listing().map(({ file }) => file)).toEqual([
+      "AutoSave_3.sav",
+      "AutoSave_1.sav",
+      "AutoSave_2.sav",
+    ]);
+  });
+});
+
+const importedSource = (file: string): SaveSource => ({
+  version: 1,
+  atlasBuild: "build-1",
+  label: {
+    file,
+    size: 10,
+    modified: 1,
+    kind: "manual",
+    playthrough: Schema.decodeSync(PlaythroughId)("0123456789abcdef"),
+    saveVersion: 68,
+    imported: true,
+  },
+  syncedAt: 1,
+  entries: {},
+  unmatched: { quests: 0, objectives: 0, pins: 0, containers: 0 },
+  player: { x: 0, y: 0, z: 0, yaw: 0 },
+  knownTags: [],
+  journalQuests: [],
+});
+
+describe("without folder access", () => {
+  test("saveListAtom lists the imported saves", async () => {
+    vi.stubGlobal("showDirectoryPicker", undefined);
+    await Effect.runPromise(addImportedSave(importedSource("ManualSave_9.sav")));
+    const registry = AtomRegistry.make();
+    registry.mount(saveListAtom);
+    await expect
+      .poll(() => registry.get(saveListAtom).map(({ file, read }) => [file, read._tag]), {
+        timeout: 5000,
+      })
+      .toEqual([["ManualSave_9.sav", "Read"]]);
+    registry.dispose();
+  });
+
+  test("an import is added to the imported saves and pinned; choosing it again pins it", async () => {
+    vi.stubGlobal("showDirectoryPicker", undefined);
+    const harness = await start();
+    expect(harness.status()).toEqual({ _tag: "Unsupported" });
+    const file = new File([new Uint8Array(save())], "ManualSave_1.sav", { lastModified: 5000 });
+    const source = await harness.run(harness.folder.importFile(file));
+    expect(source.label).toMatchObject({ file: "ManualSave_1.sav", imported: true, level: 12 });
+    expect((await Effect.runPromise(readImportedSaves)).map(({ label }) => label.file)).toEqual([
+      "ManualSave_1.sav",
+    ]);
+    expect(storedChoice()).toMatchObject({
+      mode: "pinned",
+      file: "ManualSave_1.sav",
+      imported: true,
+    });
+
+    await harness.run(harness.folder.choose("manual"));
+    await harness.run(
+      harness.folder.choose({
+        file: source.label.file,
+        size: source.label.size,
+        modified: source.label.modified,
+        kind: source.label.kind,
+        read: { _tag: "Read", label: source.label },
+      }),
+    );
+    expect(storedChoice()).toMatchObject({
+      mode: "pinned",
+      file: "ManualSave_1.sav",
+      imported: true,
+    });
+  });
+
+  test("an import of 64 MiB and one byte fails with FileTooLarge before arrayBuffer()", async () => {
+    const harness = await start();
+    const file = new File([new Uint8Array(SAVE_FILE_LIMIT + 1)], "Huge.sav");
+    const read = vi.spyOn(file, "arrayBuffer");
+    const error = await harness.run(Effect.flip(harness.folder.importFile(file)));
+    expect(error).toMatchObject({ _tag: "FileTooLarge", size: SAVE_FILE_LIMIT + 1 });
+    expect(read).not.toHaveBeenCalled();
+    expect(reads).toEqual([]);
+  });
+});
+
+describe("permission", () => {
+  test("a restored handle needing permission shows the stored source, and reconnect resumes", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    const first = await start();
+    await linked(first);
+    await expect.poll(() => synced(first.events)).toEqual(["AutoSave_1.sav"]);
+    for (const runtime of runtimes.splice(0)) await runtime.dispose();
+
+    setPermission("queryPermission", "prompt");
+    const harness = await start();
+    await expect
+      .poll(() => harness.status(), { timeout: 3000 })
+      .toEqual({ _tag: "NeedsPermission", name: dir.name });
+    expect(harness.listing()).toEqual([]);
+    const registry = AtomRegistry.make();
+    registry.mount(saveSourceAtom);
+    await expect
+      .poll(() => {
+        const result = registry.get(saveSourceAtom);
+        return AsyncResult.isSuccess(result) ? result.value?.label.file : undefined;
+      })
+      .toBe("AutoSave_1.sav");
+    registry.dispose();
+
+    await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 }));
+    setPermission("requestPermission", "granted");
+    setPermission("queryPermission", "granted");
+    await harness.run(harness.folder.reconnect);
+    await expect.poll(() => harness.status()?._tag).toBe("Watching");
+    await expect.poll(() => synced(harness.events), { timeout: 3000 }).toEqual(["AutoSave_2.sav"]);
+  });
+
+  test("a revoked permission stops watching and forgets the handle; the source stays", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    const harness = await start();
+    await linked(harness);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_1.sav"]);
+    expect(await get(SAVE_FOLDER_KEY)).toBeInstanceOf(FileSystemDirectoryHandle);
+    setPermission("queryPermission", "denied");
+    changed();
+    await expect.poll(() => harness.status(), { timeout: 3000 }).toEqual({ _tag: "Unlinked" });
+    expect(harness.listing()).toEqual([]);
+    expect(StubObserver.current?.observed).toBe(false);
+    expect(await get(SAVE_FOLDER_KEY)).toBeUndefined();
+    expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
+  });
+});
+
+describe("polling", () => {
+  test("no poll runs while the tab is hidden", async () => {
+    vi.stubGlobal("FileSystemObserver", undefined);
+    const harness = await start({ timings: { pollInterval: "50 millis" } });
+    const listed = vi.spyOn(dir, "values");
+    setVisibility("hidden");
+    await linked(harness);
+    expect(harness.status()).toEqual({ _tag: "Watching", name: dir.name, mode: "poll" });
+    await expect.poll(() => listed.mock.calls.length).toBeGreaterThan(0);
+    await pause(100);
+    const before = listed.mock.calls.length;
+    await pause(400);
+    expect(listed.mock.calls.length).toBe(before);
+    setVisibility("visible");
+    await expect.poll(() => listed.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  test("becoming visible polls once, and a poll finds a new save", async () => {
+    vi.stubGlobal("FileSystemObserver", undefined);
+    const harness = await start();
+    const listed = vi.spyOn(dir, "values");
+    await linked(harness);
+    await expect.poll(() => listed.mock.calls.length).toBe(1);
+    setVisibility("hidden");
+    await writeFile(dir, "AutoSave_1.sav", save());
+    setVisibility("visible");
+    await expect.poll(() => listed.mock.calls.length).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => synced(harness.events), { timeout: 3000 }).toEqual(["AutoSave_1.sav"]);
+    // One check on becoming visible and one refresh after the debounce; no 10 s poll yet.
+    expect(listed.mock.calls.length).toBe(3);
+  });
+});
+
+// The gated worker posts "start" with the file's size before each decode and waits for "open".
+describe("one decode at a time", () => {
+  const gate = () => {
+    const channel = new BroadcastChannel("atlas-decoder-gate");
+    const started: Array<number> = [];
+    let auto = false;
+    channel.onmessage = (
+      event: MessageEvent<{ readonly event: string; readonly size: number }>,
+    ) => {
+      if (event.data.event !== "start") return;
+      started.push(event.data.size);
+      if (auto) channel.postMessage("open");
+    };
+    return {
+      started,
+      open: () => channel.postMessage("open"),
+      openAll: () => {
+        auto = true;
+        channel.postMessage("open");
+      },
+      close: () => channel.close(),
+    };
+  };
+  const gatedDecoder = () =>
+    decoderLayer(
+      () => new Worker(new URL("./gated-decoder.worker.ts", import.meta.url), { type: "module" }),
+    );
+
+  test("a change during a decode drops the stale result", async () => {
+    const control = gate();
+    const older = save();
+    const newer = save({ padding: 100 });
+    await writeFile(dir, "AutoSave_1.sav", older);
+    const harness = await start({ decoder: gatedDecoder() });
+    await linked(harness);
+    await expect.poll(() => control.started).toEqual([older.length]);
+    await writeFile(dir, "AutoSave_2.sav", newer);
+    changed();
+    await pause(300);
+    control.openAll();
+    await expect.poll(() => synced(harness.events), { timeout: 3000 }).toEqual(["AutoSave_2.sav"]);
+    expect(control.started.slice(0, 2)).toEqual([older.length, newer.length]);
+    await pause(200);
+    expect(synced(harness.events)).toEqual(["AutoSave_2.sav"]);
+    control.close();
+  });
+
+  test("a choose goes ahead of the label reads queued behind it", async () => {
+    const control = gate();
+    const sizes: Array<number> = [];
+    for (const at of [1, 2, 3, 4]) {
+      const bytes = save({ padding: at * 100 });
+      sizes.push(bytes.length);
+      await writeFile(dir, `AutoSave_${at}.sav`, bytes);
+    }
+    const harness = await start({ decoder: gatedDecoder() });
+    await linked(harness);
+    // The sync reads the newest save.
+    await expect.poll(() => control.started).toEqual([sizes[3]]);
+    control.open();
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_4.sav"]);
+    // The label reads start with the next newest and hold it.
+    await expect.poll(() => control.started).toEqual([sizes[3], sizes[2]]);
+    const chosen = harness.run(harness.folder.choose(listingOf(harness, "AutoSave_1.sav")));
+    await pause(100);
+    control.openAll();
+    await chosen;
+    expect(control.started.slice(0, 3)).toEqual([sizes[3], sizes[2], sizes[0]]);
+    expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
+    await settled(harness);
+    control.close();
+  });
+});
