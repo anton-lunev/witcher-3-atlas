@@ -525,6 +525,8 @@ export const LootItem = Schema.Struct({
   id: ItemId,
   // Present for an item a shipped container, herb or merchant stock table can give.
   nameStringId: Schema.optionalKey(StringId),
+  // The game's word for the item's category, only for a shown item that has no name text.
+  kindStringId: Schema.optionalKey(StringId),
   category: Schema.String,
   // 4 is relic, 5 witcher gear.
   quality: Schema.optionalKey(ItemQuality),
@@ -624,6 +626,7 @@ export type ItemFacts = typeof ItemFacts.Type;
 export const ItemRef = Schema.Struct({
   item: ItemId,
   nameStringId: Schema.optionalKey(StringId),
+  kindStringId: Schema.optionalKey(StringId),
   icon: Schema.optionalKey(ItemIconFile),
   quality: Schema.optionalKey(ItemQuality),
   quantity: Schema.Int,

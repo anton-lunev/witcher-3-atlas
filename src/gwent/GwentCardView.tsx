@@ -100,18 +100,21 @@ export function CardFactList(props: {
   readonly gwent: GwentFile;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { facts, gwent, strings } = props;
   const labels = gwent.labels;
+  // The game's "Unit Card Combat Row" and its two siblings are tutorial titles; English gets short
+  // labels, every other language keeps the game's own words (docs/ui.md, section 12, Gwent cards).
+  const english = new Intl.Locale(i18n.language).language === "en";
   const rows: ReadonlyArray<readonly [string | undefined, string | undefined]> = [
     [gameWord(strings, labels?.faction), facts.faction],
     [gameWord(strings, labels?.type), facts.type],
-    [gameWord(strings, labels?.range), facts.row],
+    [english ? t("gwent.label.row") : gameWord(strings, labels?.range), facts.row],
     [
-      gameWord(strings, labels?.strength),
+      english ? t("gwent.label.strength") : gameWord(strings, labels?.strength),
       facts.strength === undefined ? undefined : formatNumber(facts.strength, i18n.language),
     ],
-    [gameWord(strings, labels?.ability), facts.abilityTitle],
+    [english ? t("gwent.label.ability") : gameWord(strings, labels?.ability), facts.abilityTitle],
   ];
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">

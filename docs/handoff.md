@@ -56,9 +56,6 @@ Last verification: cold-cache `pnpm check` passed on `2672289` (1438 tests); rea
 Nothing below is decided. Ask the owner.
 
 - Next features (from the Fable UX critique list): completion totals, item to sources, Gwent checklist, language switch, copy link, custom markers, monsters.
-- Gwent card labels are the game strings "Unit Card Combat Row/Strength/Special Ability". Shorten (English only) or keep?
-- Item names ending in "- untranslated" (4 Ofieri diagrams). Hide the suffix?
-- 35 items without a name string show their ID ("Guard Lvl1 A Armor 1"). Hide the name, or use a kind word?
 - Kaer Trolde armorer: the atlas reads it as no merchant; needs an in-game check.
 - Unreached quest steps listed apart under "Order not known" (needs a schema flag).
 - Push, the Worker name, deploy and the first CI run. Never run `wrangler deploy` or log in to Cloudflare without the owner.

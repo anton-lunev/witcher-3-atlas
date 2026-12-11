@@ -12,7 +12,7 @@ import {
 } from "../data/atlas-data.ts";
 import { itemShard } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
-import { plainGameText, textOf } from "../data/names.ts";
+import { itemName, plainGameText, textOf } from "../data/names.ts";
 import type {
   ItemFacts,
   ItemIconFile,
@@ -65,12 +65,6 @@ export function ItemIcon(props: {
     />
   );
 }
-
-const itemName = (
-  strings: StringsFile | undefined,
-  id: StringId | undefined,
-  fallback: string,
-): string => plainGameText(textOf(strings, id) ?? fallback);
 
 interface Tips {
   readonly list: { readonly current: HTMLElement | null };
@@ -177,7 +171,7 @@ export function lineContexts(
   items: ReadonlyMap<ItemId, LootItem>,
   strings: StringsFile | undefined,
 ): ReadonlyArray<ReadonlyArray<LineContext>> {
-  const nameOf = (id: ItemId) => itemName(strings, items.get(id)?.nameStringId, id);
+  const nameOf = (id: ItemId) => itemName(strings, items.get(id));
   const keyOf = (id: ItemId, section: string) => `${nameOf(id)}\u0000${section}`;
   const totals = new Map<string, number>();
   const names = new Map<string, number>();
@@ -215,7 +209,7 @@ export function ItemLine(props: {
   const { t, i18n } = useTranslation();
   const tips = use(ItemTips);
   const { item, strings } = props;
-  const name = itemName(strings, item?.nameStringId, props.id);
+  const name = itemName(strings, item);
   const quest = item?.questId;
   const ordinal = props.context?.ordinal;
   const label =
@@ -378,9 +372,7 @@ function RefLine(props: {
   return (
     <li className="flex items-center gap-2">
       <ItemIcon icon={item.icon} />
-      <span className={QUALITY.get(item.quality ?? 1)}>
-        {itemName(strings, item.nameStringId, item.item)}
-      </span>
+      <span className={QUALITY.get(item.quality ?? 1)}>{itemName(strings, item)}</span>
       <span className={`${SUB} tabular-nums`}>
         {t("catalog.quantity", { number: formatNumber(item.quantity, i18n.language) })}
       </span>
@@ -410,7 +402,7 @@ function ItemTip(props: { readonly id: ItemId }): ReactNode {
         <ItemIcon icon={item?.icon} large />
         <div className="grid min-w-0">
           <PopoverTitle render={<span className={QUALITY.get(item?.quality ?? 1)} />}>
-            {itemName(strings, item?.nameStringId, props.id)}
+            {itemName(strings, item)}
           </PopoverTitle>
           {detail?.typeStringId === undefined ? null : (
             <span className={SUB}>{plainGameText(textOf(strings, detail.typeStringId) ?? "")}</span>

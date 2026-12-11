@@ -1,7 +1,7 @@
 import i18next from "i18next";
 import MiniSearch from "minisearch";
 import { containerTitle } from "../data/catalog.ts";
-import { pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
+import { namedItemText, pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import type {
   AtlasEntry,
@@ -166,7 +166,7 @@ class MiniSearchIndex implements SearchIndex {
     file.quests.forEach((quest, at) =>
       add(`quest:${at}`, game(strings, quest.titleStringId), undefined, quest.region),
     );
-    file.items.forEach((item, at) => add(`item:${at}`, game(strings, item.nameStringId)));
+    file.items.forEach((item, at) => add(`item:${at}`, namedItemText(strings, item.nameStringId)));
     file.cards.forEach((card, at) => add(`card:${at}`, game(strings, card.nameStringId)));
     this.#index.addAll(documents);
   }
@@ -402,7 +402,7 @@ class MiniSearchIndex implements SearchIndex {
       }
       case "item": {
         const item = file.items[at];
-        const name = game(strings, item?.nameStringId);
+        const name = namedItemText(strings, item?.nameStringId);
         if (item === undefined || name === undefined) return [];
         const language = i18next.resolvedLanguage;
         const count = (key: "search.soldByCount" | "search.foundInCount", total: number) =>
@@ -517,7 +517,7 @@ class MiniSearchIndex implements SearchIndex {
       ["found", item.found],
       ["sold", item.sold],
     ] as const;
-    const name = game(this.#data.strings, item.nameStringId);
+    const name = namedItemText(this.#data.strings, item.nameStringId);
     return numbered(this.#givers(key, name, this.#itemIcon(at), lists, here, centre));
   }
 
