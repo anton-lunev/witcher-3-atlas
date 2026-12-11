@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, CROSSING, prepare } from "../agent/fixture.ts";
-import { quiet, serve } from "../browser.ts";
+import { atRest, quiet, serve } from "../browser.ts";
 import { PSEUDO_LOCALE, pseudo, pseudoCatalogue } from "../i18n/pseudo.ts";
 import { map, openApp, restoreUrl } from "../open-app.ts";
 import { overflowingText } from "./text-fit.ts";
@@ -16,6 +16,7 @@ beforeEach(async () => {
 afterEach(async () => {
   restoreUrl();
   await i18n.changeLanguage("en");
+  i18n.removeResourceBundle(PSEUDO_LOCALE, "ui");
   document.documentElement.lang = "en";
   await page.viewport(1920, 1080);
 });
@@ -26,7 +27,11 @@ const toPseudo = async () => {
   i18n.addResourceBundle(PSEUDO_LOCALE, "ui", pseudoCatalogue(), true, true);
   await i18n.changeLanguage(PSEUDO_LOCALE);
   document.documentElement.lang = PSEUDO_LOCALE;
-  await quiet();
+  // The accented letters are in the face's latin-ext file, which `document.fonts.ready` does not
+  // wait for until something asks for it (src/fonts.ts).
+  const family = getComputedStyle(document.documentElement).getPropertyValue("--font-w3").trim();
+  await document.fonts.load(`1em ${family}`, "ĝƀš");
+  await document.fonts.ready;
 };
 
 const fits = async (surface: string) => {
@@ -62,6 +67,7 @@ test.each([
           .element()
           .focus();
         await userEvent.keyboard("{End}");
+        await atRest(page.getByRole("dialog", { name: pseudo(en.layout.panels) }).element());
       }
       await fits(`the ${tab.element().textContent ?? ""} tab`);
     }

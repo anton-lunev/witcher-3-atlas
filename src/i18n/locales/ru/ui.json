@@ -75,7 +75,7 @@
     "option": "{{name}} ({{number}})",
     "showing": "Показано {{visible}} из {{total}}",
     "groupPins": "Группировать близкие метки",
-    "placeNames": "Названия мест",
+    "placeNames": "Подписывать места",
     "showAll": "Показать все",
     "hideAll": "Скрыть все",
     "reset": "Сбросить",

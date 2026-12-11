@@ -280,6 +280,7 @@ const overflowing = (root: Element): Array<string> =>
 test.each([
   [1440, 900],
   [390, 844],
+  [844, 390],
 ])("at %i px the widest Russian controls stay inside their boxes", async (width, height) => {
   await page.viewport(width, height);
   await open();
@@ -294,7 +295,7 @@ test.each([
   }
 });
 
-test("in Russian the view toggles end within the left column, and the region name keeps a tooltip", async () => {
+test("in Russian the view toggles end within the left column, and the region name's tooltip shows while it is cut", async () => {
   await open();
   await toRussian();
   await quiet();
@@ -302,9 +303,39 @@ test("in Russian the view toggles end within the left column, and the region nam
   for (const label of [ru.interior.onMap, ru.filters.placeNames]) {
     const chip = page.getByText(label, { exact: true }).element().closest(".w3-frame");
     expect(chip?.getBoundingClientRect().right).toBeLessThanOrEqual(column.right + 0.5);
+    // One row: the two chips share a top.
+    expect(chip?.getBoundingClientRect().top).toBeCloseTo(
+      page
+        .getByText(ru.interior.onMap, { exact: true })
+        .element()
+        .closest(".w3-frame")
+        ?.getBoundingClientRect().top ?? 0,
+      0,
+    );
   }
-  const name = page.getByRole("button", {
-    name: fill(ru.region.switch, { name: "Фикстурный край" }),
-  });
-  expect(name.element().querySelector("[title]")?.getAttribute("title")).toBe("Фикстурный край");
+  const label = page
+    .getByRole("button", { name: fill(ru.region.switch, { name: "Фикстурный край" }) })
+    .element()
+    .querySelector("span");
+  expect(label?.hasAttribute("title")).toBe(false);
+  if (label instanceof HTMLElement) label.style.maxWidth = "4rem";
+  await expect.poll(() => label?.getAttribute("title")).toBe("Фикстурный край");
+});
+
+// Every turned window under 64 rem, tablets included, has the 20 rem side panel and its smaller tabs.
+test.each([
+  [844, 390],
+  [1000, 700],
+])("at %i × %i px the English side-panel tabs fit at 0.8 of their size", async (width, height) => {
+  await page.viewport(width, height);
+  await open();
+  const tabs = page.getByRole("tab").elements();
+  expect(tabs.length).toBeGreaterThanOrEqual(2);
+  const root = getComputedStyle(document.documentElement);
+  const size = Number.parseFloat(root.getPropertyValue("--w3-size-tab"));
+  for (const tab of tabs) {
+    const label = tab.querySelector("span");
+    expect(label?.scrollWidth).toBeLessThanOrEqual(label?.clientWidth ?? 0);
+    expect(Number.parseFloat(getComputedStyle(tab).fontSize)).toBeCloseTo(size * 0.8, 1);
+  }
 });

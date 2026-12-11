@@ -1,5 +1,5 @@
-// Text that does not fit its box: scrolled past an edge that hides it, cut by an ellipsis that no
-// tooltip completes, or drawn outside its control. Truncation is fine where a `title` names the rest.
+// Text that does not fit its box: scrolled past a hiding edge, cut by an ellipsis that no tooltip
+// completes, or drawn outside its control.
 const CONTROL =
   "button, [role=tab], [role=option], [role=menuitemradio], [role=menuitem], a, label, h2, h3, h4";
 
@@ -38,7 +38,11 @@ const blockOf = (element: Element): Element => {
   return element;
 };
 
-const titled = (element: Element): boolean => element.closest("[title]") !== null;
+// An ellipsis is fine only where a tooltip holds the whole text.
+const titled = (element: Element): boolean => {
+  const text = element.textContent?.trim() ?? "";
+  return text !== "" && element.closest("[title]")?.getAttribute("title")?.includes(text) === true;
+};
 
 const ownText = (element: Element): string =>
   [...element.childNodes]

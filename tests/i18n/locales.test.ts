@@ -109,10 +109,11 @@ test("the drafted report lists every key, plural forms with their base key, not 
   );
 });
 
-test("the pseudo-locale pads every string by about 40 %, keeps placeholders and never ships", () => {
+test("the pseudo-locale pads by 40 % and at least five characters, keeps placeholders and never ships", () => {
   expect(locales).not.toContain(PSEUDO_LOCALE);
   expect(isLocale(PSEUDO_LOCALE)).toBe(false);
-  expect(pseudo("Show all")).toBe("[Šĥöŵ åļļ ·]");
+  expect(pseudo("Show all")).toBe("[Šĥöŵ åļļ ···]");
+  expect(pseudo("Items")).toBe("[Îţémš ···]");
   const leaves = new Map(catalogueLeaves(pseudoCatalogue()));
   for (const [key, english] of catalogueLeaves(en)) {
     const padded = leaves.get(key) ?? "";

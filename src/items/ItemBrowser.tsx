@@ -75,7 +75,7 @@ const SUB = ROW_SUB;
 const FIELD =
   "flex min-w-0 w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover";
 // A longer label wraps and the pair beside it grows with it, so no choice is cut off.
-const TRIGGER = `${FIELD} h-full min-h-10 w-full py-1 cursor-pointer justify-between gap-2 px-2.25 text-start text-xl text-w3-input hover:text-w3-bright data-open:after:visible`;
+const TRIGGER = `${FIELD} min-h-10 self-stretch w-full py-1 cursor-pointer justify-between gap-2 px-2.25 text-start text-xl text-w3-input hover:text-w3-bright data-open:after:visible`;
 const POPUP =
   "z-40 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain w3-frame w3-glass p-1";
 const OPTION =

@@ -8,6 +8,7 @@ import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
 import { formatList } from "../i18n/numbers.ts";
 import { HEADER_LINE, PANEL_GLASS } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
+import { useTruncatedTitle } from "./truncated-title.ts";
 import { worldPlaces } from "./WorldView.tsx";
 
 type Region = AtlasEntry["regions"][number];
@@ -20,6 +21,7 @@ export function RegionSwitcher(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const ratio = usePixelRatio();
+  const nameTitle = useTruncatedTitle(props.name);
   const world = successOf(useDataAtom(worldViewAtom));
   // As the world view lists them: Velen's two hubs are two entries, each with its own camera.
   const places = worldPlaces(world?.hubs ?? [], props.regions, props.strings);
@@ -32,7 +34,7 @@ export function RegionSwitcher(props: {
           className={`${PANEL_GLASS} ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 text-w3-muted transition-colors ease-out w3-type-header hover:bg-w3-row-hover hover:text-w3-bright aria-expanded:after:visible`}
         >
           {/* A long name truncates in the narrow header; the tooltip and the open menu show it whole. */}
-          <span className="truncate" title={props.name}>
+          <span ref={nameTitle.ref} className="truncate" title={nameTitle.title}>
             {props.name}
           </span>
           <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />

@@ -1284,7 +1284,7 @@ function RegionPage(): ReactNode {
               className={cn(
                 buttonVariants({
                   variant: "outline",
-                  className: `${TEXT_BUTTON} min-h-10.5 w-34 max-w-full w3-glass dark:bg-(--w3-glass) pointer-coarse:hidden`,
+                  className: `${TEXT_BUTTON} min-h-10.5 min-w-34 max-w-full w3-glass dark:bg-(--w3-glass) pointer-coarse:hidden`,
                 }),
               )}
             />
