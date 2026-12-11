@@ -294,6 +294,19 @@ async function extractOpened(
     });
   }
 
+  const rooms = [...pictures.roomVerdicts.values()];
+  if (rooms.length > 0) {
+    context.coverage.source({
+      family: "interior-room-fits",
+      found: rooms.length,
+      emitted: rooms.filter((verdict) => verdict === "fitted").length,
+      skipped: ["fits", "disagree", "no-roofs", "roofs-worse"].map((reason) => ({
+        reason,
+        count: rooms.filter((verdict) => verdict === reason).length,
+      })),
+    });
+  }
+
   // Nothing has been deleted or written up to here.
   rmSync(join(out, ATLAS_FILE), { force: true });
   rmSync(dataDir, { recursive: true, force: true });
@@ -378,6 +391,7 @@ async function extractOpened(
         features,
         pictures.fixes,
         pictures.skipFloors.get(region.id),
+        pictures.roomFixes.get(region.id),
       );
       for (const name of interiors?.textures ?? []) {
         floorPictures.add(name);

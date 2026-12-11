@@ -41,6 +41,7 @@ import {
   fitPicture,
 } from "./picture-fit.ts";
 import { type RegionSource, expansionOf } from "./regions.ts";
+import { type RoomPlacement, placeRoom } from "./room-fit.ts";
 import {
   type Picture,
   type PlacedPicture,
@@ -986,13 +987,38 @@ export function applyPictureFixes(
   });
 }
 
+/** `index` with each floor that `fixes` names by floor ID drawn at the fix's scale and shifted by its pixels. */
+export function applyRoomFixes(
+  index: InteriorIndex,
+  fixes: ReadonlyMap<string, RoomPlacement>,
+): InteriorIndex {
+  if (fixes.size === 0) return index;
+  const encoded = encodeIndex(index);
+  return Schema.decodeSync(InteriorIndex)({
+    ...encoded,
+    interiors: encoded.interiors.map((interior) => ({
+      ...interior,
+      floors: interior.floors.map((floor) => {
+        const fix = fixes.get(floor.id);
+        if (fix === undefined) return floor;
+        const { centre, metresPerPixel } = placeRoom(
+          { floor, metresPerPixel: floor.metresPerPixel },
+          fix,
+        );
+        return { ...floor, centre, metresPerPixel };
+      }),
+    })),
+  });
+}
+
 /**
  * The interior stage of a region: the floor pictures of `sources` under
  * `<regionDir>/floors-<hash>`, and the interior index, linked to the entrance
  * pins of `features`, as `interiors.<hash>.json` in `regionDir`, at the
  * region's scale of world size ÷ tile count ÷ interior texture size metres per
  * pixel, each picture of the component kind corrected by `fixes` from
- * `fitAllPictures`, without the floors of `skipFloors`. Adds the stage's coverage rows. Without
+ * `fitAllPictures` and each floor `roomFixes` names placed by it, without the floors of
+ * `skipFloors`. Adds the stage's coverage rows. Without
  * map settings, or with an interior texture size of 0, it writes nothing, adds
  * an unresolved row and returns `undefined`.
  *
@@ -1006,6 +1032,7 @@ export async function buildInteriors(
   features: ReadonlyArray<Feature>,
   fixes: ReadonlyMap<string, PictureFix>,
   skipFloors: ReadonlySet<string> = new Set(),
+  roomFixes: ReadonlyMap<string, RoomPlacement> = new Map(),
 ): Promise<RegionInteriors | undefined> {
   const settings = readMapSettings(context.game, region);
   if (settings === undefined || settings.interiorTextureSize === 0) {
@@ -1025,7 +1052,7 @@ export async function buildInteriors(
     imageOf: (name) => pictures.get(name.toLowerCase()),
     skipFloors,
   });
-  const fitted = applyPictureFixes(result.index, fixes);
+  const fitted = applyRoomFixes(applyPictureFixes(result.index, fixes), roomFixes);
   const plans = await readPlans(context.textures, fitted, features, regionDir);
   const index = withPlans(fitted, plans);
   const file = writeHashed(regionDir, "interiors", "json", stableJson(encodeIndex(index)));

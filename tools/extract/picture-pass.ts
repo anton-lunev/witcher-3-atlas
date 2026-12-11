@@ -1,5 +1,7 @@
-import type { RegionId } from "../../src/data/schema.ts";
+import type { InteriorIndex, RegionId } from "../../src/data/schema.ts";
+import { type PlanePoint, RADIANS_PER_DEGREE, isMapped } from "../../src/interiors/model.ts";
 import { artworkOffsetOf, onWorld, parseTilePath, planOutdoor } from "../tiles/calibration.ts";
+import { readAreaFurniture } from "./furniture.ts";
 import type { Game } from "./game.ts";
 import {
   type FitRegion,
@@ -11,12 +13,20 @@ import {
   interiorScaleOf,
   interiorTextures,
 } from "./interiors.ts";
+import { byKey } from "./json.ts";
 import { scanLayers } from "./layers.ts";
 import { readMapSettings } from "./map-settings.ts";
 import type { FitVerdict, PictureFix } from "./picture-fit.ts";
 import { type Picture, alphaOf } from "./plan-levels.ts";
 import type { RegionSource } from "./regions.ts";
 import { minimapRoofs } from "./roofs.ts";
+import {
+  MIN_FURNITURE,
+  type RoomFix,
+  type RoomInstance,
+  type RoomVerdict,
+  fitRoom,
+} from "./room-fit.ts";
 import type { TextureCache } from "./textures.ts";
 import { variantTwins } from "./variant-twins.ts";
 
@@ -29,6 +39,60 @@ export interface PicturePass {
   readonly skipFloors: ReadonlyMap<RegionId, ReadonlySet<string>>;
   /** Floors with a variant twin, over all regions. */
   readonly twinned: number;
+  /** Per region, the floors placed by `fitRoom`, by floor ID. */
+  readonly roomFixes: ReadonlyMap<RegionId, ReadonlyMap<string, RoomFix>>;
+  /** The verdict of each picture `fitRoom` judged. */
+  readonly roomVerdicts: ReadonlyMap<string, RoomVerdict>;
+}
+
+// The room fit runs only where its tolerance was measured; elsewhere it would reach other templates
+// (docs/data-sources.md, Interiors, Picture fit, Room fit).
+const ROOM_FIT_REGIONS: ReadonlySet<RegionId> = new Set(["toussaint" as RegionId]);
+
+/** The area GUID of a floor ID: `<interior>.<area GUID>`, with `~<n>` after a GUID the interior repeats. */
+const areaGuidOf = (floorId: string): string =>
+  floorId.slice(floorId.indexOf(".") + 1).replace(/~\d+$/, "");
+
+/**
+ * Each component-kind floor of `index` with its picture placed as `fixes` correct it, and the
+ * furniture of its template area in world positions, by picture name. The furniture is placed by
+ * the area as stored: a picture's turn does not turn its building.
+ */
+export function roomInstances(
+  index: InteriorIndex,
+  fixes: ReadonlyMap<string, PictureFix>,
+  furniture: ReadonlyMap<string, ReadonlyArray<PlanePoint>>,
+  skip: ReadonlySet<string>,
+  roofs: FitRegion["roofs"],
+): ReadonlyMap<string, ReadonlyArray<RoomInstance & { readonly id: string }>> {
+  const fitted = applyPictureFixes(index, fixes);
+  const result = new Map<string, Array<RoomInstance & { readonly id: string }>>();
+  for (const [at, interior] of index.interiors.entries()) {
+    if (interior.kind !== "component") continue;
+    const placed = fitted.interiors[at]?.floors ?? [];
+    for (const [floorAt, area] of interior.floors.entries()) {
+      const floor = placed[floorAt];
+      if (floor === undefined || !isMapped(floor) || skip.has(floor.id)) continue;
+      const cos = Math.cos(area.yaw * RADIANS_PER_DEGREE);
+      const sin = Math.sin(area.yaw * RADIANS_PER_DEGREE);
+      const meshes = (furniture.get(areaGuidOf(floor.id)) ?? []).map(({ x, y }) => ({
+        x: area.centre.x + x * cos - y * sin,
+        y: area.centre.y + x * sin + y * cos,
+      }));
+      const name = floor.name.toLowerCase();
+      result.set(name, [
+        ...(result.get(name) ?? []),
+        {
+          id: floor.id,
+          floor,
+          metresPerPixel: floor.metresPerPixel,
+          furniture: meshes,
+          ...(roofs === undefined ? {} : { roofs }),
+        },
+      ]);
+    }
+  }
+  return result;
 }
 
 /**
@@ -36,7 +100,9 @@ export interface PicturePass {
  * fitted once over its floors in every region (`fitAllPictures`), checked against each region's
  * minimap roofs with the artwork on the world. The scales are those of all `regions`. With the
  * corrections applied, each region's floors that another variant of their building draws better
- * are found (`variantTwins`).
+ * are found (`variantTwins`). Last, in `ROOM_FIT_REGIONS`, each picture no correction moved and
+ * no other region draws is placed by its trigger outlines and its template's furniture where the
+ * two agree (`fitRoom`).
  */
 export function picturePass(
   game: Game,
@@ -97,5 +163,46 @@ export function picturePass(
     twinned += twins.twinned;
     if (twins.dropped.length > 0) skipFloors.set(region, new Set(twins.dropped));
   }
-  return { sources, ...fitted, skipFloors, twinned };
+  const roomFixes = new Map<RegionId, Map<string, RoomFix>>();
+  const roomVerdicts = new Map<string, RoomVerdict>();
+  const gated = fitRegions.filter(({ region }) => ROOM_FIT_REGIONS.has(region));
+  if (gated.length > 0) {
+    const elsewhere = new Set(
+      fitRegions.flatMap(({ region, index }) =>
+        ROOM_FIT_REGIONS.has(region)
+          ? []
+          : index.interiors.flatMap((interior) =>
+              interior.floors.map((floor) => floor.name.toLowerCase()),
+            ),
+      ),
+    );
+    const furniture = readAreaFurniture(game);
+    const byName = new Map<
+      string,
+      Array<RoomInstance & { readonly id: string; region: RegionId }>
+    >();
+    for (const { region, index, roofs } of gated) {
+      const skip = skipFloors.get(region) ?? new Set<string>();
+      for (const [name, instances] of roomInstances(index, fitted.fixes, furniture, skip, roofs)) {
+        if (elsewhere.has(name) || fitted.fixes.has(name)) continue;
+        byName.set(name, [
+          ...(byName.get(name) ?? []),
+          ...instances.map((instance) => ({ ...instance, region })),
+        ]);
+      }
+    }
+    for (const [name, instances] of [...byName].toSorted(byKey)) {
+      const picture = pictureOf(name);
+      if (picture === undefined) continue;
+      if (instances.every(({ furniture: meshes }) => meshes.length < MIN_FURNITURE)) continue;
+      const { verdict, fix } = fitRoom(picture, instances);
+      roomVerdicts.set(name, verdict);
+      if (fix === undefined) continue;
+      for (const { region, id } of instances) {
+        const fixes = roomFixes.get(region) ?? new Map<string, RoomFix>();
+        roomFixes.set(region, fixes.set(id, fix));
+      }
+    }
+  }
+  return { sources, ...fitted, skipFloors, twinned, roomFixes, roomVerdicts };
 }
