@@ -406,11 +406,24 @@ test("the card adds the spawn's health type, flight, resistances by value, immun
     range.selectNodeContents(element);
     return range.getBoundingClientRect();
   };
-  const name = text(resistances("Fixture Wolf").element().querySelector("th")!);
-  const effects = text(immune("Fixture Wolf").element().querySelector("p")!);
-  expect(Math.abs(name.left - effects.left)).toBeLessThanOrEqual(0.5);
-  // The value ends as far from the row's edge as the name starts from it.
-  const value = text(resistances("Fixture Wolf").element().querySelector("td")!);
-  expect(Math.abs(row.right - value.right - (name.left - row.left))).toBeLessThanOrEqual(0.5);
+  // Names and effects start where the items' names do, as a sign's name does.
+  // The last span of each holds the words; the first is the icon's empty slot.
+  const name = text(
+    resistances("Fixture Wolf").element().querySelector("th > span > span:last-child")!,
+  );
+  const effects = text(immune("Fixture Wolf").element().querySelector("p > span:last-child")!);
+  const oil = box(entry.getByText("Beast Oil").element());
+  expect(Math.abs(name.left - oil.left)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(effects.left - oil.left)).toBeLessThanOrEqual(0.5);
+  // A one-line row is as tall as an item line, its name and value on one baseline, and the value
+  // ends one list inset from the row's edge, as the icon slot starts one inset from its left.
+  const first = resistances("Fixture Wolf").element().querySelector("tr")!;
+  expect(Math.abs(box(first).height - line(pelt).height)).toBeLessThanOrEqual(0.5);
+  const value = text(first.querySelector("td")!);
+  const forceName = text(first.querySelector("th > span > span:last-child")!);
+  expect(Math.abs(value.bottom - forceName.bottom)).toBeLessThanOrEqual(0.5);
+  const sign = entry.getByText("Aard", { exact: true }).element().closest("li")!;
+  const icon = box(sign.querySelector("[aria-hidden]")!);
+  expect(Math.abs(row.right - value.right - (icon.left - row.left))).toBeLessThanOrEqual(0.5);
   await view.unmount();
 });

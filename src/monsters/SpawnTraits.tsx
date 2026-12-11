@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MonsterSpawnEntry, ResistanceType, SpawnResistance } from "../data/schema.ts";
 import { formatList } from "../i18n/numbers.ts";
+import { LINE_TEXT } from "../ui/ItemList.tsx";
 import type { TraitNames } from "./trait-names.ts";
 
 const HEADING = "w3-list-icon-heading font-medium text-w3-title w3-type-counter";
@@ -67,14 +68,20 @@ export function SpawnResistances(props: {
           {rows.map((row) => (
             <tr key={valueKey(row.value)} className="odd:bg-w3-list-band">
               <th scope="row" className="w3-list-inset py-1 text-start font-normal">
-                {formatList(
-                  row.types.map((type) => names.resistance(type)),
-                  i18n.language,
-                  "unit",
-                )}
+                {/* The item icon's slot, so the names line up with the items' names. */}
+                <span className="flex items-center gap-2">
+                  <span aria-hidden="true" className="size-8 shrink-0" />
+                  <span className={LINE_TEXT}>
+                    {formatList(
+                      row.types.map((type) => names.resistance(type)),
+                      i18n.language,
+                      "unit",
+                    )}
+                  </span>
+                </span>
               </th>
-              <td className="w3-list-inset py-1 text-end align-top whitespace-nowrap text-w3-text tabular-nums">
-                {valueText(row.value)}
+              <td className="w3-list-inset py-1 text-end whitespace-nowrap text-w3-text tabular-nums">
+                <span className={LINE_TEXT}>{valueText(row.value)}</span>
               </td>
             </tr>
           ))}
@@ -96,12 +103,15 @@ export function SpawnImmunities(props: {
   return (
     <section aria-label={t("monster.immuneOf", { name: props.name })} className="grid gap-1">
       <h5 className={HEADING}>{t("monster.full.immune")}</h5>
-      <p className="w3-list-inset">
-        {formatList(
-          immunities.map((effect) => names.effect(effect)),
-          i18n.language,
-          "unit",
-        )}
+      <p className="flex gap-2 w3-list-inset">
+        <span aria-hidden="true" className="w-8 shrink-0" />
+        <span>
+          {formatList(
+            immunities.map((effect) => names.effect(effect)),
+            i18n.language,
+            "unit",
+          )}
+        </span>
       </p>
     </section>
   );
