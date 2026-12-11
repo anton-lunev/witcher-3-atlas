@@ -19,6 +19,7 @@ import {
   PIN_OVERLAY,
   clusterMembers,
   createFeatureLayer,
+  pinInkBox,
   placeRanks,
   refreshLayerTokens,
   setLayerArt,
@@ -38,7 +39,8 @@ import {
 } from "../../src/map/features.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import type { Marker } from "../../src/quests/model.ts";
-import { createObjectiveLayer } from "../../src/quests/objective-layer.ts";
+import { createObjectiveLayer, nudgeStart, restingMark } from "../../src/quests/objective-layer.ts";
+import { startAt } from "../../src/map/selection.ts";
 import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import type { Filters } from "../../src/state/preferences.ts";
@@ -1293,4 +1295,46 @@ test("a name placed while its pin is hovered draws again after the pointer leave
   expect(under.getSource()!.getFeatures()).toEqual([pin]);
   expect(under.getStyleFunction()!(pin, 1)).toBeInstanceOf(Style);
   layer.un("change", restyle);
+});
+
+test("a quest start over a group is drawn beside it, clear of the group's count, and found there", async () => {
+  const { map, layer } = await mount();
+  expect(groups(layer)).toContain("ab");
+  const start = (x: number, y: number): Marker => ({
+    quest: Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000001"),
+    source: "start",
+    kind: "point",
+    position: Schema.decodeSync(WorldPosition)({ x, y, z: 0 }),
+    radius: 0,
+    conditional: false,
+    floorId: undefined,
+    featureId: undefined,
+    pin: "QuestAvailable",
+  });
+  const marks = createObjectiveLayer(
+    [start(12, 0), start(200, -200)],
+    await pinArtSet(["QuestAvailable"]),
+  );
+  map.addLayer(marks);
+  await settled(map);
+  const [onGroup, alone] = ["12", "200"].map((x) =>
+    marks
+      .getSource()!
+      .getFeatures()
+      .find((each) => String(each.get("geometry").getCoordinates()[0]) === x)!,
+  );
+  expect(nudgeStart(marks, alone!, 1)).toBeUndefined();
+  const [x = 0, y = 0] = nudgeStart(marks, onGroup!, 1) ?? [];
+  expect(y).toBe(0);
+  // The start's right edge lies 2 px left of the group's ink, which holds its count.
+  const group = layer
+    .getSource()!
+    .getFeatures()
+    .find((each) => clusterMembers(each).length === 2)!;
+  const [groupX = 0] = (group.getGeometry() as Point).getCoordinates();
+  const mark = restingMark(marks, onGroup!, 1)!;
+  expect(mark.at).toEqual([x, y]);
+  expect(x + mark.box[2]).toBeCloseTo(groupX + pinInkBox(layer, group)[0] - 2, 1);
+  const hit = startAt(map, map.getPixelFromCoordinate([x, y]));
+  expect(hit?.start).toBe(onGroup);
 });

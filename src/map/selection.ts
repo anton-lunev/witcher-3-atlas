@@ -28,7 +28,12 @@ import {
   type FeatureId,
   type FloorId,
 } from "../data/schema.ts";
-import { OBJECTIVE_OVERLAY, setStartFocus, startPinStyle } from "../quests/objective-layer.ts";
+import {
+  nudgeStart,
+  OBJECTIVE_OVERLAY,
+  setStartFocus,
+  startPinStyle,
+} from "../quests/objective-layer.ts";
 import {
   CLUSTER_DISTANCE,
   PIN_OVERLAY,
@@ -300,8 +305,14 @@ interface StartHit {
   readonly layer: VectorLayer<VectorSource>;
 }
 
-// A start's pin stands at its point, or at an area's centre.
-function startCentre(start: FeatureLike): Coordinate | undefined {
+// A start's pin stands at its point, or at an area's centre, unless a group under it moved it aside.
+function startCentre(
+  layer: VectorLayer<VectorSource>,
+  start: FeatureLike,
+  resolution: number,
+): Coordinate | undefined {
+  const nudged = nudgeStart(layer, start, resolution);
+  if (nudged !== undefined) return nudged;
   const geometry = start instanceof Feature ? start.getGeometry() : undefined;
   if (geometry instanceof Point) return geometry.getCoordinates();
   return geometry instanceof Circle ? geometry.getCenter() : undefined;
@@ -314,7 +325,8 @@ export function startAt(map: OlMap, pixel: Pixel): StartHit | undefined {
   const coordinate = map.getCoordinateFromPixel(pixel);
   if (coordinate === null) return undefined;
   const [x = 0, y = 0] = coordinate;
-  const near = buffer([x, y, x, y], START_REACH * viewState.resolution);
+  // Twice the reach: a start moved aside of a group is drawn up to about that far from its point.
+  const near = buffer([x, y, x, y], 2 * START_REACH * viewState.resolution);
   let nearest: (StartHit & { readonly distanceSq: number }) | undefined;
   for (const { layer } of map.getLayerGroup().getLayerStatesArray()) {
     if (!isObjectiveLayer(layer) || !(layer instanceof VectorLayer) || !layer.getVisible())
@@ -322,7 +334,7 @@ export function startAt(map: OlMap, pixel: Pixel): StartHit | undefined {
     const source: VectorSource | null = layer.getSource();
     for (const start of source?.getFeaturesInExtent(near) ?? []) {
       const style = startPinStyle(layer, start);
-      const centre = startCentre(start);
+      const centre = startCentre(layer, start, viewState.resolution);
       if (style === undefined || centre === undefined) continue;
       const [cx = 0, cy = 0] = centre;
       const distanceSq = (cx - x) ** 2 + (cy - y) ** 2;
@@ -337,7 +349,7 @@ export function startAt(map: OlMap, pixel: Pixel): StartHit | undefined {
 
 function startTarget(map: OlMap, hit: StartHit): StartTarget | undefined {
   const quest: unknown = hit.start.get("quest");
-  const centre = startCentre(hit.start);
+  const centre = startCentre(hit.layer, hit.start, map.getView().getResolution() ?? 1);
   if (!isQuestId(quest) || centre === undefined) return undefined;
   const [x = 0, y = 0] = map.getPixelFromCoordinate(centre);
   return { quest, x, y };
@@ -549,7 +561,7 @@ export function startsInExtent(
       continue;
     for (const start of layer.getSource()?.getFeaturesInExtent(extent) ?? []) {
       const quest: unknown = start.get("quest");
-      const centre = startCentre(start);
+      const centre = startCentre(layer, start, map.getView().getResolution() ?? 1);
       if (!isQuestId(quest) || centre === undefined || startPinStyle(layer, start) === undefined)
         continue;
       const [x = 0, y = 0] = centre;
