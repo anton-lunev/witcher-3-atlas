@@ -15,6 +15,7 @@ import {
   rect,
 } from "../builders.ts";
 import {
+  card,
   clickMapUntil,
   field,
   levelButton,
@@ -448,4 +449,133 @@ test("an entrance's card names no floor: the entrance stands outdoors", async ()
   const card = page.getByRole("region", { name: en.feature.card });
   await expect.element(card).toBeVisible();
   expect(card.element().hasAttribute("aria-description")).toBe(false);
+});
+
+// docs/ui.md, 6.17, Ruling: a plan follows its selection. The cave's plan is named by the
+// signpost nearest it, so the panel beside the plan says whether the map draws it.
+const PLAN_NAME = fill(en.interior.planNear, { place: "Upstairs Shrine" });
+const planDrawn = () => page.getByText(PLAN_NAME, { exact: true });
+const mapFocused = () => map().element().focus();
+
+const chooseMouth = async () => {
+  await field().fill("cave mouth");
+  await expect.element(resultOption("Cave Mouth")).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => [param("sel"), param("floor")]).toEqual([MOUTH, "cave.t"]);
+  await expect.element(planDrawn()).toBeVisible();
+  await quiet();
+};
+
+test("a plan an entrance drew hides when Close clears the selection", async () => {
+  await open("/fixture-land?x=100&y=50&res=4");
+  await chooseMouth();
+  await card().getByRole("button", { name: en.feature.close, exact: true }).click();
+  await expect.poll(() => param("sel")).toBeNull();
+  expect(param("floor")).toBeNull();
+  await expect.element(planDrawn()).not.toBeInTheDocument();
+  expect(Number(param("res"))).toBeLessThanOrEqual(1.5);
+});
+
+test("a plan an entrance drew hides on Escape", async () => {
+  await open("/fixture-land?x=100&y=50&res=4");
+  await chooseMouth();
+  mapFocused();
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => param("sel")).toBeNull();
+  await expect.element(planDrawn()).not.toBeInTheDocument();
+});
+
+test("a plan an entrance drew hides when a click on the empty map clears the selection", async () => {
+  await open("/fixture-land?x=100&y=50&res=4");
+  await chooseMouth();
+  await clickMapUntil(() => param("sel") === null);
+  expect(param("floor")).toBeNull();
+  await expect.element(planDrawn()).not.toBeInTheDocument();
+});
+
+test("a plan an entrance drew hides when a place outside it is selected, and Back brings both back", async () => {
+  await open("/fixture-land?x=100&y=50&res=4");
+  await chooseMouth();
+  await field().fill("crossing");
+  await expect.element(resultOption("Fixture Crossing")).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => param("sel")).toBe(CROSSING);
+  expect(param("floor")).toBeNull();
+  await expect.element(planDrawn()).not.toBeInTheDocument();
+  // Clearing replaces the entry, so Back returns to the entrance's: its selection and its plan.
+  mapFocused();
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => param("sel")).toBeNull();
+  history.back();
+  await expect.poll(() => param("sel")).toBe(MOUTH);
+  expect(param("floor")).toBe("cave.t");
+  await expect.element(planDrawn()).toBeVisible();
+});
+
+test("Back after a deselect returns to the view before the entrance was chosen", async () => {
+  await open("/fixture-land?x=100&y=50&res=4");
+  await chooseMouth();
+  const entries = history.length;
+  await card().getByRole("button", { name: en.feature.close, exact: true }).click();
+  await expect.poll(() => param("sel")).toBeNull();
+  expect(history.length).toBe(entries);
+  history.back();
+  await expect.poll(() => new URLSearchParams(location.search).get("x")).toBe("100");
+  expect(param("floor")).toBeNull();
+  await expect.element(planDrawn()).not.toBeInTheDocument();
+});
+
+test("a plan the card's Go inside opened stays when the selection is cleared", async () => {
+  await open(`/fixture-land?x=-80&y=-100&res=4&sel=${MOUTH}`);
+  await card().getByRole("button", { name: en.feature.goInside, exact: true }).click();
+  await expect.poll(() => param("floor")).toBe("cave.t");
+  await expect.element(planDrawn()).toBeVisible();
+  await quiet();
+  await card().getByRole("button", { name: en.feature.close, exact: true }).click();
+  await expect.poll(() => param("sel")).toBeNull();
+  await quiet();
+  expect(param("floor")).toBe("cave.t");
+  await expect.element(planDrawn()).toBeVisible();
+});
+
+test("a plan whose level the player chose stays when the selection is cleared", async () => {
+  await open("/fixture-land?x=100&y=50&res=4", [...FIXTURE_INTERIORS, ...DEEP]);
+  await field().fill("upstairs");
+  await expect.element(resultOption("Upstairs Shrine")).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
+  await quiet();
+  await levelButton(GROUND).click();
+  await expect.poll(() => param("floor")).toBe("house.1");
+  await card().getByRole("button", { name: en.feature.close, exact: true }).click();
+  await expect.poll(() => param("sel")).toBeNull();
+  await quiet();
+  expect(param("floor")).toBe("house.1");
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a deselected plan stays hidden while the view is on it and returns after the view leaves it", async () => {
+  const { router } = await open("/fixture-land?x=100&y=50&res=4");
+  await chooseMouth();
+  await card().getByRole("button", { name: en.feature.close, exact: true }).click();
+  await expect.element(planDrawn()).not.toBeInTheDocument();
+  mapFocused();
+  // A small pan keeps the view on the plan: still hidden.
+  await userEvent.keyboard("{ArrowLeft}");
+  await quiet();
+  await expect.element(planDrawn()).not.toBeInTheDocument();
+  const move = (res: number) =>
+    router.navigate({
+      to: "/$region",
+      params: { region: "fixture-land" },
+      search: (prev) => ({ ...prev, x: -80, y: -100, res }),
+      state: (prev) => prev,
+      replace: true,
+    });
+  // Zooming out past the cave limit forgets the choice, so the next visit shows the plan.
+  await move(4);
+  await quiet();
+  await move(0.5);
+  await expect.element(planDrawn()).toBeVisible();
 });
