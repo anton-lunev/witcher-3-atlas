@@ -32,6 +32,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { busiestRegion, findSources, itemHome, regionTotals } from "../items/sources.ts";
 import {
   buildIndex,
+  EXPANDED_LIMIT,
   GROUP_PREVIEW,
   type ItemTarget,
   labelOf,
@@ -50,6 +51,7 @@ import { QUALITY } from "./ItemList.tsx";
 const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
 const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere pointer-coarse:min-h-11 transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
 const MORE = "more:";
+const LIMIT = "limit:";
 // docs/ui.md section 6.4: the zoom a result in another region opens at, in metres per CSS pixel.
 const RESULT_RESOLUTION = 0.5;
 
@@ -240,10 +242,20 @@ export function SearchBox({
     t(MORE_LABELS[group], { formatted: formatNumber(total, i18n.resolvedLanguage) });
   const groups = results.map(([group, label, rows]) => {
     const all = expanded.includes(group) || rows.length <= GROUP_PREVIEW;
-    const more = all
-      ? undefined
-      : { value: `${MORE}${group}`, label: moreLabel(group, rows.length) };
-    return { group, label, rows: all ? rows : rows.slice(0, GROUP_PREVIEW), more };
+    const shownCount = all ? Math.min(rows.length, EXPANDED_LIMIT) : GROUP_PREVIEW;
+    const more = !all
+      ? { value: `${MORE}${group}`, label: moreLabel(group, rows.length), disabled: false }
+      : rows.length > EXPANDED_LIMIT
+        ? {
+            value: `${LIMIT}${group}`,
+            label: t("search.limited", {
+              shown: formatNumber(EXPANDED_LIMIT, i18n.resolvedLanguage),
+              total: formatNumber(rows.length, i18n.resolvedLanguage),
+            }),
+            disabled: true,
+          }
+        : undefined;
+    return { group, label, rows: rows.slice(0, shownCount), more };
   });
   const items: ListData = groups.map(({ label, rows, more }) => ({
     type: "group" as const,
@@ -509,7 +521,12 @@ export function SearchBox({
                   value={more.value}
                   data-result-id={more.value}
                   label={more.label}
-                  className={`${RESULT_OPTION} text-w3-title`}
+                  disabled={more.disabled}
+                  className={
+                    more.disabled
+                      ? `${RESULT_ROW} w3-type-counter cursor-default text-w3-sub`
+                      : `${RESULT_OPTION} text-w3-title`
+                  }
                 >
                   {more.label}
                 </AutocompleteItem>

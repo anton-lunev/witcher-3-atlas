@@ -505,7 +505,6 @@ export default interface Resources {
       "craftedCount_one": "Crafted from {{formatted}} diagram or formula",
       "craftedCount_other": "Crafted from {{formatted}} diagrams or formulae",
       "failed": "The search could not load. Try again later.",
-      "foundIn": "Found in {{container}}",
       "foundInCount_one": "Found in {{formatted}} place",
       "foundInCount_other": "Found in {{formatted}} places",
       "groups": {
@@ -515,7 +514,9 @@ export default interface Resources {
         "places": "Places",
         "quests": "Quests"
       },
+      "inRegion": "in {{region}}",
       "label": "Search the atlas",
+      "limited": "Showing the first {{shown}} of {{total}}. Type more to narrow the list.",
       "loading": "Loading the search…",
       "map": "Map",
       "more": {
@@ -534,12 +535,11 @@ export default interface Resources {
       "resultCount_one": "{{formatted}} result found",
       "resultCount_other": "{{formatted}} results found",
       "results": "Search results",
-      "reward": "Reward in {{quest}}",
+      "rewardCount_one": "Reward in {{formatted}} quest",
+      "rewardCount_other": "Reward in {{formatted}} quests",
       "rowLabel": "{{name}}, {{detail}}",
-      "soldBy": "Sold by {{name}}",
       "soldByCount_one": "Sold by {{formatted}} merchant",
       "soldByCount_other": "Sold by {{formatted}} merchants",
-      "wonFrom": "Won from {{name}}",
       "words": {
         "beehive": "Beehive, hive, bee hive"
       }
