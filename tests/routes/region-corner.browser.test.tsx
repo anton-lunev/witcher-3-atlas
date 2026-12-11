@@ -139,6 +139,40 @@ function describeDesktop() {
   }
 }
 
+for (const [width, height] of [
+  [1024, 768],
+  [1280, 720],
+  [1536, 864],
+] as const) {
+  test(`at ${width} × ${height} an open card stops short of the corner column`, async () => {
+    await page.viewport(width, height);
+    await storeSave();
+    const { router } = await openApp("/fixture-land?x=100&y=50&res=0.5");
+    await expect.element(page.getByRole("button", { name: en.overview.centre })).toBeVisible();
+    const { follow, zoomIn, zoomOut, copyView, overviewToggle } = cornerButtons();
+    await router.navigate({
+      to: "/$region",
+      params: { region: "fixture-land" },
+      search: parseRegionSearch({ x: 100, y: 50, res: 0.5, sel: CROSSING }),
+      replace: true,
+    });
+    await expect.element(card()).toBeVisible();
+    await quiet();
+    const cardRect = box(card().element());
+    const column = [follow, zoomIn, zoomOut, copyView, overviewToggle].map((control) =>
+      box(control.element()),
+    );
+    for (const rect of column) {
+      expect(intersects(cardRect, rect), `card ${cardRect.right} vs column ${rect.left}`).toBe(
+        false,
+      );
+    }
+    expect(cardRect.right).toBeLessThanOrEqual(
+      Math.min(...column.map((r) => r.left)) - 10 + TOLERANCE,
+    );
+  });
+}
+
 test("on a phone at 390 × 844 the corner column aligns and rides the sheet from peek to half", async () => {
   await page.viewport(390, 844);
   await storeSave();
