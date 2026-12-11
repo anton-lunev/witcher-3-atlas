@@ -118,5 +118,13 @@ test("drops split into guaranteed, pooled and possible entries by the containers
   expect(drops.possible.map(({ item }) => item)).toStrictEqual(["wolf_tooth", "rare_trophy"]);
   expect(drops.pools.map(({ id, rolls, entries }) => [id, rolls, entries.length])).toStrictEqual([
     ["_monster__Fixture wolf", { min: 1, max: 1 }, 1],
+  ]); // A table only some of the entry's templates drop gives nothing for sure.
+  const some = dropsOf(ids, tables, ["_monster__Fixture wolf" as LootTableId]);
+  expect(some.guaranteed).toStrictEqual([]);
+  expect(some.possible.map(({ item }) => item)).toStrictEqual([
+    "wolf_pelt",
+    "wolf_tooth",
+    "rare_trophy",
   ]);
+  expect(some.pools.map(({ rolls }) => rolls)).toStrictEqual([{ min: 0, max: 1 }]);
 });

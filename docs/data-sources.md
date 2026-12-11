@@ -1869,7 +1869,7 @@ The game's bestiary, written once for the whole atlas to `data/bestiary.<hash>.j
 - **Aliases.** `<res alias path>` of every `gameplay/globals/resources/*.xml`, the add-ons' copies included; the first file in path order wins an alias two define.
 - **A template's inputs.** One parse of the `.w2ent`: the entity object's class, `tags`, `level` and `levelFakeAddon`; the union of every `CCharacterStatsParam.abilities` (an included template's are compiled in, marked `wasIncluded`); the first `CAnimGlobalParam.sfxTag`. Only `CNewNPC` and the script classes that extend it (`class … extends …` over all loose scripts) run `OnDeath`, so only their templates join.
 - **The join.** An entry whose own `entityTemplate` is the template wins; else the first rule whose condition holds gives the alias, the alias the journal, the journal the entry. Where both give one and they differ, the template's own entry wins and the template is a `monster-template` row of the unresolved list. Every `.w2ent` whose names hold `CCharacterStatsParam` is read; the pass takes about 6 s.
-- **Drops.** Each joined template's loot tables through `createTemplateLootReader` (Container loot, The chain); an entry's `drops` are the union over its templates, kept when the loot file holds the table. Each `Creature` giver gains `bestiary`, the shipped entries whose templates name its table (Loot givers); a `ManyCreatures` table (`_monster_add__…`) stays without.
+- **Drops.** Each joined template's loot tables through `createTemplateLootReader` (Container loot, The chain); an entry's `drops` are the union over its templates, kept when the loot file holds the table. `uncertainDrops` are those of them that some joined template does not always drop: it names no such table, or names it only by chance (`certainTables`, the rule a container's "always" uses: a parameter always present or taken with all, every table of it taken, no chance below 100). The card shows nothing of such a table under "Always", and its rolls start at 0. Each `Creature` giver gains `bestiary`, the shipped entries whose templates name its table (Loot givers); a `ManyCreatures` table (`_monster_add__…`) stays without.
 
 ### Level
 
@@ -1902,6 +1902,7 @@ The entry's `image` names both pictures: the 64 × 64 icon under `gameplay/gui_n
 | Templates read; joined (`monster-templates`) | 5,354; 832, joining 119 entries; 94 by the entry's own template, 28 of them where the rule gives another entry |
 | Base levels of the joined templates | 0 to 100, median 21; 6 templates store a `levelFakeAddon` (10 to 70) |
 | Entries with drops; tables | 110; 99 (90 `_monster__`) |
+| Entries with `uncertainDrops`; tables | 42; 77 (3 entries' cards lose an "Always" item; no pool's rolls change) |
 | Creature givers with `bestiary` | 91 of 459 |
 | Entries with contracts; contracts | 30; 35 |
 | Icons; pictures (`bestiary-art`) | 129; 129 (125 distinct images; 248 files after merging identical pixels) |

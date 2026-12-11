@@ -124,26 +124,35 @@ const isCollectible = (kind: ContainerKind): boolean =>
 const takesAll = (pick: { readonly min: number } | undefined, count: number): boolean =>
   pick === undefined || pick.min === DEFAULT_PICK || pick.min >= count;
 
+// The tables of `template` a pick of `pick` always takes, in parameter order (Container loot,
+// Randomness): of a parameter always present or taken with all the others, taken with all its
+// other tables, with no chance below `CERTAIN_CHANCE`.
+export function certainTables(
+  template: TemplateLoot,
+  pick: { readonly min: number } | undefined,
+): ReadonlyArray<string> {
+  const allParams = takesAll(pick, template.params.length);
+  return template.params.flatMap((param: LootParamDraft) => {
+    if (!param.alwaysPresent && !allParams) return [];
+    if (!takesAll(param.use, param.tables.length)) return [];
+    return param.tables.flatMap(({ table, chance }) =>
+      chance !== undefined && chance < CERTAIN_CHANCE ? [] : [table],
+    );
+  });
+}
+
 /**
  * The table and item of each entry that a container from `template` with the pick `pick`
- * always holds (Container loot, Randomness): a parameter that is always present or that the
- * pick takes with all the others, a table of it that is taken with all the others and has no
- * chance below `CERTAIN_CHANCE`, and an entry whose odds are `Guaranteed`.
+ * always holds: a table of `certainTables` and an entry whose odds are `Guaranteed`.
  */
 export function guaranteedEntries(
   template: TemplateLoot,
   pick: { readonly min: number } | undefined,
   loot: LootIndex,
 ): ReadonlyArray<{ readonly table: string; readonly item: string }> {
-  const allParams = takesAll(pick, template.params.length);
-  return template.params.flatMap((param: LootParamDraft) => {
-    if (!param.alwaysPresent && !allParams) return [];
-    if (!takesAll(param.use, param.tables.length)) return [];
-    return param.tables.flatMap(({ table, chance }) => {
-      if (chance !== undefined && chance < CERTAIN_CHANCE) return [];
-      const known = loot.tables.get(table);
-      return known === undefined ? [] : guaranteedItems(known).map((item) => ({ table, item }));
-    });
+  return certainTables(template, pick).flatMap((table) => {
+    const known = loot.tables.get(table);
+    return known === undefined ? [] : guaranteedItems(known).map((item) => ({ table, item }));
   });
 }
 

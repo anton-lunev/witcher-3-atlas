@@ -10,6 +10,7 @@ import { dropsOf } from "./model.ts";
 // What a kill can leave, grouped as a container's contents are (docs/ui.md sections 6.8, 6.28).
 export function MonsterDrops(props: {
   readonly drops: ReadonlyArray<LootTableId>;
+  readonly uncertain: ReadonlyArray<LootTableId> | undefined;
   readonly name: string;
   readonly loot: LootFile | undefined;
   readonly strings: StringsFile | undefined;
@@ -17,7 +18,7 @@ export function MonsterDrops(props: {
   const { t, i18n } = useTranslation();
   const { items, tables } = lootIndex(props.loot);
   if (props.drops.length === 0 || props.loot === undefined) return null;
-  const { guaranteed, possible, pools } = dropsOf(props.drops, tables);
+  const { guaranteed, possible, pools } = dropsOf(props.drops, tables, props.uncertain);
   const number = (value: number) => formatNumber(value, i18n.language);
   const rolls = ({ min, max }: CountRange) =>
     t("catalog.rolls", {

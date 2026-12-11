@@ -135,9 +135,11 @@ export interface Drops {
 const CERTAIN_CHANCE = 100;
 
 // What a kill can leave, by the same odds a container's contents use (docs/ui.md section 6.8).
+// A table in `uncertain` is one some template of the entry does not always drop.
 export function dropsOf(
   ids: ReadonlyArray<LootTableId>,
   tables: ReadonlyMap<LootTableId, LootTable>,
+  uncertain: ReadonlyArray<LootTableId> = [],
 ): Drops {
   const guaranteed: Array<LootEntry> = [];
   const possible: Array<LootEntry> = [];
@@ -145,7 +147,7 @@ export function dropsOf(
   for (const id of ids) {
     const table = tables.get(id);
     if (table === undefined) continue;
-    const certain = (table.chance ?? CERTAIN_CHANCE) >= CERTAIN_CHANCE;
+    const certain = (table.chance ?? CERTAIN_CHANCE) >= CERTAIN_CHANCE && !uncertain.includes(id);
     const pool: Array<LootEntry> = [];
     for (const entry of entriesAtLevel(table, table.entries)) {
       if (entry.quantity.max === 0) continue;

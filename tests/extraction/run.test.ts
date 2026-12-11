@@ -363,16 +363,20 @@ test("the bestiary ships the entries a family holds, with their links and descri
       { stringId: "9001111", guid: paragraphGuid(WOLF_N, 1) },
     ],
     drops: ["_monster__Fixture_wolf"],
+    // The second wolf template names no loot, so the table is no sure drop of the entry.
+    uncertainDrops: ["_monster__Fixture_wolf"],
     quests: [],
     expansion: "base",
     regions: [{ region: "fixture-land", spawns: 1 }],
     source: { depotPath: WOLF_JOURNAL, recordIndex: 0 },
   });
   expect(wolf?.icon).toMatch(/^data\/bestiary\/bestiary_fixture_wolf_icon\./);
-  expect(bestiary.entries.find(({ tag }) => tag === "FixtureHound")).toMatchObject({
+  const hound = bestiary.entries.find(({ tag }) => tag === "FixtureHound");
+  expect(hound).toMatchObject({
     drops: ["_monster__Fixture_wolf", "_monster_add__Fixture_trophies"],
     quests: ["A0000000-00000000-00000000-00000002"],
   });
+  expect(hound?.uncertainDrops).toBeUndefined();
   expect(bestiary.quests).toEqual([
     { id: "A0000000-00000000-00000000-00000002", titleStringId: "9000413" },
   ]);

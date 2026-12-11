@@ -254,6 +254,11 @@ export function buildBestiary(
   markDescription: (id: number) => StringId | undefined,
 ): BestiaryFile {
   const { sources, rules, templates, art, tables, items } = inputs;
+  const shippedTables = (names: ReadonlySet<string> | undefined) =>
+    [...(names ?? [])]
+      .filter((table) => tables.has(table))
+      .toSorted(Order.String)
+      .map((table) => decodeTable(table));
   const { coverage } = context;
   const shipped = sources.creatures.filter((creature) => creature.family !== undefined);
   const familyTags = [...new Set(shipped.flatMap(({ family }) => family ?? []))].toSorted(
@@ -305,6 +310,7 @@ export function buildBestiary(
     for (const quest of contracts) quests.add(quest);
     const { icon, picture } = art.get(creature.guid) ?? { icon: undefined, picture: undefined };
     const family = creature.family === undefined ? undefined : familyIndex.get(creature.family);
+    const uncertainDrops = shippedTables(templates.uncertain.get(creature.guid));
     return {
       id: decodeBestiaryId(creature.guid),
       tag: creature.tag,
@@ -314,10 +320,8 @@ export function buildBestiary(
       ...(picture === undefined ? {} : { picture }),
       weaknesses,
       descriptions,
-      drops: [...(templates.drops.get(creature.guid) ?? [])]
-        .filter((table) => tables.has(table))
-        .toSorted(Order.String)
-        .map((table) => decodeTable(table)),
+      drops: shippedTables(templates.drops.get(creature.guid)),
+      ...(uncertainDrops.length === 0 ? {} : { uncertainDrops }),
       quests: contracts.map((quest) => decodeQuestId(quest)),
       expansion: creature.expansion,
       regions: inputs.regions?.get(creature.guid) ?? [],

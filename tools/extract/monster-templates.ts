@@ -2,6 +2,7 @@
 // template's entry by the kill rule, and the loot tables that entry's templates drop.
 import { Order } from "effect";
 import type { MonsterJoin } from "./bestiary-rule.ts";
+import { certainTables } from "./containers.ts";
 import type { Game } from "./game.ts";
 import { createTemplateLootReader } from "./loot-placements.ts";
 import { namesText } from "./template-scan.ts";
@@ -15,6 +16,8 @@ export interface MonsterTemplateScan {
   readonly joins: ReadonlyMap<string, MonsterJoin>;
   // The loot tables each entry's templates name, by entry GUID.
   readonly drops: ReadonlyMap<string, ReadonlySet<string>>;
+  // The tables of `drops` that some template of the entry does not always drop: none, or by chance.
+  readonly uncertain: ReadonlyMap<string, ReadonlySet<string>>;
   // The entries whose templates name each table.
   readonly droppers: ReadonlyMap<string, ReadonlySet<string>>;
   readonly read: number;
@@ -34,6 +37,8 @@ export function scanMonsterTemplates(
   const joins = new Map<string, MonsterJoin>();
   const drops = new Map<string, Set<string>>();
   const droppers = new Map<string, Set<string>>();
+  const templates = new Map<string, number>();
+  const certain = new Map<string, Map<string, number>>();
   let read = 0;
   const paths = game
     .list(TEMPLATE_SUFFIX)
@@ -45,7 +50,15 @@ export function scanMonsterTemplates(
     const joined = join(path);
     if (joined === undefined) continue;
     joins.set(path, joined);
-    for (const param of loot(path)?.params ?? []) {
+    templates.set(joined.entry, (templates.get(joined.entry) ?? 0) + 1);
+    const template = loot(path);
+    const counts = certain.get(joined.entry) ?? new Map<string, number>();
+    for (const table of new Set(
+      template === undefined ? [] : certainTables(template, template.pick),
+    ))
+      counts.set(table, (counts.get(table) ?? 0) + 1);
+    certain.set(joined.entry, counts);
+    for (const param of template?.params ?? []) {
       for (const { table } of param.tables) {
         if (table === "") continue;
         add(drops, joined.entry, table);
@@ -53,5 +66,12 @@ export function scanMonsterTemplates(
       }
     }
   }
-  return { joins, drops, droppers, read };
+  const uncertain = new Map(
+    [...drops].map(([entry, tables]) => {
+      const counts = certain.get(entry);
+      const all = templates.get(entry);
+      return [entry, new Set([...tables].filter((table) => counts?.get(table) !== all))] as const;
+    }),
+  );
+  return { joins, drops, uncertain, droppers, read };
 }

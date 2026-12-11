@@ -102,7 +102,13 @@ test("a paragraph or name without English text and a weakness no item file defin
     {
       sources,
       rules: { rules: [], aliases: new Map() },
-      templates: { joins: new Map(), drops: new Map(), droppers: new Map(), read: 0 },
+      templates: {
+        joins: new Map(),
+        drops: new Map(),
+        uncertain: new Map(),
+        droppers: new Map(),
+        read: 0,
+      },
       art: new Map(),
       tables: new Set(),
       items: new Set(),
