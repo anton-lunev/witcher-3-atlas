@@ -191,7 +191,6 @@
     "close": "Close",
     "found": "Found",
     "done": "Done",
-    "unmark": "Unmark",
     "closeLabel": "Close progress settings",
     "chooseFirst": "Choose a progress file first to merge or replace."
   },
@@ -262,13 +261,7 @@
     "floorUp": "Floor above",
     "help": "Show this list",
     "quests": "Open or close the quest panel",
-    "hints": {
-      "search": "Search",
-      "close": "Close",
-      "filters": "Filters",
-      "help": "Shortcuts",
-      "quests": "Quests"
-    },
+    "withKey": "{{label}} ({{key}})",
     "keys": {
       "space": "Space",
       "enter": "Enter"

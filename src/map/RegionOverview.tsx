@@ -1,7 +1,7 @@
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Toggle } from "@ui-sdk/react/toggle";
-import { LinkIcon, MapIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { LinkIcon, LocateFixedIcon, LocateIcon, MapIcon, MinusIcon, PlusIcon } from "lucide-react";
 import type { Coordinate } from "ol/coordinate";
 import { containsCoordinate, getCenter, getHeight, getWidth } from "ol/extent";
 import OlMap from "ol/Map";
@@ -18,6 +18,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
+import { followPlayerAtom, shownSaveAtom } from "../saves/save-view.ts";
+import { useShortcutTooltip } from "../shortcuts/useShortcutAria.ts";
 import { overviewAtom } from "../state/preferences.ts";
 import { PANEL_GLASS } from "../ui/classes.ts";
 import { createOverviewLayer } from "./layers.ts";
@@ -40,7 +42,9 @@ const overlaps = (one: DOMRect, other: DOMRect): boolean =>
   other.top < one.bottom;
 
 const CORNER_BUTTON =
-  "w3-sel-map relative grid size-9 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright lg:h-12 pointer-coarse:size-11";
+  "w3-sel-map relative grid size-9 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright lg:size-10 pointer-coarse:size-11";
+const CORNER_DISABLED =
+  "disabled:cursor-default disabled:text-w3-disabled disabled:hover:bg-transparent";
 
 export function RegionOverview(props: {
   readonly region: LoadedRegion;
@@ -53,33 +57,20 @@ export function RegionOverview(props: {
   const wideScreen = useSyncExternalStore(subscribe, wide);
   const requested = choice ?? wideScreen;
   const frame = useRef<HTMLDivElement>(null);
-  const toggle = useRef<HTMLDivElement>(null);
-  const zoom = useRef<HTMLDivElement>(null);
   const [overlapsCard, setOverlapsCard] = useState(false);
-  const [toggleOverlapsCard, setToggleOverlapsCard] = useState(false);
-  const [zoomOverlapsCard, setZoomOverlapsCard] = useState(false);
   const card = props.card;
   useLayoutEffect(() => {
     const element = frame.current;
-    const button = toggle.current;
-    const zoomButtons = zoom.current;
-    if (card === null || button === null || zoomButtons === null) {
+    if (card === null || element === null) {
       setOverlapsCard(false);
-      setToggleOverlapsCard(false);
-      setZoomOverlapsCard(false);
       return;
     }
     const measure = () => {
-      const cardBox = card.getBoundingClientRect();
-      setOverlapsCard(element !== null && overlaps(element.getBoundingClientRect(), cardBox));
-      setToggleOverlapsCard(overlaps(button.getBoundingClientRect(), cardBox));
-      setZoomOverlapsCard(overlaps(zoomButtons.getBoundingClientRect(), cardBox));
+      setOverlapsCard(overlaps(element.getBoundingClientRect(), card.getBoundingClientRect()));
     };
     measure();
     const observer = new ResizeObserver(measure);
-    if (element !== null) observer.observe(element);
-    observer.observe(button);
-    observer.observe(zoomButtons);
+    observer.observe(element);
     observer.observe(card);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, { passive: true });
@@ -92,10 +83,10 @@ export function RegionOverview(props: {
   const extent = layerExtent(props.region.manifest);
   const aspect = getWidth(extent) / getHeight(extent);
   return (
-    // Under the open journal, the overview takes the journal's column; closed, it still covers the right.
+    // One slim column at the right edge with the overview beside its foot; on phones it rides the sheet (docs/ui.md §6.19).
     <div
       data-map-cover="right"
-      className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex flex-col items-end gap-1 sheet:bottom-[calc(var(--spacing-w3-sheet-peek)+var(--spacing-w3-edge-gutter))] lg:right-w3-journal-right lg:bottom-17"
+      className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex items-end gap-2 transition-[bottom] duration-250 ease-out sheet:bottom-[calc(var(--sheet-top,var(--spacing-w3-sheet-peek))+var(--spacing-w3-edge-gutter))] lg:right-4 lg:bottom-4"
     >
       {requested ? (
         <div
@@ -110,32 +101,58 @@ export function RegionOverview(props: {
           </div>
         </div>
       ) : null}
-      <div ref={zoom} className={`pointer-events-auto ${zoomOverlapsCard ? "invisible" : ""}`}>
+      <div className="flex flex-col items-center gap-2">
+        <FollowButton />
         <ZoomButtons keys={props.zoomKeys} />
-      </div>
-      <div ref={toggle} className={`flex gap-1 ${toggleOverlapsCard ? "invisible" : ""}`}>
-        {props.onCopyView === undefined ? null : (
-          <Button
-            aria-label={t("share.view")}
-            title={t("share.view")}
-            className={`${PANEL_GLASS} pointer-events-auto ${CORNER_BUTTON}`}
-            onClick={(event) => props.onCopyView?.(event.currentTarget)}
-          >
-            <LinkIcon aria-hidden="true" className="size-4" />
-          </Button>
-        )}
-        <Toggle
-          pressed={requested && !overlapsCard}
-          disabled={overlapsCard}
-          onPressedChange={setChoice}
-          aria-label={t("overview.show")}
-          title={t("overview.show")}
-          className={`${PANEL_GLASS} pointer-events-auto ${CORNER_BUTTON} aria-pressed:text-w3-bright`}
+        <div
+          className={`${PANEL_GLASS} pointer-events-auto flex flex-col divide-y divide-w3-frame`}
         >
-          <MapIcon aria-hidden="true" className="size-4" />
-        </Toggle>
+          {props.onCopyView === undefined ? null : (
+            <Button
+              aria-label={t("share.view")}
+              title={t("share.view")}
+              className={CORNER_BUTTON}
+              onClick={(event) => props.onCopyView?.(event.currentTarget)}
+            >
+              <LinkIcon aria-hidden="true" className="size-4" />
+            </Button>
+          )}
+          <Toggle
+            pressed={requested && !overlapsCard}
+            disabled={overlapsCard}
+            onPressedChange={setChoice}
+            aria-label={t("overview.show")}
+            title={t("overview.show")}
+            className={`${CORNER_BUTTON} ${CORNER_DISABLED} aria-pressed:text-w3-bright`}
+          >
+            <MapIcon aria-hidden="true" className="size-4" />
+          </Toggle>
+        </div>
       </div>
     </div>
+  );
+}
+
+// Shown while the chosen save has a position on a mapped region (docs/ui.md §6.26).
+function FollowButton(): ReactNode {
+  const { t } = useTranslation();
+  const placed = useAtomValue(shownSaveAtom, (source) => source?.player.region !== undefined);
+  const [follow, setFollow] = useAtom(followPlayerAtom);
+  if (!placed) return null;
+  return (
+    <Toggle
+      pressed={follow}
+      onPressedChange={setFollow}
+      aria-label={t("save.followPlayer")}
+      title={t("save.followPlayer")}
+      className={`${PANEL_GLASS} pointer-events-auto ${CORNER_BUTTON} aria-pressed:text-w3-bright`}
+    >
+      {follow ? (
+        <LocateFixedIcon aria-hidden="true" className="size-4" />
+      ) : (
+        <LocateIcon aria-hidden="true" className="size-4" />
+      )}
+    </Toggle>
   );
 }
 
@@ -143,6 +160,7 @@ function ZoomButtons(props: {
   readonly keys: { readonly in: string | undefined; readonly out: string | undefined } | undefined;
 }): ReactNode {
   const { t } = useTranslation();
+  const tooltip = useShortcutTooltip();
   const map = useMap();
   const view = map.getView();
   const zoom = useSyncExternalStore(
@@ -152,28 +170,28 @@ function ZoomButtons(props: {
     },
     () => view.getZoom(),
   );
-  const button = `${CORNER_BUTTON} disabled:cursor-default disabled:text-w3-disabled disabled:hover:bg-transparent`;
+  const button = `${CORNER_BUTTON} ${CORNER_DISABLED}`;
   return (
-    <div className={`${PANEL_GLASS} flex`}>
-      <Button
-        aria-label={t("overview.zoomOut")}
-        title={t("overview.zoomOut")}
-        aria-keyshortcuts={props.keys?.out}
-        disabled={zoom !== undefined && zoom <= view.getMinZoom()}
-        className={button}
-        onClick={() => zoomBy(view, -1)}
-      >
-        <MinusIcon aria-hidden="true" className="size-4" />
-      </Button>
+    <div className={`${PANEL_GLASS} pointer-events-auto flex flex-col divide-y divide-w3-frame`}>
       <Button
         aria-label={t("overview.zoomIn")}
-        title={t("overview.zoomIn")}
+        title={tooltip(t("overview.zoomIn"), "+")}
         aria-keyshortcuts={props.keys?.in}
         disabled={zoom !== undefined && zoom >= view.getMaxZoom()}
         className={button}
         onClick={() => zoomBy(view, 1)}
       >
         <PlusIcon aria-hidden="true" className="size-4" />
+      </Button>
+      <Button
+        aria-label={t("overview.zoomOut")}
+        title={tooltip(t("overview.zoomOut"), "-")}
+        aria-keyshortcuts={props.keys?.out}
+        disabled={zoom !== undefined && zoom <= view.getMinZoom()}
+        className={button}
+        onClick={() => zoomBy(view, -1)}
+      >
+        <MinusIcon aria-hidden="true" className="size-4" />
       </Button>
     </div>
   );

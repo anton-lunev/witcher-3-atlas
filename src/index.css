@@ -144,7 +144,12 @@
   --spacing-w3-viewport-inner: calc(100vw - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-dialog-height: calc(100dvh - 2 * var(--spacing-w3-edge-gutter));
   --spacing-w3-journal-right: 46px;
-  --spacing-w3-journal-bottom: --spacing(20);
+  /* Section 6.19: the slim corner column (40 px) and its 16 px right inset, plus the 10 px gutter. */
+  --spacing-w3-corner-clearance: calc(--spacing(14) + var(--spacing-w3-edge-gutter));
+  /* Section 9.2: the tracker clears the corner column at the bottom right. */
+  --spacing-w3-journal-bottom: --spacing(61);
+  /* Section 6.16: Other regions stops above the bottom-left attribution. */
+  --spacing-w3-world-list: calc(100dvh - --spacing(29));
   /* Section 9.2: a group label and three result rows. */
   --spacing-w3-search-rows: 164px;
   --spacing-w3-search-results: max(var(--spacing-w3-search-rows), 100dvh - --spacing(134.25));

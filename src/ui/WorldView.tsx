@@ -94,6 +94,8 @@ const GUTTER = 0.625;
 // completion line under them (docs/ui.md section 6.16).
 const HINT_ROOM = 4.5;
 const COMPLETION_ROOM = 6.25;
+// Room below the stage for the bottom-left attribution (docs/ui.md sections 6.3 and 6.16).
+const ATTRIBUTION_ROOM = 2;
 // The smallest touch target, in rem (docs/ui.md section 10).
 const TARGET = 2.75;
 // A label's width per px of type before it is measured: the game's font sets about 0.45 em a letter.
@@ -219,7 +221,8 @@ function fit(
   const icons = shown.map(({ hub }) => hub.rest.box);
   // Under the hint, its room is the room above the icons.
   const top = Math.min(...icons.map(([, y]) => y)) - (labelled ? 0 : ROOM);
-  const bottom = Math.max(...icons.map(([, y, , height]) => y + height)) + ROOM;
+  const iconBottom = Math.max(...icons.map(([, y, , height]) => y + height));
+  const bottom = iconBottom + ROOM;
   const parts = shown.map(({ hub, name }) => {
     const [x, , width] = hub.rest.box;
     const [labelX, , labelWidth] = hub.label.box;
@@ -252,10 +255,15 @@ function fit(
     ];
   });
   const room = labelled ? `${hintRoom}rem` : "0rem";
+  const footer = labelled ? `${ATTRIBUTION_ROOM}rem` : "0rem";
   const smallest = Math.min(
     ...[...hits.values()].flatMap(([, , width, height]) => [width, height]),
   );
-  const u = `min(max(calc((100cqh - ${room}) / ${bottom - top}), calc(${TARGET}rem / ${smallest})), ${limits.join(", ")})`;
+  // Keep at least ROOM*u or the attribution's height below the lowest hub without double-counting.
+  const heightFit = labelled
+    ? `min(calc((100cqh - ${room}) / ${bottom - top}), calc((100cqh - ${room} - ${footer}) / ${iconBottom - top}))`
+    : `calc((100cqh - ${room}) / ${bottom - top})`;
+  const u = `min(max(${heightFit}, calc(${TARGET}rem / ${smallest})), ${limits.join(", ")})`;
   const [px, py, pw, ph] = painting;
   const origin = [px + pw / 2, py + ph / 2] as const;
   const spans = parts.flatMap(({ icon, label }) => {
@@ -275,15 +283,20 @@ function fit(
     "50cqw",
     `min(${spans.map(([, high]) => `calc(100cqw - ${GUTTER}rem - ${high})`).join(", ")})`,
   );
+  const lowBottom = labelled
+    ? `min(calc(var(--h) - ${scaled(bottom - origin[1])}), calc(var(--h) - ${footer} - ${scaled(iconBottom - origin[1])}))`
+    : `calc(var(--h) - ${scaled(bottom - origin[1])})`;
   const topEdge = keep(
     `calc(${room} - ${scaled(top - origin[1])})`,
     "calc(var(--h) / 2)",
-    `calc(var(--h) - ${scaled(bottom - origin[1])})`,
+    lowBottom,
   );
   return {
     origin,
     u,
-    height: `max(100cqh, calc(${scaled(bottom - top)} + ${room}))`,
+    height: labelled
+      ? `max(100cqh, calc(${scaled(bottom - top)} + ${room}), calc(${scaled(iconBottom - top)} + ${room} + ${footer}))`
+      : `max(100cqh, calc(${scaled(bottom - top)} + ${room}))`,
     left,
     top: topEdge,
   };
@@ -372,7 +385,7 @@ export function WorldView(props: {
         <RegionList
           heading={t("home.otherRegions")}
           note={t("home.otherRegionsNote")}
-          className="absolute top-20 left-2.5 z-20 lg:left-15"
+          className="absolute top-20 left-2.5 z-20 max-h-w3-world-list overflow-y-auto w3-scroll lg:left-15"
           items={others}
           completion={completion}
         />
@@ -532,8 +545,9 @@ function cardSide(
   const width = Math.min(CARD_WIDTH * rem, innerWidth - 2 * CARD_PADDING);
   const height =
     ((sharing ? CARD_HEIGHT.sharing : CARD_HEIGHT.alone) + (completed ? CARD_COMPLETION : 0)) * rem;
-  const along = (start: number, size: number, room: number): number =>
-    Math.min(Math.max(start, CARD_PADDING), room - CARD_PADDING - size);
+  const bottomPadding = Math.max(CARD_PADDING, ATTRIBUTION_ROOM * rem);
+  const along = (start: number, size: number, room: number, endPadding = CARD_PADDING): number =>
+    Math.min(Math.max(start, CARD_PADDING), room - endPadding - size);
   const rectOf = (side: Side): DOMRect | undefined => {
     const x =
       side === "right"
@@ -546,12 +560,12 @@ function cardSide(
         ? anchor.bottom + CARD_OFFSET
         : side === "top"
           ? anchor.top - CARD_OFFSET - height
-          : along(anchor.top + anchor.height / 2 - height / 2, height, innerHeight);
+          : along(anchor.top + anchor.height / 2 - height / 2, height, innerHeight, bottomPadding);
     const fits =
       x >= CARD_PADDING &&
       y >= CARD_PADDING &&
       x + width <= innerWidth - CARD_PADDING &&
-      y + height <= innerHeight - CARD_PADDING;
+      y + height <= innerHeight - bottomPadding;
     return fits ? new DOMRect(x, y, width, height) : undefined;
   };
   const covered = (side: Side): number => {

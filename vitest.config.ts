@@ -11,6 +11,7 @@ const SCROLLBARS = "tests/**/scrollbars.browser.test.{ts,tsx}";
 // progress. The files that store saves run alone, one after another, after the rest.
 const SAVES = [
   "tests/agent/agent.browser.test.tsx",
+  "tests/routes/region-corner.browser.test.tsx",
   "tests/saves/character.browser.test.tsx",
   "tests/saves/folder.browser.test.ts",
   "tests/saves/player.browser.test.tsx",

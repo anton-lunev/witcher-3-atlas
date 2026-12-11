@@ -25,7 +25,6 @@ import {
 
 // docs/ui.md section 5.2: what lies under the map's translucent panels, darkest and lightest.
 const BASES = [hex("#000000"), hex("#c9b48a")] as const;
-const HINT_BASES = [hex("#000000"), hex("#ffffff")] as const;
 const NOTHING: Colour = { r: 0, g: 0, b: 0, a: 0 };
 
 // Pairs that miss their requirement and are recorded instead, as the lower of the two ratios:
@@ -246,17 +245,6 @@ test("the search text and its placeholder", async () => {
   expectText("search placeholder", input, getComputedStyle(input, "::placeholder").color);
   await field().fill("zzz");
   expectText("search text", input);
-});
-
-test("the map hint labels stay readable over black and white tiles", async () => {
-  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
-  const hints = page.getByTestId("shortcut-hints");
-  await expect.element(hints).toBeVisible();
-  const { search, close, help, quests } = en.shortcuts.hints;
-  for (const label of [search, close, help, quests]) {
-    const text = hints.getByText(label, { exact: true }).element();
-    expectText(`map hint: ${label}`, text, undefined, HINT_BASES);
-  }
 });
 
 test("the tracker's rows, the greyed and the highlighted objective", async () => {
