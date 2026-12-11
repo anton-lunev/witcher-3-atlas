@@ -233,29 +233,33 @@ test("a script function's body and the names it passes to a call", () => {
   expect(functionBody(source, "D")).toBeUndefined();
 });
 
-test("an inventory a template states itself replaces the one of a template it includes", () => {
+test("an inventory a template states itself replaces the one of a template it includes, not of one it refers to", () => {
   const base = "fixtures/containers/base_box.w2ent";
   const own = "fixtures/containers/own_box.w2ent";
-  const bare = "fixtures/containers/bare_box.w2ent";
+  const unlootable = "fixtures/containers/unlootable_box.w2ent";
+  const stash = "fixtures/containers/stash.w2ent";
+  const inventory = (item: string, lootable: boolean, includes: ReadonlyArray<string> = []) =>
+    inventoryTemplate("W3Container", [{ item, lootable }], undefined, [], includes);
   const game = gameWith({
     [base]: inventoryTemplate("W3Container", [{ item: "Fixture Sword", lootable: true }]),
-    [own]: inventoryTemplate(
-      "W3Container",
+    [own]: inventory("Fixture Armor", true, [base]),
+    // Its own inventory holds only an unlootable item, which replaces the include's all the same.
+    [unlootable]: inventory("Fixture Coin", false, [base]),
+    // Refers to the base as a clue stash does its loot entity: both inventories stay.
+    [stash]: inventoryTemplate(
+      "W3ClueStash",
       [{ item: "Fixture Armor", lootable: true }],
       undefined,
       [],
-      [base],
-    ),
-    // Holds only an unlootable item, so no fixed table of its own: the include's stays.
-    [bare]: inventoryTemplate(
-      "W3Container",
-      [{ item: "Fixture Coin", lootable: false }],
-      undefined,
       [],
       [base],
     ),
   });
   const read = createTemplateLootReader(game, (entry) => entry.lootable);
   expect(read(own)?.params.map(({ name }) => name)).toEqual([fixedTableId(own)]);
-  expect(read(bare)?.params.map(({ name }) => name)).toEqual([fixedTableId(base)]);
+  expect(read(unlootable)?.params.map(({ name }) => name)).toEqual([]);
+  expect(read(stash)?.params.map(({ name }) => name)).toEqual([
+    fixedTableId(stash),
+    fixedTableId(base),
+  ]);
 });

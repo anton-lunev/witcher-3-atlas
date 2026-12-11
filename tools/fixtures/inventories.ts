@@ -47,14 +47,28 @@ export function inventoryTemplate(
   displayName?: number,
   components: ReadonlyArray<string> = [],
   includes: ReadonlyArray<string> = [],
+  refers: ReadonlyArray<string> = [],
 ): Uint8Array {
   const entryAt = (index: number) => 3 + index * 2;
   return writeResource({
-    imports: includes.map((path) => ({ path, className: TEMPLATE_CLASS, flags: 0 })),
+    imports: [...includes, ...refers].map((path) => ({
+      path,
+      className: TEMPLATE_CLASS,
+      flags: 0,
+    })),
     chunks: [
       {
         className: TEMPLATE_CLASS,
         properties: [
+          ...(includes.length === 0
+            ? []
+            : [
+                prop(
+                  "includes",
+                  "array:2,0,handle:CEntityTemplate",
+                  includes.map((_, at) => ({ import: at })),
+                ),
+              ]),
           prop("entityObject", "handle:CEntity", { chunk: 1 }),
           prop("templateParams", "array:2,0,handle:CEntityTemplateParam", [{ chunk: 2 }]),
         ],
