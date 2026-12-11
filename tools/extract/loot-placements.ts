@@ -9,7 +9,7 @@ import type { RegionInteriors } from "./interiors.ts";
 import { FIXED_CONTAINER_CLASSES, type InventoryEntry, inventoryEntries } from "./inventories.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import type { Bounds } from "./loot.ts";
-import { type StoredFields, chunkFields, storedFields } from "./stored-fields.ts";
+import { type StoredFields, chunkFields, isRecord, storedFields } from "./stored-fields.ts";
 
 /** The class of a herb (`gameplay/containers/herb.ws`). */
 export const HERB_CLASS = "W3Herb";
@@ -67,7 +67,12 @@ export interface TemplateLoot {
  * the template's path, which the loot file's `files` already holds (Fixed inventories).
  */
 export const fixedTableId = (path: string): string =>
-  `inventory ${contentHash(new TextEncoder().encode(path)).slice(0, 8)}`;
+  `${FIXED_PREFIX}${contentHash(new TextEncoder().encode(path)).slice(0, 8)}`;
+
+const FIXED_PREFIX = "inventory ";
+// A fixed inventory's parameter is named for the one table it holds.
+const isFixedParam = (param: LootParamDraft): boolean =>
+  param.name.startsWith(FIXED_PREFIX) && param.tables.every(({ table }) => table === param.name);
 
 /** Which inventory entries a container gives: the loot window's rule, by default none. */
 export type FixedEntryRule = (entry: InventoryEntry) => boolean;
@@ -194,6 +199,15 @@ export function createTemplateLootReader(
     const includes = resource.imports
       .map((entry) => entry.path)
       .filter((include) => include.endsWith(TEMPLATE_SUFFIX));
+    // The templates `includes` stores; `imports` also lists every template the entity refers to.
+    const stored = root?.properties["includes"];
+    const stated = new Set(
+      Array.isArray(stored)
+        ? stored.flatMap((each: unknown) =>
+            isRecord(each) && typeof each["import"] === "string" ? [each["import"]] : [],
+          )
+        : [],
+    );
     const params: Array<LootParamDraft> = [...own];
     const names = new Set(params.map(paramKey));
     let hollowTree = includes.some((include) => HOLLOW_TREE_MESHES.has(include));
@@ -204,7 +218,12 @@ export function createTemplateLootReader(
       if (deeper === undefined) continue;
       hollowTree ||= deeper.hollowTree;
       displayName ??= deeper.displayName;
+      // An inventory a template states itself replaces an included template's: every include pair
+      // of the game restates the base's items (docs/data-sources.md, Fixed inventories). A template
+      // another only refers to, as a clue stash does its loot entity, is no include.
+      const replaced = inventory.entries.length > 0 && stated.has(include);
       for (const param of deeper.params) {
+        if (replaced && isFixedParam(param)) continue;
         if (!names.has(paramKey(param))) {
           names.add(paramKey(param));
           params.push(param);

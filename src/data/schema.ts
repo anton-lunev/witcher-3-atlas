@@ -1398,6 +1398,7 @@ export const SearchFile = Schema.Struct({
     };
     const merchant = spot(["Merchant"], "a seller");
     const holder = spot(["Container", "Pin"], "a container");
+    const itemNames = new Set(items.map(({ nameStringId }) => nameStringId));
     return [
       ...[...spots, ...quests].flatMap((entry) => region(entry.region) ?? []),
       ...items.flatMap((item) => [
@@ -1421,6 +1422,10 @@ export const SearchFile = Schema.Struct({
         ...item.picked.flatMap((at) => spot(["Herb"], "a herb")(at) ?? []),
       ]),
       ...cards.flatMap((card) => [
+        // `findSources` resolves a name to the item first, so a shared name would hide the card.
+        ...(itemNames.has(card.nameStringId)
+          ? [`card ${card.nameStringId} shares its name with an item`]
+          : []),
         ...card.won.flatMap((at) => spot(["Pin", "Merchant"], "a player")(at) ?? []),
         ...card.sold.flatMap((at) => merchant(at) ?? []),
         ...card.found.flatMap((at) => holder(at) ?? []),

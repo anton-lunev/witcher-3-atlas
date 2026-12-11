@@ -6,11 +6,10 @@ import type { StringsFile } from "../data/schema.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import type { Creature, LootWays } from "./loot-ways.ts";
+import { QUEST_LIST } from "./quest-list.ts";
 
 const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
-// Quest links in the row type, indented as the creature rows.
-const QUEST_LIST = "grid gap-0.5 px-2 w3-type-row";
 
 // "Drowner · chance 4 · 2–3 drops per kill", "Bandit · always": the game's own number and the
 // table's drops, never a computed percentage (docs/ui.md section 6.22, Loot).
@@ -64,7 +63,7 @@ export function LootSources(props: {
   }));
   const lines = [
     ...(ways.manyCreatures ? [t("items.droppedByMany")] : []),
-    ...(ways.questLoot && ways.quests.length === 0 ? [t("items.questLootUnknown")] : []),
+    ...(ways.questLoot ? [t("items.questLootUnknown")] : []),
     ...(ways.shop && !props.soldOnMap ? [t("items.soldUnplaced")] : []),
     ...(ways.containers && !props.heldOnMap ? [t("items.containerLoot")] : []),
     ...(ways.herb && props.pickedOnMap !== true ? [t("items.herbUnplaced")] : []),

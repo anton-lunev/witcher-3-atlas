@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { LootFile, StringId } from "../../src/data/schema.ts";
+import { keyHash } from "../../tools/extract/locales.ts";
 import {
   type LootEntryDraft,
   type LootTableDraft,
@@ -180,6 +181,19 @@ test("the loot file holds every table and every named item, and names only the i
   const { file, coverage } = await withStageContext({ useString: () => undefined }, (context) => {
     const stage = {
       ...context,
+      // The names are marked only where the English table has their text.
+      english: {
+        version: 164 as const,
+        languageKey: 0,
+        strings: new Map([
+          [1001, "Sword"],
+          [1002, "Map"],
+        ]),
+        keys: new Map([
+          [keyHash("item_name_sword"), 1001],
+          [keyHash("item_name_map"), 1002],
+        ]),
+      },
       useKey: (key: string) => {
         const id = keys.get(key);
         return id === undefined ? undefined : Schema.decodeSync(StringId)(id);
