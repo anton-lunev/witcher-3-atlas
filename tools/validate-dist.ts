@@ -2,7 +2,7 @@ import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { Predicate, Schema } from "effect";
-import { completionKeys, type GroupKeys } from "../src/data/completion.ts";
+import { completionKeys, completionTags, type GroupKeys } from "../src/data/completion.ts";
 import {
   AtlasEntry,
   CompletionFile,
@@ -264,6 +264,7 @@ export function validateDist(
   if ((atlas.completion === undefined) !== (atlas.completionKeys === undefined))
     problems.add("completion totals and keys must ship together");
   const expectedCompletion = new Map<string, ReadonlyArray<GroupKeys>>();
+  const expectedTags = new Map<string, string>();
 
   const playerPins = new Set<string>();
   const merchantIds = new Set<string>();
@@ -299,12 +300,17 @@ export function validateDist(
     } else if (containers !== undefined) {
       problems.add(`containers require a containerFloors file in ${region.manifest}`);
     }
+    let herbTags = false;
     if (herbs !== undefined) {
       const name = posix.join(manifestDir, herbs);
-      for (const kind of readManifest(name, decodeHerbs)?.kinds ?? []) {
+      const herbsFile = readManifest(name, decodeHerbs);
+      herbTags = herbsFile?.tags !== undefined;
+      for (const kind of herbsFile?.kinds ?? []) {
         for (const table of kind.tables) requireTable(name, table);
       }
     }
+    // A save tracks herbs only where they carry IdTags; atlas.json says so before any herbs file loads.
+    if ((region.herbTags === true) !== herbTags) problems.add(`herbTags: ${region.id}`);
     const containerCounts: Array<number | undefined> = [];
     let featuredFile: ContainersFile | undefined;
     for (const file of [containers, featuredContainers]) {
@@ -372,13 +378,17 @@ export function validateDist(
       }
     }
     if (featuresFile !== undefined) {
-      const groups = completionKeys({
+      const sources = {
         features: featuresFile.features,
         featured: featuredFile,
         quests: questIndex,
         merchants: merchantsFile,
-      });
-      if (groups.length > 0) expectedCompletion.set(region.id, groups);
+      };
+      const groups = completionKeys(sources);
+      if (groups.length > 0) {
+        expectedCompletion.set(region.id, groups);
+        expectedTags.set(region.id, JSON.stringify(completionTags(sources)));
+      }
     }
     if (interiors !== undefined) {
       const index = readManifest(posix.join(manifestDir, interiors), decodeInteriors);
@@ -419,6 +429,12 @@ export function validateDist(
       );
       if (totals.get(region) !== expectedTotals) problems.add(`completion totals: ${region}`);
       if (keys.get(region) !== JSON.stringify(groups)) problems.add(`completion keys: ${region}`);
+    }
+    // Pin tags are optional: extracts before 2026-12-11 have none.
+    for (const { region, tags } of completionKeysFile.regions) {
+      if (tags !== undefined && JSON.stringify(tags) !== expectedTags.get(region)) {
+        problems.add(`completion tags: ${region}`);
+      }
     }
   }
 

@@ -62,6 +62,8 @@ export const containerSymbol = (kind: ContainerKind): string => {
 };
 
 export const featureId = Schema.decodeSync(FeatureId);
+export const herbId = (file: HerbsFile, item: ItemId, x: number, y: number, z: number) =>
+  featureId(`${file.region}/W3Herb/${item}/${x}/${y}/${z}`);
 const containerIdPrefix = (region: RegionId) => `${region}/Container/`;
 export const isContainerId = (region: RegionId, id: string | undefined): boolean =>
   id?.startsWith(containerIdPrefix(region)) === true;
@@ -210,7 +212,7 @@ export function herbRows(file: HerbsFile | undefined): HerbRows {
       if (east === undefined || north === undefined || height === undefined) continue;
       const floorIndex = inside.get(row);
       const floorId = floorIndex === undefined ? undefined : file.floors[floorIndex]?.floor;
-      const id = featureId(`${file.region}/W3Herb/${kind.item}/${east}/${north}/${height}`);
+      const id = herbId(file, kind.item, east, north, height);
       const point = { kind, position: { x: east, y: north, z: height }, id, floorId };
       points.push(point);
       byId.set(id, point);

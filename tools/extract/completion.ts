@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { Schema } from "effect";
-import { completionKeys } from "../../src/data/completion.ts";
+import { completionKeys, completionTags } from "../../src/data/completion.ts";
 import {
   CompletionFile,
   CompletionKeysFile,
@@ -29,13 +29,14 @@ export function buildCompletion(
       schema: S,
     ): S["Type"] | undefined =>
       file === undefined ? undefined : readJson(join(dir, file), schema);
-    const groups = completionKeys({
+    const sources = {
       features: readJson(join(dir, files.features), FeaturesFile).features,
       featured: optional(files.featuredContainers, ContainersFile),
       quests: optional(files.quests, QuestIndex),
       merchants: optional(files.merchants, MerchantsFile),
-    });
-    return groups.length === 0 ? [] : [{ region: id, groups }];
+    };
+    const groups = completionKeys(sources);
+    return groups.length === 0 ? [] : [{ region: id, groups, tags: completionTags(sources) }];
   });
   const keyCount = counted.reduce(
     (sum, { groups }) => sum + groups.reduce((inner, { keys }) => inner + keys.length, 0),

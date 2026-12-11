@@ -612,6 +612,8 @@ async function extractOpened(
         return id === undefined ? [] : [id];
       }),
       worlds: region.worlds,
+      // buildHerbs always writes tags.
+      ...(herbs === undefined ? {} : { herbTags: true as const }),
     });
   }
   reportQuestsWithoutRegion(context, questSources);
