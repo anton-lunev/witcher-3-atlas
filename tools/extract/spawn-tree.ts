@@ -191,15 +191,30 @@ interface WalkContext {
   readonly inherited: ReadonlyArray<string>;
 }
 
-// The wanted creatures a spawn tree puts to work, by definition name and defining tree.
+// A walked tree: the wanted creatures its nodes put to work, by definition name and defining
+// tree, and the wanted definitions of the encounter and its included trees that no node reached names.
+export interface WalkedTree {
+  readonly creatures: ReadonlyArray<WalkedCreature>;
+  readonly unnamed: ReadonlyArray<{ readonly name: string; readonly definition: Definition }>;
+}
+
 export function walkSpawnTree(
   loadTree: (path: string) => Resource | undefined,
   resource: Resource,
   root: number,
   definitions: ReadonlyMap<string, Definition>,
   wanted: (template: string) => boolean,
-): ReadonlyArray<WalkedCreature> {
+): WalkedTree {
   const found = new Map<string, WalkedCreature>();
+  const defined = new Map<string, { readonly name: string; readonly definition: Definition }>();
+  const define = (all: ReadonlyMap<string, Definition>): void => {
+    for (const [name, definition] of all) {
+      if (wanted(definition.template)) {
+        defined.set(`${name}\u0000${definition.spawnTree ?? ""}`, { name, definition });
+      }
+    }
+  };
+  define(definitions);
   const onPath = new Set<string>();
   const visit = (file: Resource, index: number, context: WalkContext): void => {
     const key = `${file.file}#${index}`;
@@ -257,6 +272,7 @@ export function walkSpawnTree(
           const own = definitionsOf(tree, pointed(tree, treeRoot, "creatureDefinition"), path);
           // The including tree's definitions win over the included tree's own.
           const merged = new Map([...own, ...context.definitions]);
+          define(merged);
           for (const node of pointed(tree, treeRoot, "rootNode")) {
             visit(tree, node.index, { ...context, definitions: merged });
           }
@@ -293,23 +309,25 @@ export function walkSpawnTree(
     onPath.delete(key);
   };
   visit(resource, root, { conditions: [], slot: undefined, definitions, inherited: [] });
-  return [...found.values()].toSorted(
-    Order.combine(
-      Order.mapInput(Order.String, (creature: WalkedCreature) => creature.name),
-      Order.mapInput(
-        Order.String,
-        (creature: WalkedCreature) => creature.definition.spawnTree ?? "",
-      ),
-    ),
+  type Named = { readonly name: string; readonly definition: Definition };
+  const byName = Order.combine(
+    Order.mapInput(Order.String, (creature: Named) => creature.name),
+    Order.mapInput(Order.String, (creature: Named) => creature.definition.spawnTree ?? ""),
   );
+  return {
+    creatures: [...found.values()].toSorted(byName),
+    unnamed: [...defined]
+      .filter(([key]) => !found.has(key))
+      .map(([, creature]) => creature)
+      .toSorted(byName),
+  };
 }
 
 // One walked encounter: its stored fields, the conditions of the encounter itself (hidden layer,
-// disabled at start) and the wanted creatures its tree puts to work.
-export interface WalkedEncounter {
+// disabled at start) and its tree's wanted creatures.
+export interface WalkedEncounter extends WalkedTree {
   readonly fields: StoredFields;
   readonly conditions: ReadonlyArray<MerchantCondition>;
-  readonly creatures: ReadonlyArray<WalkedCreature>;
 }
 
 // Walks a layer's `CEncounter` when its own definitions or a tree its layer imports (one of
@@ -345,10 +363,6 @@ export function createEncounterWalker(
       conditions.push({ _tag: "HiddenLayer", layer: entity.layer });
     }
     if (fields.boolean("enabled") === false) conditions.push({ _tag: "DisabledEncounter" });
-    return {
-      fields,
-      conditions,
-      creatures: walkSpawnTree(loadTree, resource, root, own, wanted),
-    };
+    return { fields, conditions, ...walkSpawnTree(loadTree, resource, root, own, wanted) };
   };
 }

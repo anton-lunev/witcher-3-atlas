@@ -19,7 +19,7 @@ import {
 import { writeHashed } from "../hash.ts";
 import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
-import { writeBestiary, writeMonsters } from "./bestiary.ts";
+import { writeBestiary } from "./bestiary.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
 import { type RegionContainers, buildContainers } from "./containers.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
@@ -89,6 +89,7 @@ import {
   readMerchantSources,
   reportMerchantTemplates,
 } from "./merchants.ts";
+import { type JoinTemplate, buildMonsters, createMonsterCollector } from "./monsters.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
 import { buildCompletion } from "./completion.ts";
 import { buildSearch, type WrittenRegion } from "./search.ts";
@@ -102,6 +103,7 @@ import {
 } from "./quests.ts";
 import { discoverRegions, readAreas } from "./regions.ts";
 import { type CoverageCollector, createCoverage } from "./report.ts";
+import { spawnTreesFor } from "./spawn-tree.ts";
 import { type TextureCache, openTextureCache } from "./textures.ts";
 import { buildUiElements } from "./ui-elements.ts";
 import { buildWorldView } from "./world-view.ts";
@@ -466,6 +468,9 @@ async function extractOpened(
   const questSources = readQuestSources(game, regions);
   const hiddenGroups = hiddenLayerGroups(game);
   const merchantSources = readMerchantSources(game);
+  // Until the bestiary's kill rule lands (monsters plan, lane M1), no template joins an entry.
+  const joinMonster: JoinTemplate = () => undefined;
+  const monsterTrees = spawnTreesFor(game, (template) => joinMonster(template) !== undefined);
   const gwentCatalogue = readGwentCatalogue(game);
   const gwentScan = readGwentGames(
     game,
@@ -506,6 +511,7 @@ async function extractOpened(
           new Set(placedTags.keys()),
         ),
         players: createMerchantCollector(game, gwentSources, hiddenGroups),
+        monsters: createMonsterCollector(game, joinMonster, monsterTrees, hiddenGroups),
       };
       if (detail.includes(region.id)) {
         scanLayers(game, region.worldDirs, [
@@ -516,6 +522,7 @@ async function extractOpened(
           scan.placements.visitor,
           scan.players.visitor,
           scan.givers.visitor,
+          scan.monsters.visitor,
         ]);
       }
       return [region.id, scan] as const;
@@ -761,7 +768,12 @@ async function extractOpened(
       );
       for (const table of [...herbs.tables, ...containers.tables]) usedTables.add(table);
       for (const table of containers.tables) containerTables.add(table);
-      monsters = writeMonsters(region.id, regionDir, []);
+      monsters = buildMonsters(context, region.id, regionDir, {
+        collector: scan.monsters,
+        features,
+        join: joinMonster,
+        floorAt: interiors?.floorAt,
+      }).file;
     } else {
       skipQuests(context, region, questSources);
     }
