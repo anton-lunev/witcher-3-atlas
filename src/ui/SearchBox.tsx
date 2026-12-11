@@ -495,7 +495,7 @@ export function SearchBox({
         data-label-cover=""
         sideOffset={0}
         collisionPadding={0}
-        className="w-(--anchor-width) overflow-visible [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
+        className="w-(--anchor-width) overflow-visible bg-transparent [--list-height:var(--available-height)] lg:[--list-height:min(var(--available-height),var(--search-results-max-height,100dvh))]"
       >
         <AutocompleteList
           aria-label={t("search.results")}

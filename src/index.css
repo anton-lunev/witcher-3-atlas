@@ -172,7 +172,7 @@
   --w3-panel: rgb(14 13 12 / 0.9);
   --w3-panel-solid: #0e0d0c;
   /* Panels over the map: a lighter fill than the game's, over a blur of what lies under them (docs/ui.md section 4.2). */
-  --w3-glass: rgb(14 13 12 / 0.8);
+  --w3-glass: rgb(14 13 12 / 0.85);
   --w3-panel-blur: 8px;
   --w3-dialog-fill: rgb(14 13 12 / 0.95);
   --w3-backdrop: rgb(0 0 0 / 0.9);
