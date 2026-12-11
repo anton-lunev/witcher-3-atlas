@@ -533,6 +533,8 @@ const WOLFSBANE = Schema.decodeSync(SearchFile)({
     { nameStringId: "9100112", sold: [4], found: [], picked: [] },
     // Crafted only, from the wolf pelt as if it were a diagram.
     { nameStringId: "9100113", sold: [], found: [], picked: [], crafted: [1] },
+    // Crafted only, from the mead, which only Skellige sells.
+    { nameStringId: "9100114", sold: [], found: [], picked: [], crafted: [2] },
   ],
   cards: [],
 });
@@ -543,6 +545,7 @@ const WOLFSBANE_NAMES = {
   "9100111": "Wolf pelt",
   "9100112": "Mead",
   "9100113": "Wolf armour",
+  "9100114": "Mead horn",
 };
 
 test("an item is one row; choosing it opens its sources on the page, with no list of places", async () => {
@@ -574,6 +577,23 @@ test("an item with no source in the page's region opens the region with the most
   await expect.poll(() => router.state.location.pathname).toBe("/skellige");
   expect(router.state.location.search).toMatchObject({ item: 9100112 });
   expect(items).toEqual([]);
+});
+
+test("an item only a craft gives opens on the page; from the world view, where its diagrams are", async () => {
+  serveSearchFile(WOLFSBANE, WOLFSBANE_NAMES);
+  const items: Array<StringId> = [];
+  const { router, screen } = await renderSearch(chosen, items);
+  await field().fill("mead horn");
+  await option("Mead horn").click();
+  await expect.poll(() => items).toEqual(["9100114"]);
+  expect(router.state.location.pathname).toBe("/fixture-land");
+  await screen.unmount();
+  // The world view has no page region: the diagram's busiest region, else the first.
+  const world = await renderAtRegion(() => <SearchBox />);
+  await field().fill("mead horn");
+  await option("Mead horn").click();
+  await expect.poll(() => world.router.state.location.pathname).toBe("/skellige");
+  expect(world.router.state.location.search).toMatchObject({ item: 9100114 });
 });
 
 test("an agent opens an item's sources by the item's option name", async () => {

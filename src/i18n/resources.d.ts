@@ -274,6 +274,7 @@ export default interface Resources {
       "failed": "Where to get it could not load. Try again later.",
       "fit": "Show all on the map",
       "heading": "Where to get {{name}}",
+      "headingRich": "Where to get <name>{{name}}</name>",
       "here": "Here: {{summary}}",
       "loading": "Loading where to get it…",
       "noneHere": "None in this region",
@@ -284,7 +285,6 @@ export default interface Resources {
       "rewards": "Reward in",
       "unknown": "The atlas knows no merchant, fixed container, plant or recipe that gives this.",
       "unnamed": "This item",
-      "where": "Where to get",
       "wonFromCount_one": "Won from {{formatted}} player",
       "wonFromCount_other": "Won from {{formatted}} players"
     },

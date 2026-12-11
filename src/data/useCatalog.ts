@@ -178,7 +178,8 @@ export function useCatalog(
   const [hiddenKinds, setHiddenKinds] = useAtom(hiddenContainerKindsAtom);
   const [pickedHerbs, setPickedHerbs] = useAtom(pickedHerbsAtom);
   const featured = successOf(useDataAtom(featuredContainersAtom(region)));
-  const herbs = successOf(useDataAtom(herbsAtom(region)));
+  const herbsResult = useDataAtom(herbsAtom(region));
+  const herbs = successOf(herbsResult);
   const merchants = successOf(useDataAtom(merchantsAtom(region)));
   const featuredById = containerDetails(featured);
   const wantsContainer =
@@ -259,6 +260,8 @@ export function useCatalog(
     hasContainers: featured !== undefined,
     notableContainers: featured === undefined ? 0 : notableCount(featured),
     herbs: herbs?.kinds,
+    // Loaded or failed: what waits for the plants stops waiting either way.
+    herbsSettled: herbs !== undefined || isSettledFailure(herbsResult),
     herbRows: rows,
     containers: full ?? featured,
     allContainersLoaded: full !== undefined,

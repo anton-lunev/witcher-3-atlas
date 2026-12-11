@@ -124,6 +124,34 @@ export function busiestRegion(totals: ReadonlyArray<RegionTotal>): number | unde
   return best?.region;
 }
 
+// Where a choice without a page region lands: the item's busiest region, else for an item only a
+// craft gives the busiest region of its diagrams' sources (docs/ui.md 6.22).
+export function itemHome(file: SearchFile, found: ItemSources): number | undefined {
+  const own = busiestRegion(regionTotals(found));
+  if (own !== undefined) return own;
+  const merged = new Map<number, RegionTotal>();
+  for (const at of found.crafted) {
+    const diagram = file.items[at];
+    const sources = diagram === undefined ? undefined : findSources(file, diagram.nameStringId);
+    for (const total of sources === undefined ? [] : regionTotals(sources)) {
+      const sum = merged.get(total.region);
+      merged.set(
+        total.region,
+        sum === undefined
+          ? total
+          : {
+              region: total.region,
+              sold: sum.sold + total.sold,
+              found: sum.found + total.found,
+              picked: sum.picked + total.picked,
+              won: sum.won + total.won,
+            },
+      );
+    }
+  }
+  return busiestRegion([...merged.values()].toSorted((one, other) => one.region - other.region));
+}
+
 export interface PinSources {
   readonly features: ReadonlyArray<Feature>;
   readonly catalog: ReadonlyArray<Feature>;

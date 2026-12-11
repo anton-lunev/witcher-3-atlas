@@ -1,3 +1,4 @@
+import { RegistryContext } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { createContext, type ReactNode, use, useRef, useState } from "react";
@@ -6,6 +7,7 @@ import {
   DEFAULT_LOCALE,
   isSettledFailure,
   lootAtom,
+  searchAtom,
   stringsAtom,
   successOf,
   useDataAtom,
@@ -28,6 +30,7 @@ import { CardFactList, cardFacts } from "../gwent/GwentCardView.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { OpenItem } from "../items/open-item.ts";
+import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 
 export const QUALITY = new Map<number, string>([
@@ -187,19 +190,44 @@ function ItemPopover(props: {
           </OpenItem>
         </div>
         {openItem === undefined || nameStringId === undefined ? null : (
-          <Button
-            onClick={() => {
+          <WhereToGet
+            name={props.name}
+            nameStringId={nameStringId}
+            onOpen={() => {
               setOpen(false);
               openItem(nameStringId);
             }}
-            aria-label={t("items.openLabel", { name: props.name })}
-            className="mt-2 self-start text-start text-w3-quest underline underline-offset-2 transition-colors ease-out hover:text-w3-bright pointer-coarse:min-h-11"
-          >
-            {t("items.open")}
-          </Button>
+          />
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+// False only when the search file is already loaded and holds no row of the item; the check never
+// fetches the file, which the item view loads when opened (docs/ui.md 6.22).
+function useKnownToSearch(name: StringId | undefined): boolean {
+  const registry = use(RegistryContext);
+  const [loaded] = useState(() => registry.has(searchAtom));
+  const file = successOf(useOptionalDataAtom(loaded && name !== undefined, searchAtom));
+  return name !== undefined && (file === undefined || findSources(file, name) !== undefined);
+}
+
+function WhereToGet(props: {
+  readonly name: string;
+  readonly nameStringId: StringId;
+  readonly onOpen: () => void;
+}): ReactNode {
+  const { t } = useTranslation();
+  if (!useKnownToSearch(props.nameStringId)) return null;
+  return (
+    <Button
+      onClick={props.onOpen}
+      aria-label={t("items.openLabel", { name: props.name })}
+      className="mt-2 self-start text-start text-w3-quest underline underline-offset-2 transition-colors ease-out hover:text-w3-bright pointer-coarse:min-h-11"
+    >
+      {t("items.open")}
+    </Button>
   );
 }
 
@@ -434,7 +462,8 @@ function RefLine(props: {
   const openItem = use(OpenItem);
   const { item, strings } = props;
   const name = itemName(strings, item);
-  const nameStringId = viewable(strings, item.nameStringId);
+  const viewableName = viewable(strings, item.nameStringId);
+  const nameStringId = useKnownToSearch(viewableName) ? viewableName : undefined;
   return (
     <li className="flex items-center gap-2">
       <ItemIcon icon={item.icon} />

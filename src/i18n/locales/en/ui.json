@@ -301,8 +301,8 @@
     }
   },
   "items": {
-    "where": "Where to get",
     "heading": "Where to get {{name}}",
+    "headingRich": "Where to get <name>{{name}}</name>",
     "unnamed": "This item",
     "loading": "Loading where to get it…",
     "failed": "Where to get it could not load. Try again later.",

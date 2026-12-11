@@ -29,7 +29,7 @@ import {
 } from "../data/atlas-data.ts";
 import type { RegionId, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { busiestRegion, findSources, regionTotals } from "../items/sources.ts";
+import { busiestRegion, findSources, itemHome, regionTotals } from "../items/sources.ts";
 import {
   buildIndex,
   GROUP_PREVIEW,
@@ -300,16 +300,21 @@ export function SearchBox({
     });
   }
 
-  // The page's region when it has a source of the item, else the region with the most
-  // (docs/ui.md section 6.22).
+  // The page's region when it has a source of the item, else the region with the most; an item
+  // only a craft gives stays on the page, and from the world view goes where its diagrams are, else
+  // to the first region (docs/ui.md section 6.22).
   function openItem(target: ItemTarget, loaded: SearchIndex): void {
     const { file: searched } = loaded;
     const found = findSources(searched, target.name);
     const totals = found === undefined ? [] : regionTotals(found);
     const here = region === undefined ? -1 : searched.regions.indexOf(region);
+    const busiest = busiestRegion(totals);
+    const home = found === undefined ? undefined : itemHome(searched, found);
     const goal = totals.some((total) => total.region === here)
       ? region
-      : (searched.regions[busiestRegion(totals) ?? -1] ?? region);
+      : busiest !== undefined
+        ? searched.regions[busiest]
+        : (region ?? searched.regions[home ?? 0]);
     if (goal === undefined) return;
     if (goal === region && onItem !== undefined) {
       onItem(target.name);

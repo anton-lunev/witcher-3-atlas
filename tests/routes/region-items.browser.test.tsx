@@ -2,6 +2,7 @@
 // The item view (docs/ui.md section 6.22): an item's sources as pins over the dimmed map, a panel
 // that sums them up per region, opened from search or an item line, left by Close, Escape or Back.
 import { Schema } from "effect";
+import { containsCoordinate } from "ol/extent";
 import OlMap from "ol/Map";
 import type BaseLayer from "ol/layer/Base";
 import type VectorLayer from "ol/layer/Vector";
@@ -161,13 +162,48 @@ test("Back undoes opening an item, Forward brings it back, and Escape closes it"
   await expect.poll(() => param("item")).toBeNull();
 });
 
-test("an item line's popover opens the item's sources and keeps the card", async () => {
-  await openRegion(`/fixture-land?x=30&y=30&res=0.5&sel=${CHEST}`);
+// A smith far from the chest that sells the sword and the moss too, so a fit has to move the map.
+const FAR = "fixture-land/Blacksmith/far";
+const MOSS = "9000701";
+const mossAt = catalogSearch.items.findIndex(({ nameStringId }) => nameStringId === MOSS);
+const farSearch = ITEM_FILES[SEARCH] as typeof encodedSearch;
+const FAR_FILES: Readonly<Record<string, unknown>> = {
+  ...ITEM_FILES,
+  [SEARCH]: {
+    ...farSearch,
+    spots: [
+      ...farSearch.spots,
+      {
+        _tag: "Merchant",
+        region: 0,
+        sel: FAR,
+        pinType: "Blacksmith",
+        kinds: ["Blacksmith"],
+        x: -230,
+        y: -230,
+      },
+    ],
+    items: farSearch.items.map((item, at) =>
+      at === swordAt || at === mossAt
+        ? { ...item, sold: [...item.sold, farSearch.spots.length] }
+        : item,
+    ),
+  },
+};
+const HERBS_URL = Object.keys(CATALOG_FILES).find((url) => url.includes("/herbs."))!;
+
+test("an item line's popover opens the item's sources, keeps the card, and fits them all", async () => {
+  serve(FAR_FILES);
+  await openRegion(`/fixture-land?x=30&y=30&res=0.25&sel=${CHEST}`);
   const line = card().getByRole("button", {
     name: fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.catalog.always }),
   });
+  const map = added.mock.contexts.at(-1) as OlMap;
+  // In view, whether or not the open card lies over it: the card stays, so the fit counts the view.
+  const shows = (x: number, y: number) =>
+    containsCoordinate(map.getView().calculateExtent(), [x, y]);
+  expect(shows(-230, -230)).toBe(false);
   await line.click();
-  const camera = param("x");
   const where = page.getByRole("button", {
     name: fill(en.items.openLabel, { name: "Fixture Sword" }),
   });
@@ -177,8 +213,25 @@ test("an item line's popover opens the item's sources and keeps the card", async
   await expect.element(heading()).toBeVisible();
   await expect.element(where).not.toBeInTheDocument();
   await expect.element(card()).toBeVisible();
-  // Opening from a card keeps the camera the card left.
-  expect(param("x")).toBe(camera);
+  // The fit runs after layout and shows every source, the far smith and the chest.
+  await expect.poll(highlighted).toEqual(expect.arrayContaining([CHEST, FAR]));
+  await expect.poll(() => shows(-230, -230)).toBe(true);
+  expect(shows(30, 30)).toBe(true);
+  // Choosing the same item again, after the map moved away, fits again.
+  map.getView().setCenter([200, 200]);
+  await expect.poll(() => shows(-230, -230)).toBe(false);
+  await line.click();
+  await where.click();
+  await expect.poll(() => shows(-230, -230)).toBe(true);
+});
+
+test("when the herbs file fails, the other sources are still drawn and fitted", async () => {
+  serve(FAR_FILES, { [HERBS_URL]: 500 });
+  await openApp(`/fixture-land?item=${MOSS}`);
+  await expect.element(heading("Fixture Moss")).toBeVisible();
+  // The herbalist and the far smith; no plant, as the plants' file failed.
+  await expect.poll(highlighted).toEqual(["fixture-land/Herbalist/fixture_herbalist", FAR]);
+  await expect.poll(() => inOpenMap(-230, -230)).toBe(true);
 });
 
 test("another region's button opens that region with the item", async () => {
@@ -217,6 +270,14 @@ test("on a phone the panel sits under the top row and leaves the map open", asyn
 });
 
 test("an agent opens an item from a card, fits its sources, and every control has a name of its own", async () => {
+  // The sword crafted from the map, as if the map were its diagram.
+  serve({
+    ...ITEM_FILES,
+    [SEARCH]: {
+      ...farSearch,
+      items: farSearch.items.map((item, at) => (at === swordAt ? { ...item, crafted: [1] } : item)),
+    },
+  });
   await openRegion(`/fixture-land?x=0&y=0&res=1&sel=${CHEST}`);
   const act = async (ref: string, action: string, args?: Array<unknown>) => {
     const result = await agent.act({
@@ -241,13 +302,30 @@ test("an agent opens an item from a card, fits its sources, and every control ha
       region: "Other Land",
       summary: fill(en.search.soldByCount_one, { formatted: 1 }),
     }),
+    fill(en.items.craftedFromItem, { name: "Fixture Map" }),
   ];
+  // The legend is hidden while the view takes its place, and out of the agent's reach too.
+  expect(labels).not.toContain(en.filters.heading);
   for (const label of own) expect(labels).toContain(label);
   expect(labels.filter((label) => own.includes(label))).toHaveLength(own.length);
   await act(en.feature.close, "press");
   await expect.poll(() => param("sel")).toBeNull();
   await act(en.items.fit, "press");
   await expect.poll(() => inOpenMap(30, 30)).toBe(true);
-  await act(own[1]!, "press");
+  await act(own[3]!, "press");
+  await expect.poll(() => param("item")).toBe("9000703");
+  await expect.element(heading("Fixture Map")).toBeVisible();
+  await act(
+    fill(en.items.closeLabel, { heading: fill(en.items.heading, { name: "Fixture Map" }) }),
+    "press",
+  );
   await expect.poll(() => param("item")).toBeNull();
+  expect(agent.snapshot().map((entry) => entry.label)).toContain(en.filters.heading);
+});
+
+test("Clear moves focus to the legend's toggle in the panel's place", async () => {
+  await openApp(`/fixture-land?x=0&y=0&res=1&item=${SWORD}`);
+  await closeButton().click();
+  await expect.poll(() => param("item")).toBeNull();
+  await expect.element(page.getByRole("button", { name: en.filters.heading })).toHaveFocus();
 });

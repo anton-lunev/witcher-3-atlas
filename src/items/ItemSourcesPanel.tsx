@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import type { TFunction } from "i18next";
 import { type ReactNode, useId } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { namedItemText, plainGameText, regionName, textOf } from "../data/names.ts";
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -101,9 +101,13 @@ export function ItemSourcesPanel(props: {
       <div className="flex items-start gap-2.5">
         <ItemIcon icon={found?.icon} />
         <div className="grid min-w-0 flex-1">
-          <h2 id={headingId} className="w3-type-row text-w3-text">
-            <span className="text-w3-sub">{t("items.where")} </span>
-            <span className={QUALITY.get(found?.quality ?? 1)}>{name}</span>
+          {/* One sentence, so a language may put the name anywhere in it. */}
+          <h2 id={headingId} className="w3-type-row text-w3-sub">
+            <Trans
+              i18nKey="items.headingRich"
+              values={{ name }}
+              components={{ name: <span className={QUALITY.get(found?.quality ?? 1)} /> }}
+            />
           </h2>
           {status === undefined ? (
             <p className={SUB}>

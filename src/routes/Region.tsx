@@ -216,6 +216,7 @@ function RegionPage(): ReactNode {
   // The region the map was made for: one render can still hold the last region's map.
   const mapRegion = useRef<RegionId>(undefined);
   const searchField = useRef<HTMLInputElement>(null);
+  const legendToggle = useRef<HTMLButtonElement>(null);
   const ariaKeys = useShortcutAria();
   const [helpOpen, setHelpOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
@@ -336,9 +337,7 @@ function RegionPage(): ReactNode {
     itemFound?.sources.some(({ spot }) => spot.region === itemRegion && spot._tag === "Herb") ===
     true;
   const itemReady =
-    itemFound !== undefined &&
-    features !== undefined &&
-    (!herbsWanted || catalog.herbs !== undefined);
+    itemFound !== undefined && features !== undefined && (!herbsWanted || catalog.herbsSettled);
   const featureKey = (id: FeatureId) => progressKeyOf(catalog.progressAliases, id);
   const selectedKey =
     search.sel !== undefined &&
@@ -853,7 +852,9 @@ function RegionPage(): ReactNode {
     );
   };
   // Opening an item is a choice Back undoes; closing it clears, as clearing a selection does.
-  const openItem = (name: StringId, fromSearch = false) =>
+  const openItem = (name: StringId, fromSearch = false) => {
+    // The same item again keeps its key, so the fit runs here.
+    if (name === itemName) afterLayout(fitItem);
     setSearch(
       {
         item: itemParam(name),
@@ -861,7 +862,16 @@ function RegionPage(): ReactNode {
       },
       { replace: name === itemName, state: { focusedObjective: undefined } },
     );
+  };
   const closeItem = () => setSearch({ item: undefined }, { replace: true });
+  // Clear removes the focused button: focus goes to the legend's toggle, back in the panel's place,
+  // or below 64 rem to the map the panel lay over.
+  const clearItem = () => {
+    closeItem();
+    requestAnimationFrame(() =>
+      (desktop ? legendToggle.current : map?.getTargetElement())?.focus(),
+    );
+  };
   const showItemIn = (other: RegionId) =>
     void navigate({
       to: "/$region",
@@ -1026,7 +1036,7 @@ function RegionPage(): ReactNode {
           onFit={itemPins.length === 0 ? undefined : fitItem}
           onOpenItem={(name) => openItem(name)}
           onRegion={showItemIn}
-          onClose={closeItem}
+          onClose={clearItem}
           className={className}
         />
       </OpenQuest>
@@ -1193,9 +1203,12 @@ function RegionPage(): ReactNode {
         onOpenChange={setLegendOpen}
         // While an item's sources show, its panel takes the legend's place (docs/ui.md 6.22).
         className={itemName === undefined ? "contents" : "hidden"}
+        // Hidden keeps its open state; inert keeps it from keys and the agent bridge too.
+        inert={itemName !== undefined}
       >
         <div data-map-cover="left" className={`${PART} lg:top-32 lg:left-15`}>
           <CollapsibleTrigger
+            ref={legendToggle}
             render={
               <button
                 type="button"
