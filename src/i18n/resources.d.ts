@@ -172,6 +172,8 @@ export default interface Resources {
     "feature": {
       "card": "Selected place",
       "close": "Close",
+      "collapse": "Collapse",
+      "expand": "Expand",
       "goInside": "Go inside",
       "inside": "Inside: {{places}}.",
       "leadsIntoBuilding": "Leads into a building.",

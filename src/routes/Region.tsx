@@ -1120,6 +1120,7 @@ function RegionPage(): ReactNode {
           levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
           feature={selected === undefined ? undefined : { pin: selected, region: id }}
           entrance={entrance}
+          floating={desktop}
           onSelectPlace={(place) =>
             setSearch({ sel: place }, { replace: true, state: { focusedObjective: undefined } })
           }
@@ -1350,7 +1351,7 @@ function RegionPage(): ReactNode {
       }}
       card={
         card === null ? undefined : (
-          <div key={cardKey} ref={setCardBox}>
+          <div key={cardKey} ref={setCardBox} className="flex h-full flex-col">
             {card}
           </div>
         )

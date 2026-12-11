@@ -228,8 +228,9 @@ test("a glide that ends while the view animates stays drawn until the animation 
   view.setResolution(SPLIT);
   await new Promise((resolve) => map.once("postrender", resolve));
   expect(hidden(pins)).toHaveLength(2);
-  // The pin layer keeps its replay while the view animates; this pan outlasts the glide.
-  view.animate({ center: [2, 0], duration: GLIDE_MS * 6 });
+  // The pin layer keeps its frame while a zoom animates; this one outlasts the glide and stays
+  // within the split's clustering step.
+  view.animate({ resolution: SPLIT * 1.002, duration: GLIDE_MS * 6 });
   await new Promise((resolve) => setTimeout(resolve, GLIDE_MS * 2));
   expect(view.getAnimating()).toBe(true);
   const ink = await new Promise<Array<number>>((resolve) =>
@@ -241,6 +242,23 @@ test("a glide that ends while the view animates stays drawn until the animation 
   await expect.poll(() => view.getAnimating(), { timeout: GLIDE_MS * 12 }).toBe(false);
   await expect.poll(() => hidden(pins), { timeout: GLIDE_MS * 8 }).toHaveLength(0);
   expect(pinGlides(pins)).toEqual([]);
+});
+
+test("the pin layer is drawn anew on every frame of a pan, and kept while a zoom animates", async () => {
+  const { map, view, pins } = await mount();
+  const updating = async () =>
+    new Promise<boolean>((resolve) =>
+      pins.once("postrender", () => resolve(pins.getUpdateWhileAnimating())),
+    );
+  view.animate({ center: [20, 0], duration: GLIDE_MS * 4 });
+  await new Promise((resolve) => map.once("postrender", resolve));
+  expect(view.getAnimating()).toBe(true);
+  expect(await updating()).toBe(true);
+  await expect.poll(() => view.getAnimating(), { timeout: GLIDE_MS * 12 }).toBe(false);
+  view.animate({ resolution: 0.5, duration: GLIDE_MS * 4 });
+  await new Promise((resolve) => map.once("postrender", resolve));
+  expect(view.getAnimating()).toBe(true);
+  expect(await updating()).toBe(false);
 });
 
 test("with reduced motion a split is drawn at once, without a glide", async () => {

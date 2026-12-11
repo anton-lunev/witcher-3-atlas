@@ -32,6 +32,7 @@ import {
 } from "./pin-motion.ts";
 import { type LabelSide, PinStyles, type RestingBox } from "./symbols.ts";
 import { readMapTokens } from "./tokens.ts";
+import { ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
 
 export const PIN_OVERLAY = "pins";
 // docs/ui.md section 12.
@@ -593,14 +594,13 @@ export function createFeatureLayer(
       return entry !== undefined && isFastTravel(entry.feature.pinType);
     },
   );
-  const layer = new VectorLayer({
+  const layer = new ZoomFrozenLayer({
     source: cluster,
     zIndex: PIN_LAYER_Z,
     properties: { overlay: PIN_OVERLAY },
-    // Drawn on every frame of a drag (`updateWhileInteracting`); during short zoom animations the
-    // existing replay group transforms pin sprites crisply and reclusters once when the zoom lands.
+    // Drawn on every frame of a drag or a pan; a zoom animating keeps the layer's frame, and the
+    // pins recluster once it lands (docs/ui.md section 7.2).
     updateWhileInteracting: true,
-    updateWhileAnimating: false,
     renderBuffer: PIN_RENDER_BUFFER,
     style: (feature) => (cluster.motion?.hidden.has(feature) ? undefined : styleOf(state, feature)),
   });
@@ -622,7 +622,8 @@ export function createFeatureLayer(
     }
     // A zoom animating keeps the layer's last replay, which lacks the hidden clusters: they stay
     // drawn here, at their spots, until it lands.
-    if ((frameState.viewHints[ViewHint.ANIMATING] ?? 0) > 0) return;
+    if (!layer.getUpdateWhileAnimating() && (frameState.viewHints[ViewHint.ANIMATING] ?? 0) > 0)
+      return;
     // One restyle when the glide ends draws the clusters it hid and their names.
     cluster.motion = undefined;
     layer.changed();

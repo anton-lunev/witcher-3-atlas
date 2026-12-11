@@ -1112,3 +1112,26 @@ test("hovering an unnamed pin leaves the place-label layers untouched, and hover
   expect(revisions()).toEqual([before[0], hovered[1]! + 1, hovered[2]! + 1]);
   layer.un("change", restyle);
 });
+
+test("a name placed while its pin is hovered draws again after the pointer leaves", async () => {
+  const board = feature("board", "NoticeBoard", 0, 0);
+  const { layer, map, redraw } = await mount(DEFAULT, [board]);
+  const labels = () => new Map([[board.id, "Fixture Board"]]);
+  setLayerLabels(layer, labels());
+  const names = createPlaceLabels(layer);
+  map.addLayer(names.group);
+  const restyle = () => names.restyle();
+  layer.on("change", restyle);
+  await settled(map);
+  const [under] = names.group.getLayers().getArray();
+  if (!(under instanceof VectorLayer)) throw new Error("no name layer");
+  const pin = layer.getSource()!.getFeatures()[0]!;
+  await redraw(() => setLayerHover(layer, pin));
+  // Names are placed again while the pin is hovered, as a data change, a panel opening or a pan
+  // ending over it does.
+  await redraw(() => setLayerLabels(layer, labels()));
+  await redraw(() => setLayerHover(layer, undefined));
+  expect(under.getSource()!.getFeatures()).toEqual([pin]);
+  expect(under.getStyleFunction()!(pin, 1)).toBeInstanceOf(Style);
+  layer.un("change", restyle);
+});

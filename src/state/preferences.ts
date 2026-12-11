@@ -162,4 +162,8 @@ export const journalViewAtom = Atom.kvs({
   defaultValue: (): JournalView => ({ order: "suggested", hideDone: false, allRegions: false }),
 });
 
+// Not stored: a new visit opens every place card compact; the choice holds from card to card
+// until the page is left (docs/ui.md section 6.8).
+export const cardExpandedAtom = Atom.make(false).pipe(Atom.keepAlive);
+
 export const journalFilterAtom = Atom.make("").pipe(Atom.keepAlive);
