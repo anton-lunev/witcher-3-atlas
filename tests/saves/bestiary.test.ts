@@ -38,7 +38,9 @@ test("a save unlocks the journal GUIDs in any state but inactive, and knows the 
   );
   expect([...knownEntries(save!.unlocked, bestiary)]).toStrictEqual([WOLF]);
   expect(knownEntries(save!.unlocked, undefined).size).toBe(0);
-  expect(knownEntries(new Set([DROWNER]), bestiary).has(DROWNER)).toBe(true);
+  expect(knownEntries(new Set<string>([DROWNER]), bestiary).has(bestiary.entries[1]!.id)).toBe(
+    true,
+  );
 });
 
 test("no snapshot tells nothing, and a save without a level gives no player level", () => {

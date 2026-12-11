@@ -143,7 +143,7 @@ export const dropTables = [
 export const bestiaryWithDropsJson = {
   ...bestiaryJson,
   entries: [
-    { ...bestiaryJson.entries[0], drops: [WOLF_DROPS] },
-    { ...bestiaryJson.entries[1], drops: [DROWNER_DROPS], uncertainDrops: [DROWNER_DROPS] },
+    { ...bestiaryJson.entries[0]!, drops: [WOLF_DROPS] },
+    { ...bestiaryJson.entries[1]!, drops: [DROWNER_DROPS], uncertainDrops: [DROWNER_DROPS] },
   ],
 } satisfies typeof BestiaryFile.Encoded;
