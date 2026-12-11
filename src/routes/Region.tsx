@@ -588,8 +588,9 @@ function RegionPage(): ReactNode {
       : panelTab;
   const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : leftTab;
   const raised = layout === "side" || snap !== PEEK;
+  const desktopPanelOpen = panelOpen && !viewOpen;
   const journalShown = desktop
-    ? panelOpen && panelTab === "quests" && !viewOpen
+    ? desktopPanelOpen && panelTab === "quests"
     : shownTab === "quests" && raised;
   // Once the user moves the sheet, closing the card leaves it where they put it.
   const moveSheet = (next: SnapPoint) => {
@@ -928,9 +929,9 @@ function RegionPage(): ReactNode {
             : [{ ...marker, found: marked }];
         });
   // Hidden tabs stay mounted (docs/ui.md 9.2), but the Items code loads on the tab's first visit.
-  const itemsShown = desktop ? panelOpen && leftTab === "items" : shownTab === "items";
+  const itemsShown = desktop ? desktopPanelOpen && leftTab === "items" : shownTab === "items";
   if (itemsShown && !itemsSeen) setItemsSeen(true);
-  const filtersShown = desktop ? panelOpen && leftTab === "filters" : shownTab === "filters";
+  const filtersShown = desktop ? desktopPanelOpen && leftTab === "filters" : shownTab === "filters";
   // The legend's summary counts everything drawn: pins, catalogue layers and quest marks.
   const shownPin = (pin: Feature, pinFilters: Filters) =>
     isVisible(pin, pinFilters) &&
@@ -1634,7 +1635,7 @@ function RegionPage(): ReactNode {
       <div ref={leftPanelBox} className={viewOpen ? "hidden" : "contents"} inert={viewOpen}>
         <LeftPanel
           value={panelTab}
-          open={panelOpen}
+          open={desktopPanelOpen}
           onChoose={chooseLeft}
           questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
           listRef={leftTabs}
@@ -1675,7 +1676,7 @@ function RegionPage(): ReactNode {
             hasItems ? (
               <LeftBox>
                 <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll">
-                  {browser(desktop && panelOpen && leftTab === "items")}
+                  {browser(itemsShown)}
                 </div>
               </LeftBox>
             ) : undefined

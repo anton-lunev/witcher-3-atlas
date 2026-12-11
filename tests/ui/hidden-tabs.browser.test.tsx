@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, serve } from "../browser.ts";
@@ -35,6 +35,14 @@ test("on a desktop the hidden tabs stay in the page under a hidden Activity, out
   const hidden = document.querySelector<HTMLElement>('[aria-label="Gwent cards"]');
   expect(hidden?.checkVisibility()).toBe(false);
   await expect.element(gwent()).not.toBeInTheDocument();
+  const check = () => hidden?.querySelector<HTMLElement>(`[aria-label="${lute}"]`);
+  await expect.poll(check).not.toBeNull();
+  const filtersTab = tab(en.filters.heading);
+  filtersTab.element().focus();
+  check()?.focus();
+  await expect.element(filtersTab).toHaveFocus();
+  await userEvent.tab();
+  expect(hidden?.contains(document.activeElement)).toBe(false);
   await tab(en.gwent.checklist.heading).click();
   await expect.element(gwent()).toBeVisible();
   const filters = panels().find((panel) => !panel.hasAttribute("data-selected"));
@@ -82,6 +90,7 @@ test("an agent reaches a control in a tab that is not open, and in a closed pane
   localStorage.setItem("atlas.legendOpen", "true");
   await openRegion("/fixture-land");
   await expect.element(gwent()).not.toBeInTheDocument();
+  expect(agent.snapshot().some(({ label, offPage }) => label === lute && !offPage)).toBe(false);
   await act({ ref: lute, action: "setChecked", args: [true] });
   await expect.element(page.getByRole("checkbox", { name: lute })).toBeChecked();
 
