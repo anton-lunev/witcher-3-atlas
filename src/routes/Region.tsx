@@ -1861,7 +1861,7 @@ function RegionPage(): ReactNode {
 
   const screen = (
     <div
-      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
+      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-corner-follow]]:[--spacing-w3-journal-bottom:var(--spacing-w3-journal-bottom-follow)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
       style={
         {
           "--sheet-top":

@@ -1218,7 +1218,7 @@ On 2026-12-09 the owner dropped both navigation bars. The map and vignette fill 
 
 The vignette mask in the game starts 95.75 px from the top and −2.25 px from the left, and ends 104.25 px from the bottom and 2.25 px from the right. The picture is 2930.5 × 1053.5 px at (−524, 1) on the 1080p stage, with alpha 0.5 in the PNG. The atlas rounds the mask-relative offsets to (−522, −95) and the picture size to 2931 × 1054, then expresses both as fractions of the 1920 × 880 mask so the vignette stretches with the map.
 
-- The Indoor maps row sits at 68 px from the bottom, keeping clear of the attribution; the tracker's rows end at least 244 px above the window's bottom (`--spacing-w3-journal-bottom`), clear of the right-edge corner column.
+- The Indoor maps row sits at 68 px from the bottom, keeping clear of the attribution; the tracker's rows end 10 px above the corner column's top: 194 px above the window's bottom (`--spacing-w3-journal-bottom`), or 242 px with Follow player (`--spacing-w3-journal-bottom-follow`, set while a `data-corner-follow` button is shown), and 4 px more per button under `pointer: coarse`. The overview inset is shorter than the column, so it adds nothing.
 - The card's anchor inset is 66 px (`--spacing-w3-card-bottom`), leaving 16 px inside the anchor (section 6.8), so its frame bottom is 82 px from the bottom, and its right edge stops 10 px left of the corner column (`--spacing-w3-corner-clearance`).
 - The 42 px Indoor maps row, 4 px gap, and 42 px Shortcuts button add 88 px above the row's 68 px inset, so the group's top is 156 px from the bottom.
 

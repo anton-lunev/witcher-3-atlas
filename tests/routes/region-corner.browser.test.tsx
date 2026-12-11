@@ -263,6 +263,52 @@ test("on a phone a full-height sheet takes the corner column out of sight and th
   await expect.element(follow).toBeVisible();
 });
 
+// The tracker's bottom limit is a token the page resolves; a probe of that height shows it as drawn.
+const trackerBottom = (): number => {
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;width:1px;height:var(--spacing-w3-journal-bottom)";
+  document.querySelector("[data-map-cover='right']")!.parentElement!.append(probe);
+  const { height } = probe.getBoundingClientRect();
+  probe.remove();
+  return height;
+};
+
+test("the tracker's bottom limit tracks the corner column's top with and without Follow player", async () => {
+  await page.viewport(1920, 1080);
+  const { follow, zoomIn, overviewToggle } = cornerButtons();
+  const overviewCentre = page.getByRole("button", { name: en.overview.centre });
+
+  await openApp("/fixture-land?x=100&y=50&res=0.5");
+  await expect.element(overviewCentre).toBeVisible();
+  await quiet();
+  await expect.element(follow).not.toBeInTheDocument();
+  const gutter = 10;
+  expectClose(
+    trackerBottom(),
+    1080 - box(zoomIn.element()).top + gutter,
+    "tracker bottom without Follow player",
+  );
+  expectClose(trackerBottom(), 194, "tracker bottom without Follow player, in px");
+
+  // Hiding the overview inset changes nothing: the column alone sets the limit.
+  await overviewToggle.click();
+  await expect.element(overviewCentre).not.toBeInTheDocument();
+  expectClose(trackerBottom(), 194, "tracker bottom with the inset hidden");
+  await overviewToggle.click();
+  await expect.element(overviewCentre).toBeVisible();
+
+  await storeSave();
+  await expect.element(follow).toBeVisible();
+  await quiet();
+  expectClose(
+    trackerBottom(),
+    1080 - box(follow.element()).top + gutter,
+    "tracker bottom with Follow player",
+  );
+  expectClose(trackerBottom(), 242, "tracker bottom with Follow player, in px");
+});
+
 test("in the World view at 1280 × 600 nothing overlaps the attribution", async () => {
   await page.viewport(1280, 600);
   const art = (stem: string) =>

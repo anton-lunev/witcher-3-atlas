@@ -146,8 +146,13 @@
   --spacing-w3-journal-right: 46px;
   /* Section 6.19: the slim corner column (40 px) and its 16 px right inset, plus the 10 px gutter. */
   --spacing-w3-corner-clearance: calc(--spacing(14) + var(--spacing-w3-edge-gutter));
-  /* Section 9.2: the tracker clears the corner column at the bottom right. */
-  --spacing-w3-journal-bottom: --spacing(61);
+  /* Sections 6.19 and 9.2: the tracker ends a gutter above the corner column, which is 16 px up, four buttons and one gap tall, and a button and a gap taller with Follow player. */
+  --spacing-w3-journal-bottom: calc(
+    --spacing(4) + 4 * var(--w3-corner-button) + --spacing(2) + var(--spacing-w3-edge-gutter)
+  );
+  --spacing-w3-journal-bottom-follow: calc(
+    var(--spacing-w3-journal-bottom) + var(--w3-corner-button) + --spacing(2)
+  );
   /* Section 6.16: Other regions stops above the bottom-left attribution. */
   --spacing-w3-world-list: calc(100dvh - --spacing(29));
   /* Section 9.2: a group label and three result rows. */
@@ -330,6 +335,16 @@
 /* A part scrolled into view stops above the attribution (docs/ui.md section 6.3). */
 :root:has(.atlas-map) {
   scroll-padding-bottom: --spacing(8);
+}
+
+/* A corner column button's side, as the buttons set it at 64 rem and wider (docs/ui.md section 6.19). */
+:root {
+  --w3-corner-button: --spacing(10);
+}
+@media (pointer: coarse) {
+  :root {
+    --w3-corner-button: --spacing(11);
+  }
 }
 
 /* Read by the map's canvas: smaller place names below 64 rem (docs/ui.md section 7.6). */

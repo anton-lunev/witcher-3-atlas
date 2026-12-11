@@ -142,6 +142,7 @@ function FollowButton(): ReactNode {
   if (!placed) return null;
   return (
     <Toggle
+      data-corner-follow=""
       pressed={follow}
       onPressedChange={setFollow}
       aria-label={t("save.followPlayer")}
