@@ -120,7 +120,7 @@ const inView = (element: Element, within: Element) => {
   return box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1 && box.bottom <= innerHeight;
 };
 
-const titleBand = () =>
+const cardHeader = () =>
   page.getByRole("heading", { name: "Barrel, Fixture Tree" }).element().parentElement!;
 const footer = () => section().lastElementChild!;
 
@@ -138,12 +138,12 @@ test("a place card opens compact, half the window high, with its title and its C
   for (const name of header) {
     expect(inView(control(name).element(), section()), name).toBe(true);
   }
-  // Copy link, Expand and the X sit at the title band's right end, in that order from the left, and
+  // Copy link, Expand and the X sit at the header's right end, in that order from the left, and
   // the title does not run under them.
-  const band = rect(titleBand());
+  const box = rect(cardHeader());
   const close = rect(control(en.feature.close).element());
   const heading = page.getByRole("heading", { name: "Barrel, Fixture Tree" }).element();
-  expect(close.bottom).toBe(band.bottom);
+  expect(close.top).toBe(box.top);
   // The heading keeps as much room on its left as the controls take on its right.
   const room = getComputedStyle(heading);
   expect(room.paddingLeft).toBe(room.paddingRight);
@@ -188,31 +188,31 @@ test("the compact card's title and a group heading stay in view while its rows s
     .getByRole("heading", { name: en.catalog.rolls.replace("{{number}}", "1") })
     .element();
   const body = scroller();
-  const band = titleBand();
+  const header = cardHeader();
   const titleTop = rect(title).top;
-  // The scrolling body starts at the band's lower edge, not under it, so the band needs no fill of
+  // The scrolling body starts at the header's lower edge, not under it, so the header needs no fill of
   // its own over the card's glass.
-  expect(rect(body).top).toBeGreaterThanOrEqual(rect(band).bottom - 1);
-  // A few pixels in, the first heading is cut at that edge; the pixel just above it is the band's.
+  expect(rect(body).top).toBeGreaterThanOrEqual(rect(header).bottom - 1);
+  // A few pixels in, the first heading is cut at that edge; the pixel just above it is the header's.
   body.scrollTop = 6;
   await expect.poll(() => body.scrollTop).toBe(6);
   const above = document.elementFromPoint(
     rect(body).left + rect(body).width / 2,
     rect(body).top - 2,
   )!;
-  expect(band.contains(above)).toBe(true);
+  expect(header.contains(above)).toBe(true);
   // Scrolled to the second group, its heading sits flush under the title.
   body.scrollTop = rect(pool).top - rect(body).top + body.scrollTop + 100;
   await expect.poll(() => body.scrollTop).toBeGreaterThan(6);
   expect(rect(title).top).toBe(titleTop);
   expect(Math.abs(rect(pool).top - rect(body).top)).toBeLessThanOrEqual(1);
-  expect(rect(pool).top).toBeGreaterThanOrEqual(rect(band).bottom - 1);
-  // The first row in view starts at or below the band's edge: nothing is drawn across the band.
+  expect(rect(pool).top).toBeGreaterThanOrEqual(rect(header).bottom - 1);
+  // The first row in view starts at or below the header's edge: nothing is drawn across the header.
   const rows = [...body.querySelectorAll("li")].filter((row) => rect(row).bottom > rect(body).top);
   const [first] = rows.sort((one, two) => rect(one).top - rect(two).top);
   expect(first).toBeDefined();
   const at = document.elementFromPoint(rect(body).left + 40, rect(body).top + 1)!;
-  expect(band.contains(at)).toBe(false);
+  expect(header.contains(at)).toBe(false);
   expect(inView(control(en.feature.expand).element(), section())).toBe(true);
   await view.unmount();
 });

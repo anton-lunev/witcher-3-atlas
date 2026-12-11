@@ -24,21 +24,25 @@ import { Q1, index } from "../quests/data.ts";
 
 const id = Schema.decodeSync(StringId);
 
-test("the title band keeps its art height and spans the panel with a small inset (section 6.8)", async () => {
+test("the header draws no frame of its own inside the card's (section 6.8)", async () => {
+  await i18nReady;
   await page.viewport(1920, 1080);
-  // tooltipDelimiter's file: 615.25 x 42.9 px drawn in a 616 x 43 px image.
+  // The game's tooltipDelimiter is loaded and not drawn (owner feedback: no second-level frame).
   const symbols = gameSymbols({ tooltipDelimiter: [616, 43] });
   await render(
     <GameUiContext value={symbols}>
       <FeatureCard title="Novigrad" onGoInside={undefined} onClose={() => {}} />
     </GameUiContext>,
   );
-  const band = document.querySelector("img");
-  const holder = band?.parentElement?.parentElement;
-  if (band === null || holder === null || holder === undefined) throw new Error("no band");
-  const box = band.getBoundingClientRect();
-  const inside = holder.getBoundingClientRect();
-  expect([box.height, box.width, box.left - inside.left]).toEqual([43, inside.width - 3, 2]);
+  const header = page.getByRole("heading", { name: "Novigrad" }).element().parentElement!;
+  expect(header.querySelector("img")).toBeNull();
+  for (const element of [header, ...header.querySelectorAll(":not(button, button *)")]) {
+    const style = getComputedStyle(element);
+    expect(style.borderTopWidth, element.tagName).toBe("0px");
+    expect(style.borderBottomWidth, element.tagName).toBe("0px");
+
+    expect(style.backgroundImage, element.tagName).toBe("none");
+  }
 });
 
 test("the card shows the pin's own description, else its type's, and the quests that start there with their level", async () => {
@@ -135,7 +139,7 @@ test("Expand is offered only while the card's natural height passes half the win
     />,
   );
   const expand = page.getByRole("button", { name: en.feature.expand });
-  // 230 px of details and the title band pass half of 500 px, so the card is offered a larger size.
+  // 230 px of details and the header pass half of 500 px, so the card is offered a larger size.
   await expect.element(expand).toBeVisible();
   // At 640 px half is 320: the card fits.
   await page.viewport(1920, 640);
