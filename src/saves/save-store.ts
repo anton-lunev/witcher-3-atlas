@@ -63,6 +63,12 @@ const readLabels = attempt(() => idbGet(SAVE_LABELS_KEY)).pipe(
   Effect.map((value) => Option.getOrElse(decodeLabels(value), () => ({}))),
 );
 
+export const readSaveSource: Effect.Effect<SaveSource | undefined, SaveStoreError> = readSource;
+export const readImportedSaves: Effect.Effect<
+  ReadonlyArray<SaveSource>,
+  SaveStoreError
+> = readImported;
+
 // Every write holds the origin-wide lock across its reads and writes, then tells the other tabs.
 const locked = <A>(write: Effect.Effect<A, SaveStoreError>): Effect.Effect<A, SaveStoreError> =>
   attempt(() => navigator.locks.request(LOCK, () => Effect.runPromise(write))).pipe(
