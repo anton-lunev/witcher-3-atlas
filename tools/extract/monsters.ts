@@ -35,6 +35,8 @@ import type { ExtractContext } from "./run.ts";
 import {
   ENCOUNTER_CLASS,
   type Definition,
+  type LevelChange,
+  type Occurrence,
   type Slot,
   type WalkedCreature,
   createEncounterWalker,
@@ -45,10 +47,12 @@ import { storedFields } from "./stored-fields.ts";
 // Monsters). A source (encounters, communities) turns into `SpawnDraft`s; `resolveSpawns`
 // joins their creatures to the bestiary and gives IDs, conditions and floors.
 
-// What the bestiary's kill rule gives a template: its entry's GUID and its base level.
+// What the bestiary's kill rule gives a template: its entry's GUID and its base level, absent when
+// a quest sets it at run time; `levelWith` the level after a spawn's level initializer.
 export interface MonsterJoin {
   readonly entry: string;
-  readonly level: number;
+  readonly level: number | undefined;
+  readonly levelWith?: ((change: LevelChange) => number | undefined) | undefined;
 }
 export type JoinTemplate = (template: string) => MonsterJoin | undefined;
 
@@ -65,6 +69,17 @@ const decodeBestiaryId = Schema.decodeSync(BestiaryId);
 export interface SpawnCreature {
   readonly template: string;
   readonly limit: number | undefined;
+  // The level initializer of the creature's entries; "Mixed" when they disagree.
+  readonly level?: LevelChange | "Mixed" | undefined;
+}
+
+// The one level change every occurrence of a creature makes, "Mixed" when they differ.
+function levelOfOccurrences(
+  occurrences: ReadonlyArray<Occurrence>,
+): LevelChange | "Mixed" | undefined {
+  const keys = new Set(occurrences.map(({ level }) => JSON.stringify(level ?? null)));
+  if (keys.size > 1) return "Mixed";
+  return occurrences[0]?.level;
 }
 
 // One path through a source to its creatures, with what must hold on it.
@@ -97,7 +112,7 @@ export interface EncounterSpawn {
   readonly conditions: ReadonlyArray<MerchantCondition>;
   readonly creatures: ReadonlyArray<WalkedCreature>;
   // Joined definitions of the encounter or its included trees that no node of the tree names.
-  readonly unnamed: ReadonlyArray<Definition>;
+  readonly unnamed: ReadonlyArray<{ readonly name: string; readonly definition: Definition }>;
 }
 
 // A `CMonsterNestEntity` and the encounter it links (`linkedEncounterHandle`, `linkedEncounterTag`).
@@ -235,7 +250,7 @@ export function createMonsterCollector(
         across: areaAcross(entity),
         conditions: walked.conditions,
         creatures: walked.creatures,
-        unnamed: walked.unnamed.map(({ definition }) => definition),
+        unnamed: walked.unnamed,
       });
     }
   };
@@ -311,6 +326,11 @@ export function encounterDrafts(
     }
   }
   let noPosition = 0;
+  type Listed = { readonly name: string; readonly definition: Definition };
+  const byDefinitionName: Order.Order<Listed> = Order.combine(
+    Order.mapInput(Order.String, (creature: Listed) => creature.name),
+    Order.mapInput(Order.String, (creature: Listed) => creature.definition.spawnTree ?? ""),
+  );
   const drafts = encounters.flatMap((encounter): ReadonlyArray<SpawnDraft> => {
     if (encounter.position === undefined) {
       noPosition++;
@@ -324,10 +344,25 @@ export function encounterDrafts(
           (encounter.guid === "" ? String(encounter.source.chunk) : encounter.guid),
         position: encounter.position,
         across: encounter.across ?? 0,
+        // Named and unnamed together, by definition name: the pin uses the first entry.
         creatures: [
-          ...encounter.creatures.map(({ definition }) => definition),
-          ...encounter.unnamed,
-        ].map(({ template, limit }) => ({ template, limit })),
+          ...encounter.creatures.map(({ name, definition, occurrences }) => ({
+            name,
+            definition,
+            level: levelOfOccurrences(occurrences),
+          })),
+          ...encounter.unnamed.map(({ name, definition }) => ({
+            name,
+            definition,
+            level: undefined,
+          })),
+        ]
+          .toSorted(byDefinitionName)
+          .map(({ definition, level }) => ({
+            template: definition.template,
+            limit: definition.limit,
+            ...(level === undefined ? {} : { level }),
+          })),
         // A creature no node names has no path of its own: the encounter's conditions alone.
         phases:
           encounter.creatures.length === 0
@@ -499,35 +534,46 @@ function defaultPhase(phases: ReadonlyArray<SpawnPhase>): SpawnPhase | undefined
   })[0];
 }
 
-// One entry per joined entry in creature order: the templates' level range and their summed
-// `totalSpawnLimit`, when every creature of the entry stores one.
+// One entry per joined entry, in definition-name order: the templates' level range and their
+// summed `totalSpawnLimit`, when every creature of the entry stores one.
 function entriesOf(
   creatures: ReadonlyArray<SpawnCreature>,
   join: JoinTemplate,
 ): ReadonlyArray<MonsterSpawnEntry> {
   const groups = new Map<
     string,
-    Array<{ readonly level: number; readonly limit: number | undefined }>
+    Array<{ readonly level: number | undefined; readonly limit: number | undefined }>
   >();
   for (const creature of creatures) {
     const joined = join(creature.template);
     if (joined === undefined) continue;
+    const change = creature.level;
+    const level =
+      change === undefined
+        ? joined.level
+        : change === "Mixed"
+          ? undefined
+          : (joined.levelWith?.(change) ?? joined.level);
     groups.set(joined.entry, [
       ...(groups.get(joined.entry) ?? []),
-      { level: joined.level, limit: creature.limit },
+      { level, limit: creature.limit },
     ]);
   }
   return [...groups].map(([entry, members]) => {
-    const levels = members.map(({ level }) => Math.max(0, Math.round(level)));
-    const [level, levelMax] = [Math.min(...levels), Math.max(...levels)];
+    // A member whose level the data cannot give leaves the entry without one, not a wrong range.
+    const known = members.flatMap(({ level }) =>
+      level === undefined ? [] : [Math.max(0, Math.round(level))],
+    );
+    const shown = known.length === members.length && known.length > 0;
+    const [level, levelMax] = shown ? [Math.min(...known), Math.max(...known)] : [0, 0];
     const limits = members.map(({ limit }) => limit);
     const limit = limits.every((each) => each !== undefined)
       ? limits.reduce<number>((sum, each) => sum + (each ?? 0), 0)
       : undefined;
     return {
       entry: decodeBestiaryId(entry),
-      level,
-      ...(levelMax > level ? { levelMax } : {}),
+      ...(shown ? { level } : {}),
+      ...(shown && levelMax > level ? { levelMax } : {}),
       ...(limit === undefined ? {} : { limit }),
     };
   });

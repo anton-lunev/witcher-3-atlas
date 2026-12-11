@@ -267,6 +267,8 @@ export function buildBestiary(
   const familyIndex = new Map(familyTags.map((tag, at) => [tag, at]));
   const levels = new Map<string, { readonly min: number; readonly max: number }>();
   for (const joined of templates.joins.values()) {
+    // A level the quest sets at run time is unknown here (docs/data-sources.md, Bestiary, Level).
+    if (joined.level === undefined) continue;
     const level = Math.max(0, Math.round(joined.level));
     const previous = levels.get(joined.entry);
     levels.set(joined.entry, {

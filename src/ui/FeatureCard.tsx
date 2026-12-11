@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { use, useState, type MouseEventHandler, type ReactNode, type Ref } from "react";
+import { Maximize2Icon, Minimize2Icon } from "lucide-react";
+import { use, useRef, useState, type MouseEventHandler, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -35,7 +36,12 @@ import { CloseButton } from "./CloseButton.tsx";
 import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
-import { GuideLinks } from "./GuideLinks.tsx";
+import { GuideLinks, useGuideSites } from "./GuideLinks.tsx";
+import { HeaderButton } from "./HeaderButton.tsx";
+
+// Header control insets are derived in docs/ui.md §6.8.
+const TITLE_ROOM = { 1: "px-12", 2: "px-23", 3: "px-34" } as const;
+const TITLE = "pt-2.25 text-center leading-w3-card! wrap-anywhere text-w3-title w3-type-title";
 
 interface Entrance {
   readonly building: boolean;
@@ -75,34 +81,35 @@ export function FeatureCard({
   const band = use(GameUiContext)?.symbols.get("tooltipDelimiter");
   const [expanded, setExpanded] = useAtom(cardExpandedAtom);
   const [tall, setTall] = useState(false);
+  const titleProbe = useRef<HTMLDivElement>(null);
   const compact = props.floating === true && !expanded;
   const expandable = props.floating === true && tall;
-  const otherActions =
-    props.onGoInside !== undefined ||
-    props.onCopyLink !== undefined ||
-    props.progressKey !== undefined ||
-    props.guideTitle !== undefined;
-  const hasActions = otherActions || expandable;
-  // Expand shows only when the natural height passes the cap; a row only Expand makes is left out,
-  // so the button does not decide its own presence (docs/ui.md §6.8).
+  const guideSites = useGuideSites(props.guideTitle);
+  const hasActions =
+    props.onGoInside !== undefined || props.progressKey !== undefined || guideSites.length > 0;
+  const baseControls = props.onCopyLink === undefined ? 1 : 2;
+  const controls = expandable ? (baseControls === 1 ? 2 : 3) : baseControls;
   function watchHeight(content: HTMLElement | null) {
+    if (props.floating !== true) return;
     const card = content?.closest("section");
     const body = content?.parentElement;
-    if (content == null || card == null || body == null || props.floating !== true) return;
+    const probe = titleProbe.current;
+    const header = probe?.parentElement;
+    if (content == null || card == null || body == null || probe == null || header == null) return;
     const measure = () => {
-      const own = otherActions
-        ? 0
-        : (card.querySelector<HTMLElement>("[data-card-actions]")?.offsetHeight ?? 0);
+      // Expand can wrap the title and keep itself visible. Measure the band without it.
+      const extraTitleHeight = header.offsetHeight - probe.offsetHeight;
       setTall(
-        card.offsetHeight - own - body.clientHeight + content.offsetHeight >
+        card.offsetHeight - body.clientHeight + content.offsetHeight - extraTitleHeight >
           (innerHeight * CARD_COMPACT_PERCENT) / 100,
       );
     };
     const observer = new ResizeObserver(measure);
     observer.observe(content);
+    observer.observe(body);
     observer.observe(card);
+    observer.observe(probe);
     addEventListener("resize", measure);
-    // Before the first paint, so the action row is not added a frame late.
     measure();
     return () => {
       observer.disconnect();
@@ -132,14 +139,35 @@ export function FeatureCard({
             <GameSymbol name="tooltipDelimiter" className="h-full w-full" />
           </div>
         )}
-        <h3 className="relative px-11 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
-          {props.title}
-        </h3>
-        <CloseButton
-          label={t("feature.close")}
-          onClick={props.onClose}
-          className="absolute right-1 bottom-0"
-        />
+        <h3 className={`relative ${TITLE_ROOM[controls]} ${TITLE}`}>{props.title}</h3>
+        {props.floating !== true ? null : (
+          <div
+            ref={titleProbe}
+            aria-hidden="true"
+            className={`invisible absolute inset-x-0 top-0 pb-2.25 ${TITLE_ROOM[baseControls]} ${TITLE}`}
+          >
+            {props.title}
+          </div>
+        )}
+        <div className="absolute right-1 bottom-0 flex">
+          {props.onCopyLink === undefined ? null : (
+            <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
+          )}
+          {!expandable ? null : (
+            // The name is the action, so no aria-expanded: a screen reader would say both.
+            <HeaderButton
+              label={expanded ? t("feature.collapse") : t("feature.expand")}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? (
+                <Minimize2Icon aria-hidden="true" className="size-5" />
+              ) : (
+                <Maximize2Icon aria-hidden="true" className="size-5" />
+              )}
+            </HeaderButton>
+          )}
+          <CloseButton label={t("feature.close")} onClick={props.onClose} />
+        </div>
       </div>
       {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. The
           padding takes the last text line's one pixel of overflow, which showed a track. */}
@@ -186,15 +214,6 @@ export function FeatureCard({
             />
           )}
           {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
-          {props.onCopyLink === undefined ? null : (
-            <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
-          )}
-          {!expandable ? null : (
-            // The name is the action, so no aria-expanded: a screen reader would say both.
-            <Button className={TEXT_BUTTON} onClick={() => setExpanded(!expanded)}>
-              {expanded ? t("feature.collapse") : t("feature.expand")}
-            </Button>
-          )}
         </div>
       ) : null}
     </section>

@@ -6,6 +6,7 @@ import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { card, hoverEdge, rect, registry, row, scroller } from "./card-fixture.tsx";
+import { expectHeaderRow } from "./header-geometry.ts";
 
 test("a container's contents are always shown, with no disclosure to open", async () => {
   await i18nReady;
@@ -123,7 +124,7 @@ const titleBand = () =>
   page.getByRole("heading", { name: "Barrel, Fixture Tree" }).element().parentElement!;
 const footer = () => section().lastElementChild!;
 
-test("a place card opens compact, half the window high, with its title, X and Expand in view", async () => {
+test("a place card opens compact, half the window high, with its title and its Copy link, Expand and X in view", async () => {
   await i18nReady;
   await page.viewport(1280, 800);
   const view = await render(compactCard());
@@ -133,21 +134,28 @@ test("a place card opens compact, half the window high, with its title, X and Ex
   // The body scrolls inside; the title with its X and the action row stay in the card.
   const body = scroller();
   expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
-  for (const name of [en.feature.close, en.feature.expand]) {
+  const header = [en.share.place, en.feature.expand, en.feature.close];
+  for (const name of header) {
     expect(inView(control(name).element(), section()), name).toBe(true);
   }
-  // The X sits at the title band's right end, centred on it, and the title does not run under it.
+  // Copy link, Expand and the X sit at the title band's right end, in that order from the left, and
+  // the title does not run under them.
   const band = rect(titleBand());
   const close = rect(control(en.feature.close).element());
   const heading = page.getByRole("heading", { name: "Barrel, Fixture Tree" }).element();
-  expect(close.right).toBeLessThanOrEqual(band.right);
-  // The heading keeps as much room on its left as the X takes on its right.
+  expect(close.bottom).toBe(band.bottom);
+  // The heading keeps as much room on its left as the controls take on its right.
   const room = getComputedStyle(heading);
   expect(room.paddingLeft).toBe(room.paddingRight);
-  expect(Number.parseFloat(room.paddingRight)).toBeGreaterThanOrEqual(close.width);
-  expect(close.bottom).toBe(band.bottom);
-  expect([close.width, close.height]).toEqual([44, 44]);
-  expect(rect(control(en.feature.expand).element()).top).toBeGreaterThanOrEqual(rect(body).bottom);
+  expect(Number.parseFloat(room.paddingRight)).toBe(3 * 44 + 4);
+  expectHeaderRow(
+    heading,
+    header.map((name) => control(name).element()),
+  );
+  // None of them is in the footer.
+  expect(footer().contains(control(en.feature.expand).element())).toBe(false);
+  expect(footer().contains(control(en.share.place).element())).toBe(false);
+  expect(rect(control(en.feature.expand).element()).bottom).toBeLessThanOrEqual(rect(body).top);
   await view.unmount();
 });
 
@@ -213,13 +221,13 @@ test("the action row is a footer inside the frame with even padding, and the las
   await i18nReady;
   await page.viewport(1280, 800);
   const view = await render(compactCard());
-  await expect.element(control(en.feature.expand)).toBeVisible();
+  await expect.element(control(en.feature.goInside)).toBeVisible();
   const body = scroller();
   const bar = footer();
   expect(rect(bar).bottom).toBeLessThanOrEqual(rect(section()).bottom);
   expect(rect(bar).top).toBeGreaterThanOrEqual(rect(body).bottom);
   // The buttons have the same room above and below, inside the frame.
-  const button = rect(control(en.feature.expand).element());
+  const button = rect(control(en.feature.goInside).element());
   expect(
     Math.abs(button.top - rect(bar).top - (rect(bar).bottom - button.bottom)),
   ).toBeLessThanOrEqual(1);

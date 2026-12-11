@@ -315,7 +315,7 @@ function wildsLayer(): Uint8Array {
       ],
     },
     /* 6 */ entry(5, "wolf", []),
-    /* 7 */ entry(5, "wolf_big", []),
+    /* 7 */ entry(5, "wolf_big", [10]),
     /* 8 */ entry(5, "bandit", []),
     /* 9 */ {
       className: "CTriggerAreaComponent",
@@ -329,6 +329,11 @@ function wildsLayer(): Uint8Array {
           ],
         }),
       ],
+    },
+    // The big wolves' entry sets their level, as `mq7001`'s encounters do (encounterInitializers.ws).
+    /* 10 */ {
+      className: "ISpawnSetNPCLevelInitializer",
+      properties: [prop("level", "Int32", 12)],
     },
   ];
   return writeResource({ chunks, imports });

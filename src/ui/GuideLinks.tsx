@@ -23,11 +23,16 @@ export function guideUrl(site: GuideSite, title: string): string {
   return base + plainGameText(title).trim().split(/\s+/u).map(encodeURIComponent).join(separator);
 }
 
+export function useGuideSites(title: string | undefined): ReadonlyArray<GuideSite> {
+  const sites = useAtomValue(guideSitesAtom);
+  return title === undefined || plainGameText(title).trim() === "" ? [] : sites;
+}
+
 export function GuideLinks(props: { readonly title: string }): ReactNode {
   const { t } = useTranslation();
   const names = { fandom: t("guides.fandom"), fextralife: t("guides.fextralife") };
-  const sites = useAtomValue(guideSitesAtom);
-  if (sites.length === 0 || plainGameText(props.title).trim() === "") return null;
+  const sites = useGuideSites(props.title);
+  if (sites.length === 0) return null;
   return (
     <nav aria-label={t("guides.links")} className="flex flex-wrap justify-center gap-2.5">
       {GuideSite.literals

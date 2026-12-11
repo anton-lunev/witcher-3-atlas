@@ -187,25 +187,21 @@ export function ItemSourcesPanel(props: {
           )}
         </div>
         {/* 6 px out, so the × sits 4 px inside the frame, as the place card's does. */}
-        <CloseButton
-          label={t("items.closeLabel", { heading })}
-          onClick={props.onClose}
-          className="-me-1.5 -mt-1.5"
-        />
+        <div className="-me-1.5 -mt-1.5 flex">
+          {props.onCopyLink === undefined ? null : (
+            <CopyLinkButton name={t("share.item")} onCopy={props.onCopyLink} />
+          )}
+          <CloseButton label={t("items.closeLabel", { heading })} onClick={props.onClose} />
+        </div>
       </div>
       {baseName === undefined ? null : (
         <p className={SUB}>{t("items.ngPlus", { base: baseName })}</p>
       )}
-      {props.onFit === undefined && props.onCopyLink === undefined ? null : (
+      {props.onFit === undefined ? null : (
         <div className="flex flex-wrap items-stretch gap-2.5">
-          {props.onFit === undefined ? null : (
-            <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10`}>
-              {t("items.fit")}
-            </Button>
-          )}
-          {props.onCopyLink === undefined ? null : (
-            <CopyLinkButton name={t("share.item")} onCopy={props.onCopyLink} className="min-h-10" />
-          )}
+          <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10`}>
+            {t("items.fit")}
+          </Button>
         </div>
       )}
       {entry === undefined || catalog._tag !== "ready" ? null : (

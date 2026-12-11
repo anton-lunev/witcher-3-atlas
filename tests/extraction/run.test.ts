@@ -384,14 +384,15 @@ test("the bestiary ships the entries a family holds, with their links and descri
   expect(bestiary.quests).toEqual([
     { id: "A0000000-00000000-00000000-00000002", titleStringId: "9000413" },
   ]);
-  // The fixture's wolf encounter joins through the kill rule; its entry lists the region.
+  // The fixture's wolf encounter joins through the kill rule; its entry lists the region. The big
+  // wolves' level initializer sets level 12, which their abilities lift to 14.
   const monsters = Schema.decodeUnknownSync(MonstersFile)(
     readJson(join(out, "data/regions/fixture-land", data.manifest.files.monsters ?? "")),
   );
   expect(monsters.spawns.map(({ id, entries }) => ({ id, entries }))).toEqual([
     {
       id: "fixture-land/Encounter/fixture_wolves",
-      entries: [{ entry: WOLF_GUID, level: 5, levelMax: 9 }],
+      entries: [{ entry: WOLF_GUID, level: 5, levelMax: 14 }],
     },
   ]);
   const [english, russian] = entry.locales.map((locale) =>
@@ -418,8 +419,8 @@ test("the bestiary ships the entries a family holds, with their links and descri
     skipped: [{ reason: "no family", count: 1 }],
   });
   expect(row("bestiary-rules")).toMatchObject({ found: 4, emitted: 4 });
-  // The wolf's two templates, the hound's contract and the bat; not the ghost or the bandit.
-  expect(row("monster-templates")).toMatchObject({ found: 6, emitted: 4 });
+  // The wolf's four templates, the hound's contract and the bat; not the ghost or the bandit.
+  expect(row("monster-templates")).toMatchObject({ found: 8, emitted: 6 });
   expect(row("bestiary-art")).toMatchObject({ found: 6, emitted: 5 });
   expect(data.coverage.unresolved).toContainEqual({
     kind: "monster-template",

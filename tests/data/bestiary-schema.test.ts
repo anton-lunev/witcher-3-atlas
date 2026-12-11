@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { expect, expectTypeOf, test } from "vitest";
 import {
   AtlasEntry,
-  type BestiaryId,
+  BestiaryId,
   BestiaryFile,
   type FeatureId,
   LootGiver,
@@ -218,4 +218,10 @@ test("the atlas entry and a region manifest name the bestiary and monster files,
 test("a bestiary ID is a brand of its own", () => {
   expectTypeOf<string>().not.toExtend<BestiaryId>();
   expectTypeOf<BestiaryId>().not.toExtend<FeatureId>();
+});
+
+test("a bestiary id is a journal GUID, and another string is refused", () => {
+  expect(Schema.decodeSync(BestiaryId)(WOLF)).toBe(WOLF);
+  expect(() => Schema.decodeSync(BestiaryId)("WOLF")).toThrow();
+  expect(() => Schema.decodeSync(BestiaryId)("a1b2c3d4-00000000-00000000-00000001")).toThrow();
 });

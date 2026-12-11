@@ -360,6 +360,9 @@ test("a quest with no start on the map is placed by its first objective with a p
 });
 
 test("each named bestiary entry is one monster row counting the spawns of each region", () => {
+  const WOLF_ID = "BE570000-00000000-00000000-00000001";
+  const BAT_ID = "BE570000-00000000-00000000-00000002";
+  const NAMELESS_ID = "BE570000-00000000-00000000-00000003";
   const entry = (id: string, nameStringId?: string, icon?: string) => ({
     id,
     tag: id,
@@ -376,9 +379,9 @@ test("each named bestiary entry is one monster row counting the spawns of each r
   const bestiary = Schema.decodeUnknownSync(BestiaryFile)({
     families: [],
     entries: [
-      entry("WOLF", "300", "data/bestiary/wolf.0000000000000000.webp"),
-      entry("BAT", "301"),
-      entry("NAMELESS"),
+      entry(WOLF_ID, "300", "data/bestiary/wolf.0000000000000000.webp"),
+      entry(BAT_ID, "301"),
+      entry(NAMELESS_ID),
     ],
     quests: [],
   });
@@ -400,22 +403,22 @@ test("each named bestiary entry is one monster row counting the spawns of each r
         id: FIXTURE_LAND,
         features: [],
         monsters: monsters("fixture-land", [
-          spawn("fixture-land/Encounter/a", ["WOLF", "NAMELESS"]),
-          spawn("fixture-land/Encounter/b", ["WOLF"]),
+          spawn("fixture-land/Encounter/a", [WOLF_ID, NAMELESS_ID]),
+          spawn("fixture-land/Encounter/b", [WOLF_ID]),
         ]),
       },
       { id: Schema.decodeSync(RegionId)("other-land"), features: [] },
       {
         id: Schema.decodeSync(RegionId)("far-land"),
         features: [],
-        monsters: monsters("far-land", [spawn("far-land/Encounter/c", ["WOLF"])]),
+        monsters: monsters("far-land", [spawn("far-land/Encounter/c", [WOLF_ID])]),
       },
     ],
     bestiary,
   });
   expect(file.monsters).toEqual([
     {
-      entry: "WOLF",
+      entry: WOLF_ID,
       nameStringId: "300",
       icon: "data/bestiary/wolf.0000000000000000.webp",
       spawns: [
@@ -423,8 +426,8 @@ test("each named bestiary entry is one monster row counting the spawns of each r
         { region: 2, count: 1 },
       ],
     },
-    { entry: "BAT", nameStringId: "301", spawns: [] },
-    { entry: "NAMELESS", spawns: [{ region: 0, count: 1 }] },
+    { entry: BAT_ID, nameStringId: "301", spawns: [] },
+    { entry: NAMELESS_ID, spawns: [{ region: 0, count: 1 }] },
   ]);
   expect(() => Schema.decodeSync(SearchFile)(file)).not.toThrow();
   expect(searchIndex({ regions: [] }).monsters).toBeUndefined();

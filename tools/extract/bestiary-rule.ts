@@ -3,11 +3,14 @@
 // resource lists (docs/data-sources.md, Bestiary).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Order } from "effect";
 import { parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { functionBody, readScript } from "./script-lists.ts";
-import { chunkFields } from "./stored-fields.ts";
+import type { LevelChange } from "./spawn-tree.ts";
+import { chunkFields, isRecord } from "./stored-fields.ts";
+import { namesText } from "./template-scan.ts";
 import { elementsUnder, parseXml } from "./xml.ts";
 
 export const NPC_SCRIPT = "game/npc/npc.ws";
@@ -364,17 +367,66 @@ export interface MonsterJoin {
   readonly by: "template" | "rule";
   // The entry the rule alone gives, when the entry's own template overrides another.
   readonly ruleEntry: string | undefined;
-  readonly level: number;
+  // Absent when a quest sets it at run time (docs/data-sources.md, Bestiary, Level).
+  readonly level: number | undefined;
+  readonly levelWith: (change: LevelChange) => number | undefined;
+}
+
+// A quest's `SetNPCLevel(npcTag, level)`, or a level the quest computes when it runs
+// (`UpscaleNPCLevel`: the player's level plus some), by NPC tag (quest_function.ws).
+export type QuestLevel =
+  | { readonly _tag: "Set"; readonly level: number }
+  | { readonly _tag: "Runtime" };
+
+const QUEST_SUFFIXES = [".w2phase", ".w2quest"];
+const QUEST_LEVEL_FUNCTIONS = ["SetNPCLevel", "UpscaleNPCLevel"];
+
+const variantValue = (parameters: unknown, name: string): unknown => {
+  if (!Array.isArray(parameters)) return undefined;
+  const found: unknown = parameters.find((each) => isRecord(each) && each["name"] === name);
+  const value = isRecord(found) ? found["value"] : undefined;
+  return isRecord(value) ? value["value"] : undefined;
+};
+
+// Every quest script block that sets an NPC's level, by tag; two different levels for one tag
+// read as run time, since the story picks between them. The engine's test quests are left out.
+export function readQuestLevels(game: Game): ReadonlyMap<string, QuestLevel> {
+  const levels = new Map<string, QuestLevel>();
+  for (const { entry } of QUEST_SUFFIXES.flatMap((suffix) => game.list(suffix))) {
+    if (entry.path.startsWith("engine/")) continue;
+    const bytes = game.read(entry.path);
+    const names = namesText(bytes);
+    if (!QUEST_LEVEL_FUNCTIONS.some((name) => names.includes(name))) continue;
+    for (const chunk of parseResource(bytes, entry.path).chunks) {
+      if (chunk.className !== "CQuestScriptBlock") continue;
+      const fn = chunk.properties["functionName"];
+      if (typeof fn !== "string" || !QUEST_LEVEL_FUNCTIONS.includes(fn)) continue;
+      const tag = variantValue(chunk.properties["parameters"], "npcTag");
+      const level = variantValue(chunk.properties["parameters"], "level");
+      if (typeof tag !== "string") continue;
+      const next: QuestLevel =
+        fn === "SetNPCLevel" && typeof level === "number"
+          ? { _tag: "Set", level }
+          : { _tag: "Runtime" };
+      const known = levels.get(tag);
+      const same = known?._tag === "Set" && next._tag === "Set" && known.level === next.level;
+      levels.set(tag, known === undefined || same ? next : { _tag: "Runtime" });
+    }
+  }
+  return levels;
 }
 
 export const NPC_CLASS = "CNewNPC";
 
 // `CNewNPC` and every script class that extends it: only they run `OnDeath`'s kill rule.
+// Scripts are read in path order, so two files that declare one class keep the later path.
 export function readNpcClasses(game: Pick<Game, "root">): ReadonlySet<string> {
   const root = join(game.root, "content", "content0", "scripts");
   const parents = new Map<string, string>();
-  const files = readdirSync(root, { recursive: true, encoding: "utf8" });
-  for (const file of files.filter((name) => name.endsWith(".ws"))) {
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".ws"))
+    .toSorted(Order.String);
+  for (const file of files) {
     const source = readFileSync(join(root, file), "latin1");
     for (const [, child, parent] of source.matchAll(/\bclass\s+(\w+)\s+extends\s+(\w+)/g)) {
       if (child !== undefined && parent !== undefined) parents.set(child, parent);
@@ -399,6 +451,7 @@ export function createMonsterJoin(
     entry !== undefined && shipped(entry) ? entry : undefined;
   const abilityLevel = readAbilityLevels(game);
   const npcClasses = readNpcClasses(game);
+  const questLevels = readQuestLevels(game);
   const known = new Map<string, MonsterJoin | undefined>();
   return (template) => {
     if (known.has(template)) return known.get(template);
@@ -411,11 +464,27 @@ export function createMonsterJoin(
       const own = kept(byTemplate.get(template));
       const entry = own ?? ruleEntry;
       if (entry !== undefined) {
+        const quests = [...facts.tags].flatMap((tag) => questLevels.get(tag) ?? []);
+        const quest = quests.some(({ _tag }) => _tag === "Runtime")
+          ? "Runtime"
+          : new Set(quests.map((each) => (each._tag === "Set" ? each.level : 0))).size > 1
+            ? "Runtime"
+            : quests[0];
+        // The quest's `SetNPCLevel` runs after the spawn, so it wins over an initializer.
+        const levelAt = (level: number | undefined): number | undefined =>
+          quest === "Runtime"
+            ? undefined
+            : baseLevel(
+                { ...facts, level: quest?._tag === "Set" ? quest.level : level },
+                abilityLevel,
+              );
         join = {
           entry,
           by: own === undefined ? "rule" : "template",
           ruleEntry: own !== undefined && ruleEntry !== own ? ruleEntry : undefined,
-          level: baseLevel(facts, abilityLevel),
+          level: levelAt(facts.level),
+          levelWith: (change) =>
+            levelAt(change._tag === "Set" ? change.level : (facts.level ?? 1) + change.level),
         };
       }
     }

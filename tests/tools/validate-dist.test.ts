@@ -616,7 +616,7 @@ test("a bestiary entry a spawn or search row names, a spawn's nest pin and an en
     id: "fixture-land/Encounter/fixture_wolves",
     position: { x: 0, y: 0, z: 0 },
     across: 100,
-    entries: [{ entry: WOLF_GUID }, { entry: "NOWHERE-GUID" }],
+    entries: [{ entry: WOLF_GUID }, { entry: "FFFFFFFF-00000000-00000000-00000001" }],
     conditions: [],
     availability: "new-game",
     nest: "fixture-land/MonsterNest/none",
@@ -631,11 +631,13 @@ test("a bestiary entry a spawn or search row names, a spawn's nest pin and an en
   bestiaryFile.entries[0]!.drops.push("fixture_unknown_table");
   writeFileSync(join(dist, bestiary), JSON.stringify(bestiaryFile));
   const search = readJson(join(dist, entry.search!)) as { monsters?: Array<unknown> };
-  search.monsters = [{ entry: "LOST-GUID", nameStringId: "9001101", spawns: [] }];
+  search.monsters = [
+    { entry: "FFFFFFFF-00000000-00000000-00000002", nameStringId: "9001101", spawns: [] },
+  ];
   writeFileSync(join(dist, entry.search!), JSON.stringify(search));
   expect(validateDist(dist)).toEqual([
-    `unknown bestiary entry: LOST-GUID in ${entry.search}`,
-    `unknown bestiary entry: NOWHERE-GUID in ${monsters}`,
+    `unknown bestiary entry: FFFFFFFF-00000000-00000000-00000001 in ${monsters}`,
+    `unknown bestiary entry: FFFFFFFF-00000000-00000000-00000002 in ${entry.search}`,
     `unknown loot table: fixture_unknown_table in ${bestiary}`,
     `unknown nest pin: fixture-land/MonsterNest/none in ${monsters}`,
   ]);
