@@ -1503,7 +1503,7 @@ Every loot table and item the game defines is read from XML files in the bundles
 | Items read; written (named by a table) | 4,944; 2,615 (1,166 with a quality, 392 quest items), and 5 card items added by Gwent: the `items` row counts 4,949; 2,620 |
 | Items with a name in the strings file (every region extracted) | 2,258 |
 | Unresolved: items in no file; used items without a name | 13 (`mq7023_*`, `th700_*`, `poi_car_a_01_*`, `q702_dog_token`; the 5 card items are added by Gwent, Cards and decks); 39 (mostly `Guard Lvl1/2` and `Knight Geralt` armour whose keys the table lacks) |
-| `loot.<hash>.json` | 2.24 MB, 193 KB gzip at level 9 since 2026-12-12 (1.93 MB, 157 KB before Fixed inventories) |
+| `loot.<hash>.json` | 2.20 MB, 189 KB gzip at level 9 since 2026-12-12 (1.93 MB, 157 KB before Fixed inventories) |
 
 ### Loot givers
 
@@ -1528,17 +1528,17 @@ A template's own `CInventoryDefinition` (in its `templateParams`) gives items ap
 
 - **Containers.** A template whose entity is a container class (`W3AnimatedContainer`, `W3Container`, `W3ClueStash`, `W3treasureHuntContainer`, `W3ActorRemains`, `W3MonsterClue`) becomes a table whose ID is `inventory ` and the first 8 hex digits of the path's content hash (`fixedTableId`, the path itself is in the loot file's `files` once), `fixed: true`, its entries its own lootable ones, `Guaranteed` unless a `probability` under 100 is stored. The loot window lists an item only when it is tagged `Lootable`, or tagged neither `NoDrop` nor `NoShow` (`hudModuleLootPopup.ws`, `container.ws`), so other entries are left out. A placed container of that template draws from the table as from any other (Container loot); a guaranteed entry that is not a quest item counts as treasure, so the container is notable and its items are `found` there (Search index). A container no layer places is dropped from the loot file with its file, since nothing reads it (57 on build 5.0.0.1145604).
 - **People.** The lootable inventory of an actor's template (`CNewNPC`, `CActor`) goes to its remains when it dies, so it is a drop: one table per `displayName`, ID `npc <string ID>`, `fixed: true`, its entries every item some template of that name carries. An item every actor template of the name carries, each with the same `probability` and quantity, has that `probability` (`Guaranteed` when none is stored); one only some carry, or carried differently, is `Unstated`, its quantity the widest. Every actor template of the name counts, also one with no inventory of its own. A merchant's or craftsman's template (`W3MerchantComponent`, `W3CraftsmanComponent`), a horse's (`W3HorseComponent`) and the player's (`player_entities/`) are not people here: their inventories are stock, tack and the player's own. Its giver is `Creature` named by the `displayName`. The atlas has no spot kind for a person, so these tables draw no pins. Actors without a `displayName` are counted as nameless.
-- **Not given.** An item some container's or person's inventory holds (the templates of the two rules above, never a merchant's, horse's, the player's or an action point's), every such holder marking it `isLootable` false, is `notGiven: "unlootable"` in the item catalogue unless any other way gives it; an item defined only in `def_item_npcweapons.xml` is `notGiven: "npc-weapon"`. These are the only grounds: `temp.ws`'s lists name items quests give, and `NoDrop` marks items NPCs hand over, so neither proves an item is never given.
+- **Not given.** An item some container's or person's inventory holds (the templates of the two rules above, never a merchant's, horse's, the player's or an action point's), every such holder marking it `isLootable` false, is `notGiven: "unlootable"` in the item catalogue; an item defined only in `def_item_npcweapons.xml` is `notGiven: "npc-weapon"`. Either is written only for an item with no other way the catalogue knows (`onMap`, `craftedBy`, `rewardOf`, `known`, `account`); a drop's way the page checks itself. These are the only grounds: `temp.ws`'s lists name items quests give, and `NoDrop` marks items NPCs hand over, so neither proves an item is never given.
 
 | Measure | Build 5.0.0.1145604, read 2026-12-11 |
 |---|---|
 | Templates with a loot parameter or an inventory (`templates` found) | 7,649 of 24,097 `.w2ent`; the pass takes about 4 s |
-| Tables emitted | 577: 237 containers' (180 placed, so with a giver), 340 people's |
-| Left out | 30 actors with lootable items but no `displayName`; 36 entries that name no one item |
+| Tables emitted | 511: 180 placed containers' (57 unplaced ones dropped), 331 people's with 265 sure entries and 500 that may drop |
+| Left out | 25 actors with lootable items but no `displayName`; 36 entries that name no one item |
 | Creature tables named by vote (`creature-names`) | 99 of 112; the 13 left keep the readable form (4 of them nests, which need none) |
-| Catalogue | 67 `known`, 26 `account`, 79 `unlootable`, 38 `npc-weapon`; 24 New Game+ pairs |
-| Items tab rows with no place | 1,110 (1,210 before); 297 say "No known source" (582 before) and 31 "Not given in the game" |
-| Cost, gzip at level 9 | loot +36.6 KB, search +11.8 KB, catalogue +0.7 KB, English strings +5.7 KB, Russian strings +6.4 KB; item strings −2.2 KB (English) and −2.7 KB (Russian), as the shown items' names moved to the strings file |
+| Catalogue | 67 `known`, 26 `account`, 28 `unlootable`, 40 `npc-weapon` (each only where no other way is known); 24 New Game+ pairs |
+| Items tab rows with no place | 1,110 (1,210 before); 299 say "No known source" (582 before) and 31 "Not given in the game" |
+| Cost, gzip at level 9 | loot +32.7 KB, search +11.8 KB, catalogue +0.6 KB, English strings +5.7 KB and Russian +6.4 KB (measured before main's interface strings were merged, which add more); item strings −2.2 KB (English) and −2.7 KB (Russian), as the shown items' names moved to the strings file |
 
 ## Item icons
 

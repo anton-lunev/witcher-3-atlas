@@ -129,11 +129,20 @@ export function buildItemCatalog(
     const by = craftedBy.get(name);
     if (quest !== undefined) questIds.add(quest);
     for (const each of rewardOf) questIds.add(each);
-    const notGiven = sources.unlootable?.has(name)
-      ? ("unlootable" as const)
-      : NPC_WEAPONS_FILE.test(item.definition?.file ?? "")
-        ? ("npc-weapon" as const)
-        : undefined;
+    // Only an item with no other way the catalogue knows; a drop's way the page checks itself.
+    const otherWay =
+      shown.has(name) ||
+      by !== undefined ||
+      rewardOf.length > 0 ||
+      sources.known?.has(name) === true ||
+      sources.account?.has(name) === true;
+    const notGiven = otherWay
+      ? undefined
+      : sources.unlootable?.has(name)
+        ? ("unlootable" as const)
+        : NPC_WEAPONS_FILE.test(item.definition?.file ?? "")
+          ? ("npc-weapon" as const)
+          : undefined;
     return [
       {
         id: decodeItemId(name),
