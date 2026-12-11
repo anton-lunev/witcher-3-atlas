@@ -23,10 +23,12 @@ import { merchantStrings, merchants } from "../merchants/data.ts";
 import {
   BESTIARY,
   BESTIARY_STRINGS,
+  bestiary,
   bestiaryJson,
   bestiaryStringsJson,
   MONSTERS,
   monsterStringsJson,
+  monsters,
   monstersJson,
 } from "../monsters/data.ts";
 import { Q1, index, strings } from "../quests/data.ts";
@@ -340,10 +342,12 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
           total: 2,
         }),
         herbs: Schema.decodeUnknownSync(HerbsFile)(herbs),
+        monsters,
       },
     ],
     loot: Schema.decodeUnknownSync(LootFile)(loot),
     gwent: Schema.decodeUnknownSync(GwentFile)(gwent),
+    bestiary,
   }),
   [`/${GWENT}`]: gwent,
   [MANIFEST]: {

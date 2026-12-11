@@ -116,6 +116,21 @@ const withGlow = memoize((art: MonsterArt) =>
   memoize((pins: Pick<PinArtSet, "glow">): MapArt => ({ ...art, glow: pins.glow })),
 );
 
+const withNestArt = memoize((monsters: MapArt) =>
+  memoize((pins: PinArtSet): MapArt => ({
+    ...monsters,
+    symbols: new Map([...pins.symbols, ...monsters.symbols]),
+    images: pins.images,
+    loadImage: (type) => {
+      const image = monsters.images.get(type);
+      return image instanceof HTMLCanvasElement ? image : monsters.loadImage?.(type);
+    },
+  })),
+);
+
+export const monsterViewArt = (monsters: MapArt | undefined, pins: PinArtSet | undefined) =>
+  monsters === undefined || pins === undefined ? (monsters ?? pins) : withNestArt(monsters)(pins);
+
 export function monsterPinArt(
   bestiary: BestiaryFile,
   ratio: number,

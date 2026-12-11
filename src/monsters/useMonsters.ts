@@ -2,15 +2,35 @@ import { useAtom } from "@effect/atom-react";
 import i18next from "i18next";
 import { Schema } from "effect";
 import { memoize } from "effect/Function";
-import { bestiaryAtom, monstersAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
+import {
+  bestiaryAtom,
+  isSettledFailure,
+  monstersAtom,
+  successOf,
+  useDataAtom,
+} from "../data/atlas-data.ts";
 import { catalogFeature } from "../data/catalog.ts";
-import type { Feature, FeatureId, MonsterSpawn, MonstersFile, RegionId } from "../data/schema.ts";
+import type {
+  BestiaryId,
+  Feature,
+  FeatureId,
+  MonsterSpawn,
+  MonstersFile,
+  RegionId,
+} from "../data/schema.ts";
 import { StringsFile } from "../data/schema.ts";
 import { formatList } from "../i18n/numbers.ts";
 import { monsterPinType } from "../map/monsters.ts";
 import { filtersAtom } from "../state/preferences.ts";
 import { toggled } from "../ui/FilterRow.tsx";
-import { bestiaryIndex, entryName, familyCounts, spawnShown, type BestiaryIndex } from "./model.ts";
+import {
+  bestiaryIndex,
+  entryName,
+  familyCounts,
+  levelOf,
+  spawnShown,
+  type BestiaryIndex,
+} from "./model.ts";
 
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
 const NO_FAMILIES: ReadonlyArray<string> = [];
@@ -43,10 +63,15 @@ export function spawnTitle(
     : i18next.t("monster.titleMany", { name: first, count: names.length - 1 });
 }
 
-const spawnPin = (spawn: MonsterSpawn, index: BestiaryIndex, strings: StringsFile): Feature =>
+const spawnPin = (
+  spawn: MonsterSpawn,
+  index: BestiaryIndex,
+  strings: StringsFile,
+  entry = spawn.entries[0].entry,
+): Feature =>
   catalogFeature(
     spawn.id,
-    monsterPinType(spawn.entries[0].entry),
+    monsterPinType(entry),
     spawnTitle(spawn, index, strings),
     spawn.position,
     spawn.floorId,
@@ -76,9 +101,11 @@ export function useMonsters(
   region: RegionId,
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
+  shown?: BestiaryId,
 ) {
   const [filters, setFilters] = useAtom(filtersAtom);
-  const bestiary = successOf(useDataAtom(bestiaryAtom));
+  const bestiaryResult = useDataAtom(bestiaryAtom);
+  const bestiary = successOf(bestiaryResult);
   const file = successOf(useDataAtom(monstersAtom(region)));
   const index = bestiary === undefined ? undefined : bestiaryIndex(bestiary);
   const on = filters.monsters === true;
@@ -94,9 +121,24 @@ export function useMonsters(
     spawn === undefined || index === undefined || pins.some(({ id }) => id === spawn.id)
       ? EMPTY_PINS
       : selectionPin(spawn)(index)(text);
+  const viewSpawns =
+    shown === undefined
+      ? []
+      : (file?.spawns.filter((spawn) => spawn.entries.some(({ entry }) => entry === shown)) ?? []);
+  const viewPins =
+    index === undefined || shown === undefined
+      ? EMPTY_PINS
+      : viewSpawns.map((spawn) => spawnPin(spawn, index, text, shown));
+  const nests = new Set(viewSpawns.flatMap(({ nest }) => nest ?? []));
+  const levels = viewSpawns.flatMap((spawn) =>
+    spawn.entries.flatMap((each) => (each.entry !== shown ? [] : (levelOf(each) ?? []))),
+  );
   return {
     file,
     index,
+    failed:
+      isSettledFailure(bestiaryResult) ||
+      (bestiary === undefined && bestiaryResult._tag === "Success"),
     on,
     setOn: (monsters: boolean) => setFilters((current) => ({ ...current, monsters })),
     hidden,
@@ -109,6 +151,15 @@ export function useMonsters(
     total: file?.spawns.length ?? 0,
     pins,
     selectionPins,
+    viewPins,
+    nests,
+    viewLevel:
+      levels.length === 0
+        ? undefined
+        : {
+            level: Math.min(...levels.map(({ level }) => level)),
+            levelMax: Math.max(...levels.map(({ level, levelMax }) => levelMax ?? level)),
+          },
     spawn,
     // The spawns a nest pin links (docs/ui.md section 6.28).
     nestSpawns: (nest: FeatureId | undefined): ReadonlyArray<MonsterSpawn> =>

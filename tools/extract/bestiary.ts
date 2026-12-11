@@ -265,6 +265,15 @@ export function buildBestiary(
     Order.mapInput(Order.Number, (tag) => sources.families.get(tag)?.order ?? 0),
   );
   const familyIndex = new Map(familyTags.map((tag, at) => [tag, at]));
+  const levels = new Map<string, { readonly min: number; readonly max: number }>();
+  for (const joined of templates.joins.values()) {
+    const level = Math.max(0, Math.round(joined.level));
+    const previous = levels.get(joined.entry);
+    levels.set(joined.entry, {
+      min: Math.min(level, previous?.min ?? level),
+      max: Math.max(level, previous?.max ?? level),
+    });
+  }
   const quests = new Set<string>();
   const entries = shipped.map((creature): BestiaryEntry => {
     const nameStringId =
@@ -311,6 +320,7 @@ export function buildBestiary(
     const { icon, picture } = art.get(creature.guid) ?? { icon: undefined, picture: undefined };
     const family = creature.family === undefined ? undefined : familyIndex.get(creature.family);
     const uncertainDrops = shippedTables(templates.uncertain.get(creature.guid));
+    const range = levels.get(creature.guid);
     return {
       id: decodeBestiaryId(creature.guid),
       tag: creature.tag,
@@ -324,6 +334,7 @@ export function buildBestiary(
       ...(uncertainDrops.length === 0 ? {} : { uncertainDrops }),
       quests: contracts.map((quest) => decodeQuestId(quest)),
       expansion: creature.expansion,
+      ...(range === undefined ? {} : { levels: range }),
       regions: inputs.regions?.get(creature.guid) ?? [],
       source: {
         bundle: creature.bundle,

@@ -83,7 +83,7 @@ test("a tab opens as it was left: the journal's groups, the Gwent decks and its 
   await tab(en.gwent.checklist.heading).click();
   await expect.element(firstDeck()).toHaveAttribute("aria-expanded", "false");
   await expect.poll(() => gwent().element().closest<HTMLElement>(".w3-scroll")?.scrollTop).toBe(40);
-  expect(panels()).toHaveLength(4);
+  expect(panels()).toHaveLength(5);
 });
 
 test("an agent reaches a control in a tab that is not open, and in a closed panel", async () => {

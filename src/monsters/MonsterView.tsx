@@ -1,0 +1,140 @@
+import { useAtomValue } from "@effect/atom-react";
+import { Button } from "@ui-sdk/react/button";
+import { Link } from "@tanstack/react-router";
+import { useId, type ReactNode, type Ref } from "react";
+import { useTranslation } from "react-i18next";
+import { lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
+import { regionName } from "../data/names.ts";
+import type { AtlasEntry, BestiaryId, RegionId, StringsFile } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import { parseRegionSearch } from "../state/url.ts";
+import { CloseButton } from "../ui/CloseButton.tsx";
+import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
+import { ItemTipsProvider } from "../ui/ItemList.tsx";
+import { PANEL, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { bestiarySaveAtom } from "./bestiary-save.ts";
+import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
+import { MonsterEntry } from "./MonsterEntry.tsx";
+
+export function MonsterView(props: {
+  readonly ref: Ref<HTMLElement>;
+  readonly id: BestiaryId;
+  readonly index: BestiaryIndex | undefined;
+  readonly failed: boolean;
+  readonly region: RegionId;
+  readonly regions: AtlasEntry["regions"];
+  readonly strings: StringsFile | undefined;
+  readonly localLevel: LevelRange | undefined;
+  readonly onFit: (() => void) | undefined;
+  readonly onCopy: (opener: HTMLElement) => void;
+  readonly onClose: () => void;
+  readonly className: string;
+  readonly embedded: boolean;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const loot = successOf(useDataAtom(lootAtom));
+  const save = useAtomValue(bestiarySaveAtom);
+  const headingId = useId();
+  const { index, region, strings } = props;
+  const entry = index?.entries.get(props.id);
+  const name =
+    entry === undefined ? undefined : entryName(entry, strings, t("monster.browse.unnamed"));
+  const heading =
+    name === undefined ? t("monster.view.headingUnknown") : t("monster.view.heading", { name });
+  const counts = new Map(entry?.regions.map(({ region, spawns }) => [region, spawns]));
+  const here = counts.get(region) ?? 0;
+  const others = props.regions.flatMap((listed) => {
+    const count = counts.get(listed.id) ?? 0;
+    return listed.id === region || count === 0 ? [] : [{ listed, count }];
+  });
+  const status =
+    entry === undefined
+      ? props.failed
+        ? t("monster.browse.failed")
+        : index === undefined
+          ? t("monster.browse.loading")
+          : t("monster.view.unknown")
+      : here > 0
+        ? t("monster.view.here", { count: here, formatted: formatNumber(here, i18n.language) })
+        : others.length === 0
+          ? t("monster.view.unplaced")
+          : t("monster.view.noneHere");
+  const level = entry === undefined ? undefined : (entryLevel(entry) ?? props.localLevel);
+  return (
+    <section
+      ref={props.ref}
+      aria-labelledby={headingId}
+      className={`${props.embedded ? PANEL : PANEL_GLASS} grid min-w-0 gap-2 p-2.5 text-w3-body ${props.className}`}
+    >
+      <div className="flex items-start gap-2">
+        <div className="grid min-w-0 flex-1">
+          <h2 id={headingId} className="text-w3-title w3-type-row">
+            {heading}
+          </h2>
+          <p role="status" className="text-w3-sub">
+            {status}
+          </p>
+        </div>
+        <CloseButton
+          label={t("monster.view.close", { heading })}
+          onClick={props.onClose}
+          className="-me-1.5 -mt-1.5"
+        />
+      </div>
+      <div className="flex flex-wrap items-stretch gap-2.5">
+        {props.onFit === undefined ? null : (
+          <Button className={`${TEXT_BUTTON} min-h-10`} onClick={props.onFit}>
+            {t("monster.view.fit")}
+          </Button>
+        )}
+        <CopyLinkButton name={t("monster.view.copy")} onCopy={props.onCopy} className="min-h-10" />
+      </div>
+      {others.length === 0 ? null : (
+        <section className="grid gap-1">
+          <h3 className="text-w3-title w3-type-counter">{t("monster.view.otherRegions")}</h3>
+          {others.map(({ listed, count }) => {
+            const name = regionName(listed, strings);
+            const spawns = t("monster.view.spawns", {
+              count,
+              formatted: formatNumber(count, i18n.language),
+            });
+            return (
+              <Button
+                key={listed.id}
+                className={`${TEXT_BUTTON} min-h-10 text-start`}
+                aria-label={t("monster.view.region", { name, spawns })}
+                render={
+                  <Link
+                    to="/$region"
+                    params={{ region: listed.id }}
+                    search={parseRegionSearch({ monster: props.id })}
+                  />
+                }
+              >
+                <span>{name}</span>
+                <span className="text-w3-sub">{spawns}</span>
+              </Button>
+            );
+          })}
+        </section>
+      )}
+      {entry === undefined || index === undefined || name === undefined ? null : (
+        <ItemTipsProvider>
+          <MonsterEntry
+            entry={entry}
+            index={index}
+            strings={strings}
+            displayName={name}
+            controlName={t("monster.view.detailsOf", { name })}
+            loot={loot}
+            level={level}
+            known={save?.known.has(entry.id)}
+            unlocked={save?.unlocked}
+            upscaled={level === undefined ? undefined : save?.upscaled?.(entry.id, level.level)}
+            textOpen
+          />
+        </ItemTipsProvider>
+      )}
+    </section>
+  );
+}

@@ -36,12 +36,15 @@ export function PanelSheet(props: PanelSheetProps): ReactNode {
       <DrawerContent
         initialFocus="none"
         onKeyDownCapture={(event) => {
-          const own = event.target instanceof Element && event.target.closest('[role="dialog"]');
+          const target = event.target;
+          if (!(target instanceof Element)) return;
+          const own = target.closest('[role="dialog"]');
           if (
             event.key !== "Escape" ||
             event.nativeEvent.isComposing ||
             props.onEscape === undefined ||
-            own !== event.currentTarget
+            own !== event.currentTarget ||
+            target.closest('[aria-haspopup][aria-expanded="true"], [role="listbox"]') !== null
           )
             return;
           event.preventDefault();

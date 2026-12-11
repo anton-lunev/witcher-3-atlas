@@ -1,6 +1,7 @@
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
 import {
+  BestiaryId,
   FeatureId,
   FloorId,
   QuestId,
@@ -34,6 +35,7 @@ export const SEARCH_FIELDS = {
     Schema.isMinLength(1),
     Schema.isMaxLength(MAP_ITEMS_MAX),
   ),
+  monster: BestiaryId,
 } as const;
 
 export type RegionSearch = {
@@ -80,6 +82,7 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
     start: pick(SEARCH_FIELDS.start, input["start"]),
     item: pick(SEARCH_FIELDS.item, input["item"]),
     items: pick(SEARCH_FIELDS.items, input["items"]),
+    monster: pick(SEARCH_FIELDS.monster, input["monster"]),
     layer: undefined,
   };
 }
@@ -161,6 +164,7 @@ export function useRegionSearch(): {
     start: regionApi.useSearch({ select: (search) => search.start }),
     item: regionApi.useSearch({ select: (search) => search.item }),
     items: sameItems(regionApi.useSearch({ select: (search) => search.items?.join(",") })),
+    monster: regionApi.useSearch({ select: (search) => search.monster }),
     layer: undefined,
   };
   const navigate = regionApi.useNavigate();

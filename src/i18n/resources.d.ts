@@ -519,6 +519,31 @@ export default interface Resources {
     },
     "monster": {
       "area": "Roams about {{metres}} m around this point.",
+      "browse": {
+        "allFamilies": "All families",
+        "allRegions": "All regions",
+        "anyWeakness": "Any weakness",
+        "choose": "View bestiary entry for {{name}}",
+        "count_one": "{{formatted}} monster",
+        "count_other": "{{formatted}} monsters",
+        "empty": "No monsters match these filters.",
+        "failed": "The bestiary could not load.",
+        "family": "Bestiary family",
+        "known": "Known in my save",
+        "knownUnavailable": "Link a save to use this filter.",
+        "levelFrom": "Minimum monster level",
+        "levelTo": "Maximum monster level",
+        "levelUnknown": "Level unknown",
+        "library": "Bestiary browser",
+        "loading": "Loading the bestiary…",
+        "nameFilter": "Filter monsters by name",
+        "otherFamily": "Other monsters",
+        "region": "Bestiary region",
+        "tab": "Bestiary",
+        "unnamed": "Unknown monster",
+        "unnamedWeakness": "Unnamed weakness",
+        "weakness": "Bestiary weakness"
+      },
       "contracts": "Contracts",
       "contractsOf": "Contracts for {{name}}",
       "dropGroup": "{{group}}, {{name}}",
@@ -542,10 +567,34 @@ export default interface Resources {
       "numbered": "{{name}} ({{number}})",
       "picture": "Bestiary picture of {{name}}",
       "showAll": "Show all {{name}} on the map",
+      "sign": {
+        "Aard": "Aard",
+        "Axii": "Axii",
+        "Igni": "Igni",
+        "Quen": "Quen",
+        "Yrden": "Yrden"
+      },
       "spoilers": "Show spoilers",
       "spoilersOf": "Show spoilers for {{name}}",
       "titleMany_one": "{{name}} and {{count}} more",
       "titleMany_other": "{{name}} and {{count}} more",
+      "view": {
+        "close": "Clear {{heading}}",
+        "copy": "Copy link to this monster",
+        "detailsOf": "{{name}} (monster view)",
+        "fit": "Show all on the map",
+        "heading": "Where to find {{name}}",
+        "headingUnknown": "Monster locations",
+        "here_one": "{{formatted}} spawn site in this region",
+        "here_other": "{{formatted}} spawn sites in this region",
+        "noneHere": "No spawn sites in this region.",
+        "otherRegions": "Other regions",
+        "region": "{{name}}, {{spawns}}",
+        "spawns_one": "{{formatted}} spawn site",
+        "spawns_other": "{{formatted}} spawn sites",
+        "unknown": "This entry is missing from the bestiary.",
+        "unplaced": "Not placed on the map"
+      },
       "weaknesses": "Weaknesses",
       "weaknessesOf": "Weaknesses of {{name}}",
       "when": {
@@ -835,6 +884,7 @@ export default interface Resources {
       "groups": {
         "cards": "Gwent cards",
         "items": "Items",
+        "monsters": "Monsters",
         "people": "Merchants and characters",
         "places": "Places",
         "quests": "Quests"
@@ -847,6 +897,7 @@ export default interface Resources {
       "more": {
         "cards": "Show all {{formatted}} Gwent card results",
         "items": "Show all {{formatted}} items",
+        "monsters": "Show all {{formatted}} monster results",
         "people": "Show all {{formatted}} merchants and characters",
         "places": "Show all {{formatted}} places",
         "quests": "Show all {{formatted}} quests"

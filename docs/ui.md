@@ -999,6 +999,22 @@ Nests. A nest's card lists the spawns it links, "Monsters from this nest" (`mons
 
 Tests. `tests/monsters/model.test.ts` covers families, slots, levels, paragraphs and drops; `tests/monsters/monster-card.browser.test.tsx` the card's lines, both spoiler paths, the nest links, and measures a sign's name against the items' names and the entry's lines to 0.5 px; `tests/monsters/region-monsters.browser.test.tsx` the layer's default, the family filter, the stored filters, the drawn pins and a selected spawn's lone pin; the agent test presses every monster control by name.
 
+### 6.29 Bestiary tab and monster view
+
+Bestiary follows Items on desktop and in the sheet and side panel. The tab is available when the atlas lists a bestiary. The browser chunk loads on the first visit and its filters and scroll position stay with the hidden Activity. Rows follow the bestiary's family and entry order. Each row has an icon slot, the monster's name and its base level or level range. Entries with no matching template say “Level unknown.”
+
+The browser filters by name, family, a particular weakness, region and an inclusive level range. The level filter includes entries whose template level range overlaps the requested range. A region choice looks at the entry's spawn counts. Weakness names come from the same game texts the card uses, with the item catalogue supplying names missing from loot. “Known in my save” starts unchecked and disabled without a linked save. The save join supplies `bestiarySaveAtom` in `src/monsters/bestiary-save.ts`. Its value is undefined without a save, or an object with the known entry IDs, the unlocked paragraph GUIDs and an optional upscaled level resolver. Empty sets represent a linked save with no matching knowledge. The browser checks entry IDs and the view passes the paragraph GUIDs and level to the shared card content.
+
+Choosing a row opens “Where to find {name}” in the current region. A spawn card opens the same view with “Show all {name} on the map.” Global search has one result per entry in its Monsters group. A search choice stays in the current region when it has a spawn there, otherwise it opens the region with the most spawns. An unplaced entry stays in the current region or opens the first atlas region from the world view.
+
+`OpenMonster` supplies the region page's view opener to item drop links. It takes a `BestiaryId` and keeps the selected place, as when opening the view from a spawn card.
+
+The URL holds the entry GUID in `monster`. Back returns to the previous view, and the close button clears the parameter. Copy link shares the entry and region. The panel takes the desktop tabs' place or opens above the phone map, as in section 6.22. It shows the local spawn count, “Show all on the map,” and links with counts for the other regions in atlas order. An entry without a placed spawn says “Not placed on the map.” The body reuses the card's weaknesses, drops, contracts, picture and bestiary text. The text starts expanded and follows the spoiler rules in section 6.28.
+
+The highlight layer draws the entry's local spawn pins and each linked nest once, even when their legend layers are off. The other pins dim as in the item view. A multi-entry spawn uses the selected monster's portrait in this layer. Indoor spawns also appear at their world coordinates so the fit includes them. Opening the view and “Show all on the map” fit its pins into the open map at the item view's zoom limit. A direct link with a camera keeps it. The lists contain monsters and region links. Spawns appear on the map.
+
+Bestiary uses the Items tab's select and row styling with one glass frame around the panel. The browser tests measure the filter controls, row edges and the icon and text centres to within 0.5 px at 1440 × 900 and 390 × 844. The agent test sets each browser filter and exercises entry choice, map fit, share, region links, spoiler controls and close.
+
 ## 7. Map symbols
 
 ### 7.1 Sprites and scale

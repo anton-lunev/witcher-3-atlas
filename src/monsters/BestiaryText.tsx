@@ -26,9 +26,10 @@ export function BestiaryText(props: {
   readonly entry: BestiaryEntry;
   readonly name: string;
   readonly unlocked?: ReadonlySet<string> | undefined;
+  readonly initiallyOpen?: boolean | undefined;
 }): ReactNode {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(props.initiallyOpen ?? false);
   const { entry, name } = props;
   if (entry.descriptions.length === 0 && entry.picture === undefined) return null;
   return (
