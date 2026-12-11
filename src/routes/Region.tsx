@@ -59,7 +59,6 @@ import {
   type Feature,
   type FeatureId,
   type FloorId,
-  type InteriorIndex,
   type ObjectiveId,
   type Quest,
   type RegionId,
@@ -83,7 +82,6 @@ import {
   indoorAt,
   isBuilding,
   nearestLevel,
-  settlementCaves,
   type Plan,
 } from "../interiors/plans.ts";
 import { openPlace, showInOpen } from "../interiors/go-inside.ts";
@@ -91,7 +89,7 @@ import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { coveredBoxes, fitOpen, levelAtLeast, showOpen } from "../interiors/go-inside.ts";
 import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap, type AtlasMapProps } from "../map/AtlasMap.tsx";
-import { PIN_ZOOM } from "../map/camera.ts";
+import { PIN_ZOOM, readCamera as cameraOfView } from "../map/camera.ts";
 import { isFastTravel } from "../map/features.ts";
 import { pinsInExtent, startsInExtent } from "../map/selection.ts";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -123,7 +121,6 @@ import {
   DEFAULT_FILTERS,
   filtersAtom,
   type Filters,
-  interiorsOnMapAtom,
   lastViewAtom,
   leftTabAtom,
   type LeftTab,
@@ -201,10 +198,6 @@ const EVERY_PIN: Filters = { hiddenCategories: [], hiddenExpansions: [] };
 const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((pins: ReadonlyArray<Feature>) => features.concat(pins)),
 );
-const indoorLevels = memoize(
-  (index: InteriorIndex) => (feature: Feature) => indoorAt(index, feature.floorId),
-);
-const noIndoorLevel = () => undefined;
 const isStored = (view: StoredView | undefined): boolean => view !== undefined;
 
 // The one part of the page that follows the camera, so a pan or zoom renders the map alone; the
@@ -258,7 +251,6 @@ function RegionPage(): ReactNode {
   const objectiveDone = (objective: ObjectiveId) =>
     found(progress, objectiveProgressKey(objective));
   const editProgress = useAtomValue(editProgressAtom);
-  const indoorMaps = useAtomValue(interiorsOnMapAtom);
   const [placeNames, setPlaceNames] = useAtom(placeNamesAtom);
   const shownLevels = useAtomValue(shownLevelsAtom);
   const spoilers = useAtomValue(spoilersAtom);
@@ -568,13 +560,24 @@ function RegionPage(): ReactNode {
   };
   // A link without a camera opens on its pin; with no stored view either, a region whose pins
   // gather in a small part of it opens on them (docs/ui.md section 6.20).
-  const opening = useRef(
-    hasCamera ? undefined : { sel: search.sel, pins: search.sel === undefined && !viewStored },
-  );
+  const opening = useRef<
+    { readonly sel: string | undefined; readonly pins: boolean; view?: string } | undefined
+  >(hasCamera ? undefined : { sel: search.sel, pins: search.sel === undefined && !viewStored });
+  // Set once the view moved before the link's pin resolved: the pin then pulls the view no more.
+  const openingLeft = useRef(false);
   const openView = useEffectEvent((ready: OlMap) => {
     const wanted = opening.current;
     if (wanted === undefined || region === undefined || features === undefined) return;
     if (wanted.sel !== undefined) {
+      // A pin that resolves late (a container file) moves the view only while nothing else has:
+      // once the player pans or another fly lands, the link's pin no longer pulls it.
+      const view = JSON.stringify(cameraOfView(ready.getView()));
+      wanted.view ??= view;
+      if (wanted.view !== view) {
+        opening.current = undefined;
+        openingLeft.current = true;
+        return;
+      }
       const pin = pinById(wanted.sel);
       if (pin === undefined) return;
       opening.current = undefined;
@@ -594,8 +597,9 @@ function RegionPage(): ReactNode {
   });
 
   // The selected place stays in the map's open part (docs/ui.md section 9.5). A link puts it there
-  // unless it names a floor, whose fly places the view; a new selection, when a card covers it; a
-  // panel change, only when it covers a place that lay open, never one the user panned away.
+  // unless it names a floor, whose fly places the view, or the view moved before its pin resolved;
+  // a new selection, when a card covers it; a panel change, only when it covers a place that lay
+  // open, never one the user panned away.
   const kept = pinById(search.sel)?.position;
   const keptX = kept?.x;
   const keptY = kept?.y;
@@ -629,7 +633,7 @@ function RegionPage(): ReactNode {
     const seen = keptSeen.current;
     if (seen?.cause === keptCause) return;
     keptSeen.current = { cause: keptCause, sel: search.sel };
-    if (seen === undefined && floorLink) return;
+    if (seen === undefined && (floorLink || openingLeft.current)) return;
     afterLayout(() => {
       // A move under way, such as Go inside or a choice's own centring, already puts the place.
       if (map.getView().getAnimating()) return;
@@ -862,44 +866,22 @@ function RegionPage(): ReactNode {
     selectedFloor !== undefined &&
     chosenPlan?.id === selectedPlan.id &&
     shownLevels.get(selectedPlan.id) === nearestLevel(selectedPlan, selectedFloor);
-  const indoorPins = {
-    levelOf: index === undefined ? noIndoorLevel : indoorLevels(index),
-    shown: shownLevels,
-  };
-  // With indoor maps, choosing an indoor pin puts its floor in the URL, so the map draws its level;
-  // so does an entrance of a cave under a town, which zoom alone never draws (docs/ui.md, 6.17).
-  const townCaveFloor = (feature: Pick<Feature, "id">) => {
-    const floor = floors.get(feature.id);
-    const plan = index === undefined || floor === undefined ? undefined : findPlan(index, floor);
-    return plan !== undefined && index !== undefined && settlementCaves(index).has(plan.id)
-      ? floor
-      : undefined;
-  };
-  // Without indoor maps the interior Go inside drew stays only while the choices are in it.
   const selectPin = (feature: Pick<Feature, "id" | "position" | "floorId">, move = true) => {
-    const own = feature.floorId ?? townCaveFloor(feature);
-    const ownPlan = index === undefined || own === undefined ? undefined : findPlan(index, own);
-    const floor =
-      indoorMaps || (ownPlan !== undefined && ownPlan.id === chosenPlan?.id) ? own : undefined;
+    const { patch, state } = indoor.choosing(feature);
     setSearch(
-      floor === undefined
-        ? indoorMaps
-          ? { sel: feature.id, ...indoor.leaving.patch }
-          : { sel: feature.id, floor: undefined }
-        : { sel: feature.id, floor },
+      { sel: feature.id, ...patch },
       // A new selection is a history entry Back undoes (docs/ui.md section 6.12).
-      {
-        replace: feature.id === search.sel,
-        state: {
-          focusedObjective: undefined,
-          ...(floor === undefined ? indoor.leaving.state : indoor.byChoosing(ownPlan)),
-        },
-      },
+      { replace: feature.id === search.sel, state: { focusedObjective: undefined, ...state } },
     );
     if (move && map !== undefined) {
       const { x, y } = feature.position;
       afterLayout(() => showInOpen(map, [x, y]));
     }
+  };
+  // Lowered first, so the fly fits the plan into the map the sheet leaves open (docs/ui.md 6.17).
+  const goInsideSelected = (floor: FloorId) => {
+    if (layout === "sheet") moveSheet(PEEK);
+    indoor.goInside(floor);
   };
   const selectMerchant = (position: number) => {
     if (vendor === undefined) return;
@@ -1329,7 +1311,9 @@ function RegionPage(): ReactNode {
             )
           }
           onGoInside={
-            selectedFloor === undefined || inside ? undefined : () => indoor.goInside(selectedFloor)
+            selectedFloor === undefined || inside
+              ? undefined
+              : () => goInsideSelected(selectedFloor)
           }
           onClose={clearSelection}
         />
@@ -1676,7 +1660,7 @@ function RegionPage(): ReactNode {
               art={art}
               labels={labels}
               placeNames={placeNames}
-              indoor={indoorPins}
+              indoor={indoor.pins}
             />
           )}
           {catalog.herbPins.length === 0 ? null : (
@@ -1686,7 +1670,7 @@ function RegionPage(): ReactNode {
               selected={search.sel}
               art={art}
               labels={catalog.herbLabels}
-              indoor={indoorPins}
+              indoor={indoor.pins}
               forceGrouping
             />
           )}
@@ -1697,7 +1681,7 @@ function RegionPage(): ReactNode {
               selected={search.sel}
               art={art}
               labels={catalog.herbLabels}
-              indoor={indoorPins}
+              indoor={indoor.pins}
               forceGrouping
             />
           )}
@@ -1708,7 +1692,7 @@ function RegionPage(): ReactNode {
               selected={search.sel}
               art={art}
               labels={catalog.herbLabels}
-              indoor={indoorPins}
+              indoor={indoor.pins}
             />
           )}
           {itemPins.length === 0 ? null : (
@@ -1719,7 +1703,7 @@ function RegionPage(): ReactNode {
               selected={search.sel}
               art={art}
               labels={catalog.herbLabels}
-              indoor={indoorPins}
+              indoor={indoor.pins}
               forceGrouping
               highlight
             />
@@ -1750,7 +1734,7 @@ function RegionPage(): ReactNode {
             onSelectStart={selectStart}
             onGoInside={indoor.goInside}
             onEnter={() => {
-              if (selectedFloor !== undefined) indoor.goInside(selectedFloor);
+              if (selectedFloor !== undefined) goInsideSelected(selectedFloor);
             }}
           />
           {/* Below 64 rem the card sits in the panels, which the overview stays clear of anyway. */}
