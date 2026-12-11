@@ -1636,3 +1636,18 @@ test("an agent copies a link to an item's sources", async () => {
   await expect.poll(() => written.length).toBe(1);
   expect(new URL(written[0] ?? "").searchParams.get("item")).toBe("9000702");
 });
+
+test("an agent copies a link to a quest start from its card", async () => {
+  const written: Array<string> = [];
+  vi.spyOn(navigator.clipboard, "writeText").mockImplementation((text) => {
+    written.push(text);
+    return Promise.resolve();
+  });
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
+  await expect.element(page.getByRole("region", { name: en.quests.startCard })).toBeVisible();
+  expect(expectEveryoneNamed()).toContain(en.share.place);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.share.place, action: "press" });
+  await expect.poll(() => written.length).toBe(1);
+  expect(new URL(written[0] ?? "").searchParams.get("start")).toBe(Q1);
+});

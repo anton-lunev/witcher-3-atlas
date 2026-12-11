@@ -46,7 +46,7 @@ export function RegionOverview(props: {
   readonly region: LoadedRegion;
   readonly card: HTMLElement | null;
   readonly zoomKeys?: { readonly in: string | undefined; readonly out: string | undefined };
-  readonly onCopyView?: (() => void) | undefined;
+  readonly onCopyView?: ((opener: HTMLElement) => void) | undefined;
 }): ReactNode {
   const { t } = useTranslation();
   const [choice, setChoice] = useAtom(overviewAtom);
@@ -119,7 +119,7 @@ export function RegionOverview(props: {
             aria-label={t("share.view")}
             title={t("share.view")}
             className={`${PANEL_GLASS} pointer-events-auto ${CORNER_BUTTON}`}
-            onClick={props.onCopyView}
+            onClick={(event) => props.onCopyView?.(event.currentTarget)}
           >
             <LinkIcon aria-hidden="true" className="size-4" />
           </Button>

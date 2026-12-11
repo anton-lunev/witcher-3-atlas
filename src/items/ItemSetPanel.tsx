@@ -33,7 +33,7 @@ export function ItemSetPanel(props: {
   readonly onOpenItem: (name: StringId) => void;
   readonly onRegion: (region: RegionId) => void;
   readonly onClose: () => void;
-  readonly onCopyLink?: (() => void) | undefined;
+  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
   readonly className?: string;
 }): ReactNode {
   const { t, i18n } = useTranslation();

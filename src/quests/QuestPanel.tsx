@@ -339,7 +339,7 @@ export interface QuestPanelProps {
   readonly progressShortcut?: string | undefined;
   readonly focusedObjective?: ObjectiveId | undefined;
   // Copies a link to the open quest.
-  readonly onCopyLink?: (() => void) | undefined;
+  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
 }
 
 interface Listed extends JournalEntry {

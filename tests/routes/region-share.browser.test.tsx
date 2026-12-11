@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { COPY_TIMING } from "../../src/state/useCopyLink.ts";
 import { CATALOG_FILES, CROSSING, DOOR, param, prepare } from "../agent/fixture.ts";
 import { quiet, serve } from "../browser.ts";
 import { card, counted, openApp, restoreUrl } from "../open-app.ts";
@@ -13,7 +14,10 @@ const SWORD = "9000702";
 const MAP = "9000703";
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
-const status = () => document.querySelector<HTMLElement>("[role=status]:has(> span.block)");
+// The page's live regions an assistive technology can reach; a `display: none` one is not listed.
+const statuses = () => page.getByRole("status").elements();
+const copiedStatus = () => page.getByRole("status").filter({ hasText: en.share.copied });
+const startCard = () => page.getByRole("region", { name: en.quests.startCard });
 const manualField = () => page.getByRole("textbox", { name: en.share.manual });
 const questPanel = () => page.getByRole("region", { name: en.quests.heading });
 
@@ -44,11 +48,14 @@ const openRegion = async (url: string) => {
   await quiet();
 };
 
+const SHOWN_MS = COPY_TIMING.shownMs;
 beforeEach(async () => {
   await prepare();
   written = [];
+  COPY_TIMING.shownMs = 300;
 });
 afterEach(async () => {
+  COPY_TIMING.shownMs = SHOWN_MS;
   await shown?.unmount();
   shown = undefined;
   vi.restoreAllMocks();
@@ -66,7 +73,7 @@ test("a place card copies its selection without the camera, and the link reopens
   expect(url.pathname).toBe("/fixture-land");
   expect([...url.searchParams.keys()]).toEqual(["sel"]);
   expect(url.searchParams.get("sel")).toBe(CROSSING);
-  await expect.poll(() => status()?.textContent).toBe(en.share.copied);
+  await expect.element(copiedStatus()).toBeInTheDocument();
 
   await openRegion(pathOf(url));
   expect(param("sel")).toBe(CROSSING);
@@ -103,12 +110,35 @@ test("the quest view copies its quest, and the link reopens it", async () => {
   expect([...url.searchParams.keys()]).toEqual(["quest"]);
   expect(url.searchParams.get("quest")).toBe(Q1);
 
+  // A recipient whose stored tab is Filters keeps it: the tracker names the quest and its
+  // objectives, and Show all opens it in the journal (docs/ui.md 6.27).
+  localStorage.setItem("atlas.leftTab", '"filters"');
   await openPage(pathOf(url));
   expect(param("quest")).toBe(Q1);
-  // The journal stays the open tab, so the quest shows in it at once.
+  const tracker = page.getByRole("region", { name: en.quests.tracker });
+  await expect.element(tracker.getByText("The Fixture Errand")).toBeVisible();
+  await expect
+    .element(page.getByRole("tab", { name: en.filters.heading }))
+    .toHaveAttribute("aria-selected", "true");
+  await button(en.quests.showAll).click();
   await expect
     .element(questPanel().getByRole("heading", { name: "The Fixture Errand" }))
     .toBeVisible();
+});
+
+test("a quest-start card copies its start, and the link reopens the card", async () => {
+  stubClipboard();
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
+  await expect.element(startCard()).toBeVisible();
+  await startCard().getByRole("button", { name: en.share.place }).click();
+  await expect.poll(() => written.length).toBe(1);
+  const url = lastLink();
+  expect([...url.searchParams.keys()]).toEqual(["start"]);
+  expect(url.searchParams.get("start")).toBe(Q1);
+
+  await openRegion(pathOf(url));
+  expect(param("start")).toBe(Q1);
+  await expect.element(startCard().getByRole("heading")).toHaveTextContent("The Fixture Errand");
 });
 
 test("the item view copies its item, and the item set its items", async () => {
@@ -151,20 +181,46 @@ test("the map's control copies the view without the selection, at the sender's c
   await expect.element(card()).not.toBeInTheDocument();
 });
 
-test("each copy is announced, a second one too", async () => {
+test("each copy is announced in a live region that was there before, a second one too", async () => {
   stubClipboard();
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}`);
-  const region = document.querySelectorAll("[role=status]");
+  const before = statuses();
   await button(en.share.place).click();
-  await expect.poll(() => status()?.textContent).toBe(en.share.copied);
-  const first = status()?.firstElementChild;
+  await expect.element(copiedStatus()).toBeInTheDocument();
+  // The region that speaks was already in the accessibility tree, empty, before the copy.
+  const region = copiedStatus().element();
+  expect(before).toContain(region);
+  expect(region.checkVisibility()).toBe(true);
+  // The visible chip is not read a second time.
+  const chip = page.getByText(en.share.copied, { exact: true }).elements();
+  expect(chip.filter((each) => each.closest("[aria-hidden=true]") !== null)).toHaveLength(1);
+  const first = region.firstElementChild;
   await button(en.share.view).click();
   await expect.poll(() => written.length).toBe(2);
   // A new node in the live region, so a screen reader speaks the same words again.
-  await expect.poll(() => status()?.firstElementChild !== first).toBe(true);
-  expect(document.querySelectorAll("[role=status]").length).toBe(region.length);
-  // It leaves on its own.
-  await expect.poll(() => status(), { timeout: 4000 }).toBeNull();
+  await expect
+    .poll(() => region.firstElementChild !== first && region.firstElementChild !== null)
+    .toBe(true);
+  expect(statuses()).toHaveLength(before.length);
+  // It leaves on its own, and the empty region stays.
+  await expect.poll(() => region.textContent).toBe("");
+  expect(region.isConnected).toBe(true);
+});
+
+test("the confirmation's timer is cleared when the page goes", async () => {
+  stubClipboard();
+  COPY_TIMING.shownMs = 4321;
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}`);
+  const set = vi.spyOn(window, "setTimeout");
+  const cleared = vi.spyOn(window, "clearTimeout");
+  await button(en.share.place).click();
+  await expect.element(copiedStatus()).toBeInTheDocument();
+  const at = set.mock.calls.findIndex(([, delay]) => delay === 4321);
+  expect(at).toBeGreaterThanOrEqual(0);
+  const timer = set.mock.results[at]?.value;
+  await shown?.unmount();
+  shown = undefined;
+  expect(cleared).toHaveBeenCalledWith(timer);
 });
 
 test("a refused clipboard leaves the link selected in a field, and Hide link returns the focus", async () => {
@@ -180,23 +236,38 @@ test("a refused clipboard leaves the link selected in a field, and Hide link ret
   expect(document.activeElement).toBe(field);
   expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
   expect(field.readOnly).toBe(true);
-  expect(status()).toBeNull();
+  expect(copiedStatus().query()).toBeNull();
   await button(en.share.hide).click();
   await expect.element(manualField()).not.toBeInTheDocument();
   expect(document.activeElement).toBe(button(en.share.place).element());
 });
 
-test("Escape closes the field and leaves the card open; no clipboard at all leaves the field too", async () => {
-  Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+test("Escape on Hide link closes the field, not the card, and returns the focus", async () => {
+  stubClipboard(true);
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}`);
+  await button(en.share.place).click();
+  await expect.element(manualField()).toBeVisible();
+  button(en.share.hide).element().focus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(manualField()).not.toBeInTheDocument();
+  await expect.element(card()).toBeVisible();
+  expect(document.activeElement).toBe(button(en.share.place).element());
+});
+
+test("with no Clipboard API at all, the field shows, and Escape in it returns the focus", async () => {
+  const clipboard = Object.getOwnPropertyDescriptor(Navigator.prototype, "clipboard");
+  Reflect.deleteProperty(Navigator.prototype, "clipboard");
   try {
+    expect("clipboard" in navigator).toBe(false);
     await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}`);
     await button(en.share.place).click();
     await expect.element(manualField()).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect.element(manualField()).not.toBeInTheDocument();
     await expect.element(card()).toBeVisible();
+    expect(document.activeElement).toBe(button(en.share.place).element());
   } finally {
-    Reflect.deleteProperty(navigator, "clipboard");
+    if (clipboard !== undefined) Object.defineProperty(Navigator.prototype, "clipboard", clipboard);
   }
 });
 
@@ -214,29 +285,43 @@ const baseline = (element: Element): number => {
   return bottom;
 };
 
-// Measured to 0.5 px, as the other footers are (docs/ui.md section 6.8): each control of the row
-// shares Copy link's top, bottom and text baseline.
+// Measured to 0.5 px, as the other footers are (docs/ui.md section 6.8): each control on Copy
+// link's line shares its top, bottom and text baseline.
 for (const [width, height] of [
   [1440, 900],
   [390, 844],
 ] as const) {
-  for (const place of [DOOR, CROSSING]) {
-    test(`Copy link lines up with its row in the card's footer at ${width} px, ${place}`, async () => {
+  for (const [label, search, within] of [
+    ["an entrance", `sel=${DOOR}`, card],
+    ["a signpost", `sel=${CROSSING}`, card],
+    ["a quest start", `start=${Q1}`, startCard],
+  ] as const) {
+    test(`Copy link lines up with its row at ${width} px, ${label}`, async () => {
       await page.viewport(width, height);
-      await openPage(`/fixture-land?x=-100&y=-150&res=0.5&sel=${place}`);
-      await expect.element(button(en.share.place)).toBeVisible();
-      const copy = button(en.share.place).element();
+      await openPage(`/fixture-land?x=-100&y=-150&res=0.5&${search}`);
+      const control = within().getByRole("button", { name: en.share.place });
+      await expect.element(control).toBeVisible();
+      const copy = control.element();
       const one = copy.getBoundingClientRect();
-      const row = [...(copy.parentElement?.children ?? [])].filter((each) => each !== copy);
-      expect(row.length).toBeGreaterThanOrEqual(1);
-      for (const each of row) {
+      const line = [...(copy.parentElement?.children ?? [])].filter((each) => {
         const box = each.getBoundingClientRect();
-        expect(Math.abs(box.top - one.top), each.textContent ?? "").toBeLessThanOrEqual(0.5);
-        expect(Math.abs(box.bottom - one.bottom), each.textContent ?? "").toBeLessThanOrEqual(0.5);
+        return each !== copy && box.top < one.bottom && box.bottom > one.top;
+      });
+      // Wrapped alone onto its own line: as tall as the others and centred in the row.
+      if (line.length === 0) {
+        const row = copy.parentElement?.getBoundingClientRect();
+        const other = copy.parentElement?.firstElementChild?.getBoundingClientRect();
         expect(
-          Math.abs(baseline(each) - baseline(copy)),
-          each.textContent ?? "",
+          Math.abs((one.left + one.right) / 2 - ((row?.left ?? 0) + (row?.right ?? 0)) / 2),
         ).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(one.height - (other?.height ?? 0))).toBeLessThanOrEqual(0.5);
+      }
+      for (const each of line) {
+        const box = each.getBoundingClientRect();
+        const name = each.textContent ?? "";
+        expect(Math.abs(box.top - one.top), name).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(box.bottom - one.bottom), name).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(baseline(each) - baseline(copy)), name).toBeLessThanOrEqual(0.5);
       }
     });
   }

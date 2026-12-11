@@ -68,7 +68,7 @@ export function FeatureCard({
   readonly progressKey?: string | undefined;
   readonly progressShortcut?: string | undefined;
   readonly onGoInside: MouseEventHandler<HTMLElement> | undefined;
-  readonly onCopyLink?: (() => void) | undefined;
+  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
   readonly onClose: () => void;
   // The floating desktop card opens compact, offers Expand and keeps room under its frame; a card in
   // a panel fills the panel's height.

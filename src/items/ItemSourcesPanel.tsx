@@ -72,7 +72,7 @@ export function ItemSourcesPanel(props: {
   readonly onOpenItem: (name: StringId) => void;
   readonly onRegion: (region: RegionId) => void;
   readonly onClose: () => void;
-  readonly onCopyLink?: (() => void) | undefined;
+  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
   // Asked for once the search file holds no row for the item (docs/ui.md section 6.22).
   readonly catalog?: ItemCatalogState;
   // How the loot tables give the item; undefined until the loot file loads.

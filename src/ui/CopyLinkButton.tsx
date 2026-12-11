@@ -6,7 +6,7 @@ import { TEXT_BUTTON } from "./classes.ts";
 // Every view says "Copy link"; the name adds what it links to, so each control has its own name.
 export function CopyLinkButton(props: {
   readonly name: string;
-  readonly onCopy: () => void;
+  readonly onCopy: (opener: HTMLElement) => void;
   readonly className?: string;
 }): ReactNode {
   const { t } = useTranslation();
@@ -14,7 +14,7 @@ export function CopyLinkButton(props: {
     <Button
       aria-label={props.name}
       className={`${TEXT_BUTTON} ${props.className ?? ""}`}
-      onClick={props.onCopy}
+      onClick={(event) => props.onCopy(event.currentTarget)}
     >
       {t("share.copy")}
     </Button>

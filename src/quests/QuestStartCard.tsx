@@ -55,7 +55,7 @@ export function QuestStartCard(props: {
   readonly progressShortcut?: string | undefined;
   readonly onOpen: () => void;
   readonly onClose: () => void;
-  readonly onCopyLink?: (() => void) | undefined;
+  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
   readonly ref?: Ref<HTMLElement>;
 }): ReactNode {
   const { t, i18n } = useTranslation();

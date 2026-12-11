@@ -528,6 +528,7 @@ function RegionPage(): ReactNode {
   const [arrival, setArrival] = useState(arrivalOf);
   if (arrival.region !== id) setArrival(arrivalOf());
   const fitted = useRef<typeof arrival>(undefined);
+
   useEffect(() => {
     if (fitted.current === arrival || map === undefined || mapRegion.current !== arrival.region)
       return;
@@ -1127,7 +1128,7 @@ function RegionPage(): ReactNode {
         selected={search.quest}
         onSelect={selectQuest}
         onFocus={focusObjective}
-        onCopyLink={() => copyLink.copy({ quest: search.quest })}
+        onCopyLink={(opener) => copyLink.copy({ quest: search.quest }, opener)}
         progressShortcut={
           shortcutKey === selectedKey || shortcutKey === startKey ? undefined : progressShortcut
         }
@@ -1231,7 +1232,7 @@ function RegionPage(): ReactNode {
         onOpenItem={(name) => openItem(name)}
         onRegion={showItemIn}
         onClose={clearItem}
-        onCopyLink={() => copyLink.copy({ items: search.items })}
+        onCopyLink={(opener) => copyLink.copy({ items: search.items }, opener)}
         className={className}
       />
     ) : itemName === undefined ? null : (
@@ -1248,7 +1249,7 @@ function RegionPage(): ReactNode {
           onOpenItem={(name) => openItem(name)}
           onRegion={showItemIn}
           onClose={clearItem}
-          onCopyLink={() => copyLink.copy({ item: search.item })}
+          onCopyLink={(opener) => copyLink.copy({ item: search.item }, opener)}
           className={className}
         />
       </OpenQuest>
@@ -1364,11 +1365,14 @@ function RegionPage(): ReactNode {
               : () => goInsideSelected(selectedFloor)
           }
           // The selection and the floor shown with it; the receiver's map frames it (docs/ui.md 6.27).
-          onCopyLink={() =>
-            copyLink.copy({
-              sel: search.sel,
-              floor: search.floor ?? selected?.floorId,
-            })
+          onCopyLink={(opener) =>
+            copyLink.copy(
+              {
+                sel: search.sel,
+                floor: search.floor ?? selected?.floorId,
+              },
+              opener,
+            )
           }
           onClose={clearSelection}
         />
@@ -1383,7 +1387,7 @@ function RegionPage(): ReactNode {
         progressShortcut={shortcutKey === startKey ? progressShortcut : undefined}
         onOpen={() => openQuest(startQuest.id)}
         onClose={clearSelection}
-        onCopyLink={() => copyLink.copy({ start: search.start })}
+        onCopyLink={(opener) => copyLink.copy({ start: search.start }, opener)}
       />
     );
 
@@ -1800,14 +1804,17 @@ function RegionPage(): ReactNode {
             card={desktop ? cardBox : null}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
             // What the map shows without the selection, at the sender's camera (docs/ui.md 6.27).
-            onCopyView={() =>
-              copyLink.copy({
-                ...(map === undefined ? readCamera() : cameraOfView(map.getView())),
-                floor: search.floor,
-                quest: search.quest,
-                item: search.item,
-                items: search.items,
-              })
+            onCopyView={(opener) =>
+              copyLink.copy(
+                {
+                  ...(map === undefined ? readCamera() : cameraOfView(map.getView())),
+                  floor: search.floor,
+                  quest: search.quest,
+                  item: search.item,
+                  items: search.items,
+                },
+                opener,
+              )
             }
           />
         </CameraMap>

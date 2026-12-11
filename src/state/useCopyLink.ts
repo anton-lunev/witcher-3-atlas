@@ -9,8 +9,8 @@ export type CopyLinkState =
   | { readonly _tag: "copied"; readonly count: number }
   | { readonly _tag: "manual"; readonly url: string };
 
-// docs/ui.md section 6.27.
-const SHOWN_MS = 2500;
+// How long "Link copied" shows (docs/ui.md section 6.27); an object, so a test can shorten it.
+export const COPY_TIMING = { shownMs: 2500 };
 
 // The link to a view of this region: the page's origin and the router's href, never a fixed host.
 export function useShareUrl(region: RegionId): (search: Partial<RegionSearch>) => string {
@@ -38,7 +38,8 @@ async function writeClipboard(url: string): Promise<boolean> {
 
 export function useCopyLink(region: RegionId): {
   readonly state: CopyLinkState;
-  readonly copy: (search: Partial<RegionSearch>) => void;
+  // The opener comes from the click: Safari does not focus a clicked button.
+  readonly copy: (search: Partial<RegionSearch>, opener: HTMLElement) => void;
   readonly dismiss: () => void;
 } {
   const shareUrl = useShareUrl(region);
@@ -47,15 +48,14 @@ export function useCopyLink(region: RegionId): {
   const copied = state._tag === "copied" ? state.count : undefined;
   useEffect(() => {
     if (copied === undefined) return;
-    const timer = setTimeout(() => setState({ _tag: "idle" }), SHOWN_MS);
+    const timer = setTimeout(() => setState({ _tag: "idle" }), COPY_TIMING.shownMs);
     return () => clearTimeout(timer);
   }, [copied]);
   return {
     state,
-    copy: (search) => {
+    copy: (search, from) => {
       const url = shareUrl(search);
-      opener.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      opener.current = from;
       void writeClipboard(url).then((written) =>
         setState((last) =>
           written
