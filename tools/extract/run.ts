@@ -86,6 +86,7 @@ import {
   type EncounterMerchant,
   buildMerchants,
   createMerchantCollector,
+  readCommunityMerchants,
   readMerchantSources,
   reportMerchantTemplates,
 } from "./merchants.ts";
@@ -476,6 +477,10 @@ async function extractOpened(
   // Until the bestiary's kill rule lands (monsters plan, lane M1), no template joins an entry.
   const joinMonster: JoinTemplate = () => undefined;
   const monsterTrees = spawnTreesFor(game, (template) => joinMonster(template) !== undefined);
+  const monsterCommunities = readCommunityMerchants(
+    game,
+    (template) => joinMonster(template) !== undefined,
+  );
   const areas = readAreas(game);
   const gwentCatalogue = readGwentCatalogue(game);
   const gwentScan = readGwentGames(
@@ -523,6 +528,7 @@ async function extractOpened(
           monsterTrees,
           hiddenGroups,
           mapWorldDir(areas, region),
+          monsterCommunities,
         ),
       };
       if (detail.includes(region.id)) {
@@ -784,6 +790,10 @@ async function extractOpened(
         features,
         join: joinMonster,
         floorAt: interiors?.floorAt,
+        communities: monsterCommunities,
+        places,
+        hidden: hiddenGroups,
+        worldDirs: region.worldDirs,
       }).file;
     } else {
       skipQuests(context, region, questSources);

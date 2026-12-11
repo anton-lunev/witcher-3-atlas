@@ -869,7 +869,7 @@ export function readPlayerSources(
   return {
     templates,
     trees: spawnTreesFor(game, (template) => templates.has(template)),
-    communities: readCommunityMerchants(game, templates),
+    communities: readCommunityMerchants(game, (template) => templates.has(template)),
     inScenes: new Set(),
     inQuestGraphs: new Set(),
   };

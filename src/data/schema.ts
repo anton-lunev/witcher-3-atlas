@@ -1220,9 +1220,16 @@ export const MonsterCondition = Schema.Union([
 ]);
 export type MonsterCondition = typeof MonsterCondition.Type;
 
-// `Community` is reserved for the communities' second phase (monsters plan, section 1.4).
+// A world-layer encounter, or a community's table entry and its first joined entity (monsters plan,
+// section 1.4; docs/data-sources.md, Monsters).
 export const MonsterSource = Schema.TaggedUnion({
   Encounter: { bundle: Schema.String, depotPath: Schema.String, chunk: Schema.Natural },
+  Community: {
+    bundle: Schema.String,
+    depotPath: Schema.String,
+    entry: Schema.Natural,
+    entity: Schema.Natural,
+  },
 });
 export type MonsterSource = typeof MonsterSource.Type;
 
@@ -1244,13 +1251,13 @@ export const MonsterSpawnEntry = Schema.Struct({
 );
 export type MonsterSpawnEntry = typeof MonsterSpawnEntry.Type;
 
-// One encounter whose creatures join the bestiary. Its ID has the feature form
-// `<region>/Encounter/<tag>`, so the URL's `sel` can select it.
+// One encounter, or one community entry's place, whose creatures join the bestiary. Its ID has the
+// feature form `<region>/<Encounter or Community>/<tag>`, so the URL's `sel` can select it.
 export const MonsterSpawn = Schema.Struct({
   id: FeatureId,
   position: WorldPosition,
   floorId: Schema.optionalKey(FloorId),
-  // The trigger area's diagonal in metres, rounded to 10.
+  // The trigger area's diagonal in metres, rounded to 10; 0 for a community, which has none.
   across: Schema.Natural,
   entries: Schema.NonEmptyArray(MonsterSpawnEntry),
   conditions: Schema.Array(MonsterCondition),
