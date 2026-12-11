@@ -1366,7 +1366,7 @@ function RegionPage(): ReactNode {
           key={vendor?.id ?? search.sel}
           ref={setCardBox}
           data-map-cover="bottom"
-          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--tracker-bottom,0px)-var(--spacing-w3-edge-gutter))] lg:flex lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:flex-col lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--tracker-bottom,--spacing(0))-var(--spacing-w3-edge-gutter))] lg:flex lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:flex-col lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
         >
           {featureCard}
         </div>

@@ -59,4 +59,6 @@ test("a window wide enough for both leaves the card its full height beside the t
   expect(boxOf("[data-map-cover=bottom]").getAttribute("style") ?? "").not.toContain(
     "--tracker-bottom",
   );
+  // The window less the card's bottom offset (66 px) and the 10 px gutter.
+  expect(getComputedStyle(boxOf("[data-map-cover=bottom]")).maxHeight).toBe("1004px");
 });
