@@ -718,18 +718,24 @@ class Tally {
 export function playOrderOf(
   steps: ReadonlyMap<string, number> | undefined,
   guids: ReadonlyArray<string>,
-): { readonly reached: number; readonly ranks: ReadonlyArray<number> | undefined } {
+): {
+  readonly reached: number;
+  readonly ranks: ReadonlyArray<number> | undefined;
+  readonly unreached: ReadonlyArray<boolean>;
+} {
   const depths = guids.map((guid) => steps?.get(guid));
   const reached = depths.filter((depth) => depth !== undefined).length;
   const keys = depths.map((depth, order) => ({ key: depth ?? Infinity, order }));
-  if (reached === 0) return { reached, ranks: undefined };
+  // With none reached the journal's order stands whole, so no objective is singled out.
+  const unreached = depths.map((depth) => reached > 0 && depth === undefined);
+  if (reached === 0) return { reached, ranks: undefined, unreached };
   const ranks = Array.from({ length: guids.length }, () => 0);
   keys
     .toSorted((a, b) => a.key - b.key || a.order - b.order)
     .forEach(({ order }, rank) => {
       ranks[order] = rank;
     });
-  return { reached, ranks };
+  return { reached, ranks, unreached };
 }
 
 /** One tally per quest family. */
@@ -1281,6 +1287,7 @@ export function resolveQuests(
         : questObjectives.map((objective, index) => ({
             ...objective,
             playOrder: played.ranks?.[index] ?? index,
+            ...(played.unreached[index] === true ? { orderUnknown: true as const } : {}),
           }));
     const markerStarts = startsOf(journal.guid);
     const starts = [...markerStarts, ...clueStartsOf(journal, markerStarts)];

@@ -4,14 +4,17 @@ import { use, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   DEFAULT_LOCALE,
+  interiorsAtom,
   legendAtom,
   stringsAtom,
   successOf,
   useDataAtom,
 } from "../data/atlas-data.ts";
-import { featureLabel, pinTypeName } from "../data/names.ts";
-import type { Feature, FeatureId, LegendFile, StringsFile } from "../data/schema.ts";
+import { featureLabel, pinTypeLabel } from "../data/names.ts";
+import type { Feature, FeatureId, FloorId, LegendFile, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { levelWords } from "../interiors/level-words.ts";
+import { indoorAt } from "../interiors/plans.ts";
 import { useRegionParam } from "../state/url.ts";
 import { FeatureProgressAliases, progressKeyOf } from "../state/feature-progress.ts";
 import { filtersAtom } from "../state/preferences.ts";
@@ -37,6 +40,7 @@ const ROW = [
 interface Row {
   readonly id: FeatureId;
   readonly pinType: string;
+  readonly floorId: FloorId | undefined;
   readonly label: string;
 }
 
@@ -51,7 +55,8 @@ function rowsOf(
     .map((member) => ({
       id: member.id,
       pinType: member.pinType,
-      type: pinTypeName(member.pinType, strings, legend) ?? member.pinType,
+      floorId: member.floorId,
+      type: pinTypeLabel(member.pinType, strings, legend),
       name: featureLabel(member, strings, legend),
     }))
     .toSorted(
@@ -60,11 +65,11 @@ function rowsOf(
   const totals = new Map<string, number>();
   for (const { name } of sorted) totals.set(name, (totals.get(name) ?? 0) + 1);
   const seen = new Map<string, number>();
-  return sorted.map(({ id, pinType, name }) => {
+  return sorted.map(({ id, pinType, floorId, name }) => {
     const number = (seen.get(name) ?? 0) + 1;
     seen.set(name, number);
     const label = (totals.get(name) ?? 0) > 1 ? numbered(name, number) : name;
-    return { id, pinType, label };
+    return { id, pinType, floorId, label };
   });
 }
 
@@ -93,7 +98,9 @@ export function ClusterCard(props: {
   const box = useRef<HTMLElement>(null);
   const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
   const legend = successOf(useDataAtom(legendAtom));
-  const art = usePinArt(useRegionParam(), usePixelRatio());
+  const region = useRegionParam();
+  const index = successOf(useDataAtom(interiorsAtom(region)));
+  const art = usePinArt(region, usePixelRatio());
   const aliases = use(FeatureProgressAliases);
   const progress = useAtomValue(progressAtom);
   const hideFound = useAtomValue(filtersAtom).hideFound === true;
@@ -146,11 +153,19 @@ export function ClusterCard(props: {
       <ul className="flex flex-col">
         {shown.map((row) => {
           const symbol = art?.symbols.get(row.pinType);
+          const at = indoorAt(index, row.floorId);
+          const name =
+            at === undefined
+              ? row.label
+              : t("map.pinWithLevel", {
+                  name: row.label,
+                  level: levelWords(t, at, i18n.resolvedLanguage),
+                });
           return (
             <li key={row.id} className="flex">
               <Button
                 className={ROW}
-                aria-label={t("map.cluster.row", { name: row.label })}
+                aria-label={t("map.cluster.row", { name })}
                 onClick={() => {
                   backToMap();
                   props.onChoose(row.id);

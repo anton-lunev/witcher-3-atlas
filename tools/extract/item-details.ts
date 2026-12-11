@@ -18,7 +18,7 @@ import { ITEM_ICON_FOLDER } from "./item-icons.ts";
 import { PRIMARY, levelFacts } from "./item-levels.ts";
 import { type SetAbilities, itemSet, readSetAbilities } from "./item-sets.ts";
 import { stableJson } from "./json.ts";
-import type { ItemDraft, LootIndex } from "./loot.ts";
+import { type ItemDraft, type LootIndex, kindKey, kindStringId } from "./loot.ts";
 import type { ExtractContext } from "./run.ts";
 
 /** Attributes with a line of their own, or that the tooltip does not show as a stat. */
@@ -129,9 +129,7 @@ export function itemFacts(
       ];
     });
   const category = definition.tags.includes(SECONDARY_TAG) ? "secondary" : item.category;
-  const typeStringId = context.useKey(
-    `item_category_${category.toLowerCase().replaceAll(" ", "_")}`,
-  );
+  const typeStringId = context.useKey(kindKey(category));
   const set = itemSet(definition.tags, sets, (key) => context.useKey(key));
   const scalingName =
     scalingAttribute === undefined
@@ -175,9 +173,14 @@ function itemRef(
   const item = index.items.get(name);
   const nameStringId = item?.nameKey === undefined ? undefined : context.useKey(item.nameKey);
   const icon = icons.get(name);
+  const kindId =
+    nameStringId === undefined && item !== undefined
+      ? kindStringId(context, item.category)
+      : undefined;
   return {
     item: decodeItemId(name),
     ...(nameStringId === undefined ? {} : { nameStringId }),
+    ...(kindId === undefined ? {} : { kindStringId: kindId }),
     ...(icon === undefined ? {} : { icon }),
     ...(item?.quality === undefined ? {} : { quality: item.quality }),
     quantity,

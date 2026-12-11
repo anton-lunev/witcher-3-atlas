@@ -19,7 +19,7 @@ import {
   serve,
   wait,
 } from "../browser.ts";
-import { CATALOG_FILES } from "../agent/fixture.ts";
+import { CATALOG_FILES, FULL_REQUEST } from "../agent/fixture.ts";
 import { featureJson as pin } from "../builders.ts";
 import {
   card,
@@ -285,7 +285,10 @@ test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of th
   expect.soft(legend.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(416);
   // docs/ui.md §9.6: 10 px between panels.
   const guide = page.getByRole("button", { name: en.shortcuts.open }).element();
-  expect.soft(guide.getBoundingClientRect().top - panel.getBoundingClientRect().bottom).toBe(10);
+  // Without the arrow buttons the 26 rows fit the panel, which stops short of its cap.
+  expect
+    .soft(guide.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
+    .toBeGreaterThanOrEqual(10);
   const groupingLabel = legend.getByText(en.filters.groupPins, { exact: true }).element();
   expect.soft(groupingLabel.parentElement!.getBoundingClientRect().height).toBe(30);
   const clipped = LEGEND_TYPES.filter(([type, name]) => {
@@ -328,7 +331,7 @@ test("at 1024 px the legend fits Guarded Treasure in its row and keeps the badge
   expect(Math.abs(middle(badge) - middle(first))).toBeLessThanOrEqual(
     Math.abs(middle(badge) - middle(second)),
   );
-  const wholeRow = row.parentElement!;
+  const wholeRow = row;
   const rowBox = wholeRow.getBoundingClientRect();
   const peer = [...wholeRow.parentElement!.children].find(
     (child) => child !== wholeRow && child.getBoundingClientRect().top === rowBox.top,
@@ -545,6 +548,16 @@ test("from 64 rem a selection does not scroll the page", async () => {
   expect(scroll).not.toHaveBeenCalled();
 });
 
+test("a selected container uses its floor row when the full catalogue fails", async () => {
+  serve(CATALOG_FILES, { [FULL_REQUEST]: 404 });
+  const barrel = "fixture-land/Container/W3AnimatedContainer/fixture_barrel";
+  await openApp(`/fixture-land?sel=${barrel}`);
+  await expect
+    .element(card().getByRole("heading", { level: 3, name: new RegExp(en.catalog.kind.barrel) }))
+    .toBeVisible();
+  await expect.element(card().getByRole("button", { name: en.feature.goInside })).toBeVisible();
+});
+
 test("a pin without a name of its own is searchable by its type", async () => {
   await open("/fixture-land?x=0&y=0&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
@@ -719,17 +732,4 @@ test("a region whose pins gather in a small part of it opens on all of them, not
   await open("/fixture-land");
   await expect.poll(() => viewParam("res")).toBe(1);
   for (const { position } of FEATURES) expect(inOpenMap(position.x, position.y)).toBe(true);
-});
-
-test("a stepped-to pin comes into the open map at the place-name zoom from farther out", async () => {
-  serve(BIG_LAND);
-  await open("/fixture-land?x=0&y=0&res=8");
-  const next = page.getByRole("button", {
-    name: fill(en.cycler.next, { name: "Signpost", id: "RoadSign" }),
-  });
-  await next.click();
-  await expect.poll(sel).not.toBe(null);
-  await expect.poll(() => viewParam("res")).toBe(1);
-  const [x, y] = sel() === MILL ? [-100, 150] : [100, 50];
-  expect(inOpenMap(x, y)).toBe(true);
 });

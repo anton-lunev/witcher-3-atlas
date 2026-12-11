@@ -27,6 +27,7 @@ const strings = Schema.decodeSync(StringsFile)({
     "14": "Hidden Treasure",
     "42": "Celandine",
     "50": "Crach an Craite",
+    "15": "Honeycomb",
   },
 });
 
@@ -111,6 +112,7 @@ const file = Schema.decodeSync(SearchFile)({
       name: "14",
       near: "11",
     },
+    { _tag: "Pin", region: 0, sel: "velen/Beehive/hive", pinType: "Beehive", name: "15" },
   ],
   quests: [
     {
@@ -193,6 +195,13 @@ test("a region is a place that opens its map", () => {
     target: { kind: "region", region: SKELLIGE },
   });
 });
+
+test.each(["hive", "beehive", "bee hive", "honeycomb"])(
+  "%s finds the honeycomb pin, which shows under the game's name",
+  (query) => {
+    expect(names(query, "places")).toContain("Honeycomb");
+  },
+);
 
 test("groups come in a fixed order, places and quests before the items in containers", () => {
   expect(groups("griffin").map(([group]) => group)).toEqual(["quests", "items"]);
@@ -327,7 +336,7 @@ test("no tokens and no match both return nothing", () => {
 test("an index is reused for the same file and strings", () => {
   expect(buildIndex({ file, strings, legend: undefined, entry })).toBe(index);
   expect(buildIndex({ file, strings: undefined, legend: undefined, entry })).not.toBe(index);
-  expect(index.size).toBe(2 + 8 + 3 + 3 + 1);
+  expect(index.size).toBe(2 + 9 + 3 + 3 + 1);
 });
 
 function fail(): never {

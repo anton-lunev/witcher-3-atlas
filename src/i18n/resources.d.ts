@@ -72,6 +72,7 @@ export default interface Resources {
       "herbs": "Herbs",
       "ingredients": "Ingredients",
       "itemDetails": "Item details",
+      "itemFallback": "Item",
       "itemIn": "{{name}}, {{section}}",
       "itemInNumbered": "{{name}} ({{number}} of {{total}}), {{section}}",
       "kind": {
@@ -98,7 +99,6 @@ export default interface Resources {
       "notableContainers": "Notable containers",
       "notableFilter": "Notable containers filter",
       "onMap": "Show {{name}} on the map",
-      "otherContents": "Possible contents",
       "phase": "Place {{number}}",
       "price": "Price",
       "quantity": "×{{number}}",
@@ -146,17 +146,6 @@ export default interface Resources {
         "nightFromStart": "Here at night, from the start of the game.",
         "nightLater": "Here at night, once the story has moved them here."
       }
-    },
-    "cycler": {
-      "count": "{{current}} of {{total}}",
-      "next": "Next {{name}} pin ({{id}})",
-      "nextMerchant": "Next {{name}} merchant pin ({{id}})",
-      "nextStart": "Next {{name}} start",
-      "previous": "Previous {{name}} pin ({{id}})",
-      "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
-      "previousStart": "Previous {{name}} start",
-      "startStatus": "{{name}} start {{current}} of {{total}}",
-      "status": "{{name}} ({{id}}): pin {{current}} of {{total}}"
     },
     "design": {
       "family": {
@@ -220,6 +209,11 @@ export default interface Resources {
       "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
       "cardIn": "{{name}}, {{section}}",
       "deck": "Deck",
+      "label": {
+        "ability": "Ability",
+        "row": "Row",
+        "strength": "Strength"
+      },
       "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
       "player": "Gwent player",
       "quest": "Quest",
@@ -247,6 +241,7 @@ export default interface Resources {
     "interior": {
       "level": "Floor {{number}}",
       "levelAbove": "Floor {{number}} (upstairs)",
+      "levelAtPlan": "{{level}} · {{plan}}",
       "levelBelow": "Floor {{number}} (underground)",
       "levelEntrance": "Floor {{number}} (entrance level)",
       "levelGround": "Floor {{number}} (ground floor)",
@@ -276,7 +271,8 @@ export default interface Resources {
         "row": "{{name}} (map pin)"
       },
       "label": "Region view",
-      "pinStatus": "{{name}}: pin {{current}} of {{total}} in view"
+      "pinStatus": "{{name}}: pin {{current}} of {{total}} in view",
+      "pinWithLevel": "{{name}}, {{level}}"
     },
     "mapKey": {
       "above": "Pin on floor 2, above the floor drawn",
@@ -305,8 +301,43 @@ export default interface Resources {
       "zoomOut": "Zoom out"
     },
     "pin": {
+      "alchemyTable": "Alchemy Table",
+      "armorRepairTable": "Armor Repair Table",
+      "banditCamp": "Bandit Camp",
+      "banditCampfire": "Bandit Campfire",
+      "bed": "Bed",
+      "bookshelf": "Bookshelf",
+      "bossAndTreasure": "Boss And Treasure",
+      "container": "Container",
+      "contraband": "Contraband",
+      "dungeonCrawl": "Dungeon Crawl",
+      "entrance": "Entrance",
+      "gwentPlayer": "Gwent Player",
+      "harbor": "Harbor",
+      "herb": "Herb",
+      "hideout": "Hideout",
       "hollowTree": "Hollow tree",
-      "teleport": "Teleport"
+      "infestedVineyard": "Infested Vineyard",
+      "knightErrant": "Knight Errant",
+      "magicLamp": "Magic Lamp",
+      "monsterNest": "Monster Nest",
+      "mutagenDismantle": "Mutagen Dismantle",
+      "noticeBoard": "Notice Board",
+      "placeOfPower": "Place of Power",
+      "playerStash": "Player Stash",
+      "playerStashDiscoverable": "Player Stash Discoverable",
+      "plegmund": "Plegmund",
+      "rescuingTown": "Rescuing Town",
+      "rift": "Rift",
+      "roadSign": "Road Sign",
+      "signalingStake": "Signaling Stake",
+      "spoilsOfWar": "Spoils of War",
+      "teleport": "Teleport",
+      "treasureHuntMappin": "Treasure Hunt Mappin",
+      "unknownType": "Map pin",
+      "whetstone": "Whetstone",
+      "wineContract": "Wine Contract",
+      "witcherHouse": "Witcher House"
     },
     "progress": {
       "chooseFile": "Choose progress file",
@@ -401,6 +432,7 @@ export default interface Resources {
       "order": "Journal order",
       "orderSuggested": "Suggested order",
       "orderTitle": "A to Z",
+      "orderUnknown": "Order not known",
       "part": "Part {{number}}",
       "reveal": "Reveal later stages",
       "samples": {
@@ -412,12 +444,6 @@ export default interface Resources {
       "scopeRegion": "This region",
       "showAll": "Show all objectives",
       "startCard": "Quest start",
-      "startType": {
-        "contract": "contract",
-        "main": "main quest",
-        "secondary": "secondary quest",
-        "treasureHunt": "treasure hunt"
-      },
       "startsAfter": "Starts after {{quests}}",
       "tracker": "Tracked quest",
       "type": {
@@ -474,7 +500,10 @@ export default interface Resources {
       "soldBy": "Sold by {{name}}",
       "soldByCount_one": "Sold by {{formatted}} merchant",
       "soldByCount_other": "Sold by {{formatted}} merchants",
-      "wonFrom": "Won from {{name}}"
+      "wonFrom": "Won from {{name}}",
+      "words": {
+        "beehive": "Beehive, hive, bee hive"
+      }
     },
     "shortcuts": {
       "close": "Close the card or the filter panel, or clear the selection",

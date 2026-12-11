@@ -6,7 +6,6 @@ import { filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { found, questProgressKey } from "../state/progress-model.ts";
 import { FILTER_GRID, FilterGroup, FilterHeader, FilterRow, toggled } from "../ui/FilterRow.tsx";
-import { StartCycler } from "../ui/PinCycler.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 
@@ -15,14 +14,6 @@ export const QUEST_TYPE_KEYS = {
   secondary: "quests.journalType.secondary",
   contract: "quests.journalType.contract",
   "treasure-hunt": "quests.journalType.treasureHunt",
-} as const satisfies Record<QuestType, string>;
-
-// One quest of the type, for its start cycler: "Next main quest start".
-const START_TYPE_KEYS = {
-  main: "quests.startType.main",
-  secondary: "quests.startType.secondary",
-  contract: "quests.startType.contract",
-  "treasure-hunt": "quests.startType.treasureHunt",
 } as const satisfies Record<QuestType, string>;
 
 const LEGEND_TYPE_KEYS = {
@@ -54,12 +45,10 @@ export function QuestTypeRow(props: {
   readonly found?: number;
   readonly total?: number;
   readonly hideCount?: boolean;
-  readonly cycle?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   return (
     <FilterRow
-      cycle={props.cycle}
       name={t(QUEST_TYPE_KEYS[props.type])}
       ariaLabel={t(LEGEND_TYPE_KEYS[props.type])}
       shown={props.shown}
@@ -106,7 +95,6 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
               key={type}
               type={type}
               shown={shown}
-              cycle={<StartCycler name={t(START_TYPE_KEYS[type])} type={type} />}
               found={marked}
               total={quests.length}
               hideCount={hideCounts}

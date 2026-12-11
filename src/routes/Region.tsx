@@ -37,6 +37,7 @@ import { featureLabel, pinTypeLabel, plainGameText, regionName, textOf } from ".
 import {
   CONTAINER_PIN,
   containerDetailsTitle,
+  containerTitle,
   herbName,
   merchantKindName,
   merchantName,
@@ -66,6 +67,7 @@ import {
   isBuilding,
   nearestLevel,
   settlementCaves,
+  type Plan,
 } from "../interiors/plans.ts";
 import { openPlace, showInOpen } from "../interiors/go-inside.ts";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
@@ -128,7 +130,6 @@ import { mapSelection, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
-import { PinCycles, type StartStop } from "../ui/PinCycler.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
@@ -235,6 +236,7 @@ function RegionPage(): ReactNode {
   const vendor = catalog.vendor?.merchant;
   const gwent = successOf(useDataAtom(gwentAtom));
   const plant = catalog.herb;
+  const containerFloorRow = catalog.containerFloorRow;
   const selectedLabel =
     selected !== undefined
       ? featureLabel(selected, strings, legend)
@@ -245,7 +247,9 @@ function RegionPage(): ReactNode {
           : catalog.container !== undefined
             ? containerDetailsTitle(catalog.container, strings)
             : catalog.wantsContainer
-              ? t("catalog.kind.other")
+              ? containerFloorRow === undefined
+                ? search.sel
+                : containerTitle(containerFloorRow.kind, containerFloorRow.nameStringId, strings)
               : undefined;
   // Guides have pages for game-named things only: a pin type's or container kind's name is not one,
   // nor a name several of the game's characters carry ("Merchant", docs/ui.md §6.8).
@@ -277,7 +281,8 @@ function RegionPage(): ReactNode {
             selected?.position ??
               vendorAt ??
               plant?.position ??
-              catalog.container?.container.position,
+              catalog.container?.container.position ??
+              containerFloorRow?.position,
           ),
         });
   const mapPins = withCatalogPins(
@@ -567,14 +572,6 @@ function RegionPage(): ReactNode {
             ? []
             : [{ ...marker, found: marked }];
         });
-  // The quest-type cyclers stop at the starts the map draws, one per quest (docs/ui.md §6.20).
-  const startTypes = new Map(quests?.quests.map(({ id, type }) => [id, type]));
-  const drawnStarts = new Map<QuestId, StartStop>();
-  for (const marker of drawnMarkers) {
-    const type = startTypes.get(marker.quest);
-    if (marker.source !== "start" || type === undefined || drawnStarts.has(marker.quest)) continue;
-    drawnStarts.set(marker.quest, { id: marker.quest, type, position: marker.position });
-  }
   // The legend's summary counts everything drawn: pins, catalogue layers and quest marks.
   const shownPin = (pin: Feature, pinFilters: Filters) =>
     isVisible(pin, pinFilters) &&
@@ -650,13 +647,17 @@ function RegionPage(): ReactNode {
   const planPlaces = (features ?? EMPTY_PINS).filter(
     (feature) => isFastTravel(feature.pinType) && feature.nameStringId !== undefined,
   );
+  const planPlaceName = (plan: Plan): string | undefined => {
+    const place = nearestPlanPlace(plan, planPlaces);
+    return place === undefined ? undefined : featureLabel(place, strings, legend);
+  };
   const containerFloor = catalog.container?.container.floor;
   const selectedFloor =
     (selected === undefined ? undefined : (floors.get(selected.id) ?? selected.floorId)) ??
     plant?.floorId ??
     catalog.vendor?.phase.interior?.floorId ??
     (containerFloor === undefined
-      ? undefined
+      ? containerFloorRow?.floorId
       : catalog.container?.file.floors[containerFloor]?.floor);
   // An indoor place's floor in words; an entrance stands outdoors and has none.
   const selectedAt =
@@ -665,6 +666,10 @@ function RegionPage(): ReactNode {
       : indoorAt(index, selectedFloor);
   const selectedPlan =
     index === undefined || selectedFloor === undefined ? undefined : findPlan(index, selectedFloor);
+  const selectedLevel =
+    selectedAt === undefined ? undefined : levelWords(t, selectedAt, i18n.resolvedLanguage);
+  const containerPlanPlace =
+    !catalog.wantsContainer || selectedPlan === undefined ? undefined : planPlaceName(selectedPlan);
   const chosenPlan =
     index === undefined || search.floor === undefined ? undefined : findPlan(index, search.floor);
   // What an entrance leads into, and the places the game marks inside (docs/ui.md §6.8).
@@ -735,25 +740,6 @@ function RegionPage(): ReactNode {
     const floor = phase?.interior?.floorId;
     selectPin({ id: merchantId, position: at, ...(floor === undefined ? {} : { floorId: floor }) });
   };
-  // A stepped-to pin lands in the open map at one zoom rule (docs/ui.md section 6.20); with indoor
-  // maps an indoor pin's plan draws there, otherwise it goes inside.
-  const jumpToPin = (feature: Feature) => {
-    const floor = feature.floorId ?? floors.get(feature.id);
-    const limit = pinZoom(feature);
-    if (floor === undefined) {
-      selectPin(feature, false);
-      if (map !== undefined) afterLayout(() => showOpen(map, feature.position, limit ?? PIN_ZOOM));
-    } else if (
-      indoorMaps &&
-      limit !== undefined &&
-      (map === undefined || map.getView().getMinResolution() <= limit)
-    ) {
-      selectPin({ ...feature, floorId: floor }, false);
-      if (map !== undefined) afterLayout(() => showOpen(map, feature.position, limit));
-    } else {
-      indoor.goInside(floor, feature.id);
-    }
-  };
   // The focused map zooms with its own keys.
   const zoomFromKeys = (delta: 1 | -1) => {
     if (map !== undefined && document.activeElement !== map.getTargetElement())
@@ -813,19 +799,24 @@ function RegionPage(): ReactNode {
           one.id.localeCompare(other.id),
       );
     const at = pins.findIndex(({ id }) => id === search.sel);
-    const index =
+    const next =
       at === -1
         ? direction === 1
           ? 0
           : pins.length - 1
         : (at + direction + pins.length) % pins.length;
-    const pin = pins[index];
+    const pin = pins[next];
     if (pin === undefined) return;
     selectPin(pin, false);
+    const name = featureLabel(pin, strings, legend);
+    const atFloor = indoorAt(index, pin.floorId);
     setPinStatus(
       t("map.pinStatus", {
-        name: featureLabel(pin, strings, legend),
-        current: formatNumber(index + 1, i18n.language),
+        name:
+          atFloor === undefined
+            ? name
+            : t("map.pinWithLevel", { name, level: levelWords(t, atFloor, i18n.resolvedLanguage) }),
+        current: formatNumber(next + 1, i18n.language),
         total: formatNumber(pins.length, i18n.language),
       }),
     );
@@ -915,39 +906,25 @@ function RegionPage(): ReactNode {
     </div>
   ) : null;
   const filterPanel = (
-    <PinCycles
-      regional={features ?? EMPTY_PINS}
-      merchant={catalog.pins}
-      selected={search.sel}
-      start={startQuest?.id ?? search.quest}
-      starts={[...drawnStarts.values()]}
-      centre={() => map?.getView().getCenter() ?? [camera?.x ?? 0, camera?.y ?? 0]}
-      jump={jumpToPin}
-      jumpStart={(stop) => {
-        selectStart(stop.id);
-        if (map !== undefined) afterLayout(() => showOpen(map, stop.position, PIN_ZOOM));
-      }}
-    >
-      <MapFilters
-        legend={legend}
-        strings={strings}
-        counts={countFeatures(features ?? [], filters, (id) => found(progress, featureKey(id)))}
-        art={art}
-        quests={quests}
-        settings={
-          <ProgressSettings
-            atlas={successOf(entry)}
-            open={progressOpen}
-            onOpenChange={setProgressOpen}
-          />
-        }
-        catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
-        catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
-        onResetCatalog={catalog.reset}
-        onHideCatalog={catalog.hide}
-        drawn={drawn}
-      />
-    </PinCycles>
+    <MapFilters
+      legend={legend}
+      strings={strings}
+      counts={countFeatures(features ?? [], filters, (id) => found(progress, featureKey(id)))}
+      art={art}
+      quests={quests}
+      settings={
+        <ProgressSettings
+          atlas={successOf(entry)}
+          open={progressOpen}
+          onOpenChange={setProgressOpen}
+        />
+      }
+      catalog={<CatalogFilters catalog={catalog} strings={strings} art={art} />}
+      catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
+      onResetCatalog={catalog.reset}
+      onHideCatalog={catalog.hide}
+      drawn={drawn}
+    />
   );
   const viewToggles = (
     <div className="flex flex-wrap gap-1">
@@ -996,7 +973,12 @@ function RegionPage(): ReactNode {
         <FeatureCard
           title={title ?? selectedLabel}
           level={
-            selectedAt === undefined ? undefined : levelWords(t, selectedAt, i18n.resolvedLanguage)
+            selectedLevel === undefined || containerPlanPlace === undefined
+              ? selectedLevel
+              : t("interior.levelAtPlan", {
+                  level: selectedLevel,
+                  plan: t("interior.planNear", { place: containerPlanPlace }),
+                })
           }
           levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
           feature={selected === undefined ? undefined : { pin: selected, region: id }}
@@ -1004,7 +986,7 @@ function RegionPage(): ReactNode {
           onSelectPlace={(place) =>
             setSearch({ sel: place }, { replace: true, state: { focusedObjective: undefined } })
           }
-          merchant={vendor?.id}
+          merchant={vendor === undefined ? undefined : { id: vendor.id, region: id }}
           guideTitle={guideTitle}
           progressKey={selectedKey}
           progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
@@ -1117,7 +1099,7 @@ function RegionPage(): ReactNode {
           >
             <div
               className={cn(
-                "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 [scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]",
+                "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll",
                 (catalog.hasContainers ||
                   catalog.herbs !== undefined ||
                   catalog.merchants !== undefined) &&
@@ -1157,7 +1139,7 @@ function RegionPage(): ReactNode {
           key={vendor?.id ?? search.sel}
           ref={setCardBox}
           data-map-cover="bottom"
-          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:overflow-y-auto lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:flex lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:flex-col lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
         >
           {featureCard}
         </div>
@@ -1343,10 +1325,7 @@ function RegionPage(): ReactNode {
               index={index}
               baseUrl={region.baseUrl}
               selectedFloor={selected?.floorId ?? selectedFloor}
-              placeName={(plan) => {
-                const place = nearestPlanPlace(plan, planPlaces);
-                return place === undefined ? undefined : featureLabel(place, strings, legend);
-              }}
+              placeName={planPlaceName}
               panels={panelState}
             />
           )}
@@ -1355,7 +1334,7 @@ function RegionPage(): ReactNode {
               features={mapPins}
               regionPins={features}
               filters={filters}
-              selected={mapSelection(search.sel, mapPins, gwent)}
+              selected={mapSelection(search.sel, mapPins, gwent, filters)}
               art={art}
               labels={labels}
               placeNames={placeNames}

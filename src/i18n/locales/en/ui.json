@@ -35,6 +35,7 @@
   "map": {
     "label": "Region view",
     "pinStatus": "{{name}}: pin {{current}} of {{total}} in view",
+    "pinWithLevel": "{{name}}, {{level}}",
     "cluster": {
       "label_one": "{{formatted}} place here",
       "label_other": "{{formatted}} places here",
@@ -79,17 +80,6 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out"
   },
-  "cycler": {
-    "previous": "Previous {{name}} pin ({{id}})",
-    "next": "Next {{name}} pin ({{id}})",
-    "previousMerchant": "Previous {{name}} merchant pin ({{id}})",
-    "nextMerchant": "Next {{name}} merchant pin ({{id}})",
-    "count": "{{current}} of {{total}}",
-    "status": "{{name}} ({{id}}): pin {{current}} of {{total}}",
-    "previousStart": "Previous {{name}} start",
-    "nextStart": "Next {{name}} start",
-    "startStatus": "{{name}} start {{current}} of {{total}}"
-  },
   "feature": {
     "card": "Selected place",
     "goInside": "Go inside",
@@ -104,7 +94,42 @@
   },
   "pin": {
     "hollowTree": "Hollow tree",
-    "teleport": "Teleport"
+    "teleport": "Teleport",
+    "roadSign": "Road Sign",
+    "noticeBoard": "Notice Board",
+    "harbor": "Harbor",
+    "playerStash": "Player Stash",
+    "playerStashDiscoverable": "Player Stash Discoverable",
+    "treasureHuntMappin": "Treasure Hunt Mappin",
+    "entrance": "Entrance",
+    "bossAndTreasure": "Boss And Treasure",
+    "contraband": "Contraband",
+    "banditCampfire": "Bandit Campfire",
+    "monsterNest": "Monster Nest",
+    "rescuingTown": "Rescuing Town",
+    "dungeonCrawl": "Dungeon Crawl",
+    "banditCamp": "Bandit Camp",
+    "spoilsOfWar": "Spoils of War",
+    "infestedVineyard": "Infested Vineyard",
+    "plegmund": "Plegmund",
+    "wineContract": "Wine Contract",
+    "hideout": "Hideout",
+    "knightErrant": "Knight Errant",
+    "signalingStake": "Signaling Stake",
+    "whetstone": "Whetstone",
+    "armorRepairTable": "Armor Repair Table",
+    "placeOfPower": "Place of Power",
+    "alchemyTable": "Alchemy Table",
+    "bookshelf": "Bookshelf",
+    "mutagenDismantle": "Mutagen Dismantle",
+    "magicLamp": "Magic Lamp",
+    "bed": "Bed",
+    "witcherHouse": "Witcher House",
+    "gwentPlayer": "Gwent Player",
+    "rift": "Rift",
+    "container": "Container",
+    "herb": "Herb",
+    "unknownType": "Map pin"
   },
   "progress": {
     "mark": "Mark as found",
@@ -163,6 +188,11 @@
     "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
     "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
     "cardIn": "{{name}}, {{section}}",
+    "label": {
+      "row": "Row",
+      "strength": "Strength",
+      "ability": "Ability"
+    },
     "player": "Gwent player"
   },
   "shortcuts": {
@@ -203,6 +233,7 @@
     "onMap": "Indoor maps",
     "levels": "Indoor levels",
     "planNear": "Near {{place}}",
+    "levelAtPlan": "{{level}} · {{plan}}",
     "levelBelow": "Floor {{number}} (underground)",
     "levelGround": "Floor {{number}} (ground floor)",
     "levelAbove": "Floor {{number}} (upstairs)",
@@ -236,6 +267,9 @@
     "placesOf": "Where to get {{name}}",
     "back": "Back to all results",
     "reward": "Reward in {{quest}}",
+    "words": {
+      "beehive": "Beehive, hive, bee hive"
+    },
     "groups": {
       "places": "Places",
       "quests": "Quests",
@@ -302,6 +336,7 @@
     "hiddenEntries_one": "{{count}} later journal entry is hidden.",
     "hiddenEntries_other": "{{count}} later journal entries are hidden.",
     "noPosition": "Not marked on the map",
+    "orderUnknown": "Order not known",
     "startsAfter": "Starts after {{quests}}",
     "kind": {
       "area": "Search this area",
@@ -316,12 +351,6 @@
       "secondary": "Secondary quest filter",
       "contract": "Contract filter",
       "treasureHunt": "Treasure hunt filter"
-    },
-    "startType": {
-      "main": "main quest",
-      "secondary": "secondary quest",
-      "contract": "contract",
-      "treasureHunt": "treasure hunt"
     },
     "journalType": {
       "main": "Main quests",
@@ -403,7 +432,6 @@
     "always": "Always",
     "rolls": "{{number}} of these",
     "may": "May contain",
-    "otherContents": "Possible contents",
     "range": "{{min}}–{{max}}",
     "quantity": "×{{number}}",
     "minLevel": "from level {{level}}",
@@ -442,6 +470,7 @@
       "RichQuickStart": "Rich (quick start)",
       "Broke": "Broke"
     },
+    "itemFallback": "Item",
     "itemIn": "{{name}}, {{section}}",
     "itemInNumbered": "{{name}} ({{number}} of {{total}}), {{section}}",
     "itemDetails": "Item details",

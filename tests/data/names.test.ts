@@ -5,6 +5,8 @@ import {
   categoryName,
   featureDescription,
   featureLabel,
+  itemName,
+  namedItemText,
   pinTypeName,
   plainGameText,
   questLevelText,
@@ -77,19 +79,23 @@ const legendStrings = Schema.decodeSync(StringsFile)({
 const pin = (pinType: string, tag: string, nameStringId?: string) =>
   feature(tag, pinType, 0, 0, nameStringId === undefined ? {} : { nameStringId });
 
-test("a feature is labelled with its own name, else its type's name, else its type spelled out", () => {
+test("a feature uses its own name, its game's type name, or the localized atlas fallback", () => {
   expect(featureLabel(pin("RoadSign", "fixture_crossing", "9000001"), legendStrings, legend)).toBe(
     "Fixture Crossing",
   );
   expect(featureLabel(pin("RoadSign", "unnamed_sign"), legendStrings, legend)).toBe("Signpost");
   expect(featureLabel(pin("RoadSign", "lost_name", "55"), legendStrings, legend)).toBe("Signpost");
-  expect(featureLabel(pin("Whetstone", "Whetstone"), legendStrings, legend)).toBe("Whetstone");
-  // A type the game has no name for is spelled out as the legend row spells it, never the raw tag.
-  expect(featureLabel(pin("Entrance", "cave_door"), legendStrings, legend)).toBe("Entrance");
-  expect(featureLabel(pin("Teleport", "q104_teleport4"), legendStrings, legend)).toBe("Teleport");
+  expect(featureLabel(pin("Whetstone", "Whetstone"), legendStrings, legend)).toBe(en.pin.whetstone);
+  expect(featureLabel(pin("Entrance", "cave_door"), legendStrings, legend)).toBe(en.pin.entrance);
+  expect(featureLabel(pin("Teleport", "q104_teleport4"), legendStrings, legend)).toBe(
+    en.pin.teleport,
+  );
   expect(
     featureLabel(pin("RoadSign", "x", undefined), legendStrings, { ...legend, pinTypes: [] }),
-  ).toBe("Road Sign");
+  ).toBe(en.pin.roadSign);
+  expect(featureLabel(pin("Zeppelin", "fixture_airship"), legendStrings, legend)).toBe(
+    en.pin.unknownType,
+  );
 });
 
 test("while the strings or the legend are loading the label is the tag", () => {
@@ -338,4 +344,37 @@ test("the quests that start at a pin, including behind a condition, and their le
     })),
   };
   expect(questsStartedAt([hidden], board)).toHaveLength(1);
+});
+
+const itemStrings = Schema.decodeSync(StringsFile)({
+  locale: "en",
+  strings: {
+    "1": "Trousers diagram - untranslated",
+    "2": "Allspice root",
+    "3": "Chest Armor",
+    "4": "Wine - dry",
+    "5": "Boots",
+  },
+});
+const id = Schema.decodeSync(StringId);
+
+test("an item's name loses the game's ' - untranslated' suffix and nothing else", async () => {
+  await i18nReady;
+  expect(itemName(itemStrings, { nameStringId: id("1") })).toBe("Trousers diagram");
+  expect(itemName(itemStrings, { nameStringId: id("2") })).toBe("Allspice root");
+  expect(itemName(itemStrings, { nameStringId: id("4") })).toBe("Wine - dry");
+  expect(namedItemText(itemStrings, id("1"))).toBe("Trousers diagram");
+  expect(namedItemText(itemStrings, undefined)).toBeUndefined();
+});
+
+test("an item without a name takes the game's word for its kind, else 'Item', never its ID", async () => {
+  await i18nReady;
+  expect(itemName(itemStrings, { kindStringId: id("3") })).toBe("Chest Armor");
+  // A name outranks the kind.
+  expect(itemName(itemStrings, { nameStringId: id("2"), kindStringId: id("5") })).toBe(
+    "Allspice root",
+  );
+  expect(itemName(itemStrings, {})).toBe(en.catalog.itemFallback);
+  expect(itemName(itemStrings, undefined)).toBe(en.catalog.itemFallback);
+  expect(itemName(undefined, { kindStringId: id("3") })).toBe(en.catalog.itemFallback);
 });

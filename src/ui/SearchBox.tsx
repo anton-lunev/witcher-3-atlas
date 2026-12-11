@@ -75,12 +75,10 @@ const MORE_LABELS = {
 
 function SearchInput({
   live = false,
-  end,
   ...props
 }: Omit<ComponentProps<typeof AutocompleteInput>, "className"> & {
   // The live field sits over map tiles, so its placeholder is clearer (docs/ui.md section 6.4).
   readonly live?: boolean;
-  readonly end?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   return (
@@ -92,7 +90,6 @@ function SearchInput({
         className={`h-12.5 min-w-0 flex-1 cursor-text px-2.25 text-w3-field text-w3-input transition-colors ease-out hover:text-w3-bright ${live ? "placeholder:text-w3-input/70 hover:placeholder:text-w3-bright" : "placeholder:text-w3-input/40 hover:placeholder:text-w3-bright/70"}`}
         {...props}
       />
-      {end}
     </div>
   );
 }

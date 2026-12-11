@@ -1,7 +1,7 @@
 import i18next from "i18next";
 import MiniSearch from "minisearch";
 import { containerTitle } from "../data/catalog.ts";
-import { pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
+import { namedItemText, pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import type {
   AtlasEntry,
@@ -85,6 +85,11 @@ interface SearchDocument {
 
 type Giving = "sold" | "won" | "found" | "picked";
 
+// Extra search words per pin type, English only; other locales fall back to it.
+const PIN_SEARCH_WORDS = new Map<string, () => string>([
+  ["Beehive", () => i18next.t("search.words.beehive")],
+]);
+
 const QUEST_TYPES = {
   main: "quests.type.main",
   secondary: "quests.type.secondary",
@@ -161,7 +166,7 @@ class MiniSearchIndex implements SearchIndex {
     file.quests.forEach((quest, at) =>
       add(`quest:${at}`, game(strings, quest.titleStringId), undefined, quest.region),
     );
-    file.items.forEach((item, at) => add(`item:${at}`, game(strings, item.nameStringId)));
+    file.items.forEach((item, at) => add(`item:${at}`, namedItemText(strings, item.nameStringId)));
     file.cards.forEach((card, at) => add(`card:${at}`, game(strings, card.nameStringId)));
     this.#index.addAll(documents);
   }
@@ -199,14 +204,11 @@ class MiniSearchIndex implements SearchIndex {
     return told.length === 0 ? undefined : told.join(", ");
   }
 
-  // The game names a beehive pin by its honeycomb; "Beehive" finds it too but never shows.
+  // Words that find a pin without showing on its row, such as "hive" for a pin the game names by its honeycomb.
   #spotAliases(spot: SearchSpot): string | undefined {
     const kind = this.#spotKind(spot);
-    const hive =
-      spot._tag === "Pin" && spot.pinType === "Beehive"
-        ? i18next.t("catalog.kind.beehive")
-        : undefined;
-    return [kind, hive].filter((part) => part !== undefined).join(", ") || undefined;
+    const words = spot._tag === "Pin" ? PIN_SEARCH_WORDS.get(spot.pinType)?.() : undefined;
+    return [kind, words].filter((part) => part !== undefined).join(", ") || undefined;
   }
 
   #kindName(pinType: string): string {
@@ -400,7 +402,7 @@ class MiniSearchIndex implements SearchIndex {
       }
       case "item": {
         const item = file.items[at];
-        const name = game(strings, item?.nameStringId);
+        const name = namedItemText(strings, item?.nameStringId);
         if (item === undefined || name === undefined) return [];
         const language = i18next.resolvedLanguage;
         const count = (key: "search.soldByCount" | "search.foundInCount", total: number) =>
@@ -515,7 +517,7 @@ class MiniSearchIndex implements SearchIndex {
       ["found", item.found],
       ["sold", item.sold],
     ] as const;
-    const name = game(this.#data.strings, item.nameStringId);
+    const name = namedItemText(this.#data.strings, item.nameStringId);
     return numbered(this.#givers(key, name, this.#itemIcon(at), lists, here, centre));
   }
 

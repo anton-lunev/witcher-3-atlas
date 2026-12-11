@@ -151,7 +151,7 @@ export function pinCodes(tag: string): ReadonlyArray<string> {
 /**
  * The template's name, the `displayName` when the English table has its text, unless its words
  * name another kind of container than the template's, as a hollow tree's or a corpse's "Treasure
- * Chest" does (Container loot, Name).
+ * Chest" does. A template of kind `other` keeps any name (Container loot, Name).
  */
 function nameOf(
   template: TemplateLoot,
@@ -162,7 +162,9 @@ function nameOf(
   if (displayName === undefined || text === undefined) return undefined;
   const named = kindWord(text.toLowerCase());
   const own = template.hollowTree ? "hollow-tree" : kindByName(template.path);
-  return named === "other" || named === own ? strings.useString(displayName) : undefined;
+  return named === "other" || own === "other" || named === own
+    ? strings.useString(displayName)
+    : undefined;
 }
 
 /** The template of the file: its path, its known tables, its pick and its name (`nameOf`). */
