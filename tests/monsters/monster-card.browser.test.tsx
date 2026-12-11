@@ -121,6 +121,12 @@ test("the card says when and where the spawn is out, then the entry's level, wea
   const colour = (text: string) => getComputedStyle(page.getByText(text).element()).color;
   expect(colour("Beast Oil")).toBe("rgb(43, 123, 255)");
   expect(colour("Wolf Pelt")).toBe("rgb(162, 162, 162)");
+  for (const name of ["Beast Oil", "Wolf Pelt", "Wolf Trophy"]) {
+    const link = getComputedStyle(entry.getByText(name, { exact: true }).element());
+    expect(link.textDecorationLine).toBe("underline");
+    expect(link.textDecorationColor).toBe("rgb(157, 155, 153)");
+  }
+  expect(getComputedStyle(weak.getByText("Igni Sign").element()).textDecorationLine).toBe("none");
   const luminance = (rgb: string) => {
     const [r = 0, g = 0, b = 0] = (rgb.match(/\d+/gu) ?? []).map((each) => {
       const c = Number(each) / 255;
@@ -217,13 +223,17 @@ test("a story spawn without a slot says it comes later, and a save's upscaled le
   await view.unmount();
 });
 
-test("the card localizes the clock and signs without a game label", async () => {
+test("the card localizes the clock, sign fallback and distinct effect names", async () => {
   await i18nReady;
   const original = i18n.language;
   onTestFinished(async () => {
     await i18n.changeLanguage(original);
   });
-  await render(shell(<MonsterCard spawn={wolves} index={index} strings={strings} />));
+  const localized = {
+    ...strings,
+    strings: { ...strings.strings, "9001192": " <b> </b> ", "9001193": "Сильный удар" },
+  };
+  await render(shell(<MonsterCard spawn={wolves} index={index} strings={localized} />));
   await expect
     .element(
       page.getByText(fill(en.monster.when.nightFromStart, { begin: "9:00 PM", end: "5:00 AM" })),
@@ -235,6 +245,39 @@ test("the card localizes the clock and signs without a game label", async () => 
     .toBeVisible();
   expect(page.getByText(ru.monster.sign.Aard).query()).not.toBeNull();
   await expect.element(page.getByText("Igni Sign")).toBeVisible();
+  await expect
+    .element(
+      page.getByText(
+        `${ru.monster.effect.Knockdown}, Сильный удар и ${ru.monster.effect.Burning}`,
+        { exact: true },
+      ),
+    )
+    .toBeVisible();
+});
+
+test("only identical resistance ranges share a row and a range ending at 100% is not immunity", async () => {
+  await i18nReady;
+  const spawn = {
+    ...wolves,
+    entries: [
+      {
+        ...wolves.entries[0],
+        resistances: [
+          { type: "Force", value: 0, valueMax: 1 },
+          { type: "Will", value: 0, valueMax: 0.5 },
+          { type: "Shock", value: 0, valueMax: 1 },
+          { type: "Burning", value: 0.25, valueMax: 0.5 },
+        ],
+      },
+    ],
+  } as const;
+  await render(shell(<MonsterCard spawn={spawn} index={index} strings={strings} />));
+  const rows = page.getByRole("row").elements();
+  expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+    ["Force and Shock", "0%–100%"],
+    ["Will", "0%–50%"],
+    ["Burning", "25%–50%"],
+  ]);
 });
 
 test("without a save the bestiary text shows its first paragraph until spoilers are shown", async () => {
@@ -356,14 +399,16 @@ test("the card adds the spawn's health type, flight, resistances by value, immun
   ]);
   // Types that share a value share a row; 100% says the monster is immune.
   expect(rows("FixtureDrowner")).toEqual([
-    ["Poison, Bleeding", fill(en.monster.immuneValue, { value: "100%" })],
+    ["Poison and Bleeding", fill(en.monster.immuneValue, { value: "100%" })],
     ["Force", "1.4%"],
   ]);
   const immune = (name: string) =>
     page.getByRole("region", { name: fill(en.monster.immuneOf, { name }) });
-  await expect.element(immune("Fixture Wolf").getByText("Knock-down")).toBeVisible();
   await expect
-    .element(immune("FixtureDrowner").getByText("Poison, Bleeding, Burning"))
+    .element(immune("Fixture Wolf").getByText("Knock-down and Burning", { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(immune("FixtureDrowner").getByText("Poison, Bleeding, and Burning", { exact: true }))
     .toBeVisible();
   // The wolves' templates mix health types, so their card names none.
   const drowner = page.getByRole("region", { name: "FixtureDrowner" });

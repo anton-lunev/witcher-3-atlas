@@ -111,6 +111,7 @@ export const FULL_ENTRY_FILES = {
       "9001151": "Wolf Trophy",
       "9001191": "Fire resistance",
       "9001192": "Knock-down",
+      "9001193": "Knock-down",
     },
   },
   [LOOT_REQUEST]: {

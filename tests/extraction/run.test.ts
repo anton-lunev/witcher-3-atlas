@@ -348,6 +348,11 @@ test("the bestiary ships the entries a family holds, with their links and descri
     readJson(join(out, entry.bestiary ?? "")),
   );
   expect(bestiary.families).toEqual([{ id: "FixtureBeasts", nameStringId: "9001100" }]);
+  expect(bestiary.labels).toEqual({
+    resistances: [],
+    effects: [{ effect: "Knockdown", nameStringId: "9001132" }],
+    health: [{ type: "Essence", nameStringId: "9001133" }],
+  });
   expect(bestiary.entries.map(({ tag }) => tag)).toEqual([
     "FixtureBat",
     "FixtureHound",
@@ -434,8 +439,11 @@ test("the bestiary ships the entries a family holds, with their links and descri
     carries: ["Fixture Bat mutagen"],
   });
   expect(bat?.regenerates).toBeUndefined();
-  // Its regeneration and its auto effect; the base oil, not the enhanced one.
-  expect(hound).toMatchObject({ regenerates: true, oils: ["Fixture Beast Oil 1"] });
+  expect(hound).toMatchObject({
+    regenerates: true,
+    oils: ["Fixture Beast Oil 1"],
+    levels: { min: 12, max: 12 },
+  });
   expect(hound?.flies).toBeUndefined();
   // The spirit wolf's essence mixes the health types, and so does the guard, whose health is its
   // one level bonus; the spawn's two wolves give the levels, the wolves no spawn places do not.
@@ -714,6 +722,8 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9001120": "Wolf",
       "9001130": "Igni",
       "9001131": "Aard",
+      "9001132": "Knock-down",
+      "9001133": "Essence",
     },
   });
 });
@@ -784,7 +794,7 @@ test("the coverage report counts every family", () => {
     { family: "pin-types", found: 9, emitted: 9, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
-    { family: "strings", found: 98, emitted: 98, skipped: [] },
+    { family: "strings", found: 100, emitted: 100, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 16, emitted: 0, skipped: [] },
   ]);

@@ -1,5 +1,5 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AtlasEntry, BestiaryId, RegionId, StringsFile } from "../../data/schema.ts";
 import { useCopyLink } from "../../state/useCopyLink.ts";
@@ -24,6 +24,7 @@ export function MonsterDialog(props: {
   readonly onClose: () => void;
 }): ReactNode {
   const { t } = useTranslation();
+  const title = useRef<HTMLHeadingElement>(null);
   const { id, index, strings, onClose } = props;
   const entry = id === undefined ? undefined : index?.entries.get(id);
   const name =
@@ -45,7 +46,7 @@ export function MonsterDialog(props: {
       <DialogBackdrop className="fixed inset-0" />
       <DialogContent
         aria-label={t("monster.full.dialog", { name })}
-        initialFocus="content"
+        initialFocus={() => title.current}
         {...(props.opener === undefined ? {} : { finalFocus: props.opener })}
         className={`${DIALOG_FILL} fixed inset-0 z-50 m-auto flex h-dvh w-full w3-frame-dialog flex-col overflow-clip outline-none lg:h-fit lg:max-h-w3-dialog-height lg:max-w-5xl`}
       >
@@ -53,6 +54,7 @@ export function MonsterDialog(props: {
           <CardHeader
             room={2}
             title={name}
+            titleRef={title}
             controls={
               <>
                 <CopyLinkButton

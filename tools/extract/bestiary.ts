@@ -436,9 +436,7 @@ export function buildBestiary(
   };
 }
 
-// Each entry's level range from the levels its encounters give, without the shown `levelFakeAddon`;
-// an entry no encounter places with a level falls back to its communities' levels, then to its
-// templates' own levels, also without it (docs/data-sources.md, Bestiary, Level).
+// Prefer encounter levels so unplaced templates cannot widen the range (docs/data-sources.md, Level).
 function levelRanges(
   templates: Pick<MonsterTemplateScan, "joins">,
   placements: ReadonlyArray<Placement>,

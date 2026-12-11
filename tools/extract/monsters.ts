@@ -587,9 +587,7 @@ interface Member {
 const intersect = <T>(lists: ReadonlyArray<ReadonlyArray<T>>): ReadonlyArray<T> =>
   (lists[0] ?? []).filter((each) => lists.every((list) => list.includes(each)));
 
-// The traits of an entry's members at the spawn: the health type when they agree, the resistances
-// at their levels (a range when they differ; a level-bound one only from members of known level),
-// and the immunities and carried items they share.
+// Unknown levels exclude a member from scaling ranges only. Its fixed resistances still count.
 function spawnTraits(
   members: ReadonlyArray<Member>,
   carried: (item: string) => ItemId | undefined,

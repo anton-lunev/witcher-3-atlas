@@ -1,6 +1,3 @@
-// A monster template's traits: health type, resistances by level, the effects it is immune to,
-// flight, regeneration, oil category and the trophies and mutagens it carries (docs/data-sources.md,
-// Monster traits).
 import { Order, Schema } from "effect";
 import {
   type BestiaryEntry,
@@ -195,14 +192,6 @@ export function createTraits(
   abilities: Abilities,
   rules: TraitRules,
 ): (inputs: TraitInputs, ownBonuses: number) => MonsterTraits {
-  const bonusChanges = new Set(
-    [NPC_LEVEL_BONUS, MONSTER_LEVEL_BONUS].flatMap((bonus) => [...abilities.sums(bonus).keys()]),
-  );
-  const levelled = new Set(
-    RESISTANCE_ATTRIBUTES.flatMap(([type, attribute]) =>
-      bonusChanges.has(attribute) ? [type] : [],
-    ),
-  );
   return (inputs, ownBonuses) => {
     const own = [...inputs.abilities].map((ability) => [ability, 1] as const);
     const value = (attribute: string, extra: ReadonlyArray<readonly [string, number]> = []) =>
@@ -215,6 +204,10 @@ export function createTraits(
       healthType === "Vitality"
         ? NPC_LEVEL_BONUS
         : `${MONSTER_LEVEL_BONUS}${inputs.group ? "Group" : ""}${armoured ? "Armored" : ""}`;
+    const changes = abilities.sums(bonus);
+    const levelled = new Set(
+      RESISTANCE_ATTRIBUTES.flatMap(([type, attribute]) => (changes.has(attribute) ? [type] : [])),
+    );
     return {
       healthType,
       // Some monsters store 1 and gain their health from the level bonus.
@@ -237,7 +230,7 @@ export function createTraits(
       levelled,
       resistances: (bonuses) =>
         RESISTANCE_ATTRIBUTES.flatMap(([type, attribute]) => {
-          if (bonuses === undefined && bonusChanges.has(attribute)) return [];
+          if (bonuses === undefined && levelled.has(type)) return [];
           const raw = value(
             attribute,
             bonuses === undefined || bonuses === 0 ? [] : [[bonus, bonuses]],
@@ -303,9 +296,7 @@ export interface EntryTemplate {
   readonly bonuses: number | undefined;
 }
 
-// An entry's traits across its live templates: how many use each health type, the resistance
-// ranges at the levels the spawns give them (their own level when no spawn places them), the
-// immunities they share, the base oil of each category and every trophy or mutagen they carry.
+// Entry immunities require every live template, but one carrier suffices for a trophy or mutagen.
 export function entryTraits(
   templates: ReadonlyArray<EntryTemplate>,
   placed: (path: string) => ReadonlyArray<number | undefined>,

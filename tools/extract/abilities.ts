@@ -1,6 +1,3 @@
-// The character abilities of `gameplay/abilities/*.xml`: each ability's attribute sums, with those
-// its `is_ability` children add (docs/data-sources.md, Monster traits). The first definition of a
-// name wins; the `abilities_plus` copies are left out.
 import type { Game } from "./game.ts";
 import { elementsUnder, parseXml } from "./xml.ts";
 
@@ -67,10 +64,7 @@ export function readAbilities(game: Game): Abilities {
       own.set(name, { attributes, children });
     }
   }
-  const memo = new Map<string, ReadonlyMap<string, AttributeSum>>();
   const sumsOf = (name: string, seen: ReadonlySet<string>): ReadonlyMap<string, AttributeSum> => {
-    const known = memo.get(name);
-    if (known !== undefined) return known;
     const ability = own.get(name);
     if (ability === undefined || seen.has(name)) return new Map();
     const inner = new Set([...seen, name]);
@@ -80,10 +74,17 @@ export function readAbilities(game: Game): Abilities {
         sums.set(attribute, plus(sums.get(attribute) ?? NONE, sum));
       }
     }
-    memo.set(name, sums);
     return sums;
   };
-  const sums = (ability: string) => sumsOf(ability, new Set());
+  // Only cache roots. Within a cycle, a child's sum depends on the path to it.
+  const memo = new Map<string, ReadonlyMap<string, AttributeSum>>();
+  const sums = (ability: string) => {
+    const known = memo.get(ability);
+    if (known !== undefined) return known;
+    const result = sumsOf(ability, new Set());
+    memo.set(ability, result);
+    return result;
+  };
   return {
     sums,
     value: (abilities, attribute) => {

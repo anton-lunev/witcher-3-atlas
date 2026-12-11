@@ -37,6 +37,7 @@ test("a cold entry shows the whole journal, with only unlocked paragraphs, and r
   const { router } = await openApp(url);
   const back = vi.spyOn(router.history, "back");
   await expect.element(dialog().getByText("Wolves hunt in packs.")).toBeVisible();
+  await expect.element(dialog().getByRole("heading", { name: wolf, exact: true })).toHaveFocus();
   for (const text of [
     "Beasts",
     "Level 5–7 in the open world",
@@ -54,7 +55,7 @@ test("a cold entry shows the whole journal, with only unlocked paragraphs, and r
     full.negative,
     full.scaling,
     full.immune,
-    "Knock-down",
+    "Knock-down and Burning",
     full.carries,
     "Wolf Trophy",
     en.catalog.may,
@@ -96,6 +97,24 @@ test("a cold entry shows the whole journal, with only unlocked paragraphs, and r
   await close().click();
   await expect.poll(() => param("entity")).toBeNull();
   expect(back).not.toHaveBeenCalled();
+});
+
+test("the preview and journal mark full resistance as immune", async () => {
+  await openApp("/fixture-land");
+  await tab().click();
+  const name = browse.unnamed;
+  const label = fill(full.preview, { name });
+  await button(label).click();
+  const card = page.getByRole("dialog", { name: label });
+  const value = fill(en.monster.immuneValue, { value: "100%" });
+  await expect
+    .element(card.getByRole("row", { name: `Poison ${value}`, exact: true }))
+    .toBeVisible();
+  await button(fill(full.openPreview, { name })).click();
+  const journal = page.getByRole("dialog", { name: fill(full.dialog, { name }) });
+  await expect
+    .element(journal.getByRole("row", { name: `Poison ${value}`, exact: true }))
+    .toBeVisible();
 });
 
 test("a flying entry omits absent sections and presents the only health type without counts", async () => {
@@ -200,8 +219,11 @@ test("focus previews the row, keyboard opening traps focus and Escape goes back 
   await userEvent.keyboard("{Enter}");
   await expect.element(dialog()).toBeVisible();
   expect(param("entity")).toBe(entity);
+  await expect.element(dialog().getByRole("heading", { name: wolf, exact: true })).toHaveFocus();
+  expect(getComputedStyle(dialog().element()).outlineStyle).toBe("none");
   await userEvent.keyboard("{Tab}");
   await expect.element(button(full.copy)).toHaveFocus();
+  expect(getComputedStyle(button(full.copy).element()).outlineStyle).toBe("solid");
   await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
   const contract = dialog().getByRole("button", { name: /Contract: The Fixture Pack/ });
   await expect.element(contract).toHaveFocus();
@@ -217,6 +239,13 @@ test("focus previews the row, keyboard opening traps focus and Escape goes back 
 test("the view keeps its selection under the entry, and Copy link reopens only the full entry", async () => {
   const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   const { router } = await openApp(`/fixture-land?monster=${WOLF}`);
+  for (const name of ["Beast Oil", "Fixture Sword"]) {
+    const link = page
+      .getByRole("button", { name: new RegExp(`^${name},`) })
+      .getByText(name, { exact: true });
+    await expect.element(link).toBeVisible();
+    expect(getComputedStyle(link.element()).textDecorationLine).toBe("underline");
+  }
   await open().click();
   await expect.element(dialog()).toBeVisible();
   expect(param("monster")).toBe(WOLF);

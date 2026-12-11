@@ -57,7 +57,6 @@ export interface TraitNames {
   readonly health: (type: HealthType) => string;
 }
 
-// The locale's game string where the extract found one, else the page's own words.
 export function traitNames(
   labels: TraitLabels | undefined,
   strings: StringsFile | undefined,
@@ -65,7 +64,7 @@ export function traitNames(
 ): TraitNames {
   const game = (id: StringId | undefined) => {
     const text = textOf(strings, id);
-    return text === undefined ? undefined : plainGameText(text);
+    return text === undefined ? undefined : plainGameText(text).trim() || undefined;
   };
   return {
     resistance: (type) =>

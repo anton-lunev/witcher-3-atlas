@@ -12,7 +12,6 @@ import { useNamedItems } from "./useNamedItems.ts";
 export function MonsterDrops(props: {
   readonly drops: ReadonlyArray<LootTableId>;
   readonly uncertain: ReadonlyArray<LootTableId> | undefined;
-  // The trophies and mutagens every member of the spawn carries (docs/data-sources.md, Traits).
   readonly carries?: ReadonlyArray<ItemId> | undefined;
   readonly name: string;
   readonly loot: LootFile | undefined;

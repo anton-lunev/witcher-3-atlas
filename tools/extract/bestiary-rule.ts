@@ -291,9 +291,6 @@ export interface TemplateFacts extends TemplateInputs {
   readonly animal: boolean;
   // `npcGroupType` is `ENGT_Guard`, on the entity or in an AI tree's redefinition.
   readonly guard: boolean;
-  // For the traits (docs/data-sources.md, Monster traits): `CBuffImmunityParam.immunityTo`,
-  // `CAIFlyingMonsterCombat` in the AI tree, `isMonsterType_Group`, `monsterCategory` and the
-  // items its inventory always holds.
   readonly immunities: ReadonlyArray<number>;
   readonly flies: boolean;
   readonly group: boolean;
@@ -344,9 +341,10 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
       flies = true;
     }
   }
-  // An entry without `probability` always gives its item.
   const carried = inventoryEntries(resource)
-    .entries.filter(({ probability }) => probability === undefined || probability >= 100)
+    .entries.filter(
+      ({ lootable, probability }) => lootable && (probability === undefined || probability >= 100),
+    )
     .map(({ item }) => item);
   return {
     sfx,
@@ -680,28 +678,17 @@ export function createMonsterJoin(
                 ? change.level
                 : (facts.level ?? 1) + change.level;
         // The quest's `SetNPCLevel` runs after the spawn, so it wins over an initializer.
-        const levelAt = (level: number | undefined, spawn: SpawnFacts): number | undefined =>
+        const levelAt = (change: LevelChange | undefined, spawn = NO_SPAWN): number | undefined =>
           quest === "Runtime" || peaceful(spawn)
             ? undefined
-            : baseLevel(
-                { ...facts, level: quest?._tag === "Set" ? quest.level : level },
-                abilityLevel,
-              );
+            : baseLevel({ ...facts, level: levelOf(change) }, abilityLevel);
         join = {
           entry,
           by: own === undefined ? "rule" : "template",
           ruleEntry: own !== undefined && ruleEntry !== own ? ruleEntry : undefined,
-          level: levelAt(facts.level, NO_SPAWN),
+          level: levelAt(undefined),
           peaceful,
-          levelWith: (change, spawn = NO_SPAWN) =>
-            levelAt(
-              change === undefined
-                ? facts.level
-                : change._tag === "Set"
-                  ? change.level
-                  : (facts.level ?? 1) + change.level,
-              spawn,
-            ),
+          levelWith: levelAt,
           levelFakeAddon: facts.levelFakeAddon,
           traits: traitsOf(facts, levelBonuses(facts, abilityLevel)),
           bonusesWith: (change) =>

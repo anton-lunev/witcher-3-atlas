@@ -37,7 +37,6 @@ export function MonsterDetails(props: {
   readonly playerLevel?: number | undefined;
   // `totalSpawnLimit`, how many the spawn makes in all.
   readonly limit?: number | undefined;
-  // The spawn's own entry: health type, flight, resistances at its level, immunities, carried items.
   readonly traits?: MonsterSpawnEntry | undefined;
   readonly known?: boolean | undefined;
   readonly unlocked?: ReadonlySet<string> | undefined;

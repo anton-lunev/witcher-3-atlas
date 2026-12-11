@@ -604,6 +604,21 @@ test("the bestiary's art, names and every locale's descriptions are checked", ()
   expect(problems).toContain("bestiary strings of ru do not hold the bestiary's paragraphs");
 });
 
+test("trait labels must resolve in the main strings file", () => {
+  const dist = goodDist();
+  const file = entryOf(dist).bestiary!;
+  const path = join(dist, file);
+  const labels = {
+    effects: [{ effect: "Burning", nameStringId: "123" }],
+    resistances: [{ type: "Fire", nameStringId: "124" }],
+    health: [{ type: "Essence", nameStringId: "125" }],
+  };
+  writeFileSync(path, JSON.stringify({ ...(readJson(path) as object), labels }));
+  expect(validateDist(dist)).toEqual(
+    ["123", "124", "125"].map((id) => `unknown string: ${id} in ${file}`),
+  );
+});
+
 test("a bestiary entry a spawn or search row names, a spawn's nest pin and an entry's drops must exist", () => {
   const dist = goodDist();
   const entry = entryOf(dist);

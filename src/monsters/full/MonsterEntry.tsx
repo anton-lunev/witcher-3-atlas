@@ -6,7 +6,7 @@ import { lootAtom, successOf, useDataAtom } from "../../data/atlas-data.ts";
 import { lootIndex } from "../../data/loot-contents.ts";
 import { regionName } from "../../data/names.ts";
 import type { AtlasEntry, BestiaryEntry, StringsFile } from "../../data/schema.ts";
-import { formatList, formatNumber } from "../../i18n/numbers.ts";
+import { formatNumber } from "../../i18n/numbers.ts";
 import { saveBestiaryAtom } from "../../saves/save-view.ts";
 import { TEXT_BUTTON } from "../../ui/classes.ts";
 import { ItemTipsProvider } from "../../ui/ItemList.tsx";
@@ -23,7 +23,7 @@ import {
 } from "../model.ts";
 import { MonsterPicture } from "../MonsterPicture.tsx";
 import { Resistances } from "../Resistances.tsx";
-import { places, useTraitNames } from "../traits.ts";
+import { places, traitList, useTraitNames } from "../traits.ts";
 import { useNamedItems } from "../useNamedItems.ts";
 import { Weaknesses } from "../Weaknesses.tsx";
 import { MonsterLoot } from "./MonsterLoot.tsx";
@@ -63,7 +63,7 @@ export function MonsterEntry(props: {
   const counts = new Map(entry.regions.map((site) => [site.region, site.spawns]));
   const number = (value: number) => formatNumber(value, i18n.language);
   const names = useTraitNames(strings);
-  const immunities = (entry.immunities ?? []).map((effect) => names.effect(effect));
+  const immunities = (entry.immunities ?? []).map(names.effect);
   return (
     <ItemTipsProvider catalog={catalog} linkNames>
       <article
@@ -139,7 +139,7 @@ export function MonsterEntry(props: {
               <h5 className="font-medium text-w3-title w3-type-counter">
                 {t("monster.full.immune")}
               </h5>
-              <p>{formatList(immunities, i18n.language)}</p>
+              <p>{traitList(immunities, i18n.language)}</p>
             </section>
           )}
           <MonsterLoot entry={entry} name={owner} loot={loot} catalog={catalog} drops={drops} />

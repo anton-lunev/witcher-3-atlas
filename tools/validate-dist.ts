@@ -377,6 +377,9 @@ export function validateDist(
         ),
       ]),
       ...bestiary.quests.map(({ titleStringId }) => titleStringId),
+      ...(bestiary.labels?.resistances ?? []).map(({ nameStringId }) => nameStringId),
+      ...(bestiary.labels?.effects ?? []).map(({ nameStringId }) => nameStringId),
+      ...(bestiary.labels?.health ?? []).map(({ nameStringId }) => nameStringId),
     ];
     for (const id of names) {
       if (id !== undefined && englishIds !== undefined && !englishIds.has(id))

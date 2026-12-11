@@ -984,6 +984,8 @@ export const bestiaryPart: FixturePart = {
     // The menu labels a sign by the key of its name, which the table stores in lower case.
     { id: 9001130, text: "Igni", key: "igni" },
     { id: 9001131, text: "Aard", key: "aard" },
+    { id: 9001132, text: "Knock-down", key: "effect_knockdown" },
+    { id: 9001133, text: "Essence", key: "attribute_name_essence" },
   ],
   scripts: [
     { path: "game/npc/npc.ws", text: NPC_SCRIPT },
