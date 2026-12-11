@@ -165,6 +165,11 @@ const itemView = (name: string) =>
   page.getByRole("region", { name: fill(en.items.heading, { name }) });
 const owned = (name: string) => fill(en.gwent.checklist.owned, { name });
 const choose = (name: string) => fill(en.gwent.checklist.choose, { name });
+// A card's row: the label that ticks Owned, and the pin that opens where to get it.
+const row = (name: string) =>
+  panel()
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: choose(name), exact: true }) });
 const total = (count: number) =>
   panel().getByText(fill(en.gwent.checklist.total, { owned: count, total: 4 }));
 
@@ -180,19 +185,9 @@ test("on a desktop the Gwent cards tab lists the decks with their totals and kee
   await expect.element(total(0)).toBeVisible();
   await expect.element(panel().getByRole("button", { name: /Nilfgaardian Empire/u })).toBeVisible();
   await expect
-    .element(
-      panel()
-        .getByRole("button", { name: choose("Fixture Ballista") })
-        .getByText(en.gwent.checklist.noSourceShort),
-    )
+    .element(row("Fixture Ballista").getByText(en.gwent.checklist.noSourceShort))
     .toBeVisible();
-  await expect
-    .element(
-      panel()
-        .getByRole("button", { name: choose("Fixture Fog") })
-        .getByText(en.gwent.checklist.kind.random),
-    )
-    .toBeVisible();
+  await expect.element(row("Fixture Fog").getByText(en.gwent.checklist.kind.random)).toBeVisible();
   await act({ ref: owned("Fixture Hero"), action: "setChecked", args: [true] });
   await expect.element(total(1)).toBeVisible();
   await expect.poll(() => localStorage.getItem("atlas.progress")).toContain("gwent:fixture_hero");
@@ -215,6 +210,38 @@ test("on a desktop the Gwent cards tab lists the decks with their totals and kee
   expect(localStorage.getItem("atlas.leftTab")).toBe('"gwent"');
 });
 
+test("a press anywhere on a card's row ticks Owned, and the row's pin is its own Tab stop", async () => {
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openChecklist();
+  const check = page.getByRole("checkbox", { name: owned("Fixture Hero") });
+  const where = page.getByRole("button", { name: choose("Fixture Hero"), exact: true });
+  await row("Fixture Hero").getByText("Fixture Hero", { exact: true }).click();
+  await expect.element(check).toBeChecked();
+  await expect.element(total(1)).toBeVisible();
+  await expect.poll(() => param("item")).toBeNull();
+  // A press on the box itself toggles once, not twice through its row.
+  await check.click();
+  await expect.element(check).not.toBeChecked();
+  await check.click();
+  await userEvent.tab();
+  await expect.element(where).toHaveFocus();
+  await userEvent.tab({ shift: true });
+  await expect.element(check).toHaveFocus();
+  // Both are bridge controls of their own name, and the pin keeps the row's full height, 44 px wide.
+  const names = agent
+    .snapshot()
+    .filter((entry) => entry.offPage !== true)
+    .map((entry) => entry.label);
+  expect(names.filter((name) => name === owned("Fixture Hero"))).toHaveLength(1);
+  expect(names.filter((name) => name === choose("Fixture Hero"))).toHaveLength(1);
+  const pin = where.element().getBoundingClientRect();
+  const line = row("Fixture Hero").element().getBoundingClientRect();
+  expect(pin.width).toBe(44);
+  expect(pin.height).toBe(line.height);
+  expect(line.height).toBeGreaterThanOrEqual(44);
+  expect(Math.abs(pin.right - line.right)).toBeLessThanOrEqual(0.5);
+});
+
 test("a card's Show where to get opens its item view, Clear returns to the tab, and a place's card says how", async () => {
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await openChecklist();
@@ -226,6 +253,16 @@ test("a card's Show where to get opens its item view, Clear returns to the tab, 
     .toBeVisible();
   // The view takes the tabs' place while it is open.
   await expect.element(panel()).not.toBeInTheDocument();
+  // It closes with the place card's frameless 44 px ×, 4 px inside the frame's top right.
+  const clear = view.getByRole("button", {
+    name: fill(en.items.closeLabel, { heading: fill(en.items.heading, { name: "Fixture Hero" }) }),
+  });
+  const x = clear.element().getBoundingClientRect();
+  const frame = view.element().getBoundingClientRect();
+  expect([x.width, x.height]).toEqual([44, 44]);
+  expect(frame.right - x.right).toBe(4);
+  expect(x.top - frame.top).toBe(4);
+  expect(clear.element().textContent).toBe("");
   await expect.poll(() => [param("x"), param("y")]).not.toEqual(["0", "0"]);
   await act({
     ref: fill(en.items.closeLabel, { heading: fill(en.items.heading, { name: "Fixture Hero" }) }),
