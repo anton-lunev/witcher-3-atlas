@@ -107,14 +107,21 @@ export interface BrowseRow {
 
 const isSetTag = Schema.is(ItemSetTag);
 
-export function matchesLevel(item: SearchItem, from?: number, to?: number): boolean {
+export function matchesLevel(
+  item: { readonly level?: number | undefined; readonly levelMax?: number | undefined },
+  from?: number,
+  to?: number,
+): boolean {
   if (from === undefined && to === undefined) return true;
   if (item.level === undefined) return false;
   const high = item.levelMax ?? item.level;
   return (from === undefined || high >= from) && (to === undefined || item.level <= to);
 }
 
-export function matchesQuality(item: SearchItem, choice: QualityChoice): boolean {
+export function matchesQuality(
+  item: { readonly quality?: number | undefined; readonly setTag?: ItemSetTag | undefined },
+  choice: QualityChoice,
+): boolean {
   if (choice === "any") return true;
   if (isSetTag(choice)) return item.setTag === choice;
   // The game reads an item with no quality as common.
@@ -122,7 +129,7 @@ export function matchesQuality(item: SearchItem, choice: QualityChoice): boolean
 }
 
 const collators = new Map<string, Intl.Collator>();
-const collatorOf = (language: string | undefined): Intl.Collator => {
+export const collatorOf = (language: string | undefined): Intl.Collator => {
   const key = language ?? "";
   const known = collators.get(key) ?? new Intl.Collator(language);
   collators.set(key, known);
@@ -183,8 +190,11 @@ function sortedRows(
 export function browseCategories(
   file: SearchFile,
   wordOf: (id: StringId) => string | undefined,
+  extra: ReadonlyArray<string> = [],
 ): ReadonlyArray<{ readonly category: BrowseCategory; readonly name: string | undefined }> {
-  const held = new Set(file.items.map(({ category }) => browseCategory(category)));
+  const held = new Set(
+    [...file.items.map(({ category }) => category), ...extra].map(browseCategory),
+  );
   const order: ReadonlyArray<BrowseCategory> = [...CATEGORY_ORDER, OTHER_CATEGORY];
   return order.flatMap((category) => {
     if (!held.has(category)) return [];
@@ -194,8 +204,11 @@ export function browseCategories(
   });
 }
 
-export const heldSets = (file: SearchFile): ReadonlyArray<ItemSetTag> => {
-  const held = new Set(file.items.flatMap(({ setTag }) => setTag ?? []));
+export const heldSets = (
+  file: SearchFile,
+  extra: ReadonlyArray<ItemSetTag> = [],
+): ReadonlyArray<ItemSetTag> => {
+  const held = new Set([...file.items.flatMap(({ setTag }) => setTag ?? []), ...extra]);
   return SET_ORDER.filter((tag) => held.has(tag));
 };
 

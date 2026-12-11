@@ -1,0 +1,59 @@
+import { join } from "node:path";
+import { Schema } from "effect";
+import { expect, test } from "vitest";
+import { LootFile, SearchFile, StringsFile } from "../../src/data/schema.ts";
+import { lootWays } from "../../src/items/loot-ways.ts";
+import { readableCreature } from "../../tools/extract/loot-givers.ts";
+import { runExtract } from "../../tools/extract/run.ts";
+import { emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
+
+const out = emptyDir();
+await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
+const data = loadAtlas(out);
+const read = <S extends Schema.ConstraintDecoder<unknown>>(path: string | undefined, schema: S) =>
+  Schema.decodeUnknownSync(schema)(readJson(join(out, path ?? "")));
+const loot = read(data.atlas.loot, LootFile);
+const search = read(data.atlas.search, SearchFile);
+const strings = read(data.atlas.locales[0]?.strings, StringsFile);
+const giver = (id: string) => loot.tables.find((table) => table.id === id)?.giver;
+const nameOf = (id: string) => loot.items.find((item) => item.id === id)?.nameStringId;
+
+test("a creature's name is a readable form of its table, without the quest or living-world code", () => {
+  expect(readableCreature("_monster__Werewolf")).toBe("Werewolf");
+  expect(readableCreature("_monster__Panther_guardian")).toBe("Panther guardian");
+  expect(readableCreature("_monster__blackSpiderBoss")).toBe("black Spider Boss");
+  expect(readableCreature("_monster__q701_Bruxa")).toBe("Bruxa");
+  expect(readableCreature("_monster__lw_kenny")).toBe("kenny");
+});
+
+test("each table names its giver: a creature by the game's text, a nest's pool, a shop", () => {
+  expect(giver("_monster__Werewolf")).toEqual({
+    _tag: "Creature",
+    name: "Werewolf",
+    nameStringId: "9000751",
+  });
+  expect(Object.entries(strings.strings)).toContainEqual(["9000751", "Werewolf"]);
+  // The English table has no "Panther guardian": the readable table name stands in.
+  expect(giver("_monster__Panther_guardian")).toEqual({
+    _tag: "Creature",
+    name: "Panther guardian",
+  });
+  // The nest's table sits with the creatures', but a container draws from it.
+  expect(giver("Fixture Nest")).toEqual({ _tag: "Container" });
+  expect(giver("_store__fixture_trader")).toEqual({ _tag: "Shop" });
+});
+
+test("an essence lists the creatures that drop it, a chance only where the weights are whole", () => {
+  const essence = nameOf("Fixture Essence");
+  expect(essence).toBeDefined();
+  const ways = lootWays(loot, essence!);
+  // In the loot file's order of tables, which is by ID.
+  expect(ways.creatures).toEqual([
+    { name: "Panther guardian", nameStringId: undefined, chance: undefined },
+    { name: "Werewolf", nameStringId: "9000751", chance: { weight: 35, total: 113 } },
+  ]);
+  expect(ways).toMatchObject({ containers: true, shop: false, questLoot: false, quests: [] });
+  expect(lootWays(loot, essence!)).toBe(ways);
+  // The fixture's nest has no pin, so it is no place the essence may be.
+  expect(search.items.find((item) => item.nameStringId === essence)?.mayHold).toBeUndefined();
+});

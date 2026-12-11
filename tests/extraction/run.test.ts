@@ -432,6 +432,10 @@ test("the strings file holds only the strings a manifest or the legend refers to
       "9000721": "Upgrade the piece to unlock its bonuses.",
       "9000722": "Fixture Treasure Chest",
       "9000723": "Armor",
+      "9000744": "Fixture Crossbow",
+      "9000745": "Diagram: Fixture Crossbow",
+      "9000750": "Fixture Essence",
+      "9000751": "Werewolf",
       "9000800": "Fixture Smith",
       "9000801": "Fixture Armorer",
       "9000802": "Fixture Herbalist",
@@ -518,16 +522,16 @@ test("the coverage report counts every family", () => {
     // The crafted-only armour and its diagram, the reward trophy, the test item and the scabbard.
     {
       family: "items",
-      found: 19,
-      emitted: 14,
-      skipped: [{ reason: "in no loot table", count: 5 }],
+      found: 23,
+      emitted: 16,
+      skipped: [{ reason: "in no loot table", count: 7 }],
     },
-    { family: "loot-tables", found: 12, emitted: 12, skipped: [] },
+    { family: "loot-tables", found: 15, emitted: 15, skipped: [] },
     { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },
     { family: "pin-types", found: 9, emitted: 9, skipped: [] },
     { family: "pins", found: 11, emitted: 11, skipped: [] },
     { family: "pins", region: "fixture-land", found: 11, emitted: 11, skipped: [] },
-    { family: "strings", found: 81, emitted: 81, skipped: [] },
+    { family: "strings", found: 85, emitted: 85, skipped: [] },
     // The 18 world map rows of `UI_ELEMENTS`, none of which the fixture's world map movie holds.
     { family: "ui-elements", found: 16, emitted: 0, skipped: [] },
   ]);

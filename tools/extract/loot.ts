@@ -3,6 +3,7 @@ import {
   type ItemIconFile,
   type ItemLabels,
   type LootEntry,
+  type LootGiver,
   LootFile,
   type LootOdds,
   type LootTable,
@@ -454,6 +455,8 @@ export interface LootExtras {
   readonly quests: ReadonlyMap<string, string>;
   /** Quest GUID to its journal title string. */
   readonly titles: ReadonlyMap<string, number | undefined>;
+  /** Who gives each table's items (`lootGivers`). */
+  readonly givers?: ReadonlyMap<string, LootGiver>;
 }
 
 /** The categories whose game word, "Currency" and "Other", says nothing of an item (`item_category_other`, `item_category_misc`). */
@@ -554,7 +557,11 @@ export function buildLoot(
   }
   const tables = [...index.tables.values()]
     .toSorted(Order.mapInput(byName, (table: LootTableDraft) => table.name))
-    .map(tableJson);
+    .map((table) => {
+      const giver = extras?.givers?.get(table.name);
+      if (giver?._tag === "Quest" && giver.quest !== undefined) shownQuests.add(giver.quest);
+      return { ...tableJson(table), ...(giver === undefined ? {} : { giver }) };
+    });
   coverage.source({
     family: "loot-tables",
     found: index.tablesRead,

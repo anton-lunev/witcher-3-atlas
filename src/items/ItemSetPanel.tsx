@@ -150,6 +150,8 @@ export function SetItemsNote(props: {
         return t("items.set.note.sold", { item });
       case "picked":
         return t("items.set.note.picked", { item });
+      case "may":
+        return t("items.set.note.may", { item });
       case "found":
       case "won":
       case "random":

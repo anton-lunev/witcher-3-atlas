@@ -176,6 +176,26 @@ const LOOT_XML = xml([
   "</redxml>",
 ]);
 
+// Creature drops and a nest's own table (docs/data-sources.md, Loot givers): the werewolf's name is
+// in the English table, the guardian's is not; the nest table sits with the creatures' as the game's do.
+const MONSTERS_XML = xml([
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  "<redxml><definitions><loot_definitions>",
+  '\t<loot name="_monster__Werewolf" quantity_min="1" quantity_max="1">',
+  entry("Fixture Essence", 35),
+  entry("Fixture Bread", 78),
+  "\t</loot>",
+  '\t<loot name="_monster__Panther_guardian" quantity_min="1" quantity_max="1">',
+  entry("Fixture Essence", 2.5),
+  entry("Fixture Bread", 7.5),
+  "\t</loot>",
+  '\t<loot name="Fixture Nest" quantity_min="1" quantity_max="1">',
+  entry("Fixture Essence", 1),
+  entry("Fixture Coin", 3),
+  "\t</loot>",
+  "</loot_definitions></definitions></redxml>",
+]);
+
 // The bear set's bonus abilities, which the set bonus texts read (docs/data-sources.md, Item tooltip).
 const ABILITIES_XML = xml([
   '<?xml version="1.0" encoding="UTF-8"?>',
@@ -197,6 +217,7 @@ const SHOP_XML = xml([
   entry("Fixture Sword schematic", 3),
   entry("Fixture Armor", 3),
   entry("Fixture Gloves", 3),
+  entry("Fixture Crossbow schematic", 3),
   "\t</loot>",
   "</loot_definitions></definitions></redxml>",
 ]);
@@ -209,6 +230,10 @@ const CATEGORIES = new Map([
   ["Fixture Gryphon Armor", "armor"],
   ["Fixture Gryphon Armor schematic", "crafting_schematic"],
   ["Fixture Trophy", "trophy"],
+  ["Fixture Crossbow", "crossbow"],
+  ["Fixture Crossbow schematic", "crafting_schematic"],
+  ["Fixture Blade", "steelsword"],
+  ["Fixture Essence", "crafting_ingredient"],
   ["fixture_sword_test", "steelsword"],
 ]);
 
@@ -336,6 +361,12 @@ const ITEMS_XML = xml([
     [],
     ' localisation_key_description="item_desc_fixture_trophy" icon_path="icons/inventory/food/fixture_loaf_64x64.png"',
   ),
+  // A crossbow only its diagram crafts, the diagram sold by the trader; a blade nothing gives.
+  ...item("Fixture Crossbow", "item_name_fixture_crossbow", ["\t\t\t<tags>GryphonSet</tags>"]),
+  ...item("Fixture Crossbow schematic", "item_name_fixture_crossbow_schematic"),
+  ...item("Fixture Blade", "item_name_fixture_blade", ["\t\t\t<tags>WolfSet</tags>"]),
+  // Dropped by creatures and drawn from the nest's table, never always held.
+  ...item("Fixture Essence", "item_name_fixture_essence"),
   // Left out of the catalogue: a test item that borrows the sword's name, and a scabbard with no name.
   ...item("fixture_sword_test", "item_name_fixture_sword"),
   '\t\t<item name="Fixture Scabbard" category="steel_scabbards" />',
@@ -351,6 +382,11 @@ const ITEMS_XML = xml([
   '\t\t\t\t<schematic name_name="Fixture Gryphon Armor schematic" craftedItem_name="Fixture Gryphon Armor" craftedItemQuantity="1" craftsmanType_name="Armorer" craftsmanLevel_name="Master" price="400">',
   "\t\t\t\t\t<ingredients>",
   '\t\t\t\t\t\t<ingredient item_name="Fixture Bolt" quantity="3" />',
+  "\t\t\t\t\t</ingredients>",
+  "\t\t\t\t</schematic>",
+  '\t\t\t\t<schematic name_name="Fixture Crossbow schematic" craftedItem_name="Fixture Crossbow" craftedItemQuantity="1" craftsmanType_name="Blacksmith" craftsmanLevel_name="Journeyman" price="60">',
+  "\t\t\t\t\t<ingredients>",
+  '\t\t\t\t\t\t<ingredient item_name="Fixture Bolt" quantity="1" />',
   "\t\t\t\t\t</ingredients>",
   "\t\t\t\t</schematic>",
   "\t\t\t</crafting_schematics>",
@@ -419,6 +455,12 @@ export const lootPart: FixturePart = {
       path: "gameplay/items/def_loot_fixture_shop.xml",
       compression: 1,
       bytes: SHOP_XML,
+    },
+    {
+      bundle: BUNDLE,
+      path: "gameplay/items/def_loot_monsters.xml",
+      compression: 1,
+      bytes: MONSTERS_XML,
     },
     {
       bundle: BUNDLE,
@@ -522,7 +564,9 @@ export const lootPart: FixturePart = {
       bundle: BUNDLE,
       path: MONSTER_NEST,
       compression: 1,
-      bytes: lootTemplate("CMonsterNestEntity", [{ name: "nest", tables: ["fixture_odds"] }]),
+      bytes: lootTemplate("CMonsterNestEntity", [
+        { name: "nest", tables: ["fixture_odds", "Fixture Nest"] },
+      ]),
     },
     {
       bundle: BUNDLE,
@@ -641,5 +685,14 @@ export const lootPart: FixturePart = {
     },
     { id: 9000742, text: "Fixture Trophy", key: "item_name_fixture_trophy" },
     { id: 9000743, text: "A grateful errand-giver's token.", key: "item_desc_fixture_trophy" },
+    { id: 9000744, text: "Fixture Crossbow", key: "item_name_fixture_crossbow" },
+    {
+      id: 9000745,
+      text: "Diagram: Fixture Crossbow",
+      key: "item_name_fixture_crossbow_schematic",
+    },
+    { id: 9000746, text: "Fixture Blade", key: "item_name_fixture_blade" },
+    { id: 9000750, text: "Fixture Essence", key: "item_name_fixture_essence" },
+    { id: 9000751, text: "Werewolf", key: "fixture_werewolf" },
   ],
 };
