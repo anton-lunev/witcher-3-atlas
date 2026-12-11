@@ -984,6 +984,7 @@
     "hiddenParagraphs_many": "Ещё {{number}} абзацев откроются по ходу сюжета.",
     "hiddenParagraphs_other": "Ещё {{number}} абзаца откроются по ходу сюжета.",
     "nest": "Чудовища из этого логова",
+    "numbered": "{{name}} ({{number}})",
     "nestLink": "Открыть: {{name}}"
   }
 }

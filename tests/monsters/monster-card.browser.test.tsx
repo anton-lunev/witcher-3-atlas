@@ -3,13 +3,14 @@ import { RegistryContext } from "@effect/atom-react";
 import { Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import type { ReactNode } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { bestiaryStringsAtom, DEFAULT_LOCALE, lootAtom } from "../../src/data/atlas-data.ts";
 import { LootFile, type BestiaryId } from "../../src/data/schema.ts";
-import { i18nReady } from "../../src/i18n/i18n.ts";
+import i18n, { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { MonsterCard } from "../../src/monsters/MonsterCard.tsx";
 import { bestiaryIndex } from "../../src/monsters/model.ts";
@@ -138,6 +139,24 @@ test("a story spawn without a slot says it comes later, and a save's upscaled le
   // An entry with no text or picture has no bestiary disclosure.
   expect(page.getByRole("button", { name: /Bestiary entry/u }).query()).toBeNull();
   await view.unmount();
+});
+
+test("the card follows the English 12-hour and Russian 24-hour clocks", async () => {
+  await i18nReady;
+  const original = i18n.language;
+  onTestFinished(async () => {
+    await i18n.changeLanguage(original);
+  });
+  await render(shell(<MonsterCard spawn={wolves} index={index} strings={strings} />));
+  await expect
+    .element(
+      page.getByText(fill(en.monster.when.nightFromStart, { begin: "9:00 PM", end: "5:00 AM" })),
+    )
+    .toBeVisible();
+  await i18n.changeLanguage("ru");
+  await expect
+    .element(page.getByText(fill(ru.monster.when.nightFromStart, { begin: "21:00", end: "5:00" })))
+    .toBeVisible();
 });
 
 test("without a save the bestiary text shows its first paragraph until spoilers are shown", async () => {

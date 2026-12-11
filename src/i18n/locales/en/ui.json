@@ -912,6 +912,7 @@
     "hiddenParagraphs_one": "{{number}} more paragraph unlocks as the story goes on.",
     "hiddenParagraphs_other": "{{number}} more paragraphs unlock as the story goes on.",
     "nest": "Monsters from this nest",
+    "numbered": "{{name}} ({{number}})",
     "nestLink": "Open {{name}}"
   }
 }

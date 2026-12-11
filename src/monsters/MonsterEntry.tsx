@@ -20,6 +20,7 @@ export function MonsterEntry(props: {
   readonly entry: BestiaryEntry;
   readonly index: BestiaryIndex;
   readonly strings: StringsFile | undefined;
+  readonly controlName?: string | undefined;
   readonly loot: LootFile | undefined;
   // The spawn's templates' level; `upscaled`, the level enemy upscaling gives against a save's
   // player, once a save can tell it.
@@ -34,6 +35,7 @@ export function MonsterEntry(props: {
   const { t, i18n } = useTranslation();
   const { entry, index, strings } = props;
   const name = entryName(entry, strings);
+  const controlName = props.controlName ?? name;
   const family = familyOf(index, entry);
   const kind = family === undefined ? undefined : familyName(family, strings);
   const number = (value: number) => formatNumber(value, i18n.language);
@@ -45,7 +47,7 @@ export function MonsterEntry(props: {
         : t("catalog.range", { min: number(props.level.level), max: number(props.level.levelMax) });
   const titles = new Map(index.file.quests.map((quest) => [quest.id, quest.titleStringId]));
   return (
-    <section aria-label={name} className="grid gap-2 border-t border-w3-frame pt-2">
+    <section aria-label={controlName} className="grid gap-2 border-t border-w3-frame pt-2">
       <div className="flex items-center gap-2">
         {entry.icon === undefined ? null : (
           <img
@@ -74,10 +76,18 @@ export function MonsterEntry(props: {
           {props.known === true ? <p className="text-w3-quest">{t("monster.known")}</p> : null}
         </div>
       </div>
-      <Weaknesses weaknesses={entry.weaknesses} name={name} loot={props.loot} strings={strings} />
-      <MonsterDrops drops={entry.drops} name={name} loot={props.loot} strings={strings} />
+      <Weaknesses
+        weaknesses={entry.weaknesses}
+        name={controlName}
+        loot={props.loot}
+        strings={strings}
+      />
+      <MonsterDrops drops={entry.drops} name={controlName} loot={props.loot} strings={strings} />
       {entry.quests.length === 0 ? null : (
-        <section aria-label={t("monster.contractsOf", { name })} className="grid gap-1">
+        <section
+          aria-label={t("monster.contractsOf", { name: controlName })}
+          className="grid gap-1"
+        >
           <h5 className={HEADING}>{t("monster.contracts")}</h5>
           {entry.quests.map((quest) => (
             <QuestLink
@@ -85,14 +95,18 @@ export function MonsterEntry(props: {
               quest={quest}
               title={textOf(strings, titles.get(quest))}
               bare
-              owner={name}
+              owner={controlName}
             />
           ))}
         </section>
       )}
-      <BestiaryText entry={entry} name={name} unlocked={props.unlocked} />
+      <BestiaryText entry={entry} name={controlName} unlocked={props.unlocked} />
       {props.onShowAll === undefined ? null : (
-        <Button className={CATALOG_ACTION} onClick={props.onShowAll}>
+        <Button
+          className={CATALOG_ACTION}
+          aria-label={t("monster.showAll", { name: controlName })}
+          onClick={props.onShowAll}
+        >
           {t("monster.showAll", { name })}
         </Button>
       )}

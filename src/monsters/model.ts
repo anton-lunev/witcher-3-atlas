@@ -47,6 +47,24 @@ export function familyName(
   return text === undefined ? undefined : plainGameText(text);
 }
 
+export function distinctMonsterNames(
+  names: ReadonlyArray<string>,
+  numbered: (name: string, number: number) => string,
+): ReadonlyArray<string> {
+  const shared = new Set<string>();
+  const seen = new Map<string, number>();
+  for (const name of names) {
+    if (seen.has(name)) shared.add(name);
+    seen.set(name, 0);
+  }
+  return names.map((name) => {
+    if (!shared.has(name)) return name;
+    const number = (seen.get(name) ?? 0) + 1;
+    seen.set(name, number);
+    return numbered(name, number);
+  });
+}
+
 // A spawn hides when every one of its entries' families is hidden; an entry with no family never
 // hides (docs/ui.md section 6.28).
 export function spawnShown(

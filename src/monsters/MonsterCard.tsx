@@ -5,7 +5,15 @@ import { lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import type { BestiaryId, MonsterSpawn, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
-import { isNight, levelOf, minutesOfDay, timeSlotOf, type BestiaryIndex } from "./model.ts";
+import {
+  distinctMonsterNames,
+  entryName,
+  isNight,
+  levelOf,
+  minutesOfDay,
+  timeSlotOf,
+  type BestiaryIndex,
+} from "./model.ts";
 import { MonsterEntry } from "./MonsterEntry.tsx";
 
 const formatTime = (seconds: number, language: string | undefined): string =>
@@ -40,6 +48,14 @@ export function MonsterCard(props: {
   const loot = successOf(useDataAtom(lootAtom));
   const { spawn, index, strings } = props;
   const onShowAll = props.onShowAll;
+  const entries = spawn.entries.flatMap((each) => {
+    const entry = index.entries.get(each.entry);
+    return entry === undefined ? [] : [{ each, entry }];
+  });
+  const names = distinctMonsterNames(
+    entries.map(({ entry }) => entryName(entry, strings)),
+    (name, number) => t("monster.numbered", { name, number: formatNumber(number, i18n.language) }),
+  );
   return (
     <ItemTipsProvider>
       <div data-details className="mt-1 grid gap-2 px-3.5 pb-2 text-w3-body w3-type-counter">
@@ -47,24 +63,22 @@ export function MonsterCard(props: {
         {spawn.across === 0 ? null : (
           <p>{t("monster.area", { metres: formatNumber(spawn.across, i18n.language) })}</p>
         )}
-        {spawn.entries.map((each) => {
-          const entry = index.entries.get(each.entry);
-          return entry === undefined ? null : (
-            <MonsterEntry
-              key={each.entry}
-              entry={entry}
-              index={index}
-              strings={strings}
-              loot={loot}
-              level={levelOf(each)}
-              upscaled={props.upscaled?.(each.entry)}
-              limit={each.limit}
-              known={props.known?.has(each.entry)}
-              unlocked={props.unlocked}
-              onShowAll={onShowAll === undefined ? undefined : () => onShowAll(each.entry)}
-            />
-          );
-        })}
+        {entries.map(({ each, entry }, row) => (
+          <MonsterEntry
+            key={each.entry}
+            entry={entry}
+            index={index}
+            strings={strings}
+            controlName={names[row]}
+            loot={loot}
+            level={levelOf(each)}
+            upscaled={props.upscaled?.(each.entry)}
+            limit={each.limit}
+            known={props.known?.has(each.entry)}
+            unlocked={props.unlocked}
+            onShowAll={onShowAll === undefined ? undefined : () => onShowAll(each.entry)}
+          />
+        ))}
       </div>
     </ItemTipsProvider>
   );

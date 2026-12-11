@@ -540,6 +540,7 @@ export default interface Resources {
       "limit_other": "Up to {{number}} in all",
       "nest": "Monsters from this nest",
       "nestLink": "Open {{name}}",
+      "numbered": "{{name}} ({{number}})",
       "picture": "Bestiary picture of {{name}}",
       "showAll": "Show all {{name}} on the map",
       "spoilers": "Show spoilers",
