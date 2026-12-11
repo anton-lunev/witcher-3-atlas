@@ -14,8 +14,15 @@ import { AtomRegistry } from "effect/reactivity";
 import { type ReactNode, Suspense } from "react";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { AtlasEntry, FeaturesFile, RegionId, SearchFile, StringsFile } from "../src/data/schema.ts";
-import type { SearchTarget, ViewCentre } from "../src/search/index.ts";
+import {
+  AtlasEntry,
+  FeaturesFile,
+  RegionId,
+  SearchFile,
+  type StringId,
+  StringsFile,
+} from "../src/data/schema.ts";
+import type { SearchTarget } from "../src/search/index.ts";
 import { SearchBox } from "../src/ui/SearchBox.tsx";
 import { searchIndex } from "../tools/extract/search-index.ts";
 import { FILES } from "./agent/fixture.ts";
@@ -82,14 +89,14 @@ export const renderAtRegion = async (children: (region: RegionId) => ReactNode) 
 
 /**
  * The search box at `/fixture-land`, its choices in the page's region pushed onto `chosen`, the
- * map's centre at `centre`.
+ * items it opens there onto `items`.
  */
-export const renderSearch = (chosen: Array<SearchTarget> = [], centre?: ViewCentre) =>
+export const renderSearch = (chosen: Array<SearchTarget> = [], items: Array<StringId> = []) =>
   renderAtRegion((region) => (
     <SearchBox
       region={region}
-      centre={centre === undefined ? undefined : () => centre}
       onChoose={(target) => chosen.push(target)}
+      onItem={(name) => items.push(name)}
     />
   ));
 

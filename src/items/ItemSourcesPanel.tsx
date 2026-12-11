@@ -1,0 +1,184 @@
+import { Button } from "@ui-sdk/react/button";
+import type { TFunction } from "i18next";
+import { type ReactNode, useId } from "react";
+import { useTranslation } from "react-i18next";
+import { plainGameText, regionName, textOf } from "../data/names.ts";
+import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import { QuestLink } from "../quests/QuestLink.tsx";
+import { PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
+import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import { type ItemSources, type RegionTotal, regionTotals } from "./sources.ts";
+
+const SUB = "w3-type-counter text-w3-sub";
+const HEADING = "w3-type-counter text-w3-title";
+const ROW_BUTTON =
+  "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start odd:bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";
+
+// "Picked at 52 spots · Sold by 3 merchants", in the order search sums up an item.
+export function sourceSummary(
+  total: RegionTotal,
+  t: TFunction,
+  language: string | undefined,
+): string {
+  const part = (
+    key: "search.picked" | "search.soldByCount" | "search.foundInCount" | "items.wonFromCount",
+    count: number,
+  ) => (count === 0 ? [] : [t(key, { count, formatted: formatNumber(count, language) })]);
+  return [
+    ...part("search.picked", total.picked),
+    ...part("items.wonFromCount", total.won),
+    ...part("search.soldByCount", total.sold),
+    ...part("search.foundInCount", total.found),
+  ].join(" · ");
+}
+
+export type ItemSourcesState =
+  | { readonly _tag: "loading" }
+  | { readonly _tag: "failed" }
+  | { readonly _tag: "ready"; readonly file: SearchFile; readonly found: ItemSources | undefined };
+
+// docs/ui.md section 6.21: the panel chooses, the map shows. It names the item, sums up this
+// region's sources and lists the other regions that have any; no place is listed.
+export function ItemSourcesPanel(props: {
+  readonly name: StringId;
+  readonly state: ItemSourcesState;
+  readonly region: RegionId;
+  readonly regions: AtlasEntry["regions"];
+  readonly strings: StringsFile | undefined;
+  readonly onFit: (() => void) | undefined;
+  readonly onOpenItem: (name: StringId) => void;
+  readonly onRegion: (region: RegionId) => void;
+  readonly onClose: () => void;
+  readonly className?: string;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const headingId = useId();
+  const { state, strings } = props;
+  const game = (id: StringId | undefined) => {
+    const text = textOf(strings, id);
+    return text === undefined ? undefined : plainGameText(text);
+  };
+  const name = game(props.name) ?? t("items.unnamed");
+  const heading = t("items.heading", { name });
+  const found = state._tag === "ready" ? state.found : undefined;
+  const file = state._tag === "ready" ? state.file : undefined;
+  const totals = found === undefined ? [] : regionTotals(found);
+  const here = file === undefined ? -1 : file.regions.indexOf(props.region);
+  const hereTotal = totals.find((total) => total.region === here);
+  const others = totals.flatMap((total) => {
+    const id = file?.regions[total.region];
+    const listed = props.regions.find((each) => each.id === id);
+    return id === undefined || total.region === here
+      ? []
+      : [{ id, name: listed === undefined ? id : regionName(listed, strings), total }];
+  });
+  const diagrams = (found?.crafted ?? []).flatMap((at) => {
+    const diagram = file?.items[at];
+    const diagramName = game(diagram?.nameStringId);
+    return diagram === undefined || diagramName === undefined
+      ? []
+      : [{ diagram, name: diagramName }];
+  });
+  const quests = (found?.quests ?? []).flatMap((at) => {
+    const quest = file?.quests[at];
+    return quest === undefined ? [] : [quest];
+  });
+  const status =
+    state._tag === "loading"
+      ? t("items.loading")
+      : state._tag === "failed"
+        ? t("items.failed")
+        : found === undefined ||
+            (totals.length === 0 && diagrams.length === 0 && quests.length === 0)
+          ? t("items.unknown")
+          : undefined;
+  return (
+    <section
+      aria-labelledby={headingId}
+      className={`${PANEL_SOLID} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
+    >
+      <div className="flex items-start gap-2.5">
+        <ItemIcon icon={found?.icon} />
+        <div className="grid min-w-0 flex-1">
+          <h2 id={headingId} className="w3-type-row text-w3-text">
+            <span className="text-w3-sub">{t("items.where")} </span>
+            <span className={QUALITY.get(found?.quality ?? 1)}>{name}</span>
+          </h2>
+          {status === undefined ? (
+            <p className={SUB}>
+              {hereTotal === undefined
+                ? t("items.noneHere")
+                : t("items.here", { summary: sourceSummary(hereTotal, t, i18n.language) })}
+            </p>
+          ) : (
+            <p role="status" className={SUB}>
+              {status}
+            </p>
+          )}
+        </div>
+        <Button
+          onClick={props.onClose}
+          aria-label={t("items.closeLabel", { heading })}
+          className={`${TEXT_BUTTON} min-h-10 shrink-0 px-2`}
+        >
+          {t("items.close")}
+        </Button>
+      </div>
+      {props.onFit === undefined ? null : (
+        <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10 justify-self-start`}>
+          {t("items.fit")}
+        </Button>
+      )}
+      {diagrams.length === 0 ? null : (
+        <div className="grid gap-1">
+          <h3 className={HEADING}>{t("items.craftedFrom")}</h3>
+          <ul>
+            {diagrams.map(({ diagram, name: diagramName }) => (
+              <li key={diagram.nameStringId} className="contents">
+                <Button
+                  onClick={() => props.onOpenItem(diagram.nameStringId)}
+                  aria-label={t("items.craftedFromItem", { name: diagramName })}
+                  className={ROW_BUTTON}
+                >
+                  <ItemIcon icon={diagram.icon} />
+                  <span className={QUALITY.get(diagram.quality ?? 1)}>{diagramName}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {quests.length === 0 ? null : (
+        <div className="grid gap-1">
+          <h3 className={HEADING}>{t("items.rewards")}</h3>
+          {quests.map((quest) => (
+            <QuestLink key={quest.id} quest={quest.id} title={game(quest.titleStringId)} />
+          ))}
+        </div>
+      )}
+      {others.length === 0 ? null : (
+        <div className="grid gap-1">
+          <h3 className={HEADING}>{t("items.otherRegions")}</h3>
+          <ul>
+            {others.map((other) => {
+              const summary = sourceSummary(other.total, t, i18n.language);
+              return (
+                <li key={other.id} className="contents">
+                  <Button
+                    onClick={() => props.onRegion(other.id)}
+                    aria-label={t("items.regionLabel", { region: other.name, summary })}
+                    className={`${ROW_BUTTON} flex-col items-start gap-0`}
+                  >
+                    <span className="w3-type-row text-w3-text">{other.name}</span>
+                    <span className={SUB}>{summary}</span>
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}

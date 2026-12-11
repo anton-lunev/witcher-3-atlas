@@ -1,3 +1,4 @@
+import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { createContext, type ReactNode, use, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,6 +27,7 @@ import type {
 import { CardFactList, cardFacts } from "../gwent/GwentCardView.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { OpenItem } from "../items/open-item.ts";
 import { HOVER_DELAY_MS } from "../map/selection.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 
@@ -113,12 +115,19 @@ export function ItemTipsProvider(props: {
 function ItemPopover(props: {
   readonly id: ItemId;
   readonly label: string;
+  // The item's own name and its string ID, which the item view opens by.
+  readonly name: string;
+  readonly nameStringId: StringId | undefined;
   readonly tips: Tips;
   readonly children: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
+  const openItem = use(OpenItem);
+  const { nameStringId } = props;
   const trigger = useRef<HTMLButtonElement>(null);
   const [side, setSide] = useState<"right" | "bottom">("right");
+  // Held here so Where to get it can close it as the map takes over.
+  const [open, setOpen] = useState(false);
   const [anchor] = useState(() => ({
     getBoundingClientRect: (): DOMRect => {
       const outer = props.tips.list.current?.getBoundingClientRect();
@@ -129,10 +138,12 @@ function ItemPopover(props: {
   }));
   return (
     <Popover
+      open={open}
       openOnHover
       delay={HOVER_DELAY_MS}
-      onOpenChange={(open) => {
-        if (open) setSide(sideFor(props.tips.list.current));
+      onOpenChange={(next) => {
+        if (next) setSide(sideFor(props.tips.list.current));
+        setOpen(next);
       }}
     >
       <PopoverTrigger
@@ -158,8 +169,32 @@ function ItemPopover(props: {
           tabIndex={0}
           className="min-h-0 overflow-y-auto"
         >
-          <ItemTip id={props.id} />
+          {/* The craft's lines open their own view, closing this popover as the map takes over. */}
+          <OpenItem
+            value={
+              openItem === undefined
+                ? undefined
+                : (name) => {
+                    setOpen(false);
+                    openItem(name);
+                  }
+            }
+          >
+            <ItemTip id={props.id} />
+          </OpenItem>
         </div>
+        {openItem === undefined || nameStringId === undefined ? null : (
+          <Button
+            onClick={() => {
+              setOpen(false);
+              openItem(nameStringId);
+            }}
+            aria-label={t("items.openLabel", { name: props.name })}
+            className="mt-2 self-start text-start text-w3-quest underline underline-offset-2 transition-colors ease-out hover:text-w3-bright pointer-coarse:min-h-11"
+          >
+            {t("items.open")}
+          </Button>
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -238,7 +273,13 @@ export function ItemLine(props: {
       {tips === undefined ? (
         <span className="flex items-center gap-2">{content}</span>
       ) : (
-        <ItemPopover id={props.id} tips={tips} label={label}>
+        <ItemPopover
+          id={props.id}
+          tips={tips}
+          label={label}
+          name={name}
+          nameStringId={item?.nameStringId}
+        >
           {content}
         </ItemPopover>
       )}
@@ -374,13 +415,24 @@ function RefLine(props: {
   readonly strings: StringsFile | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
+  const openItem = use(OpenItem);
   const { item, strings } = props;
+  const name = itemName(strings, item.nameStringId, item.item);
+  const { nameStringId } = item;
   return (
     <li className="flex items-center gap-2">
       <ItemIcon icon={item.icon} />
-      <span className={QUALITY.get(item.quality ?? 1)}>
-        {itemName(strings, item.nameStringId, item.item)}
-      </span>
+      {openItem === undefined || nameStringId === undefined ? (
+        <span className={QUALITY.get(item.quality ?? 1)}>{name}</span>
+      ) : (
+        <Button
+          onClick={() => openItem(nameStringId)}
+          aria-label={t("items.openLabel", { name })}
+          className={`text-start underline decoration-w3-sub underline-offset-2 hover:text-w3-bright ${QUALITY.get(item.quality ?? 1) ?? ""}`}
+        >
+          {name}
+        </Button>
+      )}
       <span className={`${SUB} tabular-nums`}>
         {t("catalog.quantity", { number: formatNumber(item.quantity, i18n.language) })}
       </span>

@@ -21,6 +21,8 @@ import {
   splitResolution,
   type IndoorPins,
 } from "./features.ts";
+import { dimOtherPins } from "./highlight.ts";
+import { HIGHLIGHT_PIN_LAYER_Z } from "./layer-order.ts";
 import { useMap } from "./MapContext.ts";
 import type { PinArtSet } from "./pin-art.ts";
 import { createPlaceLabels } from "./place-labels.ts";
@@ -36,6 +38,8 @@ export function FeatureLayer(props: {
   readonly placeNames?: boolean;
   readonly indoor: IndoorPins;
   readonly regionPins?: ReadonlyArray<Feature>;
+  // Pins a view asks for: drawn over the other pins, which dim while this layer is on the map.
+  readonly highlight?: boolean;
 }): null {
   const map = useMap();
   const grouped = useAtomValue(groupPinsAtom);
@@ -54,8 +58,11 @@ export function FeatureLayer(props: {
     return { layer, names };
   });
   const { layer, names } = layers;
+  const highlight = props.highlight === true;
   useEffect(() => {
+    if (highlight) layer.setZIndex(HIGHLIGHT_PIN_LAYER_Z);
     map.addLayer(layer);
+    const undim = highlight ? dimOtherPins(map, layer) : undefined;
     if (names !== undefined) map.addLayer(names.group);
     const restyle = () => names?.restyle();
     layer.on("change", restyle);
@@ -70,8 +77,9 @@ export function FeatureLayer(props: {
       layer.un("change", restyle);
       if (names !== undefined) map.removeLayer(names.group);
       map.removeLayer(layer);
+      undim?.();
     };
-  }, [map, layer, names]);
+  }, [map, layer, names, highlight]);
   useEffect(() => {
     if (props.placeNames !== undefined) {
       setPlaceNames(layer, props.placeNames);

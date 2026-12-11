@@ -1165,7 +1165,8 @@ export const SearchQuest = Schema.Struct({
 export type SearchQuest = typeof SearchQuest.Type;
 
 // How the item is had, as indexes in the file's `spots`: the merchants who sell it, the notable
-// containers or treasure pins that always hold it, and the herb kinds it is picked from.
+// containers or treasure pins that always hold it, and the herb kinds it is picked from; and as
+// indexes in `items`, the diagrams and formulae that craft it (absent before 2026-12-10).
 export const SearchItem = Schema.Struct({
   nameStringId: StringId,
   icon: Schema.optionalKey(ItemIconFile),
@@ -1173,6 +1174,7 @@ export const SearchItem = Schema.Struct({
   sold: Schema.Array(Schema.Natural),
   found: Schema.Array(Schema.Natural),
   picked: Schema.Array(Schema.Natural),
+  crafted: Schema.optionalKey(Schema.Array(Schema.Natural)),
 });
 export type SearchItem = typeof SearchItem.Type;
 
@@ -1211,9 +1213,16 @@ export const SearchFile = Schema.Struct({
     return [
       ...[...spots, ...quests].flatMap((entry) => region(entry.region) ?? []),
       ...items.flatMap((item) => [
-        ...(item.sold.length + item.found.length + item.picked.length === 0
+        ...(item.sold.length +
+          item.found.length +
+          item.picked.length +
+          (item.crafted?.length ?? 0) ===
+        0
           ? [`item ${item.nameStringId} has no place`]
           : []),
+        ...(item.crafted ?? []).flatMap((at) =>
+          at < items.length ? [] : [`diagram ${at} is past the ${items.length} items`],
+        ),
         ...item.sold.flatMap((at) => merchant(at) ?? []),
         ...item.found.flatMap((at) => holder(at) ?? []),
         ...item.picked.flatMap((at) => spot(["Herb"], "a herb")(at) ?? []),

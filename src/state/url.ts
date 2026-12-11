@@ -1,6 +1,13 @@
 import { getRouteApi, useRouterState } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
-import { FeatureId, FloorId, QuestId, RegionId, type ObjectiveId } from "../data/schema.ts";
+import {
+  FeatureId,
+  FloorId,
+  QuestId,
+  RegionId,
+  StringId,
+  type ObjectiveId,
+} from "../data/schema.ts";
 import type { Camera } from "../map/camera.ts";
 
 // By ID, not the route object: this file does not import the router, so no cycle forms.
@@ -17,6 +24,9 @@ export const SEARCH_FIELDS = {
   quest: QuestId,
   // A quest-start pin chosen on the map; never together with `sel`.
   start: QuestId,
+  // The item whose sources the map shows, by its name's string ID (docs/ui.md section 6.21). A
+  // number, as the router reads a bare `item=1077`; a string would be written quoted.
+  item: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 } as const;
 
 export type RegionSearch = {
@@ -56,6 +66,7 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
     floor: pick(SEARCH_FIELDS.floor, input["floor"]),
     quest: pick(SEARCH_FIELDS.quest, input["quest"]),
     start: pick(SEARCH_FIELDS.start, input["start"]),
+    item: pick(SEARCH_FIELDS.item, input["item"]),
     layer: undefined,
   };
 }
@@ -66,6 +77,11 @@ export function oneSelection(patch: Partial<RegionSearch>): Partial<RegionSearch
   if (patch.start !== undefined) return { ...patch, sel: undefined };
   return patch;
 }
+
+const decodeStringId = Schema.decodeSync(StringId);
+export const itemOf = (search: Pick<RegionSearch, "item">): StringId | undefined =>
+  search.item === undefined ? undefined : decodeStringId(String(search.item));
+export const itemParam = (name: StringId): number => Number(name);
 
 export function cameraOf(search: RegionSearch): Camera | undefined {
   const { x, y, res } = search;

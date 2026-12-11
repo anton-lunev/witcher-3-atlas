@@ -9,3 +9,5 @@ export const OBJECTIVE_LAYER_Z = FAST_TRAVEL_LABEL_LAYER_Z + 1;
 // The hovered or selected place name, over the quest marks so it always reads.
 export const HIGHLIGHT_LABEL_LAYER_Z = OBJECTIVE_LAYER_Z + 1;
 export const PLACE_LABEL_LAYER_Z = PIN_LAYER_Z - 1;
+// Pins a view asks for (an item's sources) over the other pins, under the fast-travel names.
+export const HIGHLIGHT_PIN_LAYER_Z = PIN_LAYER_Z + 0.5;

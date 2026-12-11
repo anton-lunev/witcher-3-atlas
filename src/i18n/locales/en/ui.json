@@ -270,8 +270,8 @@
     "soldByCount_other": "Sold by {{formatted}} merchants",
     "foundInCount_one": "Found in {{formatted}} place",
     "foundInCount_other": "Found in {{formatted}} places",
-    "placesOf": "Where to get {{name}}",
-    "back": "Back to all results",
+    "craftedCount_one": "Crafted from {{formatted}} diagram or formula",
+    "craftedCount_other": "Crafted from {{formatted}} diagrams or formulae",
     "reward": "Reward in {{quest}}",
     "groups": {
       "places": "Places",
@@ -287,6 +287,28 @@
       "items": "Show all {{formatted}} items",
       "cards": "Show all {{formatted}} Gwent card results"
     }
+  },
+  "items": {
+    "where": "Where to get",
+    "heading": "Where to get {{name}}",
+    "unnamed": "This item",
+    "loading": "Loading where to get it…",
+    "failed": "Where to get it could not load. Try again later.",
+    "unknown": "The atlas knows no merchant, fixed container, plant or recipe that gives this.",
+    "noneHere": "None in this region",
+    "here": "Here: {{summary}}",
+    "wonFromCount_one": "Won from {{formatted}} player",
+    "wonFromCount_other": "Won from {{formatted}} players",
+    "fit": "Show all on the map",
+    "close": "Clear",
+    "closeLabel": "Clear {{heading}}",
+    "craftedFrom": "Crafted from",
+    "craftedFromItem": "Crafted from {{name}}",
+    "rewards": "Reward in",
+    "otherRegions": "Other regions",
+    "regionLabel": "{{region}}, {{summary}}",
+    "open": "Where to get it",
+    "openLabel": "Where to get {{name}}"
   },
   "about": {
     "heading": "About this atlas",

@@ -1,0 +1,215 @@
+import { catalogFeature, containerSymbol, containerTitle, featureId } from "../data/catalog.ts";
+import type { HerbRows } from "../data/catalog.ts";
+import { pinTypeLabel, plainGameText, textOf } from "../data/names.ts";
+import { Schema } from "effect";
+import {
+  WorldPosition,
+  type Feature,
+  type ItemIconFile,
+  type LegendFile,
+  type SearchFile,
+  type SearchSpot,
+  type StringId,
+  type StringsFile,
+} from "../data/schema.ts";
+
+const position = Schema.decodeSync(WorldPosition);
+
+// How a place gives the thing, by the list of the search file that names it (docs/data-sources.md,
+// Search index): the verb follows the list, never the spot's kind.
+export type SourceHow = "sold" | "found" | "picked" | "won";
+
+export interface Source {
+  readonly at: number;
+  readonly spot: SearchSpot;
+  readonly how: SourceHow;
+}
+
+export interface ItemSources {
+  readonly kind: "item" | "card";
+  readonly name: StringId;
+  readonly icon: ItemIconFile | undefined;
+  readonly quality: number | undefined;
+  readonly sources: ReadonlyArray<Source>;
+  // The diagrams and formulae that craft it, as indexes in the file's `items`.
+  readonly crafted: ReadonlyArray<number>;
+  // The quests that reward it, as indexes in the file's `quests`; only a Gwent card has any.
+  readonly quests: ReadonlyArray<number>;
+}
+
+export interface RegionTotal {
+  readonly region: number;
+  readonly sold: number;
+  readonly found: number;
+  // Plants, not herb kinds: a kind's spot counts every plant of it in its region.
+  readonly picked: number;
+  readonly won: number;
+}
+
+export const totalOf = (total: RegionTotal): number =>
+  total.sold + total.found + total.picked + total.won;
+
+const byFile = new WeakMap<SearchFile, Map<StringId, ItemSources | undefined>>();
+
+// The item of that name, else the Gwent card of that name: an item line knows only its name.
+// Cached per file and name, so the result keeps its identity across renders.
+export function findSources(file: SearchFile, name: StringId): ItemSources | undefined {
+  const cached = byFile.get(file) ?? new Map<StringId, ItemSources | undefined>();
+  byFile.set(file, cached);
+  if (cached.has(name)) return cached.get(name);
+  const found = resolve(file, name);
+  cached.set(name, found);
+  return found;
+}
+
+function resolve(file: SearchFile, name: StringId): ItemSources | undefined {
+  const listed = (lists: ReadonlyArray<readonly [SourceHow, ReadonlyArray<number>]>) =>
+    lists.flatMap(([how, spots]) =>
+      spots.flatMap((at) => {
+        const spot = file.spots[at];
+        return spot === undefined ? [] : [{ at, spot, how }];
+      }),
+    );
+  const item = file.items.find((each) => each.nameStringId === name);
+  if (item !== undefined) {
+    return {
+      kind: "item",
+      name,
+      icon: item.icon,
+      quality: item.quality,
+      sources: listed([
+        ["picked", item.picked],
+        ["found", item.found],
+        ["sold", item.sold],
+      ]),
+      crafted: item.crafted ?? [],
+      quests: [],
+    };
+  }
+  const card = file.cards.find((each) => each.nameStringId === name);
+  if (card === undefined) return undefined;
+  return {
+    kind: "card",
+    name,
+    icon: card.picture,
+    quality: undefined,
+    sources: listed([
+      ["won", card.won],
+      ["found", card.found],
+      ["sold", card.sold],
+    ]),
+    crafted: [],
+    quests: card.quests,
+  };
+}
+
+// Each region with a source, in the file's order.
+export function regionTotals(found: ItemSources): ReadonlyArray<RegionTotal> {
+  const totals = new Map<number, { sold: number; found: number; picked: number; won: number }>();
+  for (const { spot, how } of found.sources) {
+    const total = totals.get(spot.region) ?? { sold: 0, found: 0, picked: 0, won: 0 };
+    totals.set(spot.region, total);
+    total[how] += spot._tag === "Herb" ? spot.count : 1;
+  }
+  return [...totals]
+    .toSorted(([one], [other]) => one - other)
+    .map(([region, total]) => ({ region, ...total }));
+}
+
+// The region with the most sources, the first in the file's order on a tie.
+export function busiestRegion(totals: ReadonlyArray<RegionTotal>): number | undefined {
+  let best: RegionTotal | undefined;
+  for (const total of totals)
+    if (best === undefined || totalOf(total) > totalOf(best)) best = total;
+  return best?.region;
+}
+
+export interface PinSources {
+  readonly features: ReadonlyArray<Feature>;
+  readonly catalog: ReadonlyArray<Feature>;
+  readonly herbs: HerbRows;
+  readonly spotName: (spot: SearchSpot) => string;
+}
+
+// The region's sources as pins: the page's own pin where it has one, every plant of a herb kind,
+// and a pin made from the spot for the rest (a merchant's later place, a card's container).
+export function sourcePins(
+  found: ItemSources,
+  region: number,
+  from: PinSources,
+): ReadonlyArray<Feature> {
+  const byId = new Map<string, Feature>();
+  for (const pin of from.catalog) byId.set(pin.id, pin);
+  for (const pin of from.features) byId.set(pin.id, pin);
+  const pins = new Map<string, Feature>();
+  for (const { spot } of found.sources) {
+    if (spot.region !== region) continue;
+    if (spot._tag === "Herb") {
+      for (const point of from.herbs.byKind.get(spot.item) ?? []) {
+        pins.set(
+          point.id,
+          catalogFeature(point.id, "Herb", from.spotName(spot), point.position, point.floorId),
+        );
+      }
+      continue;
+    }
+    const own = byId.get(spot.sel);
+    if (own !== undefined) {
+      pins.set(own.id, own);
+      continue;
+    }
+    if (spot.x === undefined || spot.y === undefined) continue;
+    pins.set(
+      spot.sel,
+      catalogFeature(
+        featureId(spot.sel),
+        spot._tag === "Container" ? containerSymbol(spot.kind) : spot.pinType,
+        from.spotName(spot),
+        position({ x: spot.x, y: spot.y, z: 0 }),
+        spot.floor,
+      ),
+    );
+  }
+  return [...pins.values()];
+}
+
+// A spot's name as search shows it: its own, else its kind's.
+export function spotName(
+  spot: SearchSpot,
+  strings: StringsFile | undefined,
+  legend: LegendFile | undefined,
+): string {
+  if (spot._tag === "Container") return containerTitle(spot.kind, spot.name, strings);
+  const own = textOf(strings, spot.name);
+  if (own !== undefined) return plainGameText(own);
+  return spot._tag === "Herb" ? spot.item : pinTypeLabel(spot.pinType, strings, legend);
+}
+
+// The last answer while every argument is the same object, so the map's layer keeps its pins.
+function lastCall<A extends ReadonlyArray<unknown>, R>(f: (...args: A) => R): (...args: A) => R {
+  let last: { readonly args: A; readonly result: R } | undefined;
+  return (...args) => {
+    if (last !== undefined && args.every((arg, at) => arg === last?.args[at])) return last.result;
+    const result = f(...args);
+    last = { args, result };
+    return result;
+  };
+}
+
+export const regionSourcePins = lastCall(
+  (
+    found: ItemSources,
+    region: number,
+    features: ReadonlyArray<Feature>,
+    catalog: ReadonlyArray<Feature>,
+    herbs: HerbRows,
+    strings: StringsFile | undefined,
+    legend: LegendFile | undefined,
+  ): ReadonlyArray<Feature> =>
+    sourcePins(found, region, {
+      features,
+      catalog,
+      herbs,
+      spotName: (spot) => spotName(spot, strings, legend),
+    }),
+);
