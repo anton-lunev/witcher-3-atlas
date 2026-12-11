@@ -13,7 +13,7 @@ import type {
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
-import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { LIST_ACTION, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
@@ -27,8 +27,6 @@ import type { ItemCatalogState } from "./useItemCatalog.ts";
 
 const SUB = "w3-type-counter text-w3-sub";
 const HEADING = "w3-type-counter text-w3-title";
-const ROW_BUTTON =
-  "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start odd:bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";
 
 // "Picked at 52 spots · Sold by 3 merchants", in the order search sums up an item.
 export function sourceSummary(
@@ -223,14 +221,14 @@ export function ItemSourcesPanel(props: {
       )}
       {diagrams.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.craftedFrom")}</h3>
+          <h3 className={`${HEADING} w3-list-icon-heading`}>{t("items.craftedFrom")}</h3>
           <ul>
             {diagrams.map(({ diagram, name: diagramName }) => (
-              <li key={diagram.nameStringId} className="contents">
+              <li key={diagram.nameStringId} className="odd:bg-w3-list-band">
                 <Button
                   onClick={() => props.onOpenItem(diagram.nameStringId)}
                   aria-label={t("items.craftedFromItem", { name: diagramName })}
-                  className={ROW_BUTTON}
+                  className={LIST_ACTION}
                 >
                   <ItemIcon icon={diagram.icon} />
                   <span className={QUALITY.get(diagram.quality ?? 1)}>{diagramName}</span>
@@ -242,7 +240,7 @@ export function ItemSourcesPanel(props: {
       )}
       {quests.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.rewards")}</h3>
+          <h3 className={`${HEADING} w3-list-inset`}>{t("items.rewards")}</h3>
           <div className={QUEST_LIST}>
             {quests.map((quest) => (
               <QuestLink key={quest.id} quest={quest.id} title={questTitle(quest.titleStringId)} />
@@ -252,16 +250,16 @@ export function ItemSourcesPanel(props: {
       )}
       {others.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.otherRegions")}</h3>
+          <h3 className={`${HEADING} w3-list-inset`}>{t("items.otherRegions")}</h3>
           <ul>
             {others.map((other) => {
               const summary = sourceSummary(other.total, t, i18n.language);
               return (
-                <li key={other.id} className="contents">
+                <li key={other.id} className="odd:bg-w3-list-band">
                   <Button
                     onClick={() => props.onRegion(other.id)}
                     aria-label={t("items.regionLabel", { region: other.name, summary })}
-                    className={`${ROW_BUTTON} flex-col items-start gap-0`}
+                    className={`${LIST_ACTION} flex-col items-start gap-0`}
                   >
                     <span className="w3-type-row text-w3-text">{other.name}</span>
                     <span className={SUB}>{summary}</span>

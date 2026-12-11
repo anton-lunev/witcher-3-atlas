@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Maximize2Icon, Minimize2Icon } from "lucide-react";
-import { use, useRef, useState, type MouseEventHandler, type ReactNode, type Ref } from "react";
+import { useRef, useState, type MouseEventHandler, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -32,16 +32,12 @@ import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
 import { cardExpandedAtom } from "../state/preferences.ts";
 import { CARD_COMPACT_PERCENT, CARD_PANEL, TEXT_BUTTON } from "./classes.ts";
+import { CardHeader, CARD_TITLE, TITLE_ROOM } from "./CardHeader.tsx";
 import { CloseButton } from "./CloseButton.tsx";
 import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { FoundToggle } from "./FoundToggle.tsx";
-import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 import { GuideLinks, useGuideSites } from "./GuideLinks.tsx";
 import { HeaderButton } from "./HeaderButton.tsx";
-
-// Header control insets are derived in docs/ui.md §6.8.
-const TITLE_ROOM = { 1: "px-12", 2: "px-23", 3: "px-34" } as const;
-const TITLE = "pt-2.25 text-center leading-w3-card! wrap-anywhere text-w3-title w3-type-title";
 
 interface Entrance {
   readonly building: boolean;
@@ -78,7 +74,6 @@ export function FeatureCard({
   readonly ref?: Ref<HTMLElement>;
 }): ReactNode {
   const { t } = useTranslation();
-  const band = use(GameUiContext)?.symbols.get("tooltipDelimiter");
   const [expanded, setExpanded] = useAtom(cardExpandedAtom);
   const [tall, setTall] = useState(false);
   const titleProbe = useRef<HTMLDivElement>(null);
@@ -97,7 +92,7 @@ export function FeatureCard({
     const header = probe?.parentElement;
     if (content == null || card == null || body == null || probe == null || header == null) return;
     const measure = () => {
-      // Expand can wrap the title and keep itself visible. Measure the band without it.
+      // Expand can wrap the title and keep itself visible. Measure the header without it.
       const extraTitleHeight = header.offsetHeight - probe.offsetHeight;
       setTall(
         card.offsetHeight - body.clientHeight + content.offsetHeight - extraTitleHeight >
@@ -128,47 +123,43 @@ export function FeatureCard({
       // The floating card keeps its 16 px under the frame, as the tooltip does (docs/ui.md §6.8).
       className={`${CARD_PANEL} flex max-h-full min-h-0 flex-col ${props.floating === true ? "mb-4" : ""}`}
     >
-      {/* The title block holds the whole band, so the body starts under the band and nothing scrolls
-          behind it; the band follows the last line when the title wraps (docs/ui.md §6.8). */}
-      <div className="relative shrink-0 pb-2.25">
-        {band === undefined ? null : (
-          <div
-            className="pointer-events-none absolute right-px bottom-0 left-0.5"
-            style={{ height: band.height }}
-          >
-            <GameSymbol name="tooltipDelimiter" className="h-full w-full" />
-          </div>
-        )}
-        <h3 className={`relative ${TITLE_ROOM[controls]} ${TITLE}`}>{props.title}</h3>
+      {/* The header sits above the scrolling body, so nothing scrolls behind the title and a group
+          heading sticks flush under it (docs/ui.md §6.8). */}
+      <CardHeader
+        title={props.title}
+        room={controls}
+        controls={
+          <>
+            {props.onCopyLink === undefined ? null : (
+              <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
+            )}
+            {!expandable ? null : (
+              // The name is the action, so no aria-expanded: a screen reader would say both.
+              <HeaderButton
+                label={expanded ? t("feature.collapse") : t("feature.expand")}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? (
+                  <Minimize2Icon aria-hidden="true" className="size-5" />
+                ) : (
+                  <Maximize2Icon aria-hidden="true" className="size-5" />
+                )}
+              </HeaderButton>
+            )}
+            <CloseButton label={t("feature.close")} onClick={props.onClose} />
+          </>
+        }
+      >
         {props.floating !== true ? null : (
           <div
             ref={titleProbe}
             aria-hidden="true"
-            className={`invisible absolute inset-x-0 top-0 pb-2.25 ${TITLE_ROOM[baseControls]} ${TITLE}`}
+            className={`invisible absolute inset-x-0 top-0 ${TITLE_ROOM[baseControls]} ${CARD_TITLE}`}
           >
             {props.title}
           </div>
         )}
-        <div className="absolute right-1 bottom-0 flex">
-          {props.onCopyLink === undefined ? null : (
-            <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
-          )}
-          {!expandable ? null : (
-            // The name is the action, so no aria-expanded: a screen reader would say both.
-            <HeaderButton
-              label={expanded ? t("feature.collapse") : t("feature.expand")}
-              onClick={() => setExpanded(!expanded)}
-            >
-              {expanded ? (
-                <Minimize2Icon aria-hidden="true" className="size-5" />
-              ) : (
-                <Maximize2Icon aria-hidden="true" className="size-5" />
-              )}
-            </HeaderButton>
-          )}
-          <CloseButton label={t("feature.close")} onClick={props.onClose} />
-        </div>
-      </div>
+      </CardHeader>
       {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. The
           padding takes the last text line's one pixel of overflow, which showed a track. */}
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-0.5 w3-scroll">
@@ -274,7 +265,6 @@ function FeatureDetails({
       ))}
     </ul>
   );
-  // The description sits 4 px under the delimiter, which the title block now holds (docs/ui.md §6.8).
   return (
     <div data-details className="mt-1 flex flex-col items-center gap-2 px-3.5 text-center">
       {description === undefined ? null : (

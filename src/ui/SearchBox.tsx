@@ -56,7 +56,6 @@ import {
 } from "../search/types.ts";
 import { itemParam, parseRegionSearch } from "../state/url.ts";
 import { leftTabAtom, panelOpenAtom, pickedHerbsAtom } from "../state/preferences.ts";
-import { FIELD_FRAME } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { QUALITY } from "./item-quality.ts";
 
@@ -78,7 +77,7 @@ const symbolFilesById = memoize(
     new Map(file.symbols.map((symbol) => [symbol.id, symbol.legend.files])),
 );
 
-const RESULT_ROW = "bg-w3-row w3-type-row px-2.5 py-1 text-w3-text";
+const RESULT_ROW = "bg-w3-list-band w3-type-row px-2.5 py-1 text-w3-text";
 const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere pointer-coarse:min-h-11 transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
 const MORE = "more:";
 const LIMIT = "limit:";
@@ -103,21 +102,17 @@ const MORE_LABELS = {
   monsters: "search.more.monsters",
 } as const satisfies Record<SearchGroup, string>;
 
-function SearchInput({
-  live = false,
-  ...props
-}: Omit<ComponentProps<typeof AutocompleteInput>, "className"> & {
-  // The live field sits over map tiles, so its placeholder is clearer (docs/ui.md section 6.4).
-  readonly live?: boolean;
-}): ReactNode {
+function SearchInput(
+  props: Omit<ComponentProps<typeof AutocompleteInput>, "className">,
+): ReactNode {
   const { t } = useTranslation();
   return (
-    <div className={FIELD_FRAME}>
+    <div className="flex w3-frame-input w3-sel-map">
       <AutocompleteInput
         aria-label={t("search.label")}
         name="search"
         placeholder={t("search.placeholder")}
-        className={`h-12.5 min-w-0 flex-1 cursor-text px-2.25 text-w3-field text-w3-input transition-colors ease-out hover:text-w3-bright ${live ? "placeholder:text-w3-input/70 hover:placeholder:text-w3-bright" : "placeholder:text-w3-input/40 hover:placeholder:text-w3-bright/70"}`}
+        className="h-12.5 min-w-0 flex-1 cursor-text w3-control px-2 text-w3-field transition-colors ease-out placeholder:text-w3-muted"
         {...props}
       />
     </div>
@@ -549,27 +544,21 @@ export function SearchBox({
       }}
     >
       <div className="relative">
-        {/* The blur keeps map labels from reading through the field (docs/ui.md section 6.4). */}
-        <div className="w3-glass">
-          <SearchInput
-            ref={ref}
-            live
-            aria-keyshortcuts={keyShortcuts}
-            onFocus={() => setWanted(true)}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-              // The list's own Escape keeps the text and reaches the page, whose Escape clears the
-              // map's selection. Here Escape clears the field, and while results show it stops there.
-              if (shown) event.stopPropagation();
-              setQuery("");
-              setExpanded([]);
-              setOpen(false);
-            }}
-          />
-        </div>
-        {/* Outside the popup, so the status is in the page before its message; it lies over
-            what follows the field, as the list does. A sibling of the field's glass, not inside
-            it: a blur inside another blurs nothing but its parent. */}
+        <SearchInput
+          ref={ref}
+          aria-keyshortcuts={keyShortcuts}
+          onFocus={() => setWanted(true)}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+            // The list's own Escape keeps the text and reaches the page, whose Escape clears the
+            // map's selection. Here Escape clears the field, and while results show it stops there.
+            if (shown) event.stopPropagation();
+            setQuery("");
+            setExpanded([]);
+            setOpen(false);
+          }}
+        />
+        {/* Outside the popup so the status is in the page before its message. */}
         <AutocompleteEmpty
           data-label-cover=""
           className={`${RESULT_ROW} absolute inset-x-0 top-full z-1 w3-glass text-w3-sub empty:hidden`}

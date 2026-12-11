@@ -7,6 +7,7 @@ import type { TextureFixture } from "./write-texture-cache.ts";
 import {
   type FixtureChunk,
   type FixtureProperty,
+  type FixtureValue,
   optionalProp,
   prop,
   writeResource,
@@ -27,6 +28,12 @@ export const BANDIT = "characters/npc_entities/humans/fixture_bandit.w2ent";
 export const SPIRIT_WOLF = "characters/npc_entities/monsters/fixture_wolf_spirit.w2ent";
 export const ALPHA_WOLF = "characters/npc_entities/monsters/fixture_wolf_alpha.w2ent";
 export const LEVEL_PHASE = "quests/fixture/fixture_wolf_levels.w2phase";
+export const TAME_WOLF = "characters/npc_entities/monsters/fixture_wolf_tame.w2ent";
+export const LOST_WOLF = "dlc/bob/data/characters/npc_entities/monsters/fixture_wolf_lost.w2ent";
+export const DOG = "characters/npc_entities/animals/fixture_dog.w2ent";
+export const GUARD_WOLF = "characters/npc_entities/monsters/fixture_wolf_guard.w2ent";
+export const CONTRACT_WOLF = "characters/npc_entities/monsters/fixture_wolf_contract.w2ent";
+export const ATTITUDE_PHASE = "quests/fixture/fixture_wolf_attitudes.w2phase";
 
 const guidOf = (n: number): string =>
   `BE570000-00000000-00000000-${n.toString(16).toUpperCase().padStart(8, "0")}`;
@@ -38,6 +45,8 @@ export const WOLF_N = 0x10;
 export const HOUND_N = 0x20;
 export const BAT_N = 0x30;
 const ORPHAN_N = 0x40;
+export const CUT_N = 0x50;
+export const CUT_GUID = guidOf(CUT_N);
 export const WOLF_GUID = guidOf(WOLF_N);
 export const HOUND_GUID = guidOf(HOUND_N);
 export const BAT_GUID = guidOf(BAT_N);
@@ -186,10 +195,14 @@ interface MonsterTemplate {
   readonly sfx?: string;
   // The loot tables of its one `CR4LootParam`.
   readonly loot?: ReadonlyArray<string>;
+  // One `CAIProfile` each: its own group first, then an included template's.
+  readonly attitudeGroups?: ReadonlyArray<string>;
+  // `CMonsterParam.monsterCategory`: an index in `EMonsterCategory`, in the game's order.
+  readonly monsterCategory?: number;
+  // An AI tree's `CAINPCGroupTypeRedefinition`.
+  readonly npcGroupType?: string;
   // `CBuffImmunityParam.immunityTo`: indexes in the fixture's `EEffectType`.
   readonly immunities?: ReadonlyArray<number>;
-  // `CMonsterParam.monsterCategory`: an index in the fixture's `EMonsterCategory`.
-  readonly category?: number;
   // `CAutoEffectsParam.autoEffects`.
   readonly autoEffects?: ReadonlyArray<string>;
   // An AI tree with `CAIFlyingMonsterCombat`, or with only the flying spawn animation.
@@ -198,28 +211,33 @@ interface MonsterTemplate {
   readonly inventory?: ReadonlyArray<string>;
 }
 
-// A quest's script block that sets an NPC's level; quests.ts has the general form but imports this file.
-const levelBlock = (fn: string, tag: string, name: string, level: number): FixtureChunk => ({
+// A quest's script block; quests.ts has the general form but imports this file.
+const questBlock = (
+  fn: string,
+  parameters: ReadonlyArray<readonly [string, string, FixtureValue]>,
+): FixtureChunk => ({
   className: "CQuestScriptBlock",
   parent: 0,
   properties: [
     prop("functionName", "CName", fn),
-    prop("parameters", "array:2,0,QuestScriptParam", [
-      {
-        struct: [
-          prop("name", "CName", "npcTag"),
-          prop("value", "CVariant", { variant: { type: "CName", value: tag } }),
-        ],
-      },
-      {
+    prop(
+      "parameters",
+      "array:2,0,QuestScriptParam",
+      parameters.map(([name, type, value]) => ({
         struct: [
           prop("name", "CName", name),
-          prop("value", "CVariant", { variant: { type: "Int32", value: level } }),
+          prop("value", "CVariant", { variant: { type, value } }),
         ],
-      },
-    ]),
+      })),
+    ),
   ],
 });
+
+const levelBlock = (fn: string, tag: string, name: string, level: number): FixtureChunk =>
+  questBlock(fn, [
+    ["npcTag", "CName", tag],
+    [name, "Int32", level],
+  ]);
 
 // A template as the game cooks one: the entity object, then its parameters as children of chunk 0.
 const monsterTemplate = (spec: MonsterTemplate): Uint8Array =>
@@ -281,6 +299,32 @@ const monsterTemplate = (spec: MonsterTemplate): Uint8Array =>
               properties: [prop("sfxTag", "CName", spec.sfx)],
             },
           ]),
+      ...(spec.attitudeGroups ?? []).map((group, index) => ({
+        className: "CAIProfile",
+        parent: 0,
+        properties: [
+          ...(index === 0 ? [] : [prop("wasIncluded", "Bool", true)]),
+          prop("attitudeGroup", "CName", group),
+        ],
+      })),
+      ...(spec.monsterCategory === undefined
+        ? []
+        : [
+            {
+              className: "CMonsterParam",
+              parent: 0,
+              properties: [prop("monsterCategory", "Int32", spec.monsterCategory)],
+            },
+          ]),
+      ...(spec.npcGroupType === undefined
+        ? []
+        : [
+            {
+              className: "CAINPCGroupTypeRedefinition",
+              parent: 0,
+              properties: [prop("npcGroupType", "ENPCGroupType", spec.npcGroupType)],
+            },
+          ]),
       ...traitChunks(spec),
     ],
   });
@@ -292,7 +336,10 @@ const traitChunks = (spec: MonsterTemplate): ReadonlyArray<FixtureChunk> => {
     3 +
     (spec.included === undefined ? 0 : 1) +
     (spec.loot === undefined ? 0 : 1) +
-    (spec.sfx === undefined ? 0 : 1);
+    (spec.sfx === undefined ? 0 : 1) +
+    (spec.attitudeGroups?.length ?? 0) +
+    (spec.monsterCategory === undefined ? 0 : 1) +
+    (spec.npcGroupType === undefined ? 0 : 1);
   const chunks: Array<FixtureChunk> = [];
   if (spec.immunities !== undefined) {
     chunks.push({
@@ -301,16 +348,6 @@ const traitChunks = (spec: MonsterTemplate): ReadonlyArray<FixtureChunk> => {
       properties: [
         prop("name", "String", "buff_immunity"),
         prop("immunityTo", "array:2,0,Int32", spec.immunities),
-      ],
-    });
-  }
-  if (spec.category !== undefined) {
-    chunks.push({
-      className: "CMonsterParam",
-      parent: 0,
-      properties: [
-        prop("name", "String", "monster_params"),
-        prop("monsterCategory", "Int32", spec.category),
       ],
     });
   }
@@ -363,6 +400,18 @@ const traitChunks = (spec: MonsterTemplate): ReadonlyArray<FixtureChunk> => {
   }
   return chunks;
 };
+
+// The attitude files: pairs either way round, and parent groups.
+const attitudes = (lines: ReadonlyArray<string>): Uint8Array =>
+  new TextEncoder().encode(
+    [
+      '\uFEFF<?xml version="1.0" encoding="UTF-8"?>',
+      "<Attitudes>",
+      ...lines,
+      "</Attitudes>",
+      "",
+    ].join("\r\n"),
+  );
 
 // The resource lists' aliases, with the game's backslashes and tab padding.
 const aliases = (entries: ReadonlyArray<readonly [string, string]>): Uint8Array =>
@@ -555,14 +604,34 @@ const EFFECT_SCRIPT = [
   "",
 ].join("\r\n");
 
-export const CATEGORY_INDEX = { Beast: 1, Vampire: 2, Specter: 3 } as const;
+// `EMonsterCategory` in the game's order, which `MC_ANIMAL` in bestiary-rule.ts counts on; the
+// switch names the oils' attack power of three categories only.
+const CATEGORIES = [
+  "NotSet",
+  "Relic",
+  "Necrophage",
+  "Cursed",
+  "Beast",
+  "Insectoid",
+  "Vampire",
+  "Specter",
+  "Draconide",
+  "Hybrid",
+  "Troll",
+  "Human",
+  "Unused",
+  "Magicals",
+  "Animal",
+] as const;
+export const CATEGORY_INDEX = {
+  Beast: CATEGORIES.indexOf("Beast"),
+  Vampire: CATEGORIES.indexOf("Vampire"),
+  Specter: CATEGORIES.indexOf("Specter"),
+};
 const TYPES_SCRIPT = [
   "enum EMonsterCategory",
   "{",
-  "\tMC_NotSet,",
-  "\tMC_Beast,",
-  "\tMC_Vampire,",
-  "MC_Specter",
+  ...CATEGORIES.map((name, at) => `\tMC_${name}${at === CATEGORIES.length - 1 ? "" : ","}`),
   "}",
   "",
   "function MonsterCategoryToAttackPowerBonus(type : EMonsterCategory) : name",
@@ -679,6 +748,17 @@ export const bestiaryPart: FixturePart = {
         descriptions: [[0, 9001114]],
       }),
     ),
+    // A cut creature: its name is a string no table holds, as `bigbadwolf.journal`'s.
+    resource(
+      `${BESTIARY}/fixture_cut.journal`,
+      creature({
+        n: CUT_N,
+        tag: "FixtureCut",
+        parent: FAMILY_GUID,
+        name: 9001199,
+        descriptions: [[0, 9001114]],
+      }),
+    ),
     resource(
       "gameplay/globals/resources/gameplay.xml",
       aliases([
@@ -704,7 +784,7 @@ export const bestiaryPart: FixturePart = {
         sfx: "sfx_fixture_wolf",
         loot: ["_monster__Fixture_wolf"],
         immunities: [EFFECT_INDEX.Knockdown, EFFECT_INDEX.WellFed, EFFECT_INDEX.Burning],
-        category: CATEGORY_INDEX.Beast,
+        monsterCategory: CATEGORY_INDEX.Beast,
         autoEffects: ["AutoVitalityRegen"],
         inventory: ["Fixture Wolf trophy", "fixture_wolf_claws"],
       }),
@@ -719,7 +799,7 @@ export const bestiaryPart: FixturePart = {
         included: ["mon_fixture_wolf"],
         sfx: "sfx_fixture_wolf",
         immunities: [EFFECT_INDEX.Knockdown, EFFECT_INDEX.ShrineAard],
-        category: CATEGORY_INDEX.Beast,
+        monsterCategory: CATEGORY_INDEX.Beast,
         ai: "spawn-flying",
         inventory: ["Fixture Wolf trophy"],
       }),
@@ -732,7 +812,7 @@ export const bestiaryPart: FixturePart = {
         abilities: ["mon_fixture_wolf", "mon_fixture_regen"],
         sfx: "sfx_fixture_wolf",
         loot: ["_monster__Fixture_wolf", "_monster_add__Fixture_trophies"],
-        category: CATEGORY_INDEX.Beast,
+        monsterCategory: CATEGORY_INDEX.Beast,
         autoEffects: ["AutoVitalityRegen"],
       }),
     ),
@@ -743,7 +823,7 @@ export const bestiaryPart: FixturePart = {
         level: 30,
         abilities: ["mon_fixture_bat"],
         immunities: [EFFECT_INDEX.Poison, EFFECT_INDEX.Bleeding, EFFECT_INDEX.AxiiGuardMe],
-        category: CATEGORY_INDEX.Vampire,
+        monsterCategory: CATEGORY_INDEX.Vampire,
         ai: "flying",
         inventory: ["Fixture Bat mutagen"],
       }),
@@ -775,6 +855,110 @@ export const bestiaryPart: FixturePart = {
         level: 3,
         abilities: ["mon_fixture_wolf"],
         sfx: "sfx_fixture_wolf",
+      }),
+    ),
+    // Friendly toward the player through its parent group; the included `monsters` group is not its own.
+    resource(
+      TAME_WOLF,
+      monsterTemplate({
+        level: 5,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+        attitudeGroups: ["fixture_tame_wolves", "monsters"],
+      }),
+    ),
+    // The add-on's file turns its group from hostile to neutral.
+    resource(
+      LOST_WOLF,
+      monsterTemplate({
+        level: 5,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+        attitudeGroups: ["fixture_lost_wolves"],
+      }),
+    ),
+    resource(
+      DOG,
+      monsterTemplate({
+        level: 5,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+        attitudeGroups: ["fixture_wild_wolves"],
+        monsterCategory: 14,
+      }),
+    ),
+    // Neutral until its quest moves it into a group hostile to the player's parent group.
+    resource(
+      CONTRACT_WOLF,
+      monsterTemplate({
+        level: 6,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+        attitudeGroups: ["fixture_contract_wolves"],
+      }),
+    ),
+    // Level 2 and no ability level: a guard still gets the bonus.
+    resource(
+      GUARD_WOLF,
+      monsterTemplate({
+        level: 2,
+        abilities: [],
+        sfx: "sfx_fixture_wolf",
+        npcGroupType: "ENGT_Guard",
+      }),
+    ),
+    resource(
+      "gameplay/globals/attitudes.xml",
+      attitudes([
+        '    <Attitude GroupName1="player" GroupName2="fixture_pets" AttitudeValue="Friendly" />',
+        '    <Attitude GroupName1="fixture_lost_wolves" GroupName2="player" AttitudeValue="Hostile" />',
+        '    <Attitude GroupName1="fixture_wild_wolves" GroupName2="player" AttitudeValue="Hostile" />',
+        '    <Attitude GroupName1="monsters" GroupName2="fixture_pets" AttitudeValue="Hostile" />',
+        '    <Attitude GroupName1="fixture_contract_wolves" GroupName2="player" AttitudeValue="Neutral" />',
+        '    <Attitude GroupName1="fixture_monsters" GroupName2="humans" AttitudeValue="Hostile" />',
+        '    <ParentGroup Group="fixture_tame_wolves" Parent="fixture_pets" />',
+        '    <ParentGroup Group="player" Parent="humans" />',
+        '    <ParentGroup Group="fixture_den_wolves" Parent="fixture_monsters" />',
+      ]),
+    ),
+    resource(
+      "dlc/bob/data/gameplay/globals/attitudes.xml",
+      attitudes([
+        '    <Attitude GroupName1="fixture_lost_wolves" GroupName2="player" AttitudeValue="Neutral" />',
+      ]),
+    ),
+    resource(
+      ATTITUDE_PHASE,
+      writeResource({
+        chunks: [
+          { className: "CQuestPhase", properties: [] },
+          questBlock("AssignNPCGroupAttitudeQuest", [
+            ["npcTag", "CName", "fixture_contract_wolf"],
+            ["attGroup", "CName", "fixture_den_wolves"],
+          ]),
+          questBlock("SetGroupAttitudeQuest", [
+            ["srcGroup", "CName", "player"],
+            ["dstGroup", "CName", "fixture_raiders"],
+            ["attitude", "EAIAttitude", "AIA_Hostile"],
+          ]),
+          questBlock("SetGroupAttitudeQuest", [
+            ["srcGroup", "CName", "fixture_pets"],
+            ["dstGroup", "CName", "fixture_raiders"],
+            ["attitude", "EAIAttitude", "AIA_Hostile"],
+          ]),
+          // Resetting a temporary group moves the NPC nowhere.
+          questBlock("AssignNPCTemporaryGroupAttitudeQuest", [
+            ["npcTag", "CName", "fixture_calm_wolf"],
+            ["attGroup", "CName", "fixture_monsters"],
+            ["priority", "EAttitudeGroupPriority", "AGP_Default"],
+            ["value", "Bool", false],
+          ]),
+          questBlock("SetAttitudeTowardsNPC", [
+            ["npcTag", "CName", "fixture_angry_wolf"],
+            ["targetTag", "CName", "PLAYER"],
+            ["attitude", "EAIAttitude", "AIA_Hostile"],
+          ]),
+        ],
       }),
     ),
     resource(

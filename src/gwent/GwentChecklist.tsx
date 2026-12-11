@@ -151,7 +151,7 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
           {shown.map((group) => (
             <AccordionItem key={group.faction} value={factionName(group.faction)}>
               <AccordionHeader render={<h3 />}>
-                <AccordionTrigger className="group/deck w3-sel-map flex min-h-11 w-full cursor-pointer items-center gap-2 bg-w3-row px-2 text-start text-w3-muted uppercase transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-open:text-w3-header-open">
+                <AccordionTrigger className="group/deck w3-sel-map flex min-h-11 w-full cursor-pointer items-center gap-2 bg-w3-row ps-21 pe-2 text-start text-w3-muted uppercase transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-open:text-w3-header-open">
                   <span className="min-w-0 flex-1 truncate text-xl/[1.1]">
                     {factionName(group.faction)}
                   </span>
@@ -175,7 +175,7 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
                       }
                       // A row is 3.5 rem: the 52 px art and 2 px above and below it. Its estimate keeps the
                       // list's height, so a scroll position comes back whole (docs/ui.md 9.2).
-                      className="flex items-stretch [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] data-current:bg-w3-row-pressed"
+                      className="flex items-stretch [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] odd:bg-w3-list-band data-current:bg-w3-row-hover"
                     >
                       <label className="group/shortcut-check w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1 py-0.5 ps-1 pe-1 transition-colors ease-out hover:bg-w3-row-hover has-focus-visible:after:visible">
                         <OwnedCheck

@@ -14,7 +14,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { LeftTab } from "../state/preferences.ts";
-import { PANEL, PANEL_GLASS } from "./classes.ts";
+import { CONTROL_FRAME } from "./classes.ts";
 
 // The panels below 64 rem: one top row over the map, and the card, filters, journal and Gwent cards
 // as tabs in a bottom sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
@@ -24,16 +24,16 @@ export type PanelTab = "card" | LeftTab;
 export const PEEK: SnapPoint = "6.5rem";
 export const HALF: SnapPoint = 0.5;
 
-const ICON_BUTTON = `${PANEL_GLASS} w3-sel-map grid size-12 shrink-0 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright`;
+const ICON_BUTTON =
+  "w3-control w3-frame w3-sel-map grid size-12 shrink-0 cursor-pointer place-items-center transition-colors ease-out";
 // The game menu's tab: its label colour at rest, its band and a black label when selected, no pulse
 // and widths from the labels, not the selection, so a change of tab moves nothing (docs/ui.md section 12).
 const TAB =
-  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-auto cursor-pointer items-center justify-center px-1 lg:px-2 pt-px text-center text-w3-arrow-tab w3-type-panel-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
+  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-auto cursor-pointer items-center justify-center px-1 lg:px-2 pt-px text-center text-w3-control-text w3-type-panel-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
 const TAB_LABEL = "min-w-0 wrap-anywhere leading-none";
-// Glass over the map like the panel it opens; inside the phone's glass sheet it takes the plain fill (docs/ui.md §4.2).
 // In the side panel, labels too long for one row wrap to a second; elsewhere a panel or the sheet's
 // peek sits one tab row below.
-const TAB_LIST = "flex shrink-0 side:flex-wrap gap-1 p-1";
+const TAB_LIST = `${CONTROL_FRAME} flex shrink-0 side:flex-wrap gap-1 p-[calc(--spacing(1)-var(--w3-line))]`;
 
 export function MapTopRow(props: {
   readonly start: ReactNode;
@@ -118,7 +118,7 @@ export function PanelTabs(props: {
       }}
       className="flex min-h-0 flex-1 flex-col gap-2.5"
     >
-      <TabsList aria-label={t("layout.choose")} className={`${PANEL} ${TAB_LIST}`}>
+      <TabsList aria-label={t("layout.choose")} className={TAB_LIST}>
         {props.card === undefined ? null : (
           <TabsTab value="card" className={TAB} onClick={() => props.onValueChange("card")}>
             <span className={TAB_LABEL}>{t("layout.card")}</span>
@@ -275,7 +275,7 @@ export function LeftPanel(props: {
         ref={props.listRef}
         data-map-cover="left"
         aria-label={t("layout.choose")}
-        className={`${PANEL_GLASS} ${TAB_LIST} ${props.listClassName}`}
+        className={`${TAB_LIST} ${props.listClassName}`}
       >
         {tab("filters", t("filters.heading"))}
         {tab("quests", t("quests.heading"), props.questKeys)}

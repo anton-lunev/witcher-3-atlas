@@ -332,6 +332,12 @@ export function validateDist(
   };
   for (const entry of bestiary?.entries ?? []) {
     for (const table of entry.drops) requireTable(atlas.bestiary ?? "", table);
+    const drops = new Set(entry.drops);
+    for (const table of entry.uncertainDrops ?? []) {
+      if (!drops.has(table)) {
+        problems.add(`uncertain drop not in drops: ${table} of ${entry.id} in ${atlas.bestiary}`);
+      }
+    }
   }
   for (const table of loot?.tables ?? []) {
     if (table.giver?._tag !== "Creature") continue;

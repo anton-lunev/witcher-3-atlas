@@ -337,6 +337,7 @@ test("an unplaced community source whose file names worlds of several regions is
         entity: 0,
       },
       template: LOST_TRADER,
+      spawnTags: [],
       worlds,
       // No action names a world, so the phase falls back to the file's worlds; nothing places it.
       phases: [

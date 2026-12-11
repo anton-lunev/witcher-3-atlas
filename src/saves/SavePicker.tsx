@@ -26,12 +26,10 @@ import {
 } from "./progress.ts";
 import { saveChoiceAtom, saveSourceAtom } from "./save-store.ts";
 
-const FIELD =
-  "flex min-w-0 w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover";
-const POPUP =
-  "z-50 max-h-(--available-height) min-w-(--anchor-width) max-w-w3-viewport-inner overflow-y-auto overscroll-y-contain w3-frame w3-glass p-1";
-const OPTION =
-  "w3-sel-map flex min-h-10 cursor-pointer items-center gap-2 px-2.5 py-1 text-w3-text w3-type-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-disabled:cursor-default data-disabled:text-w3-disabled data-highlighted:bg-w3-row-hover data-highlighted:text-w3-bright data-selected:text-w3-bright pointer-coarse:min-h-11";
+import { FIELD_FRAME, SELECT_OPTION, CONTROL_FRAME } from "../ui/classes.ts";
+
+const POPUP = `${CONTROL_FRAME} max-h-(--available-height) min-w-(--anchor-width) max-w-w3-viewport-inner overflow-y-auto overscroll-y-contain p-1`;
+const OPTION = `${SELECT_OPTION} data-disabled:cursor-default data-disabled:text-w3-disabled`;
 
 const KIND_WORDS = {
   auto: "save.kindAuto",
@@ -265,7 +263,7 @@ export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
           Filters tab, docs/ui.md 9.2) never links, as its effects wait for the tab. */}
       <SelectTrigger
         aria-label={props.compact ? t("save.pickerCompact") : t("save.picker")}
-        className={`${FIELD} cursor-pointer justify-between gap-2 text-start text-w3-input hover:text-w3-bright data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "min-h-10 w-full px-2 py-1 text-xl"}`}
+        className={`${FIELD_FRAME} cursor-pointer justify-between gap-2 text-start data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "min-h-10 w-full px-2 py-1 text-xl"}`}
       >
         {/* The compact chip truncates beside the status, its list showing each save whole; the full
             picker wraps a longer label. */}

@@ -5,15 +5,14 @@ import { namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type { StringId, StringsFile } from "../data/schema.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import { LIST_ACTION } from "../ui/classes.ts";
 import type { CatalogEntry, QuestRef } from "./catalog-browse.ts";
 import type { LootWays } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
 
-const HEADING = "w3-type-counter text-w3-title";
+const HEADING = "w3-list-inset w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
-const ROW_BUTTON =
-  "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start odd:bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";
-const ROW = "flex w-full items-center gap-2 px-2 py-1 odd:bg-w3-row";
+const ROW = "flex w-full items-center gap-2 w3-list-inset py-1";
 
 // docs/ui.md section 6.22, An item with no place: how to get it instead. A diagram opens its own
 // view, whose places are pins; a quest opens in the journal when this region lists it. A quest
@@ -50,7 +49,9 @@ export function CatalogSources(props: {
       {entry.account ? <p className={SUB}>{t("items.account")}</p> : null}
       {diagrams.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.craftedFrom")}</h3>
+          <h3 className="w3-list-icon-heading w3-type-counter text-w3-title">
+            {t("items.craftedFrom")}
+          </h3>
           <ul>
             {diagrams.map(({ diagram, name }) => {
               const label = (
@@ -63,14 +64,14 @@ export function CatalogSources(props: {
               );
               const named = diagram.nameStringId;
               return (
-                <li key={diagram.id} className="contents">
+                <li key={diagram.id} className="odd:bg-w3-list-band">
                   {named === undefined || name === undefined ? (
                     <span className={ROW}>{label}</span>
                   ) : (
                     <Button
                       onClick={() => props.onOpenItem(named)}
                       aria-label={t("items.craftedFromItem", { name })}
-                      className={ROW_BUTTON}
+                      className={LIST_ACTION}
                     >
                       {label}
                     </Button>

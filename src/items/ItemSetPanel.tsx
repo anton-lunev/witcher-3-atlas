@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { LIST_ACTION, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
@@ -14,8 +14,6 @@ import { findSources, regionTotals } from "./sources.ts";
 
 const SUB = "w3-type-counter text-w3-sub";
 const HEADING = "w3-type-counter text-w3-title";
-const ROW_BUTTON =
-  "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start odd:bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";
 
 export type ItemSetState =
   | { readonly _tag: "loading" }
@@ -101,16 +99,16 @@ export function ItemSetPanel(props: {
       )}
       {others.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.otherRegions")}</h3>
+          <h3 className={`${HEADING} w3-list-inset`}>{t("items.otherRegions")}</h3>
           <ul>
             {others.map((other) => {
               const summary = sourceSummary(other.total, t, i18n.language);
               return (
-                <li key={other.id} className="contents">
+                <li key={other.id} className="odd:bg-w3-list-band">
                   <Button
                     onClick={() => props.onRegion(other.id)}
                     aria-label={t("items.regionLabel", { region: other.name, summary })}
-                    className={`${ROW_BUTTON} flex-col items-start gap-0`}
+                    className={`${LIST_ACTION} flex-col items-start gap-0`}
                   >
                     <span className="w3-type-row text-w3-text">{other.name}</span>
                     <span className={SUB}>{summary}</span>
@@ -123,14 +121,14 @@ export function ItemSetPanel(props: {
       )}
       {items.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.set.shown")}</h3>
+          <h3 className={`${HEADING} w3-list-icon-heading`}>{t("items.set.shown")}</h3>
           <ul>
             {items.map(({ name, text, found }) => (
-              <li key={name} className="contents">
+              <li key={name} className="odd:bg-w3-list-band">
                 <Button
                   onClick={() => props.onOpenItem(name)}
                   aria-label={t("items.browse.choose", { name: text })}
-                  className={ROW_BUTTON}
+                  className={LIST_ACTION}
                 >
                   <ItemIcon icon={found?.icon} />
                   <span className={QUALITY.get(found?.quality ?? 1)}>{text}</span>

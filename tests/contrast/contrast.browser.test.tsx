@@ -30,9 +30,7 @@ const NOTHING: Colour = { r: 0, g: 0, b: 0, a: 0 };
 // Pairs that miss their requirement and are recorded instead, as the lower of the two ratios:
 // docs/ui.md section 5.3, and the disabled label, which WCAG exempts (section 5.2).
 const KNOWN: Readonly<Record<string, number>> = {
-  "text button label, disabled": 2.63,
-  "checkbox edge, not checked": 2.24,
-  "focus outline over the map": 1.06,
+  "text button label, disabled": 3.08,
 };
 
 beforeEach(prepare);
@@ -138,7 +136,7 @@ test("a text button at rest, under the pointer, focused and pressed", async () =
   await userEvent.keyboard("{/Space}");
 });
 
-test("the quest-start card's X: its focus outline on the title band, as the place card's", async () => {
+test("the quest-start card's X: its focus outline on the header, as the place card's", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
   const startCard = page.getByRole("region", { name: en.quests.startCard });
   const button = startCard.getByRole("button", { name: en.feature.close }).element();
@@ -150,13 +148,13 @@ test("the quest-start card's X: its focus outline on the title band, as the plac
     outline: true,
     against: "fill",
   });
-  expectEdge("start card X focus outline against the title band", button, outline, {
+  expectEdge("start card X focus outline against the header", button, outline, {
     outline: true,
     against: "around",
   });
 });
 
-test("the card's X: its focus outline on the title band, and its mark at rest and under the pointer", async () => {
+test("the card's X: its focus outline on the header, and its mark at rest and under the pointer", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
   const x = card().getByRole("button", { name: en.feature.close });
   const button = x.element();
@@ -174,7 +172,7 @@ test("the card's X: its focus outline on the title band, and its mark at rest an
     },
   );
   expectEdge(
-    "the X's focus outline against the title band",
+    "the X's focus outline against the header",
     button,
     getComputedStyle(button).outlineColor,
     {
@@ -190,11 +188,10 @@ test("the shortcut opener's focus outline, which lies on the map", async () => {
   await userEvent.keyboard("{Shift}");
   if (opener instanceof HTMLElement) opener.focus();
   expect(opener.matches(":focus-visible")).toBe(true);
-  expect(getComputedStyle(opener).outlineStyle).toBe("solid");
-  expectEdge("focus outline over the map", opener, getComputedStyle(opener).outlineColor, {
-    outline: true,
-    against: "around",
-  });
+  const style = getComputedStyle(opener);
+  expect(style.outlineStyle).toBe("solid");
+  expect(style.boxShadow).toBe("rgb(0, 0, 0) 0px 0px 0px 2px");
+  expect(ratio(parse(style.outlineColor), hex("#000000"))).toBeGreaterThanOrEqual(3);
 });
 
 test("the level picker's pressed and resting floor numbers", async () => {

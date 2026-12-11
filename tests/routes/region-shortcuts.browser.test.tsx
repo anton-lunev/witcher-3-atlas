@@ -371,7 +371,10 @@ test("with indoor maps a link to a level flies to its plan and shows that level"
   expect(param("floor")).toBe("house.2");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expectHover(ground(1));
-  await expectHover(page.getByText(en.interior.onMap, { exact: true }));
+  const indoor = page.getByRole("checkbox", { name: en.interior.onMap });
+  const row = indoor.element().closest("label")!;
+  await indoor.hover();
+  await expect.poll(() => getComputedStyle(row).backgroundColor).toBe("rgb(33, 31, 29)");
 });
 
 test.each([
