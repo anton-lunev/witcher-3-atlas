@@ -9,6 +9,8 @@ import type { Creature, LootWays } from "./loot-ways.ts";
 
 const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
+// Quest links in the row type, indented as the creature rows.
+const QUEST_LIST = "grid gap-0.5 px-2 w3-type-row";
 
 // "Drowner · chance 4 · 2–3 drops per kill", "Bandit · always": the game's own number and the
 // table's drops, never a computed percentage (docs/ui.md section 6.22, Loot).
@@ -84,17 +86,19 @@ export function LootSources(props: {
       {ways.quests.length === 0 ? null : (
         <div className="grid gap-1">
           <h3 className={HEADING}>{t("items.questLoot")}</h3>
-          {ways.quests.map((quest) => {
-            const title = textOf(strings, quest.titleStringId);
-            return (
-              <QuestLink
-                key={quest.id}
-                quest={quest.id}
-                title={title === undefined ? undefined : plainGameText(title)}
-                owner={t("items.questLoot")}
-              />
-            );
-          })}
+          <div className={QUEST_LIST}>
+            {ways.quests.map((quest) => {
+              const title = textOf(strings, quest.titleStringId);
+              return (
+                <QuestLink
+                  key={quest.id}
+                  quest={quest.id}
+                  title={title === undefined ? undefined : plainGameText(title)}
+                  owner={t("items.questLoot")}
+                />
+              );
+            })}
+          </div>
         </div>
       )}
       {lines.map((line) => (

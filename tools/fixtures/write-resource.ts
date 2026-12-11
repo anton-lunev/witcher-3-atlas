@@ -54,6 +54,13 @@ export interface FixtureChunk {
   readonly parent?: number;
   readonly properties: ReadonlyArray<FixtureProperty>;
   readonly tail?: Uint8Array;
+  /** A property list after the raw tail, without the leading zero, as a scene script's parameters. */
+  readonly tailProperties?: ReadonlyArray<FixtureProperty>;
+  /** A scene section's events after the raw tail (docs/data-sources.md, Quest givers). */
+  readonly sceneEvents?: ReadonlyArray<{
+    readonly className: string;
+    readonly properties: ReadonlyArray<FixtureProperty>;
+  }>;
 }
 
 export interface FixtureImport {
@@ -384,10 +391,17 @@ export function writeResource(fixture: ResourceFixture): Uint8Array {
       );
     }
     const className = values.name(chunk.className);
+    const events = chunk.sceneEvents?.map((event) => {
+      const className = values.name(event.className);
+      const body = [0, ...values.properties(event.properties)];
+      return [...u32(6 + body.length), ...u16(className), ...body];
+    });
     const data = Uint8Array.from([
       0,
       ...values.properties(chunk.properties),
       ...(chunk.tail ?? []),
+      ...(chunk.tailProperties === undefined ? [] : values.properties(chunk.tailProperties)),
+      ...(events === undefined ? [] : [...u32(events.length), ...events.flat()]),
     ]);
     const parent = chunk.parent === undefined ? 0 : chunk.parent + 1;
     const flags = index === 0 || chunk.parent !== undefined ? OBJECT_FLAGS : 0;

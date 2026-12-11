@@ -194,6 +194,26 @@ test("a shared name is dropped only when every definition is a quest's, and filt
   ]);
 });
 
+test("each quest names one group across definitions: reward, then given, then placed", () => {
+  const givers = Schema.decodeSync(ItemCatalogFile)({
+    items: [
+      { id: "towel_1", nameStringId: "2", category: "pants", rewardOf: ["q1"], givenBy: ["q2"] },
+      { id: "towel_2", nameStringId: "2", category: "pants", givenBy: ["q1", "q3"] },
+      { id: "towel_3", nameStringId: "2", category: "pants", placedBy: ["q3", "q4"] },
+      { id: "note", nameStringId: "3", category: "misc", unnamedQuest: "given" },
+      { id: "note_2", nameStringId: "3", category: "misc", placedBy: ["q4"] },
+    ],
+    quests: ["q1", "q2", "q3", "q4"].map((quest) => ({ id: quest })),
+  });
+  const towel = catalogEntry(givers, id("2"));
+  expect(towel?.rewardOf.map((quest) => quest.id)).toEqual(["q1"]);
+  expect(towel?.givenBy.map((quest) => quest.id)).toEqual(["q2", "q3"]);
+  expect(towel?.placedBy.map((quest) => quest.id)).toEqual(["q4"]);
+  expect(towel?.unnamedQuest).toBeUndefined();
+  // A named quest of another definition says more than an unnamed one.
+  expect(catalogEntry(givers, id("3"))?.unnamedQuest).toBeUndefined();
+});
+
 test("the merged list is kept until its inputs change", () => {
   const map = browseRows(search, NO_FILTERS, strings, "en");
   const added = catalogRows(catalog, search, NO_FILTERS, strings);
