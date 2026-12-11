@@ -108,7 +108,7 @@ export function MapFilters(props: {
             <span>{t("progress.hideFound")}</span>
           </label>
         </div>
-        <div className="flex flex-wrap gap-1 lg:gap-x-0.5">
+        <div className="flex flex-wrap gap-1 *:grow lg:gap-x-0.5">
           <Button className={ACTION} onClick={() => setAllPins(true)}>
             {t("filters.showAll")}
           </Button>

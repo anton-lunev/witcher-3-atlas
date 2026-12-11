@@ -29,7 +29,7 @@ export function GuideLinks(props: { readonly title: string }): ReactNode {
   const sites = useAtomValue(guideSitesAtom);
   if (sites.length === 0 || plainGameText(props.title).trim() === "") return null;
   return (
-    <nav aria-label={t("guides.links")} className="flex flex-wrap justify-center gap-2">
+    <nav aria-label={t("guides.links")} className="flex flex-wrap justify-center gap-2.5">
       {GuideSite.literals
         .filter((site) => sites.includes(site))
         .map((site) => (

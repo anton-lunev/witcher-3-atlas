@@ -11,7 +11,7 @@ import { SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import type { LeftTab } from "../state/preferences.ts";
-import { PANEL } from "./classes.ts";
+import { PANEL, PANEL_SOLID } from "./classes.ts";
 
 // The panels below 64 rem: one top row over the map, and the card, filters, journal and Gwent cards
 // as tabs in a bottom sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
@@ -27,7 +27,8 @@ const ICON_BUTTON = `${PANEL} w3-sel-map grid size-12 shrink-0 cursor-pointer pl
 // and equal widths, so a change of tab moves nothing (docs/ui.md section 12).
 const TAB =
   "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-1 basis-0 cursor-pointer items-center justify-center px-2 pt-px text-w3-arrow-tab w3-type-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
-const TAB_LIST = `${PANEL} flex shrink-0 gap-1 p-1`;
+// Solid like the panel it opens, so no map label shows through its labels (docs/ui.md §9.6).
+const TAB_LIST = `${PANEL_SOLID} flex shrink-0 gap-1 p-1`;
 
 export function MapTopRow(props: {
   readonly start: ReactNode;
@@ -146,7 +147,8 @@ export function PanelTabs(props: {
         value="quests"
         keepMounted
         onFocus={props.onPanelFocus}
-        className="flex min-h-0 flex-1 flex-col not-[[data-selected]]:hidden"
+        // The other panels' 4 px of focus room; the journal scrolls inside its own box.
+        className="-mx-1 flex min-h-0 flex-1 flex-col not-[[data-selected]]:hidden"
       >
         {props.quests}
       </TabsPanel>
