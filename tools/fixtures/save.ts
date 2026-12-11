@@ -19,12 +19,33 @@ export type SaveFault =
   | { readonly _tag: "ContainerCount"; readonly count: number }
   | { readonly _tag: "RootCount"; readonly count: number }
   | { readonly _tag: "VariableCount"; readonly count: number }
-  | { readonly _tag: "DuplicateVariable" };
+  | { readonly _tag: "DuplicateVariable" }
+  | { readonly _tag: "ItemCount"; readonly count: number }
+  | { readonly _tag: "ItemTrailer" }
+  | { readonly _tag: "SlotCount"; readonly count: number }
+  | { readonly _tag: "LostSlotItem" };
 
 const NO_FAULT: SaveFault = { _tag: "None" };
 
 const listSize = (spec: SaveSpec, list: "journal" | "known" | "cards", size: number): number =>
   spec.fault._tag === "ListSize" && spec.fault.list === list ? spec.fault.size : size;
+
+// One item of an inventory component, written as docs/data-sources.md, Save files, Inventory says.
+export interface SaveFixtureItem {
+  readonly name: string;
+  readonly quantity: number;
+  readonly uid: number;
+  // Version 64 writes at most one tag.
+  readonly tags: ReadonlyArray<string>;
+  readonly abilities: ReadonlyArray<string>;
+  readonly runes: ReadonlyArray<string>;
+}
+
+// An entity with an inventory: its items, and [EEquipmentSlots index, unique ID] per filled slot.
+export interface SaveFixtureInventory {
+  readonly items: ReadonlyArray<SaveFixtureItem>;
+  readonly slots: ReadonlyArray<readonly [number, number]>;
+}
 
 export interface SaveSpec {
   readonly saveVersion: number;
@@ -54,6 +75,10 @@ export interface SaveSpec {
   readonly leaderCards: ReadonlyArray<readonly [number, number]>;
   // Absent writes an all-zero GUID, as the game does when no quest is tracked.
   readonly trackedQuest: string | undefined;
+  // Geralt's inventory, in the store with the level manager, which needs a level.
+  readonly inventory: SaveFixtureInventory | undefined;
+  // The horse manager's inventory, which holds the stash.
+  readonly horse: SaveFixtureInventory | undefined;
   // Bytes of a filler root; more than 1 MiB of body makes a save of two chunks.
   readonly padding: number;
   readonly fault: SaveFault;
@@ -233,12 +258,99 @@ function floatsNode(
 const sxap = (spec: SaveSpec, writer: ByteWriter): ByteWriter =>
   writer.ascii("SXAP").u32(spec.saveVersion).u32(spec.gameVersion).u32(spec.resourceVersion);
 
-// One entity store of the world: a PORP the scan must pass over, then the level manager's handle.
-function worldStore(spec: SaveSpec, names: Names): Uint8Array {
+const SLOT_COUNT = 32;
+
+function slotsProperty(
+  spec: SaveSpec,
+  names: Names,
+  slots: SaveFixtureInventory["slots"],
+): Uint8Array {
+  const count = spec.fault._tag === "SlotCount" ? spec.fault.count : SLOT_COUNT;
+  const value = build((writer) => {
+    writer.u32(count);
+    for (let index = 0; index < count; index++) {
+      writer.u8(0);
+      const uid = slots.find(([slot]) => slot === index)?.[1];
+      if (uid !== undefined) {
+        const stored = spec.fault._tag === "LostSlotItem" ? uid + 1000 : uid;
+        writer.u16(names.id("value")).u16(names.id("Uint32")).u32(8).u32(stored);
+      }
+      writer.u16(0);
+    }
+  });
+  return build((writer) =>
+    writer
+      .ascii("PORP")
+      .u16(names.id("itemSlots"))
+      .u16(names.id("array:2,0,SItemUniqueId"))
+      .u32(value.length)
+      .bytes(value),
+  );
+}
+
+function writeItem(spec: SaveSpec, names: Names, writer: ByteWriter, item: SaveFixtureItem): void {
+  if (spec.saveVersion === 64 && item.tags.length > 1) {
+    throw new Error(`version 64 writes one tag, and ${item.name} has ${item.tags.length}`);
+  }
+  const flags = spec.saveVersion === 64 && item.tags.length === 1 ? 0x20 : 0;
+  writer.u16(names.id(item.name)).u16(0x1234).u8(flags).u8(0).u8(1);
+  writer.bytes(new Uint8Array(6));
+  writer.u16(names.id("Dye Default")).u16(names.id("dye_default"));
+  writer.u16(item.quantity).f32(-1);
+  writer.u8(1).u16(names.id("is_initialized")).u32(1).u8(2);
+  writer.u16(item.uid);
+  writer.u8(item.runes.length);
+  for (const rune of item.runes) writer.u16(names.id("rune")).u32(0).u8(1).u16(names.id(rune));
+  writer.u8(item.abilities.length);
+  for (const ability of item.abilities) writer.u16(names.id(ability));
+  for (const tag of item.tags) writer.u16(names.id(tag));
+  if (spec.saveVersion > 64) writer.u16(0);
+}
+
+// An entity store: SXAP, a BLCK of the entity's properties, the 0 that ends the records, then one
+// inventory component.
+function entityStore(
+  spec: SaveSpec,
+  names: Names,
+  properties: Uint8Array,
+  inventory: SaveFixtureInventory,
+): Uint8Array {
   return build((writer) => {
     sxap(spec, writer);
-    writer.ascii("PORP").u16(names.id("isEnabled")).u16(names.id("Bool")).u32(1).u8(1);
-    if (spec.player.level === undefined) return;
+    const entity = build((value) =>
+      value
+        .bytes(properties)
+        .bytes(slotsProperty(spec, names, inventory.slots))
+        .u16(0),
+    );
+    writer.ascii("BLCK").u16(names.id("Entity")).u32(entity.length).bytes(entity);
+    writer.ascii("AVAL").u16(names.id("a")).u16(names.id("Bool")).u32(1).u8(0);
+    writer.u16(0);
+    writer.u8(1).u32(0).u16(names.id("CInventoryComponent"));
+    const count = spec.fault._tag === "ItemCount" ? spec.fault.count : inventory.items.length;
+    writer.u16(inventory.items.reduce((most, item) => Math.max(most, item.uid), 0) + 1).u16(count);
+    for (const item of inventory.items) writeItem(spec, names, writer, item);
+    writer.u8(1).bytes(new Uint8Array(spec.fault._tag === "ItemTrailer" ? 6 : 5));
+  });
+}
+
+const porp = (names: Names, name: string, type: string, value: Uint8Array): Uint8Array =>
+  build((writer) =>
+    writer.ascii("PORP").u16(names.id(name)).u16(names.id(type)).u32(value.length).bytes(value),
+  );
+
+// The world's entity stores: a PORP the scan must pass over, then the player with the level
+// manager's handle, then the horse manager.
+function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
+  const decoy = build((writer) => {
+    sxap(spec, writer);
+    writer
+      .bytes(porp(names, "isEnabled", "Bool", Uint8Array.of(1)))
+      .u16(0)
+      .u8(0);
+  });
+  const stores: Array<SaveNode> = [{ kind: "SS", payload: decoy }];
+  if (spec.player.level !== undefined) {
     const handle = build((value) => {
       value.u8(0).u8(1).u32(5).u16(names.id("W3LevelManager")).u8(0);
       value.u16(names.id("owner")).u16(names.id("handle:W3PlayerWitcher")).u32(5).u8(1);
@@ -250,9 +362,25 @@ function worldStore(spec: SaveSpec, names: Names): Uint8Array {
       value.u16(names.id("lastCustomLevel")).u16(names.id("Int32")).u32(8).i32(50);
       value.u16(0);
     });
-    writer.ascii("PORP").u16(names.id("levelManager")).u16(names.id("handle:W3LevelManager"));
-    writer.u32(handle.length).bytes(handle);
-  });
+    const manager = porp(names, "levelManager", "handle:W3LevelManager", handle);
+    stores.push({
+      kind: "SS",
+      payload:
+        spec.inventory === undefined
+          ? build((writer) => sxap(spec, writer).bytes(manager).u16(0).u8(0))
+          : entityStore(spec, names, manager, spec.inventory),
+    });
+  }
+  if (spec.horse !== undefined) {
+    const abilities = porp(
+      names,
+      "horseAbilities",
+      "array:2,0,CName",
+      build((value) => value.u32(0)),
+    );
+    stores.push({ kind: "SS", payload: entityStore(spec, names, abilities, spec.horse) });
+  }
+  return stores;
 }
 
 function containerStore(spec: SaveSpec): Uint8Array {
@@ -362,7 +490,7 @@ function roots(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
         ]),
       ]),
       variable("count", "Uint32", u32Value(1)),
-      block("world", [{ kind: "SS", payload: worldStore(spec, names) }]),
+      block("world", worldStores(spec, names)),
     ]),
     block("fixturePadding", [variable("padding", "array:2,0,Uint8", new Uint8Array(spec.padding))]),
   ];
@@ -492,6 +620,42 @@ export const FIXTURE_SAVE: SaveSpec = {
   cards: [[1, 2]],
   leaderCards: [[1001, 1]],
   trackedQuest: "00000001-00000002-00000003-00000004",
+  inventory: {
+    items: [
+      {
+        name: "Fixture sword",
+        quantity: 1,
+        uid: 1,
+        tags: ["steelsword"],
+        abilities: ["fixture_edge"],
+        runes: ["Fixture rune"],
+      },
+      { name: "Fixture armour", quantity: 1, uid: 2, tags: ["Armor"], abilities: [], runes: [] },
+      { name: "Fixture bolt", quantity: 30, uid: 3, tags: [], abilities: [], runes: [] },
+      {
+        name: "Fixture herb",
+        quantity: 7,
+        uid: 5,
+        tags: [],
+        abilities: ["fixture_alchemy", "fixture_weight"],
+        runes: [],
+      },
+    ],
+    // EES_SteelSword, EES_Armor and EES_Bolt.
+    slots: [
+      [2, 1],
+      [3, 2],
+      [17, 3],
+    ],
+  },
+  horse: {
+    items: [
+      { name: "Fixture saddle", quantity: 1, uid: 1, tags: [], abilities: [], runes: [] },
+      { name: "Fixture herb", quantity: 2, uid: 2, tags: [], abilities: [], runes: [] },
+    ],
+    // EES_HorseSaddle.
+    slots: [[27, 1]],
+  },
   padding: 0,
   fault: NO_FAULT,
 };

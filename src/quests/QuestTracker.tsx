@@ -8,7 +8,7 @@ import { Button as TextButton, buttonVariants } from "../components/ui/button.ts
 import { textOf } from "../data/names.ts";
 import type { ObjectiveId, Quest, StringsFile } from "../data/schema.ts";
 import { found, objectiveProgressKey } from "../state/progress-model.ts";
-import { progressStorageAtom } from "../state/progress-storage.ts";
+import { progressAtom } from "../state/progress-storage.ts";
 import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { SHOWN_AHEAD, focusOf, objectiveRows, type FloorOwner, type Focus } from "./model.ts";
@@ -90,7 +90,7 @@ export function QuestTracker(props: {
   readonly className?: string;
 }): ReactNode {
   const { t } = useTranslation();
-  const progress = useAtomValue(progressStorageAtom).progress;
+  const progress = useAtomValue(progressAtom);
   const { quest, strings, interiors, revealed, highlighted, onFocus } = props;
   const title = textOf(strings, quest.titleStringId);
   if (title === undefined) return null;

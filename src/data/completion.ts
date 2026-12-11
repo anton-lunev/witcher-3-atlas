@@ -7,6 +7,7 @@ import {
   type Progress,
   questProgressKey,
 } from "../state/progress-model.ts";
+import { isSavePinType } from "../saves/progress.ts";
 import { containerDetails, isFeatured, merchantPosition } from "./catalog.ts";
 import {
   CompletionGroup,
@@ -61,14 +62,8 @@ export function completionKeys(sources: CompletionSources): ReadonlyArray<GroupK
     if (list === undefined) keys.set(group, [key]);
     else list.push(key);
   };
-  const containers = containerDetails(sources.featured);
-  for (const { id, pinType } of sources.features) {
-    const container = containers.get(id)?.container;
-    add(
-      categoryOf(pinType),
-      container === undefined ? featureProgressKey(id) : containerProgressKey(container.id),
-    );
-  }
+  const keyOf = pinKey(sources.featured);
+  for (const { id, pinType } of sources.features) add(categoryOf(pinType), keyOf(id));
   for (const quest of sources.quests?.quests ?? []) add(quest.type, questProgressKey(quest.id));
   for (const container of sources.featured?.containers ?? []) {
     if (isFeatured(container)) add("notable", containerProgressKey(container.id));
@@ -81,6 +76,26 @@ export function completionKeys(sources: CompletionSources): ReadonlyArray<GroupK
     const list = keys.get(group);
     return list === undefined ? [] : [{ group, keys: list }];
   });
+}
+
+// A pin of a container is marked under the container's key.
+const pinKey = (featured: ContainersFile | undefined) => {
+  const containers = containerDetails(featured);
+  return (id: Feature["id"]): string => {
+    const container = containers.get(id)?.container;
+    return container === undefined ? featureProgressKey(id) : containerProgressKey(container.id);
+  };
+};
+
+// [progress key, sourceTag, pin type] of every pin a save can give evidence for, so a save joins
+// against the pins without the region files (save-sync plan, section 4).
+export function completionTags(
+  sources: Pick<CompletionSources, "features" | "featured">,
+): Array<readonly [string, string, string]> {
+  const keyOf = pinKey(sources.featured);
+  return sources.features.flatMap(({ id, pinType, sourceTag }) =>
+    isSavePinType(pinType) ? [[keyOf(id), sourceTag, pinType] as const] : [],
+  );
 }
 
 export const tallyGroups = (

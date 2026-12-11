@@ -37,6 +37,7 @@ const browserProject = (
       "@ui-sdk/react/toolbar",
       "effect/Function",
       "effect/persistence/KeyValueStore",
+      "idb-keyval",
       "minisearch",
       "ol/color",
       "ol/geom/Circle",

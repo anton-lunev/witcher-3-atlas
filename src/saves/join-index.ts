@@ -1,0 +1,114 @@
+import { herbId } from "../data/catalog.ts";
+import { completionTags } from "../data/completion.ts";
+import {
+  type AtlasEntry,
+  type CompletionKeysFile,
+  type ContainersFile,
+  type FeaturesFile,
+  type GwentCardId,
+  type GwentFile,
+  type HerbsFile,
+  type ObjectiveId,
+  type QuestId,
+  type QuestIndex,
+  type RegionId,
+} from "../data/schema.ts";
+import { containerProgressKey, featureProgressKey } from "../state/progress-model.ts";
+import { saveEvidence, type SaveJoinIndex, type SavePin } from "./progress.ts";
+import { regionsByWorld } from "./worlds.ts";
+
+export interface RegionJoinFiles {
+  readonly id: RegionId;
+  readonly quests?: QuestIndex | undefined;
+  readonly containers?: ContainersFile | undefined;
+  readonly herbs?: HerbsFile | undefined;
+  // Only for a region the completion-keys file has no pin tags for.
+  readonly features?: FeaturesFile | undefined;
+  readonly featured?: ContainersFile | undefined;
+}
+
+export interface JoinSources {
+  readonly entry: Pick<AtlasEntry, "regions">;
+  readonly completionKeys: CompletionKeysFile | undefined;
+  readonly gwent: Pick<GwentFile, "cards"> | undefined;
+  readonly regions: ReadonlyArray<RegionJoinFiles>;
+}
+
+// The progress key of each row, by row.
+function herbKeys(file: HerbsFile): ReadonlyArray<string | undefined> {
+  const keys: Array<string | undefined> = [];
+  const { x, y, z } = file.points;
+  let row = 0;
+  for (const kind of file.kinds) {
+    for (const end = row + kind.count; row < end; row += 1) {
+      const [east, north, height] = [x[row], y[row], z[row]];
+      keys.push(
+        east === undefined || north === undefined || height === undefined
+          ? undefined
+          : featureProgressKey(herbId(file, kind.item, east, north, height)),
+      );
+    }
+  }
+  return keys;
+}
+
+export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
+  const herbTagged = new Set(
+    sources.entry.regions.flatMap(({ id, herbTags }) => (herbTags === true ? [id] : [])),
+  );
+  const featuresByTag = new Map<string, Array<SavePin>>();
+  const containersByTag = new Map<string, string>();
+  const herbsByTag = new Map<string, string>();
+  const quests = new Set<QuestId>();
+  const objectives = new Set<ObjectiveId>();
+  const shippedTags = new Map(
+    (sources.completionKeys?.regions ?? []).flatMap(({ region, tags }) =>
+      tags === undefined ? [] : [[region, tags] as const],
+    ),
+  );
+  for (const region of sources.regions) {
+    const tags =
+      shippedTags.get(region.id) ??
+      (region.features === undefined
+        ? []
+        : completionTags({ features: region.features.features, featured: region.featured }));
+    for (const [key, tag, pinType] of tags) {
+      const pins = featuresByTag.get(tag);
+      if (pins === undefined) featuresByTag.set(tag, [{ key, pinType }]);
+      else if (!pins.some((pin) => pin.key === key)) pins.push({ key, pinType });
+    }
+    for (const quest of region.quests?.quests ?? []) {
+      quests.add(quest.id);
+      for (const objective of quest.objectives) objectives.add(objective.id);
+    }
+    for (const container of region.containers?.containers ?? []) {
+      if (container.sourceTag !== undefined) {
+        containersByTag.set(container.sourceTag, containerProgressKey(container.id));
+      }
+    }
+    const herbs = region.herbs;
+    if (herbs?.tags !== undefined && herbTagged.has(region.id)) {
+      const keys = herbKeys(herbs);
+      herbs.tags.forEach((tag, row) => {
+        const key = keys[row];
+        if (tag !== "" && key !== undefined) herbsByTag.set(tag, key);
+      });
+      for (const [row, tag] of herbs.alsoTags ?? []) {
+        const key = keys[row];
+        if (key !== undefined) herbsByTag.set(tag, key);
+      }
+    }
+  }
+  return {
+    featuresByTag,
+    containersByTag,
+    herbsByTag,
+    quests,
+    objectives,
+    cardsByIndex: new Map<number, GwentCardId>(
+      (sources.gwent?.cards ?? []).map(({ index, id }) => [index, id]),
+    ),
+    regionsByWorld: regionsByWorld(sources.entry),
+    evidence: saveEvidence(sources.entry),
+  };
+}

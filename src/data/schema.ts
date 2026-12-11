@@ -1481,6 +1481,11 @@ export const CompletionKeysFile = Schema.Struct({
       groups: Schema.Array(
         Schema.Struct({ group: CompletionGroup, keys: Schema.Array(Schema.String) }),
       ),
+      // [progress key, sourceTag, pin type] of each pin a save gives evidence for, so a save joins
+      // against the pins without the region files. Absent in extracts before 2026-12-11.
+      tags: Schema.optionalKey(
+        Schema.Array(Schema.Tuple([Schema.String, Schema.String, Schema.String])),
+      ),
     }),
   ),
 });
@@ -1515,6 +1520,9 @@ export const AtlasEntry = Schema.Struct({
       // The depot paths of the region's world files, sorted, as a save's `worldInfo/world` names
       // one with `/` for `\`. Absent in extracts before 2026-12-11.
       worlds: Schema.optionalKey(Schema.Array(Schema.String)),
+      // True when the region's herbs file carries IdTags, so a save tracks its herbs. Absent in
+      // extracts before 2026-12-11 and for a region without herbs.
+      herbTags: Schema.optionalKey(Schema.Literal(true)),
     }),
   ),
   locales: Schema.Array(
@@ -1555,6 +1563,56 @@ export type PlaythroughId = typeof PlaythroughId.Type;
 export const JournalStatus = Schema.Literals(["inactive", "active", "success", "failed"]);
 export type JournalStatus = typeof JournalStatus.Type;
 
+// EEquipmentSlots without EES_InvalidSlot, in the game's order (docs/data-sources.md, Save files,
+// Inventory).
+export const EquipmentSlot = Schema.Literals([
+  "silverSword",
+  "steelSword",
+  "armor",
+  "boots",
+  "pants",
+  "gloves",
+  "petard1",
+  "petard2",
+  "rangedWeapon",
+  "quickslot1",
+  "quickslot2",
+  "unused",
+  "hair",
+  "potion1",
+  "potion2",
+  "mask",
+  "bolt",
+  "potionMutagen1",
+  "potionMutagen2",
+  "potionMutagen3",
+  "potionMutagen4",
+  "skillMutagen1",
+  "skillMutagen2",
+  "skillMutagen3",
+  "skillMutagen4",
+  "horseBlinders",
+  "horseSaddle",
+  "horseBag",
+  "horseTrophy",
+  "potion3",
+  "potion4",
+]);
+export type EquipmentSlot = typeof EquipmentSlot.Type;
+
+// One item the game keeps: a stack is one row with its quantity, two equal swords are two rows.
+export const SaveItem = Schema.Struct({ item: ItemId, quantity: Schema.Int });
+export type SaveItem = typeof SaveItem.Type;
+
+export const SaveInventory = Schema.Struct({
+  items: Schema.Array(SaveItem),
+  // Geralt's slots and the horse's, each with the name of the item it holds.
+  equipped: Schema.Array(Schema.Struct({ slot: EquipmentSlot, item: ItemId })),
+  // The shared stash: the horse manager's inventory less the horse's gear. Absent without one.
+  stash: Schema.optionalKey(Schema.Array(SaveItem)),
+});
+export type SaveInventory = typeof SaveInventory.Type;
+
 export const SaveSnapshot = Schema.Struct({
   saveVersion: Schema.Literals([64, 66, 68]),
   playthrough: PlaythroughId,
@@ -1583,6 +1641,8 @@ export const SaveSnapshot = Schema.Struct({
   // [cardIndex, copies], collection and leader cards together.
   gwent: Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])),
   trackedQuest: Schema.optionalKey(Schema.String),
+  // Absent when the save has no player store with an inventory component.
+  inventory: Schema.optionalKey(SaveInventory),
 });
 export type SaveSnapshot = typeof SaveSnapshot.Type;
 

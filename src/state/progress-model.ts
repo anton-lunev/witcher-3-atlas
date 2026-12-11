@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 import type {
+  AtlasEntry,
   ContainerId,
   FeatureId,
   GwentCardId,
@@ -37,7 +38,18 @@ const ProgressFile = Schema.Struct({
   version: Schema.Literal(1),
   entries: Schema.Record(Schema.String, StoredEntry),
   atlasBuild: Schema.String,
+  // The save source's label (src/saves/progress.ts), decoded by the reader; version 1 readers
+  // before 2026-12-11 ignore it.
+  save: Schema.optionalKey(Schema.Unknown),
 });
+
+// The build a progress file and a joined save source are tied to: the game build and the
+// region manifests' content hashes.
+export const atlasBuildOf = (atlas: Pick<AtlasEntry, "gameBuild" | "regions">): string =>
+  [
+    atlas.gameBuild,
+    ...atlas.regions.map(({ manifest }) => manifest.slice(manifest.lastIndexOf("/") + 1)).sort(),
+  ].join("/");
 const decodeFile = Schema.decodeOption(Schema.fromJsonString(ProgressFile));
 
 type ProgressEntry = {
@@ -122,7 +134,7 @@ export function setFound(progress: Progress, key: string, marked: boolean): Prog
 
 export function decodeProgressFile(
   text: string,
-): (Progress & { readonly atlasBuild: string }) | undefined {
+): (Progress & { readonly atlasBuild: string; readonly save?: unknown }) | undefined {
   const file = Option.getOrUndefined(decodeFile(text));
   if (file === undefined) return undefined;
   const entries = Object.fromEntries(

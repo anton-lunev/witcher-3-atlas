@@ -46,7 +46,7 @@ import {
   journalViewAtom,
   spoilersAtom,
 } from "../state/preferences.ts";
-import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
+import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import {
   found,
   objectiveProgressKey,
@@ -327,8 +327,7 @@ interface Listed extends JournalEntry {
 export function QuestPanel(props: QuestPanelProps): ReactNode {
   const { t, i18n } = useTranslation();
   const filters = useAtomValue(filtersAtom);
-  const storage = useAtomValue(progressStorageAtom);
-  const progress = storage.progress;
+  const progress = useAtomValue(progressAtom);
   const view = useAtomValue(journalViewAtom);
   const filter = useAtomValue(journalFilterAtom);
   const listing = props.selected === undefined;
@@ -603,7 +602,7 @@ function QuestDetail({
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const [spoilers, setSpoilers] = useAtom(spoilersAtom);
-  const progress = useAtomValue(progressStorageAtom).progress;
+  const progress = useAtomValue(progressAtom);
   const labelsOf = useObjectiveLabels();
   const revealed = spoilers.includes(quest.id);
   const done = (id: ObjectiveId) => found(progress, objectiveProgressKey(id));
