@@ -1,6 +1,5 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { cn } from "cn";
 import { memoize } from "effect/Function";
@@ -9,7 +8,6 @@ import { boundingExtent } from "ol/extent";
 import {
   useEffect,
   useEffectEvent,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -36,7 +34,14 @@ import {
 } from "../data/atlas-data.ts";
 import { pinsById } from "../data/by-id.ts";
 import { cardTitle, namedPlaces, nearestPlace } from "../data/card-title.ts";
-import { featureLabel, pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
+import {
+  featureLabel,
+  namedItemText,
+  pinTypeLabel,
+  plainGameText,
+  regionName,
+  textOf,
+} from "../data/names.ts";
 import {
   CONTAINER_PIN,
   containerDetailsTitle,
@@ -114,10 +119,11 @@ import {
   type Filters,
   interiorsOnMapAtom,
   lastViewAtom,
-  legendOpenAtom,
+  leftTabAtom,
+  type LeftTab,
+  panelOpenAtom,
   type StoredView,
   placeNamesAtom,
-  questJournalAtom,
   spoilersAtom,
 } from "../state/preferences.ts";
 import {
@@ -138,10 +144,12 @@ import {
   useRegionSearch,
 } from "../state/url.ts";
 import { PANEL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
-import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
+import { ChosenCardNote } from "../gwent/ChosenCardNote.tsx";
+import { placeKinds } from "../gwent/checklist.ts";
 import { gwentAtom } from "../gwent/gwent-data.ts";
+import { GwentChecklist } from "../gwent/GwentChecklist.tsx";
 import { OpenQuest } from "../quests/open-quest.ts";
 import { mapSelection, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { CatalogFilters } from "../ui/CatalogFilters.tsx";
@@ -157,7 +165,15 @@ import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 import { Attribution } from "../ui/Attribution.tsx";
 import { useLayout } from "../ui/layout.ts";
-import { HALF, MapTopRow, PanelSheet, PanelTabs, PEEK, type PanelTab } from "../ui/MapPanels.tsx";
+import {
+  HALF,
+  LeftPanel,
+  MapTopRow,
+  PanelSheet,
+  PanelTabs,
+  PEEK,
+  type PanelTab,
+} from "../ui/MapPanels.tsx";
 
 // The map fills the window at every width; from 64 rem its panels float over it, and below it
 // they sit in a side panel or a bottom sheet (docs/ui.md section 9.4).
@@ -200,8 +216,8 @@ function subscribeFocus(change: () => void): () => void {
 // After React has laid out the panels the change opens, so the open part of the map is measured.
 const afterLayout = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
 
-// Shared with the card to clear the legend's focus outline (docs/ui.md §6.8).
-const JOURNAL_WIDTH =
+// The tracker keeps clear of the left column (docs/ui.md §6.13).
+const TRACKER_WIDTH =
   "lg:max-w-[calc(100%-var(--spacing-w3-left-clearance)-var(--spacing-w3-journal-right))]";
 
 function RegionPage(): ReactNode {
@@ -234,7 +250,6 @@ function RegionPage(): ReactNode {
   // The region the map was made for: one render can still hold the last region's map.
   const mapRegion = useRef<RegionId>(undefined);
   const searchField = useRef<HTMLInputElement>(null);
-  const legendToggle = useRef<HTMLButtonElement>(null);
   const ariaKeys = useShortcutAria();
   const [helpOpen, setHelpOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
@@ -247,16 +262,16 @@ function RegionPage(): ReactNode {
   );
   const [pinStatus, setPinStatus] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  // Below 64 rem: the tab chosen last besides the card, whether the card is in front, and how far
-  // the sheet is raised (docs/ui.md section 9.4).
-  const [panelTab, setPanelTab] = useState<"quests" | "filters">("filters");
+  // The left panel's tab, on the desktop and below 64 rem, where the card can be in front of it,
+  // and how far the sheet is raised (docs/ui.md sections 9.2 and 9.4).
+  const [panelTab, setPanelTab] = useAtom(leftTabAtom);
   const [cardFront, setCardFront] = useState(true);
   const [snap, setSnap] = useState<SnapPoint>(PEEK);
   const [lowerOnClose, setLowerOnClose] = useState(false);
   const [shownCard, setShownCard] = useState<string>();
-  const [questsOpen, setQuestsOpen] = useAtom(questJournalAtom);
-  const [legendOpen, setLegendOpen] = useAtom(legendOpenAtom);
-  const journalBox = useRef<HTMLDivElement>(null);
+  const [panelOpen, setPanelOpen] = useAtom(panelOpenAtom);
+  const leftTabs = useRef<HTMLDivElement>(null);
+  const leftPanelBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
   const { search, setSearch, historyState } = useRegionSearch();
@@ -272,7 +287,8 @@ function RegionPage(): ReactNode {
   const indoor = useIndoorFloor({ index, map });
   const catalog = useCatalog(id, search.sel, strings);
   const vendor = catalog.vendor?.merchant;
-  const gwent = successOf(useDataAtom(gwentAtom));
+  const gwentResult = useDataAtom(gwentAtom);
+  const gwent = successOf(gwentResult);
   const plant = catalog.herb;
   const containerFloorRow = catalog.containerFloorRow;
   const selectedLabel =
@@ -396,22 +412,44 @@ function RegionPage(): ReactNode {
       setLowerOnClose(false);
     }
   }
-  const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : panelTab;
+  const hasGwent = successOf(entry)?.gwent !== undefined;
+  // A stored Gwent tab falls back to Filters until the atlas is known to have a Gwent file.
+  const leftTab: LeftTab = panelTab === "gwent" && !hasGwent ? "filters" : panelTab;
+  const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : leftTab;
   const raised = layout === "side" || snap !== PEEK;
-  const journalShown = desktop ? questsOpen : shownTab === "quests" && raised;
+  const journalShown = desktop
+    ? panelOpen && panelTab === "quests" && itemName === undefined
+    : shownTab === "quests" && raised;
   // Once the user moves the sheet, closing the card leaves it where they put it.
   const moveSheet = (next: SnapPoint) => {
     setSnap(next);
     setLowerOnClose(false);
   };
-  const showPanel = (tab: "quests" | "filters") => {
+  const showPanel = (tab: LeftTab) => {
     setCardFront(false);
     setPanelTab(tab);
     moveSheet(snap === PEEK ? HALF : snap);
   };
+  // The desktop's open tab, which a closing panel or a cleared item view gives the focus to.
+  const focusTab = () =>
+    leftTabs.current
+      ?.querySelector<HTMLElement>('[role="tab"][aria-expanded]')
+      ?.focus({ preventScroll: true });
+  // A press of the open tab closes the panel, as the Filters toggle did (docs/ui.md 9.2).
+  const chooseLeft = (tab: LeftTab) => {
+    if (panelOpen && panelTab === tab) {
+      if (leftPanelBox.current?.contains(document.activeElement)) focusTab();
+      setPanelOpen(false);
+      return;
+    }
+    setPanelTab(tab);
+    setPanelOpen(true);
+  };
   const showJournal = () => {
-    if (desktop) setQuestsOpen(true);
-    else showPanel("quests");
+    if (desktop) {
+      setPanelTab("quests");
+      setPanelOpen(true);
+    } else showPanel("quests");
   };
   // A second press lowers the sheet; beside the map, where nothing lowers, it shows the other tab.
   const togglePanel = (tab: "quests" | "filters") => {
@@ -463,24 +501,6 @@ function RegionPage(): ReactNode {
     );
     requestAnimationFrame(() => requestAnimationFrame(() => fitQuest(map, points)));
   }, [arrival, map, quests, spoilers, index, progress]);
-  const journalClearance =
-    desktop && questsOpen && (selectedLabel !== undefined || startQuest !== undefined);
-  // Reflowing card titles and actions change the journal's clearance.
-  useLayoutEffect(() => {
-    const journal = journalBox.current;
-    const card = cardBox;
-    if (!journalClearance || journal === null || card === null) return;
-    const property = "--w3-quest-card-height";
-    const measure = () =>
-      journal.style.setProperty(property, `${Math.ceil(card.getBoundingClientRect().height)}px`);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(card);
-    return () => {
-      observer.disconnect();
-      journal.style.removeProperty(property);
-    };
-  }, [journalClearance, cardBox]);
   const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
   const name = listed === undefined ? id : regionName(listed, strings);
   const quest = quests?.quests.find(({ id }) => id === search.quest);
@@ -532,7 +552,7 @@ function RegionPage(): ReactNode {
   const kept = pinById(search.sel)?.position;
   const keptX = kept?.x;
   const keptY = kept?.y;
-  const panelKey = [layout, questsOpen, legendOpen, snap, shownTab].join(" ");
+  const panelKey = [layout, panelOpen, panelTab, snap, shownTab, search.item].join(" ");
   const keptCause = `${search.sel} ${panelKey}`;
   // What sizes the panels over the map, for the plan in focus: the data that fills them included.
   const panelState = [panelKey, cardKey, quests, features, strings]
@@ -704,11 +724,7 @@ function RegionPage(): ReactNode {
     if (quest !== undefined) fitToQuest(quest);
   };
   const closeQuest = () => {
-    if (journalPanel.current?.contains(document.activeElement)) {
-      journalBox.current
-        ?.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')
-        ?.focus({ preventScroll: true });
-    }
+    if (desktop && journalPanel.current?.contains(document.activeElement)) focusTab();
     selectQuest(undefined);
   };
   // Quest references open the quest in the journal.
@@ -851,16 +867,12 @@ function RegionPage(): ReactNode {
     }
   };
   const toggleQuests = () => {
-    if (!desktop) {
-      togglePanel("quests");
-      return;
-    }
-    if (questsOpen && journalPanel.current?.contains(document.activeElement)) {
-      journalBox.current
-        ?.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')
-        ?.focus({ preventScroll: true });
-    }
-    setQuestsOpen(!questsOpen);
+    // The item view hides the tabs: Q asks for the quests, so it clears the view and shows them.
+    if (itemName !== undefined) {
+      closeItem();
+      showJournal();
+    } else if (desktop) chooseLeft("quests");
+    else togglePanel("quests");
   };
   const showHelp = () => {
     const focused = document.activeElement;
@@ -890,13 +902,11 @@ function RegionPage(): ReactNode {
     );
   };
   const closeItem = () => setSearch({ item: undefined }, { replace: true });
-  // Clear removes the focused button: focus goes to the legend's toggle, back in the panel's place,
+  // Clear removes the focused button: focus goes to the selected tab, back in the panel's place,
   // or below 64 rem to the map the panel lay over.
   const clearItem = () => {
     closeItem();
-    requestAnimationFrame(() =>
-      (desktop ? legendToggle.current : map?.getTargetElement())?.focus(),
-    );
+    requestAnimationFrame(() => (desktop ? focusTab() : map?.getTargetElement()?.focus()));
   };
   const showItemIn = (other: RegionId) =>
     void navigate({
@@ -1050,6 +1060,20 @@ function RegionPage(): ReactNode {
       drawn={drawn}
     />
   );
+  const checklist = (
+    <GwentChecklist
+      gwent={gwent}
+      failed={isSettledFailure(gwentResult)}
+      strings={strings}
+      chosen={itemFound?.kind === "card" ? itemName : undefined}
+      onChoose={(name) => {
+        // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.23).
+        if (layout === "sheet") moveSheet(PEEK);
+        openItem(name);
+      }}
+    />
+  );
+  const cardKinds = placeKinds(itemFound, search.sel, gwent);
   const itemPanel = (className: string) =>
     itemName === undefined ? null : (
       <OpenQuest value={questOpener}>
@@ -1133,27 +1157,40 @@ function RegionPage(): ReactNode {
           progressKey={selectedKey}
           progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
           details={
-            vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
-              <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
-                {vendor === undefined ? null : (
-                  <MerchantDetails
-                    merchant={vendor}
-                    phaseNumber={catalog.vendor?.index ?? 0}
-                    kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
-                    merchants={catalog.merchants}
-                    strings={strings}
-                    onPosition={selectMerchant}
+            vendor === undefined &&
+            !catalog.wantsContainer &&
+            plant === undefined &&
+            cardKinds.length === 0 ? null : (
+              <>
+                {cardKinds.length === 0 || itemName === undefined ? null : (
+                  <ChosenCardNote
+                    kinds={cardKinds}
+                    card={namedItemText(strings, itemName) ?? t("items.unnamed")}
                   />
                 )}
-                {!catalog.wantsContainer ? null : (
-                  <ContainerContents
-                    details={catalog.container}
-                    loot={catalog.loot}
-                    strings={strings}
-                    failed={catalog.failed}
-                  />
+                {vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
+                  <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
+                    {vendor === undefined ? null : (
+                      <MerchantDetails
+                        merchant={vendor}
+                        phaseNumber={catalog.vendor?.index ?? 0}
+                        kind={merchantKindName(vendor.pinType, catalog.merchants, strings)}
+                        merchants={catalog.merchants}
+                        strings={strings}
+                        onPosition={selectMerchant}
+                      />
+                    )}
+                    {!catalog.wantsContainer ? null : (
+                      <ContainerContents
+                        details={catalog.container}
+                        loot={catalog.loot}
+                        strings={strings}
+                        failed={catalog.failed}
+                      />
+                    )}
+                  </div>
                 )}
-              </div>
+              </>
             )
           }
           onGoInside={
@@ -1198,25 +1235,16 @@ function RegionPage(): ReactNode {
       >
         {searchBox}
       </div>
-      <Collapsible
-        ref={journalBox}
-        data-map-cover={questsOpen ? "right" : undefined}
-        open={questsOpen}
-        onOpenChange={setQuestsOpen}
-        className={`${PART} ${JOURNAL_WIDTH} flex min-w-0 flex-col gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:bottom-(--spacing-w3-journal-bottom) lg:items-end ${journalClearance ? "lg:max-[1914px]:bottom-[max(var(--spacing-w3-journal-bottom),calc(var(--spacing-w3-card-bottom)+var(--w3-quest-card-height)+var(--spacing-w3-edge-gutter)))]" : ""}`}
-      >
-        <div data-label-cover="" className="pointer-events-auto lg:z-1">
-          <TrackerTitle title={t("quests.heading")} toggle={{ keys: ariaKeys(["quests"]) }} />
+      {tracker === null && questFailure === null ? null : (
+        <div
+          data-map-cover="right"
+          className={`${PART} ${TRACKER_WIDTH} flex min-w-0 flex-col items-end gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:max-h-[calc(100dvh-var(--spacing-w3-journal-bottom))] lg:*:pointer-events-auto`}
+        >
+          {tracker === null ? null : <TrackerTitle title={t("quests.heading")} />}
+          {tracker}
+          {questFailure}
         </div>
-        {/* The outgoing panel must leave the tracker grid while UI SDK finishes closing. */}
-        {journal === null ? null : (
-          <CollapsiblePanel ref={journalPanel} keepMounted className="contents data-closed:hidden">
-            {journal}
-          </CollapsiblePanel>
-        )}
-        {tracker}
-        {questFailure}
-      </Collapsible>
+      )}
       {itemName === undefined ? null : (
         <div
           data-map-cover="left"
@@ -1225,50 +1253,56 @@ function RegionPage(): ReactNode {
           {itemPanel("max-h-w3-legend-desktop overflow-y-auto overscroll-y-contain")}
         </div>
       )}
-      <Collapsible
-        open={legendOpen}
-        onOpenChange={setLegendOpen}
-        // While an item's sources show, its panel takes the legend's place (docs/ui.md 6.22).
+      {/* While an item's sources show, its panel takes the tabs' place (docs/ui.md 6.22); hidden
+          keeps the tab and its state, inert keeps them from keys and the agent bridge too. */}
+      <div
+        ref={leftPanelBox}
         className={itemName === undefined ? "contents" : "hidden"}
-        // Hidden keeps its open state; inert keeps it from keys and the agent bridge too.
         inert={itemName !== undefined}
       >
-        <div data-map-cover="left" className={`${PART} lg:top-32 lg:left-15`}>
-          <CollapsibleTrigger
-            ref={legendToggle}
-            render={
-              <button
-                type="button"
-                className={cn(buttonVariants({ className: `${TEXT_BUTTON} gap-2.5` }))}
-              />
-            }
-          >
-            {t("filters.heading")}
-            <ExpanderArrow />
-          </CollapsibleTrigger>
-        </div>
-        <CollapsiblePanel
-          keepMounted
-          render={<section aria-label={t("filters.heading")} data-map-cover="left" />}
-          className={`${PART} lg:top-46.5 lg:left-15`}
-        >
-          <div
-            className={`${PANEL_SOLID} relative max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) overflow-hidden`}
-          >
+        <LeftPanel
+          value={panelTab}
+          open={panelOpen}
+          onChoose={chooseLeft}
+          questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
+          listRef={leftTabs}
+          listClassName={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
+          panelClassName={`${PART} lg:top-46.5 lg:left-15`}
+          filters={
+            <LeftBox>
+              <div
+                className={cn(
+                  "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll",
+                  (catalog.hasContainers ||
+                    catalog.herbs !== undefined ||
+                    catalog.merchants !== undefined) &&
+                    "pb-6",
+                )}
+              >
+                {filterPanel}
+              </div>
+            </LeftBox>
+          }
+          quests={
+            // The journal draws its own frame; it narrows to the tab row's width.
             <div
-              className={cn(
-                "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll",
-                (catalog.hasContainers ||
-                  catalog.herbs !== undefined ||
-                  catalog.merchants !== undefined) &&
-                  "pb-6",
-              )}
+              ref={journalPanel}
+              className="flex max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) flex-col"
             >
-              {filterPanel}
+              {journal}
             </div>
-          </div>
-        </CollapsiblePanel>
-      </Collapsible>
+          }
+          gwent={
+            hasGwent ? (
+              <LeftBox>
+                <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll">
+                  {checklist}
+                </div>
+              </LeftBox>
+            ) : undefined
+          }
+        />
+      </div>
     </div>
   );
   const desktopBottom = (
@@ -1374,6 +1408,7 @@ function RegionPage(): ReactNode {
           <Attribution className="px-1" />
         </div>
       }
+      gwent={hasGwent ? checklist : undefined}
     />
   );
   const phoneBefore =
@@ -1442,7 +1477,7 @@ function RegionPage(): ReactNode {
           search: dialogOpen ? undefined : focusSearch,
           searchPalette: dialogOpen ? undefined : focusSearch,
           close,
-          // The desktop legend has its own toggle; F stays a key of the panels below 64 rem.
+          // The desktop tabs are their own control; F stays a key of the panels below 64 rem.
           filters: dialogOpen || desktop ? undefined : () => togglePanel("filters"),
           zoomIn: dialogOpen ? undefined : () => zoomFromKeys(1),
           zoomOut: dialogOpen ? undefined : () => zoomFromKeys(-1),
@@ -1597,5 +1632,16 @@ export function Region(): ReactNode {
     <ShortcutsProvider>
       <RegionPage />
     </ShortcutsProvider>
+  );
+}
+
+// The left panel's frame, at the legend's width and height (docs/ui.md section 9.2).
+function LeftBox(props: { readonly children: ReactNode }): ReactNode {
+  return (
+    <div
+      className={`${PANEL_SOLID} relative max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) overflow-hidden`}
+    >
+      {props.children}
+    </div>
   );
 }

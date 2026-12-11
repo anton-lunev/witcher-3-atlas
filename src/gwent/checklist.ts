@@ -1,0 +1,111 @@
+// No browser import: the unit tests run this module in Node.
+import { plainGameText, textOf } from "../data/names.ts";
+import { isRandomCard } from "./random.ts";
+import type {
+  FeatureId,
+  GwentCard,
+  GwentCardId,
+  GwentFaction,
+  GwentFile,
+  StringsFile,
+} from "../data/schema.ts";
+import type { ItemSources } from "../items/sources.ts";
+
+// The deck builder's order of the decks, the neutral cards last (docs/ui.md §6.23).
+export const FACTION_ORDER: ReadonlyArray<GwentFaction> = [
+  "NorthernRealms",
+  "Nilfgaard",
+  "Scoiatael",
+  "Monsters",
+  "Skellige",
+  "Neutral",
+];
+
+export interface ChecklistGroup {
+  readonly faction: GwentFaction;
+  readonly cards: ReadonlyArray<GwentCard>;
+  readonly owned: number;
+}
+
+// Every card by deck, in the game's own numbering, with how many of each deck are owned.
+export function checklistGroups(
+  gwent: GwentFile,
+  owned: (card: GwentCardId) => boolean,
+): ReadonlyArray<ChecklistGroup> {
+  return FACTION_ORDER.flatMap((faction) => {
+    const cards = gwent.cards
+      .filter((card) => card.faction === faction)
+      .toSorted((one, other) => one.index - other.index);
+    if (cards.length === 0) return [];
+    return [{ faction, cards, owned: cards.filter((card) => owned(card.id)).length }];
+  });
+}
+
+// The game's card names break a leader's title with <br>, which a list shows as a space.
+export function cardName(card: GwentCard, strings: StringsFile | undefined): string {
+  const text = textOf(strings, card.nameStringId);
+  return text === undefined ? card.id : plainGameText(text.replaceAll("<br>", " ")).trim();
+}
+
+// Two cards of one name, such as the two Ballistae, are numbered in the game's order, so each
+// control keeps a name of its own.
+export function cardLabels(
+  cards: ReadonlyArray<GwentCard>,
+  nameOf: (card: GwentCard) => string,
+  numbered: (name: string, number: number) => string,
+): ReadonlyMap<GwentCardId, string> {
+  const byName = new Map<string, Array<GwentCard>>();
+  for (const card of cards.toSorted((one, other) => one.index - other.index)) {
+    const name = nameOf(card);
+    byName.set(name, [...(byName.get(name) ?? []), card]);
+  }
+  const labels = new Map<GwentCardId, string>();
+  for (const [name, same] of byName) {
+    same.forEach((card, at) =>
+      labels.set(card.id, same.length < 2 ? name : numbered(name, at + 1)),
+    );
+  }
+  return labels;
+}
+
+export type SourceKind = "won" | "sold" | "found" | "quest" | "random";
+
+// How a card is had, from its own sources, for a row's second line.
+export function sourceKinds(card: GwentCard): ReadonlyArray<SourceKind> {
+  const tags = new Set(card.sources.map((source) => source._tag));
+  const kinds: Array<SourceKind> = [];
+  if (tags.has("Won")) kinds.push("won");
+  if (tags.has("Stock")) kinds.push("sold");
+  if (tags.has("Container")) kinds.push("found");
+  if (tags.has("Quest")) kinds.push("quest");
+  if (isRandomCard(card)) kinds.push("random");
+  return kinds;
+}
+
+export type PlaceKind = Exclude<SourceKind, "quest">;
+
+// A merchant's phases share its base ID, so any phase of a place's merchant is that place.
+const baseOf = (sel: string): string => sel.replace(/\/phase\/\d+$/, "");
+
+// The Gwent player pins that stand at this merchant: one character with the merchant.
+const pairedPlayers = (gwent: GwentFile | undefined, merchant: string): ReadonlyArray<FeatureId> =>
+  (gwent?.players ?? []).flatMap((player) =>
+    (player.merchants ?? []).flatMap((pair) => (pair.merchant === merchant ? [pair.feature] : [])),
+  );
+
+// How the selected place gives the card the item view shows, so its card can say so
+// (docs/ui.md §6.23); empty for a place that does not give it.
+export function placeKinds(
+  card: ItemSources | undefined,
+  selected: string | undefined,
+  gwent: GwentFile | undefined,
+): ReadonlyArray<PlaceKind> {
+  if (card?.kind !== "card" || selected === undefined) return [];
+  const base = baseOf(selected);
+  const kinds = card.sources.flatMap(({ spot, how }) => {
+    const own = baseOf(spot.sel);
+    const here = own === base || pairedPlayers(gwent, own).some((id) => id === base);
+    return here && how !== "picked" ? [how] : [];
+  });
+  return [...new Set(kinds)];
+}

@@ -1,4 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
+import { cn } from "cn";
 import {
   Drawer,
   DrawerContent,
@@ -8,13 +9,15 @@ import {
 } from "@ui-sdk/react/drawer";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { SearchIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
+import type { LeftTab } from "../state/preferences.ts";
 import { HEADER_LINE, PANEL } from "./classes.ts";
+import { ExpanderArrow } from "./ExpanderArrow.tsx";
 
-// The panels below 64 rem: one top row over the map, and the card, journal and filters as tabs in a
-// bottom sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
-export type PanelTab = "card" | "quests" | "filters";
+// The panels below 64 rem: one top row over the map, and the card, filters, journal and Gwent cards
+// as tabs in a bottom sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
+export type PanelTab = "card" | "quests" | "filters" | "gwent";
 
 // Section 9.4: the peek shows the handle and the tabs, as --spacing-w3-sheet-peek.
 export const PEEK: SnapPoint = "6.5rem";
@@ -89,6 +92,8 @@ export function PanelTabs(props: {
   readonly card: ReactNode;
   readonly quests: ReactNode;
   readonly filters: ReactNode;
+  // Absent when the atlas has no Gwent cards.
+  readonly gwent?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   // The negative margin and padding leave room for a focused row's outline inside the scroller.
@@ -109,14 +114,6 @@ export function PanelTabs(props: {
           </TabsTab>
         )}
         <TabsTab
-          value="quests"
-          aria-keyshortcuts={props.questKeys}
-          className={TAB}
-          onClick={() => props.onValueChange("quests")}
-        >
-          <span className="truncate">{t("layout.quests")}</span>
-        </TabsTab>
-        <TabsTab
           value="filters"
           aria-keyshortcuts={props.filterKeys}
           className={TAB}
@@ -124,6 +121,19 @@ export function PanelTabs(props: {
         >
           <span className="truncate">{t("filters.heading")}</span>
         </TabsTab>
+        <TabsTab
+          value="quests"
+          aria-keyshortcuts={props.questKeys}
+          className={TAB}
+          onClick={() => props.onValueChange("quests")}
+        >
+          <span className="truncate">{t("layout.quests")}</span>
+        </TabsTab>
+        {props.gwent === undefined ? null : (
+          <TabsTab value="gwent" className={TAB} onClick={() => props.onValueChange("gwent")}>
+            <span className="truncate">{t("gwent.checklist.tab")}</span>
+          </TabsTab>
+        )}
       </TabsList>
       {props.card === undefined ? null : (
         <TabsPanel value="card" keepMounted className={scroll} onFocus={props.onPanelFocus}>
@@ -141,6 +151,11 @@ export function PanelTabs(props: {
       <TabsPanel value="filters" keepMounted className={scroll} onFocus={props.onPanelFocus}>
         {props.filters}
       </TabsPanel>
+      {props.gwent === undefined ? null : (
+        <TabsPanel value="gwent" className={scroll} onFocus={props.onPanelFocus}>
+          {props.gwent}
+        </TabsPanel>
+      )}
     </Tabs>
   );
 }
@@ -198,5 +213,72 @@ export function PanelSheet(props: {
         </div>
       </DrawerContent>
     </Drawer>
+  );
+}
+
+// The desktop left column's panel: Filters, Quest journal and Gwent cards as tabs over one panel
+// (docs/ui.md section 9.2). A press of the open tab closes the panel, as the Filters toggle did.
+export function LeftPanel(props: {
+  readonly value: LeftTab;
+  readonly open: boolean;
+  readonly onChoose: (tab: LeftTab) => void;
+  readonly questKeys?: string | undefined;
+  readonly filters: ReactNode;
+  readonly quests: ReactNode;
+  // Absent when the atlas has no Gwent cards.
+  readonly gwent?: ReactNode;
+  readonly listRef?: Ref<HTMLDivElement>;
+  readonly listClassName: string;
+  readonly panelClassName: string;
+}): ReactNode {
+  const { t } = useTranslation();
+  const value = props.gwent === undefined && props.value === "gwent" ? "filters" : props.value;
+  const tab = (id: LeftTab, label: string, keys?: string) => (
+    <TabsTab
+      value={id}
+      aria-keyshortcuts={keys}
+      aria-expanded={id === value ? props.open : undefined}
+      // Widths follow the labels, so "Quest journal" is not cut to the phone tabs' equal thirds.
+      className={cn(TAB, "basis-auto gap-1 px-2")}
+      onClick={() => props.onChoose(id)}
+    >
+      <span className="truncate">{label}</span>
+      {id === value ? <ExpanderArrow /> : null}
+    </TabsTab>
+  );
+  const panel = (id: LeftTab, content: ReactNode) => (
+    <TabsPanel
+      value={id}
+      keepMounted
+      data-map-cover="left"
+      className={`${props.panelClassName} ${props.open ? "not-[[data-selected]]:hidden" : "hidden"}`}
+    >
+      {content}
+    </TabsPanel>
+  );
+  return (
+    // A closed panel selects no tab: the SDK drops a setValue of the selected value, so an
+    // agent's choice of the closed panel's tab has to be a change to reopen it.
+    <Tabs
+      value={props.open ? value : null}
+      onValueChange={(next) => {
+        if (next !== null && (next !== value || !props.open)) props.onChoose(next);
+      }}
+      className="contents"
+    >
+      <TabsList
+        ref={props.listRef}
+        data-map-cover="left"
+        aria-label={t("layout.choose")}
+        className={`flex gap-1 ${props.listClassName}`}
+      >
+        {tab("filters", t("filters.heading"))}
+        {tab("quests", t("quests.heading"), props.questKeys)}
+        {props.gwent === undefined ? null : tab("gwent", t("gwent.checklist.heading"))}
+      </TabsList>
+      {panel("filters", props.filters)}
+      {panel("quests", props.quests)}
+      {props.gwent === undefined ? null : panel("gwent", props.gwent)}
+    </Tabs>
   );
 }

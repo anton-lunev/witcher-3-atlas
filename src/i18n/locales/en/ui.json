@@ -210,7 +210,38 @@
       "strength": "Strength",
       "ability": "Ability"
     },
-    "player": "Gwent player"
+    "player": "Gwent player",
+    "checklist": {
+      "heading": "Gwent cards",
+      "tab": "Gwent",
+      "total": "{{owned}} of {{total}} cards owned",
+      "groupCount": "{{owned}} / {{total}}",
+      "groups": "Gwent decks",
+      "filter": "Filter cards",
+      "filterPlaceholder": "Card name",
+      "hideOwned": "Hide owned",
+      "owned": "Owned: {{name}}",
+      "numbered": "{{name}} ({{number}})",
+      "choose": "Show where to get {{name}}",
+      "noSourceShort": "No known source",
+      "none": "No card matches.",
+      "loading": "Loading the Gwent cards…",
+      "failed": "The Gwent cards did not load.",
+      "empty": "This atlas has no Gwent cards.",
+      "kind": {
+        "won": "Won",
+        "sold": "Sold",
+        "found": "Found",
+        "quest": "Quest reward",
+        "random": "Random reward"
+      },
+      "note": {
+        "won": "Gives {{card}} for a win.",
+        "sold": "Sells {{card}}.",
+        "found": "{{card}} can be found here.",
+        "random": "May give {{card}} for a win, as a random card."
+      }
+    }
   },
   "shortcuts": {
     "heading": "Keyboard shortcuts",
@@ -313,6 +344,8 @@
     "here": "Here: {{summary}}",
     "wonFromCount_one": "Won from {{formatted}} player",
     "wonFromCount_other": "Won from {{formatted}} players",
+    "randomFromCount_one": "Maybe won as a random card at {{formatted}} place",
+    "randomFromCount_other": "Maybe won as a random card at {{formatted}} places",
     "fit": "Show all on the map",
     "close": "Clear",
     "closeLabel": "Clear {{heading}}",

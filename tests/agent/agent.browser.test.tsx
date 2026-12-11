@@ -75,15 +75,19 @@ const act = async (...steps: Array<{ ref: string; action: string; args?: Array<u
 
 const helpDialog = () => page.getByRole("dialog", { name: en.shortcuts.heading });
 const singleKeys = () => page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
-const questToggle = () => page.getByRole("button", { name: en.quests.heading, exact: true });
+const questTab = () => page.getByRole("tab", { name: en.quests.heading });
 const questPanel = () => page.getByRole("region", { name: en.quests.heading });
+const legend = () => page.getByRole("tabpanel", { name: en.filters.heading });
+// The left panel's tabs show one panel at a time (docs/ui.md 9.2); the agent picks one by value.
+const showTab = (tab: "filters" | "quests" | "gwent") =>
+  act({ ref: en.layout.choose, action: "setValue", args: [tab] });
 
 test("every component an agent sees has a name, and the page's controls are listed", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
   const labels = expectEveryoneNamed();
   for (const label of [
     en.search.label,
-    en.quests.heading,
+    en.layout.choose,
     en.shortcuts.open,
     en.feature.goInside,
     en.feature.close,
@@ -220,9 +224,7 @@ test("an agent marks places, quests and objectives and hides found pins without 
     number: 1,
   });
   const mark = (name: string) => page.getByRole("checkbox", { name, exact: true });
-  expect(expectEveryoneNamed()).toEqual(
-    expect.arrayContaining([feature, quest, en.progress.hideFound]),
-  );
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([feature, en.progress.hideFound]));
   await act({ ref: feature, action: "setChecked", args: [true] });
   await expect.element(mark(feature)).toBeChecked();
   await expect
@@ -233,6 +235,7 @@ test("an agent marks places, quests and objectives and hides found pins without 
   await act({ ref: en.filters.hideCounts, action: "press" });
   await expect.element(pinFilter("Signpost", "RoadSign")).not.toHaveAttribute("aria-description");
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
+  await showTab("quests");
   await act({ ref: quest, action: "setChecked", args: [true] });
   await expect.element(mark(quest)).toBeChecked();
   await act({ ref: "The Fixture Errand", action: "press" });
@@ -482,6 +485,7 @@ test("an agent reads a quest start's card, marks the quest done and opens it in 
 
 test("the open quest's own start shows no second card, and no two names clash", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}&start=${Q1}`);
+  await showTab("quests");
   await expect
     .element(questPanel().getByRole("heading", { name: "The Fixture Errand" }))
     .toBeVisible();
@@ -491,17 +495,20 @@ test("the open quest's own start shows no second card, and no two names clash", 
   expect(duplicates()).toEqual([]);
 });
 
-test("an agent closes and opens the quest panel", async () => {
+test("an agent switches the left panel between the filters and the journal", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
-  await expect.element(questPanel()).toBeVisible();
-
-  await act({ ref: en.quests.heading, action: "press" });
-  await expect.element(questToggle()).toHaveAttribute("aria-expanded", "false");
+  await expect.element(legend()).toBeVisible();
   await expect.element(questPanel()).not.toBeInTheDocument();
 
-  await act({ ref: en.quests.heading, action: "press" });
-  await expect.element(questToggle()).toHaveAttribute("aria-expanded", "true");
+  await showTab("quests");
+  await expect.element(questTab()).toHaveAttribute("aria-expanded", "true");
   await expect.element(questPanel()).toBeVisible();
+  await expect.element(legend()).not.toBeInTheDocument();
+  expect(localStorage.getItem("atlas.leftTab")).toBe('"quests"');
+
+  await showTab("filters");
+  await expect.element(legend()).toBeVisible();
+  await expect.element(questPanel()).not.toBeInTheDocument();
 });
 
 test("an agent goes inside a place and changes the floor with the level picker", async () => {
@@ -575,11 +582,12 @@ test("the bridge lists every legend control, the journal sections and the indoor
     en.filters.hideCounts,
     en.completion.region,
     en.completion.details,
-    en.quests.journalGroups,
     en.interior.onMap,
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);
   }
+  await showTab("quests");
+  expect(expectEveryoneNamed()).toContain(en.quests.journalGroups);
 });
 
 test("each legend row can be toggled through the bridge", async () => {
@@ -593,17 +601,25 @@ test("each legend row can be toggled through the bridge", async () => {
   }
 });
 
-test("an agent collapses the desktop legend with its Filters toggle and opens it again", async () => {
+test("a press of the open tab collapses the left panel, and an agent's tab choice opens it again", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
-  const toggle = page.getByRole("button", { name: en.filters.heading });
-  const legend = page.getByRole("region", { name: en.filters.heading });
+  const toggle = page.getByRole("tab", { name: en.filters.heading });
   await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
-  await act({ ref: en.filters.heading, action: "press" });
+  await toggle.click();
   await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect.element(legend).not.toBeInTheDocument();
+  await expect.element(legend()).not.toBeInTheDocument();
   expect(localStorage.getItem("atlas.legendOpen")).toBe("false");
-  await act({ ref: en.filters.heading, action: "press" });
-  await expect.element(legend).toBeVisible();
+  await showTab("quests");
+  await expect.element(questPanel()).toBeVisible();
+  expect(localStorage.getItem("atlas.legendOpen")).toBe("true");
+  // The open tab's own value reopens the panel a press closed.
+  const filters = page.getByRole("tab", { name: en.filters.heading });
+  await filters.click();
+  await filters.click();
+  await expect.element(filters).toHaveAttribute("aria-expanded", "false");
+  await showTab("filters");
+  await expect.element(filters).toHaveAttribute("aria-expanded", "true");
+  await expect.element(legend()).toBeVisible();
 });
 
 const duplicates = (): Array<string> => {
@@ -612,8 +628,11 @@ const duplicates = (): Array<string> => {
 };
 
 // A trigger that renders the atlas's Button registers both parts with the bridge.
-test("no two components share a name on the region page with the legend and the journal", async () => {
+test("no two components share a name on the region page with the legend or the journal", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
+  await expect.element(legend()).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await showTab("quests");
   await expect.element(questPanel()).toBeVisible();
   expect(duplicates()).toEqual([]);
 });
@@ -692,7 +711,6 @@ test("an agent searches for a place and chooses it", async () => {
 
 test("an agent searches for a quest and chooses it", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
-  await act({ ref: en.quests.heading, action: "press" });
   await expect.element(questPanel()).not.toBeInTheDocument();
   await act(
     { ref: en.search.label, action: "setValue", args: ["Errand"] },
@@ -835,6 +853,7 @@ test("a vendor's name that several of the game's characters carry gets no guide 
 test("no two components share a name in a merchant's stock and Gwent section with the journal open", async () => {
   serve(CATALOG_FILES);
   await openRegion("/fixture-land");
+  await showTab("quests");
   await expect.element(questPanel()).toBeVisible();
   await act({ ref: en.search.label, action: "setValue", args: ["Blacksmith"] });
   await act({ ref: en.search.label, action: "setValue", args: [SMITH] });
@@ -881,6 +900,61 @@ test("no two components share a name in a merchant's stock and Gwent section wit
   await expect.element(card().getByRole("button", { name: cardQuest })).toBeVisible();
   expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([gwentQuest, cardQuest]));
   await expect.element(questPanel()).toBeVisible();
+  expect(duplicates()).toEqual([]);
+});
+
+test("an agent uses the left panel's tabs, ticks and chooses a Gwent card, and every control is named once", async () => {
+  serve(CATALOG_FILES);
+  await openRegion("/fixture-land");
+  const gwentTab = page.getByRole("tab", { name: en.gwent.checklist.heading });
+  await act({ ref: en.layout.choose, action: "setValue", args: ["gwent"] });
+  await expect.element(gwentTab).toHaveAttribute("aria-expanded", "true");
+  const lute = "Fixture Lute Card";
+  const owned = fill(en.gwent.checklist.owned, { name: lute });
+  const choose = fill(en.gwent.checklist.choose, { name: lute });
+  await act({ ref: owned, action: "setChecked", args: [true] });
+  await expect.element(page.getByRole("checkbox", { name: owned })).toBeChecked();
+  const labels = expectEveryoneNamed();
+  for (const label of [
+    en.layout.choose,
+    en.gwent.checklist.filter,
+    en.gwent.checklist.hideOwned,
+    en.gwent.checklist.groups,
+    owned,
+    choose,
+  ]) {
+    expect(labels, `${label} is missing from the snapshot`).toContain(label);
+  }
+  expect(duplicates()).toEqual([]);
+  // The card opens its item view in the tabs' place; Clear brings the tab back.
+  await act({ ref: choose, action: "press" });
+  await expect.poll(() => param("item")).toBe("9000901");
+  const heading = fill(en.items.heading, { name: lute });
+  await expect.element(page.getByRole("region", { name: heading })).toBeVisible();
+  expect(onPage().map((entry) => entry.label)).not.toContain(choose);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: fill(en.items.closeLabel, { heading }), action: "press" });
+  await expect.poll(() => param("item")).toBeNull();
+  await expect.element(gwentTab).toHaveAttribute("aria-selected", "true");
+  await showTab("quests");
+  await expect.element(questPanel()).toBeVisible();
+  expect(localStorage.getItem("atlas.leftTab")).toBe('"quests"');
+});
+
+test("on a phone the Gwent tab's controls are named once, with an item view open too", async () => {
+  await page.viewport(390, 844);
+  serve(CATALOG_FILES);
+  await openApp("/fixture-land?item=9000901");
+  await act({ ref: en.layout.choose, action: "setValue", args: ["gwent"] });
+  await expect
+    .element(page.getByRole("region", { name: en.gwent.checklist.heading }))
+    .toBeVisible();
+  await expect
+    .element(
+      page.getByRole("region", { name: fill(en.items.heading, { name: "Fixture Lute Card" }) }),
+    )
+    .toBeVisible();
+  expectEveryoneNamed();
   expect(duplicates()).toEqual([]);
 });
 
@@ -1014,7 +1088,7 @@ test("an agent opens the map key, and Escape closes the guide links and leaves f
   await expect.element(toggle).toHaveFocus();
   // The Escape stayed in the group: the legend is still open.
   await expect
-    .element(page.getByRole("button", { name: en.filters.heading }))
+    .element(page.getByRole("tab", { name: en.filters.heading }))
     .toHaveAttribute("aria-expanded", "true");
 });
 
@@ -1209,6 +1283,7 @@ test("an agent chooses a place from the card of pins at one spot, and no two nam
 
 test("an agent filters and orders the journal, hides done quests and lists every region", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await showTab("quests");
   expect(expectEveryoneNamed()).toEqual(
     expect.arrayContaining([
       en.quests.filter,
@@ -1253,7 +1328,6 @@ test("an agent filters and orders the journal, hides done quests and lists every
 
 test("an agent opens the tracked quest's objectives in the journal from the tracker", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}`);
-  await act({ ref: en.quests.heading, action: "press" });
   await expect.element(questPanel()).not.toBeInTheDocument();
   expect(expectEveryoneNamed()).toContain(en.quests.showAll);
   expect(duplicates()).toEqual([]);

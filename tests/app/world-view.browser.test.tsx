@@ -681,7 +681,6 @@ test("an agent opens a region from the world view's search by the region's name"
 
 test("a quest chosen in the world view's search opens its region with the journal on it", async () => {
   serve(SEARCHABLE);
-  localStorage.setItem("atlas.questJournal", "false");
   await openApp("/");
   await field().fill("errand");
   await resultOption("The Fixture Errand").click();
@@ -694,7 +693,7 @@ test("a quest chosen in the world view's search opens its region with the journa
         .getByRole("heading", { name: "The Fixture Errand" }),
     )
     .toBeVisible();
-  localStorage.removeItem("atlas.questJournal");
+  expect(localStorage.getItem("atlas.leftTab")).toBe('"quests"');
 });
 
 test("a quest chosen in the world view's search reads in play order and fits the map to it", async () => {

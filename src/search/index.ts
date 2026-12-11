@@ -355,8 +355,13 @@ class MiniSearchIndex implements SearchIndex {
         const card = file.cards[at];
         const name = game(strings, card?.nameStringId);
         if (card === undefined || name === undefined) return [];
+        // A random card may come from every random-reward player (docs/data-sources.md, Search index).
+        const random = card.random === true ? file.random.length : 0;
         // A card no one gives would open a view with nothing on it.
-        if ([card.won, card.sold, card.found, card.quests].every((list) => list.length === 0))
+        if (
+          random === 0 &&
+          [card.won, card.sold, card.found, card.quests].every((list) => list.length === 0)
+        )
           return [];
         const detail = [
           this.#count(card.won.length, (count, formatted) =>
@@ -370,6 +375,9 @@ class MiniSearchIndex implements SearchIndex {
           ),
           this.#count(card.quests.length, (count, formatted) =>
             i18next.t("search.rewardCount", { count, formatted }),
+          ),
+          this.#count(random, (count, formatted) =>
+            i18next.t("items.randomFromCount", { count, formatted }),
           ),
         ]
           .filter((part) => part !== undefined)

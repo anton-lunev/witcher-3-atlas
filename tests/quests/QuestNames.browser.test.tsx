@@ -12,8 +12,6 @@ import { index, strings } from "./data.ts";
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
-  // These tests start from the open journal; a first visit opens it closed (docs/ui.md 6.13).
-  localStorage.setItem("atlas.questJournal", "true");
   await page.viewport(1920, 1080);
 });
 
@@ -65,20 +63,24 @@ test("the agent resolves every quest legend row and journal header from the regi
   const legend = page.getByRole("toolbar", { name: en.quests.typeFilter });
   await expect.element(legend).toBeInTheDocument();
   legend.element().scrollIntoView({ block: "nearest" });
-  const journal = page.getByRole("region", { name: en.quests.heading });
   for (const name of Object.values(en.quests.journalType)) {
     await expect.element(legend.getByText(name, { exact: true })).toBeVisible();
-    await expect.element(journal.getByRole("button", { name })).toBeVisible();
+  }
+  const agent = createAgent();
+  for (const label of Object.values(en.quests.legendType)) {
+    expect(await agent.query({ text: label })).toMatchObject([{ component: "toggle", label }]);
   }
 
-  const agent = createAgent();
+  // The journal is the left panel's next tab (docs/ui.md 9.2).
+  await page.getByRole("tab", { name: en.quests.heading }).click();
+  const journal = page.getByRole("region", { name: en.quests.heading });
+  for (const name of Object.values(en.quests.journalType)) {
+    await expect.element(journal.getByRole("button", { name })).toBeVisible();
+  }
   expect(document.querySelectorAll(`[aria-label="${en.quests.journalGroups}"]`)).toHaveLength(1);
   expect(await agent.query({ text: en.quests.journalGroups })).toMatchObject([
     { component: "accordion", label: en.quests.journalGroups },
   ]);
-  for (const label of Object.values(en.quests.legendType)) {
-    expect(await agent.query({ text: label })).toMatchObject([{ component: "toggle", label }]);
-  }
   for (const label of Object.values(en.quests.journalType)) {
     const trigger = journal.getByRole("button", { name: label });
     const close = await agent.act({ steps: [{ ref: label, action: "close", args: [label] }] });

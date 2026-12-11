@@ -12,16 +12,18 @@ const quest = (page: Page) =>
 const URL = `/fixture-land?x=100&y=50&res=0.5&sel=${encodeURIComponent(PIN)}`;
 const stored = (page: Page) => page.evaluate((key) => localStorage.getItem(key), KEY);
 const settings = async (page: Page) => {
-  // Below 1440 px the legend, which holds the settings, starts closed (docs/ui.md section 9.2).
-  const legend = page.getByRole("button", { name: "Filters", exact: true });
-  if ((await legend.getAttribute("aria-expanded")) === "false") await legend.click();
+  // The settings live in the left panel's Filters tab, which these tests leave for the journal.
+  await page.getByRole("tab", { name: "Filters", exact: true }).click();
   await page.getByRole("button", { name: "Progress settings", exact: true }).click();
   return page.getByRole("dialog", { name: "Atlas progress" });
 };
 
-// The quest checkboxes live in the journal, which starts closed on a first visit.
+// The quest checkboxes live in the journal, the left panel's second tab (docs/ui.md 9.2).
 test.beforeEach(({ context }) =>
-  context.addInitScript(() => localStorage.setItem("atlas.questJournal", "true")),
+  context.addInitScript(() => {
+    localStorage.setItem("atlas.leftTab", '"quests"');
+    localStorage.setItem("atlas.legendOpen", "true");
+  }),
 );
 
 test("ordinary edits preserve unreadable entries until a confirmed reset", async ({ page }) => {

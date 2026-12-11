@@ -146,6 +146,7 @@ const file = Schema.decodeSync(SearchFile)({
     { nameStringId: "42", sold: [2, 3], found: [], picked: [8] },
   ],
   cards: [{ nameStringId: "50", won: [4], sold: [], found: [5, 9], quests: [1] }],
+  random: [],
 });
 
 const encoded = Schema.encodeSync(SearchFile)(file);
@@ -281,6 +282,34 @@ test("a crafted item counts its diagrams, and an item only crafted still needs a
   ).toThrow();
 });
 
+test("a card only a random win gives has its row, counting the random-reward players", () => {
+  const withRandom = buildIndex({
+    file: Schema.decodeSync(SearchFile)({
+      ...encoded,
+      cards: [
+        ...encoded.cards,
+        { nameStringId: "51", won: [], sold: [], found: [], quests: [], random: true },
+        { nameStringId: "52", won: [], sold: [], found: [], quests: [] },
+      ],
+      random: [4],
+    }),
+    strings: Schema.decodeSync(StringsFile)({
+      locale: "en",
+      strings: { ...strings.strings, "51": "Impenetrable Fog", "52": "Unseen Fog" },
+    }),
+    legend: undefined,
+    entry,
+  });
+  // The card no one gives has no row; the random one opens its item view.
+  expect(withRandom.search("fog").get("cards")?.map(labelOf)).toEqual([
+    "Impenetrable Fog, Maybe won as a random card at 1 place",
+  ]);
+  expect(withRandom.search("fog").get("cards")?.[0]?.target).toMatchObject({
+    kind: "item",
+    name: "51",
+  });
+});
+
 test("the file never names a non-merchant as a seller, nor a merchant as a container, nor a pin as a herb", () => {
   const decode = Schema.decodeUnknownSync(SearchFile);
   const withItem = (item: object) => ({ ...encoded, items: [item] });
@@ -300,6 +329,9 @@ test("the file never names a non-merchant as a seller, nor a merchant as a conta
       cards: [{ nameStringId: "50", won: [5], sold: [], found: [], quests: [] }],
     }),
   ).toThrow();
+  // The random-reward players are players: a container spot there is refused.
+  expect(() => decode({ ...encoded, random: [5] })).toThrow();
+  expect(() => decode({ ...encoded, random: [4] })).not.toThrow();
 });
 
 test("the current region's place comes first among equal matches", () => {
@@ -337,6 +369,7 @@ function pinsNamed(names: ReadonlyArray<string>): SearchIndex {
       quests: [],
       items: [],
       cards: [],
+      random: [],
     }),
     strings: Schema.decodeSync(StringsFile)({
       locale: "en",

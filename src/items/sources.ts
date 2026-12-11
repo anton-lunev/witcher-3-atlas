@@ -18,8 +18,9 @@ import {
 const position = Schema.decodeSync(WorldPosition);
 
 // How a place gives the thing, by the list of the search file that names it (docs/data-sources.md,
-// Search index): the verb follows the list, never the spot's kind.
-export type SourceHow = "sold" | "found" | "picked" | "won";
+// Search index): the verb follows the list, never the spot's kind. "random": a player whose win may
+// give a random card, for a card of the random list.
+export type SourceHow = "sold" | "found" | "picked" | "won" | "random";
 
 export interface Source {
   readonly at: number;
@@ -46,10 +47,11 @@ export interface RegionTotal {
   // Plants, not herb kinds: a kind's spot counts every plant of it in its region.
   readonly picked: number;
   readonly won: number;
+  readonly random: number;
 }
 
 export const totalOf = (total: RegionTotal): number =>
-  total.sold + total.found + total.picked + total.won;
+  total.sold + total.found + total.picked + total.won + total.random;
 
 const byFile = new WeakMap<SearchFile, Map<StringId, ItemSources | undefined>>();
 
@@ -106,6 +108,7 @@ function resolve(file: SearchFile, name: StringId): ItemSources | undefined {
       ["won", card.won],
       ["found", card.found],
       ["sold", card.sold],
+      ["random", card.random === true ? file.random : []],
     ]),
     crafted: [],
     quests: card.quests,
@@ -114,9 +117,9 @@ function resolve(file: SearchFile, name: StringId): ItemSources | undefined {
 
 // Each region with a source, in the file's order.
 export function regionTotals(found: ItemSources): ReadonlyArray<RegionTotal> {
-  const totals = new Map<number, { sold: number; found: number; picked: number; won: number }>();
+  const totals = new Map<number, Record<SourceHow, number>>();
   for (const { spot, how } of found.sources) {
-    const total = totals.get(spot.region) ?? { sold: 0, found: 0, picked: 0, won: 0 };
+    const total = totals.get(spot.region) ?? { sold: 0, found: 0, picked: 0, won: 0, random: 0 };
     totals.set(spot.region, total);
     total[how] += spot._tag === "Herb" ? spot.count : 1;
   }
@@ -154,6 +157,7 @@ export function itemHome(file: SearchFile, found: ItemSources): number | undefin
               found: sum.found + total.found,
               picked: sum.picked + total.picked,
               won: sum.won + total.won,
+              random: sum.random + total.random,
             },
       );
     }

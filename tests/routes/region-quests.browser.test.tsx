@@ -85,8 +85,8 @@ beforeEach(async () => {
   localStorage.setItem("atlas.legendOpen", "true");
   // Indoor maps off: only a floor chosen in the URL is drawn.
   localStorage.setItem("atlas.interiorsOnMap", "false");
-  // These tests start from the open journal; a first visit opens it closed (docs/ui.md 6.13).
-  localStorage.setItem("atlas.questJournal", "true");
+  // These tests start on the left panel's Quest journal tab (docs/ui.md 9.2).
+  localStorage.setItem("atlas.leftTab", '"quests"');
   await page.viewport(1280, 800);
   serve(FILES);
   recordImages();
@@ -100,7 +100,7 @@ afterEach(async () => {
 });
 const open = async (url: string) => (await openApp(url)).screen;
 const panel = () => page.getByRole("region", { name: en.quests.heading });
-const toggle = () => page.getByRole("button", { name: en.quests.heading });
+const toggle = () => page.getByRole("tab", { name: en.quests.heading });
 const bounds = (element: Element) => element.getBoundingClientRect();
 
 const LONG_OBJECTIVE =
@@ -306,7 +306,7 @@ test("Q closes and opens the quest panel, like its toggle, which names the key",
   await expect.element(panel()).not.toBeInTheDocument();
 });
 
-test("the journal has one agent disclosure and its trigger controls the panel by keyboard", async () => {
+test("the journal is a tab of the left panel, and its tab opens and closes the panel by keyboard", async () => {
   await open("/fixture-land");
   await expect.element(panel()).toBeVisible();
   const trigger = toggle();
@@ -315,8 +315,8 @@ test("the journal has one agent disclosure and its trigger controls the panel by
   expect(document.getElementById(controlled ?? "")?.contains(panel().element())).toBe(true);
 
   const agent = createAgent();
-  expect(agent.snapshot().filter(({ label }) => label === en.quests.heading)).toMatchObject([
-    { component: "collapsible" },
+  expect(agent.snapshot().filter(({ label }) => label === en.layout.choose)).toMatchObject([
+    { component: "tabs" },
   ]);
 
   trigger.element().focus();
@@ -379,10 +379,14 @@ test("quest search and objective focus each push a URL that Back can restore", a
   await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
   expect(param("quest")).toBe(Q1);
+  // Choosing the quest fits the map to it, replacing the new entry's camera; wait for that fit.
+  await expect.poll(() => [param("x"), param("y")]).not.toEqual(["0", "0"]);
+  await quiet();
+  const fitted = [param("x"), param("y")];
   await panel().getByRole("button", { name: "Search the old orchard." }).click();
   await expect.poll(() => [param("x"), param("y")]).toEqual(["120", "-80"]);
   router.history.back();
-  await expect.poll(() => [param("quest"), param("x"), param("y")]).toEqual([Q1, "0", "0"]);
+  await expect.poll(() => [param("quest"), param("x"), param("y")]).toEqual([Q1, ...fitted]);
   router.history.back();
   await expect.poll(() => param("quest")).toBeNull();
 });
@@ -428,20 +432,20 @@ test("a notice board under a quest's start keeps its card, which links the quest
 
 test("the desktop tracker keeps its right anchor and leaves the legend's focus room clear", async () => {
   await page.viewport(1024, 768);
+  localStorage.setItem("atlas.leftTab", '"filters"');
   await open(`/fixture-land?quest=${Q1}`);
-  await toggle().click();
   const tracker = page.getByRole("region", { name: en.quests.tracker });
   const objective = tracker.getByRole("button", { name: "Read the notice at the crossing." });
-  const legend = page.getByRole("region", { name: en.filters.heading });
+  const legend = page.getByRole("tabpanel", { name: en.filters.heading });
   await expect.element(objective).toBeVisible();
   for (const width of [1024, 1100]) {
     await page.viewport(width, 768);
     const row = objective.element().getBoundingClientRect();
     expect(row.left).toBeGreaterThan(legend.element().getBoundingClientRect().right + 4);
-    // The tracker's solid panel ends where the journal toggle does.
-    const panel = tracker.element().getBoundingClientRect();
-    const title = toggle().element().getBoundingClientRect();
-    expect(Math.abs(panel.right - title.right)).toBeLessThanOrEqual(2);
+    // The tracker keeps the right inset the journal had, --spacing-w3-journal-right.
+    expect(
+      Math.abs(width - tracker.element().getBoundingClientRect().right - 46),
+    ).toBeLessThanOrEqual(2);
   }
 });
 
@@ -497,11 +501,12 @@ test.each([
   "the feature card clears the legend and overview at %i × %i",
   async (width, height, left, cardWidth) => {
     await page.viewport(width, height);
+    localStorage.setItem("atlas.leftTab", '"filters"');
     serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
     await open(`/fixture-land?sel=${feature.id}`);
     const indoor = page.getByRole("checkbox", { name: en.interior.onMap });
     const opener = page.getByRole("button", { name: en.shortcuts.open });
-    const legend = page.getByRole("region", { name: en.filters.heading });
+    const legend = page.getByRole("tabpanel", { name: en.filters.heading });
     await expect.element(card()).toBeVisible();
     const cardBox = bounds(card().element());
     for (const control of [indoor.element(), opener.element(), legend.element()]) {
@@ -550,7 +555,7 @@ test.each([
   },
 );
 
-test("a long desktop journal leaves room for the feature card and the legend", async () => {
+test("a long desktop journal scrolls inside the left panel, and the feature card clears it", async () => {
   const sample = Schema.encodeSync(QuestIndex)(index);
   const quests = Array.from({ length: 12 }, (_, i) => ({
     ...sample.quests[0]!,
@@ -561,40 +566,24 @@ test("a long desktop journal leaves room for the feature card and the legend", a
     [FEATURE_FILE]: { region: "fixture-land", features: [feature] },
     [QUEST_FILE]: { ...sample, quests },
   });
-  const legend = page.getByRole("region", { name: en.filters.heading });
   await page.viewport(1280, 720);
   await open(`/fixture-land?sel=${feature.id}`);
   await expect.element(card()).toBeVisible();
   await expect.element(panel()).toBeVisible();
-  expect(questScrollArea().scrollHeight).toBeGreaterThan(questScrollArea().clientHeight);
-  await expect
-    .poll(() => bounds(panel().element()).bottom)
-    .toBeLessThan(bounds(card().element()).top);
-  const cardContent = card().element();
-  if (!(cardContent instanceof HTMLElement)) throw new Error("Expected a feature card element");
-  cardContent.style.paddingTop = "30px";
-  await expect
-    .poll(() => bounds(cardContent).top - bounds(panel().element()).bottom)
-    .toBeGreaterThanOrEqual(10);
-  cardContent.style.removeProperty("padding-top");
-
-  await page.viewport(1280, 320);
-  await expect
-    .poll(() => bounds(card().element()).top - bounds(panel().element()).bottom)
-    .toBeGreaterThanOrEqual(10);
-  await expect.element(toggle()).toBeVisible();
-  await page.viewport(1280, 720);
-  await page.getByRole("button", { name: en.feature.close }).click();
-  await expect.element(card()).not.toBeInTheDocument();
-  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(404, 0);
-  await page.getByRole("button", { name: en.overview.show }).click();
-  await expect.poll(() => bounds(panel().element()).bottom).toBeCloseTo(640, 0);
-  for (const width of [1024, 1048]) {
-    await page.viewport(width, 720);
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 720],
+    [1280, 320],
+  ] as const) {
+    await page.viewport(width, height);
     await expect
-      .poll(() => bounds(panel().element()).left)
-      .toBeGreaterThan(bounds(legend.element()).right);
+      .poll(() => questScrollArea().scrollHeight)
+      .toBeGreaterThan(questScrollArea().clientHeight);
     expect.soft(questScrollArea().scrollWidth).toBeLessThanOrEqual(questScrollArea().clientWidth);
+    expect(bounds(panel().element()).bottom).toBeLessThanOrEqual(height);
+    expect(bounds(card().element()).left).toBeGreaterThanOrEqual(
+      bounds(panel().element()).right + 10,
+    );
   }
 });
 
@@ -709,9 +698,9 @@ test("All regions loads the other regions' quests only when chosen, and a quest 
     .poll(() => [location.pathname, param("quest")])
     .toEqual(["/other-land", OTHER_QUEST]);
   // It arrives with no camera and is fitted to its one search area, round (130, -140); the open
-  // journal covers the right, so the camera's centre lies right of the area.
+  // journal covers the left, so the camera's centre lies left of the area.
   await expect.poll(() => Number(param("y"))).toBeCloseTo(-140, 0);
-  expect(Number(param("x"))).toBeGreaterThanOrEqual(130);
+  expect(Number(param("x"))).toBeLessThanOrEqual(130);
 });
 
 test("a page opened on a quest with no camera fits it, though the quests load after the first camera", async () => {
@@ -731,8 +720,8 @@ test("a page opened on a quest with no camera fits it, though the quests load af
   release();
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
   // The shown objectives span (60, -60) to (145, -55): the camera moves onto them.
-  await expect.poll(() => Number(param("x"))).toBeGreaterThan(50);
-  expect([param("x"), param("y")]).not.toEqual(before);
+  await expect.poll(() => [param("x"), param("y")]).not.toEqual(before);
+  await expect.poll(() => inOpenMap(60, -60) && inOpenMap(145, -55)).toBe(true);
 });
 
 test("in All regions, unrelated quests of one title read their region, and only parts say Part", async () => {
@@ -814,7 +803,7 @@ const overviewCover = () => {
   return bounds(cover);
 };
 const openEastern = async () => {
-  localStorage.setItem("atlas.questJournal", "false");
+  localStorage.setItem("atlas.legendOpen", "false");
   serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [eastern] } });
   await page.viewport(1366, 768);
   const opened = await openApp(`/fixture-land?x=320&y=-60&res=1&sel=${eastern.id}`);
@@ -823,22 +812,6 @@ const openEastern = async () => {
   await quiet();
   return opened.router;
 };
-
-test("a selected place in view beside the overview comes out from under the journal Q opens", async () => {
-  const router = await openEastern();
-  const inset = overviewCover();
-  // In the right strip above the overview inset, where only the map lies.
-  await showAt(router, EAST, [(inset.left + inset.right) / 2, inset.top - 120]);
-  expect(inOpenMap(...EAST)).toBe(true);
-  const before = location.search;
-  await userEvent.keyboard("q");
-  await expect.element(panel()).toBeVisible();
-  await expect.poll(() => location.search).not.toBe(before);
-  await expect.poll(() => inOpenMap(...EAST)).toBe(true);
-  const [x, y] = screenOf(EAST);
-  const journal = bounds(panel().element());
-  expect(x < journal.left || x > journal.right || y < journal.top || y > journal.bottom).toBe(true);
-});
 
 test("a selected place under the overview inset stays there when Q opens the journal", async () => {
   const router = await openEastern();

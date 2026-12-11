@@ -125,6 +125,32 @@ test("pin types and categories have the game's name when the legend and the stri
   ]).toEqual([undefined, undefined]);
 });
 
+test("a file's pin types are indexed once, not scanned for every feature", () => {
+  let scans = 0;
+  const file = Schema.decodeSync(LegendFile)({
+    pinTypes: [
+      { pinType: "RoadSign", nameStringId: "9000201" },
+      { pinType: "RoadSign", nameStringId: "1" },
+    ],
+    categories: [],
+  });
+  const counted = {
+    ...file,
+    pinTypes: Object.assign([...file.pinTypes], {
+      find: () => {
+        scans += 1;
+        return undefined;
+      },
+    }),
+  };
+  for (let at = 0; at < 50; at += 1) {
+    expect(pinTypeName("RoadSign", legendStrings, counted)).toBe("Signpost");
+    expect(featureDescription(pin("RoadSign", "a"), legendStrings, counted)).toBeUndefined();
+  }
+  expect(scans).toBe(0);
+  expect(pinTypeName("Missing", legendStrings, counted)).toBeUndefined();
+});
+
 test("a hollow tree, which the game never names, takes the atlas's name", async () => {
   await i18nReady;
   expect(pinTypeName("HollowTree", legendStrings, legend)).toBe(en.pin.hollowTree);

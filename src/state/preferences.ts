@@ -55,21 +55,37 @@ export const placeNamesAtom = Atom.kvs({
   defaultValue: () => true,
 });
 
-export const questJournalAtom = Atom.kvs({
+// The left panel's tab, Filters, Quest journal or Gwent cards, on the desktop and in the sheet
+// (docs/ui.md section 9.2).
+export const LeftTab = Schema.Literals(["filters", "quests", "gwent"]);
+export type LeftTab = typeof LeftTab.Type;
+export const leftTabAtom = Atom.kvs({
   runtime,
-  key: "atlas.questJournal",
-  schema: Schema.Boolean,
-  defaultValue: () => false,
+  key: "atlas.leftTab",
+  schema: LeftTab,
+  defaultValue: (): LeftTab => "filters",
 });
 
-// The desktop legend: until it is first toggled, open only from 90 rem (1440 px), where it leaves
-// room for the map (docs/ui.md section 9.2).
-export const legendOpenAtom = Atom.kvs({
+// The desktop left panel: until it is first toggled, open only from 90 rem (1440 px), where it
+// leaves room for the map (docs/ui.md section 9.2). The key is the legend's, which it replaced.
+export const panelOpenAtom = Atom.kvs({
   runtime,
   key: "atlas.legendOpen",
   schema: Schema.Boolean,
   defaultValue: () => typeof matchMedia === "function" && matchMedia("(min-width: 90rem)").matches,
 });
+
+// The journal had its own open state before it became a tab of the left panel (2026-12-10): an
+// open journal opens on that tab once, and the old key goes.
+export function migrateJournalKey(storage: Pick<Storage, "getItem" | "setItem" | "removeItem">) {
+  const journal = storage.getItem("atlas.questJournal");
+  if (journal === null) return;
+  if (journal === "true") {
+    storage.setItem("atlas.leftTab", JSON.stringify("quests"));
+    storage.setItem("atlas.legendOpen", "true");
+  }
+  storage.removeItem("atlas.questJournal");
+}
 
 export const filtersAtom = Atom.kvs({
   runtime,
@@ -167,3 +183,14 @@ export const journalViewAtom = Atom.kvs({
 export const cardExpandedAtom = Atom.make(false).pipe(Atom.keepAlive);
 
 export const journalFilterAtom = Atom.make("").pipe(Atom.keepAlive);
+
+// The Gwent cards tab's Hide owned (docs/ui.md §6.23). The filter text is kept for the visit only,
+// as the journal's.
+export const hideOwnedCardsAtom = Atom.kvs({
+  runtime,
+  key: "atlas.hideOwnedCards",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+
+export const cardFilterAtom = Atom.make("").pipe(Atom.keepAlive);

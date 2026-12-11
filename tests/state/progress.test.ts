@@ -1,8 +1,11 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
+import { GwentCardId } from "../../src/data/schema.ts";
 import {
   decodeProgressFile,
   EMPTY_PROGRESS,
   found,
+  gwentProgressKey,
   importProgress,
   readStoredProgress,
   setFound,
@@ -66,4 +69,17 @@ test("import validates the version and sources and reports unknown IDs", () => {
   expect(imported.skipped).toEqual([there]);
   expect(found(imported.progress, here)).toBe(true);
   expect(Object.keys(imported.progress.entries)).toEqual([here]);
+});
+
+test("an owned Gwent card survives the export file and its import", () => {
+  const card = gwentProgressKey(Schema.decodeSync(GwentCardId)("neutral_weather"));
+  const progress = setFound(setFound(EMPTY_PROGRESS, here, true), card, true);
+  // As Progress settings writes the file.
+  const contents = JSON.stringify({ ...progress, atlasBuild: "fixture" });
+  const decoded = decodeProgressFile(contents);
+  expect(decoded?.entries[card]).toEqual({ manual: { source: "manual", state: "found" } });
+  const imported = importProgress(decoded!, new Set([here, card]));
+  expect(imported.skipped).toEqual([]);
+  expect(found(imported.progress, card)).toBe(true);
+  expect(found(imported.progress, here)).toBe(true);
 });

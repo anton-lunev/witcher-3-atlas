@@ -145,7 +145,7 @@ export async function questJourney(
   // Choosing the quest from search opened the journal, and the desktop journal remembers that;
   // below 64 rem the journal is a tab of the panels, behind the card after a reload.
   const journalTab = page.getByRole("tab", { name: en.layout.quests });
-  const panelToggle = page.getByRole("button", { name: en.quests.heading, exact: true });
+  const panelToggle = page.getByRole("tab", { name: en.quests.heading, exact: true });
   // `count()` does not wait, and the panels render after the reload's load event.
   await expect(journalTab.or(panelToggle).first()).toBeVisible();
   if ((await journalTab.count()) > 0) await journalTab.click();

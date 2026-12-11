@@ -44,7 +44,7 @@ import {
   type SearchTarget,
 } from "../search/index.ts";
 import { itemParam, parseRegionSearch } from "../state/url.ts";
-import { pickedHerbsAtom, questJournalAtom } from "../state/preferences.ts";
+import { leftTabAtom, panelOpenAtom, pickedHerbsAtom } from "../state/preferences.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { QUALITY } from "./ItemList.tsx";
 
@@ -214,7 +214,8 @@ export function SearchBox({
 }): ReactNode {
   const { i18n, t } = useTranslation();
   const navigate = useNavigate();
-  const [, setJournalOpen] = useAtom(questJournalAtom);
+  const [, setLeftTab] = useAtom(leftTabAtom);
+  const [, setPanelOpen] = useAtom(panelOpenAtom);
   const [, setPickedHerbs] = useAtom(pickedHerbsAtom);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -283,7 +284,8 @@ export function SearchBox({
     }
     const params = { region: target.region };
     if (target.kind === "quest") {
-      setJournalOpen(true);
+      setLeftTab("quests");
+      setPanelOpen(true);
       void navigate({
         to: "/$region",
         params,

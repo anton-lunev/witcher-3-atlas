@@ -1,5 +1,6 @@
 import { Order } from "effect";
 import { containerId } from "../../src/data/catalog.ts";
+import { isRandomCard } from "../../src/gwent/random.ts";
 import {
   type ContainersFile,
   type Feature,
@@ -357,6 +358,13 @@ export function searchIndex(sources: SearchSources): SearchFile {
   ];
 
   const players = new Map(sources.gwent?.players.map((player) => [player.id, player]));
+  const playerSpots = (features: ReadonlyArray<FeatureId>): ReadonlyArray<number> =>
+    features.flatMap((feature) => {
+      const merchants = paired.get(feature) ?? [];
+      const at =
+        merchants.length === 0 ? [pinAt.get(feature)] : merchants.map((id) => merchantAt.get(id));
+      return at.flatMap((spot) => spot ?? []);
+    });
   const cards = (sources.gwent?.cards ?? []).flatMap((card): ReadonlyArray<SearchCard> => {
     if (card.nameStringId === undefined) return [];
     const won: Array<number> = [];
@@ -366,14 +374,7 @@ export function searchIndex(sources: SearchSources): SearchFile {
     for (const source of card.sources) {
       switch (source._tag) {
         case "Won":
-          for (const feature of players.get(source.player)?.features ?? []) {
-            const merchants = paired.get(feature) ?? [];
-            const at =
-              merchants.length === 0
-                ? [pinAt.get(feature)]
-                : merchants.map((id) => merchantAt.get(id));
-            won.push(...at.flatMap((spot) => spot ?? []));
-          }
+          won.push(...playerSpots(players.get(source.player)?.features ?? []));
           break;
         case "Stock":
           sold.push(...source.merchants.flatMap((id) => merchantAt.get(id) ?? []));
@@ -388,7 +389,8 @@ export function searchIndex(sources: SearchSources): SearchFile {
         }
       }
     }
-    if (won.length + sold.length + found.length + given.length === 0) return [];
+    const random = isRandomCard(card);
+    if (won.length + sold.length + found.length + given.length === 0 && !random) return [];
     return [
       {
         nameStringId: card.nameStringId,
@@ -397,9 +399,14 @@ export function searchIndex(sources: SearchSources): SearchFile {
         sold: ascending(sold),
         found: ascending(found),
         quests: ascending(given),
+        ...(random ? { random: true as const } : {}),
       },
     ];
   });
+
+  const random = (sources.gwent?.players ?? []).flatMap((player) =>
+    player.games.some((game) => game.randomReward) ? playerSpots(player.features) : [],
+  );
 
   return {
     regions: sources.regions.map(({ id }) => id),
@@ -410,5 +417,6 @@ export function searchIndex(sources: SearchSources): SearchFile {
     quests,
     items,
     cards,
+    random: ascending(random),
   };
 }

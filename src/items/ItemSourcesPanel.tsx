@@ -22,7 +22,12 @@ export function sourceSummary(
   language: string | undefined,
 ): string {
   const part = (
-    key: "search.picked" | "search.soldByCount" | "search.foundInCount" | "items.wonFromCount",
+    key:
+      | "search.picked"
+      | "search.soldByCount"
+      | "search.foundInCount"
+      | "items.wonFromCount"
+      | "items.randomFromCount",
     count: number,
   ) => (count === 0 ? [] : [t(key, { count, formatted: formatNumber(count, language) })]);
   return [
@@ -30,6 +35,7 @@ export function sourceSummary(
     ...part("items.wonFromCount", total.won),
     ...part("search.soldByCount", total.sold),
     ...part("search.foundInCount", total.found),
+    ...part("items.randomFromCount", total.random),
   ].join(" · ");
 }
 

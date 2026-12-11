@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import i18next from "i18next";
-import { itemName, plainGameText, textOf } from "./names.ts";
+import { itemName, pinTypeLookup, plainGameText, textOf } from "./names.ts";
 import {
   FeatureId,
   type Container,
@@ -72,12 +72,14 @@ export const containerId = (region: RegionId, raw: Container["id"]): FeatureId =
 export const herbName = (kind: HerbKind, strings: StringsFile | undefined): string =>
   itemName(strings, kind);
 
+const merchantPinType = pinTypeLookup<MerchantsFile["pinTypes"][number]>();
+
 export function merchantKindName(
   pinType: string,
   file: MerchantsFile | undefined,
   strings: StringsFile | undefined,
 ): string {
-  const row = file?.pinTypes.find((kind) => kind.pinType === pinType);
+  const row = merchantPinType(file?.pinTypes, pinType);
   return plainGameText(
     textOf(strings, row?.nameStringId) ?? pinType.replace(/([a-z])([A-Z])/gu, "$1 $2"),
   );
