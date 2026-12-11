@@ -2503,8 +2503,48 @@ The counts are from the newest save.
 | Map pins | `CCommonMapManager/KnownMapPinTags`, `DiscoveredMapPinTags`, `DisabledMapPinTags` | `Size`, then `MapPinTag` `CName` × `Size`, 8 bytes each | 190, 283, 107 |
 | Opened containers | `ContainerManagerSaveInfo` → `SS` → `SXAP` | u32 count, then per entry a u8 dynamic flag, a 16-byte GUID and a u16 (probably a slot mask; unused) | 2,204, of which 2,185 static |
 | Gwent | `CR4GwintManager/SBCollectionCardSize`, `SBLeaderCollectionCardSize` | `Size`, then `SBCollectionCard`/`SBLeaderCollectionCard` (`cardIndex` `Int32`, `numCopies` `Int32`) × `Size` | 59 distinct cards |
+| Inventory | the entity store (`SS`) around the level manager's `PORP`: Geralt's | see Inventory below | 959 items, 17 of 32 slots filled |
+| Stash | the entity store around the first `PORP horseAbilities` inside `universe`: the horse manager's | see Inventory below | 4 items, all of them the horse's gear, so the stash is empty |
 
-**Not read.** `facts` (8,566 facts in 385 KB), `community`, `questSystem`, the world entity stores apart from the level scan, and the sidecar `.json` and `.png`. The `.json` exists only from version 66. It holds the build, the versions, the platform and the mod list, and no progress or time. Its repeated `mod` keys make it lossy under `JSON.parse`.
+### Inventory
+
+Geralt's items and the shared stash are `CInventoryComponent`s, saved at the end of an entity store. Geralt is the store that holds `levelManager` (a saved property of `W3PlayerWitcher`, `playerWitcher.ws`). The stash is the horse manager's inventory: the game's stash opens the inventory menu on `GetWitcherPlayer().GetHorseManager().GetInventoryComponent()` (`inventoryMenu.ws`, `IMS_Stash`), and `W3HorseManager` is the only class with the saved property `horseAbilities` (`horseManager.ws`). That inventory also holds the gear the horse wears, so the stash is its items less those in the horse's slots.
+
+An entity store is `SS`, a u32 payload size, `SXAP` and three u32, then `BLCK`, `AVAL` and `PORP` records up to a u16 0, then the components:
+
+| Size | Meaning |
+|---|---|
+| u8 | component count; 0 means no inventory |
+| u32 | unknown; the same in every save for Geralt, another value for the horse manager |
+| u16 | class name, `CInventoryComponent` |
+| u16 | unknown, above every item's unique ID |
+| u16 | item count |
+| | the items |
+| 6 | `01 00 00 00 00 00` in all 102 inventories inspected |
+
+An item, from its start:
+
+| Offset | Size | Meaning |
+|---|---|---|
+| 0 | u16 | item name, the game's item name (`ItemId`) |
+| 2 | u16 | unknown, varies per item |
+| 4 | u8 | flags; in version 64, bit `0x20` means the item has a tag |
+| 5 | 2 | unknown |
+| 7 | 6 | 0 |
+| 13 | u16, u16 | dye names (`Dye Default`, `dye_default` when undyed) |
+| 17 | u16 | quantity |
+| 19 | f32 | durability, −1 for an item without one |
+| 23 | u8 | attribute count, then per attribute a u16 name, a u32 value and a u8 type |
+| | u16 | the item's unique ID within its inventory |
+| | u8 | enhancement count, then per enhancement (a rune or glyph) a u16 name, a u32, a u8 count and that many u16 ability names |
+| | u8 | ability count, then that many u16 names |
+| | | tags: from version 66 u16 names up to a u16 0; in version 64 one u16 name when flag `0x20` is set, nothing otherwise |
+
+**Slots.** The store's `PORP itemSlots` of type `array:2,0,SItemUniqueId` holds a u32 count, 32 in every save (one per `EEquipmentSlots` value, `itemsTypes.ws`), then per slot a byte and a CR2W property list up to a u16 0. A filled slot's list holds `value`, a `Uint32` unique ID; an empty slot's list is empty. Geralt's filled slots are among `EES_SilverSword` to `EES_SkillMutagen4` and `EES_Potion3`, `EES_Potion4`; the horse manager's among `EES_HorseBlinders` to `EES_HorseTrophy`. Every filled slot of the 102 inventories names an item of the same inventory.
+
+The snapshot keeps each item's name and quantity, and each filled slot's name (the enum name without `EES_`, in lower camel case) with the name of its item. Durability, enhancements, abilities, tags and dyes are read past, not kept.
+
+**Not read.** `facts` (8,566 facts in 385 KB), `community`, `questSystem`, the world entity stores apart from the level scan and the two inventories, and the sidecar `.json` and `.png`. The `.json` exists only from version 66. It holds the build, the versions, the platform and the mod list, and no progress or time. Its repeated `mod` keys make it lossy under `JSON.parse`.
 
 ### Checks
 
@@ -2517,6 +2557,7 @@ The counts are from the newest save.
 - Counts have caps, checked before the bytes because a list of repeated entries compresses into a small file: names at most 65,535 (`SAVE_NAME_LIMIT`; name indexes are u16), roots at most 1,024 (`SAVE_ROOT_LIMIT`; 34 in the newest save), variables at most 2,097,152 (`SAVE_VARIABLE_LIMIT`; the newest save's density gives about 1.05 million in a 64 MiB body), and each journal, pin tag, container and Gwent list at most 131,072 (`SAVE_LIST_LIMIT`; the newest save's largest list is 2,264, and the atlas has about 57,726 keys a save can mark).
 - Every count is checked against the bytes left before the loop that reads it: names (1 byte each), roots (6), variables (8), journal entries (38), pin tags (8), containers (19) and Gwent cards (24). A list must end where its block ends.
 - A playthrough ID that is not 16 lower-case hex digits (all 51 decodable saves match), a name index of 0 or past the string table, a value of an unexpected type, `StringAnsi` outside version 64, a journal status outside the four, a container flag other than 0 or 1 and a float that is not finite are corrupt.
+- Inventory: no `levelManager`, no store around it, a component count of 0 or a component other than `CInventoryComponent` give no inventory, and no horse manager gives no stash. Once an inventory is found, its item count is checked against the bytes left (at least 28 bytes per item in version 64, 30 later; the count is a u16, so it needs no cap), every list inside an item must end inside the store, exactly 6 bytes must follow the last item, `itemSlots` must have 32 slots and fit its `PORP`, a slot must not hold an item in `EES_InvalidSlot`, and a filled slot must name an item of the inventory. Each of these is corrupt.
 - Save versions other than 64, 66 and 68 are `UnsupportedVersion`, and so is a version 64 save without `playthroughId`, with its game version: switch detection needs the ID.
 
 ### Measured
@@ -2531,10 +2572,14 @@ The counts are from the newest save.
 | 64 / 23 | 25 | Decoded |
 | 64 / 18 | 4 | `UnsupportedVersion` (no playthrough ID) |
 
-The newest save (a 1.5 MB file, a 5.7 MB body in 6 chunks) decodes in about 20 ms median, about 7 ms of it LZ4. Over 10 runs of each of the 13 version 68 saves, the slowest run took 26.1 ms.
+Every one of the 51 decoded saves has an inventory and a stash; their items parse to exactly 6 bytes before the end of the store, and every filled slot resolves. In the newest save: 959 items with 911 distinct names, 17 of Geralt's 32 slots filled plus 4 of the horse's, and an empty stash.
+
+The newest save (a 1.5 MB file, a 5.7 MB body in 6 chunks) decodes in about 22 ms median, about 7 ms of it LZ4. Over 10 runs of each of the 13 version 68 saves, the slowest run took 32.0 ms.
 
 ### Not verified
 
+- The unknown bytes of an inventory and its items (marked above), the 6 bytes after the items, and the unit of durability. A store with more than one component, which no save inspected has.
+- A stash that holds anything: in every save inspected the horse manager's items are all in the horse's slots.
 - The meaning of the u16 after each opened container, the 9 handle bytes before the class name, and the 4 zero bytes after the string table.
 - `String` values longer than 127 characters or without bit 7, which no block the atlas reads holds.
 - Saves of other platforms, of New Game+, and of builds other than those listed; saves from Toussaint, whose world path did not occur.

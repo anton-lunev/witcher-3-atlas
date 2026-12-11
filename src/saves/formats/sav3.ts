@@ -1,4 +1,4 @@
-import type { JournalStatus } from "../../data/schema.ts";
+import type { EquipmentSlot, JournalStatus } from "../../data/schema.ts";
 import { decodeLz4Into } from "./lz4.ts";
 import { SaveReader } from "./reader.ts";
 
@@ -34,6 +34,17 @@ export interface SaveContainer {
   readonly guid: string;
 }
 
+export interface SaveItem {
+  readonly item: string;
+  readonly quantity: number;
+}
+
+export interface SaveInventory {
+  readonly items: ReadonlyArray<SaveItem>;
+  readonly equipped: ReadonlyArray<{ readonly slot: EquipmentSlot; readonly item: string }>;
+  readonly stash: ReadonlyArray<SaveItem> | undefined;
+}
+
 export interface SaveBody {
   readonly playthrough: string | undefined;
   readonly world: string;
@@ -51,6 +62,7 @@ export interface SaveBody {
   readonly containers: ReadonlyArray<SaveContainer>;
   readonly gwent: ReadonlyArray<readonly [number, number]>;
   readonly trackedQuest: string | undefined;
+  readonly inventory: SaveInventory | undefined;
 }
 
 export function readContainer(bytes: Uint8Array): Uint8Array {
@@ -136,6 +148,42 @@ const STATUSES = new Map<string, JournalStatus>([
   ["JS_Success", "success"],
   ["JS_Failed", "failed"],
 ]);
+
+// EEquipmentSlots (content0 scripts/game/gameplay/items/itemsTypes.ws) by index; 0 is EES_InvalidSlot.
+const SLOTS: ReadonlyArray<EquipmentSlot | undefined> = [
+  undefined,
+  "silverSword",
+  "steelSword",
+  "armor",
+  "boots",
+  "pants",
+  "gloves",
+  "petard1",
+  "petard2",
+  "rangedWeapon",
+  "quickslot1",
+  "quickslot2",
+  "unused",
+  "hair",
+  "potion1",
+  "potion2",
+  "mask",
+  "bolt",
+  "potionMutagen1",
+  "potionMutagen2",
+  "potionMutagen3",
+  "potionMutagen4",
+  "skillMutagen1",
+  "skillMutagen2",
+  "skillMutagen3",
+  "skillMutagen4",
+  "horseBlinders",
+  "horseSaddle",
+  "horseBag",
+  "horseTrophy",
+  "potion3",
+  "potion4",
+];
 
 // Upper-case hex of each byte value, for GUIDs in the extractor's `readGuid` form.
 const HEX = Array.from({ length: 256 }, (_, byte) =>
@@ -252,6 +300,19 @@ class SaveTree {
     const size = this.#sizes.get(at);
     if (size === undefined) this.reader.fail("a record has no entry in the variable index", at);
     return size;
+  }
+
+  // The innermost `SS` record around `at`: an entity's store inside the layer blocks.
+  streamAround(at: number): number | undefined {
+    let found: number | undefined;
+    let least = Number.POSITIVE_INFINITY;
+    for (const [offset, size] of this.#sizes) {
+      if (offset < at && at < offset + size && size < least && this.reader.is(offset, "SS")) {
+        found = offset;
+        least = size;
+      }
+    }
+    return found;
   }
 
   root(name: string): number | undefined {
@@ -402,8 +463,11 @@ function field(
   return fields.get(name) ?? tree.reader.fail(`the player has no ${name}`, at);
 }
 
-function readPlayer(tree: SaveTree): SaveBody["player"] {
-  const universe = tree.requireRoot("universe");
+function readPlayer(
+  tree: SaveTree,
+  universe: number,
+  manager: number | undefined,
+): SaveBody["player"] {
   const player = tree.requireChild(universe, "Player");
   const positionAt = tree.requireChild(player, "position");
   const rotationAt = tree.requireChild(player, "rotation");
@@ -414,52 +478,255 @@ function readPlayer(tree: SaveTree): SaveBody["player"] {
     y: field(tree, position, "Y", positionAt),
     z: field(tree, position, "Z", positionAt),
     yaw: field(tree, rotation, "Yaw", rotationAt),
-    level: readLevel(tree, universe),
+    level:
+      manager === undefined ? undefined : readLevel(tree, manager, universe + tree.size(universe)),
   };
 }
 
-// The one scan the decoder makes: the first `PORP levelManager` inside the universe block, whose
-// handle holds a CR2W property list after 9 bytes (u8, u8, u32, u16 class name, u8).
-function readLevel(tree: SaveTree, universe: number): number | undefined {
+// The first `PORP name` from `from` to `end`, of `type` when one is given. The decoder's scans:
+// entity stores are opaque streams that the variable index does not divide.
+function findProperty(
+  tree: SaveTree,
+  from: number,
+  end: number,
+  name: string,
+  type: string | undefined,
+): number | undefined {
   const reader: SaveReader = tree.reader;
-  const manager = tree.id("levelManager");
-  const handle = tree.id("handle:W3LevelManager");
-  if (manager === 0 || handle === 0) return undefined;
+  const id = tree.id(name);
+  const typeId = type === undefined ? 0 : tree.id(type);
+  if (id === 0 || (type !== undefined && typeId === 0)) return undefined;
   const bytes = reader.bytes;
-  const end = universe + tree.size(universe);
   for (
-    let at = bytes.indexOf(0x50, universe);
+    let at = bytes.indexOf(0x50, from);
     at !== -1 && at + 12 <= end;
     at = bytes.indexOf(0x50, at + 1)
   ) {
-    if (!reader.is(at, "PORP") || reader.u16(at + 4) !== manager || reader.u16(at + 6) !== handle) {
-      continue;
-    }
-    const start = at + 12;
-    const stop = start + reader.u32(at + 8);
-    if (stop > end) reader.fail("the levelManager runs past the universe block", at);
-    if (stop - start < 9 || tree.nameAt(start + 6) !== "W3LevelManager") {
-      reader.fail("the levelManager handle is not a W3LevelManager", start);
-    }
-    for (let property = start + 9; ;) {
-      if (property + 2 > stop) reader.fail("the levelManager properties have no end", property);
-      if (reader.u16(property) === 0) return undefined;
-      if (property + 8 > stop) reader.fail("a levelManager property runs past its value", property);
-      const size = reader.u32(property + 4);
-      if (size < 4 || property + 4 + size > stop) {
-        reader.fail("a levelManager property runs past its value", property);
-      }
-      if (
-        tree.nameAt(property) === "level" &&
-        tree.nameAt(property + 2) === "Int32" &&
-        size === 8
-      ) {
-        return reader.i32(property + 8);
-      }
-      property += 4 + size;
+    if (
+      reader.is(at, "PORP") &&
+      reader.u16(at + 4) === id &&
+      (typeId === 0 || reader.u16(at + 6) === typeId)
+    ) {
+      return at;
     }
   }
   return undefined;
+}
+
+// The handle holds a CR2W property list after 9 bytes (u8, u8, u32, u16 class name, u8).
+function readLevel(tree: SaveTree, at: number, end: number): number | undefined {
+  const reader: SaveReader = tree.reader;
+  const start = at + 12;
+  const stop = start + reader.u32(at + 8);
+  if (stop > end) reader.fail("the levelManager runs past the universe block", at);
+  if (stop - start < 9 || tree.nameAt(start + 6) !== "W3LevelManager") {
+    reader.fail("the levelManager handle is not a W3LevelManager", start);
+  }
+  for (let property = start + 9; ;) {
+    if (property + 2 > stop) reader.fail("the levelManager properties have no end", property);
+    if (reader.u16(property) === 0) return undefined;
+    if (property + 8 > stop) reader.fail("a levelManager property runs past its value", property);
+    const size = reader.u32(property + 4);
+    if (size < 4 || property + 4 + size > stop) {
+      reader.fail("a levelManager property runs past its value", property);
+    }
+    if (tree.nameAt(property) === "level" && tree.nameAt(property + 2) === "Int32" && size === 8) {
+      return reader.i32(property + 8);
+    }
+    property += 4 + size;
+  }
+}
+
+interface StoredItem extends SaveItem {
+  readonly uid: number;
+}
+
+interface EntityInventory {
+  readonly items: ReadonlyArray<StoredItem>;
+  readonly equipped: ReadonlyArray<{
+    readonly slot: EquipmentSlot;
+    readonly item: string;
+    readonly uid: number;
+  }>;
+}
+
+// An entity store: `SS`, u32 size, `SXAP` and three u32, records (BLCK, AVAL, PORP) up to a u16 0,
+// then the entity's components. Returns where the components start.
+function entityComponents(tree: SaveTree, stream: number, end: number): number {
+  const reader: SaveReader = tree.reader;
+  if (reader.u32(stream + 2) !== end - stream - 6)
+    reader.fail("an entity stream's size disagrees with the index", stream);
+  reader.expect(stream + 6, "SXAP");
+  for (let at = stream + 22; ;) {
+    if (at + 2 > end) reader.fail("an entity's records have no end", at);
+    if (reader.u16(at) === 0) return at + 2;
+    if (at + 12 > end) reader.fail("an entity record runs past its stream", at);
+    const tag = reader.text(at, 4, "an entity record tag");
+    let size = 0;
+    if (tag === "BLCK") size = 10 + reader.u32(at + 6);
+    else if (tag === "AVAL" || tag === "PORP") size = 12 + reader.u32(at + 8);
+    else reader.fail(`an entity record starts with "${tag}"`, at);
+    if (at + size > end) reader.fail("an entity record runs past its stream", at);
+    at += size;
+  }
+}
+
+// docs/data-sources.md, Save files, Inventory: a component count, u32, u16 class name, u16, u16
+// item count, the items, then 6 bytes. Undefined when the entity's component is something else.
+function readItems(
+  tree: SaveTree,
+  start: number,
+  end: number,
+  saveVersion: number,
+): ReadonlyArray<StoredItem> | undefined {
+  const reader: SaveReader = tree.reader;
+  if (start + 1 > end) reader.fail("the entity has no component count", start);
+  if (reader.u8(start) === 0) return undefined;
+  if (start + 11 > end) reader.fail("the entity's components run past its stream", start);
+  if (tree.nameAt(start + 5) !== "CInventoryComponent") return undefined;
+  const count = reader.u16(start + 9);
+  const first = start + 11;
+  // The least an item can be: 24 fixed bytes, its unique ID, two empty lists and, after version
+  // 64, the 0 that ends its tags.
+  const least = saveVersion === 64 ? 28 : 30;
+  if (count * least > end - first) {
+    reader.fail(`an inventory of ${count} items has only ${end - first} bytes`, start + 9);
+  }
+  const items: Array<StoredItem> = [];
+  const need = (at: number, size: number): void => {
+    if (at + size > end) reader.fail("an item runs past its inventory", at);
+  };
+  let at = first;
+  for (let index = 0; index < count; index++) {
+    need(at, 24);
+    const item = tree.nameAt(at);
+    const flags = reader.u8(at + 4);
+    const quantity = reader.u16(at + 17);
+    // Attributes: u16 name, u32 value, u8 type each.
+    let next = at + 24 + reader.u8(at + 23) * 7;
+    need(next, 4);
+    const uid = reader.u16(next);
+    const enhancements = reader.u8(next + 2);
+    next += 3;
+    for (let enhancement = 0; enhancement < enhancements; enhancement++) {
+      need(next, 7);
+      next += 7 + reader.u8(next + 6) * 2;
+    }
+    need(next, 1);
+    next += 1 + reader.u8(next) * 2;
+    if (saveVersion > 64) {
+      for (;;) {
+        if (next + 2 > end) reader.fail("an item's tags have no end", next);
+        next += 2;
+        if (reader.u16(next - 2) === 0) break;
+      }
+    } else if ((flags & 0x20) !== 0) {
+      // Version 64 writes one tag, and only when flag 0x20 is set.
+      next += 2;
+    }
+    need(next, 0);
+    items.push({ item, quantity, uid });
+    at = next;
+  }
+  if (end - at !== 6) reader.fail(`the inventory has ${end - at} bytes after its items, not 6`, at);
+  return items;
+}
+
+// `itemSlots` holds one SItemUniqueId per EEquipmentSlots value: a byte, then CR2W properties up
+// to a u16 0, where `value` is the unique ID and an empty slot has none.
+function readSlots(
+  tree: SaveTree,
+  stream: number,
+  end: number,
+  items: ReadonlyArray<StoredItem>,
+): EntityInventory["equipped"] {
+  const reader: SaveReader = tree.reader;
+  const at = findProperty(tree, stream, end, "itemSlots", "array:2,0,SItemUniqueId");
+  if (at === undefined) return [];
+  const start = at + 12;
+  const stop = start + reader.u32(at + 8);
+  if (stop > end || stop - start < 4) reader.fail("itemSlots runs past its entity", at);
+  const count = reader.u32(start);
+  if (count !== SLOTS.length)
+    reader.fail(`itemSlots has ${count} slots, not ${SLOTS.length}`, start);
+  const byUid = new Map(items.map(({ item, uid }) => [uid, item]));
+  const equipped: Array<{
+    readonly slot: EquipmentSlot;
+    readonly item: string;
+    readonly uid: number;
+  }> = [];
+  let property = start + 4;
+  for (const slot of SLOTS) {
+    let uid = 0;
+    for (property += 1; ;) {
+      if (property + 2 > stop) reader.fail("an item slot has no end", property);
+      if (reader.u16(property) === 0) break;
+      if (property + 8 > stop) reader.fail("an item slot runs past itemSlots", property);
+      const size = reader.u32(property + 4);
+      if (size < 4 || property + 4 + size > stop) {
+        reader.fail("an item slot runs past itemSlots", property);
+      }
+      if (
+        tree.nameAt(property) === "value" &&
+        tree.nameAt(property + 2) === "Uint32" &&
+        size === 8
+      ) {
+        uid = reader.u32(property + 8);
+      }
+      property += 4 + size;
+    }
+    property += 2;
+    if (uid === 0) continue;
+    if (slot === undefined) reader.fail("an item sits in EES_InvalidSlot", property);
+    const item =
+      byUid.get(uid) ??
+      reader.fail(`the ${slot} slot holds item ${uid}, which the inventory lacks`, property);
+    equipped.push({ slot, item, uid });
+  }
+  if (property !== stop) reader.fail("itemSlots has bytes after its slots", property);
+  return equipped;
+}
+
+// The entity whose store holds `PORP at`: its inventory and what its slots hold.
+function readEntityInventory(
+  tree: SaveTree,
+  at: number,
+  saveVersion: number,
+): EntityInventory | undefined {
+  const stream = tree.streamAround(at);
+  if (stream === undefined) return undefined;
+  const end = stream + tree.size(stream);
+  const items = readItems(tree, entityComponents(tree, stream, end), end, saveVersion);
+  if (items === undefined) return undefined;
+  return { items, equipped: readSlots(tree, stream, end, items) };
+}
+
+const row = ({ item, quantity }: StoredItem): SaveItem => ({ item, quantity });
+
+// Geralt's store is the one with `levelManager`; the shared stash is the inventory of the horse
+// manager (W3HorseManager, the only class with `horseAbilities`), less the gear the horse wears.
+function readInventory(
+  tree: SaveTree,
+  universe: number,
+  manager: number | undefined,
+  saveVersion: number,
+): SaveInventory | undefined {
+  const player =
+    manager === undefined ? undefined : readEntityInventory(tree, manager, saveVersion);
+  if (player === undefined) return undefined;
+  const end = universe + tree.size(universe);
+  const abilities = findProperty(tree, universe, end, "horseAbilities", undefined);
+  const horse =
+    abilities === undefined ? undefined : readEntityInventory(tree, abilities, saveVersion);
+  const worn = new Set(horse?.equipped.map(({ uid }) => uid));
+  return {
+    items: player.items.map(row),
+    equipped: [...player.equipped, ...(horse?.equipped ?? [])].map(({ slot, item }) => ({
+      slot,
+      item,
+    })),
+    stash: horse?.items.filter(({ uid }) => !worn.has(uid)).map(row),
+  };
 }
 
 function readJournal(tree: SaveTree): ReadonlyArray<SaveJournalEntry> {
@@ -580,10 +847,18 @@ export function readBody(body: Uint8Array, saveVersion: number): SaveBody {
   const world = tree.requireChild(tree.requireRoot("worldInfo"), "world");
   const maps = tree.requireRoot("CCommonMapManager");
   const gwent = tree.requireRoot("CR4GwintManager");
+  const universe = tree.requireRoot("universe");
+  const manager = findProperty(
+    tree,
+    universe,
+    universe + tree.size(universe),
+    "levelManager",
+    "handle:W3LevelManager",
+  );
   return {
     playthrough: playthrough === undefined ? undefined : tree.string(playthrough),
     world: tree.string(world),
-    player: readPlayer(tree),
+    player: readPlayer(tree, universe, manager),
     journal: readJournal(tree),
     known: readTags(tree, maps, "KnownMapPinTags"),
     discovered: readTags(tree, maps, "DiscoveredMapPinTags"),
@@ -594,5 +869,6 @@ export function readBody(body: Uint8Array, saveVersion: number): SaveBody {
       ...readCards(tree, gwent, "SBLeaderCollectionCardSize", "SBLeaderCollectionCard"),
     ],
     trackedQuest: readTrackedQuest(tree),
+    inventory: readInventory(tree, universe, manager, saveVersion),
   };
 }
