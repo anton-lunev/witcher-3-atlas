@@ -89,6 +89,7 @@ export function QuestStartCard(props: {
         <FoundToggle
           progressKey={questProgressKey(props.quest.id)}
           label={t("progress.markStart", { name: title })}
+          name={title}
           text={t("progress.markDone")}
           checkedText={t("progress.done")}
           keyShortcut={props.progressShortcut}

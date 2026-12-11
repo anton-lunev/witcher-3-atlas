@@ -611,7 +611,8 @@ export const FIXTURE_SAVE: SaveSpec = {
     },
   ],
   known: ["fixture_camp"],
-  discovered: ["fixture_signpost"],
+  // fixture_crossing is the fixture region's signpost, so an import of this save finds a pin.
+  discovered: ["fixture_signpost", "fixture_crossing"],
   disabled: ["fixture_camp"],
   opened: [
     { guid: "C0000001-C0000002-C0000003-C0000004", dynamic: false },

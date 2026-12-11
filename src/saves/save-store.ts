@@ -101,7 +101,7 @@ export const addImportedSave = (source: SaveSource) =>
   locked(Effect.flatMap(readImported, (imported) => putImported(imported, source)));
 
 export const forgetSaveSources = locked(
-  attempt(() => Promise.all([del(SAVE_SOURCE_KEY), del(IMPORTED_SAVES_KEY)])),
+  attempt(() => Promise.all([del(SAVE_SOURCE_KEY), del(IMPORTED_SAVES_KEY), del(SAVE_LABELS_KEY)])),
 );
 
 export const saveLabelKey = (file: string, size: number, modified: number): string =>
@@ -153,12 +153,6 @@ export const saveChoiceAtom = Atom.kvs({
 export const writeSaveSourceAtom = Atom.fn((source: SaveSource) => writeSaveSource(source));
 
 // Keeps manual marks: only the save source and the imported saves go.
-export const forgetSaveProgressAtom = Atom.fn((_: void, get) =>
-  Effect.tap(forgetSaveSources, () =>
-    Effect.sync(() => get.set(saveChoiceAtom, { mode: "latest" })),
-  ),
-);
-
 // Every region's quests, containers and herbs: a save's opened containers and journal reach
 // across the whole game. Pin tags come from the completion-keys file where it has them.
 export const loadJoinSources = Effect.gen(function* () {

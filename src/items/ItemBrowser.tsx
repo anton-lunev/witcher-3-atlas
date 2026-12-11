@@ -15,6 +15,7 @@ import {
 import { Schema } from "effect";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
   isSettledFailure,
@@ -277,7 +278,8 @@ function Row(props: {
   );
 }
 
-type T = ReturnType<typeof useTranslation>["t"];
+// The hook's own type runs too deep for the compiler with this many keys.
+type T = TFunction;
 
 const nameIndexes = new WeakMap<object, ReadonlyMap<ItemId, StringId>>();
 // The loot file's items by ID, built once per file.

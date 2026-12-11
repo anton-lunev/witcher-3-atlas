@@ -1,4 +1,4 @@
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { ToolbarButton } from "@ui-sdk/react/toolbar";
 import { useId, type ReactNode } from "react";
@@ -16,6 +16,7 @@ import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
 import { pinTypeShown, type FeatureCounts } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
+import { shownSaveAtom } from "../saves/save-view.ts";
 import { DEFAULT_FILTERS, filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import {
   FILTER_CONTROL,
@@ -57,6 +58,7 @@ export function MapFilters(props: {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useAtom(filtersAtom);
   const [hideCounts, setHideCounts] = useAtom(hideLegendCountsAtom);
+  const saveActive = useAtomValue(shownSaveAtom) !== undefined;
   const categoryId = useId();
   const expansionsId = useId();
   const catalogCategory: Readonly<Record<CategoryId, string>> = {
@@ -108,7 +110,19 @@ export function MapFilters(props: {
             />
             <span>{t("progress.hideFound")}</span>
           </label>
-          <FollowPlayerSetting />
+          {saveActive ? (
+            // One full-width row: in the auto column the longer labels would squeeze Guide links.
+            <div className="flex flex-wrap gap-1 lg:col-span-full">
+              <FollowPlayerSetting />
+              <label className={LEGEND_CHECK_ROW}>
+                <GameCheckbox
+                  checked={filters.onlyKnown === true}
+                  onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
+                />
+                <span>{t("save.onlyKnown")}</span>
+              </label>
+            </div>
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-1 *:grow lg:gap-x-0.5">
           <Button className={ACTION} onClick={() => setAllPins(true)}>

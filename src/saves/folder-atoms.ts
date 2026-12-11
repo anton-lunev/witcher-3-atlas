@@ -11,7 +11,7 @@ import {
   SaveStoreLive,
   type SyncEvent,
 } from "./folder.ts";
-import { importedSavesAtom } from "./save-store.ts";
+import { importedSavesAtom, saveLabelKey } from "./save-store.ts";
 
 export const folderLayer = SaveFolderLive.pipe(
   Layer.provide(Layer.mergeAll(SaveDecoderLive, SaveStoreLive, SaveJoinLive)),
@@ -43,6 +43,23 @@ export const saveListAtom: Atom.Atom<ReadonlyArray<SaveListing>> = Atom.make((ge
   return AsyncResult.isSuccess(imported) ? imported.value.map(importedListing) : [];
 });
 
+// While a folder is watched, the imported saves it does not hold: the picker lists them apart.
+export const importedApartAtom: Atom.Atom<ReadonlyArray<SaveListing>> = Atom.make((get) => {
+  const status = get(folderStatusAtom);
+  if (!AsyncResult.isSuccess(status) || status.value._tag !== "Watching") return [];
+  const imported = get(importedSavesAtom);
+  if (!AsyncResult.isSuccess(imported)) return [];
+  const listed = get(folderListAtom);
+  const inFolder = new Set(
+    (AsyncResult.isSuccess(listed) ? listed.value : []).map((each) =>
+      saveLabelKey(each.file, each.size, each.modified),
+    ),
+  );
+  return imported.value
+    .map(importedListing)
+    .filter((each) => !inFolder.has(saveLabelKey(each.file, each.size, each.modified)));
+});
+
 const syncsAtom = folderRuntime.atom(folderStream((folder) => folder.syncs));
 
 export const lastSyncAtom: Atom.Atom<SyncEvent | undefined> = Atom.make((get) => {
@@ -56,6 +73,7 @@ export const unlinkFolderAtom = folderRuntime.fn(() => withFolder((folder) => fo
 export const chooseSaveAtom = folderRuntime.fn((choice: SaveListing | "latest" | "manual") =>
   withFolder((folder) => folder.choose(choice)),
 );
+export const forgetSaveProgressAtom = folderRuntime.fn(() => withFolder((folder) => folder.forget));
 export const importSaveAtom = folderRuntime.fn((file: File) =>
   withFolder((folder) => folder.importFile(file)),
 );
