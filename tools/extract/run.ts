@@ -94,12 +94,7 @@ import {
   readMerchantSources,
   reportMerchantTemplates,
 } from "./merchants.ts";
-import {
-  buildMonsters,
-  entryRegions,
-  createMonsterCollector,
-  mapWorldDir,
-} from "./monsters.ts";
+import { buildMonsters, entryRegions, createMonsterCollector, mapWorldDir } from "./monsters.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
 import { buildCompletion } from "./completion.ts";
 import { buildSearch, type WrittenRegion } from "./search.ts";
