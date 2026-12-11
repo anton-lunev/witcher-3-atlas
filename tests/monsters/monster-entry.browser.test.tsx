@@ -48,7 +48,7 @@ test("a cold entry shows the whole journal, with only unlocked paragraphs, and r
     "Fixture Land",
     "Igni Sign",
     "Aard",
-    "Fire resistance",
+    "Fire",
     "-20%",
     "Force",
     "2.8%–4.2%",

@@ -5,7 +5,7 @@ import { LINE_TEXT } from "../ui/ItemList.tsx";
 import type { TraitNames } from "./trait-names.ts";
 import { resistanceFormatter, traitList } from "./traits.ts";
 
-const HEADING = "w3-list-icon-heading font-medium text-w3-title w3-type-counter";
+const HEADING = "text-w3-title w3-type-counter";
 
 const valueKey = ({ value, valueMax }: SpawnResistance) => `${value}:${valueMax ?? value}`;
 
@@ -49,7 +49,7 @@ export function SpawnResistances(props: {
   const valueText = resistanceFormatter(t, i18n.language);
   const label = t("monster.resistancesOf", { name: props.name });
   return (
-    <section aria-label={label} className="grid gap-1">
+    <section aria-label={label} className="grid gap-w3-heading">
       <h5 className={HEADING}>{t("monster.full.resistances")}</h5>
       <table className="w-full">
         <tbody>
@@ -84,7 +84,10 @@ export function SpawnImmunities(props: {
   const immunities = props.traits.immunities ?? [];
   if (immunities.length === 0) return null;
   return (
-    <section aria-label={t("monster.immuneOf", { name: props.name })} className="grid gap-1">
+    <section
+      aria-label={t("monster.immuneOf", { name: props.name })}
+      className="grid gap-w3-heading"
+    >
       <h5 className={HEADING}>{t("monster.full.immune")}</h5>
       <p className="flex gap-2 w3-list-inset">
         <span aria-hidden="true" className="w-8 shrink-0" />

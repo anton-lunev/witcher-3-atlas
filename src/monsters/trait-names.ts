@@ -67,9 +67,7 @@ export function traitNames(
     return text === undefined ? undefined : plainGameText(text).trim() || undefined;
   };
   return {
-    resistance: (type) =>
-      game(labels?.resistances.find((each) => each.type === type)?.nameStringId) ??
-      t(RESISTANCE_NAME[type]),
+    resistance: (type) => t(RESISTANCE_NAME[type]),
     effect: (effect) =>
       game(labels?.effects.find((each) => each.effect === effect)?.nameStringId) ??
       t(EFFECT_NAME[effect]),

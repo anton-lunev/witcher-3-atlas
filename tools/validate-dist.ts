@@ -377,7 +377,6 @@ export function validateDist(
         ),
       ]),
       ...bestiary.quests.map(({ titleStringId }) => titleStringId),
-      ...(bestiary.labels?.resistances ?? []).map(({ nameStringId }) => nameStringId),
       ...(bestiary.labels?.effects ?? []).map(({ nameStringId }) => nameStringId),
       ...(bestiary.labels?.health ?? []).map(({ nameStringId }) => nameStringId),
     ];

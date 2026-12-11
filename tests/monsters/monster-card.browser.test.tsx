@@ -395,7 +395,7 @@ test("the card adds the spawn's health type, flight, resistances by value, immun
   // Highest first; the game's own name where its string table has one.
   expect(rows("Fixture Wolf")).toEqual([
     ["Force", "2.8%–4.2%"],
-    ["Fire resistance", "-20%"],
+    ["Fire", "-20%"],
   ]);
   // Types that share a value share a row; 100% says the monster is immune.
   expect(rows("FixtureDrowner")).toEqual([

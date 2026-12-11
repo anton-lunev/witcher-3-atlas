@@ -19,22 +19,8 @@ export const EFFECT_SCRIPT = "game/gameplay/effects/effectTypes.ws";
 export const TYPES_SCRIPT = "game/types.ws";
 const CATEGORY_FUNCTION = "MonsterCategoryToAttackPowerBonus";
 
-// The localisation keys of the game's names for the traits; Will and some effects have none.
-const RESISTANCE_KEYS: ReadonlyArray<readonly [ResistanceType, string]> = [
-  ["Physical", "attribute_name_physical_resistance_perc"],
-  ["Slashing", "attribute_name_slashing_resistance_perc"],
-  ["Piercing", "attribute_name_piercing_resistance_perc"],
-  ["Bludgeoning", "attribute_name_bludgeoning_resistance_perc"],
-  ["Rending", "attribute_name_rending_resistance_perc"],
-  ["Elemental", "attribute_name_elemental_resistance_perc"],
-  ["Fire", "attribute_name_fire_resistance"],
-  ["Frost", "attribute_name_frost_resistance"],
-  ["Poison", "attribute_name_poison_resistance_perc"],
-  ["Bleeding", "attribute_name_bleeding_resistance_perc"],
-  ["Burning", "attribute_name_burning_resistance_perc"],
-  ["Force", "attribute_name_force_resistance"],
-  ["Shock", "attribute_name_shock_resistance"],
-];
+// The localisation keys of the game's names for the effects and health types; some effects have none.
+// Resistances take the page's short words (owner's ruling, 2026-12-11).
 const EFFECT_KEYS: ReadonlyArray<readonly [EffectKind, string]> = [
   ["Knockdown", "effect_knockdown"],
   ["HeavyKnockdown", "attribute_name_heavyknockdown"],
@@ -61,10 +47,6 @@ export function traitLabels(useKey: (key: string) => StringId | undefined): Trai
       return nameStringId === undefined ? [] : [{ name, nameStringId }];
     });
   return {
-    resistances: found(RESISTANCE_KEYS).map(({ name, nameStringId }) => ({
-      type: name,
-      nameStringId,
-    })),
     effects: found(EFFECT_KEYS).map(({ name, nameStringId }) => ({ effect: name, nameStringId })),
     health: found(HEALTH_KEYS).map(({ name, nameStringId }) => ({ type: name, nameStringId })),
   };

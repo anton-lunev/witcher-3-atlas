@@ -642,7 +642,7 @@ export default interface Resources {
         "Physical": "Physical",
         "Piercing": "Piercing",
         "Poison": "Poison",
-        "Rending": "Rending",
+        "Rending": "Monster",
         "Shock": "Shock",
         "Slashing": "Slashing",
         "Will": "Will"

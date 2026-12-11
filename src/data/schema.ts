@@ -1304,12 +1304,9 @@ export const BestiaryEntry = Schema.Struct({
 });
 export type BestiaryEntry = typeof BestiaryEntry.Type;
 
-// The game's own names for the traits, where its string table has one (docs/data-sources.md,
+// The game's own names for the effects and health types, where its string table has one (docs/data-sources.md,
 // Traits); the page falls back to its own words for the rest.
 export const TraitLabels = Schema.Struct({
-  resistances: Schema.Array(Schema.Struct({ type: ResistanceType, nameStringId: StringId })).check(
-    uniqueBy(({ type }: { readonly type: string }) => type, "a resistance type"),
-  ),
   effects: Schema.Array(Schema.Struct({ effect: EffectKind, nameStringId: StringId })).check(
     uniqueBy(({ effect }: { readonly effect: string }) => effect, "an effect"),
   ),

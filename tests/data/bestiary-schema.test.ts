@@ -185,12 +185,11 @@ test("trait names may share a string, but each trait has at most one label", () 
   const label = { effect: "Knockdown", nameStringId: "9001192" };
   const labels = {
     effects: [label, { ...label, effect: "HeavyKnockdown" }],
-    resistances: [{ type: "Fire", nameStringId: "9001191" }],
     health: [{ type: "Essence", nameStringId: "9001194" }],
   };
   const file = { ...bestiary, labels };
   expect(roundTrip(BestiaryFile, file)).toEqual(file);
-  for (const key of ["effects", "resistances", "health"] as const) {
+  for (const key of ["effects", "health"] as const) {
     expect(() =>
       roundTrip(BestiaryFile, {
         ...file,

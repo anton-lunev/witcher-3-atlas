@@ -610,12 +610,11 @@ test("trait labels must resolve in the main strings file", () => {
   const path = join(dist, file);
   const labels = {
     effects: [{ effect: "Burning", nameStringId: "123" }],
-    resistances: [{ type: "Fire", nameStringId: "124" }],
-    health: [{ type: "Essence", nameStringId: "125" }],
+    health: [{ type: "Essence", nameStringId: "124" }],
   };
   writeFileSync(path, JSON.stringify({ ...(readJson(path) as object), labels }));
   expect(validateDist(dist)).toEqual(
-    ["123", "124", "125"].map((id) => `unknown string: ${id} in ${file}`),
+    ["123", "124"].map((id) => `unknown string: ${id} in ${file}`),
   );
 });
 

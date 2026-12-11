@@ -186,7 +186,7 @@ test("a body gives its trophies and mutagens, never a NoDrop item; the level 1 o
   expect(oil("vsSpecter_attack_power")).toBeUndefined();
 });
 
-test("the traits' game names are the keys the string table holds; the rest stay unnamed", () => {
+test("the effects' and health types' game names are the keys the string table holds", () => {
   const ids = new Map([
     ["attribute_name_fire_resistance", "1"],
     ["effect_knockdown", "2"],
@@ -196,11 +196,10 @@ test("the traits' game names are the keys the string table holds; the rest stay 
   expect(
     traitLabels((key) => (ids.has(key) ? Schema.decodeSync(StringId)(ids.get(key)!) : undefined)),
   ).toEqual({
-    resistances: [{ type: "Fire", nameStringId: "1" }],
     effects: [{ effect: "Knockdown", nameStringId: "2" }],
     health: [{ type: "Essence", nameStringId: "3" }],
   });
-  // Will and the effects the game never names have no key at all.
-  expect(labels.resistances.map(({ type }) => type)).not.toContain("Will");
+  // Resistances take the page's short words; effects the game never names have no key at all.
+  expect(labels).not.toHaveProperty("resistances");
   expect(labels.effects.map(({ effect }) => effect)).not.toContain("Frozen");
 });

@@ -349,7 +349,6 @@ test("the bestiary ships the entries a family holds, with their links and descri
   );
   expect(bestiary.families).toEqual([{ id: "FixtureBeasts", nameStringId: "9001100" }]);
   expect(bestiary.labels).toEqual({
-    resistances: [],
     effects: [{ effect: "Knockdown", nameStringId: "9001132" }],
     health: [{ type: "Essence", nameStringId: "9001133" }],
   });

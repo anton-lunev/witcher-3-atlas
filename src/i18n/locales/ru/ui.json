@@ -1085,12 +1085,12 @@
       "mapPreview": "Показать чудовище «{{name}}» на карте из краткой справки"
     },
     "resistance": {
-      "Physical": "Физический урон",
-      "Slashing": "Рубящий урон",
-      "Piercing": "Колющий урон",
-      "Bludgeoning": "Дробящий урон",
-      "Rending": "Разрывающий урон",
-      "Elemental": "Урон от стихий",
+      "Physical": "Физический",
+      "Slashing": "Рубящий",
+      "Piercing": "Колющий",
+      "Bludgeoning": "Дробящий",
+      "Rending": "Чудовища",
+      "Elemental": "Стихии",
       "Fire": "Огонь",
       "Frost": "Мороз",
       "Poison": "Яд",
