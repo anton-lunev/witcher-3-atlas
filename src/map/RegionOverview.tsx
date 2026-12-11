@@ -83,7 +83,6 @@ export function RegionOverview(props: {
   const extent = layerExtent(props.region.manifest);
   const aspect = getWidth(extent) / getHeight(extent);
   return (
-    // One slim column at the right edge with the overview beside its foot; on phones it rides the sheet (docs/ui.md §6.19).
     <div
       data-map-cover="right"
       className="pointer-events-none absolute right-2.5 bottom-2.5 z-12 flex items-end gap-2 transition-[bottom] duration-250 ease-out sheet:bottom-[calc(var(--sheet-top,var(--spacing-w3-sheet-peek))+var(--spacing-w3-edge-gutter))] lg:right-4 lg:bottom-4"
@@ -133,7 +132,6 @@ export function RegionOverview(props: {
   );
 }
 
-// Shown while the chosen save has a position on a mapped region (docs/ui.md §6.26).
 function FollowButton(): ReactNode {
   const { t } = useTranslation();
   const placed = useAtomValue(shownSaveAtom, (source) => source?.player.region !== undefined);
