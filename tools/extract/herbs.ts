@@ -120,7 +120,7 @@ export function buildHerbs(
     const x = centimetres(position.x);
     const y = centimetres(position.y);
     const z = centimetres(position.z);
-    const repeated = places.nearest(item, position);
+    const repeated = places.firstNear(item, position);
     if (repeated !== undefined) {
       skipped.place++;
       if (herb.idTag !== "") {

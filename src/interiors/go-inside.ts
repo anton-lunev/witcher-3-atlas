@@ -102,7 +102,7 @@ export function openMiddle(map: OlMap): Extent | undefined {
 }
 
 // The view centre that puts `coordinate` at `position` on a turned view, as OpenLayers' centerOn.
-function centreFor(
+export function centreFor(
   coordinate: Coordinate,
   size: readonly [number, number],
   position: readonly [number, number],

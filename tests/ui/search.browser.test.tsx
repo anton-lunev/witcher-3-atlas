@@ -7,7 +7,8 @@ import "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import type { SearchTarget } from "../../src/search/index.ts";
 import { SearchBox, SearchListSample } from "../../src/ui/SearchBox.tsx";
-import { expectHover, fill, requestedUrls } from "../browser.ts";
+import { expectHover, fill, requestedUrls, serve } from "../browser.ts";
+import { FILES } from "../agent/fixture.ts";
 import { featureJson } from "../builders.ts";
 import { field } from "../open-app.ts";
 import { Schema } from "effect";
@@ -471,6 +472,70 @@ test("a group shows its first results and a Show all option, and an agent sees e
   expect(result.ok, result.error?.message).toBe(true);
   await expect.poll(names).toHaveLength(7);
   await expect.element(more).not.toBeInTheDocument();
+});
+
+test("an extract with no search file says the search is not in the build, not that nothing was found", async () => {
+  // `serve` derives a search file for an atlas with none, so the atlas is cut after it.
+  const spy = serve(FILES);
+  const served = spy.getMockImplementation();
+  spy.mockImplementation(async (input, init) => {
+    const response = await served?.(input, init);
+    if (response === undefined || !new Request(input).url.endsWith("/atlas.json")) {
+      return response ?? new Response("no", { status: 404 });
+    }
+    const { search: _, ...atlas } = (await response.json()) as { search?: string };
+    return new Response(JSON.stringify(atlas));
+  });
+  await mount();
+  await field().fill("fixture");
+  await expect.element(page.getByText(en.search.unavailable)).toBeVisible();
+  await expect.element(page.getByText(en.search.noResults)).not.toBeInTheDocument();
+});
+
+test("Show all by keyboard puts the highlight on the first row it adds, not back on the top", async () => {
+  serveSearch(
+    Array.from({ length: 8 }, (_, number) =>
+      featureJson(`place_${number}`, "RoadSign", number * 10, 0, {
+        nameStringId: `91000${number + 10}`,
+      }),
+    ),
+    Object.fromEntries(
+      Array.from({ length: 8 }, (_, number) => [`91000${number + 10}`, `Place ${number}`]),
+    ),
+  );
+  await mount();
+  await field().fill("place");
+  await expect.element(option(fill(en.search.more.places, { formatted: 8 }))).toBeVisible();
+  for (let step = 0; step < 5; step++) await userEvent.keyboard("{ArrowDown}");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(names).toHaveLength(8);
+  const sixth = page.getByRole("option").nth(5);
+  await expect.element(sixth).toHaveAttribute("data-highlighted");
+  expect(sixth.element().getAttribute("aria-label")).toContain("Place 5");
+  expect(picked()).toEqual([]);
+});
+
+test("the announced count is the rows the lists reach, 200 at most per group", async () => {
+  const count = 250;
+  const ids = Array.from(
+    { length: count },
+    (_, number) => `91001${String(number).padStart(3, "0")}`,
+  );
+  serveSearch(
+    ids.map((id, number) =>
+      featureJson(`place_${number}`, "RoadSign", number, 0, { nameStringId: id }),
+    ),
+    Object.fromEntries(ids.map((id, number) => [id, `Place ${number}`])),
+  );
+  await mount();
+  const announced = () =>
+    [...document.querySelectorAll("[data-ui-sdk-announcer]")]
+      .map((announcer) => announcer.textContent)
+      .filter((text) => text !== "");
+  await field().fill("p");
+  await expect
+    .poll(announced, { timeout: 2000 })
+    .toEqual([en.search.resultCount_other.replace("{{formatted}}", "200")]);
 });
 
 test("Show all stops at a limit and says how many it left out", async () => {

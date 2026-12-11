@@ -1,5 +1,6 @@
 import { Order } from "effect";
 import { containerId } from "../../src/data/catalog.ts";
+import { contentsOf } from "../../src/data/loot-contents.ts";
 import { isRandomCard } from "../../src/gwent/random.ts";
 import {
   type ContainersFile,
@@ -223,7 +224,9 @@ export function searchIndex(sources: SearchSources): SearchFile {
         ...placed(at, phase.interior?.floorId, merchant.nameStringId),
       });
       for (const table of merchant.stock) {
-        for (const entry of tables.get(table)?.entries ?? []) giveItem(entry.item, "sold", spot);
+        for (const entry of tables.get(table)?.entries ?? []) {
+          if (entry.quantity.max > 0) giveItem(entry.item, "sold", spot);
+        }
       }
     }
 
@@ -253,17 +256,18 @@ export function searchIndex(sources: SearchSources): SearchFile {
       const spot = containerSpot(featured, container);
       for (const item of items) giveItem(item, "found", spot);
     }
-    // A container a nest or treasure pin owns may give what its tables can draw; a hollow tree's
-    // or beehive's pin links its container by another rule and is no place to look for loot.
+    // A container a nest or treasure pin owns holds what its tables always give and may hold what
+    // they can draw, by the item view's own rule (`contentsOf`); a hollow tree's or beehive's pin
+    // links its container by another rule and is no place to look for loot.
     for (const container of featured?.containers ?? []) {
-      const template = featured?.templates[container.template];
       const owned = container.notable?.some((rule) => rule._tag === "PinnedByGame") === true;
-      if (featured === undefined || !owned || template === undefined) continue;
-      const pooled = template.params.flatMap((param) => param.tables.map(({ table }) => table));
-      if (pooled.length === 0) continue;
+      if (featured === undefined || !owned) continue;
+      const { guaranteed, possible, pools } = contentsOf({ container, file: featured }, tables);
+      const may = [...possible, ...pools.flatMap(({ entries }) => entries)];
+      if (guaranteed.length + may.length === 0) continue;
       const spot = containerSpot(featured, container);
-      for (const table of pooled)
-        for (const entry of tables.get(table)?.entries ?? []) giveItem(entry.item, "mayHold", spot);
+      for (const entry of guaranteed) giveItem(entry.item, "found", spot);
+      for (const entry of may) giveItem(entry.item, "mayHold", spot);
     }
     const full = region.containers;
     for (const container of full?.containers ?? []) {
@@ -304,7 +308,20 @@ export function searchIndex(sources: SearchSources): SearchFile {
 
     for (const quest of region.quests?.quests ?? []) {
       if (questAt.has(quest.id)) continue;
-      const at = quest.starts.map(({ location }) => startPoint(location)).find(Boolean);
+      // A quest with no start on the map is placed by its first objective that has a point.
+      const at = [
+        ...quest.starts.map(({ location }) => location),
+        ...quest.objectives
+          .toSorted(
+            Order.combine(
+              Order.mapInput(Order.Number, ({ playOrder }) => playOrder ?? Infinity),
+              Order.mapInput(Order.Number, ({ order }) => order),
+            ),
+          )
+          .flatMap(({ locations }) => locations),
+      ]
+        .map(startPoint)
+        .find(Boolean);
       const near = at === undefined ? undefined : nearest(places, at);
       questAt.set(quest.id, quests.length);
       quests.push({

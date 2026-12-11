@@ -39,7 +39,7 @@ export interface WrittenRegion {
  * built from exactly what ships.
  */
 export function buildSearch(
-  context: Pick<ExtractContext, "dataDir" | "coverage">,
+  context: Pick<ExtractContext, "dataDir">,
   regions: ReadonlyArray<WrittenRegion>,
   loot: string | undefined,
   gwent: string | undefined,
@@ -67,11 +67,6 @@ export function buildSearch(
     loot: lootFile,
     gwent: optional(context.dataDir, gwent, GwentFile),
     details,
-  });
-  context.coverage.source({
-    family: "search",
-    found: index.spots.length + index.quests.length + index.items.length + index.cards.length,
-    emitted: index.spots.length + index.quests.length + index.items.length + index.cards.length,
   });
   return writeHashed(context.dataDir, "search", "json", stableJson(encodeSearch(index)));
 }

@@ -213,6 +213,8 @@ const listingOf = (harness: Harness, file: string): SaveListing => {
   if (listing === undefined) throw new Error(`${file} is not listed`);
   return listing;
 };
+// A poll's wait where the work may run on a loaded machine: a worker start, a retry schedule.
+const LOADED = 10_000;
 const readsOf = (file: string) => reads.filter((name) => name === file).length;
 const settled = (harness: Harness) =>
   expect
@@ -285,13 +287,17 @@ describe("latest mode", () => {
     await writeFile(dir, "AutoSave_0.sav", save());
     const harness = await start();
     await linked(harness);
-    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_0.sav"]);
+    // The first decode starts a worker; under a loaded run that outlasts the default 1 s poll.
+    await expect
+      .poll(() => synced(harness.events), { timeout: LOADED })
+      .toEqual(["AutoSave_0.sav"]);
     await writeFile(dir, "AutoSave_1.sav", save({ playthrough: OTHER_PLAYTHROUGH }));
     await writeFile(dir, "QuickSave_2.sav", truncated(save({ padding: 200 })));
     changed();
     await expect
-      .poll(() => harness.events.at(-1), { timeout: 3000 })
+      .poll(() => harness.events.at(-1), { timeout: LOADED })
       .toEqual({ _tag: "KeptLast", reason: "other-playthrough" });
+    expect(synced(harness.events)).toEqual(["AutoSave_0.sav"]);
     expect((await storedSource())?.label.file).toBe("AutoSave_0.sav");
   });
 

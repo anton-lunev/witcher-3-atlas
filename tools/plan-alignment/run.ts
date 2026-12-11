@@ -6,7 +6,6 @@
 //
 // Run: node tools/plan-alignment/run.ts --data <extract out> --out <folder>
 //   [--region <ids>] [--match <regular expression>] [--panels] [--no-fit]
-//   [--corrections <tsv of region, picture, turn, factor>]
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -33,7 +32,6 @@ const { values } = parseArgs({
     match: { type: "string" },
     panels: { type: "boolean", default: false },
     "no-fit": { type: "boolean", default: false },
-    corrections: { type: "string" },
   },
 });
 if (values.data === undefined || values.out === undefined) {
@@ -75,31 +73,18 @@ async function readPicture(file: string): Promise<Picture> {
   return { width: info.width, height: info.height, alpha };
 }
 
-// Trial corrections by region and picture, to try a rule before the extractor has it: a turn in
-// degrees and a factor on metres per pixel.
-const trials = new Map<string, { readonly turn: number; readonly factor: number }>();
-if (values.corrections !== undefined) {
-  for (const line of readFileSync(values.corrections, "utf8").trim().split("\n").slice(1)) {
-    const [region = "", name = "", turn = "0", factor = "1"] = line.split("\t");
-    trials.set(`${region}\n${name}`, { turn: Number(turn), factor: Number(factor) });
-  }
-}
-
-function drawnOf(region: string, plan: Plan, level: number): ReadonlyArray<Drawn> {
+function drawnOf(plan: Plan, level: number): ReadonlyArray<Drawn> {
   const joined = plan.images[level];
   if (joined !== undefined) {
     const { image, centre, metresPerPixel } = joined;
     return [{ src: image.path, centre, yaw: 0, metresPerPixel }];
   }
-  return (plan.levels[level] ?? []).map(({ image, centre, yaw, metresPerPixel, name }) => {
-    const trial = trials.get(`${region}\n${name.toLowerCase()}`);
-    return {
-      src: image.path,
-      centre,
-      yaw: yaw + (trial?.turn ?? 0),
-      metresPerPixel: metresPerPixel * (trial?.factor ?? 1),
-    };
-  });
+  return (plan.levels[level] ?? []).map(({ image, centre, yaw, metresPerPixel }) => ({
+    src: image.path,
+    centre,
+    yaw,
+    metresPerPixel,
+  }));
 }
 
 // Picture pixels (u right, v down) and directions to world metres, as docs/data-sources.md gives it.
@@ -359,7 +344,7 @@ async function measureRegion(regionId: string): Promise<Array<Row>> {
       if (values.match !== undefined && !new RegExp(values.match).test(`${plan.id} ${names}`)) {
         continue;
       }
-      const drawn = drawnOf(regionId, plan, level);
+      const drawn = drawnOf(plan, level);
       if (drawn.length === 0) continue;
       const loaded = await Promise.all(drawn.map(async (d) => ({ d, p: await pictureOf(d.src) })));
       const outline = loaded.flatMap(({ d, p }) => outlineOf(d, p));

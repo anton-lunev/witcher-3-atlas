@@ -192,6 +192,11 @@ export function validateDist(
         : readManifest(locale.itemStrings, decodeStrings),
   }));
   const english = localeFiles.find(({ locale }) => locale.tag === "en");
+  const listedTags = new Set<string>();
+  for (const { locale } of localeFiles) {
+    if (listedTags.has(locale.tag)) problems.add(`locale listed twice: ${locale.tag}`);
+    listedTags.add(locale.tag);
+  }
   if (english?.table !== undefined) {
     englishIds = new Set(Object.keys(english.table.strings));
     catalogIds = new Set([...englishIds, ...Object.keys(english.items?.strings ?? {})]);

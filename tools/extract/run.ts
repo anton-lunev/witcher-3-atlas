@@ -393,8 +393,11 @@ async function extractOpened(
   // The texts the item catalogue marks; those the strings file also holds are left out at the end.
   const itemMarked = new Map<StringId, string>();
   const missing = new Set<number>();
+  const itemMissing = new Set<number>();
+  // An ID absent from the table is one unresolved line, even when both markers ask for it.
+  const reported = new Set<number>();
   const marker =
-    (into: Map<StringId, string>) =>
+    (into: Map<StringId, string>, absent: Set<number>) =>
     (id: number): StringId | undefined => {
       const text = english.strings.get(id);
       if (text !== undefined) {
@@ -402,14 +405,15 @@ async function extractOpened(
         into.set(stringId, text);
         return stringId;
       }
-      if (!missing.has(id)) {
-        missing.add(id);
+      absent.add(id);
+      if (!reported.has(id)) {
+        reported.add(id);
         coverage.unresolved({ kind: "string", reference: String(id), reason: NOT_IN_TABLE });
       }
       return undefined;
     };
-  const markString = marker(marked);
-  const markItemString = marker(itemMarked);
+  const markString = marker(marked, missing);
+  const markItemString = marker(itemMarked, itemMissing);
   const context: ExtractContext = {
     game,
     textures,
@@ -927,9 +931,12 @@ async function extractOpened(
   });
   coverage.source({
     family: "item-strings",
-    found: itemMarked.size,
+    found: itemMarked.size + itemMissing.size,
     emitted: englishItems.size,
-    skipped: [{ reason: "in the strings file", count: itemMarked.size - englishItems.size }],
+    skipped: [
+      { reason: "in the strings file", count: itemMarked.size - englishItems.size },
+      { reason: NOT_IN_TABLE, count: itemMissing.size },
+    ],
   });
   coverage.source({
     family: "strings",

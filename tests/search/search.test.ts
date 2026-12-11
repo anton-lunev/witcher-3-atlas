@@ -352,6 +352,21 @@ test("a row's own number does not stop it being found: Blacksmith (2) lists the 
   expect(index.search("(2)").size).toBe(0);
 });
 
+test("a row's number names the same row whatever is typed and wherever the page is", () => {
+  const numbers = (query: string, current?: typeof VELEN) =>
+    (index.search(query, current).get("people") ?? [])
+      .filter(({ name }) => name.endsWith(")"))
+      .map(({ key, name }) => `${key} ${name}`)
+      .sort();
+  const reference = numbers("blacksmith");
+  expect(reference).toHaveLength(2);
+  for (const query of ["blacksm", "Blacksmith (2)", "blacksmiht"]) {
+    for (const current of [undefined, VELEN, SKELLIGE]) {
+      expect(numbers(query, current), `${query} on ${current}`).toEqual(reference);
+    }
+  }
+});
+
 // An index of pins that carry only these names, in one region.
 function pinsNamed(names: ReadonlyArray<string>): SearchIndex {
   const ids = names.map((_name, at) => String(700 + at));

@@ -7,6 +7,7 @@ import { type RegionSource, discoverRegions } from "../../tools/extract/regions.
 import { runExtract } from "../../tools/extract/run.ts";
 import { pinsPart } from "../../tools/fixtures/pins.ts";
 import { YELLOW, texture, tilesPart } from "../../tools/fixtures/tiles.ts";
+import { artworkOffsetOf } from "../../tools/tiles/calibration.ts";
 import { buildRegionTiles } from "../../tools/tiles/stage.ts";
 import {
   emptyDir,
@@ -225,47 +226,41 @@ test("two runs give the same manifest name", async () => {
   expect(second.regions).toEqual(data.atlas.regions);
 });
 
-test.each([
-  {
-    id: "velen-novigrad",
-    outdoor: { east: 1.88, south: 1.78 },
-    regional: { east: 1.91, south: 1.26 },
-  },
-  {
-    id: "white-orchard",
-    outdoor: { east: 0.38, south: 2.09 },
-    regional: { east: 0.62, south: 0.14 },
-  },
-])("$id publishes its layers with the origin moved back by its artwork offset", async (row) => {
-  await withStageContext({}, async (context) => {
-    const [plain] = discoverRegions(context.game);
-    const build = (region: RegionSource) =>
-      buildRegionTiles(
-        context,
-        region,
-        join(context.dataDir, "regions", region.id),
-        data.features.features,
-        true,
-      );
-    const before = await build(plain!);
-    // The fixture's tiles under the id of a region whose artwork the roofs put west and north of its buildings.
-    const moved = await build({ ...plain!, id: Schema.decodeSync(RegionId)(row.id) });
-    const origin = (tiles: typeof before, kind: string) =>
-      tiles.layers.flatMap((layer) =>
-        layer._tag === "Available" && layer.kind === kind ? [layer.origin] : [],
-      )[0];
-    expect(origin(moved, "outdoor")).toEqual({
-      x: -256 + row.outdoor.east,
-      y: 256 - row.outdoor.south,
+test.each(["velen-novigrad", "white-orchard"])(
+  "%s publishes its layers with the origin moved back by its artwork offset",
+  async (id) => {
+    await withStageContext({}, async (context) => {
+      const [plain] = discoverRegions(context.game);
+      const build = (region: RegionSource) =>
+        buildRegionTiles(
+          context,
+          region,
+          join(context.dataDir, "regions", region.id),
+          data.features.features,
+          true,
+        );
+      const before = await build(plain!);
+      // The fixture's tiles under the id of a region whose artwork the roofs put west and north of its buildings.
+      const moved = await build({ ...plain!, id: Schema.decodeSync(RegionId)(id) });
+      const offsetOf = (kind: "outdoor" | "regional") => {
+        const offset = artworkOffsetOf(id, kind);
+        if (offset === undefined) throw new Error(`${id} has no ${kind} artwork offset`);
+        return offset;
+      };
+      const origin = (tiles: typeof before, kind: string) =>
+        tiles.layers.flatMap((layer) =>
+          layer._tag === "Available" && layer.kind === kind ? [layer.origin] : [],
+        )[0];
+      for (const kind of ["outdoor", "regional"] as const) {
+        const offset = offsetOf(kind);
+        expect(origin(moved, kind)).toEqual({ x: -256 - offset.east, y: 256 - offset.north });
+      }
+      // The fixture's minimap has 4 m per pixel.
+      const pixel = (tiles: typeof before) =>
+        tiles.controlPoints.find((point) => point.layer === "outdoor")!.pixel;
+      const outdoor = offsetOf("outdoor");
+      expect(pixel(moved).x).toBeCloseTo(pixel(before).x + outdoor.east / 4, 6);
+      expect(pixel(moved).y).toBeCloseTo(pixel(before).y - outdoor.north / 4, 6);
     });
-    expect(origin(moved, "regional")).toEqual({
-      x: -256 + row.regional.east,
-      y: 256 - row.regional.south,
-    });
-    // The fixture's minimap has 4 m per pixel.
-    const pixel = (tiles: typeof before) =>
-      tiles.controlPoints.find((point) => point.layer === "outdoor")!.pixel;
-    expect(pixel(moved).x).toBeCloseTo(pixel(before).x - row.outdoor.east / 4, 6);
-    expect(pixel(moved).y).toBeCloseTo(pixel(before).y - row.outdoor.south / 4, 6);
-  });
-});
+  },
+);

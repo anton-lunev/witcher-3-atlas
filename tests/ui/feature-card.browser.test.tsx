@@ -121,3 +121,23 @@ test("an indoor pin's card says its floor in words, also in its description, and
   await card.getByRole("button", { name: en.feature.goInside }).click();
   expect(inside).toEqual(["in"]);
 });
+
+test("Expand does not count the action row only it makes: a card that fits half the window loses it when the window grows", async () => {
+  await i18nReady;
+  await page.viewport(1920, 500);
+  await render(
+    <FeatureCard
+      title="Fixture Chest"
+      floating
+      onGoInside={undefined}
+      onClose={() => {}}
+      details={<div className="h-57.5" />}
+    />,
+  );
+  const expand = page.getByRole("button", { name: en.feature.expand });
+  // 230 px of details and the title band pass half of 500 px, so the card is offered a larger size.
+  await expect.element(expand).toBeVisible();
+  // At 640 px half is 320: the card fits without its action row, which only Expand makes.
+  await page.viewport(1920, 640);
+  await expect.element(expand).not.toBeInTheDocument();
+});

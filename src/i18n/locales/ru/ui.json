@@ -314,6 +314,7 @@
     "noResults": "Ничего не найдено",
     "loading": "Загрузка поиска…",
     "failed": "Не удалось загрузить поиск. Повторите позже.",
+    "unavailable": "В этой сборке нет поиска.",
     "resultCount_one": "Найден {{formatted}} результат",
     "resultCount_few": "Найдено {{formatted}} результата",
     "resultCount_many": "Найдено {{formatted}} результатов",

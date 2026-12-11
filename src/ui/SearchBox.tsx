@@ -9,6 +9,7 @@ import {
   AutocompleteInput,
   AutocompleteItem,
   AutocompleteList,
+  createAutocompleteController,
   type ListData,
 } from "@ui-sdk/react/autocomplete";
 import { type ComponentProps, type ReactNode, type Ref, use, useRef, useState } from "react";
@@ -223,6 +224,7 @@ export function SearchBox({
   const [expanded, setExpanded] = useState<ReadonlyArray<SearchGroup>>([]);
   // The index loads on the field's first use, never with the page (docs/ui.md section 6.4).
   const [wanted, setWanted] = useState(false);
+  const [controller] = useState(createAutocompleteController);
   const highlighted = useRef<string | null>(null);
   const selectedItem = useRef<string>(undefined);
   const registry = use(RegistryContext);
@@ -271,15 +273,19 @@ export function SearchBox({
     ],
   }));
   const shownRows = groups.flatMap(({ rows }) => rows);
-  const count = results.reduce((sum, [, , rows]) => sum + rows.length, 0);
+  // What the lists reach: a group's rows past the limit are only counted in its note.
+  const count = results.reduce((sum, [, , rows]) => sum + Math.min(rows.length, EXPANDED_LIMIT), 0);
   const shown = open && groups.length > 0;
+  // A settled file with no search entry is an old extract: say so, not "Nothing found".
   const status = !typed
     ? null
-    : file !== undefined || (fileResult._tag === "Success" && file === undefined)
+    : file !== undefined
       ? t("search.noResults")
-      : isSettledFailure(fileResult)
-        ? t("search.failed")
-        : t("search.loading");
+      : fileResult._tag === "Success"
+        ? t("search.unavailable")
+        : isSettledFailure(fileResult)
+          ? t("search.failed")
+          : t("search.loading");
 
   function go(target: SearchTarget): void {
     if (target.region === region && onChoose !== undefined) {
@@ -356,13 +362,16 @@ export function SearchBox({
     go(row.target);
   }
 
-  // Show all changes the list in place and keeps it open.
+  // Show all changes the list in place and keeps it open; the first row it adds takes the
+  // highlight, which autoHighlight would send back to the top of the list.
   function expand(value: string): boolean {
     if (!value.startsWith(MORE)) return false;
     const group = groups.find((each) => `${MORE}${each.group}` === value)?.group;
     if (group === undefined) return true;
+    const added = results.find(([each]) => each === group)?.[2][GROUP_PREVIEW];
     setExpanded((groups) => [...groups, group]);
     setOpen(true);
+    if (added !== undefined) requestAnimationFrame(() => controller.highlight(added.key));
     return true;
   }
 
@@ -390,7 +399,7 @@ export function SearchBox({
       : buildIndex({ file: loaded, strings, legend: loadedLegend, entry });
   }
 
-  // An agent's query lists every result: its list has no Show all to choose.
+  // An agent's query lists every result up to the limit: its list has no Show all to choose.
   function agentChoice(text: string, loaded: SearchIndex | undefined): void {
     const row = rowOf(text, loaded);
     if (row !== undefined) {
@@ -404,6 +413,7 @@ export function SearchBox({
 
   return (
     <Autocomplete
+      controller={controller}
       value={query}
       open={shown}
       items={items}

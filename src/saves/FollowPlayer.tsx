@@ -1,10 +1,13 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
+import type OlMap from "ol/Map";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { RegionId } from "../data/schema.ts";
+import { centreFor, coveredPadding } from "../interiors/go-inside.ts";
 import { useMap } from "../map/MapContext.ts";
 import { moveAndZoomTo, moveTo } from "../map/motion.ts";
 import { parseRegionSearch } from "../state/url.ts";
+import { useLayout } from "../ui/layout.ts";
 import { followPlayerAtom, shownSaveAtom } from "./save-view.ts";
 
 // A centre within this many CSS px of the player still counts as on it: the view rounds the
@@ -14,9 +17,27 @@ const ON_PLAYER_PX = 2;
 // 6.26).
 const FOLLOW_ZOOM = 2;
 
-// Follow player (docs/ui.md 6.26): each new snapshot centres the map on the player at the current
-// zoom, switching region when needed. A move that leaves the player, or a selection, turns it off;
-// the zoom buttons zoom about the centre, so they keep it on.
+// The view centre that puts the player in the middle of the map the panels leave open.
+function centreInOpen(
+  map: OlMap,
+  player: readonly [number, number],
+  resolution: number,
+): [number, number] {
+  const [width = 0, height = 0] = map.getSize() ?? [];
+  const [top, right, bottom, left] = coveredPadding(map, width, height);
+  const open = [left + (width - left - right) / 2, top + (height - top - bottom) / 2] as const;
+  const [x = 0, y = 0] = centreFor(
+    [...player],
+    [width, height],
+    open,
+    resolution,
+    map.getView().getRotation(),
+  );
+  return [x, y];
+}
+
+// Follow player (docs/ui.md 6.26): each snapshot centres the player, on a phone in the map the
+// sheet leaves open. A move off the player or a selection turns it off; the zoom buttons do not.
 export function FollowPlayer(props: {
   readonly region: RegionId;
   readonly selected: string | undefined;
@@ -30,9 +51,12 @@ export function FollowPlayer(props: {
   const x = player?.x;
   const y = player?.y;
   const synced = source?.syncedAt;
+  const layout = useLayout();
 
   // The region the map has followed the player in since Follow went on.
   const placed = useRef<RegionId | undefined>(undefined);
+  // The centre the last placement asked for, which the view may hold inside the region's extent.
+  const placedCentre = useRef<ReadonlyArray<number> | undefined>(undefined);
   const goTo = useEffectEvent((region: RegionId, centre: readonly [number, number]) => {
     if (region !== props.region) {
       // Another region's resolutions mean nothing here: it opens at its own last view, and the
@@ -50,8 +74,18 @@ export function FollowPlayer(props: {
     placed.current = region;
     const zoom = view.getZoom();
     const into = Math.min(FOLLOW_ZOOM, view.getMaxZoom() - 1);
-    if (first && zoom !== undefined && zoom < into) moveAndZoomTo(view, centre, into);
-    else moveTo(view, centre);
+    const zoomIn = first && zoom !== undefined && zoom < into;
+    const resolution = zoomIn ? view.getResolutionForZoom(into) : view.getResolution();
+    // Desktop panels are drawn over a map the user can pan; only the phone's sheet and side panel
+    // hide the window's middle.
+    const aim =
+      layout === "desktop" || resolution === undefined
+        ? centre
+        : centreInOpen(map, centre, resolution);
+    placedCentre.current =
+      resolution === undefined ? aim : view.getConstrainedCenter([...aim], resolution);
+    if (zoomIn) moveAndZoomTo(view, aim, into);
+    else moveTo(view, aim);
   });
   useEffect(() => {
     if (!follow) placed.current = undefined;
@@ -66,7 +100,8 @@ export function FollowPlayer(props: {
     if (target !== props.region || x === undefined || y === undefined) return false;
     if (centre === undefined || resolution === undefined || view.getAnimating()) return false;
     const [cx = 0, cy = 0] = centre;
-    return Math.hypot(cx - x, cy - y) / resolution > ON_PLAYER_PX;
+    const [px = x, py = y] = placedCentre.current ?? [];
+    return Math.hypot(cx - px, cy - py) / resolution > ON_PLAYER_PX;
   });
   useEffect(() => {
     if (!follow) return;
