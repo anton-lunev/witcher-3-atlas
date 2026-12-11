@@ -1,8 +1,10 @@
 import { Schema } from "effect";
 import {
   CorruptSave,
+  ItemId,
   PlaythroughId,
   type SaveDecodeResult,
+  type SaveInventory,
   type SaveSnapshot,
   UnsupportedSaveVersion,
   WorldMetres,
@@ -10,6 +12,8 @@ import {
 import { SaveReader } from "./formats/reader.ts";
 import {
   SAVE_HEADER_SIZE,
+  type SaveBody,
+  type SaveItem,
   type SaveVersions,
   readBody,
   readContainer,
@@ -18,6 +22,20 @@ import {
 
 const decodePlaythrough = Schema.decodeSync(PlaythroughId);
 const decodeMetres = Schema.decodeSync(WorldMetres);
+const decodeItem = Schema.decodeSync(ItemId);
+
+const items = (rows: ReadonlyArray<SaveItem>): SaveInventory["items"] =>
+  rows.map(({ item, quantity }) => ({ item: decodeItem(item), quantity }));
+
+const inventory = ({
+  items: rows,
+  equipped,
+  stash,
+}: NonNullable<SaveBody["inventory"]>): SaveInventory => ({
+  items: items(rows),
+  equipped: equipped.map(({ slot, item }) => ({ slot, item: decodeItem(item) })),
+  ...(stash === undefined ? {} : { stash: items(stash) }),
+});
 
 const supported = (version: number): version is SaveSnapshot["saveVersion"] =>
   version === 64 || version === 66 || version === 68;
@@ -70,6 +88,7 @@ export function decodeSave(bytes: Uint8Array): SaveDecodeResult {
       opened: save.containers.flatMap((container) => (container.dynamic ? [] : [container.guid])),
       gwent: save.gwent,
       ...(save.trackedQuest === undefined ? {} : { trackedQuest: save.trackedQuest }),
+      ...(save.inventory === undefined ? {} : { inventory: inventory(save.inventory) }),
     };
     return { _tag: "Decoded", snapshot };
   } catch (error) {
