@@ -290,8 +290,8 @@ test("on a phone the tracker title and journal fit within the 10 px gutters", as
   const content = panel().element().querySelector("[data-part=quest-scroll] > div");
   if (!(content instanceof HTMLElement)) throw new Error("no journal content");
   const padding = getComputedStyle(content);
-  expect.soft(bounds(content).left + parseFloat(padding.paddingLeft)).toBeGreaterThanOrEqual(10);
-  expect(bounds(content).right - parseFloat(padding.paddingRight)).toBeLessThanOrEqual(380);
+  expect.soft(bounds(content).left + parseFloat(padding.paddingLeft)).toBeCloseTo(10, 0);
+  expect(bounds(content).right - parseFloat(padding.paddingRight)).toBeCloseTo(380, 0);
 });
 
 test("Q closes and opens the quest panel, like its toggle, which names the key", async () => {

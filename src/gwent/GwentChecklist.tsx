@@ -236,7 +236,8 @@ function CardFace(props: {
   return (
     <>
       <CardThumb file={props.card.picture?.small} />
-      <span className="grid min-w-0">
+      {/* 2 px on top centre the two lines on the art by their caps (docs/ui.md §6.23). */}
+      <span className="grid min-w-0 pt-0.5">
         <span className="truncate text-w3-title">{props.label}</span>
         <span className={`truncate ${SUB}`}>{props.kinds}</span>
       </span>

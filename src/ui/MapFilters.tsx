@@ -18,6 +18,7 @@ import type { PinArtSet } from "../map/pin-art.ts";
 import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
 import { DEFAULT_FILTERS, filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import {
+  CAP_TRIM,
   FILTER_CONTROL,
   FILTER_GRID,
   FILTER_HEADING,
@@ -88,7 +89,7 @@ export function MapFilters(props: {
   const drawn = props.drawn ?? counts;
 
   return (
-    <div className="grid gap-3 lg:gap-1">
+    <div className="grid gap-1">
       <p className="sr-only">
         {t("filters.showing", {
           visible: formatNumber(drawn.visible, i18n.language),
@@ -148,11 +149,11 @@ export function MapFilters(props: {
         const someShown = covered.some((pinType) => pinTypeShown(pinType, filters));
         return (
           <FilterGroup key={id} labelledBy={headerId}>
-            <h3 id={headerId} aria-label={name} className="mb-1 lg:mb-0.5">
+            <h3 id={headerId} aria-label={name} className="mb-1">
               <ToolbarButton
                 aria-label={t("filters.categoryToggle", { name, id })}
                 aria-pressed={allShown || (someShown ? "mixed" : false)}
-                className={`${FILTER_CONTROL} ${FILTER_HEADING} w3-sel-map relative block min-h-6 w-full py-1 text-start lg:min-h-0 lg:py-0`}
+                className={`${FILTER_CONTROL} ${FILTER_HEADING} w3-sel-map relative w-full text-start`}
                 onClick={() =>
                   setFilters((current) => {
                     const hide = covered.every((pinType) => pinTypeShown(pinType, current));
@@ -172,7 +173,9 @@ export function MapFilters(props: {
                 }
               >
                 {/* The bridge presses a toolbar's button by its text, so the text yields to the name. */}
-                <span aria-hidden="true">{name}</span>
+                <span aria-hidden="true" className={CAP_TRIM}>
+                  {name}
+                </span>
               </ToolbarButton>
             </h3>
             <div className={FILTER_GRID}>

@@ -53,14 +53,7 @@ import {
   questProgressKey,
   setFound,
 } from "../state/progress-model.ts";
-import {
-  FIELD_FRAME,
-  FILTER_CHECK,
-  FILTER_INPUT,
-  PANEL,
-  PANEL_SOLID,
-  TEXT_BUTTON,
-} from "../ui/classes.ts";
+import { FIELD_FRAME, FILTER_CHECK, FILTER_INPUT, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
@@ -129,7 +122,7 @@ function QuestGroupTrigger({ type }: { readonly type: QuestType }): ReactNode {
       <AccordionTrigger className="group/header w3-sel-header block cursor-pointer transition-[filter] ease-out hover:brightness-125 h-16.5 w-141 max-w-[calc(100%+--spacing(0.5))] text-left [--w3-sel-h:--spacing(16.5)] [--w3-sel-inset:0_auto_auto_--spacing(-1.25)] [--w3-sel-w:min(--spacing(143.25),calc(100%+--spacing(2)))]">
         <span
           data-part="band"
-          className="absolute top-1 left-0 h-14.25 w-full bg-w3-panel-solid transition-colors ease-out group-hover/header:bg-w3-row-hover group-active/header:bg-w3-row-pressed group-data-open/header:bg-w3-row-pressed"
+          className="absolute top-1 left-0 h-14.25 w-full transition-colors ease-out group-hover/header:bg-w3-row-hover group-active/header:bg-w3-row-pressed group-data-open/header:bg-w3-row-pressed"
         />
         <span className="w3-frame-header absolute top-1 left-0 h-14.5 w-141.5 max-w-[calc(100%+--spacing(0.25))] group-active/header:invisible group-data-open/header:invisible" />
         <span className="w3-frame-header-down invisible absolute top-1 left-0 h-14.5 w-141.5 max-w-[calc(100%+--spacing(0.25))] group-active/header:visible group-data-open/header:visible" />
@@ -171,14 +164,15 @@ export function QuestRow(props: {
       className="group/quest w3-sel-journal block h-12.5 w-143.5 max-w-full cursor-pointer text-left [--w3-sel-h:--spacing(12)] [--w3-sel-inset:--spacing(0.25)_auto_auto_--spacing(3)] [--w3-sel-w:calc(100%_-_--spacing(3))] before:absolute before:[inset:var(--w3-sel-inset)] before:h-(--w3-sel-h) before:w-(--w3-sel-w) before:transition-colors before:ease-out hover:before:bg-w3-frame"
     >
       <GameSymbol name={QUEST_BARS[props.type]} scale={42 / 77} className="absolute top-1 left-4" />
-      <GameSymbol name={props.crest} scale={0.6} className="absolute top-1 left-6.5" />
+      {/* The crest, the title and the second line centre on the row by their ink (docs/ui.md §6.13). */}
+      <GameSymbol name={props.crest} scale={0.6} className="absolute top-1.5 left-6.5" />
       <span
-        className={`absolute top-1 right-12 left-17.5 truncate text-xl/[1.2] ${TITLE_COLOURS[props.expansion]}`}
+        className={`absolute right-12 left-17.5 truncate text-xl/[1.2] ${props.details === undefined ? "top-3.5" : "top-0.75"} ${TITLE_COLOURS[props.expansion]}`}
       >
         {props.title}
       </span>
       {props.details === undefined ? null : (
-        <span className="absolute top-7 right-12 left-17.5 truncate text-base/[1.2] text-w3-quiet">
+        <span className="absolute top-6.75 right-12 left-17.5 truncate text-base/[1.2] text-w3-quiet">
           {props.details}
         </span>
       )}
@@ -510,7 +504,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     <section
       key={props.selected}
       aria-label={t("quests.heading")}
-      className={`${PANEL_SOLID} pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:h-full max-lg:w-full max-lg:bg-transparent max-lg:before:hidden`}
+      className={`w3-frame lg:w3-glass pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:h-full max-lg:w-full max-lg:before:hidden`}
     >
       <div
         data-part="quest-scroll"
@@ -525,7 +519,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
 }
 
 const SEGMENT =
-  "w3-sel-map min-h-10 pointer-coarse:min-h-11 flex-auto cursor-pointer px-2 whitespace-nowrap text-w3-muted w3-type-counter transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright";
+  "w3-sel-map min-h-10 pointer-coarse:min-h-11 min-w-0 flex-auto cursor-pointer truncate px-2 text-w3-muted w3-type-counter transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright";
 
 // The list's filter field and switches (docs/ui.md §6.13, Journal tools).
 function JournalTools(): ReactNode {

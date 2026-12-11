@@ -154,7 +154,7 @@ function ItemPopover(props: {
       <PopoverTrigger
         ref={trigger}
         aria-label={props.label}
-        className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1 text-start hover:bg-w3-row-hover"
+        className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1 text-start hover:bg-w3-row-hover [&>:not(:first-child)]:pt-px"
       >
         {props.children}
       </PopoverTrigger>
@@ -166,7 +166,7 @@ function ItemPopover(props: {
         initialFocus={SCROLL_BOX}
         // Only a popover taller than the window scrolls inside, so the frame, drawn on the outside,
         // stays put.
-        className="z-50 flex max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame bg-w3-panel-solid p-3 text-w3-body w3-type-counter"
+        className="z-50 flex max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame w3-glass p-3 text-w3-body w3-type-counter"
       >
         <div
           data-item-details=""
@@ -306,7 +306,8 @@ export function ItemLine(props: {
     <>
       <span className="flex items-center gap-2">
         <ItemIcon icon={item?.icon} />
-        <span className={QUALITY.get(item?.quality ?? 1)}>{name}</span>
+        {/* 1 px on top centres the caps on the icon, as in every row (docs/ui.md §6.8). */}
+        <span className={`pt-px ${QUALITY.get(item?.quality ?? 1) ?? ""}`}>{name}</span>
       </span>
       {props.children}
     </>
@@ -314,7 +315,7 @@ export function ItemLine(props: {
   return (
     <li className="flex flex-wrap items-center odd:bg-w3-row">
       {tips === undefined ? (
-        <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1">
+        <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 px-2 py-1 [&>:not(:first-child)]:pt-px">
           {content}
         </span>
       ) : (
