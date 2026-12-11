@@ -336,6 +336,9 @@ class MiniSearchIndex implements SearchIndex {
           this.#count(item.found.length, (count, formatted) =>
             i18next.t("search.foundInCount", { count, formatted }),
           ),
+          this.#count(item.mayHold?.length ?? 0, (count, formatted) =>
+            i18next.t("items.mayHoldCount", { count, formatted }),
+          ),
           this.#count(item.crafted?.length ?? 0, (count, formatted) =>
             i18next.t("search.craftedCount", { count, formatted }),
           ),

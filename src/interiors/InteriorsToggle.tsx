@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
-import { PANEL } from "../ui/classes.ts";
+import { PANEL_GLASS } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 
 export function InteriorsToggle(): ReactNode {
@@ -20,7 +20,7 @@ export function InteriorsToggle(): ReactNode {
   };
   return (
     <label
-      className={`${PANEL} group/shortcut-check w3-sel-check flex min-h-10.5 pointer-coarse:min-h-11 max-w-full cursor-pointer items-center gap-2.75 px-2 text-w3-check-size text-w3-check-text transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible`}
+      className={`${PANEL_GLASS} group/shortcut-check w3-sel-check flex min-h-10.5 pointer-coarse:min-h-11 max-w-full cursor-pointer items-center gap-2.75 px-2 text-w3-check-size [&>span:last-child]:pt-0.5 text-w3-check-text transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible`}
     >
       <GameCheckbox checked={shown} onChange={change} />
       <span>{t("interior.onMap")}</span>

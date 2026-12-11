@@ -50,6 +50,7 @@ import { buildItemCatalog, catalogItemsOf } from "./item-catalog.ts";
 import { writeItemIcons } from "./item-icons.ts";
 import { writeGwentPictures } from "./gwent-art.ts";
 import { type ItemDraft, type LootIndex, buildLoot, readLootIndex, usedItemsOf } from "./loot.ts";
+import { lootGivers } from "./loot-givers.ts";
 import { mayBelongToQuest, readQuestItems } from "./quest-items.ts";
 import { readRewardItems } from "./quest-rewards.ts";
 import { type StringTable, keyHash } from "./locales.ts";
@@ -231,6 +232,7 @@ async function buildItems(
   itemContext: ExtractContext,
   loot: LootIndex,
   usedTables: ReadonlySet<string>,
+  containerTables: ReadonlySet<string>,
   journals: QuestSources["journals"],
 ): Promise<{ readonly file: string; readonly catalog: string }> {
   const shown = usedItemsOf(loot, usedTables);
@@ -265,6 +267,7 @@ async function buildItems(
     details,
     quests: quests.quests,
     titles,
+    givers: lootGivers(context, loot, containerTables, journals),
   });
   return {
     file,
@@ -276,7 +279,7 @@ async function buildItems(
         items: catalog.items,
         shown,
         icons,
-        levels: details.levels,
+        browse: details.browse,
         quests: quests.quests,
         rewards: quests.rewards,
         titles,
@@ -729,7 +732,14 @@ async function extractOpened(
   const lootFile =
     loot.tables.size === 0
       ? undefined
-      : await buildItems(context, itemContext, loot, usedTables, questSources.journals);
+      : await buildItems(
+          context,
+          itemContext,
+          loot,
+          usedTables,
+          containerTables,
+          questSources.journals,
+        );
   const worldView = await buildWorldView(context, areas, regions, totals);
   const search = buildSearch(context, written, lootFile?.file, gwentFile);
   const completion = buildCompletion(context, written);

@@ -171,6 +171,9 @@
   /* Panel alpha follows the rounding rule in docs/ui.md section 2.4. */
   --w3-panel: rgb(14 13 12 / 0.9);
   --w3-panel-solid: #0e0d0c;
+  /* Panels over the map: a lighter fill than the game's, over a blur of what lies under them (docs/ui.md section 4.2). */
+  --w3-glass: rgb(14 13 12 / 0.85);
+  --w3-panel-blur: 8px;
   --w3-dialog-fill: rgb(14 13 12 / 0.95);
   --w3-backdrop: rgb(0 0 0 / 0.9);
   --w3-row: rgb(0 0 0 / 0.75);
@@ -420,6 +423,19 @@
   line-height: 1.15;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
+}
+/* Every panel and dialog: the game's translucent panel fill over a blurred map (docs/ui.md section 4.2). */
+@utility w3-glass {
+  background-color: var(--w3-glass);
+  -webkit-backdrop-filter: blur(var(--w3-panel-blur));
+  backdrop-filter: blur(var(--w3-panel-blur));
+  /* A blur inside a blurred panel would blur only that panel's painting, so the map behind would
+     read through it sharply; there a second glass takes the plain panel fill. */
+  & .w3-glass {
+    background-color: var(--w3-panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 /* The journal's scroll thumb and track on the browser's own thin bar (docs/ui.md section 6.8). */
 @utility w3-scroll {

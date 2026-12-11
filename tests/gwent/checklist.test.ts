@@ -188,7 +188,7 @@ test("a random card's item view counts every player whose win may give one", () 
   const fog = findSources(SEARCH, cardOf("neutral_weather").nameStringId!);
   expect(fog?.sources.map(({ spot, how }) => [spot.sel, how])).toEqual([[INN, "random"]]);
   expect(regionTotals(fog!)).toEqual([
-    { region: 0, sold: 0, found: 0, picked: 0, won: 0, random: 1 },
+    { region: 0, sold: 0, found: 0, picked: 0, won: 0, random: 1, may: 0 },
   ]);
   // A card off the random list has no random places.
   const hero = findSources(SEARCH, cardOf("nilf_hero").nameStringId!);

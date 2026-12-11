@@ -127,8 +127,8 @@ test("each region's total counts a herb kind by its plants, and the busiest regi
   const found = findSources(file, name("42"));
   const totals = found === undefined ? [] : regionTotals(found);
   expect(totals).toEqual([
-    { region: 0, sold: 2, found: 0, picked: 12, won: 0, random: 0 },
-    { region: 1, sold: 1, found: 1, picked: 0, won: 0, random: 0 },
+    { region: 0, sold: 2, found: 0, picked: 12, won: 0, random: 0, may: 0 },
+    { region: 1, sold: 1, found: 1, picked: 0, won: 0, random: 0, may: 0 },
   ]);
   expect(totals.map(totalOf)).toEqual([14, 2]);
   expect(busiestRegion(totals)).toBe(0);
@@ -136,8 +136,8 @@ test("each region's total counts a herb kind by its plants, and the busiest regi
   // A tie goes to the first region in the file's order.
   expect(
     busiestRegion([
-      { region: 3, sold: 1, found: 0, picked: 0, won: 0, random: 0 },
-      { region: 5, sold: 0, found: 1, picked: 0, won: 0, random: 0 },
+      { region: 3, sold: 1, found: 0, picked: 0, won: 0, random: 0, may: 0 },
+      { region: 5, sold: 0, found: 1, picked: 0, won: 0, random: 0, may: 0 },
     ]),
   ).toBe(3);
 });

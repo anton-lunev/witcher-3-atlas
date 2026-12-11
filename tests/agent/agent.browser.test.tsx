@@ -1501,7 +1501,7 @@ test("an agent follows the player, opens the Character panel's items and filters
   expect(expectEveryoneNamed()).toContain(en.items.owned);
   await act({ ref: en.items.owned, action: "setChecked", args: [true] });
   await expect
-    .element(page.getByText(fill(en.items.browse.count_other, { formatted: 3 })))
+    .element(page.getByText(fill(en.items.browse.count_other, { formatted: 4 })))
     .toBeVisible();
   await clearSaves();
 });

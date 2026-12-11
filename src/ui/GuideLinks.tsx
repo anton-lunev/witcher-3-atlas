@@ -8,7 +8,7 @@ import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
 import { FILTER_CONTROL, toggled } from "./FilterRow.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
-import { LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
+import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 
 const WIKIS = {
   fandom: { base: "https://witcher.fandom.com/wiki/", separator: "_" },
@@ -86,7 +86,7 @@ export function GuideLinksSetting(): ReactNode {
                 )
               }
             />
-            <span>{names[site]}</span>
+            <span className={LEGEND_CHECK_LABEL}>{names[site]}</span>
           </label>
         ))}
       </CollapsiblePanel>

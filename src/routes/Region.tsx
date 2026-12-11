@@ -24,6 +24,7 @@ import {
   interiorsAtom,
   isSettledFailure,
   legendAtom,
+  lootAtom,
   questsAtom,
   regionAtom,
   searchAtom,
@@ -65,6 +66,7 @@ import {
   type StringId,
 } from "../data/schema.ts";
 import { ItemSourcesPanel, type ItemSourcesState } from "../items/ItemSourcesPanel.tsx";
+import { useItemCatalog } from "../items/useItemCatalog.ts";
 import { givenAt, setSources } from "../items/browse.ts";
 import { ItemBrowser } from "../items/ItemBrowser.tsx";
 import { ItemSetPanel, type ItemSetState, SetItemsNote } from "../items/ItemSetPanel.tsx";
@@ -148,7 +150,7 @@ import {
   useRegionParam,
   useRegionSearch,
 } from "../state/url.ts";
-import { PANEL, PANEL_SCROLL, PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL_GLASS, PANEL_SCROLL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ContainerContents, MerchantDetails } from "../ui/CatalogDetails.tsx";
 import { ChosenCardNote } from "../gwent/ChosenCardNote.tsx";
@@ -381,6 +383,12 @@ function RegionPage(): ReactNode {
       : isSettledFailure(searchResult) || searchResult._tag === "Success"
         ? { _tag: "failed" }
         : { _tag: "loading" };
+  // An item the search file does not hold may still be in the catalogue (docs/ui.md 6.22).
+  const itemCatalog = useItemCatalog(
+    itemName !== undefined && searchFile !== undefined && itemFound === undefined,
+  );
+  // Drops, quest loot and unplaced shops come from the loot tables (docs/ui.md 6.22).
+  const itemLoot = successOf(useOptionalDataAtom(itemName !== undefined, lootAtom));
   const shownSet =
     itemNames === undefined || searchFile === undefined
       ? undefined
@@ -1171,7 +1179,7 @@ function RegionPage(): ReactNode {
     <ItemBrowser
       shown={shown}
       strings={strings}
-      chosen={itemFound?.kind === "item" ? itemName : undefined}
+      chosen={itemFound?.kind === "card" ? undefined : itemName}
       onChoose={(name) => {
         // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
         if (layout === "sheet") moveSheet(PEEK);
@@ -1205,6 +1213,8 @@ function RegionPage(): ReactNode {
           region={id}
           regions={successOf(entry)?.regions ?? []}
           strings={strings}
+          catalog={itemCatalog}
+          loot={itemLoot}
           onFit={itemPins.length === 0 ? undefined : fitItem}
           onOpenItem={(name) => openItem(name)}
           onRegion={showItemIn}
@@ -1216,7 +1226,7 @@ function RegionPage(): ReactNode {
   const viewToggles = (
     <div className="flex flex-wrap gap-1">
       <InteriorsToggle />
-      <div className={PANEL}>
+      <div className={PANEL_GLASS}>
         <ShortcutCheckRow
           label={t("filters.placeNames")}
           checked={placeNames}
@@ -1239,10 +1249,11 @@ function RegionPage(): ReactNode {
           render={
             <button
               type="button"
+              // The outline variant's dark fill yields to the glass one; the blur comes with w3-glass.
               className={cn(
                 buttonVariants({
                   variant: "outline",
-                  className: `${TEXT_BUTTON} min-h-10.5 w-34 max-w-full dark:bg-w3-panel pointer-coarse:hidden`,
+                  className: `${TEXT_BUTTON} min-h-10.5 w-34 max-w-full w3-glass dark:bg-(--w3-glass) pointer-coarse:hidden`,
                 }),
               )}
             />
@@ -1339,7 +1350,7 @@ function RegionPage(): ReactNode {
   const desktopTop = (
     <div className={STAGE}>
       <ProgressNotice
-        className={`${PART} bg-w3-panel-solid py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
+        className={`${PART} w3-glass py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
       />
       <div
         data-label-cover=""
@@ -1355,7 +1366,7 @@ function RegionPage(): ReactNode {
       </div>
       <div
         data-map-cover="left"
-        className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)] lg:**:data-[slot=autocomplete-content]:bg-w3-screen`}
+        className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)]`}
       >
         {searchBox}
       </div>
@@ -1545,7 +1556,7 @@ function RegionPage(): ReactNode {
       <aside
         aria-label={t("layout.panels")}
         data-label-cover=""
-        className="absolute inset-y-0 left-0 z-20 flex w-w3-side-panel flex-col gap-2.5 w3-frame bg-w3-panel-solid p-2.5"
+        className="absolute inset-y-0 left-0 z-20 flex w-w3-side-panel flex-col gap-2.5 w3-frame w3-glass p-2.5"
       >
         {topRow}
         <ProgressNotice />
@@ -1558,7 +1569,7 @@ function RegionPage(): ReactNode {
         className="pointer-events-none absolute inset-x-2.5 top-2.5 z-20 flex flex-col gap-2.5 *:pointer-events-auto"
       >
         {topRow}
-        <ProgressNotice className="bg-w3-panel-solid p-1 text-center" />
+        <ProgressNotice className="w3-glass p-1 text-center" />
         {itemPanel("max-h-[35svh] overflow-y-auto")}
       </div>
     );
@@ -1773,7 +1784,7 @@ export function Region(): ReactNode {
 function LeftBox(props: { readonly children: ReactNode }): ReactNode {
   return (
     <div
-      className={`${PANEL_SOLID} relative max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) overflow-hidden`}
+      className={`${PANEL_GLASS} relative max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) overflow-hidden`}
     >
       {props.children}
     </div>

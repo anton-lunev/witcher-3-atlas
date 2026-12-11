@@ -19,9 +19,11 @@ import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
 import { shownSaveAtom } from "../saves/save-view.ts";
 import { DEFAULT_FILTERS, filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import {
+  CAP_TRIM,
   FILTER_CONTROL,
-  FILTER_GRID,
+  badgeFit,
   FILTER_HEADING,
+  FilterGrid,
   FilterGroup,
   FilterHeader,
   FilterRow,
@@ -30,7 +32,7 @@ import {
 } from "./FilterRow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 import { FollowPlayerSetting } from "../saves/FollowPlayerSetting.tsx";
-import { GroupPinsSetting, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
+import { GroupPinsSetting, LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { MapKey } from "./MapKey.tsx";
 
@@ -91,7 +93,7 @@ export function MapFilters(props: {
   const drawn = props.drawn ?? counts;
 
   return (
-    <div className="grid gap-3 lg:gap-1">
+    <div className="grid gap-1">
       <p className="sr-only">
         {t("filters.showing", {
           visible: formatNumber(drawn.visible, i18n.language),
@@ -100,7 +102,7 @@ export function MapFilters(props: {
       </p>
       {props.summary}
       <div className="grid gap-1 border-b border-w3-frame pb-2 lg:pb-0.5">
-        <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <div className="grid items-start gap-1 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-0.5">
           <GroupPinsSetting />
           <GuideLinksSetting />
           <label className={LEGEND_CHECK_ROW}>
@@ -108,18 +110,18 @@ export function MapFilters(props: {
               checked={filters.hideFound === true}
               onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
             />
-            <span>{t("progress.hideFound")}</span>
+            <span className={LEGEND_CHECK_LABEL}>{t("progress.hideFound")}</span>
           </label>
           {saveActive ? (
             // One full-width row: in the auto column the longer labels would squeeze Guide links.
-            <div className="flex flex-wrap gap-1 lg:col-span-full">
+            <div className="flex flex-wrap gap-1 lg:col-span-full lg:gap-x-0.5">
               <FollowPlayerSetting />
               <label className={LEGEND_CHECK_ROW}>
                 <GameCheckbox
                   checked={filters.onlyKnown === true}
                   onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
                 />
-                <span>{t("save.onlyKnown")}</span>
+                <span className={LEGEND_CHECK_LABEL}>{t("save.onlyKnown")}</span>
               </label>
             </div>
           ) : null}
@@ -164,11 +166,11 @@ export function MapFilters(props: {
         const someShown = covered.some((pinType) => pinTypeShown(pinType, filters));
         return (
           <FilterGroup key={id} labelledBy={headerId}>
-            <h3 id={headerId} aria-label={name} className="mb-1 lg:mb-0.5">
+            <h3 id={headerId} aria-label={name} className="mb-1">
               <ToolbarButton
                 aria-label={t("filters.categoryToggle", { name, id })}
                 aria-pressed={allShown || (someShown ? "mixed" : false)}
-                className={`${FILTER_CONTROL} ${FILTER_HEADING} w3-sel-map relative block min-h-6 w-full py-1 text-start lg:min-h-0 lg:py-0`}
+                className={`${FILTER_CONTROL} ${FILTER_HEADING} w3-sel-map relative w-full text-start`}
                 onClick={() =>
                   setFilters((current) => {
                     const hide = covered.every((pinType) => pinTypeShown(pinType, current));
@@ -188,10 +190,19 @@ export function MapFilters(props: {
                 }
               >
                 {/* The bridge presses a toolbar's button by its text, so the text yields to the name. */}
-                <span aria-hidden="true">{name}</span>
+                <span aria-hidden="true" className={CAP_TRIM}>
+                  {name}
+                </span>
               </ToolbarButton>
             </h3>
-            <div className={FILTER_GRID}>
+            <FilterGrid
+              fit={badgeFit(
+                rows.map(({ pinType, number }) => ({
+                  found: counts.found?.pinTypes.get(pinType) ?? 0,
+                  total: number,
+                })),
+              )}
+            >
               {rows.map(({ pinType, number, shown }) => {
                 const name = pinTypeLabel(pinType, props.strings, props.legend);
                 const symbol = props.art?.symbols.get(pinType);
@@ -214,14 +225,21 @@ export function MapFilters(props: {
                   />
                 );
               })}
-            </div>
+            </FilterGrid>
           </FilterGroup>
         );
       })}
       {expansions.length > 0 ? (
         <FilterGroup labelledBy={expansionsId}>
           <FilterHeader id={expansionsId} name={t("filters.expansions")} />
-          <div className={FILTER_GRID}>
+          <FilterGrid
+            fit={badgeFit(
+              expansions.map((id) => ({
+                found: counts.found?.expansions.get(id) ?? 0,
+                total: counts.expansions[id],
+              })),
+            )}
+          >
             {expansions.map((id) => (
               <FilterRow
                 key={id}
@@ -238,7 +256,7 @@ export function MapFilters(props: {
                 }
               />
             ))}
-          </div>
+          </FilterGrid>
         </FilterGroup>
       ) : null}
       <QuestTypeFilter quests={props.quests} />

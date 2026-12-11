@@ -3,12 +3,24 @@ import type { TFunction } from "i18next";
 import { type ReactNode, useId } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { namedItemText, plainGameText, regionName, textOf } from "../data/names.ts";
-import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
+import type {
+  AtlasEntry,
+  LootFile,
+  RegionId,
+  SearchFile,
+  StringId,
+  StringsFile,
+} from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
-import { PANEL_SOLID, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import { CatalogSources } from "./CatalogSources.tsx";
+import { LootSources } from "./LootSources.tsx";
+import { hasLootWays, lootWays } from "./loot-ways.ts";
+import { catalogEntry, withCatalogStrings } from "./catalog-browse.ts";
 import { type ItemSources, type RegionTotal, regionTotals } from "./sources.ts";
+import type { ItemCatalogState } from "./useItemCatalog.ts";
 
 const SUB = "w3-type-counter text-w3-sub";
 const HEADING = "w3-type-counter text-w3-title";
@@ -27,7 +39,8 @@ export function sourceSummary(
       | "search.soldByCount"
       | "search.foundInCount"
       | "items.wonFromCount"
-      | "items.randomFromCount",
+      | "items.randomFromCount"
+      | "items.mayHoldCount",
     count: number,
   ) => (count === 0 ? [] : [t(key, { count, formatted: formatNumber(count, language) })]);
   return [
@@ -36,6 +49,7 @@ export function sourceSummary(
     ...part("search.soldByCount", total.sold),
     ...part("search.foundInCount", total.found),
     ...part("items.randomFromCount", total.random),
+    ...part("items.mayHoldCount", total.may),
   ].join(" · ");
 }
 
@@ -56,11 +70,18 @@ export function ItemSourcesPanel(props: {
   readonly onOpenItem: (name: StringId) => void;
   readonly onRegion: (region: RegionId) => void;
   readonly onClose: () => void;
+  // Asked for once the search file holds no row for the item (docs/ui.md section 6.22).
+  readonly catalog?: ItemCatalogState;
+  // How the loot tables give the item; undefined until the loot file loads.
+  readonly loot?: LootFile | undefined;
   readonly className?: string;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const headingId = useId();
-  const { state, strings } = props;
+  const { state } = props;
+  const catalog = props.catalog ?? { _tag: "off" };
+  const strings =
+    catalog._tag === "ready" ? withCatalogStrings(props.strings, catalog.strings) : props.strings;
   const questTitle = (id: StringId) => {
     const text = textOf(strings, id);
     return text === undefined ? undefined : plainGameText(text);
@@ -69,6 +90,10 @@ export function ItemSourcesPanel(props: {
   const heading = t("items.heading", { name });
   const found = state._tag === "ready" ? state.found : undefined;
   const file = state._tag === "ready" ? state.file : undefined;
+  const entry =
+    state._tag === "ready" && found === undefined && catalog._tag === "ready"
+      ? catalogEntry(catalog.catalog, props.name)
+      : undefined;
   const totals = found === undefined ? [] : regionTotals(found);
   const here = file === undefined ? -1 : file.regions.indexOf(props.region);
   const hereTotal = totals.find((total) => total.region === here);
@@ -90,29 +115,46 @@ export function ItemSourcesPanel(props: {
     const quest = file?.quests[at];
     return quest === undefined ? [] : [quest];
   });
+  const ways =
+    props.loot === undefined
+      ? undefined
+      : lootWays(props.loot, props.name, catalog._tag === "ready" ? catalog.catalog : undefined);
+  const given = (how: "sold" | "found" | "may") => totals.some((total) => total[how] > 0);
   const status =
     state._tag === "loading"
       ? t("items.loading")
       : state._tag === "failed"
         ? t("items.failed")
-        : found === undefined ||
-            (totals.length === 0 && diagrams.length === 0 && quests.length === 0)
-          ? t("items.unknown")
-          : undefined;
+        : found === undefined && catalog._tag === "loading"
+          ? t("items.loading")
+          : found === undefined && catalog._tag === "failed"
+            ? t("items.catalogFailed")
+            : entry !== undefined
+              ? entry.craftedBy.length + entry.rewardOf.length > 0 ||
+                ways === undefined ||
+                hasLootWays(ways)
+                ? t("items.noPlace")
+                : t("items.noSource")
+              : found === undefined ||
+                  (totals.length === 0 && diagrams.length === 0 && quests.length === 0)
+                ? t("items.unknown")
+                : undefined;
   return (
     <section
       aria-labelledby={headingId}
-      className={`${PANEL_SOLID} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
+      className={`${PANEL_GLASS} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
     >
       <div className="flex items-start gap-2.5">
-        <ItemIcon icon={found?.icon} />
+        <ItemIcon icon={found?.icon ?? entry?.icon} />
         <div className="grid min-w-0 flex-1">
           {/* One sentence, so a language may put the name anywhere in it. */}
           <h2 id={headingId} className="w3-type-row text-w3-sub">
             <Trans
               i18nKey="items.headingRich"
               values={{ name }}
-              components={{ name: <span className={QUALITY.get(found?.quality ?? 1)} /> }}
+              components={{
+                name: <span className={QUALITY.get(found?.quality ?? entry?.quality ?? 1)} />,
+              }}
             />
           </h2>
           {status === undefined ? (
@@ -139,6 +181,17 @@ export function ItemSourcesPanel(props: {
         <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10 justify-self-start`}>
           {t("items.fit")}
         </Button>
+      )}
+      {entry === undefined || catalog._tag !== "ready" ? null : (
+        <CatalogSources entry={entry} strings={catalog.strings} onOpenItem={props.onOpenItem} />
+      )}
+      {ways === undefined || state._tag !== "ready" ? null : (
+        <LootSources
+          ways={ways}
+          strings={strings}
+          soldOnMap={given("sold")}
+          heldOnMap={given("found") || given("may")}
+        />
       )}
       {diagrams.length === 0 ? null : (
         <div className="grid gap-1">

@@ -509,6 +509,23 @@ export const LootEntry = Schema.Struct({
 });
 export type LootEntry = typeof LootEntry.Type;
 
+// Who gives a table's items, where the atlas can tell (docs/data-sources.md, Loot givers): a
+// creature that drops them, by the game's name for it when the English table has one, else by a
+// readable form of the table's ID; a quest's loot, with the quest when one is known; a shop's stock;
+// or a container's random pool.
+export const LootGiver = Schema.Union([
+  Schema.TaggedStruct("Creature", {
+    name: Schema.String,
+    nameStringId: Schema.optionalKey(StringId),
+  }),
+  // A `_monster_add__` table, which every creature of a kind adds to its own drop.
+  Schema.TaggedStruct("ManyCreatures", {}),
+  Schema.TaggedStruct("Quest", { quest: Schema.optionalKey(QuestId) }),
+  Schema.TaggedStruct("Shop", {}),
+  Schema.TaggedStruct("Container", {}),
+]);
+export type LootGiver = typeof LootGiver.Type;
+
 export const LootTable = Schema.Struct({
   id: LootTableId,
   // How many times the table is drawn from.
@@ -520,6 +537,8 @@ export const LootTable = Schema.Struct({
   entries: Schema.Array(LootEntry),
   // An index in the loot file's `files`.
   source: Schema.Natural,
+  // Absent for a herb's table and in extracts before 2026-12-12.
+  giver: Schema.optionalKey(LootGiver),
 });
 export type LootTable = typeof LootTable.Type;
 
@@ -699,6 +718,8 @@ export const CatalogItem = Schema.Struct({
   // The required level, or its range, as the tooltip's.
   level: Schema.optionalKey(Schema.Int),
   levelMax: Schema.optionalKey(Schema.Int),
+  // The witcher school or other set tag, as the tooltip's. Absent in extracts before 2026-12-12.
+  setTag: Schema.optionalKey(ItemSetTag),
   // Absent for the base game.
   expansion: Schema.optionalKey(Expansion),
   // A shipped container, herb or merchant stock table can give it: the loot file lists it by name.
@@ -1284,6 +1305,9 @@ export const SearchItem = Schema.Struct({
   found: Schema.Array(Schema.Natural),
   picked: Schema.Array(Schema.Natural),
   crafted: Schema.optionalKey(Schema.Array(Schema.Natural)),
+  // The pinned containers whose random tables may give it, apart from the places that always do
+  // (docs/data-sources.md, Search index). Absent when none and before 2026-12-12.
+  mayHold: Schema.optionalKey(Schema.Array(Schema.Natural)),
 });
 export type SearchItem = typeof SearchItem.Type;
 
@@ -1337,7 +1361,8 @@ export const SearchFile = Schema.Struct({
         ...(item.sold.length +
           item.found.length +
           item.picked.length +
-          (item.crafted?.length ?? 0) ===
+          (item.crafted?.length ?? 0) +
+          (item.mayHold?.length ?? 0) ===
         0
           ? [`item ${item.nameStringId} has no place`]
           : []),
@@ -1346,6 +1371,7 @@ export const SearchFile = Schema.Struct({
         ),
         ...item.sold.flatMap((at) => merchant(at) ?? []),
         ...item.found.flatMap((at) => holder(at) ?? []),
+        ...(item.mayHold ?? []).flatMap((at) => holder(at) ?? []),
         ...item.picked.flatMap((at) => spot(["Herb"], "a herb")(at) ?? []),
       ]),
       ...cards.flatMap((card) => [

@@ -11,7 +11,7 @@ import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import { AtlasEntry, SearchFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { MAP_ITEMS_MAX } from "../../src/items/browse.ts";
+import { MAP_ITEMS_MAX, ROWS_PER_PAGE } from "../../src/items/browse.ts";
 import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
@@ -82,10 +82,20 @@ const MANY_FILES: Readonly<Record<string, unknown>> = {
 // Above the bound, and with a second region, Other Land, where a smith sells the moss too.
 const many = MANY_FILES[SEARCH] as typeof encoded;
 const mossAt = many.items.findIndex((item) => item.nameStringId === MOSS);
+// An empty catalogue: Source shows, and every item keeps its place on the map.
+const AGENT_CATALOG = "data/items/catalog.eeeeeeeeeeeeeeee.json";
+const AGENT_ITEM_STRINGS = "data/strings/items-en.ffffffffffffffff.json";
 const AGENT_FILES: Readonly<Record<string, unknown>> = {
   ...MANY_FILES,
+  [`/${AGENT_CATALOG}`]: { items: [], quests: [] },
+  [`/${AGENT_ITEM_STRINGS}`]: { locale: "en", strings: {} },
   "/atlas.json": {
     ...Schema.encodeSync(AtlasEntry)(atlas),
+    itemCatalog: AGENT_CATALOG,
+    locales: Schema.encodeSync(AtlasEntry)(atlas).locales.map((locale) => ({
+      ...locale,
+      itemStrings: AGENT_ITEM_STRINGS,
+    })),
     regions: [
       ...Schema.encodeSync(AtlasEntry)(atlas).regions,
       {
@@ -303,6 +313,7 @@ test("an agent reaches every control of the tab and of the set view, each named 
     en.items.browse.quality,
     en.items.browse.expansion,
     en.items.browse.sort,
+    en.items.browse.source,
     en.items.browse.levelFrom,
     en.items.browse.levelTo,
     en.items.browse.showOnMap,
@@ -313,6 +324,11 @@ test("an agent reaches every control of the tab and of the set view, each named 
   const found = await agent.query({ text: "Show 5 more" });
   expect(Array.isArray(found) ? found.map((entry) => entry.label) : found).toEqual([more]);
   unique();
+  // Source: no item here lacks a place, so "No place on the map" lists none.
+  await act(en.items.browse.source, "setValue", ["none"]);
+  await expect.poll(() => rowNames().length).toBe(0);
+  await act(en.items.browse.source, "setValue", ["all"]);
+  await expect.poll(() => rowNames().length).toBe(ROWS_PER_PAGE);
   await act(more, "press");
   await expect.poll(() => rowNames().length).toBe(total);
   await act(en.items.browse.category, "setValue", ["alchemy_ingredient"]);

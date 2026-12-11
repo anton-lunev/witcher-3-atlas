@@ -4,13 +4,13 @@ import { join } from "node:path";
 import { Order, Schema } from "effect";
 import {
   type CatalogItem,
-  type ItemFacts,
   ItemCatalogFile,
   type ItemIconFile,
   ItemId,
   QuestId,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
+import type { BrowseFacts } from "./item-details.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
 import { stableJson } from "./json.ts";
 import { keyHash } from "./locales.ts";
@@ -72,7 +72,7 @@ export interface CatalogSources {
   readonly items: ReadonlySet<string>;
   readonly shown: ReadonlySet<string>;
   readonly icons: ReadonlyMap<string, ItemIconFile>;
-  readonly levels: ReadonlyMap<string, Pick<ItemFacts, "level" | "levelMax">>;
+  readonly browse: ReadonlyMap<string, BrowseFacts>;
   /** Item name to the quest GUID of a quest item. */
   readonly quests: ReadonlyMap<string, string>;
   /** Item name to the quest GUIDs whose rewards give it. */
@@ -115,7 +115,7 @@ export function buildItemCatalog(
     const nameStringId = item.nameKey === undefined ? undefined : marking.useKey(item.nameKey);
     const kindId = nameStringId === undefined ? kindStringId(marking, item.category) : undefined;
     const icon = sources.icons.get(name);
-    const level = sources.levels.get(name);
+    const browse = sources.browse.get(name);
     const expansion = expansionOf(item.definition?.folder ?? "");
     const quest = sources.quests.get(name);
     const rewardOf = ascending(sources.rewards.get(name) ?? []);
@@ -131,7 +131,7 @@ export function buildItemCatalog(
         ...(item.quality === undefined ? {} : { quality: item.quality }),
         ...(item.quest ? { quest: true as const } : {}),
         ...(icon === undefined ? {} : { icon }),
-        ...level,
+        ...browse,
         ...(expansion === "base" ? {} : { expansion }),
         ...(shown.has(name) ? { onMap: true as const } : {}),
         ...(by === undefined ? {} : { craftedBy: ascending(by).map((by) => decodeItemId(by)) }),

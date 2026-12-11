@@ -113,9 +113,17 @@ test("the Items tab badges what the save holds, and Owned lists only those items
   await expect.element(itemRow("Fixture Root")).toHaveAccessibleDescription(en.items.inStash);
   await expect.element(itemRow("Fixture Moss")).not.toHaveAccessibleDescription(/./u);
   await owned().click();
+  // The equipped armour has no place on the map, so it lists as a catalogue row.
   await expect
-    .element(page.getByText(fill(en.items.browse.count_other, { formatted: 3 })))
+    .element(page.getByText(fill(en.items.browse.count_other, { formatted: 4 })))
     .toBeVisible();
+  await expect
+    .element(
+      page.getByRole("button", {
+        name: fill(en.items.browse.chooseCatalog, { name: "Fixture Armour" }),
+      }),
+    )
+    .toHaveAccessibleDescription(`${en.items.equipped} · ${en.items.inInventory_one}`);
   await expect.element(itemRow("Fixture Moss")).not.toBeInTheDocument();
 });
 
@@ -138,7 +146,7 @@ test("Owned waits for the loot file instead of listing every item", async () => 
   await expect.element(itemRow("Fixture Moss")).not.toBeInTheDocument();
   answer(new Response(JSON.stringify(SAVE_FILES[LOOT_REQUEST])));
   await expect
-    .element(page.getByText(fill(en.items.browse.count_other, { formatted: 3 })))
+    .element(page.getByText(fill(en.items.browse.count_other, { formatted: 4 })))
     .toBeVisible();
 });
 

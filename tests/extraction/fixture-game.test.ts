@@ -132,6 +132,13 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000741, "Diagram: Fixture Gryphon Armor"],
     [9000742, "Fixture Trophy"],
     [9000743, "A grateful errand-giver's token."],
+    [9000744, "Fixture Crossbow"],
+    [9000745, "Diagram: Fixture Crossbow"],
+    [9000746, "Fixture Blade"],
+    [9000750, "Fixture Essence"],
+    [9000751, "Werewolf"],
+    [9000753, "Fixture Fang"],
+    [9000754, "Fixture Pouch"],
     [9000800, "Fixture Smith"],
     [9000801, "Fixture Armorer"],
     [9000802, "Fixture Herbalist"],
@@ -163,7 +170,7 @@ test("the fixture has an obfuscated English table and a plain second table", () 
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(63);
+  expect(en.keys.size).toBe(70);
   game.close();
 });
 

@@ -41,6 +41,22 @@ export interface QuestItems {
   readonly rewards: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
+/** The quest GUIDs of `journals` by each quest code their base name or file name starts with. */
+export function journalsByCode(
+  journals: ReadonlyArray<QuestJournal>,
+): ReadonlyMap<string, ReadonlyArray<string>> {
+  const byCode = new Map<string, Array<string>>();
+  for (const journal of journals) {
+    const codes = new Set(
+      [journal.baseName, posix.basename(journal.depotPath)].flatMap(
+        (name) => questCode(name) ?? [],
+      ),
+    );
+    for (const code of codes) byCode.set(code, [...(byCode.get(code) ?? []), journal.guid]);
+  }
+  return byCode;
+}
+
 /**
  * Whether an item may belong to a quest: it carries the `Quest` tag, or its name or a tag starts
  * with a quest code, as `th1010_pants_note`, an Ofieri letter the game does not tag, does.
@@ -99,15 +115,7 @@ export function readQuestItems(
       }
     }
   }
-  const byCodeOf = new Map<string, Array<string>>();
-  for (const journal of journals) {
-    const codes = new Set(
-      [journal.baseName, posix.basename(journal.depotPath)].flatMap(
-        (name) => questCode(name) ?? [],
-      ),
-    );
-    for (const code of codes) byCodeOf.set(code, [...(byCodeOf.get(code) ?? []), journal.guid]);
-  }
+  const byCodeOf = journalsByCode(journals);
   const quests = new Map<string, string>();
   let byGraph = 0;
   let byCode = 0;

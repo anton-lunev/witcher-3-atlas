@@ -1,7 +1,9 @@
+// Controls inside a panel take its translucent fill without a blur of their own.
 export const PANEL = "w3-frame bg-w3-panel";
-// Panels that hold reading matter over the map: no map label ghosts through them (docs/ui.md §9.6).
-export const PANEL_SOLID = "w3-frame bg-w3-panel-solid";
-export const DIALOG_FILL = "bg-w3-dialog-fill";
+// Every panel over the map: translucent, blurring what lies under it so no pin reads through (docs/ui.md §4.2).
+export const PANEL_GLASS = "w3-frame w3-glass";
+// A dialog lies over the 0.9 backdrop, where a blur would show nothing, so it takes the plain panel fill.
+export const DIALOG_FILL = "bg-w3-panel";
 
 // The generated dialog parts supply their own font size and leading.
 export const DIALOG_TITLE =
@@ -42,7 +44,7 @@ export const PANEL_SCROLL =
 export const FIELD_FRAME =
   "flex w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover";
 export const FILTER_INPUT =
-  "h-10 pointer-coarse:h-11 min-w-0 flex-1 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright";
+  "h-10 pointer-coarse:h-11 min-w-0 flex-1 cursor-text px-2 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright";
 export const FILTER_CHECK = `${PANEL} group/shortcut-check w3-sel-check flex min-h-10 pointer-coarse:min-h-11 cursor-pointer items-center gap-1.5 pe-2 ps-0.5 text-w3-muted w3-type-counter transition-colors ease-out hover:text-w3-bright has-focus-visible:after:visible`;
 
 // The game's key cap (§4.4), in the shortcut list, the hint bar and the About page.
@@ -56,6 +58,6 @@ export const KEY_CAP_TEXT =
 export const CARD_COMPACT_PERCENT = 50;
 // The place card and the quest-start card share the map tooltip's frame; the quest-start card's
 // action row stretches its controls to the tallest so they line up (docs/ui.md §6.8).
-export const CARD_PANEL = `${PANEL_SOLID} w-full max-w-full lg:w-155`;
+export const CARD_PANEL = `${PANEL_GLASS} w-full max-w-full lg:w-155`;
 export const CARD_ACTIONS =
   "mt-6 mb-4 flex flex-wrap justify-center gap-2.5 px-2.5 [[data-details]+&]:mt-4";

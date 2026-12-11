@@ -46,14 +46,25 @@ export interface SearchSources {
   readonly details?: ReadonlyArray<ItemDetailsFile> | undefined;
 }
 
-/** How an item is had: the merchants who sell it, what always holds it, the herbs it grows on. */
+/**
+ * How an item is had: the merchants who sell it, what always holds it, the herbs it grows on, and
+ * the pinned containers whose random tables may give it.
+ */
 interface Places {
   readonly sold: Set<number>;
   readonly found: Set<number>;
   readonly picked: Set<number>;
+  readonly mayHold: Set<number>;
 }
-const PLACE_KINDS = ["sold", "found", "picked"] as const satisfies ReadonlyArray<keyof Places>;
-const noPlaces = (): Places => ({ sold: new Set(), found: new Set(), picked: new Set() });
+const PLACE_KINDS = ["sold", "found", "picked", "mayHold"] as const satisfies ReadonlyArray<
+  keyof Places
+>;
+const noPlaces = (): Places => ({
+  sold: new Set(),
+  found: new Set(),
+  picked: new Set(),
+  mayHold: new Set(),
+});
 
 /** Signposts and harbours: the game's named places, which every result is placed by. */
 const PLACE_PINS = new Set(["RoadSign", "Harbor"]);
@@ -242,6 +253,18 @@ export function searchIndex(sources: SearchSources): SearchFile {
       const spot = containerSpot(featured, container);
       for (const item of items) giveItem(item, "found", spot);
     }
+    // A container a nest or treasure pin owns may give what its tables can draw; a hollow tree's
+    // or beehive's pin links its container by another rule and is no place to look for loot.
+    for (const container of featured?.containers ?? []) {
+      const template = featured?.templates[container.template];
+      const owned = container.notable?.some((rule) => rule._tag === "PinnedByGame") === true;
+      if (featured === undefined || !owned || template === undefined) continue;
+      const pooled = template.params.flatMap((param) => param.tables.map(({ table }) => table));
+      if (pooled.length === 0) continue;
+      const spot = containerSpot(featured, container);
+      for (const table of pooled)
+        for (const entry of tables.get(table)?.entries ?? []) giveItem(entry.item, "mayHold", spot);
+    }
     const full = region.containers;
     for (const container of full?.containers ?? []) {
       const template = full?.templates[container.template];
@@ -407,6 +430,11 @@ export function searchIndex(sources: SearchSources): SearchFile {
       ...(first.expansion === undefined ? {} : { expansion: first.expansion }),
     };
   };
+  // A place that always holds an item is no "may" for it.
+  const mayHoldOf = (places: Places): Partial<Pick<SearchItem, "mayHold">> => {
+    const may = [...places.mayHold].filter((spot) => !places.found.has(spot));
+    return may.length === 0 ? {} : { mayHold: ascending(may) };
+  };
   const items = [
     ...[...byName].map(([nameStringId, { first, places }]): SearchItem => ({
       nameStringId,
@@ -417,6 +445,7 @@ export function searchIndex(sources: SearchSources): SearchFile {
       found: ascending(places.found),
       picked: ascending(places.picked),
       ...withCrafts(nameStringId),
+      ...mayHoldOf(places),
     })),
     ...[...craftedLook].map(([nameStringId, look]): SearchItem => ({
       nameStringId,

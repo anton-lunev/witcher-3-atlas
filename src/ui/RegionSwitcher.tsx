@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { successOf, useDataAtom, worldViewAtom } from "../data/atlas-data.ts";
 import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
 import { formatList } from "../i18n/numbers.ts";
-import { HEADER_LINE, PANEL } from "./classes.ts";
+import { HEADER_LINE, PANEL_GLASS } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { worldPlaces } from "./WorldView.tsx";
 
@@ -29,7 +29,7 @@ export function RegionSwitcher(props: {
       <Menu>
         <MenuTrigger
           aria-label={t("region.switch", { name: props.name })}
-          className={`${PANEL} ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 text-w3-muted transition-colors ease-out w3-type-header hover:bg-w3-row-hover hover:text-w3-bright aria-expanded:after:visible`}
+          className={`${PANEL_GLASS} ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 text-w3-muted transition-colors ease-out w3-type-header hover:bg-w3-row-hover hover:text-w3-bright aria-expanded:after:visible`}
         >
           <span className="truncate">{props.name}</span>
           <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
@@ -38,7 +38,7 @@ export function RegionSwitcher(props: {
           aria-label={t("home.regions")}
           align="start"
           sideOffset={4}
-          className={`w3-frame z-30 bg-w3-panel-solid max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`}
+          className={`w3-frame z-30 w3-glass max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`}
         >
           {places.map(({ key, region, hub, name }) => {
             const current = region === props.current;

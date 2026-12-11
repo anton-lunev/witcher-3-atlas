@@ -105,7 +105,7 @@ export function placeKinds(
   const kinds = card.sources.flatMap(({ spot, how }) => {
     const own = baseOf(spot.sel);
     const here = own === base || pairedPlayers(gwent, own).some((id) => id === base);
-    return here && how !== "picked" ? [how] : [];
+    return here && how !== "picked" && how !== "may" ? [how] : [];
   });
   return [...new Set(kinds)];
 }

@@ -315,9 +315,7 @@ test("all the legend controls visibly respond to hover", async () => {
   }
 });
 
-test("a row puts its symbol's anchor where the game puts its origin, to the whole pixel (section 6.5)", async () => {
-  // The legend picture is JPEXS's pin box at Ã—1.8, 76 Ã— 84 px with the anchor at (36.29, 38.09);
-  // the game's origin is at (19.85, 18.35) in the row.
+test("on a phone a row centres its symbol in the same 28 px box as on a desktop (section 6.5)", async () => {
   await page.viewport(414, 896);
   const art = await pinArtSet(["Bed"]);
   const symbol = art.symbols.get("Bed");
@@ -332,8 +330,11 @@ test("a row puts its symbol's anchor where the game puts its origin, to the whol
     />,
   );
   const image = page.getByRole("button").element().querySelector("img")!;
-  const { left, top } = getComputedStyle(image);
-  expect([left, top, image.width, image.height]).toEqual(["-16px", "-20px", 76, 84]);
+  const symbolBox = image.parentElement!.getBoundingClientRect();
+  const iconBox = image.parentElement!.parentElement!.getBoundingClientRect();
+  expect([symbolBox.width, symbolBox.height]).toEqual([28, 28]);
+  expect(symbolBox.top + 14).toBeCloseTo(iconBox.top + iconBox.height / 2, 0);
+  expect(getComputedStyle(image).transform).not.toBe("none");
 });
 
 test("the panel was compiled by React Compiler", () => {
