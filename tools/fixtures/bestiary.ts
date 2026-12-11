@@ -27,6 +27,10 @@ export const BANDIT = "characters/npc_entities/humans/fixture_bandit.w2ent";
 export const SPIRIT_WOLF = "characters/npc_entities/monsters/fixture_wolf_spirit.w2ent";
 export const ALPHA_WOLF = "characters/npc_entities/monsters/fixture_wolf_alpha.w2ent";
 export const LEVEL_PHASE = "quests/fixture/fixture_wolf_levels.w2phase";
+export const TAME_WOLF = "characters/npc_entities/monsters/fixture_wolf_tame.w2ent";
+export const LOST_WOLF = "dlc/bob/data/characters/npc_entities/monsters/fixture_wolf_lost.w2ent";
+export const DOG = "characters/npc_entities/animals/fixture_dog.w2ent";
+export const GUARD_WOLF = "characters/npc_entities/monsters/fixture_wolf_guard.w2ent";
 
 const guidOf = (n: number): string =>
   `BE570000-00000000-00000000-${n.toString(16).toUpperCase().padStart(8, "0")}`;
@@ -186,6 +190,11 @@ interface MonsterTemplate {
   readonly sfx?: string;
   // The loot tables of its one `CR4LootParam`.
   readonly loot?: ReadonlyArray<string>;
+  // One `CAIProfile` each: its own group first, then an included template's.
+  readonly attitudeGroups?: ReadonlyArray<string>;
+  readonly monsterCategory?: number;
+  // An AI tree's `CAINPCGroupTypeRedefinition`.
+  readonly npcGroupType?: string;
 }
 
 // A quest's script block that sets an NPC's level; quests.ts has the general form but imports this file.
@@ -271,8 +280,46 @@ const monsterTemplate = (spec: MonsterTemplate): Uint8Array =>
               properties: [prop("sfxTag", "CName", spec.sfx)],
             },
           ]),
+      ...(spec.attitudeGroups ?? []).map((group, index) => ({
+        className: "CAIProfile",
+        parent: 0,
+        properties: [
+          ...(index === 0 ? [] : [prop("wasIncluded", "Bool", true)]),
+          prop("attitudeGroup", "CName", group),
+        ],
+      })),
+      ...(spec.monsterCategory === undefined
+        ? []
+        : [
+            {
+              className: "CMonsterParam",
+              parent: 0,
+              properties: [prop("monsterCategory", "Int32", spec.monsterCategory)],
+            },
+          ]),
+      ...(spec.npcGroupType === undefined
+        ? []
+        : [
+            {
+              className: "CAINPCGroupTypeRedefinition",
+              parent: 0,
+              properties: [prop("npcGroupType", "ENPCGroupType", spec.npcGroupType)],
+            },
+          ]),
     ],
   });
+
+// The attitude files: pairs either way round, and parent groups.
+const attitudes = (lines: ReadonlyArray<string>): Uint8Array =>
+  new TextEncoder().encode(
+    [
+      '\uFEFF<?xml version="1.0" encoding="UTF-8"?>',
+      "<Attitudes>",
+      ...lines,
+      "</Attitudes>",
+      "",
+    ].join("\r\n"),
+  );
 
 // The resource lists' aliases, with the game's backslashes and tab padding.
 const aliases = (entries: ReadonlyArray<readonly [string, string]>): Uint8Array =>
@@ -544,6 +591,62 @@ export const bestiaryPart: FixturePart = {
         abilities: ["mon_fixture_wolf"],
         sfx: "sfx_fixture_wolf",
       }),
+    ),
+    // Friendly toward the player through its parent group; the included `monsters` group is not its own.
+    resource(
+      TAME_WOLF,
+      monsterTemplate({
+        level: 5,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+        attitudeGroups: ["fixture_tame_wolves", "monsters"],
+      }),
+    ),
+    // The add-on's file turns its group from hostile to neutral.
+    resource(
+      LOST_WOLF,
+      monsterTemplate({
+        level: 5,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+        attitudeGroups: ["fixture_lost_wolves"],
+      }),
+    ),
+    resource(
+      DOG,
+      monsterTemplate({
+        level: 5,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+        attitudeGroups: ["fixture_wild_wolves"],
+        monsterCategory: 14,
+      }),
+    ),
+    // Level 2 and no ability level: a guard still gets the bonus.
+    resource(
+      GUARD_WOLF,
+      monsterTemplate({
+        level: 2,
+        abilities: [],
+        sfx: "sfx_fixture_wolf",
+        npcGroupType: "ENGT_Guard",
+      }),
+    ),
+    resource(
+      "gameplay/globals/attitudes.xml",
+      attitudes([
+        '    <Attitude GroupName1="player" GroupName2="fixture_pets" AttitudeValue="Friendly" />',
+        '    <Attitude GroupName1="fixture_lost_wolves" GroupName2="player" AttitudeValue="Hostile" />',
+        '    <Attitude GroupName1="fixture_wild_wolves" GroupName2="player" AttitudeValue="Hostile" />',
+        '    <Attitude GroupName1="monsters" GroupName2="fixture_pets" AttitudeValue="Hostile" />',
+        '    <ParentGroup Group="fixture_tame_wolves" Parent="fixture_pets" />',
+      ]),
+    ),
+    resource(
+      "dlc/bob/data/gameplay/globals/attitudes.xml",
+      attitudes([
+        '    <Attitude GroupName1="fixture_lost_wolves" GroupName2="player" AttitudeValue="Neutral" />',
+      ]),
     ),
     resource(
       LEVEL_PHASE,

@@ -419,8 +419,8 @@ test("the bestiary ships the entries a family holds, with their links and descri
     skipped: [{ reason: "no family", count: 1 }],
   });
   expect(row("bestiary-rules")).toMatchObject({ found: 4, emitted: 4 });
-  // The wolf's four templates, the hound's contract and the bat; not the ghost or the bandit.
-  expect(row("monster-templates")).toMatchObject({ found: 8, emitted: 6 });
+  // The wolf's eight templates, the hound's contract and the bat; not the ghost or the bandit.
+  expect(row("monster-templates")).toMatchObject({ found: 12, emitted: 10 });
   expect(row("bestiary-art")).toMatchObject({ found: 6, emitted: 5 });
   expect(data.coverage.unresolved).toContainEqual({
     kind: "monster-template",

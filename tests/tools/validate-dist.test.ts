@@ -643,6 +643,20 @@ test("a bestiary entry a spawn or search row names, a spawn's nest pin and an en
   ]);
 });
 
+test("an entry's uncertain drops must be among its drops", () => {
+  const dist = goodDist();
+  const bestiary = entryOf(dist).bestiary!;
+  const bestiaryFile = readJson(join(dist, bestiary)) as {
+    entries: Array<{ id: string; drops: Array<string>; uncertainDrops?: Array<string> }>;
+  };
+  const first = bestiaryFile.entries.find(({ drops }) => drops.length > 0)!;
+  first.uncertainDrops = [first.drops[0]!, "fixture_elsewhere"];
+  writeFileSync(join(dist, bestiary), JSON.stringify(bestiaryFile));
+  expect(validateDist(dist)).toEqual([
+    `uncertain drop not in drops: fixture_elsewhere of ${first.id} in ${bestiary}`,
+  ]);
+});
+
 test("hasHerbs and pairedMerchants mismatches are reported", () => {
   const dist = goodDist();
   const entry = entryOf(dist);

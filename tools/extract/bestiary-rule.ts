@@ -277,9 +277,19 @@ export interface TemplateFacts extends TemplateInputs {
   // `levelFakeAddon`, which the shown level adds (`GetExperienceDifferenceLevelName`); 0 when not stored.
   readonly levelFakeAddon: number;
   readonly entityClass: string | undefined;
+  // The first `CAIProfile` that stores one: the template's own comes before the included ones.
+  readonly attitudeGroup: string | undefined;
+  // `CMonsterParam.monsterCategory` is `MC_Animal`, which `IsAnimal` checks.
+  readonly animal: boolean;
+  // `npcGroupType` is `ENGT_Guard`, on the entity or in an AI tree's redefinition.
+  readonly guard: boolean;
 }
 
 const ROOT_CLASS = "CEntityTemplate";
+// `MC_Animal`'s index in `EMonsterCategory` (game/types.ws).
+export const MC_ANIMAL = 14;
+const GROUP_REDEFINITION = "CAINPCGroupTypeRedefinition";
+const GUARD = "ENGT_Guard";
 
 export function readTemplateFacts(game: Game, path: string): TemplateFacts | undefined {
   if (game.find(path) === undefined) return undefined;
@@ -291,6 +301,9 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
   const objectFields = object === undefined ? undefined : chunkFields(resource, object);
   const abilities = new Set<string>();
   let sfx: string | undefined;
+  let attitudeGroup: string | undefined;
+  let category: number | undefined;
+  let guard = objectFields?.string("npcGroupType") === GUARD;
   for (const chunk of resource.chunks) {
     const fields = chunkFields(resource, chunk);
     // Included templates' parameters are compiled in, marked `wasIncluded`.
@@ -298,6 +311,12 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
       for (const ability of fields.strings("abilities") ?? []) abilities.add(ability);
     } else if (chunk.className === "CAnimGlobalParam") {
       sfx ??= fields.string("sfxTag");
+    } else if (chunk.className === "CAIProfile") {
+      attitudeGroup ??= fields.string("attitudeGroup");
+    } else if (chunk.className === "CMonsterParam") {
+      category ??= fields.finite("monsterCategory");
+    } else if (chunk.className === GROUP_REDEFINITION) {
+      guard ||= fields.string("npcGroupType") === GUARD;
     }
   }
   return {
@@ -307,6 +326,9 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
     level: objectFields?.finite("level"),
     levelFakeAddon: objectFields?.finite("levelFakeAddon") ?? 0,
     entityClass: object?.className,
+    attitudeGroup,
+    animal: category === MC_ANIMAL,
+    guard,
   };
 }
 
@@ -347,7 +369,7 @@ export function readAbilityLevels(game: Game): (ability: string) => number {
   return (ability) => levelOf(ability, new Set());
 }
 
-// `AddLevelBonuses` gives none to these, so the level is the abilities' sum alone.
+// `AddLevelBonuses` gives none to these, or to an animal, so the level is the abilities' sum alone.
 export const NO_LEVEL_BONUS = ["NPCDoNotGainBoost", "animal_rat_base", "mon_djinn"];
 
 // The level the game shows for a monster of `facts` without enemy upscaling: the abilities'
@@ -357,7 +379,9 @@ export function baseLevel(facts: TemplateFacts, abilityLevel: (ability: string) 
   const added = [...facts.abilities].reduce((sum, ability) => sum + abilityLevel(ability), 0);
   const level = facts.level ?? 1;
   const skipped =
-    NO_LEVEL_BONUS.some((ability) => facts.abilities.has(ability)) || level + added <= 2;
+    facts.animal ||
+    NO_LEVEL_BONUS.some((ability) => facts.abilities.has(ability)) ||
+    (!facts.guard && level + added <= 2);
   return added + (skipped ? 0 : Math.max(0, level - 1)) + facts.levelFakeAddon;
 }
 
@@ -367,7 +391,8 @@ export interface MonsterJoin {
   readonly by: "template" | "rule";
   // The entry the rule alone gives, when the entry's own template overrides another.
   readonly ruleEntry: string | undefined;
-  // Absent when a quest sets it at run time (docs/data-sources.md, Bestiary, Level).
+  // Absent when a quest sets it at run time or the monster is not hostile to the player
+  // (docs/data-sources.md, Bestiary, Level).
   readonly level: number | undefined;
   readonly levelWith: (change: LevelChange) => number | undefined;
 }
@@ -416,6 +441,53 @@ export function readQuestLevels(game: Game): ReadonlyMap<string, QuestLevel> {
   return levels;
 }
 
+export const ATTITUDE_FILE = /(?:^|\/)gameplay\/globals\/attitudes\.xml$/;
+const ATTITUDES = ["Friendly", "Neutral", "Hostile"] as const;
+export type Attitude = (typeof ATTITUDES)[number];
+const PLAYER_GROUP = "player";
+const isAttitude = (value: string | undefined): value is Attitude =>
+  ATTITUDES.some((attitude) => attitude === value);
+
+// The attitude toward `player` that the attitude files state for a group or its nearest parent
+// group. The add-ons' files are read after the base game's, so their pairs win.
+export function readPlayerAttitudes(game: Game): (group: string) => Attitude | undefined {
+  const toPlayer = new Map<string, Attitude>();
+  const parents = new Map<string, string>();
+  const files = game
+    .list(".xml")
+    .map(({ entry }) => entry.path)
+    .filter((path) => ATTITUDE_FILE.test(path))
+    .toSorted(
+      (a, b) => Number(a.startsWith("dlc/")) - Number(b.startsWith("dlc/")) || Order.String(a, b),
+    );
+  for (const path of files) {
+    for (const element of parseXml(game.read(path), path).children) {
+      const at = (name: string) => element.attributes.get(name);
+      if (element.name === "Attitude") {
+        const [one, two, value] = [at("GroupName1"), at("GroupName2"), at("AttitudeValue")];
+        const other = one === PLAYER_GROUP ? two : two === PLAYER_GROUP ? one : undefined;
+        if (other !== undefined && isAttitude(value)) toPlayer.set(other, value);
+      } else if (element.name === "ParentGroup") {
+        const [group, parent] = [at("Group"), at("Parent")];
+        if (group !== undefined && parent !== undefined) parents.set(group, parent);
+      }
+    }
+  }
+  return (group) => {
+    const seen = new Set<string>();
+    for (
+      let at: string | undefined = group;
+      at !== undefined && !seen.has(at);
+      at = parents.get(at)
+    ) {
+      seen.add(at);
+      const attitude = toPlayer.get(at);
+      if (attitude !== undefined) return attitude;
+    }
+    return undefined;
+  };
+}
+
 export const NPC_CLASS = "CNewNPC";
 
 // `CNewNPC` and every script class that extends it: only they run `OnDeath`'s kill rule.
@@ -452,6 +524,7 @@ export function createMonsterJoin(
   const abilityLevel = readAbilityLevels(game);
   const npcClasses = readNpcClasses(game);
   const questLevels = readQuestLevels(game);
+  const attitudes = readPlayerAttitudes(game);
   const known = new Map<string, MonsterJoin | undefined>();
   return (template) => {
     if (known.has(template)) return known.get(template);
@@ -470,9 +543,13 @@ export function createMonsterJoin(
           : new Set(quests.map((each) => (each._tag === "Set" ? each.level : 0))).size > 1
             ? "Runtime"
             : quests[0];
+        const attitude =
+          facts.attitudeGroup === undefined ? undefined : attitudes(facts.attitudeGroup);
+        // The game shows no level for an NPC that is not hostile (`GetExperienceDifferenceLevelName`).
+        const peaceful = attitude === "Friendly" || attitude === "Neutral";
         // The quest's `SetNPCLevel` runs after the spawn, so it wins over an initializer.
         const levelAt = (level: number | undefined): number | undefined =>
-          quest === "Runtime"
+          quest === "Runtime" || peaceful
             ? undefined
             : baseLevel(
                 { ...facts, level: quest?._tag === "Set" ? quest.level : level },
