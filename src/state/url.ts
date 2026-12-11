@@ -26,8 +26,13 @@ export type RegionSearch = {
   readonly layer: undefined;
 };
 
-interface RegionHistory {
+export interface RegionHistory {
   readonly focusedObjective?: ObjectiveId | undefined;
+  // Who wrote the URL's floor: a selection (its plan hides with it) or, when absent, the player
+  // (docs/ui.md, 6.17, Ruling: a plan follows its selection).
+  readonly floorBy?: "selection" | undefined;
+  // The floor of a plan the player deselected away; it stays hidden while the view is over it.
+  readonly hiddenFloor?: FloorId | undefined;
 }
 
 interface SearchWriteOptions {

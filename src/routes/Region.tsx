@@ -350,8 +350,11 @@ function RegionPage(): ReactNode {
   const selectStart = (start: QuestId) => {
     if (start !== search.quest) {
       setSearch(
-        { start },
-        { replace: start === search.start, state: { focusedObjective: undefined } },
+        { start, ...indoor.leaving.patch },
+        {
+          replace: start === search.start,
+          state: { focusedObjective: undefined, ...indoor.leaving.state },
+        },
       );
       return;
     }
@@ -720,11 +723,17 @@ function RegionPage(): ReactNode {
     setSearch(
       floor === undefined
         ? indoorMaps
-          ? { sel: feature.id }
+          ? { sel: feature.id, ...indoor.leaving.patch }
           : { sel: feature.id, floor: undefined }
         : { sel: feature.id, floor },
       // A new selection is a history entry Back undoes (docs/ui.md section 6.12).
-      { replace: feature.id === search.sel, state: { focusedObjective: undefined } },
+      {
+        replace: feature.id === search.sel,
+        state: {
+          focusedObjective: undefined,
+          ...(floor === undefined ? indoor.leaving.state : indoor.byChoosing(ownPlan)),
+        },
+      },
     );
     if (move && map !== undefined) {
       const { x, y } = feature.position;
@@ -775,8 +784,8 @@ function RegionPage(): ReactNode {
     if (cardBox?.contains(document.activeElement))
       map?.getTargetElement()?.focus({ preventScroll: true });
     setSearch(
-      { sel: undefined, start: undefined },
-      { replace: true, state: { focusedObjective: undefined } },
+      { sel: undefined, start: undefined, ...indoor.leaving.patch },
+      { replace: true, state: { focusedObjective: undefined, ...indoor.leaving.state } },
     );
   };
   // N and Shift+N on the focused map step through the pins no panel covers, top to bottom, so a
@@ -1386,8 +1395,11 @@ function RegionPage(): ReactNode {
               const feature = pinById(id);
               if (feature === undefined)
                 setSearch(
-                  { sel: id },
-                  { replace: id === search.sel, state: { focusedObjective: undefined } },
+                  { sel: id, ...indoor.leaving.patch },
+                  {
+                    replace: id === search.sel,
+                    state: { focusedObjective: undefined, ...indoor.leaving.state },
+                  },
                 );
               else selectPin(feature, false);
             }}
