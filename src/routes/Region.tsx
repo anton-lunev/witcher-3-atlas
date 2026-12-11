@@ -369,6 +369,7 @@ function RegionPage(): ReactNode {
   const desktop = layout === "desktop";
   const [pinStatus, setPinStatus] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [itemPanelBox, setItemPanelBox] = useState<HTMLElement | null>(null);
   // The left panel's tab, on the desktop and below 64 rem, where the card can be in front of it,
   // and how far the sheet is raised (docs/ui.md sections 9.2 and 9.4).
   const [panelTab, setPanelTab] = useAtom(leftTabAtom);
@@ -830,11 +831,12 @@ function RegionPage(): ReactNode {
       itemFitted.current = undefined;
       return;
     }
-    if (!itemReady || map === undefined || mapRegion.current !== id) return;
+    if (!itemReady || itemPanelBox === null || map === undefined || mapRegion.current !== id)
+      return;
     if (itemFitted.current === itemKey) return;
     itemFitted.current = itemKey;
     fitArrivedItem();
-  }, [itemKey, itemReady, map, id]);
+  }, [itemKey, itemReady, itemPanelBox, map, id]);
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -1352,7 +1354,13 @@ function RegionPage(): ReactNode {
   const setGiven = givenAt(shownSet, search.sel);
   const browser = (shown: boolean) =>
     !itemsShown ? null : (
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <p role="status" className="p-2.5 text-w3-body w3-type-body">
+            {t("items.browse.loading")}
+          </p>
+        }
+      >
         <LazyItemBrowser
           shown={shown}
           pagesAtom={itemPagesAtom}
@@ -1370,10 +1378,16 @@ function RegionPage(): ReactNode {
         />
       </Suspense>
     );
+  const loadingItem = (
+    <p role="status" className={`${PANEL_GLASS} p-2.5 text-w3-body w3-type-body`}>
+      {t("items.loading")}
+    </p>
+  );
   const itemPanel = (className: string) =>
     itemNames !== undefined ? (
-      <Suspense fallback={null}>
+      <Suspense fallback={loadingItem}>
         <LazyItemSetPanel
+          ref={setItemPanelBox}
           names={itemNames}
           state={setState}
           region={id}
@@ -1389,8 +1403,9 @@ function RegionPage(): ReactNode {
       </Suspense>
     ) : itemName === undefined ? null : (
       <OpenQuest value={questOpener}>
-        <Suspense fallback={null}>
+        <Suspense fallback={loadingItem}>
           <LazyItemSourcesPanel
+            ref={setItemPanelBox}
             name={itemName}
             state={itemState}
             region={id}

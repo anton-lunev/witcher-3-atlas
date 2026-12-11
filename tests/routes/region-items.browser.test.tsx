@@ -7,7 +7,7 @@ import OlMap from "ol/Map";
 import type BaseLayer from "ol/layer/Base";
 import type VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
-import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, type MockInstance, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import { AtlasEntry, SearchFile, StringsFile } from "../../src/data/schema.ts";
@@ -18,6 +18,12 @@ import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixtu
 import { fill, quiet, serve } from "../browser.ts";
 import { card, field, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
+
+const itemChunk = vi.hoisted(() => ({ ready: undefined as Promise<void> | undefined }));
+vi.mock("../../src/items/lazy-panels.ts", async (load) => {
+  await itemChunk.ready;
+  return load();
+});
 
 const SWORD = "9000702";
 const STRINGS = "/data/strings/en.cccccccccccccccc.json";
@@ -114,12 +120,21 @@ const dimmed = () =>
     .map((layer) => layer.getOpacity());
 
 test("choosing an item in search shows its sources over the dimmed pins, and Close leaves", async () => {
+  let release!: () => void;
+  itemChunk.ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  onTestFinished(() => release());
   await openRegion("/fixture-land?x=0&y=0&res=1");
   const before = history.length;
   await field().fill("Fixture Sword");
   await resultOption("Fixture Sword").click();
   await expect.poll(() => param("item")).toBe(SWORD);
   expect(history.length).toBe(before + 1);
+  await expect.element(page.getByText(en.items.loading)).toBeVisible();
+  await expect.poll(highlighted).toEqual([CHEST]);
+  expect([param("x"), param("y"), param("res")]).toEqual(["0", "0", "1"]);
+  release();
   await expect.element(heading()).toBeVisible();
   await expect
     .element(page.getByText(fill(en.items.here, { summary: "Found in 1 place" })))
