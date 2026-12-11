@@ -1,6 +1,6 @@
 import { Button } from "@ui-sdk/react/button";
 import type { TFunction } from "i18next";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, type Ref, useId } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { namedItemText, plainGameText, regionName, textOf } from "../data/names.ts";
 import type {
@@ -64,6 +64,7 @@ export type ItemSourcesState =
 // docs/ui.md section 6.22: the panel chooses, the map shows. It names the item, sums up this
 // region's sources and lists the other regions that have any; no place is listed.
 export function ItemSourcesPanel(props: {
+  readonly ref?: Ref<HTMLElement>;
   readonly name: StringId;
   readonly state: ItemSourcesState;
   readonly region: RegionId;
@@ -156,6 +157,7 @@ export function ItemSourcesPanel(props: {
                 : undefined;
   return (
     <section
+      ref={props.ref}
       aria-labelledby={headingId}
       className={`${PANEL_GLASS} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
     >

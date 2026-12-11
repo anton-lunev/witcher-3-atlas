@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
+import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { AsyncResult } from "effect/reactivity";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,10 +12,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../components/ui/dialog.tsx";
-import { formatNumber } from "../i18n/numbers.ts";
 import type { AtlasEntry } from "../data/schema.ts";
-import { CharacterPanel } from "../saves/CharacterPanel.tsx";
+import { formatNumber } from "../i18n/numbers.ts";
 import { progressFileOf, splitProgress } from "../saves/progress.ts";
+import { SaveImportContext, type ImportState } from "../saves/save-import-context.ts";
+import { useSaveUi } from "../saves/use-save-ui.ts";
 import {
   clearProgressFileAtom,
   restoreSavesAtom,
@@ -30,7 +31,6 @@ import { DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { DialogFooter, GameDialogPanel } from "./GameDialog.tsx";
 import { ProgressNotice } from "./ProgressNotice.tsx";
-import { ForgetSaveProgress, SaveImport, SaveSection } from "../saves/SaveStatus.tsx";
 
 const IMPORT_LIMIT_MIB = 4;
 const IMPORT_LIMIT = IMPORT_LIMIT_MIB * 1024 * 1024;
@@ -105,6 +105,9 @@ function ProgressDialog({
   const [files, setFiles] = useState<Array<File>>([]);
   const [status, setStatus] = useState<ImportStatus>();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [saveImportState, setSaveImportState] = useState<ImportState>({ kind: "idle" });
+  const [queuedSave, setQueuedSave] = useState<File>();
+  const saveUi = useSaveUi(true);
   const [file] = files;
   const exportRaw =
     storage.status === "future" || storage.status === "invalid" ? storage.raw : undefined;
@@ -205,6 +208,7 @@ function ProgressDialog({
               : pending && !confirmReset
                 ? t("progress.importing")
                 : undefined;
+  const savePending = saveImportState.kind === "importing";
   return (
     <DialogContent
       initialFocus="content"
@@ -215,152 +219,189 @@ function ProgressDialog({
         className="max-h-w3-dialog-height w-w3-viewport-inner max-w-w3-dialog overflow-y-auto"
         title={<DialogTitle className={DIALOG_TITLE}>{t("progress.title")}</DialogTitle>}
       >
-        <SaveImport
-          onProgressFile={(dropped) => {
+        <FileInput
+          aria-label={t("save.importFile")}
+          accept=".sav"
+          disabled={savePending}
+          value={[]}
+          onValueChange={([dropped], details) => {
+            // The input never holds the file: the import reads it at once.
+            details.cancel();
+            if (dropped !== undefined) setQueuedSave(dropped);
+          }}
+          onReject={(rejected) => {
+            const progress = rejected.find(({ file: each }) => /\.json$/iu.test(each.name));
+            if (progress === undefined) {
+              setSaveImportState({ kind: "notSave" });
+              return;
+            }
+            setSaveImportState({ kind: "idle" });
             if (!writable || pending || confirmReset) return;
-            setFiles([dropped]);
+            setFiles([progress.file]);
             setStatus(undefined);
           }}
         >
-          <div className="grid gap-3 px-3 pb-3 sm:px-6 sm:pb-5">
-            <DialogDescription className={DIALOG_MESSAGE}>
-              {t("progress.description")}
-            </DialogDescription>
-            <ProgressNotice />
-            <div className="flex flex-wrap gap-2.5">
-              <Button
-                className={TEXT_BUTTON}
-                disabled={
-                  storage.status === "loading" ||
-                  storage.status === "unavailable" ||
-                  (atlasBuild === undefined && exportRaw === undefined)
-                }
-                onClick={exportFile}
-              >
-                {t("progress.export")}
-              </Button>
-              <FileInput
-                aria-label={t("progress.importFile")}
-                accept=".json,application/json"
-                maxSize={IMPORT_LIMIT}
-                disabled={!writable || pending || confirmReset}
-                value={files}
-                onValueChange={(next) => {
-                  setFiles(next);
-                  setStatus(undefined);
-                }}
-                onReject={(files) => {
-                  setFiles([]);
-                  setStatus({
-                    kind: files.some(({ reasons }) => reasons.includes("file-too-large"))
-                      ? "tooLarge"
-                      : "invalid",
-                  });
-                }}
-              >
-                <FileInputTrigger render={<Button className={TEXT_BUTTON} />}>
-                  {t("progress.chooseFile")}
-                </FileInputTrigger>
-              </FileInput>
-            </div>
-            {file === undefined ? null : <p className="break-all w3-type-counter">{file.name}</p>}
-            <div className="flex flex-wrap gap-2.5">
-              <Button
-                className={TEXT_BUTTON}
-                disabled={!writable || file === undefined || pending || confirmReset}
-                aria-describedby={file === undefined ? fileHint : undefined}
-                onClick={() => void importFile(false)}
-              >
-                {t("progress.merge")}
-              </Button>
-              <Button
-                className={TEXT_BUTTON}
-                disabled={!writable || file === undefined || pending || confirmReset}
-                data-agent-confirm={t("progress.confirmReplace")}
-                aria-describedby={file === undefined ? fileHint : undefined}
-                onClick={() => void importFile(true)}
-              >
-                {t("progress.replace")}
-              </Button>
-            </div>
-            {file === undefined && writable ? (
-              <p id={fileHint} className="text-w3-sub w3-type-counter">
-                {t("progress.chooseFirst")}
-              </p>
-            ) : null}
-            <div role="status" className="grid gap-1 w3-type-counter">
-              {message === undefined ? null : <p>{message}</p>}
-              {status?.kind === "imported" && status.differentBuild ? (
-                <p>{t("progress.differentBuild")}</p>
-              ) : null}
-              {status?.kind === "imported" && status.skippedCount > 0 ? (
-                <p>
-                  {t("progress.skipped", {
-                    count: status.skippedCount,
-                    number: formatNumber(status.skippedCount, i18n.language),
-                  })}
-                </p>
-              ) : null}
-            </div>
-            {status?.kind === "imported" && status.skipped.length > 0 ? (
-              <ul className="max-h-24 overflow-y-auto break-all w3-type-counter">
-                {status.skipped.map((id) => (
-                  <li key={id}>{id}</li>
-                ))}
-              </ul>
-            ) : null}
-            <SaveSection />
-            <CharacterPanel onLeave={onLeave} />
-            <DialogFooter
-              note={
-                confirmReset ? (
-                  <p className="w3-type-counter">{t("progress.confirmReset")}</p>
-                ) : undefined
-              }
-              actions={
-                confirmReset ? (
+          <FileInputDropzone className="contents">
+            <SaveImportContext value={{ state: saveImportState, pending: savePending }}>
+              {saveUi === undefined ? null : (
+                <saveUi.SaveImportWorker
+                  file={queuedSave}
+                  onStateChange={setSaveImportState}
+                  onHandled={() => setQueuedSave(undefined)}
+                />
+              )}
+              <div className="grid gap-3 px-3 pb-3 sm:px-6 sm:pb-5">
+                <DialogDescription className={DIALOG_MESSAGE}>
+                  {t("progress.description")}
+                </DialogDescription>
+                <ProgressNotice />
+                <div className="flex flex-wrap gap-2.5">
+                  <Button
+                    className={TEXT_BUTTON}
+                    disabled={
+                      storage.status === "loading" ||
+                      storage.status === "unavailable" ||
+                      (atlasBuild === undefined && exportRaw === undefined)
+                    }
+                    onClick={exportFile}
+                  >
+                    {t("progress.export")}
+                  </Button>
+                  <FileInput
+                    aria-label={t("progress.importFile")}
+                    accept=".json,application/json"
+                    maxSize={IMPORT_LIMIT}
+                    disabled={!writable || pending || confirmReset}
+                    value={files}
+                    onValueChange={(next) => {
+                      setFiles(next);
+                      setStatus(undefined);
+                    }}
+                    onReject={(rejected) => {
+                      setFiles([]);
+                      setStatus({
+                        kind: rejected.some(({ reasons }) => reasons.includes("file-too-large"))
+                          ? "tooLarge"
+                          : "invalid",
+                      });
+                    }}
+                  >
+                    <FileInputTrigger render={<Button className={TEXT_BUTTON} />}>
+                      {t("progress.chooseFile")}
+                    </FileInputTrigger>
+                  </FileInput>
+                </div>
+                {file === undefined ? null : (
+                  <p className="break-all w3-type-counter">{file.name}</p>
+                )}
+                <div className="flex flex-wrap gap-2.5">
+                  <Button
+                    className={TEXT_BUTTON}
+                    disabled={!writable || file === undefined || pending || confirmReset}
+                    aria-describedby={file === undefined ? fileHint : undefined}
+                    onClick={() => void importFile(false)}
+                  >
+                    {t("progress.merge")}
+                  </Button>
+                  <Button
+                    className={TEXT_BUTTON}
+                    disabled={!writable || file === undefined || pending || confirmReset}
+                    data-agent-confirm={t("progress.confirmReplace")}
+                    aria-describedby={file === undefined ? fileHint : undefined}
+                    onClick={() => void importFile(true)}
+                  >
+                    {t("progress.replace")}
+                  </Button>
+                </div>
+                {file === undefined && writable ? (
+                  <p id={fileHint} className="text-w3-sub w3-type-counter">
+                    {t("progress.chooseFirst")}
+                  </p>
+                ) : null}
+                <div role="status" className="grid gap-1 w3-type-counter">
+                  {message === undefined ? null : <p>{message}</p>}
+                  {status?.kind === "imported" && status.differentBuild ? (
+                    <p>{t("progress.differentBuild")}</p>
+                  ) : null}
+                  {status?.kind === "imported" && status.skippedCount > 0 ? (
+                    <p>
+                      {t("progress.skipped", {
+                        count: status.skippedCount,
+                        number: formatNumber(status.skippedCount, i18n.language),
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+                {status?.kind === "imported" && status.skipped.length > 0 ? (
+                  <ul className="max-h-24 overflow-y-auto break-all w3-type-counter">
+                    {status.skipped.map((id) => (
+                      <li key={id}>{id}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                {saveUi === undefined ? null : (
                   <>
-                    <Button
+                    <saveUi.SaveSection />
+                    <saveUi.CharacterPanel onLeave={onLeave} />
+                  </>
+                )}
+                <DialogFooter
+                  note={
+                    confirmReset ? (
+                      <p className="w3-type-counter">{t("progress.confirmReset")}</p>
+                    ) : undefined
+                  }
+                  actions={
+                    confirmReset ? (
+                      <>
+                        <Button
+                          className={TEXT_BUTTON}
+                          disabled={pending}
+                          onClick={() => setConfirmReset(false)}
+                        >
+                          {t("progress.keep")}
+                        </Button>
+                        <Button
+                          className={TEXT_BUTTON}
+                          data-agent-confirm={t("progress.confirmReset")}
+                          disabled={!resettable || pending}
+                          onClick={() => void clear()}
+                        >
+                          {t("progress.clear")}
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Button
+                          className={TEXT_BUTTON}
+                          disabled={!resettable || pending}
+                          onClick={() => setConfirmReset(true)}
+                        >
+                          {t("progress.reset")}
+                        </Button>
+                        {saveUi === undefined ? null : (
+                          <saveUi.ForgetSaveProgress
+                            disabled={pending}
+                            onDone={() => setStatus(undefined)}
+                          />
+                        )}
+                      </>
+                    )
+                  }
+                  close={
+                    <DialogClose
                       className={TEXT_BUTTON}
                       disabled={pending}
-                      onClick={() => setConfirmReset(false)}
+                      aria-label={t("progress.closeLabel")}
                     >
-                      {t("progress.keep")}
-                    </Button>
-                    <Button
-                      className={TEXT_BUTTON}
-                      data-agent-confirm={t("progress.confirmReset")}
-                      disabled={!resettable || pending}
-                      onClick={() => void clear()}
-                    >
-                      {t("progress.clear")}
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button
-                      className={TEXT_BUTTON}
-                      disabled={!resettable || pending}
-                      onClick={() => setConfirmReset(true)}
-                    >
-                      {t("progress.reset")}
-                    </Button>
-                    <ForgetSaveProgress disabled={pending} onDone={() => setStatus(undefined)} />
-                  </>
-                )
-              }
-              close={
-                <DialogClose
-                  className={TEXT_BUTTON}
-                  disabled={pending}
-                  aria-label={t("progress.closeLabel")}
-                >
-                  {t("progress.close")}
-                </DialogClose>
-              }
-            />
-          </div>
-        </SaveImport>
+                      {t("progress.close")}
+                    </DialogClose>
+                  }
+                />
+              </div>
+            </SaveImportContext>
+          </FileInputDropzone>
+        </FileInput>
       </GameDialogPanel>
     </DialogContent>
   );

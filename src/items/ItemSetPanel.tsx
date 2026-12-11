@@ -1,5 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, type Ref, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
@@ -25,6 +25,7 @@ export type ItemSetState =
 // docs/ui.md section 6.25: the item view for several items. It sums up the region's places,
 // lists the other regions and the items; the places are the pins.
 export function ItemSetPanel(props: {
+  readonly ref?: Ref<HTMLElement>;
   readonly names: ReadonlyArray<StringId>;
   readonly state: ItemSetState;
   readonly region: RegionId;
@@ -62,6 +63,7 @@ export function ItemSetPanel(props: {
   });
   return (
     <section
+      ref={props.ref}
       aria-labelledby={headingId}
       className={`${PANEL_GLASS} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
     >

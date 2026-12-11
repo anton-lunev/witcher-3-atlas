@@ -57,6 +57,8 @@ import {
 import { categoryName } from "./category-name.ts";
 import { type CardTotal, CatalogRowButton, ROW_BUTTON, ROW_SUB, levelText } from "./browse-row.tsx";
 import {
+  type CatalogEntry,
+  type CatalogRow,
   ItemSource,
   addedCategories,
   addedEntries,
@@ -99,6 +101,8 @@ export interface ItemBrowserProps {
 
 // One list for every render, so the merged list stays cached.
 const NO_ROWS: ReadonlyArray<BrowseRow> = [];
+const NO_CATALOG_ROWS: ReadonlyArray<CatalogRow> = [];
+const NO_ENTRIES: ReadonlyArray<CatalogEntry> = [];
 
 // The Items tab (docs/ui.md section 6.25): the player narrows the items down, then a row opens its
 // item view and Show on map draws every listed item's places.
@@ -128,14 +132,6 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         : "loading";
   const [source, setSource] = useAtom(itemSourceAtom);
   const [pages, setPages] = useState(1);
-  const [pagedFor, setPagedFor] = useState(filters);
-  const [pagedSource, setPagedSource] = useState(source);
-  // A new filter starts again at the first page.
-  if (pagedFor !== filters || pagedSource !== source) {
-    setPagedFor(filters);
-    setPagedSource(source);
-    setPages(1);
-  }
   if (file === undefined) {
     return (
       <Shell>
@@ -157,7 +153,9 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
     ? listedMap.filter(({ item }) => isOwned(names.get(item.nameStringId)))
     : listedMap;
   const listedAdded =
-    catalog._tag === "ready" ? catalogRows(catalog.catalog, file, filters, strings) : [];
+    source === "map" || catalog._tag !== "ready"
+      ? NO_CATALOG_ROWS
+      : catalogRows(catalog.catalog, file, filters, strings);
   const added = ownedOnly
     ? listedAdded.filter(({ entry }) => isOwned(names.get(entry.nameStringId)))
     : listedAdded;
@@ -166,9 +164,12 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const waiting = filters.owned === true && ownedFilter === "loading";
   const shown = rows.slice(0, pages * ROWS_PER_PAGE);
   const left = rows.length - shown.length;
-  const update = (patch: Partial<BrowseFilters>) => setFilters({ ...filters, ...patch });
+  const replace = (next: BrowseFilters) => {
+    if (next !== filters) setPages(1);
+    setFilters(next);
+  };
   const tooMany = mapRows.length > MAP_ITEMS_MAX;
-  const entries = catalog._tag === "ready" ? addedEntries(catalog.catalog, file) : [];
+  const entries = catalog._tag === "ready" ? addedEntries(catalog.catalog, file) : NO_ENTRIES;
   const catalogNote =
     source === "map"
       ? undefined
@@ -183,11 +184,14 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         file={file}
         strings={strings}
         filters={filters}
-        onChange={update}
-        onReplace={setFilters}
+        onChange={(patch) => replace({ ...filters, ...patch })}
+        onReplace={replace}
         ownedFilter={ownedFilter}
         source={catalog._tag === "absent" ? undefined : source}
-        onSource={setSource}
+        onSource={(next) => {
+          if (next !== source) setPages(1);
+          setSource(next);
+        }}
         extraCategories={addedCategories(entries)}
         extraSets={addedSets(entries)}
       />
@@ -218,7 +222,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
           {rows.length === 0 ? (
             <p className="text-w3-body w3-type-body">{t("items.browse.none")}</p>
           ) : (
-            <ul className="grid gap-0.5">
+            <ul className="grid gap-0.5 [content-visibility:auto]">
               {shown.map((row) =>
                 row._tag === "map" ? (
                   <li key={row.row.item.nameStringId} className="contents">
