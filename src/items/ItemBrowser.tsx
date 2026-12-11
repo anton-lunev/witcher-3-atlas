@@ -1,0 +1,541 @@
+import { useAtom } from "@effect/atom-react";
+import { Button } from "@ui-sdk/react/button";
+import { Input } from "@ui-sdk/react/input";
+import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectGroupLabel,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/react/select";
+import { Schema } from "effect";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  isSettledFailure,
+  searchAtom,
+  successOf,
+  useOptionalDataAtom,
+} from "../data/atlas-data.ts";
+import { textOf } from "../data/names.ts";
+import type {
+  Expansion,
+  ItemSetTag,
+  SearchFile,
+  SearchItem,
+  StringId,
+  StringsFile,
+} from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import { itemBrowseAtom } from "../state/preferences.ts";
+import { TEXT_BUTTON } from "../ui/classes.ts";
+import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import {
+  ALL_CATEGORIES,
+  type BrowseCategory,
+  type BrowseFilters,
+  type BrowseRow,
+  LEVEL_MAX,
+  LEVEL_MIN,
+  MAP_ITEMS_MAX,
+  QualityChoice,
+  ROWS_PER_PAGE,
+  browseCategories,
+  browseRows,
+  heldSets,
+} from "./browse.ts";
+import { findSources, regionTotals } from "./sources.ts";
+
+const SUB = "text-w3-sub";
+const FIELD =
+  "flex min-w-0 w3-frame-input items-center w3-sel-map bg-w3-input-fill transition-colors ease-out hover:bg-w3-row-hover";
+const TRIGGER = `${FIELD} h-10 w-full cursor-pointer justify-between gap-2 px-2.25 text-start text-xl text-w3-input hover:text-w3-bright data-open:after:visible`;
+const POPUP =
+  "z-40 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain w3-frame bg-w3-panel-solid p-1";
+const OPTION =
+  "w3-sel-map flex min-h-10 cursor-pointer items-center gap-2 px-2.5 py-1 text-w3-text w3-type-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-highlighted:bg-w3-row-hover data-highlighted:text-w3-bright data-selected:text-w3-bright pointer-coarse:min-h-11";
+const EXPANSIONS: ReadonlyArray<Expansion> = ["base", "hearts-of-stone", "blood-and-wine"];
+const isQuality = Schema.is(QualityChoice);
+
+export interface ItemBrowserProps {
+  // Whether the tab is in view: the search file is asked for the first time it is.
+  readonly shown: boolean;
+  readonly strings: StringsFile | undefined;
+  // The item view's item: its row shows as chosen.
+  readonly chosen: StringId | undefined;
+  readonly onChoose: (name: StringId) => void;
+  readonly onShowOnMap: (names: ReadonlyArray<StringId>) => void;
+}
+
+// The Items tab (docs/ui.md section 6.25): the player narrows the items down, then a row opens its
+// item view and Show on map draws every listed item's places.
+export function ItemBrowser(props: ItemBrowserProps): ReactNode {
+  const { t, i18n } = useTranslation();
+  const [wanted, setWanted] = useState(props.shown);
+  if (props.shown && !wanted) setWanted(true);
+  const result = useOptionalDataAtom(wanted, searchAtom);
+  const file = successOf(result);
+  const [filters, setFilters] = useAtom(itemBrowseAtom);
+  const [pages, setPages] = useState(1);
+  const [pagedFor, setPagedFor] = useState(filters);
+  // A new filter starts again at the first page.
+  if (pagedFor !== filters) {
+    setPagedFor(filters);
+    setPages(1);
+  }
+  if (file === undefined) {
+    return (
+      <Shell>
+        <p className="text-w3-body w3-type-body">
+          {isSettledFailure(result) ? t("items.browse.failed") : t("items.browse.loading")}
+        </p>
+      </Shell>
+    );
+  }
+  const rows = browseRows(file, filters, props.strings, i18n.language);
+  const shown = rows.slice(0, pages * ROWS_PER_PAGE);
+  const left = rows.length - shown.length;
+  const update = (patch: Partial<BrowseFilters>) => setFilters({ ...filters, ...patch });
+  const tooMany = rows.length > MAP_ITEMS_MAX;
+  return (
+    <Shell>
+      <Tools
+        file={file}
+        strings={props.strings}
+        filters={filters}
+        onChange={update}
+        onReplace={setFilters}
+      />
+      <div className="grid gap-1.5">
+        <p className="text-w3-title w3-type-counter" aria-live="polite">
+          {t("items.browse.count", {
+            count: rows.length,
+            formatted: formatNumber(rows.length, i18n.language),
+          })}
+        </p>
+        {rows.length === 0 ? null : (
+          <ShowOnMap
+            tooMany={tooMany}
+            count={rows.length}
+            onPress={() => props.onShowOnMap(rows.map(({ item }) => item.nameStringId))}
+          />
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-w3-body w3-type-body">{t("items.browse.none")}</p>
+      ) : (
+        <ul className="grid gap-0.5">
+          {shown.map((row) => (
+            <li key={row.item.nameStringId} className="contents">
+              <Row
+                row={row}
+                file={file}
+                current={row.item.nameStringId === props.chosen}
+                onChoose={props.onChoose}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {left <= 0 ? null : (
+        <Button
+          onClick={() => setPages(pages + 1)}
+          className={`${TEXT_BUTTON} min-h-10 justify-self-start`}
+        >
+          {t("items.browse.more", {
+            count: Math.min(left, ROWS_PER_PAGE),
+            formatted: formatNumber(Math.min(left, ROWS_PER_PAGE), i18n.language),
+            left: formatNumber(left, i18n.language),
+          })}
+        </Button>
+      )}
+    </Shell>
+  );
+}
+
+function Shell(props: { readonly children: ReactNode }): ReactNode {
+  const { t } = useTranslation();
+  return (
+    <section
+      aria-label={t("items.browse.heading")}
+      className="grid content-start gap-2.5 text-w3-body w3-type-counter"
+    >
+      {props.children}
+    </section>
+  );
+}
+
+function ShowOnMap(props: {
+  readonly tooMany: boolean;
+  readonly count: number;
+  readonly onPress: () => void;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const why = useId();
+  return (
+    <>
+      <Button
+        onClick={props.onPress}
+        disabled={props.tooMany}
+        focusableWhenDisabled
+        aria-describedby={props.tooMany ? why : undefined}
+        className={`${TEXT_BUTTON} min-h-10 justify-self-start aria-disabled:cursor-default aria-disabled:text-w3-disabled aria-disabled:hover:bg-w3-panel aria-disabled:hover:text-w3-disabled`}
+      >
+        {t("items.browse.showOnMap")}
+      </Button>
+      {props.tooMany ? (
+        <p id={why} className={SUB}>
+          {t("items.browse.tooMany", {
+            formatted: formatNumber(props.count, i18n.language),
+            max: formatNumber(MAP_ITEMS_MAX, i18n.language),
+          })}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function Row(props: {
+  readonly row: BrowseRow;
+  readonly file: SearchFile;
+  readonly current: boolean;
+  readonly onChoose: (name: StringId) => void;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const { item, name } = props.row;
+  const facts = [
+    levelText(item, t, i18n.language),
+    ...kindCounts(props.file, item, t, i18n.language),
+  ];
+  return (
+    <Button
+      aria-label={t("items.browse.choose", { name })}
+      aria-current={props.current ? "true" : undefined}
+      onClick={() => props.onChoose(item.nameStringId)}
+      className="w3-sel-map flex min-h-11 w-full [contain-intrinsic-size:auto_3rem] [content-visibility:auto] min-w-0 cursor-pointer items-center gap-2 px-1 py-0.5 text-start transition-colors ease-out odd:bg-w3-row hover:bg-w3-row-hover aria-[current=true]:bg-w3-row-pressed"
+    >
+      <ItemIcon icon={item.icon} />
+      <span className="grid min-w-0">
+        <span className={`truncate w3-type-row ${QUALITY.get(item.quality ?? 1) ?? ""}`}>
+          {name}
+        </span>
+        <span className={`truncate ${SUB}`}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
+      </span>
+    </Button>
+  );
+}
+
+type T = ReturnType<typeof useTranslation>["t"];
+
+function levelText(item: SearchItem, t: T, language: string): string {
+  if (item.level === undefined) return "";
+  if (item.levelMax === undefined)
+    return t("items.browse.level", { level: formatNumber(item.level, language) });
+  return t("items.browse.levelRange", {
+    from: formatNumber(item.level, language),
+    to: formatNumber(item.levelMax, language),
+  });
+}
+
+// "Sold by 3 · Found in 2 · Picked at 40 · Crafted from 1": only the kinds the item has.
+function kindCounts(file: SearchFile, item: SearchItem, t: T, language: string): Array<string> {
+  const found = findSources(file, item.nameStringId);
+  const totals = found === undefined ? [] : regionTotals(found);
+  const sum = (how: "sold" | "found" | "picked") =>
+    totals.reduce((total, region) => total + region[how], 0);
+  const part = (
+    key:
+      | "items.browse.kind.sold"
+      | "items.browse.kind.found"
+      | "items.browse.kind.picked"
+      | "items.browse.kind.crafted",
+    count: number,
+  ) => (count === 0 ? [] : [t(key, { formatted: formatNumber(count, language) })]);
+  return [
+    ...part("items.browse.kind.sold", sum("sold")),
+    ...part("items.browse.kind.found", sum("found")),
+    ...part("items.browse.kind.picked", sum("picked")),
+    ...part("items.browse.kind.crafted", item.crafted?.length ?? 0),
+  ];
+}
+
+// The atlas's own word for a category or rarity whose game word the data lacks.
+function categoryName(category: BrowseCategory, t: T): string {
+  switch (category) {
+    case "steelsword":
+      return t("items.browse.categoryName.steelsword");
+    case "silversword":
+      return t("items.browse.categoryName.silversword");
+    case "secondary":
+      return t("items.browse.categoryName.secondary");
+    case "crossbow":
+      return t("items.browse.categoryName.crossbow");
+    case "bolt":
+      return t("items.browse.categoryName.bolt");
+    case "armor":
+      return t("items.browse.categoryName.armor");
+    case "gloves":
+      return t("items.browse.categoryName.gloves");
+    case "pants":
+      return t("items.browse.categoryName.pants");
+    case "boots":
+      return t("items.browse.categoryName.boots");
+    case "upgrade":
+      return t("items.browse.categoryName.upgrade");
+    case "crafting_schematic":
+      return t("items.browse.categoryName.crafting_schematic");
+    case "alchemy_recipe":
+      return t("items.browse.categoryName.alchemy_recipe");
+    case "potion":
+      return t("items.browse.categoryName.potion");
+    case "oil":
+      return t("items.browse.categoryName.oil");
+    case "petard":
+      return t("items.browse.categoryName.petard");
+    case "crafting_ingredient":
+      return t("items.browse.categoryName.crafting_ingredient");
+    case "alchemy_ingredient":
+      return t("items.browse.categoryName.alchemy_ingredient");
+    case "edibles":
+      return t("items.browse.categoryName.edibles");
+    case "book":
+      return t("items.browse.categoryName.book");
+    case "dye":
+      return t("items.browse.categoryName.dye");
+    case "mask":
+      return t("items.browse.categoryName.mask");
+    case "key":
+      return t("items.browse.categoryName.key");
+    case "junk":
+      return t("items.browse.categoryName.junk");
+    case "misc":
+      return t("items.browse.categoryName.misc");
+  }
+}
+
+function qualityName(quality: number, t: T): string {
+  switch (quality) {
+    case 2:
+      return t("items.browse.qualityName.2");
+    case 3:
+      return t("items.browse.qualityName.3");
+    case 4:
+      return t("items.browse.qualityName.4");
+    case 5:
+      return t("items.browse.qualityName.5");
+    default:
+      return t("items.browse.qualityName.1");
+  }
+}
+
+function schoolName(tag: ItemSetTag, t: T): string {
+  switch (tag) {
+    case "GryphonSet":
+      return t("items.browse.school.GryphonSet");
+    case "LynxSet":
+      return t("items.browse.school.LynxSet");
+    case "BearSet":
+      return t("items.browse.school.BearSet");
+    case "WolfSet":
+      return t("items.browse.school.WolfSet");
+    case "RedWolfSet":
+      return t("items.browse.school.RedWolfSet");
+    case "ViperSet":
+      return t("items.browse.school.ViperSet");
+    case "VampireSet":
+      return t("items.browse.school.VampireSet");
+    case "NetflixSet":
+      return t("items.browse.school.NetflixSet");
+  }
+}
+
+function expansionName(expansion: Expansion, t: T): string {
+  switch (expansion) {
+    case "base":
+      return t("filters.expansion.base");
+    case "hearts-of-stone":
+      return t("filters.expansion.heartsOfStone");
+    case "blood-and-wine":
+      return t("filters.expansion.bloodAndWine");
+  }
+}
+
+function Tools(props: {
+  readonly file: SearchFile;
+  readonly strings: StringsFile | undefined;
+  readonly filters: BrowseFilters;
+  readonly onChange: (patch: Partial<BrowseFilters>) => void;
+  readonly onReplace: (next: BrowseFilters) => void;
+}): ReactNode {
+  const { t } = useTranslation();
+  const { file, filters, onChange } = props;
+  const word = (id: StringId) => textOf(props.strings, id);
+  const categories = [
+    { value: ALL_CATEGORIES, label: t("items.browse.allCategories") },
+    ...browseCategories(file, word).map(({ category, name }) => ({
+      value: category,
+      label: name ?? categoryName(category, t),
+    })),
+  ];
+  const rarities = file.itemLabels?.rarity ?? [];
+  const qualities = [
+    { value: "any", label: t("items.browse.anyQuality") },
+    ...rarities.map(({ quality, nameStringId }) => ({
+      value: String(quality),
+      label: word(nameStringId) ?? qualityName(quality, t),
+    })),
+  ];
+  const schools = heldSets(file).map((tag) => ({ value: tag, label: schoolName(tag, t) }));
+  const expansions = [
+    { value: "all", label: t("items.browse.allExpansions") },
+    ...EXPANSIONS.map((expansion) => ({ value: expansion, label: expansionName(expansion, t) })),
+  ];
+  const sorts = [
+    { value: "level", label: t("items.browse.sortLevel") },
+    { value: "name", label: t("items.browse.sortName") },
+  ];
+  return (
+    <div className="grid gap-1.5">
+      <div className={`${FIELD} w-full`}>
+        <Input
+          type="search"
+          aria-label={t("items.browse.filter")}
+          placeholder={t("items.browse.filterPlaceholder")}
+          value={filters.text}
+          onValueChange={(text) => onChange({ text })}
+          className="h-10 min-w-0 flex-1 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright"
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        <Choice
+          label={t("items.browse.category")}
+          value={filters.category}
+          options={categories}
+          onChange={(category) => onChange({ category })}
+        />
+        <Choice
+          label={t("items.browse.quality")}
+          value={filters.quality}
+          options={qualities}
+          group={
+            schools.length === 0
+              ? undefined
+              : { label: t("items.browse.schools"), options: schools }
+          }
+          onChange={(quality) => {
+            if (isQuality(quality)) onChange({ quality });
+          }}
+        />
+        <Choice
+          label={t("items.browse.expansion")}
+          value={filters.expansion}
+          options={expansions}
+          onChange={(expansion) => {
+            const choice = EXPANSIONS.find((each) => each === expansion);
+            onChange({ expansion: choice ?? "all" });
+          }}
+        />
+        <Choice
+          label={t("items.browse.sort")}
+          value={filters.sort}
+          options={sorts}
+          onChange={(sort) => onChange({ sort: sort === "name" ? "name" : "level" })}
+        />
+      </div>
+      <Levels filters={filters} onReplace={props.onReplace} />
+    </div>
+  );
+}
+
+interface Option {
+  readonly value: string;
+  readonly label: string;
+}
+
+function Choice(props: {
+  readonly label: string;
+  readonly value: string;
+  readonly options: ReadonlyArray<Option>;
+  readonly group?: { readonly label: string; readonly options: ReadonlyArray<Option> } | undefined;
+  readonly onChange: (value: string) => void;
+}): ReactNode {
+  const items = [
+    ...props.options,
+    ...(props.group === undefined
+      ? []
+      : [{ type: "group" as const, label: props.group.label, items: [...props.group.options] }]),
+  ];
+  const option = (each: Option) => (
+    <SelectItem key={each.value} value={each.value} className={OPTION}>
+      <span className="flex-1">{each.label}</span>
+      <CheckIcon aria-hidden="true" className="size-4 shrink-0 not-data-selected:invisible" />
+    </SelectItem>
+  );
+  return (
+    <Select
+      items={items}
+      value={props.value}
+      onValueChange={(value) => {
+        if (typeof value === "string") props.onChange(value);
+      }}
+    >
+      <SelectLabel className="sr-only">{props.label}</SelectLabel>
+      <SelectTrigger className={TRIGGER}>
+        <span className="min-w-0 truncate">
+          <SelectValue />
+        </span>
+        <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
+      </SelectTrigger>
+      <SelectContent align="start" sideOffset={4} className={POPUP}>
+        {props.options.map(option)}
+        {props.group === undefined ? null : (
+          <SelectGroup>
+            <SelectGroupLabel className="px-2.5 pt-2 pb-1 text-w3-title uppercase w3-type-counter">
+              {props.group.label}
+            </SelectGroupLabel>
+            {props.group.options.map(option)}
+          </SelectGroup>
+        )}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function Levels(props: {
+  readonly filters: BrowseFilters;
+  readonly onReplace: (next: BrowseFilters) => void;
+}): ReactNode {
+  const { t } = useTranslation();
+  const { filters } = props;
+  const bound = (key: "levelFrom" | "levelTo", label: string): ReactNode => (
+    <NumberInput
+      value={filters[key] ?? null}
+      min={LEVEL_MIN}
+      max={LEVEL_MAX}
+      className="min-w-0 flex-1"
+      onValueChange={(value) => {
+        const { [key]: _, ...rest } = filters;
+        props.onReplace(value === null ? rest : { ...rest, [key]: Math.round(value) });
+      }}
+    >
+      <NumberInputGroup className={FIELD}>
+        <NumberInputControl
+          aria-label={label}
+          placeholder={label}
+          className="h-10 w-full min-w-0 cursor-text px-2.25 text-xl text-w3-input placeholder:text-w3-input/60 hover:text-w3-bright"
+        />
+      </NumberInputGroup>
+    </NumberInput>
+  );
+  return (
+    <div className="flex items-center gap-1.5">
+      {bound("levelFrom", t("items.browse.levelFrom"))}
+      {bound("levelTo", t("items.browse.levelTo"))}
+    </div>
+  );
+}

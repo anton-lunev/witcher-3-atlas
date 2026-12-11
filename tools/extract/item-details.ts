@@ -10,6 +10,7 @@ import {
   type ItemIconFile,
   type ItemLabels,
   type ItemRef,
+  ItemSetTag,
   type ItemStat,
   ItemId,
 } from "../../src/data/schema.ts";
@@ -19,6 +20,7 @@ import { PRIMARY, levelFacts } from "./item-levels.ts";
 import { type SetAbilities, itemSet, readSetAbilities } from "./item-sets.ts";
 import { stableJson } from "./json.ts";
 import { type ItemDraft, type LootIndex, kindKey, kindStringId } from "./loot.ts";
+import { expansionOf } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 
 /** Attributes with a line of their own, or that the tooltip does not show as a stat. */
@@ -58,6 +60,7 @@ const RARITY_KEYS: ReadonlyArray<readonly [number, string]> = [
 ];
 
 const decodeItemId = Schema.decodeSync(ItemId);
+const isSetTag = Schema.is(ItemSetTag);
 const encodeDetails = Schema.encodeSync(ItemDetailsFile);
 const decodeDetails = Schema.decodeSync(ItemDetailsFile);
 
@@ -148,7 +151,12 @@ export function itemFacts(
     definition.descriptionKey === undefined || NO_DESCRIPTION.has(category)
       ? undefined
       : context.useKey(definition.descriptionKey);
+  const setTag = definition.tags.find(isSetTag);
+  const expansion = expansionOf(definition.folder);
   return {
+    category,
+    ...(setTag === undefined ? {} : { setTag }),
+    ...(expansion === "base" ? {} : { expansion }),
     ...(typeStringId === undefined ? {} : { typeStringId }),
     ...(descriptionStringId === undefined ? {} : { descriptionStringId }),
     ...(level === undefined ? {} : { level: level.min }),

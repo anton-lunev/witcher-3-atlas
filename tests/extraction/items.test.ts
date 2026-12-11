@@ -86,6 +86,8 @@ test("a weapon's tooltip sums its base abilities into stats the string table nam
   // The level its damage stands for at each end of the roll, less one for a relic.
   expect(detail("Fixture Sword")).toEqual({
     id: "Fixture Sword",
+    category: "steelsword",
+    setTag: "BearSet",
     typeStringId: "9000715",
     level: 10,
     levelMax: 11,
@@ -105,6 +107,7 @@ test("a weapon's tooltip sums its base abilities into stats the string table nam
   });
   expect(detail("Fixture Bread")).toEqual({
     id: "Fixture Bread",
+    category: "misc",
     descriptionStringId: "9000710",
     price: 5,
     stats: [],
@@ -120,6 +123,7 @@ test("a level-drawn armour shows its armour and level across the range; one the 
   // Levels 30 to 34 of the autogen abilities: 25 + 5 per level.
   expect(detail("Fixture Armor")).toEqual({
     id: "Fixture Armor",
+    category: "armor",
     level: 30,
     levelMax: 34,
     scaling: { where: "merchants", attribute: "armor", nameStringId: "9000723" },
@@ -127,6 +131,7 @@ test("a level-drawn armour shows its armour and level across the range; one the 
   });
   expect(detail("Fixture Gloves")).toEqual({
     id: "Fixture Gloves",
+    category: "gloves",
     scaling: { where: "everywhere", attribute: "armor", nameStringId: "9000723" },
     stats: [],
   });
@@ -153,6 +158,8 @@ test("a diagram's tooltip names what it crafts, with its facts and icon, and the
       quality: 4,
       quantity: 1,
       facts: {
+        category: "steelsword",
+        setTag: "BearSet",
         typeStringId: "9000715",
         level: 10,
         levelMax: 11,

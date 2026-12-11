@@ -8,6 +8,7 @@ import {
   StringId,
   type ObjectiveId,
 } from "../data/schema.ts";
+import { MAP_ITEMS_MAX } from "../items/browse.ts";
 import type { Camera } from "../map/camera.ts";
 
 // By ID, not the route object: this file does not import the router, so no cycle forms.
@@ -27,6 +28,12 @@ export const SEARCH_FIELDS = {
   // The item whose sources the map shows, by its name's string ID (docs/ui.md section 6.22). A
   // number, as the router reads a bare `item=1077`; a string would be written quoted.
   item: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  // The items whose places Show on map draws together, as `item` names one (docs/ui.md section
+  // 6.25); never together with `item`.
+  items: Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAP_ITEMS_MAX),
+  ),
 } as const;
 
 export type RegionSearch = {
@@ -72,6 +79,7 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
     quest: pick(SEARCH_FIELDS.quest, input["quest"]),
     start: pick(SEARCH_FIELDS.start, input["start"]),
     item: pick(SEARCH_FIELDS.item, input["item"]),
+    items: pick(SEARCH_FIELDS.items, input["items"]),
     layer: undefined,
   };
 }
@@ -87,6 +95,8 @@ const decodeStringId = Schema.decodeSync(StringId);
 export const itemOf = (search: Pick<RegionSearch, "item">): StringId | undefined =>
   search.item === undefined ? undefined : decodeStringId(String(search.item));
 export const itemParam = (name: StringId): number => Number(name);
+export const itemsOf = (search: Pick<RegionSearch, "items">): ReadonlyArray<StringId> | undefined =>
+  search.items?.map((name) => decodeStringId(String(name)));
 
 // The search without the camera: the page reads this, so a camera write renders only the map.
 export type PlaceSearch = Omit<RegionSearch, "x" | "y" | "res">;
@@ -121,6 +131,18 @@ export function useReadCamera(): () => Camera | undefined {
   return () => cameraOf(parseRegionSearch(router.state.location.search));
 }
 
+// Each parse makes a new array, so the page selects the list as text and gets one array per text.
+const itemLists = new Map<string, ReadonlyArray<number>>();
+function sameItems(text: string | undefined): ReadonlyArray<number> | undefined {
+  if (text === undefined) return undefined;
+  const known = itemLists.get(text);
+  if (known !== undefined) return known;
+  const list = text.split(",").map(Number);
+  itemLists.clear();
+  itemLists.set(text, list);
+  return list;
+}
+
 // A key set to `undefined` leaves the URL. A new history entry unless `replace` is set.
 export function useRegionSearch(): {
   readonly search: PlaceSearch;
@@ -138,6 +160,7 @@ export function useRegionSearch(): {
     quest: regionApi.useSearch({ select: (search) => search.quest }),
     start: regionApi.useSearch({ select: (search) => search.start }),
     item: regionApi.useSearch({ select: (search) => search.item }),
+    items: sameItems(regionApi.useSearch({ select: (search) => search.items?.join(",") })),
     layer: undefined,
   };
   const navigate = regionApi.useNavigate();

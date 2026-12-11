@@ -610,9 +610,28 @@ export const ItemScaling = Schema.Struct({
 });
 export type ItemScaling = typeof ItemScaling.Type;
 
+// The witcher school set tags of gameParams.ws (`ITEM_SET_TAG_*`), in its order.
+export const ItemSetTag = Schema.Literals([
+  "BearSet",
+  "GryphonSet",
+  "LynxSet",
+  "WolfSet",
+  "RedWolfSet",
+  "ViperSet",
+  "VampireSet",
+  "NetflixSet",
+]);
+export type ItemSetTag = typeof ItemSetTag.Type;
+
 // What an item tooltip says about one item, from its definition and base abilities. `level` to
 // `levelMax` is the required level's range where an item's level is drawn from one.
+// `category`, `setTag` and `expansion` are absent before 2026-12-11; `expansion` is absent for the
+// base game.
 export const ItemFacts = Schema.Struct({
+  // The tooltip's category: the definition's, or `secondary` for a secondary weapon.
+  category: Schema.optionalKey(Schema.String),
+  setTag: Schema.optionalKey(ItemSetTag),
+  expansion: Schema.optionalKey(Expansion),
   typeStringId: Schema.optionalKey(StringId),
   descriptionStringId: Schema.optionalKey(StringId),
   level: Schema.optionalKey(Schema.Int),
@@ -1185,10 +1204,17 @@ export type SearchQuest = typeof SearchQuest.Type;
 // How the item is had, as indexes in the file's `spots`: the merchants who sell it, the notable
 // containers or treasure pins that always hold it, and the herb kinds it is picked from; and as
 // indexes in `items`, the diagrams and formulae that craft it (absent before 2026-12-10).
+// `category` to `expansion` come from the item tooltips (absent before 2026-12-11): a diagram's
+// level and set are its crafted item's, and a name several items share takes the widest levels.
 export const SearchItem = Schema.Struct({
   nameStringId: StringId,
   icon: Schema.optionalKey(ItemIconFile),
   quality: Schema.optionalKey(ItemQuality),
+  category: Schema.optionalKey(Schema.String),
+  level: Schema.optionalKey(Schema.Int),
+  levelMax: Schema.optionalKey(Schema.Int),
+  setTag: Schema.optionalKey(ItemSetTag),
+  expansion: Schema.optionalKey(Expansion),
   sold: Schema.Array(Schema.Natural),
   found: Schema.Array(Schema.Natural),
   picked: Schema.Array(Schema.Natural),
@@ -1221,6 +1247,13 @@ export const SearchFile = Schema.Struct({
   // The players whose win may give a random card (`randomReward`), as spots: the places of every
   // card marked `random` (docs/data-sources.md, Search index).
   random: Schema.Array(Schema.Natural),
+  // The game's words for the items' categories and rarities (absent before 2026-12-11).
+  itemLabels: Schema.optionalKey(
+    Schema.Struct({
+      categories: Schema.Array(Schema.Struct({ category: Schema.String, nameStringId: StringId })),
+      rarity: Schema.Array(Schema.Struct({ quality: ItemQuality, nameStringId: StringId })),
+    }),
+  ),
 }).check(
   Schema.makeFilter(({ regions, spots, quests, items, cards, random }) => {
     const region = indexesIn("region", regions.length);
