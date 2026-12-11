@@ -265,10 +265,12 @@ test("the left panel starts on Filters and keeps the visitor's tab", async () =>
   try {
     await openApp("/fixture-land");
     const tab = page.getByRole("tab", { name: en.quests.heading });
+    // Below 90 rem a first visit starts closed: Filters is the tab that opens, and none is selected.
     await expect
       .element(page.getByRole("tab", { name: en.filters.heading }))
-      .toHaveAttribute("aria-selected", "true");
+      .toHaveAttribute("aria-expanded", "false");
     await expect.element(tab).toHaveAttribute("aria-selected", "false");
+    await expect.element(tab).not.toHaveAttribute("aria-expanded");
     await tab.click();
     await expect.element(tab).toHaveAttribute("aria-selected", "true");
     await expect.element(tab).toHaveAttribute("aria-expanded", "true");

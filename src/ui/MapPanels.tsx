@@ -223,7 +223,6 @@ export function LeftPanel(props: {
   readonly open: boolean;
   readonly onChoose: (tab: LeftTab) => void;
   readonly questKeys?: string | undefined;
-  readonly filterKeys?: string | undefined;
   readonly filters: ReactNode;
   readonly quests: ReactNode;
   // Absent when the atlas has no Gwent cards.
@@ -258,10 +257,12 @@ export function LeftPanel(props: {
     </TabsPanel>
   );
   return (
+    // A closed panel selects no tab: the SDK drops a setValue of the selected value, so an
+    // agent's choice of the closed panel's tab has to be a change to reopen it.
     <Tabs
-      value={value}
+      value={props.open ? value : null}
       onValueChange={(next) => {
-        if (next !== null && next !== value) props.onChoose(next);
+        if (next !== null && (next !== value || !props.open)) props.onChoose(next);
       }}
       className="contents"
     >
@@ -271,7 +272,7 @@ export function LeftPanel(props: {
         aria-label={t("layout.choose")}
         className={`flex gap-1 ${props.listClassName}`}
       >
-        {tab("filters", t("filters.heading"), props.filterKeys)}
+        {tab("filters", t("filters.heading"))}
         {tab("quests", t("quests.heading"), props.questKeys)}
         {props.gwent === undefined ? null : tab("gwent", t("gwent.checklist.heading"))}
       </TabsList>

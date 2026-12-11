@@ -612,6 +612,14 @@ test("a press of the open tab collapses the left panel, and an agent's tab choic
   await showTab("quests");
   await expect.element(questPanel()).toBeVisible();
   expect(localStorage.getItem("atlas.legendOpen")).toBe("true");
+  // The open tab's own value reopens the panel a press closed.
+  const filters = page.getByRole("tab", { name: en.filters.heading });
+  await filters.click();
+  await filters.click();
+  await expect.element(filters).toHaveAttribute("aria-expanded", "false");
+  await showTab("filters");
+  await expect.element(filters).toHaveAttribute("aria-expanded", "true");
+  await expect.element(legend()).toBeVisible();
 });
 
 const duplicates = (): Array<string> => {

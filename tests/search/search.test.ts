@@ -302,7 +302,7 @@ test("a card only a random win gives has its row, counting the random-reward pla
   });
   // The card no one gives has no row; the random one opens its item view.
   expect(withRandom.search("fog").get("cards")?.map(labelOf)).toEqual([
-    "Impenetrable Fog, Maybe won as a random card from 1 player",
+    "Impenetrable Fog, Maybe won as a random card at 1 place",
   ]);
   expect(withRandom.search("fog").get("cards")?.[0]?.target).toMatchObject({
     kind: "item",

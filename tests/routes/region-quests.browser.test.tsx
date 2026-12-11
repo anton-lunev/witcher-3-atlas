@@ -379,10 +379,14 @@ test("quest search and objective focus each push a URL that Back can restore", a
   await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
   expect(param("quest")).toBe(Q1);
+  // Choosing the quest fits the map to it, replacing the new entry's camera; wait for that fit.
+  await expect.poll(() => [param("x"), param("y")]).not.toEqual(["0", "0"]);
+  await quiet();
+  const fitted = [param("x"), param("y")];
   await panel().getByRole("button", { name: "Search the old orchard." }).click();
   await expect.poll(() => [param("x"), param("y")]).toEqual(["120", "-80"]);
   router.history.back();
-  await expect.poll(() => [param("quest"), param("x"), param("y")]).toEqual([Q1, "0", "0"]);
+  await expect.poll(() => [param("quest"), param("x"), param("y")]).toEqual([Q1, ...fitted]);
   router.history.back();
   await expect.poll(() => param("quest")).toBeNull();
 });

@@ -408,7 +408,10 @@ function RegionPage(): ReactNode {
       setLowerOnClose(false);
     }
   }
-  const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : panelTab;
+  const hasGwent = successOf(entry)?.gwent !== undefined;
+  // A stored Gwent tab falls back to Filters until the atlas is known to have a Gwent file.
+  const leftTab: LeftTab = panelTab === "gwent" && !hasGwent ? "filters" : panelTab;
+  const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : leftTab;
   const raised = layout === "side" || snap !== PEEK;
   const journalShown = desktop
     ? panelOpen && panelTab === "quests" && itemName === undefined
@@ -426,7 +429,7 @@ function RegionPage(): ReactNode {
   // The desktop's open tab, which a closing panel or a cleared item view gives the focus to.
   const focusTab = () =>
     leftTabs.current
-      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ?.querySelector<HTMLElement>('[role="tab"][aria-expanded]')
       ?.focus({ preventScroll: true });
   // A press of the open tab closes the panel, as the Filters toggle did (docs/ui.md 9.2).
   const chooseLeft = (tab: LeftTab) => {
@@ -860,7 +863,11 @@ function RegionPage(): ReactNode {
     }
   };
   const toggleQuests = () => {
-    if (desktop) chooseLeft("quests");
+    // The item view hides the tabs: Q asks for the quests, so it clears the view and shows them.
+    if (itemName !== undefined) {
+      closeItem();
+      showJournal();
+    } else if (desktop) chooseLeft("quests");
     else togglePanel("quests");
   };
   const showHelp = () => {
@@ -891,7 +898,7 @@ function RegionPage(): ReactNode {
     );
   };
   const closeItem = () => setSearch({ item: undefined }, { replace: true });
-  // Clear removes the focused button: focus goes to the legend's toggle, back in the panel's place,
+  // Clear removes the focused button: focus goes to the selected tab, back in the panel's place,
   // or below 64 rem to the map the panel lay over.
   const clearItem = () => {
     closeItem();
@@ -1049,7 +1056,6 @@ function RegionPage(): ReactNode {
       drawn={drawn}
     />
   );
-  const hasGwent = successOf(entry)?.gwent !== undefined;
   const checklist = (
     <GwentChecklist
       gwent={gwent}
@@ -1255,7 +1261,6 @@ function RegionPage(): ReactNode {
           open={panelOpen}
           onChoose={chooseLeft}
           questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
-          filterKeys={ariaKeys(["filters"])}
           listRef={leftTabs}
           listClassName={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
           panelClassName={`${PART} lg:top-46.5 lg:left-15`}

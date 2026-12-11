@@ -75,6 +75,18 @@ export const panelOpenAtom = Atom.kvs({
   defaultValue: () => typeof matchMedia === "function" && matchMedia("(min-width: 90rem)").matches,
 });
 
+// The journal had its own open state before it became a tab of the left panel (2026-12-10): an
+// open journal opens on that tab once, and the old key goes.
+export function migrateJournalKey(storage: Pick<Storage, "getItem" | "setItem" | "removeItem">) {
+  const journal = storage.getItem("atlas.questJournal");
+  if (journal === null) return;
+  if (journal === "true") {
+    storage.setItem("atlas.leftTab", JSON.stringify("quests"));
+    storage.setItem("atlas.legendOpen", "true");
+  }
+  storage.removeItem("atlas.questJournal");
+}
+
 export const filtersAtom = Atom.kvs({
   runtime,
   key: "atlas.filters",

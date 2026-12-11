@@ -321,6 +321,17 @@ test("an agent opens an item from a card, fits its sources, and every control ha
   expect(agent.snapshot().map((entry) => entry.label)).toContain(en.layout.choose);
 });
 
+test("Q while an item view hides the tabs clears the view and opens the Quest journal tab", async () => {
+  await openApp(`/fixture-land?x=0&y=0&res=1&item=${SWORD}`);
+  await expect.element(closeButton()).toBeVisible();
+  await userEvent.keyboard("q");
+  await expect.poll(() => param("item")).toBeNull();
+  const tab = page.getByRole("tab", { name: en.quests.heading });
+  await expect.element(tab).toHaveAttribute("aria-selected", "true");
+  await expect.element(tab).toHaveAttribute("aria-expanded", "true");
+  await expect.element(page.getByRole("region", { name: en.quests.heading })).toBeVisible();
+});
+
 test("Clear moves focus to the selected tab in the panel's place", async () => {
   await openApp(`/fixture-land?x=0&y=0&res=1&item=${SWORD}`);
   await closeButton().click();
