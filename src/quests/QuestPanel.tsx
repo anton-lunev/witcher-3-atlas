@@ -376,7 +376,11 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     }),
   );
   const titles = new Map<string, Array<Listed>>();
-  for (const each of listed) titles.set(each.title, [...(titles.get(each.title) ?? []), each]);
+  for (const each of listed) {
+    const group = titles.get(each.title);
+    if (group === undefined) titles.set(each.title, [each]);
+    else group.push(each);
+  }
   const levelLabels = new Map(indexes.map((index) => [index.region, index]));
   const regionLabel = (region: RegionId): string | undefined => {
     const listedRegion = entry?.regions.find(({ id }) => id === region);
