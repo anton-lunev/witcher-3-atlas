@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootAtom, successOf, useOptionalDataAtom } from "../data/atlas-data.ts";
 import { lootIndex } from "../data/loot-contents.ts";
-import { namedItemText, plainGameText, regionName, textOf } from "../data/names.ts";
+import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, BestiaryId, BestiaryWeakness, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ROW_BUTTON } from "../items/browse-row.tsx";
@@ -24,6 +24,7 @@ import {
   familyName,
   familyOf,
   levelLabel,
+  signName,
   type BestiaryIndex,
 } from "./model.ts";
 import { MonsterIcon } from "./MonsterIcon.tsx";
@@ -34,14 +35,6 @@ const FIELD_INPUT = "h-10 w-full min-w-0 cursor-text px-2.25 text-xl placeholder
 
 const weaknessKey = (weakness: BestiaryWeakness): string =>
   weakness._tag === "Sign" ? `sign:${weakness.sign}` : `item:${weakness.item}`;
-
-const SIGN_LABEL = {
-  Aard: "monster.sign.Aard",
-  Axii: "monster.sign.Axii",
-  Igni: "monster.sign.Igni",
-  Quen: "monster.sign.Quen",
-  Yrden: "monster.sign.Yrden",
-} as const;
 
 export function BestiaryBrowser(props: {
   readonly shown: boolean;
@@ -214,14 +207,11 @@ function WeaknessChoice(props: {
     wanted,
   );
   const options = [...all].map(([value, each]) => {
-    const sign = each._tag === "Sign" ? textOf(props.strings, each.labelStringId) : undefined;
     return {
       value,
       label:
         each._tag === "Sign"
-          ? sign === undefined
-            ? t(SIGN_LABEL[each.sign])
-            : plainGameText(sign)
+          ? signName(each, props.strings, t)
           : (namedItemText(strings, items.get(each.item)?.nameStringId) ??
             t("monster.browse.unnamedWeakness")),
     };

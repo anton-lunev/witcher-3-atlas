@@ -1,7 +1,12 @@
 import { expect, test } from "vitest";
 import { Schema } from "effect";
 import { StringId } from "../../src/data/schema.ts";
-import { buildBestiary, expansionOf, readBestiary } from "../../tools/extract/bestiary.ts";
+import {
+  buildBestiary,
+  expansionOf,
+  readBestiary,
+  shipsCreature,
+} from "../../tools/extract/bestiary.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import {
@@ -92,16 +97,25 @@ test("the add-on follows the journal's folder", () => {
   expect(expansionOf("dlc/dlc3/journal/bestiary/x.journal")).toBe("base");
 });
 
-test("a paragraph or name without English text and a weakness no item file defines are listed", () => {
+test("a name that resolves to whitespace is as unusable as a missing English string", () => {
+  const wolf = creature(WOLF_GUID)!;
+  const english = new Map([[9001101, "  "]]);
+  expect(shipsCreature(wolf, english)).toBe(false);
+  expect(shipsCreature(wolf, new Map())).toBe(false);
+  expect(shipsCreature(wolf, new Map([[9001101, "Wolf"]]))).toBe(true);
+});
+
+test("a missing paragraph and weakness are listed, and a missing name string excludes the entry", () => {
   const coverage = createCoverage();
   const file = buildBestiary(
     {
       coverage,
-      useString: (id) => (id === 9001101 ? undefined : decodeStringId(String(id))),
+      useString: (id) => decodeStringId(String(id)),
       useKey: () => undefined,
     },
     {
       sources,
+      english: new Map([[9001101, "Wolf"]]),
       rules: { rules: [], aliases: new Map() },
       templates: {
         joins: new Map(),
@@ -118,13 +132,13 @@ test("a paragraph or name without English text and a weakness no item file defin
   );
   const wolf = file.entries.find(({ id }) => id === WOLF_GUID);
   expect(wolf?.descriptions).toEqual([{ stringId: "9001110", guid: paragraphGuid(WOLF_N, 0) }]);
-  expect(wolf).not.toHaveProperty("nameStringId");
+  expect(wolf?.nameStringId).toBe("9001101");
+  expect(file.entries.map(({ id }) => id)).toEqual([WOLF_GUID]);
   expect(wolf?.weaknesses).toEqual([{ _tag: "Sign", sign: "Igni" }]);
   const rows = coverage
     .build("fixture")
     .unresolved.filter(({ reference }) => reference === "FixtureWolf");
   expect(rows.map(({ kind }) => kind).toSorted()).toEqual([
-    "bestiary-name",
     "bestiary-paragraph",
     "bestiary-weakness",
   ]);
