@@ -515,9 +515,9 @@ export const bestiaryPart: FixturePart = {
     { id: 9001114, text: "A creature no family lists." },
     { id: 9001120, text: "Wolf" },
     { id: 9001121, text: "Bandit" },
-    // The menu labels a sign by the key of its name.
-    { id: 9001130, text: "Igni", key: "Igni" },
-    { id: 9001131, text: "Aard", key: "Aard" },
+    // The menu labels a sign by the key of its name, which the table stores in lower case.
+    { id: 9001130, text: "Igni", key: "igni" },
+    { id: 9001131, text: "Aard", key: "aard" },
   ],
   scripts: [{ path: "game/npc/npc.ws", text: NPC_SCRIPT }],
 };

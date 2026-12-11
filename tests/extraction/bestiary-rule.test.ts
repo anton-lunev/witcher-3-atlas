@@ -108,6 +108,7 @@ test("a template gives its sfx, abilities with the included ones, tags and level
     abilities: new Set(["mon_fixture_wolf_big", "mon_fixture_wolf"]),
     tags: new Set(["monster_fixture_wolf"]),
     level: 7,
+    levelFakeAddon: 0,
     entityClass: "CNewNPC",
   });
   expect(readTemplateFacts(game, "characters/none.w2ent")).toBeUndefined();
@@ -127,6 +128,7 @@ test("the base level is the abilities' sum plus the template level above 1", () 
     tags: new Set<string>(),
     abilities: new Set(abilities),
     level: value,
+    levelFakeAddon: 0,
     entityClass: "CNewNPC",
   });
   expect(baseLevel(facts(["a"], 5), level)).toBe(5);
@@ -135,6 +137,7 @@ test("the base level is the abilities' sum plus the template level above 1", () 
   expect(baseLevel(facts([], 2), level)).toBe(0);
   expect(baseLevel(facts(["a"], 2), level)).toBe(2);
   expect(baseLevel(facts(["a", "NPCDoNotGainBoost"], 20), level)).toBe(1);
+  expect(baseLevel({ ...facts(["a"], 5), levelFakeAddon: 10 }, level)).toBe(15);
 });
 
 test("a template joins its entry: the entry's own template first, then the rule", () => {

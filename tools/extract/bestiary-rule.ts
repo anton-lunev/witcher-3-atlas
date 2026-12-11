@@ -271,6 +271,8 @@ export function readKillRules(game: Game, minRules = MIN_RULES): KillRules {
 export interface TemplateFacts extends TemplateInputs {
   // The entity object's `level`, absent when not stored (the script's default is 1).
   readonly level: number | undefined;
+  // `levelFakeAddon`, which the shown level adds (`GetExperienceDifferenceLevelName`); 0 when not stored.
+  readonly levelFakeAddon: number;
   readonly entityClass: string | undefined;
 }
 
@@ -300,6 +302,7 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
     abilities,
     tags: new Set(objectFields?.strings("tags") ?? []),
     level: objectFields?.finite("level"),
+    levelFakeAddon: objectFields?.finite("levelFakeAddon") ?? 0,
     entityClass: object?.className,
   };
 }
@@ -345,13 +348,14 @@ export function readAbilityLevels(game: Game): (ability: string) => number {
 export const NO_LEVEL_BONUS = ["NPCDoNotGainBoost", "animal_rat_base", "mon_djinn"];
 
 // The level the game shows for a monster of `facts` without enemy upscaling: the abilities'
-// `level` sum plus one `MonsterLevelBonus` per template level above 1 (docs/data-sources.md, Bestiary, Level).
+// `level` sum, one `MonsterLevelBonus` per template level above 1, and `levelFakeAddon`
+// (docs/data-sources.md, Bestiary, Level).
 export function baseLevel(facts: TemplateFacts, abilityLevel: (ability: string) => number): number {
   const added = [...facts.abilities].reduce((sum, ability) => sum + abilityLevel(ability), 0);
   const level = facts.level ?? 1;
-  if (NO_LEVEL_BONUS.some((ability) => facts.abilities.has(ability))) return added;
-  if (level + added <= 2) return added;
-  return added + Math.max(0, level - 1);
+  const skipped =
+    NO_LEVEL_BONUS.some((ability) => facts.abilities.has(ability)) || level + added <= 2;
+  return added + (skipped ? 0 : Math.max(0, level - 1)) + facts.levelFakeAddon;
 }
 
 export interface MonsterJoin {

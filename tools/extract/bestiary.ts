@@ -265,7 +265,8 @@ export function buildBestiary(
       creature.nameStringId === undefined ? undefined : context.useString(creature.nameStringId);
     const weaknesses = creature.weaknesses.flatMap((name): ReadonlyArray<BestiaryWeakness> => {
       if (isSign(name)) {
-        const labelStringId = context.useKey(name);
+        // The table stores keys in lower case; `GetLocStringByKeyExt` ignores case.
+        const labelStringId = context.useKey(name.toLowerCase());
         return [
           { _tag: "Sign", sign: name, ...(labelStringId === undefined ? {} : { labelStringId }) },
         ];

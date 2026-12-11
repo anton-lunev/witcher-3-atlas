@@ -19,6 +19,8 @@ import {
 import { isMapped, worldToFloor } from "../../src/interiors/model.ts";
 import { markersOf } from "../../src/quests/model.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "../../tools/extract/collectibles.ts";
+import { entriesByTemplate, readBestiary } from "../../tools/extract/bestiary.ts";
+import { createMonsterJoin, readKillRules } from "../../tools/extract/bestiary-rule.ts";
 import { RawValue } from "../../tools/extract/cr2w-values.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { pinFeature, pinNameKey } from "../../tools/extract/features.ts";
@@ -29,6 +31,7 @@ import { keyHash, readStringTable } from "../../tools/extract/locales.ts";
 import { createLootPlacementCollector } from "../../tools/extract/loot-placements.ts";
 import { readLootIndex } from "../../tools/extract/loot.ts";
 import { readMapSettings } from "../../tools/extract/map-settings.ts";
+import { scanMonsterTemplates } from "../../tools/extract/monster-templates.ts";
 import { createMerchantCollector } from "../../tools/extract/merchants.ts";
 import { readPinFile } from "../../tools/extract/pins.ts";
 import {
@@ -223,6 +226,24 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       [".w2am", 1, 0, 0],
     ]);
     game.close();
+  });
+
+  test("the bestiary journals and the kill rule", { timeout: 120_000 }, () => {
+    const game = openGame(root!);
+    const sources = readBestiary(game);
+    expect(sources.creatures).toHaveLength(138);
+    expect(sources.creatures.filter(({ family }) => family !== undefined)).toHaveLength(130);
+    expect(new Set(sources.creatures.flatMap(({ family }) => family ?? [])).size).toBe(11);
+    expect(sources.creatures.reduce((sum, { paragraphs }) => sum + paragraphs.length, 0)).toBe(279);
+    const rules = readKillRules(game, 60);
+    expect(rules.rules).toHaveLength(83);
+    expect(rules.rules.filter(({ alias }) => alias !== undefined)).toHaveLength(82);
+    const scan = scanMonsterTemplates(
+      game,
+      createMonsterJoin(game, rules, sources.byJournal, entriesByTemplate(sources)),
+    );
+    expect(scan.joins.size).toBe(832);
+    expect(new Set([...scan.joins.values()].map(({ entry }) => entry)).size).toBe(119);
   });
 
   test("regions and pin features", () => {
