@@ -1584,3 +1584,70 @@ test("an agent opens the language menu and picks each language by its own name",
   await expect.poll(() => document.documentElement.lang).toBe("en");
   expect(JSON.parse(localStorage.getItem("atlas.locale") ?? "null")).toBe("en");
 });
+
+test("an agent copies a link to a place, a quest and the view, each control named once", async () => {
+  const written: Array<string> = [];
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockImplementation((text) => {
+    written.push(text);
+    return Promise.resolve();
+  });
+  const copied = () => new URL(written.at(-1) ?? "").searchParams;
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}&quest=${Q1}`);
+  await act({ ref: en.quests.showAll, action: "press" });
+  await expect.element(page.getByRole("button", { name: en.share.quest })).toBeVisible();
+  const names = expectEveryoneNamed();
+  for (const name of [en.share.place, en.share.quest, en.share.view]) expect(names).toContain(name);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.share.place, action: "press" });
+  await expect.poll(() => written.length).toBe(1);
+  expect(copied().get("sel")).toBe(CROSSING);
+  await act({ ref: en.share.quest, action: "press" });
+  await expect.poll(() => written.length).toBe(2);
+  expect(copied().get("quest")).toBe(Q1);
+  await act({ ref: en.share.view, action: "press" });
+  await expect.poll(() => written.length).toBe(3);
+  expect(copied().get("sel")).toBeNull();
+  expect(copied().get("res")).toBe("0.5");
+
+  // The clipboard refuses: the agent finds the link's field and its Hide link by name.
+  write.mockRejectedValue(new DOMException("No", "NotAllowedError"));
+  await act({ ref: en.share.place, action: "press" });
+  await expect.element(page.getByRole("textbox", { name: en.share.manual })).toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([en.share.manual, en.share.hide]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.share.hide, action: "press" });
+  await expect
+    .element(page.getByRole("textbox", { name: en.share.manual }))
+    .not.toBeInTheDocument();
+});
+
+test("an agent copies a link to an item's sources", async () => {
+  serve(CATALOG_FILES);
+  const written: Array<string> = [];
+  vi.spyOn(navigator.clipboard, "writeText").mockImplementation((text) => {
+    written.push(text);
+    return Promise.resolve();
+  });
+  await openApp("/fixture-land?item=9000702");
+  await expect.element(page.getByRole("button", { name: en.share.item })).toBeVisible();
+  expect(expectEveryoneNamed()).toContain(en.share.item);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.share.item, action: "press" });
+  await expect.poll(() => written.length).toBe(1);
+  expect(new URL(written[0] ?? "").searchParams.get("item")).toBe("9000702");
+});
+
+test("an agent copies a link to a quest start from its card", async () => {
+  const written: Array<string> = [];
+  vi.spyOn(navigator.clipboard, "writeText").mockImplementation((text) => {
+    written.push(text);
+    return Promise.resolve();
+  });
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
+  await expect.element(page.getByRole("region", { name: en.quests.startCard })).toBeVisible();
+  expect(expectEveryoneNamed()).toContain(en.share.place);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.share.place, action: "press" });
+  await expect.poll(() => written.length).toBe(1);
+  expect(new URL(written[0] ?? "").searchParams.get("start")).toBe(Q1);
+});

@@ -32,6 +32,7 @@ import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
 import { cardExpandedAtom } from "../state/preferences.ts";
 import { CARD_COMPACT_PERCENT, CARD_PANEL, TEXT_BUTTON } from "./classes.ts";
+import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 import { GuideLinks } from "./GuideLinks.tsx";
@@ -67,6 +68,7 @@ export function FeatureCard({
   readonly progressKey?: string | undefined;
   readonly progressShortcut?: string | undefined;
   readonly onGoInside: MouseEventHandler<HTMLElement> | undefined;
+  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
   readonly onClose: () => void;
   // The floating desktop card opens compact, offers Expand and keeps room under its frame; a card in
   // a panel fills the panel's height.
@@ -81,6 +83,7 @@ export function FeatureCard({
   const expandable = props.floating === true && tall;
   const otherActions =
     props.onGoInside !== undefined ||
+    props.onCopyLink !== undefined ||
     props.progressKey !== undefined ||
     props.guideTitle !== undefined;
   const hasActions = otherActions || expandable;
@@ -185,6 +188,9 @@ export function FeatureCard({
             />
           )}
           {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
+          {props.onCopyLink === undefined ? null : (
+            <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
+          )}
           {!expandable ? null : (
             // The name is the action, so no aria-expanded: a screen reader would say both.
             <Button className={TEXT_BUTTON} onClick={() => setExpanded(!expanded)}>
