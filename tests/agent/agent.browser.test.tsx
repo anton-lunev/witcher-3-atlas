@@ -7,7 +7,7 @@ import { agent } from "../../src/agent.ts";
 import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
-import { fill, quiet, requestedUrls, serve } from "../browser.ts";
+import { fill, quiet, requestedUrls, serve, urlOf } from "../browser.ts";
 import {
   card,
   categoryFilter,
@@ -143,6 +143,38 @@ test("an agent opens the region menu and finds each region named", async () => {
   await expect
     .element(page.getByRole("menuitem", { name: "Fixture Land" }))
     .toHaveAttribute("aria-current", "page");
+});
+
+test("a region menu item keeps keyboard focus when the hub data arrives", async () => {
+  const world = "/data/world-view.ffffffffffffffff.json";
+  let release!: () => void;
+  const response = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const requests = serve(FILES);
+  const respond = requests.getMockImplementation()!;
+  requests.mockImplementation(async (input, init) => {
+    if (urlOf(input) === world) await response;
+    return respond(input, init);
+  });
+  try {
+    await openRegion("/fixture-land");
+    expect(requestedUrls(requests)).not.toContain(world);
+    const trigger = page.getByRole("button", {
+      name: fill(en.region.switch, { name: "Fixture Land" }),
+    });
+    trigger.element().focus();
+    await userEvent.keyboard("{ArrowDown}");
+    const place = page.getByRole("menuitem", { name: "Fixture Land" });
+    await expect.element(place).toHaveFocus();
+    release();
+    await expect.poll(() => place.element().querySelector("img")).not.toBeNull();
+    await expect.element(place).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(trigger).toHaveFocus();
+  } finally {
+    release();
+  }
 });
 
 test("an agent pans with the overview and changes map display preferences", async () => {

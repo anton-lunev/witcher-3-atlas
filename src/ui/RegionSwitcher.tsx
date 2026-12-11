@@ -53,14 +53,19 @@ export function RegionSwitcher(props: {
         >
           {places.map(({ key, region, hub, name }) => {
             const current = region === props.current;
+            // The first hub reuses its region's row so loading the hub data keeps menu focus.
+            const value =
+              places.find((place) => place.region === region)?.key === key
+                ? `region:${region}`
+                : `hub:${key}`;
             // Novigrad and Velen are one map in the game: each entry says so.
             const sharing = places.flatMap((other) =>
               other.region === region && other.key !== key ? [other.name] : [],
             );
             return (
               <MenuItem
-                key={key}
-                value={key}
+                key={value}
+                value={value}
                 render={
                   <Link
                     to="/$region"
