@@ -99,6 +99,10 @@ const openSearch = () => page.getByRole("button", { name: en.layout.openSearch }
 const closeSearch = () => page.getByRole("button", { name: en.layout.closeSearch });
 const snapOf = () => handle().element().getAttribute("data-snap-point");
 const PEEK = "6.5rem";
+// A press on a sheet that is still settling catches it as a drag, whose release snaps to the nearest
+// height, so a second press waits until the sheet has come to rest.
+const atRest = () =>
+  handle().element().closest('[role="dialog"]')?.getAnimations({ subtree: true }).length ?? 0;
 
 // The height of the map that shows on screen, the least of three columns: the pixels where the map,
 // not a panel over it, is the topmost element.
@@ -182,6 +186,7 @@ describe.each([
     await expect.element(handle()).toBeVisible();
     await handle().click();
     await expect.poll(snapOf).toBe("0.5");
+    await expect.poll(atRest).toBe(0);
     await handle().click();
     await expect.poll(snapOf).toBe("1");
     handle().element().focus();
