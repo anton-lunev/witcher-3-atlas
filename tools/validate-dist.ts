@@ -5,6 +5,7 @@ import { Predicate, Schema } from "effect";
 import { completionKeys, completionTags, type GroupKeys } from "../src/data/completion.ts";
 import {
   AtlasEntry,
+  BestiaryFile,
   CompletionFile,
   CompletionKeysFile,
   ContainersFile,
@@ -59,6 +60,7 @@ const decodeFeatures = Schema.decodeUnknownSync(FeaturesFile);
 const decodeQuests = Schema.decodeUnknownSync(QuestIndex);
 const decodeMerchants = Schema.decodeUnknownSync(MerchantsFile);
 const decodeStrings = Schema.decodeUnknownSync(StringsFile);
+const decodeBestiaryFile = Schema.decodeUnknownSync(BestiaryFile);
 const decodeLegend = Schema.decodeUnknownSync(LegendFile);
 const decodePinSymbols = Schema.decodeUnknownSync(PinSymbolsFile);
 const decodeUiElements = Schema.decodeUnknownSync(UiElementsFile);
@@ -75,7 +77,7 @@ const decodeGwent = Schema.decodeUnknownSync(GwentFile);
 const decodeItemDetails = Schema.decodeUnknownSync(ItemDetailsFile);
 const decodeItemCatalog = Schema.decodeUnknownSync(ItemCatalogFile);
 // The folders whose every file a data file names, each named by its content hash.
-const ART_FOLDERS: ReadonlyArray<string> = ["data/items/", "data/gwent/"];
+const ART_FOLDERS: ReadonlyArray<string> = ["data/items/", "data/gwent/", "data/bestiary/"];
 const HASHED_NAME = /\.([0-9a-f]{16})\.[a-z]+$/;
 // The pin type of a Gwent player (docs/data-sources.md, Gwent).
 const GWENT_PLAYER = "GwentPlayer";
@@ -577,6 +579,47 @@ export function validateDist(
   if (atlas.gwent === undefined && playerPins.size > 0)
     problems.add("Gwent player pins without a Gwent file");
   checkGwent(gwentFile);
+
+  // The bestiary's art, names in the strings file, descriptions in each locale's bestiary strings
+  // with the English IDs (docs/data-sources.md, Bestiary).
+  const checkBestiaryText = (): void => {
+    if (atlas.bestiary === undefined) return;
+    const file = posix.normalize(atlas.bestiary);
+    const read = readManifest(file, decodeBestiaryFile);
+    if (read === undefined) return;
+    for (const { icon, picture } of read.entries) {
+      if (icon !== undefined) requireHashed(icon);
+      if (picture !== undefined) requireHashed(picture);
+    }
+    const names = [
+      ...read.families.map(({ nameStringId }) => nameStringId),
+      ...read.entries.flatMap(({ nameStringId, weaknesses }) => [
+        nameStringId,
+        ...weaknesses.map((weakness) =>
+          weakness._tag === "Sign" ? weakness.labelStringId : undefined,
+        ),
+      ]),
+      ...read.quests.map(({ titleStringId }) => titleStringId),
+    ];
+    for (const id of names) {
+      if (id !== undefined && englishIds !== undefined && !englishIds.has(id))
+        problems.add(`unknown string: ${id} in ${file}`);
+    }
+    const paragraphs = new Set<string>(
+      read.entries.flatMap(({ descriptions }) => descriptions.map(({ stringId }) => stringId)),
+    );
+    for (const locale of atlas.locales) {
+      if (locale.bestiaryStrings === undefined) {
+        problems.add(`no bestiary strings for ${locale.tag}`);
+        continue;
+      }
+      const texts = readManifest(locale.bestiaryStrings, decodeStrings);
+      if (texts === undefined) continue;
+      if (!sameIds(Object.keys(texts.strings), paragraphs))
+        problems.add(`bestiary strings of ${locale.tag} do not hold the bestiary's paragraphs`);
+    }
+  };
+  checkBestiaryText();
 
   for (const name of files.keys()) {
     if (ART_FOLDERS.some((folder) => name.startsWith(folder)) && !named.has(name))

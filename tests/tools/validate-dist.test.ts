@@ -582,3 +582,23 @@ test("a quest-placed table must be marked placed, be a quest's, and be named by 
     `placed table without placed: true and a quest giver: ${plain!.id} in ${full}`,
   ]);
 });
+
+test("the bestiary's art, names and every locale's descriptions are checked", () => {
+  const dist = goodDist();
+  const entry = entryOf(dist);
+  const bestiary = readJson(join(dist, entry.bestiary!)) as {
+    entries: Array<{ icon?: string; nameStringId?: string }>;
+  };
+  const icon = bestiary.entries.find(({ icon }) => icon !== undefined)!.icon!;
+  rmSync(join(dist, icon));
+  writeFileSync(join(dist, "data/bestiary/stray.0000000000000000.webp"), "");
+  bestiary.entries[0]!.nameStringId = "123";
+  writeFileSync(join(dist, entry.bestiary!), JSON.stringify(bestiary));
+  const russian = entry.locales.find(({ tag }) => tag === "ru")!.bestiaryStrings!;
+  writeFileSync(join(dist, russian), JSON.stringify({ locale: "ru", strings: {} }));
+  const problems = validateDist(dist);
+  expect(problems).toContain(`missing file: ${icon}`);
+  expect(problems).toContain("file no data file names: data/bestiary/stray.0000000000000000.webp");
+  expect(problems).toContain(`unknown string: 123 in ${entry.bestiary}`);
+  expect(problems).toContain("bestiary strings of ru do not hold the bestiary's paragraphs");
+});

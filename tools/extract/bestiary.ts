@@ -66,6 +66,7 @@ export interface BestiaryCreature {
 export interface BestiaryFamilyDraft {
   readonly tag: string;
   readonly nameStringId: number | undefined;
+  // The journal's stored sibling order (an editor key such as 0x7FFFFFFF), which sorts the families.
   readonly order: number;
 }
 
@@ -279,10 +280,27 @@ export function buildBestiary(
       });
       return [];
     });
+    // A paragraph or name without English text is left out and listed, never shipped empty.
     const descriptions = creature.paragraphs.flatMap(({ stringId, guid }) => {
       const id = markDescription(stringId);
-      return id === undefined ? [] : [{ stringId: id, guid }];
+      if (id !== undefined) return [{ stringId: id, guid }];
+      coverage.unresolved({
+        kind: "bestiary-paragraph",
+        reference: creature.tag,
+        reason: `paragraph ${guid} names string ${stringId}, which has no English text`,
+      });
+      return [];
     });
+    if (nameStringId === undefined) {
+      coverage.unresolved({
+        kind: "bestiary-name",
+        reference: creature.tag,
+        reason:
+          creature.nameStringId === undefined
+            ? "the journal stores no name"
+            : `string ${creature.nameStringId} has no English text`,
+      });
+    }
     const contracts = [...(sources.contracts.get(creature.guid) ?? [])].toSorted(Order.String);
     for (const quest of contracts) quests.add(quest);
     const { icon, picture } = art.get(creature.guid) ?? { icon: undefined, picture: undefined };

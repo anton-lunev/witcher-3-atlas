@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
-import { expansionOf, readBestiary } from "../../tools/extract/bestiary.ts";
+import { Schema } from "effect";
+import { StringId } from "../../src/data/schema.ts";
+import { buildBestiary, expansionOf, readBestiary } from "../../tools/extract/bestiary.ts";
+import { createCoverage } from "../../tools/extract/report.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import {
   BAT_GUID,
@@ -16,6 +19,7 @@ import {
 import { fixtureGame } from "./helpers.ts";
 
 const sources = readBestiary(openGame(fixtureGame()));
+const decodeStringId = Schema.decodeSync(StringId);
 const creature = (guid: string) => sources.creatures.find((entry) => entry.guid === guid);
 
 test("every creature journal is read, an orphan without a family", () => {
@@ -85,4 +89,36 @@ test("the add-on follows the journal's folder", () => {
   expect(expansionOf("dlc/bob/journal/bestiary/x.journal")).toBe("blood-and-wine");
   expect(expansionOf("dlc/ep1/journal/bestiary/x.journal")).toBe("hearts-of-stone");
   expect(expansionOf("dlc/dlc3/journal/bestiary/x.journal")).toBe("base");
+});
+
+test("a paragraph or name without English text and a weakness no item file defines are listed", () => {
+  const coverage = createCoverage();
+  const file = buildBestiary(
+    {
+      coverage,
+      useString: (id) => (id === 9001101 ? undefined : decodeStringId(String(id))),
+      useKey: () => undefined,
+    },
+    {
+      sources,
+      rules: { rules: [], aliases: new Map() },
+      templates: { joins: new Map(), drops: new Map(), droppers: new Map(), read: 0 },
+      art: new Map(),
+      tables: new Set(),
+      items: new Set(),
+    },
+    (id) => (id === 9001111 ? undefined : decodeStringId(String(id))),
+  );
+  const wolf = file.entries.find(({ id }) => id === WOLF_GUID);
+  expect(wolf?.descriptions).toEqual([{ stringId: "9001110", guid: paragraphGuid(WOLF_N, 0) }]);
+  expect(wolf).not.toHaveProperty("nameStringId");
+  expect(wolf?.weaknesses).toEqual([{ _tag: "Sign", sign: "Igni" }]);
+  const rows = coverage
+    .build("fixture")
+    .unresolved.filter(({ reference }) => reference === "FixtureWolf");
+  expect(rows.map(({ kind }) => kind).toSorted()).toEqual([
+    "bestiary-name",
+    "bestiary-paragraph",
+    "bestiary-weakness",
+  ]);
 });

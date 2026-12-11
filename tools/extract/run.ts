@@ -934,6 +934,7 @@ async function extractOpened(
           bestiaryByTable,
         );
   const bestiaryArt = await writeBestiaryArt(context, shippedCreatures);
+  const markDescription = marker(bestiaryMarked, new Set());
   const bestiary = writeBestiary(
     dataDir,
     buildBestiary(
@@ -946,7 +947,8 @@ async function extractOpened(
         tables: lootFile === undefined ? new Set() : new Set(loot.tables.keys()),
         items: new Set(loot.items.keys()),
       },
-      marker(bestiaryMarked, new Set()),
+      // A blank paragraph counts as missing; buildBestiary lists it.
+      (id) => ((english.strings.get(id) ?? "").trim() === "" ? undefined : markDescription(id)),
     ),
   );
   const worldView = await buildWorldView(context, areas, regions, totals);
