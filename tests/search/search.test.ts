@@ -211,16 +211,8 @@ test("groups come in a fixed order, places and quests before the items in contai
     "Contract: The Griffin from the Highlands",
   ]);
   expect(groups("crach")).toEqual([
-    ["people", ["Crach an Craite, Gwent Player · near Kaer Trolde · Skellige"]],
-    [
-      "cards",
-      [
-        "Crach an Craite, Won from Crach an Craite · near Kaer Trolde · Skellige",
-        "Crach an Craite, Found in Chest · near Kaer Trolde · Skellige",
-        "Crach an Craite, Found in Hidden Treasure · near Kaer Trolde · Skellige",
-        "Crach an Craite, Reward in Gwent: Skellige Style · near Kaer Trolde · Skellige",
-      ],
-    ],
+    ["people", ["Crach an Craite, Gwent Player · near Kaer Trolde · in Skellige"]],
+    ["cards", ["Crach an Craite, Won from 1 player · Found in 2 places · Reward in 1 quest"]],
   ]);
 });
 
@@ -229,15 +221,15 @@ test("every row says where it is: its region, its nearest named place, and what 
     [
       "people",
       [
-        "Blacksmith (1), near Crow's Perch · Velen",
-        "Blacksmith (2), near Crow's Perch · Velen",
-        "Blacksmith, Armorer · near Kaer Trolde · Skellige",
+        "Blacksmith (1), near Crow's Perch · in Velen",
+        "Blacksmith (2), near Crow's Perch · in Velen",
+        "Blacksmith, Armorer · near Kaer Trolde · in Skellige",
       ],
     ],
   ]);
   expect(names("armorer", "people")).toEqual(["Blacksmith"]);
   expect(labelOf(index.search("gear").get("quests")?.[0] ?? fail())).toBe(
-    "Griffin School Gear, Treasure hunt, Part 2 · Skellige",
+    "Griffin School Gear, Treasure hunt, Part 2 · in Skellige",
   );
 });
 
@@ -290,6 +282,34 @@ test("a crafted item counts its diagrams, and an item only crafted still needs a
   ).toThrow();
 });
 
+test("a card only a random win gives has its row, counting the random-reward players", () => {
+  const withRandom = buildIndex({
+    file: Schema.decodeSync(SearchFile)({
+      ...encoded,
+      cards: [
+        ...encoded.cards,
+        { nameStringId: "51", won: [], sold: [], found: [], quests: [], random: true },
+        { nameStringId: "52", won: [], sold: [], found: [], quests: [] },
+      ],
+      random: [4],
+    }),
+    strings: Schema.decodeSync(StringsFile)({
+      locale: "en",
+      strings: { ...strings.strings, "51": "Impenetrable Fog", "52": "Unseen Fog" },
+    }),
+    legend: undefined,
+    entry,
+  });
+  // The card no one gives has no row; the random one opens its item view.
+  expect(withRandom.search("fog").get("cards")?.map(labelOf)).toEqual([
+    "Impenetrable Fog, Maybe won as a random card from 1 player",
+  ]);
+  expect(withRandom.search("fog").get("cards")?.[0]?.target).toMatchObject({
+    kind: "item",
+    name: "51",
+  });
+});
+
 test("the file never names a non-merchant as a seller, nor a merchant as a container, nor a pin as a herb", () => {
   const decode = Schema.decodeUnknownSync(SearchFile);
   const withItem = (item: object) => ({ ...encoded, items: [item] });
@@ -316,10 +336,98 @@ test("the file never names a non-merchant as a seller, nor a merchant as a conta
 
 test("the current region's place comes first among equal matches", () => {
   expect(index.search("blacksmith", SKELLIGE).get("people")?.map(labelOf)).toEqual([
-    "Blacksmith, Armorer · near Kaer Trolde · Skellige",
-    "Blacksmith (1), near Crow's Perch · Velen",
-    "Blacksmith (2), near Crow's Perch · Velen",
+    "Blacksmith, Armorer · near Kaer Trolde · in Skellige",
+    "Blacksmith (1), near Crow's Perch · in Velen",
+    "Blacksmith (2), near Crow's Perch · in Velen",
   ]);
+});
+
+test("a row's own number does not stop it being found: Blacksmith (2) lists the blacksmiths", () => {
+  expect(names("Blacksmith (2)", "people")).toEqual(names("blacksmith", "people"));
+  expect(names("blacksmith(2)", "people")).toHaveLength(3);
+  expect(index.find("Blacksmith (2)")?.key).toBe(
+    index.search("blacksmith").get("people")?.[1]?.key,
+  );
+  // A bare number is still a query of its own.
+  expect(index.search("(2)").size).toBe(0);
+});
+
+// An index of pins that carry only these names, in one region.
+function pinsNamed(names: ReadonlyArray<string>): SearchIndex {
+  const ids = names.map((_name, at) => String(700 + at));
+  return buildIndex({
+    file: Schema.decodeSync(SearchFile)({
+      regions: ["velen"],
+      kinds: [],
+      spots: ids.map((name, at) => ({
+        _tag: "Pin",
+        region: 0,
+        sel: `velen/RoadSign/pin_${at}`,
+        pinType: "RoadSign",
+        name,
+      })),
+      quests: [],
+      items: [],
+      cards: [],
+      random: [],
+    }),
+    strings: Schema.decodeSync(StringsFile)({
+      locale: "en",
+      strings: Object.fromEntries(ids.map((id, at) => [id, names[at] ?? ""])),
+    }),
+    legend: undefined,
+    entry,
+  });
+}
+const placeNames = (found: SearchIndex, query: string) =>
+  found
+    .search(query)
+    .get("places")
+    ?.map((row) => row.name) ?? [];
+
+test("a name that matches exactly or by prefix is not padded with look-alikes", () => {
+  expect(placeNames(pinsNamed(["Keira Metz", "Deira"]), "keira")).toEqual(["Keira Metz"]);
+  expect(placeNames(pinsNamed(["Potion of Swallow", "Cotton", "Onion"]), "potion")).toEqual([
+    "Potion of Swallow",
+  ]);
+});
+
+test("a misspelling is forgiven when nothing matches without it", () => {
+  const found = pinsNamed(["Keira Metz", "Deira"]);
+  expect(placeNames(found, "keirra")).toContain("Keira Metz");
+  expect(placeNames(found, "keira metzz")).toEqual(["Keira Metz"]);
+});
+
+test("a card is one row that counts its places, and opens like an item", () => {
+  const [crach] = index.search("crach").get("cards") ?? [];
+  expect(crach).toMatchObject({
+    key: "card:0",
+    name: "Crach an Craite",
+    detail: "Won from 1 player · Found in 2 places · Reward in 1 quest",
+    target: { kind: "item", item: 0, name: "50" },
+  });
+  expect(index.row("card:0")).toEqual(crach);
+});
+
+test("a card no one gives has no row, since choosing it would land on nothing", () => {
+  const unsourced = buildIndex({
+    file: Schema.decodeSync(SearchFile)({
+      ...encoded,
+      cards: [...encoded.cards, { nameStringId: "51", won: [], sold: [], found: [], quests: [] }],
+    }),
+    strings: Schema.decodeSync(StringsFile)({
+      locale: "en",
+      strings: { ...strings.strings, "51": "Crach's Shadow" },
+    }),
+    legend: undefined,
+    entry,
+  });
+  expect(
+    unsourced
+      .search("crach")
+      .get("cards")
+      ?.map((row) => row.name),
+  ).toEqual(["Crach an Craite"]);
 });
 
 test("a row is found again by its key, also one the list would number", () => {

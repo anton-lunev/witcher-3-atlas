@@ -1,4 +1,6 @@
-import { use, type MouseEventHandler, type ReactNode, type Ref } from "react";
+import { useAtom } from "@effect/atom-react";
+import { XIcon } from "lucide-react";
+import { use, useState, type MouseEventHandler, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -28,7 +30,8 @@ import type {
 } from "../data/schema.ts";
 import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
-import { CARD_ACTIONS_FLUSH, CARD_PANEL, TEXT_BUTTON } from "./classes.ts";
+import { cardExpandedAtom } from "../state/preferences.ts";
+import { CARD_COMPACT_PERCENT, CARD_PANEL, TEXT_BUTTON } from "./classes.ts";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 import { GuideLinks } from "./GuideLinks.tsx";
@@ -37,6 +40,10 @@ interface Entrance {
   readonly building: boolean;
   readonly inside: ReadonlyArray<string>;
 }
+
+// Centred on the title band at its right end; 44 px high on a touch screen (docs/ui.md section 10).
+const CLOSE_BUTTON =
+  "absolute right-1 bottom-0 grid h-10.75 w-11 cursor-pointer place-items-center rounded-none bg-transparent text-w3-muted transition-colors ease-out not-disabled:hover:bg-w3-row-hover not-disabled:hover:text-w3-bright pointer-coarse:h-11";
 
 export function FeatureCard({
   ref,
@@ -61,10 +68,44 @@ export function FeatureCard({
   readonly progressShortcut?: string | undefined;
   readonly onGoInside: MouseEventHandler<HTMLElement> | undefined;
   readonly onClose: () => void;
+  // The floating desktop card opens compact, offers Expand and keeps room under its frame; a card in
+  // a panel fills the panel's height.
+  readonly floating?: boolean;
   readonly ref?: Ref<HTMLElement>;
 }): ReactNode {
   const { t } = useTranslation();
   const band = use(GameUiContext)?.symbols.get("tooltipDelimiter");
+  const [expanded, setExpanded] = useAtom(cardExpandedAtom);
+  const [tall, setTall] = useState(false);
+  const compact = props.floating === true && !expanded;
+  const expandable = props.floating === true && tall;
+  const hasActions =
+    props.onGoInside !== undefined ||
+    props.progressKey !== undefined ||
+    props.guideTitle !== undefined ||
+    expandable;
+  // Whether the card's natural height passes the compact cap, so Expand is offered only where it
+  // grows the card (docs/ui.md §6.8).
+  function watchHeight(content: HTMLElement | null) {
+    const card = content?.closest("section");
+    const body = content?.parentElement;
+    if (content == null || card == null || body == null || props.floating !== true) return;
+    const measure = () =>
+      setTall(
+        card.offsetHeight - body.clientHeight + content.offsetHeight >
+          (innerHeight * CARD_COMPACT_PERCENT) / 100,
+      );
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    observer.observe(card);
+    addEventListener("resize", measure);
+    // Before the first paint, so the action row is not added a frame late.
+    measure();
+    return () => {
+      observer.disconnect();
+      removeEventListener("resize", measure);
+    };
+  }
   return (
     <section
       ref={ref}
@@ -73,52 +114,62 @@ export function FeatureCard({
         props.levelNote === undefined ? props.level : `${props.level ?? ""} ${props.levelNote}`
       }
       data-item-frame=""
-      className={`${CARD_PANEL} mb-4 flex max-h-full min-h-0 flex-col`}
+      style={compact ? { maxHeight: `${CARD_COMPACT_PERCENT}dvh` } : undefined}
+      // The floating card keeps its 16 px under the frame, as the tooltip does (docs/ui.md §6.8).
+      className={`${CARD_PANEL} flex max-h-full min-h-0 flex-col ${props.floating === true ? "mb-4" : ""}`}
     >
-      <div className="relative shrink-0">
-        {/* The band follows the last line when the title wraps (docs/ui.md §6.8). */}
+      {/* The title block is opaque and holds the whole band, so the body starts under the band and
+          nothing scrolls behind it; the band follows the last line when the title wraps (docs/ui.md
+          §6.8). */}
+      <div className="relative shrink-0 bg-w3-panel-solid pb-2.25">
         {band === undefined ? null : (
           <div
-            className="pointer-events-none absolute right-px -bottom-2.25 left-0.5"
+            className="pointer-events-none absolute right-px bottom-0 left-0.5"
             style={{ height: band.height }}
           >
             <GameSymbol name="tooltipDelimiter" className="h-full w-full" />
           </div>
         )}
-        <h3 className="relative px-3.5 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
+        <h3 className="relative px-11 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
           {props.title}
         </h3>
+        <Button aria-label={t("feature.close")} className={CLOSE_BUTTON} onClick={props.onClose}>
+          <XIcon aria-hidden="true" className="size-5" />
+        </Button>
       </div>
-      {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. */}
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain w3-scroll">
-        {props.level === undefined ? null : (
-          <p className="mt-3.25 px-3.5 text-center text-w3-title w3-type-counter">{props.level}</p>
-        )}
-        {props.levelNote === undefined ? null : (
-          <p className="px-3.5 text-center text-w3-sub w3-type-counter">{props.levelNote}</p>
-        )}
-        {props.feature === undefined ? null : (
-          <FeatureDetails {...props.feature} owner={props.title} entrance={props.entrance} />
-        )}
-        {props.details}
-        {props.feature?.pin.pinType === "GwentPlayer" ? (
-          <GwentPlayerSection
-            feature={props.feature.pin.id}
-            region={props.feature.region}
-            onSelectPlace={props.onSelectPlace}
-          />
-        ) : props.merchant === undefined ? null : (
-          <GwentPlayerSection merchant={props.merchant.id} region={props.merchant.region} />
-        )}
-        <div className={CARD_ACTIONS_FLUSH}>
+      {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. The
+          padding takes the last text line's one pixel of overflow, which showed a track. */}
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-0.5 w3-scroll">
+        <div ref={watchHeight}>
+          {props.level === undefined ? null : (
+            <p className="mt-1 px-3.5 text-center text-w3-title w3-type-counter">{props.level}</p>
+          )}
+          {props.levelNote === undefined ? null : (
+            <p className="px-3.5 text-center text-w3-sub w3-type-counter">{props.levelNote}</p>
+          )}
+          {props.feature === undefined ? null : (
+            <FeatureDetails {...props.feature} owner={props.title} entrance={props.entrance} />
+          )}
+          {props.details}
+          {props.feature?.pin.pinType === "GwentPlayer" ? (
+            <GwentPlayerSection
+              feature={props.feature.pin.id}
+              region={props.feature.region}
+              onSelectPlace={props.onSelectPlace}
+            />
+          ) : props.merchant === undefined ? null : (
+            <GwentPlayerSection merchant={props.merchant.id} region={props.merchant.region} />
+          )}
+        </div>
+      </div>
+      {/* Outside the body, so these stay in view in both heights, on an opaque fill of their own. */}
+      {hasActions ? (
+        <div className="flex shrink-0 flex-wrap justify-center gap-2.5 bg-w3-panel-solid px-2.5 py-4">
           {props.onGoInside === undefined ? null : (
             <Button className={TEXT_BUTTON} onClick={props.onGoInside}>
               {t("feature.goInside")}
             </Button>
           )}
-          <Button className={TEXT_BUTTON} onClick={props.onClose}>
-            {t("feature.close")}
-          </Button>
           {props.progressKey === undefined ? null : (
             <FoundToggle
               progressKey={props.progressKey}
@@ -127,8 +178,17 @@ export function FeatureCard({
             />
           )}
           {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
+          {!expandable ? null : (
+            <Button
+              className={TEXT_BUTTON}
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? t("feature.collapse") : t("feature.expand")}
+            </Button>
+          )}
         </div>
-      </div>
+      ) : null}
     </section>
   );
 }
@@ -187,9 +247,9 @@ function FeatureDetails({
       ))}
     </ul>
   );
-  // The description sits 4 px under the delimiter (docs/ui.md §6.8).
+  // The description sits 4 px under the delimiter, which the title block now holds (docs/ui.md §6.8).
   return (
-    <div data-details className="mt-3.25 flex flex-col items-center gap-2 px-3.5 text-center">
+    <div data-details className="mt-1 flex flex-col items-center gap-2 px-3.5 text-center">
       {description === undefined ? null : (
         <p className="whitespace-pre-line text-w3-body w3-type-body">
           {plainGameText(description)}

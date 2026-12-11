@@ -55,7 +55,7 @@ import { feature } from "../builders.ts";
 
 const FEATURES = [
   feature("a", "NoticeBoard", 0, 0),
-  feature("b", "PlayerStash", 30, 0),
+  feature("b", "PlayerStash", 24, 0),
   feature("door", "Entrance", -100, -100),
   feature("sign", "NoticeBoard", 100, 100),
 ];
@@ -272,12 +272,12 @@ test("a click or a tap on a cluster opens its card where it is: the view stays a
   expect(groups()).toEqual(["ab", "door", "sign"]);
   const before = [view.getCenter(), view.getResolution()];
   cards.length = 0;
-  await userEvent.click(target, at(15, 0));
+  await userEvent.click(target, at(12, 0));
   await expect.poll(() => cards.at(-1)).toBe("pin:ab");
   await wait(MOVE_DURATION_MS + 50);
   expect([view.getCenter(), view.getResolution()]).toEqual(before);
   cards.length = 0;
-  tap(15, 0);
+  tap(12, 0);
   await expect.poll(() => cards.at(-1)).toBe("pin:ab");
   expect(log).toEqual([]);
 });
@@ -454,11 +454,11 @@ test("a pinned card closes when the map moves and on Escape", async () => {
 test("the pointer over a cluster asks for its card at once and leaving it takes the card back", async () => {
   const { target, outside, cards, log, at } = await mount();
   cards.length = 0;
-  await userEvent.hover(target, at(15, 0));
+  await userEvent.hover(target, at(12, 0));
   await expect.poll(() => cards).toEqual(["hover:ab"]);
   await userEvent.hover(target, at(100, 100));
   await expect.poll(() => cards).toEqual(["hover:ab", "hover:none"]);
-  await userEvent.hover(target, at(15, 0));
+  await userEvent.hover(target, at(12, 0));
   await userEvent.hover(outside);
   await expect.poll(() => cards).toEqual(["hover:ab", "hover:none", "hover:ab", "hover:none"]);
   expect(log).toEqual([]);
@@ -485,7 +485,7 @@ test("the pointer over a single pin asks for its name at once, and not over a cl
   const { target, outside, tips, cards, at } = await mount();
   await userEvent.hover(target, at(100, 100));
   await expect.poll(() => tips).toEqual(["tip:sign"]);
-  await userEvent.hover(target, at(15, 0));
+  await userEvent.hover(target, at(12, 0));
   await expect.poll(() => cards).toContain("hover:ab");
   expect(tips).toEqual(["tip:sign", "tip:none"]);
   await userEvent.hover(target, at(100, 100));

@@ -1,4 +1,4 @@
-import { getRouteApi, useRouterState } from "@tanstack/react-router";
+import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
 import {
   FeatureId,
@@ -88,7 +88,10 @@ export const itemOf = (search: Pick<RegionSearch, "item">): StringId | undefined
   search.item === undefined ? undefined : decodeStringId(String(search.item));
 export const itemParam = (name: StringId): number => Number(name);
 
-export function cameraOf(search: RegionSearch): Camera | undefined {
+// The search without the camera: the page reads this, so a camera write renders only the map.
+export type PlaceSearch = Omit<RegionSearch, "x" | "y" | "res">;
+
+export function cameraOf(search: Pick<RegionSearch, "x" | "y" | "res">): Camera | undefined {
   const { x, y, res } = search;
   return x === undefined || y === undefined || res === undefined ? undefined : { x, y, res };
 }
@@ -97,9 +100,30 @@ export function useRegionParam(): RegionId {
   return decodeRegionId(regionApi.useParams().region);
 }
 
+// The URL's camera, for the few parts that follow it. The router compares selections by reference,
+// so each key is selected alone, here and in `useRegionSearch`: a camera write renders no more.
+export function useRegionCamera(): Camera | undefined {
+  return cameraOf({
+    x: regionApi.useSearch({ select: (search) => search.x }),
+    y: regionApi.useSearch({ select: (search) => search.y }),
+    res: regionApi.useSearch({ select: (search) => search.res }),
+  });
+}
+
+// Whether the URL has a camera: it changes once, when the map writes its first.
+export function useHasCamera(): boolean {
+  return regionApi.useSearch({ select: (search) => cameraOf(search) !== undefined });
+}
+
+// The URL's camera when an event asks, without following it.
+export function useReadCamera(): () => Camera | undefined {
+  const router = useRouter();
+  return () => cameraOf(parseRegionSearch(router.state.location.search));
+}
+
 // A key set to `undefined` leaves the URL. A new history entry unless `replace` is set.
 export function useRegionSearch(): {
-  readonly search: RegionSearch;
+  readonly search: PlaceSearch;
   readonly historyState: RegionHistory | undefined;
   readonly setSearch: (patch: Partial<RegionSearch>, options?: SearchWriteOptions) => void;
   // The same write, for a caller that acts once the URL has it.
@@ -108,9 +132,25 @@ export function useRegionSearch(): {
     options?: SearchWriteOptions,
   ) => Promise<void>;
 } {
-  const search = regionApi.useSearch();
+  const search: PlaceSearch = {
+    sel: regionApi.useSearch({ select: (search) => search.sel }),
+    floor: regionApi.useSearch({ select: (search) => search.floor }),
+    quest: regionApi.useSearch({ select: (search) => search.quest }),
+    start: regionApi.useSearch({ select: (search) => search.start }),
+    item: regionApi.useSearch({ select: (search) => search.item }),
+    layer: undefined,
+  };
   const navigate = regionApi.useNavigate();
-  const historyState = useRouterState({ select: ({ location }) => location.state.atlasRegion });
+  // Every write spreads a new state object, a camera write too, so each key is selected alone.
+  const historyState: RegionHistory = {
+    focusedObjective: useRouterState({
+      select: ({ location }) => location.state.atlasRegion?.focusedObjective,
+    }),
+    floorBy: useRouterState({ select: ({ location }) => location.state.atlasRegion?.floorBy }),
+    hiddenFloor: useRouterState({
+      select: ({ location }) => location.state.atlasRegion?.hiddenFloor,
+    }),
+  };
 
   const navigateSearch = (patch: Partial<RegionSearch>, options?: SearchWriteOptions) =>
     navigate({

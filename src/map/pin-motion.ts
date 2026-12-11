@@ -1,15 +1,16 @@
 import type { Coordinate } from "ol/coordinate";
 import { easeOut } from "ol/easing";
-import { buffer, boundingExtent, intersects } from "ol/extent";
+import { buffer, boundingExtent, intersects, type Extent } from "ol/extent";
 import type Feature from "ol/Feature";
 import type { FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
 import { getVectorContext } from "ol/render";
 import type RenderEvent from "ol/render/Event";
 import type Style from "ol/style/Style";
+import { ZOOM_DURATION_MS } from "./motion.ts";
 
 // docs/ui.md section 8.
-export const GLIDE_MS = 250;
+export const GLIDE_MS = ZOOM_DURATION_MS;
 
 interface Glide {
   readonly feature: Feature;
@@ -19,6 +20,7 @@ interface Glide {
 
 // Clusters whose members changed with a zoom step: drawn by `drawGlides`, hidden from the layer.
 export interface PinMotion {
+  readonly planned: number;
   readonly start: number;
   readonly glides: ReadonlyArray<Glide>;
   readonly hidden: ReadonlySet<FeatureLike>;
@@ -64,7 +66,7 @@ export function planGlides<Pin>(
   after: ReadonlyArray<Feature>,
   pinsOf: (cluster: FeatureLike) => ReadonlyArray<Pin>,
   part: (from: Coordinate, pins: Array<Pin>) => Feature,
-  start: number,
+  planned: number,
 ): PinMotion | undefined {
   const glides: Array<Glide> = [];
   const hidden = new Set<FeatureLike>();
@@ -96,8 +98,17 @@ export function planGlides<Pin>(
     }
     if (sources.size > 1) hidden.add(cluster);
   }
-  return glides.length === 0 ? undefined : { start, glides, hidden };
+  return glides.length === 0 ? undefined : { planned, start: UNSTARTED, glides, hidden };
 }
+
+const UNSTARTED = Number.POSITIVE_INFINITY;
+
+// The clock starts with the first frame begun after the clusters were made: the task that made
+// them, names and React included, can outlast a glide on real data (docs/ui.md section 8).
+export const startedAt = (motion: PinMotion, frameTime: number): PinMotion =>
+  motion.start === UNSTARTED && frameTime > motion.planned
+    ? { ...motion, start: frameTime }
+    : motion;
 
 const progress = (motion: PinMotion, time: number): number =>
   easeOut(Math.min(1, Math.max(0, (time - motion.start) / GLIDE_MS)));
@@ -118,6 +129,40 @@ export function glidesAt(
 
 const zOf = (style: Style): number => style.getZIndex() ?? 0;
 
+interface GlideSprite {
+  readonly glide: Glide;
+  readonly path: Extent;
+  readonly styles: ReadonlyArray<Style>;
+}
+
+// Each glide's path box and z-sorted styles, made at its first frame and kept by its glides array,
+// which `startedAt` carries over: a frame then sorts and allocates nothing per pin.
+const sprites = new WeakMap<ReadonlyArray<Glide>, ReadonlyArray<GlideSprite>>();
+const point = new Point([0, 0]);
+
+const spritesOf = (
+  motion: PinMotion,
+  styleOf: (feature: FeatureLike) => Style | Array<Style> | undefined,
+): ReadonlyArray<GlideSprite> => {
+  const made = sprites.get(motion.glides);
+  if (made !== undefined) return made;
+  const next = motion.glides.flatMap((glide) => {
+    const styles = styleOf(glide.feature);
+    if (styles === undefined) return [];
+    return [
+      {
+        glide,
+        path: boundingExtent([glide.from, glide.to]),
+        styles: (Array.isArray(styles) ? styles : [styles]).toSorted(
+          (one, other) => zOf(one) - zOf(other),
+        ),
+      },
+    ];
+  });
+  sprites.set(motion.glides, next);
+  return next;
+};
+
 // Immediate drawing over the layer's frame: the layer's own replay, and the place names built from
 // it, stay as they are until the glide ends. True once the last frame of the glide is drawn.
 export function drawGlides(
@@ -131,14 +176,15 @@ export function drawGlides(
   const t = progress(motion, frameState.time);
   const seen = buffer(frameState.extent ?? [0, 0, 0, 0], reach * frameState.viewState.resolution);
   const context = getVectorContext(event);
-  for (const glide of motion.glides) {
-    if (!intersects(seen, boundingExtent([glide.from, glide.to]))) continue;
-    const styles = styleOf(glide.feature);
-    if (styles === undefined) continue;
-    const point = new Point(between(glide, t));
-    for (const style of (Array.isArray(styles) ? styles : [styles]).toSorted(
-      (one, other) => zOf(one) - zOf(other),
-    )) {
+  for (const { glide, path, styles } of spritesOf(motion, styleOf)) {
+    if (!intersects(seen, path)) continue;
+    const [fromX = 0, fromY = 0] = glide.from;
+    const [toX = 0, toY = 0] = glide.to;
+    const flat = point.getFlatCoordinates();
+    flat[0] = fromX + (toX - fromX) * t;
+    flat[1] = fromY + (toY - fromY) * t;
+    point.changed();
+    for (const style of styles) {
       context.setStyle(style);
       context.drawGeometry(point);
     }

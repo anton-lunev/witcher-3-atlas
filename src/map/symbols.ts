@@ -368,7 +368,9 @@ export const symbolInkBox = ([
 // The language is part of every cache key because counts are formatted for it.
 export class PinStyles {
   private readonly cache = new Map<string, Style | Array<Style>>();
+  private readonly plainPins = new Map<string, Style | Array<Style>>();
   private readonly labels = new Map<string, Style>();
+  private readonly labelSprites = new Map<string, Sprite>();
   private readonly boxes = new WeakMap<Style, RestingBox>();
   private readonly inks = new WeakMap<Style, RestingBox>();
   private extent: RestingBox = [0, 0, 0, 0];
@@ -376,6 +378,7 @@ export class PinStyles {
   private tokens: MapTokens;
   private readonly pixelRatio: number;
   private readonly language: () => string | undefined;
+  private lastLanguage: string | undefined;
 
   constructor(
     art: PinArtSet | undefined,
@@ -387,6 +390,7 @@ export class PinStyles {
     this.tokens = tokens;
     this.pixelRatio = pixelRatio;
     this.language = language;
+    this.lastLanguage = language();
   }
 
   setArt(art: PinArtSet | undefined): void {
@@ -399,10 +403,6 @@ export class PinStyles {
     this.clear();
   }
 
-  groupScale(): number {
-    return this.tokens.groupScale;
-  }
-
   // `level`: the floor of an indoor pin that is not the floor drawn at its spot.
   pin(
     pinType: string,
@@ -411,6 +411,16 @@ export class PinStyles {
     level?: LevelBadge,
     found = false,
   ): Style | Array<Style> {
+    if (!selected && !hovered && level === undefined && !found) {
+      this.syncLanguage();
+      const known = this.plainPins.get(pinType);
+      if (known !== undefined) return known;
+      const symbol = this.symbolStyles(pinType, false, false, false);
+      if (symbol !== undefined) {
+        this.plainPins.set(pinType, symbol);
+        return symbol;
+      }
+    }
     return this.cached(
       this.cache,
       `pin|${pinType}|${selected}|${hovered}|${level === undefined ? "" : `${level.direction}${level.number}`}|${found}`,
@@ -462,14 +472,18 @@ export class PinStyles {
   }
 
   label(text: string, selected: boolean, minimumTop?: number): Style {
-    return this.cached(this.labels, `${text}|${selected}|${minimumTop ?? ""}`, () => {
-      const sprite = labelSprite(text, this.tokens, this.pixelRatio);
-      const baseline =
-        minimumTop === undefined
-          ? LABEL_BASELINE
-          : Math.max(LABEL_BASELINE, minimumTop + sprite.anchor[1] / this.pixelRatio);
-      return this.style(sprite, selected, LABEL_CENTRE, baseline);
-    });
+    this.syncLanguage();
+    const key = `${text}|${selected}|${minimumTop ?? ""}`;
+    const known = this.labels.get(key);
+    if (known !== undefined) return known;
+    const sprite = this.labelSpriteOf(text);
+    const baseline =
+      minimumTop === undefined
+        ? LABEL_BASELINE
+        : Math.max(LABEL_BASELINE, minimumTop + sprite.anchor[1] / this.pixelRatio);
+    const style = this.style(sprite, selected, LABEL_CENTRE, baseline);
+    this.labels.set(key, style);
+    return style;
   }
 
   // A place name beside `around`, a pin's ink box; below keeps the pin label's baseline, which clears
@@ -481,28 +495,40 @@ export class PinStyles {
     side: LabelSide,
     placed: boolean,
   ): Style {
+    this.syncLanguage();
     const key = `${text}|${around.join(",")}|${glowBottom}|${side}|${placed}`;
-    return this.cached(this.labels, key, () => {
-      const sprite = labelSprite(text, this.tokens, this.pixelRatio);
-      const width = sprite.canvas.width / this.pixelRatio;
-      const height = sprite.canvas.height / this.pixelRatio;
-      const baseline = sprite.anchor[1] / this.pixelRatio;
-      const [left, top, right, bottom] = around;
-      const middle = Math.round((top + bottom - height) / 2 + baseline);
-      const [x, y] =
-        side === "below"
-          ? [LABEL_CENTRE, Math.max(LABEL_BASELINE, glowBottom + baseline)]
-          : side === "above"
-            ? [LABEL_CENTRE, Math.floor(top - height + baseline)]
-            : side === "right"
-              ? [Math.ceil(right + width / 2), middle]
-              : [Math.floor(left - width / 2), middle];
-      return this.made(
-        new Style({
-          image: iconOf(sprite, this.pixelRatio, x, y, placed ? "obstacle" : "declutter"),
-        }),
-      );
-    });
+    const known = this.labels.get(key);
+    if (known !== undefined) return known;
+    const sprite = this.labelSpriteOf(text);
+    const width = sprite.canvas.width / this.pixelRatio;
+    const height = sprite.canvas.height / this.pixelRatio;
+    const baseline = sprite.anchor[1] / this.pixelRatio;
+    const [left, top, right, bottom] = around;
+    const middle = Math.round((top + bottom - height) / 2 + baseline);
+    const [x, y] =
+      side === "below"
+        ? [LABEL_CENTRE, Math.max(LABEL_BASELINE, glowBottom + baseline)]
+        : side === "above"
+          ? [LABEL_CENTRE, Math.floor(top - height + baseline)]
+          : side === "right"
+            ? [Math.ceil(right + width / 2), middle]
+            : [Math.floor(left - width / 2), middle];
+    const style = this.made(
+      new Style({
+        image: iconOf(sprite, this.pixelRatio, x, y, placed ? "obstacle" : "declutter"),
+      }),
+    );
+    this.labels.set(key, style);
+    return style;
+  }
+
+  // Share one rasterised text canvas across all four candidate sides and placed/decluttered modes.
+  private labelSpriteOf(text: string): Sprite {
+    const known = this.labelSprites.get(text);
+    if (known !== undefined) return known;
+    const sprite = labelSprite(text, this.tokens, this.pixelRatio);
+    this.labelSprites.set(text, sprite);
+    return sprite;
   }
 
   // A box's centre on the symbol's lower edge, or the badge's.
@@ -557,15 +583,24 @@ export class PinStyles {
 
   private clear(): void {
     this.cache.clear();
+    this.plainPins.clear();
     this.labels.clear();
+    this.labelSprites.clear();
+  }
+
+  private syncLanguage(): void {
+    const next = this.language();
+    if (next === this.lastLanguage) return;
+    this.lastLanguage = next;
+    this.clear();
   }
 
   private cached<V>(cache: Map<string, V>, key: string, make: () => V): V {
-    const keyed = `${this.language() ?? ""}|${key}`;
-    const known = cache.get(keyed);
+    this.syncLanguage();
+    const known = cache.get(key);
     if (known !== undefined) return known;
     const style = make();
-    cache.set(keyed, style);
+    cache.set(key, style);
     return style;
   }
 

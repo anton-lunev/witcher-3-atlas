@@ -1,0 +1,78 @@
+import { Schema } from "effect";
+import { expect, test } from "vitest";
+import { contentsOf, lootIndex } from "../../src/data/loot-contents.ts";
+import { ContainersFile, LootFile } from "../../src/data/schema.ts";
+
+const layer = { bundle: "fixture", depotPath: "fixture.w2l", contentHash: "0000000000000000" };
+const qty = (min: number, max = min) => ({ min, max });
+const entry = (
+  item: string,
+  quantity: { min: number; max: number },
+  tag: "Guaranteed" | "Pool" = "Pool",
+) => ({
+  item,
+  quantity,
+  odds: { _tag: tag },
+});
+const table = (id: string, rolls: number, entries: ReadonlyArray<ReturnType<typeof entry>>) => ({
+  id,
+  entries,
+  rolls: qty(rolls),
+  source: 0,
+});
+const loot = Schema.decodeSync(LootFile)({
+  files: [layer],
+  items: ["gold", "sword", "card"].map((id) => ({
+    id,
+    nameStringId: "1",
+    category: "alchemy_ingredient",
+    quality: 1,
+    quest: false,
+  })),
+  tables: [
+    // The game's Gwent card tables: no rolls and one entry of 0 Orens.
+    table("cards", 0, [entry("gold", qty(0))]),
+    table("real", 1, [entry("sword", qty(1)), entry("gold", qty(10, 30))]),
+    table("free", 1, [entry("card", qty(0), "Guaranteed"), entry("sword", qty(1), "Guaranteed")]),
+  ],
+  details: [],
+  quests: [],
+});
+const containers = Schema.decodeSync(ContainersFile)({
+  region: "fixture-land",
+  layers: [layer],
+  templates: [
+    {
+      path: "fixture.w2ent",
+      params: [{ alwaysPresent: true, tables: [{ table: "cards" }, { table: "real" }] }],
+    },
+    { path: "other.w2ent", params: [{ alwaysPresent: true, tables: [{ table: "free" }] }] },
+  ],
+  floors: [],
+  containers: ["fixture_a", "fixture_b"].map((name, template) => ({
+    className: "W3AnimatedContainer",
+    id: `fixture-land/W3AnimatedContainer/${name}`,
+    kind: "chest",
+    position: { x: 0, y: 0, z: 0 },
+    source: { layer: 0, chunk: 0 },
+    template,
+  })),
+});
+const contents = (index: number) =>
+  contentsOf(
+    { file: containers, container: containers.containers[index]! },
+    lootIndex(loot).tables,
+  );
+
+test("a pool that rolls 0 times and an entry of 0 never reach a container's contents", () => {
+  const { pools, guaranteed, possible } = contentsOf(
+    { file: containers, container: containers.containers[0]! },
+    lootIndex(loot).tables,
+  );
+  // The 0-roll table's only entry is gone with its group; the other table's pool stays whole.
+  expect(pools.map((pool) => pool.entries.map(({ item }) => item))).toEqual([["sword", "gold"]]);
+  expect(guaranteed).toEqual([]);
+  expect(possible).toEqual([]);
+  // A guaranteed entry of 0 goes too; the one that gives something stays.
+  expect(contents(1).guaranteed.map(({ item }) => item)).toEqual(["sword"]);
+});

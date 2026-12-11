@@ -316,15 +316,13 @@
   scroll-padding-bottom: --spacing(8);
 }
 
-/* Read by the map's canvas: smaller place names and wider groups below 64 rem (docs/ui.md section 7.6). */
+/* Read by the map's canvas: smaller place names below 64 rem (docs/ui.md section 7.6). */
 :root {
   --w3-map-label-scale: 1;
-  --w3-map-group-scale: 1;
 }
 @media (width < 64rem) {
   :root {
     --w3-map-label-scale: 0.8;
-    --w3-map-group-scale: 1.5;
   }
 }
 
@@ -601,6 +599,8 @@
     background-image: var(--w3-bitmap-vignette);
     background-size: 100% 100%;
     background-repeat: no-repeat;
+    /* Keep the stretched vignette bitmap on its own GPU compositor layer over the live canvas. */
+    will-change: transform;
   }
 }
 
