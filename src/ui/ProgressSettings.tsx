@@ -191,7 +191,13 @@ function ProgressDialog({
         className="max-h-w3-dialog-height w-w3-viewport-inner max-w-w3-dialog overflow-y-auto"
         title={<DialogTitle className={DIALOG_TITLE}>{t("progress.title")}</DialogTitle>}
       >
-        <SaveImport>
+        <SaveImport
+          onProgressFile={(dropped) => {
+            if (!writable || pending || confirmReset) return;
+            setFiles([dropped]);
+            setStatus(undefined);
+          }}
+        >
           <div className="grid gap-3 px-3 pb-3 sm:px-6 sm:pb-5">
             <DialogDescription className={DIALOG_MESSAGE}>
               {t("progress.description")}

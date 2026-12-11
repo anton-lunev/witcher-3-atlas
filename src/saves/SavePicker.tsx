@@ -16,7 +16,7 @@ import { DEFAULT_LOCALE, entryAtom, stringsAtom, successOf } from "../data/atlas
 import { regionName } from "../data/names.ts";
 import type { AtlasEntry, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { chooseSaveAtom, saveListAtom } from "./folder-atoms.ts";
+import { chooseSaveAtom, importedApartAtom, saveListAtom } from "./folder-atoms.ts";
 import type { SaveListing } from "./folder.ts";
 import {
   PROGRESS_FILE_SOURCE,
@@ -67,6 +67,7 @@ const playthroughOf = (listing: SaveListing): string | undefined =>
 
 // The picker's options (docs/ui.md 6.24, Save picker): the two modes, then the saves grouped by
 // playthrough, the current one first. A save whose label is not read yet joins the current group.
+// Imported saves a watched folder does not hold follow under Imported.
 export function useSaveOptions(): {
   readonly value: string;
   readonly fixed: ReadonlyArray<Option>;
@@ -75,6 +76,7 @@ export function useSaveOptions(): {
 } {
   const { t, i18n } = useTranslation();
   const listings = useAtomValue(saveListAtom);
+  const apart = useAtomValue(importedApartAtom);
   const choice = useAtomValue(saveChoiceAtom);
   const sourceResult = useAtomValue(saveSourceAtom);
   const source = AsyncResult.isSuccess(sourceResult) ? sourceResult.value : undefined;
@@ -147,6 +149,9 @@ export function useSaveOptions(): {
           }),
     options: saves.map(labelOf),
   }));
+  if (apart.length > 0) {
+    groups.push({ key: "imported", label: t("save.importedGroup"), options: apart.map(labelOf) });
+  }
   const value = choiceValue(choice);
   const listed = groups.some(({ options }) => options.some((option) => option.value === value));
   // A pinned save that left the folder stays chosen (docs/ui.md 6.24).
@@ -213,7 +218,7 @@ const goneLabel = (
 export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
   const { t } = useTranslation();
   const { value, fixed, groups, short } = useSaveOptions();
-  const listings = useAtomValue(saveListAtom);
+  const listings = [...useAtomValue(saveListAtom), ...useAtomValue(importedApartAtom)];
   const choose = useAtomSet(chooseSaveAtom, { mode: "promise" });
   const setChoice = useAtomSet(saveChoiceAtom);
   const items = [

@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
@@ -72,6 +72,18 @@ const options = () =>
     disabled:
       option.getAttribute("aria-disabled") === "true" || option.hasAttribute("data-disabled"),
   }));
+const saveInput = () => {
+  const input = settings()
+    .element()
+    .querySelector<HTMLInputElement>('input[type="file"][accept=".sav"]');
+  if (input === null) throw new Error("Missing save file input");
+  return input;
+};
+const chip = () => page.getByRole("group", { name: en.save.statusChip });
+const forgetNow = async () => {
+  await settings().getByRole("button", { name: en.save.forget }).click();
+  await settings().getByRole("button", { name: en.save.forgetConfirmed }).click();
+};
 const time = (at: number) =>
   new Intl.DateTimeFormat("en", {
     day: "numeric",
@@ -229,6 +241,93 @@ test("without folder access the picker lists the imported saves", async () => {
     ]);
 });
 
+test("with a folder linked, an imported save lists under Imported, never as gone, and can be picked again", async () => {
+  const inFolder = saveSource({}, { file: "AutoSave_1.sav", modified: SAVED_AT, kind: "auto" });
+  const imported = saveSource(
+    {},
+    { file: "QuickSave_imported.sav", modified: SAVED_AT - 60_000, imported: true },
+  );
+  await Effect.runPromise(writeSaveSource(inFolder));
+  const stub = folderStub({ _tag: "Watching", name: "gamesaves", mode: "observe" }, (file) =>
+    file === imported.label.file ? imported : undefined,
+  );
+  stub.setList([readListing(inFolder)]);
+  await open("/fixture-land", stub);
+  await openSettings();
+  await userEvent.upload(saveInput(), new File([new Uint8Array(8)], imported.label.file));
+  const label = `${en.save.kindQuick} · ${time(imported.label.modified)} · ${fill(en.save.level, { level: 20 })} · Fixture Land`;
+  await expect.element(picker()).toHaveTextContent(label);
+  await picker().click();
+  await page.getByRole("option", { name: en.save.latest }).click();
+  await expect.element(picker()).toHaveTextContent(en.save.latest);
+  await picker().click();
+  await expect.element(page.getByText(en.save.importedGroup, { exact: true })).toBeVisible();
+  expect(options().at(-1)).toEqual({ label, disabled: false });
+  expect(document.body.textContent).not.toContain(en.save.goneFromFolder);
+  await page.getByRole("option", { name: label }).click();
+  await expect.poll(() => stub.calls.choose.at(-1)).toMatchObject({ file: imported.label.file });
+  await expect.element(picker()).toHaveTextContent(label);
+  expect(document.body.textContent).not.toContain(en.save.goneFromFolder);
+});
+
+test(
+  "Save not read from an unsupported newest save clears when a good save is imported",
+  { timeout: 30_000 },
+  async () => {
+    await Effect.runPromise(writeSaveSource(saveSource()));
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry("status-saves", { recursive: true }).catch(() => undefined);
+    const folder = await root.getDirectoryHandle("status-saves", { create: true });
+    const writable = await (
+      await folder.getFileHandle("AutoSave_9.sav", { create: true })
+    ).createWritable();
+    await writable.write(new Uint8Array(writeSave({ ...FIXTURE_SAVE, saveVersion: 70 })));
+    await writable.close();
+    vi.stubGlobal("showDirectoryPicker", () => Promise.resolve(folder));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    // The real folder service and decoder worker.
+    await openApp("/fixture-land", AtomRegistry.make());
+    await expect.element(counted()).toBeVisible();
+    await openSettings();
+    await settings().getByRole("button", { name: en.save.link }).click();
+    await expect.element(settings().getByRole("button", { name: en.save.unlink })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(chip().getByText(en.save.notRead), { timeout: 10_000 }).toBeVisible();
+    await openSettings();
+    await userEvent.upload(
+      saveInput(),
+      new File([new Uint8Array(writeSave(FIXTURE_SAVE))], "QuickSave_good.sav"),
+    );
+    await expect
+      .element(settings().getByText(fill(en.save.synced, { when: "now" }), { exact: false }), {
+        timeout: 10_000,
+      })
+      .toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(chip().getByText(fill(en.save.synced, { when: "now" }))).toBeVisible();
+    await expect.element(chip().getByText(en.save.notRead)).not.toBeInTheDocument();
+  },
+);
+
+test("Manual marks only and Forget clear Save not read", async () => {
+  await Effect.runPromise(writeSaveSource(saveSource()));
+  const stub = folderStub({ _tag: "Watching", name: "gamesaves", mode: "observe" });
+  await open("/fixture-land", stub);
+  stub.emit({ _tag: "KeptLast", reason: "no-valid-save" });
+  await expect.element(chip().getByText(en.save.notRead)).toBeVisible();
+  await picker(true).click();
+  await page.getByRole("option", { name: en.save.manualOnly }).click();
+  await expect.element(chip().getByText(en.save.notRead)).not.toBeInTheDocument();
+  stub.emit({ _tag: "KeptLast", reason: "no-valid-save" });
+  await openSettings();
+  await expect.element(settings().getByText(en.save.keptLast)).toBeVisible();
+  await forgetNow();
+  await expect.element(settings().getByText(en.save.keptLast)).not.toBeInTheDocument();
+  expect(stub.calls.forget).toBe(1);
+});
+
 test("the card shows the save's state and a separate My mark; Manual marks only shows the mark alone", async () => {
   await Effect.runPromise(
     writeSaveSource(saveSource({ entries: { [`feature:${CROSSING}`]: "discovered" } })),
@@ -372,11 +471,57 @@ test("Forget save progress clears the save source and keeps the manual marks", a
   await open("/fixture-land", stub);
   await expect.element(picker(true)).toBeVisible();
   await openSettings();
+  await expect.element(settings().getByRole("button", { name: en.save.forget })).toBeVisible();
   await settings().getByRole("button", { name: en.save.forget }).click();
+  await expect.element(settings().getByText(en.save.confirmForget)).toBeVisible();
   await settings().getByRole("button", { name: en.save.forgetConfirmed }).click();
   await expect.poll(() => Effect.runPromise(readSaveSource)).toBeUndefined();
+  expect(stub.calls.forget).toBe(1);
   expect(JSON.parse(localStorage.getItem("atlas.progress") ?? "{}")).toEqual(manual);
   await expect.element(picker(true)).not.toBeInTheDocument();
+});
+
+test("a Forget that fails keeps its confirmation open and says so", async () => {
+  await Effect.runPromise(writeSaveSource(saveSource()));
+  const stub = folderStub({ _tag: "Watching", name: "gamesaves", mode: "observe" });
+  stub.failForget(true);
+  await open("/fixture-land", stub);
+  await openSettings();
+  await forgetNow();
+  await expect.element(settings().getByRole("alert")).toHaveTextContent(en.save.forgetFailed);
+  const confirm = settings().getByRole("button", { name: en.save.forgetConfirmed });
+  await expect.element(confirm).toBeVisible();
+  expect(await Effect.runPromise(readSaveSource)).toBeDefined();
+  stub.failForget(false);
+  await confirm.click();
+  await expect.element(confirm).not.toBeInTheDocument();
+  await expect.element(settings().getByRole("alert")).not.toBeInTheDocument();
+  expect(stub.calls.forget).toBe(2);
+});
+
+test("a progress file dropped on the dialog goes to the progress import, and another file is not a save", async () => {
+  const stub = folderStub({ _tag: "Unlinked" });
+  await open("/fixture-land", stub);
+  await openSettings();
+  const drop = (file: File) => {
+    const data = new DataTransfer();
+    data.items.add(file);
+    const target = settings().getByText(en.progress.description).element();
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      target.dispatchEvent(
+        new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }),
+      );
+    }
+  };
+  drop(new File(["{}"], "atlas-progress.json", { type: "application/json" }));
+  await expect.element(settings().getByText("atlas-progress.json")).toBeVisible();
+  await expect
+    .element(settings().getByRole("button", { name: en.progress.merge }))
+    .not.toBeDisabled();
+  expect(settings().element().textContent).not.toContain(en.save.corrupt);
+  drop(new File(["png"], "map.png", { type: "image/png" }));
+  await expect.element(settings().getByText(en.save.notSave)).toBeVisible();
+  expect(settings().element().textContent).not.toContain(en.save.corrupt);
 });
 
 test("importing a save sends nothing over the network", { timeout: 45_000 }, async () => {

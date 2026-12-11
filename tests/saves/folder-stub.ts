@@ -13,6 +13,7 @@ import {
 import { SaveSource } from "../../src/saves/progress.ts";
 import {
   addImportedSave,
+  forgetSaveSources,
   pinnedChoiceOf,
   saveChoiceAtom,
   writeSaveSource,
@@ -75,10 +76,13 @@ export interface FolderStub {
   readonly setStatus: (status: FolderStatus) => void;
   readonly setList: (list: ReadonlyArray<SaveListing>) => void;
   readonly emit: (event: SyncEvent) => void;
+  // A failing Forget, as an unreadable IndexedDB gives.
+  readonly failForget: (fails: boolean) => void;
   readonly calls: {
     link: number;
     reconnect: number;
     unlink: number;
+    forget: number;
     readonly choose: Array<SaveListing | "latest" | "manual">;
     readonly imported: Array<File>;
   };
@@ -92,7 +96,15 @@ export const folderStub = (
   const status = Effect.runSync(SubscriptionRef.make<FolderStatus>(initial));
   const list = Effect.runSync(SubscriptionRef.make<ReadonlyArray<SaveListing>>([]));
   const syncs = Effect.runSync(PubSub.unbounded<SyncEvent>());
-  const calls: FolderStub["calls"] = { link: 0, reconnect: 0, unlink: 0, choose: [], imported: [] };
+  const calls: FolderStub["calls"] = {
+    link: 0,
+    reconnect: 0,
+    unlink: 0,
+    forget: 0,
+    choose: [],
+    imported: [],
+  };
+  let forgetFails = false;
   const layer = Layer.effect(
     SaveFolder,
     Effect.gen(function* () {
@@ -120,7 +132,10 @@ export const folderStub = (
           Effect.suspend(() => {
             calls.choose.push(choice);
             if (choice === "latest" || choice === "manual") {
-              return Effect.sync(() => registry.set(saveChoiceAtom, { mode: choice }));
+              return Effect.andThen(
+                Effect.sync(() => registry.set(saveChoiceAtom, { mode: choice })),
+                choice === "manual" ? PubSub.publish(syncs, { _tag: "Cleared" }) : Effect.void,
+              );
             }
             return pin(sources(choice.file));
           }),
@@ -130,10 +145,23 @@ export const folderStub = (
             const source =
               sources(file.name) ?? saveSource({}, { file: file.name, imported: true });
             return Effect.as(
-              Effect.andThen(Effect.orDie(addImportedSave(source)), pin(source)),
+              Effect.andThen(
+                Effect.andThen(Effect.orDie(addImportedSave(source)), pin(source)),
+                PubSub.publish(syncs, { _tag: "Synced", source }),
+              ),
               source,
             );
           }),
+        forget: Effect.suspend(() => {
+          calls.forget += 1;
+          if (forgetFails) return Effect.die(new Error("IndexedDB unavailable"));
+          return Effect.gen(function* () {
+            yield* Effect.orDie(forgetSaveSources);
+            registry.set(saveChoiceAtom, { mode: "latest" });
+            yield* SubscriptionRef.set(status, { _tag: "Unlinked" });
+            yield* PubSub.publish(syncs, { _tag: "Cleared" });
+          });
+        }),
       });
     }),
   );
@@ -142,6 +170,9 @@ export const folderStub = (
     setStatus: (next) => Effect.runSync(SubscriptionRef.set(status, next)),
     setList: (next) => Effect.runSync(SubscriptionRef.set(list, next)),
     emit: (event) => Effect.runSync(PubSub.publish(syncs, event)),
+    failForget: (fails) => {
+      forgetFails = fails;
+    },
     calls,
   };
 };

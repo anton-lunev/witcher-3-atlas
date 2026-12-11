@@ -14,6 +14,7 @@ import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { FILTER_CONTROL } from "../ui/FilterRow.tsx";
 import {
   folderStatusAtom,
+  forgetSaveProgressAtom,
   importSaveAtom,
   lastSyncAtom,
   linkFolderAtom,
@@ -24,14 +25,14 @@ import {
 import type { SyncEvent } from "./folder.ts";
 import { SAVE_FILE_LIMIT } from "./formats/sav3.ts";
 import type { SaveSource } from "./progress.ts";
-import { forgetSaveProgressAtom, joinIndexAtom, saveSourceAtom } from "./save-store.ts";
+import { joinIndexAtom, saveSourceAtom } from "./save-store.ts";
 import { SavePicker } from "./SavePicker.tsx";
 
 const SAVE_FILE_LIMIT_MIB = SAVE_FILE_LIMIT / 1024 / 1024;
 const MINUTE = 60_000;
 
 type ImportState =
-  | { readonly kind: "idle" | "importing" | "imported" | "corrupt" }
+  | { readonly kind: "idle" | "importing" | "imported" | "corrupt" | "notSave" }
   | { readonly kind: "unsupported"; readonly version: number }
   | { readonly kind: "tooLarge" };
 
@@ -79,7 +80,7 @@ const notReadReason = (
   last: SyncEvent | undefined,
   t: ReturnType<typeof useTranslation>["t"],
 ): string | undefined => {
-  if (last === undefined || last._tag === "Synced") return undefined;
+  if (last === undefined || last._tag === "Synced" || last._tag === "Cleared") return undefined;
   if (last._tag === "Skipped") {
     return last.error._tag === "UnsupportedSaveVersion"
       ? t("save.unsupported", { version: last.error.saveVersion })
@@ -89,8 +90,12 @@ const notReadReason = (
 };
 
 // The save file input: the "Import a save" trigger in the save section, and the whole dialog as
-// its drop target (docs/ui.md 6.24). The decode never leaves the page.
-export function SaveImport(props: { readonly children: ReactNode }): ReactNode {
+// its drop target (docs/ui.md 6.24). The decode never leaves the page. A dropped progress file
+// goes to `onProgressFile`.
+export function SaveImport(props: {
+  readonly children: ReactNode;
+  readonly onProgressFile: (file: File) => void;
+}): ReactNode {
   const { t } = useTranslation();
   const importSave = useAtomSet(importSaveAtom, { mode: "promiseExit" });
   // Warmed while the dialog shows, so choosing a file fetches nothing.
@@ -126,7 +131,15 @@ export function SaveImport(props: { readonly children: ReactNode }): ReactNode {
       onValueChange={([file]) => {
         if (file !== undefined) void run(file);
       }}
-      onReject={() => setState({ kind: "corrupt" })}
+      onReject={(rejected) => {
+        const progress = rejected.find(({ file }) => /\.json$/iu.test(file.name));
+        if (progress === undefined) {
+          setState({ kind: "notSave" });
+          return;
+        }
+        setState({ kind: "idle" });
+        props.onProgressFile(progress.file);
+      }}
     >
       <FileInputDropzone className="contents">
         <SaveImportContext value={{ state, pending }}>{props.children}</SaveImportContext>
@@ -169,9 +182,11 @@ export function SaveSection(): ReactNode {
         ? t("save.unsupported", { version: state.version })
         : state.kind === "corrupt"
           ? t("save.corrupt")
-          : state.kind === "tooLarge"
-            ? t("save.tooLarge", { size: number(SAVE_FILE_LIMIT_MIB) })
-            : undefined;
+          : state.kind === "notSave"
+            ? t("save.notSave")
+            : state.kind === "tooLarge"
+              ? t("save.tooLarge", { size: number(SAVE_FILE_LIMIT_MIB) })
+              : undefined;
   const watching = status?._tag === "Watching";
   const heading = useId();
   return (
@@ -261,7 +276,8 @@ export function SaveSection(): ReactNode {
   );
 }
 
-// "Forget save progress", beside Reset: the save source and the imported saves go, manual marks stay.
+// "Forget save progress", beside Reset: the folder is unlinked, the save source and the imported saves
+// go, manual marks stay.
 export function ForgetSaveProgress(props: {
   readonly disabled: boolean;
   readonly onDone: () => void;
@@ -270,11 +286,23 @@ export function ForgetSaveProgress(props: {
   const source = useSource();
   const forget = useAtomSet(forgetSaveProgressAtom, { mode: "promiseExit" });
   const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState(false);
   if (source === undefined && !confirming) return null;
   return confirming ? (
     <span className="flex basis-full flex-wrap items-center gap-2">
       <span className="basis-full w3-type-counter">{t("save.confirmForget")}</span>
-      <Button className={TEXT_BUTTON} onClick={() => setConfirming(false)}>
+      {failed ? (
+        <span role="alert" className="basis-full w3-type-counter">
+          {t("save.forgetFailed")}
+        </span>
+      ) : null}
+      <Button
+        className={TEXT_BUTTON}
+        onClick={() => {
+          setConfirming(false);
+          setFailed(false);
+        }}
+      >
         {t("progress.keep")}
       </Button>
       <Button
@@ -282,7 +310,9 @@ export function ForgetSaveProgress(props: {
         data-agent-confirm={t("save.confirmForget")}
         disabled={props.disabled}
         onClick={() =>
-          void forget().then(() => {
+          void forget().then((exit) => {
+            setFailed(Exit.isFailure(exit));
+            if (Exit.isFailure(exit)) return;
             setConfirming(false);
             props.onDone();
           })

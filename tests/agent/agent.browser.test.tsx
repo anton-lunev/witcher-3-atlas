@@ -1441,6 +1441,8 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
   expect(forget.ok).toBe(false);
   await settings.getByRole("button", { name: en.save.forgetConfirmed }).click();
   await expect.poll(() => Effect.runPromise(readSaveSource)).toBeUndefined();
+  // Forget unlinks the folder as well.
+  await expect.element(settings.getByRole("button", { name: en.save.link })).toBeVisible();
 });
 
 test("an agent reconnects a save folder that needs permission again", async () => {
@@ -1455,4 +1457,7 @@ test("an agent reconnects a save folder that needs permission again", async () =
   await expect.element(settings).toBeVisible();
   await act({ ref: `${en.save.section} > ${en.save.reconnect}`, action: "press" });
   expect(stub.calls.reconnect).toBe(1);
+  // The unmatched counts open from their disclosure.
+  await act({ ref: fill(en.save.unmatched_other, { number: 6 }), action: "press" });
+  await expect.element(settings.getByText(en.save.unmatchedContainers)).toBeVisible();
 });
