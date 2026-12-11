@@ -2351,6 +2351,76 @@ game.close();
 - Game scripts: `scripts\game\components\merchantComponent.ws`, `craftsmanComponent.ws`, `inventoryComponent.ws` and `scripts\game\gui\menus\mapMenu.ws` lines 1308–1334 and 1388–1399.
 - Not verified: how the game picks among action points with one tag, and the community's spawn points; which story phase is active when (story phases are never `new-game`); that the first quest phase of an encounter is active at the start, which is plausible but inferred (`first` records the order, not a claim); whether creature group conditions hold; the default-phase order after availability (names, fewest conditions, base before add-on), which is presentation, not a game rule; the add-on twin match by file name; the shared action point join (one NPC per action point); `CSpawnConditionFact` with no stored `compare` is read as equal, which is native and inferred; whether the cached position is the one the game shows. When an encounter and the tree it includes both define a name, the encounter's own definition is taken to win (native, unverified); one case in the build is the Kaer Trolde armorer. Quest bonus stock (`ActivateQuestBonus`) and restocking are not read, and the stock is the tables, not what a shop rolls.
 
+## Monsters
+
+Where the monsters live: one spawn per world-layer encounter whose creatures join a bestiary entry (monsters plan, `docs/superpowers/plans/2026-12-11-monsters.md`, B1 and B2). Read on 2026-12-11 from build `5.0.0.1145604` by `tools/extract/monsters.ts`, in every detail region. No monster is placed in a layer as an entity: encounters, communities, nests' encounters and quest graphs spawn them all. This section covers the encounters; communities are the second source (lane M5).
+
+### Encounters
+
+The walker is the merchants' (Merchants, Encounters), moved to `tools/extract/spawn-tree.ts` with a predicate for which definitions it collects: here, a template the bestiary's kill rule joins to an entry (Bestiary). The encounters it walks are those whose own definitions, or a `.spawntree` their layer imports, name a joined template.
+
+- **Creatures.** The creatures the tree's nodes name, as for merchants, and also every joined definition of the encounter or of a tree it includes that no node reached names. 27 encounters hold only such a creature: an entry that stores no `creatureDefinition` (`th1009_wolf_set`), or a definition the entries never use (the deer and wolves of `sk31_castle_village`). Plan B1 counts definitions, so these are spawns. When the encounter and an included tree both define a name, the encounter's wins, as for merchants: 2 Velen encounters (`nilfgaardian_camp`, `pontar_bridge`) define an included tree's monster name with a human of their own, and are not spawns.
+- **Entries.** One per joined entry, in definition name order: `level` the lowest template level the join gives, `levelMax` the highest when they differ, `limit` the summed `totalSpawnLimit` when every definition of the entry stores one.
+- **Conditions.** Each node path to a creature is a phase with the conditions on the way, the encounter's own first (`HiddenLayer`, `DisabledEncounter`). The spawn shows one: proven for a new game first, then the most neutral names, then the fewest conditions (the merchants' default phase, M2, without the place). Its time slot becomes `TimeSlot { begin, end }` in game seconds, unless it starts and ends at one time. A creature no node names has the encounter's conditions alone. `availability` is the merchants' rule I5 over the conditions without the time slot.
+- **Position and area.** The encounter's own position, never a spawn point (plan section 1.2). `across` is the first `CTriggerAreaComponent`'s `boundingBox` diagonal over X and Y, world metres, rounded to 10.
+- **Floor.** `floorId` by the floor rule pins, herbs and containers share (`floorAt` of `RegionInteriors`).
+- **Nests.** A `CMonsterNestEntity` links an encounter by `linkedEncounterHandle`, an entity handle whose GUID is the encounter's `idTag` GUID, else by `linkedEncounterTag`, one of its tags. The nest's pin is the nest pin within 1 m of it (`NEST_METRES`, as containers own theirs); the spawn's `nest` is that pin's feature ID, the lowest when several nests link one encounter.
+- **IDs.** `<region>/Encounter/<first tag>`, else the entity GUID, encoded as a feature's tag; `~n` in layer path and chunk order when several share one, reported in the coverage's `collisions` with kind `Encounter`.
+
+### Counts
+
+Build 5.0.0.1145604, every region a detail region, with lane M1's kill rule as of 2026-12-11 (the `monster-spawns` and `monster-nests` rows and the monsters files):
+
+| Region | Encounters | Spawns | Nests | Nests linked |
+|---|---|---|---|---|
+| Velen and Novigrad | 565 | 277 | 29 | 16 |
+| Skellige | 358 | 248 | 5 | 4 |
+| Toussaint | 218 | 105 | 15 | 6 |
+| White Orchard | 154 | 91 | 5 | 5 |
+| Kaer Morhen | 49 | 45 | 0 | 0 |
+| Isle of Mists, The Spiral | 1 each | 1 each | 0 | 0 |
+| Vizima | 1 | 0 | 0 | 0 |
+| Total | 1,347 | 768 | 54 | 31 |
+
+- **Spawns.** 768 of the plan's 778. A count of definitions alone with the same join gives 770; the 2 more are the overridden definitions above. The 8 less than the plan's measurement follow from the join, which reaches 70 entries where the plan's research reached 66 (Bestiary).
+- **Areas.** `across` p10 80 m, median 300 m, p90 900 m; every spawn has a trigger area.
+- **Entries per spawn.** Median 1, p90 4, max 19; 98 spawns show a level range, 534 a spawn limit. Levels 1 to 48.
+- **Conditions.** 397 spawns are `story`: 183 in a hidden-at-start layer, 136 disabled at start, 97 with an encounter phase, 66 with a fact. 68 have a time slot. 61 stand on an interior floor; 27 carry a nest pin.
+- **IDs.** 596 spawns are named by a tag. 20 groups of 40 spawns share an ID base: 16 by tag (4 in Skellige, 12 in White Orchard), 4 by GUID in White Orchard. 45 of White Orchard's 91 spawns are the winter epilogue world's copies (`levels/prolog_village_winter/`) of the village's encounters, most at the same position; the features stage ships no winter pins.
+- **Payload.** Monsters files, raw: Velen and Novigrad 160 KB, Skellige 136 KB, Toussaint 65 KB, White Orchard 49 KB, Kaer Morhen 28 KB.
+
+### Reproduce
+
+Extract every region, then count from the output:
+
+```sh
+pnpm run extract --game-root "<game root>"
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+const atlas = read("public/atlas.json");
+const coverage = read(join("public", atlas.coverage));
+console.log(coverage.sources.filter((row) => row.family.startsWith("monster-")));
+console.log(coverage.collisions.filter((row) => row.kind === "Encounter").length);
+for (const region of atlas.regions) {
+  const manifestFile = join("public", region.manifest);
+  const { files } = read(manifestFile);
+  if (files.monsters === undefined) continue;
+  const { spawns } = read(join(dirname(manifestFile), files.monsters));
+  const count = (test) => spawns.filter(test).length;
+  console.log(region.id, spawns.length, "story", count((s) => s.availability === "story"),
+    "nest", count((s) => s.nest), "floor", count((s) => s.floorId),
+    "slot", count((s) => s.conditions.some((c) => c._tag === "TimeSlot")));
+}
+'
+```
+
+### References and what was not verified
+
+- Game scripts: `npc.ws` for the kill rule (Bestiary); the encounter conditions as for merchants (Merchants, References).
+- Not verified: that the engine spawns a definition no node names (an entry with no stored name, or a definition the entries never use), which plan B1 counts; that the bounding box of the trigger area is in world space, inferred from the encounter's position lying inside it in 761 of 778 cases (plan section 1.2); which phase of an encounter with several is active, as for merchants; the winter epilogue's copies, which spawn only in the epilogue.
+
 ## Gwent
 
 Every Gwent card, the decks the game deals, the characters who play and where each card comes from. Read on 2026-12-09 from build `5.0.0.1145604` by `tools/extract/gwent.ts` and written once for the whole atlas to `data/gwent.<hash>.json` (`GwentFile`). The players' pins are features of pin type `GwentPlayer` in each region's features file, so the filters, search and feature card treat them like any other pin.
