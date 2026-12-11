@@ -311,12 +311,10 @@ export function encounterDrafts(
     }
   }
   let noPosition = 0;
-  const byDefinitionName = Order.combine(
-    Order.mapInput(Order.String, (creature: { readonly name: string }) => creature.name),
-    Order.mapInput(
-      Order.String,
-      (creature: { readonly definition: Definition }) => creature.definition.spawnTree ?? "",
-    ),
+  type Listed = { readonly name: string; readonly definition: Definition };
+  const byDefinitionName: Order.Order<Listed> = Order.combine(
+    Order.mapInput(Order.String, (creature: Listed) => creature.name),
+    Order.mapInput(Order.String, (creature: Listed) => creature.definition.spawnTree ?? ""),
   );
   const drafts = encounters.flatMap((encounter): ReadonlyArray<SpawnDraft> => {
     if (encounter.position === undefined) {

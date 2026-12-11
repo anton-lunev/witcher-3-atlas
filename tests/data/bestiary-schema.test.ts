@@ -221,9 +221,7 @@ test("a bestiary ID is a brand of its own", () => {
 });
 
 test("a bestiary id is a journal GUID, and another string is refused", () => {
-  expect(Schema.decodeUnknownSync(BestiaryId)(WOLF)).toBe(WOLF);
-  expect(() => Schema.decodeUnknownSync(BestiaryId)("WOLF")).toThrow();
-  expect(() =>
-    Schema.decodeUnknownSync(BestiaryId)("a1b2c3d4-00000000-00000000-00000001"),
-  ).toThrow();
+  expect(Schema.decodeSync(BestiaryId)(WOLF)).toBe(WOLF);
+  expect(() => Schema.decodeSync(BestiaryId)("WOLF")).toThrow();
+  expect(() => Schema.decodeSync(BestiaryId)("a1b2c3d4-00000000-00000000-00000001")).toThrow();
 });
