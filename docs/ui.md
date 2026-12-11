@@ -859,6 +859,33 @@ Rows show 100 at a time (`ROWS_PER_PAGE`), then a text button "Show 100 more ({l
 
 **Agent names.** "Filter items", "Category", "From level", "To level", "Quality", "Expansion", "Sort by", "Show on map", "Show 100 more ({left} left)", "Show where to get {item}" per row; in the set view "Clear {count} items on the map", "Show all on the map", the item view's region buttons, and "Show where to get {item}" per item. The agent test covers each.
 
+**Save badges and Owned.** While a save with an inventory is chosen (section 6.26), a row also reads where the save holds the item, in the quest colour under its facts and as the row's accessible description: "Equipped", "In inventory" (with the quantity above 1, "In inventory (8)") and "In stash", joined by " · ". A row stands for a name string, so every item of that name adds to it. A check box "Owned" below the level fields shows only the rows the save holds anywhere. Both read the loot file, which names the listed items, and both are hidden in "Manual marks only" and without a save.
+
+### 6.26 Player and character from a save
+
+The chosen save (section 6.24) also says where Geralt stands and what he carries. Nothing here shows in "Manual marks only".
+
+**Player marker.** The game's own `Player` pin symbol (`data/pins/Player-map.<hash>.svg`, at the pin scale of section 7.1), at the save's position on the map of the region its world maps to (`atlas.json`'s region `worlds`). A world no region lists draws no marker.
+
+- Rotation. The game's map menu draws its player pin at `-Yaw`, clockwise from north (`mapMenu.ws`, `UpdatePlayerPin`), so the save's yaw turns counter-clockwise and the marker is drawn at minus the yaw. A yaw of 90° faces west.
+- Layer. Its own layer at `PLAYER_LAYER_Z`, over the pins and an item view's highlighted pins, under the fast-travel names and quest marks. A selected pin's glow is drawn inside the pin layer, so the marker sits over it too.
+- Without the extract's `Player` symbol the marker is a plain triangle in the map's label colours.
+
+**Follow player.** A check box in the legend's settings row, after Hide found, shown while the chosen save has a position on a mapped region. It is stored as `atlas.followPlayer`.
+
+- On, the map centres on the marker at the current zoom when turned on and after each new snapshot, eased over 250 ms (section 8). When the save's region is another one, the page goes to that region with the camera on the player at the current resolution.
+- A move whose centre leaves the player by more than 2 CSS px turns it off: a drag, a pinch, a wheel zoom off the centre, a keyboard pan, a search jump, Back. So does a new selection. The check box then shows off, so the user sees why the map stopped following. The zoom buttons and keys zoom about the centre and keep it on.
+
+**Character.** A disclosure "Character" in Progress settings, above the Reset row, shown while the chosen save has an inventory. The item catalogue (`itemCatalog`) and its strings load when it opens, never before.
+
+- Equipped. The slots in this order: steel sword, silver sword, armor, gloves, trousers, boots, crossbow, bolts, the two bomb slots, the four potion slots, the two quick slots and the four mutagen slots, then under "Horse" the saddle, saddlebags, blinders and trophy. A filled slot is an item line (section 6.8, Item popover) with the item's icon and name in its quality colour and the slot's name under it; an empty slot shows a dashed 32 px outline and "Empty".
+- Inventory, then Stash. Rows of one item add up. Each list is grouped by the Items tab's categories in their order (section 6.25), with the atlas's own category words; each group is a closed disclosure "{category} in {Inventory}, {n} items", since a full inventory holds about 900 rows. Inside, rows are sorted by name and show the quantity above 1. An empty stash reads "Your stash is empty."
+- Item lines open the item popover, which reads the catalogue's item and strings, so crafted gear that no loot table gives shows its icon, quality and tooltip. "Where to get it" closes the dialog as the item view takes over the map.
+- An item the catalogue lacks shows its game name (the save's item ID) with the neutral icon box, without a popover. An item the catalogue lists with neither a name nor a kind word (scabbards, the hair) is left out: the game's own inventory never lists those.
+- List rather than pins: an inventory has no place on the map.
+
+**Agent names.** "Follow player"; "Character"; "{category} in {Inventory}, {n} items" per group; "{item}, {slot}" and "{item}, {category} in {Inventory}" per item line; "Owned" in the Items tab. The agent test covers each.
+
 ## 7. Map symbols
 
 ### 7.1 Sprites and scale

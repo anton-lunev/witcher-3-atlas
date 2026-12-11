@@ -1,4 +1,4 @@
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
@@ -18,6 +18,7 @@ import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   isSettledFailure,
+  lootAtom,
   searchAtom,
   successOf,
   useOptionalDataAtom,
@@ -25,6 +26,7 @@ import {
 import { textOf } from "../data/names.ts";
 import type {
   Expansion,
+  ItemId,
   ItemSetTag,
   SearchFile,
   SearchItem,
@@ -32,12 +34,15 @@ import type {
   StringsFile,
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
+import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { itemBrowseAtom } from "../state/preferences.ts";
+import { GameCheckbox } from "../ui/GameCheckbox.tsx";
+import { LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
 import { TEXT_BUTTON } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
   ALL_CATEGORIES,
-  type BrowseCategory,
   type BrowseFilters,
   type BrowseRow,
   LEVEL_MAX,
@@ -49,6 +54,7 @@ import {
   browseRows,
   heldSets,
 } from "./browse.ts";
+import { categoryName } from "./category-name.ts";
 import { findSources, regionTotals } from "./sources.ts";
 
 const SUB = "text-w3-sub";
@@ -81,6 +87,10 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const result = useOptionalDataAtom(wanted, searchAtom);
   const file = successOf(result);
   const [filters, setFilters] = useAtom(itemBrowseAtom);
+  // Badges and the Owned filter follow the chosen save, and need the loot file to name its items.
+  const holds = useAtomValue(shownSaveAtom, (source) => source?.snapshot?.inventory !== undefined);
+  const owned = useAtomValue(ownedItemsAtom);
+  const loot = successOf(useOptionalDataAtom(wanted && holds, lootAtom));
   const [pages, setPages] = useState(1);
   const [pagedFor, setPagedFor] = useState(filters);
   // A new filter starts again at the first page.
@@ -97,7 +107,13 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
       </Shell>
     );
   }
-  const rows = browseRows(file, filters, props.strings, i18n.language);
+  const index = loot === undefined ? undefined : nameIndex(loot.items);
+  const names = index === undefined ? undefined : ownedNamesOf(owned, (id) => index.get(id));
+  const listed = browseRows(file, filters, props.strings, i18n.language);
+  const rows =
+    filters.owned === true && names !== undefined
+      ? listed.filter(({ item }) => isOwned(names.get(item.nameStringId)))
+      : listed;
   const shown = rows.slice(0, pages * ROWS_PER_PAGE);
   const left = rows.length - shown.length;
   const update = (patch: Partial<BrowseFilters>) => setFilters({ ...filters, ...patch });
@@ -110,6 +126,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         filters={filters}
         onChange={update}
         onReplace={setFilters}
+        ownedFilter={holds}
       />
       <div className="grid gap-1.5">
         <p className="text-w3-title w3-type-counter" aria-live="polite">
@@ -136,6 +153,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
                 row={row}
                 file={file}
                 current={row.item.nameStringId === props.chosen}
+                owned={names?.get(row.item.nameStringId)}
                 onChoose={props.onChoose}
               />
             </li>
@@ -204,10 +222,13 @@ function Row(props: {
   readonly row: BrowseRow;
   readonly file: SearchFile;
   readonly current: boolean;
+  readonly owned: Owned | undefined;
   readonly onChoose: (name: StringId) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
+  const badgesId = useId();
   const { item, name } = props.row;
+  const badges = ownedBadges(props.owned, t, i18n.language);
   const facts = [
     levelText(item, t, i18n.language),
     ...kindCounts(props.file, item, t, i18n.language),
@@ -216,6 +237,7 @@ function Row(props: {
     <Button
       aria-label={t("items.browse.choose", { name })}
       aria-current={props.current ? "true" : undefined}
+      aria-describedby={badges.length === 0 ? undefined : badgesId}
       onClick={() => props.onChoose(item.nameStringId)}
       className="w3-sel-map flex min-h-11 w-full [contain-intrinsic-size:auto_3rem] [content-visibility:auto] min-w-0 cursor-pointer items-center gap-2 px-1 py-0.5 text-start transition-colors ease-out odd:bg-w3-row hover:bg-w3-row-hover aria-[current=true]:bg-w3-row-pressed"
     >
@@ -225,12 +247,50 @@ function Row(props: {
           {name}
         </span>
         <span className={`truncate ${SUB}`}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
+        {badges.length === 0 ? null : (
+          <span id={badgesId} className="truncate text-w3-quest w3-type-counter">
+            {badges.join(" · ")}
+          </span>
+        )}
       </span>
     </Button>
   );
 }
 
 type T = ReturnType<typeof useTranslation>["t"];
+
+const nameIndexes = new WeakMap<object, ReadonlyMap<ItemId, StringId>>();
+// The loot file's items by ID, built once per file.
+function nameIndex(
+  items: ReadonlyArray<{ readonly id: ItemId; readonly nameStringId?: StringId | undefined }>,
+): ReadonlyMap<ItemId, StringId> {
+  const known = nameIndexes.get(items);
+  if (known !== undefined) return known;
+  const index = new Map(
+    items.flatMap(({ id, nameStringId }) =>
+      nameStringId === undefined ? [] : [[id, nameStringId] as const],
+    ),
+  );
+  nameIndexes.set(items, index);
+  return index;
+}
+
+// "Equipped · In inventory (3) · In stash": where the chosen save holds the item (docs/ui.md 6.25).
+function ownedBadges(owned: Owned | undefined, t: T, language: string): Array<string> {
+  if (owned === undefined) return [];
+  return [
+    ...(owned.equipped ? [t("items.equipped")] : []),
+    ...(owned.carried > 0
+      ? [
+          t("items.inInventory", {
+            count: owned.carried,
+            formatted: formatNumber(owned.carried, language),
+          }),
+        ]
+      : []),
+    ...(owned.stash > 0 ? [t("items.inStash")] : []),
+  ];
+}
 
 function levelText(item: SearchItem, t: T, language: string): string {
   if (item.level === undefined) return "";
@@ -264,60 +324,7 @@ function kindCounts(file: SearchFile, item: SearchItem, t: T, language: string):
   ];
 }
 
-// The atlas's own word for a category or rarity whose game word the data lacks.
-function categoryName(category: BrowseCategory, t: T): string {
-  switch (category) {
-    case "steelsword":
-      return t("items.browse.categoryName.steelsword");
-    case "silversword":
-      return t("items.browse.categoryName.silversword");
-    case "secondary":
-      return t("items.browse.categoryName.secondary");
-    case "crossbow":
-      return t("items.browse.categoryName.crossbow");
-    case "bolt":
-      return t("items.browse.categoryName.bolt");
-    case "armor":
-      return t("items.browse.categoryName.armor");
-    case "gloves":
-      return t("items.browse.categoryName.gloves");
-    case "pants":
-      return t("items.browse.categoryName.pants");
-    case "boots":
-      return t("items.browse.categoryName.boots");
-    case "upgrade":
-      return t("items.browse.categoryName.upgrade");
-    case "crafting_schematic":
-      return t("items.browse.categoryName.crafting_schematic");
-    case "alchemy_recipe":
-      return t("items.browse.categoryName.alchemy_recipe");
-    case "potion":
-      return t("items.browse.categoryName.potion");
-    case "oil":
-      return t("items.browse.categoryName.oil");
-    case "petard":
-      return t("items.browse.categoryName.petard");
-    case "crafting_ingredient":
-      return t("items.browse.categoryName.crafting_ingredient");
-    case "alchemy_ingredient":
-      return t("items.browse.categoryName.alchemy_ingredient");
-    case "edibles":
-      return t("items.browse.categoryName.edibles");
-    case "book":
-      return t("items.browse.categoryName.book");
-    case "dye":
-      return t("items.browse.categoryName.dye");
-    case "mask":
-      return t("items.browse.categoryName.mask");
-    case "key":
-      return t("items.browse.categoryName.key");
-    case "junk":
-      return t("items.browse.categoryName.junk");
-    case "misc":
-      return t("items.browse.categoryName.misc");
-  }
-}
-
+// The atlas's own word for a rarity whose game word the data lacks.
 function qualityName(quality: number, t: T): string {
   switch (quality) {
     case 2:
@@ -371,6 +378,7 @@ function Tools(props: {
   readonly filters: BrowseFilters;
   readonly onChange: (patch: Partial<BrowseFilters>) => void;
   readonly onReplace: (next: BrowseFilters) => void;
+  readonly ownedFilter: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   const { file, filters, onChange } = props;
@@ -448,6 +456,15 @@ function Tools(props: {
         />
       </div>
       <Levels filters={filters} onReplace={props.onReplace} />
+      {props.ownedFilter ? (
+        <label className={LEGEND_CHECK_ROW}>
+          <GameCheckbox
+            checked={filters.owned === true}
+            onChange={(owned) => onChange({ owned })}
+          />
+          <span>{t("items.owned")}</span>
+        </label>
+      ) : null}
     </div>
   );
 }

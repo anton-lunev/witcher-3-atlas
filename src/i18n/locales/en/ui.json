@@ -445,7 +445,12 @@
         "found": "{{item}} can be found here.",
         "picked": "{{item}} grows here."
       }
-    }
+    },
+    "equipped": "Equipped",
+    "inInventory_one": "In inventory",
+    "inInventory_other": "In inventory ({{formatted}})",
+    "inStash": "In stash",
+    "owned": "Owned"
   },
   "about": {
     "heading": "About this atlas",
@@ -698,5 +703,36 @@
     "openSearch": "Open search",
     "closeSearch": "Close search",
     "card": "Place"
+  },
+  "save": {
+    "character": "Character",
+    "characterLoading": "Loading your character…",
+    "characterFailed": "Your character could not load. Try again later.",
+    "equipped": "Equipped",
+    "horse": "Horse",
+    "inventory": "Inventory",
+    "stash": "Stash",
+    "stashEmpty": "Your stash is empty.",
+    "emptySlot": "Empty",
+    "groupIn": "{{group}} in {{where}}",
+    "groupLabel_one": "{{group}} in {{where}}, {{formatted}} item",
+    "groupLabel_other": "{{group}} in {{where}}, {{formatted}} items",
+    "slotSteelSword": "Steel sword",
+    "slotSilverSword": "Silver sword",
+    "slotArmor": "Armor",
+    "slotGloves": "Gloves",
+    "slotPants": "Trousers",
+    "slotBoots": "Boots",
+    "slotCrossbow": "Crossbow",
+    "slotBolts": "Bolts",
+    "slotBomb": "Bomb slot {{number}}",
+    "slotPotion": "Potion slot {{number}}",
+    "slotQuick": "Quick slot {{number}}",
+    "slotMutagen": "Mutagen slot {{number}}",
+    "slotSaddle": "Saddle",
+    "slotSaddlebags": "Saddlebags",
+    "slotBlinders": "Blinders",
+    "slotTrophy": "Trophy",
+    "followPlayer": "Follow player"
   }
 }
