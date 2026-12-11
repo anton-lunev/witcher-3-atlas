@@ -12,6 +12,7 @@ import {
   familyName,
   familyOf,
   levelLabel,
+  upscaledLevel,
   type BestiaryIndex,
   type LevelRange,
 } from "./model.ts";
@@ -30,10 +31,9 @@ export function MonsterEntry(props: {
   readonly displayName?: string | undefined;
   readonly controlName?: string | undefined;
   readonly loot: LootFile | undefined;
-  // The spawn's templates' level; `upscaled`, the level enemy upscaling gives against a save's
-  // player, once a save can tell it.
+  // The spawn's templates' level; `playerLevel`, a save's, which enemy upscaling raises it to.
   readonly level?: LevelRange | undefined;
-  readonly upscaled?: number | undefined;
+  readonly playerLevel?: number | undefined;
   // `totalSpawnLimit`, how many the spawn makes in all.
   readonly limit?: number | undefined;
   readonly known?: boolean | undefined;
@@ -49,6 +49,10 @@ export function MonsterEntry(props: {
   const kind = family === undefined ? undefined : familyName(family, strings);
   const number = (value: number) => formatNumber(value, i18n.language);
   const level = props.level === undefined ? undefined : levelLabel(props.level, t, i18n.language);
+  const upscaled =
+    props.level === undefined || props.playerLevel === undefined
+      ? undefined
+      : upscaledLevel(props.level, props.playerLevel);
   const titles = new Map(index.file.quests.map((quest) => [quest.id, quest.titleStringId]));
   return (
     <section aria-label={controlName} className="grid gap-2 border-t border-w3-frame pt-2">
@@ -67,9 +71,12 @@ export function MonsterEntry(props: {
           {kind === undefined ? null : <p className="text-w3-sub">{kind}</p>}
           {level === undefined ? null : (
             <p>
-              {props.upscaled === undefined
+              {upscaled === undefined
                 ? t("monster.level", { level })
-                : t("monster.levelUpscaled", { level, upscaled: number(props.upscaled) })}
+                : t("monster.levelUpscaled", {
+                    level,
+                    upscaled: levelLabel(upscaled, t, i18n.language),
+                  })}
             </p>
           )}
           {props.limit === undefined ? null : (

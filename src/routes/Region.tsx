@@ -183,7 +183,13 @@ import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { SaveStatusChip } from "../saves/SaveStatusChip.tsx";
-import { shownSaveAtom, saveDecidesAtom, saveKnowsOf } from "../saves/save-view.ts";
+import {
+  knownBestiaryAtom,
+  saveBestiaryAtom,
+  shownSaveAtom,
+  saveDecidesAtom,
+  saveKnowsOf,
+} from "../saves/save-view.ts";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
 import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
@@ -361,6 +367,8 @@ function RegionPage(): ReactNode {
   const activeSave = useAtomValue(shownSaveAtom);
   const saveDecides = useAtomValue(saveDecidesAtom);
   const saveKnows = saveKnowsOf(activeSave, filters);
+  const saveBestiary = useAtomValue(saveBestiaryAtom);
+  const knownBestiary = useAtomValue(knownBestiaryAtom);
   const objectiveDone = (objective: ObjectiveId) =>
     found(progress, objectiveProgressKey(objective));
   const editProgress = useAtomValue(editProgressAtom);
@@ -1616,7 +1624,15 @@ function RegionPage(): ReactNode {
   const nestSpawns = monsters.nestSpawns(selected?.id);
   const monsterDetails =
     monsters.index === undefined ? null : spawn !== undefined ? (
-      <MonsterCard spawn={spawn} index={monsters.index} strings={strings} onShowAll={openMonster} />
+      <MonsterCard
+        spawn={spawn}
+        index={monsters.index}
+        strings={strings}
+        known={knownBestiary}
+        unlocked={saveBestiary?.unlocked}
+        playerLevel={saveBestiary?.playerLevel}
+        onShowAll={openMonster}
+      />
     ) : (
       <NestMonsters
         spawns={nestSpawns}

@@ -49,8 +49,17 @@ import {
   SMITH,
 } from "./fixture.ts";
 import { clearSaves, PLAYER, SAVE_FILES, storeSave } from "../saves/save-fixture.ts";
-import { BESTIARY, bestiaryJson, MONSTERS, monstersJson, NEST, WOLVES } from "../monsters/data.ts";
-import { bestiarySaveAtom } from "../../src/monsters/bestiary-save.ts";
+import {
+  BESTIARY,
+  bestiaryJson,
+  bestiaryWithDropsJson,
+  dropTables,
+  MONSTERS,
+  monstersJson,
+  NEST,
+  WOLVES,
+} from "../monsters/data.ts";
+import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
 import { BESTIARY_BROWSER_FILES } from "../monsters/browser-fixture.ts";
 import { bestiary, WOLF } from "../monsters/data.ts";
 
@@ -1747,11 +1756,9 @@ test("an agent filters the Bestiary, opens the monster view and follows its cont
   serve(BESTIARY_BROWSER_FILES);
   const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   const registry = AtomRegistry.make({
-    initialValues: [
-      [bestiarySaveAtom, { known: new Set([bestiary.entries[0]!.id]), unlocked: new Set() }],
-    ],
+    initialValues: [[knownBestiaryAtom, new Set([bestiary.entries[0]!.id])]],
   });
-  onTestFinished(registry.mount(bestiarySaveAtom));
+  onTestFinished(registry.mount(knownBestiaryAtom));
   await openApp("/fixture-land?x=120&y=-40&res=0.5", registry);
   await expect.element(page.getByRole("tab", { name: en.monster.browse.tab })).toBeVisible();
   await act({ ref: en.layout.choose, action: "setValue", args: ["bestiary"] });
@@ -1912,4 +1919,29 @@ test("an agent can open same-named nest spawns, monster entries, items and contr
   });
   await act({ ref: contract, action: "press" });
   await expect.poll(() => param("quest")).toBe(wolf.quests[0]);
+});
+
+test("an agent opens a monster that drops an item from the item's view, each name once", async () => {
+  const loot = CATALOG_FILES[LOOT_REQUEST] as { tables: ReadonlyArray<unknown> };
+  serve({
+    ...CATALOG_FILES,
+    [`/${BESTIARY}`]: bestiaryWithDropsJson,
+    [LOOT_REQUEST]: { ...loot, tables: [...loot.tables, ...dropTables] },
+  });
+  await openApp("/fixture-land?item=9000702");
+  const wolf = fill(en.items.monsterShow, { name: "Fixture Wolf" });
+  const drowner = fill(en.items.monsterShow, { name: "FixtureDrowner" });
+  await expect.element(page.getByRole("button", { name: wolf })).toBeVisible();
+  const labels = expectEveryoneNamed();
+  expect(labels).toContain(wolf);
+  expect(labels).toContain(drowner);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: wolf, action: "press" });
+  await expect.poll(() => param("monster")).toBe(WOLF);
+  await expect
+    .element(
+      page.getByRole("heading", { name: fill(en.monster.view.heading, { name: "Fixture Wolf" }) }),
+    )
+    .toBeVisible();
+  expect(duplicates()).toEqual([]);
 });

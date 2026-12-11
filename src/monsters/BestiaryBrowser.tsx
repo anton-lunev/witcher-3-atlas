@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
@@ -10,11 +10,12 @@ import { namedItemText, plainGameText, regionName, textOf } from "../data/names.
 import type { AtlasEntry, BestiaryId, BestiaryWeakness, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ROW_BUTTON } from "../items/browse-row.tsx";
+import { knownBestiaryAtom } from "../saves/save-view.ts";
 import { fold } from "../search/normalize.ts";
+import { bestiaryBrowseAtom, type BestiaryFilters } from "../state/preferences.ts";
 import { BROWSE_FIELD, BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
-import { bestiarySaveAtom } from "./bestiary-save.ts";
 import {
   distinctMonsterNames,
   entryLevel,
@@ -51,14 +52,20 @@ export function BestiaryBrowser(props: {
   readonly onChoose: (entry: BestiaryId) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const known = useAtomValue(bestiarySaveAtom)?.known;
-  const [query, setQuery] = useState("");
-  const [family, setFamily] = useState(ANY);
-  const [weakness, setWeakness] = useState(ANY);
-  const [region, setRegion] = useState(ANY);
-  const [from, setFrom] = useState<number | null>(null);
-  const [to, setTo] = useState<number | null>(null);
-  const [knownOnly, setKnownOnly] = useState(false);
+  const known = useAtomValue(knownBestiaryAtom);
+  const [filters, setFilters] = useAtom(bestiaryBrowseAtom);
+  const { query, family, weakness, region, from, to, knownOnly } = filters;
+  const set =
+    <K extends keyof BestiaryFilters>(key: K) =>
+    (value: BestiaryFilters[K]) =>
+      setFilters((now) => ({ ...now, [key]: value }));
+  const setQuery = set("query");
+  const setFamily = set("family");
+  const setWeakness = set("weakness");
+  const setRegion = set("region");
+  const setFrom = set("from");
+  const setTo = set("to");
+  const setKnownOnly = set("knownOnly");
   const { index, strings } = props;
   return (
     <section

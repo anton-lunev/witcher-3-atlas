@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import { page, userEvent } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
-import { bestiarySaveAtom } from "../../src/monsters/bestiary-save.ts";
+import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
 import { param, prepare } from "../agent/fixture.ts";
 import { atRest, fill, quiet, serve } from "../browser.ts";
 import { inOpenMap, openApp, restoreUrl } from "../open-app.ts";
@@ -69,11 +69,9 @@ test.each([
 
 test("the browser keeps its filters across tabs and a save narrows it by entry ID", async () => {
   const registry = AtomRegistry.make({
-    initialValues: [
-      [bestiarySaveAtom, { known: new Set([bestiary.entries[0]!.id]), unlocked: new Set() }],
-    ],
+    initialValues: [[knownBestiaryAtom, new Set([bestiary.entries[0]!.id])]],
   });
-  onTestFinished(registry.mount(bestiarySaveAtom));
+  onTestFinished(registry.mount(knownBestiaryAtom));
   const { router } = await openApp("/fixture-land", registry);
   await tab().click();
   await expect.element(row(wolf).getByText("Level 5–7", { exact: true })).toBeVisible();
@@ -139,4 +137,23 @@ test("search returns one monster across regions and opens the same shareable vie
   await expect.element(view.getByText("1 spawn site in this region")).toBeVisible();
   expect(param("monster")).toBe(WOLF);
   expect(param("sel")).toBeNull();
+});
+
+test("the filters stay through a visit to another region's view", async () => {
+  await openApp("/fixture-land");
+  await tab().click();
+  const nameFilter = () => library().getByRole("searchbox", { name: en.monster.browse.nameFilter });
+  await nameFilter().fill("wolf");
+  await expect.element(row(en.monster.browse.unnamed)).not.toBeInTheDocument();
+  await row(wolf).click();
+  const view = page.getByRole("region", { name: heading(wolf) });
+  await quiet();
+  await view.getByText("Other Land", { exact: true }).click();
+  await expect.poll(() => location.pathname).toBe("/other-land");
+  await view
+    .getByRole("button", { name: fill(en.monster.view.close, { heading: heading(wolf) }) })
+    .click();
+  await expect.element(nameFilter()).toHaveValue("wolf");
+  await expect.element(row(wolf)).toBeVisible();
+  expect(row(en.monster.browse.unnamed).query()).toBeNull();
 });

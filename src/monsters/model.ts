@@ -171,6 +171,14 @@ export function levelLabel(
     : t("catalog.range", { min, max: formatNumber(levelMax, language) });
 }
 
+// The level enemy upscaling gives against the player's level P: max(base, P), exact for the
+// common ability level 1 (docs/data-sources.md, Bestiary, Level). Undefined when P raises nothing.
+export function upscaledLevel(level: LevelRange, player: number): LevelRange | undefined {
+  if (player <= level.level) return undefined;
+  const highest = Math.max(level.levelMax ?? level.level, player);
+  return { level: player, levelMax: highest === player ? undefined : highest };
+}
+
 export interface Drops {
   readonly guaranteed: ReadonlyArray<LootEntry>;
   readonly possible: ReadonlyArray<LootEntry>;

@@ -34,14 +34,14 @@ function whenText(spawn: MonsterSpawn, t: TFunction, language: string | undefine
 }
 
 // The body of a monster pin's card: where and when the spawn is out, then each of its entries.
-// The save's knowledge comes from the save join: `known` entries and `unlocked` paragraph GUIDs.
+// A save adds the entries it knows, the paragraph GUIDs it unlocked and the player's level.
 export function MonsterCard(props: {
   readonly spawn: MonsterSpawn;
   readonly index: BestiaryIndex;
   readonly strings: StringsFile | undefined;
   readonly known?: ReadonlySet<BestiaryId> | undefined;
   readonly unlocked?: ReadonlySet<string> | undefined;
-  readonly upscaled?: ((entry: BestiaryId) => number | undefined) | undefined;
+  readonly playerLevel?: number | undefined;
   readonly onShowAll?: ((entry: BestiaryId) => void) | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -72,7 +72,7 @@ export function MonsterCard(props: {
             controlName={names[row]}
             loot={loot}
             level={levelOf(each)}
-            upscaled={props.upscaled?.(each.entry)}
+            playerLevel={props.playerLevel}
             limit={each.limit}
             known={props.known?.has(each.entry)}
             unlocked={props.unlocked}

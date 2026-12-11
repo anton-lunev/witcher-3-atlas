@@ -8,11 +8,11 @@ import { regionName } from "../data/names.ts";
 import type { AtlasEntry, BestiaryId, RegionId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { parseRegionSearch } from "../state/url.ts";
+import { knownBestiaryAtom, saveBestiaryAtom } from "../saves/save-view.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
 import { PANEL, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
-import { bestiarySaveAtom } from "./bestiary-save.ts";
 import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
 import { MonsterEntry } from "./MonsterEntry.tsx";
 
@@ -33,7 +33,8 @@ export function MonsterView(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const loot = successOf(useDataAtom(lootAtom));
-  const save = useAtomValue(bestiarySaveAtom);
+  const save = useAtomValue(saveBestiaryAtom);
+  const known = useAtomValue(knownBestiaryAtom);
   const headingId = useId();
   const { index, region, strings } = props;
   const entry = index?.entries.get(props.id);
@@ -128,9 +129,9 @@ export function MonsterView(props: {
             controlName={t("monster.view.detailsOf", { name })}
             loot={loot}
             level={level}
-            known={save?.known.has(entry.id)}
+            known={known?.has(entry.id)}
             unlocked={save?.unlocked}
-            upscaled={level === undefined ? undefined : save?.upscaled?.(entry.id, level.level)}
+            playerLevel={save?.playerLevel}
             textOpen
           />
         </ItemTipsProvider>
