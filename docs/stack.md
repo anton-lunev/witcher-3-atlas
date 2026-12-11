@@ -260,7 +260,7 @@ Share of queries passed, all locales:
 | match-sorter | 94% | 88% | 93% | 0% | 0% | 78% | 0% | 19 ms | 3.9 KB |
 | Fuse.js, defaults | 96% | 92% | 77% | 93% | 94% | 78% | 36% | 113 ms | 10.4 KB |
 
-- Chosen MiniSearch settings: the tokenizer and fold above as `tokenize` and `processTerm`; search with `prefix: true`, `combineWith: "AND"`, `fuzzy` as a function (off under 4 characters, 1 edit under 6, otherwise 2), `weights: { fuzzy: 0.2, prefix: 0.6 }`, and `boostDocument` favouring shorter names. MiniSearch counts a swap as two edits, which is why fuzzy allows 2.
+- Chosen MiniSearch settings: the tokenizer and fold above as `tokenize` and `processTerm`; search with `prefix: true`, `combineWith: "AND"`, `fuzzy` as a function (off under 4 characters, 1 edit under 6, otherwise 2) used only for a query that finds nothing without it, `weights: { fuzzy: 0.2, prefix: 0.6 }`, and `boostDocument` favouring shorter names. MiniSearch counts a swap as two edits, which is why fuzzy allows 2.
 - Build the index in the browser from the locale's strings. It took 56 ms for 13,800 strings. A serialized index was larger than the strings it was built from (257 to 313 KB against 191 to 245 KB gzipped) and does not contain the display text, so do not ship one.
 - Search can run on the main thread at this size.
 - MiniSearch: first published 2018, no dependencies, written in TypeScript, 7.2 million weekly downloads. No release since 2025-09-16; the maintainer was still answering issues in autumn 2026.

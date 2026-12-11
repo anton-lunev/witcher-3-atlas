@@ -56,8 +56,8 @@ test("typing lists the matching places, best first, with the first one active", 
   await field().fill("fixture");
   await expect.element(page.getByRole("listbox", { name: en.search.results })).toBeVisible();
   expect(options()).toEqual([
-    "Fixture Mill, Signpost · near Fixture Crossing · Velen",
-    "Fixture Crossing, Signpost · near Fixture Mill · Velen",
+    "Fixture Mill, Signpost · near Fixture Crossing · in Velen",
+    "Fixture Crossing, Signpost · near Fixture Mill · in Velen",
   ]);
   await expect.element(page.getByRole("group", { name: en.search.groups.places })).toBeVisible();
   await expect.element(option("Fixture Mill")).toHaveAttribute("aria-selected", "true");
@@ -150,8 +150,8 @@ test("two results that would read the same are numbered, and each chooses its ow
   await expect
     .poll(options)
     .toEqual([
-      "Hollow tree (1), near Fixture Crossing · Velen",
-      "Hollow tree (2), near Fixture Crossing · Velen",
+      "Hollow tree (1), near Fixture Crossing · in Velen",
+      "Hollow tree (2), near Fixture Crossing · in Velen",
     ]);
   await option("Hollow tree (2)").click();
   expect(picked()).toEqual(["fixture-land/HollowTree/tree_b"]);
@@ -473,6 +473,31 @@ test("a group shows its first results and a Show all option, and an agent sees e
   await expect.element(more).not.toBeInTheDocument();
 });
 
+test("Show all stops at a limit and says how many it left out", async () => {
+  const count = 250;
+  const ids = Array.from(
+    { length: count },
+    (_, number) => `91001${String(number).padStart(3, "0")}`,
+  );
+  serveSearch(
+    ids.map((id, number) =>
+      featureJson(`place_${number}`, "RoadSign", number, 0, { nameStringId: id }),
+    ),
+    Object.fromEntries(ids.map((id, number) => [id, `Place ${number}`])),
+  );
+  await mount();
+  // One letter matches every name.
+  await field().fill("p");
+  await option(fill(en.search.more.places, { formatted: count })).click();
+  const note = fill(en.search.limited, { shown: 200, total: count });
+  await expect.element(page.getByRole("option", { name: note })).toBeVisible();
+  expect(options()).toHaveLength(201);
+  await expect
+    .element(page.getByRole("option", { name: note }))
+    .toHaveAttribute("aria-disabled", "true");
+  expect(picked()).toEqual([]);
+});
+
 // Wolfsbane: picked from a herb, found in a chest, sold by two merchants, at known places; mead is
 // sold only in Skellige, by a merchant there.
 const WOLFSBANE = Schema.decodeSync(SearchFile)({
@@ -565,6 +590,23 @@ test("an item is one row; choosing it opens its sources on the page, with no lis
   await expect.poll(() => items).toEqual(["9100110"]);
   await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
   await expect.element(field()).toHaveValue("Wolfsbane");
+  expect(picked()).toEqual([]);
+});
+
+test("a Gwent card is one row however many places give it, and choosing it opens its sources", async () => {
+  serveSearchFile(
+    Schema.decodeSync(SearchFile)({
+      ...Schema.encodeSync(SearchFile)(WOLFSBANE),
+      cards: [{ nameStringId: "9100120", won: [], sold: [0, 1], found: [3], quests: [] }],
+    }),
+    { ...WOLFSBANE_NAMES, "9100120": "Werewolf" },
+  );
+  const items: Array<StringId> = [];
+  await renderSearch(chosen, items);
+  await field().fill("werewolf");
+  await expect.poll(options).toEqual(["Werewolf, Sold by 2 merchants · Found in 1 place"]);
+  await option("Werewolf").click();
+  await expect.poll(() => items).toEqual(["9100120"]);
   expect(picked()).toEqual([]);
 });
 
