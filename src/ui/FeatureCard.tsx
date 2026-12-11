@@ -135,11 +135,10 @@ export function FeatureCard({
         <h3 className="relative px-11 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
           {props.title}
         </h3>
-        {/* Centred on the title band at its right end; 44 px high on a touch screen (docs/ui.md section 10). */}
         <CloseButton
           label={t("feature.close")}
           onClick={props.onClose}
-          className="absolute right-1 bottom-0 h-10.75 pointer-coarse:h-11"
+          className="absolute right-1 bottom-0"
         />
       </div>
       {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. The

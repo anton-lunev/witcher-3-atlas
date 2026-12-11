@@ -145,9 +145,8 @@ test("a place card opens compact, half the window high, with its title, X and Ex
   const room = getComputedStyle(heading);
   expect(room.paddingLeft).toBe(room.paddingRight);
   expect(Number.parseFloat(room.paddingRight)).toBeGreaterThanOrEqual(close.width);
-  // On the band's own box: it ends where the title block does, as tall as the band (43 px).
   expect(close.bottom).toBe(band.bottom);
-  expect(close.height).toBeGreaterThanOrEqual(43);
+  expect([close.width, close.height]).toEqual([44, 44]);
   expect(rect(control(en.feature.expand).element()).top).toBeGreaterThanOrEqual(rect(body).bottom);
   await view.unmount();
 });

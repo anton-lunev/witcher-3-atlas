@@ -78,11 +78,10 @@ export function QuestStartCard(props: {
         <h3 className="relative px-11 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
           {title}
         </h3>
-        {/* The place card's ×, on the band's right end (docs/ui.md §6.8). */}
         <CloseButton
           label={t("feature.close")}
           onClick={props.onClose}
-          className="absolute right-1 -bottom-2.25 h-10.75 pointer-coarse:h-11"
+          className="absolute right-1 -bottom-2.25"
         />
       </div>
       <div data-details className="mt-3.25 flex flex-col items-center px-3.5 text-center">
