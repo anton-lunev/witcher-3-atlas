@@ -60,17 +60,10 @@ import {
   withoutUnplaced,
 } from "./template-scan.ts";
 import { mayBelongToQuest, readQuestItems } from "./quest-items.ts";
+import { type QuestGiveScan, givesByTag, questGiversOf, readQuestGives } from "./quest-givers.ts";
 import {
-  type QuestGiveScan,
-  type TagGive,
-  givesByTag,
-  questGiversOf,
-  readQuestGives,
-} from "./quest-givers.ts";
-import {
-  type QuestPlacements,
-  type TagMiss,
   joinQuestPlacements,
+  questPlacedRow,
   withPlacedContainers,
   withPlacedTables,
 } from "./quest-placed.ts";
@@ -264,6 +257,11 @@ async function buildItems(
   const { index: loot, dropped } = withoutUnplaced(allLoot, usedTables);
   const ngPlus = readNewGamePlusSwaps(context.game);
   const shown = usedItemsOf(loot, usedTables, ngPlus);
+  const mapped = usedItemsOf(
+    loot,
+    new Set([...usedTables].filter((name) => loot.tables.get(name)?.placed !== true)),
+    ngPlus,
+  );
   const catalog = catalogItemsOf(context, loot, shown);
   const drafts = (names: Iterable<string>): ReadonlyArray<ItemDraft> =>
     [...names].flatMap((name) => loot.items.get(name) ?? []);
@@ -356,35 +354,11 @@ async function buildItems(
         account: readAccountRewards(context.game),
         unlootable: templates?.unlootable ?? new Set(),
         givers,
+        placedOnly: new Set([...shown].filter((name) => !mapped.has(name))),
       },
       catalog.skipped,
     ),
   };
-}
-
-const TAG_MISSES: Record<TagMiss, string> = {
-  "no-entity": "no positioned entity carries the tag",
-  "several-entities": "several positioned entities carry the tag",
-  "not-a-container": "the one entity is no container",
-  "no-template": "the one entity's template is not in the game",
-};
-
-// The `quest-placed` row: the tags quest blocks put items on, those joined to one container.
-function reportQuestPlacements(
-  context: ExtractContext,
-  byTag: ReadonlyMap<string, ReadonlyArray<TagGive>>,
-  placements: QuestPlacements,
-): void {
-  const missed = [...placements.missed.values()];
-  context.coverage.source({
-    family: "quest-placed",
-    found: byTag.size,
-    emitted: [...placements.joined.values()].reduce((sum, tags) => sum + tags.length, 0),
-    skipped: (Object.keys(TAG_MISSES) as Array<TagMiss>).map((miss) => ({
-      reason: TAG_MISSES[miss],
-      count: missed.filter((each) => each === miss).length,
-    })),
-  });
 }
 
 /** The `templates` coverage row: what the template pass read and what it made tables of. */
@@ -551,7 +525,6 @@ async function extractOpened(
     new Map([...scans].map(([id, scan]) => [id, scan.placements.tagged])),
   );
   const loot = withPlacedTables(scannedLoot, questPlacements);
-  reportQuestPlacements(context, placedTags, questPlacements);
   // Before the regions: a picture is fitted over its floors in every region.
   const pictures = picturePass(
     game,
@@ -902,6 +875,7 @@ async function extractOpened(
           { templates: gwentSources.templates, quests: questTitles },
           gwentPictures,
         );
+  context.coverage.source(questPlacedRow(placedTags, questPlacements, containerTables));
   const lootFile =
     loot.tables.size === 0
       ? undefined

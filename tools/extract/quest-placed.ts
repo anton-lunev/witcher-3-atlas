@@ -13,13 +13,19 @@ import {
 } from "./loot-placements.ts";
 import type { LootIndex, LootTableDraft } from "./loot.ts";
 import type { TagGive } from "./quest-givers.ts";
+import type { SourceCount } from "./report.ts";
 
 export const PLACED_PREFIX = "placed ";
 const NO_LEVEL = { min: 0, max: 0 };
 const decodeQuestId = Schema.decodeSync(QuestId);
 
 // Why a tag a quest puts items on draws no pin.
-export type TagMiss = "no-entity" | "several-entities" | "not-a-container" | "no-template";
+export type TagMiss =
+  | "no-entity"
+  | "several-entities"
+  | "not-a-container"
+  | "no-template-reference"
+  | "no-template";
 
 export interface QuestPlacements {
   readonly tables: ReadonlyArray<LootTableDraft>;
@@ -27,7 +33,7 @@ export interface QuestPlacements {
   readonly givers: ReadonlyMap<string, LootGiver>;
   // The tables each joined placement gets, by the collector's own placement object.
   readonly placed: ReadonlyMap<LootPlacement, ReadonlyArray<string>>;
-  // Joined tags by region, and the tags left in the catalogue by reason.
+  // The tables of each joined tag, and the tags left in the catalogue by reason.
   readonly joined: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly missed: ReadonlyMap<string, TagMiss>;
 }
@@ -79,7 +85,7 @@ function tablesOf(
   });
 }
 
-// Joins each tag of `byTag` to the one positioned entity of every region's `tagged` that carries it,
+// Joins each tag of `byTag` to the one positioned entity of all regions' `tagged` that carries it,
 // when that entity is a container; any other tag stays in the catalogue, by reason.
 export function joinQuestPlacements(
   game: Game,
@@ -106,25 +112,25 @@ export function joinQuestPlacements(
   const joined = new Map<string, Array<string>>();
   const missed = new Map<string, TagMiss>();
   for (const [tag, gives] of [...byTag].toSorted(([one], [other]) => Order.String(one, other))) {
-    const found = [...tagged].flatMap(([region, tags]) =>
-      (tags.get(tag) ?? []).map((entity) => ({ region, entity })),
-    );
+    const found = [...tagged.values()].flatMap((tags) => tags.get(tag) ?? []);
     const [only] = found;
     const miss: TagMiss | undefined =
       only === undefined
         ? "no-entity"
         : found.length > 1
           ? "several-entities"
-          : !isContainer(only.entity)
+          : !isContainer(only)
             ? "not-a-container"
-            : only.entity.placement === undefined
-              ? "no-template"
-              : undefined;
-    if (miss !== undefined || only?.entity.placement === undefined) {
+            : only.placement !== undefined
+              ? undefined
+              : only.templated
+                ? "no-template"
+                : "no-template-reference";
+    const placement = only?.placement;
+    if (miss !== undefined || placement === undefined) {
       missed.set(tag, miss ?? "no-entity");
       continue;
     }
-    const { placement } = only.entity;
     for (const { table, quest } of tablesOf(tag, gives, fileOf)) {
       tables.push(table);
       givers.set(table.name, {
@@ -132,8 +138,8 @@ export function joinQuestPlacements(
         ...(quest === undefined ? {} : { quest: decodeQuestId(quest) }),
       });
       placed.set(placement, [...(placed.get(placement) ?? []), table.name]);
+      joined.set(tag, [...(joined.get(tag) ?? []), table.name]);
     }
-    joined.set(only.region, [...(joined.get(only.region) ?? []), tag]);
   }
   return { tables, files, givers, placed, joined, missed };
 }
@@ -177,4 +183,37 @@ export function withPlacedContainers(
     return tables === undefined ? placement : { ...placement, placed: tables };
   };
   return { containers: [...containers, ...extra].map(withTables), added: extra };
+}
+
+const TAG_MISSES: Record<TagMiss, string> = {
+  "no-entity": "no positioned entity carries the tag",
+  "several-entities": "several positioned entities carry the tag",
+  "not-a-container": "the one entity is no container",
+  "no-template-reference": "the one entity names no template",
+  "no-template": "the one entity's template is not in the game",
+};
+const NOT_EMITTED = "the one container is left out: a repeat, or in a region without detail";
+
+// The `quest-placed` coverage row: the tags quest blocks put items on, and those whose one
+// container is written, its tables among `containerTables`.
+export function questPlacedRow(
+  byTag: ReadonlyMap<string, ReadonlyArray<TagGive>>,
+  placements: QuestPlacements,
+  containerTables: ReadonlySet<string>,
+): SourceCount {
+  const missed = [...placements.missed.values()];
+  const joined = [...placements.joined.values()];
+  const emitted = joined.filter((tables) => tables.some((table) => containerTables.has(table)));
+  return {
+    family: "quest-placed",
+    found: byTag.size,
+    emitted: emitted.length,
+    skipped: [
+      ...(Object.keys(TAG_MISSES) as Array<TagMiss>).map((miss) => ({
+        reason: TAG_MISSES[miss],
+        count: missed.filter((each) => each === miss).length,
+      })),
+      { reason: NOT_EMITTED, count: joined.length - emitted.length },
+    ],
+  };
 }

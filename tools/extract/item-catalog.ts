@@ -80,6 +80,8 @@ export interface CatalogSources {
   readonly unlootable?: ReadonlySet<string>;
   /** The quests whose files give or place each item (`readQuestGivers`). */
   readonly givers?: QuestGivers;
+  /** Shown items whose only map places are quest-placed tables. */
+  readonly placedOnly?: ReadonlySet<string>;
 }
 
 const decodeQuestId = Schema.decodeSync(QuestId);
@@ -124,11 +126,14 @@ export function buildItemCatalog(
       ...(sources.rewards.get(name) ?? []),
       ...(givers?.rewards.get(name) ?? []),
     ]);
-    // Only the view of an item with no place reads these, so a shown item carries none.
+    // Only the view of an item with no place reads these, so a shown item carries none; one whose
+    // only places a quest fills keeps the quests that hand it over, its placed tables name the rest.
     const unplaced = !shown.has(name);
-    const givenBy = unplaced
-      ? ascending(givers?.given.get(name) ?? []).filter((each) => !rewardOf.includes(each))
-      : [];
+    const questPlaced = sources.placedOnly?.has(name) === true;
+    const givenBy =
+      unplaced || questPlaced
+        ? ascending(givers?.given.get(name) ?? []).filter((each) => !rewardOf.includes(each))
+        : [];
     const by = craftedBy.get(name);
     // Only an item with no other way the catalogue knows; a drop's way the page checks itself. A
     // quest that hands the item to Geralt is a way; one that puts it on someone is not.
@@ -155,11 +160,11 @@ export function buildItemCatalog(
           )
         : [];
     const unnamedQuest =
-      !unplaced || rewardOf.length + givenBy.length + placedBy.length > 0
+      !(unplaced || questPlaced) || rewardOf.length + givenBy.length + placedBy.length > 0
         ? undefined
         : givers?.unnamedGiven.has(name) === true
           ? ("given" as const)
-          : notGiven === undefined && givers?.unnamedPlaced.has(name) === true
+          : unplaced && notGiven === undefined && givers?.unnamedPlaced.has(name) === true
             ? ("placed" as const)
             : undefined;
     if (quest !== undefined) questIds.add(quest);

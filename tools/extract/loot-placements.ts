@@ -101,10 +101,11 @@ export interface LootPlacement {
   readonly placed?: ReadonlyArray<string>;
 }
 
-// A positioned entity that carries a tag a quest puts items on. `placement` is absent when the
-// game lacks its template, and is the same object as in `containers` when it holds loot.
+// A positioned entity that carries a tag a quest puts items on. `placement` is absent when it names
+// no template or the game lacks it, and is the same object as in `containers` when it holds loot.
 export interface TaggedEntity {
   readonly className: string;
+  readonly templated: boolean;
   readonly placement: LootPlacement | undefined;
   readonly listed: boolean;
 }
@@ -317,7 +318,12 @@ export function createLootPlacementCollector(
         for (const tag of tags) {
           taggedEntities.set(tag, [
             ...(taggedEntities.get(tag) ?? []),
-            { className: entity.className, placement, listed },
+            {
+              className: entity.className,
+              templated: entity.template !== undefined,
+              placement,
+              listed,
+            },
           ]);
         }
         if (listed) continue;

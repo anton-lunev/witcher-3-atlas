@@ -139,7 +139,7 @@ export function ContainerContents(props: {
   const poolSection = (rolls: CountRange) => t("catalog.rolls", { number: range(rolls) });
   const quests = new Map((props.loot?.quests ?? []).map((quest) => [quest.id, quest]));
   // docs/ui.md section 6.8: what a quest puts here, under its quest's title when the atlas names it.
-  const placed = (list?.placed ?? []).map(({ quest, entries }) => {
+  const titled = (list?.placed ?? []).map(({ quest, entries }) => {
     const raw =
       quest === undefined ? undefined : textOf(props.strings, quests.get(quest)?.titleStringId);
     const title = raw === undefined ? undefined : plainGameText(raw);
@@ -152,6 +152,20 @@ export function ContainerContents(props: {
           ? t("catalog.placed")
           : t("catalog.placedDuring", { quest: title ?? t("gwent.unnamedQuest") }),
     };
+  });
+  // Quests without a title read alike, so each of them is numbered.
+  const placed = titled.map((group, index) => {
+    const same = titled.filter((each) => each.section === group.section);
+    return same.length === 1
+      ? group
+      : {
+          ...group,
+          section: t("quests.numbered", {
+            name: group.section,
+            number: titled.slice(0, index + 1).filter((each) => each.section === group.section)
+              .length,
+          }),
+        };
   });
   const groups =
     list === undefined
@@ -200,7 +214,7 @@ export function ContainerContents(props: {
           <Group key={group.quest ?? ""} heading={t("catalog.placed")}>
             {group.quest === undefined ? null : (
               <div className="grid pb-1">
-                <QuestLink quest={group.quest} title={group.title} owner={t("catalog.placed")} />
+                <QuestLink quest={group.quest} title={group.title} owner={group.section} />
               </div>
             )}
             <Entries

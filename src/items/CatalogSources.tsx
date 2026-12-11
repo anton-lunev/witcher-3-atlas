@@ -27,11 +27,7 @@ export function CatalogSources(props: {
   const { t } = useTranslation();
   const { entry, strings, ways } = props;
   const notLoot = (quests: ReadonlyArray<QuestRef>) =>
-    quests.filter(
-      (quest) =>
-        !ways?.quests.some((each) => each.id === quest.id) &&
-        !ways?.placed.some((each) => each.id === quest.id),
-    );
+    quests.filter((quest) => !ways?.quests.some((each) => each.id === quest.id));
   const groups = [
     { heading: t("items.givenIn"), quests: notLoot(entry.givenBy) },
     { heading: t("items.placedIn"), quests: notLoot(entry.placedBy) },

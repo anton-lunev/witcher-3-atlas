@@ -108,7 +108,7 @@ test("a container shows what each quest puts in it, under the quest's link when 
   const link = page.getByRole("button", {
     name: fill(en.catalog.questLinkOf, {
       label: fill(en.catalog.questLink, { name: "The Fixture Errand" }),
-      owner: en.catalog.placed,
+      owner: fill(en.catalog.placedDuring, { quest: "The Fixture Errand" }),
     }),
   });
   await link.click();
@@ -147,5 +147,56 @@ test("the item view names the quests that put the item in a container, and says 
     .toBeVisible();
   await expect.element(page.getByText(en.items.placedUnknown)).toBeVisible();
   expect(page.getByRole("heading", { name: en.items.questLoot }).query()).toBeNull();
+  await view.unmount();
+});
+
+test("two quests without a journal title each get a numbered group, so no name repeats", async () => {
+  await i18nReady;
+  const other = "A0000000-00000000-00000000-00000002";
+  const third = "A0000000-00000000-00000000-00000003";
+  const untitled = Schema.decodeSync(LootFile)({
+    ...Schema.encodeSync(LootFile)(loot),
+    tables: [
+      { ...Schema.encodeSync(LootFile)(loot).tables[0]!, giver: { _tag: "Quest", quest: other } },
+      { ...Schema.encodeSync(LootFile)(loot).tables[1]!, giver: { _tag: "Quest", quest: third } },
+    ],
+    quests: [{ id: other }, { id: third }],
+  });
+  const view = await render(
+    <OpenQuest value={(quest) => () => quest}>
+      <ContainerContents
+        details={{ file, container: file.containers[0]! }}
+        loot={untitled}
+        strings={strings}
+        failed={false}
+      />
+    </OpenQuest>,
+  );
+  const section = (number: string) =>
+    fill(en.quests.numbered, {
+      name: fill(en.catalog.placedDuring, { quest: en.gwent.unnamedQuest }),
+      number,
+    });
+  for (const number of ["1", "2"]) {
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: fill(en.catalog.questLinkOf, {
+            label: fill(en.catalog.questLink, { name: en.gwent.unnamedQuest }),
+            owner: section(number),
+          }),
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: fill(en.catalog.itemIn, { name: "Fixture Report", section: section(number) }),
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+  }
   await view.unmount();
 });

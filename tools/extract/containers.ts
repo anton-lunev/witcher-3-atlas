@@ -304,6 +304,12 @@ export function buildContainers(
   const places = createNearIndex(REPEAT_METRES);
   // The Collectibles rule, so each hollow tree and beehive pin keeps exactly its own container.
   const collectiblePlaces = createNearIndex(REPEAT_DISTANCE, { strict: true });
+  // Whichever sorts first, a copy without quest-placed items yields to a filled one at its spot.
+  const filled = createNearIndex(REPEAT_METRES);
+  for (const placement of containers) {
+    if (placement.placed !== undefined && !isCollectible(kindOf(placement)))
+      filled.add(placement.template.path, placement.position);
+  }
   const floorOf = floorLocator(interiors);
   const drafts: Array<ContainerDraft> = [];
   for (const placement of containers.toSorted(byVisibilityAndPlace)) {
@@ -337,7 +343,10 @@ export function buildContainers(
       // Containers that hold different quest-placed items are not copies: the Camerlengo's reports
       // share one shelf, closer than REPEAT_METRES.
       const placeKey = [template.path, ...(placement.placed ?? [])].join("\n");
-      if (places.near(placeKey, placement.position)) {
+      if (
+        places.near(placeKey, placement.position) ||
+        (placement.placed === undefined && filled.near(template.path, placement.position))
+      ) {
         skipped.place++;
         continue;
       }

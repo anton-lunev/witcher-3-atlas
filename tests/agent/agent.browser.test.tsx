@@ -815,15 +815,20 @@ test("an agent finds a notable item, and the loot groups stand open", async () =
   await expect
     .element(card().getByRole("button", { name: questLink("Fixture Seal"), exact: true }))
     .toBeVisible();
-  // The errand that left the map links it too, named after the group.
+  // The errand that left the map links it too, named after its group.
   await expect
-    .element(card().getByRole("button", { name: questLink(en.catalog.placed), exact: true }))
+    .element(
+      card().getByRole("button", {
+        name: questLink(fill(en.catalog.placedDuring, { quest: "The Fixture Errand" })),
+        exact: true,
+      }),
+    )
     .toBeVisible();
   expect(expectEveryoneNamed()).toEqual(
     expect.arrayContaining([
       questLink("Fixture Letter"),
       questLink("Fixture Seal"),
-      questLink(en.catalog.placed),
+      questLink(fill(en.catalog.placedDuring, { quest: "The Fixture Errand" })),
       fill(en.catalog.itemIn, {
         name: "Fixture Map",
         section: fill(en.catalog.placedDuring, { quest: "The Fixture Errand" }),
