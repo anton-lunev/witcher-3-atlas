@@ -689,8 +689,8 @@ test("a spawn's drops must be its entry's, and its uncertain drops its own", () 
     each.entry === WOLF_GUID
       ? {
           ...each,
-          drops: ["_monster__Fixture_wolf", "_monster__Fixture_other"],
-          uncertainDrops: ["_monster__Fixture_bat"],
+          drops: ["_monster__Fixture_other"],
+          uncertainDrops: ["_monster__Fixture_wolf"],
         }
       : each,
   );
@@ -698,7 +698,7 @@ test("a spawn's drops must be its entry's, and its uncertain drops its own", () 
   const at = `${spawn.id} in ${monsters}`;
   expect(validateDist(dist)).toEqual([
     `drop table not in its entry: _monster__Fixture_other of ${at}`,
-    `uncertain drop table not in the spawn's drops: _monster__Fixture_bat of ${at}`,
+    `uncertain drop table not in the spawn's drops: _monster__Fixture_wolf of ${at}`,
   ]);
 });
 

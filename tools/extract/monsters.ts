@@ -642,8 +642,8 @@ function spawnDrops(
 ): Pick<MonsterSpawnEntry, "drops" | "uncertainDrops"> {
   const own = members.map(({ template }) => drops(template));
   const tables = [...new Set(own.flatMap((each) => each?.tables ?? []))].toSorted(Order.String);
-  if (tables.length === 0) return {};
   const uncertain = tables.filter((table) => own.some((each) => !each?.certain.has(table)));
+  // An empty list keeps the card from falling back to other templates' tables.
   return { drops: tables, ...(uncertain.length === 0 ? {} : { uncertainDrops: uncertain }) };
 }
 
@@ -653,7 +653,7 @@ function entriesOf(
   creatures: ReadonlyArray<SpawnCreature>,
   join: JoinTemplate,
   carried: (item: string) => ItemId | undefined,
-  drops: SpawnDrops,
+  drops: SpawnDrops | undefined,
 ): {
   readonly entries: ReadonlyArray<MonsterSpawnEntry>;
   readonly placements: ReadonlyArray<Omit<Placement, "encounter">>;
@@ -706,7 +706,7 @@ function entriesOf(
       ...(shown && levelMax > level ? { levelMax } : {}),
       ...(limit === undefined ? {} : { limit }),
       ...spawnTraits(members, carried),
-      ...spawnDrops(members, drops),
+      ...(drops === undefined ? {} : spawnDrops(members, drops)),
     };
   });
   return { entries, placements };
@@ -740,7 +740,7 @@ export function resolveSpawns(
   join: JoinTemplate,
   floorAt: ((position: WorldPosition) => FloorId | undefined) | undefined,
   carried: (item: string) => ItemId | undefined = () => undefined,
-  drops: SpawnDrops = () => undefined,
+  drops?: SpawnDrops,
 ): ResolvedSpawns {
   const placements: Array<Placement> = [];
   const records = drafts.flatMap((draft) => {

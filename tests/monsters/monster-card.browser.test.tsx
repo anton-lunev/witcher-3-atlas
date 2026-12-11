@@ -151,15 +151,45 @@ test("the card says when and where the spawn is out, then the entry's level, wea
   await view.unmount();
 });
 
-test("an item the loot file lacks or leaves unnamed takes its name and icon from the item catalogue", async () => {
+test("the card uses the spawn's drops and certainty together, falling back only for older files", async () => {
+  await i18nReady;
+  const wolf = bestiary.entries[0]!;
+  const uncertain = bestiaryIndex({
+    ...bestiary,
+    entries: [{ ...wolf, uncertainDrops: wolf.drops }],
+  });
+  const value = registry();
+  const card = (entry: (typeof wolves.entries)[number]) =>
+    shell(
+      <MonsterCard spawn={{ ...wolves, entries: [entry] }} index={uncertain} strings={strings} />,
+      value,
+    );
+  const drops = page.getByRole("region", {
+    name: fill(en.monster.dropsOf, { name: "Fixture Wolf" }),
+  });
+  const [legacy] = wolves.entries;
+  const view = await render(card(legacy));
+  await expect.element(drops.getByText(en.catalog.may, { exact: true })).toBeVisible();
+  await view.rerender(card({ ...legacy, drops: wolf.drops }));
+  await expect.element(drops.getByText(en.catalog.always, { exact: true })).toBeVisible();
+  await view.rerender(card({ ...legacy, drops: wolf.drops, uncertainDrops: wolf.drops }));
+  await expect.element(drops.getByText(en.catalog.may, { exact: true })).toBeVisible();
+  await view.rerender(card({ ...legacy, drops: [] }));
+  await expect.element(drops.getByText("Wolf Trophy")).toBeVisible();
+  expect(drops.getByText("Wolf Pelt").query()).toBeNull();
+  await view.unmount();
+});
+
+test("an item the loot file leaves unnamed takes its name, icon and quest title from the item catalogue", async () => {
   await i18nReady;
   const OIL_ICON = "data/items/fixture_oil.0123456789abcdef.webp";
+  const questId = "A0000000-00000000-00000000-00000010";
   const catalog = Schema.decodeSync(ItemCatalogFile)({
     items: [
       { id: "fixture_oil", nameStringId: "9001160", category: "oil", icon: OIL_ICON },
-      { id: "wolf_pelt", nameStringId: "9001161", category: "crafting" },
+      { id: "wolf_pelt", nameStringId: "9001161", category: "crafting", questId },
     ],
-    quests: [],
+    quests: [{ id: questId, titleStringId: "9001162" }],
   });
   const value = AtomRegistry.make({
     initialValues: [
@@ -177,7 +207,11 @@ test("an item the loot file lacks or leaves unnamed takes its name and icon from
         catalogStringsAtom(DEFAULT_LOCALE),
         AsyncResult.success({
           locale: "en",
-          strings: { "9001160": "Catalogue Oil", "9001161": "Catalogue Pelt" },
+          strings: {
+            "9001160": "Catalogue Oil",
+            "9001161": "Catalogue Pelt",
+            "9001162": "The Lost Pelt",
+          },
         }),
         { skipInitialRun: true },
       ],
@@ -196,6 +230,9 @@ test("an item the loot file lacks or leaves unnamed takes its name and icon from
     name: fill(en.monster.dropsOf, { name: "Fixture Wolf" }),
   });
   await expect.element(drops.getByText("Catalogue Pelt")).toBeVisible();
+  await expect
+    .element(drops.getByText(fill(en.catalog.questLink, { name: "The Lost Pelt" })))
+    .toBeVisible();
   await view.unmount();
 });
 
@@ -392,7 +429,6 @@ test("the card adds the spawn's health type, flight, resistances by value, immun
     [...resistances(name).element().querySelectorAll("tr")].map((row) =>
       [...row.children].map((cell) => cell.textContent),
     );
-  // Highest first; the game's own name where its string table has one.
   expect(rows("Fixture Wolf")).toEqual([
     ["Force", "2.8%–4.2%"],
     ["Fire", "-20%"],
@@ -464,7 +500,7 @@ test("the card adds the spawn's health type, flight, resistances by value, immun
   // ends one list inset from the row's edge, as the icon slot starts one inset from its left.
   const first = resistances("Fixture Wolf").element().querySelector("tr")!;
   expect(Math.abs(box(first).height - line(pelt).height)).toBeLessThanOrEqual(0.5);
-  const value = text(first.querySelector("td")!);
+  const value = text(first.querySelector("td > span")!);
   const forceName = text(first.querySelector("th > span > span:last-child")!);
   expect(Math.abs(value.bottom - forceName.bottom)).toBeLessThanOrEqual(0.5);
   const sign = entry.getByText("Aard", { exact: true }).element().closest("li")!;
@@ -498,6 +534,10 @@ test("the card adds the spawn's health type, flight, resistances by value, immun
   const rowsOf = resistances("FixtureDrowner").element().querySelectorAll("tr");
   expect(rowsOf).toHaveLength(1);
   const words = rowsOf[0]!.querySelector("th > span > span:last-child")!;
+  expect(words.textContent).toBe(
+    "Physical, Slashing, Piercing, Bludgeoning, Monster, and Elemental",
+  );
+  expect(rowsOf[0]!.querySelector("td")?.textContent).toBe("25%");
   const range = document.createRange();
   range.selectNodeContents(words);
   const lines = [...new Set([...range.getClientRects()].map(({ bottom }) => Math.round(bottom)))];

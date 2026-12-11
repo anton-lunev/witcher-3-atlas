@@ -172,6 +172,8 @@ const spawnTraits = {
   ],
   immunities: ["Burning"],
   carries: ["Wyvern mutagen"],
+  drops: entry.drops,
+  uncertainDrops: entry.drops,
 };
 
 test("an entry's and a spawn's traits round-trip", () => {
