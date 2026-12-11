@@ -1,12 +1,11 @@
 import { lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { Order, Record, Schema } from "effect";
 import {
   AtlasEntry,
   CoverageReport,
   type FeatureId,
   type FloorId,
-  LocaleTag,
   type Feature,
   type MerchantId,
   type MerchantSource,
@@ -54,7 +53,14 @@ import { type ItemDraft, type LootIndex, buildLoot, readLootIndex, usedItemsOf }
 import { lootGivers } from "./loot-givers.ts";
 import { mayBelongToQuest, readQuestItems } from "./quest-items.ts";
 import { readRewardItems } from "./quest-rewards.ts";
-import { type StringTable, keyHash, readStringTable } from "./locales.ts";
+import { type StringTable, keyHash } from "./locales.ts";
+import {
+  ENGLISH_TABLE,
+  SHIPPED_TABLES,
+  discoverTables,
+  localeStrings,
+  readLocaleTable,
+} from "./locale-tables.ts";
 import { byKey, stableJson } from "./json.ts";
 import type { FitVerdict } from "./picture-fit.ts";
 import type { RoomVerdict } from "./room-fit.ts";
@@ -127,10 +133,11 @@ export interface ExtractContext {
   useKey(key: string): StringId | undefined;
 }
 
-const ENGLISH = "en";
 const DATA = "data";
 const ATLAS_FILE = "atlas.json";
 const NOT_IN_TABLE = "not in the English table";
+const NO_LOCALE_TAG = "no locale tag for this table name";
+const SHIPPED_NOT_FOUND = "a shipped table the game does not have";
 
 /** The file in `<out>/data` that marks the output as written by the extractor, which a later run may then replace. */
 export const EXPORT_MARKER = ".atlas-export";
@@ -290,7 +297,9 @@ async function extractOpened(
   detailRegions: ReadonlyArray<string> | undefined,
   roomFit: boolean,
 ): Promise<AtlasEntry> {
-  const english = readStringTable(game.stringTable(ENGLISH));
+  const tables = discoverTables(game.root);
+  const englishFiles = tables.tables.find((found) => found.table === ENGLISH_TABLE)?.files ?? [];
+  const english = readLocaleTable(englishFiles, game.stringTable(ENGLISH_TABLE));
   const coverage = createCoverage();
   const dataDir = join(out, DATA);
   const marked = new Map<StringId, string>();
@@ -735,31 +744,66 @@ async function extractOpened(
   const search = buildSearch(context, written, lootFile?.file, gwentFile);
   const completion = buildCompletion(context, written);
 
-  const strings = Record.fromEntries(marked);
-  const locale = Schema.decodeSync(LocaleTag)(ENGLISH);
-  const stringsFile = writeHashed(
-    join(dataDir, "strings"),
-    ENGLISH,
-    "json",
-    stableJson(encodeStrings({ locale, strings })),
-  );
-  const itemStrings = Record.fromEntries([...itemMarked].filter(([id]) => !marked.has(id)));
-  const itemStringsFile =
-    lootFile === undefined
-      ? undefined
-      : writeHashed(
-          join(dataDir, "strings"),
-          `items-${ENGLISH}`,
-          "json",
-          stableJson(encodeStrings({ locale, strings: itemStrings })),
-        );
+  const englishItems = new Map([...itemMarked].filter(([id]) => !marked.has(id)));
+  const stringsDir = join(dataDir, "strings");
+  const writtenLocales = new Map<string, AtlasEntry["locales"][number]>();
+  for (const found of tables.tables) {
+    const table = found.table === ENGLISH_TABLE ? english : readLocaleTable(found.files, "");
+    const main = localeStrings(marked, table);
+    const items = localeStrings(englishItems, table);
+    const shipped = SHIPPED_TABLES.includes(found.table);
+    coverage.locale({
+      table: found.table,
+      tag: found.tag,
+      files: found.files.map((file) => relative(game.root, file).split(sep).join("/")),
+      shipped,
+      fallbacks: {
+        strings: main.fallbacks,
+        itemStrings: lootFile === undefined ? 0 : items.fallbacks,
+      },
+    });
+    if (!shipped) continue;
+    const locale = found.tag;
+    const stringsFile = writeHashed(
+      stringsDir,
+      locale,
+      "json",
+      stableJson(encodeStrings({ locale, strings: Record.fromEntries(main.strings) })),
+    );
+    const itemStringsFile =
+      lootFile === undefined
+        ? undefined
+        : writeHashed(
+            stringsDir,
+            `items-${locale}`,
+            "json",
+            stableJson(encodeStrings({ locale, strings: Record.fromEntries(items.strings) })),
+          );
+    writtenLocales.set(found.table, {
+      tag: locale,
+      table: found.table,
+      strings: `${DATA}/strings/${stringsFile}`,
+      ...(itemStringsFile === undefined
+        ? {}
+        : { itemStrings: `${DATA}/strings/${itemStringsFile}` }),
+    });
+  }
+  for (const file of tables.unknown) {
+    coverage.unresolved({ kind: "text-table", reference: file, reason: NO_LOCALE_TAG });
+  }
+  const locales = SHIPPED_TABLES.flatMap((table) => {
+    const written = writtenLocales.get(table);
+    if (written === undefined) {
+      coverage.unresolved({ kind: "text-table", reference: table, reason: SHIPPED_NOT_FOUND });
+      return [];
+    }
+    return [written];
+  });
   coverage.source({
     family: "item-strings",
     found: itemMarked.size,
-    emitted: Object.keys(itemStrings).length,
-    skipped: [
-      { reason: "in the strings file", count: itemMarked.size - Object.keys(itemStrings).length },
-    ],
+    emitted: englishItems.size,
+    skipped: [{ reason: "in the strings file", count: itemMarked.size - englishItems.size }],
   });
   coverage.source({
     family: "strings",
@@ -779,16 +823,7 @@ async function extractOpened(
     schemaVersion: 1,
     gameBuild: game.build,
     regions: entries,
-    locales: [
-      {
-        tag: locale,
-        table: ENGLISH,
-        strings: `${DATA}/strings/${stringsFile}`,
-        ...(itemStringsFile === undefined
-          ? {}
-          : { itemStrings: `${DATA}/strings/${itemStringsFile}` }),
-      },
-    ],
+    locales,
     coverage: `${DATA}/${coverageFile}`,
     legend: `${DATA}/${legend}`,
     ...(pinSymbols === undefined ? {} : { pinSymbols: `${DATA}/${pinSymbols}` }),

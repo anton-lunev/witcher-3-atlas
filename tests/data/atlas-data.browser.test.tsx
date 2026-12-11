@@ -286,6 +286,31 @@ test("a locale the entry does not list fails without a request of its own", asyn
   expect(urls(spy)).toEqual(["/atlas.json"]);
 });
 
+test("any listed locale's strings and catalogue strings load, and an unlisted one fails for both", async () => {
+  const RU = "data/strings/ru.1111111111111111.json";
+  const RU_ITEMS = "data/strings/items-ru.2222222222222222.json";
+  const spy = serve({
+    ...ALL,
+    "/atlas.json": {
+      ...ENTRY,
+      locales: [...ENTRY.locales, { tag: "ru", table: "ru", strings: RU, itemStrings: RU_ITEMS }],
+    },
+    [`/${RU}`]: { locale: "ru", strings: { "9000000": "Фикстурный край" } },
+    [`/${RU_ITEMS}`]: { locale: "ru", strings: { "9000740": "Грифонья броня" } },
+  });
+  const [strings, catalog, unlisted] = await withData((data) =>
+    Effect.all([
+      data.strings(locale("ru")),
+      data.catalogStrings(locale("ru")),
+      Effect.flip(data.catalogStrings(locale("de"))),
+    ]),
+  );
+  expect(strings).toEqual({ locale: "ru", strings: { "9000000": "Фикстурный край" } });
+  expect(catalog.strings).toEqual({ "9000000": "Фикстурный край", "9000740": "Грифонья броня" });
+  expect(unlisted).toMatchObject({ _tag: "ManifestNotListedError", id: "de" });
+  expect(urls(spy)).toEqual(["/atlas.json", `/${RU_ITEMS}`, `/${RU}`]);
+});
+
 test("the interface elements are undefined, with no request, when the entry names none", async () => {
   const spy = serve(ALL);
   expect(await withData((data) => data.uiElements)).toBeUndefined();

@@ -10,6 +10,7 @@ import { denseLabelsPart } from "./dense-labels.ts";
 import { gwentPart } from "./gwent.ts";
 import { interiorsPart } from "./interiors.ts";
 import { merchantsPart } from "./merchants.ts";
+import { RUSSIAN_LANGUAGE_KEY, RUSSIAN_MISSING, RUSSIAN_TEXTS } from "./locales.ts";
 import { lootPart } from "./loot.ts";
 import { pinSymbolsPart } from "./pin-symbols.ts";
 import { pinsPart } from "./pins.ts";
@@ -83,7 +84,8 @@ function writeFile(file: string, bytes: Uint8Array): void {
 /**
  * Writes the fixture game root of `parts` to `outDir`: the bundles,
  * the texture cache, an obfuscated English table, a plain `ar` table with the
- * same strings, an executable whose build is `0.0.0.1`, the fixture saves in `saves/`
+ * same strings, an obfuscated `ru` table with a few texts translated and one
+ * missing (`tools/fixtures/locales.ts`), an executable whose build is `0.0.0.1`, the fixture saves in `saves/`
  * (`tools/fixtures/save.ts`) and the marker file.
  * Bundle entries and textures are sorted by path, strings by ID, keys by hash.
  *
@@ -136,6 +138,16 @@ export function buildFixtureGame(
   writeFile(
     paths.stringTable("ar"),
     writeStringTable({ languageKey: PLAIN_LANGUAGE_KEY, strings, keys }),
+  );
+  writeFile(
+    paths.stringTable("ru"),
+    writeStringTable({
+      languageKey: RUSSIAN_LANGUAGE_KEY,
+      strings: strings
+        .filter(({ id }) => !RUSSIAN_MISSING.has(id))
+        .map((entry) => ({ ...entry, text: RUSSIAN_TEXTS.get(entry.id) ?? entry.text })),
+      keys,
+    }),
   );
   const [, x64Executable] = paths.executables;
   writeFile(x64Executable, writeExecutable(BUILD));
