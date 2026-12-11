@@ -54,15 +54,13 @@ const strings = {
   strings: { ...monsterStrings.strings, "9001150": "Beast Oil", "9001151": "Wolf Pelt" },
 } as typeof monsterStrings;
 
-const registry = () =>
+const registry = (
+  descriptions = AsyncResult.success<typeof bestiaryStrings | undefined>(bestiaryStrings),
+) =>
   AtomRegistry.make({
     initialValues: [
       [lootAtom, AsyncResult.success(loot), { skipInitialRun: true }],
-      [
-        bestiaryStringsAtom(DEFAULT_LOCALE),
-        AsyncResult.success(bestiaryStrings),
-        { skipInitialRun: true },
-      ],
+      [bestiaryStringsAtom(DEFAULT_LOCALE), descriptions, { skipInitialRun: true }],
     ],
   });
 
@@ -204,6 +202,15 @@ test("with a save the bestiary text shows the paragraphs it unlocked", async () 
     .element(page.getByText(fill(en.monster.hiddenParagraphs_other, { number: 2 })))
     .toBeVisible();
   await view.unmount();
+});
+
+test("a locale without a bestiary text file shows unavailable when the disclosure opens", async () => {
+  await i18nReady;
+  const value = registry(AsyncResult.success(undefined));
+  await render(shell(<MonsterCard spawn={wolves} index={index} strings={strings} />, value));
+  await entryTrigger().click();
+  await expect.element(page.getByRole("status")).toHaveTextContent(en.catalog.unavailable);
+  await expect.element(spoilers()).not.toBeInTheDocument();
 });
 
 test("a nest's card links the spawns it holds", async () => {

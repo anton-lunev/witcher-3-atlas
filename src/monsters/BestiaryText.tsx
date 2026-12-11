@@ -1,6 +1,7 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { AsyncResult } from "effect/reactivity";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -56,6 +57,8 @@ function Paragraphs(props: {
     bestiaryStringsAtom(useAtomValue(activeLocaleAtom)),
   );
   const texts = successOf(result);
+  const unavailable =
+    isSettledFailure(result) || (AsyncResult.isSuccess(result) && !result.waiting);
   const { shown, hidden } = shownParagraphs(entry, props.unlocked, revealed.has(entry.id));
   return (
     <>
@@ -67,9 +70,7 @@ function Paragraphs(props: {
         />
       )}
       {entry.descriptions.length > 0 && texts === undefined ? (
-        <p role="status">
-          {isSettledFailure(result) ? t("catalog.unavailable") : t("catalog.loading")}
-        </p>
+        <p role="status">{unavailable ? t("catalog.unavailable") : t("catalog.loading")}</p>
       ) : null}
       {texts === undefined
         ? null
@@ -81,7 +82,7 @@ function Paragraphs(props: {
               </p>
             );
           })}
-      {hidden === 0 ? null : (
+      {texts === undefined || hidden === 0 ? null : (
         <div className="grid gap-1">
           <p className="text-w3-sub">
             {t("monster.hiddenParagraphs", {
