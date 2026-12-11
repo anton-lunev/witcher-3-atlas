@@ -524,3 +524,28 @@ test("a container name the strings file lacks and a featured total that is not t
     `unknown string: 9999999 in ${full}`,
   ]);
 });
+
+test("every listed locale must hold the English string IDs in its own two files", () => {
+  const dist = goodDist();
+  const ru = entryOf(dist).locales.find((locale) => locale.tag === "ru");
+  if (ru?.itemStrings === undefined) throw new Error("the fixture ships ru with item strings");
+  const stringsPath = join(dist, ru.strings);
+  const itemsPath = join(dist, ru.itemStrings);
+  const strings = readJson(stringsPath) as { strings: Record<string, string> };
+  const items = readJson(itemsPath) as { strings: Record<string, string> };
+  const [dropped] = Object.keys(strings.strings);
+  const [moved] = Object.keys(items.strings);
+  if (dropped === undefined || moved === undefined) throw new Error("the ru files hold texts");
+  const { [dropped]: _, ...fewer } = strings.strings;
+  writeFileSync(stringsPath, JSON.stringify({ locale: "en", strings: { ...fewer, [moved]: "x" } }));
+  expect(validateDist(dist)).toEqual(
+    [
+      "strings file of ru names en",
+      `item string also in the strings file of ru: ${moved}`,
+      "strings file of ru does not hold the English string IDs",
+    ].toSorted(),
+  );
+  rmSync(itemsPath);
+  writeFileSync(stringsPath, JSON.stringify(strings));
+  expect(validateDist(dist)).toEqual([`missing file: ${ru.itemStrings}`]);
+});

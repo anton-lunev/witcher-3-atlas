@@ -76,6 +76,15 @@ Layout of a `.w3strings` file, little-endian. A TypeScript decoder written from 
 - Quest titles were not among the keyed strings in a spot check (`Family Matters`), so they must be reached by ID from the journal files.
 - Not verified: the UTF-16LE layout of versions 162 and 163, and other game builds.
 
+**Shipped locales** (since 2026-12-11, `tools/extract/locale-tables.ts`). The extractor finds every `content/content0/*.w3strings` and every expansion's `dlc/<name>/content/*.w3strings`, which older builds kept apart (this installation has none); `mods` is never read. A file name maps to its locale tag by the plan's Task 6 table; any other name is an unresolved `text-table` row in the coverage report and is not read. An expansion table only adds the IDs and keys the base game's table lacks. Every table found is decoded and its fallbacks counted under the coverage report's `locales`, but only the tables of `SHIPPED_TABLES` are written: English and Russian, by the owner's ruling of 2026-12-11. Each shipped locale's `strings/<tag>.<hash>.json` and `strings/items-<tag>.<hash>.json` hold exactly the string IDs of English's two files; an ID the table lacks, or holds empty where English has text, keeps the English text and is a fallback. `tools/validate-dist.ts` checks that every listed locale holds the English IDs in the same two files.
+
+| Measure | Build 5.0.0.1145604 |
+|---|---|
+| Fallbacks, strings file / item strings file | `ru` 0 / 1 (1076984 "Key to katakan lair"); all 18: `ar` 1 / 2, `hu` 1 / 1, `pl` 0 / 3, `cz`, `de`, `fr`, `zh` 0 / 2, `esmx` and `kr` 0 / 0, every other table 0 / 1. The strings-file fallbacks are 1086308 (`ar`) and 1061003 (`hu`); the item ones are mostly 1062564 "Patrol Gone Missing - Reward" and 1076984 |
+| Russian text | 9,950 of the 9,961 shipped IDs (99.9%) contain Cyrillic; 7 are the same as English, all Latin names such as "Veni Vidi Vigo". Quest titles with Cyrillic: base 278 of 280, Hearts of Stone 26 of 26, Blood and Wine 83 of 83 |
+| Shipped `en` + `ru` | 2,492,479 bytes, 719,693 gzip (level 9); the largest file is `ru` at 1,463,842 bytes, 371,327 gzip; `en` is 912,524, 315,927 gzip |
+| All 18, if shipped | 20,112,706 bytes, 6,404,426 gzip; the largest is `ar` at 1,743,707 bytes (presentation forms take three UTF-8 bytes) |
+
 ## Bundles
 
 Layout of a `.bundle` file in `content/content0/bundles`, little-endian. Read on 2026-12-07 from build `5.0.0.1145604` with a reader that listed and decoded every entry in all 31 bundles; each decoded entry matched its recorded length and CRC-32. The older community description of the format has 320-byte records with a timestamp; this build's records differ, as below.
