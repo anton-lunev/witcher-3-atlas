@@ -1,6 +1,6 @@
 /** The fixture's Russian texts; every other fixture string keeps its English text in the `ru` table. */
 export const RUSSIAN_TEXTS: ReadonlyMap<number, string> = new Map([
-  [175619, "Трактирщик"],
+  [175619, "Трактирщик фикстуры"],
   [9000000, "Фикстурный край"],
   [9000400, "Поручение фикстуры"],
   [9000740, "Грифонья броня фикстуры"],
