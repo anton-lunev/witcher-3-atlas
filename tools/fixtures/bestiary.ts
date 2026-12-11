@@ -1,0 +1,444 @@
+import type { FixturePart } from "./build.ts";
+import {
+  type FixtureChunk,
+  type FixtureProperty,
+  optionalProp,
+  prop,
+  writeResource,
+} from "./write-resource.ts";
+
+// Invented stand-ins for the bestiary journals, their aliases, the kill rule of `npc.ws` and the
+// monster templates (docs/superpowers/plans/2026-12-11-monsters.md, sections 2 and 10).
+const BUNDLE = "startup.bundle";
+
+export const WOLF_LVL1 = "characters/npc_entities/monsters/fixture_wolf_lvl1.w2ent";
+export const WOLF_LVL2 = "characters/npc_entities/monsters/fixture_wolf_lvl2.w2ent";
+export const HOUND_CONTRACT = "characters/npc_entities/monsters/fixture_hound_contract.w2ent";
+export const BAT = "dlc/bob/data/characters/npc_entities/monsters/fixture_bat.w2ent";
+export const GHOST = "characters/npc_entities/monsters/fixture_ghost.w2ent";
+export const BANDIT = "characters/npc_entities/humans/fixture_bandit.w2ent";
+
+const guidOf = (n: number): string =>
+  `BE570000-00000000-00000000-${n.toString(16).toUpperCase().padStart(8, "0")}`;
+
+export const FAMILY_GUID = guidOf(1);
+const EMPTY_FAMILY_GUID = guidOf(2);
+const VIRTUAL_FAMILY_GUID = guidOf(3);
+export const WOLF_N = 0x10;
+export const HOUND_N = 0x20;
+export const BAT_N = 0x30;
+const ORPHAN_N = 0x40;
+export const WOLF_GUID = guidOf(WOLF_N);
+export const HOUND_GUID = guidOf(HOUND_N);
+export const BAT_GUID = guidOf(BAT_N);
+const MISSING_PARENT_GUID = guidOf(0xff);
+
+const BESTIARY = "gameplay/journal/bestiary";
+const BOB_BESTIARY = "dlc/bob/journal/bestiary";
+export const WOLF_JOURNAL = `${BESTIARY}/fixture_wolf.journal`;
+export const HOUND_JOURNAL = `${BESTIARY}/fixture_hound.journal`;
+export const BAT_JOURNAL = `${BOB_BESTIARY}/fixture_bat.journal`;
+const FAMILY_JOURNAL = `${BESTIARY}/fixturebeasts.journal`;
+
+interface JournalEntry {
+  readonly className: string;
+  readonly properties: ReadonlyArray<FixtureProperty>;
+  readonly children?: ReadonlyArray<JournalEntry>;
+}
+
+// As `writeJournal` in quests.ts: chunk 0 the resource, then the entries in tree order.
+function writeJournal(root: JournalEntry, imports: ReadonlyArray<string> = []): Uint8Array {
+  const chunks: Array<FixtureChunk> = [
+    {
+      className: "CJournalResource",
+      properties: [prop("entry", "ptr:CJournalBase", { chunk: 1 })],
+    },
+  ];
+  const add = ({ className, properties, children = [] }: JournalEntry, parent: number): number => {
+    const index = chunks.length;
+    chunks.push({ className, parent, properties: [] });
+    const pointers = children.map((child) => ({ chunk: add(child, index) }));
+    chunks[index] = {
+      className,
+      parent,
+      properties: [
+        ...properties,
+        ...(pointers.length === 0
+          ? []
+          : [prop("children", "array:2,0,ptr:CJournalContainerEntry", pointers)]),
+      ],
+    };
+    return index;
+  };
+  add(root, 0);
+  return writeResource({
+    chunks,
+    imports: imports.map((path) => ({ path, className: "CEntityTemplate", flags: 0 })),
+  });
+}
+
+const base = (guid: string, tag: string, parent?: string): ReadonlyArray<FixtureProperty> => [
+  prop("guid", "CGUID", guid),
+  prop("baseName", "String", tag),
+  prop("uniqueScriptIdentifier", "CName", tag),
+  ...optionalProp("parentGuid", "CGUID", parent),
+];
+
+interface CreatureFixture {
+  // The creature's GUID is `guidOf(n)`; its child entries take `n + 1` to `n + 15`.
+  readonly n: number;
+  readonly tag: string;
+  readonly parent: string;
+  readonly linkedParent?: string;
+  readonly name: number;
+  readonly image?: string;
+  readonly template?: string;
+  readonly weaknesses?: ReadonlyArray<string>;
+  // [index, string ID]; stored in the order given, which need not be the index order.
+  readonly descriptions: ReadonlyArray<readonly [number, number]>;
+}
+
+// The creature, its description group and the three groups every creature journal of the game holds.
+const creature = (spec: CreatureFixture): Uint8Array => {
+  const guid = guidOf(spec.n);
+  const descriptionGroup = guidOf(spec.n + 1);
+  const group = (className: string, index: number): JournalEntry => ({
+    className,
+    properties: [
+      ...base(guidOf(spec.n + 1 + index), className, guid),
+      prop("index", "Uint8", index),
+    ],
+  });
+  return writeJournal(
+    {
+      className: "CJournalCreature",
+      properties: [
+        ...base(guid, spec.tag, spec.parent),
+        ...optionalProp("linkedParentGuid", "CGUID", spec.linkedParent),
+        prop("name", "LocalizedString", { stringId: spec.name }),
+        ...optionalProp("image", "String", spec.image),
+        ...optionalProp(
+          "entityTemplate",
+          "soft:CEntityTemplate",
+          spec.template === undefined ? undefined : { import: 0 },
+        ),
+        ...optionalProp("itemsUsedAgainstCreature", "array:2,0,CName", spec.weaknesses),
+      ],
+      children: [
+        {
+          className: "CJournalCreatureDescriptionGroup",
+          properties: base(descriptionGroup, "Descriptions", guid),
+          children: spec.descriptions.map(([index, stringId], at) => ({
+            className: "CJournalCreatureDescriptionEntry",
+            properties: [
+              ...base(paragraphGuid(spec.n, index), `${spec.tag} ${at}`, descriptionGroup),
+              // 0 is the default, not stored.
+              ...optionalProp("index", "Uint8", index === 0 ? undefined : index),
+              prop("description", "LocalizedString", { stringId }),
+            ],
+          })),
+        },
+        group("CJournalCreatureHuntingClueGroup", 1),
+        group("CJournalCreatureGameplayHintGroup", 2),
+        group("CJournalCreatureVitalSpotGroup", 3),
+      ],
+    },
+    spec.template === undefined ? [] : [spec.template],
+  );
+};
+
+// The GUID of creature `n`'s paragraph at `index`.
+export const paragraphGuid = (n: number, index: number): string => guidOf(n + 8 + index);
+
+const family = (guid: string, tag: string, name: number): Uint8Array =>
+  writeJournal({
+    className: "CJournalCreatureGroup",
+    properties: [...base(guid, tag), prop("name", "LocalizedString", { stringId: name })],
+  });
+
+// An add-on's link to a base family, as `ep2virt*.journal` stores it.
+const virtualFamily = writeJournal({
+  className: "CJournalCreatureVirtualGroup",
+  properties: [
+    ...base(VIRTUAL_FAMILY_GUID, "FixtureVirtBeasts"),
+    prop("linkedObjectPath", "String", FAMILY_JOURNAL.replaceAll("/", "\\")),
+  ],
+});
+
+interface MonsterTemplate {
+  readonly entityClass?: string;
+  readonly tags?: ReadonlyArray<string>;
+  readonly level?: number;
+  readonly displayName?: number;
+  readonly abilities: ReadonlyArray<string>;
+  // Abilities of a template it includes, compiled in and marked `wasIncluded`.
+  readonly included?: ReadonlyArray<string>;
+  readonly sfx?: string;
+}
+
+// A template as the game cooks one: the entity object, then its parameters as children of chunk 0.
+const monsterTemplate = (spec: MonsterTemplate): Uint8Array =>
+  writeResource({
+    chunks: [
+      {
+        className: "CEntityTemplate",
+        properties: [prop("entityObject", "handle:CEntity", { chunk: 1 })],
+      },
+      {
+        className: spec.entityClass ?? "CNewNPC",
+        parent: 0,
+        properties: [
+          ...optionalProp("tags", "TagList", spec.tags),
+          ...optionalProp(
+            "displayName",
+            "LocalizedString",
+            spec.displayName === undefined ? undefined : { stringId: spec.displayName },
+          ),
+          ...optionalProp("level", "Uint32", spec.level),
+        ],
+      },
+      {
+        className: "CCharacterStatsParam",
+        parent: 0,
+        properties: [
+          prop("name", "String", "abilities"),
+          prop("abilities", "array:2,0,CName", spec.abilities),
+        ],
+      },
+      ...(spec.included === undefined
+        ? []
+        : [
+            {
+              className: "CCharacterStatsParam",
+              parent: 0,
+              properties: [
+                prop("wasIncluded", "Bool", true),
+                prop("name", "String", "base_abilities"),
+                prop("abilities", "array:2,0,CName", spec.included),
+              ],
+            },
+          ]),
+      ...(spec.sfx === undefined
+        ? []
+        : [
+            {
+              className: "CAnimGlobalParam",
+              parent: 0,
+              properties: [prop("sfxTag", "CName", spec.sfx)],
+            },
+          ]),
+    ],
+  });
+
+// The resource lists' aliases, with the game's backslashes and tab padding.
+const aliases = (entries: ReadonlyArray<readonly [string, string]>): Uint8Array =>
+  new TextEncoder().encode(
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      "<resources>",
+      '\t<res alias="gameplay\\fixture_sign" path="gameplay\\templates\\signs\\fixture_sign.w2ent"/>',
+      "<!-- journal bestiary -->",
+      ...entries.map(
+        ([alias, path]) => `\t<res alias="${alias}" \t\t\tpath="${path.replaceAll("/", "\\")}"/>`,
+      ),
+      "</resources>",
+      "",
+    ].join("\r\n"),
+  );
+
+// The two functions of the game's `npc.ws`, in its layout: one `if … else` chain each, the add-on's
+// first; an entry that only activates while another is inactive; and the tag that skips them all.
+const NPC_SCRIPT = [
+  "class CNewNPC extends CActor",
+  "{",
+  "\teditable var level : int;",
+  "",
+  "\tevent OnDeath( damageAction : W3DamageAction )",
+  "\t{",
+  "\t\tif ( !IsHuman() && !HasTag( 'NoBestiaryEntry' ) )",
+  "\t\t{",
+  "\t\t\tAddBestiaryKnowledge();",
+  "\t\t}",
+  "\t}",
+  "",
+  "\tfunction AddBestiaryKnowledge()",
+  "\t{",
+  "\t\tvar manager : CWitcherJournalManager;",
+  "\t\tvar resource : CJournalResource;",
+  "\t\tvar entryBase : CJournalBase;",
+  "\t\t",
+  "\t\tmanager = theGame.GetJournalManager();",
+  "\t\t",
+  "\t\tif ( AddBestiaryKnowledgeEP2() ) return;",
+  "\t\t",
+  "\t\tif ( HasAbility( 'NoJournalEntry' )) return; else",
+  "\t\tif ( GetSfxTag() == 'sfx_fixture_wolf' && HasAbility('mon_fixture_hound') )\tactivateBaseBestiaryEntryWithAlias(\"BestiaryFixtureHound\", manager); else",
+  "\t\tif ( GetSfxTag() == 'sfx_fixture_wolf' )\t\t\t\t\t\t\t\t\tactivateBaseBestiaryEntryWithAlias(\"BestiaryFixtureWolf\", manager); else",
+  "\t\tif ( HasAbility('mon_fixture_wolf_old') )",
+  "\t\t{",
+  '\t\t\tresource = (CJournalResource)LoadResource( "BestiaryFixtureBat" );',
+  "\t\t\tif ( resource )",
+  "\t\t\t{",
+  "\t\t\t\tentryBase = resource.GetEntry();",
+  "\t\t\t\tif ( entryBase )",
+  "\t\t\t\t{",
+  "\t\t\t\t\tif ( manager.GetEntryStatus( entryBase ) == JS_Inactive )",
+  "\t\t\t\t\t{",
+  '\t\t\t\t\t\tactivateBaseBestiaryEntryWithAlias("BestiaryFixtureWolf", manager);',
+  "\t\t\t\t\t}",
+  "\t\t\t\t}",
+  "\t\t\t}",
+  "\t\t}",
+  "\t}",
+  "",
+  "\tfunction AddBestiaryKnowledgeEP2() : bool",
+  "\t{",
+  "\t\tvar manager : CWitcherJournalManager;",
+  "\t\tmanager = theGame.GetJournalManager();",
+  "\t\t",
+  "\t\tif ( HasTag('fixture_bat') || ( HasAbility('mon_fixture_bat') && !HasAbility('mon_fixture_tame') ) )\t{ activateBaseBestiaryEntryWithAlias(\"BestiaryFixtureBat\", manager); return true; }",
+  "\t\t",
+  "\t\treturn false;",
+  "\t}",
+  "}",
+  "",
+].join("\r\n");
+
+const resource = (path: string, bytes: Uint8Array) => ({
+  bundle: BUNDLE,
+  path,
+  compression: 1 as const,
+  bytes,
+});
+
+export const bestiaryPart: FixturePart = {
+  resources: [
+    resource(FAMILY_JOURNAL, family(FAMILY_GUID, "FixtureBeasts", 9001100)),
+    resource(
+      `${BESTIARY}/fixtureempty.journal`,
+      family(EMPTY_FAMILY_GUID, "FixtureEmpty", 9001105),
+    ),
+    resource(`${BOB_BESTIARY}/fixturevirtbeasts.journal`, virtualFamily),
+    resource(
+      WOLF_JOURNAL,
+      creature({
+        n: WOLF_N,
+        tag: "FixtureWolf",
+        parent: FAMILY_GUID,
+        name: 9001101,
+        image: "bestiary_fixture_wolf.png",
+        weaknesses: ["Fixture Bolt", "Igni"],
+        // Stored out of index order.
+        descriptions: [
+          [1, 9001111],
+          [0, 9001110],
+        ],
+      }),
+    ),
+    resource(
+      HOUND_JOURNAL,
+      creature({
+        n: HOUND_N,
+        tag: "FixtureHound",
+        parent: FAMILY_GUID,
+        name: 9001102,
+        image: "bestiary_fixture_hound.png",
+        template: HOUND_CONTRACT,
+        weaknesses: ["Aard"],
+        descriptions: [[0, 9001112]],
+      }),
+    ),
+    resource(
+      BAT_JOURNAL,
+      creature({
+        n: BAT_N,
+        tag: "FixtureBat",
+        parent: VIRTUAL_FAMILY_GUID,
+        linkedParent: FAMILY_GUID,
+        name: 9001103,
+        image: "bestiary_fixture_bat.png",
+        descriptions: [[0, 9001113]],
+      }),
+    ),
+    // A creature whose parent no journal holds: no family, left out.
+    resource(
+      `${BESTIARY}/fixture_orphan.journal`,
+      creature({
+        n: ORPHAN_N,
+        tag: "FixtureOrphan",
+        parent: MISSING_PARENT_GUID,
+        name: 9001104,
+        descriptions: [[0, 9001114]],
+      }),
+    ),
+    resource(
+      "gameplay/globals/resources/gameplay.xml",
+      aliases([
+        ["BestiaryFixtureWolf", WOLF_JOURNAL],
+        ["BestiaryFixtureHound", HOUND_JOURNAL],
+      ]),
+    ),
+    resource(
+      "dlc/bob/data/gameplay/globals/resources/gameplay.xml",
+      aliases([["BestiaryFixtureBat", BAT_JOURNAL]]),
+    ),
+    resource(
+      WOLF_LVL1,
+      monsterTemplate({
+        tags: ["monster_fixture_wolf"],
+        level: 5,
+        displayName: 9001120,
+        abilities: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+      }),
+    ),
+    resource(
+      WOLF_LVL2,
+      monsterTemplate({
+        tags: ["monster_fixture_wolf"],
+        level: 7,
+        displayName: 9001120,
+        abilities: ["mon_fixture_wolf_big"],
+        included: ["mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+      }),
+    ),
+    // The rule names the wolf; the hound entry names this template itself, and wins.
+    resource(
+      HOUND_CONTRACT,
+      monsterTemplate({ level: 12, abilities: ["mon_fixture_wolf"], sfx: "sfx_fixture_wolf" }),
+    ),
+    resource(
+      BAT,
+      monsterTemplate({ tags: ["fixture_bat"], level: 30, abilities: ["mon_fixture_bat"] }),
+    ),
+    resource(
+      GHOST,
+      monsterTemplate({
+        abilities: ["NoJournalEntry", "mon_fixture_wolf"],
+        sfx: "sfx_fixture_wolf",
+      }),
+    ),
+    resource(
+      BANDIT,
+      monsterTemplate({ level: 3, displayName: 9001121, abilities: ["fixture_bandit_abl"] }),
+    ),
+  ],
+  textures: [],
+  strings: [
+    { id: 9001100, text: "Fixture Beasts" },
+    { id: 9001105, text: "Fixture Empty Family" },
+    { id: 9001101, text: "Fixture Wolf" },
+    { id: 9001102, text: "Fixture Hound" },
+    { id: 9001103, text: "Fixture Bat" },
+    { id: 9001104, text: "Fixture Orphan" },
+    { id: 9001110, text: "The fixture wolf hunts in packs." },
+    { id: 9001111, text: "Later in the story, more about the fixture wolf." },
+    { id: 9001112, text: "A hound a contract asks for." },
+    { id: 9001113, text: "A bat of the add-on." },
+    { id: 9001114, text: "A creature no family lists." },
+    { id: 9001120, text: "Wolf" },
+    { id: 9001121, text: "Bandit" },
+  ],
+  scripts: [{ path: "game/npc/npc.ws", text: NPC_SCRIPT }],
+};

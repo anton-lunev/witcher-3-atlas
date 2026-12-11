@@ -195,6 +195,19 @@ test("the fixture has an obfuscated English table and a plain second table", () 
     [9000914, "Fixture Card Strength"],
     [9000915, "Long Range<br>"],
     [9000916, "Card type"],
+    [9001100, "Fixture Beasts"],
+    [9001101, "Fixture Wolf"],
+    [9001102, "Fixture Hound"],
+    [9001103, "Fixture Bat"],
+    [9001104, "Fixture Orphan"],
+    [9001105, "Fixture Empty Family"],
+    [9001110, "The fixture wolf hunts in packs."],
+    [9001111, "Later in the story, more about the fixture wolf."],
+    [9001112, "A hound a contract asks for."],
+    [9001113, "A bat of the add-on."],
+    [9001114, "A creature no family lists."],
+    [9001120, "Wolf"],
+    [9001121, "Bandit"],
   ]);
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
@@ -229,6 +242,7 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
     "content/content0/en.w3strings",
     "content/content0/ru.w3strings",
     "content/content0/scripts/game/gameplay/containers/container.ws",
+    "content/content0/scripts/game/npc/npc.ws",
     "content/content0/scripts/game/player/playerWitcher.ws",
     "content/content0/texture.cache",
     "saves/fixture-64-no-playthrough.sav",

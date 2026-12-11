@@ -863,5 +863,16 @@
     "heading": "Language",
     "choose": "Language: {{name}}",
     "failed": "The language could not be loaded"
+  },
+  "share": {
+    "copy": "Copy link",
+    "place": "Copy link to this place",
+    "quest": "Copy link to this quest",
+    "item": "Copy link to this item",
+    "items": "Copy link to these items",
+    "view": "Copy link to this view",
+    "copied": "Link copied",
+    "manual": "Copy this link",
+    "hide": "Hide link"
   }
 }

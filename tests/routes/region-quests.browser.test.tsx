@@ -852,7 +852,10 @@ const showAt = async (
   expect(shownY).toBeCloseTo(top, 0);
 };
 const overviewCover = () => {
-  const cover = page.getByRole("button", { name: en.overview.show }).element().parentElement;
+  const cover = page
+    .getByRole("button", { name: en.overview.show })
+    .element()
+    .closest("[data-map-cover]");
   if (cover === null) throw new Error("Expected the overview's box");
   return bounds(cover);
 };

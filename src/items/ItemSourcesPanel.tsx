@@ -14,6 +14,7 @@ import type {
 import { formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { CatalogSources } from "./CatalogSources.tsx";
 import { LootSources } from "./LootSources.tsx";
@@ -71,6 +72,7 @@ export function ItemSourcesPanel(props: {
   readonly onOpenItem: (name: StringId) => void;
   readonly onRegion: (region: RegionId) => void;
   readonly onClose: () => void;
+  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
   // Asked for once the search file holds no row for the item (docs/ui.md section 6.22).
   readonly catalog?: ItemCatalogState;
   // How the loot tables give the item; undefined until the loot file loads.
@@ -192,10 +194,17 @@ export function ItemSourcesPanel(props: {
       {baseName === undefined ? null : (
         <p className={SUB}>{t("items.ngPlus", { base: baseName })}</p>
       )}
-      {props.onFit === undefined ? null : (
-        <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10 justify-self-start`}>
-          {t("items.fit")}
-        </Button>
+      {props.onFit === undefined && props.onCopyLink === undefined ? null : (
+        <div className="flex flex-wrap items-stretch gap-2.5">
+          {props.onFit === undefined ? null : (
+            <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10`}>
+              {t("items.fit")}
+            </Button>
+          )}
+          {props.onCopyLink === undefined ? null : (
+            <CopyLinkButton name={t("share.item")} onCopy={props.onCopyLink} className="min-h-10" />
+          )}
+        </div>
       )}
       {entry === undefined || catalog._tag !== "ready" ? null : (
         <CatalogSources

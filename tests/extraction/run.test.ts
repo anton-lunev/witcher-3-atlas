@@ -6,6 +6,7 @@ import { ITEM_DETAIL_SHARDS } from "../../src/data/item-details.ts";
 import { completionKeys, completionTags } from "../../src/data/completion.ts";
 import {
   type AtlasEntry,
+  BestiaryFile,
   CompletionFile,
   CompletionKeysFile,
   ContainersFile,
@@ -13,6 +14,7 @@ import {
   HerbsFile,
   LegendFile,
   MerchantsFile,
+  MonstersFile,
   QuestIndex,
   SearchFile,
   StringId,
@@ -101,6 +103,7 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
   ).toEqual([
     "atlas.json",
     "data/.atlas-export",
+    "data/bestiary.<hash>.json",
     "data/completion-keys.<hash>.json",
     "data/completion.<hash>.json",
     "data/coverage.<hash>.json",
@@ -122,8 +125,11 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/regions/fixture-land/interiors.<hash>.json",
     "data/regions/fixture-land/manifest.<hash>.json",
     "data/regions/fixture-land/merchants.<hash>.json",
+    "data/regions/fixture-land/monsters.<hash>.json",
     "data/regions/fixture-land/quests.<hash>.json",
     "data/search.<hash>.json",
+    "data/strings/bestiary-en.<hash>.json",
+    "data/strings/bestiary-ru.<hash>.json",
     "data/strings/en.<hash>.json",
     "data/strings/items-en.<hash>.json",
     "data/strings/items-ru.<hash>.json",
@@ -168,14 +174,17 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
         table: "en",
         strings: expect.stringMatching(/^data\/strings\/en\.[0-9a-f]{16}\.json$/),
         itemStrings: expect.stringMatching(/^data\/strings\/items-en\.[0-9a-f]{16}\.json$/),
+        bestiaryStrings: expect.stringMatching(/^data\/strings\/bestiary-en\.[0-9a-f]{16}\.json$/),
       },
       {
         tag: "ru",
         table: "ru",
         strings: expect.stringMatching(/^data\/strings\/ru\.[0-9a-f]{16}\.json$/),
         itemStrings: expect.stringMatching(/^data\/strings\/items-ru\.[0-9a-f]{16}\.json$/),
+        bestiaryStrings: expect.stringMatching(/^data\/strings\/bestiary-ru\.[0-9a-f]{16}\.json$/),
       },
     ],
+    bestiary: expect.stringMatching(/^data\/bestiary\.[0-9a-f]{16}\.json$/),
     coverage: expect.stringMatching(/^data\/coverage\.[0-9a-f]{16}\.json$/),
     completion: expect.stringMatching(/^data\/completion\.[0-9a-f]{16}\.json$/),
     completionKeys: expect.stringMatching(/^data\/completion-keys\.[0-9a-f]{16}\.json$/),
@@ -311,10 +320,31 @@ test("the region manifest has the map's bounds and both layers", () => {
       herbs: expect.stringMatching(/^herbs\.[0-9a-f]{16}\.json$/),
       interiors: expect.stringMatching(/^interiors\.[0-9a-f]{16}\.json$/),
       merchants: expect.stringMatching(/^merchants\.[0-9a-f]{16}\.json$/),
+      monsters: expect.stringMatching(/^monsters\.[0-9a-f]{16}\.json$/),
       quests: expect.stringMatching(/^quests\.[0-9a-f]{16}\.json$/),
     },
   });
   expect(data.features.region).toBe("fixture-land");
+});
+
+test("the bestiary, the region's monsters and each locale's descriptions decode", () => {
+  expect(Schema.decodeUnknownSync(BestiaryFile)(readJson(join(out, entry.bestiary ?? "")))).toEqual(
+    {
+      families: [],
+      entries: [],
+      quests: [],
+    },
+  );
+  expect(
+    Schema.decodeUnknownSync(MonstersFile)(
+      readJson(join(out, "data/regions/fixture-land", data.manifest.files.monsters ?? "")),
+    ),
+  ).toEqual({ region: "fixture-land", spawns: [] });
+  for (const locale of entry.locales) {
+    expect(
+      Schema.decodeUnknownSync(StringsFile)(readJson(join(out, locale.bestiaryStrings ?? ""))),
+    ).toEqual({ locale: locale.tag, strings: {} });
+  }
 });
 
 test("the two same-named pins become ~1 and ~2 with different sources and one collision entry", () => {

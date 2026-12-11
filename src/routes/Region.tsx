@@ -181,6 +181,8 @@ import {
   type PanelTab,
 } from "../ui/MapPanels.tsx";
 import { FollowPlayer } from "../saves/FollowPlayer.tsx";
+import { useCopyLink } from "../state/useCopyLink.ts";
+import { CopyLinkStatus } from "../ui/CopyLinkStatus.tsx";
 import { PlayerMarker } from "../saves/PlayerMarker.tsx";
 
 // The map fills the window at every width; from 64 rem its panels float over it, and below it
@@ -289,6 +291,7 @@ function RegionPage(): ReactNode {
   const [trackerBox, setTrackerBox] = useState<HTMLDivElement | null>(null);
   useTrackerClearance(trackerBox, desktop ? cardBox : null);
   const { search, setSearch, writeSearch, historyState } = useRegionSearch();
+  const copyLink = useCopyLink(id);
   const navigate = useNavigate();
   const { labels } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
@@ -525,6 +528,7 @@ function RegionPage(): ReactNode {
   const [arrival, setArrival] = useState(arrivalOf);
   if (arrival.region !== id) setArrival(arrivalOf());
   const fitted = useRef<typeof arrival>(undefined);
+
   useEffect(() => {
     if (fitted.current === arrival || map === undefined || mapRegion.current !== arrival.region)
       return;
@@ -1124,6 +1128,7 @@ function RegionPage(): ReactNode {
         selected={search.quest}
         onSelect={selectQuest}
         onFocus={focusObjective}
+        onCopyLink={(opener) => copyLink.copy({ quest: search.quest }, opener)}
         progressShortcut={
           shortcutKey === selectedKey || shortcutKey === startKey ? undefined : progressShortcut
         }
@@ -1227,6 +1232,7 @@ function RegionPage(): ReactNode {
         onOpenItem={(name) => openItem(name)}
         onRegion={showItemIn}
         onClose={clearItem}
+        onCopyLink={(opener) => copyLink.copy({ items: search.items }, opener)}
         className={className}
       />
     ) : itemName === undefined ? null : (
@@ -1243,6 +1249,7 @@ function RegionPage(): ReactNode {
           onOpenItem={(name) => openItem(name)}
           onRegion={showItemIn}
           onClose={clearItem}
+          onCopyLink={(opener) => copyLink.copy({ item: search.item }, opener)}
           className={className}
         />
       </OpenQuest>
@@ -1357,6 +1364,16 @@ function RegionPage(): ReactNode {
               ? undefined
               : () => goInsideSelected(selectedFloor)
           }
+          // The selection and the floor shown with it; the receiver's map frames it (docs/ui.md 6.27).
+          onCopyLink={(opener) =>
+            copyLink.copy(
+              {
+                sel: search.sel,
+                floor: search.floor ?? selected?.floorId,
+              },
+              opener,
+            )
+          }
           onClose={clearSelection}
         />
       </OpenQuest>
@@ -1370,6 +1387,7 @@ function RegionPage(): ReactNode {
         progressShortcut={shortcutKey === startKey ? progressShortcut : undefined}
         onOpen={() => openQuest(startQuest.id)}
         onClose={clearSelection}
+        onCopyLink={(opener) => copyLink.copy({ start: search.start }, opener)}
       />
     );
 
@@ -1638,6 +1656,7 @@ function RegionPage(): ReactNode {
       <span role="status" className="sr-only">
         {pinStatus}
       </span>
+      <CopyLinkStatus state={copyLink.state} onDismiss={copyLink.dismiss} />
       <MapShortcuts
         handlers={{
           search: dialogOpen ? undefined : focusSearch,
@@ -1784,6 +1803,19 @@ function RegionPage(): ReactNode {
             region={region}
             card={desktop ? cardBox : null}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
+            // What the map shows without the selection, at the sender's camera (docs/ui.md 6.27).
+            onCopyView={(opener) =>
+              copyLink.copy(
+                {
+                  ...(map === undefined ? readCamera() : cameraOfView(map.getView())),
+                  floor: search.floor,
+                  quest: search.quest,
+                  item: search.item,
+                  items: search.items,
+                },
+                opener,
+              )
+            }
           />
         </CameraMap>
       </div>

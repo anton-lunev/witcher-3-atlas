@@ -34,6 +34,7 @@ const browserProject = (
       "@ui-sdk/react/collapsible",
       "@ui-sdk/react/dialog",
       "@ui-sdk/react/drawer",
+      "@ui-sdk/react/field",
       "@ui-sdk/react/file-input",
       "@ui-sdk/react/hover-card",
       "@ui-sdk/react/input",
