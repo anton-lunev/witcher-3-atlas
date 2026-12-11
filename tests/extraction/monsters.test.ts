@@ -2,21 +2,25 @@ import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { Feature, type MonsterSpawn, MonstersFile } from "../../src/data/schema.ts";
 import { readLayer } from "../../tools/extract/layers.ts";
+import { readCommunityMerchants } from "../../tools/extract/merchants.ts";
 import {
   type JoinTemplate,
   type MonsterJoin,
+  communityDrafts,
   createMonsterCollector,
   encounterDrafts,
   entryRegions,
   mapWorldDir,
   resolveSpawns,
 } from "../../tools/extract/monsters.ts";
+import type { TaggedPlace } from "../../tools/extract/quests.ts";
 import { spawnTreesFor } from "../../tools/extract/spawn-tree.ts";
 import { u32 } from "../../tools/fixtures/encode.ts";
 import {
   type FixtureChunk,
   type FixtureProperty,
   type FixtureValue,
+  optionalProp,
   prop,
   vector,
   writeResource,
@@ -366,4 +370,270 @@ test("the map's world is the region's first area's, in the game's area order", (
   expect(mapWorldDir(areas, { gameWorld: "fixture_land" })).toBe("fixture_land");
   expect(mapWorldDir(areas, { gameWorld: "spiral" })).toBe("the_spiral");
   expect(mapWorldDir(areas, { gameWorld: "elsewhere" })).toBeUndefined();
+});
+
+// Invented communities: a wolf pack whose day phase works an action point and whose quest phase has
+// a cached place, and a bandit entry beside it; nekkers with no timetable, placed by spawn point; and
+// the pack again in the winter copy of the world.
+const PACK = "gameplay/community/fixture_wolf_pack.w2comm";
+const NEKKERS = "gameplay/community/fixture_nekkers.w2comm";
+const WINTER_PACK = "gameplay/community/fixture_winter_pack.w2comm";
+const DEN = "levels/fixture_land/living_world/den.w2l";
+const WINTER_DEN = "levels/fixture_land_winter/living_world/den.w2l";
+const HOLLOW = "levels/fixture_land/quests/hollow.w2l";
+
+interface FixturePhase {
+  readonly name: string;
+  readonly timetable?: string;
+  readonly spawnTags?: ReadonlyArray<string>;
+  readonly cached?: readonly [number, number, number];
+  // `spawnTimetable[].quantity` per slot.
+  readonly quantities?: ReadonlyArray<number>;
+}
+
+const community = (
+  imports: ReadonlyArray<string>,
+  entries: ReadonlyArray<{
+    readonly template: number;
+    readonly phases: ReadonlyArray<FixturePhase>;
+  }>,
+  timetables: ReadonlyArray<{
+    readonly name: string;
+    readonly layer: string;
+    readonly apTag: string;
+  }>,
+): Uint8Array =>
+  writeResource({
+    imports: imports.map((path) => ({ path, className: "CEntityTemplate", flags: 0 })),
+    chunks: [
+      {
+        className: "CCommunity",
+        properties: [
+          prop(
+            "communityTable",
+            "array:2,0,CSTableEntry",
+            entries.map(({ template, phases }) =>
+              struct([
+                prop("entities", "array:2,0,CSEntitiesEntry", [
+                  struct([prop("entityTemplate", "soft:CEntityTemplate", { import: template })]),
+                ]),
+                prop(
+                  "storyPhases",
+                  "array:2,0,CSStoryPhaseEntry",
+                  phases.map((phase) =>
+                    struct([
+                      prop(
+                        "storyPhaseName",
+                        "CSStoryPhaseNames",
+                        struct([prop("tags", "TagList", [phase.name])]),
+                      ),
+                      ...optionalProp("timetableName", "CName", phase.timetable),
+                      ...optionalProp("spawnPointTags", "TagList", phase.spawnTags),
+                      ...optionalProp(
+                        "spawnTimetable",
+                        "array:2,0,CSStoryPhaseSpawnTimetableEntry",
+                        phase.quantities?.map((quantity) =>
+                          struct([prop("quantity", "Int32", quantity)]),
+                        ),
+                      ),
+                      ...optionalProp(
+                        "cachedMapPinPosition",
+                        "Vector",
+                        phase.cached === undefined ? undefined : vector(...phase.cached),
+                      ),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          prop(
+            "storyPhaseTimetable",
+            "array:2,0,CSStoryPhaseTimetableEntry",
+            timetables.map(({ name, layer, apTag }) =>
+              struct([
+                prop("name", "CName", name),
+                prop("actionCategies", "array:2,0,CSStoryPhaseTimetableActionEntry", [
+                  struct([
+                    prop("actions", "array:2,0,CSStoryPhaseTimetableACategoriesTimetableEntry", [
+                      struct([
+                        prop(
+                          "layerName",
+                          "CLayerName",
+                          struct([prop("layerName", "String", layer)]),
+                        ),
+                        prop(
+                          "actionCategories",
+                          "array:2,0,CSStoryPhaseTimetableACategoriesEntry",
+                          [
+                            struct([
+                              prop("name", "CName", "work"),
+                              prop("apTags", "array:2,0,CName", [apTag]),
+                            ]),
+                          ],
+                        ),
+                      ]),
+                    ]),
+                  ]),
+                ]),
+              ]),
+            ),
+          ),
+        ],
+      },
+    ],
+  });
+
+const communityGame = gameWith({
+  [PACK]: community(
+    [WOLF, BANDIT],
+    [
+      {
+        template: 0,
+        phases: [
+          { name: "Default", timetable: "pack_day" },
+          { name: "q101_hunt", cached: [300, 40, 0] },
+        ],
+      },
+      { template: 1, phases: [{ name: "Default", timetable: "pack_day" }] },
+    ],
+    [
+      {
+        name: "pack_day",
+        layer: "living_world\\den;levels\\fixture_land\\fixture_land",
+        apTag: "wolf_den_ap",
+      },
+    ],
+  ),
+  [NEKKERS]: community(
+    [DROWNER],
+    [
+      {
+        template: 0,
+        phases: [
+          { name: "Default", spawnTags: ["nekker_sp"], cached: [510, 0, 0], quantities: [1, 3] },
+          { name: "q102_gone", spawnTags: ["nowhere_sp"] },
+          { name: "q103_wave", spawnTags: ["nekker_sp"], quantities: [0] },
+        ],
+      },
+    ],
+    [],
+  ),
+  [WINTER_PACK]: community(
+    [WOLF],
+    [{ template: 0, phases: [{ name: "Default", timetable: "winter_day", cached: [100, 0, 0] }] }],
+    [
+      {
+        name: "winter_day",
+        layer: "living_world\\den;levels\\fixture_land_winter\\fixture_land",
+        apTag: "wolf_den_ap",
+      },
+    ],
+  ),
+});
+const monsterCommunities = readCommunityMerchants(
+  communityGame,
+  (template) => join(template) !== undefined,
+);
+const place = (depotPath: string, x: number): TaggedPlace => ({
+  position: { x, y: 0, z: 0 } as never,
+  bundle: "world.bundle",
+  depotPath,
+  chunk: 0,
+});
+const PLACES: ReadonlyMap<string, ReadonlyArray<TaggedPlace>> = new Map([
+  ["wolf_den_ap", [place(DEN, 200), place(WINTER_DEN, 205)]],
+  // The winter copy stands nearest the cached place, but only the map's world places.
+  ["nekker_sp", [place(HOLLOW, 500), place(WINTER_DEN, 509), place(HOLLOW, 900)]],
+]);
+const placed = communityDrafts(
+  monsterCommunities,
+  { places: { find: (tag) => PLACES.get(tag) ?? [] }, layerPoints: new Map(), hidden: [HOLLOW] },
+  { mapWorld: "fixture_land", regionWorlds: ["fixture_land", "fixture_land_winter"] },
+);
+const communitySpawns = resolveSpawns("fixture-land" as never, placed.drafts, join, undefined);
+
+test("only a community entity whose template joins is read for the monsters", () => {
+  expect(
+    monsterCommunities.map(({ source, template }) => [source.depotPath, source.entry, template]),
+  ).toEqual([
+    [NEKKERS, 0, DROWNER],
+    [WINTER_PACK, 0, WOLF],
+    [PACK, 0, WOLF],
+  ]);
+});
+
+test("a monster community gives a spawn per place, each with its story phase", () => {
+  expect(communitySpawns.spawns).toEqual([
+    {
+      id: "fixture-land/Community/fixture_nekkers",
+      position: { x: 500, y: 0, z: 0 },
+      across: 0,
+      entries: [{ entry: "DROWNER-GUID", level: 12, limit: 3 }],
+      conditions: [
+        { _tag: "StoryPhase", phase: "Default" },
+        { _tag: "HiddenLayer", layer: HOLLOW },
+      ],
+      availability: "story",
+      expansion: "base",
+      source: {
+        _tag: "Community",
+        bundle: "world.bundle",
+        depotPath: NEKKERS,
+        entry: 0,
+        entity: 0,
+      },
+    },
+    {
+      id: "fixture-land/Community/fixture_wolf_pack~1",
+      position: { x: 200, y: 0, z: 0 },
+      across: 0,
+      entries: [{ entry: "WOLF-GUID", level: 5 }],
+      conditions: [{ _tag: "StoryPhase", phase: "Default" }],
+      availability: "story",
+      expansion: "base",
+      source: { _tag: "Community", bundle: "world.bundle", depotPath: PACK, entry: 0, entity: 0 },
+    },
+    {
+      id: "fixture-land/Community/fixture_wolf_pack~2",
+      position: { x: 300, y: 40, z: 0 },
+      across: 0,
+      entries: [{ entry: "WOLF-GUID", level: 5 }],
+      conditions: [{ _tag: "StoryPhase", phase: "q101_hunt" }],
+      availability: "story",
+      expansion: "base",
+      source: { _tag: "Community", bundle: "world.bundle", depotPath: PACK, entry: 0, entity: 0 },
+    },
+  ]);
+  expect(() =>
+    Schema.encodeSync(MonstersFile)({
+      region: "fixture-land" as never,
+      spawns: communitySpawns.spawns,
+    }),
+  ).not.toThrow();
+});
+
+test("a community phase of the winter world gives no spawn, though its tag repeats in the map's world; nor does a slot of quantity 0", () => {
+  expect(communitySpawns.spawns.some(({ source }) => source.depotPath === WINTER_PACK)).toBe(false);
+  // The nekkers' q102 phase names no world and no spawn point is placed: in no region, not counted.
+  expect(placed.phases).toEqual({ placed: 3, unplaced: 0, otherWorld: 1, none: 1 });
+});
+
+test("encounter and community spawns are ordered by their file, then chunk or entry", () => {
+  const both = resolveSpawns(
+    "fixture-land" as never,
+    [...drafts.drafts, ...placed.drafts],
+    join,
+    undefined,
+  );
+  expect(both.spawns.map(({ id }) => id)).toEqual([
+    "fixture-land/Community/fixture_nekkers",
+    "fixture-land/Community/fixture_wolf_pack~1",
+    "fixture-land/Community/fixture_wolf_pack~2",
+    ...spawns.map(({ id }) => id),
+  ]);
+  expect(both.collisions.map(({ kind, tag }) => [kind, tag])).toEqual([
+    ["Community", "fixture_wolf_pack"],
+    ["Encounter", "fixture_wolves"],
+  ]);
 });

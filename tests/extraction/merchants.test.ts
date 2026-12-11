@@ -339,7 +339,9 @@ test("an unplaced community source whose file names worlds of several regions is
       template: LOST_TRADER,
       worlds,
       // No action names a world, so the phase falls back to the file's worlds; nothing places it.
-      phases: [{ names: ["default"], cached: undefined, slots: [] }],
+      phases: [
+        { names: ["default"], cached: undefined, spawnTags: [], quantity: undefined, slots: [] },
+      ],
     });
     const resolve = (worlds: ReadonlyArray<string>) =>
       resolveMerchants(

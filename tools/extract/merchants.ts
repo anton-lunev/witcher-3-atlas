@@ -151,9 +151,13 @@ export interface EncounterMerchant {
 }
 
 /** One story phase of a community merchant. */
-interface CommunityPhase {
+export interface CommunityPhase {
   readonly names: ReadonlyArray<string>;
   readonly cached: WorldPosition | undefined;
+  // `spawnPointTags` and the largest `spawnTimetable[].quantity`, undefined unless every slot stores
+  // one; the merchants read neither, the monsters place a phase without a world by its spawn points.
+  readonly spawnTags: ReadonlyArray<string>;
+  readonly quantity: number | undefined;
   /** The timetable's slots, by start time. */
   readonly slots: ReadonlyArray<
     Slot & {
@@ -254,7 +258,7 @@ export function readMerchantSources(game: Game): MerchantSources {
   return {
     templates,
     trees: spawnTreesFor(game, (template) => templates.has(template)),
-    communities: readCommunityMerchants(game, templates),
+    communities: readCommunityMerchants(game, (template) => templates.has(template)),
     ...namedTemplates(game, templates),
   };
 }
@@ -319,10 +323,18 @@ function slotsOf<T extends { readonly time: number }>(
   }));
 }
 
-/** Every `communityTable` entity of every `CCommunity` whose template has a merchant component. */
+function quantityOf(slots: ReadonlyArray<StoredFields>): number | undefined {
+  const quantities = slots.map((slot) => slot.finite("quantity"));
+  if (quantities.length === 0 || quantities.some((quantity) => quantity === undefined)) {
+    return undefined;
+  }
+  return Math.max(...quantities.map((quantity) => quantity ?? 0));
+}
+
+/** Every `communityTable` entity of every `CCommunity` whose template `spawns` accepts. */
 export function readCommunityMerchants(
   game: Game,
-  templates: ReadonlyMap<string, MerchantTemplate>,
+  spawns: (template: string) => boolean,
 ): ReadonlyArray<CommunityMerchant> {
   const merchants: Array<CommunityMerchant> = [];
   for (const { bundle, entry } of game.list(".w2comm")) {
@@ -334,7 +346,7 @@ export function readCommunityMerchants(
     const spawned = table.some((element) =>
       element
         .records("entities")
-        .some((entity) => templates.has(entity.importPath("entityTemplate") ?? "")),
+        .some((entity) => spawns(entity.importPath("entityTemplate") ?? "")),
     );
     if (!spawned) continue;
     const worlds = new Set<string>();
@@ -371,6 +383,8 @@ export function readCommunityMerchants(
         const x = cached?.finite("X");
         return {
           names: phase.struct("storyPhaseName")?.strings("tags") ?? [],
+          spawnTags: phase.strings("spawnPointTags") ?? [],
+          quantity: quantityOf(phase.records("spawnTimetable")),
           cached:
             cached === undefined || x === undefined
               ? undefined
@@ -380,7 +394,7 @@ export function readCommunityMerchants(
       });
       for (const [entity, spawn] of element.records("entities").entries()) {
         const template = spawn.importPath("entityTemplate");
-        if (template === undefined || !templates.has(template)) continue;
+        if (template === undefined || !spawns(template)) continue;
         merchants.push({
           source: { _tag: "Community", bundle, depotPath: entry.path, entry: index, entity },
           template,
@@ -529,7 +543,7 @@ export function nameClass(conditions: ReadonlyArray<MerchantCondition>): number 
 }
 
 /** The place among `places` with the smallest summed distance to the others; the first on a tie. */
-function medoid(places: ReadonlyArray<TaggedPlace>): TaggedPlace | undefined {
+export function medoid(places: ReadonlyArray<TaggedPlace>): TaggedPlace | undefined {
   let best: TaggedPlace | undefined;
   let bestSum = Number.POSITIVE_INFINITY;
   for (const place of places) {
@@ -548,7 +562,7 @@ function medoid(places: ReadonlyArray<TaggedPlace>): TaggedPlace | undefined {
 }
 
 /** A phase before the default is picked. */
-interface RawPhase {
+export interface RawPhase {
   readonly location: MerchantLocation;
   readonly conditions: ReadonlyArray<MerchantCondition>;
 }
@@ -639,20 +653,21 @@ export const communityFamily = (depotPath: string): string =>
     .replace(/_ep\d+$/i, "")
     .toLowerCase();
 
-/** The merchants of `region` by the rules of docs/data-sources.md, Merchants. */
-export function resolveMerchants(
-  region: Pick<RegionSource, "id" | "worldDirs">,
-  input: MerchantStageInput,
-  strings: Pick<ExtractContext, "useString" | "useKey">,
-): RegionMerchants {
-  const { places, interiors, hidden } = input;
-  const here = (world: string): boolean => region.worldDirs.includes(world);
+// Where an NPC can be put to work: the region's tag index, the action points of the layers community
+// actions name, and the layers hidden at start.
+export interface PhasePlaces {
+  readonly places: Pick<TagIndex, "find">;
+  readonly layerPoints: ReadonlyMap<string, ReadonlyArray<TaggedPlace>>;
+  readonly hidden: ReadonlyArray<string>;
+}
 
-  const placedAt = (
-    place: TaggedPlace,
-    tag: string | undefined,
-    schedule: MerchantSchedule,
-  ): RawPhase => ({
+function placedAt(
+  { hidden }: PhasePlaces,
+  place: TaggedPlace,
+  tag: string | undefined,
+  schedule: MerchantSchedule,
+): RawPhase {
+  return {
     location: {
       _tag: "ActionPoint",
       position: place.position,
@@ -663,57 +678,124 @@ export function resolveMerchants(
     conditions: hiddenAtStart(place.depotPath, hidden)
       ? [{ _tag: "HiddenLayer", layer: place.depotPath }]
       : [],
-  });
-
-  /** A slot's place: its tags first, preferring places in its layers; then the action points of its layers. */
-  const placeOf = (occurrence: Occurrence, schedule: MerchantSchedule): RawPhase | undefined => {
-    for (const tag of occurrence.apTags) {
-      const all = places.find(tag);
-      const preferred = all.filter((place) =>
-        occurrence.layers.includes(place.depotPath.toLowerCase()),
-      );
-      const place = medoid(preferred.length > 0 ? preferred : all);
-      if (place !== undefined) return placedAt(place, tag, schedule);
-    }
-    if (occurrence.apTags.length > 0) return undefined;
-    for (const layer of occurrence.layers) {
-      const place = medoid(input.layerPoints.get(layer) ?? []);
-      if (place !== undefined) return placedAt(place, undefined, schedule);
-    }
-    return undefined;
   };
+}
 
-  /** The day slots' place; the night slots' only when no day slot names a place. */
+// A slot's place: its tags first, preferring places in its layers; then the action points of its layers.
+function placeOf(
+  input: PhasePlaces,
+  occurrence: Occurrence,
+  schedule: MerchantSchedule,
+): RawPhase | undefined {
+  for (const tag of occurrence.apTags) {
+    const all = input.places.find(tag);
+    const preferred = all.filter((place) =>
+      occurrence.layers.includes(place.depotPath.toLowerCase()),
+    );
+    const place = medoid(preferred.length > 0 ? preferred : all);
+    if (place !== undefined) return placedAt(input, place, tag, schedule);
+  }
+  if (occurrence.apTags.length > 0) return undefined;
+  for (const layer of occurrence.layers) {
+    const place = medoid(input.layerPoints.get(layer) ?? []);
+    if (place !== undefined) return placedAt(input, place, undefined, schedule);
+  }
+  return undefined;
+}
+
+// The day slots' place; the night slots' only when no day slot names a place.
+function placeOccurrences(
+  input: PhasePlaces,
+  occurrences: ReadonlyArray<Occurrence>,
+  fallback: MerchantLocation,
+): RawPhase {
+  // Without a fallback area, a day slot that names no tag and no layer places nobody.
+  const day = occurrences.filter(
+    (occurrence) =>
+      holdsNoon(occurrence.slot) &&
+      (fallback._tag !== "Unresolved" ||
+        occurrence.apTags.length > 0 ||
+        occurrence.layers.length > 0),
+  );
+  const schedule: MerchantSchedule = day.length > 0 ? "day" : "night";
+  const candidates = day.length > 0 ? day : occurrences;
+  for (const occurrence of candidates) {
+    const found = placeOf(input, occurrence, schedule);
+    if (found !== undefined) return found;
+  }
+  const tag = candidates.flatMap((occurrence) => occurrence.apTags)[0];
+  const named = candidates.some((occurrence) => occurrence.layers.length > 0);
+  return {
+    location:
+      tag !== undefined
+        ? { _tag: "Unresolved", reason: "tag-not-placed", tag }
+        : named
+          ? { _tag: "Unresolved", reason: "no-position" }
+          : fallback,
+    conditions: [],
+  };
+}
+
+const ownWorlds = (phase: CommunityPhase): ReadonlyArray<string> => [
+  ...new Set(phase.slots.flatMap((slot) => slot.worlds)),
+];
+
+// The worlds a community phase belongs to: its own actions', else its file's.
+export function phaseWorlds(
+  community: Pick<CommunityMerchant, "worlds">,
+  phase: CommunityPhase,
+): ReadonlyArray<string> {
+  const own = ownWorlds(phase);
+  return own.length > 0 ? own : community.worlds;
+}
+
+// A community phase's place and conditions (docs/data-sources.md, Merchants, From a phase to a place):
+// cached when its worlds all lie in the region, else its timetable's. Undefined when it is unresolved
+// and its worlds all lie elsewhere; `namesWorlds` when its own actions name a world.
+export function placeCommunityPhase(
+  input: PhasePlaces,
+  community: Pick<CommunityMerchant, "worlds">,
+  phase: CommunityPhase,
+  here: (world: string) => boolean,
+): (RawPhase & { readonly namesWorlds: boolean }) | undefined {
+  const own = ownWorlds(phase);
+  const worlds = phaseWorlds(community, phase);
+  const conditions: ReadonlyArray<MerchantCondition> = phase.names.map((name) => ({
+    _tag: "StoryPhase",
+    phase: name,
+  }));
+  if (phase.cached !== undefined && worlds.length > 0 && worlds.every(here)) {
+    return {
+      location: { _tag: "Cached", position: phase.cached, phase: phase.names[0] ?? "" },
+      conditions,
+      namesWorlds: false,
+    };
+  }
+  const resolved = placeOccurrences(
+    input,
+    phase.slots.map((slot) => ({ conditions: [], slot, apTags: slot.apTags, layers: slot.layers })),
+    { _tag: "Unresolved", reason: "no-position" },
+  );
+  if (resolved.location._tag === "Unresolved" && !worlds.some(here)) return undefined;
+  return {
+    location: resolved.location,
+    conditions: [...conditions, ...resolved.conditions],
+    namesWorlds: own.length > 0,
+  };
+}
+
+/** The merchants of `region` by the rules of docs/data-sources.md, Merchants. */
+export function resolveMerchants(
+  region: Pick<RegionSource, "id" | "worldDirs">,
+  input: MerchantStageInput,
+  strings: Pick<ExtractContext, "useString" | "useKey">,
+): RegionMerchants {
+  const { interiors } = input;
+  const here = (world: string): boolean => region.worldDirs.includes(world);
   const fromOccurrences = (
     occurrences: ReadonlyArray<Occurrence>,
     fallback: MerchantLocation,
-  ): RawPhase => {
-    // Without a fallback area, a day slot that names no tag and no layer places nobody.
-    const day = occurrences.filter(
-      (occurrence) =>
-        holdsNoon(occurrence.slot) &&
-        (fallback._tag !== "Unresolved" ||
-          occurrence.apTags.length > 0 ||
-          occurrence.layers.length > 0),
-    );
-    const schedule: MerchantSchedule = day.length > 0 ? "day" : "night";
-    const candidates = day.length > 0 ? day : occurrences;
-    for (const occurrence of candidates) {
-      const found = placeOf(occurrence, schedule);
-      if (found !== undefined) return found;
-    }
-    const tag = candidates.flatMap((occurrence) => occurrence.apTags)[0];
-    const named = candidates.some((occurrence) => occurrence.layers.length > 0);
-    return {
-      location:
-        tag !== undefined
-          ? { _tag: "Unresolved", reason: "tag-not-placed", tag }
-          : named
-            ? { _tag: "Unresolved", reason: "no-position" }
-            : fallback,
-      conditions: [],
-    };
-  };
+  ): RawPhase => placeOccurrences(input, occurrences, fallback);
 
   const sources: Array<NpcSource> = [];
   for (const encounter of input.encounters) {
@@ -756,46 +838,14 @@ export function resolveMerchants(
     let fromFile = true;
     const phases = family.flatMap((community) =>
       community.phases.flatMap((phase): ReadonlyArray<SourcedPhase> => {
-        const own = [...new Set(phase.slots.flatMap((slot) => slot.worlds))];
-        // A phase whose actions name no world falls back to the worlds of its file.
-        const worlds = own.length > 0 ? own : community.worlds;
-        const conditions: ReadonlyArray<MerchantCondition> = phase.names.map((name) => ({
-          _tag: "StoryPhase",
-          phase: name,
-        }));
-        if (phase.cached !== undefined && worlds.length > 0 && worlds.every(here)) {
-          return [
-            {
-              location: {
-                _tag: "Cached",
-                position: phase.cached,
-                phase: phase.names[0] ?? "",
-              },
-              conditions,
-              source: community.source,
-            },
-          ];
-        }
-        const resolved = fromOccurrences(
-          phase.slots.map((slot) => ({
-            conditions: [],
-            slot,
-            apTags: slot.apTags,
-            layers: slot.layers,
-          })),
-          { _tag: "Unresolved", reason: "no-position" },
-        );
-        if (resolved.location._tag === "Unresolved" && !worlds.some(here)) {
+        const placed = placeCommunityPhase(input, community, phase, here);
+        if (placed === undefined) {
           elsewhere++;
           return [];
         }
-        if (own.length > 0) fromFile = false;
+        if (placed.namesWorlds) fromFile = false;
         return [
-          {
-            location: resolved.location,
-            conditions: [...conditions, ...resolved.conditions],
-            source: community.source,
-          },
+          { location: placed.location, conditions: placed.conditions, source: community.source },
         ];
       }),
     );

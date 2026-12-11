@@ -32,8 +32,9 @@ import { createLootPlacementCollector } from "../../tools/extract/loot-placement
 import { readLootIndex } from "../../tools/extract/loot.ts";
 import { readMapSettings } from "../../tools/extract/map-settings.ts";
 import { scanMonsterTemplates } from "../../tools/extract/monster-templates.ts";
-import { createMerchantCollector } from "../../tools/extract/merchants.ts";
+import { createMerchantCollector, readCommunityMerchants } from "../../tools/extract/merchants.ts";
 import {
+  communityDrafts,
   createMonsterCollector,
   encounterDrafts,
   mapWorldDir,
@@ -267,6 +268,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       (entry) => shipped.has(entry),
     );
     const trees = spawnTreesFor(game, (template) => join(template) !== undefined);
+    const communities = readCommunityMerchants(game, (template) => join(template) !== undefined);
     const areas = readAreas(game);
     const hidden = hiddenLayerGroups(game);
     const perRegion = discoverRegions(game).map((region) => {
@@ -276,8 +278,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         trees,
         hidden,
         mapWorldDir(areas, region),
+        communities,
       );
-      scanLayers(game, region.worldDirs, [collector.visitor]);
+      const places = createTagIndex();
+      scanLayers(game, region.worldDirs, [collector.visitor, places.visitor]);
       const raw = region.pinFiles.flatMap((file) =>
         readPinFile(game, file.depotPath).map((pin) => pinFeature(pin, file.expansion, undefined)),
       );
@@ -287,7 +291,13 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         assignFeatureIds(region.id, raw).features,
       );
       const { spawns } = resolveSpawns(region.id, drafts, join, undefined);
-      return { region: region.id, spawns, nests };
+      const fromCommunities = communityDrafts(
+        communities,
+        { places, layerPoints: collector.actionPoints(), hidden },
+        { mapWorld: collector.worldDir, regionWorlds: region.worldDirs },
+      );
+      const community = resolveSpawns(region.id, fromCommunities.drafts, join, undefined).spawns;
+      return { region: region.id, spawns, nests, community, phases: fromCommunities.phases };
     });
     expect(
       perRegion.map(({ region, spawns, nests }) => [
@@ -308,9 +318,31 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]);
     const spawns = perRegion.flatMap((each) => each.spawns);
     expect(spawns).toHaveLength(723);
-    expect(new Set(spawns.flatMap(({ entries }) => entries.map(({ entry }) => entry))).size).toBe(
-      70,
-    );
+    const entriesOf = (each: typeof spawns) =>
+      new Set(each.flatMap(({ entries }) => entries.map(({ entry }) => entry)));
+    expect(entriesOf(spawns).size).toBe(70);
+    // Community spawns and their placed phases of the phases that belong to the region (lane M5).
+    expect(
+      perRegion.map(({ region, community, phases }) => [
+        region,
+        community.length,
+        phases.placed,
+        phases.placed + phases.unplaced + phases.otherWorld + phases.none,
+      ]),
+    ).toEqual([
+      ["island-of-mist", 8, 8, 8],
+      ["kaer-morhen", 39, 49, 49],
+      ["skellige", 187, 200, 201],
+      ["spiral", 5, 5, 5],
+      ["toussaint", 211, 224, 230],
+      ["velen-novigrad", 364, 369, 392],
+      ["vizima", 0, 0, 0],
+      ["white-orchard", 14, 21, 23],
+    ]);
+    const community = perRegion.flatMap((each) => each.community);
+    expect(community).toHaveLength(828);
+    expect(entriesOf(community).size).toBe(99);
+    expect(entriesOf([...spawns, ...community]).size).toBe(110);
     game.close();
   });
 

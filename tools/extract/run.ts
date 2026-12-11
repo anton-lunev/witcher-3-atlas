@@ -91,6 +91,7 @@ import {
   type EncounterMerchant,
   buildMerchants,
   createMerchantCollector,
+  readCommunityMerchants,
   readMerchantSources,
   reportMerchantTemplates,
 } from "./merchants.ts";
@@ -501,6 +502,10 @@ async function extractOpened(
     }),
   );
   const monsterTrees = spawnTreesFor(game, (template) => joinMonster(template) !== undefined);
+  const monsterCommunities = readCommunityMerchants(
+    game,
+    (template) => joinMonster(template) !== undefined,
+  );
   const areas = readAreas(game);
   const gwentCatalogue = readGwentCatalogue(game);
   const gwentScan = readGwentGames(
@@ -548,6 +553,7 @@ async function extractOpened(
           monsterTrees,
           hiddenGroups,
           mapWorldDir(areas, region),
+          monsterCommunities,
         ),
       };
       if (detail.includes(region.id)) {
@@ -814,6 +820,10 @@ async function extractOpened(
         features,
         join: joinMonster,
         floorAt: interiors?.floorAt,
+        communities: monsterCommunities,
+        places,
+        hidden: hiddenGroups,
+        worldDirs: region.worldDirs,
       });
       monsters = built.file;
       regionSpawns.push({ region: region.id, spawns: built.spawns });
