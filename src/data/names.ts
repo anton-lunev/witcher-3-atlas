@@ -38,13 +38,35 @@ const CATALOGUE_PIN_NAMES = new Map<string, () => string>([
   ["Corpse", () => i18next.t("catalog.kind.corpse")],
 ]);
 
+// A lookup of a file's rows by pin type: one Map per file, built on its first use, so a call per
+// feature is not a scan of the file. The first row of a pin type wins, as a find would.
+export function pinTypeLookup<Row extends { readonly pinType: string }>(): (
+  rows: ReadonlyArray<Row> | undefined,
+  pinType: string,
+) => Row | undefined {
+  const maps = new WeakMap<ReadonlyArray<Row>, ReadonlyMap<string, Row>>();
+  return (rows, pinType) => {
+    if (rows === undefined) return undefined;
+    let byType = maps.get(rows);
+    if (byType === undefined) {
+      const built = new Map<string, Row>();
+      for (const row of rows) if (!built.has(row.pinType)) built.set(row.pinType, row);
+      byType = built;
+      maps.set(rows, byType);
+    }
+    return byType.get(pinType);
+  };
+}
+
+const legendRow = pinTypeLookup<LegendFile["pinTypes"][number]>();
+
 export function pinTypeName(
   pinType: string,
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
 ): string | undefined {
   return (
-    textOf(strings, legend?.pinTypes.find((row) => row.pinType === pinType)?.nameStringId) ??
+    textOf(strings, legendRow(legend?.pinTypes, pinType)?.nameStringId) ??
     CATALOGUE_PIN_NAMES.get(pinType)?.()
   );
 }
@@ -57,7 +79,7 @@ export function featureDescription(
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
 ): string | undefined {
-  const row = legend?.pinTypes.find(({ pinType }) => pinType === feature.pinType);
+  const row = legendRow(legend?.pinTypes, feature.pinType);
   const own = textOf(strings, feature.descriptionStringId);
   const kind = textOf(strings, row?.nameStringId);
   const sentence = own?.trim().replace(/[.!?]$/u, "");

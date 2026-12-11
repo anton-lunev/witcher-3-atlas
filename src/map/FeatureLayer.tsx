@@ -75,7 +75,10 @@ export function FeatureLayer(props: {
       narrow.removeEventListener("change", rescale);
       cancelRefresh();
       layer.un("change", restyle);
-      if (names !== undefined) map.removeLayer(names.group);
+      if (names !== undefined) {
+        map.removeLayer(names.group);
+        names.dispose();
+      }
       map.removeLayer(layer);
       undim?.();
     };
