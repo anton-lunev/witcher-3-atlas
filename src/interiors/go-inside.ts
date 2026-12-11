@@ -1,6 +1,7 @@
 import type OlMap from "ol/Map";
 import type { Coordinate } from "ol/coordinate";
 import { boundingExtent, type Extent } from "ol/extent";
+import { coversOver, MAP_COVER } from "../map/covers.ts";
 import { prefersReducedMotion, MOVE_DURATION_MS } from "../map/motion.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "./overlay.ts";
 import { isBuilding, planExtent, type Plan } from "./plans.ts";
@@ -25,23 +26,11 @@ interface Cover {
 function mapCovers(map: OlMap): { readonly box: DOMRect; readonly covers: ReadonlyArray<Cover> } {
   const target = map.getTargetElement();
   if (!(target instanceof HTMLElement)) return { box: new DOMRect(), covers: [] };
-  const box = target.getBoundingClientRect();
-  const covers = [...document.querySelectorAll("[data-map-cover]")].flatMap((cover) => {
-    const rect = cover.getBoundingClientRect();
-    const { position } = getComputedStyle(cover);
-    const side = SIDES.indexOf(cover.getAttribute("data-map-cover") ?? "");
-    const over =
-      side >= 0 &&
-      (position === "absolute" || position === "fixed") &&
-      rect.width > 0 &&
-      rect.height > 0 &&
-      rect.right > box.left &&
-      rect.left < box.right &&
-      rect.bottom > box.top &&
-      rect.top < box.bottom;
-    return over ? [{ side, rect }] : [];
+  const covers = coversOver(target, MAP_COVER).flatMap(({ element, rect }) => {
+    const side = SIDES.indexOf(element.getAttribute("data-map-cover") ?? "");
+    return side >= 0 ? [{ side, rect }] : [];
   });
-  return { box, covers };
+  return { box: target.getBoundingClientRect(), covers };
 }
 
 // How far the panels reach into the map from each side; the camera's padding and the plan panel use
@@ -66,28 +55,15 @@ export function coveredBoxes(map: OlMap): ReadonlyArray<readonly [number, number
   const target = map.getTargetElement();
   if (!(target instanceof HTMLElement)) return [];
   const box = target.getBoundingClientRect();
-  return [...document.querySelectorAll("[data-map-cover]")].flatMap((cover) => {
-    const rect = cover.getBoundingClientRect();
-    const { position } = getComputedStyle(cover);
-    const over =
-      (position === "absolute" || position === "fixed") &&
-      rect.width > 0 &&
-      rect.height > 0 &&
-      rect.right > box.left &&
-      rect.left < box.right &&
-      rect.bottom > box.top &&
-      rect.top < box.bottom;
-    return over
-      ? [
-          [
-            rect.left - box.left,
-            rect.top - box.top,
-            rect.right - box.left,
-            rect.bottom - box.top,
-          ] as const,
-        ]
-      : [];
-  });
+  return coversOver(target, MAP_COVER).map(
+    ({ rect }) =>
+      [
+        rect.left - box.left,
+        rect.top - box.top,
+        rect.right - box.left,
+        rect.bottom - box.top,
+      ] as const,
+  );
 }
 
 export function coveredPadding(map: OlMap, width: number, height: number): Padding {

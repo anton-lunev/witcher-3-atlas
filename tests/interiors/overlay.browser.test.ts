@@ -327,3 +327,18 @@ test("a pan at one zoom draws the pictures again without restyling them", async 
   scaled.mockRestore();
   map.setTarget(undefined);
 });
+
+test("showing the same levels and focus again leaves the layer as it is", () => {
+  const cave = index([
+    cavePiece("cave", floor("cave.t", "fixture_cave", { x: 0, y: 0 }, 0, rect(-5, -5, 5, 5), 0, 3)),
+  ]);
+  const overlay = createIndoorOverlay(cave, "", 0.25);
+  overlay.show(new Map([[id("cave"), 0]]), id("cave"));
+  const revision = overlay.layer.getRevision();
+  const source = overlay.layer.getSource()?.getRevision();
+  overlay.show(new Map([[id("cave"), 0]]), id("cave"));
+  expect(overlay.layer.getRevision()).toBe(revision);
+  expect(overlay.layer.getSource()?.getRevision()).toBe(source);
+  overlay.show(new Map([[id("cave"), 0]]), undefined);
+  expect(overlay.layer.getRevision()).toBeGreaterThan(revision);
+});

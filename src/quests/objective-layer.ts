@@ -10,6 +10,7 @@ import CircleStyle from "ol/style/Circle";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
 import Style from "ol/style/Style";
+import { clusterFeatures, PIN_OVERLAY, pinInkBox, pinsNear } from "../map/features.ts";
 import { OBJECTIVE_LAYER_Z } from "../map/layer-order.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
@@ -144,7 +145,7 @@ function markStyle(layer: VectorLayer<VectorSource>, feature: FeatureLike): Styl
         MARK_DOWN,
       );
       icon.setOpacity(found ? FOUND_OPACITY : 1);
-      style = new Style({ image: icon, ...(area ? { geometry: centreOf } : {}) });
+      style = new Style({ image: icon, geometry: markPoint });
     }
     styles.set(key, style);
   }
@@ -174,9 +175,12 @@ function litOf(layer: VectorLayer<VectorSource>, feature: FeatureLike): Lit {
   return focus?.hovered === feature ? "hovered" : "rest";
 }
 
-// An area's badge sits at its centre, as a point's does.
-// A badge sits by a point's dot and at an area's centre, beside the area's pin.
-const markerCentre = (feature: FeatureLike) => centreOf(feature) ?? feature.getGeometry();
+// A mark stands at its point or its area's centre, a start moved aside where it would cover a
+// group's badge.
+const markPoint = (feature: FeatureLike) => {
+  const nudged = nudges.get(feature)?.at;
+  return nudged === undefined ? (centreOf(feature) ?? feature.getGeometry()) : new Point(nudged);
+};
 
 function isLevel(level: unknown): level is LevelBadge {
   return typeof level === "object" && level !== null && "number" in level && "direction" in level;
@@ -194,7 +198,7 @@ function badgeStyle(layer: VectorLayer<VectorSource>, level: LevelBadge): Style 
   if (style === undefined) {
     const tokens = readMapTokens(document.documentElement);
     style = new Style({
-      geometry: markerCentre,
+      geometry: markPoint,
       image: levelBadgeIcon(level, DOT_RADIUS, tokens, window.devicePixelRatio, language),
     });
     styles.set(key, style);
@@ -239,7 +243,7 @@ function pinStyle(
         : new Style({
             image: pictureIcon(image, symbol.map, found ? FOUND_OPACITY : 1),
             zIndex,
-            ...(area ? { geometry: centreOf } : {}),
+            geometry: markPoint,
           }),
     );
   }
@@ -265,7 +269,7 @@ function glowStyle(
     style = new Style({
       image: pictureIcon(glow.image, glow.picture, lit === "chosen" ? 1 : HOVER_GLOW_OPACITY),
       zIndex: FOCUS_Z,
-      ...(area ? { geometry: centreOf } : {}),
+      geometry: markPoint,
     });
     styles.set(key, style);
   }
@@ -311,6 +315,7 @@ export function createObjectiveLayer(
     style: (feature: FeatureLike, resolution: number): Style | Array<Style> | undefined => {
       const kind: unknown = feature.get("kind");
       if (!isKind(kind)) return undefined;
+      nudgeStart(layer, feature, resolution);
       // An area start draws its shape under its pin.
       const lit = litOf(layer, feature);
       const pin = pinStyle(layer, feature, lit);
@@ -433,7 +438,7 @@ export function markRevision(layer: VectorLayer<VectorSource>): number {
 
 // What a mark draws at rest round its point or its area's centre, in CSS px: a start's pin by its
 // ink, its type letter and level badge, or an objective's dot. An area's circle is no mark.
-export function restingMark(
+function markBox(
   layer: VectorLayer<VectorSource>,
   feature: FeatureLike,
   resolution: number,
@@ -474,4 +479,92 @@ export function restingMark(
     first,
   );
   return { at, box };
+}
+
+// The mark where it is drawn, a start moved aside included.
+export function restingMark(
+  layer: VectorLayer<VectorSource>,
+  feature: FeatureLike,
+  resolution: number,
+): { readonly at: Coordinate; readonly box: RestingBox } | undefined {
+  const mark = markBox(layer, feature, resolution);
+  if (mark === undefined) return undefined;
+  return { at: nudgeStart(layer, feature, resolution) ?? mark.at, box: mark.box };
+}
+
+// docs/ui.md §7.2, Quest start beside a group: a start whose pin would cover a group of pins is
+// drawn this far left of the group's ink, so the group's count stays readable and clickable.
+const NUDGE_GAP = 2;
+
+interface Nudge {
+  readonly key: string;
+  readonly at: Coordinate | undefined;
+}
+const nudges = new WeakMap<FeatureLike, Nudge>();
+
+const pinLayersOf = (layer: VectorLayer<VectorSource>) =>
+  layer
+    .getMapInternal()
+    ?.getAllLayers()
+    .filter((each) => each.get("overlay") === PIN_OVERLAY && each.getVisible()) ?? [];
+
+// Where a start is drawn when a group lies under it: undefined where it stands at its own point.
+// Kept per resolution, turn and pin revision, so the styles and the hit test read the same spot.
+export function nudgeStart(
+  layer: VectorLayer<VectorSource>,
+  feature: FeatureLike,
+  resolution: number,
+): Coordinate | undefined {
+  if (feature.get("source") !== "start") return undefined;
+  const view = layer.getMapInternal()?.getView();
+  const rotation = view?.getRotation() ?? 0;
+  const pinLayers = pinLayersOf(layer);
+  const key = [
+    resolution,
+    rotation,
+    layerArt.get(layer) === undefined,
+    ...pinLayers.map((each) => (each instanceof VectorLayer ? each.getSource()?.getRevision() : 0)),
+  ].join();
+  const known = nudges.get(feature);
+  if (known?.key === key) return known.at;
+  const at = nudgedPoint(layer, feature, resolution, rotation, pinLayers);
+  nudges.set(feature, { key, at });
+  return at;
+}
+
+function nudgedPoint(
+  layer: VectorLayer<VectorSource>,
+  feature: FeatureLike,
+  resolution: number,
+  rotation: number,
+  pinLayers: ReadonlyArray<ReturnType<typeof pinLayersOf>[number]>,
+): Coordinate | undefined {
+  if (pinLayers.length === 0 || pinStyle(layer, feature, "rest") === undefined) return undefined;
+  const mark = markBox(layer, feature, resolution);
+  if (mark === undefined) return undefined;
+  const [x = 0, y = 0] = mark.at;
+  const [left, top, right, bottom] = mark.box;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  const reach = Math.max(-left, right, -top, bottom);
+  let shift = 0;
+  for (const pins of pinLayers) {
+    for (const group of pinsNear(pins, mark.at, resolution, rotation, reach)) {
+      const geometry = group.getGeometry();
+      if (clusterFeatures(group).length < 2 || !(geometry instanceof Point)) continue;
+      const [gx = 0, gy = 0] = geometry.getCoordinates();
+      // The start's point in screen px from the group's, as the map draws upright sprites.
+      const sx = (cos * (x - gx) + sin * (y - gy)) / resolution;
+      const sy = (sin * (x - gx) - cos * (y - gy)) / resolution;
+      const [inkLeft, inkTop, inkRight, inkBottom] = pinInkBox(pins, group);
+      const over =
+        sx + left < inkRight &&
+        inkLeft < sx + right &&
+        sy + top < inkBottom &&
+        inkTop < sy + bottom;
+      if (over) shift = Math.min(shift, inkLeft - NUDGE_GAP - (sx + right));
+    }
+  }
+  if (shift === 0) return undefined;
+  return [x + cos * shift * resolution, y + sin * shift * resolution];
 }

@@ -351,6 +351,33 @@ test("Go inside fits the plan into the part of the map no panel covers", async (
   expect(overlaps).toEqual([]);
 });
 
+test("on a phone, the card's Go inside lowers the sheet first, so the plan lands in the open map", async () => {
+  await page.viewport(390, 844);
+  serve(files());
+  await openApp(`/fixture-land?x=-100&y=-149&res=0.5&sel=${UPSTAIRS}`);
+  const handle = page.getByRole("button", { name: en.layout.handle });
+  await expect.poll(() => handle.element().getAttribute("data-snap-point")).toBe("0.5");
+  await quiet();
+  await card().getByRole("button", { name: en.feature.goInside, exact: true }).click();
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.poll(() => handle.element().getAttribute("data-snap-point")).toBe("6.5rem");
+  await expect.poll(() => Number(param("res"))).toBeLessThan(0.5);
+  await quiet();
+  const box = map().element().getBoundingClientRect();
+  const [y, res] = ["y", "res"].map((name) => Number(param(name)));
+  // The house's widest picture, rect(-104, -154, -96, -146), on the screen.
+  const top = box.top + box.height / 2 - (-146 - y!) / res!;
+  const bottom = box.top + box.height / 2 - (-154 - y!) / res!;
+  const covers = [...document.querySelectorAll("[data-map-cover]")]
+    .map((cover) => cover.getBoundingClientRect())
+    .filter(({ width, height }) => width > 0 && height > 0);
+  // The sheet's stand-in, at its peek, lies below the plan.
+  for (const cover of covers.filter((each) => each.bottom >= box.bottom - 1)) {
+    expect(cover.top).toBeGreaterThan(bottom);
+  }
+  expect(top).toBeGreaterThan(box.top);
+});
+
 test("Go inside leaves the card once the place's level is drawn", async () => {
   await open(`/fixture-land?x=-100&y=-149&res=0.5&sel=${UPSTAIRS}`);
   const card = page.getByRole("region", { name: en.feature.card });
@@ -428,6 +455,9 @@ test("an indoor pin chosen while its building is not drawn keeps its level for w
   await expect.element(resultOption("Upstairs Shrine")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("sel")).toBe(UPSTAIRS);
+  // The fly inside writes its camera when it lands; a camera from elsewhere before that (this
+  // test's) stops it, as Back does.
+  await expect.poll(() => param("x"), { timeout: 3000 }).not.toBe("0");
   await quiet();
   expect(param("floor")).toBe("house.2");
   await router.navigate({
@@ -498,10 +528,14 @@ test("a plan an entrance drew hides when a click on the empty map clears the sel
 test("a plan an entrance drew hides when a place outside it is selected, and Back brings both back", async () => {
   await open("/fixture-land?x=100&y=50&res=4");
   await chooseMouth();
+  const atMouth = param("x");
   await field().fill("crossing");
   await expect.element(resultOption("Fixture Crossing")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("sel")).toBe(CROSSING);
+  // The move to the crossing writes its camera when it lands; Back before that would land it on
+  // the entrance's entry, as a player's Back mid-move does.
+  await expect.poll(() => param("x"), { timeout: 3000 }).not.toBe(atMouth);
   expect(param("floor")).toBeNull();
   await expect.element(planDrawn()).not.toBeInTheDocument();
   // Clearing replaces the entry, so Back returns to the entrance's: its selection and its plan.

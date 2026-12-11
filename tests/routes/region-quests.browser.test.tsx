@@ -15,6 +15,7 @@ import {
   recordImages,
   requestedUrls,
   serve,
+  wait,
 } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
@@ -423,6 +424,25 @@ test("quest search and objective focus each push a URL that Back can restore", a
   await expect.poll(() => [param("quest"), param("x"), param("y")]).toEqual([Q1, ...fitted]);
   router.history.back();
   await expect.poll(() => param("quest")).toBeNull();
+});
+
+test("an objective's move lands in the open map when the URL takes its camera late", async () => {
+  const { router } = await openApp(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  await quiet();
+  // The URL commits after the two frames a move waits for its card: a camera the map applies
+  // during the move would stop it short on the objective, under the journal.
+  const commit = router.commitLocation;
+  router.commitLocation = async (next) => {
+    await wait(150);
+    return commit(next);
+  };
+  await panel().getByRole("button", { name: "Search the old orchard." }).click();
+  await expect.poll(() => [param("x"), param("y")]).toEqual(["120", "-80"]);
+  router.commitLocation = commit;
+  await expect.poll(() => [param("x"), param("y")], { timeout: 3000 }).not.toEqual(["120", "-80"]);
+  await quiet();
+  expect(inOpenMap(120, -80)).toBe(true);
 });
 
 test("a tracker click focuses the map and shows the selection frame on only the current row", async () => {

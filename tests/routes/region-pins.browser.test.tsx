@@ -1,4 +1,6 @@
 /// <reference types="@vitest/browser-playwright" />
+import { Schema } from "effect";
+import { FeatureId } from "../../src/data/schema.ts";
 import OlMap from "ol/Map";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
@@ -17,6 +19,7 @@ import {
   quiet,
   recordImages,
   serve,
+  urlOf,
   wait,
 } from "../browser.ts";
 import { CATALOG_FILES, FULL_REQUEST } from "../agent/fixture.ts";
@@ -555,6 +558,68 @@ test("a selected container uses its floor row when the full catalogue fails", as
     .element(card().getByRole("heading", { level: 3, name: new RegExp(en.catalog.kind.barrel) }))
     .toBeVisible();
   await expect.element(card().getByRole("button", { name: en.feature.goInside })).toBeVisible();
+});
+
+// The catalogue with the full container file held back until `release`, so a container's pin
+// resolves late; the camera as the URL has it.
+const holdContainers = () => {
+  const spy = serve(CATALOG_FILES);
+  const files = spy.getMockImplementation()!;
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  spy.mockImplementation(async (input, init) => {
+    if (urlOf(input) === FULL_REQUEST) await held;
+    return files(input, init);
+  });
+  return () => release();
+};
+const LATE_BARREL = "fixture-land/Container/W3AnimatedContainer/fixture_barrel";
+const camera = (search: string) =>
+  ["x", "y", "res"].map((name) => new URLSearchParams(search).get(name));
+
+test("a link's pin that resolves after the player chose another place stays unchosen and still", async () => {
+  // With every container shown the held file still answers the link's pin once it loads.
+  localStorage.setItem("atlas.allContainers", "true");
+  const release = holdContainers();
+  const { router } = await openApp(`/fixture-land?sel=${LATE_BARREL}`);
+  await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
+  await quiet();
+  // A choice that moves nothing, as a click on a pin does.
+  await router.navigate({
+    to: "/$region",
+    params: { region: "fixture-land" },
+    search: (prev) => ({ ...prev, sel: Schema.decodeSync(FeatureId)(CROSSING) }),
+  });
+  await expect.poll(sel).toBe(CROSSING);
+  await quiet();
+  const chosen = location.search;
+  release();
+  await wait(500);
+  expect(sel()).toBe(CROSSING);
+  expect(camera(location.search)).toEqual(camera(chosen));
+});
+
+test("a link's pin that resolves after the player panned leaves the view where they put it", async () => {
+  const release = holdContainers();
+  const barrel = LATE_BARREL;
+  await openApp(`/fixture-land?sel=${barrel}`);
+  await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
+  await quiet();
+  map().element().focus();
+  await userEvent.keyboard("{ArrowRight}");
+  await quiet();
+  const panned = location.search;
+  const barrelTitle = card().getByRole("heading", {
+    level: 3,
+    name: new RegExp(en.catalog.kind.barrel),
+  });
+  expect(barrelTitle.query()).toBeNull();
+  release();
+  await expect.element(barrelTitle).toBeVisible();
+  await quiet();
+  expect(camera(location.search)).toEqual(camera(panned));
 });
 
 test("a pin without a name of its own is searchable by its type", async () => {

@@ -332,6 +332,9 @@ test("the plan in focus is the smallest drawn one under the point", () => {
   expect(planAt(plans, { x: 28, y: -10 }, () => true)).toBe(cave);
   expect(planAt(plans, { x: -100, y: -150 }, () => true)).toBe(house);
   expect(planAt(plans, { x: 200, y: 200 }, () => true)).toBeUndefined();
+  // Inside the cave's box, in the corner its three pieces leave empty: no piece is drawn there.
+  expect(planAt(plans, { x: 0, y: 30 }, () => true)).toBeUndefined();
+  expect(planAt(plans, { x: 28, y: 30 }, () => true)).toBe(cave);
   if (cave === undefined || house === undefined) throw new Error("Expected both plans");
   expect([drawnAt(cave, CAVE_MAX_RESOLUTION), drawnAt(cave, CAVE_MAX_RESOLUTION * 2)]).toEqual([
     true,

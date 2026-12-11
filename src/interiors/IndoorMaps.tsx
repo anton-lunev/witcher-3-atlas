@@ -17,6 +17,7 @@ import { containsXY, intersects } from "ol/extent";
 import { unByKey } from "ol/Observable";
 import type { FloorId, InteriorId, InteriorIndex } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { pinRevision } from "../map/features.ts";
 import { useMap } from "../map/MapContext.ts";
 import { pinsInExtent } from "../map/selection.ts";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
@@ -256,8 +257,8 @@ export function IndoorMaps(props: {
   useLayoutEffect(() => {
     const extent = focus === undefined ? undefined : planExtent(focus);
     if (extent === undefined) return;
-    // The side is chosen while the map rests, so the panel does not hop while it moves; the pins
-    // loading or changing draw a frame at rest.
+    // The side is chosen while the map rests, so the panel does not hop while it moves: when the
+    // view lands, the panels over the map change, or the pins load or change.
     let side = 0;
     let room: ReadonlyArray<number> | undefined;
     let lastSpot = "";
@@ -303,15 +304,23 @@ export function IndoorMaps(props: {
       panel.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     };
     place(true);
+    // At rest the side is chosen again only when the pins changed, not on a hover's redraw.
+    let pinsSeen = pinRevision(map.getAllLayers());
     const keys = [
       map.on("postrender", () => {
         const view = map.getView();
-        place(!view.getInteracting() && !view.getAnimating());
+        const resting = !view.getInteracting() && !view.getAnimating();
+        const pinsNow = resting ? pinRevision(map.getAllLayers()) : pinsSeen;
+        place(resting && pinsNow !== pinsSeen);
+        pinsSeen = pinsNow;
       }),
-      map.on("moveend", () => place(true)),
+      map.on("moveend", () => {
+        pinsSeen = pinRevision(map.getAllLayers());
+        place(true);
+      }),
     ];
     return () => unByKey(keys);
-  }, [map, focus, name, choices.length]);
+  }, [map, focus, name, choices.length, props.panels]);
 
   // One level needs no picker; the plan's name then says which place the map shows inside.
   if (focus === undefined || (name === undefined && choices.length < 2)) return null;

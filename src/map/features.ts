@@ -35,6 +35,16 @@ import { readMapTokens } from "./tokens.ts";
 import { ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
 
 export const PIN_OVERLAY = "pins";
+
+// The pin layers' sources change when the pins load, change or regroup.
+export const pinRevision = (layers: ReadonlyArray<BaseLayer>): string =>
+  layers
+    .flatMap((layer) =>
+      layer.get("overlay") === PIN_OVERLAY && layer instanceof VectorLayer
+        ? [layer.getSource()?.getRevision() ?? 0]
+        : [],
+    )
+    .join();
 // docs/ui.md section 12: about the drawn pin's size, so pins group once they almost touch.
 export const CLUSTER_DISTANCE = 28;
 // docs/ui.md section 7.2: the dense layers' grid cell, wider, since a grid cannot tell touching.

@@ -1,21 +1,38 @@
 import { useAtomValue } from "@effect/atom-react";
 import type OlMap from "ol/Map";
-import type { FeatureId, FloorId, InteriorIndex } from "../data/schema.ts";
+import type { Feature, FeatureId, FloorId, InteriorIndex } from "../data/schema.ts";
+import { memoize } from "effect/Function";
+import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch, type RegionHistory, type RegionSearch } from "../state/url.ts";
 import { flyInside } from "./go-inside.ts";
-import { focusedPlanAtom } from "./indoor-state.ts";
-import { findPlan, nearestLevel, plansOf, type Plan } from "./plans.ts";
+import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
+import { entranceFloors } from "./model.ts";
+import { findPlan, indoorAt, nearestLevel, plansOf, settlementCaves, type Plan } from "./plans.ts";
 
 // A floor the player chose: the level picker, the level keys and the card's Go inside.
 const PLAYER_FLOOR = { floorBy: undefined, hiddenFloor: undefined } as const;
 
+const levelsOf = memoize(
+  (index: InteriorIndex) => (feature: Feature) => indoorAt(index, feature.floorId),
+);
+const noLevel = () => undefined;
+
+// What a selection writes beside the place it chooses.
+interface Choice {
+  readonly patch: Partial<RegionSearch>;
+  readonly state: RegionHistory;
+}
+
 // The floor state of the region page: the levels the shortcuts step, those of the plan in focus on
-// the map, and "Go inside", which draws a plan's floor on the map and flies there.
+// the map, the floor choosing a place writes, and "Go inside", which draws a plan's floor on the
+// map and flies there.
 export function useIndoorFloor(args: {
   readonly index: InteriorIndex | undefined;
   readonly map: OlMap | undefined;
 }) {
   const focusId = useAtomValue(focusedPlanAtom);
+  const indoorMaps = useAtomValue(interiorsOnMapAtom);
+  const shown = useAtomValue(shownLevelsAtom);
   const { search, historyState, setSearch, writeSearch } = useRegionSearch();
   const { index, map } = args;
   const focus =
@@ -54,7 +71,29 @@ export function useIndoorFloor(args: {
     ? { patch: { floor: undefined }, state: { floorBy: undefined, hiddenFloor: asked } }
     : { patch: {}, state: {} };
 
+  // With indoor maps, choosing an indoor pin puts its floor in the URL, so the map draws its level;
+  // so does an entrance of a cave under a town, which zoom alone never draws (docs/ui.md, 6.17).
+  // Without indoor maps the interior Go inside drew stays only while the choices are in it.
+  const choosing = (feature: Pick<Feature, "id" | "floorId">): Choice => {
+    const entered = index === undefined ? undefined : entranceFloors(index).get(feature.id);
+    const enteredPlan =
+      index === undefined || entered === undefined ? undefined : findPlan(index, entered);
+    const townCave =
+      enteredPlan !== undefined && index !== undefined && settlementCaves(index).has(enteredPlan.id)
+        ? entered
+        : undefined;
+    const own = feature.floorId ?? townCave;
+    const ownPlan = index === undefined || own === undefined ? undefined : findPlan(index, own);
+    const floor =
+      indoorMaps || (ownPlan !== undefined && ownPlan.id === askedPlan?.id) ? own : undefined;
+    if (floor !== undefined) return { patch: { floor }, state: byChoosing(ownPlan) };
+    return { patch: indoorMaps ? leaving.patch : { floor: undefined }, state: leaving.state };
+  };
+
   return {
+    // What the pin layers need to hide a pin whose level is not drawn.
+    pins: { levelOf: index === undefined ? noLevel : levelsOf(index), shown },
+    choosing,
     byChoosing,
     leaving,
     floorDown: stepTo(at - 1),
