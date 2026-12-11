@@ -4,6 +4,7 @@ import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { cn } from "cn";
 import { memoize } from "effect/Function";
 import { Atom } from "effect/reactivity";
+import { KeyboardIcon } from "lucide-react";
 import type OlMap from "ol/Map";
 import { boundingExtent } from "ol/extent";
 import {
@@ -18,7 +19,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, buttonVariants } from "../components/ui/button.tsx";
+import { Button } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import {
@@ -79,7 +80,6 @@ import type { ItemSetState } from "../items/ItemSetPanel.tsx";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources, regionSourcePins } from "../items/sources.ts";
 import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
-import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { shownLevelsAtom } from "../interiors/indoor-state.ts";
 import { levelWords } from "../interiors/level-words.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "../interiors/overlay.ts";
@@ -130,7 +130,7 @@ import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { useTrackerClearance } from "./tracker-clearance.ts";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import type { ShortcutId } from "../shortcuts/registry.ts";
-import { ShortcutCheckRow, ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
+import { ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria, useShortcutTooltip } from "../shortcuts/useShortcutAria.ts";
 import {
@@ -169,7 +169,7 @@ import {
   useRegionParam,
   useRegionSearch,
 } from "../state/url.ts";
-import { PANEL_GLASS, PANEL_SCROLL, TEXT_BUTTON } from "../ui/classes.ts";
+import { CORNER_BUTTON, PANEL_GLASS, PANEL_SCROLL, TEXT_BUTTON } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ChosenCardNote } from "../gwent/ChosenCardNote.tsx";
 import { placeKinds } from "../gwent/checklist.ts";
@@ -312,6 +312,7 @@ function OverviewWithCard(props: {
   readonly zoomKeys: { readonly in: string | undefined; readonly out: string | undefined };
   readonly onCopyView: (opener: HTMLElement) => void;
   readonly sheetFull: boolean;
+  readonly shortcuts: ReactNode;
 }): ReactNode {
   const card = useAtomValue(props.cardAtom);
   return (
@@ -321,6 +322,7 @@ function OverviewWithCard(props: {
       zoomKeys={props.zoomKeys}
       onCopyView={props.onCopyView}
       sheetFull={props.sheetFull}
+      shortcuts={props.shortcuts}
     />
   );
 }
@@ -379,7 +381,7 @@ function RegionPage(): ReactNode {
   const objectiveDone = (objective: ObjectiveId) =>
     found(progress, objectiveProgressKey(objective));
   const editProgress = useAtomValue(editProgressAtom);
-  const [placeNames, setPlaceNames] = useAtom(placeNamesAtom);
+  const placeNames = useAtomValue(placeNamesAtom);
   const shownLevels = useAtomValue(shownLevelsAtom);
   const spoilers = useAtomValue(spoilersAtom);
   const setLastView = useAtomSet(lastViewAtom(id));
@@ -623,6 +625,7 @@ function RegionPage(): ReactNode {
       : panelTab;
   const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : leftTab;
   const raised = layout === "side" || snap !== PEEK;
+  const sheetFull = layout === "sheet" && snap !== PEEK && snap !== HALF;
   const desktopPanelOpen = panelOpen && !viewOpen;
   const bestiaryShown = desktop
     ? desktopPanelOpen && leftTab === "bestiary"
@@ -1613,16 +1616,6 @@ function RegionPage(): ReactNode {
         </Suspense>
       </OpenQuest>
     );
-  const viewToggles = (
-    <div className="flex flex-wrap gap-1">
-      <InteriorsToggle />
-      <ShortcutCheckRow
-        label={t("filters.placeNames")}
-        checked={placeNames}
-        onChange={setPlaceNames}
-      />
-    </div>
-  );
   const helpButton = (
     <ShortcutHelp
       open={helpOpen}
@@ -1634,21 +1627,12 @@ function RegionPage(): ReactNode {
       returnFocus={helpReturnFocus}
       trigger={
         <DialogTrigger
-          render={
-            <button
-              type="button"
-              className={cn(
-                buttonVariants({
-                  variant: "outline",
-                  className: `${TEXT_BUTTON} min-w-34 max-w-full pointer-coarse:hidden`,
-                }),
-              )}
-            />
-          }
+          className={`${CORNER_BUTTON} pointer-coarse:hidden`}
+          aria-label={t("shortcuts.open")}
           aria-keyshortcuts={ariaKeys(["help"])}
           title={shortcutTooltip(t("shortcuts.open"), "?")}
         >
-          {t("shortcuts.open")}
+          <KeyboardIcon aria-hidden="true" className="size-4" />
         </DialogTrigger>
       }
     />
@@ -1806,7 +1790,7 @@ function RegionPage(): ReactNode {
         <div
           ref={setTrackerBox}
           data-map-cover="right"
-          className={`${PART} ${TRACKER_WIDTH} flex min-w-0 flex-col items-end gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:max-h-[calc(100dvh-var(--spacing-w3-journal-bottom))] lg:*:pointer-events-auto`}
+          className={`${PART} ${TRACKER_WIDTH} flex min-w-0 flex-col items-end gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:max-h-[calc(100dvh-var(--spacing-w3-journal-bottom)-var(--spacing-w3-edge-gutter))] lg:*:pointer-events-auto`}
         >
           {tracker === null ? null : <TrackerTitle title={t("quests.heading")} />}
           {tracker}
@@ -1818,7 +1802,7 @@ function RegionPage(): ReactNode {
           data-map-cover="left"
           className={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
         >
-          {sourcePanel("max-h-w3-legend-desktop overflow-y-auto overscroll-y-contain")}
+          {sourcePanel("max-h-w3-source-desktop overflow-y-auto overscroll-y-contain")}
         </div>
       )}
       {/* While a view shows, its panel takes the tabs' place (docs/ui.md 6.22); hidden
@@ -1884,13 +1868,6 @@ function RegionPage(): ReactNode {
   const desktopBottom = (
     <div className={STAGE}>
       <div aria-hidden="true" className="absolute inset-0 w3-vignette" />
-      <div
-        data-label-cover=""
-        className={`${PART} flex flex-col items-start gap-1 lg:bottom-17 lg:left-15 lg:max-w-w3-legend-wide`}
-      >
-        {helpButton}
-        {viewToggles}
-      </div>
       {featureCard === null ? null : (
         <div
           key={vendor?.id ?? search.sel}
@@ -1968,8 +1945,6 @@ function RegionPage(): ReactNode {
       filters={
         <div className="flex flex-col items-start gap-2.5">
           <div className="w-full">{filterPanel}</div>
-          {viewToggles}
-          {helpButton}
           <Attribution className="px-1" language={false} />
         </div>
       }
@@ -2002,10 +1977,10 @@ function RegionPage(): ReactNode {
     );
   const phoneAfter = (
     <>
-      {tracker === null ? null : (
+      {tracker === null || sheetFull ? null : (
         <div
           data-map-cover="top"
-          className="pointer-events-none absolute right-2.5 z-15 flex flex-col sheet:top-w3-top-row sheet:max-h-[40svh] sheet:max-w-[calc(100%-5.25rem)] side:top-2.5 side:max-h-[60svh] side:max-w-[calc(100%-var(--spacing-w3-side-panel)-5.25rem)]"
+          className="pointer-events-none absolute right-16 z-15 flex w3-phone-tracker flex-col sheet:top-w3-top-row sheet:max-w-[calc(100%-5.25rem)] side:top-2.5 side:max-w-[calc(100%-var(--spacing-w3-side-panel)-5.25rem)]"
         >
           {tracker}
         </div>
@@ -2213,8 +2188,9 @@ function RegionPage(): ReactNode {
           <OverviewWithCard
             region={region}
             cardAtom={cardBoxAtom}
+            shortcuts={helpButton}
             desktop={desktop}
-            sheetFull={layout === "sheet" && snap !== PEEK && snap !== HALF}
+            sheetFull={sheetFull}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
             // What the map shows without the selection, at the sender's camera (docs/ui.md 6.27).
             onCopyView={(opener) =>

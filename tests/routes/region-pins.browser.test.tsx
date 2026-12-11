@@ -30,6 +30,7 @@ import {
   clickMapUntil,
   field as searchField,
   HIDDEN,
+  historyIndex,
   inOpenMap,
   map,
   openApp,
@@ -275,7 +276,29 @@ test("the filter panel shows game names and regional counts for individual pin t
   await expect.element(page.getByRole("tabpanel", { name: en.filters.heading })).toBeVisible();
 });
 
-test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of the Shortcuts button", async () => {
+test.each([false, true])(
+  "a scrolling legend uses all but the 10 px attribution gutter (touch %s)",
+  async (touch) => {
+    await page.viewport(1366, 768);
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: touch });
+    try {
+      serve(LARGE_LEGEND_FILES);
+      answerArtImages();
+      await open("/fixture-land?x=100&y=50&res=2");
+      await expect.element(pinFilter("Bed", "Bed")).toBeVisible();
+      await document.fonts.ready;
+      const legend = page.getByRole("tabpanel", { name: en.filters.heading });
+      const panel = legend.element().querySelector<HTMLElement>(".overflow-y-auto")!;
+      const footer = page.getByRole("contentinfo").element();
+      expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+      expect(footer.getBoundingClientRect().top - panel.getBoundingClientRect().bottom).toBe(10);
+    } finally {
+      await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    }
+  },
+);
+
+test("a 26-type legend shows every label at 1920 × 1080 and clears the attribution", async () => {
   await page.viewport(1920, 1080);
   serve(LARGE_LEGEND_FILES);
   answerArtImages();
@@ -286,10 +309,10 @@ test("a 26-type legend shows every label at 1920 × 1080 and scrolls clear of th
   const panel = legend.element().querySelector<HTMLElement>(".overflow-y-auto")!;
   expect.soft(legend.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(416);
   // docs/ui.md §9.6: 10 px between panels.
-  const guide = page.getByRole("button", { name: en.shortcuts.open }).element();
+  const footer = page.getByRole("contentinfo").element();
   // Without the arrow buttons the 26 rows fit the panel, which stops short of its cap.
   expect
-    .soft(guide.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
+    .soft(footer.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
     .toBeGreaterThanOrEqual(10);
   const groupingLabel = legend.getByText(en.filters.groupPins, { exact: true }).element();
   // docs/ui.md §9.6: the legend's toolbar takes the one control height.
@@ -439,7 +462,7 @@ test.each([
 test("a click on a pin puts it in the URL in a new history entry and shows its card, and Close clears it", async () => {
   await open("/fixture-land?x=100&y=50&res=2");
   await expect.element(showing(5, 6)).toBeVisible();
-  const entries = history.length;
+  const before = historyIndex();
   await clickMapUntil(() => sel() === CROSSING);
   await expect
     .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
@@ -447,7 +470,7 @@ test("a click on a pin puts it in the URL in a new history entry and shows its c
   await expect
     .element(card().getByRole("button", { name: en.feature.goInside }))
     .not.toBeInTheDocument();
-  expect(history.length).toBe(entries + 1);
+  expect(historyIndex()).toBe(before + 1);
   expect(new URLSearchParams(location.search).get("x")).toBe("100");
   expect(document.title).toBe(`Fixture Crossing · Fixture Land – ${en.app.title}`);
   await card().getByRole("button", { name: en.feature.close }).click();
@@ -519,7 +542,7 @@ const chooseCrossing = async (): Promise<void> => {
 
 test("choosing a search result with the keyboard selects the place and brings it to the open map", async () => {
   await open("/fixture-land?x=-100&y=-100&res=2");
-  const entries = history.length;
+  const before = historyIndex();
   await chooseCrossing();
   await expect.poll(sel).toBe(CROSSING);
   // It ends in the middle of the part of the map no panel covers (docs/ui.md section 9.5).
@@ -529,7 +552,7 @@ test("choosing a search result with the keyboard selects the place and brings it
   await expect
     .element(card().getByRole("heading", { level: 3, name: "Fixture Crossing" }))
     .toBeVisible();
-  expect(history.length).toBe(entries + 1);
+  expect(historyIndex()).toBe(before + 1);
   // Back undoes the selection and returns the camera the choice moved.
   history.back();
   await expect.poll(sel).toBeNull();

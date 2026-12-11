@@ -59,13 +59,12 @@ export function KeyHint(props: {
 export function ShortcutCheckRow(props: {
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
-  readonly label?: string;
 }): ReactNode {
   const { t } = useTranslation();
   return (
     <label className={CHECK_CONTROL}>
       <GameCheckbox checked={props.checked} onChange={props.onChange} />
-      <span>{props.label ?? t("shortcuts.singleKeys")}</span>
+      <span>{t("shortcuts.singleKeys")}</span>
     </label>
   );
 }

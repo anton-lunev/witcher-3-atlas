@@ -31,6 +31,9 @@ export const TEXT_BUTTON = [
   "disabled:cursor-default disabled:text-w3-disabled disabled:opacity-100",
 ].join(" ");
 
+export const CORNER_BUTTON =
+  "w3-control w3-sel-map relative grid size-9 cursor-pointer place-items-center transition-colors ease-out disabled:cursor-default lg:size-10 pointer-coarse:size-11";
+
 export const NOTICE = "text-xs leading-4 text-w3-quiet max-[22rem]:tracking-tight";
 export const QUIET_LINK =
   "cursor-pointer text-w3-quiet underline transition-colors ease-out hover:text-w3-bright";
@@ -52,6 +55,8 @@ export const FIELD_FRAME =
 export const FILTER_INPUT =
   "h-w3-control pointer-coarse:h-w3-control-coarse min-w-0 flex-1 cursor-text px-w3-inset w3-type-control placeholder:text-w3-muted";
 export const FILTER_CHECK = `${CONTROL} group/shortcut-check w3-sel-check flex cursor-pointer items-center gap-1.5 pe-2 ps-0.5 transition-colors ease-out has-focus-visible:after:visible`;
+
+export const LAYER_CHECK = `${CONTROL_SIZE} group/shortcut-check w3-sel-check flex cursor-pointer items-center gap-1.5 px-1 w3-type-control text-w3-control-text transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright has-focus-visible:after:visible [&>span:last-child]:pt-px`;
 
 export const CHECK_CONTROL = `${CONTROL} group/shortcut-check w3-sel-check flex max-w-full cursor-pointer items-center gap-2.75 px-2 [&>span:last-child]:pt-px transition-colors ease-out has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible`;
 

@@ -22,7 +22,7 @@ import {
   requestedUrls,
   serve,
 } from "../browser.ts";
-import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { historyIndex, openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
@@ -120,11 +120,11 @@ test("a URL with a view opens at that view, and a link from before the one base 
 });
 
 test("without a view the fitted view is written to the URL without a new history entry", async () => {
-  const entries = history.length;
+  const before = historyIndex();
   await openApp("/fixture-land");
   // 512 m fitted to the 414 px wide map
   await expect.poll(() => location.search).toBe("?x=0&y=0&res=1.24");
-  expect(history.length).toBe(entries);
+  expect(historyIndex()).toBe(before);
 });
 
 test("an invalid number falls back to the fitted view", async () => {
@@ -280,15 +280,15 @@ test("the left panel starts on Filters and keeps the visitor's tab", async () =>
   }
 });
 
-test("the page reads region heading, map, indoor maps", async () => {
+test("the page reads region heading, map, Map layers", async () => {
   await openApp("/fixture-land");
   const heading = page.getByRole("heading", { level: 2, name: "Fixture Land" });
   await expect.element(heading).toBeVisible();
   const map = document.querySelector(".atlas-map")!;
-  const indoor = page.getByRole("checkbox", { name: en.interior.onMap }).element();
+  const layers = page.getByRole("button", { name: en.filters.layers }).element();
   expect([
     heading.element().compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING,
-    map.compareDocumentPosition(indoor) & Node.DOCUMENT_POSITION_FOLLOWING,
+    map.compareDocumentPosition(layers) & Node.DOCUMENT_POSITION_FOLLOWING,
   ]).toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING]);
 });
 

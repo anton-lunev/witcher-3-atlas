@@ -114,7 +114,7 @@ test("every component an agent sees has a name, and the page's controls are list
     en.shortcuts.open,
     en.feature.goInside,
     en.feature.close,
-    en.interior.onMap,
+    en.filters.layers,
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);
   }
@@ -223,6 +223,11 @@ test("an agent pans with the overview and changes map display preferences", asyn
   await expect.poll(() => localStorage.getItem("atlas.overview")).toBe("false");
   await act({ ref: en.overview.show, action: "setPressed", args: [true] });
   await expect.element(overview).toBeVisible();
+  await act({ ref: en.filters.layers, action: "press" });
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([en.interior.onMap, en.filters.placeNames]),
+  );
+  expect(duplicates()).toEqual([]);
   await act({ ref: en.filters.placeNames, action: "setChecked", args: [false] });
   await expect.poll(() => localStorage.getItem("atlas.placeNames")).toBe("false");
 });
@@ -593,7 +598,9 @@ test("an agent turns indoor maps on, picks a level and turns them off", async ()
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const levels = () => page.getByRole("group", { name: en.interior.levels });
 
+  await act({ ref: en.filters.layers, action: "press" });
   await act({ ref: en.interior.onMap, action: "setChecked", args: [true] });
+  await act({ ref: en.filters.layers, action: "setOpen", args: [false] });
   await expect.element(levels()).toBeVisible();
   expect(localStorage.getItem("atlas.interiorsOnMap")).toBe("true");
   expect(duplicates()).toEqual([]);
@@ -603,7 +610,9 @@ test("an agent turns indoor maps on, picks a level and turns them off", async ()
   await expect.poll(() => param("floor")).toBe("house.2");
   await expect.element(levelButton(upstairs)).toHaveAttribute("aria-pressed", "true");
 
+  await act({ ref: en.filters.layers, action: "press" });
   await act({ ref: en.interior.onMap, action: "setChecked", args: [false] });
+  await act({ ref: en.filters.layers, action: "setOpen", args: [false] });
   await expect.element(levels()).not.toBeInTheDocument();
   await expect.poll(() => param("floor")).toBeNull();
   await quiet();
@@ -626,7 +635,7 @@ const CATEGORY_HEADERS = [
   [en.filters.category.exploration, "exploration"],
 ] as const;
 
-test("the bridge lists every legend control, the journal sections and the indoor maps toggle", async () => {
+test("the bridge lists every legend control, the journal sections and Map layers", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const labels = expectEveryoneNamed();
   for (const label of [
@@ -636,7 +645,7 @@ test("the bridge lists every legend control, the journal sections and the indoor
     en.filters.actions,
     en.completion.region,
     en.completion.details,
-    en.interior.onMap,
+    en.filters.layers,
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);
   }

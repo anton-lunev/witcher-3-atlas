@@ -18,6 +18,7 @@ import {
   card,
   clickMapUntil,
   field,
+  historyIndex,
   levelButton,
   map,
   openApp,
@@ -208,6 +209,7 @@ const drawn = (name: string) => images.some((src) => src.endsWith(`/${name}.webp
 
 test("indoor maps are on by default", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
+  await page.getByRole("button", { name: en.filters.layers }).click();
   await expect.element(page.getByRole("checkbox", { name: en.interior.onMap })).toBeChecked();
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
 });
@@ -277,7 +279,7 @@ test("choosing an indoor pin in search goes inside: it draws the pin's level and
 
 test("the level picker draws the level chosen and keeps one history entry", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
-  const entries = history.length;
+  const before = historyIndex();
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
   await levelButton(UPPER).click();
   await expect.poll(() => param("floor")).toBe("house.2");
@@ -290,7 +292,7 @@ test("the level picker draws the level chosen and keeps one history entry", asyn
       .querySelectorAll("button") ?? []),
   ].map((button) => button.getAttribute("aria-label"));
   expect(order).toEqual([UPPER, GROUND]);
-  expect(history.length).toBe(entries);
+  expect(historyIndex()).toBe(before);
 });
 
 test("a link to a floor without a picture draws its nearest pictured level and keeps the floor", async () => {
@@ -551,10 +553,10 @@ test("a plan an entrance drew hides when a place outside it is selected, and Bac
 test("Back after a deselect returns to the view before the entrance was chosen", async () => {
   await open("/fixture-land?x=100&y=50&res=4");
   await chooseMouth();
-  const entries = history.length;
+  const before = historyIndex();
   await card().getByRole("button", { name: en.feature.close, exact: true }).click();
   await expect.poll(() => param("sel")).toBeNull();
-  expect(history.length).toBe(entries);
+  expect(historyIndex()).toBe(before);
   history.back();
   await expect.poll(() => new URLSearchParams(location.search).get("x")).toBe("100");
   expect(param("floor")).toBeNull();

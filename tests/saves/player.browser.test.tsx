@@ -14,7 +14,7 @@ import { zoomBy } from "../../src/map/motion.ts";
 import { markerRotation, PLAYER_OVERLAY } from "../../src/saves/player-layer.ts";
 import { openRegion, param, prepare } from "../agent/fixture.ts";
 import { atRest, quiet, serve } from "../browser.ts";
-import { openApp, restoreUrl } from "../open-app.ts";
+import { historyIndex, openApp, restoreUrl } from "../open-app.ts";
 import { clearSaves, PLAYER, SAVE_FILES, saveSource, storeSave } from "./save-fixture.ts";
 
 let added: MockInstance<OlMap["addLayer"]>;
@@ -173,11 +173,11 @@ test("a following map switches to the region the player is in", async () => {
       player: { ...saveSource().player, region: Schema.decodeSync(RegionId)("other-land") },
     }),
   );
-  const entries = history.length;
+  const before = historyIndex();
   await openApp("/fixture-land?x=0&y=0&res=1");
   await expect.poll(() => location.pathname, FOLLOWED).toBe("/other-land");
   // The switch replaces the entry: Back doesn't return to a region Follow left.
-  expect(history.length).toBe(entries);
+  expect(historyIndex()).toBe(before);
   await expect
     .poll(() => [param("x"), param("y")], FOLLOWED)
     .toEqual([String(PLAYER.x), String(PLAYER.y)]);

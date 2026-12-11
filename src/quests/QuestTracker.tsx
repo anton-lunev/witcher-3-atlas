@@ -101,32 +101,34 @@ export function QuestTracker(props: {
   return (
     <section
       aria-label={t("quests.tracker")}
-      className={`${PANEL_GLASS} pointer-events-auto flex w-w3-tracker max-w-full min-w-0 flex-col items-stretch gap-1.5 p-2.5 ${props.className ?? ""}`}
+      className={`${PANEL_GLASS} pointer-events-auto flex w-w3-tracker max-w-full min-h-0 min-w-0 flex-col ${props.className ?? ""}`}
     >
-      <p className="relative min-h-9 pt-1 pr-11 pl-2 text-right text-2xl/[1.1] break-words text-w3-title">
-        {title}
-        <GameSymbol name="trackerPinQuest" className="absolute top-0 right-1" />
-      </p>
-      {next.length === 0 ? (
-        <p className="px-2 text-right text-w3-body w3-type-body">{t("quests.allDone")}</p>
-      ) : (
-        <ol className="space-y-0.5">
-          {next.map((row) => {
-            const focus = focusOf(row, quest.id, interiors);
-            return (
-              <TrackerRow
-                key={row.id}
-                text={row.text}
-                highlighted={highlighted !== undefined && row.ids.includes(highlighted)}
-                onFocusObjective={focus === undefined ? undefined : () => onFocus(focus, row.id)}
-              />
-            );
-          })}
-        </ol>
-      )}
-      <TextButton className={`${TEXT_BUTTON} self-end`} onClick={props.onShowAll}>
-        {t("quests.showAll")}
-      </TextButton>
+      <div className="flex flex-col gap-w3-tools overflow-y-auto overscroll-y-contain p-w3-block w3-scroll *:shrink-0">
+        <p className="relative min-h-9 pt-1 pr-11 pl-2 text-right text-2xl/[1.1] break-words text-w3-title">
+          {title}
+          <GameSymbol name="trackerPinQuest" className="absolute top-0 right-1" />
+        </p>
+        {next.length === 0 ? (
+          <p className="px-2 text-right text-w3-body w3-type-body">{t("quests.allDone")}</p>
+        ) : (
+          <ol className="space-y-0.5">
+            {next.map((row) => {
+              const focus = focusOf(row, quest.id, interiors);
+              return (
+                <TrackerRow
+                  key={row.id}
+                  text={row.text}
+                  highlighted={highlighted !== undefined && row.ids.includes(highlighted)}
+                  onFocusObjective={focus === undefined ? undefined : () => onFocus(focus, row.id)}
+                />
+              );
+            })}
+          </ol>
+        )}
+        <TextButton className={`${TEXT_BUTTON} self-end`} onClick={props.onShowAll}>
+          {t("quests.showAll")}
+        </TextButton>
+      </div>
     </section>
   );
 }

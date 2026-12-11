@@ -206,6 +206,7 @@ export default interface Resources {
       "heading": "Filters",
       "hideAll": "Hide all",
       "hideCounts": "Hide counts",
+      "layers": "Map layers",
       "option": "{{name}} ({{number}})",
       "pinCount_one": "{{number}} pin",
       "pinCount_other": "{{number}} pins",

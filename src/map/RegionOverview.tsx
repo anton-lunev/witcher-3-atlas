@@ -21,8 +21,9 @@ import type { LoadedRegion } from "../data/atlas-data.ts";
 import { followPlayerAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { useShortcutTooltip } from "../shortcuts/useShortcutAria.ts";
 import { overviewAtom } from "../state/preferences.ts";
-import { PANEL_GLASS } from "../ui/classes.ts";
+import { CORNER_BUTTON, PANEL_GLASS } from "../ui/classes.ts";
 import { createOverviewLayer } from "./layers.ts";
+import { MapLayers } from "./MapLayers.tsx";
 import { useMap } from "./MapContext.ts";
 import { zoomBy } from "./motion.ts";
 import { layerExtent } from "./region.ts";
@@ -41,8 +42,6 @@ const overlaps = (one: DOMRect, other: DOMRect): boolean =>
   one.top < other.bottom &&
   other.top < one.bottom;
 
-const CORNER_BUTTON =
-  "w3-control w3-sel-map relative grid size-9 cursor-pointer place-items-center transition-colors ease-out disabled:cursor-default lg:size-10 pointer-coarse:size-11";
 const CORNER_GROUP = "w3-frame pointer-events-auto flex flex-col [&>:not(:first-child)]:border-t-0";
 
 export function RegionOverview(props: {
@@ -51,6 +50,7 @@ export function RegionOverview(props: {
   readonly zoomKeys?: { readonly in: string | undefined; readonly out: string | undefined };
   readonly onCopyView?: ((opener: HTMLElement) => void) | undefined;
   readonly sheetFull?: boolean;
+  readonly shortcuts: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   const [choice, setChoice] = useAtom(overviewAtom);
@@ -104,6 +104,10 @@ export function RegionOverview(props: {
       ) : null}
       <div className="flex flex-col items-center gap-2">
         <FollowButton />
+        <div className={CORNER_GROUP}>
+          <MapLayers />
+          {props.shortcuts}
+        </div>
         <ZoomButtons keys={props.zoomKeys} />
         <div className={CORNER_GROUP}>
           {props.onCopyView === undefined ? null : (
