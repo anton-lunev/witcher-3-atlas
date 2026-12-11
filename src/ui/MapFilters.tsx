@@ -31,7 +31,6 @@ import { GameCheckbox } from "./GameCheckbox.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { MapKey } from "./MapKey.tsx";
-import { PinCycler } from "./PinCycler.tsx";
 
 const ACTION = `${FILTER_CONTROL} w3-sel-map relative min-h-8.75 rounded-sm border border-w3-frame px-1.5 text-w3-text w3-type-counter`;
 
@@ -187,7 +186,6 @@ export function MapFilters(props: {
                     hideCount={hideCounts}
                     shown={shown}
                     icon={symbol === undefined ? null : <LegendIcon symbol={symbol} />}
-                    cycle={<PinCycler name={name} pinType={pinType} />}
                     onToggle={(next) =>
                       setFilters((current) => ({
                         ...current,
