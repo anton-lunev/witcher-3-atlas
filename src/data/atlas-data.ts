@@ -11,6 +11,7 @@ import {
   FloorContainers,
   HerbsFile,
   InteriorIndex,
+  ItemCatalogFile,
   LegendFile,
   LocaleTag,
   LootFile,
@@ -97,6 +98,9 @@ export class AtlasData extends Context.Service<
     region(id: RegionId): Effect.Effect<LoadedRegion, ManifestError>;
     features(id: RegionId): Effect.Effect<FeaturesFile, ManifestError>;
     strings(locale: LocaleTag): Effect.Effect<StringsFile, ManifestError>;
+    // The strings file with the item catalogue's own texts added; just the strings file when the
+    // locale lists no item strings.
+    catalogStrings(locale: LocaleTag): Effect.Effect<StringsFile, ManifestError>;
     readonly legend: Effect.Effect<LegendFile, ManifestError>;
     // No request: an empty index when the manifest names no interiors file.
     interiors(id: RegionId): Effect.Effect<InteriorIndex, ManifestError>;
@@ -119,6 +123,8 @@ export class AtlasData extends Context.Service<
     // No request, and undefined, when the entry names no completion file.
     readonly completion: Effect.Effect<CompletionFile | undefined, ManifestError>;
     readonly completionKeys: Effect.Effect<CompletionKeysFile | undefined, ManifestError>;
+    // No request, and undefined, when the entry names no item catalogue.
+    readonly itemCatalog: Effect.Effect<ItemCatalogFile | undefined, ManifestError>;
   }
 >()("atlas/data/AtlasData") {
   static readonly layer: Layer.Layer<AtlasData> = Layer.effect(
@@ -159,6 +165,24 @@ export class AtlasData extends Context.Service<
         const listed = (yield* entry).locales.find((candidate) => candidate.tag === locale);
         if (listed === undefined) return yield* notListed(locale);
         return yield* fetchJson(`${base}${listed.strings}`, StringsFile);
+      });
+
+      const catalogStrings = Effect.fn("AtlasData.catalogStrings")(function* (
+        locale: LocaleTag,
+      ): Effect.fn.Return<StringsFile, ManifestError> {
+        const listed = (yield* entry).locales.find((candidate) => candidate.tag === locale);
+        if (listed === undefined) return yield* notListed(locale);
+        const file = listed.itemStrings;
+        const [main, items] = yield* Effect.all(
+          [
+            strings(locale),
+            file === undefined ? Effect.undefined : fetchJson(`${base}${file}`, StringsFile),
+          ],
+          { concurrency: "unbounded" },
+        );
+        return items === undefined
+          ? main
+          : { ...main, strings: { ...main.strings, ...items.strings } };
       });
 
       const legend = Effect.gen(function* () {
@@ -231,11 +255,17 @@ export class AtlasData extends Context.Service<
           : yield* fetchJson(`${base}${file}`, CompletionKeysFile);
       }).pipe(Effect.withSpan("AtlasData.completionKeys"));
 
+      const itemCatalog = Effect.gen(function* () {
+        const file = (yield* entry).itemCatalog;
+        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, ItemCatalogFile);
+      }).pipe(Effect.withSpan("AtlasData.itemCatalog"));
+
       return AtlasData.of({
         entry,
         region,
         features,
         strings,
+        catalogStrings,
         legend,
         interiors,
         quests,
@@ -251,6 +281,7 @@ export class AtlasData extends Context.Service<
         search,
         completion,
         completionKeys,
+        itemCatalog,
       });
     }),
   );
@@ -273,6 +304,11 @@ export const featuresAtom = Atom.family((id: RegionId) => dataAtom((data) => dat
 export const stringsAtom = Atom.family((locale: LocaleTag) =>
   dataAtom((data) => data.strings(locale)),
 );
+// Read only by the views that list items without a place: the Items tab and the character panel.
+export const catalogStringsAtom = Atom.family((locale: LocaleTag) =>
+  dataAtom((data) => data.catalogStrings(locale)),
+);
+export const itemCatalogAtom = dataAtom((data) => data.itemCatalog);
 export const legendAtom = dataAtom((data) => data.legend);
 export const interiorsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.interiors(id)));
 export const questsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.quests(id)));

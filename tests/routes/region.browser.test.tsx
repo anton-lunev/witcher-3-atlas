@@ -303,6 +303,7 @@ const DYING = Layer.succeed(
     region: () => Effect.die("boom"),
     features: () => Effect.die("boom"),
     strings: () => Effect.die("boom"),
+    catalogStrings: () => Effect.die("boom"),
     legend: Effect.die("boom"),
     interiors: () => Effect.die("boom"),
     quests: () => Effect.die("boom"),
@@ -318,6 +319,7 @@ const DYING = Layer.succeed(
     search: Effect.die("boom"),
     completion: Effect.die("boom"),
     completionKeys: Effect.die("boom"),
+    itemCatalog: Effect.die("boom"),
   }),
 );
 // A registry whose region atom already holds a failure, as after an earlier failed load.
