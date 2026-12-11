@@ -322,6 +322,18 @@ test("on a phone the Filters tab starts with the region's completion, which a fo
   await expect.poll(() => categoryRows().length).toBeGreaterThan(1);
 });
 
+test("a counted file that fails takes the region's figure away rather than drop its groups", async () => {
+  const merchantsUrl = "/data/regions/fixture-land/merchants.fedcba9876543210.json";
+  const spy = serve(FILES, { [merchantsUrl]: 500 });
+  await openApp("/fixture-land?x=100&y=50&res=0.5");
+  // The legend has counted its rows from the features file, so the figure would show by now.
+  await expect.element(page.getByRole("button", { name: en.filters.hideCounts })).toBeVisible();
+  await expect.poll(() => requestedUrls(spy).includes(merchantsUrl)).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(regionMeter().query()).toBeNull();
+  expect(page.getByRole("button", { name: en.completion.details }).query()).toBeNull();
+});
+
 test("panning with All containers on does not recluster its layer", async () => {
   const requests = serve(CATALOG_FILES);
   await openApp("/fixture-land?x=-100&y=-150&res=0.5");
@@ -699,7 +711,7 @@ test("an agent searches for a quest and chooses it", async () => {
   expect(duplicates()).toEqual([]);
 });
 
-test("an agent finds a notable item and opens the collapsed loot groups on demand", async () => {
+test("an agent finds a notable item, and the loot groups stand open", async () => {
   const requests = serve(CATALOG_FILES);
   await openRegion("/fixture-land");
   await expect.element(page.getByRole("button", { name: en.catalog.allContainers })).toBeVisible();
@@ -744,7 +756,6 @@ test("an agent finds a notable item and opens the collapsed loot groups on deman
   // "Chest" is the atlas's word for the kind, so no guide gets a link for it.
   await expect.element(card().getByRole("link")).not.toBeInTheDocument();
   expect(requestedUrls(requests)).toEqual(expect.arrayContaining([LOOT_REQUEST, FULL_REQUEST]));
-  await act({ ref: en.catalog.otherContents, action: "press" });
   await expect.element(card().getByText("1 of these")).toBeVisible();
   await expect.element(card().getByText("×2–4")).toBeVisible();
   await expect.element(card().getByText("from level 4")).toBeVisible();

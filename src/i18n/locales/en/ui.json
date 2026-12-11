@@ -36,7 +36,9 @@
     "regionMeter": "Completion of {{name}}",
     "value_one": "{{found}} of {{total}} place or quest found, {{percent}}",
     "value_other": "{{found}} of {{total}} places and quests found, {{percent}}",
-    "details": "Completion by category"
+    "details": "Completion by category",
+    "totalOnly_one": "{{total}} place or quest",
+    "totalOnly_other": "{{total}} places and quests"
   },
   "region": {
     "loading": "Loading the region…",
@@ -201,6 +203,11 @@
     "likely": "Likely opponent: the scenes before the game name several characters, and this one speaks most.",
     "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
     "cardIn": "{{name}}, {{section}}",
+    "label": {
+      "row": "Row",
+      "strength": "Strength",
+      "ability": "Ability"
+    },
     "player": "Gwent player"
   },
   "shortcuts": {
@@ -275,6 +282,9 @@
     "placesOf": "Where to get {{name}}",
     "back": "Back to all results",
     "reward": "Reward in {{quest}}",
+    "words": {
+      "beehive": "Beehive, hive, bee hive"
+    },
     "groups": {
       "places": "Places",
       "quests": "Quests",
@@ -341,6 +351,7 @@
     "hiddenEntries_one": "{{count}} later journal entry is hidden.",
     "hiddenEntries_other": "{{count}} later journal entries are hidden.",
     "noPosition": "Not marked on the map",
+    "orderUnknown": "Order not known",
     "startsAfter": "Starts after {{quests}}",
     "kind": {
       "area": "Search this area",
@@ -436,7 +447,6 @@
     "always": "Always",
     "rolls": "{{number}} of these",
     "may": "May contain",
-    "otherContents": "Possible contents",
     "range": "{{min}}–{{max}}",
     "quantity": "×{{number}}",
     "minLevel": "from level {{level}}",
@@ -475,6 +485,7 @@
       "RichQuickStart": "Rich (quick start)",
       "Broke": "Broke"
     },
+    "itemFallback": "Item",
     "itemIn": "{{name}}, {{section}}",
     "itemInNumbered": "{{name}} ({{number}} of {{total}}), {{section}}",
     "itemDetails": "Item details",

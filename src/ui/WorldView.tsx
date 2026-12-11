@@ -38,7 +38,14 @@ import {
   questsTally,
 } from "../data/region-summary.ts";
 import { useCompletion, type WorldCompletion } from "../data/useCompletion.ts";
-import type { AtlasEntry, StringsFile, WorldArt, WorldHub, WorldViewFile } from "../data/schema.ts";
+import type {
+  AtlasEntry,
+  CompletionGroup,
+  StringsFile,
+  WorldArt,
+  WorldHub,
+  WorldViewFile,
+} from "../data/schema.ts";
 import { formatList, formatNumber, formatPercent } from "../i18n/numbers.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { CompletionMeter } from "./CompletionMeter.tsx";
@@ -70,7 +77,10 @@ type Row = Tally | null | undefined;
 interface Summary {
   readonly places: Row;
   readonly quests: Row;
-  readonly completion: Row;
+  readonly completion:
+    | { readonly total: number; readonly found: number | undefined }
+    | null
+    | undefined;
 }
 
 // Stage px above and below the icons, and round a label for its shadow (docs/ui.md section 6.16).
@@ -570,9 +580,14 @@ function useSummary(hub: WorldHub | undefined, completion: WorldCompletion): Sum
     return { places: undefined, quests: undefined, completion: undefined };
   if (completion.status === "ready") {
     const groups = completion.tallies.get(region) ?? [];
-    const questTally = sumTallies(groups, QUEST_GROUPS);
+    // An unknown found count shows the total alone, as a count with nothing found does.
+    const row = (only: ReadonlyArray<CompletionGroup>): Tally => {
+      const { total, found } = sumTallies(groups, only);
+      return { total, found: found ?? 0 };
+    };
+    const questTally = row(QUEST_GROUPS);
     return {
-      places: sumTallies(groups, PIN_GROUPS),
+      places: row(PIN_GROUPS),
       quests: questTally.total === 0 ? null : questTally,
       completion: sumTallies(groups),
     };
@@ -627,7 +642,12 @@ function announcement(t: Translate, language: string, name: string, summary: Sum
     completion:
       share === undefined
         ? t("loading")
-        : formatPercent(completionShare(share.found, share.total), language),
+        : share.found === undefined
+          ? t("completion.totalOnly", {
+              count: share.total,
+              total: formatNumber(share.total, language),
+            })
+          : formatPercent(completionShare(share.found, share.total), language),
   });
 }
 

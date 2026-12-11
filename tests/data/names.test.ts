@@ -5,6 +5,8 @@ import {
   categoryName,
   featureDescription,
   featureLabel,
+  itemName,
+  namedItemText,
   pinTypeName,
   plainGameText,
   questLevelText,
@@ -342,4 +344,37 @@ test("the quests that start at a pin, including behind a condition, and their le
     })),
   };
   expect(questsStartedAt([hidden], board)).toHaveLength(1);
+});
+
+const itemStrings = Schema.decodeSync(StringsFile)({
+  locale: "en",
+  strings: {
+    "1": "Trousers diagram - untranslated",
+    "2": "Allspice root",
+    "3": "Chest Armor",
+    "4": "Wine - dry",
+    "5": "Boots",
+  },
+});
+const id = Schema.decodeSync(StringId);
+
+test("an item's name loses the game's ' - untranslated' suffix and nothing else", async () => {
+  await i18nReady;
+  expect(itemName(itemStrings, { nameStringId: id("1") })).toBe("Trousers diagram");
+  expect(itemName(itemStrings, { nameStringId: id("2") })).toBe("Allspice root");
+  expect(itemName(itemStrings, { nameStringId: id("4") })).toBe("Wine - dry");
+  expect(namedItemText(itemStrings, id("1"))).toBe("Trousers diagram");
+  expect(namedItemText(itemStrings, undefined)).toBeUndefined();
+});
+
+test("an item without a name takes the game's word for its kind, else 'Item', never its ID", async () => {
+  await i18nReady;
+  expect(itemName(itemStrings, { kindStringId: id("3") })).toBe("Chest Armor");
+  // A name outranks the kind.
+  expect(itemName(itemStrings, { nameStringId: id("2"), kindStringId: id("5") })).toBe(
+    "Allspice root",
+  );
+  expect(itemName(itemStrings, {})).toBe(en.catalog.itemFallback);
+  expect(itemName(itemStrings, undefined)).toBe(en.catalog.itemFallback);
+  expect(itemName(undefined, { kindStringId: id("3") })).toBe(en.catalog.itemFallback);
 });

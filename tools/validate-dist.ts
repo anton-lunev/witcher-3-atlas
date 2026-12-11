@@ -337,6 +337,18 @@ export function validateDist(
       quests === undefined
         ? undefined
         : readManifest(posix.join(manifestDir, quests), decodeQuests);
+    // `orderUnknown` marks a guessed place after the objectives the graph did order.
+    for (const quest of questIndex?.quests ?? []) {
+      const ordered = quest.objectives.filter(({ orderUnknown }) => orderUnknown !== true);
+      const lastOrdered = Math.max(-1, ...ordered.map(({ playOrder }) => playOrder ?? Infinity));
+      for (const objective of quest.objectives) {
+        if (objective.orderUnknown !== true) continue;
+        if (ordered.length === 0 || (objective.playOrder ?? -1) <= lastOrdered)
+          problems.add(
+            `objective with an unknown order not after the ordered ones: ${objective.id}`,
+          );
+      }
+    }
     // The start page's card shows these totals in place of the region's files.
     for (const hub of world?.hubs ?? []) {
       if (hub.region !== region.id || hub.totals === undefined) continue;
@@ -383,10 +395,19 @@ export function validateDist(
 
   // The start page counts with these files in place of the region files (docs/ui.md section 6.16).
   if (regionsRead && completion !== undefined && completionKeysFile !== undefined) {
-    const shipped = (rows: ReadonlyArray<{ region: string; groups: ReadonlyArray<unknown> }>) =>
-      new Map(rows.map(({ region, groups }) => [region, JSON.stringify(groups)]));
-    const totals = shipped(completion.regions);
-    const keys = shipped(completionKeysFile.regions);
+    const shipped = (
+      file: string,
+      rows: ReadonlyArray<{ region: string; groups: ReadonlyArray<unknown> }>,
+    ) => {
+      const byRegion = new Map<string, string>();
+      for (const { region, groups } of rows) {
+        if (byRegion.has(region)) problems.add(`${file}: duplicate region ${region}`);
+        byRegion.set(region, JSON.stringify(groups));
+      }
+      return byRegion;
+    };
+    const totals = shipped("completion totals", completion.regions);
+    const keys = shipped("completion keys", completionKeysFile.regions);
     for (const region of new Set([
       ...expectedCompletion.keys(),
       ...totals.keys(),

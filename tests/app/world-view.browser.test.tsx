@@ -584,6 +584,47 @@ test("on a phone each region in the list shows its completion, which a mark rais
     .toBeVisible();
 });
 
+test("when the keys file fails, a player with marks sees the totals alone, never a found count of 0", async () => {
+  const spy = serve(COMPLETED, { [KEYS_URL]: 404 });
+  await openApp("/");
+  await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(0));
+  markInAnotherTab("feature:fixture-land/RoadSign/sign-a");
+  const totalOnly = fill(en.completion.totalOnly_other, { total: TOTAL });
+  // The game's line; the hidden phone list repeats it per region.
+  await expect.element(page.getByText(totalOnly).first()).toBeVisible();
+  // No meter: an empty bar or "0 / 4 · 0%" would say nothing is found.
+  expect(meter(en.completion.gameMeter).query()).toBeNull();
+  await userEvent.hover(regions().getByRole("link", { name: "Fixture Land" }));
+  const card = cardOf("Fixture Land");
+  await expect.element(card).toBeVisible();
+  expect(card.element().textContent).toContain(`${en.home.card.places}${PLACES.length}`);
+  expect(card.element().textContent).toContain(totalOnly);
+  expect(meter(fill(en.completion.regionMeter, { name: "Fixture Land" })).query()).toBeNull();
+  await expect.element(page.getByRole("status")).toHaveTextContent(
+    fill(en.home.card.announcementCompletion, {
+      name: "Fixture Land",
+      places: PLACES.length,
+      quests: index.quests.length,
+      completion: totalOnly,
+    }),
+  );
+  expect(requestedUrls(spy).filter((url) => url.includes("/regions/"))).toEqual([]);
+});
+
+test("when the totals file fails, the start page counts from the world view as without the files", async () => {
+  const spy = serve(COMPLETED, { "/data/completion.2222222222222222.json": 404 });
+  await openApp("/");
+  await userEvent.hover(regions().getByRole("link", { name: "Fixture Land" }));
+  const card = cardOf("Fixture Land");
+  await expect.element(card).toBeVisible();
+  // The world view's own totals: 3 places, whatever the completion file would have said.
+  await expect
+    .poll(() => card.element().textContent)
+    .toContain(`${en.home.card.places}${TOTALS.totals.places}`);
+  expect(page.getByRole("meter").query()).toBeNull();
+  expect(requestedUrls(spy).filter((url) => url === KEYS_URL)).toEqual([]);
+});
+
 test("without a world view the home page lists the regions", async () => {
   serve(FILES, { "/data/world-view.ffffffffffffffff.json": 404 });
   await openApp("/");

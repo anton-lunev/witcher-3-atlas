@@ -227,6 +227,39 @@ test("the completion totals and keys must match the region's files and ship toge
   expect(validateDist(dist)).toEqual(["completion totals and keys must ship together"]);
 });
 
+test("a region listed twice in the completion files is reported", () => {
+  const dist = goodDist();
+  const totalsPath = join(dist, entryOf(dist).completion!);
+  const totals = readJson(totalsPath) as { regions: Array<unknown> };
+  writeFileSync(totalsPath, JSON.stringify({ regions: [...totals.regions, ...totals.regions] }));
+  expect(validateDist(dist)).toEqual(["completion totals: duplicate region fixture-land"]);
+});
+
+test("an objective flagged as unordered must come after the ordered ones", () => {
+  const dist = goodDist();
+  const manifestPath = entryOf(dist).regions[0]!.manifest;
+  const questsPath = join(
+    dist,
+    posix.dirname(manifestPath),
+    manifestOf(join(dist, manifestPath)).files.quests!,
+  );
+  const file = readJson(questsPath) as {
+    quests: Array<{
+      objectives: Array<{ id: string; playOrder?: number; orderUnknown?: true }>;
+    }>;
+  };
+  const quest = file.quests.find(({ objectives }) =>
+    objectives.some(({ orderUnknown }) => orderUnknown === true),
+  )!;
+  expect(validateDist(dist)).toEqual([]);
+  const flagged = quest.objectives.find(({ orderUnknown }) => orderUnknown === true)!;
+  flagged.playOrder = 0;
+  writeFileSync(questsPath, JSON.stringify(file));
+  expect(validateDist(dist)).toEqual([
+    `objective with an unknown order not after the ordered ones: ${flagged.id}`,
+  ]);
+});
+
 test("catalogue projections must be present and match their schemas", () => {
   const dist = goodDist();
   const manifestPath = manifestPathOf(dist);

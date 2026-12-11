@@ -36,13 +36,14 @@ export function RegionCompletion(props: {
   const quests = useDataAtom(questsAtom(props.region));
   const merchants = useDataAtom(merchantsAtom(props.region));
   const featuresFile = successOf(features);
-  // Until every counted file has settled the figure would grow as each one arrives.
+  // Only every counted file loaded gives the badges' sum: one still loading would make the figure
+  // grow, one failed would drop its groups and disagree with the world view.
   if (
     hideCounts ||
     featuresFile === undefined ||
-    AsyncResult.isInitial(featured) ||
-    AsyncResult.isInitial(quests) ||
-    AsyncResult.isInitial(merchants)
+    !AsyncResult.isSuccess(featured) ||
+    !AsyncResult.isSuccess(quests) ||
+    !AsyncResult.isSuccess(merchants)
   ) {
     return null;
   }

@@ -51,7 +51,9 @@ export interface Focus {
   readonly sel: FeatureId | undefined;
 }
 
+// Objectives whose order the graph could not tell come after the ordered ones, however they rank.
 const byPlay = (one: QuestObjective, other: QuestObjective): number =>
+  Number(one.orderUnknown === true) - Number(other.orderUnknown === true) ||
   (one.playOrder ?? one.order) - (other.playOrder ?? other.order);
 
 export const SHOWN_AHEAD = 3;
@@ -240,6 +242,8 @@ export interface ObjectiveRow {
   readonly ids: ReadonlyArray<ObjectiveId>;
   readonly text: string;
   readonly locations: ReadonlyArray<QuestLocation>;
+  // The graph could not place it in play order; the journal lists it under its own heading.
+  readonly orderUnknown: boolean;
 }
 
 export function objectiveRows(
@@ -253,6 +257,7 @@ export function objectiveRows(
     ids: Array<ObjectiveId>;
     text: string;
     locations: Array<QuestLocation>;
+    orderUnknown: boolean;
   }> = [];
   const byText = new Map<string, (typeof rows)[number]>();
   for (const objective of visibleObjectives(quest, revealed, done)) {
@@ -266,6 +271,7 @@ export function objectiveRows(
         ids: [objective.id],
         text,
         locations: [...objective.locations],
+        orderUnknown: objective.orderUnknown === true,
       };
       rows.push(added);
       byText.set(text, added);

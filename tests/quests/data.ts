@@ -192,6 +192,27 @@ export const strings = Schema.decodeSync(StringsFile)({
   },
 });
 export const [errand, contract] = index.quests;
+// The index with the errand's objectives at `unknown` (their `order`s) flagged as the graph never
+// reaching them: the others rank first by play, the flagged ones after, as the extractor writes.
+export const withUnorderedErrand = (unknown: ReadonlyArray<number>): typeof index => ({
+  ...index,
+  quests: index.quests.map((quest) => {
+    if (quest.id !== Q1) return quest;
+    const known = quest.objectives.filter(({ order }) => !unknown.includes(order));
+    return {
+      ...quest,
+      objectives: quest.objectives.map((objective) =>
+        unknown.includes(objective.order)
+          ? {
+              ...objective,
+              playOrder: known.length + unknown.indexOf(objective.order),
+              orderUnknown: true as const,
+            }
+          : { ...objective, playOrder: known.indexOf(objective) },
+      ),
+    };
+  }),
+});
 export const q1 = Schema.decodeSync(QuestId)(Q1);
 export const q2 = Schema.decodeSync(QuestId)(Q2);
 export const entrance = Schema.decodeSync(FeatureId)(

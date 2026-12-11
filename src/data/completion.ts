@@ -31,10 +31,11 @@ export interface GroupKeys {
   readonly keys: ReadonlyArray<string>;
 }
 
+// `found` is undefined when marks exist but the keys file failed: the count is unknown, not 0.
 export interface GroupTally {
   readonly group: CompletionGroup;
   readonly total: number;
-  readonly found: number;
+  readonly found: number | undefined;
 }
 
 export const PIN_GROUPS: ReadonlyArray<CompletionGroup> = [
@@ -51,9 +52,8 @@ export const QUEST_GROUPS: ReadonlyArray<CompletionGroup> = [
   "treasure-hunt",
 ];
 
-// Each item the legend's badges count, under the key its mark is stored by (docs/ui.md section 6.5):
-// a pin of a notable container is found with its container, a merchant counts only where the map
-// can place it. Herbs and All containers are opt-in layers and stay out.
+// What the legend's badges count, by the key its mark is stored under (docs/ui.md section 6.5);
+// herbs and All containers are opt-in layers and stay out.
 export function completionKeys(sources: CompletionSources): ReadonlyArray<GroupKeys> {
   const keys = new Map<CompletionGroup, Array<string>>();
   const add = (group: CompletionGroup, key: string): void => {
@@ -86,7 +86,7 @@ export function completionKeys(sources: CompletionSources): ReadonlyArray<GroupK
 export const tallyGroups = (
   groups: ReadonlyArray<GroupKeys>,
   progress: Progress,
-): ReadonlyArray<GroupTally> =>
+): ReadonlyArray<GroupTally & { readonly found: number }> =>
   groups.map(({ group, keys }) => ({
     group,
     total: keys.length,
@@ -96,37 +96,38 @@ export const tallyGroups = (
 export function sumTallies(
   tallies: ReadonlyArray<GroupTally>,
   only?: ReadonlyArray<CompletionGroup>,
-): { readonly total: number; readonly found: number } {
+): { readonly total: number; readonly found: number | undefined } {
   let total = 0;
-  let marked = 0;
+  let marked: number | undefined = 0;
   for (const tally of tallies) {
     if (only !== undefined && !only.includes(tally.group)) continue;
     total += tally.total;
-    marked += tally.found;
+    marked = marked === undefined || tally.found === undefined ? undefined : marked + tally.found;
   }
   return { total, found: marked };
 }
 
 // Floored, so a region one mark short of complete never reads 100 %.
 export const completionShare = (found: number, total: number): number =>
-  total === 0 ? 0 : Math.floor((found / total) * 100) / 100;
+  total === 0 ? 0 : Math.floor((found * 100) / total) / 100;
 
 export type RegionTallies = ReadonlyMap<RegionId, ReadonlyArray<GroupTally>>;
 
-// The start page's figures: the totals file alone while nothing is marked or the keys are loading,
-// so every found count reads 0 until the keys arrive.
+// The start page's figures. Without the keys a found count is 0 only while nothing is marked;
+// with marks and no keys (a failed load) it is unknown.
 export function regionTallies(
   totals: CompletionFile,
   keys: CompletionKeysFile | undefined,
   progress: Progress,
 ): RegionTallies {
+  const unknown = hasFound(progress) ? undefined : 0;
   const counted = new Map(
     (keys?.regions ?? []).map(({ region, groups }) => [region, tallyGroups(groups, progress)]),
   );
   return new Map(
     totals.regions.map(({ region, groups }) => [
       region,
-      counted.get(region) ?? groups.map(({ group, total }) => ({ group, total, found: 0 })),
+      counted.get(region) ?? groups.map(({ group, total }) => ({ group, total, found: unknown })),
     ]),
   );
 }

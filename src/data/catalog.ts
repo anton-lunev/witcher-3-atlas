@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import i18next from "i18next";
-import { plainGameText, textOf } from "./names.ts";
+import { itemName, plainGameText, textOf } from "./names.ts";
 import {
   FeatureId,
   type Container,
@@ -69,14 +69,8 @@ export const isContainerId = (region: RegionId, id: string | undefined): boolean
 export const containerId = (region: RegionId, raw: Container["id"]): FeatureId =>
   featureId(containerIdPrefix(region) + raw.slice(region.length + 1));
 
-const itemName = (
-  strings: StringsFile | undefined,
-  item: ItemId,
-  nameStringId: StringId | undefined,
-): string => plainGameText(textOf(strings, nameStringId) ?? item);
-
 export const herbName = (kind: HerbKind, strings: StringsFile | undefined): string =>
-  itemName(strings, kind.item, kind.nameStringId);
+  itemName(strings, kind);
 
 export function merchantKindName(
   pinType: string,

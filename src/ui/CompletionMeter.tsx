@@ -9,13 +9,29 @@ import { formatNumber, formatPercent } from "../i18n/numbers.ts";
 export function CompletionMeter(props: {
   readonly label: string;
   readonly caption?: string;
-  readonly found: number;
+  // Undefined when the marks could not be counted: the total alone, with no bar to fill.
+  readonly found: number | undefined;
   readonly total: number;
   readonly className?: string;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const found = formatNumber(props.found, i18n.language);
   const total = formatNumber(props.total, i18n.language);
+  if (props.found === undefined) {
+    return (
+      <p className={`flex items-baseline gap-2 w3-type-counter ${props.className ?? ""}`}>
+        <span className="sr-only">{props.label}</span>
+        {props.caption === undefined ? null : (
+          <span aria-hidden="true" className="text-w3-body">
+            {props.caption}
+          </span>
+        )}
+        <span className="ms-auto text-w3-title tabular-nums">
+          {t("completion.totalOnly", { count: props.total, total })}
+        </span>
+      </p>
+    );
+  }
+  const found = formatNumber(props.found, i18n.language);
   const percent = formatPercent(completionShare(props.found, props.total), i18n.language);
   return (
     <Meter

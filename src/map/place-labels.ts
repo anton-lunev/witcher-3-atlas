@@ -22,6 +22,7 @@ import {
   pinInkBox,
   pinsNear,
   placeLabelStyle,
+  gliding,
   placeOf,
   placeRanks,
   type PlaceRanks,
@@ -462,6 +463,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       style: (feature, resolution): Style | undefined => {
         const place = placeOf(pins, feature);
         if (place === undefined || !eligible(place, resolution <= MAX_RESOLUTION)) return;
+        if (gliding(pins, feature)) return;
         const own: NameLayer = place.active
           ? "lit"
           : isFastTravel(place.feature.pinType)

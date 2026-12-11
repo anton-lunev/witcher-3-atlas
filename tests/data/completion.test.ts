@@ -117,9 +117,13 @@ test("a share is floored, so one mark short of all never reads 100 %", () => {
   expect(completionShare(1, 3)).toBe(0.33);
   expect(completionShare(999, 1000)).toBe(0.99);
   expect(completionShare(4, 4)).toBe(1);
+  // Each reads one point low when the quotient is floored as a float (0.29 * 100 = 28.999…).
+  expect(completionShare(29, 100)).toBe(0.29);
+  expect(completionShare(57, 100)).toBe(0.57);
+  expect(completionShare(58, 100)).toBe(0.58);
 });
 
-test("the start page counts from the totals alone until the keys arrive", () => {
+test("without the keys a found count is 0 while nothing is marked, and unknown once something is", () => {
   const region = Schema.decodeSync(RegionId)("fixture-land");
   const groups = completionKeys(sources);
   const totals = Schema.decodeSync(CompletionFile)({
@@ -129,8 +133,12 @@ test("the start page counts from the totals alone until the keys arrive", () => 
   const marked = setFound(EMPTY_PROGRESS, featureProgressKey(sign.id), true);
   expect(hasFound(EMPTY_PROGRESS)).toBe(false);
   expect(hasFound(marked)).toBe(true);
+  const unmarked = regionTallies(totals, undefined, EMPTY_PROGRESS).get(region) ?? [];
+  expect(sumTallies(unmarked).found).toBe(0);
   const before = regionTallies(totals, undefined, marked).get(region) ?? [];
-  expect(sumTallies(before).found).toBe(0);
+  expect(before.every(({ found }) => found === undefined)).toBe(true);
+  expect(sumTallies(before).found).toBeUndefined();
+  expect(sumTallies(before).total).toBe(sumTallies(unmarked).total);
   const after = regionTallies(totals, keys, marked).get(region) ?? [];
   expect(sumTallies(after)).toEqual({ total: sumTallies(before).total, found: 1 });
 });
