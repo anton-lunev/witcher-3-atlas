@@ -57,7 +57,7 @@ export interface CatalogEntry {
   // name does so (docs/data-sources.md, Quest givers).
   readonly givenBy: ReadonlyArray<QuestRef>;
   readonly placedBy: ReadonlyArray<QuestRef>;
-  readonly unnamedQuest: boolean;
+  readonly unnamedQuest: "given" | "placed" | undefined;
   // Any definition: known from the start, an account reward; every definition never given.
   readonly known: boolean;
   readonly account: boolean;
@@ -128,8 +128,13 @@ const entriesOf = memoize((catalog: ItemCatalogFile): ReadonlyMap<StringId, Cata
       givenBy,
       placedBy,
       unnamedQuest:
-        rewardOf.length + givenBy.length + placedBy.length === 0 &&
-        items.some((item) => item.unnamedQuest === true),
+        rewardOf.length + givenBy.length + placedBy.length > 0
+          ? undefined
+          : items.some((item) => item.unnamedQuest === "given")
+            ? "given"
+            : items.some((item) => item.unnamedQuest === "placed")
+              ? "placed"
+              : undefined,
       known: items.some((item) => item.known === true),
       account: items.some((item) => item.account === true),
       notGiven: items.every((item) => item.notGiven !== undefined),

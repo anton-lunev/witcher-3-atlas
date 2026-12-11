@@ -164,10 +164,13 @@ export function buildItemCatalog(
           )
         : [];
     const unnamedQuest =
-      unplaced &&
-      (givers?.unnamedGiven.has(name) === true ||
-        (notGiven === undefined && givers?.unnamedPlaced.has(name) === true)) &&
-      rewardOf.length + givenBy.length + placedBy.length === 0;
+      !unplaced || rewardOf.length + givenBy.length + placedBy.length > 0
+        ? undefined
+        : givers?.unnamedGiven.has(name) === true
+          ? ("given" as const)
+          : notGiven === undefined && givers?.unnamedPlaced.has(name) === true
+            ? ("placed" as const)
+            : undefined;
     if (quest !== undefined) questIds.add(quest);
     for (const each of [...rewardOf, ...givenBy, ...placedBy]) questIds.add(each);
     return [
@@ -192,7 +195,7 @@ export function buildItemCatalog(
         ...(notGiven === undefined ? {} : { notGiven }),
         ...(givenBy.length === 0 ? {} : { givenBy: givenBy.map((each) => decodeQuestId(each)) }),
         ...(placedBy.length === 0 ? {} : { placedBy: placedBy.map((each) => decodeQuestId(each)) }),
-        ...(unnamedQuest ? { unnamedQuest: true as const } : {}),
+        ...(unnamedQuest === undefined ? {} : { unnamedQuest }),
       },
     ];
   });

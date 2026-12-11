@@ -742,7 +742,8 @@ export const CatalogItem = Schema.Struct({
   onMap: Schema.optionalKey(Schema.Literal(true)),
   // The diagrams and formulae that craft it, by item ID.
   craftedBy: Schema.optionalKey(Schema.Array(ItemId)),
-  // The quests whose reward gives it.
+  // The quests whose reward gives it; since 2026-12-12 also a reward a quest's dialogue scene gives
+  // (docs/data-sources.md, Quest givers), for any item.
   rewardOf: Schema.optionalKey(Schema.Array(QuestId)),
   // The quest a quest item belongs to (docs/data-sources.md, Quest items).
   questId: Schema.optionalKey(QuestId),
@@ -761,8 +762,9 @@ export const CatalogItem = Schema.Struct({
   // The quests that put it on another entity, a container, a person or a notice board, less those
   // of `rewardOf` and `givenBy`.
   placedBy: Schema.optionalKey(Schema.Array(QuestId)),
-  // A quest or scene file no known quest plays gives it, and no named quest does.
-  unnamedQuest: Schema.optionalKey(Schema.Literal(true)),
+  // A file under the quest folders that no known quest plays gives it to Geralt, or else places it,
+  // and no named quest does.
+  unnamedQuest: Schema.optionalKey(Schema.Literals(["given", "placed"])),
 });
 export type CatalogItem = typeof CatalogItem.Type;
 

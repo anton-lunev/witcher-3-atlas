@@ -4,6 +4,7 @@
 import { ByteReader } from "./bytes.ts";
 import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import { Values } from "./cr2w-values.ts";
+import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { stringsIn } from "./gwent.ts";
 import { type QuestJournal, journalsByCode } from "./quest-items.ts";
@@ -39,6 +40,29 @@ const SCENE_REWARD_EVENT = "CStorySceneEventReward";
 const SCENE_SCRIPT = "CStorySceneScript";
 // The scene section classes whose tail holds the section's events.
 const SCENE_SECTION = /^CStoryScene(?:Cutscene|Video)?Section$/;
+const SCENE_FUNCTIONS = ["AddItemOnNPC_S", "GiveRewardToPlayer"];
+// Only a file that names one of these is parsed.
+const GRAPH_NEEDLES = [...ADD_FUNCTIONS.keys(), ERRANDS, SCENE_BLOCK].map((name) =>
+  Buffer.from(name),
+);
+const SCENE_NEEDLES = [SCENE_REWARD_EVENT, ...SCENE_FUNCTIONS].map((name) => Buffer.from(name));
+// Debug, test, QA and demo files, and the engine's reference level: their gives are no player's.
+const DEBUG_FILE =
+  /^engine\/|(?:^|[/_])(?:debug|test(?:ing|s)?|qa|demo|review|reference_level)(?:[/_.]|$)/;
+// A quest folder at any depth (`quests/`, `dlc/bob/data/quests/`, `dlc/bob/data/living_world/quests/`),
+// and an add-on's quest file at its data root.
+const QUEST_FILE = /(?:^|\/)quests?\/|^dlc\/[^/]+\/data\/[^/]+\.w2(?:quest|phase)$/;
+
+/** The folder a give's file is counted under: two folders deep, or an add-on's data folder and one more. */
+export const giverFolder = (file: string): string => {
+  const parts = file.split("/").slice(0, -1);
+  return (parts[0] === "dlc" ? parts.slice(0, 4) : parts.slice(0, 2)).join("/") || ".";
+};
+
+const mentions = (bytes: Uint8Array, needles: ReadonlyArray<Buffer>): boolean => {
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return needles.some((needle) => buffer.includes(needle));
+};
 
 /** One item a quest or scene file gives, before its quest is known. */
 interface GiveDraft {
@@ -56,12 +80,18 @@ export interface QuestGivers {
   readonly placed: ReadonlyMap<string, ReadonlySet<string>>;
   /** Item name to the quest GUIDs whose scenes give a reward that holds it. */
   readonly rewards: ReadonlyMap<string, ReadonlySet<string>>;
-  /** Items a quest or scene file no quest the atlas knows plays hands over, or places. */
+  /** Items a file under the quest folders that no quest the atlas knows plays hands over, or places. */
   readonly unnamedGiven: ReadonlySet<string>;
   readonly unnamedPlaced: ReadonlySet<string>;
-  /** Gives read, and those resolved to a quest. */
+  /** Gives read, those resolved to a quest, and those of debug, test, QA and demo files. */
   readonly found: number;
   readonly named: number;
+  readonly debug: number;
+  /** The unnamed gives by `giverFolder`. */
+  readonly unnamedByFolder: ReadonlyMap<string, number>;
+  /** Scenes read, and those skipped for a layout the reader does not know. */
+  readonly scenes: number;
+  readonly unreadScenes: ReadonlyArray<string>;
 }
 
 /** A script block's `parameters`: each name with its variant's value. */
@@ -180,7 +210,7 @@ function readScene(
   for (const chunk of resource.chunks) {
     if (chunk.className === SCENE_SCRIPT) {
       const functionName = chunkFields(resource, chunk).string("functionName") ?? "";
-      if (functionName !== "AddItemOnNPC_S" && functionName !== "GiveRewardToPlayer") continue;
+      if (!SCENE_FUNCTIONS.includes(functionName)) continue;
       // A scene script's parameters are its tail: a property list without the leading zero.
       const bytes = new Uint8Array(chunk.tail.length + 1);
       bytes.set(chunk.tail, 1);
@@ -208,16 +238,19 @@ function readScene(
 
 /**
  * The quests of `journals` that give each item of `wanted`, by docs/data-sources.md, Quest givers:
- * a graph block counts for the quests of the innermost graph around it that names one; a scene for
- * those of every scene block that plays it; failing that, the one quest whose code a folder or
- * file name of the block's file, or of a file that plays the scene, starts with. A give no quest
- * takes is unnamed.
+ * a graph block counts for the quests of the innermost graph around it that names one, else for
+ * those of the phase blocks that play its file (`playing`, from `playingQuests`); a scene for those
+ * of every scene block that plays it; failing that, the one quest whose code a folder or file name
+ * of the block's file, or of a file that plays the scene, starts with. A give no quest takes is
+ * unnamed, and counts only from a file under the quest folders. Debug, test, QA and demo files are
+ * left out.
  */
 export function readQuestGivers(
   game: Game,
   wanted: ReadonlySet<string>,
   journals: ReadonlyArray<QuestJournal>,
   rewardItems: ReadonlyMap<string, ReadonlyArray<string>>,
+  playing: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
 ): QuestGivers {
   const questGuids = new Set(journals.map((journal) => journal.guid));
   const gives: Array<GiveDraft> = [];
@@ -226,11 +259,26 @@ export function readQuestGivers(
     Array<{ readonly quests: ReadonlySet<string>; readonly file: string }>
   >();
   for (const { entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
-    const resource = parseResource(game.read(entry.path), entry.path);
-    readGraph(resource, wanted, questGuids, gives, plays);
+    const bytes = game.read(entry.path);
+    if (!mentions(bytes, GRAPH_NEEDLES)) continue;
+    readGraph(parseResource(bytes, entry.path), wanted, questGuids, gives, plays);
   }
+  let scenes = 0;
+  const unreadScenes: Array<string> = [];
   for (const { entry } of game.list(".w2scene")) {
-    readScene(parseResource(game.read(entry.path), entry.path), wanted, rewardItems, gives);
+    const bytes = game.read(entry.path);
+    if (!mentions(bytes, SCENE_NEEDLES)) continue;
+    scenes++;
+    // A scene's events are read from undecoded bytes; one laid out otherwise is skipped and counted.
+    const found: Array<GiveDraft> = [];
+    try {
+      readScene(parseResource(bytes, entry.path), wanted, rewardItems, found);
+    } catch (error) {
+      if (!(error instanceof CorruptInput)) throw error;
+      unreadScenes.push(entry.path);
+      continue;
+    }
+    gives.push(...found);
   }
   const byCode = journalsByCode(journals);
   const byPath = (paths: Iterable<string>): ReadonlyArray<string> => {
@@ -246,14 +294,30 @@ export function readQuestGivers(
   const rewards = new Map<string, Set<string>>();
   const unnamedGiven = new Set<string>();
   const unnamedPlaced = new Set<string>();
+  const unnamedByFolder = new Map<string, number>();
   let namedCount = 0;
+  let debug = 0;
+  // A graph block outside any named graph takes the quests that play its file.
+  const own = (quests: ReadonlySet<string>, file: string): ReadonlySet<string> =>
+    quests.size > 0 ? quests : (playing.get(file) ?? quests);
   for (const give of gives) {
-    const played = plays.get(give.file) ?? [];
-    const fromGraph = new Set([...give.quests, ...played.flatMap(({ quests }) => [...quests])]);
+    if (DEBUG_FILE.test(give.file)) {
+      debug++;
+      continue;
+    }
+    const played = (plays.get(give.file) ?? []).filter(({ file }) => !DEBUG_FILE.test(file));
+    const fromGraph = new Set([
+      ...own(give.quests, give.file),
+      ...played.flatMap(({ quests, file }) => [...own(quests, file)]),
+    ]);
     const quests =
       fromGraph.size > 0 ? [...fromGraph] : byPath([give.file, ...played.map(({ file }) => file)]);
     if (quests.length === 0) {
-      (give.giving === "placed" ? unnamedPlaced : unnamedGiven).add(give.item);
+      const folder = giverFolder(give.file);
+      unnamedByFolder.set(folder, (unnamedByFolder.get(folder) ?? 0) + 1);
+      if (QUEST_FILE.test(give.file)) {
+        (give.giving === "placed" ? unnamedPlaced : unnamedGiven).add(give.item);
+      }
       continue;
     }
     namedCount++;
@@ -270,5 +334,9 @@ export function readQuestGivers(
     unnamedPlaced,
     found: gives.length,
     named: namedCount,
+    debug,
+    unnamedByFolder,
+    scenes,
+    unreadScenes,
   };
 }

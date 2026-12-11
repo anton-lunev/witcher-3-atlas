@@ -150,7 +150,7 @@ const FILES: Readonly<Record<string, unknown>> = {
       }),
       catalogItem("Fixture Towel", TOWEL, { category: "pants", givenBy: [Q1] }),
       catalogItem("Fixture Lantern", LANTERN, { placedBy: [Q1] }),
-      catalogItem("Fixture Note", NOTE, { unnamedQuest: true }),
+      catalogItem("Fixture Note", NOTE, { unnamedQuest: "given" }),
       catalogItem("fixture_pouch", POUCH, { givenBy: [Q1] }),
     ],
     quests: [{ id: Q1, titleStringId: QUEST_TITLE }],
@@ -292,7 +292,7 @@ test("a row says an item comes from a quest or turns up during one, and an unnam
     .element(catalogRow("Fixture Lantern").getByText(noPlace(en.items.browse.kind.placed_one)))
     .toBeVisible();
   await expect
-    .element(catalogRow("Fixture Note").getByText(noPlace(en.items.browse.kind.questLoot)))
+    .element(catalogRow("Fixture Note").getByText(noPlace(en.items.browse.kind.givenUnknown)))
     .toBeVisible();
   // Quest 1's loot holds the pouch, so its hand-over in quest 1 is not said again.
   await expect
@@ -307,6 +307,18 @@ test("a given item's view links the quest that hands it over, and an agent opens
   await expect.element(viewHeading("Fixture Towel")).toBeVisible();
   await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
   await expect.element(page.getByText(en.items.givenIn, { exact: true })).toBeVisible();
+  // The links are in the row type, indented as the creature rows (docs/ui.md section 6.22).
+  const heading = viewHeading("Fixture Towel").element();
+  const groupHeading = page.getByText(en.items.givenIn, { exact: true }).element();
+  const link = page
+    .getByRole("button", { name: questLink(en.items.givenIn), exact: true })
+    .element();
+  const text = document.createRange();
+  text.selectNodeContents(link);
+  expect(getComputedStyle(link).fontSize).toBe(getComputedStyle(heading).fontSize);
+  expect(
+    Math.abs(text.getBoundingClientRect().left - groupHeading.getBoundingClientRect().left - 8),
+  ).toBeLessThanOrEqual(0.5);
   const given = questLink(en.items.givenIn);
   const named = agent.snapshot().filter((entry) => entry.offPage !== true && entry.label === given);
   expect(named).toHaveLength(1);
@@ -327,12 +339,15 @@ test("a placed item's view links its quest apart, an unnamed quest's says so, an
   ).toHaveLength(1);
   history.back();
   await catalogRow("Fixture Note").click();
-  await expect.element(page.getByText(en.items.questLootUnknown)).toBeVisible();
+  await expect.element(page.getByText(en.items.givenUnknown)).toBeVisible();
+  await expect.element(page.getByText(en.items.questLootUnknown)).not.toBeInTheDocument();
   await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
   history.back();
   await catalogRow("Fixture Pouch").click();
-  await expect
-    .element(page.getByRole("button", { name: questLink(en.items.questLoot), exact: true }))
-    .toBeVisible();
+  const loot = page.getByRole("button", { name: questLink(en.items.questLoot), exact: true });
+  await expect.element(loot).toBeVisible();
+  expect(getComputedStyle(loot.element()).fontSize).toBe(
+    getComputedStyle(viewHeading("Fixture Pouch").element()).fontSize,
+  );
   await expect.element(page.getByText(en.items.givenIn, { exact: true })).not.toBeInTheDocument();
 });

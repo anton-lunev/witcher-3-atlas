@@ -20,7 +20,7 @@ const catalog = {
     { id: "Errand trophy", nameStringId: "3", category: "trophy", rewardOf: [QUEST] },
     { id: "Bath towel", nameStringId: "6", category: "pants", givenBy: [QUEST] },
     { id: "Errand lantern", nameStringId: "7", category: "misc", placedBy: [QUEST] },
-    { id: "Lost note", nameStringId: "8", category: "misc", unnamedQuest: true },
+    { id: "Lost note", nameStringId: "8", category: "misc", unnamedQuest: "given" },
     {
       id: "Errand letter",
       nameStringId: "4",

@@ -596,12 +596,12 @@ test("the coverage report counts every family", () => {
       skipped: [{ reason: "repeats a herb of its kind within 0.1 m", count: 1 }],
     },
     // The crafted-only armour and its diagram, the reward trophy, the test item, the scabbard and
-    // the six items only quests give.
+    // the twelve items only quests give.
     {
       family: "items",
-      found: 43,
+      found: 49,
       emitted: 24,
-      skipped: [{ reason: "in no loot table", count: 19 }],
+      skipped: [{ reason: "in no loot table", count: 25 }],
     },
     { family: "loot-tables", found: 22, emitted: 22, skipped: [] },
     { family: "pin-symbols", found: 12, emitted: 12, skipped: [] },

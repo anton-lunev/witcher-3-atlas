@@ -137,7 +137,7 @@ export function ItemSourcesPanel(props: {
                   entry.givenBy.length +
                   entry.placedBy.length >
                   0 ||
-                entry.unnamedQuest ||
+                entry.unnamedQuest !== undefined ||
                 entry.known ||
                 entry.account ||
                 ways === undefined ||

@@ -72,9 +72,13 @@ function catalogFacts(
     ...(entry.known ? [t("items.browse.kind.known")] : []),
     ...count("items.browse.kind.dropped", ways === undefined ? 0 : creatureCount(ways)),
     ...(ways?.manyCreatures === true ? [t("items.browse.kind.droppedByMany")] : []),
-    ...((ways !== undefined && (ways.quests.length > 0 || ways.questLoot)) || entry.unnamedQuest
+    ...(ways !== undefined && (ways.quests.length > 0 || ways.questLoot)
       ? [t("items.browse.kind.questLoot")]
-      : []),
+      : entry.unnamedQuest === "given"
+        ? [t("items.browse.kind.givenUnknown")]
+        : entry.unnamedQuest === "placed"
+          ? [t("items.browse.kind.placedUnknown")]
+          : []),
     ...(ways?.shop === true ? [t("items.browse.kind.shop")] : []),
     ...(ways?.containers === true ? [t("items.browse.kind.containers")] : []),
     ...(ways?.herb === true ? [t("items.browse.kind.herb")] : []),

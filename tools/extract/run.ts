@@ -244,6 +244,7 @@ async function buildItems(
   usedTables: ReadonlySet<string>,
   containerTables: ReadonlySet<string>,
   journals: QuestSources["journals"],
+  playing?: QuestSources["playing"],
 ): Promise<{ readonly file: string; readonly catalog: string }> {
   const { index: loot, dropped } = withoutUnplaced(allLoot, usedTables);
   const ngPlus = readNewGamePlusSwaps(context.game);
@@ -261,18 +262,35 @@ async function buildItems(
   const questItems = drafts(catalog.items).filter(mayBelongToQuest);
   const rewardItems = readRewardItems(context.game);
   const quests = readQuestItems(context.game, questItems, journals, rewardItems);
-  const givers = readQuestGivers(context.game, catalog.items, journals, rewardItems);
+  const givers = readQuestGivers(context.game, catalog.items, journals, rewardItems, playing);
   context.coverage.source({
     family: "quest-givers",
     found: givers.found,
     emitted: givers.named,
     skipped: [
-      {
-        reason: "no quest the atlas knows plays the file: an unnamed quest",
-        count: givers.found - givers.named,
-      },
+      { reason: "a debug, test, QA or demo file", count: givers.debug },
+      // Only those under the quest folders count, as a quest the atlas cannot name.
+      ...[...givers.unnamedByFolder].toSorted(byKey).map(([folder, count]) => ({
+        reason: `no quest the atlas knows plays the file, in ${folder}/`,
+        count,
+      })),
     ],
   });
+  context.coverage.source({
+    family: "quest-giver-scenes",
+    found: givers.scenes,
+    emitted: givers.scenes - givers.unreadScenes.length,
+    skipped: [
+      { reason: "events laid out as the reader does not know", count: givers.unreadScenes.length },
+    ],
+  });
+  for (const scene of givers.unreadScenes) {
+    context.coverage.unresolved({
+      kind: "quest-giver-scene",
+      reference: scene,
+      reason: "events laid out as the reader does not know",
+    });
+  }
   const shownQuestItems = questItems.filter((item) => shown.has(item.name));
   const shownWithQuest = shownQuestItems.filter((item) => quests.quests.has(item.name)).length;
   context.coverage.source({
@@ -813,6 +831,7 @@ async function extractOpened(
           usedTables,
           containerTables,
           questSources.journals,
+          questSources.playing,
         );
   const worldView = await buildWorldView(context, areas, regions, totals);
   const search = buildSearch(context, written, lootFile?.file, gwentFile);

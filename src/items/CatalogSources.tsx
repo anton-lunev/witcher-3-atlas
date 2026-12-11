@@ -10,6 +10,8 @@ import type { LootWays } from "./loot-ways.ts";
 
 const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
+// Quest links in the row type, indented as the creature rows.
+const QUEST_LIST = "grid gap-0.5 px-2 w3-type-row";
 const ROW_BUTTON =
   "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start odd:bg-w3-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";
 const ROW = "flex w-full items-center gap-2 px-2 py-1 odd:bg-w3-row";
@@ -32,7 +34,10 @@ export function CatalogSources(props: {
     { heading: t("items.placedIn"), quests: notLoot(entry.placedBy) },
   ].filter(({ quests }) => quests.length > 0);
   // The loot's own line says so when a quest's loot holds it.
-  const unnamed = entry.unnamedQuest && ways?.questLoot !== true && ways?.quests.length === 0;
+  const unnamed =
+    ways === undefined || (!ways.questLoot && ways.quests.length === 0)
+      ? entry.unnamedQuest
+      : undefined;
   const diagrams = entry.craftedBy.map((diagram) => ({
     diagram,
     name:
@@ -79,35 +84,43 @@ export function CatalogSources(props: {
       {entry.rewardOf.length === 0 ? null : (
         <div className="grid gap-1">
           <h3 className={HEADING}>{t("items.rewards")}</h3>
-          {entry.rewardOf.map((quest) => {
-            const title = textOf(strings, quest.titleStringId);
-            return (
-              <QuestLink
-                key={quest.id}
-                quest={quest.id}
-                title={title === undefined ? undefined : plainGameText(title)}
-              />
-            );
-          })}
+          <div className={QUEST_LIST}>
+            {entry.rewardOf.map((quest) => {
+              const title = textOf(strings, quest.titleStringId);
+              return (
+                <QuestLink
+                  key={quest.id}
+                  quest={quest.id}
+                  title={title === undefined ? undefined : plainGameText(title)}
+                />
+              );
+            })}
+          </div>
         </div>
       )}
       {groups.map(({ heading, quests }) => (
         <div key={heading} className="grid gap-1">
           <h3 className={HEADING}>{heading}</h3>
-          {quests.map((quest) => {
-            const title = textOf(strings, quest.titleStringId);
-            return (
-              <QuestLink
-                key={quest.id}
-                quest={quest.id}
-                title={title === undefined ? undefined : plainGameText(title)}
-                owner={heading}
-              />
-            );
-          })}
+          <div className={QUEST_LIST}>
+            {quests.map((quest) => {
+              const title = textOf(strings, quest.titleStringId);
+              return (
+                <QuestLink
+                  key={quest.id}
+                  quest={quest.id}
+                  title={title === undefined ? undefined : plainGameText(title)}
+                  owner={heading}
+                />
+              );
+            })}
+          </div>
         </div>
       ))}
-      {unnamed ? <p className={SUB}>{t("items.questLootUnknown")}</p> : null}
+      {unnamed === undefined ? null : (
+        <p className={SUB}>
+          {t(unnamed === "given" ? "items.givenUnknown" : "items.placedUnknown")}
+        </p>
+      )}
     </>
   );
 }

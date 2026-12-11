@@ -8,6 +8,8 @@ const BUNDLE = "startup.bundle";
 
 /** The scene quest 1's errand graph plays. */
 export const THANKS_SCENE = "gameplay/quests/scenes/fixture_errand_thanks.w2scene";
+/** A scene quests 1 and 2 both play, whose scripts hand Geralt a bell and give the miller a rope. */
+export const SHARED_SCENE = "gameplay/quests/scenes/fixture_shared_thanks.w2scene";
 /** The reward the scene's script gives: a medal quest 1's graph also hands over. */
 export const THANKS_REWARD = "fixture_thanks_reward";
 
@@ -25,6 +27,11 @@ const ITEMS_XML = xml([
   item("Fixture Lantern", "misc", "item_name_fixture_lantern"),
   item("Fixture Notice", "misc", "item_name_fixture_notice"),
   item("Fixture Medal", "junk", "item_name_fixture_medal"),
+  item("Fixture Cup", "junk", "item_name_fixture_cup"),
+  item("Fixture Pebble", "junk", "item_name_fixture_pebble"),
+  item("Fixture Bell", "junk", "item_name_fixture_bell"),
+  item("Fixture Rope", "junk", "item_name_fixture_rope"),
+  item("Fixture Trinket", "junk", "item_name_fixture_trinket"),
   "</items></definitions></redxml>",
 ]);
 
@@ -33,6 +40,7 @@ const NPC_WEAPONS_XML = xml([
   '<?xml version="1.0" encoding="UTF-8"?>',
   "<redxml><definitions><items>",
   item("Fixture Spear", "spear2h", "item_name_fixture_spear"),
+  item("Fixture Club", "blunt1h", "item_name_fixture_club"),
   "</items></definitions></redxml>",
 ]);
 
@@ -73,6 +81,21 @@ const thanksScene = writeResource({
   ],
 });
 
+const npcScript = (npc: string, item: string) => ({
+  className: "CStorySceneScript",
+  parent: 0,
+  properties: [prop("functionName", "CName", "AddItemOnNPC_S")],
+  tailProperties: [prop("npc", "CName", npc), prop("item_name", "CName", item)],
+});
+
+const sharedScene = writeResource({
+  chunks: [
+    { className: "CStoryScene", properties: [] },
+    npcScript("PLAYER", "Fixture Bell"),
+    npcScript("FIXTURE_MILLER", "Fixture Rope"),
+  ],
+});
+
 export const questGiversPart: FixturePart = {
   resources: [
     {
@@ -94,6 +117,7 @@ export const questGiversPart: FixturePart = {
       bytes: REWARDS_XML,
     },
     { bundle: BUNDLE, path: THANKS_SCENE, compression: 1, bytes: thanksScene },
+    { bundle: BUNDLE, path: SHARED_SCENE, compression: 1, bytes: sharedScene },
   ],
   textures: [],
   strings: [
@@ -103,5 +127,11 @@ export const questGiversPart: FixturePart = {
     { id: 9000783, text: "Fixture Notice", key: "item_name_fixture_notice" },
     { id: 9000784, text: "Fixture Medal", key: "item_name_fixture_medal" },
     { id: 9000785, text: "Fixture Spear", key: "item_name_fixture_spear" },
+    { id: 9000786, text: "Fixture Cup", key: "item_name_fixture_cup" },
+    { id: 9000787, text: "Fixture Pebble", key: "item_name_fixture_pebble" },
+    { id: 9000788, text: "Fixture Bell", key: "item_name_fixture_bell" },
+    { id: 9000789, text: "Fixture Rope", key: "item_name_fixture_rope" },
+    { id: 9000790, text: "Fixture Trinket", key: "item_name_fixture_trinket" },
+    { id: 9000791, text: "Fixture Club", key: "item_name_fixture_club" },
   ],
 };
