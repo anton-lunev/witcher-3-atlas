@@ -207,12 +207,15 @@ export function craftedItems(index: LootIndex, items: Iterable<string>): Readonl
   return named;
 }
 
-/** What `buildItemDetails` writes: the shard paths, the labels and each item's required level. */
+/** What `buildItemDetails` writes: the shard paths, the labels and each item's level and set. */
 export interface ItemDetailsBuilt {
   readonly details: ReadonlyArray<string>;
   readonly labels: ItemLabels;
-  readonly levels: ReadonlyMap<string, Pick<ItemFacts, "level" | "levelMax">>;
+  readonly browse: ReadonlyMap<string, BrowseFacts>;
 }
+
+/** The facts the Items tab filters a catalogue row by: its required level and its set. */
+export type BrowseFacts = Pick<ItemFacts, "level" | "levelMax" | "setTag">;
 
 /**
  * Writes the tooltips of `items` (item names) in `ITEM_DETAIL_SHARDS` files, an item in the
@@ -232,17 +235,18 @@ export function buildItemDetails(
     () => [],
   );
   const sets = readSetAbilities(context.game);
-  const levels = new Map<string, Pick<ItemFacts, "level" | "levelMax">>();
+  const browse = new Map<string, BrowseFacts>();
   for (const name of [...items].toSorted(Order.String)) {
     const item = index.items.get(name);
     if (item === undefined) continue;
     const marking = contextOf(name);
     const facts = itemFacts(marking, index, item, sets);
     if (facts === undefined) continue;
-    if (facts.level !== undefined) {
-      levels.set(name, {
-        level: facts.level,
+    if (facts.level !== undefined || facts.setTag !== undefined) {
+      browse.set(name, {
+        ...(facts.level === undefined ? {} : { level: facts.level }),
         ...(facts.levelMax === undefined ? {} : { levelMax: facts.levelMax }),
+        ...(facts.setTag === undefined ? {} : { setTag: facts.setTag }),
       });
     }
     const draft = index.crafts?.get(name);
@@ -282,7 +286,7 @@ export function buildItemDetails(
   const weight = context.useKey("attribute_name_weight");
   return {
     details,
-    levels,
+    browse,
     labels: {
       ...(requiredLevel === undefined ? {} : { requiredLevel }),
       ...(weight === undefined ? {} : { weight }),

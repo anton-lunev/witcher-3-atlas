@@ -24,6 +24,7 @@ import {
   interiorsAtom,
   isSettledFailure,
   legendAtom,
+  lootAtom,
   questsAtom,
   regionAtom,
   searchAtom,
@@ -65,6 +66,7 @@ import {
   type StringId,
 } from "../data/schema.ts";
 import { ItemSourcesPanel, type ItemSourcesState } from "../items/ItemSourcesPanel.tsx";
+import { useItemCatalog } from "../items/useItemCatalog.ts";
 import { givenAt, setSources } from "../items/browse.ts";
 import { ItemBrowser } from "../items/ItemBrowser.tsx";
 import { ItemSetPanel, type ItemSetState, SetItemsNote } from "../items/ItemSetPanel.tsx";
@@ -381,6 +383,12 @@ function RegionPage(): ReactNode {
       : isSettledFailure(searchResult) || searchResult._tag === "Success"
         ? { _tag: "failed" }
         : { _tag: "loading" };
+  // An item the search file does not hold may still be in the catalogue (docs/ui.md 6.22).
+  const itemCatalog = useItemCatalog(
+    itemName !== undefined && searchFile !== undefined && itemFound === undefined,
+  );
+  // Drops, quest loot and unplaced shops come from the loot tables (docs/ui.md 6.22).
+  const itemLoot = successOf(useOptionalDataAtom(itemName !== undefined, lootAtom));
   const shownSet =
     itemNames === undefined || searchFile === undefined
       ? undefined
@@ -1171,7 +1179,7 @@ function RegionPage(): ReactNode {
     <ItemBrowser
       shown={shown}
       strings={strings}
-      chosen={itemFound?.kind === "item" ? itemName : undefined}
+      chosen={itemFound?.kind === "card" ? undefined : itemName}
       onChoose={(name) => {
         // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
         if (layout === "sheet") moveSheet(PEEK);
@@ -1205,6 +1213,8 @@ function RegionPage(): ReactNode {
           region={id}
           regions={successOf(entry)?.regions ?? []}
           strings={strings}
+          catalog={itemCatalog}
+          loot={itemLoot}
           onFit={itemPins.length === 0 ? undefined : fitItem}
           onOpenItem={(name) => openItem(name)}
           onRegion={showItemIn}

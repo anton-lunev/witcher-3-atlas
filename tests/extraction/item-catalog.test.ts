@@ -48,6 +48,7 @@ test("an item only a diagram crafts is a whole item: its row, its level and its 
     quality: 5,
     level: 30,
     levelMax: 34,
+    setTag: "GryphonSet",
     craftedBy: ["Fixture Gryphon Armor schematic"],
   });
   expect(detail("Fixture Gryphon Armor")).toMatchObject({ level: 30, levelMax: 34 });
@@ -77,8 +78,8 @@ test("a test item and an item with no name are left out and counted", () => {
   expect(row("Fixture Scabbard")).toBeUndefined();
   expect(data.coverage.sources.find((source) => source.family === "item-catalog")).toEqual({
     family: "item-catalog",
-    found: 19,
-    emitted: 17,
+    found: 25,
+    emitted: 23,
     skipped: [
       { reason: "a test item (TEST_ITEM)", count: 1 },
       { reason: "no name text in the English table", count: 1 },
@@ -92,6 +93,9 @@ test("texts only catalogue items need go to the item strings, never to the strin
     "9000741": "Diagram: Fixture Gryphon Armor",
     "9000742": "Fixture Trophy",
     "9000743": "A grateful errand-giver's token.",
+    "9000746": "Fixture Blade",
+    "9000753": "Fixture Fang",
+    "9000754": "Fixture Pouch",
   });
   for (const id of Object.keys(itemStrings.strings)) expect(shipped.has(id), id).toBe(false);
   expect(detail("Fixture Trophy")?.descriptionStringId).toBe("9000743");
