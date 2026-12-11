@@ -523,9 +523,10 @@ export const LootEntry = Schema.Struct({
 });
 export type LootEntry = typeof LootEntry.Type;
 
-// A bestiary entry: its journal creature's GUID, the form a save's journal stores
-// (docs/superpowers/plans/2026-12-11-monsters.md, section 6).
-export const BestiaryId = Schema.String.pipe(Schema.brand("BestiaryId"));
+// A journal creature GUID, four upper-case hex groups: the form a save's journal stores.
+export const BestiaryId = Schema.String.check(
+  Schema.isPattern(/^[0-9A-F]{8}-[0-9A-F]{8}-[0-9A-F]{8}-[0-9A-F]{8}$/),
+).pipe(Schema.brand("BestiaryId"));
 export type BestiaryId = typeof BestiaryId.Type;
 
 // Who gives a table's items, where the atlas can tell (docs/data-sources.md, Loot givers): a

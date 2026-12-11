@@ -97,7 +97,7 @@ export interface EncounterSpawn {
   readonly conditions: ReadonlyArray<MerchantCondition>;
   readonly creatures: ReadonlyArray<WalkedCreature>;
   // Joined definitions of the encounter or its included trees that no node of the tree names.
-  readonly unnamed: ReadonlyArray<Definition>;
+  readonly unnamed: ReadonlyArray<{ readonly name: string; readonly definition: Definition }>;
 }
 
 // A `CMonsterNestEntity` and the encounter it links (`linkedEncounterHandle`, `linkedEncounterTag`).
@@ -235,7 +235,7 @@ export function createMonsterCollector(
         across: areaAcross(entity),
         conditions: walked.conditions,
         creatures: walked.creatures,
-        unnamed: walked.unnamed.map(({ definition }) => definition),
+        unnamed: walked.unnamed,
       });
     }
   };
@@ -311,6 +311,11 @@ export function encounterDrafts(
     }
   }
   let noPosition = 0;
+  type Listed = { readonly name: string; readonly definition: Definition };
+  const byDefinitionName: Order.Order<Listed> = Order.combine(
+    Order.mapInput(Order.String, (creature: Listed) => creature.name),
+    Order.mapInput(Order.String, (creature: Listed) => creature.definition.spawnTree ?? ""),
+  );
   const drafts = encounters.flatMap((encounter): ReadonlyArray<SpawnDraft> => {
     if (encounter.position === undefined) {
       noPosition++;
@@ -324,10 +329,16 @@ export function encounterDrafts(
           (encounter.guid === "" ? String(encounter.source.chunk) : encounter.guid),
         position: encounter.position,
         across: encounter.across ?? 0,
+        // Named and unnamed together, by definition name: the pin uses the first entry.
         creatures: [
-          ...encounter.creatures.map(({ definition }) => definition),
+          ...encounter.creatures.map(({ name, definition }) => ({ name, definition })),
           ...encounter.unnamed,
-        ].map(({ template, limit }) => ({ template, limit })),
+        ]
+          .toSorted(byDefinitionName)
+          .map(({ definition }) => ({
+            template: definition.template,
+            limit: definition.limit,
+          })),
         // A creature no node names has no path of its own: the encounter's conditions alone.
         phases:
           encounter.creatures.length === 0
@@ -499,8 +510,8 @@ function defaultPhase(phases: ReadonlyArray<SpawnPhase>): SpawnPhase | undefined
   })[0];
 }
 
-// One entry per joined entry in creature order: the templates' level range and their summed
-// `totalSpawnLimit`, when every creature of the entry stores one.
+// One entry per joined entry, in definition-name order: the templates' level range and their
+// summed `totalSpawnLimit`, when every creature of the entry stores one.
 function entriesOf(
   creatures: ReadonlyArray<SpawnCreature>,
   join: JoinTemplate,

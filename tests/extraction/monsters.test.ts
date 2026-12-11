@@ -29,8 +29,8 @@ import { gameWith } from "./helpers.ts";
 
 // An invented layer: wolves of two templates and a bandit at night (A), a disabled encounter of the
 // same tag that spawns a bat through an included tree (B), a bandit camp (C), drowners (D), and
-// four nests: one linked by `idTag` GUID, one by tag, two linking nothing; and an encounter whose
-// joined definition no entry names (E).
+// four nests: one linked by `idTag` GUID, one by tag, two linking nothing; and an encounter (E)
+// whose wolf a node names and whose drowner no node names, so the entries sort by definition name.
 const LAYER = "levels/fixture_land/living_world/fixture_monsters.w2l";
 // The same layer in a winter copy of the world, as White Orchard's epilogue repeats the village.
 const WINTER_LAYER = "levels/fixture_land_winter/living_world/fixture_monsters.w2l";
@@ -45,10 +45,10 @@ const GUID_A = "A1000000-00000000-00000000-00000001";
 const GUID_NOWHERE = "A1000000-00000000-00000000-000000FF";
 
 const JOINS: ReadonlyMap<string, MonsterJoin> = new Map([
-  [WOLF, { entry: "WOLF-GUID", level: 5 }],
-  [WOLF_BIG, { entry: "WOLF-GUID", level: 7 }],
-  [BAT, { entry: "BAT-GUID", level: 30 }],
-  [DROWNER, { entry: "DROWNER-GUID", level: 12 }],
+  [WOLF, { entry: "BE570000-00000000-00000000-00000001", level: 5 }],
+  [WOLF_BIG, { entry: "BE570000-00000000-00000000-00000001", level: 7 }],
+  [BAT, { entry: "BE570000-00000000-00000000-00000002", level: 30 }],
+  [DROWNER, { entry: "BE570000-00000000-00000000-00000003", level: 12 }],
 ]);
 const join: JoinTemplate = (template) => JOINS.get(template);
 
@@ -206,11 +206,18 @@ const layer = writeResource({
         prop("transform", "EngineTransform", at(1100, 0)),
       ],
       24,
-      [23],
+      [23, 25],
     ),
     /* 23 */ definition(22, "drowner", 4),
-    // An entry that stores no definition name.
-    /* 24 */ { className: "CCreatureEntry", parent: 22, properties: [] },
+    // The wolf entry names its definition. The drowner is never named, and one entry stores no name.
+    /* 24 */ {
+      className: "CSpawnTreeNode",
+      parent: 22,
+      properties: [prop("entries", "array:2,0,ptr:ISpawnTreeBaseNode", handles([26, 27]))],
+    },
+    /* 25 */ definition(22, "wolf", 0),
+    /* 26 */ entry(24, "wolf"),
+    /* 27 */ { className: "CCreatureEntry", parent: 24, properties: [] },
   ],
 });
 
@@ -277,7 +284,7 @@ test("every encounter is counted; only those with a joined creature become spawn
 test("a monster and a human definition give one spawn whose entry spans its templates' levels and limits", () => {
   expect(byId.get("fixture-land/Encounter/fixture_wolves~1")).toMatchObject({
     position: { x: 100, y: 0, z: 0 },
-    entries: [{ entry: "WOLF-GUID", level: 5, levelMax: 7, limit: 5 }],
+    entries: [{ entry: "BE570000-00000000-00000000-00000001", level: 5, levelMax: 7, limit: 5 }],
     availability: "new-game",
     expansion: "base",
     source: { _tag: "Encounter", bundle: "world.bundle", depotPath: LAYER, chunk: 1 },
@@ -292,7 +299,7 @@ test("a night slot is a TimeSlot, and the trigger area's diagonal is rounded to 
 
 test("an included tree's definition joins, and a disabled encounter waits for the story", () => {
   expect(byId.get("fixture-land/Encounter/fixture_wolves~2")).toMatchObject({
-    entries: [{ entry: "BAT-GUID", level: 30 }],
+    entries: [{ entry: "BE570000-00000000-00000000-00000002", level: 30 }],
     conditions: [{ _tag: "DisabledEncounter" }],
     availability: "story",
     across: 0,
@@ -322,9 +329,12 @@ test("a nest links its spawn by idTag GUID or by tag, through the nest pin under
   expect(drafts.nests).toEqual({ linked: 2, noSpawn: 2, noPin: 0 });
 });
 
-test("a joined definition no entry names still makes a spawn, with the encounter's conditions alone", () => {
+test("entries follow definition name, and a definition no entry names still makes the spawn", () => {
   expect(byId.get("fixture-land/Encounter/fixture_unnamed")).toMatchObject({
-    entries: [{ entry: "DROWNER-GUID", level: 12 }],
+    entries: [
+      { entry: "BE570000-00000000-00000000-00000003", level: 12 },
+      { entry: "BE570000-00000000-00000000-00000001", level: 5 },
+    ],
     conditions: [],
     availability: "new-game",
   });
@@ -335,8 +345,10 @@ test("an entry's spawns are counted per region for the bestiary", () => {
     { region: "fixture-land" as never, spawns },
     { region: "far-land" as never, spawns: spawns.slice(0, 1) },
   ]);
-  expect(regions.get("WOLF-GUID")).toEqual([{ region: "fixture-land", spawns: 1 }]);
-  expect(regions.get("DROWNER-GUID")).toEqual([
+  expect(regions.get("BE570000-00000000-00000000-00000001")).toEqual([
+    { region: "fixture-land", spawns: 2 },
+  ]);
+  expect(regions.get("BE570000-00000000-00000000-00000003")).toEqual([
     { region: "fixture-land", spawns: 2 },
     { region: "far-land", spawns: 1 },
   ]);
@@ -569,7 +581,7 @@ test("a monster community gives a spawn per place, each with its story phase", (
       id: "fixture-land/Community/fixture_nekkers",
       position: { x: 500, y: 0, z: 0 },
       across: 0,
-      entries: [{ entry: "DROWNER-GUID", level: 12, limit: 3 }],
+      entries: [{ entry: "BE570000-00000000-00000000-00000003", level: 12, limit: 3 }],
       conditions: [
         { _tag: "StoryPhase", phase: "Default" },
         { _tag: "HiddenLayer", layer: HOLLOW },
@@ -588,7 +600,7 @@ test("a monster community gives a spawn per place, each with its story phase", (
       id: "fixture-land/Community/fixture_wolf_pack~1",
       position: { x: 200, y: 0, z: 0 },
       across: 0,
-      entries: [{ entry: "WOLF-GUID", level: 5 }],
+      entries: [{ entry: "BE570000-00000000-00000000-00000001", level: 5 }],
       conditions: [{ _tag: "StoryPhase", phase: "Default" }],
       availability: "story",
       expansion: "base",
@@ -598,7 +610,7 @@ test("a monster community gives a spawn per place, each with its story phase", (
       id: "fixture-land/Community/fixture_wolf_pack~2",
       position: { x: 300, y: 40, z: 0 },
       across: 0,
-      entries: [{ entry: "WOLF-GUID", level: 5 }],
+      entries: [{ entry: "BE570000-00000000-00000000-00000001", level: 5 }],
       conditions: [{ _tag: "StoryPhase", phase: "q101_hunt" }],
       availability: "story",
       expansion: "base",

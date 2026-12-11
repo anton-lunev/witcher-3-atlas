@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "vitest";
 import {
   aliasOf,
@@ -6,6 +8,7 @@ import {
   parseKillRule,
   readAbilityLevels,
   readKillRules,
+  readNpcClasses,
   readTemplateFacts,
   type TemplateInputs,
 } from "../../tools/extract/bestiary-rule.ts";
@@ -24,7 +27,7 @@ import {
   WOLF_LVL1,
   WOLF_LVL2,
 } from "../../tools/fixtures/bestiary.ts";
-import { caught, fixtureGame } from "./helpers.ts";
+import { caught, fixtureGame, tempDir } from "./helpers.ts";
 
 const game = openGame(fixtureGame());
 
@@ -177,4 +180,16 @@ test("an entry that is not shipped joins nothing; its own template falls back to
     level: 12,
   });
   expect(join(BAT)).toBeUndefined();
+});
+
+test("two scripts that declare one class keep the later path", () => {
+  const root = tempDir();
+  const scripts = join(root, "content", "content0", "scripts");
+  mkdirSync(join(scripts, "a"), { recursive: true });
+  mkdirSync(join(scripts, "z"), { recursive: true });
+  writeFileSync(join(scripts, "a", "early.ws"), "class FixtureBeast extends CNewNPC {}\n");
+  writeFileSync(join(scripts, "z", "late.ws"), "class FixtureBeast extends CActor {}\n");
+  const classes = readNpcClasses({ root });
+  expect(classes.has("CNewNPC")).toBe(true);
+  expect(classes.has("FixtureBeast")).toBe(false);
 });
