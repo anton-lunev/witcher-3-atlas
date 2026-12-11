@@ -392,9 +392,63 @@ test("the bestiary ships the entries a family holds, with their links and descri
   expect(monsters.spawns.map(({ id, entries }) => ({ id, entries }))).toEqual([
     {
       id: "fixture-land/Encounter/fixture_wolves",
-      entries: [{ entry: WOLF_GUID, level: 5, levelMax: 14 }],
+      entries: [
+        {
+          entry: WOLF_GUID,
+          level: 5,
+          levelMax: 14,
+          // Level 5 and 12 give 4 and 11 level bonuses of 1 % each; the pack adds poison.
+          healthType: "Vitality",
+          resistances: [
+            { type: "Fire", value: -0.2 },
+            { type: "Poison", value: 0.15, valueMax: 0.25 },
+            { type: "Burning", value: 0.04, valueMax: 0.11 },
+            { type: "Force", value: 0.04, valueMax: 0.11 },
+            { type: "Shock", value: 0.04, valueMax: 0.11 },
+            { type: "Will", value: 0.04, valueMax: 0.11 },
+          ],
+          // Both share knockdown; burning only one has; the player's own buffs drop out.
+          immunities: ["Knockdown"],
+          // The trophy both carry; the claws are `NoDrop`.
+          carries: ["Fixture Wolf trophy"],
+        },
+      ],
     },
   ]);
+  const bat = bestiary.entries.find(({ tag }) => tag === "FixtureBat");
+  expect(bat).toMatchObject({
+    healthTypes: [{ type: "Essence", kinds: 1 }],
+    // Its flying combat tree; the big wolf's flying spawn animation is no flight.
+    flies: true,
+    // 150 % bleeding resistance is capped at 100 %; level 30 gives 29 monster level bonuses.
+    resistances: [
+      { type: "Poison", min: 1, max: 1 },
+      { type: "Bleeding", min: 1, max: 1 },
+      { type: "Burning", min: 0.29, max: 0.29 },
+      { type: "Force", min: 0.29, max: 0.29 },
+      { type: "Shock", min: 0.29, max: 0.29 },
+      { type: "Will", min: 0.29, max: 0.29 },
+    ],
+    immunities: ["Poison", "Bleeding", "AxiiGuardMe"],
+    oils: ["Fixture Vampire Oil 1"],
+    carries: ["Fixture Bat mutagen"],
+  });
+  expect(bat?.regenerates).toBeUndefined();
+  // Its regeneration and its auto effect; the base oil, not the enhanced one.
+  expect(hound).toMatchObject({ regenerates: true, oils: ["Fixture Beast Oil 1"] });
+  expect(hound?.flies).toBeUndefined();
+  // The spirit wolf's essence mixes the health types, and so does the guard, whose health is its
+  // one level bonus; the spawn's two wolves give the levels, the wolves no spawn places do not.
+  // Not every wolf shares an immunity.
+  expect(wolf).toMatchObject({
+    healthTypes: [
+      { type: "Vitality", kinds: 7 },
+      { type: "Essence", kinds: 2 },
+    ],
+    levels: { min: 5, max: 14 },
+    carries: ["Fixture Wolf trophy"],
+  });
+  expect(wolf?.immunities).toBeUndefined();
   const [english, russian] = entry.locales.map((locale) =>
     Schema.decodeUnknownSync(StringsFile)(readJson(join(out, locale.bestiaryStrings ?? ""))),
   );

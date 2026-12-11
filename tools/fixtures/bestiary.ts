@@ -203,8 +203,6 @@ interface MonsterTemplate {
   readonly npcGroupType?: string;
   // `CBuffImmunityParam.immunityTo`: indexes in the fixture's `EEffectType`.
   readonly immunities?: ReadonlyArray<number>;
-  // `CAutoEffectsParam.autoEffects`.
-  readonly autoEffects?: ReadonlyArray<string>;
   // An AI tree with `CAIFlyingMonsterCombat`, or with only the flying spawn animation.
   readonly ai?: "flying" | "spawn-flying";
   // `CInventoryInitializerUniform.itemName` of each `CInventoryDefinitionEntry`.
@@ -348,16 +346,6 @@ const traitChunks = (spec: MonsterTemplate): ReadonlyArray<FixtureChunk> => {
       properties: [
         prop("name", "String", "buff_immunity"),
         prop("immunityTo", "array:2,0,Int32", spec.immunities),
-      ],
-    });
-  }
-  if (spec.autoEffects !== undefined) {
-    chunks.push({
-      className: "CAutoEffectsParam",
-      parent: 0,
-      properties: [
-        prop("name", "String", "autobuffs"),
-        prop("autoEffects", "array:2,0,CName", spec.autoEffects),
       ],
     });
   }
@@ -785,7 +773,6 @@ export const bestiaryPart: FixturePart = {
         loot: ["_monster__Fixture_wolf"],
         immunities: [EFFECT_INDEX.Knockdown, EFFECT_INDEX.WellFed, EFFECT_INDEX.Burning],
         monsterCategory: CATEGORY_INDEX.Beast,
-        autoEffects: ["AutoVitalityRegen"],
         inventory: ["Fixture Wolf trophy", "fixture_wolf_claws"],
       }),
     ),
@@ -813,7 +800,6 @@ export const bestiaryPart: FixturePart = {
         sfx: "sfx_fixture_wolf",
         loot: ["_monster__Fixture_wolf", "_monster_add__Fixture_trophies"],
         monsterCategory: CATEGORY_INDEX.Beast,
-        autoEffects: ["AutoVitalityRegen"],
       }),
     ),
     resource(

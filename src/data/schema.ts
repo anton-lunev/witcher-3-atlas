@@ -1230,13 +1230,13 @@ const uniqueBy = <T>(key: (each: T) => string, what: string) =>
 export const SpawnResistance = Schema.Struct({
   type: ResistanceType,
   value: ResistanceValue,
-  // Only when the spawn's templates differ, and only above `value`.
+  // Only when the spawn's templates differ, and only above `value`, which may then be 0.
   valueMax: Schema.optionalKey(ResistanceValue),
 }).check(
   Schema.makeFilter(({ value, valueMax }) =>
-    value !== 0 && (valueMax === undefined || value < valueMax)
+    (valueMax === undefined ? value !== 0 : value < valueMax)
       ? undefined
-      : "a resistance needs a nonzero value below valueMax",
+      : "a resistance needs a nonzero value, or one below valueMax",
   ),
 );
 export type SpawnResistance = typeof SpawnResistance.Type;

@@ -11,6 +11,14 @@ import { functionBody, readScript } from "./script-lists.ts";
 import type { LevelChange } from "./spawn-tree.ts";
 import { chunkFields, isRecord } from "./stored-fields.ts";
 import { namesText } from "./template-scan.ts";
+import { type Abilities, readAbilities } from "./abilities.ts";
+import { inventoryEntries } from "./inventories.ts";
+import {
+  FLYING_COMBAT,
+  type MonsterTraits,
+  createTraits,
+  readTraitRules,
+} from "./monster-traits.ts";
 import { elementsUnder, parseXml } from "./xml.ts";
 
 export const NPC_SCRIPT = "game/npc/npc.ws";
@@ -283,6 +291,14 @@ export interface TemplateFacts extends TemplateInputs {
   readonly animal: boolean;
   // `npcGroupType` is `ENGT_Guard`, on the entity or in an AI tree's redefinition.
   readonly guard: boolean;
+  // For the traits (docs/data-sources.md, Monster traits): `CBuffImmunityParam.immunityTo`,
+  // `CAIFlyingMonsterCombat` in the AI tree, `isMonsterType_Group`, `monsterCategory` and the
+  // items its inventory always holds.
+  readonly immunities: ReadonlyArray<number>;
+  readonly flies: boolean;
+  readonly group: boolean;
+  readonly category: number | undefined;
+  readonly carried: ReadonlyArray<string>;
 }
 
 const ROOT_CLASS = "CEntityTemplate";
@@ -304,6 +320,8 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
   let attitudeGroup: string | undefined;
   let category: number | undefined;
   let guard = objectFields?.string("npcGroupType") === GUARD;
+  const immunities: Array<number> = [];
+  let flies = false;
   for (const chunk of resource.chunks) {
     const fields = chunkFields(resource, chunk);
     // Included templates' parameters are compiled in, marked `wasIncluded`.
@@ -317,8 +335,19 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
       category ??= fields.finite("monsterCategory");
     } else if (chunk.className === GROUP_REDEFINITION) {
       guard ||= fields.string("npcGroupType") === GUARD;
+    } else if (chunk.className === "CBuffImmunityParam") {
+      const stored = chunk.properties["immunityTo"];
+      if (Array.isArray(stored)) {
+        for (const each of stored) if (typeof each === "number") immunities.push(each);
+      }
+    } else if (chunk.className === FLYING_COMBAT) {
+      flies = true;
     }
   }
+  // An entry without `probability` always gives its item.
+  const carried = inventoryEntries(resource)
+    .entries.filter(({ probability }) => probability === undefined || probability >= 100)
+    .map(({ item }) => item);
   return {
     sfx,
     abilities,
@@ -329,44 +358,23 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
     attitudeGroup,
     animal: category === MC_ANIMAL,
     guard,
+    immunities,
+    flies,
+    group: objectFields?.boolean("isMonsterType_Group") ?? false,
+    category,
+    carried: [...new Set(carried)],
   };
 }
 
 // The abilities' `<level type="add">` (gameplay/abilities/*.xml), each with those its
-// `is_ability` children add. The `abilities_plus` copies are left out.
-export const ABILITY_FILE = /(?:^|\/)gameplay\/abilities\/[^/]+\.xml$/;
+// `is_ability` children add.
+export { ABILITY_FILE } from "./abilities.ts";
 
-export function readAbilityLevels(game: Game): (ability: string) => number {
-  const own = new Map<string, { readonly add: number; readonly children: ReadonlyArray<string> }>();
-  for (const { entry } of game.list(".xml").filter(({ entry }) => ABILITY_FILE.test(entry.path))) {
-    const root = parseXml(game.read(entry.path), entry.path);
-    for (const ability of elementsUnder(root, "abilities", "ability")) {
-      const name = ability.attributes.get("name");
-      if (name === undefined || own.has(name)) continue;
-      const add = ability.children
-        .filter((child) => child.name === "level" && child.attributes.get("type") === "add")
-        .reduce((sum, child) => sum + Number(child.attributes.get("min") ?? 0), 0);
-      const children = ability.children
-        .filter((child) => child.attributes.get("is_ability") === "true")
-        .map((child) => child.name);
-      own.set(name, { add, children });
-    }
-  }
-  const memo = new Map<string, number>();
-  const levelOf = (name: string, seen: ReadonlySet<string>): number => {
-    const known = memo.get(name);
-    if (known !== undefined) return known;
-    const ability = own.get(name);
-    if (ability === undefined || seen.has(name)) return 0;
-    const inner = new Set([...seen, name]);
-    const sum = ability.children.reduce(
-      (total, child) => total + levelOf(child, inner),
-      ability.add,
-    );
-    memo.set(name, sum);
-    return sum;
-  };
-  return (ability) => levelOf(ability, new Set());
+export function readAbilityLevels(
+  game: Game,
+  abilities: Abilities = readAbilities(game),
+): (ability: string) => number {
+  return (ability) => abilities.sums(ability).get("level")?.add ?? 0;
 }
 
 // `AddLevelBonuses` gives none to these, or to an animal, so the level is the abilities' sum alone.
@@ -377,12 +385,21 @@ export const NO_LEVEL_BONUS = ["NPCDoNotGainBoost", "animal_rat_base", "mon_djin
 // (docs/data-sources.md, Bestiary, Level).
 export function baseLevel(facts: TemplateFacts, abilityLevel: (ability: string) => number): number {
   const added = [...facts.abilities].reduce((sum, ability) => sum + abilityLevel(ability), 0);
+  return added + levelBonuses(facts, abilityLevel) + facts.levelFakeAddon;
+}
+
+// How many level bonus abilities `AddLevelBonuses` gives: one per template level above 1.
+export function levelBonuses(
+  facts: TemplateFacts,
+  abilityLevel: (ability: string) => number,
+): number {
+  const added = [...facts.abilities].reduce((sum, ability) => sum + abilityLevel(ability), 0);
   const level = facts.level ?? 1;
   const skipped =
     facts.animal ||
     NO_LEVEL_BONUS.some((ability) => facts.abilities.has(ability)) ||
     (!facts.guard && level + added <= 2);
-  return added + (skipped ? 0 : Math.max(0, level - 1)) + facts.levelFakeAddon;
+  return skipped ? 0 : Math.max(0, level - 1);
 }
 
 export interface SpawnFacts {
@@ -404,6 +421,12 @@ export interface MonsterJoin {
   readonly level: number | undefined;
   // After a spawn's level initializer, with the tags and attitude group the spawn gives.
   readonly levelWith: (change: LevelChange | undefined, spawn?: SpawnFacts) => number | undefined;
+  // The shown level's `levelFakeAddon`, which the level ranges leave out.
+  readonly levelFakeAddon: number;
+  readonly traits: MonsterTraits;
+  // The level bonuses after a spawn's level initializer, whatever the attitude; absent when a
+  // quest sets the level at run time.
+  readonly bonusesWith: (change: LevelChange | undefined) => number | undefined;
 }
 
 // A quest's `SetNPCLevel(npcTag, level)`, or a level the quest computes when it runs
@@ -604,7 +627,9 @@ export function createMonsterJoin(
 ): (template: string) => MonsterJoin | undefined {
   const kept = (entry: string | undefined) =>
     entry !== undefined && shipped(entry) ? entry : undefined;
-  const abilityLevel = readAbilityLevels(game);
+  const abilities = readAbilities(game);
+  const abilityLevel = readAbilityLevels(game, abilities);
+  const traitsOf = createTraits(abilities, readTraitRules(game));
   const npcClasses = readNpcClasses(game);
   const questLevels = readQuestLevels(game);
   const attitudes = readPlayerAttitudes(game);
@@ -645,6 +670,14 @@ export function createMonsterJoin(
             groups.every(calm) && ![...facts.tags, ...spawn.tags].some((tag) => hostility.tag(tag))
           );
         };
+        const levelOf = (change: LevelChange | undefined): number | undefined =>
+          quest !== undefined && quest !== "Runtime" && quest._tag === "Set"
+            ? quest.level
+            : change === undefined
+              ? facts.level
+              : change._tag === "Set"
+                ? change.level
+                : (facts.level ?? 1) + change.level;
         // The quest's `SetNPCLevel` runs after the spawn, so it wins over an initializer.
         const levelAt = (level: number | undefined, spawn: SpawnFacts): number | undefined =>
           quest === "Runtime" || peaceful(spawn)
@@ -667,6 +700,12 @@ export function createMonsterJoin(
                   : (facts.level ?? 1) + change.level,
               spawn,
             ),
+          levelFakeAddon: facts.levelFakeAddon,
+          traits: traitsOf(facts, levelBonuses(facts, abilityLevel)),
+          bonusesWith: (change) =>
+            quest === "Runtime"
+              ? undefined
+              : levelBonuses({ ...facts, level: levelOf(change) }, abilityLevel),
         };
       }
     }

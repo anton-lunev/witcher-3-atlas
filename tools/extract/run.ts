@@ -101,7 +101,14 @@ import {
   readMerchantSources,
   reportMerchantTemplates,
 } from "./merchants.ts";
-import { buildMonsters, entryRegions, createMonsterCollector, mapWorldDir } from "./monsters.ts";
+import {
+  type Placement,
+  buildMonsters,
+  entryRegions,
+  createMonsterCollector,
+  mapWorldDir,
+} from "./monsters.ts";
+import { baseOils, carriedItems } from "./monster-traits.ts";
 import { buildPinSymbols } from "./pin-symbols.ts";
 import { buildCompletion } from "./completion.ts";
 import { buildSearch, type WrittenRegion } from "./search.ts";
@@ -706,6 +713,10 @@ async function extractOpened(
     readonly region: RegionId;
     readonly spawns: ReadonlyArray<MonsterSpawn>;
   }> = [];
+  // The templates every region's spawns place, and the carried items a body gives
+  // (docs/data-sources.md, Monster traits).
+  const monsterPlacements: Array<Placement> = [];
+  const carried = carriedItems(loot);
   for (const region of regions) {
     const regionDir = join(dataDir, "regions", region.id);
     const detailed = detail.includes(region.id);
@@ -832,9 +843,11 @@ async function extractOpened(
         places,
         hidden: hiddenGroups,
         worldDirs: region.worldDirs,
+        carried,
       });
       monsters = built.file;
       regionSpawns.push({ region: region.id, spawns: built.spawns });
+      monsterPlacements.push(...built.placements);
     } else {
       skipQuests(context, region, questSources);
     }
@@ -988,6 +1001,9 @@ async function extractOpened(
         tables: lootFile === undefined ? new Set() : new Set(loot.tables.keys()),
         items: new Set(loot.items.keys()),
         regions: entryRegions(regionSpawns),
+        placements: monsterPlacements,
+        carried,
+        oil: baseOils(loot),
       },
       // A blank paragraph counts as missing; buildBestiary lists it.
       (id) => ((english.strings.get(id) ?? "").trim() === "" ? undefined : markDescription(id)),

@@ -21,6 +21,8 @@ import {
   ALPHA_WOLF,
   BANDIT,
   BAT,
+  CATEGORY_INDEX,
+  EFFECT_INDEX,
   BAT_GUID,
   BAT_JOURNAL,
   CONTRACT_WOLF,
@@ -126,6 +128,16 @@ test("a template gives its sfx, abilities with the included ones, tags and level
     attitudeGroup: undefined,
     animal: false,
     guard: false,
+    // Stored as the fixture enum's indexes; the flying spawn animation is not flight.
+    immunities: [EFFECT_INDEX.Knockdown, EFFECT_INDEX.ShrineAard],
+    flies: false,
+    group: false,
+    category: CATEGORY_INDEX.Beast,
+    carried: ["Fixture Wolf trophy"],
+  });
+  expect(readTemplateFacts(game, BAT)).toMatchObject({
+    flies: true,
+    carried: ["Fixture Bat mutagen"],
   });
   expect(readTemplateFacts(game, "characters/none.w2ent")).toBeUndefined();
 });
@@ -178,6 +190,11 @@ test("the base level is the abilities' sum plus the template level above 1", () 
     attitudeGroup: undefined,
     animal: false,
     guard: false,
+    immunities: [],
+    flies: false,
+    group: false,
+    category: undefined,
+    carried: [],
   });
   expect(baseLevel(facts(["a"], 5), level)).toBe(5);
   expect(baseLevel(facts(["a", "big"], 7), level)).toBe(10);

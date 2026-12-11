@@ -9,11 +9,14 @@ import {
   type MonsterCondition,
   type MonsterSource,
   type MonsterSpawn,
+  type ItemId,
   type MonsterSpawnEntry,
   type RegionId,
+  type SpawnResistance,
   WorldPosition,
 } from "../../src/data/schema.ts";
 import { writeMonsters } from "./bestiary.ts";
+import { type MonsterTraits, RESISTANCE_ORDER, isLiveTemplate } from "./monster-traits.ts";
 import { NEST_CLASS, NEST_METRES, NEST_PIN_TYPES } from "./containers.ts";
 import { type Resource, parseResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
@@ -55,6 +58,11 @@ export interface MonsterJoin {
   readonly levelWith?:
     | ((change: LevelChange | undefined, spawn: SpawnFacts) => number | undefined)
     | undefined;
+  // The template's traits and its level bonuses after a level change (docs/data-sources.md,
+  // Monster traits); absent in joins that know only the level.
+  readonly traits?: MonsterTraits | undefined;
+  readonly bonusesWith?: ((change: LevelChange | undefined) => number | undefined) | undefined;
+  readonly levelFakeAddon?: number | undefined;
 }
 // The tags a spawn gives a creature and, per occurrence or story phase, the attitude group it
 // gives at spawn (undefined: the template's own).
@@ -560,16 +568,80 @@ function defaultPhase(phases: ReadonlyArray<SpawnPhase>): SpawnPhase | undefined
   })[0];
 }
 
+// One template a spawn places for an entry: its shown level without `levelFakeAddon` and its level
+// bonuses, for the entry's level range and resistances.
+export interface Placement {
+  readonly entry: string;
+  readonly template: string;
+  readonly level: number | undefined;
+  readonly bonuses: number | undefined;
+  // From a world-layer encounter, not a community.
+  readonly encounter: boolean;
+}
+
+interface Member {
+  readonly template: string;
+  readonly joined: MonsterJoin;
+  readonly level: number | undefined;
+  readonly bonuses: number | undefined;
+  readonly limit: number | undefined;
+}
+
+const intersect = <T>(lists: ReadonlyArray<ReadonlyArray<T>>): ReadonlyArray<T> =>
+  (lists[0] ?? []).filter((each) => lists.every((list) => list.includes(each)));
+
+// The traits of an entry's members at the spawn: the health type when they agree, the resistances
+// at their levels (a range when they differ; a level-bound one only from members of known level),
+// and the immunities and carried items they share.
+function spawnTraits(
+  members: ReadonlyArray<Member>,
+  carried: (item: string) => ItemId | undefined,
+): Partial<MonsterSpawnEntry> {
+  const live = members.flatMap(({ template, joined, bonuses }) =>
+    joined.traits !== undefined && isLiveTemplate(template, joined.traits)
+      ? [{ traits: joined.traits, bonuses }]
+      : [],
+  );
+  if (live.length === 0) return {};
+  const healthTypes = new Set(live.map(({ traits }) => traits.healthType));
+  const values = live.map(({ traits, bonuses }) => ({
+    known: (type: SpawnResistance["type"]) => bonuses !== undefined || !traits.levelled.has(type),
+    of: new Map(traits.resistances(bonuses).map(({ type, value }) => [type, value])),
+  }));
+  const types = [...new Set(values.flatMap(({ of }) => [...of.keys()]))];
+  const resistances = RESISTANCE_ORDER.filter((type) => types.includes(type)).flatMap(
+    (type): ReadonlyArray<SpawnResistance> => {
+      const known = values.filter((each) => each.known(type)).map(({ of }) => of.get(type) ?? 0);
+      const [min, max] = [Math.min(...known), Math.max(...known)];
+      if (known.length === 0 || (min === 0 && max === 0)) return [];
+      return [{ type, value: min, ...(max > min ? { valueMax: max } : {}) }];
+    },
+  );
+  const immunities = intersect(live.map(({ traits }) => traits.immunities));
+  const carries = intersect(
+    live.map(({ traits }) => traits.carried.flatMap((item) => carried(item) ?? [])),
+  );
+  const [healthType] = healthTypes;
+  return {
+    ...(healthTypes.size === 1 && healthType !== undefined ? { healthType } : {}),
+    ...(live.some(({ traits }) => traits.flies) ? { flies: true } : {}),
+    ...(resistances.length === 0 ? {} : { resistances }),
+    ...(immunities.length === 0 ? {} : { immunities }),
+    ...(carries.length === 0 ? {} : { carries: carries.toSorted(Order.String) }),
+  };
+}
+
 // One entry per joined entry, in definition-name order: the templates' level range and their
-// summed `totalSpawnLimit`, when every creature of the entry stores one.
+// summed `totalSpawnLimit`, when every creature of the entry stores one, and their traits.
 function entriesOf(
   creatures: ReadonlyArray<SpawnCreature>,
   join: JoinTemplate,
-): ReadonlyArray<MonsterSpawnEntry> {
-  const groups = new Map<
-    string,
-    Array<{ readonly level: number | undefined; readonly limit: number | undefined }>
-  >();
+  carried: (item: string) => ItemId | undefined,
+): {
+  readonly entries: ReadonlyArray<MonsterSpawnEntry>;
+  readonly placements: ReadonlyArray<Omit<Placement, "encounter">>;
+} {
+  const groups = new Map<string, Array<Member>>();
   for (const creature of creatures) {
     const joined = join(creature.template);
     if (joined === undefined) continue;
@@ -583,12 +655,24 @@ function entriesOf(
               tags: creature.tags ?? [],
               attitudeGroups: creature.attitudeGroups,
             });
+    const bonuses = change === "Mixed" ? undefined : joined.bonusesWith?.(change);
     groups.set(joined.entry, [
       ...(groups.get(joined.entry) ?? []),
-      { level, limit: creature.limit },
+      { template: creature.template, joined, level, bonuses, limit: creature.limit },
     ]);
   }
-  return [...groups].map(([entry, members]) => {
+  const placements = [...groups.values()]
+    .flat()
+    .map(({ template, joined, level, bonuses }): Omit<Placement, "encounter"> => ({
+      entry: joined.entry,
+      template,
+      level:
+        level === undefined
+          ? undefined
+          : Math.max(0, Math.round(level - (joined.levelFakeAddon ?? 0))),
+      bonuses,
+    }));
+  const entries = [...groups].map(([entry, members]) => {
     // A member whose level the data cannot give leaves the entry without one, not a wrong range.
     const known = members.flatMap(({ level }) =>
       level === undefined ? [] : [Math.max(0, Math.round(level))],
@@ -604,8 +688,10 @@ function entriesOf(
       ...(shown ? { level } : {}),
       ...(shown && levelMax > level ? { levelMax } : {}),
       ...(limit === undefined ? {} : { limit }),
+      ...spawnTraits(members, carried),
     };
   });
+  return { entries, placements };
 }
 
 const sourceOrder = Order.combineAll<MonsterSource>([
@@ -618,6 +704,8 @@ const sourceOrder = Order.combineAll<MonsterSource>([
 
 export interface ResolvedSpawns {
   readonly spawns: ReadonlyArray<MonsterSpawn>;
+  // Every template the spawns place, for the entries' level ranges and traits.
+  readonly placements: ReadonlyArray<Placement>;
   // Drafts that share kind and tag, numbered `~n` in source order.
   readonly collisions: ReadonlyArray<{
     readonly kind: string;
@@ -633,10 +721,15 @@ export function resolveSpawns(
   drafts: ReadonlyArray<SpawnDraft>,
   join: JoinTemplate,
   floorAt: ((position: WorldPosition) => FloorId | undefined) | undefined,
+  carried: (item: string) => ItemId | undefined = () => undefined,
 ): ResolvedSpawns {
+  const placements: Array<Placement> = [];
   const records = drafts.flatMap((draft) => {
-    const [first, ...rest] = entriesOf(draft.creatures, join);
+    const resolved = entriesOf(draft.creatures, join, carried);
+    const [first, ...rest] = resolved.entries;
     if (first === undefined) return [];
+    const encounter = draft.source._tag === "Encounter";
+    placements.push(...resolved.placements.map((placement) => ({ ...placement, encounter })));
     const phase = defaultPhase(draft.phases);
     const conditions = distinct(phase?.conditions ?? []);
     const slot = phase?.slot;
@@ -685,6 +778,7 @@ export function resolveSpawns(
   }
   return {
     spawns: spawns.toSorted(Order.mapInput(Order.String, (spawn: MonsterSpawn) => spawn.id)),
+    placements,
     collisions: collisions.toSorted(
       Order.combine(
         Order.mapInput(
@@ -713,8 +807,14 @@ export function buildMonsters(
     readonly places: Pick<TagIndex, "find">;
     readonly hidden: ReadonlyArray<string>;
     readonly worldDirs: ReadonlyArray<string>;
+    // The carried items a body gives, as `carriedItems` keeps them.
+    readonly carried?: (item: string) => ItemId | undefined;
   },
-): { readonly file: string; readonly spawns: ReadonlyArray<MonsterSpawn> } {
+): {
+  readonly file: string;
+  readonly spawns: ReadonlyArray<MonsterSpawn>;
+  readonly placements: ReadonlyArray<Placement>;
+} {
   const { collector, join } = input;
   const encounters = encounterDrafts(collector.encounters(), collector.nests(), input.features);
   const communities = communityDrafts(
@@ -722,11 +822,12 @@ export function buildMonsters(
     { places: input.places, layerPoints: collector.actionPoints(), hidden: input.hidden },
     { mapWorld: collector.worldDir, regionWorlds: input.worldDirs },
   );
-  const { spawns, collisions } = resolveSpawns(
+  const { spawns, collisions, placements } = resolveSpawns(
     region,
     [...encounters.drafts, ...communities.drafts],
     join,
     input.floorAt,
+    input.carried,
   );
   const found = collector.found();
   const fromCommunities = spawns.filter(({ source }) => source._tag === "Community").length;
@@ -770,7 +871,7 @@ export function buildMonsters(
   for (const { kind, tag, ids } of collisions) {
     context.coverage.collision({ region, kind, sourceTag: tag, ids });
   }
-  return { file: writeMonsters(region, regionDir, spawns), spawns };
+  return { file: writeMonsters(region, regionDir, spawns), spawns, placements };
 }
 
 // Each entry's spawns per region, for `BestiaryEntry.regions`: regions in the order given.
