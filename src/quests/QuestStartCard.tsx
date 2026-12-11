@@ -15,6 +15,7 @@ import { MapTip } from "../map/PinTooltip.tsx";
 import { questProgressKey } from "../state/progress-model.ts";
 import { useRegionParam } from "../state/url.ts";
 import { CARD_ACTIONS, CARD_PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "../ui/gameUi.tsx";
 import { GuideLinks } from "../ui/GuideLinks.tsx";
@@ -54,6 +55,7 @@ export function QuestStartCard(props: {
   readonly progressShortcut?: string | undefined;
   readonly onOpen: () => void;
   readonly onClose: () => void;
+  readonly onCopyLink?: (() => void) | undefined;
   readonly ref?: Ref<HTMLElement>;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -96,6 +98,9 @@ export function QuestStartCard(props: {
           keyShortcut={props.progressShortcut}
         />
         <GuideLinks title={title} />
+        {props.onCopyLink === undefined ? null : (
+          <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
+        )}
       </div>
     </section>
   );

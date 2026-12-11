@@ -56,6 +56,7 @@ import {
   setFound,
 } from "../state/progress-model.ts";
 import { FIELD_FRAME, FILTER_CHECK, FILTER_INPUT, PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
@@ -337,6 +338,8 @@ export interface QuestPanelProps {
   readonly onFocus: (focus: Focus, objective?: ObjectiveId) => void;
   readonly progressShortcut?: string | undefined;
   readonly focusedObjective?: ObjectiveId | undefined;
+  // Copies a link to the open quest.
+  readonly onCopyLink?: (() => void) | undefined;
 }
 
 interface Listed extends JournalEntry {
@@ -529,6 +532,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
       onBack={onBack}
       progressShortcut={props.progressShortcut}
       focusedObjective={props.focusedObjective}
+      onCopyLink={props.onCopyLink}
     />
   );
 
@@ -624,7 +628,11 @@ function QuestDetail({
   onBack,
   progressShortcut,
   focusedObjective,
-}: Pick<QuestPanelProps, "strings" | "interiors" | "onFocus" | "focusedObjective"> & {
+  onCopyLink,
+}: Pick<
+  QuestPanelProps,
+  "strings" | "interiors" | "onFocus" | "focusedObjective" | "onCopyLink"
+> & {
   readonly quest: Quest;
   readonly index: QuestIndex;
   readonly title: string;
@@ -703,6 +711,9 @@ function QuestDetail({
           keyShortcut={questShortcut}
         />
         <GuideLinks title={title} />
+        {onCopyLink === undefined ? null : (
+          <CopyLinkButton name={t("share.quest")} onCopy={onCopyLink} />
+        )}
       </div>
       {after === undefined ? null : (
         <p className="w-137.5 max-w-full text-w3-body w3-type-body">
