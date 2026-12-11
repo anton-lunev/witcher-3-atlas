@@ -69,9 +69,8 @@ test("the run writes the pin symbols and names them in atlas.json", () => {
     ["Beehive", [-127, -128, 254, 256]],
     ["Blacksmith", [72, 72, 288, 576]],
     ["Container", [-50, -50, 100, 100]],
-    // The fixture's EnemyDead cross, outlined white (tools/extract/collectible-symbols.ts).
-    ["Corpse", [-75, -75, 150, 150]],
-    ["EnemyDead", [-60, -60, 120, 120]],
+    // Drawn by the atlas: a skull, which the movie's cross did not read as.
+    ["Corpse", [-117, -133, 234, 272]],
     ["Entrance", [-20, -20, 40, 40]],
     // Drawn by the atlas: the game has no Gwent pin.
     ["GwentPlayer", [-144, -119, 288, 235]],
@@ -125,8 +124,8 @@ test("the pictures sit in JPEXS's pin box with the anchor where the old canvas d
 test("the coverage report counts the frames and names the pin type without a symbol", () => {
   expect(sourceRow(coverage, "pin-symbols", undefined)).toEqual({
     family: "pin-symbols",
-    found: 13,
-    emitted: 13,
+    found: 12,
+    emitted: 12,
     skipped: [],
   });
   expect(coverage.unresolved.filter((row) => row.kind.startsWith("pin-symbol"))).toEqual([
