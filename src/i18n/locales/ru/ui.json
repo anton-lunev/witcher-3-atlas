@@ -388,7 +388,6 @@
     "mayHoldCount_many": "Может быть в {{formatted}} местах",
     "mayHoldCount_other": "Может быть в {{formatted}} местах",
     "fit": "Показать все на карте",
-    "close": "Очистить",
     "closeLabel": "Очистить: {{heading}}",
     "craftedFrom": "Изготавливается по",
     "craftedFromItem": "Изготавливается по: {{name}}",

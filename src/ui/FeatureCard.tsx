@@ -1,5 +1,4 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { XIcon } from "lucide-react";
 import { use, useState, type MouseEventHandler, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestLink } from "../quests/QuestLink.tsx";
@@ -32,6 +31,7 @@ import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
 import { cardExpandedAtom } from "../state/preferences.ts";
 import { CARD_COMPACT_PERCENT, CARD_PANEL, TEXT_BUTTON } from "./classes.ts";
+import { CloseButton } from "./CloseButton.tsx";
 import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
@@ -41,10 +41,6 @@ interface Entrance {
   readonly building: boolean;
   readonly inside: ReadonlyArray<string>;
 }
-
-// Centred on the title band at its right end; 44 px high on a touch screen (docs/ui.md section 10).
-const CLOSE_BUTTON =
-  "absolute right-1 bottom-0 grid h-10.75 w-11 cursor-pointer place-items-center rounded-none bg-transparent text-w3-muted transition-colors ease-out not-disabled:hover:bg-w3-row-hover not-disabled:hover:text-w3-bright pointer-coarse:h-11";
 
 export function FeatureCard({
   ref,
@@ -139,9 +135,12 @@ export function FeatureCard({
         <h3 className="relative px-11 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
           {props.title}
         </h3>
-        <Button aria-label={t("feature.close")} className={CLOSE_BUTTON} onClick={props.onClose}>
-          <XIcon aria-hidden="true" className="size-5" />
-        </Button>
+        {/* Centred on the title band at its right end; 44 px high on a touch screen (docs/ui.md section 10). */}
+        <CloseButton
+          label={t("feature.close")}
+          onClick={props.onClose}
+          className="absolute right-1 bottom-0 h-10.75 pointer-coarse:h-11"
+        />
       </div>
       {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. The
           padding takes the last text line's one pixel of overflow, which showed a track. */}

@@ -5,6 +5,7 @@ import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import type { GivenThing, SetSources } from "./browse.ts";
@@ -81,13 +82,12 @@ export function ItemSetPanel(props: {
             </p>
           )}
         </div>
-        <Button
+        {/* 6 px out, so the × sits 4 px inside the frame, as the place card's does. */}
+        <CloseButton
+          label={t("items.closeLabel", { heading })}
           onClick={props.onClose}
-          aria-label={t("items.closeLabel", { heading })}
-          className={`${TEXT_BUTTON} min-h-10 shrink-0 px-2`}
-        >
-          {t("items.close")}
-        </Button>
+          className="-me-1.5 -mt-1.5"
+        />
       </div>
       {props.onFit === undefined && props.onCopyLink === undefined ? null : (
         <div className="flex flex-wrap items-stretch gap-2.5">
