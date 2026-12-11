@@ -75,14 +75,17 @@ export function QuestStartCard(props: {
             <GameSymbol name="tooltipDelimiter" className="h-full w-full" />
           </div>
         )}
-        <h3 className="relative px-11 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
+        <h3
+          className={`relative ${props.onCopyLink === undefined ? "px-12" : "px-23"} pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title`}
+        >
           {title}
         </h3>
-        <CloseButton
-          label={t("feature.close")}
-          onClick={props.onClose}
-          className="absolute right-1 -bottom-2.25"
-        />
+        <div className="absolute right-1 -bottom-2.25 flex">
+          {props.onCopyLink === undefined ? null : (
+            <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
+          )}
+          <CloseButton label={t("feature.close")} onClick={props.onClose} />
+        </div>
       </div>
       <div data-details className="mt-3.25 flex flex-col items-center px-3.5 text-center">
         <p className="text-w3-body w3-type-body">{t(TYPE_KEYS[props.quest.type])}</p>
@@ -101,9 +104,6 @@ export function QuestStartCard(props: {
           keyShortcut={props.progressShortcut}
         />
         <GuideLinks title={title} />
-        {props.onCopyLink === undefined ? null : (
-          <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
-        )}
       </div>
     </section>
   );

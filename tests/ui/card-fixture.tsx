@@ -121,6 +121,10 @@ export const card = (
     readonly maxHeight?: number;
     readonly registry?: AtomRegistry.AtomRegistry;
     readonly short?: boolean;
+    readonly title?: string;
+    readonly width?: number;
+    // The footer's one action; a card with none has no footer (docs/ui.md section 6.8).
+    readonly footer?: boolean;
   } = {},
 ) => (
   <RegistryContext.Provider value={options.registry ?? registry()}>
@@ -129,16 +133,17 @@ export const card = (
         position: "fixed",
         left,
         bottom: 16,
-        width: 620,
+        width: options.width ?? 620,
         maxHeight: options.maxHeight ?? 420,
         display: "flex",
         flexDirection: "column",
       }}
     >
       <FeatureCard
-        title="Barrel, Fixture Tree"
+        title={options.title ?? "Barrel, Fixture Tree"}
         floating={options.floating ?? false}
-        onGoInside={undefined}
+        onGoInside={options.footer === false ? undefined : () => {}}
+        onCopyLink={() => {}}
         onClose={() => {}}
         details={
           options.short === true ? undefined : (

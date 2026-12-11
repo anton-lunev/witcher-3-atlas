@@ -1,4 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
+import { Maximize2Icon, Minimize2Icon } from "lucide-react";
 import { use, useState, type MouseEventHandler, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestLink } from "../quests/QuestLink.tsx";
@@ -36,6 +37,11 @@ import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 import { GuideLinks } from "./GuideLinks.tsx";
+import { HeaderButton } from "./HeaderButton.tsx";
+
+// The title keeps as much room on both sides as the header's controls take on the right, so it
+// stays centred: 44 px for each control and the 4 px the row sits in (docs/ui.md §6.8).
+const TITLE_ROOM = { 1: "px-12", 2: "px-23", 3: "px-34" } as const;
 
 interface Entrance {
   readonly building: boolean;
@@ -77,24 +83,19 @@ export function FeatureCard({
   const [tall, setTall] = useState(false);
   const compact = props.floating === true && !expanded;
   const expandable = props.floating === true && tall;
-  const otherActions =
+  const hasActions =
     props.onGoInside !== undefined ||
-    props.onCopyLink !== undefined ||
     props.progressKey !== undefined ||
     props.guideTitle !== undefined;
-  const hasActions = otherActions || expandable;
-  // Expand shows only when the natural height passes the cap; a row only Expand makes is left out,
-  // so the button does not decide its own presence (docs/ui.md §6.8).
+  const controls = props.onCopyLink === undefined ? (expandable ? 2 : 1) : expandable ? 3 : 2;
+  // Expand shows only when the natural height passes the cap (docs/ui.md §6.8).
   function watchHeight(content: HTMLElement | null) {
     const card = content?.closest("section");
     const body = content?.parentElement;
     if (content == null || card == null || body == null || props.floating !== true) return;
     const measure = () => {
-      const own = otherActions
-        ? 0
-        : (card.querySelector<HTMLElement>("[data-card-actions]")?.offsetHeight ?? 0);
       setTall(
-        card.offsetHeight - own - body.clientHeight + content.offsetHeight >
+        card.offsetHeight - body.clientHeight + content.offsetHeight >
           (innerHeight * CARD_COMPACT_PERCENT) / 100,
       );
     };
@@ -132,14 +133,30 @@ export function FeatureCard({
             <GameSymbol name="tooltipDelimiter" className="h-full w-full" />
           </div>
         )}
-        <h3 className="relative px-11 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
+        <h3
+          className={`relative ${TITLE_ROOM[controls]} pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title`}
+        >
           {props.title}
         </h3>
-        <CloseButton
-          label={t("feature.close")}
-          onClick={props.onClose}
-          className="absolute right-1 bottom-0"
-        />
+        <div className="absolute right-1 bottom-0 flex">
+          {props.onCopyLink === undefined ? null : (
+            <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
+          )}
+          {!expandable ? null : (
+            // The name is the action, so no aria-expanded: a screen reader would say both.
+            <HeaderButton
+              label={expanded ? t("feature.collapse") : t("feature.expand")}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? (
+                <Minimize2Icon aria-hidden="true" className="size-5" />
+              ) : (
+                <Maximize2Icon aria-hidden="true" className="size-5" />
+              )}
+            </HeaderButton>
+          )}
+          <CloseButton label={t("feature.close")} onClick={props.onClose} />
+        </div>
       </div>
       {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. The
           padding takes the last text line's one pixel of overflow, which showed a track. */}
@@ -186,15 +203,6 @@ export function FeatureCard({
             />
           )}
           {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
-          {props.onCopyLink === undefined ? null : (
-            <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
-          )}
-          {!expandable ? null : (
-            // The name is the action, so no aria-expanded: a screen reader would say both.
-            <Button className={TEXT_BUTTON} onClick={() => setExpanded(!expanded)}>
-              {expanded ? t("feature.collapse") : t("feature.expand")}
-            </Button>
-          )}
         </div>
       ) : null}
     </section>
