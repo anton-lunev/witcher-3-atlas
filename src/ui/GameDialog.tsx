@@ -19,3 +19,21 @@ export function GameDialogPanel(props: {
     </div>
   );
 }
+
+// Every dialog's footer: Close last at the row's end, other actions at its start, a note above them.
+// No frame of its own around the framed buttons (owner, 2026-12-11; docs/ui.md §6.10).
+export function DialogFooter(props: {
+  readonly note?: ReactNode;
+  readonly actions?: ReactNode;
+  readonly close: ReactNode;
+}): ReactNode {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2.5">
+      {props.note === undefined ? null : <div className="basis-full">{props.note}</div>}
+      {props.actions === undefined ? null : (
+        <div className="me-auto flex flex-wrap gap-2.5">{props.actions}</div>
+      )}
+      {props.close}
+    </div>
+  );
+}
