@@ -1,4 +1,3 @@
-import { Schema } from "effect";
 import type { ReactNode } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Trans, useTranslation } from "react-i18next";
@@ -16,7 +15,7 @@ import {
   type FeatureId,
   type GwentCard,
   type MerchantId,
-  RegionId,
+  type RegionId,
   type StringId,
 } from "../data/schema.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
@@ -41,13 +40,11 @@ type Props =
 
 // What a Gwent player adds to its own pin's card or to the card of the merchant it trades as: the
 // decks' factions, what a win gives, the Gwent cards the merchant sells and the quest.
-export function GwentPlayerSection(props: Props): ReactNode {
+export function GwentPlayerSection(props: Props & { readonly region: RegionId }): ReactNode {
   const { t, i18n } = useTranslation();
-  const id = props.feature ?? props.merchant;
-  const region = Schema.decodeSync(RegionId)(id.slice(0, id.indexOf("/")));
   const gwent = successOf(useDataAtom(gwentAtom));
   const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
-  const merchantsFile = successOf(useDataAtom(merchantsAtom(region)));
+  const merchantsFile = successOf(useDataAtom(merchantsAtom(props.region)));
   const player =
     props.feature === undefined
       ? playerOfMerchant(gwent, props.merchant)

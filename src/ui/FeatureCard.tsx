@@ -51,7 +51,7 @@ export function FeatureCard({
   readonly feature?: { readonly pin: Feature; readonly region: RegionId } | undefined;
   readonly details?: ReactNode;
   // The merchant the card shows, whose Gwent games the card then adds.
-  readonly merchant?: MerchantId | undefined;
+  readonly merchant?: { readonly id: MerchantId; readonly region: RegionId } | undefined;
   // What an entrance leads into: a building or a cave, and the places inside it.
   readonly entrance?: Entrance | undefined;
   // Selects another place, as the merchant a Gwent player also trades as.
@@ -99,9 +99,13 @@ export function FeatureCard({
       )}
       {props.details}
       {props.feature?.pin.pinType === "GwentPlayer" ? (
-        <GwentPlayerSection feature={props.feature.pin.id} onSelectPlace={props.onSelectPlace} />
+        <GwentPlayerSection
+          feature={props.feature.pin.id}
+          region={props.feature.region}
+          onSelectPlace={props.onSelectPlace}
+        />
       ) : props.merchant === undefined ? null : (
-        <GwentPlayerSection merchant={props.merchant} />
+        <GwentPlayerSection merchant={props.merchant.id} region={props.merchant.region} />
       )}
       <div className={CARD_ACTIONS}>
         {props.onGoInside === undefined ? null : (

@@ -247,6 +247,7 @@ export default interface Resources {
     "interior": {
       "level": "Floor {{number}}",
       "levelAbove": "Floor {{number}} (upstairs)",
+      "levelAtPlan": "{{level}} · {{plan}}",
       "levelBelow": "Floor {{number}} (underground)",
       "levelEntrance": "Floor {{number}} (entrance level)",
       "levelGround": "Floor {{number}} (ground floor)",
@@ -276,7 +277,8 @@ export default interface Resources {
         "row": "{{name}} (map pin)"
       },
       "label": "Region view",
-      "pinStatus": "{{name}}: pin {{current}} of {{total}} in view"
+      "pinStatus": "{{name}}: pin {{current}} of {{total}} in view",
+      "pinWithLevel": "{{name}}, {{level}}"
     },
     "mapKey": {
       "above": "Pin on floor 2, above the floor drawn",
@@ -305,8 +307,43 @@ export default interface Resources {
       "zoomOut": "Zoom out"
     },
     "pin": {
+      "alchemyTable": "Alchemy Table",
+      "armorRepairTable": "Armor Repair Table",
+      "banditCamp": "Bandit Camp",
+      "banditCampfire": "Bandit Campfire",
+      "bed": "Bed",
+      "bookshelf": "Bookshelf",
+      "bossAndTreasure": "Boss And Treasure",
+      "container": "Container",
+      "contraband": "Contraband",
+      "dungeonCrawl": "Dungeon Crawl",
+      "entrance": "Entrance",
+      "gwentPlayer": "Gwent Player",
+      "harbor": "Harbor",
+      "herb": "Herb",
+      "hideout": "Hideout",
       "hollowTree": "Hollow tree",
-      "teleport": "Teleport"
+      "infestedVineyard": "Infested Vineyard",
+      "knightErrant": "Knight Errant",
+      "magicLamp": "Magic Lamp",
+      "monsterNest": "Monster Nest",
+      "mutagenDismantle": "Mutagen Dismantle",
+      "noticeBoard": "Notice Board",
+      "placeOfPower": "Place of Power",
+      "playerStash": "Player Stash",
+      "playerStashDiscoverable": "Player Stash Discoverable",
+      "plegmund": "Plegmund",
+      "rescuingTown": "Rescuing Town",
+      "rift": "Rift",
+      "roadSign": "Road Sign",
+      "signalingStake": "Signaling Stake",
+      "spoilsOfWar": "Spoils of War",
+      "teleport": "Teleport",
+      "treasureHuntMappin": "Treasure Hunt Mappin",
+      "unknownType": "Map pin",
+      "whetstone": "Whetstone",
+      "wineContract": "Wine Contract",
+      "witcherHouse": "Witcher House"
     },
     "progress": {
       "chooseFile": "Choose progress file",

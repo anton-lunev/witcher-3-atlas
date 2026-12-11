@@ -7,6 +7,8 @@ import {
   type ReactNode,
   use,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -298,6 +300,11 @@ export function WorldView(props: {
   const { t, i18n } = useTranslation();
   const ratio = usePixelRatio();
   const small = useSyncExternalStore(subscribeSmall, isSmall);
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = frame.current;
+    if (small && node !== null) node.scrollTop = (node.scrollHeight - node.clientHeight) / 2;
+  }, [small]);
   const [widths, measure] = useLabelWidths();
   const [card, setCard] = useState<{ readonly hub: string; readonly side: Side } | undefined>(
     undefined,
@@ -339,6 +346,7 @@ export function WorldView(props: {
       </div>
       {/* Only a window too short for TARGET-sized hubs scrolls, and only up and down. */}
       <div
+        ref={frame}
         className="w3-world relative shrink-0 overflow-x-hidden overflow-y-auto max-sm:max-h-[75svh] sm:min-h-0 sm:flex-1"
         style={small ? { aspectRatio: aspectOf(shown) } : undefined}
       >

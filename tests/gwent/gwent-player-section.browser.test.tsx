@@ -126,6 +126,7 @@ test("a Gwent player's card names the deck, what a win gives, the cards sold, th
     <RegistryContext.Provider value={registry()}>
       <OpenQuest value={opener}>
         <GwentPlayerSection
+          region={merchants.region}
           feature={Schema.decodeSync(FeatureId)(PIN)}
           onSelectPlace={(id) => places.push(id)}
         />
@@ -194,7 +195,10 @@ test("the merchant's card shows the same Gwent section, without pointing at itse
   await i18nReady;
   const card = await render(
     <RegistryContext.Provider value={registry()}>
-      <GwentPlayerSection merchant={Schema.decodeSync(MerchantId)(MERCHANT)} />
+      <GwentPlayerSection
+        merchant={Schema.decodeSync(MerchantId)(MERCHANT)}
+        region={merchants.region}
+      />
     </RegistryContext.Provider>,
   );
   const section = page.getByRole("region", { name: en.gwent.section });
@@ -207,8 +211,14 @@ test("the merchant's card shows the same Gwent section, without pointing at itse
   // A pin or merchant no player stands at adds nothing.
   await render(
     <RegistryContext.Provider value={registry()}>
-      <GwentPlayerSection feature={feature("stranger", "GwentPlayer").id} />
-      <GwentPlayerSection merchant={Schema.decodeSync(MerchantId)("fixture-land/Blacksmith/x")} />
+      <GwentPlayerSection
+        feature={feature("stranger", "GwentPlayer").id}
+        region={merchants.region}
+      />
+      <GwentPlayerSection
+        merchant={Schema.decodeSync(MerchantId)("fixture-land/Blacksmith/x")}
+        region={merchants.region}
+      />
     </RegistryContext.Provider>,
   );
   expect(document.querySelector("[data-details]")).toBeNull();
