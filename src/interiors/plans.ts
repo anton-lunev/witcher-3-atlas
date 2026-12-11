@@ -345,7 +345,8 @@ export function settlementCaves(index: InteriorIndex): ReadonlySet<InteriorId> {
   return found;
 }
 
-// The plan under a point: the smallest, so a house inside a cave's box wins; `visible` says which
+// The plan under a point: one whose own picture holds it, not the empty box between a cave's spread
+// pieces; the smallest box of those, so a house inside a cave's box wins; `visible` says which
 // plans the current zoom draws.
 export function planAt(
   plans: ReadonlyArray<Plan>,
@@ -356,11 +357,15 @@ export function planAt(
   for (const plan of plans) {
     const extent = planExtent(plan);
     if (extent === undefined || !visible(plan) || !holds(extent, point)) continue;
+    if (!plan.levels.some((pieces) => pieces.some((piece) => pictureHolds(piece, point)))) continue;
     const area = (extent[2] - extent[0]) * (extent[3] - extent[1]);
     if (best === undefined || area < best.area) best = { plan, area };
   }
   return best?.plan;
 }
+
+const pictureHolds = (piece: MappedFloor, point: PlanePoint): boolean =>
+  pointInPolygon(pictureCorners(piece), point);
 
 // A floor's stop: its own when it has no picture, else its level's.
 export function stopOf(plan: Plan, floor: FloorId): number {
