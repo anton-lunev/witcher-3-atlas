@@ -1,0 +1,62 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { lootIndex } from "../data/loot-contents.ts";
+import type { CountRange, LootFile, LootTableId, StringsFile } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import { Entries } from "../ui/CatalogDetails.tsx";
+import { lineContexts } from "../ui/ItemList.tsx";
+import { dropsOf } from "./model.ts";
+
+// What a kill can leave, grouped as a container's contents are (docs/ui.md sections 6.8, 6.28).
+export function MonsterDrops(props: {
+  readonly drops: ReadonlyArray<LootTableId>;
+  readonly name: string;
+  readonly loot: LootFile | undefined;
+  readonly strings: StringsFile | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const { items, tables } = lootIndex(props.loot);
+  if (props.drops.length === 0 || props.loot === undefined) return null;
+  const { guaranteed, possible, pools } = dropsOf(props.drops, tables);
+  const number = (value: number) => formatNumber(value, i18n.language);
+  const rolls = ({ min, max }: CountRange) =>
+    t("catalog.rolls", {
+      number:
+        min === max ? number(min) : t("catalog.range", { min: number(min), max: number(max) }),
+    });
+  const groups = [
+    { key: "always", heading: t("catalog.always"), entries: guaranteed },
+    ...pools.map((pool) => ({ key: pool.id, heading: rolls(pool.rolls), entries: pool.entries })),
+    { key: "may", heading: t("catalog.may"), entries: possible },
+  ]
+    .filter(({ entries }) => entries.length > 0)
+    .map((group) => ({
+      ...group,
+      section: t("monster.dropGroup", { group: group.heading, name: props.name }),
+    }));
+  if (groups.length === 0) return null;
+  const contexts = lineContexts(
+    groups.map(({ section, entries }) => ({ section, ids: entries.map(({ item }) => item) })),
+    items,
+    props.strings,
+  );
+  const label = t("monster.dropsOf", { name: props.name });
+  return (
+    <section aria-label={label} className="grid gap-1">
+      <h5 className="font-medium text-w3-title w3-type-counter">{t("monster.drops")}</h5>
+      {groups.map((group, index) => (
+        <div key={group.key}>
+          <h6 className="py-1 text-w3-sub">{group.heading}</h6>
+          <Entries
+            entries={group.entries}
+            items={items}
+            loot={props.loot}
+            strings={props.strings}
+            section={group.section}
+            contexts={contexts[index]}
+          />
+        </div>
+      ))}
+    </section>
+  );
+}

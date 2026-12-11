@@ -1,0 +1,122 @@
+import { Schema } from "effect";
+import { expect, test } from "vitest";
+import { LootFile, type LootTableId } from "../../src/data/schema.ts";
+import {
+  bestiaryIndex,
+  dropsOf,
+  entryName,
+  familyCounts,
+  familyName,
+  isNight,
+  levelOf,
+  minutesOfDay,
+  shownParagraphs,
+  spawnShown,
+  timeSlotOf,
+} from "../../src/monsters/model.ts";
+import { bestiary, monsterStrings, monsters, PARAGRAPH_GUIDS, WOLF } from "./data.ts";
+
+const index = bestiaryIndex(bestiary);
+const [wolves, drowners] = monsters.spawns as [
+  (typeof monsters.spawns)[number],
+  (typeof monsters.spawns)[number],
+];
+const wolf = index.entries.get(bestiary.entries[0]!.id)!;
+
+test("an entry and a family read the game's text, and an entry without text falls back to its tag", () => {
+  expect(entryName(wolf, monsterStrings)).toBe("Fixture Wolf");
+  expect(entryName(index.entries.get(bestiary.entries[1]!.id)!, monsterStrings)).toBe(
+    "FixtureDrowner",
+  );
+  expect(familyName(bestiary.families[0]!, monsterStrings)).toBe("Beasts");
+  expect(familyName(bestiary.families[0]!, undefined)).toBeUndefined();
+});
+
+test("a spawn hides only when every one of its entries' families is hidden", () => {
+  expect(spawnShown(wolves, index, [])).toBe(true);
+  expect(spawnShown(wolves, index, ["fixturebeasts"])).toBe(false);
+  expect(spawnShown(wolves, index, ["fixturenecrophages"])).toBe(true);
+  const mixed = { ...wolves, entries: [...wolves.entries, ...drowners.entries] } as typeof wolves;
+  expect(spawnShown(mixed, index, ["fixturebeasts"])).toBe(true);
+  expect(spawnShown(mixed, index, ["fixturebeasts", "fixturenecrophages"])).toBe(false);
+});
+
+test("the families count their region's spawns in the bestiary's order", () => {
+  expect(
+    familyCounts(monsters)(index).map(({ family, spawns }) => [family.id, spawns]),
+  ).toStrictEqual([
+    ["fixturebeasts", 1],
+    ["fixturenecrophages", 1],
+  ]);
+});
+
+test("a slot from dusk past midnight to dawn is a night slot", () => {
+  const slot = timeSlotOf(wolves)!;
+  expect(slot).toStrictEqual({ _tag: "TimeSlot", begin: 75600, end: 18000 });
+  expect(isNight(slot)).toBe(true);
+  expect(isNight({ _tag: "TimeSlot", begin: 36000, end: 50400 })).toBe(false);
+  expect(isNight({ _tag: "TimeSlot", begin: 50400, end: 36000 })).toBe(false);
+  expect(timeSlotOf(drowners)).toBeUndefined();
+  expect(minutesOfDay(75600)).toBe(21 * 60);
+  expect(minutesOfDay(86400 + 60)).toBe(1);
+});
+
+test("a level range keeps its top only when the templates differ", () => {
+  expect(levelOf(wolves.entries[0])).toStrictEqual({ level: 5, levelMax: 7 });
+  expect(levelOf(drowners.entries[0])).toStrictEqual({ level: 3, levelMax: undefined });
+  expect(levelOf({ entry: wolves.entries[0].entry })).toBeUndefined();
+});
+
+test("without a save only the first paragraph shows; a save shows its unlocked ones; spoilers show all", () => {
+  expect(shownParagraphs(wolf, undefined, false)).toStrictEqual({
+    shown: wolf.descriptions.slice(0, 1),
+    hidden: 2,
+  });
+  expect(
+    shownParagraphs(wolf, new Set([PARAGRAPH_GUIDS[0]!, PARAGRAPH_GUIDS[2]!]), false),
+  ).toStrictEqual({ shown: [wolf.descriptions[0], wolf.descriptions[2]], hidden: 1 });
+  expect(shownParagraphs(wolf, new Set(), false)).toStrictEqual({ shown: [], hidden: 3 });
+  expect(shownParagraphs(wolf, undefined, true)).toStrictEqual({
+    shown: wolf.descriptions,
+    hidden: 0,
+  });
+  expect(wolf.id).toBe(WOLF);
+});
+
+test("drops split into guaranteed, pooled and possible entries by the containers' odds", () => {
+  const qty = { min: 1, max: 2 };
+  const loot = Schema.decodeSync(LootFile)({
+    files: [{ bundle: "fixture", depotPath: "fixture.w2l", contentHash: "0000000000000000" }],
+    items: [],
+    tables: [
+      {
+        id: "_monster__Fixture wolf",
+        entries: [
+          { item: "wolf_pelt", quantity: qty, odds: { _tag: "Guaranteed" } },
+          { item: "wolf_liver", quantity: qty, odds: { _tag: "Pool" } },
+          { item: "wolf_tooth", quantity: qty, odds: { _tag: "Unstated" } },
+          { item: "never", quantity: { min: 0, max: 0 }, odds: { _tag: "Guaranteed" } },
+        ],
+        rolls: { min: 1, max: 1 },
+        source: 0,
+      },
+      {
+        id: "_monster__rare",
+        chance: 25,
+        entries: [{ item: "rare_trophy", quantity: qty, odds: { _tag: "Guaranteed" } }],
+        rolls: { min: 1, max: 1 },
+        source: 0,
+      },
+    ],
+    details: [],
+    quests: [],
+  });
+  const tables = new Map(loot.tables.map((table) => [table.id, table]));
+  const ids = ["_monster__Fixture wolf", "_monster__rare", "missing"] as Array<LootTableId>;
+  const drops = dropsOf(ids, tables);
+  expect(drops.guaranteed.map(({ item }) => item)).toStrictEqual(["wolf_pelt"]);
+  expect(drops.possible.map(({ item }) => item)).toStrictEqual(["wolf_tooth", "rare_trophy"]);
+  expect(drops.pools.map(({ id, rolls, entries }) => [id, rolls, entries.length])).toStrictEqual([
+    ["_monster__Fixture wolf", { min: 1, max: 1 }, 1],
+  ]);
+});
