@@ -1,4 +1,6 @@
 /// <reference types="@vitest/browser-playwright" />
+import { Schema } from "effect";
+import { FeatureId } from "../../src/data/schema.ts";
 import OlMap from "ol/Map";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
@@ -558,7 +560,9 @@ test("a selected container uses its floor row when the full catalogue fails", as
   await expect.element(card().getByRole("button", { name: en.feature.goInside })).toBeVisible();
 });
 
-test("a link's pin that resolves after the player panned leaves the view where they put it", async () => {
+// The catalogue with the full container file held back until `release`, so a container's pin
+// resolves late; the camera as the URL has it.
+const holdContainers = () => {
   const spy = serve(CATALOG_FILES);
   const files = spy.getMockImplementation()!;
   let release = (): void => undefined;
@@ -569,7 +573,37 @@ test("a link's pin that resolves after the player panned leaves the view where t
     if (urlOf(input) === FULL_REQUEST) await held;
     return files(input, init);
   });
-  const barrel = "fixture-land/Container/W3AnimatedContainer/fixture_barrel";
+  return () => release();
+};
+const LATE_BARREL = "fixture-land/Container/W3AnimatedContainer/fixture_barrel";
+const camera = (search: string) =>
+  ["x", "y", "res"].map((name) => new URLSearchParams(search).get(name));
+
+test("a link's pin that resolves after the player chose another place stays unchosen and still", async () => {
+  // With every container shown the held file still answers the link's pin once it loads.
+  localStorage.setItem("atlas.allContainers", "true");
+  const release = holdContainers();
+  const { router } = await openApp(`/fixture-land?sel=${LATE_BARREL}`);
+  await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
+  await quiet();
+  // A choice that moves nothing, as a click on a pin does.
+  await router.navigate({
+    to: "/$region",
+    params: { region: "fixture-land" },
+    search: (prev) => ({ ...prev, sel: Schema.decodeSync(FeatureId)(CROSSING) }),
+  });
+  await expect.poll(sel).toBe(CROSSING);
+  await quiet();
+  const chosen = location.search;
+  release();
+  await wait(500);
+  expect(sel()).toBe(CROSSING);
+  expect(camera(location.search)).toEqual(camera(chosen));
+});
+
+test("a link's pin that resolves after the player panned leaves the view where they put it", async () => {
+  const release = holdContainers();
+  const barrel = LATE_BARREL;
   await openApp(`/fixture-land?sel=${barrel}`);
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
   await quiet();
@@ -585,8 +619,6 @@ test("a link's pin that resolves after the player panned leaves the view where t
   release();
   await expect.element(barrelTitle).toBeVisible();
   await quiet();
-  const camera = (search: string) =>
-    ["x", "y", "res"].map((name) => new URLSearchParams(search).get(name));
   expect(camera(location.search)).toEqual(camera(panned));
 });
 

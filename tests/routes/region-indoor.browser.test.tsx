@@ -455,7 +455,8 @@ test("an indoor pin chosen while its building is not drawn keeps its level for w
   await expect.element(resultOption("Upstairs Shrine")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("sel")).toBe(UPSTAIRS);
-  // The fly inside writes its camera when it lands; a camera written before that stops it.
+  // The fly inside writes its camera when it lands; a camera from elsewhere before that (this
+  // test's) stops it, as Back does.
   await expect.poll(() => param("x"), { timeout: 3000 }).not.toBe("0");
   await quiet();
   expect(param("floor")).toBe("house.2");

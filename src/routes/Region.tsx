@@ -288,7 +288,7 @@ function RegionPage(): ReactNode {
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
   const [trackerBox, setTrackerBox] = useState<HTMLDivElement | null>(null);
   useTrackerClearance(trackerBox, desktop ? cardBox : null);
-  const { search, setSearch, historyState } = useRegionSearch();
+  const { search, setSearch, writeSearch, historyState } = useRegionSearch();
   const navigate = useNavigate();
   const { labels } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
@@ -573,7 +573,8 @@ function RegionPage(): ReactNode {
       // once the player pans or another fly lands, the link's pin no longer pulls it.
       const view = JSON.stringify(cameraOfView(ready.getView()));
       wanted.view ??= view;
-      if (wanted.view !== view) {
+      // Another choice since, even one that moved nothing, replaces the link's pin.
+      if (wanted.view !== view || wanted.sel !== search.sel) {
         opening.current = undefined;
         openingLeft.current = true;
         return;
@@ -798,7 +799,9 @@ function RegionPage(): ReactNode {
   // place, it comes to the map's open part once its card is laid out.
   const focusObjective = ({ x, y, sel }: Focus, focusedObjective?: ObjectiveId) => {
     const res = map?.getView().getResolution() ?? readCamera()?.res;
-    setSearch(
+    // The fly starts once the URL holds the camera: the map applies a camera from the URL, and one
+    // that arrived during the fly would stop it.
+    void writeSearch(
       {
         x,
         y,
@@ -807,8 +810,9 @@ function RegionPage(): ReactNode {
         floor: undefined,
       },
       { state: { focusedObjective } },
-    );
-    if (map !== undefined) afterLayout(() => showInOpen(map, [x, y]));
+    ).then(() => {
+      if (map !== undefined) afterLayout(() => showInOpen(map, [x, y]));
+    });
   };
   const floors = index === undefined ? new Map<FeatureId, FloorId>() : entranceFloors(index);
   // A plan takes the name of the signpost or harbour nearest it (docs/ui.md section 6.17).
