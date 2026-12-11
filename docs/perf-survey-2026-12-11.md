@@ -97,7 +97,7 @@ Changes were implemented and verified one concern per commit, ranked by measured
 - Region load: FCP **152 ms → 136 ms**, `FunctionCall` **163.81 ms → 130.78 ms**, JS heap **15.91 MB → 14.74 MB**.
 - Note: switching to an unmounted tab now pays a small one-time mount cost on switch (e.g., `switch-tab-quests` script 8.67 ms → 18.66 ms) in exchange for permanently smaller DOM/fiber trees on every subsequent map/card/filter interaction.
 
-### 3. Lazy-load save UI, item panels, and mobile drawer on Region (`648dc0b`, `60511eb`, `0516791`)
+### 3. Lazy-load save UI, item panels, and mobile drawer on Region (`648dc0b`, `60511eb`, `0516791`, `4f883a9`)
 
 **Problem**: `Region` eagerly bundled the save-management UI (`SaveSection`, `CharacterPanel`, `ForgetSaveProgress`, `folder.ts`, `decoder-client.ts`), item panels (`ItemBrowser`, `ItemSourcesPanel`, `ItemSetPanel`, `SetItemsNote`, `MerchantDetails`, `ContainerContents`), and the mobile drawer (`@ui-sdk/react/drawer`, `38.34 kB`) even on desktop sessions with no save loaded and no item panel open.
 
