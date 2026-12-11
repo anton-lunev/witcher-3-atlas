@@ -65,7 +65,7 @@ export const placeNamesAtom = Atom.kvs({
 
 // The left panel's tab, Filters, Quest journal, Gwent cards or Items, on the desktop and in the
 // sheet (docs/ui.md section 9.2).
-export const LeftTab = Schema.Literals(["filters", "quests", "gwent", "items"]);
+export const LeftTab = Schema.Literals(["filters", "quests", "gwent", "items", "bestiary"]);
 export type LeftTab = typeof LeftTab.Type;
 export const leftTabAtom = Atom.kvs({
   runtime,

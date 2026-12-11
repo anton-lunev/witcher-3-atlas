@@ -1,0 +1,142 @@
+import { AtomRegistry } from "effect/reactivity";
+import OlMap from "ol/Map";
+import type VectorLayer from "ol/layer/Vector";
+import type Cluster from "ol/source/Cluster";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
+import { bestiarySaveAtom } from "../../src/monsters/bestiary-save.ts";
+import { param, prepare } from "../agent/fixture.ts";
+import { atRest, fill, quiet, serve } from "../browser.ts";
+import { inOpenMap, openApp, restoreUrl } from "../open-app.ts";
+import { BESTIARY_BROWSER_FILES } from "./browser-fixture.ts";
+import { bestiary, DROWNERS, NEST, WOLF } from "./data.ts";
+
+const tab = () => page.getByRole("tab", { name: en.monster.browse.tab });
+const library = () => page.getByRole("region", { name: en.monster.browse.library });
+const row = (name: string) =>
+  library().getByRole("button", {
+    name: fill(en.monster.browse.choose, { name }),
+  });
+const known = () => library().getByRole("checkbox", { name: en.monster.browse.known });
+const heading = (name: string) => fill(en.monster.view.heading, { name });
+const wolf = "Fixture Wolf";
+
+beforeEach(async () => {
+  await prepare();
+  serve(BESTIARY_BROWSER_FILES);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  restoreUrl();
+});
+
+test.each([
+  [1440, 900],
+  [390, 844],
+])("Bestiary rows and filter controls align at %i × %i px", async (width, height) => {
+  await page.viewport(width, height);
+  await openApp("/fixture-land");
+  await tab().click();
+  if (width < 1024) {
+    page.getByRole("button", { name: en.layout.handle }).element().focus();
+    await userEvent.keyboard("{End}");
+    await atRest(page.getByRole("dialog", { name: en.layout.panels }).element());
+  }
+  await expect.element(row(wolf)).toBeVisible();
+  await expect.element(known()).toBeDisabled();
+  await document.fonts.ready;
+  const box = (element: Element | null | undefined) =>
+    element?.getBoundingClientRect() ?? new DOMRect();
+  const family = library().getByRole("combobox", { name: en.monster.browse.family }).element();
+  const weakness = library().getByRole("combobox", { name: en.monster.browse.weakness }).element();
+  const rows = [row(wolf).element(), row(en.monster.browse.unnamed).element()] as const;
+  const [first, second] = rows;
+  const middle = (bounds: DOMRect) => bounds.top + bounds.height / 2;
+  const bounds = (value: number) => expect(value).toBeLessThanOrEqual(0.5);
+  expect(box(first).width).toBeGreaterThan(0);
+  bounds(Math.abs(box(family).top - box(weakness).top));
+  bounds(Math.abs(box(family).height - box(weakness).height));
+  bounds(Math.abs(box(family).left - box(first).left));
+  bounds(Math.abs(box(weakness).right - box(second).right));
+  for (const each of rows) {
+    bounds(Math.abs(middle(box(each.firstElementChild)) - middle(box(each.lastElementChild))));
+  }
+  bounds(Math.abs(box(first.lastElementChild).left - box(second.lastElementChild).left));
+  expect(library().element().closest(".w3-glass")?.parentElement?.closest(".w3-glass")).toBeNull();
+});
+
+test("the browser keeps its filters across tabs and a save narrows it by entry ID", async () => {
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [bestiarySaveAtom, { known: new Set([bestiary.entries[0]!.id]), unlocked: new Set() }],
+    ],
+  });
+  onTestFinished(registry.mount(bestiarySaveAtom));
+  const { router } = await openApp("/fixture-land", registry);
+  await tab().click();
+  await expect.element(row(wolf).getByText("Level 5–7", { exact: true })).toBeVisible();
+  await expect.element(row(en.monster.browse.unnamed)).toBeVisible();
+  await known().click();
+  await expect.element(row(en.monster.browse.unnamed)).not.toBeInTheDocument();
+  await page.getByRole("tab", { name: en.filters.heading }).click();
+  await tab().click();
+  await expect.element(known()).toBeChecked();
+  await row(wolf).click();
+  await expect.poll(() => param("monster")).toBe(WOLF);
+  await expect.element(page.getByRole("heading", { name: heading(wolf) })).toBeVisible();
+  router.history.back();
+  await expect.element(known()).toBeChecked();
+  await expect.poll(() => param("monster")).toBeNull();
+});
+
+test("the monster view shows its spawn, nest and no unrelated pins at highlight strength", async () => {
+  const added = vi.spyOn(OlMap.prototype, "addLayer");
+  await openApp("/fixture-land?x=200&y=-150&res=1");
+  await tab().click();
+  await row(en.monster.browse.unnamed).click();
+  await expect.element(page.getByText("1 spawn site in this region")).toBeVisible();
+  const source = () =>
+    added.mock.calls.find(([layer]) => layer.getZIndex() === HIGHLIGHT_PIN_LAYER_Z)?.[0] as
+      | VectorLayer<Cluster>
+      | undefined;
+  await expect
+    .poll(() =>
+      source()
+        ?.getSource()
+        ?.getSource()
+        ?.getFeatures()
+        .map((each) => each.getId())
+        .sort(),
+    )
+    .toEqual([DROWNERS, NEST].sort());
+  expect(source()?.getOpacity()).toBe(1);
+  await expect
+    .poll(() => added.mock.calls.some(([layer]) => layer.getOpacity() === 0.3))
+    .toBe(true);
+  await expect.poll(() => inOpenMap(-40, 120) && inOpenMap(-20, 70)).toBe(true);
+});
+
+test("search returns one monster across regions and opens the same shareable view", async () => {
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  await openApp("/fixture-land");
+  await page.getByRole("combobox", { name: en.search.label }).fill(wolf);
+  const result = page.getByRole("option", { name: "Fixture Wolf, 2 spawn sites" });
+  await expect.element(result).toBeVisible();
+  expect(result.elements()).toHaveLength(1);
+  await result.click();
+  const view = page.getByRole("region", { name: heading(wolf) });
+  await expect.element(view.getByText("Wolves hunt in packs.")).toBeVisible();
+  await expect.element(view.getByText("They fear fire.")).not.toBeInTheDocument();
+  await view.getByRole("button", { name: en.monster.view.copy }).click();
+  await expect
+    .poll(() => new URL(write.mock.lastCall?.[0] ?? location.origin).searchParams.get("monster"))
+    .toBe(WOLF);
+  await quiet();
+  await view.getByText("Other Land", { exact: true }).click();
+  await expect.poll(() => location.pathname).toBe("/other-land");
+  await expect.element(view.getByText("1 spawn site in this region")).toBeVisible();
+  expect(param("monster")).toBe(WOLF);
+  expect(param("sel")).toBeNull();
+});

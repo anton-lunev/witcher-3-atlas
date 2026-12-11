@@ -14,11 +14,11 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { LeftTab } from "../state/preferences.ts";
-import { PANEL_GLASS } from "./classes.ts";
+import { PANEL, PANEL_GLASS } from "./classes.ts";
 
 // The panels below 64 rem: one top row over the map, and the card, filters, journal and Gwent cards
 // as tabs in a bottom sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
-export type PanelTab = "card" | "quests" | "filters" | "gwent" | "items";
+export type PanelTab = "card" | LeftTab;
 
 // Section 9.4: the peek shows the handle and the tabs, as --spacing-w3-sheet-peek.
 export const PEEK: SnapPoint = "6.5rem";
@@ -27,13 +27,13 @@ export const HALF: SnapPoint = 0.5;
 const ICON_BUTTON = `${PANEL_GLASS} w3-sel-map grid size-12 shrink-0 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright`;
 // The game menu's tab: its label colour at rest, its band and a black label when selected, no pulse
 // and widths from the labels, not the selection, so a change of tab moves nothing (docs/ui.md section 12).
-// In the 20 rem side panel five labels fit with a smaller type and half the inset (§9.4).
 const TAB =
-  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-auto cursor-pointer items-center justify-center px-2 side:px-1 pt-px text-w3-arrow-tab w3-type-panel-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
+  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 flex-auto cursor-pointer items-center justify-center px-1 lg:px-2 pt-px text-center text-w3-arrow-tab w3-type-panel-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
+const TAB_LABEL = "min-w-0 wrap-anywhere leading-none";
 // Glass over the map like the panel it opens; inside the phone's glass sheet it takes the plain fill (docs/ui.md §4.2).
 // In the side panel, labels too long for one row wrap to a second; elsewhere a panel or the sheet's
 // peek sits one tab row below.
-const TAB_LIST = `${PANEL_GLASS} flex shrink-0 side:flex-wrap gap-1 p-1`;
+const TAB_LIST = "flex shrink-0 side:flex-wrap gap-1 p-1";
 
 export function MapTopRow(props: {
   readonly start: ReactNode;
@@ -104,6 +104,7 @@ export function PanelTabs(props: {
   readonly gwent?: ReactNode;
   // Absent when the atlas has no search file.
   readonly items?: ReactNode;
+  readonly bestiary?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   // The negative margin and padding leave room for a focused row's outline inside the scroller.
@@ -117,10 +118,10 @@ export function PanelTabs(props: {
       }}
       className="flex min-h-0 flex-1 flex-col gap-2.5"
     >
-      <TabsList aria-label={t("layout.choose")} className={TAB_LIST}>
+      <TabsList aria-label={t("layout.choose")} className={`${PANEL} ${TAB_LIST}`}>
         {props.card === undefined ? null : (
           <TabsTab value="card" className={TAB} onClick={() => props.onValueChange("card")}>
-            <span className="truncate">{t("layout.card")}</span>
+            <span className={TAB_LABEL}>{t("layout.card")}</span>
           </TabsTab>
         )}
         <TabsTab
@@ -129,7 +130,7 @@ export function PanelTabs(props: {
           className={TAB}
           onClick={() => props.onValueChange("filters")}
         >
-          <span className="truncate">{t("filters.heading")}</span>
+          <span className={TAB_LABEL}>{t("filters.heading")}</span>
         </TabsTab>
         <TabsTab
           value="quests"
@@ -137,16 +138,21 @@ export function PanelTabs(props: {
           className={TAB}
           onClick={() => props.onValueChange("quests")}
         >
-          <span className="truncate">{t("layout.quests")}</span>
+          <span className={TAB_LABEL}>{t("layout.quests")}</span>
         </TabsTab>
         {props.gwent === undefined ? null : (
           <TabsTab value="gwent" className={TAB} onClick={() => props.onValueChange("gwent")}>
-            <span className="truncate">{t("gwent.checklist.tab")}</span>
+            <span className={TAB_LABEL}>{t("gwent.checklist.tab")}</span>
           </TabsTab>
         )}
         {props.items === undefined ? null : (
           <TabsTab value="items" className={TAB} onClick={() => props.onValueChange("items")}>
-            <span className="truncate">{t("items.browse.tab")}</span>
+            <span className={TAB_LABEL}>{t("items.browse.tab")}</span>
+          </TabsTab>
+        )}
+        {props.bestiary === undefined ? null : (
+          <TabsTab value="bestiary" className={TAB} onClick={() => props.onValueChange("bestiary")}>
+            <span className={TAB_LABEL}>{t("monster.browse.tab")}</span>
           </TabsTab>
         )}
       </TabsList>
@@ -192,6 +198,16 @@ export function PanelTabs(props: {
           {props.items}
         </KeptPanel>
       )}
+      {props.bestiary === undefined ? null : (
+        <KeptPanel
+          value="bestiary"
+          shown={props.value === "bestiary"}
+          className={scroll}
+          onFocus={props.onPanelFocus}
+        >
+          {props.bestiary}
+        </KeptPanel>
+      )}
     </Tabs>
   );
 }
@@ -209,6 +225,7 @@ export function LeftPanel(props: {
   readonly gwent?: ReactNode;
   // Absent when the atlas has no search file.
   readonly items?: ReactNode;
+  readonly bestiary?: ReactNode;
   readonly listRef?: Ref<HTMLDivElement>;
   readonly listClassName: string;
   readonly panelClassName: string;
@@ -216,7 +233,8 @@ export function LeftPanel(props: {
   const { t } = useTranslation();
   const value =
     (props.gwent === undefined && props.value === "gwent") ||
-    (props.items === undefined && props.value === "items")
+    (props.items === undefined && props.value === "items") ||
+    (props.bestiary === undefined && props.value === "bestiary")
       ? "filters"
       : props.value;
   const tab = (id: LeftTab, label: string, keys?: string) => (
@@ -227,7 +245,7 @@ export function LeftPanel(props: {
       className={TAB}
       onClick={() => props.onChoose(id)}
     >
-      <span className="truncate">{label}</span>
+      <span className={TAB_LABEL}>{label}</span>
     </TabsTab>
   );
   const panel = (id: LeftTab, content: ReactNode) => (
@@ -257,17 +275,19 @@ export function LeftPanel(props: {
         ref={props.listRef}
         data-map-cover="left"
         aria-label={t("layout.choose")}
-        className={`${TAB_LIST} ${props.listClassName}`}
+        className={`${PANEL_GLASS} ${TAB_LIST} ${props.listClassName}`}
       >
         {tab("filters", t("filters.heading"))}
         {tab("quests", t("quests.heading"), props.questKeys)}
         {props.gwent === undefined ? null : tab("gwent", t("gwent.checklist.heading"))}
         {props.items === undefined ? null : tab("items", t("items.browse.heading"))}
+        {props.bestiary === undefined ? null : tab("bestiary", t("monster.browse.tab"))}
       </TabsList>
       {panel("filters", props.filters)}
       {panel("quests", props.quests)}
       {props.gwent === undefined ? null : panel("gwent", props.gwent)}
       {props.items === undefined ? null : panel("items", props.items)}
+      {props.bestiary === undefined ? null : panel("bestiary", props.bestiary)}
     </Tabs>
   );
 }

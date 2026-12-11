@@ -44,6 +44,7 @@ import {
   EXPANDED_LIMIT,
   GROUP_PREVIEW,
   type ItemTarget,
+  type MonsterTarget,
   labelOf,
   type SearchData,
   type SearchGroup,
@@ -90,6 +91,7 @@ const GROUP_NAMES = {
   people: "search.groups.people",
   items: "search.groups.items",
   cards: "search.groups.cards",
+  monsters: "search.groups.monsters",
 } as const satisfies Record<SearchGroup, string>;
 
 const MORE_LABELS = {
@@ -98,6 +100,7 @@ const MORE_LABELS = {
   people: "search.more.people",
   items: "search.more.items",
   cards: "search.more.cards",
+  monsters: "search.more.monsters",
 } as const satisfies Record<SearchGroup, string>;
 
 function SearchInput({
@@ -137,7 +140,7 @@ function iconSrc(
   symbols: ReadonlyMap<string, ArtFiles> | undefined,
   ratio: number,
 ): string | undefined {
-  if (icon.kind === "item" || icon.kind === "card") return icon.file;
+  if (icon.kind === "item" || icon.kind === "card" || icon.kind === "monster") return icon.file;
   if (icon.kind !== "pin") return undefined;
   const file = symbols?.get(icon.pinType);
   return file === undefined ? undefined : artFile(file, ratio);
@@ -228,6 +231,7 @@ export function SearchBox({
   region,
   onChoose,
   onItem,
+  onMonster,
   onChosen,
   ref,
   keyShortcuts,
@@ -237,6 +241,7 @@ export function SearchBox({
   readonly onChoose?: ((target: SearchTarget) => void) | undefined;
   // An item with a source in the page's region; one without opens the region with the most.
   readonly onItem?: ((name: StringId) => void) | undefined;
+  readonly onMonster?: ((id: MonsterTarget["monster"]["entry"]) => void) | undefined;
   // Any result chosen, in this region or another.
   readonly onChosen?: (() => void) | undefined;
   readonly ref?: Ref<HTMLInputElement> | undefined;
@@ -406,6 +411,24 @@ export function SearchBox({
     onChosen?.();
     if (row.target.kind === "item") {
       if (loaded !== undefined) openItem(row.target, loaded);
+      return;
+    }
+    if (row.target.kind === "monster") {
+      if (loaded === undefined) return;
+      const { monster } = row.target;
+      const { regions } = loaded.file;
+      const spawns = monster.spawns.filter(({ count }) => count > 0);
+      const here = spawns.some((each) => regions[each.region] === region);
+      const busiest = spawns.toSorted((a, b) => b.count - a.count)[0];
+      const goal = here || busiest === undefined ? (region ?? regions[0]) : regions[busiest.region];
+      if (goal === undefined) return;
+      if (goal === region && onMonster !== undefined) onMonster(monster.entry);
+      else
+        void navigate({
+          to: "/$region",
+          params: { region: goal },
+          search: parseRegionSearch({ monster: monster.entry }),
+        });
       return;
     }
     go(row.target);

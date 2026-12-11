@@ -9,8 +9,9 @@ export function useNamedItems(
   ids: ReadonlyArray<ItemId>,
   loot: ReadonlyMap<ItemId, TipItem>,
   strings: StringsFile | undefined,
+  enabled = true,
 ): { readonly items: ReadonlyMap<ItemId, TipItem>; readonly strings: StringsFile | undefined } {
-  const catalog = useItemCatalog(ids.some((id) => unnamedIn(loot, id)));
+  const catalog = useItemCatalog(enabled && ids.some((id) => unnamedIn(loot, id)));
   const ready = catalog._tag === "ready" ? catalog : undefined;
   return {
     items: namedItems(ids, loot, ready?.catalog),

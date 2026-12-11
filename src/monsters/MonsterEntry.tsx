@@ -7,7 +7,14 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
 import { BestiaryText } from "./BestiaryText.tsx";
-import { entryName, familyName, familyOf, type BestiaryIndex, type LevelRange } from "./model.ts";
+import {
+  entryName,
+  familyName,
+  familyOf,
+  levelLabel,
+  type BestiaryIndex,
+  type LevelRange,
+} from "./model.ts";
 import { MonsterDrops } from "./MonsterDrops.tsx";
 import { Weaknesses } from "./Weaknesses.tsx";
 
@@ -20,6 +27,7 @@ export function MonsterEntry(props: {
   readonly entry: BestiaryEntry;
   readonly index: BestiaryIndex;
   readonly strings: StringsFile | undefined;
+  readonly displayName?: string | undefined;
   readonly controlName?: string | undefined;
   readonly loot: LootFile | undefined;
   // The spawn's templates' level; `upscaled`, the level enemy upscaling gives against a save's
@@ -30,21 +38,17 @@ export function MonsterEntry(props: {
   readonly limit?: number | undefined;
   readonly known?: boolean | undefined;
   readonly unlocked?: ReadonlySet<string> | undefined;
+  readonly textOpen?: boolean | undefined;
   readonly onShowAll?: (() => void) | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { entry, index, strings } = props;
-  const name = entryName(entry, strings);
+  const name = props.displayName ?? entryName(entry, strings);
   const controlName = props.controlName ?? name;
   const family = familyOf(index, entry);
   const kind = family === undefined ? undefined : familyName(family, strings);
   const number = (value: number) => formatNumber(value, i18n.language);
-  const level =
-    props.level === undefined
-      ? undefined
-      : props.level.levelMax === undefined
-        ? number(props.level.level)
-        : t("catalog.range", { min: number(props.level.level), max: number(props.level.levelMax) });
+  const level = props.level === undefined ? undefined : levelLabel(props.level, t, i18n.language);
   const titles = new Map(index.file.quests.map((quest) => [quest.id, quest.titleStringId]));
   return (
     <section aria-label={controlName} className="grid gap-2 border-t border-w3-frame pt-2">
@@ -106,7 +110,12 @@ export function MonsterEntry(props: {
           ))}
         </section>
       )}
-      <BestiaryText entry={entry} name={controlName} unlocked={props.unlocked} />
+      <BestiaryText
+        entry={entry}
+        name={controlName}
+        unlocked={props.unlocked}
+        initiallyOpen={props.textOpen}
+      />
       {props.onShowAll === undefined ? null : (
         <Button
           className={CATALOG_ACTION}

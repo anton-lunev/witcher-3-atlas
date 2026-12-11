@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, CROSSING, prepare } from "../agent/fixture.ts";
-import { atRest, quiet, serve } from "../browser.ts";
+import { atRest, fill, quiet, serve } from "../browser.ts";
 import { PSEUDO_LOCALE, pseudo, pseudoCatalogue } from "../i18n/pseudo.ts";
 import { map, openApp, restoreUrl } from "../open-app.ts";
 import { overflowingText } from "./text-fit.ts";
@@ -78,6 +78,24 @@ test.each([
     await fits("search with its results");
     await userEvent.keyboard("{Escape}");
     if (phone) await page.getByRole("button", { name: pseudo(en.layout.closeSearch) }).click();
+
+    const bestiary = page.getByRole("tab", { name: pseudo(en.monster.browse.tab) });
+    if (bestiary.element().getAttribute("aria-selected") !== "true") await bestiary.click();
+    const family = page.getByRole("combobox", { name: pseudo(en.monster.browse.family) });
+    await family.click();
+    await expect.element(page.getByRole("option", { name: "Beasts" })).toBeVisible();
+    await fits("the Bestiary family choices");
+    await page.getByRole("option", { name: "Beasts" }).click();
+    const choose = pseudo(en.monster.browse.choose).replace("{{name}}", "Fixture Wolf");
+    await page.getByRole("button", { name: choose, exact: true }).click();
+    await expect
+      .element(page.getByRole("button", { name: pseudo(en.monster.view.copy) }))
+      .toBeVisible();
+    await fits("the monster view");
+    const heading = fill(pseudo(en.monster.view.heading), { name: "Fixture Wolf" });
+    await page
+      .getByRole("button", { name: fill(pseudo(en.monster.view.close), { heading }) })
+      .click();
 
     await page.getByRole("tab", { name: pseudo(en.filters.heading) }).click();
     await page.getByRole("button", { name: pseudo(en.progress.settings), exact: true }).click();
