@@ -1,0 +1,205 @@
+import { Cause, Effect, Exit, Fiber, ManagedRuntime } from "effect";
+import { afterAll, describe, expect, test, vi } from "vitest";
+import { decodeSave } from "../../src/saves/decode.ts";
+import {
+  SPAWN_LIMIT,
+  SaveDecoder,
+  SaveDecoderLive,
+  decoderLayer,
+} from "../../src/saves/decoder-client.ts";
+import { FIXTURE_SAVE, fixtureSaves, writeSave } from "../../tools/fixtures/save.ts";
+
+// The same bytes `pnpm data:fixtures` writes under .fixture-game/saves/, built in the page.
+const FIXTURES = new Map(fixtureSaves().map(({ name, bytes }) => [name, bytes]));
+
+// A fresh copy each time, since a decode transfers the buffer away.
+const fixture = (name: string): Uint8Array<ArrayBuffer> => {
+  const bytes = FIXTURES.get(name);
+  if (bytes === undefined) throw new Error(`no fixture save ${name}`);
+  return new Uint8Array(bytes);
+};
+
+// Counts the Workers a layer creates and terminates.
+const counted = (make: () => Worker) => {
+  const workers = { created: 0, terminated: 0, make: (): Worker => worker() };
+  const worker = () => {
+    const created = make();
+    workers.created += 1;
+    const terminate = created.terminate.bind(created);
+    created.terminate = () => {
+      workers.terminated += 1;
+      terminate();
+    };
+    return created;
+  };
+  return workers;
+};
+
+const expected = (name: string) => {
+  const result = decodeSave(fixture(name));
+  if (result._tag !== "Decoded") throw new Error(`${name} does not decode`);
+  return result.snapshot;
+};
+
+const runtime = ManagedRuntime.make(SaveDecoderLive);
+afterAll(() => runtime.dispose());
+
+const decode = (bytes: Uint8Array<ArrayBuffer>) =>
+  runtime.runPromise(Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(bytes)));
+const decodeError = (bytes: Uint8Array<ArrayBuffer>) =>
+  runtime.runPromise(Effect.flatMap(SaveDecoder, (decoder) => Effect.flip(decoder.decode(bytes))));
+
+describe("the decoder worker", () => {
+  test("returns the snapshot of a save", async () => {
+    await expect(decode(fixture("fixture-68.sav"))).resolves.toEqual(expected("fixture-68.sav"));
+  });
+
+  test("reports version 70 as UnsupportedSaveVersion", async () => {
+    const error = await decodeError(
+      new Uint8Array(writeSave({ ...FIXTURE_SAVE, saveVersion: 70 })),
+    );
+    expect(error._tag).toBe("UnsupportedSaveVersion");
+    expect(error).toMatchObject({ saveVersion: 70, gameVersion: 29 });
+  });
+
+  test("reports a truncated file as CorruptSave with truncated", async () => {
+    const error = await decodeError(fixture("fixture-truncated.sav"));
+    expect(error._tag).toBe("CorruptSave");
+    expect(error).toMatchObject({ truncated: true });
+  });
+
+  test("transfers the sent buffer instead of copying it", async () => {
+    const bytes = fixture("fixture-66.sav");
+    expect(bytes.buffer.byteLength).toBeGreaterThan(0);
+    await decode(bytes);
+    expect(bytes.buffer.byteLength).toBe(0);
+    expect(bytes.byteLength).toBe(0);
+  });
+
+  test("terminates the worker when the layer closes", async () => {
+    const workers = counted(
+      () =>
+        new Worker(new URL("../../src/saves/decoder.worker.ts", import.meta.url), {
+          type: "module",
+        }),
+    );
+    const own = ManagedRuntime.make(decoderLayer(workers.make));
+    const snapshot = await own.runPromise(
+      Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(fixture("fixture-68.sav"))),
+    );
+    expect(snapshot.playthrough).toBe("0123456789abcdef");
+    expect([workers.created, workers.terminated]).toEqual([1, 0]);
+    await own.dispose();
+    expect([workers.created, workers.terminated]).toEqual([1, 1]);
+  });
+
+  test("turns a worker that fails to load into a defect and stops respawning it", async () => {
+    const url = URL.createObjectURL(
+      new Blob(["throw new Error('boom');"], { type: "text/javascript" }),
+    );
+    const workers = counted(() => new Worker(url));
+    const broken = ManagedRuntime.make(decoderLayer(workers.make));
+    const exit = await broken.runPromiseExit(
+      Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(fixture("fixture-68.sav"))),
+    );
+    expect(Exit.isFailure(exit)).toBe(true);
+    if (Exit.isFailure(exit)) {
+      expect(Cause.hasFails(exit.cause)).toBe(false);
+      expect(Cause.squash(exit.cause)).toMatchObject({ _tag: "RpcClientError" });
+    }
+    // The pool retries every second; past the limit no Worker is created and every one is gone.
+    await vi.waitFor(() => expect(workers.created).toBe(SPAWN_LIMIT), { timeout: 8000 });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect([workers.created, workers.terminated]).toEqual([SPAWN_LIMIT, SPAWN_LIMIT]);
+    await broken.dispose();
+    URL.revokeObjectURL(url);
+  }, 15_000);
+});
+
+describe("one decode at a time", () => {
+  const channel = new BroadcastChannel("atlas-decoder-gate");
+  const events: Array<string> = [];
+  channel.addEventListener("message", (event: MessageEvent<{ event: string; size: number }>) => {
+    events.push(`${event.data.event} ${event.data.size}`);
+  });
+  const open = () => channel.postMessage("open");
+  const gated = ManagedRuntime.make(
+    decoderLayer(
+      () => new Worker(new URL("./gated-decoder.worker.ts", import.meta.url), { type: "module" }),
+    ),
+  );
+  const decodeGated = (bytes: Uint8Array<ArrayBuffer>) =>
+    gated.runPromise(Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(bytes)));
+  // Long enough for a second request to reach the worker if nothing held it back.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+  afterAll(() => {
+    channel.close();
+    return gated.dispose();
+  });
+
+  const first = () => fixture("fixture-68.sav");
+  const second = () => fixture("fixture-64.sav");
+  const [A, B] = [first().length, second().length];
+
+  test("the fixtures tell the two decodes apart by size", () => {
+    expect(A).not.toBe(B);
+  });
+
+  test("starts the second decode only after the first finishes", async () => {
+    events.length = 0;
+    const a = decodeGated(first());
+    const bBytes = second();
+    const b = decodeGated(bBytes);
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]));
+    await settle();
+    expect(events).toEqual([`start ${A}`]);
+    expect(bBytes.byteLength).toBeGreaterThan(0);
+    open();
+    expect((await a).playthrough).toBe("0123456789abcdef");
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]));
+    open();
+    expect((await b).saveVersion).toBe(64);
+    // The channel and the RPC reply are separate queues, so "end" may land after the result.
+    await vi.waitFor(() =>
+      expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`, `end ${B}`]),
+    );
+  });
+
+  test("drops an interrupted call's result, and the next call waits for its decode", async () => {
+    events.length = 0;
+    const stale = gated.runFork(Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(first())));
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]));
+    // The interrupt returns at once: the decode already sent is left to finish.
+    await gated.runPromise(Fiber.interrupt(stale));
+    const bBytes = second();
+    const b = decodeGated(bBytes);
+    await settle();
+    expect(events).toEqual([`start ${A}`]);
+    expect(bBytes.byteLength).toBeGreaterThan(0);
+    open();
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]));
+    open();
+    expect((await b).saveVersion).toBe(64);
+    const staleExit = await gated.runPromise(Fiber.await(stale));
+    expect(Exit.hasInterrupts(staleExit)).toBe(true);
+  });
+
+  test("never sends a call interrupted while it waits for the decode before it", async () => {
+    events.length = 0;
+    const a = decodeGated(first());
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`]));
+    const queuedBytes = fixture("fixture-66.sav");
+    const queued = gated.runFork(
+      Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(queuedBytes)),
+    );
+    await settle();
+    await gated.runPromise(Fiber.interrupt(queued));
+    const b = decodeGated(second());
+    open();
+    await a;
+    await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]));
+    open();
+    expect((await b).saveVersion).toBe(64);
+    expect(queuedBytes.byteLength).toBeGreaterThan(0);
+  });
+});

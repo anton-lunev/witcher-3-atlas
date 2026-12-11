@@ -28,7 +28,12 @@
           "effect/persistence/KeyValueStore#KeyValueStore",
           "@effect/platform-node/NodeRuntime",
           "@effect/platform-node/NodeServices",
-          "@effect/platform-browser/BrowserKeyValueStore#layerLocalStorage"
+          "@effect/platform-browser/BrowserKeyValueStore#layerLocalStorage",
+          "effect/rpc",
+          "effect/workers/Transferable#Uint8Array",
+          "@effect/platform-browser/BrowserWorker#layer",
+          "@effect/platform-browser/BrowserWorkerRunner#layer",
+          "@effect/platform-browser/BrowserRuntime#runMain"
         ]
       }
     ]
