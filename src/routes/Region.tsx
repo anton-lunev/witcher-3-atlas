@@ -88,7 +88,7 @@ import { entranceFloors } from "../interiors/model.ts";
 import { AtlasMap, type AtlasMapProps } from "../map/AtlasMap.tsx";
 import { PIN_ZOOM } from "../map/camera.ts";
 import { isFastTravel } from "../map/features.ts";
-import { pinsInExtent } from "../map/selection.ts";
+import { pinsInExtent, startsInExtent } from "../map/selection.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
 import { countFeatures, isVisible, ownSwitchFilters } from "../map/filters.ts";
@@ -108,6 +108,7 @@ import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
 import { QuestPanel } from "../quests/QuestPanel.tsx";
 import { QuestStartCard } from "../quests/QuestStartCard.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
+import { useTrackerClearance } from "./tracker-clearance.ts";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import { ShortcutCheckRow, ShortcutHelp, ShortcutHintBar } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
@@ -214,6 +215,11 @@ function subscribeFocus(change: () => void): () => void {
   };
 }
 // After React has laid out the panels the change opens, so the open part of the map is measured.
+// A stop of N and Shift+N: a pin, or the quest start the map draws.
+type Stop = {
+  readonly key: string;
+  readonly position: { readonly x: number; readonly y: number };
+} & ({ readonly pin: Feature } | { readonly start: QuestId });
 const afterLayout = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
 
 // The tracker keeps clear of the left column (docs/ui.md §6.13).
@@ -274,6 +280,8 @@ function RegionPage(): ReactNode {
   const leftPanelBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
   const [cardBox, setCardBox] = useState<HTMLDivElement | null>(null);
+  const [trackerBox, setTrackerBox] = useState<HTMLDivElement | null>(null);
+  useTrackerClearance(trackerBox, desktop ? cardBox : null);
   const { search, setSearch, historyState } = useRegionSearch();
   const navigate = useNavigate();
   const { labels } = useAtomValue(regionNamesAtom(id));
@@ -914,34 +922,61 @@ function RegionPage(): ReactNode {
       params: { region: other },
       search: parseRegionSearch({ item: search.item }),
     });
-  // N and Shift+N on the focused map step through the pins no panel covers, top to bottom, so a
-  // card that hides some keeps the others' order (docs/ui.md section 6.12).
+  // N and Shift+N on the focused map step through the pins and quest starts no panel covers, top
+  // to bottom, so a card that hides some keeps the others' order (docs/ui.md section 6.12). The
+  // open quest's start is left out: the journal holds it, and choosing it would open the journal.
   const stepPin = (direction: 1 | -1) => {
     if (map === undefined) return;
     const boxes = coveredBoxes(map);
-    const open = (pin: Feature) => {
-      const [x = 0, y = 0] = map.getPixelFromCoordinate([pin.position.x, pin.position.y]) ?? [];
-      return !boxes.some(
-        ([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom,
-      );
-    };
-    const pins = pinsInExtent(map, map.getView().calculateExtent(map.getSize()))
-      .filter(open)
+    const extent = map.getView().calculateExtent(map.getSize());
+    const stops: ReadonlyArray<Stop> = [
+      ...pinsInExtent(map, extent).map((pin): Stop => ({
+        pin,
+        key: pin.id,
+        position: pin.position,
+      })),
+      ...startsInExtent(map, extent)
+        .filter(({ quest }) => quest !== search.quest)
+        .map(({ quest, position }): Stop => ({ start: quest, key: `start:${quest}`, position })),
+    ];
+    const seen = new Set<string>();
+    const ordered = stops
+      .filter(({ position }) => {
+        const [x = 0, y = 0] = map.getPixelFromCoordinate([position.x, position.y]) ?? [];
+        return !boxes.some(
+          ([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom,
+        );
+      })
       .toSorted(
         (one, other) =>
           other.position.y - one.position.y ||
           one.position.x - other.position.x ||
-          one.id.localeCompare(other.id),
-      );
-    const at = pins.findIndex(({ id }) => id === search.sel);
+          one.key.localeCompare(other.key),
+      )
+      // A quest with several drawn starts is one stop, at its topmost.
+      .filter(({ key }) => !seen.has(key) && seen.add(key));
+    const current =
+      search.sel ?? (search.start === undefined ? undefined : `start:${search.start}`);
+    const at = ordered.findIndex(({ key }) => key === current);
     const next =
       at === -1
         ? direction === 1
           ? 0
-          : pins.length - 1
-        : (at + direction + pins.length) % pins.length;
-    const pin = pins[next];
-    if (pin === undefined) return;
+          : ordered.length - 1
+        : (at + direction + ordered.length) % ordered.length;
+    const stop = ordered[next];
+    if (stop === undefined) return;
+    const counts = {
+      current: formatNumber(next + 1, i18n.language),
+      total: formatNumber(ordered.length, i18n.language),
+    };
+    if ("start" in stop) {
+      selectStart(stop.start);
+      const title = questTitle(quests?.quests.find(({ id }) => id === stop.start));
+      setPinStatus(t("map.startStatus", { name: title ?? stop.start, ...counts }));
+      return;
+    }
+    const { pin } = stop;
     selectPin(pin, false);
     const name = featureLabel(pin, strings, legend);
     const atFloor = indoorAt(index, pin.floorId);
@@ -951,8 +986,7 @@ function RegionPage(): ReactNode {
           atFloor === undefined
             ? name
             : t("map.pinWithLevel", { name, level: levelWords(t, atFloor, i18n.resolvedLanguage) }),
-        current: formatNumber(next + 1, i18n.language),
-        total: formatNumber(pins.length, i18n.language),
+        ...counts,
       }),
     );
   };
@@ -1237,6 +1271,7 @@ function RegionPage(): ReactNode {
       </div>
       {tracker === null && questFailure === null ? null : (
         <div
+          ref={setTrackerBox}
           data-map-cover="right"
           className={`${PART} ${TRACKER_WIDTH} flex min-w-0 flex-col items-end gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:max-h-[calc(100dvh-var(--spacing-w3-journal-bottom))] lg:*:pointer-events-auto`}
         >
@@ -1331,7 +1366,7 @@ function RegionPage(): ReactNode {
           key={vendor?.id ?? search.sel}
           ref={setCardBox}
           data-map-cover="bottom"
-          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--spacing-w3-edge-gutter))] lg:flex lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:flex-col lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
+          className={`${PART} lg:bottom-w3-card-bottom lg:left-(--card-left) lg:max-h-[calc(100dvh-var(--spacing-w3-card-bottom)-var(--tracker-bottom,--spacing(0))-var(--spacing-w3-edge-gutter))] lg:flex lg:max-w-[calc(100%-var(--card-left)-var(--spacing-w3-edge-gutter))] lg:flex-col lg:[--card-left:max(calc(50%-var(--spacing-w3-card-anchor)),var(--spacing-w3-left-clearance))]`}
         >
           {featureCard}
         </div>

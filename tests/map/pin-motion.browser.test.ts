@@ -1,5 +1,6 @@
 /// <reference types="@vitest/browser-playwright" />
 import type { Coordinate } from "ol/coordinate";
+import { easeOut } from "ol/easing";
 import type { FeatureLike } from "ol/Feature";
 import OlMap from "ol/Map";
 import View from "ol/View";
@@ -209,18 +210,21 @@ test("a slow frame that makes the clusters does not use up the glide", async () 
     const until = performance.now() + GLIDE_MS * 0.7;
     while (performance.now() < until);
   });
-  const drawn: Array<ReturnType<typeof pinGlides>> = [];
-  const record = (event: RenderEvent) => drawn.push(pinGlides(pins, event.frameState!.time));
+  const drawn: Array<{ time: number; glides: ReturnType<typeof pinGlides> }> = [];
+  const record = (event: RenderEvent) => {
+    const time = event.frameState!.time;
+    drawn.push({ time, glides: pinGlides(pins, time) });
+  };
   pins.on("postrender", record);
   view.setResolution(SPLIT);
   await expect.poll(() => drawn.length).toBeGreaterThan(2);
   pins.un("postrender", record);
-  // The frames after the slow one start the glide, not end it.
-  for (const frame of drawn.slice(1, 3)) {
-    const left = sorted(frame)[0]!.at[0]!;
-    expect(left).toBeLessThanOrEqual(0);
-    expect(left).toBeGreaterThan(-6);
-  }
+  // The frames after the slow one start the glide, not end it: the first begins it, and a later
+  // one is as far along as its own time says, however late a loaded machine draws it.
+  const [, first, second] = drawn;
+  expect(sorted(first!.glides)[0]!.at[0]).toBeCloseTo(0, 1);
+  const elapsed = (second!.time - first!.time) / GLIDE_MS;
+  expect(sorted(second!.glides)[0]!.at[0]).toBeCloseTo(-12 * easeOut(Math.min(1, elapsed)), 1);
 });
 
 test("a glide that ends while the view animates stays drawn until the animation lands", async () => {
