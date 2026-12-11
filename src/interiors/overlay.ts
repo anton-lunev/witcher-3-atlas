@@ -1,4 +1,5 @@
-import Feature from "ol/Feature";
+import Collection from "ol/Collection";
+import Feature, { type FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
 import Polygon from "ol/geom/Polygon";
 import VectorLayer from "ol/layer/Vector";
@@ -144,15 +145,16 @@ export function createIndoorOverlay(
   );
   interface Entry {
     readonly drawn: Drawn;
+    readonly feature: Feature<Polygon>;
     readonly style: Style;
     shade: { readonly style: Style; readonly perPixel: number } | "loading" | undefined;
+    // The last answer, kept while neither the overlay's state nor the resolution changed.
+    version: number;
+    resolution: number;
+    answer: Style | Array<Style> | undefined;
   }
-  const drawnOf = new Map<string, Entry>();
-  const entryOf = (feature: { getId(): string | number | undefined }) =>
-    drawnOf.get(String(feature.getId()));
-  const features = pictures.map((drawn, at) => {
-    // The picture's rectangle is the geometry, so the source finds a big cave by its whole extent,
-    // not by its centre, which can lie far off screen while the cave fills the view.
+  const entries = pictures.map((drawn): Entry => {
+    // The picture's rectangle is the feature's geometry; the style draws the picture at its centre.
     const ring = drawn.corners.map(({ x, y }) => [x, y]);
     const feature = new Feature(new Polygon([[...ring, ...ring.slice(0, 1)]]));
     // The game turns the picture by −yaw on a screen whose y points down (docs/data-sources.md).
@@ -164,10 +166,22 @@ export function createIndoorOverlay(
     });
     const centre = new Point([drawn.centre.x, drawn.centre.y]);
     const style = new Style({ image: icon, geometry: centre });
-    feature.setId(String(at));
-    drawnOf.set(String(at), { drawn, style, shade: undefined });
-    return feature;
+    return {
+      drawn,
+      feature,
+      style,
+      shade: undefined,
+      version: -1,
+      resolution: 0,
+      answer: undefined,
+    };
   });
+  const entryOf = new Map<FeatureLike, Entry>(entries.map((entry) => [entry.feature, entry]));
+  // Higher pieces over lower ones, as the dialog draws them: sorted once here, so the layer, which
+  // draws its source's features in their order, sorts nothing per frame.
+  const ordered = entries.toSorted((a, b) => a.drawn.minZ - b.drawn.minZ);
+  // Every change to what the style answers bumps the version, which drops the kept answers.
+  let version = 0;
   const startShade = (entry: Entry) => {
     entry.shade = "loading";
     shadeOf(entry.drawn).then(
@@ -180,45 +194,61 @@ export function createIndoorOverlay(
         });
         const geometry = new Point([entry.drawn.centre.x, entry.drawn.centre.y]);
         entry.shade = { style: new Style({ image, geometry, zIndex: SHADE_Z }), perPixel };
+        version += 1;
         layer.changed();
       },
       // A picture that fails to load draws nothing, so it needs no shade either.
       () => {},
     );
   };
-  let shown: ReadonlyMap<InteriorId, number> = new Map();
   let focus: InteriorId | undefined;
+  const answer = (entry: Entry, resolution: number): Style | Array<Style> | undefined => {
+    const { drawn, style } = entry;
+    if (!drawnAt(drawn.plan, resolution)) return undefined;
+    style.getImage()?.setScale(drawn.metresPerPixel / resolution);
+    const inFocus = drawn.plan.id === focus;
+    style.setZIndex(inFocus ? FOCUS_Z : drawn.underground ? CAVE_Z : BUILDING_Z);
+    if (!drawn.underground || !inFocus) return style;
+    if (entry.shade === undefined) startShade(entry);
+    if (entry.shade === undefined || entry.shade === "loading") return style;
+    entry.shade.style.getImage()?.setScale(entry.shade.perPixel / resolution);
+    return [entry.shade.style, style];
+  };
+  // Only the pictures of the levels shown are in the source; the layer collects nothing else.
+  const shownFeatures = new Collection<Feature<Polygon>>();
   const layer = new VectorLayer({
-    source: new VectorSource({ features }),
+    // Without a spatial index the source hands the layer its features in the order added.
+    source: new VectorSource({ features: shownFeatures, useSpatialIndex: false }),
     zIndex: INDOOR_LAYER_Z,
     maxResolution: CAVE_MAX_RESOLUTION,
     updateWhileAnimating: true,
     updateWhileInteracting: true,
     renderBuffer: Math.ceil(reach / minResolution),
-    // Higher pieces over lower ones, as the dialog draws them.
-    renderOrder: (a, b) => (entryOf(a)?.drawn.minZ ?? 0) - (entryOf(b)?.drawn.minZ ?? 0),
     style: (feature, resolution) => {
-      const entry = entryOf(feature);
+      const entry = entryOf.get(feature);
       if (entry === undefined) return undefined;
-      const { drawn, style } = entry;
-      const { id } = drawn.plan;
-      const level = shown.get(id);
-      if (level !== drawn.level || !drawnAt(drawn.plan, resolution)) return undefined;
-      style.getImage()?.setScale(drawn.metresPerPixel / resolution);
-      const inFocus = id === focus;
-      style.setZIndex(inFocus ? FOCUS_Z : drawn.underground ? CAVE_Z : BUILDING_Z);
-      if (!drawn.underground || !inFocus) return style;
-      if (entry.shade === undefined) startShade(entry);
-      if (entry.shade === undefined || entry.shade === "loading") return style;
-      entry.shade.style.getImage()?.setScale(entry.shade.perPixel / resolution);
-      return [entry.shade.style, style];
+      if (entry.version !== version || entry.resolution !== resolution) {
+        entry.answer = answer(entry, resolution);
+        entry.version = version;
+        entry.resolution = resolution;
+      }
+      return entry.answer;
     },
   });
+  // Left undefined, OpenLayers sorts the features by creation on every frame; its options take no
+  // null, its setter does.
+  layer.setRenderOrder(null);
   return {
     layer,
     show: (levels, inFocus) => {
-      shown = levels;
+      const wanted = ordered.filter(({ drawn }) => levels.get(drawn.plan.id) === drawn.level);
+      const now = shownFeatures.getArray();
+      if (wanted.length !== now.length || wanted.some(({ feature }, at) => now[at] !== feature)) {
+        shownFeatures.clear();
+        shownFeatures.extend(wanted.map(({ feature }) => feature));
+      }
       focus = inFocus;
+      version += 1;
       layer.changed();
     },
   };

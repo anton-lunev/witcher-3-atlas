@@ -2,6 +2,8 @@ import { catalogFeature, containerSymbol, containerTitle, featureId } from "../d
 import type { HerbRows } from "../data/catalog.ts";
 import { pinTypeLabel, plainGameText, textOf } from "../data/names.ts";
 import { Schema } from "effect";
+import { memoize } from "effect/Function";
+import { firstBy } from "../data/by-id.ts";
 import {
   WorldPosition,
   type Feature,
@@ -64,6 +66,13 @@ export function findSources(file: SearchFile, name: StringId): ItemSources | und
   return found;
 }
 
+const itemsByName = memoize((items: SearchFile["items"]) =>
+  firstBy(items, ({ nameStringId }) => nameStringId),
+);
+const cardsByName = memoize((cards: SearchFile["cards"]) =>
+  firstBy(cards, ({ nameStringId }) => nameStringId),
+);
+
 function resolve(file: SearchFile, name: StringId): ItemSources | undefined {
   const listed = (lists: ReadonlyArray<readonly [SourceHow, ReadonlyArray<number>]>) =>
     lists.flatMap(([how, spots]) =>
@@ -72,7 +81,7 @@ function resolve(file: SearchFile, name: StringId): ItemSources | undefined {
         return spot === undefined ? [] : [{ at, spot, how }];
       }),
     );
-  const item = file.items.find((each) => each.nameStringId === name);
+  const item = itemsByName(file.items).get(name);
   if (item !== undefined) {
     return {
       kind: "item",
@@ -88,7 +97,7 @@ function resolve(file: SearchFile, name: StringId): ItemSources | undefined {
       quests: [],
     };
   }
-  const card = file.cards.find((each) => each.nameStringId === name);
+  const card = cardsByName(file.cards).get(name);
   if (card === undefined) return undefined;
   return {
     kind: "card",

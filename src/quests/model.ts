@@ -1,4 +1,6 @@
 import { Array as Arr } from "effect";
+import { memoize } from "effect/Function";
+import { firstBy } from "../data/by-id.ts";
 import { textOf } from "../data/names.ts";
 import type {
   Expansion,
@@ -186,7 +188,7 @@ export function mapMarkers(
   if (selected === undefined) {
     return quests.flatMap((quest) => (hiddenTypes.includes(quest.type) ? [] : startMarkers(quest)));
   }
-  const quest = quests.find((quest) => quest.id === selected);
+  const quest = questsById(quests).get(selected);
   if (quest === undefined) return [];
   return [
     ...startMarkers(quest),
@@ -212,11 +214,20 @@ export function markersOnLevels(
   });
 }
 
+// Built once per interiors file; the first owner of a floor wins, as `find` would answer.
+const ownersByFloor = memoize((interiors: ReadonlyArray<FloorOwner>) => {
+  const owners = new Map<FloorId, FloorOwner>();
+  for (const owner of interiors)
+    for (const { id } of owner.floors) if (!owners.has(id)) owners.set(id, owner);
+  return owners;
+});
+const questsById = memoize((quests: ReadonlyArray<Quest>) => firstBy(quests, ({ id }) => id));
+
 export function entranceFor(
   interiors: ReadonlyArray<FloorOwner>,
   floorId: FloorId,
 ): FloorOwner["entrances"][number] | undefined {
-  const interior = interiors.find(({ floors }) => floors.some(({ id }) => id === floorId));
+  const interior = ownersByFloor(interiors).get(floorId);
   return (
     interior?.entrances.find((entrance) => entrance.floorId === floorId) ?? interior?.entrances[0]
   );

@@ -32,6 +32,7 @@ import {
   useDataAtom,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
+import { pinsById } from "../data/by-id.ts";
 import { cardTitle, namedPlaces, nearestPlace } from "../data/card-title.ts";
 import {
   featureLabel,
@@ -279,7 +280,10 @@ function RegionPage(): ReactNode {
   const strings = successOf(stringsResult);
   const region = successOf(result);
   const features = successOf(featuresResult)?.features;
-  const selected = features?.find((feature) => feature.id === search.sel);
+  const selected =
+    features === undefined || search.sel === undefined
+      ? undefined
+      : pinsById(features).get(search.sel);
   const indoor = useIndoorFloor({ index, map });
   const catalog = useCatalog(id, search.sel, strings);
   const vendor = catalog.vendor?.merchant;
@@ -383,11 +387,11 @@ function RegionPage(): ReactNode {
   const pinById = (id: string | undefined): Feature | undefined =>
     id === undefined
       ? undefined
-      : (mapPins.find((pin) => pin.id === id) ??
-        catalog.extraContainers.find((pin) => pin.id === id) ??
-        catalog.herbPins.find((pin) => pin.id === id) ??
-        catalog.selectionPins.find((pin) => pin.id === id) ??
-        itemPins.find((pin) => pin.id === id));
+      : (pinsById(mapPins).get(id) ??
+        pinsById(catalog.extraContainers).get(id) ??
+        pinsById(catalog.herbPins).get(id) ??
+        pinsById(catalog.selectionPins).get(id) ??
+        pinsById(itemPins).get(id));
   // The open quest's own start shows no second card: the journal already holds it.
   const startQuest =
     selectedLabel === undefined && search.start !== search.quest
