@@ -14,7 +14,7 @@ import { knownBestiaryAtom } from "../saves/save-view.ts";
 import { fold } from "../search/normalize.ts";
 import { bestiaryBrowseAtom, type BestiaryFilters } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
-import { FIELD_FRAME } from "../ui/classes.ts";
+import { COUNT_LINE, FIELD_FRAME, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
 import {
@@ -30,7 +30,7 @@ import { MonsterIcon } from "./MonsterIcon.tsx";
 import { useNamedItems } from "./useNamedItems.ts";
 
 const ANY = "all";
-const FIELD_INPUT = "h-10 w-full min-w-0 cursor-text px-2.25 text-xl placeholder:text-w3-muted";
+const FIELD_INPUT = "h-10 w-full min-w-0 cursor-text px-2 text-xl placeholder:text-w3-muted";
 
 const weaknessKey = (weakness: BestiaryWeakness): string =>
   weakness._tag === "Sign" ? `sign:${weakness.sign}` : `item:${weakness.item}`;
@@ -68,17 +68,14 @@ export function BestiaryBrowser(props: {
   const setKnownOnly = set("knownOnly");
   const { index, strings } = props;
   return (
-    <section
-      aria-label={t("monster.browse.library")}
-      className="grid min-w-0 gap-2 p-1 text-w3-body"
-    >
+    <section aria-label={t("monster.browse.library")} className={`${PANEL_STACK} text-w3-body`}>
       {index === undefined ? (
         <p role="status">
           {props.failed ? t("monster.browse.failed") : t("monster.browse.loading")}
         </p>
       ) : (
         <>
-          <div className="grid min-w-0 gap-1.5">
+          <div className={PANEL_TOOLS}>
             <div className={FIELD_FRAME}>
               <Input
                 type="search"
@@ -89,7 +86,7 @@ export function BestiaryBrowser(props: {
                 className={FIELD_INPUT}
               />
             </div>
-            <div className="grid min-w-0 grid-cols-2 gap-1.5">
+            <div className="grid min-w-0 grid-cols-2 gap-w3-tools">
               <BrowseChoice
                 label={t("monster.browse.family")}
                 value={family}
@@ -122,7 +119,7 @@ export function BestiaryBrowser(props: {
                 })),
               ]}
             />
-            <div className="grid min-w-0 grid-cols-2 gap-1.5">
+            <div className="grid min-w-0 grid-cols-2 gap-w3-tools">
               <LevelBound
                 label={t("monster.browse.levelFrom")}
                 placeholder={t("items.browse.levelFrom")}
@@ -290,7 +287,7 @@ function BestiaryRows(props: {
   });
   return (
     <>
-      <p role="status" className="px-1 text-w3-sub">
+      <p role="status" className={COUNT_LINE}>
         {rows.length === 0
           ? t("monster.browse.empty")
           : t("monster.browse.count", {

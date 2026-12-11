@@ -157,7 +157,7 @@ export function ItemSourcesPanel(props: {
     <section
       ref={props.ref}
       aria-labelledby={headingId}
-      className={`${PANEL_GLASS} grid gap-2 p-2.5 text-w3-body ${props.className ?? ""}`}
+      className={`${PANEL_GLASS} grid gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className ?? ""}`}
     >
       <div className="flex items-start gap-2.5">
         <ItemIcon icon={found?.icon ?? entry?.icon} />
@@ -184,8 +184,8 @@ export function ItemSourcesPanel(props: {
             </p>
           )}
         </div>
-        {/* 6 px out, so the × sits 4 px inside the frame, as the place card's does. */}
-        <div className="-me-1.5 -mt-1.5 flex">
+        {/* 4 px out, so the × sits 4 px inside the frame. */}
+        <div className="-me-1 -mt-1 flex">
           {props.onCopyLink === undefined ? null : (
             <CopyLinkButton name={t("share.item")} onCopy={props.onCopyLink} />
           )}
@@ -197,7 +197,7 @@ export function ItemSourcesPanel(props: {
       )}
       {props.onFit === undefined ? null : (
         <div className="flex flex-wrap items-stretch gap-2.5">
-          <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10`}>
+          <Button onClick={props.onFit} className={`${TEXT_BUTTON}`}>
             {t("items.fit")}
           </Button>
         </div>

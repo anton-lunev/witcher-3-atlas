@@ -50,9 +50,7 @@ export function MonsterDrops(props: {
   const label = t("monster.dropsOf", { name: props.name });
   return (
     <section aria-label={label} className="grid gap-1">
-      <h5 className="w3-list-icon-heading font-medium text-w3-title w3-type-counter">
-        {t("monster.drops")}
-      </h5>
+      <h5 className="w3-list-icon-heading text-w3-title w3-type-counter">{t("monster.drops")}</h5>
       {groups.map((group, index) => (
         <div key={group.key}>
           <h6 className="w3-list-icon-heading py-1 text-w3-sub">{group.heading}</h6>

@@ -19,7 +19,7 @@ import {
 import { MonsterDrops } from "./MonsterDrops.tsx";
 import { Weaknesses } from "./Weaknesses.tsx";
 
-const HEADING = "font-medium text-w3-title w3-type-counter";
+const HEADING = "text-w3-title w3-type-counter";
 
 // One bestiary entry: its icon, name, family and level, what it is weak to, what it drops, its
 // contracts and its bestiary text. The card shows one per entry of a spawn; the monster view shows
@@ -55,7 +55,10 @@ export function MonsterEntry(props: {
       : upscaledLevel(props.level, props.playerLevel);
   const titles = new Map(index.file.quests.map((quest) => [quest.id, quest.titleStringId]));
   return (
-    <section aria-label={controlName} className="grid gap-2 border-t border-w3-frame pt-2">
+    <section
+      aria-label={controlName}
+      className="grid gap-w3-block border-t border-w3-frame pt-w3-block"
+    >
       <div className="flex items-center gap-2">
         {entry.icon === undefined ? null : (
           <img

@@ -25,7 +25,7 @@ export function Weaknesses(props: {
   const rows = new Map(ids.map((id, row) => [id, row]));
   return (
     <section aria-label={section} className="grid gap-1">
-      <h5 className="w3-list-icon-heading font-medium text-w3-title w3-type-counter">
+      <h5 className="w3-list-icon-heading text-w3-title w3-type-counter">
         {t("monster.weaknesses")}
       </h5>
       <ul className="grid">
