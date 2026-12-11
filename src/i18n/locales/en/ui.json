@@ -298,6 +298,7 @@
     "noResults": "Nothing found",
     "loading": "Loading the search…",
     "failed": "The search could not load. Try again later.",
+    "unavailable": "This build has no search.",
     "resultCount_one": "{{formatted}} result found",
     "resultCount_other": "{{formatted}} results found",
     "results": "Search results",

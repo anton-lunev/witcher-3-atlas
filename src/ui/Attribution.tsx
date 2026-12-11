@@ -6,7 +6,14 @@ import { cn } from "../lib/utils.ts";
 import { NOTICE, QUIET_LINK } from "./classes.ts";
 import { LanguageSwitch } from "./LanguageSwitch.tsx";
 
-export function Attribution({ className, ...props }: ComponentProps<"footer">): ReactNode {
+export function Attribution({
+  className,
+  language = true,
+  ...props
+}: ComponentProps<"footer"> & {
+  // The phone's Filters tab holds the language button itself, so its one copy has a unique name.
+  readonly language?: boolean;
+}): ReactNode {
   const { t } = useTranslation();
   return (
     <footer {...props} className={cn(NOTICE, className)}>
@@ -17,7 +24,7 @@ export function Attribution({ className, ...props }: ComponentProps<"footer">): 
       >
         {t("nav.about")}
       </Button>
-      <LanguageSwitch />
+      {language ? <LanguageSwitch /> : null}
     </footer>
   );
 }

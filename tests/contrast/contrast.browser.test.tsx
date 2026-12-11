@@ -104,19 +104,19 @@ const expectEdge = (
   ]);
 };
 
-const closeButton = () => card().getByRole("button", { name: en.feature.goInside });
+const goInsideButton = () => card().getByRole("button", { name: en.feature.goInside });
 
 test("a text button at rest, under the pointer, focused and pressed", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
-  const button = closeButton().element();
+  const button = goInsideButton().element();
   const label = textElement(button, en.feature.goInside);
   expect(button.matches(":hover, :focus, :active")).toBe(false);
   expectText("text button label, rest", label);
 
-  await closeButton().hover();
+  await goInsideButton().hover();
   expect(button.matches(":hover")).toBe(true);
   expectText("text button label, pointer over", label);
-  await userEvent.unhover(closeButton());
+  await userEvent.unhover(goInsideButton());
   expect(button.matches(":hover")).toBe(false);
 
   await userEvent.keyboard("{Shift}");
@@ -137,6 +137,27 @@ test("a text button at rest, under the pointer, focused and pressed", async () =
   expect(button.matches(":active")).toBe(true);
   expectText("text button label, pressed", label);
   await userEvent.keyboard("{/Space}");
+});
+
+test("the quest-start card's text Close button at rest, under the pointer and focused", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
+  const startCard = page.getByRole("region", { name: en.quests.startCard });
+  const close = startCard.getByRole("button", { name: en.feature.close });
+  const button = close.element();
+  const label = textElement(button, en.feature.close);
+  expect(button.matches(":hover, :focus, :active")).toBe(false);
+  expectText("start card Close label, rest", label);
+  await close.hover();
+  expectText("start card Close label, pointer over", label);
+  await userEvent.unhover(close);
+  await userEvent.keyboard("{Shift}");
+  if (button instanceof HTMLElement) button.focus();
+  expect(button.matches(":focus-visible")).toBe(true);
+  expectText("start card Close label, focused", label);
+  expectEdge("start card Close focus outline", button, getComputedStyle(button).outlineColor, {
+    outline: true,
+    against: "fill",
+  });
 });
 
 test("the card's X: its focus outline on the title band, and its mark at rest and under the pointer", async () => {

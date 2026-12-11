@@ -79,22 +79,27 @@ export function FeatureCard({
   const [tall, setTall] = useState(false);
   const compact = props.floating === true && !expanded;
   const expandable = props.floating === true && tall;
-  const hasActions =
+  const otherActions =
     props.onGoInside !== undefined ||
     props.progressKey !== undefined ||
-    props.guideTitle !== undefined ||
-    expandable;
+    props.guideTitle !== undefined;
+  const hasActions = otherActions || expandable;
   // Whether the card's natural height passes the compact cap, so Expand is offered only where it
-  // grows the card (docs/ui.md §6.8).
+  // grows the card; an action row that only Expand makes is left out of that height, so the button
+  // does not decide its own presence (docs/ui.md §6.8).
   function watchHeight(content: HTMLElement | null) {
     const card = content?.closest("section");
     const body = content?.parentElement;
     if (content == null || card == null || body == null || props.floating !== true) return;
-    const measure = () =>
+    const measure = () => {
+      const own = otherActions
+        ? 0
+        : (card.querySelector<HTMLElement>("[data-card-actions]")?.offsetHeight ?? 0);
       setTall(
-        card.offsetHeight - body.clientHeight + content.offsetHeight >
+        card.offsetHeight - own - body.clientHeight + content.offsetHeight >
           (innerHeight * CARD_COMPACT_PERCENT) / 100,
       );
+    };
     const observer = new ResizeObserver(measure);
     observer.observe(content);
     observer.observe(card);
@@ -163,7 +168,10 @@ export function FeatureCard({
       </div>
       {/* Outside the body, so these stay in view in both heights. */}
       {hasActions ? (
-        <div className="flex shrink-0 flex-wrap justify-center gap-2.5 px-2.5 py-4">
+        <div
+          data-card-actions=""
+          className="flex shrink-0 flex-wrap justify-center gap-2.5 px-2.5 py-4"
+        >
           {props.onGoInside === undefined ? null : (
             <Button className={TEXT_BUTTON} onClick={props.onGoInside}>
               {t("feature.goInside")}
@@ -179,11 +187,8 @@ export function FeatureCard({
           )}
           {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
           {!expandable ? null : (
-            <Button
-              className={TEXT_BUTTON}
-              aria-expanded={expanded}
-              onClick={() => setExpanded(!expanded)}
-            >
+            // The name is the action, so no aria-expanded: a screen reader would say both.
+            <Button className={TEXT_BUTTON} onClick={() => setExpanded(!expanded)}>
               {expanded ? t("feature.collapse") : t("feature.expand")}
             </Button>
           )}

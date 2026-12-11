@@ -24,7 +24,7 @@ import {
   SHOWN,
   showing,
 } from "../open-app.ts";
-import { resultOption } from "../search-box.tsx";
+import { resultOption, serveSearch } from "../search-box.tsx";
 import { Effect, Schema } from "effect";
 import { Merchant, MerchantsFile } from "../../src/data/schema.ts";
 import { featureJson } from "../builders.ts";
@@ -746,14 +746,35 @@ test("an agent expands a tall place card and collapses it again", async () => {
   expect(duplicates()).toEqual([]);
   const compact = card().element().getBoundingClientRect().height;
   await act({ ref: en.feature.expand, action: "press" });
-  await expect
-    .element(page.getByRole("button", { name: en.feature.collapse }))
-    .toHaveAttribute("aria-expanded", "true");
+  // The name is the action, so the button has no aria-expanded to read it twice.
+  const collapse = page.getByRole("button", { name: en.feature.collapse });
+  await expect.element(collapse).toBeVisible();
+  await expect.element(collapse).not.toHaveAttribute("aria-expanded");
   expect(expectEveryoneNamed()).toContain(en.feature.collapse);
   await expect.poll(() => card().element().getBoundingClientRect().height).toBeGreaterThan(compact);
   await act({ ref: en.feature.collapse, action: "press" });
   await expect.element(page.getByRole("button", { name: en.feature.expand })).toBeVisible();
   await expect.poll(() => card().element().getBoundingClientRect().height).toBe(compact);
+});
+
+test("an agent's list stops at the limit and ends with a note that is named and not chosen", async () => {
+  const count = 250;
+  const ids = Array.from({ length: count }, (_, at) => `91002${String(at).padStart(3, "0")}`);
+  serveSearch(
+    ids.map((id, at) => featureJson(`place_${at}`, "RoadSign", at, 0, { nameStringId: id })),
+    Object.fromEntries(ids.map((id, at) => [id, `Place ${at}`])),
+  );
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await act({ ref: en.search.label, action: "setValue", args: ["p"] });
+  const note = fill(en.search.limited, { shown: 200, total: count });
+  const row = page.getByRole("option", { name: note });
+  await expect.element(row).toBeInTheDocument();
+  await expect.element(row).toHaveAttribute("aria-disabled", "true");
+  // The bridge counts the 200 rows and the note, not the 250 matches.
+  expect(onPage().find((entry) => entry.label === en.search.label)?.more).toBe(201);
+  expectEveryoneNamed();
+  expect(duplicates()).toEqual([]);
+  expect(field().element()).toHaveValue("p");
 });
 
 test("an agent finds a notable item, and the loot groups stand open", async () => {
@@ -1508,7 +1529,25 @@ test("an agent follows the player, opens the Character panel's items and filters
   await clearSaves();
 });
 
-test("an agent opens the language menu in the attribution and picks each language by its own name", async () => {
+test.each([
+  [390, 844],
+  [844, 390],
+])(
+  "below 64 rem (%i × %i) the language switch is a button in the Filters tab, once, not in the attribution",
+  async (width, height) => {
+    await page.viewport(width, height);
+    await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+    await showTab("filters");
+    const english = fill(en.language.choose, { name: "English" });
+    expect(onPage().filter((entry) => entry.label === english)).toHaveLength(1);
+    expect(duplicates()).toEqual([]);
+    const trigger = page.getByRole("button", { name: english });
+    expect(legend().element().contains(trigger.element())).toBe(true);
+    expect(trigger.element().closest("footer")).toBeNull();
+  },
+);
+
+test("an agent opens the language menu and picks each language by its own name", async () => {
   onTestFinished(async () => {
     await i18n.changeLanguage("en");
     document.documentElement.lang = "en";

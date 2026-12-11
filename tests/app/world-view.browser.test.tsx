@@ -195,7 +195,7 @@ test("a hub lifts its one resting icon with CSS under the pointer and with keybo
   await openApp("/");
   const land = regions().getByRole("link", { name: "Fixture Land" });
   await expect.element(land).toBeVisible();
-  expect(look("Fixture Land")).toEqual(RESTING);
+  await expect.poll(() => look("Fixture Land")).toEqual(RESTING);
   await userEvent.hover(land);
   await expect.poll(() => look("Fixture Land")).toEqual(LIFTED);
   await userEvent.unhover(land);

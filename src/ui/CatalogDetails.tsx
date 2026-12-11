@@ -19,7 +19,7 @@ import type {
   MerchantsFile,
   StringsFile,
 } from "../data/schema.ts";
-import { itemName, plainGameText, textOf } from "../data/names.ts";
+import { itemName, pinTypeLookup, plainGameText, textOf } from "../data/names.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
@@ -32,6 +32,7 @@ import {
   lineContexts,
 } from "./ItemList.tsx";
 
+const merchantPinType = pinTypeLookup<MerchantsFile["pinTypes"][number]>();
 const ENTRY_LIMIT = 10;
 
 export const CATALOG_ACTION = `${FILTER_CONTROL} w3-sel-map relative flex min-h-8.75 w-full items-center border border-w3-frame px-2 py-1 text-start text-w3-body w3-type-counter`;
@@ -270,7 +271,7 @@ export function MerchantDetails(props: {
   const { merchant } = props;
   // A craft the game names on its trader pins takes that name ("Runewright"), else the atlas's.
   const pinName = (pinType: string) => {
-    const id = props.merchants?.pinTypes.find((kind) => kind.pinType === pinType)?.nameStringId;
+    const id = merchantPinType(props.merchants?.pinTypes, pinType)?.nameStringId;
     const text = textOf(props.strings, id);
     return text === undefined ? undefined : plainGameText(text);
   };

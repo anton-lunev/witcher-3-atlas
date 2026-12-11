@@ -7,7 +7,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { QuestIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { FILES } from "../agent/fixture.ts";
-import { quiet, recordImages, serve } from "../browser.ts";
+import { fill, quiet, recordImages, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import {
   card,
@@ -197,16 +197,21 @@ describe.each([
   test("the handle raises and lowers the sheet by press and by key", async () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(handle()).toBeVisible();
+    // Each input waits for the sheet to rest at the height the last one chose, so none lands on a
+    // snap that is still animating.
     await handle().click();
     await expect.poll(snapOf).toBe("0.5");
     await atRest();
     await handle().click();
     await expect.poll(snapOf).toBe("1");
+    await atRest();
     handle().element().focus();
     await userEvent.keyboard("{ArrowDown}");
     await expect.poll(snapOf).toBe("0.5");
+    await atRest();
     await userEvent.keyboard("{Home}");
     await expect.poll(snapOf).toBe(PEEK);
+    await atRest();
     await userEvent.keyboard("{End}");
     await expect.poll(snapOf).toBe("1");
   });
@@ -433,6 +438,49 @@ describe.each([
     const panel = filtersPanel().element();
     expect(notices()).toHaveLength(1);
     expect(panel.contains(notices()[0] ?? null)).toBe(true);
+    // The language switch is not in that notice, at the end of a long tab under the sheet's edge: it
+    // is a button among the tab's controls, on screen at half height without a scroll.
+    const language = page.getByRole("button", {
+      name: fill(en.language.choose, { name: "English" }),
+    });
+    expect(panel.contains(language.element())).toBe(true);
+    expect(notices()[0]?.contains(language.element())).toBe(false);
+    await expect.poll(() => tappable(language.element())).toBe(true);
+  });
+
+  test("the Place tab keeps its title in place while the card's body scrolls", async () => {
+    const place = { ...featureJson("fixture_long", "RoadSign", 100, 50), nameStringId: "9000901" };
+    serve({
+      ...PHONE_FILES,
+      [FEATURE_FILE]: {
+        region: "fixture-land",
+        features: [{ ...place, descriptionStringId: "9000902" }],
+      },
+      [STRINGS_FILE]: {
+        locale: "en",
+        strings: {
+          ...strings.strings,
+          "9000901": "Fixture Long Road",
+          "9000902":
+            "The old road runs east from the crossing, past the mill and the stone bridge. "
+              .repeat(30)
+              .trim(),
+        },
+      },
+    });
+    await openApp(`/fixture-land?x=100&y=50&res=0.5&sel=${place.id}`);
+    const heading = card().getByRole("heading", { level: 3, name: "Fixture Long Road" });
+    await expect.element(heading).toBeVisible();
+    await expect.poll(snapOf).toBe("0.5");
+    await atRest();
+    const body = card().element().querySelector<HTMLElement>(".w3-scroll");
+    if (body === null) throw new Error("no card body");
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight + 100);
+    const top = bounds(heading.element()).top;
+    body.scrollTop = 120;
+    expect(body.scrollTop).toBe(120);
+    expect(bounds(heading.element()).top).toBe(top);
+    expect(bounds(heading.element()).bottom).toBeLessThanOrEqual(bounds(body).top);
   });
 });
 

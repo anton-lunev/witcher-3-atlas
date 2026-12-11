@@ -815,6 +815,7 @@ export default interface Resources {
       "rowLabel": "{{name}}, {{detail}}",
       "soldByCount_one": "Sold by {{formatted}} merchant",
       "soldByCount_other": "Sold by {{formatted}} merchants",
+      "unavailable": "This build has no search.",
       "words": {
         "beehive": "Beehive, hive, bee hive"
       }
