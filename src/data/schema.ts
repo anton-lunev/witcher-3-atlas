@@ -1750,7 +1750,10 @@ export const EquipmentSlot = Schema.Literals([
 export type EquipmentSlot = typeof EquipmentSlot.Type;
 
 // One item the game keeps: a stack is one row with its quantity, two equal swords are two rows.
-export const SaveItem = Schema.Struct({ item: ItemId, quantity: Schema.Int });
+export const SaveItem = Schema.Struct({
+  item: ItemId,
+  quantity: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
 export type SaveItem = typeof SaveItem.Type;
 
 export const SaveInventory = Schema.Struct({

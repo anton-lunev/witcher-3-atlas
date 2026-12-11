@@ -398,8 +398,8 @@ export function kindByName(templatePath: string): NamedContainerKind {
 /** Remembers placements by a key and answers whether one of the same key was near a position. */
 export interface NearIndex {
   readonly near: (key: string, position: WorldPosition) => boolean;
-  /** The added position (the object that `add` got) that `near` found first, or `undefined`. */
-  readonly nearest: (key: string, position: WorldPosition) => WorldPosition | undefined;
+  /** The first added position (the object that `add` got) the grid scan finds in range, not the closest; or `undefined`. */
+  readonly firstNear: (key: string, position: WorldPosition) => WorldPosition | undefined;
   readonly add: (key: string, position: WorldPosition) => void;
 }
 
@@ -413,7 +413,7 @@ export function createNearIndex(
   const cells = new Map<string, Array<WorldPosition>>();
   const cell = (key: string, x: number, y: number, z: number): string => `${key}|${x}|${y}|${z}`;
   const index = (value: number): number => Math.floor(value / metres);
-  const nearest = (key: string, position: WorldPosition): WorldPosition | undefined => {
+  const firstNear = (key: string, position: WorldPosition): WorldPosition | undefined => {
     const [cx, cy, cz] = [index(position.x), index(position.y), index(position.z)];
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
@@ -431,8 +431,8 @@ export function createNearIndex(
     return undefined;
   };
   return {
-    nearest,
-    near: (key, position) => nearest(key, position) !== undefined,
+    firstNear,
+    near: (key, position) => firstNear(key, position) !== undefined,
     add: (key, position) => {
       const at = cell(key, index(position.x), index(position.y), index(position.z));
       cells.set(at, [...(cells.get(at) ?? []), position]);

@@ -128,7 +128,7 @@ test("a place card opens compact, half the window high, with its title, X and Ex
   await page.viewport(1280, 800);
   const view = await render(compactCard());
   await expect.element(control(en.feature.expand)).toBeVisible();
-  await expect.element(control(en.feature.expand)).toHaveAttribute("aria-expanded", "false");
+  await expect.element(control(en.feature.expand)).not.toHaveAttribute("aria-expanded");
   expect(Math.abs(rect(section()).height - innerHeight / 2)).toBeLessThanOrEqual(1);
   // The body scrolls inside; the title with its X and the action row stay in the card.
   const body = scroller();
@@ -158,7 +158,7 @@ test("Expand grows the card to its full height and Collapse brings it back, with
   const view = await render(compactCard());
   const compact = rect(section()).height;
   await control(en.feature.expand).click();
-  await expect.element(control(en.feature.collapse)).toHaveAttribute("aria-expanded", "true");
+  await expect.element(control(en.feature.collapse)).toBeVisible();
   await expect.poll(() => rect(section()).height).toBeGreaterThan(compact + 100);
   // The full height is the host's cap.
   expect(rect(section()).height).toBeLessThanOrEqual(740);

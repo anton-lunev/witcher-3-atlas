@@ -1544,7 +1544,7 @@ function RegionPage(): ReactNode {
           <div className="w-full">{filterPanel}</div>
           {viewToggles}
           {helpButton}
-          <Attribution className="px-1" />
+          <Attribution className="px-1" language={false} />
         </div>
       }
       gwent={hasGwent ? checklist : undefined}

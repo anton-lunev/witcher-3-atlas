@@ -259,6 +259,37 @@ export const storeProgressFileAtom = Atom.fn(
     ),
 );
 
+// What an import changes, read before it writes and put back if the marks cannot be written.
+export interface SavedSources {
+  readonly source: SaveSource | undefined;
+  readonly imported: ReadonlyArray<SaveSource>;
+  readonly choice: SaveChoice;
+}
+
+export const snapshotSavesAtom = Atom.fn((_: void, get) =>
+  Effect.map(Effect.all([readSource, readImported]), ([source, imported]): SavedSources => ({
+    source,
+    imported,
+    choice: get(saveChoiceAtom),
+  })),
+);
+
+export const restoreSavesAtom = Atom.fn((prior: SavedSources, get) =>
+  locked(
+    attempt(() =>
+      Promise.all([
+        prior.source === undefined
+          ? del(SAVE_SOURCE_KEY)
+          : idbSet(SAVE_SOURCE_KEY, encodeSource(prior.source)),
+        idbSet(
+          IMPORTED_SAVES_KEY,
+          prior.imported.map((row) => encodeSource(row)),
+        ),
+      ]),
+    ),
+  ).pipe(Effect.tap(() => Effect.sync(() => get.set(saveChoiceAtom, prior.choice)))),
+);
+
 // Replace with a file that has no save entries: the "From a progress file" source goes, and if it
 // was the one shown the choice falls back to the latest save.
 export const clearProgressFileSave = locked(

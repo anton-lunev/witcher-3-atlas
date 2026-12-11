@@ -3,6 +3,7 @@ import MiniSearch from "minisearch";
 import { containerTitle } from "../data/catalog.ts";
 import { namedItemText, pinTypeLabel, plainGameText, regionName, textOf } from "../data/names.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { EXPANSION_PIN } from "../quests/model.ts";
 import type {
   AtlasEntry,
   ItemIconFile,
@@ -86,13 +87,6 @@ const QUEST_TYPES = {
   "treasure-hunt": "quests.type.treasureHunt",
 } as const satisfies Record<QuestType, string>;
 
-// Quest-available pins: the quest's start, by expansion (src/quests/model.ts).
-const QUEST_PINS = {
-  base: "QuestAvailable",
-  "hearts-of-stone": "QuestAvailableHoS",
-  "blood-and-wine": "QuestAvailableBaW",
-} as const;
-
 export interface SearchData {
   readonly file: SearchFile;
   readonly strings: StringsFile | undefined;
@@ -111,11 +105,16 @@ class MiniSearchIndex implements SearchIndex {
   readonly #data: SearchData;
   readonly #index: MiniSearch<SearchDocument>;
   readonly #regionIds: ReadonlyArray<RegionId>;
+  // The first kind of a pin type wins, as a find would.
+  readonly #kindNames = new Map<string, StringId>();
 
   constructor(data: SearchData) {
     this.#data = data;
     const { file, strings, entry } = data;
     this.#regionIds = file.regions;
+    for (const { pinType, nameStringId } of file.kinds) {
+      if (!this.#kindNames.has(pinType)) this.#kindNames.set(pinType, nameStringId);
+    }
     this.#index = new MiniSearch<SearchDocument>({
       fields: ["text", "aliases"],
       storeFields: ["length", "region"],
@@ -207,9 +206,9 @@ class MiniSearchIndex implements SearchIndex {
   }
 
   #kindName(pinType: string): string {
-    const id = this.#data.file.kinds.find((kind) => kind.pinType === pinType)?.nameStringId;
     return (
-      game(this.#data.strings, id) ?? pinTypeLabel(pinType, this.#data.strings, this.#data.legend)
+      game(this.#data.strings, this.#kindNames.get(pinType)) ??
+      pinTypeLabel(pinType, this.#data.strings, this.#data.legend)
     );
   }
 
@@ -221,10 +220,11 @@ class MiniSearchIndex implements SearchIndex {
 
   #where(how: string | undefined, near: StringId | undefined, region: number): string {
     const place = game(this.#data.strings, near);
+    const name = this.#regionName(region);
     return [
       how,
       place === undefined ? undefined : i18next.t("search.near", { place }),
-      i18next.t("search.inRegion", { region: this.#regionName(region) }),
+      name === "" ? undefined : i18next.t("search.inRegion", { region: name }),
     ]
       .filter((part) => part !== undefined && part !== "")
       .join(" · ");
@@ -263,7 +263,7 @@ class MiniSearchIndex implements SearchIndex {
       key,
       name: title,
       detail: this.#where(kind, quest.near, quest.region),
-      icon: { kind: "pin", pinType: QUEST_PINS[quest.expansion] },
+      icon: { kind: "pin", pinType: EXPANSION_PIN[quest.expansion] },
       target: { kind: "quest", region, quest },
     };
   }
@@ -455,19 +455,32 @@ class MiniSearchIndex implements SearchIndex {
   }
 }
 
-// Two rows that would read the same, such as two innkeepers by one signpost, are numbered in the
-// list's order, so every option keeps a name of its own.
+// Rows that read the same are numbered in extract order, so a number names one row whatever is
+// typed; they keep the places the score gave them (docs/ui.md section 6.4).
+const keyOrder = new Intl.Collator("en", { numeric: true });
 function numbered(rows: ReadonlyArray<SearchRow>): Array<SearchRow> {
-  const totals = new Map<string, number>();
-  for (const row of rows) totals.set(labelOf(row), (totals.get(labelOf(row)) ?? 0) + 1);
-  const seen = new Map<string, number>();
-  return rows.map((row) => {
+  const places = new Map<string, Array<number>>();
+  rows.forEach((row, at) => {
     const label = labelOf(row);
-    if ((totals.get(label) ?? 0) < 2) return row;
-    const number = (seen.get(label) ?? 0) + 1;
-    seen.set(label, number);
-    return { ...row, name: i18next.t("search.numbered", { name: row.name, number }) };
+    const known = places.get(label);
+    if (known === undefined) places.set(label, [at]);
+    else known.push(at);
   });
+  const result = [...rows];
+  for (const at of places.values()) {
+    if (at.length < 2) continue;
+    const same = at
+      .map((place) => rows[place])
+      .filter((row) => row !== undefined)
+      .sort((a, b) => keyOrder.compare(a.key, b.key));
+    same.forEach((row, number) => {
+      result[at[number] ?? 0] = {
+        ...row,
+        name: i18next.t("search.numbered", { name: row.name, number: number + 1 }),
+      };
+    });
+  }
+  return result;
 }
 
 // The option's accessible name: what it shows, in reading order.

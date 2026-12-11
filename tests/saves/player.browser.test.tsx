@@ -170,3 +170,56 @@ test("a following map switches to the region the player is in", async () => {
   await expect.poll(() => marker()?.getGeometry()?.getCoordinates()).toEqual([PLAYER.x, PLAYER.y]);
   await expect.element(follow()).toBeChecked();
 });
+
+// Counts the moveend events that arrive with no animation running: where Follow checks the centre.
+const restingMoveEnds = () => {
+  const map = lastMap();
+  const count = { value: 0 };
+  map.on("moveend", () => {
+    if (!map.getView().getAnimating()) count.value += 1;
+  });
+  return count;
+};
+const playerPixel = (x = PLAYER.x, y = PLAYER.y) =>
+  lastMap().getPixelFromCoordinate([x, y]) ?? [Infinity, 0];
+const overMap = () => lastMap().getTargetElement()?.getBoundingClientRect() ?? new DOMRect();
+
+test("on a phone Follow puts the player in the map above the sheet, not under it", async () => {
+  localStorage.setItem("atlas.followPlayer", "true");
+  await page.viewport(390, 844);
+  await storeSave();
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  const handle = page.getByRole("button", { name: en.layout.handle });
+  await handle.click();
+  await expect.poll(() => handle.element().getAttribute("data-snap-point")).toBe("0.5");
+  // A new snapshot places the player again, now beside the raised sheet.
+  const ends = restingMoveEnds();
+  await storeSave(saveSource({ syncedAt: 2 }));
+  // The raised sheet covers the lower half; the window's middle is at its top edge.
+  await expect.poll(() => playerPixel()[1]).toBeLessThan(innerHeight / 2 - 100);
+  await expect.poll(() => ends.value).toBeGreaterThan(0);
+  expect(playerPixel()[1]).toBeGreaterThan(0);
+  expect(localStorage.getItem("atlas.followPlayer")).toBe("true");
+});
+
+test("in a landscape phone Follow stays on and puts the player clear of the controls over the map", async () => {
+  await page.viewport(844, 390);
+  await storeSave();
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await quiet();
+  // Turned on once the page has settled: the side layout resizes the map while it opens.
+  const ends = restingMoveEnds();
+  await follow().click();
+  await expect.poll(() => ends.value).toBeGreaterThan(0);
+  await expect.element(follow()).toBeChecked();
+  const box = overMap();
+  const [x = 0, y = 0] = playerPixel();
+  const at = { x: box.left + x, y: box.top + y };
+  // The side panel lies beside the map, so only the controls over it can hide the player.
+  const covered = [...document.querySelectorAll("[data-map-cover]")].some((cover) => {
+    const rect = cover.getBoundingClientRect();
+    return rect.left <= at.x && at.x <= rect.right && rect.top <= at.y && at.y <= rect.bottom;
+  });
+  expect(covered).toBe(false);
+  expect(localStorage.getItem("atlas.followPlayer")).toBe("true");
+});

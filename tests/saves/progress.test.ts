@@ -127,6 +127,8 @@ const snapshot = (overrides: Partial<typeof SaveSnapshot.Encoded> = {}): SaveSna
       { guid: "Q3", parent: "G", status: "active" },
       { guid: "P3", parent: "Q3", status: "active" },
       { guid: "O3", parent: "P3", status: "active" },
+      { guid: "D3", parent: "Q3", status: "active" },
+      { guid: "D31", parent: "D3", status: "active" },
       { guid: "C", status: "active" },
       { guid: "X", parent: "C", status: "active" },
     ],
@@ -150,6 +152,7 @@ const MARK = { manual: { source: "manual", state: "found" } } as const;
 test("a world maps to its region; an unknown world gives no position, never an error", () => {
   const worlds = regionsByWorld(entry);
   expect(regionOfWorld(worlds, "levels\\winter\\b.w2w")).toBe("winter");
+  expect(regionOfWorld(worlds, "Levels\\Winter\\B.w2w")).toBe("winter");
   expect(join().player).toEqual({ region: "land", x: 10, y: 20, z: 1, yaw: 90 });
   const lost = join(snapshot({ world: "levels/elsewhere/elsewhere.w2w" }));
   expect(lost.player.region).toBeUndefined();
@@ -203,8 +206,9 @@ test("a failed quest is completed with the Failed flag, and stored as failed", (
 test("unmapped quests and objectives count as unmatched; descriptions and characters don't", () => {
   const source = join();
   expect(source.entries["objective:Q/O1"]).toBe("active");
-  // O2 sits in a phase beside a known objective; Q3 and its objective O3 are not on the atlas.
-  expect(source.unmatched).toEqual({ quests: 1, objectives: 2, pins: 1, containers: 1 });
+  // O2 sits in a phase beside a known objective. Q3 is not on the atlas: it counts once, and its
+  // objective O3 and description D31 do not, since under an unknown quest they look the same.
+  expect(source.unmatched).toEqual({ quests: 1, objectives: 1, pins: 1, containers: 1 });
 });
 
 test("an owned card is completed under its gwent: key", () => {
