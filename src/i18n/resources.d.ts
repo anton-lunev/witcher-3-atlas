@@ -872,7 +872,6 @@ export default interface Resources {
     },
     "share": {
       "copied": "Link copied",
-      "copy": "Copy link",
       "hide": "Hide link",
       "item": "Copy link to this item",
       "items": "Copy link to these items",

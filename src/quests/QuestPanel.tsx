@@ -196,9 +196,14 @@ export function QuestDetailHeader(props: {
   readonly crest: UiSymbolName;
   readonly title: string;
   readonly level?: string | undefined;
+  // The header's one control, Copy link, at its top right.
+  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
+  readonly copyName?: string | undefined;
 }): ReactNode {
   return (
-    <div className="relative min-h-27.5 w-141 max-w-full pt-2.5 pr-1 pl-22">
+    <div
+      className={`relative min-h-27.5 w-141 max-w-full pt-2.5 ${props.onCopyLink === undefined ? "pr-1" : "pr-12"} pl-22`}
+    >
       <GameSymbol name={DETAIL_BANDS[props.type]} className="absolute top-0 left-0 max-w-full" />
       <GameSymbol name={props.crest} className="absolute top-7 left-3.5" />
       {/* Focus target when a click on the open quest's start brings the journal forward. */}
@@ -212,6 +217,13 @@ export function QuestDetailHeader(props: {
       {/* The difficulty field, white as the journal draws it without a player level. */}
       {props.level === undefined ? null : (
         <p className="relative text-w3-title w3-type-counter">{props.level}</p>
+      )}
+      {props.onCopyLink === undefined || props.copyName === undefined ? null : (
+        <CopyLinkButton
+          name={props.copyName}
+          onCopy={props.onCopyLink}
+          className="absolute top-1 right-1"
+        />
       )}
     </div>
   );
@@ -701,6 +713,8 @@ function QuestDetail({
         crest={crest}
         title={title}
         level={questLevelText(quest, index, strings, i18n.language)}
+        onCopyLink={onCopyLink}
+        copyName={t("share.quest")}
       />
       {/* One wrapping row of actions, as the place card has (docs/ui.md §6.15). */}
       <div className="flex flex-wrap items-stretch gap-2.5">
@@ -715,9 +729,6 @@ function QuestDetail({
           keyShortcut={questShortcut}
         />
         <GuideLinks title={title} />
-        {onCopyLink === undefined ? null : (
-          <CopyLinkButton name={t("share.quest")} onCopy={onCopyLink} />
-        )}
       </div>
       {after === undefined ? null : (
         <p className="w-137.5 max-w-full text-w3-body w3-type-body">

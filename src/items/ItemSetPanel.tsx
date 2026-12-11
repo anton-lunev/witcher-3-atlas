@@ -85,26 +85,18 @@ export function ItemSetPanel(props: {
           )}
         </div>
         {/* 6 px out, so the × sits 4 px inside the frame, as the place card's does. */}
-        <CloseButton
-          label={t("items.closeLabel", { heading })}
-          onClick={props.onClose}
-          className="-me-1.5 -mt-1.5"
-        />
-      </div>
-      {props.onFit === undefined && props.onCopyLink === undefined ? null : (
-        <div className="flex flex-wrap items-stretch gap-2.5">
-          {props.onFit === undefined ? null : (
-            <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10`}>
-              {t("items.fit")}
-            </Button>
-          )}
+        <div className="-me-1.5 -mt-1.5 flex">
           {props.onCopyLink === undefined ? null : (
-            <CopyLinkButton
-              name={t("share.items")}
-              onCopy={props.onCopyLink}
-              className="min-h-10"
-            />
+            <CopyLinkButton name={t("share.items")} onCopy={props.onCopyLink} />
           )}
+          <CloseButton label={t("items.closeLabel", { heading })} onClick={props.onClose} />
+        </div>
+      </div>
+      {props.onFit === undefined ? null : (
+        <div className="flex flex-wrap items-stretch gap-2.5">
+          <Button onClick={props.onFit} className={`${TEXT_BUTTON} min-h-10`}>
+            {t("items.fit")}
+          </Button>
         </div>
       )}
       {others.length === 0 ? null : (
