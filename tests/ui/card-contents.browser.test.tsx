@@ -1,163 +1,11 @@
 /// <reference types="@vitest/browser-playwright" />
-import { RegistryContext } from "@effect/atom-react";
-import { Schema } from "effect";
-import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { DEFAULT_LOCALE, lootAtom, stringsAtom } from "../../src/data/atlas-data.ts";
-import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
-import { itemDetailsAtom } from "../../src/data/item-details-data.ts";
-import type { ContainerDetails } from "../../src/data/catalog.ts";
-import { ContainersFile, ItemDetailsFile, LootFile, StringsFile } from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
-import { ContainerContents } from "../../src/ui/CatalogDetails.tsx";
-import { FeatureCard } from "../../src/ui/FeatureCard.tsx";
-
-const shards = Array.from(
-  { length: ITEM_DETAIL_SHARDS },
-  (_, index) => `data/items/details-${index}.0000000000000000.json`,
-);
-const qty = (min: number, max = min) => ({ min, max });
-const names = Array.from({ length: 16 }, (_, index) => `Fixture Item ${index + 1}`);
-const ids = names.map((_, index) => `item_${index + 1}`);
-const entry = (item: string, tag: "Guaranteed" | "Pool" | "Unstated") => ({
-  item,
-  quantity: qty(1, 3),
-  odds: { _tag: tag },
-});
-const table = (
-  id: string,
-  items: ReadonlyArray<string>,
-  tag: "Guaranteed" | "Pool" | "Unstated",
-) => ({
-  id,
-  entries: items.map((item) => entry(item, tag)),
-  rolls: qty(1),
-  source: 0,
-});
-const layer = { bundle: "fixture", depotPath: "fixture.w2l", contentHash: "0000000000000000" };
-const loot = Schema.decodeSync(LootFile)({
-  files: [layer],
-  items: ids.map((id, index) => ({
-    id,
-    nameStringId: String(9100 + index),
-    category: "alchemy_ingredient",
-    quality: 1,
-    quest: false,
-  })),
-  tables: [
-    table("always", ids.slice(0, 2), "Guaranteed"),
-    table("pool", ids.slice(2, 12), "Pool"),
-    table("may", ids.slice(12), "Unstated"),
-  ],
-  details: shards,
-  quests: [],
-});
-const strings = Schema.decodeSync(StringsFile)({
-  locale: "en",
-  strings: {
-    ...Object.fromEntries(names.map((name, index) => [String(9100 + index), name])),
-    "9200": "Alchemy Ingredient",
-    "9201": "Can be used in alchemy to brew potions and oils.",
-  },
-});
-const containers = Schema.decodeSync(ContainersFile)({
-  region: "fixture-land",
-  layers: [layer],
-  templates: [
-    {
-      path: "fixture.w2ent",
-      params: [
-        {
-          alwaysPresent: true,
-          tables: [{ table: "always" }, { table: "pool" }, { table: "may" }],
-        },
-      ],
-    },
-  ],
-  floors: [],
-  containers: [
-    {
-      className: "W3AnimatedContainer",
-      id: "fixture-land/W3AnimatedContainer/fixture_barrel",
-      kind: "barrel",
-      position: { x: 0, y: 0, z: 0 },
-      source: { layer: 0, chunk: 0 },
-      template: 0,
-    },
-  ],
-});
-const details: ContainerDetails = { file: containers, container: containers.containers[0]! };
-const registry = () =>
-  AtomRegistry.make({
-    initialValues: [
-      [stringsAtom(DEFAULT_LOCALE), AsyncResult.success(strings), { skipInitialRun: true }],
-      [lootAtom, AsyncResult.success(loot), { skipInitialRun: true }],
-      ...shards.map((path) => {
-        const items = ids.filter((id) => shards[itemShard(id, ITEM_DETAIL_SHARDS)] === path);
-        return [
-          itemDetailsAtom(path),
-          AsyncResult.success(
-            Schema.decodeSync(ItemDetailsFile)({
-              items: items.map((id) => ({
-                id,
-                typeStringId: "9200",
-                price: 25,
-                descriptionStringId: "9201",
-                stats: [],
-              })),
-            }),
-          ),
-          { skipInitialRun: true },
-        ] as const;
-      }),
-    ],
-  });
-
-// The place card as the map shell lays it out: a column that caps the card's height.
-const card = (left: number) => (
-  <RegistryContext.Provider value={registry()}>
-    <div
-      style={{
-        position: "fixed",
-        left,
-        bottom: 16,
-        width: 620,
-        maxHeight: 420,
-        display: "flex",
-        flexDirection: "column",
-      }}
-    >
-      <FeatureCard
-        title="Barrel, Fixture Tree"
-        onGoInside={undefined}
-        onClose={() => {}}
-        details={
-          <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
-            <ContainerContents details={details} loot={loot} strings={strings} failed={false} />
-          </div>
-        }
-      />
-    </div>
-  </RegistryContext.Provider>
-);
-
-const row = (name: string) =>
-  page.getByRole("button", {
-    name: en.catalog.itemIn
-      .replace("{{name}}", name)
-      .replace("{{section}}", en.catalog.rolls.replace("{{number}}", "1")),
-  });
-const scroller = () =>
-  document.querySelector<HTMLElement>("section[aria-label] > .overflow-y-auto")!;
-const rect = (element: Element) => element.getBoundingClientRect();
-const hoverEdge = (name: string) => {
-  const box = rect(row(name).element());
-  return userEvent.hover(row(name), { position: { x: box.width - 6, y: box.height / 2 } });
-};
+import { card, hoverEdge, rect, registry, row, scroller } from "./card-fixture.tsx";
 
 test("a container's contents are always shown, with no disclosure to open", async () => {
   await i18nReady;
@@ -248,10 +96,178 @@ test("a normal item's hover card has no scrollbar, also on a row low in the wind
   const tip = page.getByRole("dialog", { name: "Fixture Item 12" });
   await expect.element(tip.getByText("Alchemy Ingredient")).toBeVisible();
   const details = tip.getByRole("region", { name: en.catalog.itemDetails }).element();
-  // The whole card fits, and in the window.
-  expect(details.scrollHeight).toBeLessThanOrEqual(details.clientHeight + 1);
+  // The whole card fits to the pixel (a one pixel overflow is what drew a scrollbar), and is not
+  // forced to scroll.
+  expect(details.scrollHeight).toBeLessThanOrEqual(details.clientHeight);
+  expect(getComputedStyle(details).overflowY).not.toBe("scroll");
   const box = rect(tip.element());
   expect(box.top).toBeGreaterThanOrEqual(0);
   expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
   await view.unmount();
+});
+
+// A card of the desktop layout: half the window high until expanded (docs/ui.md section 6.8).
+const section = () => document.querySelector<HTMLElement>("section[aria-label]")!;
+const control = (name: string) => page.getByRole("button", { name, exact: true });
+const compactCard = (registryValue = registry()) =>
+  card(500, { floating: true, maxHeight: 740, registry: registryValue });
+const inView = (element: Element, within: Element) => {
+  const box = rect(element);
+  const outer = rect(within);
+  return box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1 && box.bottom <= innerHeight;
+};
+
+const titleBand = () =>
+  page.getByRole("heading", { name: "Barrel, Fixture Tree" }).element().parentElement!;
+const footer = () => section().lastElementChild!;
+
+test("a place card opens compact, half the window high, with its title, X and Expand in view", async () => {
+  await i18nReady;
+  await page.viewport(1280, 800);
+  const view = await render(compactCard());
+  await expect.element(control(en.feature.expand)).toBeVisible();
+  await expect.element(control(en.feature.expand)).toHaveAttribute("aria-expanded", "false");
+  expect(Math.abs(rect(section()).height - innerHeight / 2)).toBeLessThanOrEqual(1);
+  // The body scrolls inside; the title with its X and the action row stay in the card.
+  const body = scroller();
+  expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+  for (const name of [en.feature.close, en.feature.expand]) {
+    expect(inView(control(name).element(), section()), name).toBe(true);
+  }
+  // The X sits at the title band's right end, centred on it, and the title does not run under it.
+  const band = rect(titleBand());
+  const close = rect(control(en.feature.close).element());
+  const heading = page.getByRole("heading", { name: "Barrel, Fixture Tree" }).element();
+  expect(close.right).toBeLessThanOrEqual(band.right);
+  // The heading keeps as much room on its left as the X takes on its right.
+  const room = getComputedStyle(heading);
+  expect(room.paddingLeft).toBe(room.paddingRight);
+  expect(Number.parseFloat(room.paddingRight)).toBeGreaterThanOrEqual(close.width);
+  // On the band's own box: it ends where the title block does, as tall as the band (43 px).
+  expect(close.bottom).toBe(band.bottom);
+  expect(close.height).toBeGreaterThanOrEqual(43);
+  expect(rect(control(en.feature.expand).element()).top).toBeGreaterThanOrEqual(rect(body).bottom);
+  await view.unmount();
+});
+
+test("Expand grows the card to its full height and Collapse brings it back, with X and the actions in view in both", async () => {
+  await i18nReady;
+  await page.viewport(1280, 800);
+  const view = await render(compactCard());
+  const compact = rect(section()).height;
+  await control(en.feature.expand).click();
+  await expect.element(control(en.feature.collapse)).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(() => rect(section()).height).toBeGreaterThan(compact + 100);
+  // The full height is the host's cap.
+  expect(rect(section()).height).toBeLessThanOrEqual(740);
+  expect(inView(control(en.feature.close).element(), section())).toBe(true);
+  expect(inView(control(en.feature.collapse).element(), section())).toBe(true);
+  await control(en.feature.collapse).click();
+  await expect.poll(() => rect(section()).height).toBe(compact);
+  expect(inView(control(en.feature.close).element(), section())).toBe(true);
+  expect(inView(control(en.feature.expand).element(), section())).toBe(true);
+  await view.unmount();
+});
+
+test("the compact card's title and a group heading stay in view while its rows scroll, with nothing behind the title", async () => {
+  await i18nReady;
+  await page.viewport(1280, 800);
+  const view = await render(compactCard());
+  await expect.element(control(en.feature.expand)).toBeVisible();
+  const title = page.getByRole("heading", { name: "Barrel, Fixture Tree" }).element();
+  const pool = page
+    .getByRole("heading", { name: en.catalog.rolls.replace("{{number}}", "1") })
+    .element();
+  const body = scroller();
+  const band = titleBand();
+  const titleTop = rect(title).top;
+  // The scrolling body starts at the band's lower edge, not under it, and the band is opaque.
+  expect(rect(body).top).toBeGreaterThanOrEqual(rect(band).bottom - 1);
+  expect(getComputedStyle(band).backgroundColor).not.toMatch(/rgba\(.*, 0(\.\d+)?\)$|transparent/u);
+  // A few pixels in, the first heading is cut at that edge; the pixel just above it is the band's.
+  body.scrollTop = 6;
+  await expect.poll(() => body.scrollTop).toBe(6);
+  const above = document.elementFromPoint(
+    rect(body).left + rect(body).width / 2,
+    rect(body).top - 2,
+  )!;
+  expect(band.contains(above)).toBe(true);
+  // Scrolled to the second group, its heading sits flush under the title.
+  body.scrollTop = rect(pool).top - rect(body).top + body.scrollTop + 100;
+  await expect.poll(() => body.scrollTop).toBeGreaterThan(6);
+  expect(rect(title).top).toBe(titleTop);
+  expect(Math.abs(rect(pool).top - rect(body).top)).toBeLessThanOrEqual(1);
+  expect(rect(pool).top).toBeGreaterThanOrEqual(rect(band).bottom - 1);
+  // The first row in view starts at or below the band's edge: nothing is drawn across the band.
+  const rows = [...body.querySelectorAll("li")].filter((row) => rect(row).bottom > rect(body).top);
+  const [first] = rows.sort((one, two) => rect(one).top - rect(two).top);
+  expect(first).toBeDefined();
+  const at = document.elementFromPoint(rect(body).left + 40, rect(body).top + 1)!;
+  expect(band.contains(at)).toBe(false);
+  expect(inView(control(en.feature.expand).element(), section())).toBe(true);
+  await view.unmount();
+});
+
+test("the action row is a footer inside the frame with even padding, and the last row scrolls into view above it", async () => {
+  await i18nReady;
+  await page.viewport(1280, 800);
+  const view = await render(compactCard());
+  await expect.element(control(en.feature.expand)).toBeVisible();
+  const body = scroller();
+  const bar = footer();
+  expect(getComputedStyle(bar).backgroundColor).not.toMatch(/rgba\(.*, 0(\.\d+)?\)$|transparent/u);
+  expect(rect(bar).bottom).toBeLessThanOrEqual(rect(section()).bottom);
+  expect(rect(bar).top).toBeGreaterThanOrEqual(rect(body).bottom);
+  // The buttons have the same room above and below, inside the frame.
+  const button = rect(control(en.feature.expand).element());
+  expect(
+    Math.abs(button.top - rect(bar).top - (rect(bar).bottom - button.bottom)),
+  ).toBeLessThanOrEqual(1);
+  expect(rect(bar).bottom - button.bottom).toBeGreaterThanOrEqual(8);
+  // The last row scrolls to just above the footer, none of it under the footer.
+  body.scrollTop = body.scrollHeight;
+  await expect
+    .poll(() => body.scrollTop + body.clientHeight)
+    .toBeGreaterThanOrEqual(body.scrollHeight - 1);
+  const items = [...body.querySelectorAll("li")];
+  const last = items.at(-1)!;
+  expect(rect(last).bottom).toBeLessThanOrEqual(rect(bar).top + 1);
+  expect(rect(last).top).toBeGreaterThanOrEqual(rect(body).top);
+  // The footer's own pixels are its own: a point in it lands on it, not on a row.
+  const under = document.elementFromPoint(rect(bar).left + 4, rect(bar).top + 4)!;
+  expect(bar.contains(under)).toBe(true);
+  await view.unmount();
+});
+
+test("the choice holds from one card to the next until the page is left", async () => {
+  await i18nReady;
+  await page.viewport(1280, 800);
+  const shared = registry();
+  const first = await render(compactCard(shared));
+  await control(en.feature.expand).click();
+  await expect.element(control(en.feature.collapse)).toBeVisible();
+  await first.unmount();
+  const second = await render(compactCard(shared));
+  await expect.element(control(en.feature.collapse)).toBeVisible();
+  expect(rect(section()).height).toBeGreaterThan(innerHeight / 2 + 100);
+  await second.unmount();
+  // A new visit, a new registry, starts compact again.
+  const third = await render(compactCard());
+  await expect.element(control(en.feature.expand)).toBeVisible();
+  await third.unmount();
+});
+
+test("a card that fits in half the window, or sits in a panel, offers no Expand", async () => {
+  await i18nReady;
+  await page.viewport(1280, 800);
+  const short = await render(card(500, { floating: true, maxHeight: 740, short: true }));
+  await expect.element(page.getByRole("button", { name: en.feature.close })).toBeVisible();
+  expect(page.getByRole("button", { name: en.feature.expand }).query()).toBeNull();
+  await short.unmount();
+  // A card in a panel (not floating) is not capped and has no control, however tall.
+  const panel = await render(card(500, { maxHeight: 740 }));
+  await expect.element(page.getByRole("button", { name: en.feature.close })).toBeVisible();
+  expect(page.getByRole("button", { name: en.feature.expand }).query()).toBeNull();
+  expect(rect(section()).height).toBeGreaterThan(innerHeight / 2 + 100);
+  await panel.unmount();
 });
