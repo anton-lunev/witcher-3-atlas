@@ -1,9 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   entryAtom,
   isSettledFailure,
   stringsAtom,
@@ -19,7 +20,7 @@ import { WorldView } from "../ui/WorldView.tsx";
 export function Home(): ReactNode {
   const { t } = useTranslation();
   const entry = useDataAtom(entryAtom);
-  const strings = useDataAtom(stringsAtom(DEFAULT_LOCALE));
+  const strings = useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom)));
   const worldView = useDataAtom(worldViewAtom);
   const loadedEntry = successOf(entry);
   const regions = loadedEntry?.regions;

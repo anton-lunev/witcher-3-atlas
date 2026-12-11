@@ -5,6 +5,8 @@ import { beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { RegionId } from "../../src/data/schema.ts";
+import { browserLocale } from "../../src/i18n/locales.ts";
+import { defaultLocale, locales } from "../../src/i18n/settings.ts";
 import {
   DEFAULT_FILTERS,
   filtersAtom,
@@ -84,7 +86,7 @@ test("a stored value that fails its schema, or is not JSON, falls back to the de
   await mount();
   await expect.element(page.getByText("hidden: hidden /")).toBeVisible();
   await expect.element(page.getByText("view: none")).toBeVisible();
-  await expect.element(page.getByText("locale: en")).toBeVisible();
+  await expect.element(page.getByText(`locale: ${browserLocale()}`)).toBeVisible();
   await expect.element(page.getByText("spoilers: 0")).toBeVisible();
 });
 
@@ -122,15 +124,22 @@ test("a view stored with the retired layer still reads as the view", async () =>
   await expect.element(page.getByText("view: 1,2,4")).toBeVisible();
 });
 
-test("stored values with the right shape are read", async () => {
+test("a stored locale the atlas does not ship reads as the browser's first language", async () => {
   localStorage.setItem("atlas.locale", JSON.stringify("pl"));
+  await mount();
+  await expect.element(page.getByText(`locale: ${browserLocale()}`)).toBeVisible();
+});
+
+test("stored values with the right shape are read", async () => {
+  const shipped = locales.at(-1) ?? defaultLocale;
+  localStorage.setItem("atlas.locale", JSON.stringify(shipped));
   localStorage.setItem("atlas.spoilers", JSON.stringify(["q1", "q2"]));
   localStorage.setItem(
     "atlas.filters",
     JSON.stringify({ hiddenCategories: [], hiddenExpansions: ["blood-and-wine"] }),
   );
   await mount();
-  await expect.element(page.getByText("locale: pl")).toBeVisible();
+  await expect.element(page.getByText(`locale: ${shipped}`)).toBeVisible();
   await expect.element(page.getByText("spoilers: 2")).toBeVisible();
   await expect.element(page.getByText("hidden: / blood-and-wine")).toBeVisible();
 });

@@ -1,5 +1,6 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   catalogStringsAtom,
   isSettledFailure,
   itemCatalogAtom,
@@ -20,7 +21,10 @@ export type ItemCatalogState =
 // `enabled` is first true: about 120 KB gzipped together, never at page load.
 export function useItemCatalog(enabled: boolean): ItemCatalogState {
   const catalogResult = useOptionalDataAtom(enabled, itemCatalogAtom);
-  const stringsResult = useOptionalDataAtom(enabled, catalogStringsAtom(DEFAULT_LOCALE));
+  const stringsResult = useOptionalDataAtom(
+    enabled,
+    catalogStringsAtom(useAtomValue(activeLocaleAtom)),
+  );
   if (!enabled) return { _tag: "off" };
   if (isSettledFailure(catalogResult) || isSettledFailure(stringsResult)) return { _tag: "failed" };
   const catalog = successOf(catalogResult);

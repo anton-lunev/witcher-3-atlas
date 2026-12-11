@@ -98,6 +98,8 @@ export interface SearchData {
   readonly strings: StringsFile | undefined;
   readonly legend: LegendFile | undefined;
   readonly entry: AtlasEntry | undefined;
+  // The interface's language, i18next's when absent; given by a component so the compiler sees it.
+  readonly language?: string | undefined;
 }
 
 const game = (strings: StringsFile | undefined, id: StringId | undefined): string | undefined => {
@@ -474,22 +476,25 @@ export const labelOf = (row: SearchRow): string =>
 
 const NUMBER_SUFFIX = /\s*\(\s*\d+\s*\)\s*$/u;
 
+// The language too: pin words such as "beehive" are indexed in the interface's language.
 const built = new WeakMap<
   SearchFile,
-  { readonly key: SearchData; readonly index: MiniSearchIndex }
+  { readonly key: SearchData; readonly language: string; readonly index: MiniSearchIndex }
 >();
 
 export function buildIndex(data: SearchData): SearchIndex {
+  const language = data.language ?? i18next.language;
   const existing = built.get(data.file);
   if (
     existing !== undefined &&
     existing.key.strings === data.strings &&
     existing.key.legend === data.legend &&
-    existing.key.entry === data.entry
+    existing.key.entry === data.entry &&
+    existing.language === language
   ) {
     return existing.index;
   }
   const index = new MiniSearchIndex(data);
-  built.set(data.file, { key: data, index });
+  built.set(data.file, { key: data, language, index });
   return index;
 }

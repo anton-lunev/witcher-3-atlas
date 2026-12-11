@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../lib/utils.ts";
 import { NOTICE, QUIET_LINK } from "./classes.ts";
+import { LanguageSwitch } from "./LanguageSwitch.tsx";
 
 export function Attribution({ className, ...props }: ComponentProps<"footer">): ReactNode {
   const { t } = useTranslation();
@@ -16,6 +17,7 @@ export function Attribution({ className, ...props }: ComponentProps<"footer">): 
       >
         {t("nav.about")}
       </Button>
+      <LanguageSwitch />
     </footer>
   );
 }

@@ -3,14 +3,15 @@ import { AtomRegistry } from "effect/reactivity";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
-import { loadLocaleFont } from "./fonts.ts";
-import i18n, { i18nReady } from "./i18n/i18n.ts";
+import { i18nReady } from "./i18n/i18n.ts";
+import { applyLocale } from "./i18n/switch-locale.ts";
 import { createAppRouter } from "./router.tsx";
-import { migrateJournalKey } from "./state/preferences.ts";
+import { localeAtom, migrateJournalKey } from "./state/preferences.ts";
 
-// i18next settles its language after `init` has run, so the face waits for it.
+const registry = AtomRegistry.make();
+// The stored or detected locale, its face and its strings before the first render.
 await i18nReady;
-await loadLocaleFont(i18n.language);
+await applyLocale(registry, registry.get(localeAtom));
 
 // Storage that refuses access (a blocked site) leaves the old key as it is.
 try {
@@ -19,7 +20,7 @@ try {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App router={createAppRouter()} registry={AtomRegistry.make()} />
+    <App router={createAppRouter()} registry={registry} />
   </StrictMode>,
 );
 

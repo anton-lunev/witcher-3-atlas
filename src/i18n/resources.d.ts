@@ -449,6 +449,10 @@ export default interface Resources {
       "wonFromCount_one": "Won from {{formatted}} player",
       "wonFromCount_other": "Won from {{formatted}} players"
     },
+    "language": {
+      "choose": "Language: {{name}}",
+      "heading": "Language"
+    },
     "layout": {
       "card": "Place",
       "choose": "Choose a panel",

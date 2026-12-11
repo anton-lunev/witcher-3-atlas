@@ -1,10 +1,10 @@
-import { RegistryContext } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { createContext, type ReactNode, use, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   isSettledFailure,
   lootAtom,
   searchAtom,
@@ -509,7 +509,7 @@ function ItemTip(props: { readonly id: ItemId }): ReactNode {
   const { t } = useTranslation();
   const loot = successOf(useDataAtom(lootAtom));
   const catalog = use(ItemTips)?.catalog;
-  const mainStrings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const mainStrings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const strings = catalog?.strings ?? mainStrings;
   const item = catalog?.items.get(props.id) ?? loot?.items.find((each) => each.id === props.id);
   const shards = loot?.details ?? [];

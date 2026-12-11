@@ -3,7 +3,7 @@ import { Button } from "@ui-sdk/react/button";
 import { use, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  DEFAULT_LOCALE,
+  activeLocaleAtom,
   interiorsAtom,
   legendAtom,
   stringsAtom,
@@ -96,7 +96,7 @@ export function ClusterCard(props: {
   const { t, i18n } = useTranslation();
   const map = useMap();
   const box = useRef<HTMLElement>(null);
-  const strings = successOf(useDataAtom(stringsAtom(DEFAULT_LOCALE)));
+  const strings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const legend = successOf(useDataAtom(legendAtom));
   const region = useRegionParam();
   const index = successOf(useDataAtom(interiorsAtom(region)));
