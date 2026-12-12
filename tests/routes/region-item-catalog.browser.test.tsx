@@ -3,20 +3,16 @@
 // (section 6.22, An item with no place): the catalogue loads with the tab, a row says it has no
 // place, and its view leads to a diagram's pins or a quest.
 import { Schema } from "effect";
-import OlMap from "ol/Map";
-import type BaseLayer from "ol/layer/Base";
-import type VectorLayer from "ol/layer/Vector";
-import type Cluster from "ol/source/Cluster";
-import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import { AtlasEntry, SearchFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { CATALOG_FILES, LOOT_REQUEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, serve, urlOf } from "../browser.ts";
 import { openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
+import { choose, openTab, panel, watchItemMap } from "./item-map.ts";
 
 const CATALOG = "data/items/catalog.eeeeeeeeeeeeeeee.json";
 const ITEM_STRINGS = "data/strings/items-en.ffffffffffffffff.json";
@@ -185,11 +181,11 @@ const FILES: Readonly<Record<string, unknown>> = {
   },
 };
 
-let added: MockInstance<OlMap["addLayer"]>;
+let itemMap: ReturnType<typeof watchItemMap>;
 beforeEach(async () => {
   await prepare();
   serve(FILES);
-  added = vi.spyOn(OlMap.prototype, "addLayer");
+  itemMap = watchItemMap();
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -197,31 +193,11 @@ afterEach(async () => {
   await page.viewport(1920, 1080);
 });
 
-const highlighted = () =>
-  (
-    ((added.mock.contexts.at(-1) as OlMap | undefined)?.getLayers().getArray() ?? []).find(
-      (layer: BaseLayer) =>
-        layer.get("overlay") === "pins" && layer.getZIndex() === HIGHLIGHT_PIN_LAYER_Z,
-    ) as VectorLayer<Cluster> | undefined
-  )
-    ?.getSource()
-    ?.getSource()
-    ?.getFeatures()
-    .map((pin) => String(pin.getId())) ?? [];
-const panel = () => page.getByRole("region", { name: en.items.browse.heading });
 const rowNames = () =>
   panel()
     .getByRole("button", { name: /^(Show where|How) to get / })
     .elements()
     .map((row) => row.getAttribute("aria-label")?.replace(/^(Show where|How) to get /u, ""));
-const choose = async (label: string, option: string) => {
-  await panel().getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-};
-const openTab = async () => {
-  await page.getByRole("tab", { name: en.items.browse.heading }).click();
-  await expect.element(panel()).toBeVisible();
-};
 const catalogRow = (name: string) =>
   panel().getByRole("button", { name: fill(en.items.browse.chooseCatalog, { name }) });
 const viewHeading = (name: string) =>
@@ -340,7 +316,7 @@ test("a crafted item with no place lists its diagram, and the diagram's view dra
   await expect.poll(() => button.getAttribute("aria-current")).toBe("true");
   await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
   // No pins and no fit for the crossbow itself.
-  expect(highlighted()).toEqual([]);
+  expect(itemMap.highlighted()).toEqual([]);
   await expect.element(page.getByRole("button", { name: en.items.fit })).not.toBeInTheDocument();
   await page
     .getByRole("button", {
@@ -349,7 +325,7 @@ test("a crafted item with no place lists its diagram, and the diagram's view dra
     .click();
   await expect.poll(() => param("item")).toBe(DIAGRAM);
   await expect.element(viewHeading("Diagram: Fixture Crossbow")).toBeVisible();
-  await expect.poll(() => highlighted().length).toBeGreaterThan(0);
+  await expect.poll(() => itemMap.highlighted().length).toBeGreaterThan(0);
   await expect.element(page.getByRole("button", { name: en.items.fit })).toBeVisible();
 });
 
@@ -472,7 +448,7 @@ test("an essence lists the creatures that drop it and lights up the nests that m
     .toBeVisible();
   // The nest says it may hold the essence, so no line repeats it.
   await expect.element(page.getByText(en.items.containerLoot)).not.toBeInTheDocument();
-  await expect.poll(() => highlighted().length).toBe(1);
+  await expect.poll(() => itemMap.highlighted().length).toBe(1);
 });
 
 test("an item in a quest's loot links the quest, and a shop no merchant stands for is named", async () => {
@@ -482,7 +458,7 @@ test("an item in a quest's loot links the quest, and a shop no merchant stands f
   await expect.element(viewHeading("Fixture Ration")).toBeVisible();
   await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
   await expect.element(page.getByText(en.items.soldUnplaced)).toBeVisible();
-  expect(highlighted()).toEqual([]);
+  expect(itemMap.highlighted()).toEqual([]);
   // Named for the loot, so it differs from a reward's link to the same quest; an agent reaches it.
   const link = fill(en.catalog.questLinkOf, {
     label: fill(en.catalog.questLink, { name: "The Fixture Errand" }),
