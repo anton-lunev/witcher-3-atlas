@@ -853,6 +853,17 @@ img[data-decoding] {
   opacity: 0;
 }
 
+/* The drawer loads its driver lazily. Until it arrives the tabs can still raise the sheet,
+   but the handle cannot resize it. */
+.w3-panel-sheet:not([data-driver]) {
+  @apply fixed inset-x-0 z-20;
+  top: max(var(--spacing-w3-top-row), 100dvh - var(--sheet-top));
+
+  & [data-slot="drawer-handle"] {
+    visibility: hidden;
+  }
+}
+
 [data-driver="pointer"][data-dragging] {
   will-change: translate;
 }

@@ -64,7 +64,7 @@ export function PanelSheet(props: PanelSheetProps): ReactNode {
           event.stopPropagation();
           props.onEscape();
         }}
-        className="flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col w3-frame w3-glass px-2.5"
+        className="w3-panel-sheet flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col w3-frame w3-glass px-2.5"
       >
         {/* The drawer keeps its full height for its snap points, but what it holds ends at the
             screen's bottom, so a scroller's last row can scroll into view at every height. */}

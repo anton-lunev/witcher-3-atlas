@@ -32,7 +32,9 @@ test("initial assets follow static imports once and keep conditional chunks sepa
     art: { ...file("art"), imports: ["shared"] },
     "src/routes/RegionRoute.tsx": file("guide"),
     "src/routes/Region.tsx": { ...file("map"), imports: ["shared"] },
-    "src/ui/PanelSheet.tsx": file("sheet"),
+    "src/ui/PanelSheet.tsx": { ...file("sheet"), dynamicImports: ["driver"] },
+    driver: { ...file("driver"), imports: ["shared", "physics"] },
+    physics: file("physics"),
     "src/items/ItemDialog.tsx": file("dialog"),
     "src/monsters/full/MonsterEntry.tsx": file("monster"),
   };
@@ -52,6 +54,8 @@ test("initial assets follow static imports once and keep conditional chunks sepa
     "assets/dialog.js",
     "assets/agent.js",
     "assets/sheet.js",
+    "assets/driver.js",
+    "assets/physics.js",
   ]);
   expect(assetsFor("bestiary", "en", false).extra).toEqual([
     "assets/en.js",
@@ -63,7 +67,7 @@ test("initial assets follow static imports once and keep conditional chunks sepa
   writeFileSync(join(dist, "assets/base.css"), "");
   writeFileSync(join(dist, "assets/home.css"), "");
   expect(checkBundle(dist)).toEqual([]);
-  writeFileSync(join(dist, "assets/about.js"), randomBytes(310000));
+  writeFileSync(join(dist, "assets/about.js"), randomBytes(320000));
   expect(checkBundle(dist)).toEqual([expect.stringContaining("about en JS gzip bytes")]);
   writeFileSync(
     join(dist, "assets/home.css"),
