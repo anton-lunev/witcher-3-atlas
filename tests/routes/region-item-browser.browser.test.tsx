@@ -194,6 +194,29 @@ test("a 4,000 item catalogue mounts one page and can find a name beyond it", asy
   await expect.poll(rowNames).toEqual(["Coin 9103990"]);
 });
 
+test("Escape clears the name first and the level field steps within the item bounds", async () => {
+  await openRegion("/fixture-land");
+  await openTab();
+  const filter = panel().getByRole("searchbox", { name: en.items.browse.filter });
+  await filter.fill("roo");
+  await expect.poll(rowNames).toEqual(["Fixture Root"]);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(filter).toHaveFocus();
+  await expect.element(filter).toHaveValue("");
+  await expect.poll(rowNames).toHaveLength(5);
+
+  const level = panel().getByRole("textbox", { name: en.items.browse.levelFrom });
+  await level.fill("12");
+  await userEvent.keyboard("{Home}");
+  await expect.element(level).toHaveValue("1");
+  await userEvent.keyboard("{End}");
+  await expect.element(level).toHaveValue("100");
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(level).toHaveValue("99");
+  await level.fill("");
+  await expect.poll(rowNames).toHaveLength(5);
+});
+
 test("the tab filters by category, level, quality and name, and sorts by level, then name", async () => {
   await openRegion("/fixture-land");
   await openTab();

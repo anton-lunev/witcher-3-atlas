@@ -36,6 +36,21 @@ afterEach(() => {
   restoreUrl();
 });
 
+test("monster levels start at zero, step past 100 and clear to an unbounded range", async () => {
+  await openApp("/fixture-land");
+  await tab().click();
+  const level = library().getByRole("textbox", { name: en.monster.browse.levelFrom });
+  await level.fill("100");
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.element(level).toHaveValue("101");
+  await expect.element(row(wolf)).not.toBeInTheDocument();
+  await userEvent.keyboard("{Home}");
+  await expect.element(level).toHaveValue("0");
+  await level.fill("");
+  await expect.element(level).toHaveValue("");
+  await expect.element(row(wolf)).toBeVisible();
+});
+
 test("keyboard selection moves focus into the view and Escape returns it to the tab", async () => {
   await openApp("/fixture-land");
   await tab().click();
