@@ -78,6 +78,7 @@ export function featureDescription(
   feature: Feature,
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
+  includeType = true,
 ): string | undefined {
   const row = legendRow(legend?.pinTypes, feature.pinType);
   const own = textOf(strings, feature.descriptionStringId);
@@ -88,7 +89,10 @@ export function featureDescription(
     kind !== undefined &&
     !/[.!?\n]/u.test(sentence) &&
     sentence.toLocaleLowerCase().endsWith(` ${plainGameText(kind).toLocaleLowerCase()}`);
-  return (label ? undefined : own) ?? textOf(strings, row?.descriptionStringId);
+  return (
+    (label ? undefined : own) ??
+    (includeType ? textOf(strings, row?.descriptionStringId) : undefined)
+  );
 }
 
 // The game's text markup: <br> breaks a line; colour, font and icon tags have no plain-text form.

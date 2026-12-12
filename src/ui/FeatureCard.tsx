@@ -235,7 +235,7 @@ function FeatureDetails({
   const strings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const legend = successOf(useDataAtom(legendAtom));
   const quests = successOf(useDataAtom(questsAtom(region)));
-  const description = featureDescription(feature, strings, legend);
+  const description = featureDescription(feature, strings, legend, entrance === undefined);
   const starting = quests === undefined ? [] : questsStartedAt(quests.quests, feature.id);
   const started = questItems(starting, quests);
   // A treasure the journal's objectives lead to, linked by the quest's own data (docs/ui.md §6.8).
