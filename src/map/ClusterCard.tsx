@@ -28,11 +28,12 @@ import { FoundCheck } from "../ui/FoundToggle.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { useMap } from "./MapContext.ts";
 import { usePinArt } from "./pin-art.ts";
+import { positionPopup } from "./popup-position.ts";
+
+export { cardPosition } from "./popup-position.ts";
 
 // docs/ui.md section 12.
 export const CLUSTER_CARD_ROWS = 8;
-// docs/ui.md section 12: beside the badge's 15 px radius.
-const CARD_OFFSET = 20;
 
 const ROW = listRow({ kind: "cluster" });
 
@@ -72,18 +73,6 @@ function rowsOf(
   });
 }
 
-// Beside the point, flipped to its left or shifted up and in to stay inside the area.
-export function cardPosition(
-  point: { readonly x: number; readonly y: number },
-  card: { readonly width: number; readonly height: number },
-  area: { readonly width: number; readonly height: number },
-): { readonly left: number; readonly top: number } {
-  const right = point.x + CARD_OFFSET;
-  const left = right + card.width > area.width ? point.x - CARD_OFFSET - card.width : right;
-  const top = Math.min(point.y - CARD_OFFSET, area.height - card.height);
-  return { left: Math.round(Math.max(left, 0)), top: Math.round(Math.max(top, 0)) };
-}
-
 export function ClusterCard(props: {
   readonly members: ReadonlyArray<Feature>;
   readonly x: number;
@@ -112,25 +101,7 @@ export function ClusterCard(props: {
   const shown = rows.slice(0, CLUSTER_CARD_ROWS);
   const more = rows.length - shown.length;
   const { x, y } = props;
-  // Placed again whenever the card's size changes, as when its names arrive or a long one widens it.
-  useLayoutEffect(() => {
-    const card = box.current;
-    const area = card?.offsetParent;
-    if (card === null || !(area instanceof HTMLElement)) return;
-    const place = (): void => {
-      const { left, top } = cardPosition(
-        { x, y },
-        { width: card.offsetWidth, height: card.offsetHeight },
-        { width: area.clientWidth, height: area.clientHeight },
-      );
-      card.style.left = `${left}px`;
-      card.style.top = `${top}px`;
-    };
-    place();
-    const resized = new ResizeObserver(place);
-    resized.observe(card);
-    return () => resized.disconnect();
-  }, [x, y]);
+  useLayoutEffect(() => positionPopup(box.current, x, y, "cluster"), [x, y]);
   const backToMap = (): void => {
     if (box.current?.contains(document.activeElement)) {
       map.getTargetElement()?.focus({ preventScroll: true });

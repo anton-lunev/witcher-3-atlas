@@ -1,4 +1,3 @@
-import { isDismissKey } from "../shortcuts/escape.ts";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { FeatureId } from "../data/schema.ts";
 import { QuestStartTip } from "../quests/QuestStartCard.tsx";
@@ -11,6 +10,7 @@ import {
   attachMapInteractions,
   HOVER_DELAY_MS,
   separatingResolution,
+  takeMapEscape,
   type ClusterTarget,
   type MapHandlers,
   type StartTarget,
@@ -44,16 +44,18 @@ export function MapInteractions(props: MapHandlers): ReactNode {
     clearTimeout(hiding.current);
     hiding.current = undefined;
   };
-  const hide = (): void => {
+  const cancelTimers = (): void => {
     clearTimeout(showing.current);
     keep();
+  };
+  const hide = (): void => {
+    cancelTimers();
     overCard.current = false;
     setCard(undefined);
   };
   // Time to move the pointer from the cluster onto its card.
   const release = (): void => {
-    clearTimeout(showing.current);
-    keep();
+    cancelTimers();
     if (overCard.current) return;
     hiding.current = setTimeout(() => {
       // A card that holds the focus stays, as a pinned one does, so the focus is not lost with it.
@@ -67,8 +69,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
       release();
       return;
     }
-    keep();
-    clearTimeout(showing.current);
+    cancelTimers();
     const show = () =>
       setCard((current) => (current?.pinned ? current : { target, pinned: false }));
     if (card === undefined) showing.current = setTimeout(show, HOVER_DELAY_MS);
@@ -79,8 +80,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
       hide();
       return;
     }
-    clearTimeout(showing.current);
-    keep();
+    cancelTimers();
     setCard({ target, pinned: true });
   });
 
@@ -98,8 +98,8 @@ export function MapInteractions(props: MapHandlers): ReactNode {
       {
         onClusterHover: (target) => hoverCluster(target),
         onClusterPin: (target) => pinCluster(target),
-        onPinHover: (target) => setTip(target),
-        onStartHover: (target) => setStartTip(target),
+        onPinHover: setTip,
+        onStartHover: setStartTip,
       },
     );
     return () => {
@@ -109,21 +109,9 @@ export function MapInteractions(props: MapHandlers): ReactNode {
     };
   }, [map]);
 
-  // While a card shows, Escape closes only the card, out of reach of the page's and the map's own
-  // Escape; a dialog or a text field still takes its Escape first.
   const closeOnEscape = useEffectEvent((event: KeyboardEvent) => {
-    if (!isDismissKey(event) || event.defaultPrevented) return;
-    const path = event.composedPath();
-    const owner = path.some(
-      (node) =>
-        node instanceof Element &&
-        node.matches(
-          'dialog, [role="dialog"], [role="alertdialog"], input, textarea, select, [contenteditable]',
-        ),
-    );
-    if (owner) return;
-    event.preventDefault();
-    event.stopPropagation();
+    const path = takeMapEscape(event);
+    if (path === undefined) return;
     if (path.some((node) => node instanceof Element && node.hasAttribute("data-cluster-card"))) {
       map.getTargetElement()?.focus({ preventScroll: true });
     }

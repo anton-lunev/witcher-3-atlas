@@ -115,14 +115,7 @@ export function planGlides<Pin>(
 const UNSTARTED = Number.POSITIVE_INFINITY;
 
 // Clusters that move from one spot to another without a zoom, as a spread opens or closes.
-export function moveGlides(
-  glides: ReadonlyArray<{
-    readonly feature: Feature;
-    readonly from: Coordinate;
-    readonly to: Coordinate;
-  }>,
-  planned: number,
-): PinMotion | undefined {
+export function moveGlides(glides: ReadonlyArray<Glide>, planned: number): PinMotion | undefined {
   if (glides.length === 0) return undefined;
   return {
     planned,
