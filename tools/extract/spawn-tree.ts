@@ -72,9 +72,38 @@ export interface Occurrence {
   readonly level?: LevelChange | undefined;
   // The attitude group a `CSpawnTreeInitializerAttitude` gives at spawn: the entry's, else its party's.
   readonly attitudeGroup?: string | undefined;
+  // The tag of the area the creature guards (`CSpawnTreeInitializerGuardArea.guardAreaTag`).
+  readonly guardArea?: string | undefined;
 }
 
 export const ATTITUDE_INITIALIZER = "CSpawnTreeInitializerAttitude";
+const GUARD_AREA_INITIALIZER = "CSpawnTreeInitializerGuardArea";
+
+// A guard area tag on the way down the tree; `holds` when its initializer overrides deeper ones.
+interface GuardArea {
+  readonly tag: string;
+  readonly holds: boolean;
+}
+
+// A deeper guard area replaces the outer one unless that sets `overrideDeepInitializers`, as the
+// living world's branches do over their included templates' generic tags (data-sources, Monsters).
+function guardAreaOf(
+  file: Resource,
+  handles: ReadonlyArray<number>,
+  outer: GuardArea | undefined,
+): GuardArea | undefined {
+  if (outer?.holds === true) return outer;
+  let area = outer;
+  for (const index of handles) {
+    const initializer = file.chunks[index];
+    if (initializer?.className !== GUARD_AREA_INITIALIZER) continue;
+    const fields = chunkFields(file, initializer);
+    const tag = fields.string("guardAreaTag");
+    if (tag === undefined || tag === "") continue;
+    area = { tag, holds: fields.boolean("overrideDeepInitializers") === true };
+  }
+  return area;
+}
 
 // The last attitude initializer's group among the chunks `handles` point to.
 export function attitudeGroupOf(
@@ -239,6 +268,7 @@ interface WalkContext {
   // The action point tags of an enclosing party entry's initializers.
   readonly inherited: ReadonlyArray<string>;
   readonly attitudeGroup?: string | undefined;
+  readonly guardArea?: GuardArea | undefined;
 }
 
 // A walked tree: the wanted creatures its nodes put to work, by definition name and defining
@@ -329,9 +359,24 @@ export function walkSpawnTree(
         }
         break;
       }
+      case "CSpawnTreeDecoratorInitializersList":
+        children({
+          ...context,
+          guardArea: guardAreaOf(
+            file,
+            handlesIn(chunk.properties["topInitializers"], []),
+            context.guardArea,
+          ),
+        });
+        break;
       case "CCreaturePartyEntry":
         children({
           ...context,
+          guardArea: guardAreaOf(
+            file,
+            handlesIn(chunk.properties["initializers"], []),
+            context.guardArea,
+          ),
           inherited: [
             ...context.inherited,
             ...actionPointTags(file, handlesIn(chunk.properties["initializers"], [])),
@@ -349,11 +394,12 @@ export function walkSpawnTree(
           const entry = found.get(key) ?? { name, definition, occurrences: [] };
           found.set(key, entry);
           const level = levelChangeOf(file, chunk);
-          const attitudeGroup =
-            attitudeGroupOf(file, handlesIn(chunk.properties["initializers"], [])) ??
-            context.attitudeGroup;
+          const initializers = handlesIn(chunk.properties["initializers"], []);
+          const attitudeGroup = attitudeGroupOf(file, initializers) ?? context.attitudeGroup;
+          const guardArea = guardAreaOf(file, initializers, context.guardArea)?.tag;
           entry.occurrences.push({
             ...(attitudeGroup === undefined ? {} : { attitudeGroup }),
+            ...(guardArea === undefined ? {} : { guardArea }),
             conditions: context.conditions,
             slot: context.slot,
             apTags: [...new Set([...context.inherited, ...actionPointTags(file, [chunk.index])])],
