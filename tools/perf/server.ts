@@ -6,6 +6,11 @@ import { extname, join, normalize } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants } from "node:zlib";
+import { Schema } from "effect";
+import { EntryShard } from "../../src/seo/page-data.ts";
+import { entryShardUrl, framesUrl, siteUrl } from "../../src/seo/shards.ts";
+import { parseEntityPath } from "../../src/seo/site.ts";
+import { entityHtml, FramesFile, SiteFile } from "../../src/seo/worker.ts";
 
 export interface PreviewServer {
   readonly origin: string;
@@ -95,10 +100,25 @@ function readHeaders(dist: string): ReadonlyArray<{
   return rules;
 }
 
-// The deploy target's asset rules on a built folder: `_headers` caching, brotli for text, `.html`
-// resolution without the extension, 404.html for a missing path. An entry address the Worker
-// renders (`/items/…`) gets the app's index.html, as `vite preview` does.
-export async function startStatic(dist: string, port: number): Promise<PreviewServer> {
+// Pre-render the selected Worker pages so the browser opens the correct region behind the dialog.
+function workerPage(dist: string, path: string): string | undefined {
+  const read = (file: string): unknown => JSON.parse(readFileSync(join(dist, file), "utf8"));
+  const { site, origin } = Schema.decodeUnknownSync(SiteFile)(read(siteUrl("/")));
+  const address = parseEntityPath(path, site);
+  if (address === undefined || !site.workerTypes.includes(address.type)) return undefined;
+  const frames = Schema.decodeUnknownSync(FramesFile)(read(framesUrl("/", address.lang)));
+  const shard = Schema.decodeUnknownSync(EntryShard)(read(entryShardUrl("/", address)));
+  const entry = shard[address.slug];
+  if (entry === undefined || typeof entry === "string")
+    throw new Error("missing Worker entry: " + path);
+  return entityHtml(frames, origin, entry);
+}
+
+export async function startStatic(
+  dist: string,
+  port: number,
+  paths: ReadonlyArray<string | undefined> = [],
+): Promise<PreviewServer> {
   const rules = readHeaders(dist);
   const packed = new Map<string, { readonly body: Buffer; readonly etag: string }>();
   const resolveFile = (pathname: string): { file: string; status: number } | undefined => {
@@ -109,16 +129,15 @@ export async function startStatic(dist: string, port: number): Promise<PreviewSe
       : [clean, `${clean}.html`, `${clean}/index.html`];
     for (const candidate of candidates) {
       const file = join(dist, candidate);
-      if (existsSync(file) && statSync(file).isFile()) return { file, status: 200 };
+      if (packed.has(file) || (existsSync(file) && statSync(file).isFile()))
+        return { file, status: 200 };
     }
-    if (/^\/(?:[a-z]{2}\/)?items\/[^/]+$/.test(clean))
-      return { file: join(dist, "index.html"), status: 200 };
     return { file: join(dist, "404.html"), status: 404 };
   };
-  const pack = (file: string) => {
+  const pack = (file: string, html?: string) => {
     let entry = packed.get(file);
     if (entry === undefined) {
-      const raw = readFileSync(file);
+      const raw = html === undefined ? readFileSync(file) : Buffer.from(html);
       const body = COMPRESSED.has(extname(file))
         ? brotliCompressSync(raw, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
         : raw;
@@ -128,6 +147,11 @@ export async function startStatic(dist: string, port: number): Promise<PreviewSe
     return entry;
   };
   // Compressed ahead, so no first request waits on the compressor.
+  for (const path of paths) {
+    if (path === undefined || existsSync(join(dist, path + ".html"))) continue;
+    const html = workerPage(dist, path);
+    if (html !== undefined) pack(join(dist, path + ".html"), html);
+  }
   for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true })) {
     if (entry.isFile() && COMPRESSED.has(extname(entry.name)) && !entry.name.endsWith(".map")) {
       pack(join(entry.parentPath, entry.name));
@@ -136,7 +160,7 @@ export async function startStatic(dist: string, port: number): Promise<PreviewSe
   const handle = (request: IncomingMessage, response: ServerResponse) => {
     const url = new URL(request.url ?? "/", "http://x");
     const found = resolveFile(url.pathname);
-    if (found === undefined || !existsSync(found.file)) {
+    if (found === undefined || (!packed.has(found.file) && !existsSync(found.file))) {
       response.writeHead(404).end();
       return;
     }

@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 import { CPU_SLOWDOWN, FAST_4G } from "./cdp.ts";
 import { type Meta, markdown } from "./report.ts";
 import { machineLoad } from "./load.ts";
-import { type Result, runAll } from "./scenarios.ts";
+import { DESKTOP, type Result, runAll } from "./scenarios.ts";
 import { startPreview, startStatic } from "./server.ts";
 import { readTargets } from "./targets.ts";
 
@@ -36,14 +36,28 @@ if (values.out === undefined) {
   process.exit(1);
 }
 
+const runs = Number(values.runs);
+const useSeconds = Number(values["use-seconds"]);
+if (
+  !Number.isSafeInteger(runs) ||
+  runs < 1 ||
+  !Number.isFinite(useSeconds) ||
+  useSeconds <= 0 ||
+  !["on", "off"].includes(values.gpu) ||
+  !["static", "preview"].includes(values.server) ||
+  !values.query.trim()
+) {
+  throw new Error(USAGE);
+}
 const out = resolve(values.out);
 const dist = resolve(values.dist);
 mkdirSync(out, { recursive: true });
 const saves = values.save.length > 0 ? values.save : [".fixture-game/saves/fixture-68.sav"];
-const targets = readTargets(dist);
+const targets = readTargets(dist, DESKTOP, values.server === "preview");
 const server = await (values.server === "preview" ? startPreview : startStatic)(
   dist,
   Number(values.port),
+  [targets.bestiaryPath, targets.itemPath],
 );
 // A hardware GPU, as a visitor has: headless Chromium otherwise draws canvases with SwiftShader.
 const GPU_ARGS = [
@@ -80,11 +94,11 @@ try {
     dist,
     targets,
     out,
-    runs: Number(values.runs),
+    runs,
     profile: new Set(values.profile.split(",").filter((name) => name !== "")),
     saves: saves.map((file) => resolve(file)),
     query: values.query,
-    useSeconds: Number(values["use-seconds"]),
+    useSeconds,
     only: values.only === undefined ? undefined : new RegExp(values.only),
     log: (line) => console.log(`[perf] ${line}`),
   });
@@ -105,7 +119,7 @@ const meta: Meta = {
   date: new Date().toISOString(),
   commit,
   chromium: browser.version(),
-  runs: Number(values.runs),
+  runs,
   cpu: CPU_SLOWDOWN,
   server: values.server,
   renderer,
@@ -115,3 +129,5 @@ const meta: Meta = {
 writeFileSync(join(out, "report.json"), `${JSON.stringify({ meta, results }, undefined, 2)}\n`);
 writeFileSync(join(out, "report.md"), markdown(meta, results));
 console.log(`[perf] wrote ${join(out, "report.md")} and report.json (${results.length} scenarios)`);
+if (results.length === 0 || results.some((result) => result.status === "failed"))
+  process.exitCode = 1;
