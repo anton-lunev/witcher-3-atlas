@@ -17,7 +17,6 @@ import { type IndoorAt, levelShown } from "../interiors/plans.ts";
 import type { Filters } from "../state/preferences.ts";
 import { EMPTY_ALIASES, progressKeyOf, type ProgressAliases } from "../state/feature-progress.ts";
 import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts";
-import { PIN_ZOOM } from "./camera.ts";
 import { isVisible } from "./filters.ts";
 import { PIN_LAYER_Z } from "./layer-order.ts";
 import { prefersReducedMotion } from "./motion.ts";
@@ -56,11 +55,6 @@ export const SPLIT_LEVELS = 1;
 export const splitResolution = (minResolution: number): number => minResolution * 2 ** SPLIT_LEVELS;
 // docs/ui.md section 7.2: pins this close at the split zoom stack, since no zoom tells them apart.
 export const STACK_DISTANCE = 8;
-
-// docs/ui.md section 7.2: ungrouped pins whose centres lie this close fan out round their middle,
-// this far apart on the ring, from the place-name zoom in.
-export const FAN_DISTANCE = 30;
-export const FAN_SPACING = 36;
 
 // docs/ui.md section 7.2: half the game's 478 px label field, so a pin past the edge draws its name.
 export const PIN_RENDER_BUFFER = 250;
@@ -325,7 +319,7 @@ class PinCluster extends Cluster<PinFeature> {
   }
 
   // Exact-parity L∞ clustering using a 3×3 spatial hash grid instead of O(N) R-tree queries per pin.
-  private clusterBox(resolution: number, distance: number, splitAlone: boolean): void {
+  private clusterBox(resolution: number, distance: number): void {
     const mapDistance = resolution * distance;
     const sourcePins = this.source?.getFeatures() ?? [];
     const eligible: Array<PinFeature> = [];
@@ -339,7 +333,7 @@ class PinCluster extends Cluster<PinFeature> {
       if (pin === undefined) continue;
       const geometry = this.geometryFunction(pin);
       if (geometry === null) continue;
-      if (splitAlone && this.alone(pin)) {
+      if (this.alone(pin)) {
         aloneClusters.push(this.makeCluster(geometry.clone(), [pin]));
         continue;
       }
@@ -448,28 +442,6 @@ class PinCluster extends Cluster<PinFeature> {
       }
     }
   }
-  // Pins that would draw over each other each stand alone on a ring round their middle, in source
-  // order from the left, so every one can be read and clicked; their spots are kept in the data.
-  private fanOut(resolution: number): void {
-    this.clusterBox(resolution, FAN_DISTANCE, false);
-    const piles = this.features;
-    this.features = [];
-    for (const pile of piles) {
-      const { pins } = factsOf(pile);
-      const middle = pile.getGeometry();
-      if (pins.length < 2 || !(middle instanceof Point)) {
-        this.features.push(pile);
-        continue;
-      }
-      const [x = 0, y = 0] = middle.getCoordinates();
-      const radius = (FAN_SPACING / (2 * Math.sin(Math.PI / pins.length))) * resolution;
-      pins.forEach((pin, index) => {
-        const angle = Math.PI + (2 * Math.PI * index) / pins.length;
-        const spot = new Point([x + radius * Math.cos(angle), y + radius * Math.sin(angle)]);
-        this.features.push(this.makeCluster(spot, [pin]));
-      });
-    }
-  }
 
   protected override cluster(): void {
     if (this.resolution === undefined) return;
@@ -477,8 +449,6 @@ class PinCluster extends Cluster<PinFeature> {
     if (this.dense) {
       const distance = this.resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
       this.clusterGrid(this.resolution, distance);
-    } else if (!grouped && this.resolution <= PIN_ZOOM) {
-      this.fanOut(this.resolution);
     } else if (!grouped) {
       for (const pin of this.source?.getFeatures() ?? []) {
         const geometry = this.geometryFunction(pin);
@@ -487,7 +457,7 @@ class PinCluster extends Cluster<PinFeature> {
     } else {
       // At the split zoom only pins at about one spot stay together (docs/ui.md section 7.2).
       const distance = this.resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
-      this.clusterBox(this.resolution, distance, true);
+      this.clusterBox(this.resolution, distance);
     }
     this.normal.clear();
     for (const cluster of this.features) {

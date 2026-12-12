@@ -14,8 +14,6 @@ import { indoorAt } from "../../src/interiors/plans.ts";
 import {
   CLUSTER_DISTANCE,
   DENSE_CELL,
-  FAN_DISTANCE,
-  FAN_SPACING,
   PIN_OVERLAY,
   clusterMembers,
   createFeatureLayer,
@@ -983,7 +981,7 @@ test("a top-ranked signpost name may cover a group's badge", async () => {
 });
 
 test("in a pile of signposts only the names with a side clear of the pins and names show", async () => {
-  // 1 px apart, farther out than the place-name zoom, where pins at about one spot do not fan out.
+  // 2 m apart, at 2 m per px.
   const signs = ["a", "b", "c", "d", "e"].map((tag, step) => feature(tag, "RoadSign", 2 * step, 0));
   const { map, layer } = await mount(DEFAULT, signs, true);
   map.getView().setResolution(2);
@@ -1221,38 +1219,37 @@ test("with grouping off every pin is drawn alone at every zoom, even at one spot
   expect(groups(layer)).toEqual(["a", "bg", "cd", "f"]);
 });
 
-test("with grouping off, from the place-name zoom in, pins that would overlap fan out round their middle", async () => {
+test("with grouping off, every pin is drawn at its own spot at every zoom, overlapping ones too", async () => {
   const { map, layer, redraw } = await mount(DEFAULT, WITH_STACK);
   await redraw(() => setLayerGrouping(layer, false));
-  const spots = () =>
-    new Map(
-      layer
-        .getSource()!
-        .getFeatures()
-        .map((cluster) => {
-          const geometry = cluster.getGeometry();
-          return [
-            clusterMembers(cluster)[0]?.split("/").at(-1),
-            geometry instanceof Point ? geometry.getCoordinates() : [],
-          ] as const;
-        }),
-    );
-  // c and d, 2 px apart at 1 m per px: a ring of two round (101, 100), FAN_SPACING apart, c first on the left
-  const [cx = 0, cy = 0] = spots().get("c") ?? [];
-  const [dx = 0, dy = 0] = spots().get("d") ?? [];
-  expect([cx, cy, dx, dy].map((value) => Math.round(value * 100) / 100)).toEqual([
-    101 - FAN_SPACING / 2,
-    100,
-    101 + FAN_SPACING / 2,
-    100,
-  ]);
-  // f, alone, keeps its spot
-  expect(spots().get("f")).toEqual([-100, -100]);
-  expect(FAN_DISTANCE).toBeGreaterThan(2);
-  // farther out than the place-name zoom every pin is at its own spot
-  await redraw(() => map.getView().setResolution(2));
-  expect(spots().get("c")).toEqual([100, 100]);
-  expect(spots().get("d")).toEqual([102, 100]);
+  const view = map.getView();
+  // From farther out than the place-name zoom to four times closer; c and d lie 2 m apart.
+  for (const resolution of [2, 1, 0.5, 0.25]) {
+    await redraw(() => {
+      view.setCenter([100, 100]);
+      view.setResolution(resolution);
+    });
+    const drawn = layer
+      .getSource()!
+      .getFeatures()
+      .map((cluster) => {
+        const [id] = clusterMembers(cluster);
+        const pin = WITH_STACK.find((candidate) => candidate.id === id);
+        const geometry = cluster.getGeometry();
+        const at = geometry instanceof Point ? geometry.getCoordinates() : [];
+        const [x = 0, y = 0] = map.getPixelFromCoordinate(at);
+        const [ownX = 0, ownY = 0] = map.getPixelFromCoordinate([
+          pin?.position.x ?? Number.NaN,
+          pin?.position.y ?? Number.NaN,
+        ]);
+        return [id?.split("/").at(-1), Math.hypot(x - ownX, y - ownY)] as const;
+      });
+    expect(drawn.map(([tag]) => tag)).toEqual(expect.arrayContaining(["c", "d"]));
+    expect(
+      drawn.filter(([, off]) => !(off < 0.5)),
+      `at ${resolution} m per px`,
+    ).toEqual([]);
+  }
 });
 
 test("a hovered cluster of one type draws its count, and a hovered pin its label, above other pins", async () => {
