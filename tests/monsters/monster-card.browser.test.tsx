@@ -169,11 +169,11 @@ test("the card uses the spawn's drops and certainty together, falling back only 
   });
   const [legacy] = wolves.entries;
   const view = await render(card(legacy));
-  await expect.element(drops.getByText(en.catalog.may, { exact: true })).toBeVisible();
+  await expect.element(drops.getByText(en.monster.mayDrop, { exact: true })).toBeVisible();
   await view.rerender(card({ ...legacy, drops: wolf.drops }));
   await expect.element(drops.getByText(en.catalog.always, { exact: true })).toBeVisible();
   await view.rerender(card({ ...legacy, drops: wolf.drops, uncertainDrops: wolf.drops }));
-  await expect.element(drops.getByText(en.catalog.may, { exact: true })).toBeVisible();
+  await expect.element(drops.getByText(en.monster.mayDrop, { exact: true })).toBeVisible();
   await view.rerender(card({ ...legacy, drops: [] }));
   await expect.element(drops.getByText("Wolf Trophy")).toBeVisible();
   expect(drops.getByText("Wolf Pelt").query()).toBeNull();

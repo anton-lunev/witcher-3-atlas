@@ -66,7 +66,9 @@ export const CHECK_CONTROL = `${CONTROL} group/shortcut-check w3-sel-check flex 
 // them one block gap below (docs/ui.md §9.6).
 export const PANEL_TOOLS = "grid min-w-0 gap-w3-tools";
 export const PANEL_STACK = "grid min-w-0 gap-w3-block";
-// The one-line count over a list: "3,069 items", "130 monsters", "0 of 228 cards owned".
+export const GROUP_BAND =
+  "flex min-h-11 w-full items-center gap-2 bg-w3-row pt-0.5 pe-2 text-start uppercase";
+export const ROW_TITLE = "line-clamp-2 wrap-anywhere";
 export const COUNT_LINE = "text-w3-title w3-type-counter";
 
 export const CONTROL_FRAME =

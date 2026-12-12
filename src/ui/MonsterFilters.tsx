@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { PawPrintIcon } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { StringsFile } from "../data/schema.ts";
@@ -14,20 +15,25 @@ export function MonsterFilters(props: {
   readonly strings: StringsFile | undefined;
 }): ReactNode {
   const { t } = useTranslation();
+  const layerId = useId();
   const familiesId = useId();
   const hideCounts = useAtomValue(hideLegendCountsAtom);
   const { monsters, strings } = props;
   if (monsters.total === 0) return null;
   return (
     <div className="grid gap-1">
-      <FilterRow
-        name={t("monster.legend")}
-        ariaLabel={t("monster.layer")}
-        shown={monsters.on}
-        onToggle={monsters.setOn}
-        number={monsters.total}
-        hideCount={hideCounts}
-      />
+      <FilterGroup labelledBy={layerId}>
+        <FilterHeader id={layerId} name={t("monster.legend")} />
+        <FilterRow
+          name={t("monster.layer")}
+          ariaLabel={t("monster.layer")}
+          icon={<PawPrintIcon aria-hidden="true" className="size-5" />}
+          shown={monsters.on}
+          onToggle={monsters.setOn}
+          number={monsters.total}
+          hideCount={hideCounts}
+        />
+      </FilterGroup>
       {monsters.on && monsters.counts.length > 0 ? (
         <FilterGroup labelledBy={familiesId}>
           <FilterHeader id={familiesId} name={t("monster.families")} />

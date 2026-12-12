@@ -74,8 +74,6 @@ export interface SaveKnows {
   readonly quest: (quest: QuestId) => boolean;
 }
 
-// "Show only what my save knows": activity pins the save has no tag for, and quest starts of quests
-// it has no journal entry for, are hidden. Undefined while the filter is off or no save is active.
 export const saveKnowsOf = (
   source: SaveSource | undefined,
   filters: Pick<Filters, "onlyKnown">,

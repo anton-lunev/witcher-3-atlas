@@ -41,6 +41,7 @@ export function PanelSheet(props: PanelSheetProps): ReactNode {
           const own = target.closest('[role="dialog"]');
           if (
             event.key !== "Escape" ||
+            event.currentTarget.querySelector('[role="tooltip"][data-open]') !== null ||
             event.nativeEvent.isComposing ||
             props.onEscape === undefined ||
             own !== event.currentTarget ||

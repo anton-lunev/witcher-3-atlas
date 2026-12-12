@@ -249,9 +249,7 @@ test("the tab adds the items with no place, marked so, and Source and the filter
     ]);
   // Each says first that it has no place, then how to get it instead.
   await expect
-    .element(
-      catalogRow("Fixture Crossbow").getByText("Level 8 · No place on the map · Crafted from 1"),
-    )
+    .element(catalogRow("Fixture Crossbow").getByText("Level 8 · No place on the map · 1 recipe"))
     .toBeVisible();
   await expect
     .element(
@@ -454,7 +452,7 @@ test("an essence lists the creatures that drop it and lights up the nests that m
   await panel().getByRole("searchbox", { name: en.items.browse.filter }).fill("essence");
   await expect.poll(rowNames).toEqual(["Fixture Essence"]);
   await expect
-    .element(panel().getByText(fill(en.items.browse.kind.may, { formatted: "1" })))
+    .element(panel().getByText(fill(en.items.browse.kind.may_one, { formatted: "1" })))
     .toBeVisible();
   await panel().getByRole("button", { name: "Show where to get Fixture Essence" }).click();
   await expect.element(viewHeading("Fixture Essence")).toBeVisible();

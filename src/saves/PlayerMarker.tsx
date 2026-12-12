@@ -10,6 +10,7 @@ import {
   successOf,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
+import { useTranslation } from "react-i18next";
 import type { RegionId } from "../data/schema.ts";
 import { useMap } from "../map/MapContext.ts";
 import { artFile, artScale, usePixelRatio } from "../ui/gameUi.tsx";
@@ -38,6 +39,8 @@ const playerArtAtom = Atom.family((scale: number) =>
 // The chosen save's position, on the map of the region its world maps to (docs/ui.md 6.26).
 export function PlayerMarker(props: { readonly region: RegionId }): null {
   const map = useMap();
+  const { t } = useTranslation();
+  const label = t("save.playerMarker");
   const player = useAtomValue(shownSaveAtom)?.player;
   const here = player !== undefined && player.region === props.region;
   const artResult = useOptionalDataAtom(here, playerArtAtom(artScale(usePixelRatio())));
@@ -60,7 +63,8 @@ export function PlayerMarker(props: { readonly region: RegionId }): null {
       layer,
       x === undefined || y === undefined || yaw === undefined ? undefined : { x, y, yaw },
       art,
+      label,
     );
-  }, [layer, x, y, yaw, art]);
+  }, [layer, x, y, yaw, art, label]);
   return null;
 }

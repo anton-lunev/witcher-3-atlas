@@ -38,7 +38,7 @@ test("an imported save shows its progress, sends nothing, survives a reload and 
   await page.keyboard.press("Escape");
   await expect(card(page).getByText("From your save: Found")).toBeVisible();
   await expect.poll(() => found(page)).toBeGreaterThan(before);
-  await expect(chip(page)).toBeVisible();
+  await expect(chip(page)).toContainText("Imported save");
   expect(sent).toEqual([]);
 
   // Stored in IndexedDB: the same progress shows with no file chosen.

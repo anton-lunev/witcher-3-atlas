@@ -68,7 +68,7 @@ const FILES: Readonly<Record<string, unknown>> = {
   },
   "/data/legend.eeeeeeeeeeeeeeee.json": {
     pinTypes: [
-      { pinType: "Entrance", nameStringId: "9000200" },
+      { pinType: "Entrance", nameStringId: "9000200", descriptionStringId: "9000202" },
       { pinType: "RoadSign", nameStringId: "9000201" },
     ],
     categories: [
@@ -86,6 +86,7 @@ const FILES: Readonly<Record<string, unknown>> = {
       "9000001": "Fixture Crossing",
       "9000200": "Entrance",
       "9000201": "Signpost",
+      "9000202": "Leads into a cave or building.",
     },
   },
 };
@@ -142,6 +143,8 @@ test("Go inside zooms to the house, draws its floor and keeps the door selected"
   await open(`/fixture-land?x=0&y=0&res=1&sel=${DOOR}`);
   await expect.element(levelButton(GROUND)).not.toBeInTheDocument();
   const before = historyIndex();
+  await expect.element(card().getByText(en.feature.leadsIntoBuilding)).toBeVisible();
+  expect(card().element().textContent).not.toContain("Leads into a cave or building.");
   await expectHover(goInside());
   expect(goInside().element().hasAttribute("aria-haspopup")).toBe(false);
   await goInside().click();

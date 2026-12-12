@@ -294,6 +294,7 @@ function ShowOnMap(props: {
       {props.tooMany ? (
         <p id={why} className={SUB}>
           {t("items.browse.tooMany", {
+            count: props.count,
             formatted: formatNumber(props.count, i18n.language),
             max: formatNumber(MAP_ITEMS_MAX, i18n.language),
           })}
@@ -385,8 +386,6 @@ function cardTotal(file: SearchFile, name: StringId): CardTotal | undefined {
   return { won: sum("won"), sold: sum("sold"), found: sum("found"), random: sum("random") };
 }
 
-// "Sold by 3 · Found in 2 · Picked at 40 · Crafted from 1": only the kinds the item has; a New
-// Game+ diagram says so first, since its places are its base diagram's.
 function kindCounts(file: SearchFile, item: SearchItem, t: T, language: string): Array<string> {
   const found = findSources(file, item.nameStringId);
   const totals = found === undefined ? [] : regionTotals(found);
@@ -400,7 +399,7 @@ function kindCounts(file: SearchFile, item: SearchItem, t: T, language: string):
       | "items.browse.kind.may"
       | "items.browse.kind.crafted",
     count: number,
-  ) => (count === 0 ? [] : [t(key, { formatted: formatNumber(count, language) })]);
+  ) => (count === 0 ? [] : [t(key, { count, formatted: formatNumber(count, language) })]);
   return [
     ...(item.ngPlusOf === undefined ? [] : [t("items.browse.kind.ngPlus")]),
     ...part("items.browse.kind.sold", sum("sold")),

@@ -718,6 +718,36 @@ test("no two components share a name with the shortcut list open", async () => {
   expect(duplicates()).toEqual([]);
 });
 
+test("the compact entrance actions each have one agent name and the guide remains a link", async () => {
+  await page.viewport(360, 800);
+  const door = featureJson("fixture_cave_mouth", "Entrance", -108, -100, {
+    nameStringId: "9000001",
+  });
+  serve({
+    ...FILES,
+    "/data/regions/fixture-land/features.0000000000000000.json": {
+      region: "fixture-land",
+      features: [door],
+    },
+  });
+  await openApp(`/fixture-land?sel=${door.id}`);
+  const name = "Fixture Crossing";
+  const mark = fill(en.progress.markFeature, { name });
+  const guide = fill(en.guides.open, { name, wiki: en.guides.fandom });
+  const link = card().getByRole("link", { name: guide });
+  await expect.element(link).toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([en.feature.goInside, mark, guide]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: mark, action: "setChecked", args: [true] });
+  await expect.element(card().getByRole("checkbox", { name: mark })).toBeChecked();
+  const clicked = vi.fn((event: Event) => event.preventDefault());
+  link.element().addEventListener("click", clicked);
+  await act({ ref: guide, action: "press" });
+  expect(clicked).toHaveBeenCalledOnce();
+  await act({ ref: en.feature.goInside, action: "press" });
+  await expect.poll(() => param("floor")).not.toBeNull();
+});
+
 test("on a phone an agent uses the top row, the panel tabs and the sheet, and no two components share a name", async () => {
   await page.viewport(390, 844);
   await openApp("/fixture-land?x=-100&y=-150&res=0.5");
@@ -1097,6 +1127,10 @@ test("the catalogue's container and herb choices survive a reload", async () => 
   serve(CATALOG_FILES);
   const { screen } = await openApp("/fixture-land");
   const all = page.getByRole("button", { name: en.catalog.allContainers });
+  await expect
+    .element(all)
+    .toHaveAccessibleDescription(fill(en.progress.foundDescription, { found: 0, total: 2 }));
+  await expect.element(all.getByText("0 / 2")).toBeVisible();
   await all.click();
   const barrel = page.getByRole("button", {
     name: fill(en.catalog.containerFilter, { name: "Barrel" }),
@@ -1983,7 +2017,7 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
   for (const [title, section] of [
     ["Beast Oil", fill(en.monster.weaknessesOf, { name: owner })],
     ["Wolf Trophy", fill(en.monster.dropGroup, { group: full.carries, name: owner })],
-    ["Fixture Sword", fill(en.monster.dropGroup, { group: en.catalog.may, name: owner })],
+    ["Fixture Sword", fill(en.monster.dropGroup, { group: en.monster.mayDrop, name: owner })],
   ] as const) {
     const ref = fill(en.catalog.itemIn, { name: title, section });
     expect(expectEveryoneNamed()).toContain(ref);

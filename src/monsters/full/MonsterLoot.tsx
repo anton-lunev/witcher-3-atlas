@@ -21,7 +21,7 @@ export function MonsterLoot(props: {
   } = props;
   if (!carries.length && !drops.length) return null;
   const carried = t("monster.dropGroup", { group: t("monster.full.carries"), name });
-  const may = t("monster.dropGroup", { group: t("catalog.may"), name });
+  const may = t("monster.dropGroup", { group: t("monster.mayDrop"), name });
   const [always, possible] = lineContexts(
     [
       { section: carried, ids: carries },
@@ -53,7 +53,7 @@ export function MonsterLoot(props: {
       )}
       {drops.length === 0 ? null : (
         <div className="grid gap-w3-heading">
-          <h6 className="text-w3-sub">{t("catalog.may")}</h6>
+          <h6 className="text-w3-sub">{t("monster.mayDrop")}</h6>
           <Entries
             entries={drops}
             items={items}

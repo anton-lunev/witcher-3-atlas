@@ -91,7 +91,7 @@ test("every journal group has a name that resolves without the journal container
   }
 });
 
-test("a clipped journal line supplies the full text until there is room again", async () => {
+test("the journal row names the quest and clipped details supply their own tooltip", async () => {
   await show(undefined, vi.fn(), vi.fn(), strings, {
     ...index,
     quests: index.quests.map((quest) => (quest.id === Q1 ? { ...quest, part: 1 } : quest)),
@@ -100,7 +100,8 @@ test("a clipped journal line supplies the full text until there is room again", 
   await expect.element(quest).toBeVisible();
   await document.fonts.ready;
   const lines = quest.element().querySelectorAll<HTMLElement>(".truncate");
-  expect(lines).toHaveLength(2);
+  expect(quest.element()).toHaveAttribute("title", "The Fixture Errand");
+  expect(lines).toHaveLength(1);
   for (const line of lines) {
     line.style.maxWidth = "1rem";
     await expect.poll(() => line.title).toBe(line.textContent);
@@ -475,10 +476,12 @@ test("a status line says how each place is shown, in the reader's words", async 
 });
 
 // The panel's headings and objective lines in document order.
-const journalLines = (): ReadonlyArray<string> =>
-  [...document.querySelectorAll("h3, li")].map((element) =>
+const journalLines = (): ReadonlyArray<string> => {
+  const journal = page.getByRole("region", { name: en.quests.heading }).element();
+  return [...journal.querySelectorAll("h3, li")].map((element) =>
     element.matches("h3") ? "#heading" : (element.textContent ?? ""),
   );
+};
 
 test("objectives the graph never reached are listed after the ordered ones, under their own heading", async () => {
   await show(q1, vi.fn(), vi.fn(), strings, withUnorderedErrand([0, 3]));

@@ -1782,7 +1782,7 @@ function RegionPage(): ReactNode {
       />
       <div
         data-label-cover=""
-        className={`${PART} flex min-w-0 items-start gap-1 lg:top-2.5 lg:left-15 lg:max-w-w3-legend-wide`}
+        className={`${PART} flex min-w-0 items-start gap-1 lg:top-2.5 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
       >
         <WorldViewLink />
         <RegionSwitcher

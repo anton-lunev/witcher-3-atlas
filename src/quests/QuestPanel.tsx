@@ -59,6 +59,7 @@ import {
   FILTER_INPUT,
   PANEL,
   TEXT_BUTTON,
+  ROW_TITLE,
 } from "../ui/classes.ts";
 import { CutLine } from "../ui/CutLine.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
@@ -175,23 +176,30 @@ export function QuestRow(props: {
   return (
     <Button
       onClick={props.onSelect}
+      title={props.title}
       aria-label={props.label ?? props.title}
       aria-description={description === "" ? undefined : description}
       data-selected={props.tracked ? "" : undefined}
-      className="group/quest w3-sel-journal block h-12.5 w-143.5 max-w-full cursor-pointer text-left [--w3-sel-h:--spacing(12)] [--w3-sel-inset:--spacing(0.25)_auto_auto_--spacing(3)] [--w3-sel-w:calc(100%_-_--spacing(3))] before:absolute before:[inset:var(--w3-sel-inset)] before:h-(--w3-sel-h) before:w-(--w3-sel-w) before:transition-colors before:ease-out hover:before:bg-w3-frame"
+      className="group/quest w3-sel-journal flex min-h-12.5 w-143.5 max-w-full cursor-pointer flex-col justify-center py-0.75 pr-12 pl-17.5 text-left [--w3-sel-h:calc(100%_-_--spacing(0.5))] [--w3-sel-inset:--spacing(0.25)_auto_auto_--spacing(3)] [--w3-sel-w:calc(100%_-_--spacing(3))] before:absolute before:[inset:var(--w3-sel-inset)] before:h-(--w3-sel-h) before:w-(--w3-sel-w) before:transition-colors before:ease-out hover:before:bg-w3-frame"
     >
-      <GameSymbol name={QUEST_BARS[props.type]} scale={42 / 77} className="absolute top-1 left-4" />
-      {/* The crest, the title and the second line centre on the row by their ink (docs/ui.md §6.13). */}
-      <GameSymbol name={props.crest} scale={0.6} className="absolute top-1.5 left-6.5" />
-      <CutLine
-        text={props.title}
-        className={`absolute right-12 left-17.5 text-xl/[1.2] ${props.details === undefined ? "top-3.5" : "top-0.75"} ${props.failed ? "text-w3-title-failed" : TITLE_COLOURS[props.expansion]}`}
+      <GameSymbol
+        name={QUEST_BARS[props.type]}
+        scale={42 / 77}
+        className="absolute top-1/2 left-4 -translate-y-1/2"
       />
+      {/* The crest, the title and the second line centre on the row by their ink (docs/ui.md §6.13). */}
+      <GameSymbol
+        name={props.crest}
+        scale={0.6}
+        className="absolute top-1/2 left-6.5 -translate-y-1/2"
+      />
+      <span
+        className={`${ROW_TITLE} relative text-xl/[1.2] ${props.failed ? "text-w3-title-failed" : TITLE_COLOURS[props.expansion]}`}
+      >
+        {props.title}
+      </span>
       {props.details === undefined ? null : (
-        <CutLine
-          text={props.details}
-          className="absolute top-6.75 right-12 left-17.5 text-base/[1.2] text-w3-quiet"
-        />
+        <CutLine text={props.details} className="relative text-base/[1.2] text-w3-quiet" />
       )}
     </Button>
   );
