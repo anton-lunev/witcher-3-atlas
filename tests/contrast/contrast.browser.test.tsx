@@ -34,18 +34,16 @@ afterEach(async () => {
 const lowestRatio = (paint: (base: Colour) => readonly [Colour, Colour]) =>
   Math.min(...BASES.map((base) => ratio(...paint(base))));
 
-const expectText = (pair: string, element: Element, colour = getComputedStyle(element).color) => {
+const textRatio = (element: Element, colour = getComputedStyle(element).color) => {
   const layers = layersOf(element);
-  const lowest = lowestRatio((base) => [
+  return lowestRatio((base) => [
     composite(layers, parse(colour), base),
     composite(layers, TRANSPARENT, base),
   ]);
-  if (element.matches(":disabled")) {
-    // Disabled text is exempt from WCAG AA, see docs/ui.md §5.2.
-    expect.soft(Math.abs(lowest - 3.08), pair).toBeLessThanOrEqual(0.05);
-  } else {
-    expect.soft(lowest, pair).toBeGreaterThanOrEqual(textRequirement(element));
-  }
+};
+
+const expectText = (pair: string, element: Element, colour?: string) => {
+  expect.soft(textRatio(element, colour), pair).toBeGreaterThanOrEqual(textRequirement(element));
 };
 
 const focus = async (element: Element) => {
@@ -136,7 +134,8 @@ test("a disabled text button", async () => {
   const button = page.getByRole("button", { name: en.feature.close });
   await expect.element(button).toBeDisabled();
   const element = button.element();
-  expectText("text button label, disabled", element);
+  // Disabled text is exempt from WCAG AA, see docs/ui.md §5.2.
+  expect.soft(Math.abs(textRatio(element) - 3.08)).toBeLessThanOrEqual(0.05);
   const fill = () => getComputedStyle(element).backgroundColor;
   const rest = fill();
   // Let the pointer reach the disabled button to exercise its own :hover rule.

@@ -8,58 +8,19 @@ interface AllowEntry {
   readonly reason: string;
 }
 
-const CHECKED_FILES: readonly string[] = [
-  "src/index.css",
-  "src/map/atlas-map.css",
-  "src/quests/model.ts",
-  "src/quests/objective-layer.ts",
-  "src/quests/ObjectiveLayer.tsx",
-  "src/quests/QuestPanel.tsx",
-  "src/quests/QuestTracker.tsx",
-  "src/quests/QuestTypeFilter.tsx",
-  "src/interiors/IndoorMaps.tsx",
-  "src/interiors/go-inside.ts",
-  "src/interiors/level-words.ts",
-  "src/interiors/InteriorsToggle.tsx",
-  "src/interiors/indoor-state.ts",
-  "src/interiors/model.ts",
-  "src/interiors/overlay.ts",
-  "src/interiors/plans.ts",
-  "src/interiors/useIndoorFloor.ts",
-  "src/routes/Region.tsx",
-  "src/shortcuts/MapShortcuts.tsx",
-  "src/shortcuts/ShortcutHelp.tsx",
-  "src/shortcuts/ShortcutsProvider.tsx",
-  "src/shortcuts/registry.ts",
-  "src/shortcuts/useShortcutAria.ts",
-  "src/ui/classes.ts",
-  "src/ui/FeatureCard.tsx",
-  "src/ui/CheckControl.tsx",
-  "src/ui/GameCheckbox.tsx",
-  "src/ui/GameDialog.tsx",
-  "src/ui/FilterRow.tsx",
-  "src/ui/gameUi.tsx",
-  "src/ui/MapFilters.tsx",
-  "src/ui/GroupPinsSetting.tsx",
-  "src/map/ClusterCard.tsx",
-  "src/map/PinTooltip.tsx",
-  "src/map/MapInteractions.tsx",
-  "src/routes/Design.tsx",
-  "src/ui/SearchBox.tsx",
-  "src/search/index.ts",
-  "src/search/normalize.ts",
-  "src/ui/MapTab.tsx",
-  "src/routes/Home.tsx",
-  "src/routes/Root.tsx",
-  "src/routes/About.tsx",
-  "src/ui/RegionName.tsx",
-  "src/ui/MessagePanel.tsx",
-  "src/ui/WorldView.tsx",
-  "src/ui/WorldViewLink.tsx",
-  "src/ui/world-view.css",
-];
+const ROOT = path.resolve(import.meta.dirname, "../..");
+const CHECKED_FILES = fs
+  .globSync("src/**/*.{css,ts,tsx}", { cwd: ROOT })
+  .map((file) => file.replaceAll(path.sep, "/"))
+  .sort();
 
 const ALLOWLIST: readonly AllowEntry[] = [
+  {
+    file: "src/monsters/SpawnTraits.tsx",
+    value: "my-[calc((--spacing(8)-1lh-1px)/2)]",
+    reason:
+      "Subtract the item line's baseline padding to align wrapped resistance names (docs/ui.md §6.28).",
+  },
   {
     file: "src/routes/Region.tsx",
     value: "[calc(100%-var(--spacing-w3-left-clearance)-var(--spacing-w3-journal-right))]",
@@ -100,9 +61,9 @@ const ALLOWLIST: readonly AllowEntry[] = [
   },
 ];
 
-const ROOT = path.resolve(import.meta.dirname, "../..");
-const FRACTIONAL_PX = /(?:\d+\.\d+|\.\d+)px\b/g;
-const WHOLE_PX = /(?<![.\d])-?\d+px\b/g;
+// Tailwind uses underscores for spaces inside arbitrary values.
+const FRACTIONAL_PX = /(?:\d+\.\d+|\.\d+)px(?![a-z0-9])/gi;
+const WHOLE_PX = /(?<![.\d])-?\d+px(?![a-z0-9])/gi;
 const REM_EM_LITERAL = /(?<![A-Za-z0-9_.])(-?(?:\d+(?:\.\d+)?|\.\d+))(?:rem|em)\b/g;
 const DECIMAL_PERCENT = /(?<![A-Za-z0-9_.])-?(?:\d+\.\d+|\.\d+)%/g;
 const TAILWIND_ARBITRARY_TOKEN =
@@ -213,10 +174,9 @@ function scanScript(source: string, report: Report) {
   const check = (start: number, value: string, kind: "arbitrary" | "style" | "calc") => {
     // A calc inside a utility or a style value is one exception, at the enclosing value.
     if (kind !== "calc") covered.push([start, start + value.length]);
-    const rule =
-      kind !== "calc" && /\}px\b/.test(value)
-        ? "px"
-        : restrictedValues(value).next().value?.description;
+    const rule = /\}px(?![a-z0-9])/i.test(value)
+      ? "px"
+      : restrictedValues(value).next().value?.description;
     if (rule) report(start, value, `${kind} ${rule} value`);
   };
 
@@ -291,9 +251,11 @@ describe("simple CSS values", () => {
     }
   });
 
-  test.each(CHECKED_FILES)("%s uses whole pixels in tokens and simple values elsewhere", (file) => {
-    const source = fs.readFileSync(path.join(ROOT, file), "utf8");
-    expect(scanFile(file, source)).toEqual([]);
+  test("app styles use whole pixels in tokens and simple values elsewhere", () => {
+    const violations = CHECKED_FILES.flatMap((file) =>
+      scanFile(file, fs.readFileSync(path.join(ROOT, file), "utf8")),
+    );
+    expect(violations).toEqual([]);
   });
 
   test("CSS tokens may use precise values but fractional pixels are always forbidden", () => {
@@ -313,16 +275,23 @@ describe("simple CSS values", () => {
   });
 
   test("Tailwind, inline styles and calc require exceptions for nonstandard values", () => {
+    expect(scanFile("a.tsx", '"shadow-[0_1.5px_0_#000]"')).toEqual([
+      'a.tsx:1: fractional px value "1.5px"',
+    ]);
     const source = [
       'const cls = "hover:data-[x=1]:w-[10px] top-[-10px] gap-[0.3rem] tracking-[0.03em] w-[33.333%]";',
+      'const spacing = "[--x:10px] [padding:10px_0]";',
       "const dyn = `top-[${n}px]`;",
       'const width = "calc(50% - var(--gap) - 10px)";',
+      "const height = `calc(100% - ${gap}px)`;",
       '<div style={{ width: "10px", left: `${x}px`, top: `calc(${y}% - 0.3rem)`, height: "33.333%" }} />',
       '<div className="w-[1.75rem] h-[50%] max-w-[calc(100%-1.5rem)]" style={{ top: `${p}%` }} />',
       '<div className="max-w-[calc(100%-20px)]" />',
     ].join("\n");
     const values = [
       "hover:data-[x=1]:w-[10px]",
+      "[--x:10px]",
+      "[padding:10px_0]",
       "top-[-10px]",
       "gap-[0.3rem]",
       "tracking-[0.03em]",
@@ -334,6 +303,7 @@ describe("simple CSS values", () => {
       "calc(${y}% - 0.3rem)",
       "33.333%",
       "calc(50% - var(--gap) - 10px)",
+      "calc(100% - ${gap}px)",
     ];
     const violations = scanFile("a.tsx", source);
     expect(violations).toHaveLength(values.length);

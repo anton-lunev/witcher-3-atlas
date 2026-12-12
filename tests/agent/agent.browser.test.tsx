@@ -112,6 +112,7 @@ const showTab = (tab: "filters" | "quests" | "gwent" | "items" | "bestiary") =>
 
 test("every component an agent sees has a name, and the page's controls are listed", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
+  await expect.element(legend()).toBeVisible();
   expectNames(
     en.search.label,
     en.layout.choose,
@@ -120,7 +121,6 @@ test("every component an agent sees has a name, and the page's controls are list
     en.feature.close,
     en.filters.layers,
   );
-  await expect.element(legend()).toBeVisible();
   // An unnamed entrance is titled by its pin type, which no guide has a page for.
   await expect.element(card().getByRole("link")).not.toBeInTheDocument();
   await showTab("quests");
