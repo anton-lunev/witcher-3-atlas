@@ -58,8 +58,7 @@ export const workerRoutes = (site: SiteConfig, languages: ReadonlyArray<Locale>)
     site.workerTypes.map((type) => `${localePath(lang, `/${type}`, site)}/*`),
   );
 
-export const isLocaleTag = (value: string): value is Locale =>
-  locales.some((lang) => lang === value);
+const isLocaleTag = (value: string): value is Locale => locales.some((lang) => lang === value);
 
 export const localePrefix = (lang: Locale, site: SiteConfig): string =>
   lang === defaultLocale && !site.englishPrefix ? "" : `/${lang}`;
@@ -111,13 +110,3 @@ export function parseEntityKey(key: string): { type: EntityType; slug: string } 
 
 export const entityPath = (address: EntityAddress, site: SiteConfig): string =>
   localePath(address.lang, `/${address.type}/${address.slug}`, site);
-
-// `/bestiary` or `/ru/items`: a type's index, the map with that type's tab open.
-export function parseIndexPath(
-  pathname: string,
-  site: SiteConfig,
-): { readonly lang: Locale; readonly type: EntityType } | undefined {
-  const split = splitLocale(pathname, site);
-  const type = split?.path.slice(1) ?? "";
-  return split !== undefined && isType(type) ? { lang: split.lang, type } : undefined;
-}

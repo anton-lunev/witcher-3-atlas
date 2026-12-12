@@ -1,5 +1,6 @@
 // No browser, React or Node import: the prerender, the Worker and the app all write head tags with it.
 import { SERVER_ENTRY_ID } from "./server-entry.ts";
+import type { SeoPage } from "./page-data.ts";
 import type { SiteConfig } from "./site.ts";
 
 export const escapeHtml = (text: string): string =>
@@ -9,18 +10,6 @@ export const escapeHtml = (text: string): string =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-
-interface HeadPage {
-  readonly path: string;
-  readonly head: {
-    readonly title: string;
-    readonly description: string;
-    readonly lang: string;
-    readonly alternates: ReadonlyArray<{ readonly lang: string; readonly path: string }>;
-    readonly image?: string | undefined;
-    readonly jsonLd: ReadonlyArray<unknown>;
-  };
-}
 
 export function siteOrigin(value: string): string {
   const url = new URL(value);
@@ -48,7 +37,7 @@ export const fontLinks = (fonts: ReadonlyArray<string>): string =>
     )
     .join("\n    ");
 
-export function headTags(page: HeadPage, origin: string): string {
+export function headTags(page: Pick<SeoPage, "path" | "head">, origin: string): string {
   const { head } = page;
   const url = `${origin}${page.path}`;
   const image = head.image === undefined ? undefined : `${origin}/${head.image}`;

@@ -10,7 +10,6 @@ import {
   parseEntityPath,
   publishedTypes,
   splitLocale,
-  type EntityAddress,
 } from "./site.ts";
 
 interface AssetFetcher {
@@ -52,6 +51,7 @@ export type FramesFile = typeof FramesFile.Type;
 const MAX_FILES = 32;
 
 class AssetFailure {
+  readonly kind = "failure";
   readonly status: number;
   constructor(status: number) {
     this.status = status;
@@ -117,11 +117,11 @@ export function entityHtml(frames: FramesFile, origin: string, record: EntryReco
 
 type Resolved =
   | { readonly kind: "assets" }
-  | { readonly kind: "failure"; readonly status: number }
+  | AssetFailure
   | { readonly kind: "redirect"; readonly location: string }
   | { readonly kind: "missing"; readonly html: string }
   | { readonly kind: "cached"; readonly response: Response }
-  | { readonly kind: "page"; readonly html: string; readonly key?: Request };
+  | { readonly kind: "page"; readonly html: string; readonly key: Request };
 
 const CACHE = "entity-pages";
 
@@ -132,16 +132,17 @@ interface Readers {
 }
 
 async function resolve(read: Readers, env: Env, url: URL): Promise<Resolved> {
-  const site = await read.site(env, new URL(siteUrl("/"), url));
-  if (site instanceof AssetFailure) return { kind: "failure", status: site.status };
-  if (site === undefined) return { kind: "assets" };
+  const file = await read.site(env, new URL(siteUrl("/"), url));
+  if (file instanceof AssetFailure) return file;
+  if (file === undefined) return { kind: "assets" };
+  const { site, build, origin } = file;
+  const types = publishedTypes(site);
   // One trailing slash is the same page; the address without it is the page's own.
   const trimmed = url.pathname.length > 1 ? url.pathname.replace(/\/$/u, "") : url.pathname;
   // English moved under /en: an unprefixed address is its English page's old one.
-  if (site.site.englishPrefix && splitLocale(trimmed, site.site) === undefined) {
-    const path = localePath("en", trimmed, site.site);
-    const address = parseEntityPath(path, site.site);
-    const types = publishedTypes(site.site);
+  if (site.englishPrefix && splitLocale(trimmed, site) === undefined) {
+    const path = localePath("en", trimmed, site);
+    const address = parseEntityPath(path, site);
     if (
       trimmed === "/" ||
       trimmed === "/about" ||
@@ -151,7 +152,7 @@ async function resolve(read: Readers, env: Env, url: URL): Promise<Resolved> {
       return { kind: "redirect", location: path + url.search };
     if (/^\/[a-z0-9-]+$/u.test(trimmed)) {
       const frames = await read.frames(env, new URL(framesUrl("/", "en"), url));
-      if (frames instanceof AssetFailure) return { kind: "failure", status: frames.status };
+      if (frames instanceof AssetFailure) return frames;
       if (frames !== undefined && Object.hasOwn(frames.regions, trimmed.slice(1)))
         return { kind: "redirect", location: path + url.search };
     }
@@ -159,21 +160,20 @@ async function resolve(read: Readers, env: Env, url: URL): Promise<Resolved> {
   }
   // Only addresses without a file reach the Worker: every Worker type's entries, and a static
   // type's renamed or unknown ones.
-  const address: EntityAddress | undefined = parseEntityPath(trimmed, site.site);
-  if (address === undefined || !publishedTypes(site.site).includes(address.type))
-    return { kind: "assets" };
+  const address = parseEntityPath(trimmed, site);
+  if (address === undefined || !types.includes(address.type)) return { kind: "assets" };
   if (trimmed !== url.pathname) return { kind: "redirect", location: trimmed + url.search };
   // The edge keeps a built page per build; a deploy names a new build and misses it.
-  const key = new Request(`${url.origin}${trimmed}?build=${encodeURIComponent(site.build)}`);
+  const key = new Request(`${url.origin}${trimmed}?build=${encodeURIComponent(build)}`);
   const hit = await (await caches.open(CACHE)).match(key);
   if (hit !== undefined) return { kind: "cached", response: hit };
   const [frames, shard] = await Promise.all([
     read.frames(env, new URL(framesUrl("/", address.lang), url)),
     read.shard(env, new URL(entryShardUrl("/", address), url)),
   ]);
-  if (frames instanceof AssetFailure) return { kind: "failure", status: frames.status };
+  if (frames instanceof AssetFailure) return frames;
   if (frames === undefined) return { kind: "assets" };
-  if (shard instanceof AssetFailure) return { kind: "failure", status: shard.status };
+  if (shard instanceof AssetFailure) return shard;
   const record =
     shard !== undefined && Object.hasOwn(shard, address.slug) ? shard[address.slug] : undefined;
   if (record === undefined) return { kind: "missing", html: frames.notFound };
@@ -181,9 +181,9 @@ async function resolve(read: Readers, env: Env, url: URL): Promise<Resolved> {
   if (typeof record === "string")
     return {
       kind: "redirect",
-      location: entityPath({ ...address, slug: record }, site.site) + url.search,
+      location: entityPath({ ...address, slug: record }, site) + url.search,
     };
-  return { kind: "page", html: entityHtml(frames, site.origin, record), key };
+  return { kind: "page", html: entityHtml(frames, origin, record), key };
 }
 
 // One isolate's handler, with its own decoded files.
@@ -212,18 +212,16 @@ export const createWorker = () => {
           if (head) void resolved.response.body?.cancel().catch(() => undefined);
           return html(resolved.response.body, 200, head);
         case "page": {
-          const { key } = resolved;
-          if (key !== undefined)
-            context.waitUntil(
-              caches.open(CACHE).then((cache) =>
-                cache.put(
-                  key,
-                  new Response(resolved.html, {
-                    headers: { "content-type": HTML, "cache-control": "public, max-age=86400" },
-                  }),
-                ),
+          context.waitUntil(
+            caches.open(CACHE).then((cache) =>
+              cache.put(
+                resolved.key,
+                new Response(resolved.html, {
+                  headers: { "content-type": HTML, "cache-control": "public, max-age=86400" },
+                }),
               ),
-            );
+            ),
+          );
           return html(resolved.html, 200, head);
         }
       }
