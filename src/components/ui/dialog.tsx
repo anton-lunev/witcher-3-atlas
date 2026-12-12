@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@ui-sdk/react/dialog";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
@@ -34,23 +35,37 @@ function DialogOverlay({
   );
 }
 
+const dialogContentVariants = cva(
+  "fixed top-1/2 left-1/2 grid -translate-x-1/2 -translate-y-1/2 text-sm text-popover-foreground duration-100 outline-none",
+  {
+    variants: {
+      variant: {
+        default:
+          "w-full max-w-[calc(100%-2rem)] gap-4 rounded-xl bg-popover p-4 ring-1 ring-foreground/10 sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95",
+        // The game's message dialog draws its own frame and fill inside (docs/ui.md §6.2).
+        game: "z-50",
+      },
+    },
+    defaultVariants: { variant: "default" },
+  },
+);
+
 function DialogContent({
   className,
   children,
+  variant = "default",
   showCloseButton = true,
   ...props
-}: Omit<React.ComponentProps<typeof DialogPrimitive.DialogContent>, "children"> & {
-  children?: React.ReactNode;
-  showCloseButton?: boolean;
-}) {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.DialogContent>, "children"> &
+  VariantProps<typeof dialogContentVariants> & {
+    children?: React.ReactNode;
+    showCloseButton?: boolean;
+  }) {
   return (
     <>
       <DialogOverlay />
       <DialogPrimitive.DialogContent
-        className={cn(
-          "fixed top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95",
-          className,
-        )}
+        className={cn(dialogContentVariants({ variant, className }))}
         {...props}
       >
         {children}

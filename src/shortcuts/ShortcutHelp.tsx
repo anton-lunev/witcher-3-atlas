@@ -3,13 +3,7 @@ import { useFormatForDisplay, type HotkeyChord } from "@tanstack/react-hotkeys";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "../components/ui/dialog.tsx";
+import { DialogClose, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx";
 import { singleKeyShortcutsAtom } from "../state/preferences.ts";
 import {
   CHECK_CONTROL,
@@ -20,7 +14,7 @@ import {
   KEY_CAP_TEXT,
 } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
-import { DialogFooter, GameDialogPanel } from "../ui/GameDialog.tsx";
+import { DialogFooter, GameDialog, GameDialogPanel } from "../ui/GameDialog.tsx";
 import { otherKeys, shortcuts } from "./registry.ts";
 
 export function ShortcutKey(
@@ -79,7 +73,7 @@ export function ShortcutHelpPanel(props: {
   const Description = props.modal ? DialogDescription : "p";
   return (
     <GameDialogPanel
-      className="max-h-w3-dialog-height w-w3-viewport-inner max-w-w3-dialog overflow-y-auto"
+      size="message"
       title={<Heading className={DIALOG_TITLE}>{t("shortcuts.heading")}</Heading>}
     >
       <div className="grid gap-3 px-3 pb-3 sm:px-6 sm:pb-5">
@@ -132,30 +126,23 @@ export function ShortcutHelp(props: {
 }): ReactNode {
   const [singleKeys, setSingleKeys] = useAtom(singleKeyShortcutsAtom);
   return (
-    <Dialog
+    <GameDialog
       open={props.open}
-      container={props.open && typeof document !== "undefined" ? document.body : null}
+      mount="body"
       onOpenChange={(next) => {
         if (next) props.onOpen?.();
         else props.onClose();
       }}
+      trigger={props.trigger}
+      initialFocus="content"
+      finalFocus={props.returnFocus}
     >
-      {props.trigger}
-      {props.open ? (
-        <DialogContent
-          showCloseButton={false}
-          initialFocus="content"
-          {...(props.returnFocus === undefined ? {} : { finalFocus: props.returnFocus })}
-          className="z-50 w-auto max-w-none gap-0 rounded-none bg-transparent p-0 ring-0 sm:max-w-none data-open:animate-none data-closed:animate-none"
-        >
-          <ShortcutHelpPanel
-            modal
-            singleKeys={singleKeys}
-            onSingleKeysChange={setSingleKeys}
-            onClose={props.onClose}
-          />
-        </DialogContent>
-      ) : null}
-    </Dialog>
+      <ShortcutHelpPanel
+        modal
+        singleKeys={singleKeys}
+        onSingleKeysChange={setSingleKeys}
+        onClose={props.onClose}
+      />
+    </GameDialog>
   );
 }
