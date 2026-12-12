@@ -162,14 +162,24 @@ test("damaged texture data is corrupt input at the texture's page", () => {
   cache.close();
 });
 
-test("a path offset outside the path table is corrupt input at its entry", () => {
+/** The written cache of `textures` with `change` applied through a view, and the footer's checksum written again. */
+const rewritten = (
+  change: (view: DataView, at: { readonly footer: number; readonly entries: number }) => void,
+): Uint8Array => {
   const bytes = Uint8Array.from(writeTextureCache(textures));
   const view = new DataView(bytes.buffer);
   const footer = bytes.length - 32;
-  const tablesAt = 3 * 4096;
-  const firstEntry = tablesAt + view.getUint32(footer + 16, true);
-  view.setInt32(firstEntry + 4, 100_000, true);
+  const tablesAt = view.getUint32(footer + 8, true) * 4096;
+  change(view, { footer, entries: tablesAt + view.getUint32(footer + 16, true) });
   view.setBigUint64(footer, fnv1a64(bytes.subarray(tablesAt, footer)), true);
+  return bytes;
+};
+const HUT = 1;
+const entryAt = (entries: number, index: number): number => entries + index * 52;
+
+test("a path offset outside the path table is corrupt input at its entry", () => {
+  const bytes = rewritten((view, { entries }) => view.setInt32(entries + 4, 100_000, true));
+  const firstEntry = bytes.length - 32 - textures.length * 52;
   expect(caught(() => openTextureCache(save(bytes)))).toMatchObject({
     _tag: "CorruptInput",
     offset: firstEntry + 4,
@@ -213,34 +223,17 @@ test("the fixture writer rejects a block it cannot encode exactly", () => {
   ).toThrow("is not whole 4 × 4 blocks");
 });
 
-test("the fixture writer rejects a width, height or format its field cannot hold", () => {
+test.each([
+  ["width", 0x10000],
+  ["height", -1],
+  ["format", 256],
+  ["width", 1.5],
+] as const)("the fixture writer rejects %s = %s outside its field", (field, value) => {
   const texture = { path: "d.png", width: 1, height: 1, format: 253, rgba: new Uint8Array(4) };
-  for (const [field, value] of [
-    ["width", 0x10000],
-    ["height", -1],
-    ["format", 256],
-    ["width", 1.5],
-  ] as const) {
-    expect(() => writeTextureCache([{ ...texture, [field]: value }])).toThrow(
-      `d.png: ${field} ${value} does not fit its field`,
-    );
-  }
+  expect(() => writeTextureCache([{ ...texture, [field]: value }])).toThrow(
+    `d.png: ${field} ${value} does not fit its field`,
+  );
 });
-
-/** The written cache of `textures` with `change` applied through a view, and the footer's checksum written again. */
-const rewritten = (
-  change: (view: DataView, at: { readonly footer: number; readonly entries: number }) => void,
-): Uint8Array => {
-  const bytes = Uint8Array.from(writeTextureCache(textures));
-  const view = new DataView(bytes.buffer);
-  const footer = bytes.length - 32;
-  const tablesAt = view.getUint32(footer + 8, true) * 4096;
-  change(view, { footer, entries: tablesAt + view.getUint32(footer + 16, true) });
-  view.setBigUint64(footer, fnv1a64(bytes.subarray(tablesAt, footer)), true);
-  return bytes;
-};
-const HUT = 1;
-const entryAt = (entries: number, index: number): number => entries + index * 52;
 
 test("tables above the limit are refused, even when the footer's sizes are consistent", () => {
   // No pages and a path table of one byte more than the limit, which ends exactly at the footer.
@@ -289,21 +282,19 @@ test("a chunk that passes the end of the pages is refused before it is read", ()
   cache.close();
 });
 
-test("more than one mip or slice is refused on decode", () => {
-  for (const [field, found] of [
-    [28, "texture format 253, 2 mips, 1 slices"],
-    [30, "texture format 253, 1 mips, 2 slices"],
-  ] as const) {
-    const bytes = rewritten((view, { entries }) =>
-      view.setUint16(entryAt(entries, HUT) + field, 2, true),
-    );
-    const cache = openTextureCache(save(bytes));
-    expect(caught(() => cache.decode(cache.entries[HUT]!))).toMatchObject({
-      _tag: "UnsupportedVersion",
-      found,
-    });
-    cache.close();
-  }
+test.each([
+  [28, "texture format 253, 2 mips, 1 slices"],
+  [30, "texture format 253, 1 mips, 2 slices"],
+] as const)("refuses unsupported entry field at byte %i (%s)", (field, found) => {
+  const bytes = rewritten((view, { entries }) =>
+    view.setUint16(entryAt(entries, HUT) + field, 2, true),
+  );
+  const cache = openTextureCache(save(bytes));
+  expect(caught(() => cache.decode(cache.entries[HUT]!))).toMatchObject({
+    _tag: "UnsupportedVersion",
+    found,
+  });
+  cache.close();
 });
 
 test("an image that inflates to another size than its sides give is corrupt input", () => {

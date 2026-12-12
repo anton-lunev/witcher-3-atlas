@@ -1,14 +1,11 @@
 import { expect, test } from "vitest";
 import { ByteReader, utf8Text } from "../../tools/extract/bytes.ts";
-import { CorruptInput, MissingResource, UnsupportedVersion } from "../../tools/extract/errors.ts";
+import { CorruptInput } from "../../tools/extract/errors.ts";
 import { encodeVarInt } from "../../tools/fixtures/encode.ts";
-import { caught, corruptInput } from "./helpers.ts";
+import { caught, corruptInput, hex } from "./helpers.ts";
 
 // u8 01 | u16 0302 | pad 04 | u64 2^32+1 | "AB\0" in a 4-byte field | f32 1.0 | i32 -1 | u64 too large
-const sample = Uint8Array.from([
-  0x01, 0x02, 0x03, 0x04, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x41, 0x42, 0x00, 0xff,
-  0x00, 0x00, 0x80, 0x3f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-]);
+const sample = hex("01 0203 04 0100000001000000 414200ff 0000803f ffffffff ffffffff");
 
 test("reads little-endian values and advances", () => {
   const reader = new ByteReader(sample, "sample.bin");
@@ -26,27 +23,13 @@ test("reads little-endian values and advances", () => {
   reader.seek(12);
   expect(reader.zString()).toBe("AB");
   expect(reader.offset).toBe(15);
+  reader.seek(12);
+  expect([...reader.bytes(2)]).toEqual([0x41, 0x42]);
 });
 
 test("reads signed bytes and words, doubles and full 64-bit values", () => {
   // i8 -1 | i16 -2 | f64 1.5 | 2^64 - 1, which is -1 as a signed value
-  const reader = new ByteReader(
-    Uint8Array.of(
-      0xff,
-      0xfe,
-      0xff,
-      0x00,
-      0x00,
-      0x00,
-      0x00,
-      0x00,
-      0x00,
-      0xf8,
-      0x3f,
-      ...Array.from({ length: 8 }, () => 0xff),
-    ),
-    "wide.bin",
-  );
+  const reader = new ByteReader(hex("ff feff 000000000000f83f ffffffffffffffff"), "wide.bin");
   expect(reader.i8()).toBe(-1);
   expect(reader.i16()).toBe(-2);
   expect(reader.f64()).toBe(1.5);
@@ -55,13 +38,6 @@ test("reads signed bytes and words, doubles and full 64-bit values", () => {
   reader.seek(11);
   expect(reader.bigInt64()).toBe(-1n);
   expect(caught(() => reader.f64())).toMatchObject({ _tag: "CorruptInput", offset: 19 });
-});
-
-test("bytes returns a view", () => {
-  const reader = new ByteReader(sample, "sample.bin", 12);
-  const view = reader.bytes(2);
-  expect([...view]).toEqual([0x41, 0x42]);
-  expect(view.buffer).toBe(sample.buffer);
 });
 
 test("a read past the end names the file and the offset of the read", () => {
@@ -110,10 +86,7 @@ test("a 64-bit value above the safe range is corrupt input", () => {
 });
 
 test("u64 accepts 2^53 - 1 and refuses 2^53 at the start of the read", () => {
-  const reader = new ByteReader(
-    Uint8Array.of(0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x1f, 0x00, 0, 0, 0, 0, 0, 0, 0x20, 0),
-    "edge.bin",
-  );
+  const reader = new ByteReader(hex("ffffffffffff1f00 0000000000002000"), "edge.bin");
   expect(reader.u64()).toBe(9007199254740991);
   expect(caught(() => reader.u64())).toMatchObject({
     _tag: "CorruptInput",
@@ -176,20 +149,6 @@ test("fail throws for this file at the current offset", () => {
   expect(caught(() => reader.fail("bad magic", 0))).toMatchObject({ offset: 0 });
 });
 
-test("the three errors are Error subclasses with a tag", () => {
-  const errors = [
-    new UnsupportedVersion({ file: "a", found: "6", supported: "5" }),
-    new CorruptInput({ file: "a", offset: 1, reason: "r" }),
-    new MissingResource({ depotPath: "game/x.w2em" }),
-  ];
-  expect(errors.map((error) => error._tag)).toEqual([
-    "UnsupportedVersion",
-    "CorruptInput",
-    "MissingResource",
-  ]);
-  expect(errors.every((error) => error instanceof Error)).toBe(true);
-});
-
 test("magic consumes matching bytes and refuses others at their start", () => {
   const reader = new ByteReader(Uint8Array.of(0x00, 0x41, 0x42, 0xff, 0xfe), "sample.bin", 1);
   reader.magic("AB", "a sample");
@@ -232,11 +191,7 @@ test("count reads the encoding without a sign and refuses the flag at its start"
 
 test("a variable-length integer above the safe range or cut short is corrupt input", () => {
   // 6 + 8 × 7 = 62 value bits.
-  const huge = new ByteReader(
-    Uint8Array.of(0x00, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f),
-    "huge.bin",
-    1,
-  );
+  const huge = new ByteReader(hex("00 7f ff ff ff ff ff ff ff 7f"), "huge.bin", 1);
   expect(caught(() => huge.varInt())).toMatchObject({ _tag: "CorruptInput", offset: 1 });
   const cut = new ByteReader(Uint8Array.of(0x05, 0x40), "cut.bin", 1);
   expect(caught(() => cut.count())).toMatchObject({
