@@ -125,6 +125,8 @@ export interface EncounterSpawn {
   readonly position: WorldPosition | undefined;
   // The trigger area's horizontal diagonal in metres; undefined without an area.
   readonly across: number | undefined;
+  // The trigger area's box, in which its creatures' guard areas are looked for.
+  readonly box: AreaBox | undefined;
   readonly conditions: ReadonlyArray<MerchantCondition>;
   readonly creatures: ReadonlyArray<WalkedCreature>;
   // Joined definitions of the encounter or its included trees that no node of the tree names.
@@ -151,6 +153,8 @@ export interface MonsterCollector {
   readonly worldDir: string | undefined;
   // The `CActionPoint`s of the layers the communities' actions name, by lower-case depot path.
   readonly actionPoints: () => ReadonlyMap<string, ReadonlyArray<TaggedPlace>>;
+  // The tagged entities with an area, by tag, in layer path and chunk order.
+  readonly guardAreas: () => ReadonlyMap<string, ReadonlyArray<GuardAreaPlace>>;
 }
 
 const positionOf = (entity: LayerEntity): WorldPosition | undefined =>
@@ -159,9 +163,17 @@ const positionOf = (entity: LayerEntity): WorldPosition | undefined =>
 const guidOrNone = (guid: string | undefined): string | undefined =>
   guid === undefined || guid === "" || guid === NO_GUID ? undefined : guid;
 
-// The diagonal of the first trigger area's `boundingBox` across X and Y, which the game stores in world metres.
-function areaAcross(entity: LayerEntity): number | undefined {
-  const area = entity.components.find((chunk) => chunk.className === AREA_CLASS);
+// An area's `boundingBox` across X and Y, which the game stores in world metres.
+export interface AreaBox {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
+// The box of the entity's first component of a class `classes` names.
+function areaBoxOf(entity: LayerEntity, classes: ReadonlySet<string>): AreaBox | undefined {
+  const area = entity.components.find((chunk) => classes.has(chunk.className));
   if (area === undefined) return undefined;
   const box = storedFields(entity.layer, `chunk ${area.index}`, area.properties).struct(
     "boundingBox",
@@ -169,10 +181,26 @@ function areaAcross(entity: LayerEntity): number | undefined {
   const min = box?.struct("Min");
   const max = box?.struct("Max");
   if (min === undefined || max === undefined) return undefined;
-  return Math.hypot(
-    (max.finite("X") ?? 0) - (min.finite("X") ?? 0),
-    (max.finite("Y") ?? 0) - (min.finite("Y") ?? 0),
-  );
+  return {
+    minX: min.finite("X") ?? 0,
+    minY: min.finite("Y") ?? 0,
+    maxX: max.finite("X") ?? 0,
+    maxY: max.finite("Y") ?? 0,
+  };
+}
+
+const acrossOf = (box: AreaBox): number => Math.hypot(box.maxX - box.minX, box.maxY - box.minY);
+
+const TRIGGER_AREAS: ReadonlySet<string> = new Set([AREA_CLASS]);
+// A guard area is found by its entity's tag; the entity holds a plain or a trigger area.
+const GUARD_AREAS: ReadonlySet<string> = new Set(["CAreaComponent", AREA_CLASS]);
+
+// A tagged entity with an area, where an encounter's creatures may guard.
+export interface GuardAreaPlace {
+  readonly position: WorldPosition;
+  readonly box: AreaBox;
+  readonly depotPath: string;
+  readonly chunk: number;
 }
 
 // As `worldLayers` tells a layer's world; every world when `worldDir` is undefined.
@@ -218,6 +246,7 @@ export function createMonsterCollector(
     ),
   );
   const points = new Map<string, Array<TaggedPlace>>();
+  const guardAreas = new Map<string, Array<GuardAreaPlace>>();
   const visitor: LayerVisitor = (entities, layer) => {
     let resource: Resource | undefined;
     if (!inWorldDir(worldDir, layer.entry.path)) {
@@ -228,6 +257,18 @@ export function createMonsterCollector(
     }
     const path = layer.entry.path.toLowerCase();
     for (const entity of entities) {
+      if (entity.tags.length > 0) {
+        const box = areaBoxOf(entity, GUARD_AREAS);
+        const position = positionOf(entity);
+        if (box !== undefined && position !== undefined) {
+          for (const tag of new Set(entity.tags)) {
+            guardAreas.set(tag, [
+              ...(guardAreas.get(tag) ?? []),
+              { position, box, depotPath: entity.layer, chunk: entity.chunk },
+            ]);
+          }
+        }
+      }
       if (entity.className === ACTION_POINT_CLASS && named.has(path)) {
         const position = positionOf(entity);
         if (position !== undefined) {
@@ -252,6 +293,7 @@ export function createMonsterCollector(
       const walked = walk(entity, resource);
       if (walked === undefined) continue;
       if (walked.creatures.length === 0 && walked.unnamed.length === 0) continue;
+      const box = areaBoxOf(entity, TRIGGER_AREAS);
       encounters.push({
         source: {
           _tag: "Encounter",
@@ -263,7 +305,8 @@ export function createMonsterCollector(
         idTag: guidOrNone(walked.fields.struct("idTag")?.string("guid")),
         tags: entity.tags,
         position: positionOf(entity),
-        across: areaAcross(entity),
+        across: box === undefined ? undefined : acrossOf(box),
+        box,
         conditions: walked.conditions,
         creatures: walked.creatures,
         unnamed: walked.unnamed,
@@ -278,6 +321,7 @@ export function createMonsterCollector(
     nests: () => nests,
     worldDir,
     actionPoints: () => points,
+    guardAreas: () => guardAreas,
   };
 }
 
@@ -308,14 +352,17 @@ export interface EncounterDrafts {
   readonly noPosition: number;
   // The nests of the region: linked to a spawn and under a nest pin, or why not.
   readonly nests: { readonly linked: number; readonly noSpawn: number; readonly noPin: number };
+  // Creature occurrences that name a guard area: placed at it, or no such area in the encounter's.
+  readonly guardAreas: { readonly placed: number; readonly notInArea: number };
 }
 
-// Spawn drafts of the encounters: one per encounter with a position, linked to the nest pin whose
-// nest names it by `idTag` GUID, else by tag (monsters plan, section 1.3).
+// Per encounter with a position: a draft per guard area its creatures stand in, one at its position
+// for the rest; each linked to the nest pin whose nest names it (monsters plan, sections 1.2, 1.3).
 export function encounterDrafts(
   encounters: ReadonlyArray<EncounterSpawn>,
   nests: ReadonlyArray<NestLink>,
   features: ReadonlyArray<Feature>,
+  guardAreas: ReadonlyMap<string, ReadonlyArray<GuardAreaPlace>> = new Map(),
 ): EncounterDrafts {
   const pins = features.filter((feature) => NEST_PIN_TYPES.has(feature.pinType));
   const byIdTag = new Map<string, EncounterSpawn>();
@@ -342,63 +389,133 @@ export function encounterDrafts(
     }
   }
   let noPosition = 0;
+  const areas = { placed: 0, notInArea: 0 };
   type Listed = { readonly name: string; readonly definition: Definition };
   const byDefinitionName: Order.Order<Listed> = Order.combine(
     Order.mapInput(Order.String, (creature: Listed) => creature.name),
     Order.mapInput(Order.String, (creature: Listed) => creature.definition.spawnTree ?? ""),
   );
+  // Named and unnamed together, by definition name: the pin uses the first entry.
+  const creaturesOf = (
+    creatures: ReadonlyArray<WalkedCreature>,
+    unnamed: ReadonlyArray<Listed>,
+  ): ReadonlyArray<SpawnCreature> =>
+    [
+      ...creatures.map(({ name, definition, occurrences }) => ({
+        name,
+        definition,
+        level: levelOfOccurrences(occurrences),
+        attitudeGroups: occurrences.map(({ attitudeGroup }) => attitudeGroup),
+      })),
+      ...unnamed.map(({ name, definition }) => ({
+        name,
+        definition,
+        level: undefined,
+        attitudeGroups: [],
+      })),
+    ]
+      .toSorted(byDefinitionName)
+      .map(({ definition, level, attitudeGroups }) => ({
+        template: definition.template,
+        limit: definition.limit,
+        ...(definition.tags.length === 0 ? {} : { tags: definition.tags }),
+        ...(attitudeGroups.every((group) => group === undefined) ? {} : { attitudeGroups }),
+        ...(level === undefined ? {} : { level }),
+      }));
   const drafts = encounters.flatMap((encounter): ReadonlyArray<SpawnDraft> => {
-    if (encounter.position === undefined) {
+    const { position } = encounter;
+    if (position === undefined) {
       noPosition++;
       return [];
     }
-    return [
+    const placeOf = (tag: string | undefined): GuardAreaPlace | undefined => {
+      if (tag === undefined) return undefined;
+      const place = guardAreaIn(guardAreas.get(tag) ?? [], encounter.box, position);
+      if (place === undefined) areas.notInArea++;
+      else areas.placed++;
+      return place;
+    };
+    // The encounter's own place first (key ""), then each guard area in tree order.
+    const groups = new Map<
+      string,
       {
-        kind: "Encounter",
-        tag:
-          encounter.tags[0] ??
-          (encounter.guid === "" ? String(encounter.source.chunk) : encounter.guid),
-        position: encounter.position,
-        across: encounter.across ?? 0,
-        // Named and unnamed together, by definition name: the pin uses the first entry.
-        creatures: [
-          ...encounter.creatures.map(({ name, definition, occurrences }) => ({
-            name,
-            definition,
-            level: levelOfOccurrences(occurrences),
-            attitudeGroups: occurrences.map(({ attitudeGroup }) => attitudeGroup),
-          })),
-          ...encounter.unnamed.map(({ name, definition }) => ({
-            name,
-            definition,
-            level: undefined,
-            attitudeGroups: [],
-          })),
-        ]
-          .toSorted(byDefinitionName)
-          .map(({ definition, level, attitudeGroups }) => ({
-            template: definition.template,
-            limit: definition.limit,
-            ...(definition.tags.length === 0 ? {} : { tags: definition.tags }),
-            ...(attitudeGroups.every((group) => group === undefined) ? {} : { attitudeGroups }),
-            ...(level === undefined ? {} : { level }),
-          })),
-        // A creature no node names has no path of its own: the encounter's conditions alone.
-        phases:
-          encounter.creatures.length === 0
-            ? [{ conditions: encounter.conditions, slot: undefined }]
-            : encounter.creatures.flatMap(({ occurrences }) =>
-                occurrences.map(({ conditions, slot }) => ({
-                  conditions: [...encounter.conditions, ...conditions],
-                  slot,
-                })),
-              ),
-        nest: nestOf.get(encounter),
-        source: encounter.source,
-      },
-    ];
+        readonly tag: string;
+        readonly place: GuardAreaPlace | undefined;
+        readonly creatures: Map<string, WalkedCreature>;
+      }
+    >();
+    const groupOf = (tag: string | undefined, place: GuardAreaPlace | undefined) => {
+      const key = place === undefined ? "" : `${place.depotPath}#${place.chunk}`;
+      const known = groups.get(key) ?? { tag: tag ?? "", place, creatures: new Map() };
+      groups.set(key, known);
+      return known.creatures;
+    };
+    groupOf(undefined, undefined);
+    for (const creature of encounter.creatures) {
+      for (const occurrence of creature.occurrences) {
+        const place = placeOf(occurrence.guardArea);
+        const creatures = groupOf(occurrence.guardArea, place);
+        const key = `${creature.name}\u0000${creature.definition.spawnTree ?? ""}`;
+        const known = creatures.get(key) ?? { ...creature, occurrences: [] };
+        known.occurrences.push(occurrence);
+        creatures.set(key, known);
+      }
+    }
+    return [...groups.values()].flatMap(({ tag, place, creatures }): ReadonlyArray<SpawnDraft> => {
+      const named = [...creatures.values()];
+      const unnamed = place === undefined ? encounter.unnamed : [];
+      if (named.length === 0 && unnamed.length === 0) return [];
+      return [
+        {
+          kind: "Encounter",
+          tag:
+            place === undefined
+              ? (encounter.tags[0] ??
+                (encounter.guid === "" ? String(encounter.source.chunk) : encounter.guid))
+              : tag,
+          position: place?.position ?? position,
+          across: place === undefined ? (encounter.across ?? 0) : acrossOf(place.box),
+          creatures: creaturesOf(named, unnamed),
+          // A creature no node names has no path of its own: the encounter's conditions alone.
+          phases:
+            named.length === 0
+              ? [{ conditions: encounter.conditions, slot: undefined }]
+              : named.flatMap(({ occurrences }) =>
+                  occurrences.map(({ conditions, slot }) => ({
+                    conditions: [...encounter.conditions, ...conditions],
+                    slot,
+                  })),
+                ),
+          nest: nestOf.get(encounter),
+          source: encounter.source,
+        },
+      ];
+    });
   });
-  return { drafts, noPosition, nests: counts };
+  return { drafts, noPosition, nests: counts, guardAreas: areas };
+}
+
+// Only inside the encounter's box, as `findAreasInEncounter` says: `lw_ga_*` tags repeat in every
+// living-world encounter. The nearest wins, then layer path and chunk order.
+function guardAreaIn(
+  places: ReadonlyArray<GuardAreaPlace>,
+  box: AreaBox | undefined,
+  position: WorldPosition,
+): GuardAreaPlace | undefined {
+  if (box === undefined) return undefined;
+  const distance = (place: GuardAreaPlace): number =>
+    Math.hypot(place.position.x - position.x, place.position.y - position.y);
+  return places
+    .filter(
+      ({ position: { x, y } }) => x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY,
+    )
+    .toSorted(
+      Order.combineAll([
+        Order.mapInput(Order.Number, distance),
+        Order.mapInput(Order.String, (place: GuardAreaPlace) => place.depotPath),
+        Order.mapInput(Order.Number, (place: GuardAreaPlace) => place.chunk),
+      ]),
+    )[0];
 }
 
 const keyOf = (value: unknown): string => JSON.stringify(value);
@@ -836,7 +953,12 @@ export function buildMonsters(
   readonly placements: ReadonlyArray<Placement>;
 } {
   const { collector, join } = input;
-  const encounters = encounterDrafts(collector.encounters(), collector.nests(), input.features);
+  const encounters = encounterDrafts(
+    collector.encounters(),
+    collector.nests(),
+    input.features,
+    collector.guardAreas(),
+  );
   const communities = communityDrafts(
     input.communities,
     { places: input.places, layerPoints: collector.actionPoints(), hidden: input.hidden },
@@ -851,12 +973,17 @@ export function buildMonsters(
     input.drops,
   );
   const found = collector.found();
-  const fromCommunities = spawns.filter(({ source }) => source._tag === "Community").length;
+  // Encounters, not pins: one encounter gives a spawn per guard area.
+  const fromEncounters = new Set(
+    spawns.flatMap(({ source }) =>
+      source._tag === "Encounter" ? [`${source.depotPath}#${source.chunk}`] : [],
+    ),
+  ).size;
   context.coverage.source({
     family: "monster-spawns",
     region,
     found,
-    emitted: spawns.length - fromCommunities,
+    emitted: fromEncounters,
     skipped: [
       {
         reason: "no creature joins a bestiary entry",
@@ -887,6 +1014,19 @@ export function buildMonsters(
     skipped: [
       { reason: "links no spawn", count: nests.noSpawn },
       { reason: "no nest pin", count: nests.noPin },
+    ],
+  });
+  const { guardAreas } = encounters;
+  context.coverage.source({
+    family: "monster-guard-areas",
+    region,
+    found: guardAreas.placed + guardAreas.notInArea,
+    emitted: guardAreas.placed,
+    skipped: [
+      {
+        reason: "no area of its tag in the encounter's area: at the encounter",
+        count: guardAreas.notInArea,
+      },
     ],
   });
   for (const { kind, tag, ids } of collisions) {

@@ -1,0 +1,266 @@
+import { expect, test } from "vitest";
+import { readLayer } from "../../tools/extract/layers.ts";
+import {
+  type JoinTemplate,
+  type MonsterJoin,
+  createMonsterCollector,
+  encounterDrafts,
+  resolveSpawns,
+} from "../../tools/extract/monsters.ts";
+import { spawnTreesFor } from "../../tools/extract/spawn-tree.ts";
+import {
+  type FixtureChunk,
+  type FixtureValue,
+  prop,
+  vector,
+  writeResource,
+} from "../../tools/fixtures/write-resource.ts";
+import { gameWith } from "./helpers.ts";
+
+// An invented living-world encounter, as `gf_poe_02` holds Velen's guarded treasures: branches
+// whose initializers name the area their creatures guard, which other layers place by tag.
+// - The hag's branch overrides the generic area of the template it includes, whose tag also stands
+//   in the encounter's area; the same hag tag stands outside it too, for another encounter.
+// - The wolves' entry names its own area below a branch that does not override it.
+// - The drowner's area tag is carried by an entity with no area, so it stays at the encounter.
+const ENCOUNTER_LAYER = "levels/fixture_land/living_world/poe/encounter.w2l";
+const AREA_LAYER = "levels/fixture_land/living_world/poe/areas.w2l";
+const HAG_TREE = "fixtures/monsters/fixture_hag.spawntree";
+const HAG = "fixtures/monsters/hag.w2ent";
+const WOLF = "fixtures/monsters/wolf.w2ent";
+const DROWNER = "fixtures/monsters/drowner.w2ent";
+
+const JOINS: ReadonlyMap<string, MonsterJoin> = new Map<string, MonsterJoin>([
+  [HAG, { entry: "BE570000-00000000-00000000-00000011", level: 8 }],
+  [WOLF, { entry: "BE570000-00000000-00000000-00000012", level: 5 }],
+  [DROWNER, { entry: "BE570000-00000000-00000000-00000013", level: 9 }],
+]);
+const join: JoinTemplate = (template) => JOINS.get(template);
+
+const handles = (indices: ReadonlyArray<number>): FixtureValue =>
+  indices.map((chunk) => ({ chunk }));
+const at = (x: number, y: number) => ({ transform: { position: { x, y, z: 0 } } });
+const box = (
+  className: string,
+  parent: number,
+  [minX, minY]: readonly [number, number],
+  [maxX, maxY]: readonly [number, number],
+): FixtureChunk => ({
+  className,
+  parent,
+  properties: [
+    prop("boundingBox", "Box", {
+      struct: [
+        prop("Min", "Vector", vector(minX, minY, -5)),
+        prop("Max", "Vector", vector(maxX, maxY, 5)),
+      ],
+    }),
+  ],
+});
+const guardArea = (parent: number, tag: string, override = false): FixtureChunk => ({
+  className: "CSpawnTreeInitializerGuardArea",
+  parent,
+  properties: [
+    prop("guardAreaTag", "CName", tag),
+    ...(override ? [prop("overrideDeepInitializers", "Bool", true)] : []),
+  ],
+});
+const decorator = (
+  parent: number,
+  child: number,
+  initializers: ReadonlyArray<number>,
+): FixtureChunk => ({
+  className: "CSpawnTreeDecoratorInitializersList",
+  parent,
+  properties: [
+    prop("childNode", "ptr:ISpawnTreeBaseNode", { chunk: child }),
+    prop("topInitializers", "array:2,0,ptr:ISpawnTreeInitializer", handles(initializers)),
+  ],
+});
+const entry = (
+  parent: number,
+  name: string,
+  initializers: ReadonlyArray<number> = [],
+): FixtureChunk => ({
+  className: "CCreatureEntry",
+  parent,
+  properties: [
+    prop("creatureDefinition", "CName", name),
+    ...(initializers.length === 0
+      ? []
+      : [prop("initializers", "array:2,0,ptr:ISpawnTreeInitializer", handles(initializers))]),
+  ],
+});
+const definition = (parent: number, name: string, template: number): FixtureChunk => ({
+  className: "CEncounterCreatureDefinition",
+  parent,
+  properties: [
+    prop("definitionName", "CName", name),
+    prop("entityTemplate", "soft:CEntityTemplate", { import: template }),
+  ],
+});
+const tagged = (tag: string, x: number, y: number): FixtureChunk => ({
+  className: "CEntity",
+  parent: 0,
+  properties: [prop("tags", "TagList", [tag]), prop("transform", "EngineTransform", at(x, y))],
+});
+
+// Imports: 0 the hag tree, 1 wolf, 2 drowner.
+const encounterLayer = writeResource({
+  imports: [
+    { path: HAG_TREE, className: "CSpawnTree", flags: 0 },
+    { path: WOLF, className: "CEntityTemplate", flags: 0 },
+    { path: DROWNER, className: "CEntityTemplate", flags: 0 },
+  ],
+  chunks: [
+    /* 0 */ { className: "CLayer", properties: [] },
+    /* 1 */ {
+      className: "CEncounter",
+      parent: 0,
+      properties: [
+        prop("tags", "TagList", ["fixture_poe"]),
+        prop("transform", "EngineTransform", at(0, 0)),
+        prop("spawnTree", "ptr:ISpawnTreeBaseNode", { chunk: 2 }),
+        prop("creatureDefinition", "array:2,0,ptr:CEncounterCreatureDefinition", handles([12, 13])),
+      ],
+    },
+    /* 2 */ {
+      className: "CSpawnTreeParallelNode",
+      parent: 1,
+      properties: [prop("childNodes", "array:2,0,ptr:ISpawnTreeBaseNode", handles([3, 6, 10]))],
+    },
+    /* 3 */ decorator(2, 4, [5]),
+    /* 4 */ {
+      className: "CSpawnTreeIncludeTreeNode",
+      parent: 3,
+      properties: [prop("spawnTree", "handle:CSpawnTree", { import: 0 })],
+    },
+    /* 5 */ guardArea(3, "fixture_ga_hag", true),
+    /* 6 */ decorator(2, 7, [9]),
+    /* 7 */ entry(6, "wolf", [8]),
+    /* 8 */ guardArea(7, "fixture_ga_wolves_inner"),
+    /* 9 */ guardArea(6, "fixture_ga_wolves_outer"),
+    /* 10 */ entry(2, "drowner", [11]),
+    /* 11 */ guardArea(10, "fixture_ga_no_area"),
+    /* 12 */ definition(1, "wolf", 1),
+    /* 13 */ definition(1, "drowner", 2),
+    /* 14 */ box("CTriggerAreaComponent", 1, [-100, -100], [100, 100]),
+  ],
+});
+
+const areaLayer = writeResource({
+  imports: [],
+  chunks: [
+    /* 0 */ { className: "CLayer", properties: [] },
+    /* 1 */ tagged("fixture_ga_hag", 40, 30),
+    /* 2 */ box("CAreaComponent", 1, [30, 20], [50, 40]),
+    /* 3 */ tagged("fixture_ga_hag", 400, 0),
+    /* 4 */ box("CAreaComponent", 3, [390, -10], [410, 10]),
+    /* 5 */ tagged("fixture_ga_wolves_inner", -50, -60),
+    /* 6 */ box("CAreaComponent", 5, [-60, -70], [-40, -50]),
+    /* 7 */ tagged("fixture_ga_wolves_outer", 60, -60),
+    /* 8 */ box("CAreaComponent", 7, [50, -70], [70, -50]),
+    /* 9 */ tagged("generic_ga_hag", -20, 50),
+    /* 10 */ box("CAreaComponent", 9, [-30, 40], [-10, 60]),
+    /* 11 */ tagged("fixture_ga_no_area", 5, 5),
+  ],
+});
+
+const hagTree = writeResource({
+  imports: [{ path: HAG, className: "CEntityTemplate", flags: 0 }],
+  chunks: [
+    {
+      className: "CSpawnTree",
+      properties: [
+        prop("rootNode", "ptr:ISpawnTreeBaseNode", { chunk: 1 }),
+        prop("creatureDefinition", "array:2,0,ptr:CEncounterCreatureDefinition", handles([3])),
+      ],
+    },
+    decorator(0, 2, [4]),
+    entry(1, "hag"),
+    definition(0, "hag", 0),
+    guardArea(1, "generic_ga_hag"),
+  ],
+});
+
+const game = gameWith({
+  [ENCOUNTER_LAYER]: encounterLayer,
+  [AREA_LAYER]: areaLayer,
+  [HAG_TREE]: hagTree,
+});
+const collector = createMonsterCollector(
+  game,
+  join,
+  spawnTreesFor(game, (template) => join(template) !== undefined),
+  [],
+);
+// The area layer sorts first, but the areas are looked up only once every layer is read.
+for (const layer of game.list(".w2l").toReversed())
+  collector.visitor(readLayer(game, layer), layer);
+const drafts = encounterDrafts(
+  collector.encounters(),
+  collector.nests(),
+  [],
+  collector.guardAreas(),
+);
+const { spawns } = resolveSpawns("fixture-land" as never, drafts.drafts, join, undefined);
+
+test("only a tagged entity with an area is a guard area", () => {
+  // The encounter's own trigger area counts too; the drowner's tagged entity has no area.
+  expect([...collector.guardAreas().keys()].toSorted()).toEqual([
+    "fixture_ga_hag",
+    "fixture_ga_wolves_inner",
+    "fixture_ga_wolves_outer",
+    "fixture_poe",
+    "generic_ga_hag",
+  ]);
+});
+
+test("each guard area in the encounter's area is a spawn of its own; the rest stays at the encounter", () => {
+  expect(
+    spawns.map(({ id, position: { x, y }, across, entries }) => ({
+      id,
+      x,
+      y,
+      across,
+      entries: entries.map(({ entry }) => entry),
+    })),
+  ).toEqual([
+    {
+      id: "fixture-land/Encounter/fixture_ga_hag",
+      x: 40,
+      y: 30,
+      across: 30,
+      entries: ["BE570000-00000000-00000000-00000011"],
+    },
+    {
+      id: "fixture-land/Encounter/fixture_ga_wolves_inner",
+      x: -50,
+      y: -60,
+      across: 30,
+      entries: ["BE570000-00000000-00000000-00000012"],
+    },
+    {
+      id: "fixture-land/Encounter/fixture_poe",
+      x: 0,
+      y: 0,
+      across: 280,
+      entries: ["BE570000-00000000-00000000-00000013"],
+    },
+  ]);
+  expect(spawns.every(({ source }) => source._tag === "Encounter" && source.chunk === 1)).toBe(
+    true,
+  );
+  expect(drafts.guardAreas).toEqual({ placed: 2, notInArea: 1 });
+});
+
+test("an overriding branch's area wins over its template's; otherwise the deeper one does", () => {
+  const occurrences = collector
+    .encounters()[0]
+    ?.creatures.map(({ name, occurrences: [first] }) => [name, first?.guardArea]);
+  expect(occurrences).toEqual([
+    ["drowner", "fixture_ga_no_area"],
+    ["hag", "fixture_ga_hag"],
+    ["wolf", "fixture_ga_wolves_inner"],
+  ]);
+});

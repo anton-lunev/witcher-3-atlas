@@ -301,6 +301,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         collector.encounters(),
         collector.nests(),
         assignFeatureIds(region.id, raw).features,
+        collector.guardAreas(),
       );
       const { spawns } = resolveSpawns(region.id, drafts, join, undefined);
       const fromCommunities = communityDrafts(
@@ -319,17 +320,27 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         nests.linked,
       ]),
     ).toEqual([
-      ["island-of-mist", 1, 0, 0],
-      ["kaer-morhen", 45, 0, 0],
-      ["skellige", 248, 5, 4],
+      ["island-of-mist", 9, 0, 0],
+      ["kaer-morhen", 124, 0, 0],
+      ["skellige", 508, 5, 4],
       ["spiral", 1, 0, 0],
-      ["toussaint", 105, 15, 6],
-      ["velen-novigrad", 277, 29, 16],
+      ["toussaint", 308, 15, 6],
+      ["velen-novigrad", 601, 29, 16],
       ["vizima", 0, 0, 0],
-      ["white-orchard", 46, 3, 3],
+      ["white-orchard", 50, 3, 3],
     ]);
     const spawns = perRegion.flatMap((each) => each.spawns);
-    expect(spawns).toHaveLength(723);
+    // 1,601 spawns from 723 encounters: one per guard area (docs/data-sources.md, Monsters).
+    expect(spawns).toHaveLength(1601);
+    expect(new Set(spawns.map(({ source }) => JSON.stringify(source))).size).toBe(723);
+    // The water hag of gf_poe_02 guards the Guarded Treasure gf202 east of Arette, 6 m away.
+    expect(
+      spawns.find(({ id }) => id === "velen-novigrad/Encounter/gf_ga_02_water_hag"),
+    ).toMatchObject({
+      position: { x: 1054.7030029296875, y: 2012.42431640625 },
+      across: 30,
+      source: { depotPath: "levels/novigrad/living_world/poe/_gustfields/gf_poe_02/encounter.w2l" },
+    });
     const entriesOf = (each: typeof spawns) =>
       new Set(each.flatMap(({ entries }) => entries.map(({ entry }) => entry)));
     expect(entriesOf(spawns).size).toBe(70);
@@ -621,15 +632,21 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "dlc/bob/data/gameplay/gui_new/icons/monsters/bestiary_dark_pixie.png: blank: its brightest 1 % reaches 13 over black",
     ]);
     // 7 of pins, 7 of Gwent players, whose `~n` the merchants resolver numbers, and 84 of
-    // Velen's community monster spawns, numbered by file (docs/data-sources.md, Communities).
+    // Velen's community monster spawns, numbered by file (docs/data-sources.md, Communities), and 19
+    // of guard area spawns whose generic `lw_ga_*` tag repeats (Monsters, Encounters).
     const collisionKinds = coverage.collisions.map((collision) => collision.kind);
-    expect(collisionKinds).toHaveLength(98);
+    expect(collisionKinds).toHaveLength(117);
     expect(
-      ["Community", "GwentPlayer", "TreasureHuntMappin", "Whetstone", "NoticeBoard"].map(
-        (kind) => collisionKinds.filter((each) => each === kind).length,
-      ),
-    ).toEqual([84, 7, 4, 2, 1]);
-    expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(308);
+      [
+        "Community",
+        "Encounter",
+        "GwentPlayer",
+        "TreasureHuntMappin",
+        "Whetstone",
+        "NoticeBoard",
+      ].map((kind) => collisionKinds.filter((each) => each === kind).length),
+    ).toEqual([84, 19, 7, 4, 2, 1]);
+    expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(378);
     expect(coverage.unresolved.filter((row) => row.kind === "pin-custom-name")).toEqual([
       {
         kind: "pin-custom-name",

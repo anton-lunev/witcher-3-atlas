@@ -2450,7 +2450,7 @@ game.close();
 
 ## Monsters
 
-Where the monsters live: one spawn per world-layer encounter whose creatures join a bestiary entry (monsters plan, `docs/superpowers/plans/2026-12-11-monsters.md`, B1 and B2), and one per place of a community entry whose entity joins one (lane M5). Read on 2026-12-11 from build `5.0.0.1145604` by `tools/extract/monsters.ts`, in every detail region. No monster is placed in a layer as an entity: encounters, communities, nests' encounters and quest graphs spawn them all; quest graphs are not read.
+Where the monsters live: one spawn per guard area of a world-layer encounter whose creatures join a bestiary entry, and one at the encounter for its other creatures (monsters plan, `docs/superpowers/plans/2026-12-11-monsters.md`, B1, B2 and section 1.2 as amended on 2026-12-12), and one per place of a community entry whose entity joins one (lane M5). Read on 2026-12-11 from build `5.0.0.1145604` by `tools/extract/monsters.ts`, in every detail region. No monster is placed in a layer as an entity: encounters, communities, nests' encounters and quest graphs spawn them all; quest graphs are not read.
 
 ### Encounters
 
@@ -2460,10 +2460,17 @@ The walker is the merchants' (Merchants, Encounters), moved to `tools/extract/sp
 - **Entries.** One per joined entry, in definition name order: `level` the lowest template level the join gives, `levelMax` the highest when they differ, `limit` the summed `totalSpawnLimit` when every definition of the entry stores one.
 - **Conditions.** Each node path to a creature is a phase with the conditions on the way, the encounter's own first (`HiddenLayer`, `DisabledEncounter`). The spawn shows one: proven for a new game first, then the most neutral names, then the fewest conditions (the merchants' default phase, M2, without the place). Its time slot becomes `TimeSlot { begin, end }` in game seconds, unless it starts and ends at one time. A creature no node names has the encounter's conditions alone. `availability` is the merchants' rule I5 over the conditions without the time slot.
 - **World.** A region's spawns come from one world: the folder of the region's first area in the area table (Regions) whose world file has the region's name. White Orchard's is `prolog_village` (`AN_Prologue_Village`, area 4), so the winter epilogue's `prolog_village_winter` (area 8) gives no spawn, as it gives no feature pin and the atlas has no winter map; its encounters are copies of the village's, most at the same position. The Spiral's folder is `the_spiral`, so the folder is read from the area, not from the region's name. The skipped encounters are a `monster-spawns` row, "in another world of the region than the map's".
-- **Position and area.** The encounter's own position, never a spawn point (plan section 1.2). `across` is the first `CTriggerAreaComponent`'s `boundingBox` diagonal over X and Y, world metres, rounded to 10.
+- **Guard areas.** A creature entry, its party or a `CSpawnTreeDecoratorInitializersList` above it names the area its creatures guard: `CSpawnTreeInitializerGuardArea.guardAreaTag`, in `initializers` or `topInitializers`. A deeper one replaces an outer one unless the outer sets `overrideDeepInitializers`, as the living world's encounters do over the generic tag of the template they include (`gf_poe_02`'s `gf_ga_02_water_hag` over `water_hag_level_5.spawntree`'s `lw_ga_water_hag_group1`). The area is a layer entity carrying the tag with a `CAreaComponent` or `CTriggerAreaComponent`, in the map's world, whose position lies in the encounter's trigger area box (`findAreasInEncounter`); the nearest to the encounter when several do, then layer path and chunk. Generic `lw_ga_*` tags repeat across encounters, so the box decides.
+- **Position and area.** A spawn per guard area stands at the area entity's position, `across` the diagonal of its area's `boundingBox`. The creatures with no guard area, or with one no area in the box carries, and every definition no node names, make one spawn at the encounter's own position, `across` the first `CTriggerAreaComponent`'s `boundingBox` diagonal. Both are world metres over X and Y, rounded to 10. Each spawn keeps the phases of its own creatures' paths, so a living-world branch shows its own `CreatureGroup`.
 - **Floor.** `floorId` by the floor rule pins, herbs and containers share (`floorAt` of `RegionInteriors`).
 - **Nests.** A `CMonsterNestEntity` links an encounter by `linkedEncounterHandle`, an entity handle whose GUID is the encounter's `idTag` GUID, else by `linkedEncounterTag`, one of its tags. The nest's pin is the nest pin within 1 m of it (`NEST_METRES`, as containers own theirs); the spawn's `nest` is that pin's feature ID, the lowest when several nests link one encounter.
-- **IDs.** `<region>/Encounter/<first tag>`, else the entity GUID, encoded as a feature's tag; `~n` in layer path and chunk order when several share one, reported in the coverage's `collisions` with kind `Encounter`.
+- **IDs.** A guard area's spawn is `<region>/Encounter/<guard area tag>`; the encounter's own is `<region>/Encounter/<first tag>`, else the entity GUID; each encoded as a feature's tag, `~n` in layer path and chunk order when several share one, reported in the coverage's `collisions` with kind `Encounter`. The guard area spawns of one encounter share its `source`; the nest link applies to each.
+
+Rulings:
+
+- A guard area places its creatures — the encounter's position is where the game anchors a trigger area that spans up to 1.8 km (`encounter_gf_poe_01`), while a guard area is where the branch's creatures stand and fight; one pin per encounter put `gf_poe_02`'s water hag 446 m from the Guarded Treasure `gf202_mp_nml` it guards 6 m away — cost if wrong: an encounter's creatures show at several pins where the game keeps them in one place.
+- Only an area inside the encounter's trigger area box counts — `lw_ga_*` tags repeat in every living-world encounter, and the initializers set `findAreasInEncounter` — cost if wrong: 134 of 2,704 creature paths stay at the encounter (Skellige 60, Velen 37, Kaer Morhen 34, Toussaint 3).
+- The guard area's tag is the spawn's ID tag — it names the place in the game's own words — cost if wrong: 61 groups of 252 spawns share a generic tag and carry `~n`, which a patch that adds an encounter would shift.
 
 ### Communities
 
@@ -2489,27 +2496,29 @@ Rulings:
 
 ### Counts
 
-Build 5.0.0.1145604, every region a detail region, with the bestiary's kill rule on main as of 2026-12-11 (the `monster-spawns`, `monster-community-phases` and `monster-nests` rows and the monsters files; `real-game.test.ts` checks the spawn and phase counts):
+Build 5.0.0.1145604, every region a detail region, with the bestiary's kill rule on main as of 2026-12-11 and the guard areas of 2026-12-12 (the `monster-spawns`, `monster-guard-areas`, `monster-community-phases` and `monster-nests` rows and the monsters files; `real-game.test.ts` checks the spawn and phase counts):
 
-| Region | Encounters | Spawns | Nests | Nests linked | Community phases placed | Community spawns |
-|---|---|---|---|---|---|---|
-| Velen and Novigrad | 565 | 277 | 29 | 16 | 369 of 392 | 364 |
-| Skellige | 358 | 248 | 5 | 4 | 200 of 201 | 187 |
-| Toussaint | 218 | 105 | 15 | 6 | 224 of 230 | 211 |
-| White Orchard | 154 (64 in the winter world) | 46 | 3 | 3 | 21 of 23 | 14 |
-| Kaer Morhen | 49 | 45 | 0 | 0 | 49 of 49 | 39 |
-| Isle of Mists | 1 | 1 | 0 | 0 | 8 of 8 | 8 |
-| The Spiral | 1 | 1 | 0 | 0 | 5 of 5 | 5 |
-| Vizima | 1 | 0 | 0 | 0 | 0 | 0 |
-| Total | 1,347 | 723 | 52 | 29 | 876 of 908 | 828 |
+| Region | Encounters | Encounters with a spawn | Spawns | Paths placed at a guard area | Nests | Nests linked | Community phases placed | Community spawns |
+|---|---|---|---|---|---|---|---|---|
+| Velen and Novigrad | 565 | 277 | 601 | 972 of 1,009 | 29 | 16 | 369 of 392 | 364 |
+| Skellige | 358 | 248 | 508 | 820 of 880 | 5 | 4 | 200 of 201 | 187 |
+| Toussaint | 218 | 105 | 308 | 387 of 390 | 15 | 6 | 224 of 230 | 211 |
+| White Orchard | 154 (64 in the winter world) | 46 | 50 | 77 of 77 | 3 | 3 | 21 of 23 | 14 |
+| Kaer Morhen | 49 | 45 | 124 | 296 of 330 | 0 | 0 | 49 of 49 | 39 |
+| Isle of Mists | 1 | 1 | 9 | 18 of 18 | 0 | 0 | 8 of 8 | 8 |
+| The Spiral | 1 | 1 | 1 | 0 of 0 | 0 | 0 | 5 of 5 | 5 |
+| Vizima | 1 | 0 | 0 | 0 of 0 | 0 | 0 | 0 | 0 |
+| Total | 1,347 | 723 | 1,601 | 2,570 of 2,704 | 52 | 29 | 876 of 908 | 828 |
 
-- **Spawns.** 723. With the winter world, 768 of the plan's 778, whose counts include it: a count of definitions alone with the same join gives 770, and the 2 more are the overridden definitions above. The 8 less than the plan's measurement follow from the join, which reaches 70 entries where the plan's research reached 66 (Bestiary). The winter world held 45 spawns and 2 nests.
+- **Guard areas.** 1,601 spawns from 723 encounters. Guarded Treasure pins (`BossAndTreasure`) with no monster spawn within 50 m: 15 of 80 before the guard areas (Kaer Morhen 2, Skellige 4, Toussaint 4, Velen 5), 2 after. `sk151_mp_skl` lies inside its sirens' 470 m guard area, whose centre is 115 m away; `poi_dun_b_08_mp`'s guardian, `bruxa_cloaked_mid.w2ent` in guard area `poi_dun_b_08_ga` 1 m from the chest, joins no bestiary entry. Monster nests with none within 50 m: 3 of 47 before, 0 after. Guard area spawns' `across`: p10 40 m, median 100 m, p90 280 m.
+- **Encounters.** 723 with a spawn. With the winter world, 768 of the plan's 778, whose counts include it: a count of definitions alone with the same join gives 770, and the 2 more are the overridden definitions above. The 8 less than the plan's measurement follow from the join, which reaches 70 entries where the plan's research reached 66 (Bestiary). The winter world held 45 spawns and 2 nests.
+- **Per encounter, before the guard areas (2026-12-11).** The bullets from here to IDs counted one spawn per encounter.
 - **Areas.** `across` p10 90 m, median 300 m, p90 920 m; every spawn has a trigger area.
 - **Entries per spawn.** Median 1, p90 4, max 19; 87 spawns show a level range, 508 a spawn limit. Levels 1 to 49. The spawns reach 70 entries.
 - **Conditions.** 386 spawns are `story`: 183 in a hidden-at-start layer, 132 disabled at start, 96 with an encounter phase, 57 with a fact. 62 have a time slot. 61 stand on an interior floor; 27 carry a nest pin.
 - **IDs.** 570 spawns are named by a tag, 153 by their GUID. 4 groups of 8 spawns share an ID base, all by tag in Skellige; the 16 other groups were the winter world's copies of White Orchard's encounters.
 - **Communities.** 828 spawns from 707 table entries; 797 are `story`, 321 stand on an interior floor, 418 in a layer hidden at start. Together with the encounters the spawns reach 110 entries, 40 of them through communities alone (plan section 1.4 counted 43 with the research join); 110 of the bestiary's 130 entries list a region. Hearts of Stone's communities give 39 Velen spawns, Blood and Wine's all 211 in Toussaint.
-- **Payload.** Monsters files, raw, encounters and communities: Velen and Novigrad 380 KB, Skellige 246 KB, Toussaint 186 KB, Kaer Morhen 51 KB, White Orchard 33 KB. Encounters alone were 160, 136, 65, 28 and 25 KB.
+- **Payload.** Monsters files, raw, encounters and communities: Velen and Novigrad 380 KB, Skellige 246 KB, Toussaint 186 KB, Kaer Morhen 51 KB, White Orchard 33 KB. Encounters alone were 160, 136, 65, 28 and 25 KB. With traits, drops and the guard areas (2026-12-12): 828, 579, 494, 143 and 47 KB, from 631, 421, 344, 85 and 45 KB before the guard areas.
 
 ### Reproduce
 
@@ -2543,7 +2552,7 @@ for (const region of atlas.regions) {
 ### References and what was not verified
 
 - Game scripts: `npc.ws` for the kill rule (Bestiary); the encounter conditions as for merchants (Merchants, References).
-- Not verified: that a community spawns its creature at a spawn point of the phase's tag, and which one when a tag repeats; that a `spawnTimetable` slot of quantity 0 spawns nobody and what an unstored quantity spawns; that a community phase with no name is active in a new game; that the engine spawns a definition no node names (an entry with no stored name, or a definition the entries never use), which plan B1 counts; that the bounding box of the trigger area is in world space, inferred from the encounter's position lying inside it in 761 of 778 cases (plan section 1.2); which phase of an encounter with several is active, as for merchants; whether the winter epilogue's encounters differ from the village's in more than their copies.
+- Not verified: how the engine finds a guard area (`findAreasInEncounter`): the atlas takes the tagged area inside the encounter's trigger area box; that a deeper guard area initializer replaces an outer one that does not set `overrideDeepInitializers`; that a creature stands in its guard area rather than at its waypoint spawner's spawn points (`CSpawnPointComponent` tags, which the atlas does not read; at `gf202` they lie 1–10 m from the area's position). That a community spawns its creature at a spawn point of the phase's tag, and which one when a tag repeats; that a `spawnTimetable` slot of quantity 0 spawns nobody and what an unstored quantity spawns; that a community phase with no name is active in a new game; that the engine spawns a definition no node names (an entry with no stored name, or a definition the entries never use), which plan B1 counts; that the bounding box of the trigger area is in world space, inferred from the encounter's position lying inside it in 761 of 778 cases (plan section 1.2); which phase of an encounter with several is active, as for merchants; whether the winter epilogue's encounters differ from the village's in more than their copies.
 
 ## Gwent
 
