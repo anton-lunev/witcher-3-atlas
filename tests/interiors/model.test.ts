@@ -10,67 +10,21 @@ import {
   worldToFloor,
 } from "../../src/interiors/model.ts";
 import { locateOnPicture } from "../../tools/extract/plan-levels.ts";
-import { entrance, index, interior, rect } from "../builders.ts";
+import { entrance, FIXTURE_INTERIORS, floor, index, interior, rect } from "../builders.ts";
 
-const CAVE = {
-  id: "cave.t",
-  name: "fixture_cave",
-  centre: { x: -80, y: -100 },
-  yaw: 0,
-  metresPerPixel: 0.125,
-  footprint: rect(-110, -120, -50, -80),
-  minZ: -5,
-  maxZ: 5,
-  image: { path: "floors-0/fixture_cave.webp", width: 480, height: 320 },
-};
-const HUT_B = {
-  id: "hutb.f",
-  name: "fixture_hut",
-  centre: { x: -140, y: -79 },
-  yaw: 90,
-  metresPerPixel: 0.125,
-  footprint: [
-    { x: -137, y: -83 },
-    { x: -137, y: -75 },
-    { x: -143, y: -75 },
-    { x: -143, y: -83 },
-  ],
-  minZ: 12,
-  maxZ: 15,
-  image: { path: "floors-0/fixture_hut.webp", width: 64, height: 48 },
-};
-const HOUSE_1 = {
-  id: "house.1",
-  name: "fixture_house_1",
-  centre: { x: -100, y: -150 },
-  yaw: 90,
-  metresPerPixel: 0.125,
-  footprint: rect(-103, -153, -97, -147),
-  minZ: 20,
-  maxZ: 22.75,
-  image: { path: "floors-0/fixture_house_1.webp", width: 48, height: 48 },
-};
-const HOUSE_2 = {
-  id: "house.2",
-  name: "fixture_house_2",
-  centre: { x: -100, y: -150 },
-  yaw: 90,
-  metresPerPixel: 0.125,
-  footprint: rect(-104, -154, -96, -146),
-  minZ: 23,
-  maxZ: 26,
-  image: { path: "floors-0/fixture_house_2.webp", width: 64, height: 64 },
-};
-const LOST = {
-  id: "lost.t",
-  name: "fixture_missing",
-  centre: { x: -180, y: -180 },
-  yaw: 0,
-  metresPerPixel: 0.125,
-  footprint: rect(-190, -190, -170, -170),
-  minZ: 0,
-  maxZ: 4,
-};
+const fixture = (id: string) => FIXTURE_INTERIORS.find((interior) => interior.id === id)!;
+const CAVE = fixture("cave").floors[0]!;
+const HOUSE = fixture("house").floors;
+const HUT_B = floor(
+  "hutb.f",
+  "fixture_hut",
+  { x: -140, y: -79 },
+  90,
+  rect(-143, -83, -137, -75),
+  12,
+  15,
+  [64, 48],
+);
 
 const INDEX = index([
   interior(
@@ -78,17 +32,13 @@ const INDEX = index([
     [CAVE],
     [entrance("both", "cave.t", "nearest", 4), entrance("far", "cave.t", "nearest", 10)],
   ),
-  interior(
-    "house",
-    [HOUSE_1, HOUSE_2],
-    [
-      entrance("both", "house.1", "inside", 0),
-      entrance("twice", "house.2", "inside", 0),
-      entrance("twice", "house.1", "inside", 0),
-    ],
-  ),
+  interior("house", HOUSE, [
+    entrance("both", "house.1", "inside", 0),
+    entrance("twice", "house.2", "inside", 0),
+    entrance("twice", "house.1", "inside", 0),
+  ]),
   interior("hutb", [HUT_B]),
-  interior("lost", [LOST]),
+  fixture("lost"),
 ]);
 const mapped = (value: typeof InteriorFloor.Encoded) => {
   const floor = Schema.decodeSync(InteriorFloor)(value);
@@ -97,7 +47,7 @@ const mapped = (value: typeof InteriorFloor.Encoded) => {
 };
 
 test("pointInPolygon handles a rectangle and a concave outline", () => {
-  const cave = rect(-110, -120, -50, -80);
+  const cave = CAVE.footprint;
   expect(pointInPolygon(cave, { x: -108, y: -100 })).toBe(true);
   expect(pointInPolygon(cave, { x: -80, y: -74 })).toBe(false);
   const ell = [
@@ -114,7 +64,7 @@ test("pointInPolygon handles a rectangle and a concave outline", () => {
 });
 
 test("distanceToPolygon is 0 inside and the distance to the nearest edge outside", () => {
-  const cave = rect(-110, -120, -50, -80);
+  const cave = CAVE.footprint;
   expect(distanceToPolygon(cave, { x: -108, y: -100 })).toBe(0);
   expect(distanceToPolygon(cave, { x: -80, y: -74 })).toBeCloseTo(6, 9);
   expect(distanceToPolygon(cave, { x: -47, y: -76 })).toBeCloseTo(5, 9);
@@ -130,7 +80,7 @@ test("worldToFloor puts a world point on the picture, with u right and v down", 
   expect(at(HUT_B, -140, -79)).toEqual([32, 24]);
   expect(at(HUT_B, -137, -83)).toEqual([0, 48]);
   expect(at(HUT_B, -143, -75)).toEqual([64, 0]);
-  expect(at(HOUSE_1, -100, -152)).toEqual([8, 24]);
+  expect(at(HOUSE[0]!, -100, -152)).toEqual([8, 24]);
 });
 
 // From docs/data-sources.md: the entrance pin of the Crow's Perch werewolf lair lands on the north-west tip of the drawn cave.

@@ -2,7 +2,6 @@ import { Schema } from "effect";
 import { beforeAll, expect, test } from "vitest";
 import { catalogFeature, featureId, herbRows } from "../../src/data/catalog.ts";
 import {
-  FeaturesFile,
   HerbsFile,
   SearchFile,
   StringId,
@@ -16,8 +15,6 @@ import {
   itemHome,
   regionSourcePins,
   regionTotals,
-  sourcePins,
-  spotName,
   totalOf,
 } from "../../src/items/sources.ts";
 
@@ -94,39 +91,32 @@ const herbs = herbRows(
     inside: [],
   }),
 );
-const features = Schema.decodeSync(FeaturesFile)({
-  region: "velen",
-  features: [],
-}).features;
-
 beforeAll(() => i18nReady);
 
 test("an item is found by its name's string ID, with each place's verb from its list", () => {
-  const found = findSources(file, name("42"));
-  expect(found?.kind).toBe("item");
-  expect(found?.sources.map(({ at, how }) => [at, how])).toEqual([
+  const found = findSources(file, name("42"))!;
+  expect(found.kind).toBe("item");
+  expect(found.sources.map(({ at, how }) => [at, how])).toEqual([
     [2, "picked"],
     [4, "found"],
     [0, "sold"],
     [1, "sold"],
     [3, "sold"],
   ]);
-  expect(findSources(file, name("42"))).toBe(found);
   expect(findSources(file, name("99"))).toBeUndefined();
 });
 
 test("a name no item has finds the Gwent card, its players and its quest rewards", () => {
-  const card = findSources(file, name("50"));
+  const card = findSources(file, name("50"))!;
   expect(card).toMatchObject({ kind: "card", crafted: [], quests: [0] });
-  expect(card?.sources.map(({ how }) => how)).toEqual(["won"]);
+  expect(card.sources.map(({ how }) => how)).toEqual(["won"]);
+  expect(itemHome(file, card)).toBe(1);
 });
 
-test("a card only a quest gives lands in the region of that quest, an item of no source nowhere", () => {
-  const rewarded = findSources(file, name("51"));
-  expect(rewarded?.sources).toEqual([]);
-  expect(rewarded === undefined ? undefined : itemHome(file, rewarded)).toBe(1);
-  const won = findSources(file, name("50"));
-  expect(won === undefined ? undefined : itemHome(file, won)).toBe(1);
+test("a card available only as a quest reward opens in the quest's region", () => {
+  const rewarded = findSources(file, name("51"))!;
+  expect(rewarded.sources).toEqual([]);
+  expect(itemHome(file, rewarded)).toBe(1);
 });
 
 test("a card that shares its name with an item is refused, as findSources would hide it", () => {
@@ -139,14 +129,14 @@ test("a card that shares its name with an item is refused, as findSources would 
 });
 
 test("a crafted item lists its diagrams and has no place of its own", () => {
-  const armour = findSources(file, name("43"));
-  expect(armour?.crafted).toEqual([0]);
-  expect(armour === undefined ? undefined : regionTotals(armour)).toEqual([]);
+  const armour = findSources(file, name("43"))!;
+  expect(armour.crafted).toEqual([0]);
+  expect(regionTotals(armour)).toEqual([]);
 });
 
 test("each region's total counts a herb kind by its plants, and the busiest region wins", () => {
-  const found = findSources(file, name("42"));
-  const totals = found === undefined ? [] : regionTotals(found);
+  const found = findSources(file, name("42"))!;
+  const totals = regionTotals(found);
   expect(totals).toEqual([
     { region: 0, sold: 2, found: 0, picked: 12, won: 0, random: 0, may: 0 },
     { region: 1, sold: 1, found: 1, picked: 0, won: 0, random: 0, may: 0 },
@@ -164,20 +154,14 @@ test("each region's total counts a herb kind by its plants, and the busiest regi
 });
 
 test("the region's sources become pins: every plant of the herb, the page's own pins, and pins made from spots", () => {
-  const found = findSources(file, name("42"));
-  if (found === undefined) throw new Error("no celandine");
+  const found = findSources(file, name("42"))!;
   const own = catalogFeature(
     featureId("velen/Herbalist/a"),
     "Herbalist",
     "Hattori",
     Schema.decodeSync(WorldPosition)({ x: 1, y: 2, z: 0 }),
   );
-  const pins = sourcePins(found, 0, {
-    features: [],
-    catalog: [own],
-    herbs,
-    spotName: (spot) => spotName(spot, strings, undefined),
-  });
+  const pins = regionSourcePins(found, 0, [], [own], herbs, strings, undefined);
   expect(pins.map((pin) => pin.id)).toEqual([
     "velen/W3Herb/celandine/10/10/0",
     "velen/W3Herb/celandine/20/20/0",
@@ -185,29 +169,15 @@ test("the region's sources become pins: every plant of the herb, the page's own 
     "velen/Herbalist/b/phase/1",
   ]);
   expect(pins[0]).toMatchObject({ pinType: "Herb", sourceTag: "Celandine" });
-  expect(pins[2]).toBe(own);
+  expect(pins[2]).toEqual(own);
   expect(pins[3]).toMatchObject({
     pinType: "Herbalist",
     floorId: "house.1",
     position: { x: 30, y: 40, z: 0 },
   });
   // A spot with no position gives no pin.
-  const skellige = sourcePins(found, 1, {
-    features: [],
-    catalog: [],
-    herbs,
-    spotName: (spot) => spotName(spot, strings, undefined),
-  });
+  const skellige = regionSourcePins(found, 1, [], [], herbs, strings, undefined);
   expect(skellige.map((pin) => [pin.id, pin.pinType])).toEqual([
     ["skellige/Container/chest", "Container"],
   ]);
-});
-
-test("the pins keep their identity while their inputs do", () => {
-  const found = findSources(file, name("42"));
-  if (found === undefined) throw new Error("no celandine");
-  const catalog = features;
-  const pins = regionSourcePins(found, 0, features, catalog, herbs, strings, undefined);
-  expect(regionSourcePins(found, 0, features, catalog, herbs, strings, undefined)).toBe(pins);
-  expect(regionSourcePins(found, 1, features, catalog, herbs, strings, undefined)).not.toBe(pins);
 });

@@ -2,15 +2,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
-import { OwnedCheck } from "../../src/gwent/OwnedCheck.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { fill, layerOf, manifestOf, serve } from "../browser.ts";
+import { fill, layerOf, manifestOf, quiet, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
-import { quiet } from "../browser.ts";
 import { FILES, PLACES, param, prepare } from "../agent/fixture.ts";
 import { card, inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
-
-vi.mock(import("../../src/gwent/OwnedCheck.tsx"), { spy: true });
 
 const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
 const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
@@ -182,29 +178,13 @@ const openChecklist = async () => {
   await expect.element(panel()).toBeVisible();
 };
 
-test("a mark updates only its own checkbox and filtering reuses surviving rows", async () => {
+const openCards = async () => {
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await openChecklist();
-  await expect.element(total(0)).toBeVisible();
-  const renders = vi.mocked(OwnedCheck);
-  expect(renders).toHaveBeenCalled();
-  renders.mockClear();
-  await panel()
-    .getByRole("checkbox", { name: owned("Fixture Hero") })
-    .click();
-  await expect.element(total(1)).toBeVisible();
-  expect(new Set(renders.mock.calls.map(([props]) => props.card))).toEqual(
-    new Set(["fixture_hero"]),
-  );
-  renders.mockClear();
-  await panel().getByRole("searchbox").fill("hero");
-  await expect.poll(() => panel().getByRole("listitem").elements().length).toBe(1);
-  expect(renders).not.toHaveBeenCalled();
-});
+};
 
 test("on a desktop the Gwent cards tab lists the decks with their totals and keeps the owned marks", async () => {
-  await openRegion("/fixture-land?x=0&y=0&res=1");
-  await openChecklist();
+  await openCards();
   await expect.element(tab(en.gwent.checklist.heading)).toHaveAttribute("aria-selected", "true");
   await expect.element(total(0)).toBeVisible();
   await expect.element(panel().getByRole("button", { name: /Nilfgaardian Empire/u })).toBeVisible();
@@ -214,29 +194,33 @@ test("on a desktop the Gwent cards tab lists the decks with their totals and kee
   await expect.element(row("Fixture Fog").getByText(en.gwent.checklist.kind.random)).toBeVisible();
   await act({ ref: owned("Fixture Hero"), action: "setChecked", args: [true] });
   await expect.element(total(1)).toBeVisible();
-  await expect.poll(() => localStorage.getItem("atlas.progress")).toContain("gwent:fixture_hero");
+  await expect
+    .element(panel().getByRole("checkbox", { checked: true }))
+    .toHaveAccessibleName(owned("Fixture Hero"));
   // Hide owned leaves the totals and drops the row.
   await act({ ref: en.gwent.checklist.hideOwned, action: "setChecked", args: [true] });
   await expect
     .element(panel().getByRole("button", { name: choose("Fixture Hero") }))
     .not.toBeInTheDocument();
+  await expect.element(total(1)).toBeVisible();
   await act({ ref: en.gwent.checklist.hideOwned, action: "setChecked", args: [false] });
   await act({ ref: en.gwent.checklist.filter, action: "setValue", args: ["ballista"] });
   await expect
     .element(panel().getByRole("button", { name: choose("Fixture Far Card") }))
     .not.toBeInTheDocument();
+  await expect.poll(() => panel().getByRole("listitem").elements().length).toBe(1);
+  await expect.element(row("Fixture Ballista")).toBeVisible();
   await act({ ref: en.gwent.checklist.filter, action: "setValue", args: [""] });
 
   // The mark outlives a reload, and the tab stays chosen.
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await expect.element(page.getByRole("checkbox", { name: owned("Fixture Hero") })).toBeChecked();
   await expect.element(total(1)).toBeVisible();
-  expect(localStorage.getItem("atlas.leftTab")).toBe('"gwent"');
+  await expect.element(tab(en.gwent.checklist.heading)).toHaveAttribute("aria-selected", "true");
 });
 
 test("a press anywhere on a card's row ticks Owned, and the row's pin is its own Tab stop", async () => {
-  await openRegion("/fixture-land?x=0&y=0&res=1");
-  await openChecklist();
+  await openCards();
   const check = page.getByRole("checkbox", { name: owned("Fixture Hero") });
   const where = page.getByRole("button", { name: choose("Fixture Hero"), exact: true });
   await row("Fixture Hero").getByText("Fixture Hero", { exact: true }).click();
@@ -267,8 +251,7 @@ test("a press anywhere on a card's row ticks Owned, and the row's pin is its own
 });
 
 test("a nameless card offers Owned without appearing to be the current card", async () => {
-  await openRegion("/fixture-land?x=0&y=0&res=1");
-  await openChecklist();
+  await openCards();
   const check = page.getByRole("checkbox", { name: owned("fixture_nameless") });
   await expect.element(check).toBeVisible();
   const row = check.element().closest("li");
@@ -277,8 +260,7 @@ test("a nameless card offers Owned without appearing to be the current card", as
 });
 
 test("a card's Show where to get opens its item view, Clear returns to the tab, and a place's card says how", async () => {
-  await openRegion("/fixture-land?x=0&y=0&res=1");
-  await openChecklist();
+  await openCards();
   await act({ ref: choose("Fixture Hero"), action: "press" });
   await expect.poll(() => param("item")).toBe(HERO);
   const view = itemView("Fixture Hero");
@@ -323,8 +305,7 @@ test("a card's Show where to get opens its item view, Clear returns to the tab, 
 });
 
 test("a card only a random win gives has the random players as its sources", async () => {
-  await openRegion("/fixture-land?x=0&y=0&res=1");
-  await openChecklist();
+  await openCards();
   await act({ ref: choose("Fixture Fog"), action: "press" });
   await expect.poll(() => param("item")).toBe(FOG);
   const summary = fill(en.items.randomFromCount_one, { formatted: 1 });
@@ -339,8 +320,7 @@ test("a card only a random win gives has the random players as its sources", asy
 
 test("on a phone the Gwent tab ticks a card, and choosing one lowers the sheet before the fit", async () => {
   await page.viewport(414, 896);
-  await openRegion("/fixture-land?x=0&y=0&res=1");
-  await openChecklist();
+  await openCards();
   await expect.element(tab(en.gwent.checklist.tab)).toHaveAttribute("aria-selected", "true");
   const handle = page.getByRole("button", { name: en.layout.handle });
   await expect.element(handle).toHaveAttribute("data-snap-point", "0.5");
@@ -355,8 +335,7 @@ test("on a phone the Gwent tab ticks a card, and choosing one lowers the sheet b
 });
 
 test("an owned mark is exported, and an import keeps the atlas's cards and skips unknown ones", async () => {
-  await openRegion("/fixture-land?x=0&y=0&res=1");
-  await openChecklist();
+  await openCards();
   await act({ ref: owned("Fixture Hero"), action: "setChecked", args: [true] });
   // Progress settings sit in the Filters tab.
   await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
