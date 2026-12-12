@@ -1097,6 +1097,10 @@ test("the catalogue's container and herb choices survive a reload", async () => 
   serve(CATALOG_FILES);
   const { screen } = await openApp("/fixture-land");
   const all = page.getByRole("button", { name: en.catalog.allContainers });
+  await expect
+    .element(all)
+    .toHaveAccessibleDescription(fill(en.progress.foundDescription, { found: 0, total: 2 }));
+  await expect.element(all.getByText("0 / 2")).toBeVisible();
   await all.click();
   const barrel = page.getByRole("button", {
     name: fill(en.catalog.containerFilter, { name: "Barrel" }),

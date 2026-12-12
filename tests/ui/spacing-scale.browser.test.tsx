@@ -337,6 +337,7 @@ test.each(sizes)(
     const [name, count, arrow] = deck.children;
     for (const label of [name!, count!]) near(capsOffset(deck, label)!, 0, label.textContent);
     expect(arrow).toHaveAttribute("aria-hidden", "true");
+    expect(box(arrow!).height).toBeGreaterThan(0);
     expect(deck).toHaveAttribute("aria-expanded", "true");
     const band = getComputedStyle(deck).backgroundColor;
     const library = await openTab(en.monster.browse.tab);

@@ -162,7 +162,7 @@ export function CatalogFilters(props: {
             shown={catalog.allContainers}
             onToggle={catalog.setAllContainers}
             icon={iconOf(CONTAINER_PIN)}
-            {...(catalog.containerTotal !== undefined && containersFound > 0
+            {...(catalog.containerTotal !== undefined
               ? { number: catalog.containerTotal, found: containersFound }
               : {})}
             hideCount={hideCounts}
