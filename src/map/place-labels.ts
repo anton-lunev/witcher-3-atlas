@@ -36,7 +36,7 @@ import {
   clusterFeatures,
 } from "./features.ts";
 import { ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
-import { coversOver, LABEL_COVER, MAP_COVER } from "./covers.ts";
+import { coverBoxes, COVERS } from "./covers.ts";
 import { imageBox, LABEL_ROOM, type LabelSide, type RestingBox } from "./symbols.ts";
 
 export const PLACE_LABEL_OVERLAY = "place-labels";
@@ -131,19 +131,6 @@ interface Cover {
 
 const NO_COVER: Cover = { centre: [0, 0], size: [0, 0], boxes: [] };
 
-// The panels a camera fit keeps clear of, and the controls only names keep clear of.
-const COVERS = `${MAP_COVER}, ${LABEL_COVER}`;
-
-function coverBoxes(target: HTMLElement): ReadonlyArray<RestingBox> {
-  const box = target.getBoundingClientRect();
-  return coversOver(target, COVERS).map(({ rect }) => [
-    rect.left - box.left,
-    rect.top - box.top,
-    rect.right - box.left,
-    rect.bottom - box.top,
-  ]);
-}
-
 // What a name may cover on one try: the pins `blocks` lets through, and the quest marks or not.
 interface Tier {
   readonly blocks: (pin: FeatureLike) => boolean;
@@ -157,6 +144,7 @@ interface Plan {
   readonly sourceRevision: number;
   readonly version: number;
   readonly cover: Cover;
+  readonly covered: Covered;
   readonly ranks: PlaceRanks;
   readonly player: ReadonlyArray<RestingBox>;
   readonly suppressed: ReadonlySet<FeatureId>;
@@ -523,6 +511,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       sourceRevision,
       version,
       cover,
+      covered,
       ranks,
       player,
       suppressed,
@@ -614,7 +603,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
             return;
           }
           if (ownLayer(place) !== kind) return;
-          const { suppressed, sides, underSide, player } = planFor(resolution);
+          const { suppressed, sides, underSide, player, covered } = planFor(resolution);
           if (suppressed.has(place.feature.id)) return;
           if (kind === "under") {
             const side = underSide(place.feature.id);
@@ -623,18 +612,19 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
               : placeLabelStyle(pins, feature, place.text, side);
           }
           const side = sides.get(place.feature.id);
-          if (side !== undefined) return placeLabelStyle(pins, feature, place.text, side, true);
-          if (kind !== "lit") return;
-          // An active name may cover other pins, but still gives way to the player.
+          if (kind === "over")
+            return side === undefined
+              ? undefined
+              : placeLabelStyle(pins, feature, place.text, side, true);
+          // A travel name planned for a pan may be wholly off screen. An active name can
+          // cover another pin to stay in view, but still gives way to panels and the player.
           const [x, y] = pixelOf(feature, resolution);
-          for (const candidate of SIDES) {
+          for (const candidate of side === undefined ? SIDES : [side, ...SIDES]) {
             const style = placeLabelStyle(pins, feature, place.text, candidate, true);
             const box = imageBox(style);
-            if (
-              box !== undefined &&
-              !player.some((spot) => overlaps(textOf(moved(box, x, y)), spot))
-            )
-              return style;
+            if (box === undefined) continue;
+            const text = textOf(moved(box, x, y));
+            if (!covered(text, false) && !player.some((spot) => overlaps(text, spot))) return style;
           }
         },
       },

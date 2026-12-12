@@ -81,6 +81,7 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     // section 9.5).
     const view = new View({
       projection,
+      enableRotation: false,
       extent,
       constrainOnlyCenter: true,
       resolutions: zoomLevels(minResolution, zoomOutLimit(manifest, size)),
@@ -91,6 +92,8 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       controls: [],
       // WheelZoom drops MouseWheelZoom's 80 ms debounce; zoomDuration keeps dblclick/keys/pinch snappy.
       interactions: defaultInteractions({
+        altShiftDragRotate: false,
+        pinchRotate: false,
         mouseWheelZoom: false,
         zoomDuration: ZOOM_DURATION_MS,
       }).extend([new WheelZoom()]),

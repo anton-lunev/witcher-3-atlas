@@ -228,6 +228,7 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
     const extent = layerExtent(region.manifest);
     const view = new View({
       projection,
+      enableRotation: false,
       center: getCenter(extent),
       resolution: 1,
       maxResolution: Math.max(getWidth(extent), getHeight(extent)),
