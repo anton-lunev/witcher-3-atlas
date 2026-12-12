@@ -5,6 +5,7 @@ const action = (align: string) => `flex w-full ${align} gap-2 w3-list-inset py-1
 
 const BROWSE =
   "flex min-h-11 w-full min-w-0 items-center gap-2 py-0.5 text-start [contain-intrinsic-size:auto_3rem] [content-visibility:auto]";
+const RESULT = "bg-w3-list-band px-2.5 w3-type-row";
 
 const LINE = {
   browse: `${BROWSE} w3-list-inset`,
@@ -13,7 +14,7 @@ const LINE = {
   disclosure: "flex min-h-10 w-full items-center gap-2 py-0.5 pe-1 text-start text-w3-text",
   cluster:
     "relative flex h-8.75 min-w-0 flex-1 items-center pr-2.5 pl-10 text-start text-w3-text w3-type-row pointer-coarse:h-11",
-  result: "bg-w3-list-band px-2.5 py-1 text-w3-text w3-type-row",
+  result: `${RESULT} py-1 text-w3-text`,
 } as const;
 
 const CHOOSE = "cursor-pointer hover:bg-w3-row-hover";
@@ -31,7 +32,8 @@ const CHOICE = {
 export type ListRowKind = keyof typeof LINE;
 type ListRowOptions =
   | { readonly kind: "browse"; readonly band?: "odd" | "none"; readonly trailing?: "action" }
-  | { readonly kind: Exclude<ListRowKind, "browse"> };
+  | { readonly kind: "result"; readonly variant?: "more" }
+  | { readonly kind: Exclude<ListRowKind, "browse" | "result"> };
 
 export function listRow(options: ListRowOptions): string {
   if (options.kind === "browse") {
@@ -39,6 +41,8 @@ export function listRow(options: ListRowOptions): string {
     const band = options.band === "none" ? "" : " odd:bg-w3-list-band";
     return `${line} ${CHOICE.browse}${band}`;
   }
+  if (options.kind === "result" && options.variant === "more")
+    return `${RESULT} flex items-center pt-1.5 pb-1 text-w3-title ${CHOICE.result}`;
   return `${LINE[options.kind]} ${CHOICE[options.kind]}`;
 }
 

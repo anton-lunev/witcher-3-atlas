@@ -88,6 +88,9 @@ const symbolFilesById = memoize(
 
 const RESULT_ROW = listLine({ kind: "result" });
 const RESULT_OPTION = listRow({ kind: "result" });
+const RESULT_MORE = listRow({ kind: "result", variant: "more" });
+const RESULT_LIMIT = `${RESULT_ROW} cursor-default`;
+const RESULT_STATUS = `${RESULT_ROW} absolute inset-x-0 top-full z-1 w3-glass empty:hidden`;
 // Wrapped descriptions give rows different heights. Keep the frame below a whole option
 // without changing the scroll position when the keyboard moves the highlight.
 function fitResults(list: HTMLElement | null) {
@@ -652,10 +655,7 @@ export function SearchBox({
           }}
         />
         {/* Outside the popup so the status is in the page before its message. */}
-        <AutocompleteEmpty
-          data-label-cover=""
-          className={`${RESULT_ROW} absolute inset-x-0 top-full z-1 w3-glass text-w3-sub empty:hidden`}
-        >
+        <AutocompleteEmpty data-label-cover="" className={RESULT_STATUS}>
           {status}
         </AutocompleteEmpty>
       </div>
@@ -698,11 +698,7 @@ export function SearchBox({
                     data-result-id={more.value}
                     label={more.label}
                     disabled={more.disabled}
-                    className={
-                      more.disabled
-                        ? `${RESULT_ROW} w3-type-counter cursor-default text-w3-sub`
-                        : `${RESULT_OPTION} flex items-center pt-1.5 text-w3-title`
-                    }
+                    className={more.disabled ? RESULT_LIMIT : RESULT_MORE}
                   >
                     {more.label}
                   </AutocompleteItem>

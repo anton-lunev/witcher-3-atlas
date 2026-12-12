@@ -200,6 +200,7 @@ test("no match says so, Enter then chooses nothing, and Escape clears the field"
   await field().fill("zzzz");
   await expect.element(status).toHaveTextContent(en.search.noResults);
   expect(status.element()).toBe(statusElement);
+  expect(getComputedStyle(statusElement).color).toBe("rgb(223, 222, 222)");
   const fieldBox = field().element().getBoundingClientRect();
   expect(status.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(fieldBox.bottom);
   await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
@@ -485,6 +486,8 @@ test("a group shows its first results and a Show all option, and an agent sees e
   const more = option(fill(en.search.more.places, { formatted: 7 }));
   await expect.element(more).toBeVisible();
   expect(names()).toHaveLength(6);
+  const style = getComputedStyle(more.element());
+  expect([style.paddingTop, style.paddingBottom]).toEqual(["6px", "4px"]);
   await document.fonts.ready;
   expect(Math.abs(capsOffset(more.element())!)).toBeLessThanOrEqual(0.5);
   await more.click();
@@ -588,6 +591,9 @@ test("Show all stops at a limit and says how many it left out", async () => {
   const note = fill(en.search.limited, { shown: 200, total: count });
   await expect.element(page.getByRole("option", { name: note })).toBeVisible();
   expect(options()).toHaveLength(201);
+  const limit = getComputedStyle(page.getByRole("option", { name: note }).element());
+  const result = getComputedStyle(page.getByRole("option").first().element());
+  expect([limit.fontSize, limit.color]).toEqual([result.fontSize, result.color]);
   await expect
     .element(page.getByRole("option", { name: note }))
     .toHaveAttribute("aria-disabled", "true");
