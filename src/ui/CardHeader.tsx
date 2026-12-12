@@ -26,6 +26,8 @@ export function CardHeader(props: {
     readonly onToggle: () => void;
   };
   readonly close: { readonly label: string; readonly onClose: () => void };
+  // The found box, at the top left, level with the × (owner, 2026-12-12).
+  readonly check?: ReactNode;
   // A hidden copy of the title laid out without Expand, which the floating card measures.
   readonly probeRef?: Ref<HTMLDivElement>;
 }): ReactNode {
@@ -49,6 +51,9 @@ export function CardHeader(props: {
         >
           {props.title}
         </div>
+      )}
+      {props.check === undefined ? null : (
+        <div className="absolute top-0 left-1 flex">{props.check}</div>
       )}
       <div className="absolute top-0 right-1 flex">
         {copy === undefined ? null : <CopyLinkButton name={copy.name} onCopy={copy.onCopy} />}

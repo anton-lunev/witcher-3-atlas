@@ -61,6 +61,7 @@ export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
   const herbsByTag = new Map<string, string>();
   const quests = new Set<QuestId>();
   const objectives = new Set<ObjectiveId>();
+  const untracked = new Set<string>();
   const shippedTags = new Map(
     (sources.completionKeys?.regions ?? []).flatMap(({ region, tags }) =>
       tags === undefined ? [] : [[region, tags] as const],
@@ -82,9 +83,9 @@ export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
       for (const objective of quest.objectives) objectives.add(objective.id);
     }
     for (const container of region.containers?.containers ?? []) {
-      if (container.sourceTag !== undefined) {
-        containersByTag.set(container.sourceTag, containerProgressKey(container.id));
-      }
+      const key = containerProgressKey(container.id);
+      if (container.sourceTag === undefined) untracked.add(key);
+      else containersByTag.set(container.sourceTag, key);
     }
     const herbs = region.herbs;
     if (herbs?.tags !== undefined && herbTagged.has(region.id)) {
@@ -99,6 +100,8 @@ export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
       }
     }
   }
+  // A container whose activity pins carry tags is recorded through them.
+  for (const pins of featuresByTag.values()) for (const { key } of pins) untracked.delete(key);
   return {
     featuresByTag,
     containersByTag,
@@ -109,6 +112,7 @@ export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
       (sources.gwent?.cards ?? []).map(({ index, id }) => [index, id]),
     ),
     regionsByWorld: regionsByWorld(sources.entry),
+    untracked,
     evidence: saveEvidence(sources.entry),
   };
 }

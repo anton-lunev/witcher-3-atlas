@@ -234,6 +234,7 @@ test("large joins match the inline join and keep the original snapshot", async (
     objectives: new Set(),
     cardsByIndex: new Map(),
     regionsByWorld: new Map(),
+    untracked: new Set(),
     evidence: (key) => key !== "container:two",
   };
   const label = { file: "test", size: 1, modified: 2, kind: "manual" } as const;

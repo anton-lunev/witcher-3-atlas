@@ -1,5 +1,12 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`an agent links the save folder, chooses saves, imports one and reaches every save control > save-controlled place 1`] = `
+[
+  "checkbox From your save: Fixture Crossing",
+  "checkbox My mark: Fixture Crossing",
+]
+`;
+
 exports[`the bridge distinguishes same-name items in the phone tab and the map panel 1`] = `
 [
   "button Open mapped item Fixture Root (Variant 1)",

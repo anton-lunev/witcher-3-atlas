@@ -80,6 +80,9 @@ export const SaveSource = Schema.Struct({
   knownTags: Schema.Array(Schema.String),
   // Quests with any journal entry, for the filter and reveal.
   journalQuests: Schema.Array(QuestId),
+  // Keys of tracked kinds that the atlas data gives no save tag, so no save can record them and
+  // the manual mark decides (owner, 2026-12-12, D1). Absent in a source stored before then.
+  untracked: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SaveSource = typeof SaveSource.Type;
 
@@ -143,6 +146,8 @@ export interface SaveJoinIndex {
   readonly objectives: ReadonlySet<ObjectiveId>;
   readonly cardsByIndex: ReadonlyMap<number, GwentCardId>;
   readonly regionsByWorld: ReadonlyMap<string, RegionId>;
+  // Containers without a sourceTag: of a tracked kind, but no save can name them.
+  readonly untracked: ReadonlySet<string>;
   readonly evidence: (key: string) => boolean;
 }
 
@@ -293,13 +298,20 @@ export function joinSnapshot(
       phases.add(chain[2]);
     }
   }
+  // A damaged save can repeat a GUID: its states all count, its absence from the atlas once.
+  const counted = new Set<string>();
+  const once = (guid: string): boolean => {
+    if (counted.has(guid)) return false;
+    counted.add(guid);
+    return true;
+  };
   for (const { guid, status } of snapshot.journal) {
     const chain = chains.get(guid) ?? [];
     if (chain[0] === undefined || !questGroups.has(chain[0])) continue;
     const state = STATUS_STATE[status];
     if (chain.length === 2) {
       const quest = questOf(guid);
-      if (quest === undefined) unmatched.quests += 1;
+      if (quest === undefined) unmatched.quests += Number(once(guid));
       else {
         journalQuests.add(quest);
         put(questProgressKey(quest), state);
@@ -309,7 +321,7 @@ export function joinSnapshot(
       if (index.objectives.has(objective)) put(objectiveProgressKey(objective), state);
       // A phase is known through a known objective. An unknown quest's entries cannot be told
       // objectives from descriptions, so they are left out and the quest counts once.
-      else if (phases.has(chain[2] ?? "")) unmatched.objectives += 1;
+      else if (phases.has(chain[2] ?? "")) unmatched.objectives += Number(once(guid));
     }
   }
 
@@ -373,14 +385,33 @@ export function joinSnapshot(
     ...(tracked === undefined ? {} : { trackedQuest: tracked }),
     knownTags: [...knownTags].sort(),
     journalQuests: [...journalQuests].sort(),
+    untracked: [...index.untracked].sort(),
   };
 }
 
 // A save state as the stored progress enum has it: failed reads as completed (ruling B2).
 const shownState = (state: SaveState) => (state === "failed" ? "completed" : state);
 
-// While a save is active, a key of a kind it gives evidence for shows the save's state, and no
-// entry when the save lacks it; the manual mark there is hidden, not deleted.
+// The keys a source can record: the tracked kinds, less the keys the data gives no save tag
+// (owner, 2026-12-12, D1: the save decides only what it can record).
+const recordedBy = new WeakMap<
+  SaveSource,
+  { readonly evidence: (key: string) => boolean; readonly records: (key: string) => boolean }
+>();
+export function recordable(
+  source: SaveSource,
+  evidence: (key: string) => boolean,
+): (key: string) => boolean {
+  const last = recordedBy.get(source);
+  if (last?.evidence === evidence) return last.records;
+  const untracked = new Set(source.untracked);
+  const records = (key: string) => evidence(key) && !untracked.has(key);
+  recordedBy.set(source, { evidence, records });
+  return records;
+}
+
+// While a save is active, a key it can record shows the save's state, and no entry when the save
+// lacks it; the manual mark there is hidden, not deleted.
 export function showProgress(
   manual: Progress,
   source: SaveSource | undefined,
@@ -388,9 +419,10 @@ export function showProgress(
   evidence: (key: string) => boolean,
 ): Progress {
   if (choice.mode === "manual" || source === undefined) return manual;
-  const entries = untracked(manual, evidence);
+  const records = recordable(source, evidence);
+  const entries = untracked(manual, records);
   for (const [key, state] of Object.entries(source.entries)) {
-    if (evidence(key)) entries[key] = { save: { source: "save", state: shownState(state) } };
+    if (records(key)) entries[key] = { save: { source: "save", state: shownState(state) } };
   }
   return { version: 1, entries };
 }
@@ -475,7 +507,12 @@ export function progressFileSource(options: {
 }): SaveSource {
   const { previous } = options;
   const label = Option.getOrUndefined(decodeLabel(options.label)) ?? previous?.label;
-  const entries = options.replace ? { ...options.save } : { ...previous?.entries, ...options.save };
+  // Merge keeps the higher state, so an old backup never lowers progress (owner, 2026-12-12, D2).
+  const entries: Record<string, SaveState> = options.replace ? {} : { ...previous?.entries };
+  for (const [key, state] of Object.entries(options.save)) {
+    const had = entries[key];
+    if (had === undefined || RANK[state] > RANK[had]) entries[key] = state;
+  }
   const journalQuests = Object.keys(entries).flatMap((key) =>
     key.startsWith("quest:") ? [questId(key.slice("quest:".length))] : [],
   );
@@ -500,3 +537,10 @@ export function progressFileSource(options: {
     journalQuests: journalQuests.sort(),
   };
 }
+
+// A source stored before 2026-12-12, or made from a progress file, gets the build's untracked keys
+// from the join index (the re-join step).
+export const fillUntracked = (
+  source: SaveSource,
+  index: Pick<SaveJoinIndex, "untracked">,
+): SaveSource => ({ ...source, untracked: [...index.untracked].sort() });

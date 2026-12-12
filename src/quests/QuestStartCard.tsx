@@ -17,7 +17,7 @@ import { useRegionParam } from "../state/url.ts";
 import { ActionRow } from "../ui/ActionRow.tsx";
 import { cardPanel } from "../ui/classes.ts";
 import { CardHeader } from "../ui/CardHeader.tsx";
-import { FoundToggle } from "../ui/FoundToggle.tsx";
+import { FoundHeaderCheck, FoundToggle, useFooterToggle } from "../ui/FoundToggle.tsx";
 import { GuideLinks } from "../ui/GuideLinks.tsx";
 
 const TYPE_KEYS = {
@@ -60,6 +60,7 @@ export function QuestStartCard(props: {
   readonly ref?: Ref<HTMLElement>;
 }): ReactNode {
   const { t, i18n } = useTranslation();
+  const footerToggle = useFooterToggle(questProgressKey(props.quest.id));
   const title = titleOf(props.strings, props.quest);
   if (title === undefined) return null;
   const level = questLevelText(props.quest, props.index, props.strings, i18n.language);
@@ -75,6 +76,15 @@ export function QuestStartCard(props: {
           ? {}
           : { copy: { name: t("share.place"), onCopy: props.onCopyLink } })}
         close={{ label: t("feature.close"), onClose: props.onClose }}
+        check={
+          <FoundHeaderCheck
+            progressKey={questProgressKey(props.quest.id)}
+            label={t("progress.markStart", { name: title })}
+            name={title}
+            done
+            keyShortcut={props.progressShortcut}
+          />
+        }
       />
       <div data-details className="mt-1 flex flex-col items-center px-3.5 text-center">
         <p className="text-w3-body w3-type-body">{t(TYPE_KEYS[props.quest.type])}</p>
@@ -82,14 +92,16 @@ export function QuestStartCard(props: {
       </div>
       <ActionRow placement="card">
         <Button onClick={props.onOpen}>{t("quests.openInJournal")}</Button>
-        <FoundToggle
-          progressKey={questProgressKey(props.quest.id)}
-          label={t("progress.markStart", { name: title })}
-          name={title}
-          text={t("progress.markDone")}
-          checkedText={t("progress.done")}
-          keyShortcut={props.progressShortcut}
-        />
+        {footerToggle ? (
+          <FoundToggle
+            progressKey={questProgressKey(props.quest.id)}
+            label={t("progress.markStart", { name: title })}
+            name={title}
+            text={t("progress.markDone")}
+            checkedText={t("progress.done")}
+            keyShortcut={props.progressShortcut}
+          />
+        ) : null}
         <GuideLinks title={title} />
       </ActionRow>
     </section>

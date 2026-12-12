@@ -33,7 +33,7 @@ import { cardExpandedAtom } from "../state/preferences.ts";
 import { CARD_COMPACT_PERCENT, cardPanel } from "./classes.ts";
 import { ActionRow } from "./ActionRow.tsx";
 import { CardHeader } from "./CardHeader.tsx";
-import { FoundToggle } from "./FoundToggle.tsx";
+import { FoundHeaderCheck, FoundToggle, useFooterToggle } from "./FoundToggle.tsx";
 import { GuideLinks, useGuideSites } from "./GuideLinks.tsx";
 
 interface Entrance {
@@ -78,13 +78,13 @@ export function FeatureCard({
   const expandable = props.floating === true && tall;
   const guideSites = useGuideSites(props.guideTitle);
   // Below 64 rem Go inside, the found toggle and one guide share one row (docs/ui.md §6.8, Actions).
+  const footerToggle = useFooterToggle(props.progressKey);
   const compactActions =
     props.floating !== true &&
     props.onGoInside !== undefined &&
-    props.progressKey !== undefined &&
+    footerToggle &&
     guideSites.length === 1;
-  const hasActions =
-    props.onGoInside !== undefined || props.progressKey !== undefined || guideSites.length > 0;
+  const hasActions = props.onGoInside !== undefined || footerToggle || guideSites.length > 0;
   function watchHeight(content: HTMLElement | null) {
     if (props.floating !== true) return;
     const card = content?.closest("section");
@@ -141,6 +141,18 @@ export function FeatureCard({
             }
           : {})}
         close={{ label: t("feature.close"), onClose: props.onClose }}
+        {...(props.progressKey === undefined
+          ? {}
+          : {
+              check: (
+                <FoundHeaderCheck
+                  progressKey={props.progressKey}
+                  label={t("progress.markFeature", { name: props.title })}
+                  name={props.title}
+                  keyShortcut={props.progressShortcut}
+                />
+              ),
+            })}
         {...(props.floating === true ? { probeRef: titleProbe } : {})}
       />
       {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. The
@@ -174,7 +186,7 @@ export function FeatureCard({
           {props.onGoInside === undefined ? null : (
             <Button onClick={props.onGoInside}>{t("feature.goInside")}</Button>
           )}
-          {props.progressKey === undefined ? null : (
+          {props.progressKey === undefined || !footerToggle ? null : (
             <FoundToggle
               progressKey={props.progressKey}
               {...(compactActions ? { text: t("progress.found") } : {})}

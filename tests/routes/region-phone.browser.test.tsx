@@ -493,72 +493,70 @@ describe.each([
 test.each([
   [390, 844],
   [360, 800],
-])("a named entrance keeps three touch actions in one row at %i × %i", async (width, height) => {
-  await page.viewport(width, height);
-  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
-  const door = featureJson("fixture_cave_mouth", "Entrance", -108, -100, {
-    nameStringId: "9000001",
-  });
-  serve({ ...PHONE_FILES, [FEATURE_FILE]: { region: "fixture-land", features: [door] } });
-  await openApp("/fixture-land?x=-108&y=-100&res=2&sel=" + door.id);
-  await expect.element(page.getByRole("button", { name: en.feature.goInside })).toBeVisible();
-  await document.fonts.ready;
-  await elementAtRest(page.getByRole("dialog", { name: en.layout.panels }).element());
-  for (const language of ["en", "ru"]) {
-    await i18n.changeLanguage(language);
-    await quiet();
-    const actions = document.querySelector("[data-card-actions]")!;
-    const targets = [
-      ...actions.querySelectorAll<HTMLElement>(":scope > button, :scope > label, nav a"),
-    ];
-    expect(targets).toHaveLength(3);
+])(
+  "a named entrance keeps its touch actions in one row, its found box in the header, at %i × %i",
+  async (width, height) => {
+    await page.viewport(width, height);
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    const door = featureJson("fixture_cave_mouth", "Entrance", -108, -100, {
+      nameStringId: "9000001",
+    });
+    serve({ ...PHONE_FILES, [FEATURE_FILE]: { region: "fixture-land", features: [door] } });
+    await openApp("/fixture-land?x=-108&y=-100&res=2&sel=" + door.id);
+    await expect.element(page.getByRole("button", { name: en.feature.goInside })).toBeVisible();
     await document.fonts.ready;
-    const labels = language === "ru" ? ru : en;
-    const place = page.getByRole("region", { name: labels.feature.card }).element();
-    expect(bounds(place).bottom - bounds(targets[0]!).bottom).toBeCloseTo(16, 0);
-    const name = "Fixture Crossing";
-    expect(targets[0]).toHaveAccessibleName(labels.feature.goInside);
-    expect(targets[1]!.querySelector("button")).toHaveAccessibleName(
-      fill(labels.progress.markFeature, { name }),
-    );
-    const guideName = fill(labels.guides.open, { name, wiki: labels.guides.fandom });
-    expect(targets[2]).toHaveAccessibleName(guideName);
-    for (const target of targets) {
-      const rect = bounds(target);
-      expect(Math.abs(rect.top - bounds(targets[0]!).top)).toBeLessThanOrEqual(0.5);
-      expect(rect.width).toBeGreaterThanOrEqual(44);
-      expect(rect.height).toBeGreaterThanOrEqual(44);
-      expect(rect.right).toBeLessThanOrEqual(width);
-      const style = getComputedStyle(target);
-      expect(style.paddingInline).toBe("8px");
-      expect(style.fontSize).toBe("20px");
-      expect(style.letterSpacing).toBe("normal");
-      const range = document.createRange();
-      range.selectNodeContents(target);
-      const content = range.getBoundingClientRect();
-      expect(Math.abs(content.left - rect.left - 9)).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(rect.right - content.right - 9)).toBeLessThanOrEqual(0.5);
-      expect(content.height).toBeLessThanOrEqual(rect.height);
+    await elementAtRest(page.getByRole("dialog", { name: en.layout.panels }).element());
+    for (const language of ["en", "ru"]) {
+      await i18n.changeLanguage(language);
+      await quiet();
+      const actions = document.querySelector("[data-card-actions]")!;
+      const targets = [
+        ...actions.querySelectorAll<HTMLElement>(":scope > button, :scope > label, nav a"),
+      ];
+      // The found box moved to the header's top left (owner, 2026-12-12).
+      expect(targets).toHaveLength(2);
+      await document.fonts.ready;
+      const labels = language === "ru" ? ru : en;
+      const place = page.getByRole("region", { name: labels.feature.card }).element();
+      expect(bounds(place).bottom - bounds(targets[0]!).bottom).toBeCloseTo(16, 0);
+      const name = "Fixture Crossing";
+      expect(targets[0]).toHaveAccessibleName(labels.feature.goInside);
+      const check = page.getByRole("checkbox", {
+        name: fill(labels.progress.markFeature, { name }),
+      });
+      await expect.element(check).toBeVisible();
+      expect(bounds(check.element()).top).toBeLessThan(bounds(targets[0]!).top);
+      const guideName = fill(labels.guides.open, { name, wiki: labels.guides.fandom });
+      expect(targets[1]).toHaveAccessibleName(guideName);
+      for (const target of targets) {
+        const rect = bounds(target);
+        expect(Math.abs(rect.top - bounds(targets[0]!).top)).toBeLessThanOrEqual(0.5);
+        expect(rect.width).toBeGreaterThanOrEqual(44);
+        expect(rect.height).toBeGreaterThanOrEqual(44);
+        expect(rect.right).toBeLessThanOrEqual(width);
+        const style = getComputedStyle(target);
+        // Two actions fit without the compact padding the three-action row needed.
+        expect(style.paddingInline).toBe("10px");
+        expect(style.fontSize).toBe("20px");
+        expect(style.letterSpacing).toBe("normal");
+        const range = document.createRange();
+        range.selectNodeContents(target);
+        const content = range.getBoundingClientRect();
+        expect(Math.abs(content.left - rect.left - 11)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(rect.right - content.right - 11)).toBeLessThanOrEqual(0.5);
+        expect(content.height).toBeLessThanOrEqual(rect.height);
+      }
     }
-    const link = page.getByRole("link", { name: guideName });
-    const tip = page.getByRole("tooltip", { name: labels.guides.fandom });
-    targets[0]!.focus();
-    await userEvent.keyboard("{Tab}");
-    expect(targets[1]!.querySelector("button")).toHaveFocus();
-    await userEvent.keyboard("{Tab}");
-    await expect.element(link).toHaveFocus();
-    await expect.element(tip).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(tip).not.toBeInTheDocument();
-    await expect.element(link).toHaveFocus();
-    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-    await link.hover();
-    await expect.element(tip).toBeVisible();
-    expect(bounds(tip.element()).right).toBeLessThanOrEqual(width);
-    await userEvent.unhover(link);
-    await expect.element(tip).not.toBeInTheDocument();
-  }
-});
+    // Out of compact density the guide names its site in text, so it needs no tooltip.
+    const guideName = fill(ru.guides.open, { name: "Fixture Crossing", wiki: ru.guides.fandom });
+    await expect
+      .element(page.getByRole("link", { name: guideName }))
+      .toHaveTextContent(ru.guides.fandom);
+    await expect
+      .element(page.getByRole("tooltip", { name: ru.guides.fandom }))
+      .not.toBeInTheDocument();
+  },
+);
 
 test("with the on-screen keyboard up the result list keeps three rows", async () => {
   await page.viewport(390, 844);

@@ -53,7 +53,7 @@ import { usePanelAction } from "../ui/usePanelAction.ts";
 import { CutLine } from "../ui/CutLine.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { CheckControl } from "../ui/CheckControl.tsx";
-import { FoundCheck, FoundToggle } from "../ui/FoundToggle.tsx";
+import { FoundCheck, FoundHeaderCheck, FoundToggle, useFooterToggle } from "../ui/FoundToggle.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { ActionRow } from "../ui/ActionRow.tsx";
@@ -201,14 +201,16 @@ export function QuestDetailHeader(props: {
   readonly crest: UiSymbolName;
   readonly title: string;
   readonly level?: string | undefined;
-  // The header's one control, Copy link, at its top right.
   readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
   readonly copyName?: string | undefined;
+  // A 44 px target on the left would overlap the quest crest (docs/ui.md §6.18).
+  readonly check?: ReactNode;
 }): ReactNode {
+  const copy = props.onCopyLink !== undefined;
+  // 44 px per header control plus the row's 4 px inset (docs/ui.md §6.8, Header controls).
+  const room = props.check === undefined ? (copy ? "pr-12" : "pr-1") : copy ? "pr-23" : "pr-12";
   return (
-    <div
-      className={`relative min-h-27.5 w-141 max-w-full pt-2.5 ${props.onCopyLink === undefined ? "pr-1" : "pr-12"} pl-22`}
-    >
+    <div className={`relative min-h-27.5 w-141 max-w-full pt-2.5 ${room} pl-22`}>
       <GameSymbol name={DETAIL_BANDS[props.type]} className="absolute top-0 left-0 max-w-full" />
       <GameSymbol name={props.crest} className="absolute top-7 left-3.5" />
       {/* Focus target when a click on the open quest's start brings the journal forward. */}
@@ -223,13 +225,12 @@ export function QuestDetailHeader(props: {
       {props.level === undefined ? null : (
         <p className="relative text-w3-title w3-type-counter">{props.level}</p>
       )}
-      {props.onCopyLink === undefined || props.copyName === undefined ? null : (
-        <CopyLinkButton
-          name={props.copyName}
-          onCopy={props.onCopyLink}
-          className="absolute top-1 right-1"
-        />
-      )}
+      <div className="absolute top-1 right-1 flex">
+        {props.check}
+        {props.onCopyLink === undefined || props.copyName === undefined ? null : (
+          <CopyLinkButton name={props.copyName} onCopy={props.onCopyLink} />
+        )}
+      </div>
     </div>
   );
 }
@@ -549,6 +550,7 @@ function Journal(
             <FoundCheck
               progressKey={questProgressKey(row.quest.id)}
               label={t("progress.markQuest", { name })}
+              done
             />
           </div>
         </li>
@@ -730,6 +732,7 @@ function QuestDetail({
   const progress = useAtomValue(progressAtom);
   const source = useAtomValue(shownSaveAtom);
   const labelsOf = useObjectiveLabels();
+  const footerToggle = useFooterToggle(questProgressKey(quest.id));
   const revealed = spoilers.includes(quest.id);
   const done = (id: ObjectiveId) => found(progress, objectiveProgressKey(id));
   const hidden = hiddenCount(quest, revealed, done);
@@ -783,17 +786,28 @@ function QuestDetail({
         level={questLevelText(quest, index, strings, i18n.language)}
         onCopyLink={onCopyLink}
         copyName={t("share.quest")}
+        check={
+          <FoundHeaderCheck
+            progressKey={questProgressKey(quest.id)}
+            label={markLabel}
+            name={title}
+            done
+            keyShortcut={questShortcut}
+          />
+        }
       />
       {/* One wrapping row of actions, as the place card has (docs/ui.md §6.15). */}
       <ActionRow placement="view">
         <TextButton onClick={onBack}>{t("quests.back")}</TextButton>
-        <FoundToggle
-          progressKey={questProgressKey(quest.id)}
-          label={markLabel}
-          name={title}
-          text={t("progress.markDone")}
-          keyShortcut={questShortcut}
-        />
+        {footerToggle ? (
+          <FoundToggle
+            progressKey={questProgressKey(quest.id)}
+            label={markLabel}
+            name={title}
+            text={t("progress.markDone")}
+            keyShortcut={questShortcut}
+          />
+        ) : null}
         <GuideLinks title={title} />
       </ActionRow>
       {after === undefined ? null : (

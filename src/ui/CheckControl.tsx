@@ -1,3 +1,4 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ReactNode } from "react";
 import {
@@ -51,6 +52,28 @@ const toneOf = (variant: Variant, checked: boolean, disabled: boolean): string =
   return checked ? "text-w3-bright" : "text-w3-muted";
 };
 
+export function CheckLabel(props: {
+  readonly className: string;
+  readonly children: ReactNode;
+  readonly title?: string | undefined;
+  readonly tooltip?: string | undefined;
+}): ReactNode {
+  const label = (
+    <label className={props.className} title={props.title}>
+      {props.children}
+    </label>
+  );
+  if (props.tooltip === undefined) return label;
+  return (
+    <Tooltip type="label">
+      <TooltipTrigger render={label} />
+      <TooltipContent className="w3-frame max-w-[calc(100vw-1rem)] bg-w3-panel px-2 py-1 text-w3-body w3-type-counter">
+        {props.tooltip}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function CheckControl(props: {
   readonly variant: Variant;
   readonly size?: "default" | "compact";
@@ -58,6 +81,7 @@ export function CheckControl(props: {
   readonly label?: string | undefined;
   readonly text?: string | undefined;
   readonly title?: string | undefined;
+  readonly tooltip?: string | undefined;
   readonly checked: boolean;
   readonly disabled?: boolean | undefined;
   readonly keyShortcut?: string | undefined;
@@ -66,8 +90,9 @@ export function CheckControl(props: {
   readonly onChange: (checked: boolean) => void;
 }): ReactNode {
   return (
-    <label
+    <CheckLabel
       title={props.title}
+      tooltip={props.tooltip}
       className={checkControl({
         variant: props.variant,
         size: props.size,
@@ -85,6 +110,6 @@ export function CheckControl(props: {
         onChange={props.onChange}
       />
       {props.text === undefined ? null : <span className="pt-px">{props.text}</span>}
-    </label>
+    </CheckLabel>
   );
 }

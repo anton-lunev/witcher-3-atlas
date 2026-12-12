@@ -1932,7 +1932,8 @@ export const CompletionFile = Schema.Struct({
 export type CompletionFile = typeof CompletionFile.Type;
 
 // The progress keys behind each total, as `atlas.progress` stores them, loaded only once
-// something is marked. A key repeats where the legend counts two pins of one container.
+// something is marked. Each key once per group; files before 2026-12-12 repeat a key where the
+// legend counts two pins of one container, and the tallies count it once (D5).
 export const CompletionKeysFile = Schema.Struct({
   regions: Schema.Array(
     Schema.Struct({
