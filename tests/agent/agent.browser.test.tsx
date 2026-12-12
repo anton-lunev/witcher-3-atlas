@@ -1554,6 +1554,7 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
     .poll(() => JSON.parse(localStorage.getItem("atlas.saveChoice") ?? "{}").imported)
     .toBe(true);
 
+  await expect.element(settings.getByRole("button", { name: en.save.unlink })).toBeEnabled();
   await act({ ref: en.save.unlink, action: "press" });
   await expect.element(settings.getByRole("button", { name: en.save.link })).toBeVisible();
   await act({ ref: en.progress.title, action: "press", args: [en.progress.close] });

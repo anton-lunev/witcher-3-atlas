@@ -4,7 +4,7 @@ import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/fi
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { HardDriveDownloadIcon } from "lucide-react";
-import { use, useEffect, useId, useState, type ReactNode } from "react";
+import { use, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -39,15 +39,41 @@ const useSource = (): SaveSource | undefined => {
   return AsyncResult.isSuccess(result) ? result.value : undefined;
 };
 
-// Refreshes "Synced 2 min ago" while it shows.
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), MINUTE / 2);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
+const clocks = new Set<() => void>();
+let now = Date.now();
+let timer: ReturnType<typeof setInterval> | undefined;
+const readNow = () => now;
+function tick(): void {
+  now = Date.now();
+  for (const change of clocks) change();
 }
+
+function syncClock(): void {
+  clearInterval(timer);
+  if (document.visibilityState !== "visible") return;
+  tick();
+  timer = setInterval(tick, MINUTE / 2);
+}
+
+function subscribeClock(change: () => void): () => void {
+  if (clocks.size === 0) {
+    document.addEventListener("visibilitychange", syncClock);
+    window.addEventListener("pageshow", syncClock);
+    syncClock();
+  }
+  clocks.add(change);
+  return () => {
+    clocks.delete(change);
+    if (clocks.size > 0) return;
+    document.removeEventListener("visibilitychange", syncClock);
+    window.removeEventListener("pageshow", syncClock);
+    clearInterval(timer);
+  };
+}
+
+const noClock = () => () => {};
+const useNow = (shown: boolean) =>
+  useSyncExternalStore(shown ? subscribeClock : noClock, readNow, readNow);
 
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
 const relativeTime = (then: number, now: number, language: string): string => {
@@ -190,7 +216,7 @@ export function SaveSection(): ReactNode {
   const reconnect = useAtomSet(reconnectFolderAtom, { mode: "promiseExit" });
   const unlink = useAtomSet(unlinkFolderAtom, { mode: "promiseExit" });
   const { state, pending } = use(SaveImportContext);
-  const now = useNow();
+  const now = useNow(source !== undefined);
   // A new source of another playthrough replaced the stored one (save-sync plan, section 3).
   const playthrough = source?.label.playthrough;
   const apart = useAtomValue(importedApartAtom);
@@ -380,9 +406,9 @@ export function SaveChip(props: { readonly onOpenSettings: () => void }): ReactN
   const source = useSource();
   const statusResult = useAtomValue(folderStatusAtom);
   const notRead = useNotRead();
-  const now = useNow();
   const needsPermission =
     AsyncResult.isSuccess(statusResult) && statusResult.value._tag === "NeedsPermission";
+  const now = useNow(source !== undefined && !needsPermission && notRead === undefined);
   return (
     <div
       role="group"

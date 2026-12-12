@@ -104,6 +104,38 @@ const open = async (url: string, stub: FolderStub, registry = stubbedRegistry(st
   await quiet();
 };
 
+test("the chip and settings share a clock that stops while hidden and catches up on return", async () => {
+  const source = saveSource();
+  await Effect.runPromise(writeSaveSource(source));
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const intervals = vi.spyOn(window, "setInterval");
+  const cleared = vi.spyOn(window, "clearInterval");
+  const active = () =>
+    intervals.mock.calls.filter(
+      ([, ms], index) =>
+        ms === 30_000 &&
+        !cleared.mock.calls.some(([id]) => id === intervals.mock.results[index]?.value),
+    ).length;
+  await open("/fixture-land", folderStub({ _tag: "Unlinked" }));
+  await openSettings();
+  await expect.element(settings().getByText(/Synced now/u)).toBeVisible();
+  expect(active()).toBe(1);
+  visibility.mockReturnValue("hidden");
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(active()).toBe(0);
+  vi.spyOn(Date, "now").mockReturnValue(source.syncedAt + 120_000);
+  visibility.mockReturnValue("visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(active()).toBe(1);
+  await expect.element(settings().getByText(/Synced 2 minutes ago/u)).toBeVisible();
+  visibility.mockReturnValue("hidden");
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(active()).toBe(0);
+  visibility.mockReturnValue("visible");
+  window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  expect(active()).toBe(1);
+});
+
 test("every folder status shows its text, and the sync time, level and unmatched counts without a lone playthrough ID", async () => {
   const source = saveSource();
   await Effect.runPromise(writeSaveSource(source));
@@ -682,6 +714,10 @@ test("a Replace without a save whose marks cannot be written keeps the progress 
   await expect
     .poll(() => Effect.runPromise(readSaveSource).then((source) => source?.label.file))
     .toBe(PROGRESS_FILE_SOURCE);
+  // The merge writes the source and manual marks under separate locks.
+  await expect
+    .poll(() => JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries)
+    .toEqual({ [`quest:${Q1}`]: FOUND });
   const marks = localStorage.getItem("atlas.progress");
   const pinned = savedChoice();
   expect(pinned.mode).toBe("pinned");

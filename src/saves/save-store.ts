@@ -117,17 +117,35 @@ export const forgetSaveSources = locked(
 export const saveLabelKey = (file: string, size: number, modified: number): string =>
   `${file}|${size}|${modified}`;
 
+export function supersedesLabel(
+  entry: Pick<SaveLabel, "file" | "size" | "modified">,
+  key: string,
+): boolean {
+  if (!key.startsWith(`${entry.file}|`)) return false;
+  const parts = key.slice(entry.file.length + 1).split("|");
+  if (parts.length !== 2) return false;
+  const modified = Number(parts[1]);
+  return (
+    modified < entry.modified || (modified === entry.modified && Number(parts[0]) !== entry.size)
+  );
+}
+
 // The label cache, by `saveLabelKey`: a later visit decodes only new or changed files.
 export const readSaveLabels: Effect.Effect<
   Readonly<Record<string, SaveLabelRead>>,
   SaveStoreError
 > = readLabels;
 
-export const writeSaveLabels = (labels: Readonly<Record<string, SaveLabelRead>>) =>
+export const writeSaveLabels = (
+  labels: Readonly<Record<string, SaveLabelRead>>,
+  removed: ReadonlyArray<string> = [],
+) =>
   locked(
-    Effect.flatMap(readLabels, (stored) =>
-      attempt(() => idbSet(SAVE_LABELS_KEY, encodeLabels({ ...stored, ...labels }))),
-    ),
+    Effect.flatMap(readLabels, (stored) => {
+      const next = { ...stored, ...labels };
+      for (const key of removed) delete next[key];
+      return attempt(() => idbSet(SAVE_LABELS_KEY, encodeLabels(next)));
+    }),
   );
 
 const listen = (get: Atom.AtomContext): void => {
