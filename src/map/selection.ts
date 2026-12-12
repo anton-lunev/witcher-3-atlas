@@ -400,15 +400,14 @@ export function attachMapInteractions(
     if (hit !== undefined) setLayerHover(hit.layer, hit.pin);
     element.toggleAttribute("data-over-pin", hit !== undefined || overStart !== undefined);
     // A name already on the map is not shown twice (docs/ui.md section 12).
+    const count = hit === undefined ? 0 : clusterFeatures(hit.pin).length;
     const single =
-      hit !== undefined && clusterMembers(hit.pin).length === 1 && !nameShown(hit.layer, hit.pin)
-        ? hit.pin
-        : undefined;
+      hit !== undefined && count === 1 && !nameShown(hit.layer, hit.pin) ? hit.pin : undefined;
     if (single !== overPin) {
       overPin = single;
       clusters.onPinHover(single === undefined ? undefined : clusterTarget(map, single));
     }
-    const cluster = hit !== undefined && clusterMembers(hit.pin).length > 1 ? hit.pin : undefined;
+    const cluster = count > 1 ? hit?.pin : undefined;
     if (cluster === overCluster) return;
     overCluster = cluster;
     if (cluster !== undefined) cardAsked = true;
@@ -425,12 +424,27 @@ export function attachMapInteractions(
     clusters.onStartHover(hit === undefined ? undefined : startTarget(map, hit));
   };
 
+  let hoverFrame: number | undefined;
+  let pointer: MapBrowserEvent | undefined;
+  const cancelHover = (): void => {
+    if (hoverFrame !== undefined) cancelAnimationFrame(hoverFrame);
+    hoverFrame = undefined;
+    pointer = undefined;
+  };
+  const updateHover = (): void => {
+    hoverFrame = undefined;
+    if (pointer === undefined) return;
+    const { pixel } = pointer;
+    pointer = undefined;
+    // A drawn pin wins: a start on a notice board is listed on the board's card.
+    const hit = pinAt(map, pixel);
+    hoverStart(hit === undefined ? startAt(map, pixel) : undefined);
+    hover(hit);
+  };
   const onPointerMove = (event: MapBrowserEvent): void => {
     if (event.dragging || !hoverable(event)) return;
-    // A drawn pin wins: a start on a notice board is listed on the board's card.
-    const hit = pinAt(map, event.pixel);
-    hoverStart(hit === undefined ? startAt(map, event.pixel) : undefined);
-    hover(hit);
+    pointer = event;
+    hoverFrame ??= requestAnimationFrame(updateHover);
   };
 
   const onSingleClick = (event: MapBrowserEvent): void => {
@@ -466,11 +480,13 @@ export function attachMapInteractions(
   };
 
   const onPointerLeave = (): void => {
+    cancelHover();
     hoverStart(undefined);
     hover(undefined);
   };
   // A moving map carries the pin away from its name.
   const onMoveStart = (): void => {
+    cancelHover();
     closeCard();
     if (tipStart !== undefined) {
       tipStart = undefined;
@@ -504,11 +520,14 @@ export function attachMapInteractions(
     map.on("movestart", onMoveStart),
   ];
   viewport.addEventListener("pointerleave", onPointerLeave);
+  viewport.addEventListener("pointerdown", cancelHover);
   document.addEventListener("keydown", onDocumentKey);
   element.addEventListener("keydown", onTargetKey);
   return () => {
+    cancelHover();
     unByKey(keys);
     viewport.removeEventListener("pointerleave", onPointerLeave);
+    viewport.removeEventListener("pointerdown", cancelHover);
     document.removeEventListener("keydown", onDocumentKey);
     element.removeEventListener("keydown", onTargetKey);
     hoverStart(undefined);

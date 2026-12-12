@@ -481,6 +481,39 @@ test("the pointer over a pin or a cluster shows the pointer cursor and the hover
   expect(opacities(pins, hovered)).toEqual([1]);
 });
 
+test("a pointer burst queries only the last position once per frame and never after leave or detach", async () => {
+  const { map, tips, cards, detach, at } = await mount();
+  const viewport = map.getViewport()!;
+  // The initial cluster load queues another frame and OpenLayers' first movestart.
+  map.renderSync();
+  const query = vi.spyOn(map, "getCoordinateFromPixel");
+  const move = (x: number, y: number) => {
+    const { position } = at(x, y);
+    viewport.dispatchEvent(
+      new PointerEvent("pointermove", {
+        pointerType: "mouse",
+        clientX: position.x,
+        clientY: position.y,
+      }),
+    );
+  };
+  for (let x = 0; x < 100; x++) move(x, 0);
+  move(100, 100);
+  await new Promise(requestAnimationFrame);
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(tips).toEqual(["tip:sign"]);
+  expect(cards).toEqual([]);
+  move(12, 0);
+  viewport.dispatchEvent(new PointerEvent("pointerleave"));
+  await new Promise(requestAnimationFrame);
+  move(12, 0);
+  detach();
+  await new Promise(requestAnimationFrame);
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(tips).toEqual(["tip:sign", "tip:none"]);
+  expect(cards).toEqual([]);
+});
+
 test("the pointer over a single pin asks for its name at once, and not over a cluster", async () => {
   const { target, outside, tips, cards, at } = await mount();
   await userEvent.hover(target, at(100, 100));
