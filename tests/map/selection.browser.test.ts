@@ -540,7 +540,7 @@ test("a pointer burst queries only the last position once per frame and never af
   expect(cards).toEqual([]);
 });
 
-test.each(["pointerdown", "movestart", "pointerleave"])(
+test.each(["touch pointerdown", "movestart", "pointerleave"])(
   "%s clears the current hit and cancels a queued hover",
   async (event) => {
     const { map, pins, tips, cards, target, move } = await mount();
@@ -551,7 +551,8 @@ test.each(["pointerdown", "movestart", "pointerleave"])(
     expect(layerHovered(pins)).toBeDefined();
     move(12, 0);
     if (event === "movestart") map.dispatchEvent(event);
-    else viewport.dispatchEvent(new PointerEvent(event));
+    else if (event === "pointerleave") viewport.dispatchEvent(new PointerEvent(event));
+    else viewport.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch" }));
     await new Promise(requestAnimationFrame);
     expect(layerHovered(pins)).toBeUndefined();
     expect(target.hasAttribute("data-over-pin")).toBe(false);
@@ -559,6 +560,22 @@ test.each(["pointerdown", "movestart", "pointerleave"])(
     expect(cards).toEqual([]);
   },
 );
+
+test("a mouse press keeps the hover glow and settles a queued hover at once (owner, 2026-12-12)", async () => {
+  const { map, pins, target, move } = await mount();
+  const viewport = map.getViewport()!;
+  map.renderSync();
+  move(12, 0);
+  await new Promise(requestAnimationFrame);
+  const glow = layerHovered(pins);
+  expect(glow).toBeDefined();
+  viewport.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", buttons: 1 }));
+  expect([layerHovered(pins), target.hasAttribute("data-over-pin")]).toEqual([glow, true]);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+  move(200, -200);
+  viewport.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", buttons: 1 }));
+  expect([layerHovered(pins), target.hasAttribute("data-over-pin")]).toEqual([undefined, false]);
+});
 
 test("a view change before the render frame cannot publish the old pointer hit", async () => {
   const { map, move, tips, view } = await mount();

@@ -548,14 +548,24 @@ export function attachMapInteractions(
     // OpenLayers emits movestart during rendering, after an already queued hover can run.
     map.getView().on("propertychange", cancelHover),
   ];
+  // A mouse press keeps the hover glow until the click selects or a drag moves the map
+  // (owner, 2026-12-12: dropping it on press and selecting on release flickered).
+  const onPointerDown = (event: PointerEvent): void => {
+    if (event.pointerType === "touch") clearHover();
+    else if (hoverFrame !== undefined) {
+      // Settled now, so a queued hover cannot replace the card this press's click opens.
+      cancelAnimationFrame(hoverFrame);
+      updateHover();
+    }
+  };
   viewport.addEventListener("pointerleave", clearHover);
-  viewport.addEventListener("pointerdown", clearHover);
+  viewport.addEventListener("pointerdown", onPointerDown);
   document.addEventListener("keydown", onDocumentKey);
   element.addEventListener("keydown", onTargetKey);
   return () => {
     unByKey(keys);
     viewport.removeEventListener("pointerleave", clearHover);
-    viewport.removeEventListener("pointerdown", clearHover);
+    viewport.removeEventListener("pointerdown", onPointerDown);
     document.removeEventListener("keydown", onDocumentKey);
     element.removeEventListener("keydown", onTargetKey);
     clearHover();
