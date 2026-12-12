@@ -36,7 +36,6 @@ export interface Scale {
   readonly lootQuests: number;
   readonly catalogQuests: number;
   readonly searchItems: number;
-  readonly searchSpots: number;
   readonly searchQuests: number;
   readonly bestiary: number;
   readonly gwentCards: number;
@@ -109,7 +108,6 @@ export const REAL_SCALE: Scale = {
   lootQuests: 177,
   catalogQuests: 310,
   searchItems: 1979,
-  searchSpots: 2516,
   searchQuests: 389,
   bestiary: 129,
   gwentCards: 228,

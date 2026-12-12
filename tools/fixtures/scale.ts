@@ -1,15 +1,16 @@
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 import sharp from "sharp";
 import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
 import * as Atlas from "../../src/data/schema.ts";
@@ -23,8 +24,7 @@ import { REAL_SCALE, type RegionScale, type Scale } from "./scale-profile.ts";
 
 type Rec = Record<string, unknown>;
 
-const isRec = (value: unknown): value is Rec =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const isRec = Predicate.isObject;
 
 function rec(value: unknown, what = "value"): Rec {
   if (!isRec(value)) throw new Error(`expected an object for ${what}`);
@@ -405,8 +405,15 @@ async function noiseWebp(size: number, target: number, seed: number): Promise<Ar
   return { bytes: best };
 }
 
+function fixturePath(out: string, path: string): string {
+  if (path.split("/").some((part) => !/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(part))) {
+    throw new Error(`invalid fixture path: ${path}`);
+  }
+  return join(out, path);
+}
+
 function writeData(out: string, path: string, bytes: Uint8Array): void {
-  const file = join(out, path);
+  const file = fixturePath(out, path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, bytes);
 }
@@ -421,7 +428,6 @@ async function pictures(
   bytes: number,
   seed: number,
 ): Promise<ReadonlyArray<string>> {
-  // A few noise bases; each picture differs by one pixel row, so every file is its own download.
   const bases = await Promise.all(
     Array.from({ length: 4 }, (_, index) => noiseWebp(size, bytes, seed + index)),
   );
@@ -466,13 +472,14 @@ const REGION_FILES = [
 
 function readRegion(out: string, entry: Rec): RegionFiles {
   const manifestPath = str(entry["manifest"]);
-  const manifest = rec(JSON.parse(readFileSync(join(out, manifestPath), "utf8")));
+  const manifest = rec(JSON.parse(readFileSync(fixturePath(out, manifestPath), "utf8")));
   const base = dirname(manifestPath);
   const files = new Map<string, unknown>();
   const listed = rec(manifest["files"]);
   for (const name of REGION_FILES) {
     const file = str(listed[name]);
-    if (file !== "") files.set(name, JSON.parse(readFileSync(join(out, base, file), "utf8")));
+    if (file !== "")
+      files.set(name, JSON.parse(readFileSync(fixturePath(out, [base, file].join("/")), "utf8")));
   }
   return { id: str(entry["id"]), manifest, files };
 }
@@ -808,7 +815,7 @@ const listOf = (file: unknown, key: string): ReadonlyArray<Rec> =>
 
 // --- Writing and checking ------------------------------------------------------------------
 
-const DECODERS: ReadonlyArray<readonly [RegExp, Schema.Top]> = [
+const DECODERS: ReadonlyArray<readonly [RegExp, Schema.ConstraintDecoder<unknown>]> = [
   [/\/features\.[0-9a-f]{16}\.json$/, Atlas.FeaturesFile],
   [/\/interiors\.[0-9a-f]{16}\.json$/, Atlas.InteriorIndex],
   [/\/quests\.[0-9a-f]{16}\.json$/, Atlas.QuestIndex],
@@ -816,6 +823,7 @@ const DECODERS: ReadonlyArray<readonly [RegExp, Schema.Top]> = [
   [/\/monsters\.[0-9a-f]{16}\.json$/, Atlas.MonstersFile],
   [/\/herbs\.[0-9a-f]{16}\.json$/, Atlas.HerbsFile],
   [/\/containers(-featured)?\.[0-9a-f]{16}\.json$/, Atlas.ContainersFile],
+  [/\/container-floors\.[0-9a-f]{16}\.json$/, Atlas.FloorContainers],
   [/\/manifest\.[0-9a-f]{16}\.json$/, Atlas.RegionManifest],
   [/^data\/loot\.[0-9a-f]{16}\.json$/, Atlas.LootFile],
   [/^data\/search\.[0-9a-f]{16}\.json$/, Atlas.SearchFile],
@@ -841,9 +849,9 @@ function writeJson(out: string, folder: string, stem: string, value: unknown): s
 
 function check(path: string, value: unknown): void {
   const decoder = DECODERS.find(([pattern]) => pattern.test(path))?.[1];
-  if (decoder === undefined) return;
+  if (decoder === undefined) throw new Error("missing schema for " + path);
   try {
-    Schema.decodeUnknownSync(decoder as Schema.Codec<unknown, unknown>)(value);
+    Schema.decodeUnknownSync(decoder)(value);
   } catch (error) {
     throw new Error(`${path} does not decode: ${String(error).slice(0, 2000)}`);
   }
@@ -852,16 +860,21 @@ function check(path: string, value: unknown): void {
 // --- All -----------------------------------------------------------------------------------
 
 export async function scaleFixture(
-  out: string,
+  folder: string,
   scale: Scale = REAL_SCALE,
   seed = 1,
 ): Promise<void> {
   const rng = random(seed);
-  const read = (path: string): unknown => JSON.parse(readFileSync(join(out, path), "utf8"));
+  const out = resolve(folder);
+  assertLocal(out);
+  if (!Number.isSafeInteger(seed)) throw new Error("expected an integer seed");
+  const before = walk(join(out, "data")).map((file) => relative(out, file).replaceAll("\\", "/"));
+  assertLocal(join(out, "atlas.json"));
+  const read = (path: string): unknown => JSON.parse(readFileSync(fixturePath(out, path), "utf8"));
   const atlas = rec(read("atlas.json"), "atlas.json");
   const regions = field(atlas, "regions").map((entry) => rec(entry));
   const [land] = regions;
-  if (land === undefined || regions.length !== 1) {
+  if (land?.["id"] !== "fixture-land" || regions.length !== 1) {
     throw new Error(
       `${out} is not a one-region fixture extraction; run pnpm run data:fixtures first`,
     );
@@ -1223,9 +1236,6 @@ export async function scaleFixture(
   }
 
   // Write: new files first, then the old ones of the fixture go.
-  const before = new Set(
-    walk(join(out, "data")).map((file) => file.slice(out.length + 1).replaceAll("\\", "/")),
-  );
   const written = new Set<string>();
   const keep = (path: string) => {
     written.add(path);
@@ -1274,11 +1284,21 @@ export async function scaleFixture(
   }
 }
 
+// A linked subtree or a linked file could redirect the in-place rewrite outside the fixture.
+function assertLocal(path: string): void {
+  const stat = lstatSync(path);
+  if (stat.isSymbolicLink() || (stat.isFile() && stat.nlink > 1))
+    throw new Error("linked fixture path: " + path);
+}
+
 function walk(dir: string): ReadonlyArray<string> {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
-  );
+  assertLocal(dir);
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return walk(path);
+    assertLocal(path);
+    return [path];
+  });
 }
 
 if (import.meta.main) {
