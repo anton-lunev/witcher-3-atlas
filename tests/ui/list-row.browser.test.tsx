@@ -83,11 +83,14 @@ test("on a touch screen the rows grow to 44 px", async () => {
     near(row(kind).getBoundingClientRect().height, 44, `${kind} touch height`);
 });
 
-test("browse rows band every odd row, and a row without a band stays clear", async () => {
+test("browse rows band odd siblings unless the surrounding row owns the band", async () => {
   await render(
     <div>
       <button type="button" className={listRow({ kind: "browse" })}>
         banded
+      </button>
+      <button type="button" className={listRow({ kind: "browse" })}>
+        even
       </button>
       <button type="button" className={listRow({ kind: "browse", band: "none" })}>
         clear
@@ -95,8 +98,8 @@ test("browse rows band every odd row, and a row without a band stays clear", asy
     </div>,
   );
   await frames();
-  const banded = getComputedStyle(row("banded")).backgroundColor;
-  expect(banded).not.toBe("rgba(0, 0, 0, 0)");
+  expect(getComputedStyle(row("banded")).backgroundColor).toBe("rgba(0, 0, 0, 0.45)");
+  expect(getComputedStyle(row("even")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   expect(getComputedStyle(row("clear")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 });
 

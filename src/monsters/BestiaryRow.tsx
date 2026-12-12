@@ -20,8 +20,7 @@ import { Resistances } from "./Resistances.tsx";
 import { healthLabel, places, useTraitNames } from "./traits.ts";
 import { useNamedItems } from "./useNamedItems.ts";
 
-// The row's `div` holds the band; the end padding leaves room for the info button.
-const ROW = `${listRow({ kind: "browse", band: "none" })} pe-11!`;
+const ROW = listRow({ kind: "browse", band: "none", trailing: "action" });
 
 export type OpenEntry = (id: BestiaryId, opener: HTMLElement) => void;
 

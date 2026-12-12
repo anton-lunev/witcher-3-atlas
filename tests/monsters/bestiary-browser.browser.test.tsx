@@ -152,6 +152,10 @@ test.each([
   bounds(Math.abs(box(family).left - box(first).left));
   bounds(Math.abs(box(weakness).right - box(second).right));
   for (const each of rows) {
+    const style = getComputedStyle(each);
+    expect(style.paddingInlineStart).toBe("8px");
+    expect(style.paddingInlineEnd).toBe("44px");
+    expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
     bounds(Math.abs(middle(box(each.firstElementChild)) - middle(box(each.lastElementChild))));
   }
   bounds(Math.abs(box(first.lastElementChild).left - box(second.lastElementChild).left));
