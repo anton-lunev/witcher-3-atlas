@@ -1,6 +1,11 @@
+import { HotkeysProvider } from "@tanstack/react-hotkeys";
+import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { createAppRouter } from "../../src/router.tsx";
 import { CROSSING, DOOR, PLACES, param } from "../agent/fixture.ts";
 import { expectHover, fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import { FIXTURE_INTERIORS, PICTURELESS_INTERIORS } from "../builders.ts";
@@ -17,7 +22,7 @@ import {
   showing,
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
-import { ATLAS } from "./atlas.ts";
+import { allowPageScroll, ATLAS } from "./atlas.ts";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
 const manifest = manifestOf("fixture-land", [
@@ -73,7 +78,12 @@ afterEach(async () => {
 });
 
 const open = async (url: string): Promise<void> => {
-  await openApp(url);
+  history.replaceState(null, "", url);
+  await render(
+    <HotkeysProvider defaultOptions={{ platform: "windows" }}>
+      <App router={createAppRouter()} registry={AtomRegistry.make()} />
+    </HotkeysProvider>,
+  );
   await expect.element(showing(3, 3)).toBeVisible();
   await quiet();
 };
@@ -402,15 +412,9 @@ test.each([1024, 1100, 1223, 1280])(
   },
 );
 
-test("below the desktop layout Space scrolls the page and stays off the World Map button", async ({
-  onTestFinished,
-}) => {
+test("below the desktop layout Space scrolls the page and stays off the World Map button", async () => {
   await page.viewport(900, 800);
-  // The map fills one viewport. Give the browser room to scroll on Space.
-  document.body.style.minHeight = "200vh";
-  onTestFinished(() => {
-    document.body.style.minHeight = "";
-  });
+  allowPageScroll();
   await openApp("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(map()).toBeVisible();
   await quiet();

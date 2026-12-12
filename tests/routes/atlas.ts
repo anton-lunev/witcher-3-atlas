@@ -1,5 +1,5 @@
 import OlMap from "ol/Map";
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import { map } from "../open-app.ts";
 
 export const ATLAS = {
@@ -15,6 +15,15 @@ export const ATLAS = {
   locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
   coverage: "data/coverage.dddddddddddddddd.json",
   legend: "data/legend.eeeeeeeeeeeeeeee.json",
+};
+
+// The map fills one viewport. Give the browser room to scroll during the test.
+export const allowPageScroll = () => {
+  const { minHeight } = document.body.style;
+  document.body.style.minHeight = "200vh";
+  onTestFinished(() => {
+    document.body.style.minHeight = minHeight;
+  });
 };
 
 // The overview may add its layers last. Match the map that owns the application's canvas.

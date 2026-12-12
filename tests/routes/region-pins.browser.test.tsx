@@ -41,7 +41,7 @@ import {
   showing,
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
-import { ATLAS, watchRegionMap } from "./atlas.ts";
+import { allowPageScroll, ATLAS, watchRegionMap } from "./atlas.ts";
 
 // At 2 m per pixel a cluster spans 80 m. No two of these pins are within 80 m of each other on both axes, so none cluster.
 const FEATURES = [
@@ -479,11 +479,14 @@ test("a click on a pin puts it in the URL in a new history entry and shows its c
 });
 
 test("a desktop selection link shows the unnamed pin type without scrolling, and an empty map click clears it", async () => {
+  allowPageScroll();
   const before = [scrollX, scrollY];
   // Not at (0, 0): the label of Fixture Crossing, 50 px right and 25 px up of it, reaches there.
   await open(`/fixture-land?x=0&y=-100&res=2&sel=${MILL}`);
   await expect.element(card().getByRole("heading", { level: 3, name: "Signpost" })).toBeVisible();
   expect(sel()).toBe(MILL);
+  await quiet();
+  expect(document.documentElement.scrollHeight).toBeGreaterThan(innerHeight);
   expect([scrollX, scrollY]).toEqual(before);
   await clickMapUntil(() => sel() === null);
   await expect.element(card()).not.toBeInTheDocument();
