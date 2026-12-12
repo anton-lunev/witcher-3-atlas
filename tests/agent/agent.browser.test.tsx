@@ -1223,6 +1223,12 @@ test("an agent opens the map key, and Escape closes the guide links and leaves f
     name: fill(en.guides.toggle, { wiki: en.guides.fandom }),
   });
   wiki.element().focus();
+  wiki
+    .element()
+    .dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }),
+    );
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
   await userEvent.keyboard("{Escape}");
   await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
   await expect.element(toggle).toHaveFocus();
@@ -2232,7 +2238,7 @@ const seoPage = (path: string, kind: "region" | "index", heading: string) => ({
 
 test("an agent opens a region's guide tab and reads its links, each name once", async () => {
   serve({
-    ...FILES,
+    ...FULL_ENTRY_FILES,
     "/pages/fixture-land.json": seoPage("/fixture-land", "region", "Fixture Land map"),
   });
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
@@ -2246,6 +2252,13 @@ test("an agent opens a region's guide tab and reads its links, each name once", 
   await expect.element(page.getByRole("link", { name: link })).toBeVisible();
   expect(expectEveryoneNamed()).toContain(link);
   expect(duplicates()).toEqual([]);
+  await act({ ref: link, action: "press" });
+  const close = fill(en.monster.full.close, { name: "Fixture Wolf" });
+  await expect.element(page.getByRole("button", { name: close })).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  await act({ ref: close, action: "press" });
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("link", { name: link })).toHaveFocus();
   await showTab("filters");
   await expect.element(legend()).toBeVisible();
 });

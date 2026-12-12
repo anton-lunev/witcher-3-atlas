@@ -12,6 +12,12 @@ test("closing a Guide entry returns to its link and keeps the original map", asy
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/\/bestiary\/fixture-wolf$/u);
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(wolf).toBeFocused();
+  await page.goForward();
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/bestiary\/fixture-wolf$/u);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(wolf).toBeFocused();
@@ -65,19 +71,105 @@ test("a list filter owns Escape while it has text", async ({ page }) => {
   }
 });
 
+test("Escape clears merchant stock before the selected merchant", async ({ page }) => {
+  await page.goto("/fixture-land?sel=fixture-land/Archmaster/fixture_stall_armorer");
+  const stock = page.getByRole("searchbox", { name: en.catalog.stockFilter });
+  await stock.fill("blade");
+  await stock.press("Escape");
+  await expect(stock).toHaveValue("");
+  await expect(stock).toBeFocused();
+  await stock.press("Escape");
+  await expect(stock).toBeHidden();
+});
+
+test("a late item panel leaves a new search focused", async ({ page }) => {
+  const search = page.getByRole("combobox", { name: en.search.label });
+  await page.route("**/ItemSourcesPanel-*.js", async (route) => {
+    await search.fill("zzzz");
+    await route.continue();
+  });
+  await page.goto("/fixture-land");
+  await page.getByRole("tab", { name: en.gwent.checklist.heading }).click();
+  await page
+    .getByRole("button", { name: "Show where to get Fixture Lute Card", exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(/item=/u);
+  await expect(search).toHaveValue("zzzz");
+  await expect(page.getByRole("region", { name: "Where to get Fixture Lute Card" })).toBeVisible();
+  await expect(search).toBeFocused();
+});
+
 test.describe("phone panels", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test("a monster view leaves map controls tappable above a raised sheet", async ({ page }) => {
-    await page.goto("/fixture-land?monster=BE570000-00000000-00000000-00000010");
-    await expect(page.getByRole("heading", { name: "Where to find Fixture Wolf" })).toBeVisible();
-    await page.getByRole("tab", { name: en.filters.heading }).tap();
-    await expect(page.getByRole("button", { name: en.completion.details })).toBeInViewport();
-    await page.getByRole("button", { name: en.share.view }).tap({ trial: true });
-    await page.getByRole("button", { name: en.filters.layers }).tap();
-    await expect(page.getByRole("dialog", { name: en.filters.layers })).toBeVisible();
+  test("an input method keeps Escape in both filled and empty filters", async ({ page }) => {
+    await page.goto("/fixture-land");
+    await page.getByRole("tab", { name: en.items.browse.tab }).tap();
+    const filter = page.getByRole("searchbox");
+    await expect(filter).toBeInViewport();
+    for (const value of ["blade", ""]) {
+      await filter.fill(value);
+      for (const options of [{ isComposing: true }, { keyCode: 229 }]) {
+        await filter.dispatchEvent("keydown", { key: "Escape", code: "Escape", ...options });
+        await expect(filter).toHaveValue(value);
+        await expect(filter).toBeFocused();
+      }
+    }
   });
 
+  test("Escape dismisses the item before lowering the sheet", async ({ page }) => {
+    await page.goto("/fixture-land?item=9000702");
+    const detail = page.getByRole("region", { name: "Where to get Fixture Sword" });
+    await expect(detail).toBeVisible();
+    const items = page.getByRole("tab", { name: en.items.browse.tab });
+    await items.tap();
+    const filter = page.getByRole("searchbox");
+    await expect(filter).toBeInViewport();
+    await filter.press("Escape");
+    await expect(detail).toBeHidden();
+    await expect(filter).toBeFocused();
+    await expect(filter).toBeInViewport();
+    await filter.press("Escape");
+    await expect(items).toBeFocused();
+  });
+
+  test("choosing an item from the full sheet focuses a visible detail", async ({ page }) => {
+    await page.goto("/fixture-land");
+    const items = page.getByRole("tab", { name: en.items.browse.tab });
+    await items.tap();
+    await page.getByRole("button", { name: en.layout.handle }).press("End");
+    await page
+      .getByRole("button", { name: "Show where to get Diagram: Fixture Crossbow", exact: true })
+      .press("Enter");
+    const detail = page.getByRole("region", { name: "Where to get Diagram: Fixture Crossbow" });
+    await expect(detail).toBeFocused();
+    await detail.tap({ trial: true });
+    await page.keyboard.press("Escape");
+    await expect(items).toBeFocused();
+  });
+
+  for (const [width, height] of [
+    [360, 800],
+    [390, 844],
+    [844, 390],
+  ] as const) {
+    for (const [query, heading] of [
+      ["monster=BE570000-00000000-00000000-00000010", "Where to find Fixture Wolf"],
+      ["item=9000702", "Where to get Fixture Sword"],
+    ] as const) {
+      test(`${heading} leaves map controls tappable at ${width} × ${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto(`/fixture-land?${query}`);
+        await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+        await page.getByRole("tab", { name: en.filters.heading }).tap();
+        if (width < height)
+          await expect(page.getByRole("button", { name: en.completion.details })).toBeInViewport();
+        await page.getByRole("button", { name: en.share.view }).tap({ trial: true });
+        await page.getByRole("button", { name: en.filters.layers }).tap();
+        await expect(page.getByRole("dialog", { name: en.filters.layers })).toBeVisible();
+      });
+    }
+  }
   test("Escape clears a filter, then collapses the sheet with focus on its tab", async ({
     page,
   }) => {

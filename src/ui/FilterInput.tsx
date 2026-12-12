@@ -1,3 +1,4 @@
+import { isDismissKey } from "../shortcuts/escape.ts";
 import { Input } from "@ui-sdk/react/input";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -13,12 +14,7 @@ export function FilterInput({
       type="search"
       onValueChange={onValueChange}
       onKeyDown={(event) => {
-        if (
-          event.key !== "Escape" ||
-          event.currentTarget.value === "" ||
-          event.nativeEvent.isComposing
-        )
-          return;
+        if (!isDismissKey(event.nativeEvent) || event.currentTarget.value === "") return;
         event.stopPropagation();
         event.preventDefault();
         onValueChange("");

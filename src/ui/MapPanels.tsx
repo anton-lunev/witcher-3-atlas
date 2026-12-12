@@ -1,3 +1,4 @@
+import { isDismissKey } from "../shortcuts/escape.ts";
 import { Button } from "@ui-sdk/react/button";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
@@ -59,7 +60,7 @@ export function MapTopRow(props: {
             className="min-w-0 flex-1"
             onKeyDown={(event) => {
               // The field's own Escape empties it first; an empty field's Escape closes the search.
-              if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+              if (!isDismissKey(event.nativeEvent)) return;
               if (event.target instanceof HTMLInputElement && event.target.value === "") {
                 event.stopPropagation();
                 close();
@@ -91,6 +92,7 @@ export function MapTopRow(props: {
 
 export function PanelTabs(props: {
   readonly value: PanelTab;
+  readonly listRef?: Ref<HTMLDivElement>;
   // Also on a press of the tab already chosen, which raises a resting sheet.
   readonly onValueChange: (tab: PanelTab) => void;
   // Focus entering a tab's content, which a resting sheet hides below the screen.
@@ -120,7 +122,7 @@ export function PanelTabs(props: {
       }}
       className="flex min-h-0 flex-1 flex-col gap-2.5"
     >
-      <TabsList aria-label={t("layout.choose")} className={TAB_LIST}>
+      <TabsList ref={props.listRef} aria-label={t("layout.choose")} className={TAB_LIST}>
         {props.card === undefined ? null : (
           <TabsTab value="card" className={TAB} onClick={() => props.onValueChange("card")}>
             <span className={TAB_LABEL}>{t("layout.card")}</span>

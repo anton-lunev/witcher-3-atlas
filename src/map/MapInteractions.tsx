@@ -1,3 +1,4 @@
+import { isDismissKey } from "../shortcuts/escape.ts";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { FeatureId } from "../data/schema.ts";
 import { QuestStartTip } from "../quests/QuestStartCard.tsx";
@@ -111,7 +112,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
   // While a card shows, Escape closes only the card, out of reach of the page's and the map's own
   // Escape; a dialog or a text field still takes its Escape first.
   const closeOnEscape = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (!isDismissKey(event) || event.defaultPrevented) return;
     const path = event.composedPath();
     const owner = path.some(
       (node) =>

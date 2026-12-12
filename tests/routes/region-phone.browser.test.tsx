@@ -284,6 +284,18 @@ describe.each([
     await expect.element(openSearch()).toHaveFocus();
   });
 
+  test("Escape folds the guide settings before lowering the sheet", async () => {
+    await openApp("/fixture-land");
+    await filtersTab().click();
+    const toggle = page.getByRole("button", { name: en.guides.settings });
+    await toggle.click();
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(snapOf()).toBe("0.5");
+    await expect.element(toggle).toHaveFocus();
+  });
+
   test("with focus inside the sheet Escape closes the card first, then lowers the sheet", async () => {
     await openApp(`/fixture-land?x=0&y=0&res=0.5&sel=${POST}`);
     const deselect = card().getByRole("button", { name: en.feature.close });

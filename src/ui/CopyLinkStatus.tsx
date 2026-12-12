@@ -1,3 +1,4 @@
+import { isDismissKey } from "../shortcuts/escape.ts";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -57,7 +58,7 @@ function ManualLink(props: { readonly url: string; readonly onDismiss: () => voi
   return (
     <Field
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (!isDismissKey(event.nativeEvent)) return;
         // The page's Escape would close the card the link names.
         event.stopPropagation();
         props.onDismiss();

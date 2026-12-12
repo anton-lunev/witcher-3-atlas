@@ -417,7 +417,7 @@ function RegionPage(): ReactNode {
   const [panelOpen, setPanelOpen] = useAtom(panelOpenAtom);
   const [itemsSeen, setItemsSeen] = useState(false);
   const [bestiarySeen, setBestiarySeen] = useState(false);
-  const leftTabs = useRef<HTMLDivElement>(null);
+  const panelTabs = useRef<HTMLDivElement>(null);
   const leftPanelBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
   const focusQuest = useRef<QuestId>(undefined);
@@ -643,6 +643,8 @@ function RegionPage(): ReactNode {
   const [entryOpener, setEntryOpener] = useState<HTMLElement>();
   const showEntry = (entity: string, opener: HTMLElement) => {
     rememberEntityRegion(entity, id);
+    // A bridge press need not focus its link, leaving the dialog no focus to restore.
+    if (document.activeElement === document.body) opener.focus({ preventScroll: true });
     setEntryOpener(opener);
     setSearch({ entity }, { state: { entitySession: performance.timeOrigin } });
   };
@@ -713,10 +715,11 @@ function RegionPage(): ReactNode {
     setPanelTab(tab);
     moveSheet(snap === PEEK ? HALF : snap);
   };
-  // The desktop's open tab, which a closing panel or a cleared item view gives the focus to.
   const focusTab = () =>
-    leftTabs.current
-      ?.querySelector<HTMLElement>('[role="tab"][aria-expanded]')
+    panelTabs.current
+      ?.querySelector<HTMLElement>(
+        '[role="tab"][aria-expanded], [role="tab"][aria-selected="true"]',
+      )
       ?.focus({ preventScroll: true });
   // A press of the open tab closes the panel, as the Filters toggle did (docs/ui.md 9.2).
   const chooseLeft = (tab: LeftTab) => {
@@ -968,12 +971,14 @@ function RegionPage(): ReactNode {
     if (viewKey === undefined || focusView.current !== viewKey || !viewPanelBox?.isConnected)
       return;
     focusView.current = undefined;
-    viewPanelBox.focus({ preventScroll: true });
+    if (!(document.activeElement instanceof HTMLInputElement))
+      viewPanelBox.focus({ preventScroll: true });
   }, [viewKey, viewPanelBox]);
   useEffect(() => {
     if (search.quest === undefined || focusQuest.current !== search.quest) return;
     focusQuest.current = undefined;
-    journalPanel.current?.querySelector<HTMLElement>("[data-quest-title]")?.focus();
+    if (!(document.activeElement instanceof HTMLInputElement))
+      journalPanel.current?.querySelector<HTMLElement>("[data-quest-title]")?.focus();
   }, [search.quest]);
   const fitArrivedSources = useEffectEvent((key: string) => {
     if (key === viewKey && viewPanelBox?.isConnected) fitSources();
@@ -1117,7 +1122,7 @@ function RegionPage(): ReactNode {
     if (quest !== undefined) fitToQuest(quest);
   };
   const closeQuest = () => {
-    if (desktop && journalPanel.current?.contains(document.activeElement)) focusTab();
+    if (journalPanel.current?.contains(document.activeElement)) focusTab();
     selectQuest(undefined);
   };
   // Quest references open the quest in the journal.
@@ -1319,11 +1324,15 @@ function RegionPage(): ReactNode {
     );
   };
   const closeView = () => setSearch(CLOSED_VIEW, { replace: true });
-  // Clear removes the focused button: focus goes to the selected tab, back in the panel's place,
-  // or below 64 rem to the map the panel lay over.
   const clearView = () => {
     closeView();
-    requestAnimationFrame(() => (desktop ? focusTab() : map?.getTargetElement()?.focus()));
+    requestAnimationFrame(() => {
+      if (
+        document.activeElement === document.body ||
+        viewPanelBox?.contains(document.activeElement)
+      )
+        focusTab();
+    });
   };
   const showItemIn = (other: RegionId) =>
     void navigate({
@@ -1402,15 +1411,14 @@ function RegionPage(): ReactNode {
   const dialogOpen = helpOpen || progressOpen || search.entity !== undefined;
   let close: (() => void) | undefined;
   if (!dialogOpen) {
-    if (selected !== undefined || startQuest !== undefined) close = clearSelection;
-    else if (layout === "sheet" && snap !== PEEK) close = () => moveSheet(PEEK);
-    else if (search.sel !== undefined) close = clearSelection;
+    if (search.sel !== undefined || startQuest !== undefined) close = clearSelection;
     else if (viewOpen)
       close = () => {
         if (viewPanelBox?.contains(document.activeElement)) clearView();
         else closeView();
       };
     else if (search.quest !== undefined) close = closeQuest;
+    else if (layout === "sheet" && snap !== PEEK) close = () => moveSheet(PEEK);
   }
 
   const searchBox = (
@@ -1858,7 +1866,7 @@ function RegionPage(): ReactNode {
           open={desktopPanelOpen}
           onChoose={chooseLeft}
           questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
-          listRef={leftTabs}
+          listRef={panelTabs}
           listClassName={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
           panelClassName={`${PART} lg:top-46.5 lg:left-15`}
           filters={
@@ -1969,6 +1977,7 @@ function RegionPage(): ReactNode {
   const panels = (
     <PanelTabs
       value={shownTab}
+      listRef={panelTabs}
       onPanelFocus={() => {
         if (layout === "sheet" && snap === PEEK) moveSheet(HALF);
       }}

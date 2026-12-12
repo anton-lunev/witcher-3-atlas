@@ -248,6 +248,12 @@ test("Escape on Hide link closes the field, not the card, and returns the focus"
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}`);
   await button(en.share.place).click();
   await expect.element(manualField()).toBeVisible();
+  manualField()
+    .element()
+    .dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }),
+    );
+  await expect.element(manualField()).toBeVisible();
   button(en.share.hide).element().focus();
   await userEvent.keyboard("{Escape}");
   await expect.element(manualField()).not.toBeInTheDocument();

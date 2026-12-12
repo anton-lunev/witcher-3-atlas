@@ -1,3 +1,4 @@
+import { isDismissKey } from "../shortcuts/escape.ts";
 import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -589,9 +590,9 @@ export function SearchBox({
             setOpen(false);
           }}
           onKeyDown={(event) => {
-            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-            // A failed or pending search owns Escape just like a list of results.
-            if (shown || (status !== null && groups.length === 0)) event.stopPropagation();
+            if (!isDismissKey(event.nativeEvent)) return;
+            if (query === "" && !shown) return;
+            event.stopPropagation();
             setQuery("");
             setExpanded([]);
             setOpen(false);

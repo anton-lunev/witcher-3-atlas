@@ -7,6 +7,7 @@ import {
 } from "@ui-sdk/react/drawer";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { isDismissKey } from "../shortcuts/escape.ts";
 import { HALF, PEEK } from "./MapPanels.tsx";
 
 const SNAP_POINTS: Array<SnapPoint> = [PEEK, HALF, 1];
@@ -45,17 +46,13 @@ export function PanelSheet(props: PanelSheetProps): ReactNode {
       <DrawerContent
         ref={sheet}
         initialFocus="none"
-        onKeyDownCapture={(event) => {
+        onKeyDown={(event) => {
           const target = event.target;
           if (!(target instanceof Element)) return;
           const own = target.closest('[role="dialog"]');
           if (
-            event.key !== "Escape" ||
+            !isDismissKey(event.nativeEvent) ||
             event.currentTarget.querySelector('[role="tooltip"][data-open]') !== null ||
-            event.nativeEvent.isComposing ||
-            (target instanceof HTMLInputElement &&
-              target.type === "search" &&
-              target.value !== "") ||
             props.onEscape === undefined ||
             own !== event.currentTarget ||
             target.closest(
