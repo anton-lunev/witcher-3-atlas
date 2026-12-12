@@ -797,7 +797,7 @@ export default interface Resources {
       "title": "Atlas progress",
       "tooLarge": "Choose a progress file no larger than {{size}} MiB.",
       "unavailable": "Could not check this file against the atlas. Try again.",
-      "unreadable": "Some progress entries could not be read. They are kept until you reset progress."
+      "unreadable": "Some progress entries could not be read. The atlas backs them up before replacing or clearing them."
     },
     "quests": {
       "allDone": "All objectives are done.",

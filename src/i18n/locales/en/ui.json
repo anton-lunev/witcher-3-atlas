@@ -184,7 +184,7 @@
     "tooLarge": "Choose a progress file no larger than {{size}} MiB.",
     "future": "Progress is from a newer atlas version and is read-only.",
     "damaged": "Stored progress could not be read. Export a copy or use Reset progress to start over.",
-    "unreadable": "Some progress entries could not be read. They are kept until you reset progress.",
+    "unreadable": "Some progress entries could not be read. The atlas backs them up before replacing or clearing them.",
     "storageUnavailable": "Progress could not be saved in this browser.",
     "differentBuild": "This file is from another atlas build.",
     "unavailable": "Could not check this file against the atlas. Try again.",

@@ -1,7 +1,7 @@
 import { clear, get, set } from "idb-keyval";
 import { Effect, Schema } from "effect";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { PlaythroughId, SaveSnapshot } from "../../src/data/schema.ts";
 import { PROGRESS_FILE_SOURCE, SaveSource } from "../../src/saves/progress.ts";
 import {
@@ -56,6 +56,9 @@ const MANUAL = JSON.stringify({
   version: 1,
   entries: { "feature:land/Blacksmith/smith": { manual: { source: "manual", state: "found" } } },
 });
+const BACKUP_KEY = `${PROGRESS_KEY}.unreadable-backup`;
+const unreadable = { manual: { state: "future", extra: [1, "original"] } };
+const backups = () => JSON.parse(localStorage.getItem(BACKUP_KEY) ?? "{}");
 
 const settled = async <A, E>(
   registry: AtomRegistry.AtomRegistry,
@@ -118,7 +121,8 @@ test("rapid edits share one write and apply to the latest progress under the loc
       expected,
     );
     await expect.poll(() => registry.get(progressStorageAtom).progress).toEqual(expected);
-    expect(await Promise.all([edit("reset"), edit((p) => setFound(p, "last", true))])).toEqual([
+    const manual = setFound(EMPTY_PROGRESS, "last", true);
+    expect(await Promise.all([edit("reset"), edit({ manual, save: {}, replace: false })])).toEqual([
       true,
       true,
     ]);
@@ -145,13 +149,20 @@ test("a fresh reader can finish a mark even when the writer never gets its lock"
     lock.mockRestore();
     writer.dispose();
     const other = setFound(EMPTY_PROGRESS, "c", true);
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(other));
+    localStorage.setItem(
+      PROGRESS_KEY,
+      JSON.stringify({ ...other, entries: { ...other.entries, a: unreadable, b: null } }),
+    );
     reader.mount(progressStorageAtom);
     const progress = () => reader.get(progressStorageAtom).progress;
     await expect.poll(progress).toEqual(setFound(other, "a", true));
-    expect(Object.keys(localStorage).filter((key) => key.startsWith(PROGRESS_KEY))).toEqual([
-      PROGRESS_KEY,
-    ]);
+    expect(backups()).toEqual({
+      a: { raw: unreadable, backedUpAt: expect.any(Number) },
+      b: { raw: null, backedUpAt: expect.any(Number) },
+    });
+    expect(
+      Object.keys(localStorage).filter((key) => key.startsWith(`${PROGRESS_KEY}.mark.`)),
+    ).toEqual([]);
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(other));
     window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
     await expect.poll(progress).toEqual(other);
@@ -160,19 +171,99 @@ test("a fresh reader can finish a mark even when the writer never gets its lock"
   }
 });
 
-test("a mark never overwrites an unreadable stored entry", async () => {
+const progressEditor = async () => {
   const registry = AtomRegistry.make();
-  const raw = JSON.stringify({ version: 1, entries: { a: { manual: { state: "future" } } } });
+  onTestFinished(() => registry.dispose());
+  registry.mount(editProgressAtom);
+  await expect.poll(() => registry.get(editProgressAtom)).toBeDefined();
+  return { registry, edit: registry.get(editProgressAtom)! };
+};
+
+test("a mark backs up only the unreadable entry it replaces and preserves the first backup", async () => {
+  const other = setFound(EMPTY_PROGRESS, "c", true);
+  const entries = { ...other.entries, a: unreadable, b: "unknown" };
+  localStorage.setItem(PROGRESS_KEY, JSON.stringify({ version: 1, entries }));
+  const { registry, edit } = await progressEditor();
+  registry.mount(progressStorageAtom);
+  const writes = vi.spyOn(Storage.prototype, "setItem");
+  const mark = { keys: ["a"], marked: true };
+  expect(await edit(mark)).toBe(true);
+  expect(writes.mock.calls.map(([key]) => key).slice(-2)).toEqual([BACKUP_KEY, PROGRESS_KEY]);
+  expect(backups()).toEqual({ a: { raw: unreadable, backedUpAt: expect.any(Number) } });
+  const first = backups();
+  await expect.poll(() => registry.get(progressStorageAtom).unreadable).toEqual({ b: "unknown" });
+  expect(registry.get(progressStorageAtom).progress).toEqual(setFound(other, "a", true));
+  expect(await edit(mark)).toBe(true);
+  localStorage.setItem(
+    PROGRESS_KEY,
+    JSON.stringify({ version: 1, entries: { ...entries, a: 42 } }),
+  );
+  expect(await edit(mark)).toBe(true);
+  expect(backups()).toEqual(first);
+  expect(writes.mock.calls.filter(([key]) => key === BACKUP_KEY)).toHaveLength(1);
+  expect(await edit("reset")).toBe(true);
+  expect(backups()).toEqual({
+    ...first,
+    b: { raw: "unknown", backedUpAt: expect.any(Number) },
+  });
+  expect(localStorage.getItem(PROGRESS_KEY)).toBe(JSON.stringify(EMPTY_PROGRESS));
+  await expect.poll(() => registry.get(progressStorageAtom).unreadable).toEqual({});
+});
+
+test("Replace backs up imported save keys and leaves unrelated unreadable entries alone", async () => {
+  const entries = { a: unreadable, b: null, c: "unknown" };
+  localStorage.setItem(PROGRESS_KEY, JSON.stringify({ version: 1, entries }));
+  const { edit } = await progressEditor();
+  const manual = setFound(EMPTY_PROGRESS, "b", true);
+  expect(await edit({ manual, save: { a: "completed" }, replace: true })).toBe(true);
+  expect(backups()).toEqual({
+    a: { raw: unreadable, backedUpAt: expect.any(Number) },
+    b: { raw: null, backedUpAt: expect.any(Number) },
+  });
+  expect(readStoredProgress(localStorage.getItem(PROGRESS_KEY) ?? undefined)).toMatchObject({
+    progress: manual,
+    unreadable: { c: "unknown" },
+  });
+});
+
+test("a damaged backup prevents reset from erasing the original entries", async () => {
+  const raw = JSON.stringify({ version: 1, entries: { a: unreadable } });
   localStorage.setItem(PROGRESS_KEY, raw);
-  try {
-    registry.mount(editProgressAtom);
-    await expect.poll(() => registry.get(editProgressAtom)).toBeDefined();
-    const edit = registry.get(editProgressAtom)!;
-    await edit({ keys: ["a"], marked: true });
-    expect(localStorage.getItem(PROGRESS_KEY)).toBe(raw);
-  } finally {
-    registry.dispose();
-  }
+  localStorage.setItem(BACKUP_KEY, "{");
+  const { edit } = await progressEditor();
+  expect(await edit("reset")).toBe(false);
+  expect(localStorage.getItem(PROGRESS_KEY)).toBe(raw);
+  expect(localStorage.getItem(BACKUP_KEY)).toBe("{");
+});
+
+test("a pending toggle replayed after a failed progress write keeps the original backup", async () => {
+  const raw = JSON.stringify({ version: 1, entries: { a: unreadable } });
+  localStorage.setItem(PROGRESS_KEY, raw);
+  const { registry, edit } = await progressEditor();
+  const write = Object.getOwnPropertyDescriptor(Storage.prototype, "setItem")?.value;
+  const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    key,
+    value,
+  ) {
+    if (key === PROGRESS_KEY) throw new DOMException("full", "QuotaExceededError");
+    Reflect.apply(write, this, [key, value]);
+  });
+  expect(await edit({ keys: ["a"], marked: "toggle" })).toBe(false);
+  writes.mockRestore();
+  expect(localStorage.getItem(PROGRESS_KEY)).toBe(raw);
+  const first = localStorage.getItem(BACKUP_KEY);
+  expect(backups()).toEqual({ a: { raw: unreadable, backedUpAt: expect.any(Number) } });
+  const pending = Object.keys(localStorage).find((key) => key.startsWith(`${PROGRESS_KEY}.mark.`))!;
+  const resolved = localStorage.getItem(pending)!;
+  registry.mount(progressStorageAtom);
+  const marked = setFound(EMPTY_PROGRESS, "a", true);
+  await expect.poll(() => registry.get(progressStorageAtom).progress).toEqual(marked);
+  localStorage.setItem(pending, resolved);
+  window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  await expect.poll(() => localStorage.getItem(pending)).toBeNull();
+  expect(localStorage.getItem(PROGRESS_KEY)).toBe(JSON.stringify(marked));
+  expect(localStorage.getItem(BACKUP_KEY)).toBe(first);
 });
 
 test("the save source survives a reload and shows before any folder access", async () => {
