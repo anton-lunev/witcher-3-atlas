@@ -5,13 +5,13 @@ import { useTranslation } from "react-i18next";
 import type { StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import { listRow } from "../ui/ListRow.tsx";
 import type { CatalogRow } from "./catalog-browse.ts";
 import { type LootWays, creatureCount } from "./loot-ways.ts";
 import type { RegionTotal } from "./sources.ts";
 
-export const ROW_SUB = "text-w3-sub";
-export const ROW_BUTTON =
-  "w3-sel-map flex min-h-11 w-full [contain-intrinsic-size:auto_3rem] [content-visibility:auto] min-w-0 cursor-pointer items-center gap-2 w3-list-inset py-0.5 text-start transition-colors ease-out odd:bg-w3-list-band hover:bg-w3-row-hover aria-[current=true]:bg-w3-row-hover";
+const SUB = "text-w3-sub";
+const ROW = listRow({ kind: "browse" });
 
 // The hook's own type runs too deep for the compiler with this many keys.
 type T = TFunction;
@@ -125,12 +125,12 @@ export function CatalogRowButton(props: {
       aria-current={props.current ? "true" : undefined}
       aria-describedby={props.badges.length === 0 ? undefined : badgesId}
       onClick={() => props.onChoose(entry.nameStringId)}
-      className={ROW_BUTTON}
+      className={ROW}
     >
       <ItemIcon icon={entry.icon} />
       <span className="grid min-w-0">
         <span className={`w3-type-row ${QUALITY.get(entry.quality ?? 1) ?? ""}`}>{name}</span>
-        <span className={ROW_SUB}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
+        <span className={SUB}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
         {props.badges.length === 0 ? null : (
           <span id={badgesId} className="text-w3-quest w3-type-counter">
             {props.badges.join(" · ")}

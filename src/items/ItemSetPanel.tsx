@@ -1,11 +1,11 @@
-import { Button } from "@ui-sdk/react/button";
 import { Button as TextButton } from "../components/ui/button.tsx";
 import { type ReactNode, type Ref, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { LIST_ACTION, PANEL_GLASS } from "../ui/classes.ts";
+import { PANEL_GLASS } from "../ui/classes.ts";
+import { ListAction } from "../ui/ListRow.tsx";
 import { ActionRow } from "../ui/ActionRow.tsx";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
@@ -100,14 +100,14 @@ export function ItemSetPanel(props: {
               const summary = sourceSummary(other.total, t, i18n.language);
               return (
                 <li key={other.id} className="odd:bg-w3-list-band">
-                  <Button
+                  <ListAction
                     onClick={() => props.onRegion(other.id)}
                     aria-label={t("items.regionLabel", { region: other.name, summary })}
-                    className={`${LIST_ACTION} flex-col items-start gap-0`}
+                    layout="stacked"
                   >
                     <span className="w3-type-row text-w3-text">{other.name}</span>
                     <span className={SUB}>{summary}</span>
-                  </Button>
+                  </ListAction>
                 </li>
               );
             })}
@@ -120,16 +120,15 @@ export function ItemSetPanel(props: {
           <ul>
             {items.map(({ name, text, found }) => (
               <li key={name} className="odd:bg-w3-list-band">
-                <Button
+                <ListAction
                   onClick={() => props.onOpenItem(name)}
                   aria-label={t("items.browse.choose", { name: text })}
-                  className={LIST_ACTION}
                 >
                   <ItemIcon icon={found?.icon} />
                   <span className={`${LINE_TEXT} ${QUALITY.get(found?.quality ?? 1) ?? ""}`}>
                     {text}
                   </span>
-                </Button>
+                </ListAction>
               </li>
             ))}
           </ul>

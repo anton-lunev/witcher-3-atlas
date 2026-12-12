@@ -3,17 +3,16 @@ import { ChevronRightIcon } from "lucide-react";
 import { use, type ComponentProps, type ReactNode } from "react";
 import { buttonVariants } from "../components/ui/button.tsx";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
+import { listRow } from "./ListRow.tsx";
 
-const ROW =
-  "flex w-full items-center gap-2 py-0.5 text-start transition-colors hover:bg-w3-row-hover";
-const CHARACTER_ROW = `${ROW} w3-sel-map min-h-10 cursor-pointer pe-1 text-w3-text ease-out pointer-coarse:min-h-11`;
+const LIST_ROW = listRow({ kind: "disclosure" });
 
 const TRIGGERS = {
   action: buttonVariants({ variant: "action" }),
   toolbar: buttonVariants({ variant: "toolbar", className: "grow text-start" }),
-  row: `${CHARACTER_ROW} ps-1 w3-type-row`,
-  group: `${CHARACTER_ROW} w3-list-icon-heading w3-type-counter`,
-  card: `${ROW} px-1`,
+  row: `${LIST_ROW} ps-1 w3-type-row`,
+  group: `${LIST_ROW} w3-list-icon-heading w3-type-counter`,
+  card: "flex w-full items-center gap-2 px-1 py-0.5 text-start transition-colors hover:bg-w3-row-hover",
 };
 
 export { Collapsible as Disclosure, CollapsiblePanel as DisclosurePanel };

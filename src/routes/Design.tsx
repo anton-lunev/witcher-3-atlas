@@ -37,6 +37,7 @@ import { FilterField, TextField } from "../ui/FilterField.tsx";
 import { NumberField } from "../ui/NumberField.tsx";
 import { artFile, GameSymbol, usePixelRatio } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
+import { ListAction, listRow } from "../ui/ListRow.tsx";
 import { LevelBadgeSample } from "../ui/MapKey.tsx";
 import { menuItem } from "../ui/menu-classes.ts";
 import { SelectField } from "../ui/SelectField.tsx";
@@ -162,6 +163,29 @@ export function Design(): ReactNode {
               {t("mapKey.group")}
             </DisclosurePanel>
           </Disclosure>
+        </Box>
+        <Box name="list/rows/rest" className={`${PANEL} w-80`}>
+          <ul>
+            <li>
+              <button type="button" className={listRow({ kind: "browse" })}>
+                {t("design.sampleLabel")}
+              </button>
+            </li>
+            <li>
+              <button type="button" className={listRow({ kind: "browse" })}>
+                {t("design.sampleLabel")}
+              </button>
+            </li>
+            <li className="odd:bg-w3-list-band">
+              <ListAction onClick={ignore}>{t("design.sampleLabel")}</ListAction>
+            </li>
+            <li className="odd:bg-w3-list-band">
+              <ListAction layout="stacked" onClick={ignore}>
+                <span className="w3-type-row text-w3-text">{t("design.sampleLabel")}</span>
+                <span className="text-w3-sub w3-type-counter">{t("items.noneHere")}</span>
+              </ListAction>
+            </li>
+          </ul>
         </Box>
       </section>
 

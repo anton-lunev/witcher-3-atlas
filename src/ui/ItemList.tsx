@@ -34,6 +34,7 @@ import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { DETAIL_LINK, LINK_TARGET } from "./classes.ts";
 import { QUALITY } from "./item-quality.ts";
+import { listLine, listRow } from "./ListRow.tsx";
 
 // 1 px on top centres a line's text on its 32 px icon by the caps, as in every row (docs/ui.md §6.8).
 export const LINE_TEXT = "pt-px";
@@ -43,6 +44,8 @@ export const ITEM_LINK =
 const SUB = "text-w3-sub";
 const HEADING = "text-w3-title w3-type-counter";
 const CARD_ITEM = "gwint";
+const ITEM_ROW = listRow({ kind: "item" });
+const ITEM_LINE = listLine({ kind: "item" });
 
 // Icons are 64 px squares, or 64 × 128 for a sword; a list shows them in a 32 px box, the tooltip
 // in a 64 px one, so the one file is sharp at both.
@@ -177,11 +180,7 @@ function ItemPopover(props: {
         setOpen(next);
       }}
     >
-      <PopoverTrigger
-        ref={trigger}
-        aria-label={props.label}
-        className="flex min-w-0 grow flex-wrap items-center gap-x-2 w3-list-inset py-1 text-start hover:bg-w3-row-hover"
-      >
+      <PopoverTrigger ref={trigger} aria-label={props.label} className={ITEM_ROW}>
         {props.children}
       </PopoverTrigger>
       <PopoverContent
@@ -345,9 +344,7 @@ export function ItemLine(props: {
   return (
     <li className="flex flex-wrap items-center odd:bg-w3-list-band">
       {tips === undefined ? (
-        <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 w3-list-inset py-1">
-          {content}
-        </span>
+        <span className={ITEM_LINE}>{content}</span>
       ) : (
         <ItemPopover
           id={props.id}

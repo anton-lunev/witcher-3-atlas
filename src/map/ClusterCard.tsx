@@ -21,6 +21,7 @@ import { filtersAtom } from "../state/preferences.ts";
 import { found } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { PANEL_GLASS } from "../ui/classes.ts";
+import { listRow } from "../ui/ListRow.tsx";
 import { CutLine } from "../ui/CutLine.tsx";
 import { LegendIcon } from "../ui/FilterRow.tsx";
 import { FoundCheck } from "../ui/FoundToggle.tsx";
@@ -33,10 +34,7 @@ export const CLUSTER_CARD_ROWS = 8;
 // docs/ui.md section 12: beside the badge's 15 px radius.
 const CARD_OFFSET = 20;
 
-const ROW = [
-  "w3-sel-map relative flex h-8.75 pointer-coarse:h-11 min-w-0 flex-1 items-center pr-2.5 pl-10 text-start",
-  "text-w3-text w3-type-row hover:bg-w3-row-hover focus-visible:after:visible",
-].join(" ");
+const ROW = listRow({ kind: "cluster" });
 
 interface Row {
   readonly id: FeatureId;

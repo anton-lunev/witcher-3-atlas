@@ -10,15 +10,18 @@ import { lootIndex } from "../data/loot-contents.ts";
 import { itemName } from "../data/names.ts";
 import type { BestiaryEntry, BestiaryId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { ROW_BUTTON } from "../items/browse-row.tsx";
 import { ActionRow } from "../ui/ActionRow.tsx";
 import { PANEL_GLASS, PANEL_STACK } from "../ui/classes.ts";
+import { listRow } from "../ui/ListRow.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { entryLevel, levelLabel, signName } from "./model.ts";
 import { MonsterIcon } from "./MonsterIcon.tsx";
 import { Resistances } from "./Resistances.tsx";
 import { healthLabel, places, useTraitNames } from "./traits.ts";
 import { useNamedItems } from "./useNamedItems.ts";
+
+// The row's `div` holds the band; the end padding leaves room for the info button.
+const ROW = `${listRow({ kind: "browse", band: "none" })} pe-11!`;
 
 export type OpenEntry = (id: BestiaryId, opener: HTMLElement) => void;
 
@@ -88,7 +91,7 @@ export function BestiaryRow(props: {
       >
         <Button
           aria-label={t("monster.browse.choose", { name })}
-          className={`${ROW_BUTTON} pe-11! odd:bg-transparent! hover:bg-w3-row-hover!`}
+          className={ROW}
           onFocus={() => setOpen(true)}
           onClick={choose}
         >

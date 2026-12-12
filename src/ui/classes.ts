@@ -60,9 +60,6 @@ export const COUNT_LINE = "text-w3-title w3-type-counter";
 export const CONTROL_FRAME =
   "w3-frame border border-w3-control-edge bg-w3-control text-w3-control-text";
 
-export const LIST_ACTION =
-  "flex w-full cursor-pointer items-center gap-2 w3-list-inset py-1 text-start transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";
-
 // The game's key cap (§4.4), in the shortcut list, the hint bar and the About page.
 export const KEY_CAP =
   "w3-key relative inline-flex min-h-8 min-w-9.5 items-start justify-center rounded-w3-keycap bg-w3-keycap px-2 font-w3 text-w3-keycap-size whitespace-nowrap text-w3-key-letter";

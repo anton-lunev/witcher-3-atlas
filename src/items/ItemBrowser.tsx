@@ -30,6 +30,7 @@ import { itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { CheckControl } from "../ui/CheckControl.tsx";
 import { COUNT_LINE, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
+import { listRow } from "../ui/ListRow.tsx";
 import { FilterField } from "../ui/FilterField.tsx";
 import { NumberField } from "../ui/NumberField.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
@@ -47,7 +48,7 @@ import {
   heldSets,
 } from "./browse.ts";
 import { categoryName } from "./category-name.ts";
-import { type CardTotal, CatalogRowButton, ROW_BUTTON, ROW_SUB, levelText } from "./browse-row.tsx";
+import { type CardTotal, CatalogRowButton, levelText } from "./browse-row.tsx";
 import {
   type CatalogEntry,
   type CatalogRow,
@@ -65,7 +66,8 @@ import { findSources, regionTotals } from "./sources.ts";
 import { usePanelAction } from "../ui/usePanelAction.ts";
 import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
 
-const SUB = ROW_SUB;
+const SUB = "text-w3-sub";
+const ROW = listRow({ kind: "browse" });
 const EXPANSIONS: ReadonlyArray<Expansion> = ["base", "hearts-of-stone", "blood-and-wine"];
 const isQuality = Schema.is(QualityChoice);
 const isSource = Schema.is(ItemSource);
@@ -350,7 +352,7 @@ function Row(props: {
       aria-current={props.current ? "true" : undefined}
       aria-describedby={badges.length === 0 ? undefined : badgesId}
       onClick={() => props.onChoose(item.nameStringId)}
-      className={ROW_BUTTON}
+      className={ROW}
     >
       <ItemIcon icon={item.icon} />
       <span className="grid min-w-0">

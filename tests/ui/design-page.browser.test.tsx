@@ -55,6 +55,7 @@ const NAMES = [
   "card/feature/rest",
   "view/header/rest",
   "disclosure/action/open",
+  "list/rows/rest",
   "search/field/rest",
   "search/field/focus",
   "search/field/placeholder",

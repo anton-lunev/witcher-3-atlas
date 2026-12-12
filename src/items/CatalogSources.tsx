@@ -1,18 +1,17 @@
-import { Button } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type { StringId, StringsFile } from "../data/schema.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
-import { LIST_ACTION } from "../ui/classes.ts";
+import { ListAction, listLine } from "../ui/ListRow.tsx";
 import type { CatalogEntry, QuestRef } from "./catalog-browse.ts";
 import type { LootWays } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
 
 const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
-const ROW = "flex w-full items-center gap-2 w3-list-inset py-1";
+const ROW = listLine({ kind: "action" });
 
 // docs/ui.md section 6.22, An item with no place: how to get it instead. A diagram opens its own
 // view, whose places are pins; a quest opens in the journal when this region lists it. A quest
@@ -66,13 +65,12 @@ export function CatalogSources(props: {
                   {named === undefined || name === undefined ? (
                     <span className={ROW}>{label}</span>
                   ) : (
-                    <Button
+                    <ListAction
                       onClick={() => props.onOpenItem(named)}
                       aria-label={t("items.craftedFromItem", { name })}
-                      className={LIST_ACTION}
                     >
                       {label}
-                    </Button>
+                    </ListAction>
                   )}
                 </li>
               );

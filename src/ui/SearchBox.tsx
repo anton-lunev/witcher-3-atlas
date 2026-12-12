@@ -66,6 +66,7 @@ import { MONSTER_SYMBOL } from "../monsters/model.ts";
 import { cancelIntent, onIntent, queueIntent } from "../data/prefetch.ts";
 import { prepareItem, prepareMonster, prepareRegion } from "./prepare.ts";
 import { QUALITY } from "./item-quality.ts";
+import { listLine, listRow } from "./ListRow.tsx";
 
 type BuildIndex = (data: SearchData) => SearchIndex;
 let loadedBuildIndex: BuildIndex | undefined;
@@ -85,8 +86,8 @@ const symbolFilesById = memoize(
     new Map(file.symbols.map((symbol) => [symbol.id, symbol.legend.files])),
 );
 
-const RESULT_ROW = "bg-w3-list-band w3-type-row px-2.5 py-1 text-w3-text";
-const RESULT_OPTION = `w3-sel-map ${RESULT_ROW} min-h-8.75 cursor-pointer wrap-anywhere pointer-coarse:min-h-11 transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:after:visible`;
+const RESULT_ROW = listLine({ kind: "result" });
+const RESULT_OPTION = listRow({ kind: "result" });
 // Wrapped descriptions give rows different heights. Keep the frame below a whole option
 // without changing the scroll position when the keyboard moves the highlight.
 function fitResults(list: HTMLElement | null) {

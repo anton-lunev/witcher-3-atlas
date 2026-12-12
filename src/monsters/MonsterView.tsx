@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { entryIntent, useRegionIntent } from "../ui/prepare.ts";
-import { Button } from "@ui-sdk/react/button";
 import { Button as TextButton } from "../components/ui/button.tsx";
 import { Link } from "@tanstack/react-router";
 import { useId, type ReactNode, type Ref } from "react";
@@ -14,7 +13,8 @@ import { knownBestiaryAtom, saveBestiaryAtom } from "../saves/save-view.ts";
 import { ActionRow } from "../ui/ActionRow.tsx";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
-import { LIST_ACTION, PANEL_GLASS } from "../ui/classes.ts";
+import { PANEL_GLASS } from "../ui/classes.ts";
+import { ListAction } from "../ui/ListRow.tsx";
 import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
 import { MonsterDetails } from "./MonsterDetails.tsx";
 
@@ -107,8 +107,8 @@ export function MonsterView(props: {
               });
               return (
                 <li key={listed.id} className="odd:bg-w3-list-band">
-                  <Button
-                    className={`${LIST_ACTION} flex-col items-start gap-0`}
+                  <ListAction
+                    layout="stacked"
                     aria-label={t("monster.view.region", { name, spawns })}
                     render={
                       <Link
@@ -121,7 +121,7 @@ export function MonsterView(props: {
                   >
                     <span className="w3-type-row text-w3-text">{name}</span>
                     <span className="text-w3-sub w3-type-counter">{spawns}</span>
-                  </Button>
+                  </ListAction>
                 </li>
               );
             })}
