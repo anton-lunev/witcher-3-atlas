@@ -13,6 +13,7 @@ import type {
   QuestId,
   StringId,
 } from "../data/schema.ts";
+import type { QuestRef } from "./catalog-browse.ts";
 
 // One name's line (docs/ui.md section 6.22, Loot): every table of that name merged, each distinct
 // odds as the game writes them, never a computed percentage, and the widest drops per kill.
@@ -65,17 +66,22 @@ export interface LootWays {
   readonly monsters: ReadonlyArray<MonsterDrop>;
   // A table every creature of a kind adds to its own drop.
   readonly manyCreatures: boolean;
-  readonly quests: ReadonlyArray<{ readonly id: QuestId; readonly titleStringId?: StringId }>;
+  readonly quests: ReadonlyArray<QuestRef>;
   // A quest's loot whose quest the atlas does not know.
   readonly questLoot: boolean;
   // The quests that put it in a container, and whether one the atlas cannot name does
   // (docs/data-sources.md, Quest-placed items).
-  readonly placed: ReadonlyArray<{ readonly id: QuestId; readonly titleStringId?: StringId }>;
+  readonly placed: ReadonlyArray<QuestRef>;
   readonly placedUnknown: boolean;
   readonly shop: boolean;
   readonly containers: boolean;
   // A herb table no placed herb draws from.
   readonly herb: boolean;
+}
+
+// A quest that already gives the item as loot appears only in the loot group.
+export function withoutQuestLoot(quests: ReadonlyArray<QuestRef>, ways: LootWays | undefined) {
+  return quests.filter((quest) => !ways?.quests.some((each) => each.id === quest.id));
 }
 
 const NONE: LootWays = {
@@ -114,7 +120,7 @@ const idsByName = memoize(
       if (nameStringId === undefined) continue;
       byName.set(nameStringId, (byName.get(nameStringId) ?? new Set()).add(id));
     }
-    return byName as ReadonlyMap<StringId, ReadonlySet<ItemId>>;
+    return byName;
   },
 );
 
@@ -125,9 +131,7 @@ const tableOrder = memoize((loot: LootFile): ReadonlyMap<LootTable, number> => {
 });
 
 const questTitles = memoize(
-  (
-    loot: LootFile,
-  ): ReadonlyMap<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }> =>
+  (loot: LootFile): ReadonlyMap<QuestId, QuestRef> =>
     new Map((loot.quests ?? []).map((quest) => [quest.id, quest])),
 );
 
@@ -161,10 +165,10 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
   const titles = questTitles(loot);
   const creatures = new Map<string, Creature>();
   const monsters = new Map<BestiaryId, Array<LootTableId>>();
-  const quests = new Map<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }>();
+  const quests = new Map<QuestId, QuestRef>();
   let manyCreatures = false;
   let questLoot = false;
-  const placed = new Map<QuestId, { readonly id: QuestId; readonly titleStringId?: StringId }>();
+  const placed = new Map<QuestId, QuestRef>();
   let placedUnknown = false;
   let shop = false;
   let containers = false;
@@ -200,11 +204,13 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
         manyCreatures = true;
         break;
       case "Quest":
-        if (table.placed === true) {
-          if (giver.quest === undefined) placedUnknown = true;
-          else placed.set(giver.quest, titles.get(giver.quest) ?? { id: giver.quest });
-        } else if (giver.quest === undefined) questLoot = true;
-        else quests.set(giver.quest, titles.get(giver.quest) ?? { id: giver.quest });
+        if (giver.quest === undefined) {
+          if (table.placed === true) placedUnknown = true;
+          else questLoot = true;
+        } else {
+          const group = table.placed === true ? placed : quests;
+          group.set(giver.quest, titles.get(giver.quest) ?? { id: giver.quest });
+        }
         break;
       case "Shop":
         shop = true;

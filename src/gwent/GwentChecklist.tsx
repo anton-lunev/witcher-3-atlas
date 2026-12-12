@@ -37,12 +37,13 @@ import {
   type SourceKind,
 } from "./checklist.ts";
 import { usePanelAction } from "../ui/usePanelAction.ts";
+import { CardPicture } from "./GwentCardView.tsx";
 import { OwnedCheck } from "./OwnedCheck.tsx";
 
 const SCROLL =
   "[scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]";
 
-export interface GwentChecklistProps {
+interface GwentChecklistProps {
   readonly gwent: GwentFile | undefined;
   readonly failed: boolean;
   readonly strings: StringsFile | undefined;
@@ -56,21 +57,12 @@ export interface GwentChecklistProps {
 // (docs/ui.md §6.23).
 export function GwentChecklist(props: GwentChecklistProps): ReactNode {
   const onChoose = usePanelAction(props.onChoose);
-  return (
-    <Checklist
-      gwent={props.gwent}
-      strings={props.strings}
-      failed={props.failed}
-      chosen={props.chosen}
-      onChoose={onChoose}
-    />
-  );
+  return <Checklist {...props} onChoose={onChoose} />;
 }
 
 function Checklist(props: GwentChecklistProps): ReactNode {
   const { t, i18n } = useTranslation();
-  const { onChoose } = props;
-  const { gwent, strings } = props;
+  const { gwent, strings, onChoose } = props;
   if (gwent === undefined) {
     return (
       <Shell>
@@ -287,32 +279,13 @@ function CardFace(props: {
 }): ReactNode {
   return (
     <>
-      <CardThumb file={props.card.picture?.small} />
+      <CardPicture file={props.card.picture?.small} />
       {/* 2 px on top centre the two lines on the art by their caps (docs/ui.md §6.23). */}
       <span className="grid min-w-0 pt-0.5">
         <span className={`${ROW_TITLE} text-w3-title`}>{props.label}</span>
         <CutLine text={props.kinds} className={SUB_TEXT} />
       </span>
     </>
-  );
-}
-
-function CardThumb(props: { readonly file: string | undefined }): ReactNode {
-  if (props.file === undefined) {
-    return (
-      <span aria-hidden="true" className="h-13 w-9 shrink-0 border border-w3-frame bg-w3-row" />
-    );
-  }
-  return (
-    <img
-      src={`${import.meta.env.BASE_URL}${props.file}`}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      width={36}
-      height={52}
-      className="h-13 w-9 shrink-0 object-contain"
-    />
   );
 }
 

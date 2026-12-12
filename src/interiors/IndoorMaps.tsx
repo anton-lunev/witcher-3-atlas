@@ -30,11 +30,14 @@ import {
   BUILDING_MAX_RESOLUTION,
   CAVE_MAX_RESOLUTION,
   createIndoorOverlay,
+  drawnAt,
   hiddenUnderTown,
 } from "./overlay.ts";
 import {
   findPlan,
   indoorAt,
+  type IndoorAt,
+  levelFloors,
   isBuilding,
   nearestLevel,
   planAt,
@@ -72,8 +75,7 @@ function holdsView(map: OlMap, plan: Plan): boolean {
 }
 
 export function planInView(map: OlMap, plan: Plan): boolean {
-  const limit = isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
-  return (map.getView().getResolution() ?? Infinity) <= limit && holdsView(map, plan);
+  return drawnAt(plan, map.getView().getResolution() ?? Infinity) && holdsView(map, plan);
 }
 
 // The level drawn of a plan: the chosen floor's, even out of focus, so a selected pin's level stays
@@ -356,16 +358,14 @@ const PLAN_PANEL_GAP = 12;
 
 interface LevelChoice {
   readonly id: FloorId;
-  readonly at: NonNullable<ReturnType<typeof indoorAt>>;
+  readonly at: IndoorAt;
 }
 
 function levelChoices(index: InteriorIndex, plan: Plan): ReadonlyArray<LevelChoice> {
-  return plan.levels.flatMap((members) =>
-    members.slice(0, 1).flatMap(({ id }) => {
-      const at = indoorAt(index, id);
-      return at === undefined ? [] : [{ id, at }];
-    }),
-  );
+  return levelFloors(plan).flatMap((id) => {
+    const at = indoorAt(index, id);
+    return at === undefined ? [] : [{ id, at }];
+  });
 }
 
 // One button per level, highest first as floors stack, the level drawn pressed: the floor buttons

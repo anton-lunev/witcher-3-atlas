@@ -52,10 +52,6 @@ export function mapSelection(
   return shownMerchantAt(selected, gwent, pins, filters)?.id ?? selected;
 }
 
-export function merchantsOf(player: GwentPlayer): ReadonlyArray<MerchantId> {
-  return [...new Set((player.merchants ?? []).map((pair) => pair.merchant))];
-}
-
 function shownMerchantForIds<Pin extends { readonly id: string; readonly pinType: string }>(
   ids: ReadonlyArray<string>,
   pins: ReadonlyArray<Pin>,

@@ -11,6 +11,7 @@ import type {
 import {
   ENTRANCE_NEAREST_METRES,
   RADIANS_PER_DEGREE,
+  compareStrings,
   distanceToPolygon,
   isMapped,
   pointInPolygon,
@@ -21,7 +22,7 @@ import {
 // The whole plan of a place: the game cuts a cave into separately triggered pieces, one picture
 // each, and draws only the piece the player stands in. Without the browser: tests load it in Node.
 
-export interface PlanEntrance {
+interface PlanEntrance {
   readonly featureId: FeatureId;
   readonly position: WorldPosition;
   // Index into `levels` of the nearest piece.
@@ -29,7 +30,7 @@ export interface PlanEntrance {
 }
 
 // A floor of the plan: a picture level, or a floor the game has no picture of.
-export interface PlanStop {
+interface PlanStop {
   // The floor the URL names: the level's first piece, or the floor without a picture.
   readonly floor: FloorId;
   // Index into `levels`; undefined for a floor without a picture.
@@ -57,7 +58,6 @@ const STACKED_SHARE = 0.5;
 const STACKED_AREA_RATIO = 3;
 const SAMPLES = 16;
 
-const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const byHeight = (a: InteriorFloor, b: InteriorFloor): number =>
   a.minZ - b.minZ || a.maxZ - b.maxZ || compareStrings(a.id, b.id);
 
@@ -146,17 +146,17 @@ export function stacked(a: InteriorFloor, b: InteriorFloor): boolean {
 }
 
 // The extractor's levels when every piece has one; otherwise footprints stacked in plan.
-function levelsOf(floors: ReadonlyArray<MappedFloor>): ReadonlyArray<ReadonlyArray<MappedFloor>> {
+function levelsOf(floors: ReadonlyArray<MappedFloor>): Plan["levels"] {
   if (floors.length > 0 && floors.every((floor) => floor.level !== undefined)) {
     const byLevel: Array<Array<MappedFloor>> = [];
-    for (const floor of floors.toSorted(byHeight)) {
+    for (const floor of floors) {
       const level = floor.level ?? 0;
       byLevel[level] = [...(byLevel[level] ?? []), floor];
     }
     return byLevel.filter((members) => members.length > 0);
   }
   const levels: Array<Array<MappedFloor>> = [];
-  for (const floor of floors.toSorted(byHeight)) {
+  for (const floor of floors) {
     const level = levels.find((members) => members.every((member) => !stacked(member, floor)));
     if (level === undefined) levels.push([floor]);
     else level.push(floor);
@@ -166,7 +166,7 @@ function levelsOf(floors: ReadonlyArray<MappedFloor>): ReadonlyArray<ReadonlyArr
 
 // A floor without a picture goes below the first level that starts higher than it does.
 function stopsOf(
-  levels: ReadonlyArray<ReadonlyArray<MappedFloor>>,
+  levels: Plan["levels"],
   floors: ReadonlyArray<InteriorFloor>,
 ): ReadonlyArray<PlanStop> {
   const pictureless = floors.filter((floor) => !isMapped(floor));
@@ -224,7 +224,7 @@ function groupInteriors(index: InteriorIndex): ReadonlyArray<ReadonlyArray<Inter
 }
 
 function planOf(
-  index: InteriorIndex,
+  pins: ReadonlyMap<FeatureId, WorldPosition>,
   interiors: ReadonlyArray<Interior>,
   images: ReadonlyMap<string, PlanLevelImage>,
 ): Plan {
@@ -232,10 +232,6 @@ function planOf(
   const levels = levelsOf(floors.filter(isMapped));
   const first = interiors.toSorted((a, b) => compareStrings(a.id, b.id))[0];
   if (first === undefined) throw new Error("a plan without an interior");
-  const pins = new Map<FeatureId, WorldPosition>();
-  for (const entrance of index.interiors.flatMap((interior) => interior.entrances)) {
-    pins.set(entrance.featureId, entrance.position);
-  }
   const entrances = [...pins]
     .flatMap(([featureId, position]): ReadonlyArray<PlanEntrance> => {
       const nearest = floors
@@ -270,9 +266,13 @@ function plansByFloor(index: InteriorIndex): Map<FloorId, Plan> {
   const images = new Map(
     (index.levelImages ?? []).map((image) => [`${image.interior}\n${image.level}`, image]),
   );
+  const pins = new Map<FeatureId, WorldPosition>();
+  for (const entrance of index.interiors.flatMap((interior) => interior.entrances)) {
+    pins.set(entrance.featureId, entrance.position);
+  }
   for (const group of groupInteriors(index)) {
     if (group.length === 0) continue;
-    const plan = planOf(index, group, images);
+    const plan = planOf(pins, group, images);
     for (const floor of plan.floors) byFloor.set(floor.id, plan);
   }
   plans.set(index, byFloor);
@@ -383,7 +383,7 @@ export function levelNumber(plan: Plan, level: number): number {
 }
 
 // Where a floor lies against the outdoor ground; "unknown" when the data cannot tell.
-export type LevelPlace = "below" | "ground" | "above" | "unknown";
+type LevelPlace = "below" | "ground" | "above" | "unknown";
 
 // docs/ui.md, 6.17, Level numbers and places: how far a floor's top may lie under the ground
 // height and still be the ground floor, and the picture names of spaces that lie underground.
@@ -455,7 +455,7 @@ function placesOf(plan: Plan): ReadonlyArray<LevelPlace> {
 
 const places = new WeakMap<Plan, ReadonlyArray<LevelPlace>>();
 
-export function placeOf(plan: Plan, stop: number): LevelPlace {
+function placeOf(plan: Plan, stop: number): LevelPlace {
   let known = places.get(plan);
   if (known === undefined) {
     known = placesOf(plan);
@@ -573,6 +573,10 @@ export function nearestLevel(plan: Plan, floor: FloorId): number {
 // The floor to put in the URL for a level: its first piece.
 export function levelFloor(plan: Plan, level: number): FloorId | undefined {
   return plan.levels[level]?.[0]?.id;
+}
+
+export function levelFloors(plan: Plan): ReadonlyArray<FloorId> {
+  return plan.levels.flatMap((_, level) => levelFloor(plan, level) ?? []);
 }
 
 // docs/ui.md, 6.17, Plan names: how far from a plan's middle the place it takes its name from may lie.

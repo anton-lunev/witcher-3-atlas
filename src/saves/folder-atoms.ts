@@ -1,5 +1,6 @@
 import { type Cause, Effect, Layer, Stream } from "effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { type AsyncResult, Atom } from "effect/reactivity";
+import { successOf } from "../data/atlas-data.ts";
 import { SaveDecoderLive } from "./decoder-client.ts";
 import {
   type FolderStatus,
@@ -34,37 +35,25 @@ const folderListAtom = folderRuntime.atom(folderStream((folder) => folder.list))
 // The folder's listings while it is watched, otherwise the imported saves, so the picker works
 // without folder access.
 export const saveListAtom: Atom.Atom<ReadonlyArray<SaveListing>> = Atom.make((get) => {
-  const status = get(folderStatusAtom);
-  if (AsyncResult.isSuccess(status) && status.value._tag === "Watching") {
-    const listed = get(folderListAtom);
-    return AsyncResult.isSuccess(listed) ? listed.value : [];
+  if (successOf(get(folderStatusAtom))?._tag === "Watching") {
+    return successOf(get(folderListAtom)) ?? [];
   }
-  const imported = get(importedSavesAtom);
-  return AsyncResult.isSuccess(imported) ? imported.value.map(importedListing) : [];
+  return successOf(get(importedSavesAtom))?.map(importedListing) ?? [];
 });
 
 // While a folder is watched, the imported saves it does not hold: the picker lists them apart.
 export const importedApartAtom: Atom.Atom<ReadonlyArray<SaveListing>> = Atom.make((get) => {
-  const status = get(folderStatusAtom);
-  if (!AsyncResult.isSuccess(status) || status.value._tag !== "Watching") return [];
-  const imported = get(importedSavesAtom);
-  if (!AsyncResult.isSuccess(imported)) return [];
-  const listed = get(folderListAtom);
-  const inFolder = new Set(
-    (AsyncResult.isSuccess(listed) ? listed.value : []).map((each) =>
-      saveLabelKey(each.file, each.size, each.modified),
-    ),
-  );
-  return imported.value
-    .map(importedListing)
-    .filter((each) => !inFolder.has(saveLabelKey(each.file, each.size, each.modified)));
+  if (successOf(get(folderStatusAtom))?._tag !== "Watching") return [];
+  const imported = successOf(get(importedSavesAtom));
+  if (imported === undefined) return [];
+  const inFolder = new Set(successOf(get(folderListAtom))?.map(saveLabelKey));
+  return imported.map(importedListing).filter((each) => !inFolder.has(saveLabelKey(each)));
 });
 
 const syncsAtom = folderRuntime.atom(folderStream((folder) => folder.syncs));
 
 export const lastSyncAtom: Atom.Atom<SyncEvent | undefined> = Atom.make((get) => {
-  const last = get(syncsAtom);
-  return AsyncResult.isSuccess(last) ? last.value : undefined;
+  return successOf(get(syncsAtom));
 });
 
 export const linkFolderAtom = folderRuntime.fn(() => withFolder((folder) => folder.link));

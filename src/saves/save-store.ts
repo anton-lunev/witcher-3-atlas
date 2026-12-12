@@ -115,13 +115,12 @@ export const forgetSaveSources = locked(
   attempt(() => Promise.all([del(SAVE_SOURCE_KEY), del(IMPORTED_SAVES_KEY), del(SAVE_LABELS_KEY)])),
 );
 
-export const saveLabelKey = (file: string, size: number, modified: number): string =>
+export type SaveFileInfo = Pick<SaveLabel, "file" | "size" | "modified">;
+
+export const saveLabelKey = ({ file, size, modified }: SaveFileInfo): string =>
   `${file}|${size}|${modified}`;
 
-export function supersedesLabel(
-  entry: Pick<SaveLabel, "file" | "size" | "modified">,
-  key: string,
-): boolean {
+export function supersedesLabel(entry: SaveFileInfo, key: string): boolean {
   if (!key.startsWith(`${entry.file}|`)) return false;
   const parts = key.slice(entry.file.length + 1).split("|");
   if (parts.length !== 2) return false;

@@ -8,7 +8,7 @@ import { SUB_TEXT } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { listRow } from "../ui/ListRow.tsx";
 import type { CatalogRow } from "./catalog-browse.ts";
-import { type LootWays, creatureCount } from "./loot-ways.ts";
+import { type LootWays, creatureCount, withoutQuestLoot } from "./loot-ways.ts";
 import { levelText } from "./row-label.ts";
 import type { RegionTotal } from "./sources.ts";
 
@@ -35,6 +35,7 @@ function catalogFacts(
     key:
       | "items.browse.kind.crafted"
       | "items.browse.kind.dropped"
+      | "items.browse.kind.reward"
       | "items.browse.kind.given"
       | "items.browse.kind.placed"
       | "items.browse.kind.won"
@@ -49,14 +50,10 @@ function catalogFacts(
       ...count("items.browse.kind.found", card.found),
       ...(card.random > 0 ? [t("items.browse.kind.random")] : []),
     ];
-  const rewards = entry.rewardOf.length;
-  // A quest whose loot already holds the item is said once, as quest loot.
-  const notLoot = (quests: CatalogRow["entry"]["givenBy"]) =>
-    quests.filter((quest) => !ways?.quests.some((each) => each.id === quest.id)).length;
-  const given = notLoot(entry.givenBy);
+  const given = withoutQuestLoot(entry.givenBy, ways).length;
   // A quest that puts it in a container counts as placing it, as the catalogue's do; an item on
   // the map has no `placedBy`.
-  const placed = notLoot(entry.placedBy) + (ways?.placed.length ?? 0);
+  const placed = withoutQuestLoot(entry.placedBy, ways).length + (ways?.placed.length ?? 0);
   const how = [
     ...(entry.known ? [t("items.browse.kind.known")] : []),
     ...count("items.browse.kind.dropped", ways === undefined ? 0 : creatureCount(ways)),
@@ -72,14 +69,7 @@ function catalogFacts(
     ...(ways?.containers === true ? [t("items.browse.kind.containers")] : []),
     ...(ways?.herb === true ? [t("items.browse.kind.herb")] : []),
     ...count("items.browse.kind.crafted", entry.craftedBy.length),
-    ...(rewards === 0
-      ? []
-      : [
-          t("items.browse.kind.reward", {
-            count: rewards,
-            formatted: formatNumber(rewards, language),
-          }),
-        ]),
+    ...count("items.browse.kind.reward", entry.rewardOf.length),
     ...count("items.browse.kind.given", given),
     ...count("items.browse.kind.placed", placed),
     ...(entry.account ? [t("items.browse.kind.account")] : []),

@@ -1,6 +1,6 @@
 import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Schema } from "effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 import { bestiaryAtom, successOf } from "../data/atlas-data.ts";
 import type { BestiaryId, QuestId } from "../data/schema.ts";
 import { saveEvidenceAtom } from "../state/progress-storage.ts";
@@ -14,7 +14,7 @@ import { saveChoiceAtom, saveSourceAtom } from "./save-store.ts";
 // The chosen save while one is shown; undefined in "Manual marks only" and before any import.
 export const shownSaveAtom: Atom.Atom<SaveSource | undefined> = Atom.make((get) => {
   const source = get(saveSourceAtom);
-  return shownSaveOf(AsyncResult.isSuccess(source) ? source.value : undefined, get(saveChoiceAtom));
+  return shownSaveOf(successOf(source), get(saveChoiceAtom));
 });
 
 export const ownedItemsAtom = Atom.map(shownSaveAtom, (source) => ownedItemsOf(source?.snapshot));

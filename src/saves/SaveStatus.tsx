@@ -1,12 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
+import { FileInputTrigger } from "@ui-sdk/react/file-input";
 import { Exit, Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import { HardDriveDownloadIcon } from "lucide-react";
 import { use, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
+import { successOf } from "../data/atlas-data.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { FILTER_CONTROL } from "../ui/FilterRow.tsx";
@@ -21,9 +21,8 @@ import {
   saveListAtom,
   unlinkFolderAtom,
 } from "./folder-atoms.ts";
-import type { SyncEvent } from "./folder.ts";
+import { playthroughOf, type SyncEvent } from "./folder.ts";
 import { SAVE_FILE_LIMIT } from "./formats/sav3.ts";
-import type { SaveSource } from "./progress.ts";
 import { joinIndexAtom, saveSourceAtom } from "./save-store.ts";
 import { SaveImportContext, type ImportState } from "./save-import-context.ts";
 import { SavePicker } from "./SavePicker.tsx";
@@ -31,10 +30,7 @@ import { SavePicker } from "./SavePicker.tsx";
 const SAVE_FILE_LIMIT_MIB = SAVE_FILE_LIMIT / 1024 / 1024;
 const MINUTE = 60_000;
 
-const useSource = (): SaveSource | undefined => {
-  const result = useAtomValue(saveSourceAtom);
-  return AsyncResult.isSuccess(result) ? result.value : undefined;
-};
+const useSource = () => successOf(useAtomValue(saveSourceAtom));
 
 const clocks = new Set<() => void>();
 let now = Date.now();
@@ -140,72 +136,28 @@ export function SaveImportWorker(props: {
   return null;
 }
 
-// The save file input: the "Import a save" trigger in the save section, and the whole dialog as
-// its drop target (docs/ui.md 6.24). The decode never leaves the page. A dropped progress file
-// goes to `onProgressFile`.
-export function SaveImport(props: {
-  readonly children: ReactNode;
-  readonly onProgressFile: (file: File) => void;
-}): ReactNode {
-  const { t } = useTranslation();
-  const importSave = useAtomSet(importSaveAtom, { mode: "promiseExit" });
-  // Warmed while the dialog shows, so choosing a file fetches nothing.
-  useAtomValue(joinIndexAtom);
-  const [state, setState] = useState<ImportState>({ kind: "idle" });
-  const pending = state.kind === "importing";
-  const run = async (file: File): Promise<void> => {
-    if (file.size > SAVE_FILE_LIMIT) {
-      setState({ kind: "tooLarge" });
-      return;
-    }
-    setState({ kind: "importing" });
-    const exit = await importSave(file);
-    if (Exit.isSuccess(exit)) {
-      setState({ kind: "imported" });
-      return;
-    }
-    const error = Option.getOrUndefined(Exit.findErrorOption(exit));
-    setState(
-      error?._tag === "UnsupportedSaveVersion"
-        ? { kind: "unsupported", version: error.saveVersion }
-        : error?._tag === "FileTooLarge"
-          ? { kind: "tooLarge" }
-          : { kind: "corrupt" },
-    );
-  };
-  return (
-    <FileInput
-      aria-label={t("save.importFile")}
-      accept=".sav"
-      disabled={pending}
-      value={[]}
-      onValueChange={([file], details) => {
-        // The input never holds the file: the import reads it at once.
-        details.cancel();
-        if (file !== undefined) void run(file);
-      }}
-      onReject={(rejected) => {
-        const progress = rejected.find(({ file }) => /\.json$/iu.test(file.name));
-        if (progress === undefined) {
-          setState({ kind: "notSave" });
-          return;
-        }
-        setState({ kind: "idle" });
-        props.onProgressFile(progress.file);
-      }}
-    >
-      <FileInputDropzone className="contents">
-        <SaveImportContext value={{ state, pending }}>{props.children}</SaveImportContext>
-      </FileInputDropzone>
-    </FileInput>
-  );
+function importStatus(state: ImportState, t: TFunction, language: string): string | undefined {
+  switch (state.kind) {
+    case "importing":
+      return t("save.syncing");
+    case "unsupported":
+      return t("save.unsupported", { version: state.version });
+    case "corrupt":
+      return t("save.corrupt");
+    case "notSave":
+      return t("save.notSave");
+    case "tooLarge":
+      return t("save.tooLarge", { size: formatNumber(SAVE_FILE_LIMIT_MIB, language) });
+    case "idle":
+    case "imported":
+      return undefined;
+  }
 }
 
 // "Your save", below Import in Progress settings (docs/ui.md 6.24).
 export function SaveSection(): ReactNode {
   const { t, i18n } = useTranslation();
-  const statusResult = useAtomValue(folderStatusAtom);
-  const status = AsyncResult.isSuccess(statusResult) ? statusResult.value : undefined;
+  const status = successOf(useAtomValue(folderStatusAtom));
   const listings = useAtomValue(saveListAtom);
   const source = useSource();
   const notRead = useNotRead();
@@ -220,8 +172,8 @@ export function SaveSection(): ReactNode {
   const [order, setOrder] = useState<ReadonlyArray<string>>([]);
   const ids = new Set<string>();
   for (const listing of [...listings, ...apart]) {
-    if (listing.read._tag === "Read" && listing.read.label.playthrough)
-      ids.add(listing.read.label.playthrough);
+    const id = playthroughOf(listing);
+    if (id) ids.add(id);
   }
   if (playthrough) ids.add(playthrough);
   const added = [...ids].filter((id) => !order.includes(id));
@@ -238,19 +190,9 @@ export function SaveSection(): ReactNode {
       ? 0
       : unmatched.quests + unmatched.objectives + unmatched.pins + unmatched.containers;
   const number = (value: number) => formatNumber(value, i18n.language);
-  const importMessage =
-    state.kind === "importing"
-      ? t("save.syncing")
-      : state.kind === "unsupported"
-        ? t("save.unsupported", { version: state.version })
-        : state.kind === "corrupt"
-          ? t("save.corrupt")
-          : state.kind === "notSave"
-            ? t("save.notSave")
-            : state.kind === "tooLarge"
-              ? t("save.tooLarge", { size: number(SAVE_FILE_LIMIT_MIB) })
-              : undefined;
+  const importMessage = importStatus(state, t, i18n.language);
   const watching = status?._tag === "Watching";
+  const linked = watching || status?._tag === "NeedsPermission";
   const heading = useId();
   return (
     <section aria-labelledby={heading} className="grid gap-2 border-t border-w3-frame pt-3">
@@ -260,7 +202,7 @@ export function SaveSection(): ReactNode {
       {status?._tag === "Unsupported" ? (
         <p className="text-w3-sub w3-type-counter">{t("save.noFolderAccess")}</p>
       ) : null}
-      {status?._tag === "Watching" || status?._tag === "NeedsPermission" ? (
+      {linked ? (
         <p className="break-all w3-type-counter">{t("save.folder", { name: status.name })}</p>
       ) : null}
       <div className="flex flex-wrap gap-2.5">
@@ -274,7 +216,7 @@ export function SaveSection(): ReactNode {
             {t("save.reconnect")}
           </Button>
         ) : null}
-        {status?._tag === "Watching" || status?._tag === "NeedsPermission" ? (
+        {linked ? (
           <Button disabled={pending} onClick={() => void unlink()}>
             {t("save.unlink")}
           </Button>
@@ -388,18 +330,12 @@ export function ForgetSaveProgress(props: {
   );
 }
 
-// Beside Progress settings while a save source exists; at the top of the Filters tab below 64 rem.
-export function SaveStatusChip(props: { readonly onOpenSettings: () => void }): ReactNode {
-  return useSource() === undefined ? null : <SaveChip onOpenSettings={props.onOpenSettings} />;
-}
-
 export function SaveChip(props: { readonly onOpenSettings: () => void }): ReactNode {
   const { t, i18n } = useTranslation();
   const source = useSource();
-  const statusResult = useAtomValue(folderStatusAtom);
+  const status = successOf(useAtomValue(folderStatusAtom));
   const notRead = useNotRead();
-  const needsPermission =
-    AsyncResult.isSuccess(statusResult) && statusResult.value._tag === "NeedsPermission";
+  const needsPermission = status?._tag === "NeedsPermission";
   const now = useNow(source !== undefined && !needsPermission && notRead === undefined);
   return (
     <div

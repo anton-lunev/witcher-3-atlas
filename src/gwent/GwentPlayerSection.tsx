@@ -21,6 +21,7 @@ import {
   type StringId,
 } from "../data/schema.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
+import { questTitle } from "./checklist.ts";
 import { GwentCardView } from "./GwentCardView.tsx";
 import { gwentAtom } from "./gwent-data.ts";
 import { merchantsAt, playerOfFeature, playerOfMerchant } from "./pairing.ts";
@@ -121,10 +122,7 @@ export function GwentPlayerSection(props: Props & { readonly region: RegionId })
                   key={quest}
                   quest={quest}
                   owner={plainGameText(textOf(strings, player.nameStringId) ?? t("gwent.section"))}
-                  title={textOf(
-                    strings,
-                    gwent.quests?.find((each) => each.id === quest)?.titleStringId,
-                  )}
+                  title={questTitle(gwent, strings, quest)}
                 />
               ))}
             </dd>
