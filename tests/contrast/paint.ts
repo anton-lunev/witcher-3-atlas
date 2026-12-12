@@ -1,7 +1,6 @@
 // Reads colours as getComputedStyle reports them, composites the layers that paint under a pixel,
 // and computes the WCAG 2.2 contrast ratio.
 
-/** sRGB channels from 0 to 1, not premultiplied, with alpha. */
 export type Colour = {
   readonly r: number;
   readonly g: number;
@@ -32,7 +31,6 @@ const fromOklab = (l: number, a: number, b: number): [number, number, number] =>
   ];
 };
 
-/** A computed colour: `rgb()`, `rgba()`, `color(srgb …)` or `oklab()`, the forms Chromium reports. */
 export const parse = (css: string): Colour => {
   const match = /^(rgba?|color|oklab)\((.*)\)$/.exec(css.trim());
   if (match === null) throw new Error(`Unread colour ${css}`);
@@ -56,16 +54,16 @@ export const hex = (value: string): Colour => {
   return { r: channel(1), g: channel(3), b: channel(5), a: 1 };
 };
 
-export const toHex = ({ r, g, b }: Colour): string =>
-  `#${[r, g, b]
-    .map((channel) =>
-      Math.round(channel * 255)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
+export const token = (name: string) => {
+  const probe = document.createElement("span");
+  probe.style.color = `var(--w3-${name})`;
+  document.body.append(probe);
+  const value = getComputedStyle(probe).color;
+  probe.remove();
+  return value;
+};
 
-const TRANSPARENT: Colour = { r: 0, g: 0, b: 0, a: 0 };
+export const TRANSPARENT: Colour = { r: 0, g: 0, b: 0, a: 0 };
 
 // Source over, in the gamma-encoded space browsers blend in.
 const over = (top: Colour, bottom: Colour): Colour => {
@@ -76,74 +74,51 @@ const over = (top: Colour, bottom: Colour): Colour => {
 };
 const fade = (colour: Colour, opacity: number): Colour => ({ ...colour, a: colour.a * opacity });
 
-/** One element's own fill and its opacity, which also fades everything painted inside it. */
 export type Layer = { readonly fill: Colour; readonly opacity: number };
 
-export const layerOf = (element: Element): Layer => {
+const layerOf = (element: Element): Layer => {
   const style = getComputedStyle(element);
   return { fill: parse(style.backgroundColor), opacity: Number(style.opacity) };
 };
 
-/**
- * The layers from `element` out to the page, innermost first, stopping before `body`, whose place
- * the map or a base colour takes. `skipOwnFill` leaves the element's fill out (an outline lies
- * outside it); `skipOwnOpacity` measures the element as if it were shown.
- */
-export const layersOf = (
-  element: Element,
-  options: { readonly skipOwnFill?: boolean; readonly skipOwnOpacity?: boolean } = {},
-): Array<Layer> => {
+export const layersOf = (element: Element): Array<Layer> => {
   const layers: Array<Layer> = [];
   for (
     let current: Element | null = element;
     current !== null && current !== document.body;
     current = current.parentElement
   ) {
-    const layer = layerOf(current);
-    if (current !== element) layers.push(layer);
-    else
-      layers.push({
-        fill: options.skipOwnFill === true ? TRANSPARENT : layer.fill,
-        opacity: options.skipOwnOpacity === true ? 1 : layer.opacity,
-      });
+    layers.push(layerOf(current));
   }
+  const backdrop = document.querySelector('[data-slot="dialog-backdrop"]');
+  if (element.closest('[role="dialog"]') && backdrop) layers.push(layerOf(backdrop));
   return layers;
 };
 
-/**
- * The colour a pixel ends up with: `top` (text, a border, or nothing) inside the innermost layer,
- * each layer's opacity applied to its group, then the layers `below` (outermost last), then `base`.
- */
-export const composite = (
-  layers: ReadonlyArray<Layer>,
-  top: Colour,
-  base: Colour,
-  below: ReadonlyArray<Layer> = [],
-): Colour => {
+export const composite = (layers: ReadonlyArray<Layer>, top: Colour, base: Colour): Colour => {
   let group = top;
-  for (const layer of [...layers, ...below]) group = fade(over(group, layer.fill), layer.opacity);
+  for (const layer of layers) group = fade(over(group, layer.fill), layer.opacity);
   return over(group, base);
 };
 
 const linear = (channel: number): number =>
   channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 
-export const luminance = ({ r, g, b }: Colour): number =>
+const luminance = ({ r, g, b }: Colour): number =>
   0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 
 export const ratio = (one: Colour, other: Colour): number => {
-  const [light, dark] = [luminance(one), luminance(other)].sort((x, y) => y - x);
-  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
+  const a = luminance(one);
+  const b = luminance(other);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 };
 
-/** WCAG 2.2: 3:1 for large text (24 px, or bold from 18.66 px), 4.5:1 otherwise. */
 export const textRequirement = (element: Element): number => {
   const style = getComputedStyle(element);
   const size = Number.parseFloat(style.fontSize);
   return size >= 24 || (Number(style.fontWeight) >= 700 && size >= 18.66) ? 3 : 4.5;
 };
 
-/** The element whose own text node holds `text`: the one the text is painted by. */
 export const textElement = (root: Element, text: string): Element => {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -152,7 +127,6 @@ export const textElement = (root: Element, text: string): Element => {
   throw new Error(`No element paints "${text}"`);
 };
 
-/** Waits for the element's colour transitions, so that the end colours are read. */
 export const transitionsDone = async (element: Element): Promise<void> => {
   await Promise.all(
     element
