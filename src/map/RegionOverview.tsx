@@ -149,7 +149,7 @@ function FollowButton(): ReactNode {
       onPressedChange={setFollow}
       aria-label={t("save.followPlayer")}
       title={t("save.followPlayer")}
-      className={buttonVariants({ variant: "corner", className: "w3-frame pointer-events-auto" })}
+      className={buttonVariants({ variant: "corner", iconStyle: "framed" })}
     >
       {follow ? (
         <LocateFixedIcon aria-hidden="true" className="size-4" />

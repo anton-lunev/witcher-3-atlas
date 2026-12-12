@@ -282,7 +282,7 @@ function ChooseCard(props: {
       aria-current={props.current ? "true" : undefined}
       onClick={() => props.onChoose(props.name)}
       variant="header"
-      className="h-auto w3-sel-map text-w3-muted aria-[current=true]:text-w3-bright"
+      iconStyle="selectable"
     >
       <MapPinIcon aria-hidden="true" className="size-5" />
     </Button>

@@ -17,7 +17,7 @@ export function MapLayers(): ReactNode {
       <PopoverTrigger
         aria-label={t("filters.layers")}
         title={t("filters.layers")}
-        className={buttonVariants({ variant: "corner", className: "data-open:text-w3-accent" })}
+        className={buttonVariants({ variant: "corner", iconStyle: "accentOnOpen" })}
       >
         <LayersIcon aria-hidden="true" className="size-4" />
       </PopoverTrigger>

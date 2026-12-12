@@ -123,6 +123,24 @@ test.each([
   },
 );
 
+test("a selectable header icon fills the row and brightens for the current card", async () => {
+  await render(
+    <div className="flex h-16">
+      <Button variant="header" iconStyle="selectable" aria-label={LABEL} />
+      <Button
+        variant="header"
+        iconStyle="selectable"
+        aria-current="true"
+        aria-label={`current ${LABEL}`}
+      />
+    </div>,
+  );
+  const [idle, current] = page.getByRole("button").elements();
+  expect(idle!.getBoundingClientRect()).toMatchObject({ width: 44, height: 64 });
+  expect(getComputedStyle(idle!).color).toBe("rgb(160, 137, 104)");
+  expect(getComputedStyle(current!).color).toBe("rgb(237, 224, 206)");
+});
+
 test("a focusable disabled button keeps its disabled colours on hover", async () => {
   await render(
     <Button disabled focusableWhenDisabled>

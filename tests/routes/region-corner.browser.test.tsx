@@ -73,6 +73,8 @@ function describeDesktop() {
       const toggleRect = box(overviewToggle.element());
       const overviewFrame = overviewCentre.element().parentElement!.parentElement!;
       const overviewRect = box(overviewFrame);
+      expect(getComputedStyle(follow.element(), "::before").content).toBe('""');
+      expect(getComputedStyle(follow.element()).pointerEvents).toBe("auto");
 
       // Every button in the slim column is 40 × 40, anchored 16 px from the right edge.
       const expectedRight = width - 16;
@@ -269,6 +271,7 @@ test.each([
     await expect.element(indoor).toHaveFocus();
     await expect.element(layers).toHaveAttribute("aria-expanded", "true");
     await quiet();
+    expect(getComputedStyle(layers.element()).color).toBe("rgb(255, 153, 0)");
     const anchor = box(layers.element());
     const rect = box(panel.element());
     expectClose(anchor.left - rect.right, 8, "layers gap");
@@ -311,9 +314,12 @@ test("Tab leaves Map layers for Shortcuts and an outside press opens the request
   await expect.element(shortcuts).toHaveFocus();
   await layers.click();
   await expect.element(panel).toBeVisible();
+  const trigger = shortcuts.element();
   await shortcuts.click();
   await expect.element(panel).not.toBeInTheDocument();
   await expect.element(help).toHaveFocus();
+  await userEvent.hover(help);
+  await expect.poll(() => getComputedStyle(trigger).color).toBe("rgb(235, 227, 217)");
   await userEvent.keyboard("{Escape}");
   await expect.element(shortcuts).toHaveFocus();
   await expect.element(card()).toBeVisible();

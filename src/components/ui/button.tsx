@@ -21,10 +21,16 @@ const buttonVariants = cva(
         guide: `${framed} inline-flex focus-visible:after:visible`,
         // 44 px: docs/ui.md §6.8, Header controls.
         header:
-          "grid size-11 place-items-center bg-transparent text-w3-control-text not-disabled:hover:bg-w3-row-hover not-disabled:hover:text-w3-bright",
+          "grid place-items-center bg-transparent not-disabled:hover:bg-w3-row-hover not-disabled:hover:text-w3-bright",
         tile: "w3-control w3-frame w3-sel-map grid size-12 place-items-center",
         corner:
           "w3-control w3-sel-map grid size-9 place-items-center lg:size-10 pointer-coarse:size-11 aria-pressed:text-w3-bright",
+      },
+      iconStyle: {
+        default: null,
+        selectable: "w3-sel-map w-11 text-w3-muted aria-[current=true]:text-w3-bright",
+        framed: "w3-frame pointer-events-auto",
+        accentOnOpen: "data-open:text-w3-accent",
       },
       size: {
         default: "",
@@ -33,11 +39,13 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
+      { variant: "header", iconStyle: "default", className: "size-11 text-w3-control-text" },
       { variant: "guide", size: "default", className: CONTROL_INSET },
       { variant: "guide", size: "compact", className: "min-h-11" },
     ],
     defaultVariants: {
       variant: "frame",
+      iconStyle: "default",
       size: "default",
     },
   },
@@ -46,11 +54,15 @@ const buttonVariants = cva(
 function Button({
   className,
   variant = "frame",
+  iconStyle,
   size = "default",
   ...props
 }: React.ComponentProps<typeof ButtonPrimitive> & VariantProps<typeof buttonVariants>) {
   return (
-    <ButtonPrimitive className={cn(buttonVariants({ variant, size, className }))} {...props} />
+    <ButtonPrimitive
+      className={cn(buttonVariants({ variant, iconStyle, size, className }))}
+      {...props}
+    />
   );
 }
 
