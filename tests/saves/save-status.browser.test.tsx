@@ -216,7 +216,11 @@ test("the picker lists the modes, then the saves by playthrough with their reaso
   await picker().click();
   await expect.poll(() => options().length).toBe(7);
   expect(options()).toEqual([
-    { label: en.save.latest, disabled: false },
+    // Latest names the save it follows.
+    {
+      label: fill(en.save.latestResolved, { kind: en.save.kindQuick, time: time(SAVED_AT) }),
+      disabled: false,
+    },
     { label: en.save.manualOnly, disabled: false },
     { label: `${en.save.kindAuto} · ${time(SAVED_AT + 60_000)}`, disabled: false },
     {

@@ -914,6 +914,7 @@ export default interface Resources {
       "kindOther": "Save",
       "kindQuick": "Quicksave",
       "latest": "Latest save (follow)",
+      "latestResolved": "Latest save (follow) · {{kind}} · {{time}}",
       "latestShort": "Latest · Level {{level}}",
       "level": "Level {{level}}",
       "link": "Link save folder",
