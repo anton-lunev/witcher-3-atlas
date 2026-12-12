@@ -278,6 +278,7 @@ export function SearchBox({
   const [, setPanelOpen] = useAtom(panelOpenAtom);
   const [, setPickedHerbs] = useAtom(pickedHerbsAtom);
   const [query, setQuery] = useState("");
+  const [statusDismissed, setStatusDismissed] = useState(false);
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlyArray<SearchGroup>>([]);
   // The index loads on the field's first use, never with the page (docs/ui.md section 6.4).
@@ -356,15 +357,16 @@ export function SearchBox({
   const count = results.reduce((sum, [, , rows]) => sum + Math.min(rows.length, EXPANDED_LIMIT), 0);
   const shown = open && groups.length > 0;
   // A settled file with no search entry is an old extract: say so, not "Nothing found".
-  const status = !typed
-    ? null
-    : index !== undefined
-      ? t("search.noResults")
-      : fileResult._tag === "Success" && file === undefined
-        ? t("search.unavailable")
-        : buildSearchIndex === null || isSettledFailure(fileResult)
-          ? t("search.failed")
-          : t("search.loading");
+  const status =
+    !typed || statusDismissed
+      ? null
+      : index !== undefined
+        ? t("search.noResults")
+        : fileResult._tag === "Success" && file === undefined
+          ? t("search.unavailable")
+          : buildSearchIndex === null || isSettledFailure(fileResult)
+            ? t("search.failed")
+            : t("search.loading");
 
   function go(target: SearchTarget): void {
     if (target.region === region && onChoose !== undefined) {
@@ -540,6 +542,7 @@ export function SearchBox({
           return;
         }
         if (details.source === "agent") {
+          setStatusDismissed(false);
           if (index !== undefined) agentChoice(text, index);
           // An agent may name a result before the index has loaded, so its choice waits for it.
           else void loadIndex().then((loaded) => agentChoice(text, loaded));
@@ -577,12 +580,18 @@ export function SearchBox({
         <SearchInput
           ref={ref}
           aria-keyshortcuts={keyShortcuts}
-          onFocus={() => setWanted(true)}
+          onFocus={() => {
+            setWanted(true);
+            setStatusDismissed(false);
+          }}
+          onBlur={() => {
+            setStatusDismissed(true);
+            setOpen(false);
+          }}
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-            // The list's own Escape keeps the text and reaches the page, whose Escape clears the
-            // map's selection. Here Escape clears the field, and while results show it stops there.
-            if (shown) event.stopPropagation();
+            // A failed or pending search owns Escape just like a list of results.
+            if (shown || (status !== null && groups.length === 0)) event.stopPropagation();
             setQuery("");
             setExpanded([]);
             setOpen(false);

@@ -7,7 +7,7 @@ import {
   AccordionTrigger,
 } from "@ui-sdk/react/accordion";
 import { Button } from "@ui-sdk/react/button";
-import { Input } from "@ui-sdk/react/input";
+import { FilterInput } from "../ui/FilterInput.tsx";
 import { MapPinIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -298,8 +298,7 @@ function ChecklistTools(): ReactNode {
   return (
     <div className="flex flex-wrap gap-w3-tools">
       <div className={`${FIELD_FRAME} min-w-0 flex-1 basis-48`}>
-        <Input
-          type="search"
+        <FilterInput
           aria-label={t("gwent.checklist.filter")}
           placeholder={t("gwent.checklist.filterPlaceholder")}
           value={filter}

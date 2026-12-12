@@ -3,7 +3,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Input } from "@ui-sdk/react/input";
+import { FilterInput } from "./FilterInput.tsx";
 import { isSettledFailure, lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import { fold } from "../search/normalize.ts";
 import type { ContainerDetails } from "../data/catalog.ts";
@@ -495,8 +495,7 @@ function MerchantStock(props: {
     <ItemTipsProvider stock>
       <div className="grid gap-1">
         <div className={FIELD_FRAME}>
-          <Input
-            type="search"
+          <FilterInput
             value={query}
             onValueChange={(value) => setQuery(value)}
             aria-label={t("catalog.stockFilter")}

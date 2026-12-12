@@ -19,6 +19,7 @@ export function SeoArticle(props: {
   readonly headingLevel?: 1 | 2;
   // In a panel of the map, which frames it and is the way back: no frame, no breadcrumbs.
   readonly plain?: boolean;
+  readonly onFollow?: (href: string, opener: HTMLElement) => boolean;
   readonly children?: ReactNode;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -83,6 +84,18 @@ export function SeoArticle(props: {
                   <Button
                     className={QUIET_LINK}
                     render={<a href={link.href} />}
+                    onClick={(event) => {
+                      if (
+                        event.defaultPrevented ||
+                        event.button !== 0 ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.altKey ||
+                        event.shiftKey
+                      )
+                        return;
+                      if (props.onFollow?.(link.href, event.currentTarget)) event.preventDefault();
+                    }}
                     aria-label={t("seo.followSection", {
                       text: names[at] ?? link.text,
                       section: section.heading,

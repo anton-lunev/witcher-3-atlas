@@ -121,7 +121,7 @@ test("the shortcuts fire while the map's element has focus", async () => {
   await expect.element(map).toHaveFocus();
 });
 
-test("in the search field a single key is text, Mod+K and Escape still fire, and Escape yields to an open result list", async () => {
+test("in search a single key is text, Mod+K still fires, and Escape clears a query before reaching the page", async () => {
   serveSearch(PLACES);
   await withKeys(
     <>
@@ -140,8 +140,10 @@ test("in the search field a single key is text, Mod+K and Escape still fire, and
   await userEvent.keyboard("{Control>}k{/Control}");
   expect(calls).toEqual(["searchPalette"]);
   await userEvent.keyboard("{Escape}");
-  expect(calls).toEqual(["searchPalette", "close"]);
+  expect(calls).toEqual(["searchPalette"]);
   await expect.element(field()).toHaveValue("");
+  await userEvent.keyboard("{Escape}");
+  expect(calls).toEqual(["searchPalette", "close"]);
   await field().fill("fixture");
   await expect.element(page.getByRole("listbox")).toBeVisible();
   await userEvent.keyboard("{Escape}");

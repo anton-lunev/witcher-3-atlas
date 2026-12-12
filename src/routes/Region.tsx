@@ -115,7 +115,8 @@ import { NestMonsters } from "../monsters/NestMonsters.tsx";
 import { spawnTitle, useMonsters } from "../monsters/useMonsters.ts";
 import { MonsterFilters } from "../ui/MonsterFilters.tsx";
 import { layerExtent } from "../map/region.ts";
-import { useRegionGuide } from "../seo/page-atoms.ts";
+import { siteAtom, useRegionGuide } from "../seo/page-atoms.ts";
+import { entityKey, parseEntityPath } from "../seo/site.ts";
 import { SeoArticle } from "../seo/SeoArticle.tsx";
 import { RegionOverview } from "../map/RegionOverview.tsx";
 import {
@@ -405,7 +406,7 @@ function RegionPage(): ReactNode {
   const [pinStatus, setPinStatus] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [viewPanelBox, setViewPanelBox] = useState<HTMLElement | null>(null);
-  const focusMonster = useRef<BestiaryId | undefined>(undefined);
+  const focusView = useRef<string>(undefined);
   // The left panel's tab, on the desktop and below 64 rem, where the card can be in front of it,
   // and how far the sheet is raised (docs/ui.md sections 9.2 and 9.4).
   const [panelTab, setPanelTab] = useAtom(leftTabAtom);
@@ -419,6 +420,7 @@ function RegionPage(): ReactNode {
   const leftTabs = useRef<HTMLDivElement>(null);
   const leftPanelBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
+  const focusQuest = useRef<QuestId>(undefined);
   const [cardBoxAtom] = useState(() => Atom.make<HTMLDivElement | null>(null));
   const [trackerBoxAtom] = useState(() => Atom.make<HTMLDivElement | null>(null));
   useAtomMount(cardBoxAtom);
@@ -622,8 +624,7 @@ function RegionPage(): ReactNode {
   const hasBestiary = successOf(entry)?.bestiary !== undefined;
   // The region's guide, by the address it is published at (the prerender's text, src/seo).
   const guide = useRegionGuide(id);
-  const guideText =
-    guide?.body === undefined ? undefined : <SeoArticle body={guide.body} headingLevel={2} plain />;
+  const site = useAtomValue(siteAtom);
   const leftTab: LeftTab =
     (panelTab === "gwent" && !hasGwent) ||
     (panelTab === "items" && !hasItems) ||
@@ -640,6 +641,25 @@ function RegionPage(): ReactNode {
     : shownTab === "bestiary";
   const router = useRouter();
   const [entryOpener, setEntryOpener] = useState<HTMLElement>();
+  const showEntry = (entity: string, opener: HTMLElement) => {
+    rememberEntityRegion(entity, id);
+    setEntryOpener(opener);
+    setSearch({ entity }, { state: { entitySession: performance.timeOrigin } });
+  };
+  const guideText =
+    guide?.body === undefined ? undefined : (
+      <SeoArticle
+        body={guide.body}
+        headingLevel={2}
+        plain
+        onFollow={(href, opener) => {
+          const address = parseEntityPath(href, site);
+          if (address === undefined) return false;
+          showEntry(entityKey(address.type, address.slug), opener);
+          return true;
+        }}
+      />
+    );
   const entities = useEntityKeys(
     "bestiary",
     bestiaryShown || monsterId !== undefined || search.entity !== undefined,
@@ -649,10 +669,7 @@ function RegionPage(): ReactNode {
       ? undefined
       : (monster: BestiaryId, opener: HTMLElement) => {
           const entity = entities.byId.get(monster);
-          if (entity === undefined) return;
-          rememberEntityRegion(entity, id);
-          setEntryOpener(opener);
-          setSearch({ entity }, { state: { entitySession: performance.timeOrigin } });
+          if (entity !== undefined) showEntry(entity, opener);
         };
   // History state survives reload, while this document's time origin does not.
   const pushedEntry = historyState?.entitySession === performance.timeOrigin;
@@ -703,7 +720,7 @@ function RegionPage(): ReactNode {
       ?.focus({ preventScroll: true });
   // A press of the open tab closes the panel, as the Filters toggle did (docs/ui.md 9.2).
   const chooseLeft = (tab: LeftTab) => {
-    if (panelOpen && panelTab === tab) {
+    if (panelOpen && leftTab === tab) {
       if (leftPanelBox.current?.contains(document.activeElement)) focusTab();
       setPanelOpen(false);
       return;
@@ -948,11 +965,16 @@ function RegionPage(): ReactNode {
   // Back and Forward already carry the camera. Only a fresh choice or a camera-less link asks to fit.
   const pendingFit = useRef(hasCamera ? undefined : viewKey);
   useEffect(() => {
-    if (monsterId === undefined || focusMonster.current !== monsterId || !viewPanelBox?.isConnected)
+    if (viewKey === undefined || focusView.current !== viewKey || !viewPanelBox?.isConnected)
       return;
-    focusMonster.current = undefined;
+    focusView.current = undefined;
     viewPanelBox.focus({ preventScroll: true });
-  }, [monsterId, viewPanelBox]);
+  }, [viewKey, viewPanelBox]);
+  useEffect(() => {
+    if (search.quest === undefined || focusQuest.current !== search.quest) return;
+    focusQuest.current = undefined;
+    journalPanel.current?.querySelector<HTMLElement>("[data-quest-title]")?.focus();
+  }, [search.quest]);
   const fitArrivedSources = useEffectEvent((key: string) => {
     if (key === viewKey && viewPanelBox?.isConnected) fitSources();
   });
@@ -1244,6 +1266,7 @@ function RegionPage(): ReactNode {
   };
   // Opening an item is a choice Back undoes; closing it clears, as clearing a selection does.
   const openItem = (name: StringId, fromSearch = false) => {
+    if (!fromSearch && name !== itemName) focusView.current = name;
     // The same item again keeps its key, so the fit runs here.
     if (name === itemName) afterLayout(fitSources);
     else pendingFit.current = name;
@@ -1263,7 +1286,10 @@ function RegionPage(): ReactNode {
   };
   const openItems = (names: ReadonlyArray<StringId>) => {
     if (names.join(",") === itemNames?.join(",")) afterLayout(fitSources);
-    else pendingFit.current = `set:${names.join(",")}`;
+    else {
+      pendingFit.current = `set:${names.join(",")}`;
+      focusView.current = pendingFit.current;
+    }
     setSearch(
       { item: undefined, items: names.map(itemParam), monster: undefined },
       { replace: names.join(",") === itemNames?.join(","), state: { focusedObjective: undefined } },
@@ -1275,7 +1301,7 @@ function RegionPage(): ReactNode {
       viewPanelBox?.focus({ preventScroll: true });
       afterLayout(fitSources);
     } else {
-      focusMonster.current = entry;
+      focusView.current = entry;
       pendingFit.current = entry;
     }
     setSearch(
@@ -1434,7 +1460,14 @@ function RegionPage(): ReactNode {
         strings={strings}
         interiors={interiors}
         selected={search.quest}
-        onSelect={selectQuest}
+        onSelect={(quest, region) => {
+          if (quest === undefined) {
+            closeQuest();
+            return;
+          }
+          if (region === undefined || region === id) focusQuest.current = quest;
+          selectQuest(quest, region);
+        }}
         onFocus={focusObjective}
         onCopyLink={(opener) => copyLink.copy({ quest: search.quest }, opener)}
         progressShortcut={
@@ -1821,7 +1854,7 @@ function RegionPage(): ReactNode {
           keeps the tab and its state, inert keeps them from keys and the agent bridge too. */}
       <div ref={leftPanelBox} className={viewOpen ? "hidden" : "contents"} inert={viewOpen}>
         <LeftPanel
-          value={panelTab}
+          value={leftTab}
           open={desktopPanelOpen}
           onChoose={chooseLeft}
           questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
@@ -1992,7 +2025,7 @@ function RegionPage(): ReactNode {
       >
         {topRow}
         <ProgressNotice className="w3-glass p-1 text-center" />
-        {sourcePanel("max-h-[35svh] overflow-y-auto")}
+        {sourcePanel(cn("max-h-[35svh] overflow-y-auto", snap === HALF && "mr-13.5"))}
       </div>
     );
   const phoneAfter = (

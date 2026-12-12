@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
-import { Input } from "@ui-sdk/react/input";
+import { FilterInput } from "../ui/FilterInput.tsx";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { Schema } from "effect";
 import { type ReactNode, useId, useState } from "react";
@@ -505,8 +505,7 @@ function Tools(props: {
   return (
     <div className={`${PANEL_TOOLS} grid-cols-1`}>
       <div className={`${FIELD_FRAME} w-full`}>
-        <Input
-          type="search"
+        <FilterInput
           aria-label={t("items.browse.filter")}
           placeholder={t("items.browse.filterPlaceholder")}
           value={filters.text}

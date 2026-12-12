@@ -210,6 +210,7 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
   await expect.element(help).toBeVisible();
   await expect.element(help).toHaveFocus();
   await expect.element(help.getByText(en.shortcuts.help, { exact: true })).toBeVisible();
+  await expect.element(help.getByText(/filter.*phone/i)).toBeVisible();
   await expect.element(registrations()).toHaveTextContent(registered([]));
   const url = location.search;
   await userEvent.keyboard("lqf/? {Control>}k{/Control}");
