@@ -64,7 +64,9 @@ export function PanelSheet(props: PanelSheetProps): ReactNode {
           event.stopPropagation();
           props.onEscape();
         }}
-        className="flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col w3-frame w3-glass px-2.5"
+        // UI SDK 0.1.0-beta.25 loads the sheet code after a drawer that is open from the start has
+        // rendered; until the code sets `data-driver`, the content would cover the map unplaced.
+        className="flex h-[calc(100dvh-var(--spacing-w3-top-row))] w-full flex-col w3-frame w3-glass px-2.5 not-data-driver:invisible"
       >
         {/* The drawer keeps its full height for its snap points, but what it holds ends at the
             screen's bottom, so a scroller's last row can scroll into view at every height. */}
