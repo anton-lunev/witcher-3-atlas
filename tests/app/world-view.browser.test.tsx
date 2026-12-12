@@ -398,9 +398,8 @@ test.each([
       expect(tapsLand(link), link.getAttribute("data-hub") ?? "").not.toContain(false);
     }
     // The painting covers the frame.
-    const frame = document.querySelector(".w3-world")?.getBoundingClientRect();
-    // The backdrop is the stage's first picture.
-    const painting = document.querySelector(".w3-world img");
+    const frame = document.querySelector(".w3-world-stage")?.getBoundingClientRect();
+    const painting = document.querySelector(".w3-world-stage img");
     const drawn = painting?.getBoundingClientRect();
     expect(drawn?.left).toBeLessThanOrEqual(frame?.left ?? 0);
     expect(drawn?.right).toBeGreaterThanOrEqual(frame?.right ?? 0);
@@ -409,49 +408,65 @@ test.each([
   },
 );
 
-test("on a phone the map fits the width, and a list under it names every region once", async () => {
-  await page.viewport(390, 844);
-  serve(FILES);
-  await openApp("/");
-  const list = page.getByRole("list", { name: en.home.allRegions });
-  await expect.element(list.getByRole("link", { name: "Fixture Coast" })).toBeVisible();
-  expect(
-    [...list.element().querySelectorAll("a")].map((link) => [
-      link.textContent,
-      link.getAttribute("href"),
-    ]),
-  ).toEqual([
-    ["Fixture Land", "/fixture-land"],
-    ["Fixture Coast", COAST],
-    ["outdoor-only", "/outdoor-only"],
-  ]);
-  expect(page.getByRole("list", { name: en.home.otherRegions }).query()).toBeNull();
-  // The map's own links are for the pointer; the list is what assistive technology and agents get.
-  // Besides the attribution's About link, which ends the scrolling list.
-  const hubs = regions()
-    .getByRole("link")
-    .all()
-    .filter((link) => link.element().getAttribute("href") !== "/about");
-  expect(hubs).toHaveLength(3);
-  const names = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.actions.includes("press"))
-    .map((entry) => entry.label ?? "");
-  expect(names.filter((name) => name === "Fixture Coast")).toHaveLength(1);
-  expect(new Set(names).size).toBe(names.length);
-  const map = document.querySelector(".w3-world");
-  expect(map?.scrollWidth).toBe(map?.clientWidth);
-  const frame = map?.getBoundingClientRect();
-  for (const each of document.querySelectorAll("[data-hub]")) {
-    const box = each.getBoundingClientRect();
-    expect(box.left).toBeGreaterThanOrEqual(frame?.left ?? 0);
-    expect(box.right).toBeLessThanOrEqual(frame?.right ?? 0);
-  }
-  const result = await agent.act({ steps: [{ ref: "Fixture Coast", action: "press" }] });
-  expect(result.ok, result.error?.message).toBe(true);
-  // The region page then holds the camera to its bounds; the link's own camera is checked above.
-  await expect.poll(() => location.pathname).toBe("/fixture-land");
-});
+test.each([
+  [390, 844],
+  [360, 800],
+])(
+  "at %i × %i the phone map fits below the header and its list names every region once",
+  async (width, height) => {
+    await page.viewport(width, height);
+    serve(COMPLETED);
+    await openApp("/");
+    const list = page.getByRole("list", { name: en.home.allRegions });
+    await expect.element(list.getByRole("link", { name: "Fixture Coast" })).toBeVisible();
+    expect(
+      [...list.element().querySelectorAll("a")].map((link) => [
+        link.textContent,
+        link.getAttribute("href"),
+      ]),
+    ).toEqual([
+      ["Fixture Land", "/fixture-land"],
+      ["Fixture Coast", COAST],
+      ["outdoor-only", "/outdoor-only"],
+    ]);
+    expect(page.getByRole("list", { name: en.home.otherRegions }).query()).toBeNull();
+    // The map's own links are for the pointer; the list is what assistive technology and agents get.
+    // Besides the attribution's About link, which ends the scrolling list.
+    const hubs = regions()
+      .getByRole("link")
+      .all()
+      .filter((link) => link.element().getAttribute("href") !== "/about");
+    expect(hubs).toHaveLength(3);
+    const names = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.actions.includes("press"))
+      .map((entry) => entry.label ?? "");
+    expect(names.filter((name) => name === "Fixture Coast")).toHaveLength(1);
+    expect(new Set(names).size).toBe(names.length);
+    const map = document.querySelector(".w3-world-stage")!;
+    expect(map.scrollWidth).toBe(map.clientWidth);
+    const game = meter(en.completion.gameMeter);
+    await expect.element(game).toBeVisible();
+    const frame = map.getBoundingClientRect();
+    for (const part of [
+      field().element(),
+      page.getByText(en.home.intro).element(),
+      game.element(),
+    ]) {
+      expect(part.getBoundingClientRect().bottom).toBeLessThanOrEqual(frame.top + 0.5);
+    }
+    for (const each of document.querySelectorAll("[data-hub]")) {
+      const box = each.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(frame.left);
+      expect(box.right).toBeLessThanOrEqual(frame.right);
+      expect(box.top).toBeGreaterThanOrEqual(frame.top - 0.5);
+    }
+    const result = await agent.act({ steps: [{ ref: "Fixture Coast", action: "press" }] });
+    expect(result.ok, result.error?.message).toBe(true);
+    // The region page then holds the camera to its bounds; the link's own camera is checked above.
+    await expect.poll(() => location.pathname).toBe("/fixture-land");
+  },
+);
 
 test("on a phone the page scrolls as one and ends with the attribution, under the last region", async () => {
   await page.viewport(390, 640);
@@ -734,10 +749,17 @@ test("a quest chosen in the world view's search reads in play order and fits the
 });
 
 test.each([
+  [740, 360],
   [1280, 600],
+  [1280, 720],
   [1440, 700],
+  [1440, 900],
+  [1920, 1080],
+  [2000, 1100],
+  [2560, 1440],
+  [3440, 1440],
 ])(
-  "on short wide screens (%i × %i) no world-view hub, label, or region button overlaps the attribution",
+  "at %i × %i the painting fills the window and the header and attribution clear the world links",
   async (width, height) => {
     await page.viewport(width, height);
     // Span the full stage height like the real 7-hub world map (Skellige bottom-left, Kaer Morhen top-right).
@@ -748,7 +770,7 @@ test.each([
       hubs: [
         hub("fixture_land", "fixture-land", "9000000", 350, {
           rest: { files: art("world-fixture_land-rest"), box: [350, -400, 175, 160] },
-          label: { box: [520, -340, 260, 36], align: "left", size: 26 },
+          label: { box: [520, -410, 260, 36], align: "left", size: 26 },
           ...TOTALS,
         }),
         hub("fixture_coast", "fixture-land", "9000001", -550, {
@@ -765,15 +787,49 @@ test.each([
     await openApp("/");
     await expect.element(regions().getByRole("link", { name: "Fixture Coast" })).toBeVisible();
     await document.fonts.ready;
+    const game = meter(en.completion.gameMeter);
+    await expect.element(game).toBeVisible();
+    const painting = document.querySelector(".w3-world img")!;
+    const world = document.querySelector(".w3-world")!;
+    const frame = world.getBoundingClientRect();
+    expect(Math.abs(frame.top)).toBeLessThanOrEqual(0.5);
+    const painted = painting.getBoundingClientRect();
+    expect(Math.abs(painted.top)).toBeLessThanOrEqual(0.5);
+    expect(painted.left).toBeLessThanOrEqual(0.5);
+    expect(painted.right).toBeGreaterThanOrEqual(width - 0.5);
+    expect(painted.bottom).toBeGreaterThanOrEqual(height - 0.5);
+    const header = [
+      field().element(),
+      page.getByText(en.home.intro).element().parentElement!,
+      game.element(),
+    ].map((element) => element.getBoundingClientRect());
     const footer = page.getByRole("contentinfo").element().getBoundingClientRect();
     expect(footer.height).toBeGreaterThan(0);
-    for (const part of document.querySelectorAll("[data-hub], [data-hub] img, [data-label]")) {
+    const others = page.getByRole("list", { name: en.home.otherRegions });
+    await expect.element(others).toBeVisible();
+    const hubs = document.querySelectorAll("[data-hub], [data-hub] img, [data-label]");
+    expect(hubs).toHaveLength(6);
+    const parts = [...hubs, others.element().parentElement!];
+    for (const part of parts) {
+      const box = part.getBoundingClientRect();
+      for (const overlay of header) {
+        const overlap = Math.min(
+          overlay.right - box.left,
+          box.right - overlay.left,
+          overlay.bottom - box.top,
+          box.bottom - overlay.top,
+        );
+        expect(overlap, part.textContent ?? part.tagName).toBeLessThanOrEqual(0.5);
+      }
+    }
+    if (height === 360) {
+      expect(world.scrollHeight).toBeGreaterThan(world.clientHeight);
+      world.scrollTop = world.scrollHeight;
+    }
+    for (const part of parts) {
       const box = part.getBoundingClientRect();
       expect(box.bottom, part.textContent ?? part.tagName).toBeLessThanOrEqual(footer.top + 0.5);
       expect(intersects(box, footer), part.textContent ?? part.tagName).toBe(false);
     }
-    const others = page.getByRole("list", { name: en.home.otherRegions });
-    await expect.element(others).toBeVisible();
-    expect(intersects(others.element().getBoundingClientRect(), footer)).toBe(false);
   },
 );

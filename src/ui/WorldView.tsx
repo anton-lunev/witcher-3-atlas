@@ -59,6 +59,7 @@ declare module "react" {
   interface CSSProperties {
     "--u"?: string;
     "--world-aspect"?: string;
+    "--stage-min"?: string;
     "--h"?: string;
     "--label-left"?: string;
     "--label-top"?: string;
@@ -91,10 +92,6 @@ const LABEL_SHADOW = 8;
 // The labels' readable minimum and the window's side gutter, in rem (docs/ui.md section 6.16).
 const LABEL_MIN = 0.875;
 const GUTTER = 0.625;
-// Room above the stage for the title and the hint, from Tailwind's sm, and with the game's
-// completion line under them (docs/ui.md section 6.16).
-const HINT_ROOM = 4.5;
-const COMPLETION_ROOM = 6.25;
 // Room below the stage for the bottom-left attribution (docs/ui.md sections 6.3 and 6.16).
 const ATTRIBUTION_ROOM = 2;
 // The smallest touch target, in rem (docs/ui.md section 10).
@@ -162,6 +159,7 @@ interface Fit {
   readonly origin: readonly [number, number];
   readonly u: string;
   readonly height: string;
+  readonly minHeight: string;
   readonly left: string;
   readonly top: string;
 }
@@ -180,11 +178,12 @@ function fit(
   painting: Box,
   widths: ReadonlyMap<string, number>,
   labelled: boolean,
-  hintRoom: number,
 ): Fit {
   const icons = shown.map(({ hub }) => hub.rest.box);
-  // Under the hint, its room is the room above the icons.
-  const top = Math.min(...icons.map(([, y]) => y)) - (labelled ? 0 : ROOM);
+  const iconTop = Math.min(...icons.map(([, y]) => y));
+  const top = labelled
+    ? Math.min(iconTop, ...shown.map(({ hub }) => hub.label.box[1]))
+    : iconTop - ROOM;
   const iconBottom = Math.max(...icons.map(([, y, , height]) => y + height));
   const bottom = iconBottom + ROOM;
   const parts = shown.map(({ hub, name }) => {
@@ -218,16 +217,16 @@ function fit(
       ...(away > 0 ? [`calc((${half} - ${label.perPx * LABEL_MIN}rem) / ${away})`] : []),
     ];
   });
-  const room = labelled ? `${hintRoom}rem` : "0rem";
   const footer = labelled ? `${ATTRIBUTION_ROOM}rem` : "0rem";
   const smallest = Math.min(
     ...[...hits.values()].flatMap(([, , width, height]) => [width, height]),
   );
   // Keep at least ROOM*u or the attribution's height below the lowest hub without double-counting.
   const heightFit = labelled
-    ? `min(calc((100cqh - ${room}) / ${bottom - top}), calc((100cqh - ${room} - ${footer}) / ${iconBottom - top}))`
-    : `calc((100cqh - ${room}) / ${bottom - top})`;
-  const u = `min(max(${heightFit}, calc(${TARGET}rem / ${smallest})), ${limits.join(", ")})`;
+    ? `min(calc(100cqh / ${bottom - top}), calc((100cqh - ${footer}) / ${iconBottom - top}))`
+    : `calc(100cqh / ${bottom - top})`;
+  const floor = `calc(${TARGET}rem / ${smallest})`;
+  const u = `min(max(${heightFit}, ${floor}), ${limits.join(", ")})`;
   const [px, py, pw, ph] = painting;
   const origin = [px + pw / 2, py + ph / 2] as const;
   const spans = parts.flatMap(({ icon, label }) => {
@@ -250,17 +249,12 @@ function fit(
   const lowBottom = labelled
     ? `min(calc(var(--h) - ${scaled(bottom - origin[1])}), calc(var(--h) - ${footer} - ${scaled(iconBottom - origin[1])}))`
     : `calc(var(--h) - ${scaled(bottom - origin[1])})`;
-  const topEdge = keep(
-    `calc(${room} - ${scaled(top - origin[1])})`,
-    "calc(var(--h) / 2)",
-    lowBottom,
-  );
+  const topEdge = keep(stagePx(origin[1] - top), "calc(var(--h) / 2)", lowBottom);
   return {
     origin,
     u,
-    height: labelled
-      ? `max(100cqh, calc(${scaled(bottom - top)} + ${room}), calc(${scaled(iconBottom - top)} + ${room} + ${footer}))`
-      : `max(100cqh, calc(${scaled(bottom - top)} + ${room}))`,
+    minHeight: `max(calc(${bottom - top} * ${floor}), calc(${iconBottom - top} * ${floor} + ${footer}))`,
+    height: labelled ? "100cqh" : `max(100cqh, ${scaled(bottom - top)})`,
     left,
     top: topEdge,
   };
@@ -275,7 +269,7 @@ function useLabelWidths(): readonly [
   const measure = (node: HTMLElement | null) => {
     if (node === null) return undefined;
     const labels = [...node.querySelectorAll<HTMLElement>("[data-label]")];
-    const observer = new ResizeObserver(() => {
+    const read = () => {
       const next = new Map<string, number>();
       for (const label of labels) {
         const size = Number.parseFloat(getComputedStyle(label).fontSize);
@@ -288,7 +282,10 @@ function useLabelWidths(): readonly [
           ? current
           : next,
       );
-    });
+    };
+    // The first ResizeObserver notification can arrive after the browser paints the estimated fit.
+    read();
+    const observer = new ResizeObserver(read);
     for (const label of labels) observer.observe(label);
     return () => observer.disconnect();
   };
@@ -302,8 +299,6 @@ export function WorldView(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const ratio = usePixelRatio();
-  // The prerender cannot know the width: it sizes the frame by CSS, sends the list for every width
-  // and leaves the painting to the browser, so neither layout shifts once it hydrates.
   const hydrated = useHydrated();
   const small = useSyncExternalStore(subscribeSmall, isSmall, () => false);
   const frame = useRef<HTMLDivElement>(null);
@@ -325,14 +320,8 @@ export function WorldView(props: {
   );
   const others = places.filter(({ hub }) => hub === undefined);
   const hits = hitBoxes(shown);
-  const stage = fit(
-    shown,
-    hits,
-    file.backdrop.box,
-    widths,
-    !small,
-    completion.status === "absent" ? HINT_ROOM : COMPLETION_ROOM,
-  );
+  const stage = fit(shown, hits, file.backdrop.box, widths, !small);
+  const [backdropX, backdropY] = file.backdrop.box;
   const src = (art: WorldArt): string => `${import.meta.env.BASE_URL}${artFile(art.files, ratio)}`;
   const opened = shown.find(({ hub }) => hub.hub === card?.hub);
   const summary = useSummary(opened?.hub, completion);
@@ -341,110 +330,130 @@ export function WorldView(props: {
       hub.region === each.hub.region && hub !== each.hub ? [name] : [],
     );
   return (
-    <nav aria-label={t("home.regions")} className="flex flex-col sm:fixed sm:inset-0">
-      {/* Search every region, first at the top left; above the painting, so it covers no hub
-          (docs/ui.md section 6.16, Search). */}
-      <div className="relative z-30 shrink-0 px-2.5 pt-2.5 sm:w-82.5 sm:pe-0 lg:ms-12.5">
-        <SearchBox />
-      </div>
-      {/* Next in the tab order, as it is next at the top left. */}
-      {!hydrated || small || others.length === 0 ? null : (
-        <RegionList
-          heading={t("home.otherRegions")}
-          note={t("home.otherRegionsNote")}
-          className="absolute top-20 left-2.5 z-20 max-h-w3-world-list overflow-y-auto w3-scroll lg:left-15"
-          items={others}
-          completion={completion}
+    <nav
+      aria-label={t("home.regions")}
+      className="w3-world flex flex-col sm:fixed sm:inset-0 sm:overflow-x-hidden sm:overflow-y-auto"
+    >
+      <div className="max-sm:contents sm:relative sm:flex sm:min-h-full sm:shrink-0 sm:flex-col sm:overflow-clip">
+        {/* The prerender and the margins beyond the fitted painting share one full-bleed backdrop. */}
+        <img
+          alt=""
+          aria-hidden="true"
+          src={src(file.backdrop)}
+          fetchPriority="high"
+          className="absolute inset-0 size-full object-cover brightness-50 blur-xl max-sm:hidden"
         />
-      )}
-      <div className="pointer-events-none px-2.5 pt-2.5 text-center sm:absolute sm:inset-x-0 sm:top-0 sm:z-10 sm:ps-85 lg:ps-97.5">
-        <p className="text-w3-title uppercase w3-type-header w3-glow">{t("app.title")}</p>
-        <p className={HINT_LABEL}>{t("home.intro")}</p>
-        {game === undefined || game.total === 0 ? null : (
-          <CompletionMeter
-            label={t("completion.gameMeter")}
-            caption={t("completion.game")}
-            found={game.found}
-            total={game.total}
-            className="mx-auto mt-1 w-full max-w-72"
-          />
-        )}
-      </div>
-      {/* Only a window too short for TARGET-sized hubs scrolls, and only up and down. */}
-      <div
-        ref={frame}
-        className="w3-world relative shrink-0 overflow-x-hidden overflow-y-auto max-sm:aspect-(--world-aspect) max-sm:max-h-[75svh] sm:min-h-0 sm:flex-1"
-        style={{ "--world-aspect": aspectOf(shown) }}
-      >
-        {hydrated ? (
-          <div
-            className="relative overflow-clip"
-            style={{ "--u": stage.u, "--h": stage.height, height: "var(--h)" }}
-          >
-            <div className="absolute" style={{ left: stage.left, top: stage.top }}>
-              <img
-                alt=""
-                aria-hidden="true"
-                src={src(file.backdrop)}
-                className="absolute block max-w-none"
-                style={placed(file.backdrop.box, stage.origin)}
-              />
-              <img
-                alt=""
-                aria-hidden="true"
-                src={src(file.edge)}
-                className="absolute block max-w-none"
-                style={placed(file.edge.box, stage.origin)}
-              />
-            </div>
-            <div
-              // A new layer for the other layout, so the measure observes the labels it draws.
-              key={small ? "list" : "map"}
-              ref={measure}
-              className="absolute"
-              style={{ left: stage.left, top: stage.top }}
-            >
-              {shown.map((each) => (
-                <HubLink
-                  key={each.hub.hub}
-                  shown={each}
-                  hit={hits.get(each.hub.hub) ?? each.hub.rest.box}
-                  origin={stage.origin}
-                  src={src}
-                  decorative={small}
-                  open={card?.hub === each.hub.hub}
-                  side={card?.hub === each.hub.hub ? card.side : "right"}
-                  onOpenChange={(open) =>
-                    setCard((current) =>
-                      open
-                        ? {
-                            hub: each.hub.hub,
-                            side: cardSide(
-                              each.hub.hub,
-                              shown.map(({ hub }) => hub.hub),
-                              sharingOf(each).length > 0,
-                              completion.status !== "absent",
-                            ),
-                          }
-                        : current?.hub === each.hub.hub
-                          ? undefined
-                          : current,
-                    )
-                  }
-                  labelEms={widths.get(each.hub.hub)}
-                  card={
-                    <RegionCard
-                      region={each.hub.region}
-                      name={each.name}
-                      sharing={sharingOf(each)}
-                      summary={card?.hub === each.hub.hub ? summary : undefined}
-                    />
-                  }
-                />
-              ))}
-            </div>
+        {/* The header sizes the space above the hubs. The painting reaches behind both rows. */}
+        <div className="max-sm:contents sm:flex sm:shrink-0 sm:items-start sm:pb-2">
+          <div className="relative z-30 shrink-0 px-2.5 pt-2.5 sm:w-82.5 sm:pe-0 lg:ms-12.5">
+            <SearchBox />
           </div>
-        ) : null}
+          {/* Next in the tab order, as it is next at the top left. */}
+          {!hydrated || small || others.length === 0 ? null : (
+            <RegionList
+              heading={t("home.otherRegions")}
+              note={t("home.otherRegionsNote")}
+              className="absolute top-20 left-2.5 z-20 max-h-w3-world-list max-w-80 overflow-y-auto w3-scroll lg:left-15"
+              items={others}
+              completion={completion}
+            />
+          )}
+          <div className="pointer-events-none px-2.5 pt-2.5 text-center sm:z-10 sm:min-w-0 sm:flex-1">
+            <p className="text-w3-title uppercase w3-type-header w3-glow">{t("app.title")}</p>
+            <p className={HINT_LABEL}>{t("home.intro")}</p>
+            {completion.status === "loading" ? (
+              <MeterSpace />
+            ) : game === undefined || game.total === 0 ? null : (
+              <CompletionMeter
+                label={t("completion.gameMeter")}
+                caption={t("completion.game")}
+                found={game.found}
+                total={game.total}
+                className="mx-auto mt-1 w-full max-w-72"
+              />
+            )}
+          </div>
+        </div>
+        {/* Only a window too short for TARGET-sized hubs scrolls, and only up and down. */}
+        <div
+          ref={frame}
+          className="w3-world-stage relative max-sm:aspect-(--world-aspect) max-sm:max-h-[75svh] max-sm:overflow-x-hidden max-sm:overflow-y-auto sm:min-h-(--stage-min) sm:flex-1"
+          style={{ "--world-aspect": aspectOf(shown), "--stage-min": stage.minHeight }}
+        >
+          {hydrated ? (
+            <div
+              className="relative max-sm:overflow-clip"
+              style={{ "--u": stage.u, "--h": stage.height, height: "var(--h)" }}
+            >
+              <div className="absolute" style={{ left: stage.left, top: stage.top }}>
+                <div
+                  className="w3-world-painting absolute"
+                  style={placed(file.backdrop.box, stage.origin)}
+                >
+                  <img
+                    alt=""
+                    aria-hidden="true"
+                    src={src(file.backdrop)}
+                    className="block size-full"
+                  />
+                  <img
+                    alt=""
+                    aria-hidden="true"
+                    src={src(file.edge)}
+                    className="absolute block max-w-none"
+                    style={placed(file.edge.box, [backdropX, backdropY])}
+                  />
+                </div>
+              </div>
+              <div
+                // A new layer for the other layout, so the measure observes the labels it draws.
+                key={small ? "list" : "map"}
+                ref={measure}
+                className="absolute"
+                style={{ left: stage.left, top: stage.top }}
+              >
+                {shown.map((each) => (
+                  <HubLink
+                    key={each.hub.hub}
+                    shown={each}
+                    hit={hits.get(each.hub.hub) ?? each.hub.rest.box}
+                    origin={stage.origin}
+                    src={src}
+                    decorative={small}
+                    open={card?.hub === each.hub.hub}
+                    side={card?.hub === each.hub.hub ? card.side : "right"}
+                    onOpenChange={(open) =>
+                      setCard((current) =>
+                        open
+                          ? {
+                              hub: each.hub.hub,
+                              side: cardSide(
+                                each.hub.hub,
+                                shown.map(({ hub }) => hub.hub),
+                                sharingOf(each).length > 0,
+                                completion.status !== "absent",
+                              ),
+                            }
+                          : current?.hub === each.hub.hub
+                            ? undefined
+                            : current,
+                      )
+                    }
+                    labelEms={widths.get(each.hub.hub)}
+                    card={
+                      <RegionCard
+                        region={each.hub.region}
+                        name={each.name}
+                        sharing={sharingOf(each)}
+                        summary={card?.hub === each.hub.hub ? summary : undefined}
+                      />
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
       {small ? null : (
         <p role="status" className="sr-only">
@@ -720,10 +729,24 @@ function RegionList(props: {
             >
               {item.name}
             </Button>
-            <ListCompletion name={item.name} groups={tallies?.get(item.region)} />
+            {props.completion.status === "loading" ? (
+              <MeterSpace />
+            ) : (
+              <ListCompletion name={item.name} groups={tallies?.get(item.region)} />
+            )}
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+// Reserve the counter line, gap and track while the completion file loads.
+function MeterSpace(): ReactNode {
+  return (
+    <div aria-hidden="true" className="mt-1 grid gap-1 w3-type-counter">
+      <div className="h-lh" />
+      <div className="h-1.5" />
     </div>
   );
 }

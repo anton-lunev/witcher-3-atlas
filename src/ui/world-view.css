@@ -1,6 +1,15 @@
 /* The world view (docs/ui.md section 6.16). Its boxes are stage px times --u, the CSS px of one stage px. */
-.w3-world {
+.w3-world-stage {
   container-type: size;
+}
+
+@media (width >= 40rem) {
+  .w3-world-painting {
+    mask-image:
+      linear-gradient(to right, transparent, black 5%, black 95%, transparent),
+      linear-gradient(to bottom, transparent, black 5%, black 95%, transparent);
+    mask-composite: intersect;
+  }
 }
 
 /* The game's drop shadow at 0°: 1 stage px away, blurred by three 8 px box blurs (2σ = 7.94 stage px), strength 2.5. */
