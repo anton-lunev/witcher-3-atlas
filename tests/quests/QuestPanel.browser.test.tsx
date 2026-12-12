@@ -91,6 +91,24 @@ test("every journal group has a name that resolves without the journal container
   }
 });
 
+test("a clipped journal line supplies the full text until there is room again", async () => {
+  await show(undefined, vi.fn(), vi.fn(), strings, {
+    ...index,
+    quests: index.quests.map((quest) => (quest.id === Q1 ? { ...quest, part: 1 } : quest)),
+  });
+  const quest = button("The Fixture Errand");
+  await expect.element(quest).toBeVisible();
+  await document.fonts.ready;
+  const lines = quest.element().querySelectorAll<HTMLElement>(".truncate");
+  expect(lines).toHaveLength(2);
+  for (const line of lines) {
+    line.style.maxWidth = "1rem";
+    await expect.poll(() => line.title).toBe(line.textContent);
+    line.style.removeProperty("max-width");
+    await expect.poll(() => line.title).toBe("");
+  }
+});
+
 test("the journal toggle and the return action are individually named", async () => {
   await show(q1);
   for (const name of [

@@ -286,6 +286,12 @@ test("a line's Where to get it and a diagram's craft lines open the item view an
   await expect.element(sword).not.toBeInTheDocument();
   await trigger("Diagram: Fixture Sword").click();
   const diagram = page.getByRole("dialog", { name: "Diagram: Fixture Sword" });
+  await expect
+    .element(diagram.getByRole("button", { name: "Where to get Fixture Bolt" }))
+    .toBeVisible();
+  for (const action of diagram.getByRole("button").elements()) {
+    expect(action.getBoundingClientRect().height, action.textContent).toBeGreaterThanOrEqual(24);
+  }
   await diagram.getByRole("button", { name: "Where to get Fixture Bolt" }).click();
   await expect.element(diagram).not.toBeInTheDocument();
   await trigger("Diagram: Fixture Sword").click();

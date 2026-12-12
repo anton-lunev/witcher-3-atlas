@@ -16,7 +16,7 @@ import { QuestLink } from "../quests/QuestLink.tsx";
 import { LIST_ACTION, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
-import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
 import { CatalogSources } from "./CatalogSources.tsx";
 import { LootSources } from "./LootSources.tsx";
 import { hasLootWays, lootWays } from "./loot-ways.ts";
@@ -232,7 +232,9 @@ export function ItemSourcesPanel(props: {
                   className={LIST_ACTION}
                 >
                   <ItemIcon icon={diagram.icon} />
-                  <span className={QUALITY.get(diagram.quality ?? 1)}>{diagramName}</span>
+                  <span className={`${LINE_TEXT} ${QUALITY.get(diagram.quality ?? 1) ?? ""}`}>
+                    {diagramName}
+                  </span>
                 </Button>
               </li>
             ))}

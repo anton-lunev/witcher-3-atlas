@@ -14,7 +14,7 @@ import type { Quest, QuestId, QuestIndex, QuestType, StringsFile } from "../data
 import { MapTip } from "../map/PinTooltip.tsx";
 import { questProgressKey } from "../state/progress-model.ts";
 import { useRegionParam } from "../state/url.ts";
-import { CARD_ACTIONS, CARD_PANEL, TEXT_BUTTON } from "../ui/classes.ts";
+import { CARD_ACTIONS, cardPanel, TEXT_BUTTON } from "../ui/classes.ts";
 import { CardHeader } from "../ui/CardHeader.tsx";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
@@ -50,6 +50,7 @@ export function QuestStartTip(props: {
 
 // The card of a quest-start pin, in the place card's look and slot (docs/ui.md §6.8).
 export function QuestStartCard(props: {
+  readonly embedded?: boolean;
   readonly quest: Quest;
   readonly index: QuestIndex;
   readonly strings: StringsFile | undefined;
@@ -64,7 +65,11 @@ export function QuestStartCard(props: {
   if (title === undefined) return null;
   const level = questLevelText(props.quest, props.index, props.strings, i18n.language);
   return (
-    <section ref={props.ref} aria-label={t("quests.startCard")} className={CARD_PANEL}>
+    <section
+      ref={props.ref}
+      aria-label={t("quests.startCard")}
+      className={cardPanel(props.embedded === true)}
+    >
       <CardHeader
         title={title}
         room={props.onCopyLink === undefined ? 1 : 2}

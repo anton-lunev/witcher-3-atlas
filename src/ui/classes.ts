@@ -35,6 +35,8 @@ export const CORNER_BUTTON =
   "w3-control w3-sel-map relative grid size-9 cursor-pointer place-items-center transition-colors ease-out disabled:cursor-default lg:size-10 pointer-coarse:size-11";
 
 export const NOTICE = "text-xs leading-4 text-w3-quiet max-[22rem]:tracking-tight";
+export const LINK_TARGET = "min-h-6 min-w-6 cursor-pointer pointer-coarse:min-h-11";
+export const DETAIL_LINK = `${LINK_TARGET} text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright`;
 export const QUIET_LINK =
   "cursor-pointer text-w3-quiet underline transition-colors ease-out hover:text-w3-bright";
 
@@ -86,6 +88,7 @@ export const KEY_CAP_TEXT =
 export const CARD_COMPACT_PERCENT = 50;
 // The place card and the quest-start card share the map tooltip's frame; the quest-start card's
 // action row stretches its controls to the tallest so they line up (docs/ui.md §6.8).
-export const CARD_PANEL = `${PANEL_GLASS} w-full max-w-full lg:w-155`;
+export const cardPanel = (embedded: boolean) =>
+  `${embedded ? "" : PANEL_GLASS} w-full max-w-full pt-1 lg:w-155`;
 export const CARD_ACTIONS =
   "mt-6 mb-4 flex flex-wrap justify-center gap-2.5 px-2.5 [[data-details]+&]:mt-4";

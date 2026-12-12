@@ -31,7 +31,7 @@ import type {
 import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
 import { cardExpandedAtom } from "../state/preferences.ts";
-import { CARD_COMPACT_PERCENT, CARD_PANEL, TEXT_BUTTON } from "./classes.ts";
+import { CARD_COMPACT_PERCENT, cardPanel, TEXT_BUTTON } from "./classes.ts";
 import { CardHeader, CARD_TITLE, TITLE_ROOM } from "./CardHeader.tsx";
 import { CloseButton } from "./CloseButton.tsx";
 import { CopyLinkButton } from "./CopyLinkButton.tsx";
@@ -121,7 +121,7 @@ export function FeatureCard({
       data-item-frame=""
       style={compact ? { maxHeight: `${CARD_COMPACT_PERCENT}dvh` } : undefined}
       // The floating card keeps its 16 px under the frame, as the tooltip does (docs/ui.md §6.8).
-      className={`${CARD_PANEL} flex max-h-full min-h-0 flex-col ${props.floating === true ? "mb-4" : ""}`}
+      className={`${cardPanel(props.floating === false)} flex max-h-full min-h-0 flex-col ${props.floating === true ? "mb-4" : ""}`}
     >
       {/* The header sits above the scrolling body, so nothing scrolls behind the title and a group
           heading sticks flush under it (docs/ui.md §6.8). */}

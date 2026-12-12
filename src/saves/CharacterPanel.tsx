@@ -15,6 +15,7 @@ import type { ItemCatalogFile, ItemId, SaveInventory, StringsFile } from "../dat
 import { formatNumber } from "../i18n/numbers.ts";
 import { categoryName } from "../items/category-name.ts";
 import { OpenItem } from "../items/open-item.ts";
+import { CutLine } from "../ui/CutLine.tsx";
 import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import {
   ItemIcon,
@@ -259,7 +260,7 @@ function Group(props: {
           })}
           className={`${TRIGGER} w3-list-icon-heading text-w3-text w3-type-counter`}
         >
-          <span className="min-w-0 flex-1 truncate">{name}</span>
+          <CutLine className="min-w-0 flex-1" text={name} />
           <span className={SUB}>{formatNumber(group.rows.length, i18n.language)}</span>
           <ExpanderArrow />
         </CollapsibleTrigger>

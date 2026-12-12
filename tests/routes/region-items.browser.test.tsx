@@ -132,7 +132,10 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   await resultOption("Fixture Sword").click();
   await expect.poll(() => param("item")).toBe(SWORD);
   expect(historyIndex()).toBe(before + 1);
-  await expect.element(page.getByText(en.items.loading)).toBeVisible();
+  const loading = page.getByText(en.items.loading);
+  await expect.element(loading).toBeVisible();
+  expect(getComputedStyle(loading.element()).padding).toBe("8px");
+  expect(loading.element().matches(".w3-frame.w3-glass")).toBe(true);
   await expect.poll(highlighted).toEqual([CHEST]);
   expect([param("x"), param("y"), param("res")]).toEqual(["0", "0", "1"]);
   release();

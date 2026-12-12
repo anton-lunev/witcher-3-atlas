@@ -11,6 +11,7 @@ import {
   useDataAtom,
 } from "../data/atlas-data.ts";
 import { featureId, merchantKindName } from "../data/catalog.ts";
+import { DETAIL_LINK } from "../ui/classes.ts";
 import { plainGameText, textOf } from "../data/names.ts";
 import {
   type FeatureId,
@@ -149,10 +150,7 @@ export function GwentPlayerSection(props: Props & { readonly region: RegionId })
                   select === undefined ? (
                     <span />
                   ) : (
-                    <Button
-                      onClick={() => select(featureId(id))}
-                      className="text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright"
-                    />
+                    <Button onClick={() => select(featureId(id))} className={DETAIL_LINK} />
                   ),
               }}
             />

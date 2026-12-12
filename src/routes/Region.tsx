@@ -1531,7 +1531,10 @@ function RegionPage(): ReactNode {
       </Suspense>
     );
   const loadingItem = (
-    <p role="status" className={`${PANEL_GLASS} p-2.5 text-w3-body w3-type-body`}>
+    <p
+      role="status"
+      className={`${layout === "side" ? "" : PANEL_GLASS} p-w3-inset text-w3-body w3-type-body`}
+    >
       {t("items.loading")}
     </p>
   );
@@ -1753,6 +1756,7 @@ function RegionPage(): ReactNode {
   const startCard =
     startQuest === undefined || quests === undefined ? null : (
       <QuestStartCard
+        embedded={!desktop}
         quest={startQuest}
         index={quests}
         strings={strings}

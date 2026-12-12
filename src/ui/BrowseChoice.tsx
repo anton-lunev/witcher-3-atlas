@@ -13,8 +13,8 @@ import { FIELD_FRAME, SELECT_OPTION, CONTROL_FRAME, CONTROL_SIZE } from "./class
 
 // A longer label wraps and the pair beside it grows with it, so no choice is cut off; 2 px more
 // above than below puts the caps on the middle (docs/ui.md §9.6, Control labels).
-const TRIGGER = `${FIELD_FRAME} ${CONTROL_SIZE} self-stretch w-full pt-1.5 pb-1 cursor-pointer justify-between gap-2 px-w3-inset text-start w3-type-control data-open:after:visible`;
-const POPUP = `${CONTROL_FRAME} max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`;
+const TRIGGER = `${FIELD_FRAME} ${CONTROL_SIZE} self-stretch w-full py-1 cursor-pointer justify-between gap-2 px-w3-inset text-start w3-type-control data-open:after:visible`;
+const POPUP = `${CONTROL_FRAME} max-h-(--available-height) min-w-(--anchor-width) max-w-(--available-width) overflow-y-auto wrap-anywhere overscroll-y-contain p-1`;
 interface Option {
   readonly value: string;
   readonly label: string;
@@ -49,7 +49,7 @@ export function BrowseChoice(props: {
     >
       {/* Named on the trigger: a hidden <Activity> stops a SelectLabel's link (docs/ui.md 9.2). */}
       <SelectTrigger aria-label={props.label} className={TRIGGER}>
-        <span className="min-w-0 text-pretty wrap-anywhere">
+        <span className="min-w-0 pt-0.5 text-pretty wrap-anywhere">
           <SelectValue />
         </span>
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />

@@ -32,6 +32,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
+import { DETAIL_LINK, LINK_TARGET } from "./classes.ts";
 import { QUALITY } from "./item-quality.ts";
 
 // 1 px on top centres a line's text on its 32 px icon by the caps, as in every row (docs/ui.md §6.8).
@@ -251,7 +252,7 @@ function WhereToGet(props: {
     <Button
       onClick={props.onOpen}
       aria-label={t("items.openLabel", { name: props.name })}
-      className="mt-2 self-start text-start text-w3-quest underline underline-offset-2 transition-colors ease-out hover:text-w3-bright pointer-coarse:min-h-11"
+      className={`${DETAIL_LINK} mt-2 self-start transition-colors ease-out`}
     >
       {t("items.open")}
     </Button>
@@ -506,7 +507,7 @@ function RefLine(props: {
         <Button
           onClick={() => openItem(nameStringId)}
           aria-label={t("items.openLabel", { name })}
-          className={`${ITEM_LINK} ${QUALITY.get(item.quality ?? 1) ?? ""}`}
+          className={`${LINK_TARGET} ${ITEM_LINK} ${QUALITY.get(item.quality ?? 1) ?? ""}`}
         >
           {name}
         </Button>
