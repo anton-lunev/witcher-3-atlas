@@ -14,6 +14,7 @@ import {
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Attribution } from "./Attribution.tsx";
+import { useHydrated } from "./hydrated.ts";
 import { AsyncResult } from "effect/reactivity";
 import {
   featuredContainersAtom,
@@ -57,6 +58,7 @@ import "./world-view.css";
 declare module "react" {
   interface CSSProperties {
     "--u"?: string;
+    "--world-aspect"?: string;
     "--h"?: string;
     "--label-left"?: string;
     "--label-top"?: string;
@@ -300,7 +302,10 @@ export function WorldView(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const ratio = usePixelRatio();
-  const small = useSyncExternalStore(subscribeSmall, isSmall);
+  // The prerender cannot know the width: it sizes the frame by CSS, sends the list for every width
+  // and leaves the painting to the browser, so neither layout shifts once it hydrates.
+  const hydrated = useHydrated();
+  const small = useSyncExternalStore(subscribeSmall, isSmall, () => false);
   const frame = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = frame.current;
@@ -343,7 +348,7 @@ export function WorldView(props: {
         <SearchBox />
       </div>
       {/* Next in the tab order, as it is next at the top left. */}
-      {small || others.length === 0 ? null : (
+      {!hydrated || small || others.length === 0 ? null : (
         <RegionList
           heading={t("home.otherRegions")}
           note={t("home.otherRegionsNote")}
@@ -368,76 +373,78 @@ export function WorldView(props: {
       {/* Only a window too short for TARGET-sized hubs scrolls, and only up and down. */}
       <div
         ref={frame}
-        className="w3-world relative shrink-0 overflow-x-hidden overflow-y-auto max-sm:max-h-[75svh] sm:min-h-0 sm:flex-1"
-        style={small ? { aspectRatio: aspectOf(shown) } : undefined}
+        className="w3-world relative shrink-0 overflow-x-hidden overflow-y-auto max-sm:aspect-(--world-aspect) max-sm:max-h-[75svh] sm:min-h-0 sm:flex-1"
+        style={{ "--world-aspect": aspectOf(shown) }}
       >
-        <div
-          className="relative overflow-clip"
-          style={{ "--u": stage.u, "--h": stage.height, height: "var(--h)" }}
-        >
-          <div className="absolute" style={{ left: stage.left, top: stage.top }}>
-            <img
-              alt=""
-              aria-hidden="true"
-              src={src(file.backdrop)}
-              className="absolute block max-w-none"
-              style={placed(file.backdrop.box, stage.origin)}
-            />
-            <img
-              alt=""
-              aria-hidden="true"
-              src={src(file.edge)}
-              className="absolute block max-w-none"
-              style={placed(file.edge.box, stage.origin)}
-            />
-          </div>
+        {hydrated ? (
           <div
-            // A new layer for the other layout, so the measure observes the labels it draws.
-            key={small ? "list" : "map"}
-            ref={measure}
-            className="absolute"
-            style={{ left: stage.left, top: stage.top }}
+            className="relative overflow-clip"
+            style={{ "--u": stage.u, "--h": stage.height, height: "var(--h)" }}
           >
-            {shown.map((each) => (
-              <HubLink
-                key={each.hub.hub}
-                shown={each}
-                hit={hits.get(each.hub.hub) ?? each.hub.rest.box}
-                origin={stage.origin}
-                src={src}
-                decorative={small}
-                open={card?.hub === each.hub.hub}
-                side={card?.hub === each.hub.hub ? card.side : "right"}
-                onOpenChange={(open) =>
-                  setCard((current) =>
-                    open
-                      ? {
-                          hub: each.hub.hub,
-                          side: cardSide(
-                            each.hub.hub,
-                            shown.map(({ hub }) => hub.hub),
-                            sharingOf(each).length > 0,
-                            completion.status !== "absent",
-                          ),
-                        }
-                      : current?.hub === each.hub.hub
-                        ? undefined
-                        : current,
-                  )
-                }
-                labelEms={widths.get(each.hub.hub)}
-                card={
-                  <RegionCard
-                    region={each.hub.region}
-                    name={each.name}
-                    sharing={sharingOf(each)}
-                    summary={card?.hub === each.hub.hub ? summary : undefined}
-                  />
-                }
+            <div className="absolute" style={{ left: stage.left, top: stage.top }}>
+              <img
+                alt=""
+                aria-hidden="true"
+                src={src(file.backdrop)}
+                className="absolute block max-w-none"
+                style={placed(file.backdrop.box, stage.origin)}
               />
-            ))}
+              <img
+                alt=""
+                aria-hidden="true"
+                src={src(file.edge)}
+                className="absolute block max-w-none"
+                style={placed(file.edge.box, stage.origin)}
+              />
+            </div>
+            <div
+              // A new layer for the other layout, so the measure observes the labels it draws.
+              key={small ? "list" : "map"}
+              ref={measure}
+              className="absolute"
+              style={{ left: stage.left, top: stage.top }}
+            >
+              {shown.map((each) => (
+                <HubLink
+                  key={each.hub.hub}
+                  shown={each}
+                  hit={hits.get(each.hub.hub) ?? each.hub.rest.box}
+                  origin={stage.origin}
+                  src={src}
+                  decorative={small}
+                  open={card?.hub === each.hub.hub}
+                  side={card?.hub === each.hub.hub ? card.side : "right"}
+                  onOpenChange={(open) =>
+                    setCard((current) =>
+                      open
+                        ? {
+                            hub: each.hub.hub,
+                            side: cardSide(
+                              each.hub.hub,
+                              shown.map(({ hub }) => hub.hub),
+                              sharingOf(each).length > 0,
+                              completion.status !== "absent",
+                            ),
+                          }
+                        : current?.hub === each.hub.hub
+                          ? undefined
+                          : current,
+                    )
+                  }
+                  labelEms={widths.get(each.hub.hub)}
+                  card={
+                    <RegionCard
+                      region={each.hub.region}
+                      name={each.name}
+                      sharing={sharingOf(each)}
+                      summary={card?.hub === each.hub.hub ? summary : undefined}
+                    />
+                  }
+                />
+              ))}
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
       {small ? null : (
         <p role="status" className="sr-only">
@@ -447,8 +454,8 @@ export function WorldView(props: {
         </p>
       )}
       {/* The list scrolls, so it ends with the attribution rather than passing under it. */}
-      {small ? (
-        <>
+      {small || !hydrated ? (
+        <div className={hydrated ? "contents" : "contents sm:hidden"}>
           <RegionList
             heading={t("home.allRegions")}
             className="px-2.5 pt-5"
@@ -456,7 +463,7 @@ export function WorldView(props: {
             completion={completion}
           />
           <Attribution data-world-list className="m-2.5 self-start" />
-        </>
+        </div>
       ) : null}
     </nav>
   );

@@ -67,6 +67,9 @@ const migrate = (
   );
 
 const readAtom = runtime.atom((get) => {
+  // A prerender has no reader's storage: its page shows progress loading, as the first browser
+  // render does.
+  if (typeof window === "undefined") return Effect.never;
   const onStorage = (event: StorageEvent): void => {
     if (event.key === PROGRESS_KEY || event.key === null) get.refreshSelf();
   };

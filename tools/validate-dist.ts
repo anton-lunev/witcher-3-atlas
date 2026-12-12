@@ -32,6 +32,7 @@ import {
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
 import { contentHash } from "./hash.ts";
 import { type PageOptions, routePages } from "./route-pages.ts";
+import { checkPublished, checkWorkerRoutes } from "./validate-seo.ts";
 
 export interface DistLimits {
   readonly maxFiles: number;
@@ -730,14 +731,19 @@ export function validateDist(
     if (ART_FOLDERS.some((folder) => name.startsWith(folder)) && !named.has(name))
       problems.add(`file no data file names: ${name}`);
   }
-  for (const name of [
-    "index.html",
-    ...routePages(
-      atlas.regions.map(({ id }) => id),
-      pages,
-    ),
-  ]) {
-    if (!files.has(name)) problems.add(`missing page: ${name}`);
+  // A prerendered build names its own pages (tools/prerender.ts); a plain one copies the shell.
+  if (files.has("pages/site.json")) {
+    for (const problem of checkPublished(distDir, files, atlas)) problems.add(problem);
+  } else {
+    for (const name of [
+      "index.html",
+      ...routePages(
+        atlas.regions.map(({ id }) => id),
+        pages,
+      ),
+    ]) {
+      if (!files.has(name)) problems.add(`missing page: ${name}`);
+    }
   }
   if (!pages.design && files.has("design.html")) problems.add("design page in a deployed build");
   for (const [name, size] of files) {
@@ -781,9 +787,15 @@ if (import.meta.main) {
     options: { deploy: { type: "boolean", default: false } },
     allowPositionals: true,
   });
-  const problems = [
-    ...validateDist(positionals[0] ?? "dist", HOSTING_LIMITS, { design: !values.deploy }),
-  ];
+  const dist = positionals[0] ?? "dist";
+  const problems = [...validateDist(dist, HOSTING_LIMITS, { design: !values.deploy })];
+  // `pnpm run build` prerenders; a dist without its pages is not the deployable one.
+  if (lstatSync(join(dist, "pages/site.json"), { throwIfNoEntry: false }) === undefined)
+    problems.push("not prerendered: run pnpm run build");
+  else {
+    const routes = checkWorkerRoutes(dist, "wrangler.json");
+    if (routes !== undefined) problems.push(routes);
+  }
   const workerProblem = values.deploy ? checkWorkerConfig("wrangler.json") : undefined;
   if (workerProblem !== undefined) problems.push(workerProblem);
   for (const problem of problems) console.error(problem);

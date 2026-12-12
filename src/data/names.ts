@@ -117,7 +117,7 @@ export function namedItemText(
   id: StringId | undefined,
 ): string | undefined {
   const text = textOf(strings, id);
-  return text === undefined ? undefined : itemName(strings, { nameStringId: id });
+  return text === undefined ? undefined : itemName(strings, { nameStringId: id }) || undefined;
 }
 
 function pointFeature(location: QuestLocation): Feature["id"] | undefined {

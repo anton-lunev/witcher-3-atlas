@@ -23,7 +23,6 @@ import { Button } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import {
-  DEFAULT_LOCALE,
   activeLocaleAtom,
   entryAtom,
   failureOf,
@@ -107,13 +106,17 @@ import { zoomBy } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
 import { monsterPinArt, monsterViewArt } from "../map/monsters.ts";
 import { MonsterCard } from "../monsters/MonsterCard.tsx";
-import { bestiaryEntities } from "../monsters/slugs.ts";
+import { useEntityKeys } from "../seo/entity-keys.ts";
+import { releaseServerEntry } from "../seo/server-entry.ts";
+import { rememberEntityRegion } from "../seo/site-rewrite.ts";
 import { MonsterView } from "../monsters/MonsterView.tsx";
 import { OpenMonster } from "../monsters/open-monster.ts";
 import { NestMonsters } from "../monsters/NestMonsters.tsx";
 import { spawnTitle, useMonsters } from "../monsters/useMonsters.ts";
 import { MonsterFilters } from "../ui/MonsterFilters.tsx";
 import { layerExtent } from "../map/region.ts";
+import { useRegionGuide } from "../seo/page-atoms.ts";
+import { SeoArticle } from "../seo/SeoArticle.tsx";
 import { RegionOverview } from "../map/RegionOverview.tsx";
 import {
   mapMarkers,
@@ -209,8 +212,8 @@ import { PlayerMarker } from "../saves/PlayerMarker.tsx";
 // One lazy chunk for item browsing, item sources and merchant/container details.
 const loadItemPanels = () => import("../items/lazy-panels.ts");
 const LazyItemBrowser = lazy(() => loadItemPanels().then((mod) => ({ default: mod.ItemBrowser })));
-const LazyMonsterDialog = lazy(() =>
-  import("../monsters/full/MonsterDialog.tsx").then((mod) => ({ default: mod.MonsterDialog })),
+const LazyEntryDialog = lazy(() =>
+  import("../seo/EntryDialog.tsx").then((mod) => ({ default: mod.EntryDialog })),
 );
 const LazyBestiaryBrowser = lazy(() =>
   import("../monsters/BestiaryBrowser.tsx").then((mod) => ({ default: mod.BestiaryBrowser })),
@@ -617,10 +620,15 @@ function RegionPage(): ReactNode {
   // A stored Gwent tab falls back to Filters until the atlas is known to have a Gwent file.
   const hasItems = successOf(entry)?.search !== undefined;
   const hasBestiary = successOf(entry)?.bestiary !== undefined;
+  // The region's guide, by the address it is published at (the prerender's text, src/seo).
+  const guide = useRegionGuide(id);
+  const guideText =
+    guide?.body === undefined ? undefined : <SeoArticle body={guide.body} headingLevel={2} plain />;
   const leftTab: LeftTab =
     (panelTab === "gwent" && !hasGwent) ||
     (panelTab === "items" && !hasItems) ||
-    (panelTab === "bestiary" && !hasBestiary)
+    (panelTab === "bestiary" && !hasBestiary) ||
+    (panelTab === "guide" && guide?.body === undefined)
       ? "filters"
       : panelTab;
   const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : leftTab;
@@ -632,21 +640,17 @@ function RegionPage(): ReactNode {
     : shownTab === "bestiary";
   const router = useRouter();
   const [entryOpener, setEntryOpener] = useState<HTMLElement>();
-  const englishResult = useOptionalDataAtom(
+  const entities = useEntityKeys(
+    "bestiary",
     bestiaryShown || monsterId !== undefined || search.entity !== undefined,
-    stringsAtom(DEFAULT_LOCALE),
   );
-  const english = successOf(englishResult);
-  const entities =
-    english === undefined || monsters.index === undefined
-      ? undefined
-      : bestiaryEntities(monsters.index.file, english);
   const openEntry =
     entities === undefined
       ? undefined
-      : (id: BestiaryId, opener: HTMLElement) => {
-          const entity = entities.byId.get(id);
+      : (monster: BestiaryId, opener: HTMLElement) => {
+          const entity = entities.byId.get(monster);
           if (entity === undefined) return;
+          rememberEntityRegion(entity, id);
           setEntryOpener(opener);
           setSearch({ entity }, { state: { entitySession: performance.timeOrigin } });
         };
@@ -771,7 +775,11 @@ function RegionPage(): ReactNode {
     const raw = textOf(strings, shown?.titleStringId);
     return raw === undefined ? undefined : plainGameText(raw);
   };
-  usePageTitle([selectedLabel ?? questTitle(startQuest), questTitle(quest), name]);
+  usePageTitle(
+    [selectedLabel ?? questTitle(startQuest), questTitle(quest), name],
+    guide?.head.title,
+    search.entity === undefined,
+  );
   // The place-name zoom, or for an indoor pin the zoom its plan draws at; undefined for an indoor
   // pin without a plan.
   const pinZoom = (feature: Feature): number | undefined => {
@@ -1865,6 +1873,13 @@ function RegionPage(): ReactNode {
               </LeftBox>
             ) : undefined
           }
+          guide={
+            guideText === undefined ? undefined : (
+              <LeftBox>
+                <div className={PANEL_SCROLL}>{guideText}</div>
+              </LeftBox>
+            )
+          }
         />
       </div>
     </div>
@@ -1955,6 +1970,7 @@ function RegionPage(): ReactNode {
       gwent={hasGwent ? checklist : undefined}
       items={hasItems ? browser(shownTab === "items") : undefined}
       bestiary={hasBestiary ? bestiary : undefined}
+      guide={guideText}
     />
   );
   const phoneBefore =
@@ -2223,18 +2239,26 @@ function RegionPage(): ReactNode {
         {search.entity === undefined ? null : (
           <Suspense fallback={null}>
             <OpenQuest value={questOpener}>
-              <LazyMonsterDialog
+              <LazyEntryDialog
                 key={search.entity}
                 entity={search.entity}
-                id={entities?.byEntity.get(search.entity)}
                 region={id}
                 regions={successOf(entry)?.regions ?? []}
-                index={english === undefined ? undefined : monsters.index}
-                failed={monsters.failed || isSettledFailure(englishResult)}
                 strings={strings}
-                opener={pushedEntry ? entryOpener : undefined}
-                onMap={(id) => openMonster(id, true)}
-                onClose={closeEntry}
+                actions={{
+                  opener: pushedEntry ? entryOpener : undefined,
+                  onMonsterMap: (monster) => openMonster(monster, true),
+                  onItemFit: (name) => openItem(name, true),
+                  onOpenItem: (name) => openItem(name),
+                  onRegion: (other, name) =>
+                    void navigate({
+                      to: "/$region",
+                      params: { region: other },
+                      search: parseRegionSearch({ item: itemParam(name) }),
+                    }),
+                  onClose: closeEntry,
+                }}
+                onShown={releaseServerEntry}
               />
             </OpenQuest>
           </Suspense>

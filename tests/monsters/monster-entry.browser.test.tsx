@@ -203,7 +203,7 @@ test("Escape closes an item popover before the journal, which keeps map shortcut
   await userEvent.keyboard("?");
   await quiet();
   expect(page.getByRole("dialog", { name: en.shortcuts.heading }).query()).toBeNull();
-  expect(param("entity")).toBe(entity);
+  expect(location.pathname).toBe(`/${entity}`);
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => param("entity")).toBeNull();
 });
@@ -216,13 +216,15 @@ test("focus previews the row, keyboard opening traps focus and Escape goes back 
   await userEvent.keyboard("{Tab}");
   await expect.element(row()).toHaveFocus();
   await expect.element(page.getByRole("dialog", { name: preview })).toBeVisible();
+  // The entry's address waits for the published slugs, or for the names they fall back to.
+  await expect.element(fromPreview()).toBeEnabled();
   await userEvent.keyboard("{Tab}");
   await expect.element(trigger()).toHaveFocus();
   await userEvent.keyboard("{Tab}");
   await expect.element(fromPreview()).toHaveFocus();
   await userEvent.keyboard("{Enter}");
   await expect.element(dialog()).toBeVisible();
-  expect(param("entity")).toBe(entity);
+  expect(location.pathname).toBe(`/${entity}`);
   await expect.element(dialog().getByRole("heading", { name: wolf, exact: true })).toHaveFocus();
   expect(getComputedStyle(dialog().element()).outlineStyle).toBe("none");
   await userEvent.keyboard("{Tab}");
@@ -252,17 +254,18 @@ test("the view keeps its selection under the entry, and Copy link reopens only t
   }
   await open().click();
   await expect.element(dialog()).toBeVisible();
-  expect(param("monster")).toBe(WOLF);
+  // The address is the entry's own; closing steps back to the view.
+  expect(location.pathname).toBe(`/${entity}`);
   await button(full.copy).click();
   await expect.poll(() => write.mock.calls.length).toBe(1);
   const link = new URL(write.mock.calls[0]![0]);
-  expect([...link.searchParams]).toEqual([["entity", entity]]);
+  expect(link.pathname + link.search).toBe(`/${entity}`);
   await close().click();
   await expect.element(open()).toHaveFocus();
   expect(param("monster")).toBe(WOLF);
   router.history.push(link.pathname + link.search);
   await expect.element(dialog()).toBeVisible();
-  expect(param("monster")).toBeNull();
+  expect(router.state.location.search.monster).toBeUndefined();
   await button(fill(full.mapOf, { name: wolf })).click();
   await expect.poll(() => param("monster")).toBe(WOLF);
   expect(param("entity")).toBeNull();
@@ -301,13 +304,12 @@ test("Escape dismisses the picture and manual copy one layer at a time", async (
   await expect.element(enlarge).toHaveFocus();
   await userEvent.keyboard("q");
   await quiet();
-  expect(param("monster")).toBe(WOLF);
-  expect(param("entity")).toBe(entity);
+  expect(location.pathname).toBe(`/${entity}`);
   await button(full.copy).click();
   await expect.element(page.getByRole("textbox", { name: en.share.manual })).toHaveFocus();
   await userEvent.keyboard("{Escape}");
   await expect.element(button(full.copy)).toHaveFocus();
-  expect(param("entity")).toBe(entity);
+  expect(location.pathname).toBe(`/${entity}`);
   await userEvent.keyboard("{Escape}");
   await expect.element(open()).toHaveFocus();
   expect(param("entity")).toBeNull();

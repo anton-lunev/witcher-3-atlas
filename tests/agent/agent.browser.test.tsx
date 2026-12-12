@@ -1627,6 +1627,28 @@ test.each([
   },
 );
 
+test("history restores the language of the URL after switching languages", async () => {
+  onTestFinished(async () => {
+    await i18n.changeLanguage("en");
+    document.documentElement.lang = "en";
+  });
+  const { router } = await openApp("/");
+  await expect.element(page.getByRole("link", { name: en.nav.about })).toBeVisible();
+  await act({ ref: en.nav.about, action: "press" });
+  await expect.poll(() => location.pathname).toBe("/about");
+  await act(
+    { ref: fill(en.language.choose, { name: "English" }), action: "press" },
+    { ref: "Русский", action: "press" },
+  );
+  await expect.poll(() => location.pathname).toBe("/ru/about");
+  router.history.back();
+  await expect.poll(() => location.pathname).toBe("/");
+  await expect.poll(() => document.documentElement.lang).toBe("en");
+  router.history.forward();
+  await expect.poll(() => location.pathname).toBe("/ru/about");
+  await expect.poll(() => document.documentElement.lang).toBe("ru");
+});
+
 test("an agent opens the language menu and picks each language by its own name", async () => {
   onTestFinished(async () => {
     await i18n.changeLanguage("en");
@@ -1948,6 +1970,8 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
   await visible(fromPreview);
   expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([fromPreview, mapPreview]));
   expect(duplicates()).toEqual([]);
+  // The entry's address waits for the published slugs, or for the names they fall back to.
+  await expect.element(page.getByRole("button", { name: fromPreview, exact: true })).toBeEnabled();
   await act({ ref: fromPreview, action: "press" });
   await visible(spoilers);
   await visible(oil);
@@ -1978,8 +2002,8 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
   await act({ ref: done, action: "press" });
   await act({ ref: full.copy, action: "press" });
   await expect
-    .poll(() => new URL(write.mock.lastCall?.[0] ?? location.origin).searchParams.get("entity"))
-    .toBe("bestiary/fixture-wolf");
+    .poll(() => new URL(write.mock.lastCall?.[0] ?? location.origin).pathname)
+    .toBe("/bestiary/fixture-wolf");
   await act({ ref: close, action: "press" });
   await expect.poll(() => param("entity")).toBeNull();
   await act({ ref: preview, action: "setOpen", args: [true] });
@@ -2002,6 +2026,7 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
   await act({ ref: mapPreview, action: "press" });
   await expect.poll(() => param("monster")).toBe(WOLF);
   await visible(open);
+  await expect.element(page.getByRole("button", { name: open, exact: true })).toBeEnabled();
   await act({ ref: open, action: "press" });
   await visible(oil);
   await act({ ref: oil, action: "press" });
@@ -2151,4 +2176,124 @@ test("an agent opens a monster that drops an item from the item's view, each nam
     )
     .toBeVisible();
   expect(duplicates()).toEqual([]);
+});
+
+const seoPage = (path: string, kind: "region" | "index", heading: string) => ({
+  path,
+  head: { title: heading, description: heading, lang: "en", alternates: [], jsonLd: [] },
+  body: {
+    kind,
+    heading,
+    intro: [`${heading} intro.`],
+    facts: [],
+    sections: [
+      { heading: "Monsters", links: [{ href: "/bestiary/fixture-wolf", text: "Fixture Wolf" }] },
+    ],
+    breadcrumbs: [
+      { href: "/", text: "The Witcher 3 Atlas" },
+      { href: path, text: heading },
+    ],
+  },
+});
+
+test("an agent opens a region's guide tab and reads its links, each name once", async () => {
+  serve({
+    ...FILES,
+    "/pages/fixture-land.json": seoPage("/fixture-land", "region", "Fixture Land map"),
+  });
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(page.getByRole("tab", { name: en.seo.guide.tab })).toBeVisible();
+  await act({ ref: en.layout.choose, action: "setValue", args: ["guide"] });
+  const link = fill(en.seo.followSection, {
+    text: "Fixture Wolf",
+    section: "Monsters",
+    scope: "Fixture Land map",
+  });
+  await expect.element(page.getByRole("link", { name: link })).toBeVisible();
+  expect(expectEveryoneNamed()).toContain(link);
+  expect(duplicates()).toEqual([]);
+  await showTab("filters");
+  await expect.element(legend()).toBeVisible();
+});
+
+test("an agent reads the bestiary index and goes home from it", async () => {
+  serve({
+    ...FILES,
+    "/pages/bestiary.json": seoPage("/bestiary", "index", "Bestiary"),
+    "/pages/index.json": {
+      path: "/",
+      head: { title: "Fixture Home", description: "Home", lang: "en", alternates: [], jsonLd: [] },
+    },
+    "/pages/about.json": {
+      path: "/about",
+      head: {
+        title: "Fixture About",
+        description: "About",
+        lang: "en",
+        alternates: [],
+        jsonLd: [],
+      },
+    },
+  });
+  await openApp("/bestiary");
+  await expect.element(page.getByRole("heading", { level: 1, name: "Bestiary" })).toBeVisible();
+  const home = fill(en.seo.follow, { text: "The Witcher 3 Atlas", scope: "Bestiary" });
+  const wolf = fill(en.seo.followSection, {
+    text: "Fixture Wolf",
+    section: "Monsters",
+    scope: "Bestiary",
+  });
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([en.nav.home, home, wolf]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.nav.home, action: "press" });
+  await expect.poll(() => location.pathname).toBe("/");
+  const canonical = () => document.querySelector('link[rel="canonical"]')?.getAttribute("href");
+  await expect.poll(canonical).toBe(location.origin + "/");
+  expect(document.title).toBe("Fixture Home");
+  await act({ ref: en.nav.about, action: "press" });
+  await expect.poll(canonical).toBe(location.origin + "/about");
+  expect(document.title).toBe("Fixture About");
+});
+
+test("an agent can distinguish two entries with the same name in one index section", async () => {
+  const index = seoPage("/bestiary", "index", "Bestiary");
+  index.body.sections[0]!.links.push({ href: "/bestiary/fixture-wolf-2", text: "Fixture Wolf" });
+  serve({ ...FILES, "/pages/bestiary.json": index });
+  await openApp("/bestiary");
+  await expect.element(page.getByRole("heading", { level: 1, name: "Bestiary" })).toBeVisible();
+  expect(expectEveryoneNamed().filter((name) => name.includes("Fixture Wolf"))).toHaveLength(2);
+  expect(duplicates()).toEqual([]);
+});
+
+test("an agent reads an item's entry over the map and closes it, each name once", async () => {
+  serve(CATALOG_FILES);
+  await openApp("/fixture-land?entity=items/fixture-sword");
+  const dialog = page.getByRole("dialog", {
+    name: fill(en.items.dialog, { name: "Fixture Sword" }),
+  });
+  await expect.element(dialog).toBeVisible();
+  await expect.poll(() => location.pathname).toBe("/items/fixture-sword");
+  const close = fill(en.items.closeLabel, {
+    heading: fill(en.items.heading, { name: "Fixture Sword" }),
+  });
+  await expect.element(page.getByRole("button", { name: close })).toBeVisible();
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([close, en.share.item, en.items.fit]),
+  );
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  await act({ ref: en.share.item, action: "press" });
+  await expect.poll(() => copy.mock.lastCall?.[0]).toBe(location.origin + "/items/fixture-sword");
+  expect(duplicates()).toEqual([]);
+  await act({ ref: close, action: "press" });
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+});
+
+test("an agent shows an item's sources on the map from its entry", async () => {
+  serve(CATALOG_FILES);
+  await openApp("/fixture-land?entity=items/fixture-sword");
+  await expect.element(page.getByRole("button", { name: en.items.fit })).toBeVisible();
+  await act({ ref: en.items.fit, action: "press" });
+  await expect.poll(() => param("item")).toBe("9000702");
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
 });

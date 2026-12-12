@@ -18,6 +18,8 @@ export function MonsterPicture(props: {
   readonly src: string;
   readonly name: string;
   readonly title: string;
+  // The full entry is server-rendered, so it holds the picture's box before the file loads.
+  readonly sized?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -29,7 +31,13 @@ export function MonsterPicture(props: {
         className="w3-sel-map relative mx-auto block w-full max-w-64 cursor-zoom-in"
         aria-label={t("monster.pictureEnlarge", { name })}
       >
-        <img src={props.src} alt="" className="block h-auto w-full" />
+        {/* The size nearly every bestiary picture has; h-auto takes the file's own once loaded. */}
+        <img
+          src={props.src}
+          alt=""
+          {...(props.sized === true ? { width: 654, height: 727 } : {})}
+          className="block h-auto w-full"
+        />
       </DialogTrigger>
       {open ? (
         <HotkeysProvider scope={scope} exclusive>

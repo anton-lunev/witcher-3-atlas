@@ -1,0 +1,483 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, vi } from "vitest";
+import { indexPage, itemPage, monsterPage } from "../src/seo/build-pages.ts";
+import {
+  entityPages,
+  entryRenderer,
+  hubPages,
+  loadInputs,
+  renderFrame,
+  renderHub,
+  trackRequest,
+} from "../src/seo/entry-server.tsx";
+import type { EntryRecord } from "../src/seo/page-data.ts";
+import { documentHtml, FRAME_SLOTS, fillFrame, siteOrigin } from "../src/seo/page-html.ts";
+import { SHARDS, entryShardUrl, framesUrl, shardOf, siteUrl } from "../src/seo/shards.ts";
+import {
+  DEFAULT_SITE,
+  ENTITY_TYPES,
+  entityPath,
+  parseEntityPath,
+  siteConfig,
+  splitLocale,
+  type SiteConfig,
+} from "../src/seo/site.ts";
+import { siteRewrite } from "../src/seo/site-rewrite.ts";
+import { EMPTY_BOOK, aliasesOf, assignSlugs, slugOf } from "../src/seo/slugs.ts";
+import { createWorker, entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
+import { runExtract } from "../tools/extract/run.ts";
+import { checkPublished } from "../tools/validate-seo.ts";
+import { emptyDir, fixtureGame, readJson } from "./extraction/helpers.ts";
+
+const origin = "https://atlas.example";
+const template =
+  '<html lang="en"><head><title>Atlas</title></head><body><div id="root"></div></body></html>';
+const PREFIXED: SiteConfig = { ...DEFAULT_SITE, englishPrefix: true };
+
+test("distribution checks flag broken sitemap targets and missing Worker entries", async () => {
+  const out = emptyDir();
+  const atlas = await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
+  const files = new Map<string, number>();
+  const put = (file: string, text: string) => {
+    writeFileSync(join(out, file), text);
+    files.set(file, text.length);
+  };
+  mkdirSync(join(out, "pages/en/items"), { recursive: true });
+  put("pages/site.json", JSON.stringify({ site: DEFAULT_SITE, build: "test", origin }));
+  put(
+    "sitemap.xml",
+    `<sitemapindex><sitemap><loc>${origin}/sitemap-hubs.xml</loc></sitemap></sitemapindex>`,
+  );
+  put("sitemap-hubs.xml", `<urlset><url><loc>${origin}/missing</loc></url></urlset>`);
+  const sword = record("/items/sword", "Sword");
+  const shard = `pages/en/items/${shardOf("sword", "items")}`;
+  put(`${shard}.json`, JSON.stringify({ sword: sword.page }));
+  put(`${shard}.entries.json`, "{}");
+  const problems = checkPublished(out, files, atlas).join("\n");
+  expect(problems).toContain("sitemap-hubs.xml");
+  expect(problems).toContain("sitemap-en-items.xml");
+  expect(problems).toContain("/items/sword");
+});
+
+const frameOf = (root: string, scripts = ""): string =>
+  documentHtml(template, {
+    lang: "en",
+    head: FRAME_SLOTS.head,
+    root,
+    scripts,
+    entry: FRAME_SLOTS.entry,
+  });
+
+const pathOf = (url: URL | string | undefined): string | undefined =>
+  url instanceof URL ? url.pathname + url.search : url;
+
+test("origin normalization keeps canonical URLs on the intended host", () => {
+  expect(siteOrigin(origin + "/")).toBe(origin);
+  for (const suffix of ["/en", "?v=1", "#part"])
+    expect(() => siteOrigin(origin + suffix)).toThrow();
+  expect(() => siteOrigin("https://me@atlas.example")).toThrow();
+});
+
+test("game text stays literal in a document and in a frame's slots", () => {
+  const html = documentHtml(template, {
+    lang: "ru",
+    head: "<title>$& $'</title>",
+    root: "<p>$&</p>",
+    scripts: "<script>1</script>",
+    entry: "<div>$$</div>",
+  });
+  expect(html).toContain('<html lang="ru">');
+  expect(html).toContain("<title>$& $'</title>");
+  expect(html).toContain('<div id="root"><p>$&</p></div>');
+  expect(html).toContain('<div id="atlas-entry"><div>$$</div></div>');
+  expect(html.indexOf("atlas-entry")).toBeLessThan(html.indexOf("<script>1"));
+  expect(() =>
+    documentHtml("<html></html>", { lang: "en", head: "", root: "", scripts: "" }),
+  ).toThrow();
+  expect(fillFrame(frameOf(""), { head: "<title>$'</title>", entry: "$&" })).toContain(
+    '<div id="atlas-entry">$&</div>',
+  );
+});
+
+test("addresses name one language, and English is unprefixed unless the build says so", () => {
+  expect(parseEntityPath("/bestiary/griffins", DEFAULT_SITE)).toEqual({
+    lang: "en",
+    type: "bestiary",
+    slug: "griffins",
+  });
+  expect(parseEntityPath("/ru/items/aerondight", DEFAULT_SITE)).toEqual({
+    lang: "ru",
+    type: "items",
+    slug: "aerondight",
+  });
+  for (const path of [
+    "/en/bestiary/griffins",
+    "/de/bestiary/griffins",
+    "/bestiary",
+    "/bestiary/Griffins",
+    "/bestiary/a/b",
+    "/bestiary/griffins/",
+    "/velen-novigrad",
+  ])
+    expect(parseEntityPath(path, DEFAULT_SITE)).toBeUndefined();
+  expect(parseEntityPath("/bestiary/griffins", PREFIXED)).toBeUndefined();
+  expect(parseEntityPath("/en/bestiary/griffins", PREFIXED)?.lang).toBe("en");
+  for (const path of ["/bestiary/griffins", "/ru/items/aerondight"]) {
+    const address = parseEntityPath(path, DEFAULT_SITE);
+    expect(address && entityPath(address, DEFAULT_SITE)).toBe(path);
+  }
+  expect(splitLocale("/ru", DEFAULT_SITE)).toEqual({ lang: "ru", path: "/" });
+  expect(splitLocale("/ru/about/", DEFAULT_SITE)).toBeUndefined();
+  expect(siteConfig({})).toEqual(DEFAULT_SITE);
+  expect(
+    siteConfig({
+      ATLAS_EN_PREFIX: "1",
+      ATLAS_STATIC_TYPES: "bestiary,items",
+      ATLAS_WORKER_TYPES: "",
+    }),
+  ).toEqual({ englishPrefix: true, staticTypes: ["bestiary", "items"], workerTypes: [] });
+  expect(() => siteConfig({ ATLAS_STATIC_TYPES: "quests" })).toThrow();
+  expect(() => siteConfig({ ATLAS_STATIC_TYPES: "items" })).toThrow();
+  for (const type of ENTITY_TYPES) {
+    const shard = shardOf("griffins", type);
+    expect(shard).toBeGreaterThanOrEqual(0);
+    expect(shard).toBeLessThan(SHARDS[type]);
+  }
+  // FNV-1a of "griffins": the Worker, the build and the browser must agree on it.
+  expect(shardOf("griffins", "items")).toBe(0xdbecf25d % SHARDS.items);
+});
+
+test("the router sees a region with the entry open, and the address bar the entry's own path", () => {
+  let lang: "en" | "ru" = "en";
+  const rewrite = siteRewrite(
+    DEFAULT_SITE,
+    "velen-novigrad",
+    () => lang,
+    (named) => {
+      lang = named;
+    },
+  );
+  const input = (path: string) => rewrite.input?.({ url: new URL(origin + path) }) ?? undefined;
+  const output = (path: string) => rewrite.output?.({ url: new URL(origin + path) }) ?? undefined;
+  expect(pathOf(input("/ru/bestiary/griffins"))).toBe("/velen-novigrad?entity=bestiary%2Fgriffins");
+  expect(lang).toBe("ru");
+  expect(pathOf(input("/ru/skellige?entity=bestiary/griffins&x=1"))).toBe(
+    "/skellige?entity=bestiary/griffins&x=1",
+  );
+  expect(pathOf(input("/ru/about?entity=bestiary/griffins"))).toBe("/about");
+  // An entry the session has not seen opens over the region last shown.
+  expect(pathOf(input("/ru/items/aerondight"))).toBe("/skellige?entity=items%2Faerondight");
+  expect(input("/en/about")).toBeUndefined();
+  expect(pathOf(output("/skellige?entity=items/aerondight&x=1"))).toBe("/ru/items/aerondight");
+  lang = "en";
+  expect(pathOf(output("/about"))).toBe("/about");
+});
+
+test("slugs stay with their entries, and a rename keeps the old slug as a redirect", () => {
+  expect(slugOf("  Vélite’s Wolves! ")).toBe("velites-wolves");
+  const first = assignSlugs([
+    { id: "B", name: "Wolf" },
+    { id: "A", name: "Wolf" },
+    { id: "C", name: "Index" },
+    { id: "D", name: "" },
+  ]);
+  expect(first).toEqual({
+    A: { slug: "wolf" },
+    B: { slug: "wolf-b" },
+    C: { slug: "index-c" },
+    D: { slug: "d" },
+  });
+  expect(
+    assignSlugs([
+      { id: "A", name: "Wolf" },
+      { id: "D", name: "" },
+      { id: "C", name: "Index" },
+      { id: "B", name: "Wolf" },
+    ]),
+  ).toEqual(first);
+  const renamed = assignSlugs(
+    [
+      { id: "A", name: "Dire Wolf" },
+      { id: "B", name: "Wolf" },
+      { id: "E", name: "Wolf" },
+    ],
+    first,
+  );
+  expect(renamed["A"]).toEqual({ slug: "dire-wolf", aliases: ["wolf"] });
+  expect([...aliasesOf(renamed, new Map([["A", "dire-wolf"]]))]).toEqual([["wolf", "dire-wolf"]]);
+  expect([...aliasesOf(renamed, new Map([["B", "wolf-b"]]))]).toEqual([]);
+  // The old slug is never given away: not to the other entry of that name, nor to a new one.
+  expect(renamed["B"]).toEqual({ slug: "wolf-b" });
+  expect(renamed["E"]).toEqual({ slug: "wolf-e" });
+  // A removed entry keeps its slug reserved.
+  expect(renamed["C"]).toEqual({ slug: "index-c" });
+  expect(assignSlugs([{ id: "A", name: "Dire Wolf" }], renamed)).toEqual(renamed);
+  expect(assignSlugs([{ id: "A", name: "Wolf" }], renamed)["A"]).toEqual({
+    slug: "wolf",
+    aliases: ["dire-wolf"],
+  });
+  // A new entry whose ID sorts first and whose name gives the same slug does not take the
+  // published one: the old link still opens its own entry.
+  const added = assignSlugs(
+    [
+      { id: "0", name: "Wolf" },
+      { id: "A", name: "Wolf" },
+      { id: "B", name: "Wolf" },
+    ],
+    first,
+  );
+  expect(added["A"]).toEqual({ slug: "wolf" });
+  expect(added["B"]).toEqual({ slug: "wolf-b" });
+  expect(added["0"]).toEqual({ slug: "wolf-0" });
+});
+
+test("a name without URL words takes the entry's tag before its ID", () => {
+  expect(
+    assignSlugs([
+      { id: "G1", name: "", fallback: "Ghoul_Tag" },
+      { id: "G2", name: "Гуль", fallback: "alghoul" },
+      { id: "G3", name: "", fallback: "" },
+    ]),
+  ).toEqual({ G1: { slug: "ghoul-tag" }, G2: { slug: "alghoul" }, G3: { slug: "g3" } });
+});
+
+const record = (path: string, title: string): EntryRecord => ({
+  page: {
+    path,
+    map: "skellige",
+    head: {
+      title,
+      description: title,
+      lang: "en",
+      alternates: [{ lang: "en", path }],
+      jsonLd: [{ title }],
+    },
+  },
+  entry: `<div role="dialog"><h1>${title}</h1></div>`,
+});
+
+test("the Worker answers entries, renamed and unknown ones, and keeps a page per build", async () => {
+  const title = 'A "$&" </script><script>alert(1)</script>';
+  const frame = frameOf("<main></main>");
+  const frames: FramesFile = {
+    lang: "en",
+    regions: { skellige: frame },
+    fallback: frame,
+    notFound: "<p>Missing</p>",
+  };
+  const site: SiteFile = { build: "v1", origin, site: DEFAULT_SITE };
+  const sword = { lang: "en", type: "items", slug: "sword" } as const;
+  const files = new Map<string, unknown>([
+    [siteUrl("/"), site],
+    [framesUrl("/", "en"), frames],
+    [entryShardUrl("/", sword), { sword: record("/items/sword", title) }],
+    [entryShardUrl("/", { ...sword, slug: "old-sword" }), { "old-sword": "sword" }],
+  ]);
+  const fetch = vi.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    return files.has(path)
+      ? Response.json(files.get(path))
+      : new Response("asset", { status: path.endsWith(".json") ? 404 : 200 });
+  });
+  const cache = new Map<string, Response>();
+  const put = vi.fn(async (key: Request, response: Response) => {
+    cache.set(key.url, response);
+  });
+  vi.stubGlobal("caches", {
+    open: async () => ({ match: async (key: Request) => cache.get(key.url)?.clone(), put }),
+  });
+  const worker = createWorker();
+  const get = async (url: string, method = "GET", handler = worker) => {
+    const waiting: Array<Promise<unknown>> = [];
+    const response = await handler.fetch(
+      new Request(origin + url, { method }),
+      { ASSETS: { fetch } },
+      { waitUntil: (promise) => void waiting.push(promise) },
+    );
+    await Promise.all(waiting);
+    return response;
+  };
+  try {
+    fetch.mockResolvedValueOnce(new Response(null, { status: 429 }));
+    expect((await get("/items/sword")).status).toBe(429);
+    fetch.mockResolvedValueOnce(new Response("<html>Unavailable</html>"));
+    expect((await get("/items/sword")).status).toBe(503);
+    fetch.mockRejectedValueOnce(new Error("Unavailable"));
+    expect((await get("/items/sword")).status).toBe(503);
+    expect(await (await get("/about")).text()).toBe("asset");
+    const renamed = await get("/items/old-sword?q=1");
+    expect(renamed.status).toBe(301);
+    expect(renamed.headers.get("location")).toBe(`${origin}/items/sword?q=1`);
+    const slash = await get("/items/sword/");
+    expect(slash.status).toBe(301);
+    expect(slash.headers.get("location")).toBe(`${origin}/items/sword`);
+    const missing = await get("/items/constructor");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("x-robots-tag")).toBe("noindex");
+    expect(await missing.text()).toBe("<p>Missing</p>");
+    expect((await get("/items/missing", "HEAD")).body).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+    const response = await get("/items/sword?q=%0D%0AX-Test:1");
+    expect(response.headers.has("x-test")).toBe(false);
+    const html = await response.text();
+    expect(html).toContain("A &quot;$&amp;&quot; &lt;/script&gt;");
+    expect(html).toContain(`<link rel="canonical" href="${origin}/items/sword" />`);
+    expect(html.match(/<h1\b/gu)).toHaveLength(1);
+    expect(html).toBe(entityHtml(frames, origin, record("/items/sword", title)));
+    expect(cache.get(`${origin}/items/sword?build=v1`)?.headers.get("cache-control")).toContain(
+      "max-age=86400",
+    );
+    const hit = await get("/items/sword");
+    expect(await hit.text()).toBe(html);
+    expect(hit.headers.get("cache-control")).toContain("max-age=0");
+    expect((await get("/items/sword", "HEAD")).body).toBeNull();
+    expect(put).toHaveBeenCalledOnce();
+    // English under /en: an old unprefixed address moves to its English page.
+    files.set(siteUrl("/"), { ...site, site: PREFIXED });
+    const moved = await get("/skellige?x=1", "GET", createWorker());
+    expect(moved.headers.get("location")).toBe(`${origin}/en/skellige?x=1`);
+    for (const path of ["/de/items/bad", "/items/%zz", "/missing.js", "/missing"]) {
+      expect(await (await get(path, "GET", createWorker())).text(), path).toBe("asset");
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("fixture hubs, frames and entries render as the app renders them", async () => {
+  const out = emptyDir();
+  await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
+  const read = (path: string): unknown => readJson(join(out, path));
+  vi.stubGlobal("fetch", (input: string) => {
+    const path = join(out, decodeURIComponent(input.split("?")[0] ?? ""));
+    return trackRequest(
+      Promise.resolve(
+        existsSync(path) ? new Response(readFileSync(path)) : new Response(null, { status: 404 }),
+      ),
+    );
+  });
+  try {
+    const { inputs, book } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    for (const entry of inputs.bestiary.entries) expect(book.bestiary[entry.id]).toBeDefined();
+    const hubs = hubPages(inputs, read);
+    const paths = hubs.map((hub) => hub.page.path);
+    for (const path of ["/", "/about", "/fixture-land", "/bestiary", "/items", "/ru"])
+      expect(paths).toContain(path);
+    for (const hub of hubs) {
+      const { root, scripts } = await renderHub(hub, DEFAULT_SITE);
+      expect(root.match(/<h1\b/gu), hub.page.path).toHaveLength(1);
+      expect(scripts).toContain("$_TSR");
+    }
+    const guide = hubs.find((hub) => hub.page.path === "/fixture-land");
+    expect(guide?.page.body?.sections.flatMap((section) => section.links)).toContainEqual({
+      href: "/bestiary/fixture-wolf",
+      text: "Fixture Wolf",
+    });
+    const frame = await renderFrame("en", "fixture-land", DEFAULT_SITE);
+    expect(frame.root).not.toMatch(/<h1\b/u);
+    const shell = frameOf(frame.root, frame.scripts);
+    const frames: FramesFile = {
+      lang: "en",
+      regions: { "fixture-land": shell },
+      fallback: shell,
+      notFound: "",
+    };
+    const english = entityPages(inputs).filter((page) => page.head.lang === "en");
+    expect(english.map((page) => page.path)).toContain("/bestiary/fixture-wolf");
+    const renderer = await entryRenderer("en", DEFAULT_SITE, inputs.slugs);
+    try {
+      for (const page of english) {
+        const entry = await renderer.render(page);
+        expect(entry).toContain('role="dialog"');
+        const heading = entry.match(/<h1\b[^>]*>(.*?)<\/h1>/u)?.[1]?.replaceAll(/<[^>]+>/gu, "");
+        expect(heading, page.path).toContain(page.head.title.split(" – ")[0]);
+        const html = entityHtml(frames, origin, { page, entry });
+        expect(html.match(/<h1\b/gu), page.path).toHaveLength(1);
+        expect(html).toContain(`<link rel="canonical" href="${origin}${page.path}" />`);
+      }
+      const wolf = english.find((page) => page.path === "/bestiary/fixture-wolf");
+      if (wolf === undefined) throw new Error("Missing wolf");
+      const timers = vi.spyOn(globalThis, "setTimeout");
+      try {
+        expect(await renderer.render(wolf)).toContain("Fixture Wolf");
+        expect(timers.mock.calls.filter(([, delay]) => delay === 0)).toHaveLength(0);
+      } finally {
+        timers.mockRestore();
+      }
+    } finally {
+      renderer.dispose();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("item and monster metadata match the dialog names and map counts", async () => {
+  const out = emptyDir();
+  await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
+  const { inputs } = await loadInputs(
+    (path) => readJson(join(out, path)),
+    origin,
+    DEFAULT_SITE,
+    EMPTY_BOOK,
+  );
+  const root = inputs.search.items.find((item) => item.nameStringId === "9000700")!;
+  const wolf = inputs.bestiary.entries[0]!;
+  const data = {
+    ...inputs,
+    strings: {
+      ...inputs.strings,
+      en: {
+        ...inputs.strings.en,
+        strings: {
+          ...inputs.strings.en.strings,
+          [root.nameStringId]: "Fixture Root - untranslated",
+          [wolf.nameStringId!]: " ",
+        },
+      },
+    },
+  };
+  const page = itemPage(data, root, "en");
+  expect.soft(page.head.title).not.toContain("untranslated");
+  expect.soft(page.head.description).not.toContain(": .");
+  expect.soft(page.head.description).toContain("3 places");
+  expect.soft(monsterPage(data, wolf, "en").head.title).toContain("Unknown monster");
+  const links = indexPage(data, "bestiary", "en").body?.sections.flatMap(
+    (section) => section.links,
+  );
+  expect(links?.map((link) => link.text)).toContain("Unknown monster");
+});
+
+test("server dialogs use pinned slugs when removed entries still own the short names", async () => {
+  const out = emptyDir();
+  await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
+  const read = (path: string): unknown => readJson(join(out, path));
+  const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, {
+    bestiary: { removed: { slug: "fixture-wolf" } },
+    items: { removed: { slug: "fixture-sword" } },
+  });
+  vi.stubGlobal("fetch", (input: string) => {
+    const path = join(out, input);
+    return trackRequest(
+      Promise.resolve(
+        existsSync(path) ? new Response(readFileSync(path)) : new Response(null, { status: 404 }),
+      ),
+    );
+  });
+  const renderer = await entryRenderer("en", DEFAULT_SITE, inputs.slugs);
+  try {
+    for (const [prefix, name] of [
+      ["/bestiary/fixture-wolf-", "Fixture Wolf"],
+      ["/items/fixture-sword-", "Fixture Sword"],
+    ] as const) {
+      const page = entityPages(inputs).find((each) => each.path.startsWith(prefix));
+      if (page === undefined) throw new Error(prefix);
+      const html = await renderer.render(page);
+      expect(html.match(/<h1\b[^>]*>(.*?)<\/h1>/u)?.[1]).toContain(name);
+    }
+  } finally {
+    renderer.dispose();
+    vi.unstubAllGlobals();
+  }
+});

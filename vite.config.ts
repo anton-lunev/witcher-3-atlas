@@ -4,7 +4,9 @@ import react from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig } from "vite";
 
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
+  // The prerender bundle needs no copy of the game data.
+  ...(isSsrBuild === true ? { build: { copyPublicDir: false } } : {}),
   plugins: [
     react({ compiler: true }),
     tailwindcss(),
@@ -13,4 +15,4 @@ export default defineConfig({
       : []),
   ],
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
-});
+}));

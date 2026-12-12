@@ -120,7 +120,11 @@ function subscribePixelRatio(onChange: () => void): () => void {
 
 const pixelRatio = (): number => window.devicePixelRatio;
 
-export const usePixelRatio = (): number => useSyncExternalStore(subscribePixelRatio, pixelRatio);
+// The prerender has no screen; hydration starts at 1 and the real ratio follows.
+const serverPixelRatio = (): number => 1;
+
+export const usePixelRatio = (): number =>
+  useSyncExternalStore(subscribePixelRatio, pixelRatio, serverPixelRatio);
 
 const symbolsByFile = memoize(
   (file: UiElementsFile): ReadonlyMap<string, UiSymbolArt> =>

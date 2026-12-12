@@ -15,16 +15,19 @@ export function CardHeader(props: {
   readonly room: keyof typeof TITLE_ROOM;
   readonly controls: ReactNode;
   readonly children?: ReactNode;
+  // 1 for an entry dialog, which is the page's subject at the entry's own address.
+  readonly level?: 1 | 3;
 }): ReactNode {
+  const Title = props.level === 1 ? "h1" : "h3";
   return (
     <div className="relative shrink-0">
-      <h3
+      <Title
         ref={props.titleRef}
         tabIndex={props.titleRef === undefined ? undefined : -1}
         className={`${TITLE_ROOM[props.room]} ${CARD_TITLE} focus:outline-none!`}
       >
         {props.title}
-      </h3>
+      </Title>
       {props.children}
       <div className="absolute top-0 right-1 flex">{props.controls}</div>
     </div>
