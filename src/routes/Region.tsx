@@ -15,13 +15,13 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
-import type { LoadedRegion } from "../data/atlas-data.ts";
 import {
   activeLocaleAtom,
   entryAtom,
@@ -134,7 +134,6 @@ import { QuestStartCard } from "../quests/QuestStartCard.tsx";
 import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { useTrackerClearance } from "./tracker-clearance.ts";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
-import type { ShortcutId } from "../shortcuts/registry.ts";
 import { ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria, useShortcutTooltip } from "../shortcuts/useShortcutAria.ts";
@@ -277,8 +276,9 @@ function RegionMapShortcuts(props: {
   readonly map: OlMap | undefined;
   readonly dialogOpen: boolean;
   readonly onStepPin: (direction: 1 | -1) => void;
-  readonly handlers: Readonly<
-    Record<Exclude<ShortcutId, "nextPin" | "previousPin">, (() => void) | undefined>
+  readonly handlers: Omit<
+    ComponentProps<typeof MapShortcuts>["handlers"],
+    "nextPin" | "previousPin"
   >;
 }): ReactNode {
   const mapFocused = useSyncExternalStore(
@@ -296,27 +296,24 @@ function RegionMapShortcuts(props: {
   );
 }
 
-// Keeps card/tracker DOM box updates out of RegionPage state so opening or closing a card skips a second full render.
-function TrackerClearance(props: {
-  readonly trackerAtom: Atom.Atom<HTMLDivElement | null>;
-  readonly cardAtom: Atom.Atom<HTMLDivElement | null>;
+type ElementAtom = Atom.Atom<HTMLDivElement | null>;
+
+interface CardPlacement {
+  readonly cardAtom: ElementAtom;
   readonly desktop: boolean;
-}): null {
+}
+
+// Keeps card/tracker DOM box updates out of RegionPage state so opening or closing a card skips a second full render.
+function TrackerClearance(props: CardPlacement & { readonly trackerAtom: ElementAtom }): null {
   const tracker = useAtomValue(props.trackerAtom);
   const card = useAtomValue(props.cardAtom);
   useTrackerClearance(tracker, props.desktop ? card : null);
   return null;
 }
 
-function OverviewWithCard(props: {
-  readonly region: LoadedRegion;
-  readonly cardAtom: Atom.Atom<HTMLDivElement | null>;
-  readonly desktop: boolean;
-  readonly zoomKeys: { readonly in: string | undefined; readonly out: string | undefined };
-  readonly onCopyView: (opener: HTMLElement) => void;
-  readonly sheetFull: boolean;
-  readonly shortcuts: ReactNode;
-}): ReactNode {
+function OverviewWithCard(
+  props: CardPlacement & Required<Omit<ComponentProps<typeof RegionOverview>, "card">>,
+): ReactNode {
   const card = useAtomValue(props.cardAtom);
   return (
     <RegionOverview

@@ -14,7 +14,7 @@ import {
   useDataAtom,
   worldViewAtom,
 } from "../data/atlas-data.ts";
-import { QuestType, type PinArt, type PinPicture, type WorldArt } from "../data/schema.ts";
+import { QuestType, type PinArt, type PinPicture } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { LEVEL_MAX, LEVEL_MIN } from "../items/browse.ts";
 import { COUNT_BOX_OFFSET, countBoxAbove } from "../map/pin-symbols.ts";
@@ -49,6 +49,7 @@ import { MapTab } from "../ui/MapTab.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 
 const ignore = (): void => {};
+const SAMPLE_GROUP = "flex flex-wrap items-start gap-4";
 const BROWSE_ROW = listRow({ kind: "browse" });
 // Focus held still for the picture: a descendant variant's selector outranks the generated
 // outline-none (docs/ui.md section 10).
@@ -89,6 +90,7 @@ const TYPE_ROLES = [
 
 export function Design(): ReactNode {
   const { t } = useTranslation();
+  const label = t("design.sampleLabel");
   const sample = t("design.sample");
   return (
     <div className={`${PAGE_GUTTER} flex flex-col gap-6`}>
@@ -99,7 +101,7 @@ export function Design(): ReactNode {
         <h2 className={PAGE_HEADING}>{t("design.title")}</h2>
       </div>
 
-      <section className="flex flex-wrap items-start gap-4">
+      <section className={SAMPLE_GROUP}>
         <Box name="shell/tab/selected" inert>
           <MapTab />
         </Box>
@@ -114,7 +116,7 @@ export function Design(): ReactNode {
         </Box>
       </section>
 
-      <section className="flex flex-wrap items-start gap-4">
+      <section className={SAMPLE_GROUP}>
         <Box name="button/text/rest">
           <Button>{t("nav.home")}</Button>
         </Box>
@@ -138,18 +140,18 @@ export function Design(): ReactNode {
       <LegendBoxes />
       <QuestBoxes />
 
-      <section className="flex flex-wrap items-start gap-4">
+      <section className={SAMPLE_GROUP}>
         <Box name="card/feature/rest">
-          <FeatureCard title={t("design.sampleLabel")} onGoInside={ignore} onClose={ignore} />
+          <FeatureCard title={label} onGoInside={ignore} onClose={ignore} />
         </Box>
         <Box name="view/header/rest" className={`${PANEL} grid w-80 gap-w3-block p-w3-inset`}>
           <ViewHeader
             headingId="design-view-heading"
-            heading={t("design.sampleLabel")}
+            heading={label}
             status={t("items.noneHere")}
             copy={{ name: t("share.item"), onCopy: ignore }}
             close={{
-              label: t("items.closeLabel", { heading: t("design.sampleLabel") }),
+              label: t("items.closeLabel", { heading: label }),
               onClose: ignore,
             }}
           />
@@ -168,17 +170,17 @@ export function Design(): ReactNode {
         <Box name="list/rows/rest" inert className={`${PANEL} w-80`}>
           <ul>
             <li>
-              <ButtonPrimitive className={BROWSE_ROW}>{t("design.sampleLabel")}</ButtonPrimitive>
+              <ButtonPrimitive className={BROWSE_ROW}>{label}</ButtonPrimitive>
             </li>
             <li>
-              <ButtonPrimitive className={BROWSE_ROW}>{t("design.sampleLabel")}</ButtonPrimitive>
+              <ButtonPrimitive className={BROWSE_ROW}>{label}</ButtonPrimitive>
             </li>
             <li className="odd:bg-w3-list-band">
-              <ListAction onClick={ignore}>{t("design.sampleLabel")}</ListAction>
+              <ListAction onClick={ignore}>{label}</ListAction>
             </li>
             <li className="odd:bg-w3-list-band">
               <ListAction layout="stacked" onClick={ignore}>
-                <span className="w3-type-row text-w3-text">{t("design.sampleLabel")}</span>
+                <span className="w3-type-row text-w3-text">{label}</span>
                 <span className="text-w3-sub w3-type-counter">{t("items.noneHere")}</span>
               </ListAction>
             </li>
@@ -186,9 +188,9 @@ export function Design(): ReactNode {
         </Box>
       </section>
 
-      <section className="flex flex-wrap items-start gap-4">
+      <section className={SAMPLE_GROUP}>
         <Box name="search/field/rest" inert className={SEARCH_SAMPLE}>
-          <SearchField value={t("design.sampleLabel")} readOnly />
+          <SearchField value={label} readOnly />
         </Box>
         <Box
           name="search/field/focus"
@@ -196,17 +198,17 @@ export function Design(): ReactNode {
           inert
           className={`${SEARCH_SAMPLE} ${HELD_SEARCH_FOCUS}`}
         >
-          <SearchField value={t("design.sampleLabel")} readOnly />
+          <SearchField value={label} readOnly />
         </Box>
         <Box name="search/field/placeholder" inert className={SEARCH_SAMPLE}>
           <SearchField value="" readOnly />
         </Box>
         <Box name="search/list/active" pulse="first" inert className={SEARCH_SAMPLE}>
-          <SearchListSample text={t("design.sampleLabel")} />
+          <SearchListSample text={label} />
         </Box>
       </section>
 
-      <section className="flex flex-wrap items-start gap-4">
+      <section className={SAMPLE_GROUP}>
         {FRAMES.map((frame) => (
           <Box
             key={frame.name}
@@ -221,13 +223,13 @@ export function Design(): ReactNode {
         ))}
       </section>
 
-      <section className="flex flex-wrap items-start gap-4">
+      <section className={SAMPLE_GROUP}>
         <Box name="keys/hint/rest">
           <KeyHint hotkey={shortcuts[0].hotkey} label={shortcuts[0].label(t)} />
         </Box>
       </section>
 
-      <section className="flex flex-wrap items-start gap-4">
+      <section className={SAMPLE_GROUP}>
         <Box name="dialog/shortcuts/rest" inert>
           <ShortcutHelpPanel singleKeys onSingleKeysChange={ignore} onClose={ignore} />
         </Box>
@@ -247,8 +249,7 @@ export function Design(): ReactNode {
         </Box>
       </section>
 
-      {/* Each symbol of the game's interface at its size; empty until the elements load. */}
-      <section className="flex flex-wrap items-start gap-4">
+      <section className={SAMPLE_GROUP}>
         {UI_SYMBOL_NAMES.map((name) => (
           <Box key={name} name={`symbols/${name}/rest`}>
             <GameSymbol name={name} />
@@ -280,7 +281,6 @@ export function Design(): ReactNode {
   );
 }
 
-// The legend row's focus held still: the outline of its button and the selection frame of its band.
 const HELD_ROW_FOCUS = "[&_button]:after:visible [&_button]:w3-focus-held";
 
 function LegendBoxes(): ReactNode {
@@ -291,7 +291,7 @@ function LegendBoxes(): ReactNode {
   const icon = roadSign === undefined ? null : <LegendIcon symbol={roadSign} />;
   const general = t("filters.category.general");
   return (
-    <section className="flex flex-wrap items-start gap-4">
+    <section className={SAMPLE_GROUP}>
       <Box name="legend/row/shown" className="w-48">
         <FilterRow name={general} number={12} shown icon={icon} onToggle={ignore} />
       </Box>
@@ -310,8 +310,6 @@ function LegendBoxes(): ReactNode {
   );
 }
 
-const HELD_QUEST_FOCUS = "[&_button]:after:visible [&_button]:w3-focus-held";
-
 function QuestBoxes(): ReactNode {
   const { t } = useTranslation();
   const title = t("quests.samples.title");
@@ -319,7 +317,7 @@ function QuestBoxes(): ReactNode {
   const header = { type: "main", onToggle: ignore } as const;
   const quest = { type: "main", crest: "crestAny", title } as const;
   return (
-    <section className="flex flex-wrap items-start gap-4">
+    <section className={SAMPLE_GROUP}>
       <Box name="quests/header/rest" inert>
         <QuestGroupHeader {...header} open={false} />
       </Box>
@@ -329,13 +327,13 @@ function QuestBoxes(): ReactNode {
       <Box name="quests/header/open" inert>
         <QuestGroupHeader {...header} open />
       </Box>
-      <Box name="quests/header/focus" inert pulse="first" className={HELD_QUEST_FOCUS}>
+      <Box name="quests/header/focus" inert pulse="first" className={HELD_ROW_FOCUS}>
         <QuestGroupHeader {...header} open />
       </Box>
       <Box name="quests/row/rest" inert>
         <QuestRow {...quest} expansion="base" onSelect={ignore} />
       </Box>
-      <Box name="quests/row/focus" inert pulse="first" className={HELD_QUEST_FOCUS}>
+      <Box name="quests/row/focus" inert pulse="first" className={HELD_ROW_FOCUS}>
         <QuestRow {...quest} expansion="base" onSelect={ignore} />
       </Box>
       <Box name="quests/detail/main" inert>
@@ -350,7 +348,7 @@ function QuestBoxes(): ReactNode {
         name="quests/objective/focus"
         inert
         pulse="first"
-        className={`${HELD_QUEST_FOCUS} [&_button]:text-w3-title`}
+        className={`${HELD_ROW_FOCUS} [&_button]:text-w3-title`}
       >
         <ol>
           <QuestObjectiveRow text={text} onFocusObjective={ignore} />
@@ -447,21 +445,18 @@ function CountedPin(props: { readonly symbol: PinArt; readonly count: string }):
 function WorldBoxes(): ReactNode {
   const ratio = usePixelRatio();
   const hubs = successOf(useDataAtom(worldViewAtom))?.hubs ?? [];
-  const picture = (art: WorldArt): ReactNode => (
-    <img
-      alt=""
-      aria-hidden="true"
-      src={`${import.meta.env.BASE_URL}${artFile(art.files, ratio)}`}
-      width={art.box[2]}
-      height={art.box[3]}
-      className="block max-w-none will-change-transform"
-    />
-  );
   return (
-    <section className="flex flex-wrap items-start gap-4">
-      {hubs.map((hub) => (
-        <Box key={hub.hub} name={`world/${hub.hub}/rest`}>
-          {picture(hub.rest)}
+    <section className={SAMPLE_GROUP}>
+      {hubs.map(({ hub, rest }) => (
+        <Box key={hub} name={`world/${hub}/rest`}>
+          <img
+            alt=""
+            aria-hidden="true"
+            src={`${import.meta.env.BASE_URL}${artFile(rest.files, ratio)}`}
+            width={rest.box[2]}
+            height={rest.box[3]}
+            className="block max-w-none will-change-transform"
+          />
         </Box>
       ))}
     </section>
@@ -475,7 +470,7 @@ function PinBoxes(): ReactNode {
   const glow = successOf(useDataAtom(uiElementsAtom))?.glow;
   const [first] = symbols;
   return (
-    <section className="flex flex-wrap items-start gap-4">
+    <section className={SAMPLE_GROUP}>
       {symbols.map((symbol) => (
         <SymbolBoxes key={symbol.id} symbol={symbol} glow={glow} />
       ))}
@@ -517,7 +512,7 @@ function CheckBoxes(): ReactNode {
     "dense",
   ] as const;
   return (
-    <section className="flex flex-wrap items-start gap-4">
+    <section className={SAMPLE_GROUP}>
       {variants.map((variant) => (
         <div key={variant}>
           {["off", "on"].map((state) => (
@@ -548,7 +543,7 @@ function FieldBoxes(): ReactNode {
     { value: "manual", label: t("save.manualOnly") },
   ];
   return (
-    <section className="flex flex-wrap items-start gap-4">
+    <section className={SAMPLE_GROUP}>
       <Box name="field/filter/rest" className="w-64">
         <FilterField
           label={t("items.browse.filter")}
@@ -596,7 +591,7 @@ function MenuBoxes(): ReactNode {
     { kind: "place", size: "region", label: t("design.sampleLabel") },
   ] as const;
   return (
-    <section className="flex flex-wrap items-start gap-4">
+    <section className={SAMPLE_GROUP}>
       {samples.map(({ kind, size, label }) => (
         <Box key={size} name={`menu/${size}/rest`} className="w-56" inert>
           <div className={menuItem({ kind, size })}>{label}</div>
@@ -625,7 +620,7 @@ function FamilySample(props: {
 // a box out of the accessibility tree and the tab order.
 function Box(props: {
   readonly name: string;
-  readonly pulse?: "first" | "lowest" | undefined;
+  readonly pulse?: "first" | undefined;
   readonly className?: string;
   readonly inert?: boolean;
   readonly children: ReactNode;

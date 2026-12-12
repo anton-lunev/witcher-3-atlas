@@ -15,11 +15,11 @@ import { siteRewrite } from "./seo/site-rewrite.ts";
 import { RegionPending } from "./ui/RegionPending.tsx";
 import { parseAtlasSearch, parseRegionSearch, type RegionSearch } from "./state/url.ts";
 
-export interface DehydratedSeed {
+interface DehydratedSeed {
   readonly seed: string;
 }
 
-export const rootRoute = createRootRoute({ component: Root, notFoundComponent: NotFound });
+const rootRoute = createRootRoute({ component: Root, notFoundComponent: NotFound });
 
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -33,7 +33,6 @@ const aboutRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/About.tsx"), "About"),
 });
 
-// A published entity type's index: every entry, linked to the map with its entry open.
 const bestiaryIndexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/bestiary",
@@ -46,10 +45,7 @@ const itemsIndexRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/EntityIndex.tsx"), "ItemsIndex"),
 });
 
-// The components page: every element and state the atlas draws, for review and the fidelity check.
-// Not linked from the app; on demand, like the region page. The deployed build (`vite build --mode
-// public`) leaves it out, while the tests and the fidelity check build it in.
-// The mode is replaced at build time, so the public bundle has no Design chunk at all.
+// The public build must omit the review route and its lazy chunk.
 const designRoutes =
   import.meta.env.MODE === "public"
     ? []
@@ -75,7 +71,7 @@ export const regionRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/RegionRoute.tsx"), "RegionRoute"),
 });
 
-export const routeTree = rootRoute.addChildren([
+const routeTree = rootRoute.addChildren([
   homeRoute,
   aboutRoute,
   bestiaryIndexRoute,
@@ -89,7 +85,9 @@ const currentLocale = (): Locale => {
   return isLocale(language) ? language : defaultLocale;
 };
 
-export interface AppRouterOptions {
+type ScrollLocation = { readonly pathname: string };
+
+interface AppRouterOptions {
   readonly site?: SiteConfig;
   // The prerender's memory history; the browser's router reads the address bar.
   readonly history?: RouterHistory;
@@ -120,24 +118,19 @@ export const createAppRouter = (options: AppRouterOptions = {}) => {
       ? {
           // The same pathname keeps the scroll, so a camera or selection change does not jump the
           // page. Another page restores its own scroll. A second call for one location is skipped.
-          scrollRestoration: ({
-            location,
-          }: {
-            readonly location: { readonly pathname: string };
-          }) => {
+          scrollRestoration: ({ location }: { readonly location: ScrollLocation }) => {
             const samePage = location.pathname === shownPath;
             shownPath = location.pathname;
             return !samePage;
           },
           // One stored scroll per page, not per history entry: every camera write is a new entry.
-          getScrollRestorationKey: (location: { readonly pathname: string }) => location.pathname,
+          getScrollRestorationKey: (location: ScrollLocation) => location.pathname,
         }
       : { history: options.history }),
   });
 };
 
-// Every matched route's lazy chunk, loaded before a prerender or a hydration renders, so the first
-// render never waits on a chunk.
+// Prerender must wait for every lazy route before rendering the initial page.
 export async function loadMatchedComponents(
   router: ReturnType<typeof createAppRouter>,
 ): Promise<void> {

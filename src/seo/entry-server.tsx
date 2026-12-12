@@ -63,11 +63,12 @@ import {
   localePath,
   parseEntityPath,
   publishedTypes,
+  type EntityType,
   type SiteConfig,
 } from "./site.ts";
 import { assignSlugs, type SlugBook } from "./slugs.ts";
 
-export type ReadJson = (path: string) => unknown;
+type ReadJson = (path: string) => unknown;
 
 const decode = <S extends Schema.ConstraintDecoder<unknown>>(
   schema: S,
@@ -84,7 +85,7 @@ const merged = (
 
 const toLocaleTag = Schema.decodeSync(LocaleTag);
 
-export interface Loaded {
+interface Loaded {
   readonly inputs: SeoInputs;
   // The slug book with this extract's entries assigned (src/seo/slugs.ts).
   readonly book: SlugBook;
@@ -138,7 +139,7 @@ export async function loadInputs(
       previous.items,
     ),
   };
-  const current = (type: "bestiary" | "items", ids: ReadonlyArray<string>) =>
+  const current = (type: EntityType, ids: ReadonlyArray<string>) =>
     new Map(ids.flatMap((id) => (book[type][id] === undefined ? [] : [[id, book[type][id].slug]])));
   return {
     book,
@@ -165,7 +166,7 @@ export async function loadInputs(
   };
 }
 
-export interface Hub {
+interface Hub {
   readonly page: SeoPage;
   readonly seed: PageSeed;
 }
@@ -229,7 +230,7 @@ export function entityPages(inputs: SeoInputs): ReadonlyArray<SeoPage> {
   ]);
 }
 
-export interface Rendered {
+interface Rendered {
   // React's markup for the root, and TanStack's dehydration scripts.
   readonly root: string;
   readonly scripts: string;
@@ -309,11 +310,10 @@ async function renderRoute(
 export const renderHub = (hub: Hub, site: SiteConfig): Promise<Rendered> =>
   renderRoute(hub.page.path, hub.page.head.lang, site, hub.seed);
 
-export const notFoundTitle = (lang: Locale): string =>
-  i18next.getFixedT(lang)("app.pageTitle", {
-    place: i18next.getFixedT(lang)("notFound.message"),
-    app: i18next.getFixedT(lang)("app.title"),
-  });
+export function notFoundTitle(lang: Locale): string {
+  const t = i18next.getFixedT(lang);
+  return t("app.pageTitle", { place: t("notFound.message"), app: t("app.title") });
+}
 
 // The app's own not-found page, in one language: the host's answer to an address without a page.
 export const renderNotFound = (lang: Locale, site: SiteConfig): Promise<Rendered> =>
@@ -419,7 +419,7 @@ function entryRegistry(site: SiteConfig, lang: Locale, slugs: SeoInputs["slugs"]
   });
 }
 
-export interface EntryRenderer {
+interface EntryRenderer {
   render(page: SeoPage): Promise<string>;
   dispose(): void;
 }
