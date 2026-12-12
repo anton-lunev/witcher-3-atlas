@@ -211,15 +211,18 @@ export function IndoorMaps(props: {
   );
 
   // Only a bare floor link needs a fit. Go inside and card links place the camera themselves.
+  const pendingFit = useRef(props.fitOnArrival);
   const bringIntoView = useEffectEvent((plan: Plan | undefined) => {
-    if (!props.fitOnArrival || plan === undefined || plan === focus) return;
+    if (!pendingFit.current) return;
+    pendingFit.current = false;
+    if (plan === undefined || plan === focus) return;
     if (props.selectedFloor !== undefined && findPlan(index, props.selectedFloor) === plan) return;
     flying.current = true;
     flyInside(map, plan);
   });
   useEffect(() => {
     bringIntoView(asked);
-  }, [asked, on]);
+  }, [asked]);
 
   // Moving off a plan leaves its level behind, so the URL never names a plan the map does not show.
   // A view animation ends in one moveend, which is the fly's landing whether or not it changed plan.

@@ -60,6 +60,8 @@ export type RegionSearch = {
 };
 
 export interface RegionHistory {
+  // A multi-start quest can have an outdoor marker (null) and markers on different floors.
+  readonly startFloor?: FloorId | null | undefined;
   readonly entitySession?: number | undefined;
   readonly focusedObjective?: ObjectiveId | undefined;
   // Who wrote the URL's floor: a selection (its plan hides with it) or, when absent, the player
@@ -195,6 +197,9 @@ export function useRegionSearch(): {
   const navigate = regionApi.useNavigate();
   // Every write spreads a new state object, a camera write too, so each key is selected alone.
   const historyState: RegionHistory = {
+    startFloor: useRouterState({
+      select: ({ location }) => location.state.atlasRegion?.startFloor,
+    }),
     entitySession: useRouterState({
       select: ({ location }) => location.state.atlasRegion?.entitySession,
     }),

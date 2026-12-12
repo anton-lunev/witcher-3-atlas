@@ -3,6 +3,7 @@ import { differs, pass, type Observation } from "@tanstack/oracles";
 // One complete value per history. Comparing the trace too catches an omitted or repeated result.
 export function observation(law: string, witness: string, mistake: string, wrong: unknown) {
   return {
+    timeout: 10_000,
     check: (
       _plan: NoInfer<unknown>,
       actual: ReadonlyArray<Observation>,

@@ -93,6 +93,7 @@ function featureOf(marker: Marker): Feature<Geometry> {
     kind: marker.kind,
     source: marker.source,
     quest: marker.quest,
+    floorId: marker.floorId,
     conditional: marker.conditional,
     found: marker.found,
     pin: marker.pin,
@@ -406,6 +407,7 @@ export function setObjectiveMarkers(
 const markerKeys = new WeakMap<VectorLayer<VectorSource>, string>();
 const markerKey = ({
   quest,
+  floorId,
   source,
   kind,
   position,
@@ -418,6 +420,7 @@ const markerKey = ({
 }: Marker) =>
   [
     quest,
+    floorId,
     source,
     kind,
     position.x,

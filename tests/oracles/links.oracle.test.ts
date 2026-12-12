@@ -216,7 +216,12 @@ oracleProperty({
   model: ({ pin, start, item, items }) => {
     const chosen = item === undefined ? { items } : { item };
     const arrival = { ...(pin === undefined ? { start } : { sel: pin }), ...chosen };
-    return [arrival, { x: 1, ...arrival }, { x: 1, start, ...chosen }].map(Object.entries);
+    return [
+      arrival,
+      { x: 1, ...arrival },
+      { x: 1, start, ...chosen },
+      { x: 1, sel: pin ?? start, ...chosen },
+    ].map(Object.entries);
   },
   driver: ({ pin, start, item, items }, observe) => {
     const first = wire(stringifySearch!({ items, item, start, sel: pin }));
@@ -225,7 +230,11 @@ oracleProperty({
       ...moved,
       ...oneSelection({ start: parseRegionSearch({ start }).start }),
     });
-    observe("choices", [first, moved, last].map(present));
+    const backToPin = parseRegionSearch({
+      ...last,
+      ...oneSelection({ sel: parseRegionSearch({ sel: pin ?? start }).sel }),
+    });
+    observe("choices", [first, moved, last, backToPin].map(present));
   },
   ...observation("choices", "two conflicts", "hidden start survives", [
     [
@@ -272,6 +281,12 @@ oracleProperty({
       { name: "one over", enters: ["invalid"], build: (h) => ({ ...h, kind: "overflow", n: 0 }) },
       { name: "padded", enters: ["invalid"], build: (h) => ({ ...h, kind: "padded" }) },
       { name: "exponent", enters: ["invalid"], build: (h) => ({ ...h, kind: "exponent" }) },
+      {
+        name: "negative zero",
+        enters: ["invalid"],
+        build: (h) => ({ ...h, kind: "negative", n: 0 }),
+      },
+      { name: "fraction", enters: ["invalid"], build: (h) => ({ ...h, kind: "fraction" }) },
     ],
   },
   resolve: ({ n, kind }) =>

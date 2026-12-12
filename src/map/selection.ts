@@ -23,12 +23,7 @@ import {
   create as createTransform,
 } from "ol/transform";
 import { Schema } from "effect";
-import {
-  QuestId,
-  type Feature as AtlasFeature,
-  type FeatureId,
-  type FloorId,
-} from "../data/schema.ts";
+import { QuestId, type Feature as AtlasFeature, type FeatureId, FloorId } from "../data/schema.ts";
 import {
   nudgeStart,
   OBJECTIVE_OVERLAY,
@@ -98,7 +93,7 @@ export interface MapHandlers {
   readonly floorOf: (feature: FeatureId) => FloorId | undefined;
   readonly onSelect: (feature: FeatureId | undefined) => void;
   // A quest-start pin chosen on the map.
-  readonly onSelectStart: (quest: QuestId) => void;
+  readonly onSelectStart: (quest: QuestId, floor?: FloorId) => void;
   // A choice of an entrance goes inside: one call for the floor and the entrance, so the page
   // changes the URL once.
   readonly onGoInside: (floor: FloorId, feature: FeatureId) => void;
@@ -112,6 +107,11 @@ const overlayIs =
 const isPinLayer = overlayIs(PIN_OVERLAY);
 const isObjectiveLayer = overlayIs(OBJECTIVE_OVERLAY);
 const isQuestId = Schema.is(QuestId);
+const isFloorId = Schema.is(FloorId);
+const startFloor = (start: FeatureLike): FloorId | undefined => {
+  const floor: unknown = start.get("floorId");
+  return isFloorId(floor) ? floor : undefined;
+};
 const isPlaceLabelLayer = overlayIs(PLACE_LABEL_OVERLAY);
 
 const fromDialog = (event: Event): boolean =>
@@ -568,7 +568,7 @@ export function attachMapInteractions(
         ? undefined
         : (hit?.pin ??
           map.forEachFeatureAtPixel(pixel, (name) => name, { layerFilter: isPlaceLabelLayer }));
-    return { hit, quest, pin };
+    return { hit, quest, pin, start };
   };
   // Pointer events report no click count, so the second click of a double click is told by time
   // and place, with OpenLayers' own 250 ms and a touch slop.
@@ -589,7 +589,7 @@ export function attachMapInteractions(
     const wasSpread = openSpread() !== undefined;
     const inside = insideSpread(event.pixel);
     if (wasSpread && !inside) closeSpread(true);
-    const { hit, quest, pin } = chosen(event.pixel);
+    const { hit, quest, pin, start } = chosen(event.pixel);
     const consume = (): void => {
       lastChoice = { time, pixel: event.pixel };
       answered = event.originalEvent;
@@ -615,9 +615,9 @@ export function attachMapInteractions(
       quiet = hit?.pin;
       closeSpread(true);
     }
-    if (quest !== undefined) {
+    if (quest !== undefined && start !== undefined) {
       closeCard();
-      handlers.onSelectStart(quest);
+      handlers.onSelectStart(quest, startFloor(start.start));
       return;
     }
     if (pin === undefined) return;
@@ -745,11 +745,12 @@ export function pinsInExtent(map: OlMap, extent: Extent): ReadonlyArray<AtlasFea
 
 // The quest starts the map draws inside `extent` and a click on them reaches: a drawn pin over a
 // start wins the click, so that start is left to the pin's card (docs/ui.md section 6.20).
-export function startsInExtent(
-  map: OlMap,
-  extent: Extent,
-): ReadonlyArray<{ readonly quest: QuestId; readonly position: { x: number; y: number } }> {
-  const found: Array<{ quest: QuestId; position: { x: number; y: number } }> = [];
+export function startsInExtent(map: OlMap, extent: Extent) {
+  const found: Array<{
+    quest: QuestId;
+    floor: FloorId | undefined;
+    position: { x: number; y: number };
+  }> = [];
   for (const { layer } of map.getLayerGroup().getLayerStatesArray()) {
     if (!isObjectiveLayer(layer) || !(layer instanceof VectorLayer) || !layer.getVisible())
       continue;
@@ -761,7 +762,7 @@ export function startsInExtent(
       const [x = 0, y = 0] = centre;
       if (!containsXY(extent, x, y)) continue;
       if (pinAt(map, map.getPixelFromCoordinate(centre)) !== undefined) continue;
-      found.push({ quest, position: { x, y } });
+      found.push({ quest, floor: startFloor(start), position: { x, y } });
     }
   }
   return found;
