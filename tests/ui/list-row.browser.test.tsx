@@ -84,8 +84,28 @@ test("every kind but the cluster card's eases its hover colours", async () => {
 test("on a touch screen the rows grow to 44 px", async () => {
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   await renderKinds();
-  for (const kind of ["browse", "action", "disclosure", "cluster", "result"] as const)
+  for (const kind of KINDS)
     near(row(kind).getBoundingClientRect().height, 44, `${kind} touch height`);
+});
+
+test("browse and item buttons keep the full outline inside the scroller", async () => {
+  await render(
+    <div className="w3-scroll h-11 overflow-auto">
+      <button type="button" className={listRow({ kind: "browse" })}>
+        browse
+      </button>
+      <button type="button" className={listRow({ kind: "item" })}>
+        {ICON}item
+      </button>
+    </div>,
+  );
+  for (const kind of ["browse", "item"]) {
+    await userEvent.tab();
+    const button = row(kind);
+    expect(button).toHaveFocus();
+    const style = getComputedStyle(button);
+    expect([style.outlineWidth, style.outlineOffset]).toEqual(["2px", "-4px"]);
+  }
 });
 
 test("browse rows band odd siblings unless the surrounding row owns the band", async () => {

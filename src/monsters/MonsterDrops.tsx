@@ -10,6 +10,7 @@ import { useNamedItems } from "./useNamedItems.ts";
 
 // What a kill can leave, grouped as a container's contents are (docs/ui.md sections 6.8, 6.28).
 export function MonsterDrops(props: {
+  readonly Heading: "h4" | "h5";
   readonly drops: ReadonlyArray<LootTableId>;
   readonly uncertain: ReadonlyArray<LootTableId> | undefined;
   readonly carries?: ReadonlyArray<ItemId> | undefined;
@@ -17,6 +18,7 @@ export function MonsterDrops(props: {
   readonly loot: LootFile | undefined;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
+  const Subheading = props.Heading === "h4" ? "h5" : "h6";
   const { t, i18n } = useTranslation();
   const loot = lootIndex(props.loot);
   const carries = props.carries ?? [];
@@ -61,10 +63,10 @@ export function MonsterDrops(props: {
   const label = t("monster.dropsOf", { name: props.name });
   return (
     <section aria-label={label} className="grid gap-w3-heading">
-      <h5 className="text-w3-title w3-type-counter">{t("monster.drops")}</h5>
+      <props.Heading className="text-w3-title w3-type-counter">{t("monster.drops")}</props.Heading>
       {carries.length === 0 ? null : (
         <div className="grid gap-w3-heading">
-          <h6 className="text-w3-sub">{t("monster.full.carries")}</h6>
+          <Subheading className="text-w3-sub">{t("monster.full.carries")}</Subheading>
           <ul>
             {carries.map((id, row) => (
               <ItemLine
@@ -82,7 +84,7 @@ export function MonsterDrops(props: {
       )}
       {groups.map((group, index) => (
         <div key={group.key} className="grid gap-w3-heading">
-          <h6 className="text-w3-sub">{group.heading}</h6>
+          <Subheading className="text-w3-sub">{group.heading}</Subheading>
           <Entries
             entries={group.entries}
             items={items}

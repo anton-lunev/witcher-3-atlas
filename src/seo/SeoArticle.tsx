@@ -16,13 +16,13 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n/numbers.ts";
 import { distinctMonsterNames } from "../monsters/model.ts";
-import { PAGE_HEADING, PANEL_GLASS, QUIET_LINK } from "../ui/classes.ts";
+import { PAGE_HEADING, PANEL_GLASS, NAV_LINK } from "../ui/classes.ts";
 import type { PageBody } from "./page-data.ts";
 
 const ARTICLE = `${PANEL_GLASS} grid max-w-3xl gap-4 p-4`;
 const SECTION_HEADING = "text-w3-title w3-type-header";
 const TEXT = "max-w-prose text-w3-body w3-type-body";
-const CRUMB = "flex gap-1 before:content-['›'] before:text-w3-sub";
+const CRUMB = "flex items-center gap-1 before:content-['›'] before:text-w3-sub";
 const FACTS = `${TEXT} grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1`;
 const LINKS = `${TEXT} flex flex-wrap gap-x-4 gap-y-1`;
 
@@ -58,14 +58,14 @@ export function SeoArticle(props: {
     <article className={props.plain === true ? "grid gap-4" : ARTICLE} data-seo-article={body.kind}>
       {props.plain === true ? null : (
         <nav aria-label={t("seo.breadcrumb.home")}>
-          <ol className="flex flex-wrap gap-1 text-w3-sub">
+          <ol className="flex flex-wrap items-center gap-1 text-w3-sub">
             {body.breadcrumbs.map((crumb, at) => (
               <li key={crumb.href} className={at === 0 ? "flex" : CRUMB}>
                 {at === body.breadcrumbs.length - 1 ? (
                   <span aria-current="page">{crumb.text}</span>
                 ) : (
                   <Button
-                    className={QUIET_LINK}
+                    className={NAV_LINK}
                     render={<a href={crumb.href} />}
                     aria-label={t("seo.follow", { text: crumb.text, scope })}
                   >
@@ -109,7 +109,7 @@ export function SeoArticle(props: {
               {section.links.map((link, at) => (
                 <li key={link.href}>
                   <Button
-                    className={QUIET_LINK}
+                    className={NAV_LINK}
                     {...onIntent(() => prepare(link.href))}
                     render={<a href={link.href} />}
                     onClick={(event) => {

@@ -25,7 +25,7 @@ export function MonsterPicture(props: {
       onOpenChange={setOpen}
       trigger={
         <DialogTrigger
-          className="w3-sel-map relative mx-auto block w-full max-w-64 cursor-zoom-in"
+          className="w3-sel-map relative mx-auto block w-full max-w-64 cursor-zoom-in transition-[filter] ease-out hover:brightness-125"
           aria-label={t("monster.pictureEnlarge", { name })}
         >
           <img

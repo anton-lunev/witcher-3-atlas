@@ -455,9 +455,10 @@ test.each([
       near(left!.bottom + 10, right!.top);
     }
     expect(article.scrollWidth).toBeLessThanOrEqual(article.clientWidth);
-    const headings = article.querySelectorAll("h5,h6");
+    const headings = article.querySelectorAll("h2,h3");
     expect(headings).toHaveLength(9);
     for (const h of headings) {
+      expect(h.tagName).toBe(h.parentElement!.matches("section") ? "H2" : "H3");
       const text = document.createRange();
       text.selectNodeContents(h);
       const column = article.firstElementChild!.contains(h) ? left! : right!;

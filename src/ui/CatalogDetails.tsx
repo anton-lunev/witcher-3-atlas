@@ -223,7 +223,7 @@ function MerchantPosition(props: {
   // docs/ui.md §6.8: no coordinates or story conditions; they are raw data and can spoil quests.
   return (
     <div className="grid gap-w3-heading">
-      <h5 className={SECTION_HEADING}>{label}</h5>
+      <h4 className={SECTION_HEADING}>{label}</h4>
       {at === undefined ? <p>{t("catalog.unplaced")}</p> : null}
       {at === undefined ? null : <p>{WHEN[phase.availability][scheduleOf(phase)](t)}</p>}
       {props.show === undefined ? null : (
@@ -327,7 +327,7 @@ export function MerchantDetails(props: {
         )}
       </div>
       <section aria-label={t("catalog.stock")} className={SECTION}>
-        <h5 className={SECTION_HEADING}>{t("catalog.stock")}</h5>
+        <h4 className={SECTION_HEADING}>{t("catalog.stock")}</h4>
         {merchant.stock.length === 0 ? (
           <p>{t("catalog.empty")}</p>
         ) : (

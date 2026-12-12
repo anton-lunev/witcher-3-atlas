@@ -6,6 +6,7 @@ import { QuestLink } from "../quests/QuestLink.tsx";
 import type { BestiaryIndex } from "./model.ts";
 
 export function Contracts(props: {
+  readonly Heading: "h2" | "h3" | "h4" | "h5";
   readonly entry: BestiaryEntry;
   readonly index: BestiaryIndex;
   readonly strings: StringsFile | undefined;
@@ -20,7 +21,9 @@ export function Contracts(props: {
       aria-label={t("monster.contractsOf", { name: controlName })}
       className="grid gap-w3-heading"
     >
-      <h5 className="text-w3-title w3-type-counter">{t("monster.contracts")}</h5>
+      <props.Heading className="text-w3-title w3-type-counter">
+        {t("monster.contracts")}
+      </props.Heading>
       {entry.quests.map((quest) => (
         <QuestLink
           key={quest}

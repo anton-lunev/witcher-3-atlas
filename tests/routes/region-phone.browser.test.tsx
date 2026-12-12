@@ -718,7 +718,11 @@ describe.each([320, 360, 390])("at %i px wide", (width) => {
     expect(row.matches(":focus-visible")).toBe(true);
     const style = getComputedStyle(row);
     const reach = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
-    expect(reach).toBeGreaterThan(0);
+    expect([style.outlineStyle, style.outlineWidth, style.outlineOffset]).toEqual([
+      "solid",
+      "2px",
+      "-4px",
+    ]);
     const outline = bounds(row);
     const box = bounds(scroller);
     expect(outline.left - reach).toBeGreaterThanOrEqual(box.left);

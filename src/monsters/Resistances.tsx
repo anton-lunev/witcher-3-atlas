@@ -5,6 +5,7 @@ import type { TraitNames } from "./trait-names.ts";
 import { resistanceFormatter } from "./traits.ts";
 
 export function Resistances(props: {
+  readonly Heading: "h2" | "h3" | "h5";
   readonly values: ReadonlyArray<EntryResistance>;
   readonly names: TraitNames;
   readonly compact?: boolean;
@@ -26,7 +27,9 @@ export function Resistances(props: {
   );
   return (
     <section className="grid gap-w3-heading">
-      <h5 className="text-w3-title w3-type-counter">{t("monster.full.resistances")}</h5>
+      <props.Heading className="text-w3-title w3-type-counter">
+        {t("monster.full.resistances")}
+      </props.Heading>
       <table aria-label={t("monster.full.resistances")} className="w-full">
         <tbody>
           {rows.map((row) => (

@@ -41,6 +41,7 @@ export function SpawnTraitLine(props: {
 }
 
 export function SpawnResistances(props: {
+  readonly Heading: "h4" | "h5";
   readonly traits: MonsterSpawnEntry;
   readonly name: string;
   readonly names: TraitNames;
@@ -53,7 +54,7 @@ export function SpawnResistances(props: {
   const label = t("monster.resistancesOf", { name: props.name });
   return (
     <section aria-label={label} className="grid gap-w3-heading">
-      <h5 className={SECTION_HEADING}>{t("monster.full.resistances")}</h5>
+      <props.Heading className={SECTION_HEADING}>{t("monster.full.resistances")}</props.Heading>
       <table className="w-full">
         <tbody>
           {rows.map((row) => (
@@ -78,6 +79,7 @@ export function SpawnResistances(props: {
 }
 
 export function SpawnImmunities(props: {
+  readonly Heading: "h4" | "h5";
   readonly traits: MonsterSpawnEntry;
   readonly name: string;
   readonly names: TraitNames;
@@ -91,7 +93,7 @@ export function SpawnImmunities(props: {
       aria-label={t("monster.immuneOf", { name: props.name })}
       className="grid gap-w3-heading"
     >
-      <h5 className={SECTION_HEADING}>{t("monster.full.immune")}</h5>
+      <props.Heading className={SECTION_HEADING}>{t("monster.full.immune")}</props.Heading>
       <p className="flex gap-2 w3-list-inset">
         <span aria-hidden="true" className="w-8 shrink-0" />
         <span>{traitList(immunities.map(names.effect), i18n.language)}</span>

@@ -577,4 +577,6 @@ test("Skip to map is the page's first Tab stop, shows when focused, and moves th
   expect(skip.element().getBoundingClientRect().width).toBeGreaterThan(40);
   await userEvent.keyboard("{Enter}");
   await expect.element(map()).toHaveFocus();
+  const style = getComputedStyle(map().element());
+  expect([style.outlineWidth, style.outlineOffset]).toEqual(["2px", "-4px"]);
 });

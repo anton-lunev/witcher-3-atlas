@@ -30,7 +30,7 @@ const trigger = cva(
       size: {
         default: `${CONTROL_SIZE} w-full px-w3-inset py-1 w3-type-control`,
         // The status chip, beside the save status in the Filters tab (docs/ui.md 6.24).
-        chip: "h-8.75 max-w-full px-1.5 w3-type-counter",
+        chip: "h-8.75 pointer-coarse:h-w3-control-coarse max-w-full px-1.5 w3-type-counter",
       },
     },
   },
