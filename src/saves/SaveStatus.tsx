@@ -9,8 +9,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
-import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
-import { TEXT_BUTTON } from "../ui/classes.ts";
+import { buttonVariants } from "../components/ui/button.tsx";
 import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { FILTER_CONTROL } from "../ui/FilterRow.tsx";
 import {
@@ -268,23 +267,21 @@ export function SaveSection(): ReactNode {
       ) : null}
       <div className="flex flex-wrap gap-2.5">
         {status?._tag === "Unlinked" ? (
-          <Button className={TEXT_BUTTON} disabled={pending} onClick={() => void link()}>
+          <Button disabled={pending} onClick={() => void link()}>
             {t("save.link")}
           </Button>
         ) : null}
         {status?._tag === "NeedsPermission" ? (
-          <Button className={TEXT_BUTTON} disabled={pending} onClick={() => void reconnect()}>
+          <Button disabled={pending} onClick={() => void reconnect()}>
             {t("save.reconnect")}
           </Button>
         ) : null}
         {status?._tag === "Watching" || status?._tag === "NeedsPermission" ? (
-          <Button className={TEXT_BUTTON} disabled={pending} onClick={() => void unlink()}>
+          <Button disabled={pending} onClick={() => void unlink()}>
             {t("save.unlink")}
           </Button>
         ) : null}
-        <FileInputTrigger render={<Button className={TEXT_BUTTON} />}>
-          {t("save.import")}
-        </FileInputTrigger>
+        <FileInputTrigger render={<Button />}>{t("save.import")}</FileInputTrigger>
       </div>
       {watching || listings.length > 0 || source !== undefined ? <SavePicker /> : null}
       <div role="status" className="grid gap-1 w3-type-counter">
@@ -311,7 +308,7 @@ export function SaveSection(): ReactNode {
       )}
       {unmatched === undefined || unmatchedTotal === 0 ? null : (
         <Collapsible>
-          <CollapsibleTrigger className={CATALOG_ACTION}>
+          <CollapsibleTrigger className={buttonVariants({ variant: "action" })}>
             {t("save.unmatched", { count: unmatchedTotal, number: number(unmatchedTotal) })}
             <ExpanderArrow />
           </CollapsibleTrigger>
@@ -365,7 +362,6 @@ export function ForgetSaveProgress(props: {
         </span>
       ) : null}
       <Button
-        className={TEXT_BUTTON}
         onClick={() => {
           setConfirming(false);
           setFailed(false);
@@ -374,7 +370,6 @@ export function ForgetSaveProgress(props: {
         {t("progress.keep")}
       </Button>
       <Button
-        className={TEXT_BUTTON}
         data-agent-confirm={t("save.confirmForget")}
         disabled={props.disabled}
         onClick={() =>
@@ -390,7 +385,7 @@ export function ForgetSaveProgress(props: {
       </Button>
     </span>
   ) : (
-    <Button className={TEXT_BUTTON} disabled={props.disabled} onClick={() => setConfirming(true)}>
+    <Button disabled={props.disabled} onClick={() => setConfirming(true)}>
       {t("save.forget")}
     </Button>
   );
@@ -419,7 +414,7 @@ export function SaveChip(props: { readonly onOpenSettings: () => void }): ReactN
       <SavePicker compact />
       {needsPermission ? (
         <Button
-          className={`${TEXT_BUTTON} text-w3-accent`}
+          className="text-w3-accent"
           aria-label={t("save.reconnectOpen")}
           onClick={props.onOpenSettings}
         >

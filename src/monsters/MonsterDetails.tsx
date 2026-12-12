@@ -1,10 +1,9 @@
-import { Button } from "@ui-sdk/react/button";
+import { Button } from "../components/ui/button.tsx";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { BestiaryEntry, LootFile, MonsterSpawnEntry, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { Contracts } from "./Contracts.tsx";
-import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
 import { BestiaryText } from "./BestiaryText.tsx";
 import {
   entryName,
@@ -121,7 +120,7 @@ export function MonsterDetails(props: {
       />
       {props.onShowAll === undefined ? null : (
         <Button
-          className={CATALOG_ACTION}
+          variant="action"
           aria-label={t("monster.showAll", { name: controlName })}
           onClick={props.onShowAll}
         >

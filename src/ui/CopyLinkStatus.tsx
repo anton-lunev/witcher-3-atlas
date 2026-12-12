@@ -5,7 +5,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import type { CopyLinkState } from "../state/useCopyLink.ts";
-import { FIELD_FRAME, FILTER_INPUT, PANEL_GLASS, TEXT_BUTTON } from "./classes.ts";
+import { FIELD_FRAME, FILTER_INPUT, PANEL_GLASS } from "./classes.ts";
 
 // At the top, which the place card, the hint bar and the phone's sheet leave open (docs/ui.md 6.27).
 const PLACE =
@@ -76,9 +76,7 @@ function ManualLink(props: { readonly url: string; readonly onDismiss: () => voi
             className={FILTER_INPUT}
           />
         </div>
-        <Button className={`${TEXT_BUTTON} shrink-0`} onClick={props.onDismiss}>
-          {t("share.hide")}
-        </Button>
+        <Button onClick={props.onDismiss}>{t("share.hide")}</Button>
       </div>
     </Field>
   );

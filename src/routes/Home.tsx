@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useRegionIntent } from "../ui/prepare.ts";
 import { Link } from "@tanstack/react-router";
-import { Button } from "@ui-sdk/react/button";
+import { Button } from "../components/ui/button.tsx";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -15,7 +15,7 @@ import {
 } from "../data/atlas-data.ts";
 import { regionName } from "../data/names.ts";
 import { seedAtom } from "../seo/page-atoms.ts";
-import { PAGE_GUTTER, PAGE_HEADING, QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
+import { PAGE_GUTTER, PAGE_HEADING, QUIET_TEXT } from "../ui/classes.ts";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { WorldView } from "../ui/WorldView.tsx";
 
@@ -64,7 +64,6 @@ export function Home(): ReactNode {
                   render={
                     <Link to="/$region" {...intent(region.id)} params={{ region: region.id }} />
                   }
-                  className={TEXT_BUTTON}
                 >
                   {regionName(region, loadedStrings)}
                 </Button>

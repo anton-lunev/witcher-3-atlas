@@ -11,7 +11,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "../../src/components/ui/dialog.tsx";
-import { TEXT_BUTTON } from "../../src/ui/classes.ts";
 import { RegionName } from "../../src/ui/RegionName.tsx";
 import { FilterRow } from "../../src/ui/FilterRow.tsx";
 
@@ -65,10 +64,8 @@ test("the type roles have the game's sizes and case, and shrink by 0.8 below 48 
 test("a text button: solid panel fill, the 20 px sentence-case control label, square, 40 px tall; #ede0ce under the pointer, #635f5e disabled (sections 9.6, 12)", async () => {
   await render(
     <>
-      <Button className={TEXT_BUTTON}>{LABEL}</Button>
-      <Button className={TEXT_BUTTON} disabled>
-        {LABEL}
-      </Button>
+      <Button>{LABEL}</Button>
+      <Button disabled>{LABEL}</Button>
     </>,
   );
   const [active, disabled] = page.getByRole("button").elements();
@@ -83,8 +80,34 @@ test("a text button: solid panel fill, the 20 px sentence-case control label, sq
   ]).toEqual(["rgb(14, 13, 12)", "rgb(235, 227, 217)", "20px", "none", "0px", "pointer"]);
   expect(active!.getBoundingClientRect().height).toBe(40);
   expect(getComputedStyle(disabled!).color).toBe("rgb(99, 95, 94)");
+  // A disabled button keeps its pointer events, so a title on it still shows.
+  expect(getComputedStyle(disabled!).pointerEvents).toBe("auto");
   await userEvent.hover(active!);
   await expect.poll(() => getComputedStyle(active!).color).toBe("rgb(237, 224, 206)");
+});
+
+test("a button disabled but focusable looks disabled, and an action fills its column with its label at the start (section 9.6)", async () => {
+  await render(
+    <div className="grid w-80">
+      <Button disabled focusableWhenDisabled>
+        {LABEL}
+      </Button>
+      <Button variant="action">{LABEL}</Button>
+    </div>,
+  );
+  const [held, action] = page.getByRole("button").elements();
+  expect(held!.getAttribute("aria-disabled")).toBe("true");
+  expect([getComputedStyle(held!).color, getComputedStyle(held!).cursor]).toEqual([
+    "rgb(99, 95, 94)",
+    "default",
+  ]);
+  const style = getComputedStyle(action!);
+  expect([style.justifyContent, style.textAlign, style.paddingInlineStart]).toEqual([
+    "normal",
+    "start",
+    "10px",
+  ]);
+  expect(action!.getBoundingClientRect()).toMatchObject({ width: 320, height: 40 });
 });
 
 /** Where a text's baseline is, from its element's top: an empty inline block put on its line. */
@@ -102,7 +125,7 @@ function baselineBelowTop(element: Element): number {
 test("the region name keeps the region box's baseline, 31.51 px down; a text button has its caps on its middle (sections 6.7, 9.6)", async () => {
   await render(
     <>
-      <Button className={TEXT_BUTTON}>{LABEL}</Button>
+      <Button>{LABEL}</Button>
       <RegionName name="Velen" />
     </>,
   );
@@ -115,7 +138,7 @@ test("the region name keeps the region box's baseline, 31.51 px down; a text but
 });
 
 test("keyboard focus is a 2 px #ff9900 outline 2 px out (section 10)", async () => {
-  await render(<Button className={TEXT_BUTTON}>{LABEL}</Button>);
+  await render(<Button>{LABEL}</Button>);
   await userEvent.tab();
   const style = getComputedStyle(page.getByRole("button").element());
   expect([style.outlineStyle, style.outlineWidth, style.outlineColor, style.outlineOffset]).toEqual(

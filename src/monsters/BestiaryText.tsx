@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Button } from "@ui-sdk/react/button";
+import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { AsyncResult } from "effect/reactivity";
 import { useState, type ReactNode } from "react";
@@ -15,7 +15,6 @@ import { plainGameText, textOf } from "../data/names.ts";
 import type { BestiaryEntry } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { revealedEntriesAtom } from "../state/preferences.ts";
-import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
 import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { shownParagraphs } from "./model.ts";
 import { MonsterPicture } from "./MonsterPicture.tsx";
@@ -36,7 +35,10 @@ export function BestiaryText(props: {
   if (entry.descriptions.length === 0 && entry.picture === undefined) return null;
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger className={CATALOG_ACTION} aria-label={t("monster.entryOf", { name })}>
+      <CollapsibleTrigger
+        className={buttonVariants({ variant: "action" })}
+        aria-label={t("monster.entryOf", { name })}
+      >
         {t("monster.entry")}
         <ExpanderArrow />
       </CollapsibleTrigger>
@@ -101,7 +103,7 @@ export function Paragraphs(props: {
             </p>
           )}
           <Button
-            className={CATALOG_ACTION}
+            variant="action"
             aria-label={t("monster.spoilersOf", { name })}
             onClick={() => setRevealed((current) => new Set([...current, entry.id]))}
           >

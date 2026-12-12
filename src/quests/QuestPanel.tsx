@@ -55,7 +55,6 @@ import {
   FILTER_CHECK,
   FILTER_INPUT,
   PANEL,
-  TEXT_BUTTON,
   ROW_TITLE,
 } from "../ui/classes.ts";
 import { usePanelAction } from "../ui/usePanelAction.ts";
@@ -407,9 +406,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     ) : quest === undefined || title === undefined ? (
       <div className="flex flex-col items-start gap-2.5">
         <p className="text-w3-body w3-type-body">{t("quests.unknown")}</p>
-        <TextButton className={TEXT_BUTTON} onClick={onBack}>
-          {t("quests.back")}
-        </TextButton>
+        <TextButton onClick={onBack}>{t("quests.back")}</TextButton>
       </div>
     ) : (
       <QuestDetail
@@ -800,9 +797,7 @@ function QuestDetail({
       />
       {/* One wrapping row of actions, as the place card has (docs/ui.md §6.15). */}
       <div className="flex flex-wrap items-stretch gap-2.5">
-        <TextButton className={TEXT_BUTTON} onClick={onBack}>
-          {t("quests.back")}
-        </TextButton>
+        <TextButton onClick={onBack}>{t("quests.back")}</TextButton>
         <FoundToggle
           progressKey={questProgressKey(quest.id)}
           label={markLabel}
@@ -846,7 +841,7 @@ function QuestDetail({
         </p>
       )}
       {hidden === 0 && hiddenEntries === 0 ? null : (
-        <TextButton className={TEXT_BUTTON} onClick={() => setSpoilers([...spoilers, quest.id])}>
+        <TextButton onClick={() => setSpoilers([...spoilers, quest.id])}>
           {t("quests.reveal")}
         </TextButton>
       )}

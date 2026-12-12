@@ -18,7 +18,6 @@ import {
   HINT_LABEL,
   KEY_CAP,
   KEY_CAP_TEXT,
-  TEXT_BUTTON,
 } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { DialogFooter, GameDialogPanel } from "../ui/GameDialog.tsx";
@@ -109,18 +108,11 @@ export function ShortcutHelpPanel(props: {
         <DialogFooter
           close={
             props.modal ? (
-              <DialogClose
-                render={<Button className={TEXT_BUTTON} />}
-                aria-label={t("shortcuts.closeLabel")}
-              >
+              <DialogClose render={<Button />} aria-label={t("shortcuts.closeLabel")}>
                 {t("shortcuts.closeDialog")}
               </DialogClose>
             ) : (
-              <Button
-                className={TEXT_BUTTON}
-                aria-label={t("shortcuts.closeLabel")}
-                onClick={props.onClose}
-              >
+              <Button aria-label={t("shortcuts.closeLabel")} onClick={props.onClose}>
                 {t("shortcuts.closeDialog")}
               </Button>
             )

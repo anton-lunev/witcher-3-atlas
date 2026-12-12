@@ -2,7 +2,7 @@ import { revealImage } from "./reveal-image.ts";
 import { useRegionIntent } from "./prepare.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import { Button } from "@ui-sdk/react/button";
+import { Button } from "../components/ui/button.tsx";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/react/hover-card";
 import {
   type CSSProperties,
@@ -53,7 +53,7 @@ import { formatList, formatNumber, formatPercent } from "../i18n/numbers.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { CompletionMeter } from "./CompletionMeter.tsx";
 import { SearchBox } from "./SearchBox.tsx";
-import { HINT_LABEL, PANEL_GLASS, TEXT_BUTTON } from "./classes.ts";
+import { HINT_LABEL, PANEL_GLASS } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import "./world-view.css";
 
@@ -733,7 +733,7 @@ function RegionList(props: {
                 />
               }
               // Region names, upper case as the hub labels beside them (docs/ui.md §3.3).
-              className={`${TEXT_BUTTON} flex w-full uppercase`}
+              className="flex w-full uppercase"
             >
               {item.name}
             </Button>
