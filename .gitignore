@@ -9,3 +9,4 @@ test-results/
 playwright-report/
 .wrangler/
 seo-slugs.json
+.taste-skill/
