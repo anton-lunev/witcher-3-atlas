@@ -86,7 +86,7 @@ export const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
     try: async (signal) => {
       const response = await fetch(url, { signal });
       if (!response.ok) throw response.status;
-      return response.text();
+      return await response.text();
     },
     catch: (cause) =>
       new ManifestRequestError({ url, status: typeof cause === "number" ? cause : 0 }),
