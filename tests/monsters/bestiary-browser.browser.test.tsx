@@ -113,6 +113,10 @@ test.each([
   }
   await expect.element(row(wolf)).toBeVisible();
   await expect.element(known()).toBeDisabled();
+  const hint = library().getByText(en.monster.browse.knownUnavailable);
+  await expect.element(hint).toBeVisible();
+  await expect.element(known()).toHaveAttribute("aria-describedby", hint.element().id);
+  await expect.element(known()).toHaveAccessibleDescription(en.monster.browse.knownUnavailable);
   await document.fonts.ready;
   const box = (element: Element | null | undefined) =>
     element?.getBoundingClientRect() ?? new DOMRect();
@@ -143,6 +147,9 @@ test("the browser keeps its filters across tabs and a save narrows it by entry I
   await tab().click();
   await expect.element(row(wolf).getByText("Level 5–7", { exact: true })).toBeVisible();
   await expect.element(row(en.monster.browse.unnamed)).toBeVisible();
+  await expect
+    .element(library().getByText(en.monster.browse.knownUnavailable))
+    .not.toBeInTheDocument();
   await known().click();
   await expect.element(row(en.monster.browse.unnamed)).not.toBeInTheDocument();
   await page.getByRole("tab", { name: en.filters.heading }).click();

@@ -25,8 +25,17 @@ import { matchesFilter } from "../quests/model.ts";
 import { cardFilterAtom, hideOwnedCardsAtom } from "../state/preferences.ts";
 import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { COUNT_LINE, FIELD_FRAME, FILTER_CHECK, FILTER_INPUT, PANEL_STACK } from "../ui/classes.ts";
+import {
+  COUNT_LINE,
+  GROUP_BAND,
+  ROW_TITLE,
+  FIELD_FRAME,
+  FILTER_CHECK,
+  FILTER_INPUT,
+  PANEL_STACK,
+} from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
+import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { CutLine } from "../ui/CutLine.tsx";
 import {
   cardLabels,
@@ -151,7 +160,9 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
           {shown.map((group) => (
             <AccordionItem key={group.faction} value={factionName(group.faction)}>
               <AccordionHeader render={<h3 />}>
-                <AccordionTrigger className="group/deck w3-sel-map flex min-h-11 w-full cursor-pointer items-center gap-2 bg-w3-row pt-0.5 ps-21 pe-2 text-start text-w3-muted uppercase transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-open:text-w3-header-open">
+                <AccordionTrigger
+                  className={`${GROUP_BAND} w3-sel-map cursor-pointer ps-21 text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-open:text-w3-header-open`}
+                >
                   <CutLine
                     text={factionName(group.faction)}
                     className="min-w-0 flex-1 text-xl/[1.1]"
@@ -162,6 +173,7 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
                       total: formatNumber(group.cards.length, i18n.language),
                     })}
                   </span>
+                  <ExpanderArrow />
                 </AccordionTrigger>
               </AccordionHeader>
               <AccordionPanel>
@@ -178,7 +190,10 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
                       // list's height, so a scroll position comes back whole (docs/ui.md 9.2).
                       className="flex items-stretch [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] odd:bg-w3-list-band data-current:bg-w3-row-hover"
                     >
-                      <label className="group/shortcut-check w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1 py-0.5 ps-1 pe-1 transition-colors ease-out hover:bg-w3-row-hover has-focus-visible:after:visible">
+                      <label
+                        title={labelOf(card)}
+                        className="group/shortcut-check w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1 py-0.5 ps-1 pe-1 transition-colors ease-out hover:bg-w3-row-hover has-focus-visible:after:visible"
+                      >
                         <OwnedCheck
                           card={card.id}
                           label={t("gwent.checklist.owned", { name: labelOf(card) })}
@@ -249,7 +264,7 @@ function CardFace(props: {
       <CardThumb file={props.card.picture?.small} />
       {/* 2 px on top centre the two lines on the art by their caps (docs/ui.md §6.23). */}
       <span className="grid min-w-0 pt-0.5">
-        <CutLine text={props.label} className="text-w3-title" />
+        <span className={`${ROW_TITLE} text-w3-title`}>{props.label}</span>
         <CutLine text={props.kinds} className={SUB} />
       </span>
     </>

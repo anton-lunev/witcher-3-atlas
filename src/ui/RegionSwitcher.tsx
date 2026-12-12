@@ -28,7 +28,7 @@ export function RegionSwitcher(props: {
   // As the world view lists them: Velen's two hubs are two entries, each with its own camera.
   const places = opened ? worldPlaces(world?.hubs ?? [], props.regions, props.strings) : [];
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 lg:flex-1">
       <h2 className="sr-only">{props.name}</h2>
       <Menu
         onOpenChange={(open) => {
@@ -37,7 +37,7 @@ export function RegionSwitcher(props: {
       >
         <MenuTrigger
           aria-label={t("region.switch", { name: props.name })}
-          className={`w3-control w3-frame ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 transition-colors ease-out w3-type-header aria-expanded:after:visible`}
+          className={`w3-control w3-frame ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 transition-colors ease-out w3-type-header lg:w-full lg:justify-between aria-expanded:after:visible`}
         >
           {/* A long name truncates in the narrow header; the tooltip and the open menu show it whole. */}
           <span ref={nameTitle.ref} className="truncate" title={nameTitle.title}>

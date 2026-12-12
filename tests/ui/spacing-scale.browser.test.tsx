@@ -86,6 +86,14 @@ const ruledBetween = (panel: HTMLElement, bottom: number, top: number) =>
     return edge > bottom && edge <= top;
   });
 
+const toolsBottom = (panel: HTMLElement) => {
+  const last = Math.max(...toolsOf(panel).map((tool) => box(tool).bottom));
+  const hint = panel.querySelector("p[id]");
+  if (!hint || hint.textContent !== en.monster.browse.knownUnavailable) return last;
+  near(box(hint).top - last, TOOLS, "known checkbox to hint");
+  return box(hint).bottom;
+};
+
 const TABS = [
   en.filters.heading,
   en.quests.heading,
@@ -130,7 +138,7 @@ test.each(TABS)(
         if (offset !== undefined) near(offset, 0, `${tool.textContent} caps from the middle`);
       }
     }
-    const last = Math.max(...tools.map((tool) => box(tool).bottom));
+    const last = toolsBottom(panel);
     const next = Math.min(...tops(panel, last));
     near(next - last, ruledBetween(panel, last, next) ? 2 * RULE + 1 : BLOCK, "tools to content");
   },
@@ -163,10 +171,7 @@ test("a count line stands one block gap under its tools, at one size and colour 
     expect(style.fontSize).toBe("20px");
     expect(style.fontWeight).toBe("400");
     const top = box(count).top;
-    const above = toolsOf(panel)
-      .map((tool) => box(tool).bottom)
-      .filter((bottom) => bottom <= top);
-    near(top - Math.max(...above), BLOCK, `${name} tools to count`);
+    near(top - toolsBottom(panel), BLOCK, `${name} tools to count`);
   }
   expect([...looks]).toHaveLength(1);
 });
@@ -307,6 +312,7 @@ test.each(sizes)(
     const row = page.getByRole("button", { name: "The Fixture Errand", exact: true });
     await expect.element(row).toBeVisible();
     const heading = panel.querySelector<HTMLElement>("h2 button")!;
+    near(box(heading).height, 66, "journal heading height");
     near(capsOffset(heading)!, 0, "journal heading");
     const mark = row.element().closest("li")!.querySelector("label")!;
     const middle = (e: Element) => box(e).top + box(e).height / 2;
@@ -318,14 +324,86 @@ test.each(sizes)(
   },
 );
 
-test.each(sizes)("Gwent deck name and count are centred at %i × %i", async (width, height) => {
-  await page.viewport(width, height);
-  await openApp("/fixture-land");
-  const panel = await openTab(width === 390 ? en.gwent.checklist.tab : en.gwent.checklist.heading);
-  const deck = panel.querySelector<HTMLElement>("h3 button")!;
-  expect(deck.children).toHaveLength(2);
-  for (const label of deck.children) near(capsOffset(deck, label)!, 0, label.textContent);
-});
+test.each(sizes)(
+  "deck and family bands share one height, colour and type at %i × %i",
+  async (width, height) => {
+    await page.viewport(width, height);
+    await openApp("/fixture-land");
+    const panel = await openTab(
+      width === 390 ? en.gwent.checklist.tab : en.gwent.checklist.heading,
+    );
+    const deck = panel.querySelector<HTMLElement>("h3 button")!;
+    near(box(deck).height, 44, "deck height");
+    const [name, count, arrow] = deck.children;
+    for (const label of [name!, count!]) near(capsOffset(deck, label)!, 0, label.textContent);
+    expect(arrow).toHaveAttribute("aria-hidden", "true");
+    expect(deck).toHaveAttribute("aria-expanded", "true");
+    const band = getComputedStyle(deck).backgroundColor;
+    const library = await openTab(en.monster.browse.tab);
+    const family = library.querySelector("h3")!;
+    near(box(family).height, 44, "family height");
+    expect(getComputedStyle(family).backgroundColor).toBe(band);
+    expect(getComputedStyle(family).textTransform).toBe("uppercase");
+    near(capsOffset(family, family.firstElementChild!)!, 0, "family name");
+  },
+);
+
+test.each([1024, 1440, 1920])(
+  "the desktop region menu ends at the panel edge at %i px",
+  async (width) => {
+    await page.viewport(width, 900);
+    await openApp("/fixture-land");
+    const panel = await openTab(en.filters.heading);
+    const menu = page
+      .getByRole("button", { name: fill(en.region.switch, { name: "Fixture Land" }) })
+      .element();
+    near(box(menu).right, box(panel).right, "region to panel");
+    near(box(menu).right, box(field().element().parentElement!).right, "region to search");
+    near(box(menu).right - box(menu.querySelector("svg")!).right, 11, "chevron inset");
+  },
+);
+
+test.each([
+  [
+    "en",
+    "The Last Expedition to the Northern Isles of Skellige III",
+    "The Sorceress of the Northern Isles of Skellige II",
+  ],
+  [
+    "ru",
+    "В поисках сокровищ Северных королевств III",
+    "Волшебница из далёких Северных королевств II",
+  ],
+])(
+  "journal and card names keep their suffix on a second line in %s",
+  async (locale, quest, cardName) => {
+    const path = "/data/strings/en.cccccccccccccccc.json";
+    const file = (FULL_ENTRY_FILES as Record<string, unknown>)[path] as { strings: object };
+    serve({
+      ...FULL_ENTRY_FILES,
+      [path]: { ...file, strings: { ...file.strings, "9000400": quest, "9000901": cardName } },
+    });
+    await page.viewport(1440, 900);
+    await openApp("/fixture-land");
+    for (const [tab, title] of [
+      [en.quests.heading, quest],
+      [en.gwent.checklist.heading, cardName],
+    ] as const) {
+      const panel = await openTab(tab);
+      const row = page.getByText(title, { exact: true });
+      await expect.element(row).toBeVisible();
+      const line = row.element();
+      expect(panel.contains(line)).toBe(true);
+      expect(line.closest("[title]")).toHaveAttribute("title", title);
+      near(box(line).height, 2 * parseFloat(getComputedStyle(line).lineHeight), locale);
+      expect(line.scrollHeight).toBeLessThanOrEqual(line.clientHeight + 1);
+      expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+      expect(getComputedStyle(line).webkitLineClamp).toBe("2");
+      if (line.nextElementSibling)
+        near(box(line.nextElementSibling).top, box(line).bottom, "metadata follows title");
+    }
+  },
+);
 
 test.each(sizes)(
   "item set labels are centred beside their icons at %i × %i",

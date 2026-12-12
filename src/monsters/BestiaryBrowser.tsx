@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Input } from "@ui-sdk/react/input";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootAtom, successOf, useOptionalDataAtom } from "../data/atlas-data.ts";
 import { lootIndex } from "../data/loot-contents.ts";
@@ -13,7 +13,15 @@ import { knownBestiaryAtom } from "../saves/save-view.ts";
 import { fold } from "../search/normalize.ts";
 import { bestiaryBrowseAtom, type BestiaryFilters } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
-import { COUNT_LINE, FIELD_FRAME, FILTER_INPUT, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
+import { CutLine } from "../ui/CutLine.tsx";
+import {
+  GROUP_BAND,
+  COUNT_LINE,
+  FIELD_FRAME,
+  FILTER_INPUT,
+  PANEL_STACK,
+  PANEL_TOOLS,
+} from "../ui/classes.ts";
 import { useLayout } from "../ui/layout.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
@@ -42,6 +50,7 @@ export function BestiaryBrowser(props: {
   readonly onChoose: (entry: BestiaryId) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
+  const knownWhy = useId();
   const known = useAtomValue(knownBestiaryAtom);
   const [filters, setFilters] = useAtom(bestiaryBrowseAtom);
   const { query, family, weakness, region, from, to, knownOnly } = filters;
@@ -128,11 +137,16 @@ export function BestiaryBrowser(props: {
                 label={t("monster.browse.known")}
                 disabled={known === undefined}
                 checked={known !== undefined && knownOnly}
-                description={known === undefined ? t("monster.browse.knownUnavailable") : undefined}
+                describedBy={known === undefined ? knownWhy : undefined}
                 onChange={setKnownOnly}
               />
               <span className={LEGEND_CHECK_LABEL}>{t("monster.browse.known")}</span>
             </label>
+            {known === undefined ? (
+              <p className="text-w3-sub" id={knownWhy}>
+                {t("monster.browse.knownUnavailable")}
+              </p>
+            ) : null}
           </div>
           <BestiaryRows
             index={index}
@@ -291,8 +305,14 @@ function BestiaryRows(props: {
         const label = family === undefined ? undefined : familyName(family, strings);
         return (
           <div key={family?.id ?? ANY} className="grid min-w-0 gap-w3-heading">
-            <h3 className="text-w3-title w3-type-counter">
-              {label ?? t("monster.browse.otherFamily")}
+            <h3 className={`${GROUP_BAND} ps-2 text-w3-header-open`}>
+              <CutLine
+                className="min-w-0 flex-1 text-xl/[1.1]"
+                text={label ?? t("monster.browse.otherFamily")}
+              />
+              <span className="text-w3-title w3-type-counter">
+                {formatNumber(group.length, language)}
+              </span>
             </h3>
             <div className="grid min-w-0">
               {group.map(({ entry, name }) => (
