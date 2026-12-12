@@ -23,6 +23,10 @@ import type {
 import { formatNumber } from "../i18n/numbers.ts";
 import type { TipItem } from "../ui/ItemList.tsx";
 
+// The game's monster symbol, which stands in for an entry the extract ships no icon for
+// (docs/ui.md section 6.29, Bestiary icons).
+export const MONSTER_SYMBOL = "MonsterNest";
+
 const catalogById = memoize(
   (catalog: ItemCatalogFile): ReadonlyMap<ItemId, TipItem> =>
     new Map(catalog.items.map((item) => [item.id, item])),

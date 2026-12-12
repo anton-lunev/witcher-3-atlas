@@ -589,9 +589,16 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
       { family: "strings", found: 5268, emitted: 5268, skipped: [] },
     ]);
-    const art = ["gwent-art", "item-icons", "quest-items"];
+    const art = ["bestiary-art", "gwent-art", "item-icons", "quest-items"];
     // With Velen and Novigrad in detail; every picture a card or a shown item names decodes.
+    // One bestiary texture is blank: Pixies' black icon (docs/data-sources.md, Bestiary, Art).
     expect(coverage.sources.filter((source) => art.includes(source.family))).toEqual([
+      {
+        family: "bestiary-art",
+        found: 256,
+        emitted: 255,
+        skipped: [{ reason: "blank", count: 1 }],
+      },
       { family: "gwent-art", found: 228, emitted: 228, skipped: [] },
       { family: "item-icons", found: 1790, emitted: 1790, skipped: [] },
       {
@@ -600,6 +607,11 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         emitted: 174,
         skipped: [{ reason: "no one quest checks, takes or is coded in the item", count: 58 }],
       },
+    ]);
+    expect(
+      coverage.unresolved.filter(({ kind }) => kind === "bestiary-art").map(({ reason }) => reason),
+    ).toEqual([
+      "dlc/bob/data/gameplay/gui_new/icons/monsters/bestiary_dark_pixie.png: blank: its brightest 1 % reaches 13 over black",
     ]);
     // 7 of pins and 7 of Gwent players, whose `~n` the merchants resolver numbers.
     expect(coverage.collisions).toHaveLength(14);
@@ -1340,6 +1352,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     const unresolvedKinds = coverage.unresolved.map((row) => row.kind);
     // The kinds are checked one at a time; this catches a kind no check expects.
     expect([...new Set(unresolvedKinds)].toSorted()).toEqual([
+      "bestiary-art",
       "container-loot-table",
       "gwent-deck",
       "gwent-game",

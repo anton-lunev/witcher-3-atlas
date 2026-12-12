@@ -113,7 +113,6 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
     "data/bestiary.<hash>.json",
     "data/bestiary/bestiary_fixture_bat_icon.<hash>.webp",
     "data/bestiary/bestiary_fixture_bat_picture.<hash>.webp",
-    "data/bestiary/bestiary_fixture_hound_icon.<hash>.webp",
     "data/bestiary/bestiary_fixture_wolf_icon.<hash>.webp",
     "data/bestiary/bestiary_fixture_wolf_picture.<hash>.webp",
     "data/completion-keys.<hash>.json",
@@ -488,7 +487,7 @@ test("the bestiary ships the entries a family holds, with their links and descri
   expect(row("bestiary-rules")).toMatchObject({ found: 4, emitted: 4 });
   // The wolf's nine templates, the hound's contract and the bat; not the ghost or the bandit.
   expect(row("monster-templates")).toMatchObject({ found: 13, emitted: 11 });
-  expect(row("bestiary-art")).toMatchObject({ found: 6, emitted: 5 });
+  expect(row("bestiary-art")).toMatchObject({ found: 6, emitted: 4 });
   expect(data.coverage.unresolved).toContainEqual({
     kind: "monster-template",
     reference: HOUND_CONTRACT,

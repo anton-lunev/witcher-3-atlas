@@ -57,6 +57,7 @@ import {
 import { itemParam, parseRegionSearch } from "../state/url.ts";
 import { leftTabAtom, panelOpenAtom, pickedHerbsAtom } from "../state/preferences.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
+import { MONSTER_SYMBOL } from "../monsters/model.ts";
 import { QUALITY } from "./item-quality.ts";
 
 type BuildIndex = (data: SearchData) => SearchIndex;
@@ -163,9 +164,10 @@ function iconSrc(
   symbols: ReadonlyMap<string, ArtFiles> | undefined,
   ratio: number,
 ): string | undefined {
-  if (icon.kind === "item" || icon.kind === "card" || icon.kind === "monster") return icon.file;
-  if (icon.kind !== "pin") return undefined;
-  const file = symbols?.get(icon.pinType);
+  if (icon.kind === "item" || icon.kind === "card") return icon.file;
+  if (icon.kind === "monster" && icon.file !== undefined) return icon.file;
+  if (icon.kind !== "pin" && icon.kind !== "monster") return undefined;
+  const file = symbols?.get(icon.kind === "pin" ? icon.pinType : MONSTER_SYMBOL);
   return file === undefined ? undefined : artFile(file, ratio);
 }
 
