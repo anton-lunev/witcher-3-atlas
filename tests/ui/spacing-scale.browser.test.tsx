@@ -703,16 +703,22 @@ test.each([
     await expect.element(trigger).toBeVisible();
     (trigger.element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
-    const popup = page.getByRole(role === "option" ? "listbox" : "menu").last();
+    const popup = page.getByRole(role === "option" ? "listbox" : "menu");
     await expect.element(popup).toBeVisible();
     await quiet();
     const style = getComputedStyle(popup.element());
-    near(parseFloat(style.paddingTop), 4, `${name} popup padding`);
+    expect(style.padding, `${name} popup padding`).toBe("4px");
+    if (role !== "menuitemradio") {
+      expect(style.overscrollBehaviorX, name).toBe("auto");
+      expect(style.overscrollBehaviorY, name).toBe("contain");
+    }
+    if (role === "option") expect(style.overflowWrap, name).toBe("anywhere");
     const items = [...popup.element().querySelectorAll(`[role="${role}"]`)];
     expect(items.length, name).toBeGreaterThan(0);
     for (const item of items) near(box(item).height, expected, `${name}: ${item.textContent}`);
     await userEvent.keyboard("{Escape}");
     await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect.element(trigger).toHaveFocus();
   };
   const region = page.getByRole("button", {
     name: fill(en.region.switch, { name: "Fixture Land" }),

@@ -23,7 +23,7 @@ export function BrowseChoice(props: {
       }
       onValueChange={props.onChange}
       className="self-stretch"
-      popupClassName="max-w-(--available-width)"
+      popupClassName="max-w-(--available-width) wrap-anywhere"
     >
       {/* A longer label wraps and the pair beside it grows with it, so no choice is cut off; 2 px
           more above than below puts the caps on the middle (docs/ui.md §9.6, Control labels). */}

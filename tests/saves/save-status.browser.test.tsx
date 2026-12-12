@@ -215,6 +215,7 @@ test("the picker lists the modes, then the saves by playthrough with their reaso
   await expect.element(settings().getByText(/Playthrough 1$/u)).toBeVisible();
   await picker().click();
   await expect.poll(() => options().length).toBe(7);
+  expect(getComputedStyle(page.getByRole("listbox").element()).overflowWrap).toBe("normal");
   expect(options()).toEqual([
     // Latest names the save it follows.
     {
@@ -246,7 +247,21 @@ test("the picker lists the modes, then the saves by playthrough with their reaso
       page.getByText(fill(en.save.earlierPlaythrough, { date: day(earlier.label.modified) })),
     )
     .toBeVisible();
-  await page.getByRole("option", { name: new RegExp(`^${en.save.kindManual}`, "u") }).click();
+  const quick = page.getByRole("option", { name: new RegExp(`^${en.save.kindQuick}`, "u") });
+  const earlierSave = page.getByRole("option").last();
+  await userEvent.keyboard("{End}");
+  await expect.element(earlierSave).toHaveAttribute("data-highlighted");
+  await userEvent.keyboard("{Home}");
+  await expect.element(page.getByRole("option").first()).toHaveAttribute("data-highlighted");
+  await userEvent.keyboard("q");
+  await expect.element(quick).toHaveAttribute("data-highlighted");
+  // Both intervening saves are unreadable, so the arrows skip them in either direction.
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(earlierSave).toHaveAttribute("data-highlighted");
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.element(quick).toHaveAttribute("data-highlighted");
+  await userEvent.keyboard("{End}{Enter}");
+  await expect.element(picker()).toHaveFocus();
   await expect.poll(() => stub.calls.choose.at(-1)).toMatchObject({ file: earlier.label.file });
   await expect
     .poll(() => JSON.parse(localStorage.getItem("atlas.saveChoice") ?? "null"))

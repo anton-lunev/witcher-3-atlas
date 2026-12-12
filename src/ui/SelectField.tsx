@@ -37,8 +37,6 @@ const trigger = cva(
 );
 const OPTION = menuItem({ kind: "option", size: "control" });
 
-// A UI SDK Select in the game's field frame. The trigger shows `children` as the chosen value;
-// `className` and `popupClassName` place the trigger and the list.
 export function SelectField(props: {
   readonly label: string;
   readonly value: string;
@@ -90,7 +88,7 @@ export function SelectField(props: {
       <SelectContent
         align="start"
         sideOffset={4}
-        className={popupSurface({ className: `wrap-anywhere ${props.popupClassName ?? ""}` })}
+        className={popupSurface({ className: props.popupClassName })}
       >
         {props.options.map(option)}
         {groups.map((group) => (
