@@ -40,12 +40,17 @@ import {
   PIN_OVERLAY,
   clusterFeatures,
   clusterMembers,
+  collapsePins,
+  hitStyles,
   nameShown,
   pinsNear,
   setLayerHover,
+  spreadClusters,
+  spreadPins,
   withinRestingSprite,
 } from "./features.ts";
 import { PLACE_LABEL_OVERLAY } from "./place-labels.ts";
+import { overlapping, planSpread } from "./spread.ts";
 
 // docs/ui.md section 8.
 export const HOVER_DELAY_MS = 350;
@@ -108,6 +113,17 @@ const isPinLayer = overlayIs(PIN_OVERLAY);
 const isObjectiveLayer = overlayIs(OBJECTIVE_OVERLAY);
 const isQuestId = Schema.is(QuestId);
 const isPlaceLabelLayer = overlayIs(PLACE_LABEL_OVERLAY);
+
+const fromDialog = (event: Event): boolean =>
+  event
+    .composedPath()
+    .some(
+      (node) =>
+        node instanceof Element && node.matches('dialog, [role="dialog"], [role="alertdialog"]'),
+    );
+
+const isTouch = (event: MapBrowserEvent): boolean =>
+  event.originalEvent instanceof PointerEvent && event.originalEvent.pointerType === "touch";
 
 // OpenLayers' originalEvent is a PointerEvent only for pointer input; anything else counts as a mouse.
 function hoverable(event: MapBrowserEvent): boolean {
@@ -267,7 +283,6 @@ export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
     .toReversed();
   for (const { layer } of layers) {
     if (!(layer instanceof VectorLayer)) continue;
-    const style = layer.getStyleFunction();
     const near = pinsNear(
       layer,
       coordinate,
@@ -282,7 +297,7 @@ export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
       const distanceSq = dx * dx + dy * dy;
       if (distanceSq > nearestDistanceSq) continue;
       if (!withinRestingSprite(layer, pin, dx, dy, HIT_TOLERANCE)) continue;
-      const styles = [style?.(pin, viewState.resolution) ?? []].flat();
+      const styles = hitStyles(layer, pin, viewState.resolution);
       const zIndex = zIndexOf(styles);
       // OpenLayers draws by z-index, then in creation order; on a tie the pin drawn on top wins.
       const order = Number(getUid(pin));
@@ -425,6 +440,97 @@ export function attachMapInteractions(
     clusters.onStartHover(hit === undefined ? undefined : startTarget(map, hit));
   };
 
+  // Overlapping ungrouped pins spread out after the hover delay (docs/ui.md section 7.2).
+  let spread:
+    | {
+        readonly layer: BaseLayer;
+        readonly clusters: ReadonlySet<FeatureLike>;
+        readonly centre: Coordinate;
+        readonly reach: number;
+      }
+    | undefined;
+  let spreadTimer: ReturnType<typeof setTimeout> | undefined;
+  let waitingOn: FeatureLike | undefined;
+  // A pin just chosen does not spread until the pointer leaves it.
+  let quiet: FeatureLike | undefined;
+  let lastPixel: Pixel | undefined;
+  const cancelSpreadWait = (): void => {
+    clearTimeout(spreadTimer);
+    spreadTimer = undefined;
+    waitingOn = undefined;
+  };
+  // A recluster, as a filter change makes, brings the pins home without asking.
+  const openSpread = () => {
+    if (spread !== undefined && spreadClusters(spread.layer).length === 0) closeSpread(false);
+    return spread;
+  };
+  const insideSpread = (pixel: Pixel): boolean => {
+    const open = openSpread();
+    if (open === undefined) return false;
+    const [x = 0, y = 0] = map.getPixelFromCoordinate(open.centre);
+    const [px = 0, py = 0] = pixel;
+    return Math.hypot(px - x, py - y) <= open.reach;
+  };
+  // While a spread is open, Escape closes only the spread; a dialog or a text field takes it first.
+  const onSpreadKey = (event: KeyboardEvent): void => {
+    if (!isDismissKey(event) || event.defaultPrevented || fromDialog(event)) return;
+    const field = event
+      .composedPath()
+      .some(
+        (node) =>
+          node instanceof Element && node.matches("input, textarea, select, [contenteditable]"),
+      );
+    if (field) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeSpread(true);
+  };
+  const closeSpread = (collapse: boolean): void => {
+    const open = spread;
+    if (open === undefined) return;
+    spread = undefined;
+    document.removeEventListener("keydown", onSpreadKey, { capture: true });
+    if (collapse) collapsePins(open.layer);
+    if (over !== undefined && open.clusters.has(over.pin)) hover(undefined);
+  };
+  // True when the pins under `hit` spread out.
+  const spreadFrom = (hit: PinHit): boolean => {
+    cancelSpreadWait();
+    const pile = overlapping(map, hit.layer, hit.pin);
+    const plan = planSpread(map, hit.layer, pile);
+    if (plan === undefined) return false;
+    closeSpread(true);
+    hover(undefined);
+    const resolution = map.getView().getResolution() ?? 1;
+    const clusters = spreadPins(hit.layer, pile, plan.spots, resolution);
+    spread = {
+      layer: hit.layer,
+      clusters: new Set(clusters),
+      centre: plan.centre,
+      reach: plan.reach,
+    };
+    document.addEventListener("keydown", onSpreadKey, { capture: true });
+    return true;
+  };
+  // The hover delay before a pile spreads, restarted for each pin the pointer rests on.
+  const waitToSpread = (hit: PinHit | undefined): void => {
+    if (hit?.pin !== quiet) quiet = undefined;
+    if (openSpread() !== undefined || hit === undefined || hit.pin === quiet) {
+      cancelSpreadWait();
+      return;
+    }
+    if (waitingOn === hit.pin) return;
+    cancelSpreadWait();
+    if (clusterFeatures(hit.pin).length !== 1) return;
+    waitingOn = hit.pin;
+    spreadTimer = setTimeout(() => {
+      spreadTimer = undefined;
+      waitingOn = undefined;
+      if (over?.pin !== hit.pin || !spreadFrom(hit) || lastPixel === undefined) return;
+      hover(pinAt(map, lastPixel));
+    }, HOVER_DELAY_MS);
+  };
+
   let hoverFrame: number | undefined;
   let pointer: MapBrowserEvent | undefined;
   const cancelHover = (): void => {
@@ -437,10 +543,13 @@ export function attachMapInteractions(
     if (pointer === undefined) return;
     const { pixel } = pointer;
     pointer = undefined;
+    lastPixel = pixel;
+    if (openSpread() !== undefined && !insideSpread(pixel)) closeSpread(true);
     // A drawn pin wins: a start on a notice board is listed on the board's card.
     const hit = pinAt(map, pixel);
     hoverStart(hit === undefined ? startAt(map, pixel) : undefined);
     hover(hit);
+    waitToSpread(hit);
   };
   const onPointerMove = (event: MapBrowserEvent): void => {
     if (event.dragging || !hoverable(event)) return;
@@ -476,10 +585,35 @@ export function attachMapInteractions(
       time - lastChoice.time < 250 &&
       Math.hypot(x - lastX, y - lastY) < 16;
     if (repeated) return;
+    // A click outside an open spread closes it; on empty map that is all it does.
+    const wasSpread = openSpread() !== undefined;
+    const inside = insideSpread(event.pixel);
+    if (wasSpread && !inside) closeSpread(true);
     const { hit, quest, pin } = chosen(event.pixel);
-    if (quest !== undefined || pin !== undefined) {
+    const consume = (): void => {
       lastChoice = { time, pixel: event.pixel };
       answered = event.originalEvent;
+    };
+    if (quest === undefined && pin === undefined && wasSpread) {
+      consume();
+      return;
+    }
+    // A tap has no hover, so a tap on a pile spreads it, and a second tap chooses a pin.
+    if (
+      isTouch(event) &&
+      quest === undefined &&
+      hit !== undefined &&
+      !(inside && spread?.clusters.has(hit.pin) === true) &&
+      spreadFrom(hit)
+    ) {
+      consume();
+      return;
+    }
+    if (quest !== undefined || pin !== undefined) {
+      consume();
+      cancelSpreadWait();
+      quiet = hit?.pin;
+      closeSpread(true);
     }
     if (quest !== undefined) {
       closeCard();
@@ -517,21 +651,23 @@ export function attachMapInteractions(
     hoverStart(undefined);
     hover(undefined);
   };
-  // A moving map carries the pin away from its name.
+  // A moving map carries the pin away from its name, and a spread made for one zoom away from it.
   const onMoveStart = (): void => {
     closeCard();
     clearHover();
+    cancelSpreadWait();
+    closeSpread(true);
+  };
+  const onLeave = (): void => {
+    lastPixel = undefined;
+    clearHover();
+    cancelSpreadWait();
+    closeSpread(true);
   };
   const onDocumentKey = (event: KeyboardEvent): void => {
     if (!isDismissKey(event) || event.defaultPrevented) return;
     // The dialog may close during the keydown before the event reaches this listener.
-    const fromDialog = event
-      .composedPath()
-      .some(
-        (node) =>
-          node instanceof Element && node.matches('dialog, [role="dialog"], [role="alertdialog"]'),
-      );
-    if (fromDialog) return;
+    if (fromDialog(event)) return;
     closeCard();
   };
   const onTargetKey = (event: KeyboardEvent): void => {
@@ -558,17 +694,19 @@ export function attachMapInteractions(
       updateHover();
     }
   };
-  viewport.addEventListener("pointerleave", clearHover);
+  viewport.addEventListener("pointerleave", onLeave);
   viewport.addEventListener("pointerdown", onPointerDown);
   document.addEventListener("keydown", onDocumentKey);
   element.addEventListener("keydown", onTargetKey);
   return () => {
     unByKey(keys);
-    viewport.removeEventListener("pointerleave", clearHover);
+    viewport.removeEventListener("pointerleave", onLeave);
     viewport.removeEventListener("pointerdown", onPointerDown);
     document.removeEventListener("keydown", onDocumentKey);
     element.removeEventListener("keydown", onTargetKey);
     clearHover();
+    cancelSpreadWait();
+    closeSpread(false);
   };
 }
 

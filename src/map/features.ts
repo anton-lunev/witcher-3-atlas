@@ -2,6 +2,8 @@ import i18next from "i18next";
 import Feature, { type FeatureLike } from "ol/Feature";
 import type { Coordinate } from "ol/coordinate";
 import { boundingExtent, type Extent } from "ol/extent";
+import Circle from "ol/geom/Circle";
+import LineString from "ol/geom/LineString";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import VectorLayer from "ol/layer/Vector";
@@ -9,7 +11,9 @@ import type Projection from "ol/proj/Projection";
 import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
 import type RBush from "ol/structs/RBush";
-import type Style from "ol/style/Style";
+import Fill from "ol/style/Fill";
+import Stroke from "ol/style/Stroke";
+import Style from "ol/style/Style";
 import { plainGameText } from "../data/names.ts";
 import { markMilestone } from "../lib/milestones.ts";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
@@ -25,6 +29,7 @@ import {
   drawGlides,
   drawnPins,
   glidesAt,
+  moveGlides,
   planGlides,
   startedAt,
   type Drawn,
@@ -190,11 +195,20 @@ class PinCluster extends Cluster<PinFeature> {
   private readonly selectedPin: () => PinFeature | undefined;
   private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
   private readonly mode: () => ClusterMode;
-  private readonly dense: boolean;
+  readonly dense: boolean;
   private readonly alone: (pin: FeatureLike) => boolean;
   private readonly normal = new Map<string | number, Feature>();
   private before: ReadonlyMap<PinFeature, Drawn> | undefined;
   motion: PinMotion | undefined;
+  // Overlapping pins spread out under the pointer (docs/ui.md section 7.2): the clusters taken out
+  // and their stand-ins at the spread spots, each with its leader line.
+  spread:
+    | {
+        readonly rest: ReadonlyArray<Feature>;
+        readonly moved: ReadonlyArray<Feature>;
+        readonly leaders: ReadonlyMap<FeatureLike, ReadonlyArray<Style>>;
+      }
+    | undefined;
   private selection:
     | {
         readonly original: Feature | undefined;
@@ -293,6 +307,67 @@ class PinCluster extends Cluster<PinFeature> {
       if (next.rest !== undefined) this.addFeatureInternal(next.rest);
       this.addFeatureInternal(next.selected);
     }
+    this.changed();
+  }
+
+  // Swaps clusters for stand-ins without clustering again, as `select` does; `glide` eases them
+  // out from their own spots.
+  spreadOut(
+    rest: ReadonlyArray<Feature>,
+    spots: ReadonlyArray<Coordinate>,
+    leader: (from: Coordinate, to: Coordinate) => ReadonlyArray<Style>,
+    glide: boolean,
+  ): ReadonlyArray<Feature> {
+    this.collapse(false);
+    const moves = rest.flatMap((cluster, index) => {
+      const own = cluster.getGeometry();
+      const spot = spots[index];
+      if (!(own instanceof Point) || spot === undefined) return [];
+      const from = own.getCoordinates();
+      return [
+        {
+          cluster,
+          from,
+          to: spot,
+          moved: this.makeCluster(new Point(spot), [...factsOf(cluster).pins]),
+        },
+      ];
+    });
+    for (const { cluster, moved } of moves) {
+      this.removeFeatureInternal(cluster);
+      this.addFeatureInternal(moved);
+    }
+    const moved = moves.map((move) => move.moved);
+    this.spread = {
+      rest: moves.map(({ cluster }) => cluster),
+      moved,
+      leaders: new Map(moves.map(({ moved: stand, from, to }) => [stand, leader(to, from)])),
+    };
+    this.motion = glide
+      ? moveGlides(
+          moves.map(({ moved: feature, from, to }) => ({ feature, from, to })),
+          Date.now(),
+        )
+      : undefined;
+    this.changed();
+    return moved;
+  }
+
+  collapse(glide: boolean): void {
+    const open = this.spread;
+    if (open === undefined) return;
+    this.spread = undefined;
+    const glides = open.rest.flatMap((cluster, index) => {
+      const stand = open.moved[index];
+      const from = stand?.getGeometry();
+      const to = cluster.getGeometry();
+      if (stand !== undefined) this.removeFeatureInternal(stand);
+      this.addFeatureInternal(cluster);
+      return from instanceof Point && to instanceof Point
+        ? [{ feature: cluster, from: from.getCoordinates(), to: to.getCoordinates() }]
+        : [];
+    });
+    this.motion = glide ? moveGlides(glides, Date.now()) : undefined;
     this.changed();
   }
 
@@ -444,6 +519,8 @@ class PinCluster extends Cluster<PinFeature> {
   }
 
   protected override cluster(): void {
+    // The pins come back to their own spots; selection.ts sees the spread gone.
+    this.spread = undefined;
     if (this.resolution === undefined) return;
     const { grouped, split } = this.mode();
     if (this.dense) {
@@ -590,7 +667,14 @@ export function createFeatureLayer(
     // for the frame's extent, and the pins recluster once it lands (docs/ui.md section 7.2).
     updateWhileInteracting: true,
     renderBuffer: PIN_RENDER_BUFFER,
-    style: (feature) => (cluster.motion?.hidden.has(feature) ? undefined : styleOf(state, feature)),
+    style: (feature) => {
+      if (cluster.motion?.hidden.has(feature) === true) return undefined;
+      const leader = cluster.spread?.leaders.get(feature);
+      const styles = styleOf(state, feature);
+      return leader === undefined
+        ? styles
+        : [...leader, ...(Array.isArray(styles) ? styles : [styles])];
+    },
   });
   const pinsDrawn = () => {
     if ((cluster.getSource()?.getFeatures().length ?? 0) === 0) return;
@@ -999,4 +1083,76 @@ export function pinsNear(
     x + (tolerance - left) * resolution,
     y + (bottom + tolerance) * resolution,
   ]);
+}
+
+const pinClusterOf = (layer: BaseLayer): PinCluster | undefined => {
+  const source = layer instanceof VectorLayer ? layer.getSource() : null;
+  return source instanceof PinCluster ? source : undefined;
+};
+
+// docs/ui.md section 7.2: only ungrouped pins spread; grouping stacks them in a card instead.
+export function spreadable(layer: BaseLayer): boolean {
+  const source = pinClusterOf(layer);
+  return source !== undefined && !source.dense && !stateOf(layer).grouped;
+}
+
+// docs/ui.md section 7.2: the leader's line widths and its dot's radius, in CSS px.
+const LEADER_WIDTH = 1;
+const LEADER_CASING = 3;
+const LEADER_DOT = 2.5;
+
+// Spreads `clusters` to `spots` and returns the clusters drawn there now. Leaders run from each
+// spot back to the pin's own, under every pin of the layer, and are not hit-tested.
+export function spreadPins(
+  layer: BaseLayer,
+  clusters: ReadonlyArray<FeatureLike>,
+  spots: ReadonlyArray<Coordinate>,
+  resolution: number,
+): ReadonlyArray<FeatureLike> {
+  const source = pinClusterOf(layer);
+  if (source === undefined) return [];
+  const { outline, label } = stateOf(layer).styles.leaderColours();
+  const casing = new Stroke({ color: outline, width: LEADER_CASING });
+  const line = new Stroke({ color: label, width: LEADER_WIDTH });
+  const fill = new Fill({ color: label });
+  const leader = (from: Coordinate, to: Coordinate): ReadonlyArray<Style> => {
+    const path = new LineString([from, to]);
+    // A circle, not a point image: the hit test reads only point images (selection.ts, drawnNear).
+    const dot = new Circle(to, LEADER_DOT * resolution);
+    return [
+      new Style({ geometry: path, stroke: casing, zIndex: -1 }),
+      new Style({ geometry: path, stroke: line, zIndex: -1 }),
+      new Style({
+        geometry: dot,
+        fill,
+        stroke: new Stroke({ color: outline, width: LEADER_WIDTH }),
+        zIndex: -1,
+      }),
+    ];
+  };
+  return source.spreadOut(
+    clusters.filter((cluster) => cluster instanceof Feature),
+    spots,
+    leader,
+    !prefersReducedMotion(),
+  );
+}
+
+export function collapsePins(layer: BaseLayer): void {
+  pinClusterOf(layer)?.collapse(!prefersReducedMotion());
+}
+
+// What a hit test reads of a pin: a spread pin answers at its spot while it still eases there.
+export function hitStyles(layer: BaseLayer, pin: FeatureLike, resolution: number): Array<Style> {
+  if (pinClusterOf(layer)?.spread?.leaders.has(pin) === true) {
+    const styles = styleOf(stateOf(layer), pin);
+    return Array.isArray(styles) ? styles : [styles];
+  }
+  const style = layer instanceof VectorLayer ? layer.getStyleFunction() : undefined;
+  return [style?.(pin, resolution) ?? []].flat();
+}
+
+// The clusters drawn spread out now, or empty.
+export function spreadClusters(layer: BaseLayer): ReadonlyArray<FeatureLike> {
+  return pinClusterOf(layer)?.spread?.moved ?? [];
 }
