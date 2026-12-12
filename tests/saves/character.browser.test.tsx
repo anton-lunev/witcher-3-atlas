@@ -115,7 +115,6 @@ test("the Items tab badges what the save holds, and Owned lists only those items
   await expect.element(itemRow("Fixture Root")).toHaveAccessibleDescription(en.items.inStash);
   await expect.element(itemRow("Fixture Moss")).not.toHaveAccessibleDescription(/./u);
   await owned().click();
-  await expect.element(itemRow("Fixture Root")).toHaveAccessibleDescription(en.items.inStash);
   // The equipped armour has no place on the map, so it lists as a catalogue row.
   await expect
     .element(page.getByText(fill(en.items.browse.count_other, { formatted: 4 })))
@@ -127,6 +126,7 @@ test("the Items tab badges what the save holds, and Owned lists only those items
       }),
     )
     .toHaveAccessibleDescription(`${en.items.equipped} · ${en.items.inInventory_one}`);
+  await expect.element(itemRow("Fixture Root")).toHaveAccessibleDescription(en.items.inStash);
   await expect.element(itemRow("Fixture Moss")).not.toBeInTheDocument();
 });
 

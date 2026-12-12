@@ -397,23 +397,25 @@ describe("latest mode", () => {
 });
 
 describe("follow the newest save", () => {
-  const level = (n: number) => save({ player: { ...FIXTURE_SAVE.player, level: n }, padding: n });
+  const atLevel = (level: number, padding = 0) =>
+    save({ player: { ...FIXTURE_SAVE.player, level }, padding });
 
   test("Latest resolves to the newest save, and a newer save switches progress to it", async () => {
-    await writeFile(dir, "ManualSave_1.sav", level(10));
-    await writeFile(dir, "QuickSave_2.sav", level(11));
-    await writeFile(dir, "AutoSave_3.sav", level(12));
+    // The oldest file is largest and the two autosaves have the same size.
+    await writeFile(dir, "ManualSave_1.sav", atLevel(10, 100));
+    await writeFile(dir, "QuickSave_2.sav", atLevel(11));
+    await writeFile(dir, "AutoSave_3.sav", atLevel(12));
     const harness = await start();
     await linked(harness);
     await expectFirstSync(harness, "AutoSave_3.sav");
     expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_3.sav", level: 12 });
-    await writeFile(dir, "AutoSave_4.sav", level(13));
+    await writeFile(dir, "AutoSave_4.sav", atLevel(13));
     changed();
     await expect
       .poll(() => synced(harness.events), { timeout: 3000 })
       .toEqual(["AutoSave_3.sav", "AutoSave_4.sav"]);
     expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_4.sav", level: 13 });
-    await writeFile(dir, "QuickSave_5.sav", level(14));
+    await writeFile(dir, "QuickSave_5.sav", atLevel(14));
     changed();
     await expect
       .poll(async () => (await storedSource())?.label.file, { timeout: LOADED })
