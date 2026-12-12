@@ -16,6 +16,7 @@ import {
   type LevelRange,
 } from "./model.ts";
 import { MonsterDrops } from "./MonsterDrops.tsx";
+import { MonsterIcon } from "./MonsterIcon.tsx";
 import { traitNames } from "./trait-names.ts";
 import { SpawnImmunities, SpawnResistances, SpawnTraitLine } from "./SpawnTraits.tsx";
 import { Weaknesses } from "./Weaknesses.tsx";
@@ -62,15 +63,7 @@ export function MonsterDetails(props: {
       className="grid gap-w3-block border-t border-w3-frame pt-w3-block"
     >
       <div className="flex flex-row-reverse items-center gap-2">
-        {entry.icon === undefined ? null : (
-          <img
-            src={`${import.meta.env.BASE_URL}${entry.icon}`}
-            alt=""
-            width={64}
-            height={64}
-            className="size-12 shrink-0 rounded-full border border-w3-frame"
-          />
-        )}
+        <MonsterIcon file={entry.icon} large />
         <div className="grid min-w-0 flex-1 gap-w3-heading">
           <h4 className={HEADING}>{name}</h4>
           {kind === undefined ? null : <p className="text-w3-sub">{kind}</p>}

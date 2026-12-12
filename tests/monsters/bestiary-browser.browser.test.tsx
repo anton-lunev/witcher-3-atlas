@@ -8,11 +8,11 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
 import { param, prepare } from "../agent/fixture.ts";
-import { atRest, fill, layerOf, quiet, serve } from "../browser.ts";
+import { answerArtImages, artIndexFiles, atRest, fill, layerOf, quiet, serve } from "../browser.ts";
 import { inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 import { BESTIARY_BROWSER_FILES } from "./browser-fixture.ts";
-import { bestiary, DROWNERS, NEST, WOLF } from "./data.ts";
+import { BESTIARY, bestiary, DROWNERS, NEST, WOLF } from "./data.ts";
 
 const tab = () => page.getByRole("tab", { name: en.monster.browse.tab });
 const library = () => page.getByRole("region", { name: en.monster.browse.library });
@@ -204,6 +204,44 @@ test("search returns one monster across regions and opens the same shareable vie
   await expect.element(view.getByText("1 spawn site in this region")).toBeVisible();
   expect(param("monster")).toBe(WOLF);
   expect(param("sel")).toBeNull();
+});
+
+test("an entry without an icon shows the game's monster symbol in its row, view and search result", async () => {
+  const files = BESTIARY_BROWSER_FILES as Record<string, unknown>;
+  const strip = <T extends { readonly id?: string; readonly entry?: string }>(each: T): T =>
+    each.id === WOLF || each.entry === WOLF ? { ...each, icon: undefined } : each;
+  const bestiaryFile = files[`/${BESTIARY}`] as { entries: ReadonlyArray<{ id: string }> };
+  const atlas = files["/atlas.json"] as { search: string };
+  const searchFile = files[`/${atlas.search}`] as { monsters: ReadonlyArray<{ entry: string }> };
+  const { entry, ...art } = artIndexFiles(["MonsterNest"], []);
+  serve({
+    ...files,
+    ...art,
+    "/atlas.json": { ...atlas, ...entry },
+    [`/${BESTIARY}`]: { ...bestiaryFile, entries: bestiaryFile.entries.map(strip) },
+    [`/${atlas.search}`]: { ...searchFile, monsters: searchFile.monsters.map(strip) },
+  });
+  answerArtImages();
+  const symbol = "/data/pins/MonsterNest.0000000000000000.svg";
+  const artIn = (element: Element) =>
+    [...element.querySelectorAll<HTMLImageElement>("img[data-art-file]")].map(
+      (image) => image.dataset["artFile"],
+    );
+  await openApp("/fixture-land");
+  await tab().click();
+  await expect.element(row(wolf)).toBeVisible();
+  await expect.poll(() => artIn(row(wolf).element())).toEqual([symbol]);
+  await row(wolf).click();
+  const view = page.getByRole("region", { name: heading(wolf) });
+  await expect.element(view).toBeVisible();
+  const details = view.getByRole("region", {
+    name: fill(en.monster.view.detailsOf, { name: wolf }),
+  });
+  await expect.poll(() => artIn(details.element())).toContain(symbol);
+  await page.getByRole("combobox", { name: en.search.label }).fill(wolf);
+  const result = page.getByRole("option", { name: "Fixture Wolf, 2 spawn sites" });
+  await expect.element(result).toBeVisible();
+  await expect.poll(() => artIn(result.element())).toEqual([symbol]);
 });
 
 test("the filters stay through a visit to another region's view", async () => {

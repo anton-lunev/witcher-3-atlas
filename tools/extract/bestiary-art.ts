@@ -8,7 +8,7 @@ import { contentHash, writeHashed } from "../hash.ts";
 import { TILE_QUALITY } from "../tiles/build.ts";
 import type { BestiaryCreature } from "./bestiary.ts";
 import type { ExtractContext } from "./run.ts";
-import type { TextureCache, TextureEntry } from "./textures.ts";
+import type { DecodedTexture, TextureCache, TextureEntry } from "./textures.ts";
 
 export const BESTIARY_ART_FOLDER = "bestiary";
 // `preparationMenu.ws` builds the icon as `icons/monsters/` + `GetImage()`; the picture is `GetImage()` itself.
@@ -22,6 +22,38 @@ const ADD_ON_DATA: Readonly<Record<BestiaryCreature["expansion"], string>> = {
 };
 
 const decodeArtFile = Schema.decodeSync(BestiaryArtFile);
+
+// docs/data-sources.md, Bestiary, Art: the thresholds of a blank texture, in brightness over black.
+export const BLANK_BRIGHTNESS = 20;
+export const BLANK_SPREAD = 8;
+
+// Why the texture shows nothing on the page's dark panels, or undefined when it shows something:
+// its brightest 1 % stays dark, as in Pixies' black silhouette, or its brightness is flat.
+export function blankArt(rgba: Uint8Array): string | undefined {
+  const pixels = Math.floor(rgba.length / 4);
+  const counts = new Array<number>(256).fill(0);
+  for (let index = 0; index < pixels * 4; index += 4) {
+    const luma =
+      0.2126 * (rgba[index] ?? 0) +
+      0.7152 * (rgba[index + 1] ?? 0) +
+      0.0722 * (rgba[index + 2] ?? 0);
+    const shown = Math.round((luma * (rgba[index + 3] ?? 0)) / 255);
+    counts[shown] = (counts[shown] ?? 0) + 1;
+  }
+  const percentile = (share: number): number => {
+    let seen = 0;
+    for (const [brightness, count] of counts.entries()) {
+      seen += count;
+      if (seen > share * pixels) return brightness;
+    }
+    return 0;
+  };
+  const low = percentile(0.01);
+  const high = percentile(0.99);
+  if (high < BLANK_BRIGHTNESS) return `blank: its brightest 1 % reaches ${high} over black`;
+  if (high - low < BLANK_SPREAD) return `blank: one flat brightness, ${low} to ${high} over black`;
+  return undefined;
+}
 
 export interface BestiaryArt {
   readonly icon: BestiaryArtFile | undefined;
@@ -45,7 +77,7 @@ export function artEntry(
 }
 
 // Writes each creature's icon and picture; a texture two entries share is written once.
-// Adds the `bestiary-art` coverage row and an unresolved row per missing or undecodable texture.
+// Adds the `bestiary-art` coverage row and an unresolved row per missing, blank or undecodable texture.
 export async function writeBestiaryArt(
   context: Pick<ExtractContext, "textures" | "coverage" | "dataDir">,
   creatures: ReadonlyArray<BestiaryCreature>,
@@ -53,9 +85,35 @@ export async function writeBestiaryArt(
   const { textures, coverage } = context;
   const byTexture = new Map<string, BestiaryArtFile | undefined>();
   const byContent = new Map<string, BestiaryArtFile>();
+  const blankTextures = new Map<string, string>();
   let named = 0;
   let missing = 0;
+  let blank = 0;
   let written = 0;
+  const encode = async (
+    bitmap: DecodedTexture,
+    folder: string,
+    path: string,
+  ): Promise<BestiaryArtFile> => {
+    const bytes = new Uint8Array(
+      await sharp(bitmap.rgba, {
+        raw: { width: bitmap.width, height: bitmap.height, channels: 4 },
+      })
+        .webp({ quality: TILE_QUALITY, alphaQuality: 100 })
+        .toBuffer(),
+    );
+    const hash = contentHash(bytes);
+    const known = byContent.get(hash);
+    if (known !== undefined) return known;
+    const kind = folder === ICON_FOLDER ? "icon" : "picture";
+    const stem = `${(path.split("/").at(-1) ?? "art").replace(/\.[^.]*$/, "")}_${kind}`
+      .toLowerCase()
+      .replaceAll(/[^a-z0-9_-]/g, "_");
+    const name = writeHashed(join(context.dataDir, BESTIARY_ART_FOLDER), stem, "webp", bytes);
+    const file = decodeArtFile(`data/${BESTIARY_ART_FOLDER}/${name}`);
+    byContent.set(hash, file);
+    return file;
+  };
   const write = async (
     creature: BestiaryCreature,
     folder: string,
@@ -76,24 +134,9 @@ export async function writeBestiaryArt(
       let file: BestiaryArtFile | undefined;
       try {
         const bitmap = textures.decode(entry);
-        const bytes = new Uint8Array(
-          await sharp(bitmap.rgba, {
-            raw: { width: bitmap.width, height: bitmap.height, channels: 4 },
-          })
-            .webp({ quality: TILE_QUALITY, alphaQuality: 100 })
-            .toBuffer(),
-        );
-        const hash = contentHash(bytes);
-        file = byContent.get(hash);
-        if (file === undefined) {
-          const kind = folder === ICON_FOLDER ? "icon" : "picture";
-          const stem = `${(entry.path.split("/").at(-1) ?? "art").replace(/\.[^.]*$/, "")}_${kind}`
-            .toLowerCase()
-            .replaceAll(/[^a-z0-9_-]/g, "_");
-          const name = writeHashed(join(context.dataDir, BESTIARY_ART_FOLDER), stem, "webp", bytes);
-          file = decodeArtFile(`data/${BESTIARY_ART_FOLDER}/${name}`);
-          byContent.set(hash, file);
-        }
+        const empty = blankArt(bitmap.rgba);
+        if (empty === undefined) file = await encode(bitmap, folder, entry.path);
+        else blankTextures.set(entry.path, empty);
       } catch (error) {
         coverage.unresolved({
           kind: "bestiary-art",
@@ -102,6 +145,16 @@ export async function writeBestiaryArt(
         });
       }
       byTexture.set(entry.path, file);
+    }
+    const empty = blankTextures.get(entry.path);
+    if (empty !== undefined) {
+      blank++;
+      coverage.unresolved({
+        kind: "bestiary-art",
+        reference: creature.tag,
+        reason: `${entry.path}: ${empty}`,
+      });
+      return undefined;
     }
     const file = byTexture.get(entry.path);
     if (file !== undefined) written++;
@@ -119,7 +172,8 @@ export async function writeBestiaryArt(
     emitted: written,
     skipped: [
       { reason: "not in the texture cache", count: missing },
-      { reason: "not decodable", count: named - missing - written },
+      { reason: "blank", count: blank },
+      { reason: "not decodable", count: named - missing - blank - written },
     ],
   });
   return art;

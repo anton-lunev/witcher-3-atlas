@@ -636,36 +636,60 @@ const TYPES_SCRIPT = [
   "",
 ].join("\r\n");
 
-// The icons are DXT5 like the game's (channels 0 or 255 for the writer); the pictures raw RGBA. The hound has no picture, the
-// bat's icon is only in its add-on's folder.
+// The icons are DXT5 like the game's (channels 0 or 255 for the writer); the pictures raw RGBA. Each
+// draws an inner square in a second colour, so it is not blank. The hound has no picture and a
+// flat black icon like Pixies' (docs/data-sources.md, Bestiary, Art); the bat's icon is only in its
+// add-on's folder.
 const art = (
   path: string,
   size: number,
   format: number,
   colour: readonly [number, number, number, number],
+  inner: readonly [number, number, number, number] | undefined,
 ): TextureFixture => ({
   path,
   width: size,
   height: size,
   format,
-  rgba: drawRects(size, size, [0, 0, 0, 0], [{ rect: [4, 4, size - 8, size - 8], colour }]),
+  rgba: drawRects(
+    size,
+    size,
+    [0, 0, 0, 0],
+    [
+      { rect: [4, 4, size - 8, size - 8], colour },
+      ...(inner === undefined
+        ? []
+        : [{ rect: [16, 16, size - 32, size - 32] as const, colour: inner }]),
+    ],
+  ),
 });
 
+const WHITE = [255, 255, 255, 255] as const;
+const BLACK = [0, 0, 0, 255] as const;
+
 export const BESTIARY_TEXTURES: ReadonlyArray<TextureFixture> = [
-  art(`${ICON_FOLDER}bestiary_fixture_wolf.png`, 64, TEXTURE_FORMAT_DXT5, [255, 255, 255, 255]),
-  art(`${PICTURE_FOLDER}bestiary_fixture_wolf.png`, 48, TEXTURE_FORMAT_RGBA, [96, 96, 96, 255]),
-  art(`${ICON_FOLDER}bestiary_fixture_hound.png`, 64, TEXTURE_FORMAT_DXT5, [255, 0, 0, 255]),
+  art(`${ICON_FOLDER}bestiary_fixture_wolf.png`, 64, TEXTURE_FORMAT_DXT5, WHITE, BLACK),
+  art(
+    `${PICTURE_FOLDER}bestiary_fixture_wolf.png`,
+    48,
+    TEXTURE_FORMAT_RGBA,
+    [96, 96, 96, 255],
+    WHITE,
+  ),
+  art(`${ICON_FOLDER}bestiary_fixture_hound.png`, 64, TEXTURE_FORMAT_DXT5, BLACK, undefined),
   art(
     `dlc/bob/data/${ICON_FOLDER}bestiary_fixture_bat.png`,
     64,
     TEXTURE_FORMAT_DXT5,
     [255, 0, 255, 255],
+    WHITE,
   ),
   art(
     `dlc/bob/data/${PICTURE_FOLDER}bestiary_fixture_bat.png`,
     48,
     TEXTURE_FORMAT_RGBA,
     [32, 0, 96, 255],
+    WHITE,
   ),
 ];
 
