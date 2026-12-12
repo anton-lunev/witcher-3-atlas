@@ -3,6 +3,8 @@
 import OlMap from "ol/Map";
 import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vitest";
 import { page } from "vitest/browser";
+import { MapFilters } from "../../src/ui/MapFilters.tsx";
+import { LeftPanel } from "../../src/ui/MapPanels.tsx";
 import { usePageTitle } from "../../src/ui/page-title.ts";
 import { openRegion, param, prepare } from "../agent/fixture.ts";
 import { quiet } from "../browser.ts";
@@ -10,6 +12,8 @@ import { restoreUrl } from "../open-app.ts";
 
 // The region page calls this once per render.
 vi.mock(import("../../src/ui/page-title.ts"), { spy: true });
+vi.mock(import("../../src/ui/MapFilters.tsx"), { spy: true });
+vi.mock(import("../../src/ui/MapPanels.tsx"), { spy: true });
 
 let added: MockInstance<OlMap["addLayer"]>;
 // The overview minimap adds layers too, and under load it can mount after the region map.
@@ -31,6 +35,10 @@ test("panning and zooming write the camera without rendering the region page", a
   const view = map.getView();
   const renders = vi.mocked(usePageTitle).mock.calls.length;
   expect(renders).toBeGreaterThan(0);
+  expect(LeftPanel).toHaveBeenCalled();
+  expect(MapFilters).toHaveBeenCalled();
+  vi.mocked(LeftPanel).mockClear();
+  vi.mocked(MapFilters).mockClear();
   view.setCenter([60, 40]);
   await expect.poll(() => param("x")).toBe("60");
   expect(param("y")).toBe("40");
@@ -38,6 +46,8 @@ test("panning and zooming write the camera without rendering the region page", a
   await expect.poll(() => param("res")).toBe("1");
   await quiet();
   expect(vi.mocked(usePageTitle).mock.calls.length).toBe(renders);
+  expect(LeftPanel).not.toHaveBeenCalled();
+  expect(MapFilters).not.toHaveBeenCalled();
   // The view, stored per region, follows too.
   expect(JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null")).toEqual({
     x: 60,

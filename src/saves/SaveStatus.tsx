@@ -49,8 +49,13 @@ function useNow(): number {
   return now;
 }
 
+const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
 const relativeTime = (then: number, now: number, language: string): string => {
-  const format = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
+  let format = relativeFormats.get(language);
+  if (format === undefined) {
+    format = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
+    relativeFormats.set(language, format);
+  }
   const elapsed = Math.max(0, now - then);
   if (elapsed < MINUTE) return format.format(0, "second");
   if (elapsed < 60 * MINUTE) return format.format(-Math.floor(elapsed / MINUTE), "minute");

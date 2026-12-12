@@ -132,14 +132,11 @@ function ProgressDialog({
     // Let the download read the object URL before releasing it.
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
-  const importFile = async (replace: boolean): Promise<void> => {
-    if (!(file instanceof File) || pending || !writable) return;
-    if (file.size > IMPORT_LIMIT) {
-      setStatus({ kind: "tooLarge" });
-      return;
-    }
-    setPending(true);
-    setStatus(undefined);
+  const applyImport = async (
+    file: File,
+    replace: boolean,
+    write: NonNullable<typeof edit>,
+  ): Promise<void> => {
     try {
       const incoming = decodeProgressFile(await file.text());
       if (incoming === undefined) {
@@ -163,7 +160,7 @@ function ProgressDialog({
             now: Date.now(),
           });
         } else if (replace) await clearProgressFile();
-        written = await edit((current) => (replace ? manual : mergeProgress(current, manual)));
+        written = await write((current) => (replace ? manual : mergeProgress(current, manual)));
       } catch {
         // The throw is shown below, once the saves are back.
       }
@@ -182,9 +179,17 @@ function ProgressDialog({
       });
     } catch {
       setStatus({ kind: "unavailable" });
-    } finally {
-      setPending(false);
     }
+  };
+  const importFile = async (replace: boolean): Promise<void> => {
+    if (!(file instanceof File) || pending || !writable) return;
+    if (file.size > IMPORT_LIMIT) {
+      setStatus({ kind: "tooLarge" });
+      return;
+    }
+    setPending(true);
+    setStatus(undefined);
+    await applyImport(file, replace, edit).finally(() => setPending(false));
   };
   const clear = async (): Promise<void> => {
     if (!resettable || pending) return;

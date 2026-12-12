@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { FilterInput } from "../ui/FilterInput.tsx";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
-import { useId, useState, type ReactNode } from "react";
+import { useDeferredValue, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootAtom, successOf, useOptionalDataAtom } from "../data/atlas-data.ts";
 import { lootIndex } from "../data/loot-contents.ts";
@@ -22,6 +22,7 @@ import {
   PANEL_STACK,
   PANEL_TOOLS,
 } from "../ui/classes.ts";
+import { usePanelAction } from "../ui/usePanelAction.ts";
 import { useLayout } from "../ui/layout.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
@@ -54,6 +55,10 @@ export function BestiaryBrowser(props: {
   const known = useAtomValue(knownBestiaryAtom);
   const [filters, setFilters] = useAtom(bestiaryBrowseAtom);
   const { query, family, weakness, region, from, to, knownOnly } = filters;
+  const onChoose = usePanelAction(props.onChoose);
+  const onEntry = usePanelAction((id: BestiaryId, opener: HTMLElement) =>
+    props.onEntry?.(id, opener),
+  );
   const set =
     <K extends keyof BestiaryFilters>(key: K) =>
     (value: BestiaryFilters[K]) =>
@@ -150,15 +155,8 @@ export function BestiaryBrowser(props: {
           <BestiaryRows
             index={index}
             strings={strings}
-            onEntry={props.onEntry}
-            onChoose={props.onChoose}
-            query={fold(query.trim())}
-            family={family}
-            weakness={weakness}
-            region={region}
-            from={from}
-            to={to}
-            known={knownOnly ? known : undefined}
+            onEntry={props.onEntry === undefined ? undefined : onEntry}
+            onChoose={onChoose}
             language={i18n.language}
           />
         </>
@@ -247,19 +245,12 @@ function WeaknessChoice(props: {
 function BestiaryRows(props: {
   readonly index: BestiaryIndex;
   readonly strings: StringsFile | undefined;
-  readonly query: string;
-  readonly family: string;
-  readonly weakness: string;
-  readonly region: string;
-  readonly from: number | null;
-  readonly to: number | null;
-  readonly known: ReadonlySet<BestiaryId> | undefined;
   readonly language: string;
   readonly onEntry: OpenEntry | undefined;
   readonly onChoose: (entry: BestiaryId) => void;
 }): ReactNode {
   const { t } = useTranslation();
-  const { index, strings, from, to, known, language } = props;
+  const { index, strings, language } = props;
   const layout = useLayout();
   const unnamed = t("monster.browse.unnamed");
   const entries = index.file.entries.map((entry) => ({
@@ -271,22 +262,64 @@ function BestiaryRows(props: {
     entries.map(({ name }) => name),
     (name, number) => t("monster.numbered", { name, number: formatNumber(number, language) }),
   );
-  const rows = entries.flatMap(({ entry, name, family }, at) => {
+  const rows = entries.map(({ entry, name, family }, at) => ({
+    entry,
+    name: fold(name),
+    family,
+    content: (
+      <BestiaryRow
+        sheet={layout === "sheet"}
+        key={entry.id}
+        entry={entry}
+        strings={strings}
+        name={names[at] ?? name}
+        family={
+          (family === undefined ? undefined : familyName(family, strings)) ??
+          t("monster.browse.otherFamily")
+        }
+        onEntry={props.onEntry}
+        onChoose={props.onChoose}
+      />
+    ),
+  }));
+  return <FilteredRows entries={rows} index={index} strings={strings} language={language} />;
+}
+
+function FilteredRows({
+  entries,
+  index,
+  strings,
+  language,
+}: {
+  readonly entries: ReadonlyArray<{
+    readonly entry: BestiaryIndex["file"]["entries"][number];
+    readonly family: ReturnType<typeof familyOf>;
+    readonly name: string;
+    readonly content: ReactNode;
+  }>;
+  readonly index: BestiaryIndex;
+  readonly strings: StringsFile | undefined;
+  readonly language: string;
+}): ReactNode {
+  const { t } = useTranslation();
+  const filters = useDeferredValue(useAtomValue(bestiaryBrowseAtom));
+  const { from, to } = filters;
+  const query = fold(filters.query.trim());
+  const known = useAtomValue(knownBestiaryAtom, (ids) => (filters.knownOnly ? ids : undefined));
+  const rows = entries.filter(({ entry, name, family }) => {
     const levels = entry.levels;
-    if (
-      !fold(name).includes(props.query) ||
-      (props.family !== ANY && props.family !== family?.id) ||
-      (props.weakness !== ANY &&
-        !entry.weaknesses.some((each) => weaknessKey(each) === props.weakness)) ||
-      (props.region !== ANY &&
-        !entry.regions.some((each) => each.region === props.region && each.spawns > 0)) ||
+    return !(
+      !name.includes(query) ||
+      (filters.family !== ANY && filters.family !== family?.id) ||
+      (filters.weakness !== ANY &&
+        !entry.weaknesses.some((each) => weaknessKey(each) === filters.weakness)) ||
+      (filters.region !== ANY &&
+        !entry.regions.some((each) => each.region === filters.region && each.spawns > 0)) ||
       (from !== null && (levels === undefined || levels.max < from)) ||
       (to !== null && (levels === undefined || levels.min > to)) ||
       (from !== null && to !== null && from > to) ||
       (known !== undefined && !known.has(entry.id))
-    )
-      return [];
-    return [{ entry, name: names[at] ?? name, family }];
+    );
   });
   return (
     <>
@@ -313,20 +346,7 @@ function BestiaryRows(props: {
                 {formatNumber(group.length, language)}
               </span>
             </h3>
-            <div className="grid min-w-0">
-              {group.map(({ entry, name }) => (
-                <BestiaryRow
-                  sheet={layout === "sheet"}
-                  key={entry.id}
-                  entry={entry}
-                  strings={strings}
-                  name={name}
-                  family={label ?? t("monster.browse.otherFamily")}
-                  onEntry={props.onEntry}
-                  onChoose={props.onChoose}
-                />
-              ))}
-            </div>
+            <div className="grid min-w-0">{group.map((row) => row.content)}</div>
           </div>
         );
       })}

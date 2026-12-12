@@ -60,6 +60,26 @@ interface Group {
   readonly options: ReadonlyArray<Option>;
 }
 
+const formats = new Map<
+  string,
+  { readonly time: Intl.DateTimeFormat; readonly day: Intl.DateTimeFormat }
+>();
+function saveFormats(language: string) {
+  const cached = formats.get(language);
+  if (cached !== undefined) return cached;
+  const time = new Intl.DateTimeFormat(language, {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const day = new Intl.DateTimeFormat(language, { day: "numeric", month: "short" });
+
+  const pair = { time, day };
+  formats.set(language, pair);
+  return pair;
+}
+
 const playthroughOf = (listing: SaveListing): string | undefined =>
   listing.read._tag === "Read" ? listing.read.label.playthrough : undefined;
 
@@ -80,13 +100,7 @@ export function useSaveOptions(): {
   const source = AsyncResult.isSuccess(sourceResult) ? sourceResult.value : undefined;
   const entry = successOf(useAtomValue(entryAtom));
   const strings = successOf(useAtomValue(stringsAtom(useAtomValue(activeLocaleAtom))));
-  const time = new Intl.DateTimeFormat(i18n.language, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const day = new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" });
+  const { time, day } = saveFormats(i18n.language);
   const kindOf = (kind: SaveKind, imported?: boolean) =>
     kind === "other" && imported ? t("save.kindImported") : t(KIND_WORDS[kind]);
   const labelOf = (listing: SaveListing): Option => {
@@ -216,7 +230,7 @@ const goneLabel = (
 export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
   const { t } = useTranslation();
   const { value, fixed, groups, short } = useSaveOptions();
-  const chipTitle = useTruncatedTitle(props.compact ? short : "");
+  const { ref: chipRef, title: chipTitle } = useTruncatedTitle(props.compact ? short : "");
   const listings = [...useAtomValue(saveListAtom), ...useAtomValue(importedApartAtom)];
   const choose = useAtomSet(chooseSaveAtom, { mode: "promise" });
   const setChoice = useAtomSet(saveChoiceAtom);
@@ -268,9 +282,9 @@ export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
         {/* The compact chip truncates beside the status, its list showing each save whole; the full
             picker wraps a longer label. */}
         <span
-          ref={chipTitle.ref}
+          ref={chipRef}
           className={`min-w-0 pt-px ${props.compact ? "truncate" : "text-pretty"}`}
-          title={chipTitle.title}
+          title={chipTitle}
         >
           {props.compact
             ? short

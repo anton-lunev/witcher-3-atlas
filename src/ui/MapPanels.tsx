@@ -292,7 +292,10 @@ export function PanelTabs(props: {
 
 // The desktop left column's panel: Filters, Quest journal, Gwent cards and Items as tabs over one panel
 // (docs/ui.md section 9.2). A press of the open tab closes the panel, as the Filters toggle did.
-export function LeftPanel(props: {
+export function LeftPanel({
+  listRef,
+  ...props
+}: {
   readonly value: LeftTab;
   readonly pending?: LeftTab | undefined;
   readonly open: boolean;
@@ -358,7 +361,7 @@ export function LeftPanel(props: {
       className="contents"
     >
       <TabsList
-        ref={props.listRef}
+        ref={listRef}
         data-map-cover="left"
         aria-label={t("layout.choose")}
         className={`${TAB_LIST} ${props.listClassName}`}
@@ -423,12 +426,12 @@ function KeptScroll(props: {
     if (kept !== undefined && panel.contains(kept.box)) {
       // A `content-visibility: auto` list has no height until the next frame lays it out, which
       // clamps the first try (the Gwent decks), so it is tried again for two frames.
-      let tries = 0;
-      const restore = () => {
+      const restore = (tries: number) => {
         kept.box.scrollTop = kept.top;
-        if (kept.box.scrollTop !== kept.top && ++tries < 3) frame = requestAnimationFrame(restore);
+        if (kept.box.scrollTop !== kept.top && tries < 2)
+          frame = requestAnimationFrame(() => restore(tries + 1));
       };
-      restore();
+      restore(0);
     }
     const save = (event: Event) => {
       if (event.target instanceof Element)
