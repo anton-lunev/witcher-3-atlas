@@ -331,7 +331,7 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
   | `@ui-sdk/core`, `@ui-sdk/react` | 0.1.0-beta.24 | The UI SDK primitives the generated components wrap |
   | `class-variance-authority` | 0.7.1 | Variant classes in `button.tsx` |
   | `cn` | 0.5.2 | Class merging; `src/lib/utils.ts` re-exports it |
-  | `lucide-react` | 1.88.0 | Icons of the generated components |
+  | `lucide-react` | 1.90.0 | Icons of the generated components |
   | `shadcn` | 4.24.1 | Provides `shadcn/tailwind.css` |
   | `tw-animate-css` | 1.4.0 | Imported by the stylesheet |
   | `@fontsource-variable/sofia-sans-condensed` | 5.3.1 | The atlas family, OFL-1.1 |
@@ -339,7 +339,7 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
 
   English and Russian use the Latin, Latin Extended and Cyrillic WOFF2 files. The other script families in `docs/ui.md` section 3.2 are candidates for future locales.
 
-  The CLI also added `@fontsource-variable/geist`, which the fonts replace and which was removed. `lucide-react` 1.89.0 (published 2026-12-08) was younger than `minimumReleaseAge`, so 1.88.0, the version the CLI installed, is pinned. `@ui-sdk/core` ships agent skills, which pnpm reported as awaiting approval; pnpm's linking is denied with a `skills: false` entry, as the Package manager section rules, and the `ui-sdk` skill is copied instead (see Agent skills).
+  The CLI also added `@fontsource-variable/geist`, which the fonts replace and which was removed. `lucide-react` 1.89.0 (published 2026-12-08) was younger than `minimumReleaseAge`, so 1.88.0, the version the CLI installed, was pinned; it was updated to 1.90.0 on 2026-12-12, which changes only icons the atlas does not use (`mountain`, `mountain-snow`, the camcorder icons; compared in the published `dist/esm/icons`). `@ui-sdk/core` ships agent skills, which pnpm reported as awaiting approval; pnpm's linking is denied with a `skills: false` entry, as the Package manager section rules, and the `ui-sdk` skill is copied instead (see Agent skills).
 - The generated `Button` and `Dialog` work compiled by React Compiler in Browser Mode (`tests/ui/shadcn.browser.test.tsx`): a real click, Escape closing the dialog, and focus returning to the opener.
 - `dialog.tsx` contains the literal word `Close`; `i18next-cli lint` honours the extract ignore list, so `i18next.config.ts` has `ignore: ["src/components/ui/**"]` under `extract`.
 - The stylesheet is `src/index.css`, outlined in `docs/ui.md` section 2.3. A generated component's own utilities come later in the output than the stylesheet's own `@utility` classes, and `cn` does not know that the two conflict, so such a class passed as `className` over a generated one needs the important modifier, as `w3-type-header!` would over a generated `text-sm`. The atlas's button looks are `buttonVariants` variants in `src/components/ui/button.tsx`, so a call site passes layout only.
