@@ -206,7 +206,17 @@ test.each([320, 390, 1024, 1440])(
         )
         .toBeLessThanOrEqual(0.5);
     }
-    all[0]!.focus();
+    const expectInFrame = (target: HTMLElement) => {
+      const rect = target.getBoundingClientRect();
+      const outline = 4;
+      expect(rect.left - outline).toBeGreaterThanOrEqual(frame.left - 0.5);
+      expect(rect.right + outline).toBeLessThanOrEqual(frame.right + 0.5);
+      expect(Math.abs(list.getBoundingClientRect().left - frame.left)).toBeLessThanOrEqual(0.5);
+    };
+    all.at(-1)!.focus({ preventScroll: true });
+    expectInFrame(all.at(-1)!);
+    all[0]!.focus({ preventScroll: true });
+    expectInFrame(all[0]!);
     for (const [key, target] of [
       ["End", all.at(-1)!],
       ["ArrowLeft", all.at(-2)!],
@@ -214,10 +224,7 @@ test.each([320, 390, 1024, 1440])(
     ] as const) {
       await userEvent.keyboard("{" + key + "}");
       await expect.element(target).toHaveFocus();
-      const rect = target.getBoundingClientRect();
-      expect(rect.left).toBeGreaterThanOrEqual(frame.left - 0.5);
-      expect(rect.right).toBeLessThanOrEqual(frame.right + 0.5);
-      expect(Math.abs(list.getBoundingClientRect().left - frame.left)).toBeLessThanOrEqual(0.5);
+      expectInFrame(target);
     }
   },
 );

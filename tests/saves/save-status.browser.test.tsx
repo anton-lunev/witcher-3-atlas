@@ -134,6 +134,8 @@ test.each([1920, 1440])(
     await page.viewport(width, 900);
     await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
     await expect.element(chip()).toBeVisible();
+    const picker = page.getByRole("combobox", { name: en.save.pickerCompact });
+    await expect.element(picker).toBeVisible();
     await document.fonts.ready;
     // A legend row: the 28 px icon box and the label after it.
     const label = document.querySelector('[data-part="label"]')!;
@@ -152,7 +154,8 @@ test.each([1920, 1440])(
     const status = chip().element();
     const symbol = status.querySelector("svg")!;
     expect(box(symbol).left + box(symbol).width / 2 - box(status).left).toBeCloseTo(iconMiddle, 0);
-    const value = status.querySelector('[role="combobox"] span')!;
+    expect(box(picker.element()).height).toBe(35);
+    const value = picker.element().querySelector("span")!;
     expect(capMiddle(value)).toBeCloseTo(middle(status), 0);
     // Guide links stays on one line between Group nearby pins and Hide found.
     const guide = page.getByRole("button", { name: en.guides.settings }).element();

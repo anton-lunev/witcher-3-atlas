@@ -12,6 +12,7 @@ import {
   Suspense,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -764,6 +765,10 @@ function RegionPage(): ReactNode {
         '[role="tab"][aria-expanded], [role="tab"][aria-selected="true"]',
       )
       ?.focus({ preventScroll: true });
+  const activeTab = !desktop && shownTab === "card" ? "card" : displayedTab;
+  useLayoutEffect(() => {
+    if (pendingTab === undefined && panelTabs.current?.contains(document.activeElement)) focusTab();
+  }, [activeTab, pendingTab]);
   // A press of the open tab closes the panel, as the Filters toggle did (docs/ui.md 9.2).
   const chooseLeft = (tab: LeftTab) => {
     if (panelOpen && leftTab === tab) {
@@ -1989,7 +1994,7 @@ function RegionPage(): ReactNode {
   );
   const panels = (
     <PanelTabs
-      value={shownTab === "card" ? "card" : displayedTab}
+      value={activeTab}
       pending={pendingTab}
       listRef={panelTabs}
       onPanelFocus={() => {

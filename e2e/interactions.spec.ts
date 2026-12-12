@@ -1,7 +1,17 @@
 import { expect, test } from "@playwright/test";
+import ru from "../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { en } from "./catalog.ts";
 
 const pin = "/fixture-land?sel=fixture-land/Entrance/fixture_cave_mouth";
+
+test("Q follows the desktop journal tab while a place card is open", async ({ page }) => {
+  await page.goto(`/ru${pin}`);
+  await expect(page.getByRole("region", { name: ru.feature.card })).toBeVisible();
+  await page.getByRole("tab", { name: ru.seo.guide.tab }).press("q");
+  const journal = page.getByRole("tab", { name: ru.quests.heading });
+  await expect(journal).toHaveAttribute("aria-selected", "true");
+  await expect(journal).toBeFocused();
+});
 
 test("closing a Guide entry returns to its link and keeps the original map", async ({ page }) => {
   await page.goto(pin);
@@ -101,6 +111,72 @@ test("a late item panel leaves a new search focused", async ({ page }) => {
 
 test.describe("phone panels", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("a swipe reaches Guide and shortcuts keep focus visible at 320 px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`/ru${pin}`);
+    const place = page.getByRole("tab", { name: ru.layout.card });
+    const guide = page.getByRole("tab", { name: ru.seo.guide.tab });
+    await expect(place).toHaveAttribute("aria-selected", "true");
+    await expect(guide).toBeVisible();
+    const sheet = page.getByRole("dialog", { name: ru.layout.panels });
+    await expect(sheet).toHaveAttribute("data-snap-point", "0.5");
+    const list = page.getByRole("tablist");
+    await expect(guide).not.toBeInViewport();
+    const { x, y, width, height } = (await list.boundingBox())!;
+    const session = await page.context().newCDPSession(page);
+    for (const part of [0.9, 0.7, 0.5, 0.3, 0.1]) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: part === 0.9 ? "touchStart" : "touchMove",
+        touchPoints: [{ x: x + width * part, y: y + height / 2 }],
+      });
+    }
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(guide).toBeInViewport({ ratio: 1 });
+    await expect(place).toHaveAttribute("aria-selected", "true");
+    await expect(sheet).toHaveAttribute("data-snap-point", "0.5");
+    await guide.tap();
+    await expect(guide).toHaveAttribute("aria-selected", "true");
+    await guide.press("Home");
+    await expect(place).toBeFocused();
+    await expect(place).toBeInViewport({ ratio: 1 });
+    for (const [key, name] of [
+      ["f", ru.filters.heading],
+      ["q", ru.layout.quests],
+    ] as const) {
+      await page.keyboard.press("End");
+      await expect(guide).toBeFocused();
+      await page.keyboard.press(key);
+      const tab = page.getByRole("tab", { name });
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await expect(tab).toBeFocused();
+      await expect(tab).toBeInViewport({ ratio: 1 });
+    }
+  });
+
+  test("focus stays on Bestiary while it loads from Place", async ({ page }) => {
+    let release!: () => void;
+    const download = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/BestiaryBrowser-*.js", async (route) => {
+      await download;
+      await route.continue();
+    });
+    await page.goto(pin);
+    await expect(page.getByRole("tab", { name: en.layout.card })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const bestiary = page.getByRole("tab", { name: en.monster.browse.tab });
+    await bestiary.press("Enter");
+    await expect(bestiary).toHaveAttribute("aria-busy", "true");
+    await expect(bestiary).toBeFocused();
+    release();
+    await expect(bestiary).toHaveAttribute("aria-selected", "true");
+    await expect(bestiary).toBeFocused();
+  });
 
   test("the tabs work at the bottom of the map even if the drawer driver fails to load", async ({
     page,

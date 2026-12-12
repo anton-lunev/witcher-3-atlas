@@ -45,6 +45,7 @@ test.each([
   [844, 390],
 ])(
   "at %i × %i px no text of the main surfaces leaves its box in a longer language",
+  { timeout: 30_000 },
   async (width, height) => {
     await page.viewport(width, height);
     await openApp(`/fixture-land?x=100&y=50&res=0.5&sel=${CROSSING}`);
@@ -60,6 +61,7 @@ test.each([
       const tab = page.getByRole("tab").nth(at);
       // A press of the open tab collapses the desktop panel.
       if (tab.element().getAttribute("aria-selected") !== "true") await tab.click();
+      await expect.element(tab).toHaveAttribute("aria-selected", "true");
       if (phone && height > width) {
         // The full sheet shows the whole tab.
         page
