@@ -518,6 +518,26 @@ test.each(sizes)(
   },
 );
 
+test("an open stock group's trigger sticks to the card while its items scroll under it", async () => {
+  await page.viewport(1440, 900);
+  await openApp(`/fixture-land?sel=${SMITH}`);
+  const group = card().getByRole("button", { name: en.catalog.stockGroup.other, exact: true });
+  await group.click();
+  await expect.element(group).toHaveAttribute("aria-expanded", "true");
+  const trigger = group.element();
+  const panel = document.getElementById(trigger.getAttribute("aria-controls")!)!;
+  const body = trigger.closest<HTMLElement>(".overflow-y-auto")!;
+  // A shallow card makes even the fixture's two coins scroll.
+  body.style.maxHeight = `${2 * CONTROL}px`;
+  await document.fonts.ready;
+  near(box(trigger).height, CONTROL, "stock trigger height");
+  near(parseFloat(getComputedStyle(trigger).paddingInlineStart), 10, "stock trigger inset");
+  near(box(panel.querySelector("li")!).top - box(trigger).bottom, RULE, "stock row gap");
+  body.scrollTop += box(trigger).top - box(body).top + CONTROL / 2;
+  expect(box(panel).top).toBeLessThan(box(trigger).bottom);
+  near(box(trigger).top, box(body).top, "sticky stock trigger");
+});
+
 test.each(sizes)(
   "the framed search list opens and ends on complete rows at %i × %i",
   async (width, height) => {
