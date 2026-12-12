@@ -56,7 +56,7 @@ function DialogContent({
         {children}
         {showCloseButton && (
           <DialogPrimitive.DialogClose
-            render={<Button variant="ghost" className="absolute top-2 right-2 size-7" />}
+            render={<Button variant="ghost" className="absolute top-2 right-2 size-7 p-0" />}
           >
             <XIcon />
             <span className="sr-only">Close</span>

@@ -1,6 +1,6 @@
 import { isDismissKey } from "../shortcuts/escape.ts";
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Button } from "@ui-sdk/react/button";
+import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { ExternalLinkIcon } from "lucide-react";
@@ -8,7 +8,6 @@ import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { plainGameText } from "../data/names.ts";
 import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
-import { CONTROL, CONTROL_INSET, CONTROL_PAD_X_COMPACT, TOOLBAR_INSET } from "./classes.ts";
 import { toggled } from "./FilterRow.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
@@ -53,7 +52,8 @@ export function GuideLinks(props: {
               render={
                 <a href={guideUrl(site, props.title)} target="_blank" rel="noopener noreferrer" />
               }
-              className={`${CONTROL} ${compact ? `min-h-11 ${CONTROL_PAD_X_COMPACT}` : CONTROL_INSET} w3-sel-map relative inline-flex cursor-pointer items-center transition-colors ease-out focus-visible:after:visible`}
+              variant="guide"
+              size={compact ? "compact" : "default"}
             >
               {compact ? <ExternalLinkIcon aria-hidden="true" className="size-6.5" /> : names[site]}
             </Button>
@@ -97,7 +97,7 @@ export function GuideLinksSetting(): ReactNode {
         ref={trigger}
         aria-label={t("guides.settings")}
         title={t("guides.settings")}
-        className={`${CONTROL} w3-sel-map relative flex grow cursor-pointer items-center justify-center ${TOOLBAR_INSET} text-start transition-colors ease-out focus-visible:after:visible`}
+        className={buttonVariants({ variant: "toolbar", className: "grow text-start" })}
       >
         {t("guides.settingsLabel")}
         <ExpanderArrow />

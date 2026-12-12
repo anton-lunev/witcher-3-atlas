@@ -616,6 +616,11 @@ for (const [width, height, size, budget] of [
       near(box(first).height, size, "check row");
       near(box(row).top - box(first).bottom, TOOLS, "tool gap");
       near(box(row).height, size, "settings row");
+      for (const button of row.querySelectorAll("button")) {
+        const style = getComputedStyle(button);
+        near(parseFloat(style.paddingInlineStart), 6, button.textContent);
+        near(parseFloat(style.paddingInlineEnd), 6, button.textContent);
+      }
       near(bottom - box(row).bottom, RULE, "settings to rule");
       near(bottom - top, budget, "toolbar height");
       const controls = [...toolbar.querySelectorAll("button, label")].filter(

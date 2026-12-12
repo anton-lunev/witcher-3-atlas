@@ -26,8 +26,6 @@ export const CONTROL_INSET = `${CONTROL_PAD_X} pt-px`;
 export const CONTROL_GAP = "gap-2";
 // Below 64 rem the place card's three actions fit one row at 360 px (docs/ui.md §6.8, Actions).
 export const CONTROL_PAD_X_COMPACT = "px-2!";
-// The Filters toolbar's actions keep both rows on one line at 390 px in English and Russian (docs/ui.md §9.6).
-export const TOOLBAR_INSET = "px-1.5 pt-px";
 export const HEADER_LINE = `inline-flex min-h-12 items-center ${CONTROL_INSET}`;
 
 export const CORNER_BUTTON =

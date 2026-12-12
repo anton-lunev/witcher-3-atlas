@@ -13,6 +13,7 @@ import {
 } from "../../src/components/ui/dialog.tsx";
 import { RegionName } from "../../src/ui/RegionName.tsx";
 import { FilterRow } from "../../src/ui/FilterRow.tsx";
+import { transitionsDone } from "../contrast/paint.ts";
 
 const LABEL = "label";
 const root = () => getComputedStyle(document.documentElement);
@@ -79,35 +80,61 @@ test("a text button: solid panel fill, the 20 px sentence-case control label, sq
     style.cursor,
   ]).toEqual(["rgb(14, 13, 12)", "rgb(235, 227, 217)", "20px", "none", "0px", "pointer"]);
   expect(active!.getBoundingClientRect().height).toBe(40);
+  expect([style.flexShrink, style.gap]).toEqual(["0", "6px"]);
   expect(getComputedStyle(disabled!).color).toBe("rgb(99, 95, 94)");
-  // A disabled button keeps its pointer events, so a title on it still shows.
-  expect(getComputedStyle(disabled!).pointerEvents).toBe("auto");
   await userEvent.hover(active!);
   await expect.poll(() => getComputedStyle(active!).color).toBe("rgb(237, 224, 206)");
 });
 
-test("a button disabled but focusable looks disabled, and an action fills its column with its label at the start (section 9.6)", async () => {
-  await render(
-    <div className="grid w-80">
-      <Button disabled focusableWhenDisabled>
+test.each(["frame", "action", "guide", "toolbar", "ghost"] as const)(
+  "a disabled %s button stays under the pointer for its title",
+  async (variant) => {
+    await render(
+      <Button variant={variant} disabled title={LABEL}>
         {LABEL}
-      </Button>
+      </Button>,
+    );
+    const button = page.getByRole("button").element();
+    expect(getComputedStyle(button).pointerEvents).toBe("auto");
+    const { x, y, width, height } = button.getBoundingClientRect();
+    expect(document.elementFromPoint(x + width / 2, y + height / 2)).toBe(button);
+  },
+);
+
+test("a focusable disabled button keeps its disabled colours on hover", async () => {
+  await render(
+    <Button disabled focusableWhenDisabled>
+      {LABEL}
+    </Button>,
+  );
+  const held = page.getByRole("button").element();
+  expect(held.getAttribute("aria-disabled")).toBe("true");
+  await userEvent.tab();
+  expect(held).toHaveFocus();
+  await userEvent.hover(held);
+  await transitionsDone(held);
+  const style = getComputedStyle(held);
+  expect([style.color, style.backgroundColor, style.cursor]).toEqual([
+    "rgb(99, 95, 94)",
+    "rgb(14, 13, 12)",
+    "default",
+  ]);
+});
+
+test("an action fills its column with its label at the start (section 9.6)", async () => {
+  await render(
+    <div className="grid w-80 justify-items-start">
       <Button variant="action">{LABEL}</Button>
     </div>,
   );
-  const [held, action] = page.getByRole("button").elements();
-  expect(held!.getAttribute("aria-disabled")).toBe("true");
-  expect([getComputedStyle(held!).color, getComputedStyle(held!).cursor]).toEqual([
-    "rgb(99, 95, 94)",
-    "default",
-  ]);
-  const style = getComputedStyle(action!);
+  const action = page.getByRole("button").element();
+  const style = getComputedStyle(action);
   expect([style.justifyContent, style.textAlign, style.paddingInlineStart]).toEqual([
     "normal",
     "start",
     "10px",
   ]);
-  expect(action!.getBoundingClientRect()).toMatchObject({ width: 320, height: 40 });
+  expect(action.getBoundingClientRect()).toMatchObject({ width: 320, height: 40 });
 });
 
 /** Where a text's baseline is, from its element's top: an empty inline block put on its line. */
@@ -135,6 +162,24 @@ test("the region name keeps the region box's baseline, 31.51 px down; a text but
   expect(Math.abs(heading - 31.51)).toBeLessThanOrEqual(2);
   // Cap height 0.707 of the 20 px label (docs/ui.md §3.3): the caps' middle 20 px down the 40 px box.
   expect(Math.abs(button - 0.707 * 20 * 0.5 - 20)).toBeLessThanOrEqual(0.5);
+});
+
+test("forced colours keep the keyboard outline outside the frame of a focusable disabled button", async () => {
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "forced-colors", value: "active" }],
+  });
+  await render(
+    <Button disabled focusableWhenDisabled>
+      {LABEL}
+    </Button>,
+  );
+  await userEvent.tab();
+  const style = getComputedStyle(page.getByRole("button").element());
+  expect([style.outlineStyle, style.outlineWidth, style.outlineOffset]).toEqual([
+    "solid",
+    "2px",
+    "2px",
+  ]);
 });
 
 test("keyboard focus is a 2 px #ff9900 outline 2 px out (section 10)", async () => {
