@@ -40,6 +40,7 @@ import {
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import type { Marker } from "../../src/quests/model.ts";
 import { createObjectiveLayer, nudgeStart, restingMark } from "../../src/quests/objective-layer.ts";
+import { createPlayerLayer, setPlayer } from "../../src/saves/player-layer.ts";
 import { startAt } from "../../src/map/selection.ts";
 import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
@@ -429,6 +430,22 @@ test("a hovered name is drawn over the quest marks, the other fast-travel names 
   names.restyle();
   const [hovered = -Infinity] = drawing();
   expect(hovered).toBeGreaterThan(marks);
+});
+
+test("a fast-travel name keeps clear of the save's player arrow and its name (docs/ui.md 6.26)", async () => {
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const { map, layer } = await mount(DEFAULT, [sign], true);
+  const { drawn, placed } = drawPlaceNames(map, layer, new Map([[sign.id, "Fixture Crossing"]]));
+  await drawn();
+  const [, alone = 0] = (await placed()).get("sign") ?? [];
+  expect(alone).toBeGreaterThan(0);
+  // A player who fast travelled stands on the signpost: the name leaves the side below.
+  const player = createPlayerLayer();
+  map.addLayer(player);
+  setPlayer(player, { x: 0, y: 0, yaw: 0 }, undefined, "Player");
+  await drawn();
+  const [x = 0, y = 0] = (await placed()).get("sign") ?? [];
+  expect(Math.abs(x) > 20 || y < 0).toBe(true);
 });
 
 test("a name takes a side inside the map's edges", async () => {

@@ -124,16 +124,18 @@ test("Follow player centres the map, the zoom buttons keep it, and a pan turns i
     return style instanceof Style ? style.getText() : undefined;
   };
   expect(label()?.getText()).toBe(en.save.playerMarker);
-  expect(label()?.getDeclutterMode()).toBe("none");
+  expect(label()?.getDeclutterMode()).toBe("obstacle");
   expect(label()?.getOffsetX()).toBe(0);
-  expect(label()?.getOffsetY()).toBe(28);
+  // Below the arrow at any heading (tests/saves/player-label.browser.test.ts measures the gap).
+  const below = label()?.getOffsetY();
+  expect(below).toBeGreaterThan(0);
   // A zoom about the centre leaves the player in the middle.
   zoomBy(regionMap().getView(), 1);
   await expect.poll(() => param("res"), FOLLOWED).not.toBe("0.25");
   await quiet();
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
   expect(label()?.getOffsetX()).toBe(0);
-  expect(label()?.getOffsetY()).toBe(28);
+  expect(label()?.getOffsetY()).toBe(below);
   // A drag moves the centre off the player.
   regionMap()
     .getView()

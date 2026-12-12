@@ -11,9 +11,11 @@ import ViewHint from "ol/ViewHint";
 import { plainGameText } from "../data/names.ts";
 import type { Feature, FeatureId } from "../data/schema.ts";
 import { markRevision, OBJECTIVE_OVERLAY, restingMark } from "../quests/objective-layer.ts";
+import { PLAYER_OVERLAY, playerBox } from "../saves/player-layer.ts";
 import {
   FAST_TRAVEL_LABEL_LAYER_Z,
   HIGHLIGHT_LABEL_LAYER_Z,
+  NAME_DECLUTTER,
   PLACE_LABEL_LAYER_Z,
 } from "./layer-order.ts";
 import {
@@ -222,10 +224,12 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   let cover = NO_COVER;
   let coversDirty = true;
   let plan: Plan | undefined;
-  let marksSeen: { readonly layer: unknown; readonly revision: number } = {
-    layer: undefined,
-    revision: -1,
-  };
+  let marksSeen: {
+    readonly layer: unknown;
+    readonly revision: number;
+    readonly player: unknown;
+    readonly playerRevision: number;
+  } = { layer: undefined, revision: -1, player: undefined, playerRevision: -1 };
 
   // Screen px from the view's centre, up to a shift that a pan adds to every pin alike.
   const pixelAt = (
@@ -263,6 +267,23 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       .getMapInternal()
       ?.getAllLayers()
       .find((layer) => layer.get("overlay") === OBJECTIVE_OVERLAY);
+  // The save's player arrow and its name, which no name covers on any tier (docs/ui.md 6.26).
+  const playerOf = () =>
+    pins
+      .getMapInternal()
+      ?.getAllLayers()
+      .find((layer) => layer.get("overlay") === PLAYER_OVERLAY);
+  const playerAt = (resolution: number): ReadonlyArray<RestingBox> => {
+    const layer = playerOf();
+    if (!(layer instanceof VectorLayer) || !layer.getVisible()) return [];
+    const player: VectorSource | null = layer.getSource();
+    return (player?.getFeatures() ?? []).flatMap((feature) => {
+      const box = playerBox(feature);
+      if (box === undefined) return [];
+      const [x, y] = pixelOf(feature, resolution);
+      return [moved(box, x, y)];
+    });
+  };
   const marksAt = (resolution: number): ReadonlyArray<RestingBox> => {
     const layer = objectivesOf();
     if (!(layer instanceof VectorLayer) || !layer.getVisible()) return [];
@@ -314,6 +335,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     resolution: number,
     covered: Covered,
     marks: ReadonlyArray<RestingBox>,
+    player: ReadonlyArray<RestingBox>,
     suppressed: ReadonlySet<FeatureId>,
     { scores, top }: PlaceRanks,
   ): Plan["sides"] => {
@@ -342,6 +364,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
           const textBox = textOf(box);
           return (
             !placed.some((other) => overlaps(textBox, other)) &&
+            !player.some((spot) => overlaps(textBox, spot)) &&
             !covered(textBox, beyond) &&
             (underMarks || !marks.some((mark) => overlaps(box, mark))) &&
             !obstacles.some(
@@ -392,6 +415,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     resolution: number,
     covered: Covered,
     marks: ReadonlyArray<RestingBox>,
+    player: ReadonlyArray<RestingBox>,
   ): Plan["underSides"] => {
     const sides = new Map<FeatureId, LabelSide>();
     const inks = new Map<FeatureLike, RestingBox>();
@@ -403,6 +427,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         return (
           !obstacles.some(({ ink }) => overlaps(textBox, ink)) &&
           !marks.some((mark) => overlaps(textBox, mark)) &&
+          !player.some((spot) => overlaps(textBox, spot)) &&
           !covered(textBox, beyond)
         );
       };
@@ -465,6 +490,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       : [];
     const covered = coveredAt(resolution, view?.getCenter() ?? cover.centre);
     const marks = marksAt(resolution);
+    const player = playerAt(resolution);
     plan = {
       close,
       resolution,
@@ -474,8 +500,8 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       cover,
       ranks,
       suppressed,
-      sides: placeTravelNames(travel, resolution, covered, marks, suppressed, ranks),
-      underSides: placeOtherNames(others, resolution, covered, marks),
+      sides: placeTravelNames(travel, resolution, covered, marks, player, suppressed, ranks),
+      underSides: placeOtherNames(others, resolution, covered, marks, player),
     };
     return plan;
   };
@@ -534,7 +560,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         zIndex: Z[kind],
         properties: { overlay: PLACE_LABEL_OVERLAY },
         // One group: names under the pins give way to the names over them.
-        declutter: "place-names",
+        declutter: NAME_DECLUTTER,
         // An animated zoom places the names every NAME_STEP and once it lands (docs/ui.md 7.6).
         updateWhileInteracting: true,
         renderBuffer: PIN_RENDER_BUFFER,
@@ -720,9 +746,20 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     // The quest marks change with the quest chosen and the floor drawn.
     const objectives = objectivesOf();
     const revision = objectives instanceof VectorLayer ? markRevision(objectives) : -1;
-    if (turned !== rotation || objectives !== marksSeen.layer || revision !== marksSeen.revision) {
+    const player = playerOf();
+    const playerRevision =
+      player instanceof VectorLayer
+        ? ((player.getSource() as VectorSource | null)?.getRevision() ?? -1)
+        : -1;
+    if (
+      turned !== rotation ||
+      objectives !== marksSeen.layer ||
+      revision !== marksSeen.revision ||
+      player !== marksSeen.player ||
+      playerRevision !== marksSeen.playerRevision
+    ) {
       rotation = turned;
-      marksSeen = { layer: objectives, revision };
+      marksSeen = { layer: objectives, revision, player, playerRevision };
       invalidate();
     }
     // The panels are read only at rest: during a drag a name may pass under one for a moment.
