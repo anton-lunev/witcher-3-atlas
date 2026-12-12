@@ -240,4 +240,47 @@ test("large joins match the inline join and keep the original snapshot", async (
   const result = await Effect.runPromise(joinSave(snapshot, label, index, "test", 3));
   expect(result.snapshot).toBe(snapshot);
   expect(result).toEqual(joinSnapshot(snapshot, label, index, "test", 3));
+  const broken = URL.createObjectURL(
+    new Blob(["throw Error('load failed')"], { type: "text/javascript" }),
+  );
+  const NativeWorker = Worker;
+  try {
+    vi.stubGlobal(
+      "Worker",
+      class extends NativeWorker {
+        constructor() {
+          super(broken);
+        }
+      },
+    );
+    expect(await Effect.runPromise(joinSave(snapshot, label, index, "test", 3))).toEqual(result);
+    vi.stubGlobal(
+      "Worker",
+      class {
+        constructor() {
+          throw new Error("blocked");
+        }
+      },
+    );
+    expect(await Effect.runPromise(joinSave(snapshot, label, index, "test", 3))).toEqual(result);
+    const defect = new Error("broken evidence");
+    const exit = await Effect.runPromiseExit(
+      joinSave(
+        snapshot,
+        label,
+        {
+          ...index,
+          evidence: () => {
+            throw defect;
+          },
+        },
+        "test",
+        3,
+      ),
+    );
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(defect);
+  } finally {
+    vi.unstubAllGlobals();
+    URL.revokeObjectURL(broken);
+  }
 }, 30000);

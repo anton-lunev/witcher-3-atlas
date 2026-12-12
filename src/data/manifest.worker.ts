@@ -8,6 +8,7 @@ self.onmessage = ({ data, ports }: MessageEvent<Decode>) => {
     const value = Schema.decodeSync(Schema.fromJsonString(schema))(data.text);
     reply = { json: JSON.stringify(value) };
   } catch (issue) {
+    if (!Schema.isSchemaError(issue)) throw issue;
     reply = { issue: String(issue) };
   }
   ports[0]?.postMessage(reply);

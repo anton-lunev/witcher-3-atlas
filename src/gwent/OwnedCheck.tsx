@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ReactNode } from "react";
 import type { GwentCardId } from "../data/schema.ts";
-import { found, gwentProgressKey, setFound } from "../state/progress-model.ts";
+import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 
@@ -18,7 +18,7 @@ export function OwnedCheck(props: {
       label={props.label}
       checked={found(storage.progress, key)}
       disabled={!storage.writable || edit === undefined || Object.hasOwn(storage.unreadable, key)}
-      onChange={(next) => void edit?.((current) => setFound(current, key, next))}
+      onChange={(marked) => void edit?.({ keys: [key], marked })}
     />
   );
 }

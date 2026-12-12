@@ -26,6 +26,7 @@ import {
   setFound,
 } from "../../src/state/progress-model.ts";
 import { featureJson } from "../builders.ts";
+import { progressFileSource, showProgress } from "../../src/saves/progress.ts";
 import { merchants } from "../merchants/data.ts";
 import { index, q1 } from "../quests/data.ts";
 
@@ -60,6 +61,40 @@ const featured = Schema.decodeUnknownSync(ContainersFile)({
   ],
 });
 const sources = { features, featured, quests: index, merchants };
+test("linking and unlinking a save invalidates counts without changing manual marks", () => {
+  const groups = completionKeys(sources);
+  const key = featureProgressKey(sign.id);
+  const source = progressFileSource({
+    save: { [key]: "discovered" },
+    label: undefined,
+    previous: undefined,
+    replace: true,
+    atlasBuild: "test",
+    now: 0,
+  });
+  const count = (save: typeof source | undefined) => {
+    const progress = showProgress(EMPTY_PROGRESS, save, { mode: "latest" }, () => true);
+    return [hasFound(progress), sumTallies(tallyGroups(groups, progress)).found];
+  };
+  expect(count(undefined)).toEqual([false, 0]);
+  expect(count(source)).toEqual([true, 1]);
+  expect(count(undefined)).toEqual([false, 0]);
+});
+
+test("region, quest, merchant and container changes rebuild the completion keys", () => {
+  const groups = completionKeys(sources);
+  const without = (input: Parameters<typeof completionKeys>[0]) =>
+    completionKeys(input).flatMap(({ keys }) => keys);
+  expect(without({ ...sources, features: [] })).not.toContain(featureProgressKey(sign.id));
+  expect(without({ ...sources, quests: undefined })).not.toContain(questProgressKey(q1));
+  expect(
+    completionKeys({ ...sources, merchants: undefined }).some(({ group }) => group === "merchants"),
+  ).toBe(false);
+  expect(without({ ...sources, featured: undefined })).toContain(
+    featureProgressKey(features[1]!.id),
+  );
+  expect(completionKeys(sources)).toEqual(groups);
+});
 test("unchanged files share their groups and a mark invalidates only the counts", () => {
   const groups = completionKeys(sources);
   const counts = tallyGroups(groups, EMPTY_PROGRESS);

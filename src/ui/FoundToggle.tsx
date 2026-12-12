@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { savedStateOf } from "../saves/progress.ts";
 import { shownSaveAtom, saveDecidesAtom, saveStateWord } from "../saves/save-view.ts";
-import { found, setFound } from "../state/progress-model.ts";
+import { found } from "../state/progress-model.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { CONTROL } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
@@ -49,7 +49,7 @@ export function FoundToggle(props: {
         keyShortcut={disabled ? undefined : props.keyShortcut}
         checked={checked}
         disabled={disabled}
-        onChange={(next) => void edit?.((current) => setFound(current, props.progressKey, next))}
+        onChange={(marked) => void edit?.({ keys: [props.progressKey], marked })}
       />
       {dense ? null : (
         <span className="pt-px">

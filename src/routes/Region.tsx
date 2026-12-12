@@ -157,7 +157,6 @@ import {
   found,
   objectiveProgressKey,
   questProgressKey,
-  setFound,
   type Progress,
 } from "../state/progress-model.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
@@ -2068,10 +2067,7 @@ function RegionPage(): ReactNode {
                   const keys = shortcutKeys.filter((key) => key !== undefined);
                   // The manual mark is written behind the save, which still decides (docs/ui.md 6.24).
                   if (keys.some(saveDecides)) setPinStatus(t("save.markedByHand"));
-                  void editProgress?.((current) => {
-                    const marked = !keys.every((key) => found(current, key));
-                    return keys.reduce((next, key) => setFound(next, key, marked), current);
-                  });
+                  void editProgress?.({ keys, marked: "toggle" });
                 },
         }}
       />

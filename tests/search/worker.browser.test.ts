@@ -1,15 +1,43 @@
 import { decodeManifest, validatedSearchJson } from "../../src/data/manifest.ts";
 import { Effect, Schema } from "effect";
 import { expect, test } from "vitest";
+import { renderHook } from "vitest-browser-react";
 import { SearchFile, StringsFile } from "../../src/data/schema.ts";
 import i18next, { i18nReady } from "../../src/i18n/i18n.ts";
-import { browserIndex } from "../../src/search/client.ts";
+import { browserIndex, useMatches, type BackgroundIndex } from "../../src/search/client.ts";
 import { buildIndex } from "../../src/search/index.ts";
-import { EXPANDED_LIMIT } from "../../src/search/types.ts";
+import { EXPANDED_LIMIT, type Matches } from "../../src/search/types.ts";
 import {
   buildSyntheticSearchJson,
   buildSyntheticStringsJson,
 } from "../data/synthetic-manifests.ts";
+
+test("a late reply cannot replace results after changing language mid-query", async () => {
+  const file = Schema.decodeSync(Schema.fromJsonString(SearchFile))(buildSyntheticSearchJson());
+  let finishEnglish: (rows: Matches) => void = () => {};
+  const en = new Promise<Matches>((resolve) => {
+    finishEnglish = resolve;
+  });
+  const rows: Matches = [["places", [], 13]];
+  const index = (reply: Promise<Matches>): BackgroundIndex => ({
+    file,
+    warm: () => {},
+    search: () => reply,
+    find: async () => undefined,
+  });
+  const english = index(en);
+  const russian = index(Promise.resolve(rows));
+  const { result, rerender } = await renderHook(
+    (client: BackgroundIndex = english) => useMatches(client, "13", file.regions[0]),
+    { initialProps: english },
+  );
+  await rerender(russian);
+  await expect.poll(() => result.current).toEqual(rows);
+  finishEnglish([]);
+  await en;
+  await rerender(russian);
+  expect(result.current).toEqual(rows);
+});
 
 test("worker search preserves the ranked rows, totals, numbering and hidden choices in both languages", async () => {
   await i18nReady;
@@ -36,6 +64,7 @@ test("worker search preserves the ranked rows, totals, numbering and hidden choi
         throw new Error("Unexpected inline fallback");
       });
       if (!("warm" in client)) throw new Error("Expected background search");
+      expect(browserIndex({ ...data, language: undefined }, buildIndex)).toBe(client);
       for (const text of [word, word.slice(0, 3) + "zzz", word + " 17", "13"]) {
         const expected = [...inline.search(text, file.regions[0])].map(([group, rows]) => [
           group,

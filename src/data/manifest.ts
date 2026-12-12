@@ -12,7 +12,8 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 async function decode(request: Decode): Promise<Decoded> {
   if (!worker) {
     worker = new Worker(new URL("./manifest.worker.ts", import.meta.url), { type: "module" });
-    worker.onerror = () => {
+    worker.onerror = (event) => {
+      event.preventDefault();
       worker?.terminate();
       worker = undefined;
     };

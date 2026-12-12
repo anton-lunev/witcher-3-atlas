@@ -48,7 +48,8 @@ function background(data: SearchData, inline: () => SearchIndex): BackgroundInde
     if (worker !== undefined || failed) return;
     try {
       worker = new Worker(new URL("./search.worker.ts", import.meta.url), { type: "module" });
-      worker.onerror = () => {
+      worker.onerror = (event) => {
+        event.preventDefault();
         failed = true;
         close();
       };
@@ -101,7 +102,7 @@ export function browserIndex(
   data: SearchData,
   build: (data: SearchData) => SearchIndex,
 ): BrowserIndex {
-  const { file, strings, legend, entry, language } = data;
+  const { file, strings, legend, entry, language = i18next.language } = data;
   if (
     file.spots.length +
       file.items.length +
@@ -121,8 +122,9 @@ export function browserIndex(
     last.data.language === language
   )
     return last.index;
-  const index = background(data, () => build(data));
-  clients.set(file, { data, index });
+  const localized = { ...data, language };
+  const index = background(localized, () => build(localized));
+  clients.set(file, { data: localized, index });
   return index;
 }
 

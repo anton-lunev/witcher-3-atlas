@@ -26,13 +26,17 @@ export const joinSave = (...args: Parameters<typeof joinSnapshot>): Effect.Effec
   if (size < INLINE_LIMIT || typeof Worker === "undefined") {
     return Effect.sync(() => joinSnapshot(...args));
   }
-  return Effect.promise(async (signal) => {
-    const { evidence, ...files } = index;
+  return Effect.tryPromise(async (signal) => {
+    const { evidence: _, ...files } = index;
     const worker = new Worker(new URL("./join.worker.ts", import.meta.url), { type: "module" });
+    let active = true;
     try {
-      const result = await new Promise<JoinReply>((resolve, reject) => {
+      return await new Promise<JoinReply>((resolve, reject) => {
         signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-        worker.onerror = reject;
+        worker.onerror = (event) => {
+          event.preventDefault();
+          reject(event);
+        };
         worker.onmessageerror = reject;
         worker.onmessage = ({ data }: MessageEvent<JoinReply>) => resolve(data);
         // postMessage serializes on the calling thread. Yield between batches even on a cold worker.
@@ -40,13 +44,13 @@ export const joinSave = (...args: Parameters<typeof joinSnapshot>): Effect.Effec
           const { journal } = snapshot;
           const batch = 4096;
           for (let start = 0; start < journal.length; start += batch) {
-            if (signal.aborted) return;
+            if (!active || signal.aborted) return;
             worker.postMessage({
               chunk: journal.slice(start, start + batch),
             } satisfies JournalChunk);
             await new Promise<void>((resume) => setTimeout(resume, 0));
           }
-          if (signal.aborted) return;
+          if (!active || signal.aborted) return;
           worker.postMessage({
             snapshot: { ...snapshot, journal: [] },
             label,
@@ -57,13 +61,20 @@ export const joinSave = (...args: Parameters<typeof joinSnapshot>): Effect.Effec
         };
         void send().catch(reject);
       });
-      // Evidence is a closure over the atlas flags and cannot cross a worker boundary.
-      const entries = Object.fromEntries(
-        Object.entries(result.entries).filter(([key]) => evidence(key)),
-      );
-      return { ...result, entries, snapshot };
     } finally {
+      active = false;
       worker.terminate();
     }
-  });
+  }).pipe(
+    Effect.map((result) => {
+      // Evidence is a closure over the atlas flags and cannot cross a worker boundary.
+      const entries = Object.fromEntries(
+        Object.entries(result.entries).filter(([key]) => index.evidence(key)),
+      );
+      return { ...result, entries, snapshot };
+    }),
+    Effect.catch(() =>
+      Effect.sync(() => joinSnapshot(snapshot, label, index, atlasBuild, syncedAt)),
+    ),
+  );
 };

@@ -126,13 +126,7 @@ test("newer progress is visible and read-only", async ({ page }) => {
   expect(await stored(page)).toBe(newer);
 });
 
-test("overlapping marks in two tabs are both stored and reflected in their controls", async ({
-  context,
-  page,
-}) => {
-  const other = await context.newPage();
-  await Promise.all([page.goto(URL), other.goto(URL)]);
-  await Promise.all([expect(pin(page)).toBeEnabled(), expect(quest(other)).toBeEnabled()]);
+async function holdLock(page: Page) {
   await page.evaluate(
     (key) =>
       new Promise<void>((acquired) => {
@@ -149,6 +143,33 @@ test("overlapping marks in two tabs are both stored and reflected in their contr
       }),
     KEY,
   );
+}
+
+test("a mark survives closing its tab before the progress lock is granted", async ({
+  context,
+  page,
+}) => {
+  const other = await context.newPage();
+  await Promise.all([page.goto(URL), other.goto(URL)]);
+  await expect(quest(other)).toBeEnabled();
+  await holdLock(page);
+  await quest(other).click();
+  await other.close();
+  expect(await stored(page)).toBeNull();
+  await page.evaluate(() => window.dispatchEvent(new Event("release-progress-test-lock")));
+  await expect(quest(page)).toBeChecked();
+  await page.reload();
+  await expect(quest(page)).toBeChecked();
+});
+
+test("overlapping marks in two tabs are both stored and reflected in their controls", async ({
+  context,
+  page,
+}) => {
+  const other = await context.newPage();
+  await Promise.all([page.goto(URL), other.goto(URL)]);
+  await Promise.all([expect(pin(page)).toBeEnabled(), expect(quest(other)).toBeEnabled()]);
+  await holdLock(page);
   await Promise.all([pin(page).click(), quest(other).click()]);
   expect(await stored(page)).toBeNull();
   await page.evaluate(() => window.dispatchEvent(new Event("release-progress-test-lock")));
