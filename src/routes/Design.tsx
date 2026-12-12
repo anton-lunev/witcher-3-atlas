@@ -28,6 +28,7 @@ import { TrackerRow, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { QuestTypeRow } from "../quests/QuestTypeFilter.tsx";
 import { shortcuts } from "../shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelpPanel } from "../shortcuts/ShortcutHelp.tsx";
+import { ActionRow } from "../ui/ActionRow.tsx";
 import { CheckControl } from "../ui/CheckControl.tsx";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, QUIET_LINK } from "../ui/classes.ts";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
@@ -40,6 +41,7 @@ import { LevelBadgeSample } from "../ui/MapKey.tsx";
 import { menuItem } from "../ui/menu-classes.ts";
 import { SelectField } from "../ui/SelectField.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
+import { ViewHeader } from "../ui/ViewHeader.tsx";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchField, SearchListSample } from "../ui/SearchBox.tsx";
 import { MapTab } from "../ui/MapTab.tsx";
@@ -137,6 +139,21 @@ export function Design(): ReactNode {
       <section className="flex flex-wrap items-start gap-4">
         <Box name="card/feature/rest">
           <FeatureCard title={t("design.sampleLabel")} onGoInside={ignore} onClose={ignore} />
+        </Box>
+        <Box name="view/header/rest" className={`${PANEL} grid w-80 gap-w3-block p-w3-inset`}>
+          <ViewHeader
+            headingId="design-view-heading"
+            heading={t("design.sampleLabel")}
+            status={t("items.noneHere")}
+            copy={{ name: t("share.item"), onCopy: ignore }}
+            close={{
+              label: t("items.closeLabel", { heading: t("design.sampleLabel") }),
+              onClose: ignore,
+            }}
+          />
+          <ActionRow placement="view">
+            <Button onClick={ignore}>{t("items.fit")}</Button>
+          </ActionRow>
         </Box>
         <Box name="disclosure/action/open" className="w-80">
           <Disclosure defaultOpen>

@@ -53,6 +53,7 @@ const NAMES = [
   "quests/tracker/row",
   "quests/tracker/highlighted",
   "card/feature/rest",
+  "view/header/rest",
   "disclosure/action/open",
   "search/field/rest",
   "search/field/focus",
