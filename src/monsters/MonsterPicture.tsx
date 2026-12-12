@@ -35,6 +35,7 @@ export function MonsterPicture(props: {
           alt=""
           width={654}
           height={727}
+          fetchPriority="high"
           decoding="async"
           ref={revealImage}
           key={props.src}

@@ -257,6 +257,37 @@ const record = (path: string, title: string): EntryRecord => ({
   entry: `<div role="dialog"><h1>${title}</h1></div>`,
 });
 
+test("a failed Worker read still waits for its concurrent sibling", async () => {
+  const site: SiteFile = { build: "v1", origin, site: DEFAULT_SITE };
+  vi.stubGlobal("caches", { open: async () => ({ match: async () => undefined }) });
+  try {
+    for (const failed of ["frame", "shard"]) {
+      let release = () => {};
+      const pending = new Promise<Response>((resolve) => {
+        release = () => resolve(new Response(null, { status: 503 }));
+      });
+      const fetch = vi.fn(async (request: Request) => {
+        const path = new URL(request.url).pathname;
+        if (path === siteUrl("/")) return Response.json(site);
+        if ((path === framesUrl("/", "en") ? "frame" : "shard") === failed)
+          throw new Error("Unavailable");
+        return pending;
+      });
+      const done = vi.fn();
+      const response = createWorker()
+        .fetch(new Request(origin + "/items/sword"), { ASSETS: { fetch } }, { waitUntil: vi.fn() })
+        .then(done);
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+      expect(done).not.toHaveBeenCalled();
+      release();
+      await response;
+      expect(done).toHaveBeenCalledWith(expect.objectContaining({ status: 503 }));
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("the Worker answers entries, renamed and unknown ones, and keeps a page per build", async () => {
   const title = 'A "$&" </script><script>alert(1)</script>';
   const frame = frameOf("<main></main>");
@@ -308,6 +339,7 @@ test("the Worker answers entries, renamed and unknown ones, and keeps a page per
     expect(await (await get("/about")).text()).toBe("asset");
     const renamed = await get("/items/old-sword?q=1");
     expect(renamed.status).toBe(301);
+    expect(renamed.headers.get("cache-control")).toContain("must-revalidate");
     expect(renamed.headers.get("location")).toBe(`${origin}/items/sword?q=1`);
     const slash = await get("/items/sword/");
     expect(slash.status).toBe(301);
@@ -416,6 +448,10 @@ test("fixture hubs, frames and entries render as the app renders them", async ()
         const heading = entry.match(/<h1\b[^>]*>(.*?)<\/h1>/u)?.[1]?.replaceAll(/<[^>]+>/gu, "");
         expect(heading, page.path).toContain(page.head.title.split(" – ")[0]);
         const html = entityHtml(frames, origin, { page, entry });
+        if (page.path === "/bestiary/fixture-bat") {
+          expect(html.split("</head>")[0]).toContain('rel="preload" as="image"');
+          expect(html.match(/rel="preload" as="image"/gu)).toHaveLength(1);
+        }
         expect(html.match(/<h1\b/gu), page.path).toHaveLength(1);
         expect(html).toContain(`<link rel="canonical" href="${origin}${page.path}" />`);
       }

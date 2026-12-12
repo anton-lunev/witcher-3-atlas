@@ -162,6 +162,29 @@ test.describe("without JavaScript", () => {
   });
 });
 
+test("only content-addressed files are immutable", async ({ request }) => {
+  for (const path of [
+    "/",
+    "/fixture-land",
+    "/items/fixture-sword",
+    "/atlas.json",
+    "/pages/site.json",
+    "/pages/slugs.json",
+  ]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()["cache-control"], path).toContain("max-age=0");
+  }
+  const html = await (await request.get("/fixture-land")).text();
+  for (const pattern of [/src="(\/assets\/[^"]+\.js)"/u, /href="(\/data\/[^"]+\.json)"/u]) {
+    const path = html.match(pattern)?.[1];
+    if (path === undefined) throw new Error(`Missing resource matching ${pattern}`);
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()["cache-control"], path).toContain("immutable");
+  }
+});
+
 test("entries answer slashes, HEAD, renamed and missing addresses", async ({ request }) => {
   // The script answers its own types' slash with 301; a prebuilt file gets the host's 307
   // (html_handling "auto-trailing-slash", docs/stack.md Hosting).
@@ -171,6 +194,7 @@ test("entries answer slashes, HEAD, renamed and missing addresses", async ({ req
   ] as const) {
     const redirect = await request.get(path + "/?via=test", { maxRedirects: 0 });
     expect(redirect.status()).toBe(status);
+    if (status === 301) expect(redirect.headers()["cache-control"]).toContain("must-revalidate");
     expect(new URL(redirect.headers()["location"] ?? "", redirect.url()).href).toBe(
       new URL(path + "?via=test", redirect.url()).href,
     );
