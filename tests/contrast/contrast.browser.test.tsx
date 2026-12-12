@@ -11,7 +11,8 @@ import { Q1 } from "../quests/data.ts";
 import {
   composite,
   hex,
-  layerOf,
+  TRANSPARENT,
+  token,
   layersOf,
   parse,
   ratio,
@@ -19,19 +20,10 @@ import {
   textRequirement,
   transitionsDone,
   type Colour,
-  type Layer,
 } from "./paint.ts";
 
 // docs/ui.md section 5.2: what lies under the map's translucent panels, darkest and lightest.
 const BASES = [hex("#000000"), hex("#c9b48a")] as const;
-const NOTHING: Colour = { r: 0, g: 0, b: 0, a: 0 };
-
-// Pairs that miss their requirement and are recorded instead, as the lower of the two ratios:
-// docs/ui.md section 5.3, and the disabled label, which WCAG exempts (section 5.2).
-const KNOWN: Readonly<Record<string, number>> = {
-  "text button label, disabled": 3.08,
-};
-
 beforeEach(prepare);
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -39,71 +31,53 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 
-// A dialog lies over its backdrop, which lies over the page.
-const belowOf = (element: Element): Array<Layer> => {
-  const backdrop = document.querySelector('[data-slot="dialog-backdrop"]');
-  return element.closest('[role="dialog"]') === null || backdrop === null
-    ? []
-    : [layerOf(backdrop)];
-};
+const lowestRatio = (paint: (base: Colour) => readonly [Colour, Colour]) =>
+  Math.min(...BASES.map((base) => ratio(...paint(base))));
 
-const expectPair = (
-  pair: string,
-  required: number,
-  paint: (base: Colour) => readonly [Colour, Colour],
-  bases: ReadonlyArray<Colour> = BASES,
-): void => {
-  const lowest = Math.min(...bases.map((base) => ratio(...paint(base))));
-  const known = KNOWN[pair];
-  if (known === undefined) expect.soft(lowest, pair).toBeGreaterThanOrEqual(required);
-  else expect.soft(Math.abs(lowest - known), `${pair}: ${lowest}`).toBeLessThanOrEqual(0.05);
-};
-
-const expectText = (
-  pair: string,
-  element: Element,
-  colour = getComputedStyle(element).color,
-  bases: ReadonlyArray<Colour> = BASES,
-) => {
+const textRatio = (element: Element, colour = getComputedStyle(element).color) => {
   const layers = layersOf(element);
-  const below = belowOf(element);
-  expectPair(
-    pair,
-    textRequirement(element),
-    (base) => [
-      composite(layers, parse(colour), base, below),
-      composite(layers, NOTHING, base, below),
-    ],
-    bases,
-  );
-};
-
-// A border, or an outline outside the element, against the element's fill or the surface around it.
-const expectEdge = (
-  pair: string,
-  element: Element,
-  edge: string,
-  options: {
-    readonly outline?: boolean;
-    readonly against: "fill" | "around";
-    readonly skipOwnOpacity?: boolean;
-  },
-) => {
-  const below = belowOf(element);
-  const skipOwnOpacity = options.skipOwnOpacity === true;
-  const own = layersOf(element, { skipOwnOpacity });
-  const under = options.outline === true ? layersOf(element, { skipOwnFill: true }) : own;
-  const next = options.against === "fill" ? own : own.slice(1);
-  expectPair(pair, 3, (base) => [
-    composite(under, parse(edge), base, below),
-    composite(next, NOTHING, base, below),
+  return lowestRatio((base) => [
+    composite(layers, parse(colour), base),
+    composite(layers, TRANSPARENT, base),
   ]);
 };
 
+const expectText = (pair: string, element: Element, colour?: string) => {
+  expect.soft(textRatio(element, colour), pair).toBeGreaterThanOrEqual(textRequirement(element));
+};
+
+const focus = async (element: Element) => {
+  await userEvent.keyboard("{Shift}");
+  if (element instanceof HTMLElement) element.focus();
+  expect(element.matches(":focus-visible")).toBe(true);
+  const style = getComputedStyle(element);
+  expect(style.outlineStyle).toBe("solid");
+  return style;
+};
+
+const expectFocusOutline = async (element: Element) => {
+  const outline = parse((await focus(element)).outlineColor);
+  const layers = layersOf(element);
+  const around = layers.slice(1);
+  // The outline sits outside the fill but still takes the button's opacity.
+  const under = [{ ...layers[0]!, fill: TRANSPARENT }, ...around];
+  for (const [name, surface] of [
+    ["fill", layers],
+    ["surroundings", around],
+  ] as const) {
+    const contrast = lowestRatio((base) => [
+      composite(under, outline, base),
+      composite(surface, TRANSPARENT, base),
+    ]);
+    expect.soft(contrast, `focus outline against ${name}`).toBeGreaterThanOrEqual(3);
+  }
+};
+
+const REGION = "/fixture-land?x=-100&y=-150&res=0.5";
 const goInsideButton = () => card().getByRole("button", { name: en.feature.goInside });
 
 test("a text button at rest, under the pointer, focused and pressed", async () => {
-  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
+  await openRegion(`${REGION}&sel=${DOOR}`);
   const button = goInsideButton().element();
   const label = textElement(button, en.feature.goInside);
   expect(button.matches(":hover, :focus, :active")).toBe(false);
@@ -115,19 +89,8 @@ test("a text button at rest, under the pointer, focused and pressed", async () =
   await userEvent.unhover(goInsideButton());
   expect(button.matches(":hover")).toBe(false);
 
-  await userEvent.keyboard("{Shift}");
-  if (button instanceof HTMLElement) button.focus();
-  expect(button.matches(":focus-visible")).toBe(true);
+  await expectFocusOutline(button);
   expectText("text button label, focused", label);
-  const outline = getComputedStyle(button).outlineColor;
-  expectEdge("focus outline against the button's fill", button, outline, {
-    outline: true,
-    against: "fill",
-  });
-  expectEdge("focus outline against the surface around it", button, outline, {
-    outline: true,
-    against: "around",
-  });
 
   await userEvent.keyboard("{Space>}");
   expect(button.matches(":active")).toBe(true);
@@ -135,66 +98,30 @@ test("a text button at rest, under the pointer, focused and pressed", async () =
   await userEvent.keyboard("{/Space}");
 });
 
-test("the quest-start card's X: its focus outline on the header, as the place card's", async () => {
-  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
-  const startCard = page.getByRole("region", { name: en.quests.startCard });
-  const button = startCard.getByRole("button", { name: en.feature.close }).element();
-  await userEvent.keyboard("{Shift}");
-  if (button instanceof HTMLElement) button.focus();
-  expect(button.matches(":focus-visible")).toBe(true);
-  const outline = getComputedStyle(button).outlineColor;
-  expectEdge("start card X focus outline against its fill", button, outline, {
-    outline: true,
-    against: "fill",
-  });
-  expectEdge("start card X focus outline against the header", button, outline, {
-    outline: true,
-    against: "around",
-  });
-});
-
-test("the card's X: its focus outline on the header, and its mark at rest and under the pointer", async () => {
-  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
-  const x = card().getByRole("button", { name: en.feature.close });
-  const button = x.element();
-  await userEvent.keyboard("{Shift}");
-  if (button instanceof HTMLElement) button.focus();
-  expect(button.matches(":focus-visible")).toBe(true);
-  expect(getComputedStyle(button).outlineStyle).toBe("solid");
-  expectEdge(
-    "the X's focus outline against its fill",
-    button,
-    getComputedStyle(button).outlineColor,
-    {
-      outline: true,
-      against: "fill",
-    },
-  );
-  expectEdge(
-    "the X's focus outline against the header",
-    button,
-    getComputedStyle(button).outlineColor,
-    {
-      outline: true,
-      against: "around",
-    },
-  );
-});
+test.each([
+  [en.quests.startCard, `start=${Q1}`],
+  [en.feature.card, `sel=${DOOR}`],
+])(
+  "the close button on %s has a visible focus outline against its fill and header",
+  async (name, query) => {
+    await openRegion(`${REGION}&${query}`);
+    const close = page
+      .getByRole("region", { name })
+      .getByRole("button", { name: en.feature.close });
+    await expectFocusOutline(close.element());
+  },
+);
 
 test("the shortcut opener's focus outline, which lies on the map", async () => {
-  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await openRegion(REGION);
   const opener = page.getByRole("button", { name: en.shortcuts.open }).element();
-  await userEvent.keyboard("{Shift}");
-  if (opener instanceof HTMLElement) opener.focus();
-  expect(opener.matches(":focus-visible")).toBe(true);
-  const style = getComputedStyle(opener);
-  expect(style.outlineStyle).toBe("solid");
+  const style = await focus(opener);
   expect(style.boxShadow).toBe("rgb(0, 0, 0) 0px 0px 0px 2px");
   expect(ratio(parse(style.outlineColor), hex("#000000"))).toBeGreaterThanOrEqual(3);
 });
 
 test("the level picker's pressed and resting floor numbers", async () => {
-  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
+  await openRegion(`${REGION}&sel=${DOOR}&floor=house.1`);
   const ground = levelButton(fill(en.interior.levelGround, { number: 1 }));
   const upstairs = levelButton(fill(en.interior.levelAbove, { number: 2 }));
   await expect.element(ground).toHaveAttribute("aria-pressed", "true");
@@ -207,7 +134,8 @@ test("a disabled text button", async () => {
   const button = page.getByRole("button", { name: en.feature.close });
   await expect.element(button).toBeDisabled();
   const element = button.element();
-  expectText("text button label, disabled", element);
+  // Disabled text is exempt from WCAG AA, see docs/ui.md §5.2.
+  expect.soft(Math.abs(textRatio(element) - 3.08)).toBeLessThanOrEqual(0.05);
   const fill = () => getComputedStyle(element).backgroundColor;
   const rest = fill();
   // Let the pointer reach the disabled button to exercise its own :hover rule.
@@ -219,7 +147,7 @@ test("a disabled text button", async () => {
 });
 
 test("a shown and a hidden legend row", async () => {
-  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await openRegion(REGION);
   const exploration = pinFilter("Entrance", "Entrance");
   const label = () => textElement(exploration.element(), "Entrance");
   expectText("legend label, shown row", label());
@@ -229,7 +157,7 @@ test("a shown and a hidden legend row", async () => {
 });
 
 test("the search text and its placeholder", async () => {
-  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await openRegion(REGION);
   const input = field().element();
   expectText("search placeholder", input, getComputedStyle(input, "::placeholder").color);
   await field().fill("zzz");
@@ -254,23 +182,14 @@ test("the tracker's rows, the greyed and the highlighted objective", async () =>
 test.todo("the dialog title against the header bitmap under it");
 
 test("an unchecked checkbox's edge is the panel frame colour", async () => {
-  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await openRegion(REGION);
   await page.getByRole("button", { name: en.shortcuts.open }).click();
   await expect.element(page.getByRole("dialog", { name: en.shortcuts.heading })).toBeVisible();
 
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
   await expect.element(box).toBeChecked();
-  // The CSS edge is the panel frame's colour (owner, 2026-12-11); the game's check art gives the
-  // box its visible ring once it loads.
-  const edge = () => getComputedStyle(box.element()).borderTopColor;
-  const frame = getComputedStyle(document.documentElement).getPropertyValue("--w3-frame").trim();
-  const probe = document.createElement("span");
-  probe.style.color = frame;
-  document.body.append(probe);
-  const frameColour = getComputedStyle(probe).color;
-  probe.remove();
   await box.click();
   await expect.element(box).not.toBeChecked();
   await transitionsDone(box.element());
-  expect(edge()).toBe(frameColour);
+  expect(getComputedStyle(box.element()).borderTopColor).toBe(token("frame"));
 });

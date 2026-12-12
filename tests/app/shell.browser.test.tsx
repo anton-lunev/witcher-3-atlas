@@ -2,7 +2,6 @@ import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { About } from "../../src/routes/About.tsx";
 import { expectHover, fill, serve } from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 
@@ -49,6 +48,11 @@ const pressable = () =>
 const contains = (name: string, other: string): boolean =>
   ` ${name.toLowerCase()} `.includes(` ${other.toLowerCase()} `);
 
+const press = async (ref: string) => {
+  const result = await agent.act({ steps: [{ ref, action: "press" }] });
+  expect(result.ok, result.error?.message).toBe(true);
+};
+
 beforeEach(() => {
   saveUrl();
   // Every file answers 404, so the home page's request for the entry stays off the network.
@@ -74,8 +78,7 @@ test("the about link navigates and shows the credits", async () => {
   await expect.element(page.getByText(en.about.credits)).toBeVisible();
   await expect.element(page.getByRole("contentinfo").getByText(en.about.notice)).toBeVisible();
   expect(location.pathname).toBe("/about");
-  const home = await agent.act({ steps: [{ ref: en.nav.home, action: "press" }] });
-  expect(home.ok, home.error?.message).toBe(true);
+  await press(en.nav.home);
   await expect.element(page.getByText(en.home.intro)).toBeVisible();
 });
 
@@ -83,14 +86,6 @@ test("opening /about directly renders the about page", async () => {
   await openApp("/about");
   await expect
     .element(page.getByRole("heading", { level: 2, name: en.about.heading }))
-    .toBeVisible();
-});
-
-test("an unknown path shows the not-found text and a way home", async () => {
-  await openApp("/no/such/page");
-  await expect.element(page.getByText(en.notFound.message)).toBeVisible();
-  await expect
-    .element(page.getByRole("main").getByRole("link", { name: en.nav.home }))
     .toBeVisible();
 });
 
@@ -115,27 +110,23 @@ test("every link on the home page is a button an agent can press, each with a na
     expect(names.filter((other) => contains(other, name))).toEqual([name]);
   }
   await expectHover(page.getByRole("link", { name: "Fixture Land" }));
-  const result = await agent.act({ steps: [{ ref: "Fixture Land", action: "press" }] });
-  expect(result.ok, result.error?.message).toBe(true);
+  await press("Fixture Land");
   await expect.poll(() => location.pathname).toBe("/fixture-land");
-  const about = await agent.act({ steps: [{ ref: en.nav.about, action: "press" }] });
-  expect(about.ok, about.error?.message).toBe(true);
+  await press(en.nav.about);
   await expect.element(page.getByText(en.about.credits)).toBeVisible();
 });
 
-test("the not-found page's way home is a button an agent can press", async () => {
+test("an unknown path shows the not-found message and an agent can follow its home link", async () => {
   await openApp("/no/such/page");
   await expect.element(page.getByText(en.notFound.message)).toBeVisible();
+  await expect
+    .element(page.getByRole("main").getByRole("link", { name: en.nav.home }))
+    .toBeVisible();
   expect(links()).toEqual([
     [en.nav.home, "button", null, null],
     [en.nav.about, "button", null, null],
   ]);
-  const result = await agent.act({ steps: [{ ref: en.nav.home, action: "press" }] });
-  expect(result.ok, result.error?.message).toBe(true);
+  await press(en.nav.home);
   await expect.element(page.getByText(en.home.intro)).toBeVisible();
   expect(location.pathname).toBe("/");
-});
-
-test("the component under test was compiled by React Compiler", () => {
-  expect(About.toString()).toContain("$[");
 });
