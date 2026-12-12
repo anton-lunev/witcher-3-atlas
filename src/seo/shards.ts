@@ -15,14 +15,12 @@ export function shardOf(slug: string, type: EntityType): number {
   return hash % SHARDS[type];
 }
 
-type ShardAddress = Pick<EntityAddress, "lang" | "type" | "slug">;
-
 // Heads, small: the app reads them to retitle the page when an entry opens inside it.
-export const headShardUrl = (base: string, address: ShardAddress): string =>
+export const headShardUrl = (base: string, address: EntityAddress): string =>
   `${base}pages/${address.lang}/${address.type}/${shardOf(address.slug, address.type)}.json`;
 
 // Heads with the entry dialogs' markup: only the Worker reads these.
-export const entryShardUrl = (base: string, address: ShardAddress): string =>
+export const entryShardUrl = (base: string, address: EntityAddress): string =>
   `${base}pages/${address.lang}/${address.type}/${shardOf(address.slug, address.type)}.entries.json`;
 
 // One language's frames: the app's prerendered chrome behind an open entry, per region.

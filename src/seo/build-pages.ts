@@ -16,12 +16,14 @@ import type { Locale } from "../i18n/locales.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { findSources, itemHome, regionTotals, totalOf } from "../items/sources.ts";
 import { entryName } from "../monsters/model.ts";
-import type { PageLink, PageSection, SeoPage } from "./page-data.ts";
+import type { PageBody, PageLink, PageSection, SeoPage } from "./page-data.ts";
 import {
   entityPath,
   FALLBACK_REGION,
   localePath,
   publishedTypes,
+  type EntityAddress,
+  type EntityType,
   type SiteConfig,
 } from "./site.ts";
 
@@ -37,10 +39,7 @@ export interface SeoInputs {
   // The languages whose pages the build publishes, which the alternates name.
   readonly languages: ReadonlyArray<Locale>;
   // Each entry's slug, by bestiary ID and by item name string (src/seo/slugs.ts).
-  readonly slugs: {
-    readonly bestiary: ReadonlyMap<string, string>;
-    readonly items: ReadonlyMap<string, string>;
-  };
+  readonly slugs: Readonly<Record<EntityType, ReadonlyMap<string, string>>>;
 }
 
 // An editorial budget. Search engines choose the snippet and its length.
@@ -58,7 +57,7 @@ const sortNames = (names: Iterable<string>, lang: Locale): Array<string> =>
 
 // The game's names for a region, as a list: "Novigrad and Velen – No Man's Land" (owner decision,
 // 2026-12-11).
-export function seoRegionName(
+function seoRegionName(
   region: AtlasEntry["regions"][number],
   strings: StringsFile,
   lang: Locale,
@@ -72,8 +71,10 @@ export function seoRegionName(
       );
 }
 
-const titled = (lang: Locale, part: string): string =>
-  i18next.getFixedT(lang)("app.titlePart", { part, rest: i18next.getFixedT(lang)("app.title") });
+function titled(lang: Locale, part: string): string {
+  const t = i18next.getFixedT(lang);
+  return t("app.titlePart", { part, rest: t("app.title") });
+}
 
 function alternates(inputs: SeoInputs, path: string) {
   return inputs.languages.map((lang) => ({ lang, path: localePath(lang, path, inputs.site) }));
@@ -122,26 +123,21 @@ const homeCrumb = (inputs: SeoInputs, lang: Locale): PageLink => ({
   text: i18next.getFixedT(lang)("app.title"),
 });
 
-const published = (inputs: SeoInputs, type: "bestiary" | "items"): boolean =>
-  publishedTypes(inputs.site).includes(type);
-
-export const monsterHref = (
+function publishedAddress(
   inputs: SeoInputs,
-  entry: BestiaryEntry,
   lang: Locale,
-): string | undefined => {
-  const slug = inputs.slugs.bestiary.get(entry.id);
-  return slug === undefined || !published(inputs, "bestiary")
-    ? undefined
-    : entityPath({ lang, type: "bestiary", slug }, inputs.site);
-};
+  type: EntityType,
+  id: string,
+): EntityAddress | undefined {
+  const slug = inputs.slugs[type].get(id);
+  if (slug === undefined || !publishedTypes(inputs.site).includes(type)) return undefined;
+  return { lang, type, slug };
+}
 
-export const itemHref = (inputs: SeoInputs, item: SearchItem, lang: Locale): string | undefined => {
-  const slug = inputs.slugs.items.get(item.nameStringId);
-  return slug === undefined || !published(inputs, "items")
-    ? undefined
-    : entityPath({ lang, type: "items", slug }, inputs.site);
-};
+function monsterFamily(inputs: SeoInputs, entry: BestiaryEntry, lang: Locale) {
+  if (entry.family === undefined) return undefined;
+  return name(inputs.strings[lang], inputs.bestiary.families[entry.family]?.nameStringId);
+}
 
 // The map behind an entry without places is the one the app opens first.
 const behind = (inputs: SeoInputs, region: string | undefined): string | undefined =>
@@ -150,43 +146,40 @@ const behind = (inputs: SeoInputs, region: string | undefined): string | undefin
     ? FALLBACK_REGION
     : inputs.entry.regions[0]?.id);
 
-// The region with the most of a thing's places: the map behind its open entry.
-const busiest = (counts: ReadonlyArray<{ readonly id: string; readonly count: number }>) =>
-  counts.toSorted((a, b) => b.count - a.count)[0]?.id;
-
-export function homePage(inputs: SeoInputs, lang: Locale): SeoPage {
-  const t = i18next.getFixedT(lang);
-  const path = localePath(lang, "/", inputs.site);
-  const title = titled(lang, t("seo.home.title"));
+function hubPage(
+  inputs: SeoInputs,
+  lang: Locale,
+  route: string,
+  heading: string,
+  description: string,
+  body?: Omit<PageBody, "breadcrumbs">,
+): SeoPage {
+  const path = localePath(lang, route, inputs.site);
+  const title = titled(lang, heading);
+  const breadcrumbs = [homeCrumb(inputs, lang), { href: path, text: body?.heading ?? title }];
+  const jsonLd: Array<Record<string, unknown>> = [webPage(inputs, lang, title, path)];
+  if (route !== "/") jsonLd.push(breadcrumbLd(inputs.origin, breadcrumbs));
   return {
     path,
     head: {
       title,
-      description: clip(t("seo.home.description")),
+      description: clip(description),
       lang,
-      alternates: alternates(inputs, "/"),
-      jsonLd: [webPage(inputs, lang, title, path)],
+      alternates: alternates(inputs, route),
+      jsonLd,
     },
+    ...(body === undefined ? {} : { body: { ...body, breadcrumbs } }),
   };
+}
+
+export function homePage(inputs: SeoInputs, lang: Locale): SeoPage {
+  const t = i18next.getFixedT(lang);
+  return hubPage(inputs, lang, "/", t("seo.home.title"), t("seo.home.description"));
 }
 
 export function aboutPage(inputs: SeoInputs, lang: Locale): SeoPage {
   const t = i18next.getFixedT(lang);
-  const path = localePath(lang, "/about", inputs.site);
-  const title = titled(lang, t("about.heading"));
-  return {
-    path,
-    head: {
-      title,
-      description: clip(t("seo.about.description")),
-      lang,
-      alternates: alternates(inputs, "/about"),
-      jsonLd: [
-        webPage(inputs, lang, title, path),
-        breadcrumbLd(inputs.origin, [homeCrumb(inputs, lang), { href: path, text: title }]),
-      ],
-    },
-  };
+  return hubPage(inputs, lang, "/about", t("about.heading"), t("seo.about.description"));
 }
 
 export function regionPage(inputs: SeoInputs, id: RegionId, lang: Locale): SeoPage {
@@ -202,7 +195,6 @@ export function regionPage(inputs: SeoInputs, id: RegionId, lang: Locale): SeoPa
   const monsters = (inputs.search.monsters ?? []).filter((monster) =>
     monster.spawns.some((spawn) => spawn.region === at),
   );
-  const path = localePath(lang, `/${id}`, inputs.site);
   const places = spots.flatMap((spot) =>
     spot._tag === "Pin" && (spot.pinType === "RoadSign" || spot.pinType === "Harbor")
       ? (name(strings, spot.name) ?? [])
@@ -219,12 +211,11 @@ export function regionPage(inputs: SeoInputs, id: RegionId, lang: Locale): SeoPa
     const entry = inputs.bestiary.entries.find((each) => each.id === monster.entry);
     const text = name(strings, monster.nameStringId);
     if (text === undefined) continue;
-    const href = entry === undefined ? undefined : monsterHref(inputs, entry, lang);
-    if (href === undefined) monsterNames.push(text);
-    else monsterLinks.push({ href, text });
+    const address = entry && publishedAddress(inputs, lang, "bestiary", entry.id);
+    if (address === undefined) monsterNames.push(text);
+    else monsterLinks.push({ href: entityPath(address, inputs.site), text });
   }
   const heading = t("seo.region.heading", { region: regionTitle });
-  const crumbs = [homeCrumb(inputs, lang), { href: path, text: heading }];
   const sections: Array<PageSection> = [
     {
       heading: t("seo.region.places", { region: regionTitle }),
@@ -245,17 +236,13 @@ export function regionPage(inputs: SeoInputs, id: RegionId, lang: Locale): SeoPa
       names: sortNames(monsterNames, lang),
     },
   ];
-  const title = titled(lang, heading);
-  return {
-    path,
-    head: {
-      title,
-      description: clip(t("seo.region.description", { region: regionTitle, ...counts })),
-      lang,
-      alternates: alternates(inputs, `/${id}`),
-      jsonLd: [webPage(inputs, lang, title, path), breadcrumbLd(inputs.origin, crumbs)],
-    },
-    body: {
+  return hubPage(
+    inputs,
+    lang,
+    `/${id}`,
+    heading,
+    t("seo.region.description", { region: regionTitle, ...counts }),
+    {
       kind: "region",
       heading,
       intro: [t("seo.region.intro", { region: regionTitle })],
@@ -265,7 +252,55 @@ export function regionPage(inputs: SeoInputs, id: RegionId, lang: Locale): SeoPa
         { label: t("monster.legend"), value: number(monsters.length) },
       ],
       sections,
-      breadcrumbs: crumbs,
+    },
+  );
+}
+
+interface EntryDetails {
+  readonly name: string;
+  readonly group: string | undefined;
+  readonly title: string;
+  readonly description: string;
+  readonly region: string | undefined;
+  readonly image: string | undefined;
+}
+
+function entityPage(inputs: SeoInputs, address: EntityAddress, details: EntryDetails): SeoPage {
+  const { lang, type } = address;
+  const { title, description, group, image } = details;
+  const path = entityPath(address, inputs.site);
+  const t = i18next.getFixedT(lang);
+  const crumbs = [
+    homeCrumb(inputs, lang),
+    { href: localePath(lang, `/${type}`, inputs.site), text: t(`seo.breadcrumb.${type}`) },
+    { href: path, text: details.name },
+  ];
+  const page = webPage(inputs, lang, title, path, {
+    "@type": "Thing",
+    name: details.name,
+    ...(group === undefined ? {} : { description: group }),
+  });
+  // Item icons are social previews. Only bestiary pictures illustrate the page itself.
+  const primaryImageOfPage =
+    type === "bestiary" && image !== undefined
+      ? { "@type": "ImageObject", url: `${inputs.origin}/${image}` }
+      : undefined;
+  return {
+    path,
+    map: behind(inputs, details.region),
+    head: {
+      title,
+      description: clip(description),
+      lang,
+      alternates: inputs.languages.map((lang) => ({
+        lang,
+        path: entityPath({ ...address, lang }, inputs.site),
+      })),
+      image,
+      jsonLd: [
+        primaryImageOfPage === undefined ? page : { ...page, primaryImageOfPage },
+        breadcrumbLd(inputs.origin, crumbs),
+      ],
     },
   };
 }
@@ -274,10 +309,7 @@ export function monsterPage(inputs: SeoInputs, entry: BestiaryEntry, lang: Local
   const t = i18next.getFixedT(lang);
   const strings = inputs.strings[lang];
   const title = entryName(entry, strings, t("monster.browse.unnamed"));
-  const family =
-    entry.family === undefined
-      ? undefined
-      : name(strings, inputs.bestiary.families[entry.family]?.nameStringId);
+  const family = monsterFamily(inputs, entry, lang);
   const catalog = new Map(inputs.catalog.items.map((item) => [item.id, item]));
   const weaknesses = entry.weaknesses.flatMap((weakness) =>
     weakness._tag === "Item"
@@ -291,9 +323,8 @@ export function monsterPage(inputs: SeoInputs, entry: BestiaryEntry, lang: Local
       : [{ id: region.id, name: seoRegionName(region, strings, lang), spawns: spawn.spawns }];
   });
   const spawns = regions.reduce((sum, region) => sum + region.spawns, 0);
-  const path = monsterHref(inputs, entry, lang);
-  if (path === undefined) throw new Error(`Unpublished bestiary entry ${entry.id}`);
-  const kind = family ?? t("seo.breadcrumb.bestiary");
+  const address = publishedAddress(inputs, lang, "bestiary", entry.id);
+  if (address === undefined) throw new Error(`Unpublished bestiary entry ${entry.id}`);
   const pageTitle = titled(
     lang,
     spawns === 0
@@ -304,61 +335,27 @@ export function monsterPage(inputs: SeoInputs, entry: BestiaryEntry, lang: Local
     regions.map((region) => region.name),
     lang,
   );
-  const description =
-    spawns === 0
-      ? t("seo.monster.noMap", { name: title })
-      : weaknesses.length === 0
-        ? t("seo.monster.descriptionNoWeakness", { name: title, family: kind, regions: regionList })
-        : t("seo.monster.description", {
-            name: title,
-            family: kind,
-            regions: regionList,
-            weaknesses: formatList(weaknesses, lang),
-          });
-  const index = localePath(lang, "/bestiary", inputs.site);
-  const crumbs = [
-    homeCrumb(inputs, lang),
-    { href: index, text: t("seo.breadcrumb.bestiary") },
-    { href: path, text: title },
-  ];
-  return {
-    path,
-    map: behind(
-      inputs,
-      busiest(regions.map((region) => ({ id: region.id, count: region.spawns }))),
-    ),
-    head: {
-      title: pageTitle,
-      description: clip(description),
-      lang,
-      alternates: inputs.languages.map((each) => ({
-        lang: each,
-        path: monsterHref(inputs, entry, each) ?? path,
-      })),
-      image: entry.picture,
-      jsonLd: [
-        {
-          ...webPage(inputs, lang, pageTitle, path, {
-            "@type": "Thing",
-            name: title,
-            ...(family === undefined ? {} : { description: family }),
-          }),
-          ...(entry.picture === undefined
-            ? {}
-            : {
-                primaryImageOfPage: {
-                  "@type": "ImageObject",
-                  url: `${inputs.origin}/${entry.picture}`,
-                },
-              }),
-        },
-        breadcrumbLd(inputs.origin, crumbs),
-      ],
-    },
-  };
+  function description(): string {
+    if (spawns === 0) return t("seo.monster.noMap", { name: title });
+    const facts = {
+      name: title,
+      family: family ?? t("seo.breadcrumb.bestiary"),
+      regions: regionList,
+    };
+    if (weaknesses.length === 0) return t("seo.monster.descriptionNoWeakness", facts);
+    return t("seo.monster.description", { ...facts, weaknesses: formatList(weaknesses, lang) });
+  }
+  return entityPage(inputs, address, {
+    name: title,
+    group: family,
+    title: pageTitle,
+    description: description(),
+    region: regions.toSorted((a, b) => b.spawns - a.spawns)[0]?.id,
+    image: entry.picture,
+  });
 }
 
-export function itemCategory(inputs: SeoInputs, item: SearchItem, lang: Locale): string {
+function itemCategory(inputs: SeoInputs, item: SearchItem, lang: Locale): string {
   return (
     name(
       inputs.strings[lang],
@@ -377,14 +374,8 @@ export function itemPage(inputs: SeoInputs, item: SearchItem, lang: Locale): Seo
   const found = findSources(inputs.search, item.nameStringId);
   if (found === undefined) throw new Error(`No search row for ${item.nameStringId}`);
   const home = itemHome(inputs.search, found);
-  const path = itemHref(inputs, item, lang);
-  if (path === undefined) throw new Error(`Unpublished item ${item.nameStringId}`);
-  const level =
-    item.level === undefined
-      ? undefined
-      : item.levelMax === undefined
-        ? number(item.level)
-        : `${number(item.level)}–${number(item.levelMax)}`;
+  const address = publishedAddress(inputs, lang, "items", item.nameStringId);
+  if (address === undefined) throw new Error(`Unpublished item ${item.nameStringId}`);
   const regions = regionTotals(found).flatMap((total) => {
     const id = inputs.search.regions[total.region];
     const region = inputs.entry.regions.find((each) => each.id === id);
@@ -407,93 +398,72 @@ export function itemPage(inputs: SeoInputs, item: SearchItem, lang: Locale): Seo
     ),
     lang,
   );
-  const index = localePath(lang, "/items", inputs.site);
-  const crumbs = [
-    homeCrumb(inputs, lang),
-    { href: index, text: t("seo.breadcrumb.items") },
-    { href: path, text: title },
-  ];
-  return {
-    path,
-    map: behind(inputs, home === undefined ? undefined : inputs.search.regions[home]),
-    head: {
-      title: pageTitle,
-      description: clip(
-        where === ""
-          ? t("seo.item.noMap", { name: title })
-          : category === ""
-            ? t("seo.item.descriptionNoCategory", { name: title, where })
-            : t("seo.item.description", {
-                name: title,
-                category,
-                level: level === undefined ? "" : t("seo.item.level_part", { level }),
-                where,
-              }),
-      ),
-      lang,
-      alternates: inputs.languages.map((each) => ({
-        lang: each,
-        path: itemHref(inputs, item, each) ?? path,
-      })),
-      image: item.icon,
-      jsonLd: [
-        webPage(inputs, lang, pageTitle, path, {
-          "@type": "Thing",
-          name: title,
-          description: category,
-        }),
-        breadcrumbLd(inputs.origin, crumbs),
-      ],
-    },
-  };
+  function levelPart(): string {
+    if (item.level === undefined) return "";
+    const from = number(item.level);
+    const level = item.levelMax === undefined ? from : `${from}–${number(item.levelMax)}`;
+    return t("seo.item.level_part", { level });
+  }
+  function description(): string {
+    if (where === "") return t("seo.item.noMap", { name: title });
+    if (category === "") return t("seo.item.descriptionNoCategory", { name: title, where });
+    return t("seo.item.description", {
+      name: title,
+      category,
+      level: levelPart(),
+      where,
+    });
+  }
+  return entityPage(inputs, address, {
+    name: title,
+    group: category,
+    title: pageTitle,
+    description: description(),
+    region: home === undefined ? undefined : inputs.search.regions[home],
+    image: item.icon,
+  });
 }
 
 // A type's index: every published entry, grouped by family or category, linked to its entry.
-export function indexPage(inputs: SeoInputs, type: "bestiary" | "items", lang: Locale): SeoPage {
+export function indexPage(inputs: SeoInputs, type: EntityType, lang: Locale): SeoPage {
   const t = i18next.getFixedT(lang);
   const strings = inputs.strings[lang];
-  const path = localePath(lang, `/${type}`, inputs.site);
   const groups = new Map<string, Array<PageLink>>();
-  const add = (group: string, link: PageLink | undefined) => {
-    if (link === undefined) return;
-    groups.set(group, [...(groups.get(group) ?? []), link]);
+  let count = 0;
+  const add = (id: string, group: string, text: string) => {
+    const address = publishedAddress(inputs, lang, type, id);
+    if (address === undefined) return;
+    const link = { href: entityPath(address, inputs.site), text };
+    const links = groups.get(group);
+    if (links === undefined) groups.set(group, [link]);
+    else links.push(link);
+    count++;
   };
   if (type === "bestiary") {
     for (const entry of inputs.bestiary.entries) {
-      const href = monsterHref(inputs, entry, lang);
-      const text = entryName(entry, strings, t("monster.browse.unnamed"));
-      const family =
-        entry.family === undefined
-          ? undefined
-          : name(strings, inputs.bestiary.families[entry.family]?.nameStringId);
-      add(family ?? t("seo.index.other"), href === undefined ? undefined : { href, text });
+      add(
+        entry.id,
+        monsterFamily(inputs, entry, lang) ?? t("seo.index.other"),
+        entryName(entry, strings, t("monster.browse.unnamed")),
+      );
     }
   } else {
     for (const item of inputs.search.items) {
-      const href = itemHref(inputs, item, lang);
-      const text = namedItemText(strings, item.nameStringId) ?? t("items.unnamed");
       add(
+        item.nameStringId,
         itemCategory(inputs, item, lang) || t("seo.index.other"),
-        href === undefined ? undefined : { href, text },
+        namedItemText(strings, item.nameStringId) ?? t("items.unnamed"),
       );
     }
   }
   const heading = t(`seo.index.${type}.heading`);
-  const crumbs = [homeCrumb(inputs, lang), { href: path, text: heading }];
-  const title = titled(lang, heading);
-  const count = [...groups.values()].reduce((sum, links) => sum + links.length, 0);
-  return {
-    path,
-    head: {
-      title,
-      description: clip(
-        t(`seo.index.${type}.description`, { count, number: formatNumber(count, lang) }),
-      ),
-      lang,
-      alternates: alternates(inputs, `/${type}`),
-      jsonLd: [webPage(inputs, lang, title, path), breadcrumbLd(inputs.origin, crumbs)],
-    },
-    body: {
+  return hubPage(
+    inputs,
+    lang,
+    `/${type}`,
+    heading,
+    t(`seo.index.${type}.description`, { count, number: formatNumber(count, lang) }),
+    {
       kind: "index",
       heading,
       intro: [t(`seo.index.${type}.intro`)],
@@ -504,7 +474,6 @@ export function indexPage(inputs: SeoInputs, type: "bestiary" | "items", lang: L
           heading: group,
           links: links.toSorted((a, b) => a.text.localeCompare(b.text, lang)),
         })),
-      breadcrumbs: crumbs,
     },
-  };
+  );
 }
