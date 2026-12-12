@@ -37,7 +37,9 @@ export function proposeGameUi(
   const byLower = new Map<string, Array<number>>();
   for (const [id, text] of english) {
     const lower = text.toLowerCase();
-    byLower.set(lower, [...(byLower.get(lower) ?? []), id]);
+    const ids = byLower.get(lower);
+    if (ids === undefined) byLower.set(lower, [id]);
+    else ids.push(id);
   }
   const candidate = (id: number): Candidate => ({
     id,
@@ -50,7 +52,7 @@ export function proposeGameUi(
         return text === undefined ? [] : [`${near}: ${text.slice(0, 60)}`];
       }),
   });
-  return leaves.flatMap(([key, value]) => {
+  return leaves.flatMap<Proposal>(([key, value]) => {
     if (key in map || value.includes("{{")) return [];
     const ids = byLower.get(value.toLowerCase()) ?? [];
     if (ids.length === 0) return [];
@@ -59,7 +61,7 @@ export function proposeGameUi(
       {
         key,
         english: value,
-        match: exact.length > 0 ? ("exact" as const) : ("case" as const),
+        match: exact.length > 0 ? "exact" : "case",
         candidates: (exact.length > 0 ? exact : ids).map(candidate),
       },
     ];

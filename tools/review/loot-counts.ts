@@ -11,6 +11,7 @@ import {
   LootFile,
   RegionManifest,
 } from "../../src/data/schema.ts";
+import { readJson } from "../read-json.ts";
 
 /** The raw and gzip sizes of `file`, in bytes. */
 const sizes = (file: string) => ({
@@ -18,18 +19,11 @@ const sizes = (file: string) => ({
   gzip: gzipSync(readFileSync(file)).length,
 });
 
-const read = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
-
-/** How many of `values` there are of each value, most first. */
-const tally = (values: ReadonlyArray<string>): Record<string, number> =>
-  Object.fromEntries(
-    [
-      ...values.reduce(
-        (counts, value) => counts.set(value, (counts.get(value) ?? 0) + 1),
-        new Map<string, number>(),
-      ),
-    ].toSorted(([, a], [, b]) => b - a),
-  );
+function tally(values: ReadonlyArray<string>): Record<string, number> {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return Object.fromEntries([...counts].sort(([, a], [, b]) => b - a));
+}
 
 /**
  * The counts of `docs/data-sources.md`, sections Loot definitions, Container loot and Herbs,
@@ -37,25 +31,27 @@ const tally = (values: ReadonlyArray<string>): Record<string, number> =>
  * herbs by kind, the containers by kind, notable rule, badge and flag, and each file's size.
  */
 export function lootCounts(out: string) {
-  const atlas = Schema.decodeUnknownSync(AtlasEntry)(read(join(out, "atlas.json")));
-  const coverage = Schema.decodeUnknownSync(CoverageReport)(read(join(out, atlas.coverage)));
+  const atlas = Schema.decodeUnknownSync(AtlasEntry)(readJson(join(out, "atlas.json")));
+  const coverage = Schema.decodeUnknownSync(CoverageReport)(readJson(join(out, atlas.coverage)));
   const lootPath = atlas.loot === undefined ? undefined : join(out, atlas.loot);
   const loot =
-    lootPath === undefined ? undefined : Schema.decodeUnknownSync(LootFile)(read(lootPath));
+    lootPath === undefined ? undefined : Schema.decodeUnknownSync(LootFile)(readJson(lootPath));
   const entries = loot?.tables.flatMap((table) => table.entries) ?? [];
   const regions = atlas.regions.map((region) => {
     const manifestFile = join(out, region.manifest);
     const regionDir = dirname(manifestFile);
-    const { files } = Schema.decodeUnknownSync(RegionManifest)(read(manifestFile));
+    const { files } = Schema.decodeUnknownSync(RegionManifest)(readJson(manifestFile));
     const herbsFile = files.herbs === undefined ? undefined : join(regionDir, files.herbs);
     const herbs =
-      herbsFile === undefined ? undefined : Schema.decodeUnknownSync(HerbsFile)(read(herbsFile));
+      herbsFile === undefined
+        ? undefined
+        : Schema.decodeUnknownSync(HerbsFile)(readJson(herbsFile));
     const containersFile =
       files.containers === undefined ? undefined : join(regionDir, files.containers);
     const containers =
       containersFile === undefined
         ? undefined
-        : Schema.decodeUnknownSync(ContainersFile)(read(containersFile));
+        : Schema.decodeUnknownSync(ContainersFile)(readJson(containersFile));
     const featuredFile =
       files.featuredContainers === undefined
         ? undefined

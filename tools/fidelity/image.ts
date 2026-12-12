@@ -39,12 +39,6 @@ export async function decodePng(input: string | Uint8Array): Promise<Rgba> {
   };
 }
 
-export async function writePng(file: string, image: Rgba): Promise<void> {
-  await sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 } })
-    .png()
-    .toFile(file);
-}
-
 /** A window of an image; pixels outside the source are transparent. */
 export function crop(image: Rgba, box: Box): Rgba {
   const out = blank(box.width, box.height);

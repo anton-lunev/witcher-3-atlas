@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readJson } from "../read-json.ts";
+
+export { readJson };
 
 export type GameUiMap = Readonly<Record<string, number>>;
 
@@ -16,8 +18,6 @@ export function catalogueLeaves(catalogue: unknown, prefix = ""): Array<readonly
     return typeof value === "string" ? [[key, value] as const] : catalogueLeaves(value, key);
   });
 }
-
-export const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
 export function readGameUiMap(file = GAME_UI_FILE): GameUiMap {
   const map = readJson(file);

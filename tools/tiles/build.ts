@@ -3,12 +3,13 @@ import { dirname, join } from "node:path";
 import { Schema } from "effect";
 import sharp from "sharp";
 import { TileLayer, type TileLevel } from "../../src/data/schema.ts";
+import type { AvailableLayer } from "../../src/map/region.ts";
 import { CorruptInput } from "../extract/errors.ts";
 import type { DecodedTexture } from "../extract/textures.ts";
 import { encodesInFlight, forEachLimited } from "../concurrency.ts";
 import { contentHash, publishHashedDir } from "../hash.ts";
 import type { LayerPlan, PlannedTile } from "./calibration.ts";
-import { assemble, isTransparent, reduce } from "./downsample.ts";
+import { type Quarters, assemble, isTransparent, reduce } from "./downsample.ts";
 
 /** The WebP quality of a lossy tile. */
 export const TILE_QUALITY = 90;
@@ -22,7 +23,7 @@ export interface TileSource {
 /** A written layer and what went into it. */
 export interface BuiltLayer {
   /** `undefined` when no tile was written. */
-  readonly layer: Extract<TileLayer, { readonly _tag: "Available" }> | undefined;
+  readonly layer: AvailableLayer | undefined;
   /** Planned tiles written. */
   readonly sourceTiles: number;
   /** Planned tiles skipped because every pixel is transparent. */
@@ -43,12 +44,7 @@ interface Cell {
 /** A tile of a level built by halving: its cell and the reduced tiles below it, north-west, north-east, south-west, south-east. */
 interface Parent {
   readonly cell: Cell;
-  readonly quarters: [
-    Uint8Array | undefined,
-    Uint8Array | undefined,
-    Uint8Array | undefined,
-    Uint8Array | undefined,
-  ];
+  readonly quarters: Quarters;
 }
 
 const keyOf = (x: number, y: number): string => `${x},${y}`;

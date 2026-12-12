@@ -17,7 +17,7 @@ const number = (row: AlignmentRow, column: string): number =>
   row[column] === undefined || row[column] === "" ? Number.NaN : Number(row[column]);
 
 // Below this roof share under the trigger outline the roof cannot be told from the ground.
-const ROOFED = 0.5;
+export const ROOFED = 0.5;
 
 /** A roof fit that measures its level: the roofs show the building and the fit stopped inside its limits. */
 export const roofMeasured = (row: AlignmentRow): boolean =>

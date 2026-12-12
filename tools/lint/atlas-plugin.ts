@@ -63,12 +63,6 @@ function unbraced(value: AttributeValue): AttributeValue | ContainedExpression {
   return value.type === "JSXExpressionContainer" ? value.expression : value;
 }
 
-/** The string an attribute is set to, when it is written as a literal. */
-function literalValue(attribute: JSXAttribute): string | undefined {
-  const value = attribute.value === null ? null : unbraced(attribute.value);
-  return value?.type === "Literal" && typeof value.value === "string" ? value.value : undefined;
-}
-
 /** True for `value` on an `<input>` whose literal `type` makes it a button. */
 function isButtonInputValue(attribute: JSXAttribute, name: string): boolean {
   const element = attribute.parent;
@@ -77,8 +71,13 @@ function isButtonInputValue(attribute: JSXAttribute, name: string): boolean {
   return element.attributes.some((sibling) => {
     if (sibling.type !== "JSXAttribute" || sibling.name.type !== "JSXIdentifier") return false;
     if (sibling.name.name !== "type") return false;
-    const type = literalValue(sibling);
-    return type !== undefined && BUTTON_INPUT_TYPES.has(type.toLowerCase());
+    if (sibling.value === null) return false;
+    const value = unbraced(sibling.value);
+    return (
+      value.type === "Literal" &&
+      typeof value.value === "string" &&
+      BUTTON_INPUT_TYPES.has(value.value.toLowerCase())
+    );
   });
 }
 

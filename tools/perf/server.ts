@@ -11,6 +11,7 @@ import { EntryShard } from "../../src/seo/page-data.ts";
 import { entryShardUrl, framesUrl, siteUrl } from "../../src/seo/shards.ts";
 import { parseEntityPath } from "../../src/seo/site.ts";
 import { entityHtml, FramesFile, SiteFile } from "../../src/seo/worker.ts";
+import { readJson } from "../read-json.ts";
 
 export interface PreviewServer {
   readonly origin: string;
@@ -102,7 +103,7 @@ function readHeaders(dist: string): ReadonlyArray<{
 
 // Pre-render the selected Worker pages so the browser opens the correct region behind the dialog.
 function workerPage(dist: string, path: string): string | undefined {
-  const read = (file: string): unknown => JSON.parse(readFileSync(join(dist, file), "utf8"));
+  const read = (file: string): unknown => readJson(join(dist, file));
   const { site, origin } = Schema.decodeUnknownSync(SiteFile)(read(siteUrl("/")));
   const address = parseEntityPath(path, site);
   if (address === undefined || !site.workerTypes.includes(address.type)) return undefined;

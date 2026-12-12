@@ -23,6 +23,12 @@ export const RESERVED_PAGES: ReadonlySet<string> = new Set([
   "robots",
 ]);
 
+// A folder index would serve /ru/ instead of the published /ru.
+export const pageFile = (path: string): string =>
+  path === "/" ? "index.html" : `${path.slice(1)}.html`;
+
+export const h1Count = (html: string): number => html.match(/<h1\b/gu)?.length ?? 0;
+
 export interface PageOptions {
   readonly design: boolean;
 }

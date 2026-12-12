@@ -31,7 +31,8 @@ import {
 import { aliasesOf, EMPTY_BOOK, SlugBook } from "../src/seo/slugs.ts";
 import { entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
 import { initialAssets, type InitialRoute } from "./initial-assets.ts";
-import { writeRoutePages } from "./route-pages.ts";
+import { h1Count, pageFile, writeRoutePages } from "./route-pages.ts";
+import { readJson } from "./read-json.ts";
 
 // The server bundle's API (src/seo/entry-server.tsx), as built by `vite build --ssr`.
 type ServerEntry = typeof import("../src/seo/entry-server.tsx");
@@ -56,9 +57,6 @@ function serveFrom(dist: string, track: <T>(request: Promise<T>) => Promise<T>):
   };
 }
 
-// A hub's file: `/` is index.html, `/ru` is ru.html (a folder's index would answer `/ru/` instead).
-const pageFile = (path: string): string => (path === "/" ? "index.html" : `${path.slice(1)}.html`);
-
 const urlset = (origin: string, pages: ReadonlyArray<SeoPage>): string =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${pages
     .map((page) => {
@@ -71,8 +69,6 @@ const urlset = (origin: string, pages: ReadonlyArray<SeoPage>): string =>
       return `  <url>\n    <loc>${escapeHtml(origin + page.path)}</loc>\n${alternates === "" ? "" : `${alternates}\n`}  </url>`;
     })
     .join("\n")}\n</urlset>\n`;
-
-const h1Count = (html: string): number => html.match(/<h1\b/gu)?.length ?? 0;
 
 // The slug book: read, then written back with this extract's entries (src/seo/slugs.ts).
 function readBook(path: string): SlugBook {
@@ -91,11 +87,12 @@ export interface PrerenderOptions {
 export async function prerender(options: PrerenderOptions): Promise<void> {
   const { dist, site } = options;
   const origin = siteOrigin(options.origin);
+  const types = publishedTypes(site);
   const started = performance.now();
   process.env["NODE_ENV"] = "production";
   const server: ServerEntry = await import(pathToFileURL(resolve(options.ssr)).href);
   serveFrom(dist, server.trackRequest);
-  const read = (path: string): unknown => JSON.parse(readFileSync(join(dist, path), "utf8"));
+  const read = (path: string): unknown => readJson(join(dist, path));
   const { inputs, book } = await server.loadInputs(read, origin, site, readBook(options.slugs));
   write(options.slugs, `${JSON.stringify(book, null, 2)}\n`);
 
@@ -279,7 +276,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
       renderer.dispose();
     }
     // A renamed entry's old slug answers with a redirect to its current one.
-    for (const type of publishedTypes(site))
+    for (const type of types)
       for (const [alias, slug] of aliasesOf(book[type], inputs.slugs[type])) {
         const file = shardFile(lang, type, alias);
         put(heads, file, alias, slug);
@@ -303,7 +300,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
       Object.fromEntries(
         ENTITY_TYPES.map((type) => [
           type,
-          publishedTypes(site).includes(type) ? Object.fromEntries(inputs.slugs[type]) : {},
+          types.includes(type) ? Object.fromEntries(inputs.slugs[type]) : {},
         ]),
       ),
     ),
@@ -325,7 +322,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
         const old = hub.page.path.replace(/^\/en/u, "") || "/";
         redirects.push(`${old} ${hub.page.path} 301`);
       }
-    for (const type of publishedTypes(site)) redirects.push(`/${type}/* /en/${type}/:splat 301`);
+    for (const type of types) redirects.push(`/${type}/* /en/${type}/:splat 301`);
   }
   if (redirects.length > 0) write(join(dist, "_redirects"), `${redirects.join("\n")}\n`);
   // The host's answer to an address without a file or a Worker page.
@@ -336,14 +333,13 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     ["hubs", hubs.map((hub) => hub.page)],
   ];
   for (const lang of inputs.languages)
-    for (const type of publishedTypes(site))
+    for (const type of types)
       scopes.push([
         `${lang}-${type}`,
-        entities.filter(
-          (page) =>
-            parseEntityPath(page.path, site)?.lang === lang &&
-            parseEntityPath(page.path, site)?.type === type,
-        ),
+        entities.filter((page) => {
+          const address = parseEntityPath(page.path, site);
+          return address?.lang === lang && address.type === type;
+        }),
       ]);
   for (const [name, pages] of scopes)
     write(join(dist, `sitemap-${name}.xml`), urlset(origin, pages));
@@ -365,7 +361,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     `${hubs.length} hubs, ${entities.length} entries (${statics.length} as files) in ${heads.size} shards, rendered in ${Math.round(renderMs / 1000)} s; build ${build}; ${Math.round((performance.now() - started) / 1000)} s in all`,
   );
   console.log(
-    `Published: ${localePath("en", "/", site)} English, ${publishedTypes(site).join(", ") || "no"} entries`,
+    `Published: ${localePath("en", "/", site)} English, ${types.join(", ") || "no"} entries`,
   );
 }
 

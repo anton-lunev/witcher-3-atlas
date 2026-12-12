@@ -6,14 +6,17 @@
 //
 // Run: node tools/plan-alignment/run.ts --data <extract out> --out <folder>
 //   [--region <ids>] [--match <regular expression>] [--panels] [--no-fit]
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Schema } from "effect";
 import sharp from "sharp";
 import { InteriorIndex, RegionManifest } from "../../src/data/schema.ts";
-import { RADIANS_PER_DEGREE, type PlanePoint } from "../../src/interiors/model.ts";
+import { RADIANS_PER_DEGREE, type PlanePoint, pointInPolygon } from "../../src/interiors/model.ts";
 import { isBuilding, plansOf, type Plan } from "../../src/interiors/plans.ts";
+import type { AvailableLayer } from "../../src/map/region.ts";
+import { tilePath } from "../../src/map/tile-path.ts";
+import { readJson } from "../read-json.ts";
 import {
   type Field,
   type Fit,
@@ -22,7 +25,9 @@ import {
   type OutlinePoint,
   roofScorer,
   sampleField,
+  thin,
 } from "./fit.ts";
+import { ROOFED } from "./summary.ts";
 
 const { values } = parseArgs({
   options: {
@@ -170,21 +175,6 @@ function polygonOutline(polygon: ReadonlyArray<PlanePoint>): Array<PlanePoint> {
   });
 }
 
-function insidePolygon(polygon: ReadonlyArray<PlanePoint>, point: PlanePoint): boolean {
-  let inside = false;
-  polygon.forEach((corner, at) => {
-    const previous = polygon.at(at - 1) ?? corner;
-    if (
-      corner.y > point.y !== previous.y > point.y &&
-      point.x <
-        ((previous.x - corner.x) * (point.y - corner.y)) / (previous.y - corner.y) + corner.x
-    ) {
-      inside = !inside;
-    }
-  });
-  return inside;
-}
-
 function solidAt(drawn: Drawn, picture: Picture, point: PlanePoint): boolean {
   const yaw = drawn.yaw * RADIANS_PER_DEGREE;
   const dx = point.x - drawn.centre.x;
@@ -197,11 +187,10 @@ function solidAt(drawn: Drawn, picture: Picture, point: PlanePoint): boolean {
   return (picture.alpha[v * picture.width + u] ?? 0) >= OPAQUE;
 }
 
-type Layer = Extract<RegionManifest["layers"][number], { _tag: "Available" }>;
 type Tile = { readonly data: Buffer; readonly width: number; readonly height: number };
 
 // Windows of the finest level of a tile layer, in colour; `known` is 0 where no tile exists.
-function tileReader(regionDir: string, layer: Layer) {
+function tileReader(regionDir: string, layer: AvailableLayer) {
   const z = layer.resolutions.length - 1;
   const resolution = layer.resolutions[z] ?? 1;
   const cache = new Map<string, Promise<Tile | undefined>>();
@@ -209,13 +198,7 @@ function tileReader(regionDir: string, layer: Layer) {
     const key = `${x}/${y}`;
     const known = cache.get(key);
     if (known !== undefined) return known;
-    const path = join(
-      regionDir,
-      layer.urlTemplate
-        .replace("{z}", String(z))
-        .replace("{x}", String(x))
-        .replace("{y}", String(y)),
-    );
+    const path = join(regionDir, tilePath(layer.urlTemplate, z, x, y));
     const loaded = sharp(path)
       .removeAlpha()
       .raw()
@@ -302,12 +285,6 @@ interface Row {
 }
 
 const MARGIN_METRES = 12;
-const thin = <A>(points: ReadonlyArray<A>, most: number) => {
-  const step = Math.max(1, Math.ceil(points.length / most));
-  return points.filter((_, at) => at % step === 0);
-};
-// Below this roof share under the trigger outline the roof is not measured.
-const ROOFED = 0.5;
 
 export const panelName = (row: { readonly plan: string; readonly level: number }) =>
   `${row.plan.replace(/[^a-z0-9-]+/gi, "_")}-L${row.level}.png`;
@@ -317,9 +294,9 @@ async function measureRegion(regionId: string): Promise<Array<Row>> {
   const manifestFile = fileOf(regionDir, "manifest");
   const indexFile = fileOf(regionDir, "interiors");
   if (manifestFile === undefined || indexFile === undefined) return [];
-  const manifest = decodeManifest(JSON.parse(readFileSync(manifestFile, "utf8")));
-  const index = decodeIndex(JSON.parse(readFileSync(indexFile, "utf8")));
-  const available = manifest.layers.filter((layer): layer is Layer => layer._tag === "Available");
+  const manifest = decodeManifest(readJson(manifestFile));
+  const index = decodeIndex(readJson(indexFile));
+  const available = manifest.layers.filter((layer) => layer._tag === "Available");
   const layer =
     available.find((candidate) => candidate.kind === "outdoor") ??
     available.find((candidate) => candidate.kind === "regional");
@@ -386,7 +363,7 @@ async function measureRegion(regionId: string): Promise<Array<Row>> {
         const samples: Array<PlanePoint> = [];
         for (let x = Math.min(...pxs); x <= Math.max(...pxs); x += 0.5) {
           for (let y = Math.min(...pys); y <= Math.max(...pys); y += 0.5) {
-            if (insidePolygon(polygon, { x, y })) samples.push({ x, y });
+            if (pointInPolygon(polygon, { x, y })) samples.push({ x, y });
           }
         }
         return samples;

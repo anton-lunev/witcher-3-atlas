@@ -34,20 +34,15 @@ export function reduce(rgba: Uint8Array, size: number): Uint8Array {
   return out;
 }
 
+type Quarter = Uint8Array | undefined;
+export type Quarters = [Quarter, Quarter, Quarter, Quarter];
+
 /**
  * One `size` × `size` RGBA image from four of `size / 2`, in the order
  * north-west, north-east, south-west, south-east. A missing quarter stays
  * transparent; four missing quarters give `undefined`.
  */
-export function assemble(
-  quarters: readonly [
-    Uint8Array | undefined,
-    Uint8Array | undefined,
-    Uint8Array | undefined,
-    Uint8Array | undefined,
-  ],
-  size: number,
-): Uint8Array | undefined {
+export function assemble(quarters: Readonly<Quarters>, size: number): Uint8Array | undefined {
   if (quarters.every((quarter) => quarter === undefined)) {
     return undefined;
   }
