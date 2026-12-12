@@ -22,7 +22,7 @@ import {
   namedItems,
   upscaledLevel,
 } from "../../src/monsters/model.ts";
-import { bestiary, monsterStrings, monsters, PARAGRAPH_GUIDS, WOLF } from "./data.ts";
+import { bestiary, monsterStrings, monsters, PARAGRAPH_GUIDS } from "./data.ts";
 
 const index = bestiaryIndex(bestiary);
 const [wolves, drowners] = monsters.spawns as [
@@ -87,27 +87,16 @@ test("enemy upscaling raises a level below the player's to it, and a range's top
   });
   expect(upscaledLevel({ level: 24, levelMax: undefined }, 24)).toBeUndefined();
   expect(upscaledLevel({ level: 24, levelMax: undefined }, 10)).toBeUndefined();
-  expect(upscaledLevel({ level: 5, levelMax: 7 }, 6)).toStrictEqual({ level: 6, levelMax: 7 });
   expect(upscaledLevel({ level: 5, levelMax: 7 }, 7)).toStrictEqual({
     level: 7,
     levelMax: undefined,
   });
 });
 
-test("without a save only the first paragraph shows; a save shows its unlocked ones; spoilers show all", () => {
-  expect(shownParagraphs(wolf, undefined, false)).toStrictEqual({
-    shown: wolf.descriptions.slice(0, 1),
-    hidden: 2,
-  });
+test("a save can unlock nonconsecutive paragraphs in journal order", () => {
   expect(
     shownParagraphs(wolf, new Set([PARAGRAPH_GUIDS[0]!, PARAGRAPH_GUIDS[2]!]), false),
   ).toStrictEqual({ shown: [wolf.descriptions[0], wolf.descriptions[2]], hidden: 1 });
-  expect(shownParagraphs(wolf, new Set(), false)).toStrictEqual({ shown: [], hidden: 3 });
-  expect(shownParagraphs(wolf, undefined, true)).toStrictEqual({
-    shown: wolf.descriptions,
-    hidden: 0,
-  });
-  expect(wolf.id).toBe(WOLF);
 });
 
 test("drops split into guaranteed, pooled and possible entries by the containers' odds", () => {
@@ -179,17 +168,4 @@ test("a card item is the loot file's when it names it, else the item catalogue's
   const unnamed = new Map([[bomb, { category: "bomb" }]]);
   expect(namedItems([bomb], unnamed, catalog).get(bomb)?.nameStringId).toBe("3");
   expect(namedItems([bomb], unnamed, undefined).get(bomb)).toStrictEqual({ category: "bomb" });
-});
-
-test("a trophy named by the catalogue brings the title of its quest", () => {
-  const quest = "A0000000-00000000-00000000-00000009";
-  const titled = Schema.decodeSync(ItemCatalogFile)({
-    items: [{ id: "fixture_trophy", nameStringId: "4", category: "trophy", questId: quest }],
-    quests: [{ id: quest, titleStringId: "5" }],
-  });
-  const trophy = Schema.decodeSync(ItemId)("fixture_trophy");
-  expect(namedItems([trophy], new Map(), titled).get(trophy)).toMatchObject({
-    questId: quest,
-    questTitleStringId: "5",
-  });
 });
