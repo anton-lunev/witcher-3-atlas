@@ -111,6 +111,15 @@ test("every element and state is on the page once, under its fidelity name", asy
   expect(NAMES.filter((name) => box(name).length !== 1)).toEqual([]);
 });
 
+test("the four list row samples are inert UI SDK buttons outside the agent's controls", async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  const sample = box("list/rows/rest")[0]!;
+  expect(sample.hasAttribute("inert")).toBe(true);
+  expect(sample.hasAttribute("data-agent-hidden")).toBe(true);
+  expect(sample.querySelectorAll('button[data-slot="button"]')).toHaveLength(4);
+});
+
 test("each check control has an off and on sample outside the agent's controls", async () => {
   await openApp("/design");
   await expect.element(heading()).toBeVisible();

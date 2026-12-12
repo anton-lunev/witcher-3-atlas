@@ -2,7 +2,7 @@
 import "@fontsource/barlow-condensed/latin-400.css";
 import "@fontsource/barlow-condensed/latin-ext-400.css";
 import { Link } from "@tanstack/react-router";
-import { Button as LinkButton } from "@ui-sdk/react/button";
+import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { SelectValue } from "@ui-sdk/react/select";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -49,6 +49,7 @@ import { MapTab } from "../ui/MapTab.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
 
 const ignore = (): void => {};
+const BROWSE_ROW = listRow({ kind: "browse" });
 // Focus held still for the picture: a descendant variant's selector outranks the generated
 // outline-none (docs/ui.md section 10).
 const SEARCH_SAMPLE = "[&>*]:w-82.25";
@@ -92,9 +93,9 @@ export function Design(): ReactNode {
   return (
     <div className={`${PAGE_GUTTER} flex flex-col gap-6`}>
       <div>
-        <LinkButton render={<Link to="/" />} className={QUIET_LINK}>
+        <ButtonPrimitive render={<Link to="/" />} className={QUIET_LINK}>
           {t("nav.home")}
-        </LinkButton>
+        </ButtonPrimitive>
         <h2 className={PAGE_HEADING}>{t("design.title")}</h2>
       </div>
 
@@ -164,17 +165,13 @@ export function Design(): ReactNode {
             </DisclosurePanel>
           </Disclosure>
         </Box>
-        <Box name="list/rows/rest" className={`${PANEL} w-80`}>
+        <Box name="list/rows/rest" inert className={`${PANEL} w-80`}>
           <ul>
             <li>
-              <button type="button" className={listRow({ kind: "browse" })}>
-                {t("design.sampleLabel")}
-              </button>
+              <ButtonPrimitive className={BROWSE_ROW}>{t("design.sampleLabel")}</ButtonPrimitive>
             </li>
             <li>
-              <button type="button" className={listRow({ kind: "browse" })}>
-                {t("design.sampleLabel")}
-              </button>
+              <ButtonPrimitive className={BROWSE_ROW}>{t("design.sampleLabel")}</ButtonPrimitive>
             </li>
             <li className="odd:bg-w3-list-band">
               <ListAction onClick={ignore}>{t("design.sampleLabel")}</ListAction>
