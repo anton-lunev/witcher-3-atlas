@@ -1,4 +1,3 @@
-import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,8 +10,7 @@ import {
 import { namedItemText } from "../data/names.ts";
 import type { AtlasEntry, RegionId, StringId, StringsFile } from "../data/schema.ts";
 import { useCopyLink } from "../state/useCopyLink.ts";
-import { DIALOG_FILL } from "../ui/classes.ts";
-import { CopyLinkStatus } from "../ui/CopyLinkStatus.tsx";
+import { EntryDialogShell } from "../ui/GameDialog.tsx";
 import { ItemSourcesPanel, type ItemSourcesState } from "./ItemSourcesPanel.tsx";
 import { findSources } from "./sources.ts";
 import { useItemCatalog } from "./useItemCatalog.ts";
@@ -60,47 +58,37 @@ export function ItemDialog(props: {
     if (shown) onShown?.();
   }, [shown, onShown]);
   return (
-    <Dialog
-      defaultOpen
-      onOpenChange={(next, details) => {
-        if (next) return;
-        if (copy.state._tag === "manual" && details.reason === "escape-key") {
-          details.cancel();
-          copy.dismiss();
-        } else onClose();
-      }}
+    <EntryDialogShell
+      label={label}
+      opener={props.opener}
+      initialFocus="content"
+      copy={copy}
+      width="xl"
+      scroll="content"
+      onClose={onClose}
     >
-      <DialogBackdrop className="fixed inset-0" />
-      <DialogContent
-        aria-label={label}
-        initialFocus="content"
-        {...(props.opener === undefined ? {} : { finalFocus: props.opener })}
-        className={`${DIALOG_FILL} fixed inset-0 z-50 m-auto flex h-dvh w-full w3-frame-dialog flex-col overflow-y-auto overscroll-contain outline-none w3-scroll lg:h-fit lg:max-h-w3-dialog-height lg:max-w-xl`}
-      >
-        {name === undefined ? (
-          <p role="status" className="p-w3-inset text-w3-body w3-type-body">
-            {props.loading ? t("items.loading") : t("items.unknown")}
-          </p>
-        ) : (
-          <ItemSourcesPanel
-            embedded
-            headingLevel={1}
-            name={name}
-            state={state}
-            region={props.region}
-            regions={props.regions}
-            strings={strings}
-            catalog={catalog}
-            loot={loot}
-            onFit={() => props.onFit(name)}
-            onOpenItem={props.onOpenItem}
-            onRegion={(region) => props.onRegion(region, name)}
-            onClose={onClose}
-            onCopyLink={(opener) => copy.copy({ entity: props.entity }, opener)}
-          />
-        )}
-        <CopyLinkStatus state={copy.state} onDismiss={copy.dismiss} />
-      </DialogContent>
-    </Dialog>
+      {name === undefined ? (
+        <p role="status" className="p-w3-inset text-w3-body w3-type-body">
+          {props.loading ? t("items.loading") : t("items.unknown")}
+        </p>
+      ) : (
+        <ItemSourcesPanel
+          embedded
+          headingLevel={1}
+          name={name}
+          state={state}
+          region={props.region}
+          regions={props.regions}
+          strings={strings}
+          catalog={catalog}
+          loot={loot}
+          onFit={() => props.onFit(name)}
+          onOpenItem={props.onOpenItem}
+          onRegion={(region) => props.onRegion(region, name)}
+          onClose={onClose}
+          onCopyLink={(opener) => copy.copy({ entity: props.entity }, opener)}
+        />
+      )}
+    </EntryDialogShell>
   );
 }
