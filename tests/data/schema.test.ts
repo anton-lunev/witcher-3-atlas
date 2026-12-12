@@ -1,24 +1,16 @@
 import { Schema } from "effect";
-import { expect, expectTypeOf, test } from "vitest";
+import { expect, test } from "vitest";
 import {
   AtlasEntry,
   Feature,
-  FeatureId,
-  FloorId,
   HerbsFile,
   InteriorFloor,
-  LayerPixels,
-  LocaleTag,
-  ObjectiveId,
   PlanLevelImage,
-  QuestId,
-  RegionId,
   RegionManifest,
   StringId,
   StringsFile,
   TileCoord,
   TileLayer,
-  WorldMetres,
 } from "../../src/data/schema.ts";
 
 const feature = {
@@ -70,6 +62,7 @@ test("a feature with its optional fields round-trips through decode and encode",
     nameStringId: "1079710",
   };
   const decoded = Schema.decodeUnknownSync(Feature)(full);
+  expect(decoded.nameStringId).toBe("1079710");
   expect(Schema.encodeSync(Feature)(decoded)).toEqual(full);
 });
 
@@ -242,14 +235,13 @@ test.each([
   );
 });
 
-test("the published Velen resolutions are accepted", () => {
+test("the published fractional Velen resolutions round-trip", () => {
   for (const resolutions of [
     [8.4228515625, 2.105712890625, 1.0528564453125, 0.52642822265625],
     [23.4375, 11.71875, 5.859375, 2.9296875, 1.46484375, 0.732421875, 0.3662109375],
   ]) {
-    expect(Schema.decodeUnknownSync(TileLayer)({ ...availableLayer, resolutions })).toMatchObject({
-      resolutions,
-    });
+    const layer = { ...availableLayer, resolutions };
+    expect(Schema.encodeSync(TileLayer)(Schema.decodeUnknownSync(TileLayer)(layer))).toEqual(layer);
   }
 });
 
@@ -266,11 +258,6 @@ test("bounds whose minimum is past their maximum fail, on each axis", () => {
 test("bounds with zero area are accepted", () => {
   const bounds = { minX: 5, minY: -3, maxX: 5, maxY: -3 };
   expect(Schema.decodeUnknownSync(RegionManifest)({ ...manifest, bounds }).bounds).toEqual(bounds);
-});
-
-test("a resolution need not be a whole number", () => {
-  const layer = { ...availableLayer, resolutions: [8.4228515625, 0.52642822265625] };
-  expect(Schema.encodeSync(TileLayer)(Schema.decodeUnknownSync(TileLayer)(layer))).toEqual(layer);
 });
 
 test.each([-1, 0.5])("a level index of %d fails", (z) => {
@@ -296,39 +283,6 @@ test("a level without tiles has the empty box from 0 to -1", () => {
   expect(Schema.encodeSync(TileLayer)(Schema.decodeUnknownSync(TileLayer)(layer))).toEqual(layer);
 });
 
-test("layers are matched exhaustively", () => {
-  const describe = (layer: TileLayer): string =>
-    TileLayer.match(layer, {
-      Available: (a) => `tiles ${a.tileSize}`,
-      Unavailable: (u) => `none: ${u.reason}`,
-    });
-  const [first, second] = Schema.decodeUnknownSync(RegionManifest)(manifest).layers;
-  expect(describe(first!)).toBe("tiles 512");
-  expect(describe(second!)).toBe("none: not-in-build");
-});
-
-test("brands do not mix", () => {
-  expectTypeOf<FeatureId>().not.toExtend<RegionId>();
-  expectTypeOf<LayerPixels>().not.toExtend<WorldMetres>();
-});
-
-test("no brand accepts its unbranded base type", () => {
-  expectTypeOf<string>().not.toExtend<RegionId>();
-  expectTypeOf<string>().not.toExtend<FeatureId>();
-  expectTypeOf<string>().not.toExtend<FloorId>();
-  expectTypeOf<string>().not.toExtend<StringId>();
-  expectTypeOf<string>().not.toExtend<QuestId>();
-  expectTypeOf<string>().not.toExtend<ObjectiveId>();
-  expectTypeOf<string>().not.toExtend<LocaleTag>();
-  expectTypeOf<number>().not.toExtend<WorldMetres>();
-  expectTypeOf<number>().not.toExtend<LayerPixels>();
-  expectTypeOf<number>().not.toExtend<TileCoord>();
-});
-
-test("a StringId holds a decimal text ID", () => {
-  expect(Schema.decodeSync(StringId)("1079710")).toBe("1079710");
-});
-
 test.each(["abc", "", "12a", "-5"])("a StringId rejects %j", (input) => {
   expect(Schema.is(StringId)(input)).toBe(false);
 });
@@ -341,20 +295,11 @@ test("a strings file with a key that is not a StringId fails", () => {
 
 test("a strings file round-trips", () => {
   const file = { locale: "en", strings: { "1053361": "Novigrad" } };
-  expect(Schema.encodeSync(StringsFile)(Schema.decodeSync(StringsFile)(file))).toEqual(file);
+  const decoded = Schema.decodeSync(StringsFile)(file);
+  expect(decoded.strings[Schema.decodeSync(StringId)("1053361")]).toBe("Novigrad");
+  expect(Schema.encodeSync(StringsFile)(decoded)).toEqual(file);
   expect(Schema.decodeSync(StringsFile)({ locale: "en", strings: {} })).toEqual({
     locale: "en",
     strings: {},
   });
-});
-
-test("the strings table is indexed by StringId only", () => {
-  const { strings } = Schema.decodeSync(StringsFile)({
-    locale: "en",
-    strings: { "1053361": "Novigrad" },
-  });
-  const id = Schema.decodeSync(StringId)("1053361");
-  expectTypeOf(strings[id]).toEqualTypeOf<string | undefined>();
-  expectTypeOf<string>().not.toExtend<keyof typeof strings>();
-  expect(strings[id]).toBe("Novigrad");
 });

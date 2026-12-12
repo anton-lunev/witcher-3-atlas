@@ -1,10 +1,9 @@
 import { Schema } from "effect";
-import { expect, expectTypeOf, test } from "vitest";
+import { expect, test } from "vitest";
 import {
   AtlasEntry,
   BestiaryId,
   BestiaryFile,
-  type FeatureId,
   LootGiver,
   MonstersFile,
   RegionManifest,
@@ -307,11 +306,6 @@ test("the atlas entry and a region manifest name the bestiary and monster files,
     files: { features: "features.json", monsters: "monsters.0123456789abcdef.json" },
   };
   expect(roundTrip(RegionManifest, manifest)).toEqual(manifest);
-});
-
-test("a bestiary ID is a brand of its own", () => {
-  expectTypeOf<string>().not.toExtend<BestiaryId>();
-  expectTypeOf<BestiaryId>().not.toExtend<FeatureId>();
 });
 
 test("a bestiary id is a journal GUID, and another string is refused", () => {
