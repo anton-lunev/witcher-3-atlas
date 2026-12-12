@@ -360,7 +360,7 @@ export function WorldView(props: {
           )}
           <div className="pointer-events-none px-2.5 pt-2.5 text-center sm:z-10 sm:min-w-0 sm:flex-1">
             <p className="text-w3-title uppercase w3-type-header w3-glow">{t("app.title")}</p>
-            <p className={HINT_LABEL}>{t("home.intro")}</p>
+            <p className={`w3-world-hint ${HINT_LABEL}`}>{t("home.intro")}</p>
             {completion.status === "loading" ? (
               <MeterSpace />
             ) : game === undefined || game.total === 0 ? null : (

@@ -4,7 +4,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { completionKeys } from "../../src/data/completion.ts";
 import { FeaturesFile, QuestIndex } from "../../src/data/schema.ts";
+import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { fill, manifestOf, NO_ARTWORK, recordImages, requestedUrls, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { field, openApp, restoreUrl, saveUrl } from "../open-app.ts";
@@ -747,6 +749,41 @@ test("a quest chosen in the world view's search reads in play order and fits the
     .poll(() => Number(new URLSearchParams(location.search).get("x")))
     .toBeGreaterThan(50);
 });
+
+test("the desktop stage stays put when the hint font loads in either language", async () => {
+  serve(COMPLETED);
+  await openApp("/");
+  await expect.element(meter(en.completion.gameMeter), LOOKED).toBeVisible();
+  const stage = document.querySelector(".w3-world-stage")!;
+  try {
+    for (const [locale, labels] of [
+      ["en", en],
+      ["ru", ru],
+    ] as const) {
+      await i18n.changeLanguage(locale);
+      const intro = page.getByText(labels.home.intro);
+      await expect.element(intro).toBeVisible();
+      const hint = intro.element() as HTMLElement;
+      hint.lang = locale;
+      for (const [width, height] of [
+        [1280, 600],
+        [1440, 900],
+      ] as const) {
+        await page.viewport(width, height);
+        const style = getComputedStyle(hint);
+        await document.fonts.load(`${style.fontSize} ${style.fontFamily}`, labels.home.intro);
+        const top = stage.getBoundingClientRect().top;
+        // Drop the webfont to reproduce the first paint even when the browser has cached it.
+        hint.style.fontFamily = getComputedStyle(hint).fontFamily.split(",").slice(1).join(",");
+        await document.fonts.load(`${style.fontSize} ${style.fontFamily}`, labels.home.intro);
+        expect(stage.getBoundingClientRect().top, `${locale} at ${width}`).toBe(top);
+        hint.style.removeProperty("font-family");
+      }
+    }
+  } finally {
+    await i18n.changeLanguage("en");
+  }
+}, 30_000);
 
 test.each([
   [740, 360],

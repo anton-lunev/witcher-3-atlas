@@ -4,6 +4,20 @@
 }
 
 @media (width >= 40rem) {
+  /* Match the hint's width while Sofia loads, keeping its cap height and line box (docs/ui.md §6.16). */
+  @font-face {
+    font-family: "World Hint Fallback";
+    src: local("Arial"), local("Liberation Sans"), local("Roboto");
+    size-adjust: 74%;
+  }
+
+  .w3-world-hint:is(:lang(en), :lang(ru)) {
+    font-family: "Sofia Sans Condensed Variable", "World Hint Fallback", sans-serif;
+    font-size-adjust: none;
+    font-size: calc(var(--text-w3-hint-size) * var(--w3-cap) / 0.655);
+    line-height: calc(var(--text-w3-hint-size) * 1.5);
+  }
+
   .w3-world-painting {
     mask-image:
       linear-gradient(to right, transparent, black 5%, black 95%, transparent),
