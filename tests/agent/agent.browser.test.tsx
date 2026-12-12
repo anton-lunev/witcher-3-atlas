@@ -1535,6 +1535,12 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
   await expect.poll(() => Effect.runPromise(readSaveSource), { timeout: 10_000 }).toBeDefined();
   const picker = () => onPage().find((entry) => entry.label === en.save.picker);
   await expect.poll(() => picker()?.items?.length).toBe(4);
+  // Latest names the save it resolves to.
+  await expect
+    .poll(() =>
+      picker()?.items?.[0]?.label?.startsWith(`${en.save.latest} · ${en.save.kindOther} · `),
+    )
+    .toBe(true);
   const [, , ...saves] = picker()?.items ?? [];
   const unsupported = saves.find(({ label }) =>
     label.includes(fill(en.save.unsupported, { version: 64 })),

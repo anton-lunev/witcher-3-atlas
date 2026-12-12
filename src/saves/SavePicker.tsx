@@ -182,8 +182,25 @@ export function useSaveOptions(): {
       ],
     });
   }
+  // What Latest resolves to, so the owner sees which save drives progress (docs/ui.md 6.24).
+  const followed =
+    choice.mode === "latest" &&
+    source !== undefined &&
+    source.label.imported !== true &&
+    source.label.file !== PROGRESS_FILE_SOURCE
+      ? source.label
+      : undefined;
   const fixed: ReadonlyArray<Option> = [
-    { value: LATEST, label: t("save.latest") },
+    {
+      value: LATEST,
+      label:
+        followed === undefined
+          ? t("save.latest")
+          : t("save.latestResolved", {
+              kind: kindOf(followed.kind),
+              time: time.format(followed.modified),
+            }),
+    },
     { value: MANUAL, label: t("save.manualOnly") },
   ];
   const level = source?.label.level;

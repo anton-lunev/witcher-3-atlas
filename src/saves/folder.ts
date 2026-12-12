@@ -660,11 +660,16 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         ),
       );
 
-      const becameVisible = Stream.merge(
-        Stream.fromEventListener(document, "visibilitychange"),
-        Stream.fromEventListener<PageTransitionEvent>(window, "pageshow").pipe(
-          Stream.filter((event) => event.persisted),
-        ),
+      // Focus covers a game on a second screen: the atlas stays visible while the game saves.
+      const becameVisible = Stream.mergeAll(
+        [
+          Stream.fromEventListener(document, "visibilitychange"),
+          Stream.fromEventListener<PageTransitionEvent>(window, "pageshow").pipe(
+            Stream.filter((event) => event.persisted),
+          ),
+          Stream.fromEventListener(window, "focus"),
+        ],
+        { concurrency: "unbounded" },
       ).pipe(Stream.filter(visible));
 
       // FileSystemObserver is experimental (section 6): a missing or failing one means polling.
@@ -744,6 +749,9 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         yield* Effect.tryPromise(() => idbSet(SAVE_FOLDER_KEY, folder)).pipe(
           Effect.catchCause((cause) => Effect.logWarning("save folder handle not stored", cause)),
         );
+        // Linking says "use my saves": a new folder follows its newest save. Reconnect and a
+        // restored handle keep the stored choice.
+        yield* store.setChoice({ mode: "latest" });
         yield* startWatching(folder);
       });
 

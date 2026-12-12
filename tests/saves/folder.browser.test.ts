@@ -412,6 +412,115 @@ describe("latest mode", () => {
   });
 });
 
+describe("follow the newest save", () => {
+  const level = (n: number) => save({ player: { ...FIXTURE_SAVE.player, level: n }, padding: n });
+
+  test("Latest resolves to the newest save, and a newer save switches progress to it", async () => {
+    await writeFile(dir, "ManualSave_1.sav", level(10));
+    await writeFile(dir, "QuickSave_2.sav", level(11));
+    await writeFile(dir, "AutoSave_3.sav", level(12));
+    const harness = await start();
+    await linked(harness);
+    await expectFirstSync(harness, "AutoSave_3.sav");
+    expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_3.sav", level: 12 });
+    await writeFile(dir, "QuickSave_4.sav", level(14));
+    changed();
+    await expect
+      .poll(async () => (await storedSource())?.label.file, { timeout: LOADED })
+      .toBe("QuickSave_4.sav");
+    expect((await storedSource())?.label.level).toBe(14);
+  });
+
+  test("an unchanged scan reads no save again", async () => {
+    vi.stubGlobal("FileSystemObserver", undefined);
+    await writeFile(dir, "AutoSave_1.sav", save());
+    await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 }));
+    const harness = await start({ timings: { pollInterval: "30 millis" } });
+    const listed = vi.spyOn(dir, "values");
+    await linked(harness);
+    await expectFirstSync(harness, "AutoSave_2.sav");
+    await settled(harness);
+    await pause(100);
+    const before = [...reads];
+    const scans = listed.mock.calls.length;
+    window.dispatchEvent(new Event("focus"));
+    await pause(400);
+    expect(listed.mock.calls.length).toBeGreaterThan(scans + 3);
+    expect(reads).toEqual(before);
+    expect(synced(harness.events)).toEqual(["AutoSave_2.sav"]);
+  });
+
+  test("the polling fallback follows a newer save", async () => {
+    vi.stubGlobal("FileSystemObserver", undefined);
+    await writeFile(dir, "AutoSave_1.sav", save());
+    // Longer than the debounce, which each changed poll restarts.
+    const harness = await start({ timings: { pollInterval: "300 millis" } });
+    await linked(harness);
+    expect(harness.status()).toEqual({ _tag: "Watching", name: dir.name, mode: "poll" });
+    await expectFirstSync(harness, "AutoSave_1.sav");
+    await writeFile(dir, "QuickSave_2.sav", save({ padding: 100 }));
+    await expect
+      .poll(() => synced(harness.events), { timeout: LOADED })
+      .toEqual(["AutoSave_1.sav", "QuickSave_2.sav"]);
+  });
+
+  test("window focus checks the folder at once", async () => {
+    vi.stubGlobal("FileSystemObserver", undefined);
+    const harness = await start();
+    const listed = vi.spyOn(dir, "values");
+    await linked(harness);
+    await expect.poll(() => listed.mock.calls.length).toBe(1);
+    await writeFile(dir, "AutoSave_1.sav", save());
+    window.dispatchEvent(new Event("focus"));
+    await expectFirstSync(harness, "AutoSave_1.sav");
+  });
+
+  test("Link starts a new folder on Latest", async () => {
+    localStorage.setItem(
+      "atlas.saveChoice",
+      JSON.stringify({ mode: "pinned", file: "Old.sav", size: 1, modified: 1, imported: true }),
+    );
+    await writeFile(dir, "AutoSave_1.sav", save());
+    const harness = await start();
+    await linked(harness);
+    expect(storedChoice()).toEqual({ mode: "latest" });
+    await expectFirstSync(harness, "AutoSave_1.sav");
+  });
+
+  test("Latest survives a reload and follows the save written meanwhile", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    const first = await start();
+    await linked(first);
+    await expectFirstSync(first, "AutoSave_1.sav");
+    for (const runtime of runtimes.splice(0)) await runtime.dispose();
+
+    await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 }));
+    const harness = await start();
+    await expect.poll(() => harness.status()?._tag, { timeout: 3000 }).toBe("Watching");
+    await expectFirstSync(harness, "AutoSave_2.sav");
+    expect(storedChoice()).toEqual({ mode: "latest" });
+  });
+
+  test("a chosen save survives a reload and is not replaced by a newer one", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 }));
+    const first = await start();
+    await linked(first);
+    await expectFirstSync(first, "AutoSave_2.sav");
+    await first.run(first.folder.choose(listingOf(first, "AutoSave_1.sav")));
+    for (const runtime of runtimes.splice(0)) await runtime.dispose();
+
+    await writeFile(dir, "AutoSave_3.sav", save({ padding: 200 }));
+    const harness = await start();
+    await expect.poll(() => harness.status()?._tag, { timeout: 3000 }).toBe("Watching");
+    await settled(harness);
+    expect(harness.listing().map((row) => row.file)).toContain("AutoSave_3.sav");
+    expect(synced(harness.events)).toEqual([]);
+    expect(storedChoice()).toMatchObject({ mode: "pinned", file: "AutoSave_1.sav" });
+    expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
+  });
+});
+
 describe("choose", () => {
   test("a pinned save stays while newer saves arrive, and a deleted pinned file keeps the source", async () => {
     await writeFile(dir, "AutoSave_1.sav", save());

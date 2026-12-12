@@ -814,6 +814,7 @@
     "picker": "Choose save",
     "pickerCompact": "Choose save (compact)",
     "latest": "Latest save (follow)",
+    "latestResolved": "Latest save (follow) · {{kind}} · {{time}}",
     "latestShort": "Latest · Level {{level}}",
     "manualOnly": "Manual marks only",
     "currentPlaythrough": "Current playthrough",
