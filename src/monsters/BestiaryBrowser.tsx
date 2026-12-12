@@ -137,7 +137,7 @@ export function BestiaryBrowser(props: {
             </div>
             <CheckControl
               variant="legend"
-              className="has-aria-disabled:text-w3-sub"
+              disabledTone="dim"
               label={t("monster.browse.known")}
               text={t("monster.browse.known")}
               disabled={known === undefined}

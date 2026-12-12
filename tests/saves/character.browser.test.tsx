@@ -158,6 +158,9 @@ test("a loot file that fails turns Owned off and says why", async () => {
   await page.getByRole("tab", { name: en.items.browse.tab }).click();
   await expect.element(owned()).toBeDisabled();
   await expect.element(owned()).toHaveAccessibleDescription(en.items.ownedFailed);
+  expect(getComputedStyle(page.getByText(en.items.owned).element()).color).toBe(
+    "rgb(235, 227, 217)",
+  );
   await expect.element(itemRow("Fixture Moss")).toBeVisible();
 });
 

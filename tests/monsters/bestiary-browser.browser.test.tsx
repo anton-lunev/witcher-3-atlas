@@ -120,6 +120,8 @@ test.each([
   await expect.element(hint).toBeVisible();
   await expect.element(known()).toHaveAttribute("aria-describedby", hint.element().id);
   await expect.element(known()).toHaveAccessibleDescription(en.monster.browse.knownUnavailable);
+  const caption = library().getByText(en.monster.browse.known).element();
+  expect(getComputedStyle(caption).color).toBe(getComputedStyle(hint.element()).color);
   await document.fonts.ready;
   const box = (element: Element | null | undefined) =>
     element?.getBoundingClientRect() ?? new DOMRect();

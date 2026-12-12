@@ -36,8 +36,11 @@ const checkControl = cva(ROW, {
       // Below 64 rem the place card's actions fit one row at 360 px (docs/ui.md §6.8, Actions).
       compact: CONTROL_PAD_X_COMPACT,
     },
+    disabledTone: { default: null, dim: null },
   },
-  defaultVariants: { size: "default" },
+  compoundVariants: [
+    { variant: "legend", disabledTone: "dim", className: "has-aria-disabled:text-w3-sub" },
+  ],
 });
 
 type Variant = NonNullable<VariantProps<typeof checkControl>["variant"]>;
@@ -51,6 +54,7 @@ const toneOf = (variant: Variant, checked: boolean, disabled: boolean): string =
 export function CheckControl(props: {
   readonly variant: Variant;
   readonly size?: "default" | "compact";
+  readonly disabledTone?: "default" | "dim";
   readonly label?: string | undefined;
   readonly text?: string | undefined;
   readonly title?: string | undefined;
@@ -60,13 +64,16 @@ export function CheckControl(props: {
   readonly description?: string | undefined;
   readonly describedBy?: string | undefined;
   readonly onChange: (checked: boolean) => void;
-  readonly className?: string;
 }): ReactNode {
-  const tone = toneOf(props.variant, props.checked, props.disabled === true);
   return (
     <label
       title={props.title}
-      className={`${checkControl({ variant: props.variant, size: props.size ?? "default" })} ${tone} ${props.className ?? ""}`}
+      className={checkControl({
+        variant: props.variant,
+        size: props.size,
+        disabledTone: props.disabledTone,
+        className: toneOf(props.variant, props.checked, props.disabled === true),
+      })}
     >
       <GameCheckbox
         label={props.label}
