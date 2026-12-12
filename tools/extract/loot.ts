@@ -18,7 +18,7 @@ import { stableJson } from "./json.ts";
 import { keyHash } from "./locales.ts";
 import type { ExtractContext } from "./run.ts";
 import type { TemplateScan } from "./template-scan.ts";
-import { type XmlElement, elementsUnder, parseXml } from "./xml.ts";
+import { type XmlElement, elementsUnder, parseXml, readXml } from "./xml.ts";
 
 /** The item definition folders the game reads: the base one and each add-on's, never `items_plus` (Loot definitions, C3). */
 export const ITEMS_FOLDER = /^(?:dlc\/[^/]+\/data\/)?gameplay\/items\/[^/]+\.xml$/;
@@ -350,7 +350,7 @@ export function readLootIndex(game: Game): LootIndex {
 
   const plusDifferences = filesOf(game, ITEMS_PLUS_FOLDER).flatMap((resource) => {
     const path = resource.entry.path;
-    const plus = definitionsOf(parseXml(game.read(path), path), path);
+    const plus = definitionsOf(readXml(game, path), path);
     const reason = difference(parsed.get(path.replace("/items_plus/", "/items/")), plus);
     return reason === undefined ? [] : [{ file: path, reason }];
   });

@@ -21,7 +21,8 @@ import {
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import { hiddenAtStart } from "./collectibles.ts";
-import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
+import { asBuffer } from "./bytes.ts";
+import { type Cr2wChunk, type Resource, parseResource, readResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import type { RegionInteriors } from "./interiors.ts";
 import { encodeTag } from "./ids.ts";
@@ -185,9 +186,6 @@ export interface CommunityMerchant {
   readonly phases: ReadonlyArray<CommunityPhase>;
 }
 
-const asBuffer = (bytes: Uint8Array): Buffer =>
-  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-
 /** The value `table` gives a stored enum, `fallback` when not stored or not in the table. */
 const lookup = <T>(table: ReadonlyMap<string, T>, stored: string | undefined, fallback: T): T =>
   (stored === undefined ? undefined : table.get(stored)) ?? fallback;
@@ -346,7 +344,7 @@ export function readCommunityMerchants(
 ): ReadonlyArray<CommunityMerchant> {
   const merchants: Array<CommunityMerchant> = [];
   for (const { bundle, entry } of game.list(".w2comm")) {
-    const resource = parseResource(game.read(entry.path), entry.path);
+    const resource = readResource(game, entry.path);
     const root = resource.chunks[0];
     if (root?.className !== "CCommunity") continue;
     const community = chunkFields(resource, root);
@@ -475,7 +473,7 @@ export function createMerchantCollector(
         ]);
       }
       if (entity.className !== ENCOUNTER_CLASS) continue;
-      resource ??= parseResource(game.read(layer.entry.path), layer.entry.path);
+      resource ??= readResource(game, layer.entry.path);
       const walked = walk(entity, resource);
       if (walked === undefined) continue;
       const { conditions } = walked;

@@ -1,5 +1,13 @@
 import { CorruptInput } from "./errors.ts";
 
+export const asBuffer = (bytes: Uint8Array): Buffer =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+export function mentions(bytes: Uint8Array, needles: ReadonlyArray<Buffer>): boolean {
+  const buffer = asBuffer(bytes);
+  return needles.some((needle) => buffer.includes(needle));
+}
+
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 // Decodes any byte, so a magic of arbitrary bytes compares unequal instead of failing to decode.
 const latin1 = new TextDecoder("latin1");

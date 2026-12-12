@@ -3,7 +3,7 @@
 import { Order, Schema } from "effect";
 import { type LootGiver, QuestId, type SourceFile } from "../../src/data/schema.ts";
 import { contentHash } from "../hash.ts";
-import type { Game } from "./game.ts";
+import { type Game, cachedByPath } from "./game.ts";
 import { FIXED_CONTAINER_CLASSES } from "./inventories.ts";
 import {
   CONTAINER_LIKE,
@@ -94,18 +94,14 @@ export function joinQuestPlacements(
   tagged: ReadonlyMap<string, ReadonlyMap<string, ReadonlyArray<TaggedEntity>>>,
 ): QuestPlacements {
   const files: Array<SourceFile> = [];
-  const fileIndex = new Map<string, number>();
-  const fileOf = (path: string): number => {
-    const known = fileIndex.get(path);
-    if (known !== undefined) return known;
+  const fileOf = cachedByPath((path) => {
     files.push({
       bundle: game.find(path)?.bundle ?? "",
       depotPath: path,
       contentHash: contentHash(game.read(path)),
     });
-    fileIndex.set(path, loot.files.length + files.length - 1);
     return loot.files.length + files.length - 1;
-  };
+  });
   const tables: Array<LootTableDraft> = [];
   const givers = new Map<string, LootGiver>();
   const placed = new Map<LootPlacement, Array<string>>();

@@ -27,9 +27,10 @@ import {
 import { isBuilding, plansOf } from "../../src/interiors/plans.ts";
 import { encodesInFlight, forEachLimited } from "../concurrency.ts";
 import { contentHash, publishHashedDir, writeHashed } from "../hash.ts";
+import { asBuffer } from "./bytes.ts";
 import { type Cr2wChunk, parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
-import type { Game } from "./game.ts";
+import { type Game, cachedByPath } from "./game.ts";
 import { byKey, stableJson } from "./json.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import { type MapSettings, readMapSettings } from "./map-settings.ts";
@@ -446,7 +447,7 @@ const isArea = (chunk: Cr2wChunk): boolean => chunk.className === AREA_CLASS;
  */
 function templateAreasOf(bytes: Uint8Array, path: string): ReadonlyArray<Cr2wChunk> {
   // Most placed templates hold no interior, and a text search is far cheaper than a parse.
-  if (!Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(AREA_CLASS)) {
+  if (!asBuffer(bytes).includes(AREA_CLASS)) {
     return [];
   }
   return parseResource(bytes, path).chunks.filter(isArea);
@@ -461,17 +462,9 @@ function templateAreasOf(bytes: Uint8Array, path: string): ReadonlyArray<Cr2wChu
  * bytes are hashed once per layer that has a source.
  */
 export function createInteriorCollector(game: Game): InteriorCollector {
-  /** The areas of each template read so far, empty for a template without any. */
-  const templates = new Map<string, ReadonlyArray<Cr2wChunk>>();
-  const areasOfTemplate = (path: string): ReadonlyArray<Cr2wChunk> => {
-    const known = templates.get(path);
-    if (known !== undefined) {
-      return known;
-    }
-    const areas = game.find(path) === undefined ? [] : templateAreasOf(game.read(path), path);
-    templates.set(path, areas);
-    return areas;
-  };
+  const areasOfTemplate = cachedByPath((path) =>
+    game.find(path) === undefined ? [] : templateAreasOf(game.read(path), path),
+  );
   const found: Array<InteriorSource> = [];
   return {
     visitor: (entities, layer) => {
@@ -871,14 +864,16 @@ export function fitAllPictures(
   regions: ReadonlyArray<FitRegion>,
   scales: ReadonlyArray<number>,
 ): PictureFits {
-  const known = interiorTextures(textures);
-  const pictures = new Map<string, Picture | undefined>();
-  return fitPictures(regions, scales, (name) => {
-    if (!pictures.has(name)) {
-      const entry = known.get(name);
-      pictures.set(name, entry === undefined ? undefined : alphaOf(textures.decode(entry)));
-    }
-    return pictures.get(name);
+  return fitPictures(regions, scales, interiorPictureReader(textures, interiorTextures(textures)));
+}
+
+export function interiorPictureReader(
+  textures: TextureCache,
+  known: ReadonlyMap<string, TextureEntry>,
+) {
+  return cachedByPath((name) => {
+    const entry = known.get(name);
+    return entry === undefined ? undefined : alphaOf(textures.decode(entry));
   });
 }
 

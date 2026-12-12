@@ -21,7 +21,7 @@ import {
   WorldPosition,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
-import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
+import { type Cr2wChunk, type Resource, parseResource, readResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { byKey, stableJson } from "./json.ts";
@@ -477,7 +477,7 @@ function worldFoldersOf(layerName: string): ReadonlyArray<string> {
 function readSpawns(game: Game): ReadonlyMap<string, ReadonlyArray<CommunitySpawn>> {
   const spawns = new Map<string, Array<CommunitySpawn>>();
   for (const { bundle, entry } of game.list(".w2comm")) {
-    const resource = parseResource(game.read(entry.path), entry.path);
+    const resource = readResource(game, entry.path);
     const root = resource.chunks[0];
     if (root?.className !== "CCommunity") {
       continue;
@@ -552,7 +552,7 @@ function readQuestPins(
  */
 export function readQuestSources(game: Game, regions: ReadonlyArray<RegionSource>): QuestSources {
   const journals = game.list(".journal").flatMap(({ bundle, entry }) => {
-    const quest = readJournal(parseResource(game.read(entry.path), entry.path), bundle);
+    const quest = readJournal(readResource(game, entry.path), bundle);
     return quest === undefined ? [] : [quest];
   });
   const guids = new Set(journals.map((journal) => journal.guid));
@@ -653,7 +653,7 @@ function readGivers(
   );
   const templates = new Map<string, MerchantTemplate>();
   for (const path of files) {
-    const resource = parseResource(game.read(path), path);
+    const resource = readResource(game, path);
     const root = resource.chunks[0];
     if (root?.className !== "CCommunity") continue;
     for (const [index, element] of chunkFields(resource, root)

@@ -1,4 +1,4 @@
-import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
+import { type Cr2wChunk, type Resource, readResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import { chunkFields } from "./stored-fields.ts";
 
@@ -158,7 +158,7 @@ function withoutTestGraphs(files: ReadonlyMap<string, GraphFile>): Map<string, G
 export function readQuestGraphs(game: Game): QuestGraphs {
   const parsed = new Map<string, GraphFile>();
   for (const { bundle, entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
-    parsed.set(entry.path, { bundle, resource: parseResource(game.read(entry.path), entry.path) });
+    parsed.set(entry.path, { bundle, resource: readResource(game, entry.path) });
   }
   const files = withoutTestGraphs(parsed);
   const blocks = new Map<string, GraphBlock>();

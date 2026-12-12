@@ -20,7 +20,7 @@ import { contentHash, writeHashed } from "../hash.ts";
 import type { BestiaryArt } from "./bestiary-art.ts";
 import type { KillRules } from "./bestiary-rule.ts";
 import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
-import type { Game } from "./game.ts";
+import { type Game, normalizeDepotPath } from "./game.ts";
 import { stableJson } from "./json.ts";
 import type { MonsterTemplateScan } from "./monster-templates.ts";
 import { type EntryTemplate, entryTraits, traitLabels } from "./monster-traits.ts";
@@ -183,7 +183,7 @@ export function readBestiary(game: Game): BestiarySources {
       familyByJournal.set(path, guid);
     } else if (root.className === VIRTUAL_FAMILY) {
       const linked = fields.string("linkedObjectPath");
-      if (linked !== undefined) virtual.set(guid, linked.replaceAll("\\", "/").toLowerCase());
+      if (linked !== undefined) virtual.set(guid, normalizeDepotPath(linked));
     } else if (root.className === CREATURE) {
       const paragraphs = childrenOf(resource, root, PARAGRAPH_GROUP)
         .flatMap((group) => childrenOf(resource, group, PARAGRAPH))

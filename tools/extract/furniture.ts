@@ -1,4 +1,5 @@
 import type { PlanePoint } from "../../src/interiors/model.ts";
+import { asBuffer } from "./bytes.ts";
 import { type Cr2wChunk, parseResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import { DEFAULT_AREA_HEIGHT } from "./interiors.ts";
@@ -99,7 +100,7 @@ export function readAreaFurniture(game: Game): {
   for (const file of files.toSorted((p, q) => (p < q ? -1 : p > q ? 1 : 0))) {
     const bytes = game.read(file);
     // A text scan first: parsing all templates would take minutes.
-    if (!Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(AREA_MARKER)) {
+    if (!asBuffer(bytes).includes(AREA_MARKER)) {
       continue;
     }
     const { chunks } = parseResource(bytes, file);

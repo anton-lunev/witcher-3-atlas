@@ -1,7 +1,7 @@
 // The quests whose files hand an item to Geralt or put it in the world (docs/data-sources.md,
 // Quest givers): add-item blocks of the quest graphs, notice board errands, and the reward events
 // and item scripts of dialogue scenes.
-import { ByteReader } from "./bytes.ts";
+import { ByteReader, mentions } from "./bytes.ts";
 import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
 import { Values } from "./cr2w-values.ts";
 import { CorruptInput } from "./errors.ts";
@@ -57,11 +57,6 @@ const QUEST_FILE = /(?:^|\/)quests?\/|^dlc\/[^/]+\/data\/[^/]+\.w2(?:quest|phase
 export const giverFolder = (file: string): string => {
   const parts = file.split("/").slice(0, -1);
   return (parts[0] === "dlc" ? parts.slice(0, 4) : parts.slice(0, 2)).join("/") || ".";
-};
-
-const mentions = (bytes: Uint8Array, needles: ReadonlyArray<Buffer>): boolean => {
-  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return needles.some((needle) => buffer.includes(needle));
 };
 
 /** One item a quest or scene file gives, before its quest is known. */

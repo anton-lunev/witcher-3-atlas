@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { WorldPosition } from "../../src/data/schema.ts";
 import { contentHash } from "../hash.ts";
 import { HOLLOW_TREE_MESHES, hiddenAtStart } from "./collectibles.ts";
-import { type Cr2wChunk, parseResource } from "./cr2w.ts";
+import { type Cr2wChunk, readResource } from "./cr2w.ts";
 import type { Game, GameResource } from "./game.ts";
 import type { RegionInteriors } from "./interiors.ts";
 import { FIXED_CONTAINER_CLASSES, type InventoryEntry, inventoryEntries } from "./inventories.ts";
@@ -181,7 +181,7 @@ export function createTemplateLootReader(
     // A template that includes itself through a cycle reads as including nothing more.
     if (reading.has(path)) return undefined;
     reading.add(path);
-    const resource = parseResource(game.read(path), path);
+    const resource = readResource(game, path);
     const root = resource.chunks[0];
     const rootFields = root?.className === ROOT_CLASS ? chunkFields(resource, root) : undefined;
     const objectChunk = rootFields?.chunk("entityObject");

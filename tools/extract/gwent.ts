@@ -27,9 +27,9 @@ import {
   type WorldPosition,
 } from "../../src/data/schema.ts";
 import { contentHash, writeHashed } from "../hash.ts";
-import { utf8Text } from "./bytes.ts";
-import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
-import type { Game } from "./game.ts";
+import { mentions } from "./bytes.ts";
+import { type Cr2wChunk, type Resource, findResource, parseResource } from "./cr2w.ts";
+import { type Game, cachedByPath, readGameText } from "./game.ts";
 import { encodeTag } from "./ids.ts";
 import { stableJson } from "./json.ts";
 import type { ItemDraft, LootIndex } from "./loot.ts";
@@ -394,7 +394,7 @@ export function readGwentCatalogue(game: Game): GwentCatalogue {
   const origins =
     game.find(CARD_SOURCES_FILE) === undefined
       ? new Map<string, ReadonlyMap<string, number>>()
-      : parseCardSources(utf8Text(game.read(CARD_SOURCES_FILE), CARD_SOURCES_FILE));
+      : parseCardSources(readGameText(game, CARD_SOURCES_FILE));
   return { files, cards, decks, origins, cardsRead, decksRead, skipped };
 }
 
@@ -453,6 +453,34 @@ interface Actor {
 interface Cast {
   readonly actors: ReadonlyArray<Actor>;
   readonly lines: ReadonlyMap<string, number>;
+}
+
+function sceneCast(resource: Resource | undefined): Cast {
+  const actors: Array<Actor> = [];
+  const lines = new Map<string, number>();
+  if (resource === undefined) return { actors, lines };
+  for (const chunk of resource.chunks) {
+    if (chunk.className !== ACTOR_CLASS) continue;
+    const fields = chunkFields(resource, chunk);
+    const template = fields.importPath("entityTemplate");
+    const voicetag = fields.string("id") ?? template;
+    if (
+      template === undefined ||
+      voicetag === undefined ||
+      voicetag === GERALT_VOICETAG ||
+      GERALT_TEMPLATES.has(posix.basename(template)) ||
+      ITEM_TEMPLATE.test(template)
+    ) {
+      continue;
+    }
+    actors.push({ voicetag, template });
+  }
+  for (const chunk of resource.chunks) {
+    if (chunk.className !== LINE_CLASS) continue;
+    const voicetag = chunkFields(resource, chunk).string("voicetag");
+    if (voicetag !== undefined) lines.set(voicetag, (lines.get(voicetag) ?? 0) + 1);
+  }
+  return { actors, lines };
 }
 
 /** One game before its opponent is grouped into a player. */
@@ -548,41 +576,7 @@ export function readGwentGames(
   questGuids: ReadonlySet<string>,
 ): GwentGames {
   const byItem = cardsByItem(catalogue);
-  const scenes = new Map<string, Cast>();
-  const castOf = (path: string): Cast => {
-    let cast = scenes.get(path);
-    if (cast === undefined) {
-      const resource =
-        game.find(path) === undefined ? undefined : parseResource(game.read(path), path);
-      const chunks = resource?.chunks ?? [];
-      const actors = chunks
-        .filter((chunk) => chunk.className === ACTOR_CLASS)
-        .flatMap((chunk) => {
-          const fields = chunkFields(resource!, chunk);
-          const template = fields.importPath("entityTemplate");
-          const voicetag = fields.string("id") ?? template;
-          if (
-            template === undefined ||
-            voicetag === undefined ||
-            voicetag === GERALT_VOICETAG ||
-            GERALT_TEMPLATES.has(posix.basename(template)) ||
-            ITEM_TEMPLATE.test(template)
-          ) {
-            return [];
-          }
-          return [{ voicetag, template }];
-        });
-      const lines = new Map<string, number>();
-      for (const chunk of chunks) {
-        if (chunk.className !== LINE_CLASS) continue;
-        const voicetag = chunkFields(resource!, chunk).string("voicetag");
-        if (voicetag !== undefined) lines.set(voicetag, (lines.get(voicetag) ?? 0) + 1);
-      }
-      cast = { actors, lines };
-      scenes.set(path, cast);
-    }
-    return cast;
-  };
+  const castOf = cachedByPath((path) => sceneCast(findResource(game, path)));
   const needles = [GAME_CLASS, ...ITEM_FUNCTIONS].map((name) => Buffer.from(name));
   const games: Array<GameDraft> = [];
   const rewards: Array<QuestRewardDraft> = [];
@@ -591,8 +585,7 @@ export function readGwentGames(
   let found = 0;
   for (const { bundle, entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
     const bytes = game.read(entry.path);
-    const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    if (!needles.some((needle) => buffer.includes(needle))) continue;
+    if (!mentions(bytes, needles)) continue;
     const resource = parseResource(bytes, entry.path);
     const outs = connectionsOf(resource);
     const incoming = new Map<number, Array<number>>();
@@ -854,8 +847,7 @@ export function readPlayerSources(
   const templates = new Map<string, MerchantTemplate>();
   for (const path of players.flatMap((player) => player.templates)) {
     if (templates.has(path)) continue;
-    const resource =
-      game.find(path) === undefined ? undefined : parseResource(game.read(path), path);
+    const resource = findResource(game, path);
     templates.set(path, {
       path,
       pinType: GWENT_PLAYER,
@@ -892,15 +884,7 @@ export function buildGwentPlayers(
   input: MerchantStageInput,
 ): RegionGwentPlayers {
   const resolved = resolveMerchants(region, input, context);
-  const hashes = new Map<string, string>();
-  const hashOf = (path: string): string => {
-    let hash = hashes.get(path);
-    if (hash === undefined) {
-      hash = contentHash(context.game.read(path));
-      hashes.set(path, hash);
-    }
-    return hash;
-  };
+  const hashOf = cachedByPath((path) => contentHash(context.game.read(path)));
   const features: Array<Feature> = [];
   const templates = new Map<FeatureId, string>();
   for (const player of resolved.file.merchants) {

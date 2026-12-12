@@ -1,7 +1,7 @@
 // The quest of a quest item (docs/data-sources.md, Quest items): the one quest whose graphs check,
 // count, take or hand out the item, else the one quest whose code the item's name or tags start with.
 import { posix } from "node:path";
-import { parseResource } from "./cr2w.ts";
+import { readResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import { stringsIn } from "./gwent.ts";
 import type { ItemDraft } from "./loot.ts";
@@ -86,7 +86,7 @@ export function readQuestItems(
   const rewardQuests = new Map<string, Set<string>>();
   const rewardFiles = new Map<string, Set<string>>();
   for (const { entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
-    const resource = parseResource(game.read(entry.path), entry.path);
+    const resource = readResource(game, entry.path);
     let questOf: ReturnType<typeof ownQuestAttribution> | undefined;
     for (const chunk of resource.chunks) {
       if (chunk.className === REWARD_BLOCK) {
