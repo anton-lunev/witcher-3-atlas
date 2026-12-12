@@ -659,17 +659,6 @@ function RegionPage(): ReactNode {
         }}
       />
     );
-  const entities = useEntityKeys(
-    "bestiary",
-    bestiaryShown || monsterId !== undefined || search.entity !== undefined,
-  );
-  const openEntry =
-    entities === undefined
-      ? undefined
-      : (monster: BestiaryId, opener: HTMLElement) => {
-          const entity = entities.byId.get(monster);
-          if (entity !== undefined) showEntry(entity, opener);
-        };
   // History state survives reload, while this document's time origin does not.
   const pushedEntry = historyState?.entitySession === performance.timeOrigin;
   const closeEntry = () => {
@@ -699,6 +688,20 @@ function RegionPage(): ReactNode {
       (leftTab === "bestiary" && monsters.index === undefined && !monsters.failed),
   );
   const pendingTab = displayedTab === leftTab ? undefined : leftTab;
+  const entities = useEntityKeys(
+    "bestiary",
+    BestiaryBrowser !== undefined ||
+      bestiaryShown ||
+      monsterId !== undefined ||
+      search.entity !== undefined,
+  );
+  const openEntry =
+    entities === undefined
+      ? undefined
+      : (monster: BestiaryId, opener: HTMLElement) => {
+          const entity = entities.byId.get(monster);
+          if (entity !== undefined) showEntry(entity, opener);
+        };
   const allMapPins = withCatalogPins(
     withoutPairedPlayers(features ?? EMPTY_PINS, gwent, catalog.merchants, filters),
   )(catalog.pins);

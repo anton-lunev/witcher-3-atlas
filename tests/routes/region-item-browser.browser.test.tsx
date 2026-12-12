@@ -174,6 +174,26 @@ const openTab = async () => {
 };
 const count = (n: number) => fill(en.items.browse.count_other, { formatted: n });
 
+test("a 4,000 item catalogue mounts one page and can find a name beyond it", async () => {
+  const ids = Array.from({ length: 4000 - encoded.items.length }, (_, n) => String(9100000 + n));
+  serve({
+    ...BROWSE_FILES,
+    [STRINGS]: {
+      locale: "en",
+      strings: { ...strings, ...Object.fromEntries(ids.map((id) => [id, `Coin ${id}`])) },
+    },
+    [SEARCH]: {
+      ...encoded,
+      items: [...encoded.items, ...ids.map((nameStringId) => ({ ...coin, nameStringId }))],
+    },
+  });
+  await openRegion("/fixture-land");
+  await openTab();
+  await expect.poll(() => panel().element().querySelectorAll("li").length).toBe(ROWS_PER_PAGE);
+  await panel().getByRole("searchbox").fill("9103990");
+  await expect.poll(rowNames).toEqual(["Coin 9103990"]);
+});
+
 test("the tab filters by category, level, quality and name, and sorts by level, then name", async () => {
   await openRegion("/fixture-land");
   await openTab();

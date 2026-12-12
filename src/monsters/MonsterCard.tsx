@@ -16,10 +16,19 @@ import {
 } from "./model.ts";
 import { MonsterDetails } from "./MonsterDetails.tsx";
 
-const formatTime = (seconds: number, language: string | undefined): string =>
-  new Intl.DateTimeFormat(language, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(
-    minutesOfDay(seconds) * 60_000,
-  );
+const times = new Map<string | undefined, Intl.DateTimeFormat>();
+function formatTime(seconds: number, language: string | undefined): string {
+  let format = times.get(language);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat(language, {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "UTC",
+    });
+    times.set(language, format);
+  }
+  return format.format(minutesOfDay(seconds) * 60_000);
+}
 
 // When the spawn is out: by its time slot, from a new game or once the story enables it. Story
 // conditions stay unsaid, as on a merchant's card (docs/ui.md sections 6.8, 6.28).

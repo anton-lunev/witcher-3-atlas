@@ -1,4 +1,5 @@
 import { createAgent } from "@ui-sdk/react/agent";
+import MiniSearch from "minisearch";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -78,6 +79,34 @@ test("typing lists the matching places, best first, with the first one active", 
   expect(crossingId).not.toBe(millId);
   await expect.element(field()).toHaveAttribute("aria-activedescendant", crossingId);
 });
+
+test.each(["inline", "worker"])(
+  "%s search looks up only the refined query and highlights the new match",
+  async (mode) => {
+    if (mode === "worker") {
+      const extra = Array.from({ length: 512 }, (_, n) =>
+        featureJson(`quay_${n}`, "Harbor", n, 0, { nameStringId: "9100002" }),
+      );
+      serveSearch([...PLACES, ...extra], NAMES);
+    }
+    await mount();
+    await field().fill("fixture");
+    await expect.element(option("Fixture Mill")).toHaveAttribute("aria-selected", "true");
+    const lookup = vi.spyOn(MiniSearch.prototype, "search");
+    const send = vi.spyOn(Worker.prototype, "postMessage");
+    await field().fill("fixture cro");
+    await expect.poll(names).toEqual(["Fixture Crossing"]);
+    await expect.element(option("Fixture Crossing")).toHaveAttribute("aria-selected", "true");
+    expect(lookup.mock.calls.map(([query]) => query)).toEqual(
+      mode === "inline" ? ["fixture cro"] : [],
+    );
+    expect(send.mock.calls.map(([message]) => message)).toEqual(
+      mode === "worker" ? [{ action: "search", text: "fixture cro", region: "fixture-land" }] : [],
+    );
+    await userEvent.keyboard("{Enter}");
+    expect(picked()).toEqual(["fixture-land/RoadSign/fixture_crossing"]);
+  },
+);
 
 test("Down and Up move through the results without leaving them, and Enter chooses", async () => {
   await mount();

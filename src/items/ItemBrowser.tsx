@@ -3,7 +3,7 @@ import { Button } from "@ui-sdk/react/button";
 import { FilterInput } from "../ui/FilterInput.tsx";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { Schema } from "effect";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useDeferredValue, useId, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
@@ -18,6 +18,7 @@ import type {
   Expansion,
   ItemId,
   ItemSetTag,
+  LootFile,
   SearchFile,
   SearchItem,
   StringId,
@@ -68,7 +69,8 @@ import {
 } from "./catalog-browse.ts";
 import { lootWays } from "./loot-ways.ts";
 import { findSources, regionTotals } from "./sources.ts";
-import { useItemCatalog } from "./useItemCatalog.ts";
+import { usePanelAction } from "../ui/usePanelAction.ts";
+import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
 
 const SUB = ROW_SUB;
 const EXPANSIONS: ReadonlyArray<Expansion> = ["base", "hearts-of-stone", "blood-and-wine"];
@@ -97,7 +99,9 @@ const NO_ENTRIES: ReadonlyArray<CatalogEntry> = [];
 // The Items tab (docs/ui.md section 6.25): the player narrows the items down, then a row opens its
 // item view and Show on map draws every listed item's places.
 export function ItemBrowser(props: ItemBrowserProps): ReactNode {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const onChoose = usePanelAction(props.onChoose);
+  const onShowOnMap = usePanelAction(props.onShowOnMap);
   const [wanted, setWanted] = useState(props.shown);
   if (props.shown && !wanted) setWanted(true);
   const result = useOptionalDataAtom(wanted, searchAtom);
@@ -110,7 +114,6 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   // Badges and the Owned filter follow the chosen save and need the loot file to name its items;
   // the loot file also says how an item with no place is had.
   const holds = useAtomValue(shownSaveAtom, (source) => source?.snapshot?.inventory !== undefined);
-  const owned = useAtomValue(ownedItemsAtom);
   const lootResult = useOptionalDataAtom(wanted, lootAtom);
   const loot = successOf(lootResult);
   const ownedFilter: OwnedFilter = !holds
@@ -122,6 +125,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         : "loading";
   const [source, setSource] = useAtom(itemSourceAtom);
   const [pages, setPages] = useState(1);
+  const deferred = useDeferredValue(filters);
   if (file === undefined) {
     return (
       <Shell>
@@ -131,6 +135,61 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
       </Shell>
     );
   }
+  const replace = (next: BrowseFilters) => {
+    if (next !== filters) setPages(1);
+    setFilters(next);
+  };
+  const entries = catalog._tag === "ready" ? addedEntries(catalog.catalog, file) : NO_ENTRIES;
+  return (
+    <Shell>
+      <Tools
+        file={file}
+        strings={strings}
+        filters={filters}
+        onChange={(patch) => replace({ ...filters, ...patch })}
+        onReplace={replace}
+        ownedFilter={ownedFilter}
+        source={catalog._tag === "absent" ? undefined : source}
+        onSource={(next) => {
+          if (next !== source) setPages(1);
+          setSource(next);
+        }}
+        extraCategories={addedCategories(entries)}
+        extraSets={addedSets(entries)}
+      />
+      <ItemResults
+        file={file}
+        catalog={catalog}
+        strings={strings}
+        filters={deferred}
+        ownedFilter={ownedFilter}
+        source={source}
+        loot={loot}
+        pages={pages}
+        setPages={setPages}
+        chosen={props.chosen}
+        onChoose={onChoose}
+        onShowOnMap={onShowOnMap}
+      />
+    </Shell>
+  );
+}
+
+function ItemResults(
+  props: Pick<ItemBrowserProps, "strings" | "chosen" | "onChoose" | "onShowOnMap"> & {
+    readonly file: SearchFile;
+    readonly catalog: ItemCatalogState;
+    readonly filters: BrowseFilters;
+    readonly ownedFilter: OwnedFilter;
+    readonly source: ItemSource;
+    readonly loot: LootFile | undefined;
+    readonly pages: number;
+    readonly setPages: (pages: number) => void;
+  },
+): ReactNode {
+  const { t, i18n } = useTranslation();
+  const { file, catalog, strings, filters, ownedFilter, source, loot, pages, setPages } = props;
+  const owned = useAtomValue(ownedItemsAtom);
   const index = loot === undefined ? undefined : nameIndex(loot.items);
   const catalogIndex = catalog._tag === "ready" ? nameIndex(catalog.catalog.items) : undefined;
   const names =
@@ -154,12 +213,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const waiting = filters.owned === true && ownedFilter === "loading";
   const shown = rows.slice(0, pages * ROWS_PER_PAGE);
   const left = rows.length - shown.length;
-  const replace = (next: BrowseFilters) => {
-    if (next !== filters) setPages(1);
-    setFilters(next);
-  };
   const tooMany = mapRows.length > MAP_ITEMS_MAX;
-  const entries = catalog._tag === "ready" ? addedEntries(catalog.catalog, file) : NO_ENTRIES;
   const catalogNote =
     source === "map"
       ? undefined
@@ -168,96 +222,74 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         : catalog._tag === "failed"
           ? t("items.browse.catalogFailed")
           : undefined;
-  return (
-    <Shell>
-      <Tools
-        file={file}
-        strings={strings}
-        filters={filters}
-        onChange={(patch) => replace({ ...filters, ...patch })}
-        onReplace={replace}
-        ownedFilter={ownedFilter}
-        source={catalog._tag === "absent" ? undefined : source}
-        onSource={(next) => {
-          if (next !== source) setPages(1);
-          setSource(next);
-        }}
-        extraCategories={addedCategories(entries)}
-        extraSets={addedSets(entries)}
-      />
-      {waiting ? (
-        <p className="text-w3-body w3-type-body">{t("items.ownedLoading")}</p>
+  return waiting ? (
+    <p className="text-w3-body w3-type-body">{t("items.ownedLoading")}</p>
+  ) : (
+    <>
+      <div className={PANEL_TOOLS}>
+        <p className={COUNT_LINE} aria-live="polite">
+          {t("items.browse.count", {
+            count: rows.length,
+            formatted: formatNumber(rows.length, i18n.language),
+          })}
+        </p>
+        {catalogNote === undefined ? null : (
+          <p role="status" className={SUB}>
+            {catalogNote}
+          </p>
+        )}
+        {mapRows.length === 0 ? null : (
+          <ShowOnMap
+            tooMany={tooMany}
+            count={mapRows.length}
+            onPress={() => props.onShowOnMap(mapRows.map(({ item }) => item.nameStringId))}
+          />
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-w3-body w3-type-body">{t("items.browse.none")}</p>
       ) : (
-        <>
-          <div className={PANEL_TOOLS}>
-            <p className={COUNT_LINE} aria-live="polite">
-              {t("items.browse.count", {
-                count: rows.length,
-                formatted: formatNumber(rows.length, i18n.language),
-              })}
-            </p>
-            {catalogNote === undefined ? null : (
-              <p role="status" className={SUB}>
-                {catalogNote}
-              </p>
-            )}
-            {mapRows.length === 0 ? null : (
-              <ShowOnMap
-                tooMany={tooMany}
-                count={mapRows.length}
-                onPress={() => props.onShowOnMap(mapRows.map(({ item }) => item.nameStringId))}
-              />
-            )}
-          </div>
-          {rows.length === 0 ? (
-            <p className="text-w3-body w3-type-body">{t("items.browse.none")}</p>
-          ) : (
-            <ul className="grid gap-0.5 [content-visibility:auto]">
-              {shown.map((row) =>
-                row._tag === "map" ? (
-                  <li key={row.row.item.nameStringId} className="contents">
-                    <Row
-                      row={row.row}
-                      file={file}
-                      current={row.row.item.nameStringId === props.chosen}
-                      owned={names?.get(row.row.item.nameStringId)}
-                      onChoose={props.onChoose}
-                    />
-                  </li>
-                ) : (
-                  <li key={row.row.entry.nameStringId} className="contents">
-                    <CatalogRowButton
-                      row={row.row}
-                      ways={
-                        loot === undefined || catalog._tag !== "ready"
-                          ? undefined
-                          : lootWays(loot, row.row.entry.nameStringId, catalog.catalog)
-                      }
-                      card={cardTotal(file, row.row.entry.nameStringId)}
-                      badges={ownedBadges(names?.get(row.row.entry.nameStringId), t, i18n.language)}
-                      current={row.row.entry.nameStringId === props.chosen}
-                      onChoose={props.onChoose}
-                    />
-                  </li>
-                ),
-              )}
-            </ul>
+        <ul className="grid gap-0.5 [content-visibility:auto]">
+          {shown.map((row) =>
+            row._tag === "map" ? (
+              <li key={row.row.item.nameStringId} className="contents">
+                <Row
+                  row={row.row}
+                  file={file}
+                  current={row.row.item.nameStringId === props.chosen}
+                  owned={names?.get(row.row.item.nameStringId)}
+                  onChoose={props.onChoose}
+                />
+              </li>
+            ) : (
+              <li key={row.row.entry.nameStringId} className="contents">
+                <CatalogRowButton
+                  row={row.row}
+                  ways={
+                    loot === undefined || catalog._tag !== "ready"
+                      ? undefined
+                      : lootWays(loot, row.row.entry.nameStringId, catalog.catalog)
+                  }
+                  card={cardTotal(file, row.row.entry.nameStringId)}
+                  badges={ownedBadges(names?.get(row.row.entry.nameStringId), t, i18n.language)}
+                  current={row.row.entry.nameStringId === props.chosen}
+                  onChoose={props.onChoose}
+                />
+              </li>
+            ),
           )}
-          {left <= 0 ? null : (
-            <Button
-              onClick={() => setPages(pages + 1)}
-              className={`${TEXT_BUTTON} justify-self-start`}
-            >
-              {t("items.browse.more", {
-                count: Math.min(left, ROWS_PER_PAGE),
-                formatted: formatNumber(Math.min(left, ROWS_PER_PAGE), i18n.language),
-                left: formatNumber(left, i18n.language),
-              })}
-            </Button>
-          )}
-        </>
+        </ul>
       )}
-    </Shell>
+      {left <= 0 ? null : (
+        <Button onClick={() => setPages(pages + 1)} className={`${TEXT_BUTTON} justify-self-start`}>
+          {t("items.browse.more", {
+            count: Math.min(left, ROWS_PER_PAGE),
+            formatted: formatNumber(Math.min(left, ROWS_PER_PAGE), i18n.language),
+            left: formatNumber(left, i18n.language),
+          })}
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -586,6 +618,15 @@ function Tools(props: {
   );
 }
 
+function withBound(
+  filters: BrowseFilters,
+  key: "levelFrom" | "levelTo",
+  value: number | null,
+): BrowseFilters {
+  const { [key]: _, ...rest } = filters;
+  return value === null ? rest : { ...rest, [key]: Math.round(value) };
+}
+
 function Levels(props: {
   readonly filters: BrowseFilters;
   readonly onReplace: (next: BrowseFilters) => void;
@@ -598,10 +639,7 @@ function Levels(props: {
       min={LEVEL_MIN}
       max={LEVEL_MAX}
       className="min-w-0 flex-1"
-      onValueChange={(value) => {
-        const { [key]: _, ...rest } = filters;
-        props.onReplace(value === null ? rest : { ...rest, [key]: Math.round(value) });
-      }}
+      onValueChange={(value) => props.onReplace(withBound(filters, key, value))}
     >
       <NumberInputGroup className={FIELD_FRAME}>
         <NumberInputControl aria-label={label} placeholder={label} className={FILTER_INPUT} />
