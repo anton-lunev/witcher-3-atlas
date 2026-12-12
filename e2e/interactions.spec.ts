@@ -102,6 +102,29 @@ test("a late item panel leaves a new search focused", async ({ page }) => {
 test.describe("phone panels", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
+  test("one tap opens Progress settings above the Filters sheet", async ({ page }) => {
+    await page.goto("/fixture-land");
+    // The selected panel is mounted below the viewport until a tap raises the sheet.
+    await page.getByRole("tab", { name: en.filters.heading }).tap();
+    const settings = page.getByRole("button", { name: en.progress.settings, exact: true });
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await settings.tap();
+    const dialog = page.getByRole("dialog", { name: en.progress.title });
+    await expect(dialog).toBeFocused();
+    expect(await dialog.evaluate((element) => element.parentElement === document.body)).toBe(true);
+    await expect(page.locator("html")).toHaveCSS("overflow", "hidden");
+    const first = dialog.getByRole("button", { name: en.progress.export });
+    await expect(first).toBeEnabled();
+    await page.keyboard.press("Shift+Tab");
+    await expect(dialog.getByRole("button", { name: en.progress.closeLabel })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    await page.locator('[data-slot="dialog-backdrop"]').tap({ position: { x: 4, y: 4 } });
+    await expect(dialog).toBeHidden();
+    await expect(settings).toBeFocused();
+    await expect(page.locator("html")).not.toHaveCSS("overflow", "hidden");
+  });
+
   test("an input method keeps Escape in both filled and empty filters", async ({ page }) => {
     await page.goto("/fixture-land");
     await page.getByRole("tab", { name: en.items.browse.tab }).tap();
