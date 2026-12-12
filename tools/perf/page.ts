@@ -2,6 +2,7 @@ import type { Page } from "playwright";
 
 // What the in-page collector keeps, in page milliseconds (performance.now()).
 export interface PageRecord {
+  readonly inputAt: number | undefined;
   readonly lcp: ReadonlyArray<{ readonly t: number; readonly size: number }>;
   readonly shifts: ReadonlyArray<{
     readonly t: number;
@@ -20,18 +21,14 @@ export interface PageRecord {
     readonly t: number;
     readonly d: number;
     readonly blocking: number;
-    readonly scripts: ReadonlyArray<{
-      readonly url: string;
-      readonly fn: string;
-      readonly d: number;
-    }>;
   }>;
   readonly marks: ReadonlyArray<{ readonly name: string; readonly t: number; readonly d: number }>;
   readonly fcp: number | undefined;
-  readonly nav: { readonly ttfb: number; readonly dcl: number; readonly load: number } | undefined;
+  readonly ttfb: number | undefined;
 }
 
 interface Collector {
+  inputAt: number | undefined;
   readonly lcp: Array<PageRecord["lcp"][number]>;
   readonly shifts: Array<PageRecord["shifts"][number]>;
   readonly longtasks: Array<PageRecord["longtasks"][number]>;
@@ -46,6 +43,7 @@ const KEY = "__atlasPerf";
 // reads, and a requestAnimationFrame loop that runs only between `startFrames` and `stopFrames`.
 export function installCollector(): void {
   const state: Collector = {
+    inputAt: undefined,
     lcp: [],
     shifts: [],
     longtasks: [],
@@ -54,6 +52,15 @@ export function installCollector(): void {
     frames: undefined,
   };
   Object.defineProperty(window, "__atlasPerf", { value: state });
+  for (const type of ["pointerdown", "keydown", "change"]) {
+    window.addEventListener(
+      type,
+      (event) => {
+        state.inputAt = event.timeStamp;
+      },
+      true,
+    );
+  }
   const observe = (type: string, take: (entry: PerformanceEntry) => void, options = {}) => {
     try {
       new PerformanceObserver((list) => list.getEntries().forEach(take)).observe({
@@ -85,20 +92,10 @@ export function installCollector(): void {
   observe("event", event, { durationThreshold: 16 });
   observe("first-input", event);
   observe("long-animation-frame", (entry) => {
-    const scripts =
-      "scripts" in entry && Array.isArray(entry.scripts)
-        ? entry.scripts.map((script: Record<string, unknown>) => ({
-            url: typeof script["sourceURL"] === "string" ? script["sourceURL"] : "",
-            fn:
-              typeof script["sourceFunctionName"] === "string" ? script["sourceFunctionName"] : "",
-            d: typeof script["duration"] === "number" ? script["duration"] : 0,
-          }))
-        : [];
     state.loafs.push({
       t: entry.startTime,
       d: entry.duration,
       blocking: "blockingDuration" in entry ? Number(entry.blockingDuration) : 0,
-      scripts,
     });
   });
 }
@@ -108,7 +105,7 @@ export async function readRecord(page: Page): Promise<PageRecord> {
     const state: unknown = Reflect.get(window, "__atlasPerf");
     if (typeof state !== "object" || state === null)
       throw new Error("the collector is not installed");
-    const { lcp, shifts, longtasks, events, loafs } = state as Collector;
+    const { lcp, shifts, longtasks, events, loafs, inputAt } = state as Collector;
     const marks = [
       ...performance.getEntriesByType("mark"),
       ...performance.getEntriesByType("measure"),
@@ -117,22 +114,16 @@ export async function readRecord(page: Page): Promise<PageRecord> {
       .map((entry) => ({ name: entry.name, t: entry.startTime, d: entry.duration }));
     const fcp = performance.getEntriesByName("first-contentful-paint")[0]?.startTime;
     const navigation = performance.getEntriesByType("navigation")[0];
-    const nav =
-      navigation instanceof PerformanceNavigationTiming
-        ? {
-            ttfb: navigation.responseStart,
-            dcl: navigation.domContentLoadedEventEnd,
-            load: navigation.loadEventEnd,
-          }
-        : undefined;
-    return { lcp, shifts, longtasks, events, loafs, marks, fcp, nav };
+    const ttfb =
+      navigation instanceof PerformanceNavigationTiming ? navigation.responseStart : undefined;
+    return { lcp, shifts, longtasks, events, loafs, marks, fcp, ttfb, inputAt };
   });
 }
 
 export const pageNow = (page: Page): Promise<number> => page.evaluate(() => performance.now());
 
 export async function startFrames(page: Page): Promise<void> {
-  await page.evaluate((key) => {
+  await page.evaluate(async (key) => {
     const state: unknown = Reflect.get(window, key);
     if (typeof state !== "object" || state === null) return;
     const frames: Array<number> = [];
@@ -142,7 +133,12 @@ export async function startFrames(page: Page): Promise<void> {
       frames.push(time);
       requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame((time) => {
+        tick(time);
+        resolve();
+      }),
+    );
   }, KEY);
 }
 
@@ -159,42 +155,11 @@ export async function stopFrames(page: Page): Promise<ReadonlyArray<number>> {
   }, KEY);
 }
 
-// Resolves with the page time of the first frame after the page changes outside the map, or
-// undefined after `timeout` ms. Call before the action; `fire` returns the action's start time and
-// opens the watch, so changes made before the action do not count.
-export async function armPaintAfterChange(page: Page, timeout: number) {
-  const handle = await page.evaluateHandle((timeout) => {
-    let open = false;
-    const done = new Promise<number | undefined>((resolve) => {
-      const timer = setTimeout(() => {
-        observer.disconnect();
-        resolve(undefined);
-      }, timeout);
-      const observer = new MutationObserver((records) => {
-        const outside = records.some((record) => {
-          const node =
-            record.target instanceof Element ? record.target : record.target.parentElement;
-          return node !== null && node.closest('[role="application"]') === null;
-        });
-        if (!open || !outside) return;
-        observer.disconnect();
-        clearTimeout(timer);
-        requestAnimationFrame(() => setTimeout(() => resolve(performance.now()), 0));
-      });
-      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-    });
-    return {
-      done,
-      fire: () => {
-        open = true;
-        return performance.now();
-      },
-    };
-  }, timeout);
-  const t0 = await handle.evaluate((watch) => watch.fire());
-  return async (): Promise<{ readonly t0: number; readonly at: number | undefined }> => {
-    const at = await handle.evaluate((watch) => watch.done);
-    await handle.dispose();
-    return { t0, at };
-  };
-}
+// Cross the paint boundary even when consecutive queries render the same suggestions.
+export const afterPaint = (page: Page): Promise<number> =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now()))),
+      ),
+  );

@@ -22,16 +22,15 @@ import {
   throttle,
 } from "./cdp.ts";
 import {
-  armPaintAfterChange,
+  afterPaint,
   installCollector,
   pageNow,
   readRecord,
   startFrames,
   stopFrames,
-  type PageRecord,
 } from "./page.ts";
-import { machineLoad } from "./load.ts";
-import { type FrameStats, frameStats, round, sum } from "./stats.ts";
+import { CONTENDED_PCT, machineLoad } from "./load.ts";
+import { type FrameStats, frameStats, layoutShiftScore, median, round, sum } from "./stats.ts";
 import type { Targets } from "./targets.ts";
 
 export interface Settings {
@@ -104,6 +103,7 @@ async function open(
   await context.addInitScript(installCollector);
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
+  page.setDefaultNavigationTimeout(120_000);
   const cdp = await context.newCDPSession(page);
   const log = new NetworkLog(cdp);
   await throttle(cdp, network);
@@ -112,76 +112,74 @@ async function open(
 
 const regionUrl = (
   settings: Settings,
-  camera?: { x: number; y: number; res: number },
-  extra = "",
+  camera?: { x: number; y: number; res: number; floor?: string },
 ) =>
   `${settings.origin}/${settings.targets.largest.id}${
     camera === undefined
-      ? extra === ""
-        ? ""
-        : `?${extra}`
-      : `?x=${round(camera.x, 0)}&y=${round(camera.y, 0)}&res=${round(camera.res, 3)}${extra === "" ? "" : `&${extra}`}`
+      ? ""
+      : `?x=${camera.x}&y=${camera.y}&res=${camera.res}${camera.floor === undefined ? "" : "&floor=" + encodeURIComponent(camera.floor)}`
   }`;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const markAfter = (record: PageRecord, name: string, after = 0) =>
-  record.marks.find((mark) => mark.name === name && mark.t >= after)?.t;
-
-// Waits for the load event, the region's milestones when it is a region, and 1.5 s without a
-// request in flight; at most `limit` ms.
-async function settle(session: Session, region: boolean, limit = 60_000, after = 0): Promise<void> {
-  const deadline = Date.now() + limit;
+async function settle(session: Session, region: boolean): Promise<void> {
+  if (region)
+    await session.page.waitForFunction(
+      () =>
+        ["atlas:pins-drawn", "atlas:map-complete"].every(
+          (name) => performance.getEntriesByName(name).length > 0,
+        ),
+      undefined,
+      { timeout: 120_000 },
+    );
+  const deadline = Date.now() + 120_000;
+  let last = session.network.lastActivity();
   let quietSince = Date.now();
   while (Date.now() < deadline) {
-    await sleep(250);
-    if (session.network.inflight() > 0) {
+    await sleep(200);
+    const activity = session.network.lastActivity();
+    if (session.network.inflight() > 0 || activity !== last) {
+      last = activity;
       quietSince = Date.now();
-      continue;
-    }
-    if (region) {
-      const record = await readRecord(session.page).catch(() => undefined);
-      if (record === undefined || markAfter(record, "atlas:pins-drawn", after) === undefined)
-        continue;
-    }
-    if (Date.now() - quietSince >= 1500) return;
+    } else if (Date.now() - quietSince >= 1500) return;
   }
+  throw new Error("network did not settle");
 }
 
-// Work counts hold up better than wall-clock times on a busy machine: the page's main-thread task,
-// script, layout and style time, how many layouts and style recalculations it ran, and how busy the
-// whole machine was meanwhile (docs/performance.md, Contention).
-async function counted<T>(session: Session, body: () => Promise<T>): Promise<T> {
+async function counted<T extends { values: Record<string, number> }>(
+  session: Session,
+  body: () => Promise<T>,
+): Promise<T> {
   const load = machineLoad();
-  const before = await metrics(session.cdp).catch(() => undefined);
+  const before = await metrics(session.cdp);
   const value = await body();
-  const after = await metrics(session.cdp).catch(() => undefined);
-  const values =
-    typeof value === "object" && value !== null && "values" in value ? value.values : undefined;
-  if (typeof values === "object" && values !== null) {
-    const delta = (key: string, scale = 1) =>
-      before === undefined || after === undefined
-        ? Number.NaN
-        : // A reload starts the page's counters again from zero.
-          round(
-            ((after[key] ?? 0) -
-              ((after[key] ?? 0) < (before[key] ?? 0) ? 0 : (before[key] ?? 0))) *
-              scale,
-          );
-    Object.assign(values, {
-      workTaskMs: delta("TaskDuration", 1000),
-      workScriptMs: delta("ScriptDuration", 1000),
-      workLayoutMs: delta("LayoutDuration", 1000),
-      workStyleMs: delta("RecalcStyleDuration", 1000),
-      layouts: delta("LayoutCount"),
-      styleRecalcs: delta("RecalcStyleCount"),
-      machineCpuPct: load(),
-    });
-  }
+  const after = await metrics(session.cdp);
+  const machineCpuPct = load();
+  const work = workCounters(before, after);
+  Object.assign(value.values, {
+    ...work,
+    machineCpuPct,
+    contendedRuns: machineCpuPct > CONTENDED_PCT ? 1 : 0,
+  });
   return value;
 }
 
-async function profiled<T>(
+export function workCounters(before: Record<string, number>, after: Record<string, number>) {
+  // Chromium resets the whole set on navigation, even if a warm load does more work.
+  const navigated = after["NavigationStart"] !== before["NavigationStart"];
+  const delta = (key: string, scale = 1) =>
+    round(((after[key] ?? 0) - (navigated ? 0 : (before[key] ?? 0))) * scale);
+  return {
+    workTaskMs: delta("TaskDuration", 1000),
+    workScriptMs: delta("ScriptDuration", 1000),
+    workLayoutMs: delta("LayoutDuration", 1000),
+    workStyleMs: delta("RecalcStyleDuration", 1000),
+    layouts: delta("LayoutCount"),
+    styleRecalcs: delta("RecalcStyleCount"),
+  };
+}
+
+async function profiled<T extends { values: Record<string, number> }>(
   settings: Settings,
   session: Session,
   name: string,
@@ -190,9 +188,15 @@ async function profiled<T>(
   if (!settings.profile.has(name)) return { value: await counted(session, body) };
   await startTrace(session.cdp);
   await startProfile(session.cdp);
-  const value = await counted(session, body);
-  const cpu = await stopProfile(session.cdp);
-  const trace = await stopTrace(session.cdp);
+  let value: T;
+  let cpu;
+  let trace;
+  try {
+    value = await counted(session, body);
+  } finally {
+    cpu = await stopProfile(session.cdp);
+    trace = await stopTrace(session.cdp);
+  }
   const folder = join(settings.out, "profiles");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, `${name}.cpuprofile`), JSON.stringify(cpu));
@@ -213,8 +217,9 @@ function bytesByType(session: Session) {
     const type = request.url.includes("/data/") && request.type === "Fetch" ? "Data" : request.type;
     const group = (groups[type] ??= { count: 0, kB: 0 });
     group.count += 1;
-    group.kB = round(group.kB + request.bytes / 1024);
+    group.kB += request.bytes / 1024;
   }
+  for (const group of Object.values(groups)) group.kB = round(group.kB);
   return groups;
 }
 
@@ -228,13 +233,14 @@ async function startMetrics(session: Session): Promise<Omit<Result, "name" | "gr
   const after = record.longtasks.filter((task) => task.t >= fcp);
   const scripts = session.network.list().filter((request) => request.type === "Script");
   const values: Record<string, number> = {
-    ttfb: round(record.nav?.ttfb ?? Number.NaN),
+    ttfb: round(record.ttfb ?? Number.NaN),
     fcp: round(fcp),
     lcp: round(lcp),
-    cls: round(sum(record.shifts.filter((shift) => !shift.input).map((shift) => shift.value)), 3),
+    cls: layoutShiftScore(record.shifts),
     tbt: round(sum(after.map((task) => Math.max(0, task.d - 50)))),
     longTasks: record.longtasks.length,
     longestTask: round(Math.max(0, ...record.longtasks.map((task) => task.d))),
+    cachedRequests: session.network.list().filter((request) => request.cached).length,
     jsRequests: scripts.length,
     jsKB: round(sum(scripts.map((request) => request.bytes)) / 1024),
     jsExecMs: round((counters["ScriptDuration"] ?? 0) * 1000),
@@ -253,7 +259,7 @@ async function startMetrics(session: Session): Promise<Omit<Result, "name" | "gr
     ["mapComplete", "atlas:map-complete"],
     ["panelReady", "atlas:panel-interactive"],
   ] as const) {
-    const at = markAfter(record, mark);
+    const at = record.marks.find((entry) => entry.name === mark)?.t;
     if (at !== undefined) values[key] = round(at);
   }
   return { values, bytes: bytesByType(session) };
@@ -271,35 +277,37 @@ async function startScenario(
   const warmName = `start-${page}-${size}-warm`;
   const cold: Array<Result> = [];
   const warm: Array<Result> = [];
+  const wantCold = settings.only?.test(coldName) ?? true;
+  const wantWarm = settings.only?.test(warmName) ?? true;
   for (let run = 0; run < settings.runs; run += 1) {
     const session = await open(settings, viewport);
-    try {
-      const { value, profile } = await profiled(
-        settings,
-        session,
-        run === 0 ? coldName : "",
-        async () => {
-          await session.page.goto(`${settings.origin}${path}`, {
-            waitUntil: "load",
-            timeout: 120_000,
-          });
-          await settle(session, region);
-          return startMetrics(session);
-        },
-      );
+    const navigate = async () => {
+      const response = await session.page.goto(`${settings.origin}${path}`, { waitUntil: "load" });
+      if (!response?.ok()) throw new Error(`navigation failed: ${response?.status()}`);
+      if (page === "item" || page === "bestiary") {
+        const dialog = session.page.getByRole("dialog").first();
+        await dialog.getByRole("heading").first().waitFor();
+        const loading = page === "item" ? en.items.loading : en.monster.browse.loading;
+        await dialog.getByText(loading, { exact: true }).waitFor({ state: "hidden" });
+      }
+      await settle(session, region);
+    };
+    const measure = async (name: string, first: boolean): Promise<Result> => {
+      session.network.clear();
+      const { value, profile } = await profiled(settings, session, first ? name : "", async () => {
+        await navigate();
+        return startMetrics(session);
+      });
       const document = session.network.list().find((request) => request.type === "Document");
-      const record = await readRecord(session.page);
-      const target = markAfter(record, region ? "atlas:pins-drawn" : "atlas:panel-interactive");
+      const target = value.values["pinsDrawn"] ?? value.values["panelReady"] ?? value.values["lcp"];
       const until =
-        document === undefined
-          ? Number.POSITIVE_INFINITY
-          : document.start + (target ?? record.lcp.at(-1)?.t ?? 1e9) / 1000;
-      cold.push({
-        name: coldName,
+        document === undefined || target === undefined ? Infinity : document.start + target / 1000;
+      return {
+        name,
         group: "start",
         status: "ok",
         ...value,
-        ...(run === 0
+        ...(first && name === coldName
           ? {
               criticalPath: criticalPath(
                 session.network
@@ -313,31 +321,27 @@ async function startScenario(
             }
           : {}),
         ...(profile === undefined ? {} : { profile }),
-      });
-      session.network.clear();
-      const again = await profiled(settings, session, run === 0 ? warmName : "", async () => {
-        await session.page.goto(`${settings.origin}${path}`, {
-          waitUntil: "load",
-          timeout: 120_000,
-        });
-        await settle(session, region);
-        return startMetrics(session);
-      });
-      warm.push({
-        name: warmName,
-        group: "start",
-        status: "ok",
-        ...again.value,
-        ...(again.profile === undefined ? {} : { profile: again.profile }),
-      });
+      };
+    };
+    try {
+      if (wantCold)
+        cold.push(
+          await measure(
+            coldName,
+            cold.every((r) => r.status !== "ok"),
+          ),
+        );
+      else await navigate();
+      if (wantWarm)
+        warm.push(
+          await measure(
+            warmName,
+            warm.every((r) => r.status !== "ok"),
+          ),
+        );
     } catch (error) {
-      cold.push({
-        name: coldName,
-        group: "start",
-        status: "failed",
-        note: String(error).slice(0, 200),
-        values: {},
-      });
+      if (wantCold && cold.length === run) cold.push(failure(coldName, "start", error));
+      if (wantWarm) warm.push(failure(warmName, "start", error));
     } finally {
       await session.context.close();
     }
@@ -345,9 +349,16 @@ async function startScenario(
   return [summarise(cold), summarise(warm)].filter((result) => result !== undefined);
 }
 
+const failure = (name: string, group: string, error: unknown): Result => ({
+  name,
+  group,
+  status: "failed",
+  note: String(error).slice(0, 240),
+  values: {},
+});
+
 function medianFrames(runs: ReadonlyArray<FrameStats>): FrameStats {
-  const mid = (key: keyof FrameStats) =>
-    runs.map((run) => run[key]).toSorted((a, b) => a - b)[Math.floor((runs.length - 1) / 2)] ?? 0;
+  const mid = (key: keyof FrameStats) => median(runs.map((run) => run[key]));
   return {
     frames: mid("frames"),
     p50: mid("p50"),
@@ -359,25 +370,24 @@ function medianFrames(runs: ReadonlyArray<FrameStats>): FrameStats {
 }
 
 // One result per scenario: the median of each value over the runs that succeeded.
-function summarise(runs: ReadonlyArray<Result>): Result | undefined {
+export function summarise(runs: ReadonlyArray<Result>): Result | undefined {
   const ok = runs.filter((run) => run.status === "ok");
-  const [first] = ok.length > 0 ? ok : runs;
+  const first = ok[0] ?? runs.find((run) => run.status === "failed") ?? runs[0];
   if (first === undefined) return undefined;
   const values: Record<string, number> = {};
-  for (const key of Object.keys(first.values)) {
-    const all = ok
-      .map((run) => run.values[key])
-      .filter((value): value is number => value !== undefined && Number.isFinite(value));
-    values[key] =
-      all.length === 0
-        ? Number.NaN
-        : round(all.toSorted((a, b) => a - b)[Math.floor((all.length - 1) / 2)] ?? Number.NaN);
+  for (const key of new Set(ok.flatMap((run) => Object.keys(run.values)))) {
+    values[key] = median(ok.map((run) => run.values[key] ?? Number.NaN));
   }
+  values["failedRuns"] = runs.filter((run) => run.status === "failed").length;
+  values["contendedRuns"] = ok.filter(
+    (run) => (run.values["machineCpuPct"] ?? 0) > CONTENDED_PCT,
+  ).length;
   const bytes: Record<string, { count: number; kB: number }> = {};
-  for (const key of Object.keys(first.bytes ?? {})) {
-    const all = ok.map((run) => run.bytes?.[key]).filter((value) => value !== undefined);
-    const mid = all.toSorted((a, b) => a.kB - b.kB)[Math.floor((all.length - 1) / 2)];
-    if (mid !== undefined) bytes[key] = mid;
+  for (const key of new Set(ok.flatMap((run) => Object.keys(run.bytes ?? {})))) {
+    bytes[key] = {
+      count: median(ok.map((run) => run.bytes?.[key]?.count ?? 0)),
+      kB: median(ok.map((run) => run.bytes?.[key]?.kB ?? 0)),
+    };
   }
   const frameRuns = ok.flatMap((run) => (run.frames === undefined ? [] : [run.frames]));
   const frames = frameRuns.length === 0 ? undefined : medianFrames(frameRuns);
@@ -407,12 +417,21 @@ async function mapBox(page: Page) {
   return {
     x: box.x + box.width * 0.62,
     y: box.y + box.height * 0.5,
-    width: box.width,
-    height: box.height,
   };
 }
 
 type Action = (page: Page, cdp: CDPSession) => Promise<void>;
+
+// The map writes its camera to the URL on OpenLayers moveend.
+async function waitForMove(page: Page, before: URLSearchParams, key: "x" | "y" | "res") {
+  await page.waitForFunction(
+    ({ key, previous }) => {
+      const current = new URL(location.href).searchParams.get(key);
+      return current !== null && current !== previous;
+    },
+    { key, previous: before.get(key) },
+  );
+}
 
 const pan: Action = async (page) => {
   const box = await mapBox(page);
@@ -421,43 +440,44 @@ const pan: Action = async (page) => {
     [0, -200],
     [300, 200],
   ] as const) {
+    const before = new URL(page.url()).searchParams;
     await page.mouse.move(box.x, box.y);
     await page.mouse.down();
     for (let step = 1; step <= 30; step += 1) {
       await page.mouse.move(box.x + (dx * step) / 30, box.y + (dy * step) / 30);
     }
     await page.mouse.up();
-    await sleep(300);
+    await waitForMove(page, before, dx === 0 ? "y" : "x");
   }
 };
 
-const pinch: Action = async (page, cdp) => {
-  const box = await mapBox(page);
-  for (const scaleFactor of [2, 0.5, 2, 0.5]) {
-    await cdp.send("Input.synthesizePinchGesture", {
-      x: box.x,
-      y: box.y,
-      scaleFactor,
-      relativeSpeed: 600,
-      gestureSourceType: "mouse",
-    });
-    // Past the map's zoom limits the gesture zooms the page itself, which moves the next one off it.
-    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
-    await sleep(300);
-  }
-};
-
-const wheel: Action = async (page) => {
-  const box = await mapBox(page);
-  await page.mouse.move(box.x, box.y);
-  for (const direction of [-1, 1, -1, 1]) {
-    for (let tick = 0; tick < 8; tick += 1) {
-      await page.mouse.wheel(0, direction * 100);
-      await sleep(16);
+const zoomGesture =
+  (pinch: boolean): Action =>
+  async (page, cdp) => {
+    const box = await mapBox(page);
+    await page.mouse.move(box.x, box.y);
+    for (const direction of [-1, 1, -1, 1]) {
+      const before = new URL(page.url()).searchParams;
+      for (let tick = 0; tick < 8; tick += 1) {
+        if (pinch) {
+          // Chromium delivers a trackpad pinch to the map as a Ctrl+wheel event.
+          await cdp.send("Input.dispatchMouseEvent", {
+            type: "mouseWheel",
+            x: box.x,
+            y: box.y,
+            deltaX: 0,
+            deltaY: direction * 12,
+            modifiers: 2,
+          });
+        } else await page.mouse.wheel(0, direction * 100);
+        await sleep(16);
+      }
+      // Zooming in may already be at the limit. The following zoom out must move.
+      if (direction === 1) await waitForMove(page, before, "res");
+      await sleep(200);
     }
-    await sleep(500);
-  }
-};
+  };
+const wheel = zoomGesture(false);
 
 const searchBox = (page: Page) => page.getByRole("combobox", { name: en.search.label });
 
@@ -471,24 +491,35 @@ async function focusSearch(page: Page): Promise<Locator> {
   return box;
 }
 
-const flyTo =
-  (query: string): Action =>
-  async (page) => {
-    const box = await focusSearch(page);
-    await box.fill(query);
-    const places = page.getByRole("group", { name: en.search.groups.places }).getByRole("option");
-    const option = (await places.count()) > 0 ? places.first() : page.getByRole("option").first();
-    await option.waitFor({ timeout: 15_000 });
+async function prepareFlight(page: Page, targets: Targets): Promise<Action> {
+  const destination = targets.largest.destination;
+  if (destination === undefined) throw new Error("no named signpost for this region");
+  const box = await focusSearch(page);
+  await box.fill(destination.query);
+  const option = page.locator(`[data-result-id="spot:${destination.spot}"]`);
+  await option.waitFor();
+  const start = new URL(page.url()).searchParams;
+  const camera = [start.get("x"), start.get("y")];
+  return async () => {
     await option.click();
-    await sleep(1500);
-    await page.keyboard.press("Escape");
+    await page.waitForFunction(
+      ({ camera, sel }) => {
+        const params = new URL(location.href).searchParams;
+        return (
+          params.get("sel") === sel &&
+          (params.get("x") !== camera[0] || params.get("y") !== camera[1])
+        );
+      },
+      { camera, sel: destination.sel },
+    );
   };
+}
 
 async function framesOf(page: Page, cdp: CDPSession, action: Action) {
   const t0 = await pageNow(page);
   await startFrames(page);
   await action(page, cdp);
-  await sleep(500);
+  await afterPaint(page);
   const frames = await stopFrames(page);
   const record = await readRecord(page);
   const tasks = record.longtasks.filter((task) => task.t >= t0);
@@ -511,88 +542,53 @@ async function showAllFilters(page: Page): Promise<void> {
 }
 
 async function mapScenarios(settings: Settings): Promise<ReadonlyArray<Result>> {
-  const { bounds, finest } = settings.targets.largest;
+  const { bounds, finest, coarsest } = settings.targets.largest;
   const x = (bounds.minX + bounds.maxX) / 2;
   const y = (bounds.minY + bounds.maxY) / 2;
-  const low = (bounds.maxX - bounds.minX) / DESKTOP.width;
-  const high = Math.max(finest, 0.05);
-  const zooms = { low, mid: Math.sqrt(low * high), high } as const;
+  const zooms = { low: coarsest, mid: Math.sqrt(coarsest * finest), high: finest };
   const results: Array<Result> = [];
   for (const mode of ["default", "all"] as const) {
     for (const [zoom, res] of Object.entries(zooms)) {
-      const names = ["pan", "pinch", "wheel", "flyto"].map(
-        (action) => `map-${action}-${zoom}-${mode}`,
-      );
-      if (settings.only !== undefined && !names.some((name) => settings.only?.test(name) === true))
-        continue;
-      const session = await open(settings, DESKTOP);
-      try {
-        await prepare();
-      } catch (error) {
-        results.push(
-          ...names.map((name) => ({
-            name,
-            group: "map",
-            status: "failed" as const,
-            note: `setup: ${String(error).slice(0, 180)}`,
-            values: {},
-          })),
-        );
-        await session.context.close();
-        continue;
-      }
-      async function prepare() {
-        await session.page.goto(regionUrl(settings, { x, y, res }), {
-          waitUntil: "load",
-          timeout: 120_000,
-        });
-        await settle(session, true);
-        if (mode === "all") {
-          await showAllFilters(session.page);
-          await settle(session, false, 20_000);
-        }
-      }
-      try {
-        for (const [action, run] of [
-          ["pan", pan],
-          ["pinch", pinch],
-          ["wheel", wheel],
-          ["flyto", flyTo(settings.query)],
-        ] as const) {
-          const name = `map-${action}-${zoom}-${mode}`;
-          if (settings.only !== undefined && !settings.only.test(name)) continue;
-          const attempts: Array<Result> = [];
-          for (let attempt = 0; attempt < settings.runs; attempt += 1) {
-            try {
-              const { value, profile } = await profiled(settings, session, name, () =>
-                framesOf(session.page, session.cdp, run),
-              );
-              attempts.push({
-                name,
-                group: "map",
-                status: "ok",
-                ...value,
-                ...(profile === undefined ? {} : { profile }),
-              });
-            } catch (error) {
-              attempts.push({
-                name,
-                group: "map",
-                status: "failed",
-                note: String(error).slice(0, 200),
-                values: {},
-              });
+      for (const [action, run] of [
+        ["pan", pan],
+        ["pinch", zoomGesture(true)],
+        ["wheel", wheel],
+        ["flyto", undefined],
+      ] as const) {
+        const name = `map-${action}-${zoom}-${mode}`;
+        if (settings.only !== undefined && !settings.only.test(name)) continue;
+        const attempts: Array<Result> = [];
+        for (let attempt = 0; attempt < settings.runs; attempt += 1) {
+          const session = await open(settings, DESKTOP);
+          try {
+            await session.page.goto(regionUrl(settings, { x, y, res }));
+            await settle(session, true);
+            if (mode === "all") {
+              await showAllFilters(session.page);
+              await settle(session, false);
             }
-            // The next action starts from the same camera.
-            await session.page.goto(regionUrl(settings, { x, y, res }), { waitUntil: "load" });
-            await settle(session, true, 30_000);
-            if (mode === "all") await settle(session, false, 10_000);
+            const gesture = run ?? (await prepareFlight(session.page, settings.targets));
+            const { value, profile } = await profiled(
+              settings,
+              session,
+              attempts.some((r) => r.status === "ok") ? "" : name,
+              () => framesOf(session.page, session.cdp, gesture),
+            );
+            attempts.push({
+              name,
+              group: "map",
+              status: "ok",
+              ...value,
+              ...(profile === undefined ? {} : { profile }),
+            });
+          } catch (error) {
+            attempts.push(failure(name, "map", error));
+          } finally {
+            await session.context.close();
           }
-          const summary = summarise(attempts);
-          if (summary !== undefined) results.push(summary);
         }
-      } finally {
-        await session.context.close();
+        const summary = summarise(attempts);
+        if (summary !== undefined) results.push(summary);
       }
     }
   }
@@ -609,21 +605,22 @@ async function interact(
   ready: () => Promise<unknown>,
 ): Promise<{ values: Record<string, number>; frames: FrameStats }> {
   const { page } = session;
-  const t0 = await pageNow(page);
   await startFrames(page);
+  const t0 = await pageNow(page);
   await action();
   await ready();
-  const readyAt = await pageNow(page);
-  await sleep(400);
+  const readyAt = await afterPaint(page);
   const frames = await stopFrames(page);
   const record = await readRecord(page);
-  const events = record.events.filter((event) => event.t >= t0 - 5 && event.id > 0);
-  const tasks = record.longtasks.filter((task) => task.t >= t0 - 5);
+  const events = record.events.filter((event) => event.t >= t0 && event.id > 0);
+  const tasks = record.longtasks.filter((task) => task.t >= t0);
   return {
     values: {
       inp: round(Math.max(0, ...events.map((event) => event.d))),
       inputDelay: round(Math.max(0, ...events.map((event) => event.input))),
-      readyMs: round(readyAt - t0),
+      readyMs: round(
+        readyAt - (record.inputAt !== undefined && record.inputAt >= t0 ? record.inputAt : t0),
+      ),
       longTasks: tasks.length,
       longestTask: round(Math.max(0, ...tasks.map((task) => task.d))),
     },
@@ -631,41 +628,80 @@ async function interact(
   };
 }
 
-const visibleTabPanel = (page: Page) => page.locator('[role="tabpanel"]:not([hidden])').last();
+const tabFor = (page: Page, label: string) => page.getByRole("tab", { name: label, exact: true });
+const panelFor = (page: Page, label: string) =>
+  page.getByRole("tabpanel", { name: label, exact: true });
+
+async function tabReady(page: Page, label: string) {
+  const panel = panelFor(page, label);
+  if (label === en.filters.heading)
+    await panel.getByRole("button", { name: en.filters.actions, exact: true }).waitFor();
+  else if (label === en.seo.guide.tab) await panel.getByRole("article").waitFor();
+  else await panel.getByRole("searchbox").first().waitFor();
+}
+
+async function openTab(page: Page, label: string) {
+  const tab = tabFor(page, label);
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+  await tabReady(page, label);
+  return panelFor(page, label);
+}
+
+async function typeQuery(page: Page, query: string) {
+  const values: Record<string, number> = {};
+  const box = await focusSearch(page);
+  await box.fill("");
+  const results = page
+    .locator("[data-result-id]")
+    .first()
+    .or(page.getByText(en.search.noResults, { exact: true }))
+    .first();
+  let typed = "";
+  const letters = Array.from(new Intl.Segmenter().segment(query), (part) => part.segment);
+  for (const [index, letter] of letters.entries()) {
+    const t0 = await pageNow(page);
+    await box.pressSequentially(letter);
+    typed += letter;
+    if ((await box.inputValue()) !== typed) throw new Error("search input lost a character");
+    if (typed.trim() !== "") await results.waitFor();
+    const at = await afterPaint(page);
+    const record = await readRecord(page);
+    const events = record.events.filter((event) => event.t >= t0 && event.id > 0);
+    const paint = round(
+      at - (record.inputAt !== undefined && record.inputAt >= t0 ? record.inputAt : t0),
+    );
+    const inp = Math.max(0, ...events.map((event) => event.d));
+    values[`paint${index + 1}`] = paint;
+    values[`inp${index + 1}`] = inp;
+    values["maxPaint"] = Math.max(values["maxPaint"] ?? 0, paint);
+    values["maxInp"] = Math.max(values["maxInp"] ?? 0, inp);
+  }
+  return { values };
+}
+
+type Measure = () => Promise<{ values: Record<string, number>; frames?: FrameStats }>;
+type Prepare = (session: Session) => Promise<Measure | string>;
 
 async function interactionScenarios(settings: Settings): Promise<ReadonlyArray<Result>> {
   const results: Array<Result> = [];
-  const { only } = settings;
-  if (
-    only !== undefined &&
-    ![
-      "tab-quests",
-      "tab-gwent",
-      "tab-items",
-      "tab-bestiary",
-      "tab-guide",
-      "tab-filters",
-      "pin-card",
-      "search-typing",
-      "select-quest",
-      "monster-view",
-      "monster-dialog",
-      "item-view",
-      "floor-1",
-      "floor-2",
-      "switch-region",
-      "switch-language",
-    ].some((name) => only.test(name))
-  )
-    return results;
-  const record = async (
+  const { largest } = settings.targets;
+  const scenario = async (
     name: string,
-    session: Session,
-    body: () => Promise<{ values: Record<string, number>; frames: FrameStats }>,
+    prepare: Prepare,
+    camera?: { x: number; y: number; res: number; floor?: string },
   ) => {
     if (settings.only !== undefined && !settings.only.test(name)) return;
+    settings.log(name);
+    const session = await open(settings, DESKTOP);
     try {
-      const { value, profile } = await profiled(settings, session, name, body);
+      await session.page.goto(regionUrl(settings, camera));
+      await settle(session, true);
+      const measure = await prepare(session);
+      if (typeof measure === "string") {
+        results.push({ name, group: "interaction", status: "skipped", note: measure, values: {} });
+        return;
+      }
+      const { value, profile } = await profiled(settings, session, name, measure);
       results.push({
         name,
         group: "interaction",
@@ -674,353 +710,155 @@ async function interactionScenarios(settings: Settings): Promise<ReadonlyArray<R
         ...(profile === undefined ? {} : { profile }),
       });
     } catch (error) {
-      results.push({
-        name,
-        group: "interaction",
-        status: "failed",
-        note: String(error).slice(0, 200),
-        values: {},
-      });
+      results.push(failure(name, "interaction", error));
+    } finally {
+      await session.context.close();
     }
   };
-  const { largest } = settings.targets;
-  const session = await open(settings, DESKTOP);
-  const { page } = session;
-  const guard = async (name: string, body: () => Promise<void>) => {
-    try {
-      await body();
-    } catch (error) {
-      results.push({
-        name,
-        group: "interaction",
-        status: "failed",
-        note: String(error).slice(0, 200),
-        values: {},
-      });
-      await page.keyboard.press("Escape").catch(() => undefined);
-    }
-  };
-  try {
-    await page.goto(regionUrl(settings), { waitUntil: "load", timeout: 120_000 });
-    await settle(session, true);
+  const click =
+    (session: Session, target: Locator, ready: () => Promise<unknown>): Measure =>
+    () =>
+      interact(session, () => target.click(), ready);
 
-    const tabs: ReadonlyArray<readonly [string, string]> = [
-      ["quests", en.quests.heading],
-      ["gwent", en.gwent.checklist.heading],
-      ["items", en.items.browse.heading],
-      ["bestiary", en.monster.browse.tab],
-      ["guide", en.seo.guide.tab],
-      ["filters", en.filters.heading],
-    ];
-    for (const [id, label] of tabs) {
-      const tab = page.getByRole("tab", { name: label, exact: true });
-      if ((await tab.count()) === 0) {
-        results.push({
-          name: `tab-${id}`,
-          group: "interaction",
-          status: "skipped",
-          note: "no such tab",
-          values: {},
-        });
-        continue;
+  for (const [id, label] of [
+    ["quests", en.quests.heading],
+    ["gwent", en.gwent.checklist.heading],
+    ["items", en.items.browse.heading],
+    ["bestiary", en.monster.browse.tab],
+    ["guide", en.seo.guide.tab],
+    ["filters", en.filters.heading],
+  ] as const) {
+    await scenario(`tab-${id}`, async (session) => {
+      const { page } = session;
+      const tab = tabFor(page, label);
+      if (!(await tab.isVisible())) return "no such tab";
+      if ((await tab.getAttribute("aria-selected")) === "true") {
+        await tab.click();
+        await panelFor(page, label).waitFor({ state: "hidden" });
       }
-      await record(`tab-${id}`, session, () =>
+      return click(session, tab, () => tabReady(page, label));
+    });
+  }
+
+  const pin = largest.pins.find((p) => p.id === largest.destination?.sel) ?? largest.pins[0];
+  await scenario(
+    "pin-card",
+    async (session) => {
+      if (pin === undefined) return "no pins";
+      const { page } = session;
+      const map = await mapLocator(page).boundingBox();
+      if (map === null) throw new Error("no map");
+      return () =>
         interact(
           session,
-          () => tab.click(),
-          async () => {
-            await page.waitForFunction(
-              () => document.querySelector('[role="tabpanel"]:not([hidden])') !== null,
-            );
-            await settle(session, false, 20_000);
-          },
-        ),
+          () => page.mouse.click(map.x + map.width / 2, map.y + map.height / 2),
+          () => page.getByRole("region", { name: en.feature.card }).waitFor(),
+        );
+    },
+    pin === undefined ? undefined : { ...pin, res: largest.finest },
+  );
+
+  await scenario(
+    "search-typing",
+    async ({ page }) =>
+      () =>
+        typeQuery(page, settings.query),
+  );
+  await scenario("select-quest", async (session) => {
+    const { page } = session;
+    const panel = await openTab(page, en.quests.heading);
+    const quest = panel.locator("li button").first();
+    await quest.waitFor();
+    return click(session, quest, () =>
+      panel.getByRole("button", { name: en.quests.back, exact: true }).waitFor(),
+    );
+  });
+
+  for (const name of ["monster-view", "monster-dialog"]) {
+    await scenario(name, async (session) => {
+      const { page } = session;
+      const panel = await openTab(page, en.monster.browse.tab);
+      const monster = panel.getByRole("button", { name: named(en.monster.browse.choose) }).first();
+      await monster.waitFor();
+      const full = page.getByRole("button", { name: en.monster.full.open }).first();
+      if (name === "monster-view") return click(session, monster, () => full.waitFor());
+      await monster.click();
+      await full.waitFor();
+      return click(session, full, () =>
+        page.getByRole("dialog").getByRole("heading").first().waitFor(),
       );
-    }
-
-    // A pin card: the pin nearest the centre, put in the middle of the map at a fine zoom.
-    await guard("pin-card", async () => {
-      const centre = {
-        x: (largest.bounds.minX + largest.bounds.maxX) / 2,
-        y: (largest.bounds.minY + largest.bounds.maxY) / 2,
-      };
-      const pin = largest.pins
-        .filter((candidate) => Number.isFinite(candidate.x))
-        .toSorted(
-          (a, b) =>
-            Math.hypot(a.x - centre.x, a.y - centre.y) - Math.hypot(b.x - centre.x, b.y - centre.y),
-        )[0];
-      if (pin !== undefined) {
-        await page.goto(
-          regionUrl(settings, { x: pin.x, y: pin.y, res: Math.max(largest.finest, 0.25) }),
-          { waitUntil: "load" },
-        );
-        await settle(session, true, 30_000);
-        const map = await mapLocator(page).boundingBox();
-        if (map !== null) {
-          await record("pin-card", session, () =>
-            interact(
-              session,
-              () => page.mouse.click(map.x + map.width / 2, map.y + map.height / 2),
-              () =>
-                page.getByRole("region", { name: en.feature.card }).waitFor({ timeout: 15_000 }),
-            ),
-          );
-        }
-        await page.keyboard.press("Escape");
-      }
     });
-
-    // Search: one keystroke at a time, input to the results' next paint.
-    await guard("search-typing", async () => {
-      await page.goto(regionUrl(settings), { waitUntil: "load" });
-      await settle(session, true, 30_000);
-      const box = await focusSearch(page);
-      await box.fill("");
-      const keystrokes: Array<number> = [];
-      const latencies: Array<number> = [];
-      for (const [index, letter] of settings.query.split("").entries()) {
-        if (settings.only !== undefined && !settings.only.test("search-typing")) break;
-        const painted = await armPaintAfterChange(page, 5000);
-        await page.keyboard.press(letter);
-        const { t0, at } = await painted();
-        if (at !== undefined) keystrokes.push(round(at - t0));
-        await sleep(index === settings.query.length - 1 ? 1500 : 350);
-        const events = (await readRecord(page)).events.filter(
-          (event) => event.t >= t0 - 5 && event.id > 0,
-        );
-        latencies.push(round(Math.max(0, ...events.map((event) => event.d))));
-      }
-      if (keystrokes.length > 0) {
-        const values: Record<string, number> = {};
-        keystrokes.forEach((ms, index) => (values[`paint${index + 1}`] = ms));
-        latencies.forEach((ms, index) => (values[`inp${index + 1}`] = ms));
-        values["maxPaint"] = Math.max(...keystrokes);
-        values["maxInp"] = Math.max(...latencies);
-        results.push({ name: "search-typing", group: "interaction", status: "ok", values });
-      }
-      await page.keyboard.press("Escape");
-    });
-
-    // A quest from the journal.
-    await guard("select-quest", async () => {
-      await page.getByRole("tab", { name: en.quests.heading, exact: true }).click();
-      const quest = visibleTabPanel(page).locator("li button").first();
-      if ((await quest.count()) > 0) {
-        await record("select-quest", session, () =>
-          interact(
-            session,
-            () => quest.click(),
-            () =>
-              page.waitForFunction(
-                () => new URL(location.href).searchParams.has("quest"),
-                undefined,
-                { timeout: 15_000 },
-              ),
-          ),
-        );
-      } else {
-        results.push({
-          name: "select-quest",
-          group: "interaction",
-          status: "skipped",
-          note: "no quest row",
-          values: {},
-        });
-      }
-    });
-
-    // A monster's full entry from the Bestiary tab.
-    await guard("monster-view", async () => {
-      await page.getByRole("tab", { name: en.monster.browse.tab, exact: true }).click();
-      const monster = page.getByRole("button", { name: named(en.monster.browse.choose) }).first();
-      if (
-        (await monster.count().catch(() => 0)) > 0 ||
-        (await monster.waitFor({ timeout: 15_000 }).then(
-          () => 1,
-          () => 0,
-        )) > 0
-      ) {
-        await record("monster-view", session, () =>
-          interact(
-            session,
-            () => monster.click(),
-            () =>
-              page
-                .getByRole("button", { name: en.monster.full.open })
-                .first()
-                .waitFor({ timeout: 15_000 }),
-          ),
-        );
-        const full = page.getByRole("button", { name: en.monster.full.open }).first();
-        if ((await full.count()) > 0) {
-          await record("monster-dialog", session, () =>
-            interact(
-              session,
-              () => full.click(),
-              () => page.getByRole("dialog").first().waitFor({ timeout: 15_000 }),
-            ),
-          );
-          await page.keyboard.press("Escape");
-        }
-      }
-    });
-
-    // An item's view from the Items tab.
-    await guard("item-view", async () => {
-      // The full bestiary entry before it is a modal dialog, which hides the tabs.
-      await page.keyboard.press("Escape");
-      await page
-        .getByRole("dialog")
-        .waitFor({ state: "hidden", timeout: 5_000 })
-        .catch(() => undefined);
-      await page.getByRole("tab", { name: en.items.browse.heading, exact: true }).click();
-      const item = page
-        .getByRole("button", { name: named(en.items.browse.choose) })
-        .or(page.getByRole("button", { name: named(en.items.browse.chooseCatalog) }))
-        .first();
-      if (
-        (await item.waitFor({ timeout: 20_000 }).then(
-          () => 1,
-          () => 0,
-        )) > 0
-      ) {
-        await record("item-view", session, () =>
-          interact(
-            session,
-            () => item.click(),
-            () =>
-              page
-                .getByRole("heading", { name: named(en.items.heading) })
-                .first()
-                .waitFor({ timeout: 15_000 }),
-          ),
-        );
-      }
-    });
-
-    // Floors of the interior with the most levels: the map shows its level picker when near.
-    await guard("floor-1", async () => {
-      if (largest.floors !== undefined) {
-        const { x, y } = largest.floors;
-        await page.goto(regionUrl(settings, { x, y, res: Math.max(largest.finest, 0.25) }), {
-          waitUntil: "load",
-        });
-        await settle(session, true, 30_000);
-        const levels = page.getByRole("group", { name: en.interior.levels }).getByRole("button");
-        const count = await levels
-          .first()
-          .waitFor({ timeout: 15_000 })
-          .then(
-            () => levels.count(),
-            () => 0,
-          );
-        if (count === 0) {
-          results.push({
-            name: "floor-1",
-            group: "interaction",
-            status: "skipped",
-            note: "no level picker",
-            values: {},
-          });
-        }
-        for (let index = count - 1; index >= Math.max(0, count - 4); index -= 1) {
-          await record(`floor-${count - index}`, session, () =>
-            interact(
-              session,
-              () => levels.nth(index).click(),
-              () =>
-                page
-                  .waitForFunction(
-                    () => new URL(location.href).searchParams.has("floor"),
-                    undefined,
-                    { timeout: 5000 },
-                  )
-                  .catch(() => undefined),
-            ),
-          );
-        }
-      } else {
-        results.push({
-          name: "floor-1",
-          group: "interaction",
-          status: "skipped",
-          note: "no interior with several levels",
-          values: {},
-        });
-      }
-    });
-
-    // Another region from the region switcher.
-    await guard("switch-region", async () => {
-      const second = settings.targets.regions[1];
-      if (second !== undefined) {
-        await page.goto(regionUrl(settings), { waitUntil: "load" });
-        await settle(session, true, 30_000);
-        const t0 = await pageNow(page);
-        await record("switch-region", session, () =>
-          interact(
-            session,
-            async () => {
-              await page
-                .getByRole("button", { name: named(en.region.switch) })
-                .first()
-                .click();
-              const item = page
-                .locator(
-                  `[role="menuitem"][href$="/${second}"], [role="menuitem"] a[href$="/${second}"]`,
-                )
-                .first();
-              if ((await item.count()) > 0) await item.click();
-              else await page.getByRole("menuitem").nth(1).click();
-            },
-            async () => {
-              await page.waitForFunction(
-                (after) =>
-                  performance
-                    .getEntriesByName("atlas:pins-drawn")
-                    .some((mark) => mark.startTime > after),
-                t0,
-                { timeout: 60_000 },
-              );
-            },
-          ),
-        );
-      }
-    });
-
-    // English to the second language and back.
-    await guard("switch-language", async () => {
-      await page.goto(regionUrl(settings), { waitUntil: "load" });
-      await settle(session, true, 30_000);
-      const language = page.getByRole("button", { name: named(en.language.choose) }).first();
-      if ((await language.count()) > 0) {
-        await record("switch-language", session, () =>
-          interact(
-            session,
-            async () => {
-              await language.click();
-              await page.locator('[role="menuitemradio"]:not([lang="en"])').first().click();
-            },
-            () =>
-              page.waitForFunction(() => document.documentElement.lang !== "en", undefined, {
-                timeout: 30_000,
-              }),
-          ),
-        );
-      } else {
-        results.push({
-          name: "switch-language",
-          group: "interaction",
-          status: "skipped",
-          note: "no language menu",
-          values: {},
-        });
-      }
-    });
-  } finally {
-    await session.context.close();
   }
+
+  await scenario("item-view", async (session) => {
+    const { page } = session;
+    const panel = await openTab(page, en.items.browse.heading);
+    const item = panel.getByRole("button", { name: named(en.items.browse.choose) }).first();
+    await item.waitFor();
+    const sources = page.getByRole("region", { name: named(en.items.heading) });
+    return click(session, item, async () => {
+      await sources.waitFor();
+      await sources.getByText(en.items.loading, { exact: true }).waitFor({ state: "hidden" });
+    });
+  });
+
+  const floors = largest.floors;
+  for (let index = 0; index < (floors?.levels ?? 1); index += 1) {
+    await scenario(
+      `floor-${index + 1}`,
+      async (session) => {
+        if (!floors?.drawable) return "no multi-level plan at an available zoom";
+        const { page } = session;
+        const levels = page.getByRole("group", { name: en.interior.levels }).getByRole("button");
+        await levels.first().waitFor();
+        const target = levels.nth((await levels.count()) - 1 - index);
+        if ((await target.getAttribute("aria-pressed")) === "true") {
+          await levels.and(page.locator('[aria-pressed="false"]')).first().click();
+          await target.and(page.locator('[aria-pressed="false"]')).waitFor();
+        }
+        return click(session, target, () =>
+          target.and(page.locator('[aria-pressed="true"]')).waitFor(),
+        );
+      },
+      !floors?.drawable ? undefined : { ...floors, res: largest.finest },
+    );
+  }
+
+  await scenario("switch-region", async (session) => {
+    const second = settings.targets.regions[1];
+    if (second === undefined) return "only one region";
+    const { page } = session;
+    await page
+      .getByRole("button", { name: named(en.region.switch) })
+      .first()
+      .click();
+    const link = page
+      .locator(`[role="menuitem"][href="/${second}"], [role="menuitem"][href^="/${second}?"]`)
+      .first();
+    await link.waitFor();
+    const after = await pageNow(page);
+    return click(session, link, () =>
+      page.waitForFunction(
+        ({ after, second }) =>
+          location.pathname === `/${second}` &&
+          performance.getEntriesByName("atlas:pins-drawn").some((mark) => mark.startTime > after),
+        { after, second },
+        { timeout: 120_000 },
+      ),
+    );
+  });
+
+  await scenario("switch-language", async (session) => {
+    const { page } = session;
+    const language = page.getByRole("button", { name: named(en.language.choose) }).first();
+    if (!(await language.isVisible())) return "no language menu";
+    await language.click();
+    const choice = page.locator('[role="menuitemradio"][lang]:not([lang="en"])').first();
+    const lang = await choice.getAttribute("lang");
+    return click(session, choice, () =>
+      page.waitForFunction((lang) => document.documentElement.lang === lang, lang),
+    );
+  });
   return results;
 }
 
@@ -1045,16 +883,23 @@ async function scrollToEnd(page: Page): Promise<number> {
   if (box === null) return 0;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   let steps = 0;
-  for (; steps < 600; steps += 1) {
+  let top = 0;
+  let changed = Date.now();
+  while (Date.now() - changed < 10_000) {
     await page.mouse.wheel(0, 240);
-    await sleep(16);
-    const done = await element.evaluate(
-      (node) =>
-        node instanceof HTMLElement && node.scrollTop + node.clientHeight >= node.scrollHeight - 2,
-    );
-    if (done) break;
+    steps += 1;
+    await afterPaint(page);
+    const position = await element.evaluate((node) => ({
+      top: node.scrollTop,
+      end: node.scrollHeight - node.clientHeight,
+    }));
+    if (position.top >= position.end - 2) return steps;
+    if (position.top > top) {
+      top = position.top;
+      changed = Date.now();
+    }
   }
-  return steps;
+  throw new Error("scroll stalled before reaching the end");
 }
 
 async function listScenarios(settings: Settings): Promise<ReadonlyArray<Result>> {
@@ -1069,7 +914,14 @@ async function listScenarios(settings: Settings): Promise<ReadonlyArray<Result>>
     if (settings.only !== undefined && !settings.only.test(name)) continue;
     const attempts: Array<Result> = [];
     for (let attempt = 0; attempt < settings.runs; attempt += 1) {
-      attempts.push(await scrollOnce(settings, name, label));
+      attempts.push(
+        await scrollOnce(
+          settings,
+          name,
+          label,
+          attempts.every((run) => run.status !== "ok"),
+        ),
+      );
     }
     const summary = summarise(attempts);
     if (summary !== undefined) results.push(summary);
@@ -1077,16 +929,20 @@ async function listScenarios(settings: Settings): Promise<ReadonlyArray<Result>>
   return results;
 }
 
-async function scrollOnce(settings: Settings, name: string, label: string): Promise<Result> {
+async function scrollOnce(
+  settings: Settings,
+  name: string,
+  label: string,
+  first: boolean,
+): Promise<Result> {
   const session = await open(settings, DESKTOP);
   try {
     await session.page.goto(regionUrl(settings), { waitUntil: "load", timeout: 120_000 });
     await settle(session, true);
-    await session.page.getByRole("tab", { name: label, exact: true }).click();
-    await settle(session, false, 20_000);
-    await sleep(1000);
+    await openTab(session.page, label);
+    await settle(session, false);
     let steps = 0;
-    const { value, profile } = await profiled(settings, session, name, () =>
+    const { value, profile } = await profiled(settings, session, first ? name : "", () =>
       framesOf(session.page, session.cdp, async (page) => {
         steps = await scrollToEnd(page);
       }),
@@ -1130,24 +986,28 @@ async function saveScenarios(settings: Settings): Promise<ReadonlyArray<Result>>
       await page.getByRole("button", { name: en.progress.settings, exact: true }).first().click();
       const dialog = page.getByRole("dialog", { name: en.progress.title });
       await dialog.getByRole("button", { name: en.save.import }).waitFor();
-      await settle(session, false, 60_000);
+      await afterPaint(page);
       const { value, profile } = await profiled(settings, session, name, async () => {
+        const start = await pageNow(page);
         const measured = await interact(
           session,
           () => dialog.locator('input[type="file"][accept=".sav"]').setInputFiles(file),
-          () => dialog.getByText(/^Synced now/u).waitFor({ timeout: 120_000 }),
+          () => dialog.getByText(named(en.save.synced)).first().waitFor({ timeout: 120_000 }),
         );
         const record = await readRecord(page);
-        const measure = (mark: string) =>
-          record.marks.filter((entry) => entry.name === mark).at(-1)?.d;
+        const measure = (mark: string) => {
+          const entry = record.marks.find((entry) => entry.name === mark && entry.t >= start);
+          if (entry === undefined) throw new Error("missing import measurement: " + mark);
+          return round(entry.d);
+        };
         return {
           ...measured,
           values: {
             ...measured.values,
-            decodeMs: round(measure("atlas:save-decode") ?? Number.NaN),
-            joinIndexMs: round(measure("atlas:save-join-index") ?? Number.NaN),
-            joinWaitMs: round(measure("atlas:save-join-wait") ?? Number.NaN),
-            joinMs: round(measure("atlas:save-join") ?? Number.NaN),
+            decodeMs: measure("atlas:save-decode"),
+            joinIndexMs: measure("atlas:save-join-index"),
+            joinWaitMs: measure("atlas:save-join-wait"),
+            joinMs: measure("atlas:save-join"),
           },
         };
       });
@@ -1191,21 +1051,13 @@ async function heap(session: Session): Promise<Record<string, number>> {
     walk(document);
     return count;
   });
-  let detached = Number.NaN;
-  try {
-    const result: unknown = await session.cdp.send("DOM.getDetachedDomNodes" as "DOM.enable");
-    const nodes =
-      typeof result === "object" && result !== null
-        ? Reflect.get(result, "detachedNodes")
-        : undefined;
-    if (Array.isArray(nodes)) detached = nodes.length;
-  } catch {}
+  const { detachedNodes } = await session.cdp.send("DOM.getDetachedDomNodes");
   return {
     heapMB: round((counters["JSHeapUsedSize"] ?? 0) / 2 ** 20),
     domNodes: dom.nodes,
     liveNodes: live,
     unattachedNodes: Math.max(0, dom.nodes - live),
-    detachedRoots: detached,
+    detachedRoots: detachedNodes.length,
     listeners: dom.jsEventListeners,
   };
 }
@@ -1217,34 +1069,47 @@ async function memoryScenario(settings: Settings): Promise<ReadonlyArray<Result>
   try {
     await page.goto(regionUrl(settings), { waitUntil: "load", timeout: 120_000 });
     await settle(session, true);
-    const loaded = await heap(session);
-    const end = Date.now() + settings.useSeconds * 1000;
-    const labels = [
-      en.quests.heading,
-      en.items.browse.heading,
-      en.monster.browse.tab,
-      en.gwent.checklist.heading,
-      en.filters.heading,
+    const { value, profile } = await profiled(settings, session, "memory", async () => {
+      const loaded = await heap(session);
+      const end = Date.now() + settings.useSeconds * 1000;
+      const labels = [
+        en.quests.heading,
+        en.items.browse.heading,
+        en.monster.browse.tab,
+        en.gwent.checklist.heading,
+        en.filters.heading,
+      ];
+      let rounds = 0;
+      while (Date.now() < end) {
+        await pan(page, session.cdp);
+        await wheel(page, session.cdp);
+        const label = labels[rounds % labels.length];
+        if (label !== undefined) await openTab(page, label);
+        const flight = await prepareFlight(page, settings.targets);
+        await flight(page, session.cdp);
+        await page.keyboard.press("Escape");
+        rounds += 1;
+      }
+      await openTab(page, en.filters.heading);
+      await settle(session, false);
+      const used = await heap(session);
+      const values: Record<string, number> = { rounds };
+      for (const [key, value] of Object.entries(loaded)) {
+        values[`${key}AfterLoad`] = value;
+        values[`${key}AfterUse`] = used[key] ?? Number.NaN;
+        values[`${key}Growth`] = round((used[key] ?? Number.NaN) - value);
+      }
+      return { values };
+    });
+    return [
+      {
+        name: "memory",
+        group: "memory",
+        status: "ok",
+        ...value,
+        ...(profile === undefined ? {} : { profile }),
+      },
     ];
-    let round_ = 0;
-    while (Date.now() < end) {
-      round_ += 1;
-      await pan(page, session.cdp).catch(() => undefined);
-      await wheel(page, session.cdp).catch(() => undefined);
-      const label = labels[round_ % labels.length];
-      if (label !== undefined)
-        await page
-          .getByRole("tab", { name: label, exact: true })
-          .click()
-          .catch(() => undefined);
-      await sleep(500);
-      await flyTo(settings.query)(page, session.cdp).catch(() => undefined);
-    }
-    const used = await heap(session);
-    const values: Record<string, number> = { rounds: round_ };
-    for (const [key, value] of Object.entries(loaded)) values[`${key}AfterLoad`] = value;
-    for (const [key, value] of Object.entries(used)) values[`${key}AfterUse`] = value;
-    return [{ name: "memory", group: "memory", status: "ok", values }];
   } catch (error) {
     return [
       {
@@ -1276,13 +1141,17 @@ export async function runAll(settings: Settings): Promise<ReadonlyArray<Result>>
       const size = viewport.width < 600 ? "390" : "1440";
       if (!take(`start-${page}-${size}-cold`) && !take(`start-${page}-${size}-warm`)) continue;
       if (path === undefined) {
-        results.push({
-          name: `start-${page}-${size}-cold`,
-          group: "start",
-          status: "skipped",
-          note: "no such page in this build",
-          values: {},
-        });
+        for (const state of ["cold", "warm"]) {
+          const name = `start-${page}-${size}-${state}`;
+          if (take(name))
+            results.push({
+              name,
+              group: "start",
+              status: "skipped",
+              note: "no such page in this build",
+              values: {},
+            });
+        }
         continue;
       }
       settings.log(`start ${page} ${size}`);

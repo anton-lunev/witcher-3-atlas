@@ -12,8 +12,10 @@ export const CPU_SLOWDOWN = 4;
 
 export async function throttle(session: CDPSession, network: boolean): Promise<void> {
   await session.send("Network.enable");
-  await session.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
-  if (network) await session.send("Network.emulateNetworkConditions", FAST_4G);
+  if (network) {
+    await session.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
+    await session.send("Network.emulateNetworkConditions", FAST_4G);
+  }
   await session.send("Performance.enable", { timeDomain: "timeTicks" });
 }
 
@@ -24,11 +26,9 @@ export interface RequestRecord {
   // CDP monotonic seconds.
   readonly start: number;
   end: number | undefined;
-  responseAt: number | undefined;
   bytes: number;
   cached: boolean;
   failed: boolean;
-  status: number;
   readonly initiator: string | undefined;
 }
 
@@ -47,20 +47,16 @@ export class NetworkLog {
         type: event.type ?? "Other",
         start: event.timestamp,
         end: undefined,
-        responseAt: undefined,
         bytes: 0,
         cached: false,
         failed: false,
-        status: 0,
         initiator: initiator.url ?? frame,
       });
     });
     session.on("Network.responseReceived", (event) => {
       const record = this.requests.get(event.requestId);
       if (record === undefined) return;
-      record.responseAt = event.timestamp;
-      record.status = event.response.status;
-      record.cached =
+      record.cached ||=
         event.response.fromDiskCache === true || event.response.fromServiceWorker === true;
     });
     session.on("Network.requestServedFromCache", (event) => {
@@ -71,7 +67,7 @@ export class NetworkLog {
       const record = this.requests.get(event.requestId);
       if (record === undefined) return;
       record.end = event.timestamp;
-      record.bytes = event.encodedDataLength;
+      record.bytes = record.cached ? 0 : event.encodedDataLength;
     });
     session.on("Network.loadingFailed", (event) => {
       const record = this.requests.get(event.requestId);

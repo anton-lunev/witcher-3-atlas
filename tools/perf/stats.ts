@@ -12,10 +12,35 @@ export function percentile(values: ReadonlyArray<number>, p: number): number {
   return sorted[rank] ?? Number.NaN;
 }
 
-export const median = (values: ReadonlyArray<number>): number => percentile(values, 50);
+export function median(values: ReadonlyArray<number>): number {
+  const sorted = values.filter(Number.isFinite).toSorted((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const upper = sorted[mid] ?? Number.NaN;
+  return sorted.length % 2 === 1 ? upper : round(((sorted[mid - 1] ?? upper) + upper) / 2, 4);
+}
 
 export const sum = (values: ReadonlyArray<number>): number =>
   values.reduce((total, value) => total + value, 0);
+
+export function layoutShiftScore(
+  shifts: ReadonlyArray<{ readonly t: number; readonly value: number; readonly input: boolean }>,
+): number {
+  let start = 0;
+  let last = -Infinity;
+  let score = 0;
+  let peak = 0;
+  for (const shift of shifts) {
+    if (shift.input) continue;
+    if (shift.t - last >= 1000 || shift.t - start >= 5000) {
+      start = shift.t;
+      score = 0;
+    }
+    score += shift.value;
+    last = shift.t;
+    peak = Math.max(peak, score);
+  }
+  return round(peak, 3);
+}
 
 // The frame budget of a 60 Hz display; a gap of more than 1.5 budgets counts its missed frames.
 export const FRAME_MS = 1000 / 60;
@@ -41,33 +66,3 @@ export function frameStats(deltas: ReadonlyArray<number>): FrameStats {
     ),
   };
 }
-
-// The median of each numeric key over runs; other values come from the first run.
-export function medianOf<T extends object>(runs: ReadonlyArray<T>): T {
-  const [first] = runs;
-  if (first === undefined) throw new Error("no runs to summarise");
-  const merged: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(first)) {
-    if (typeof value === "number") {
-      merged[key] = round(
-        median(
-          runs
-            .map((run) => Object.entries(run).find(([name]) => name === key)?.[1])
-            .filter(isNumber),
-        ),
-      );
-    } else if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-      merged[key] = medianOf(
-        runs.map((run) => Object.entries(run).find(([name]) => name === key)?.[1]).filter(isObject),
-      );
-    } else {
-      merged[key] = value;
-    }
-  }
-  // The keys are the first run's own, so the merged record has T's shape.
-  return merged as T;
-}
-
-const isNumber = (value: unknown): value is number => typeof value === "number";
-const isObject = (value: unknown): value is object =>
-  typeof value === "object" && value !== null && !Array.isArray(value);

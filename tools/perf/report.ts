@@ -31,7 +31,8 @@ function table(
   const rows = results.map((result) => [
     result.name,
     result.status === "ok"
-      ? (result.values["machineCpuPct"] ?? 0) > CONTENDED_PCT
+      ? (result.values["contendedRuns"] ?? 0) > 0 ||
+        (result.values["machineCpuPct"] ?? 0) > CONTENDED_PCT
         ? "ok, contended"
         : "ok"
       : `${result.status}${result.note === undefined ? "" : `: ${result.note.replaceAll("|", "/").replaceAll("\n", " ").slice(0, 80)}`}`,
@@ -65,6 +66,21 @@ export function markdown(meta: Meta, results: ReadonlyArray<Result>): string {
     "",
     `${meta.date}, commit ${meta.commit}, Chromium ${meta.chromium}; CPU ${meta.cpu}× slower, network ${meta.network}, ${meta.server} server; GPU ${meta.renderer}; start, map and list scenarios are the median of ${meta.runs} runs. The machine was ${meta.machineCpuPct} % busy over the run; a scenario during which it was over ${CONTENDED_PCT} % busy is marked contended, and its times are not comparable, its work counts (work*, layouts, styleRecalcs) less affected. Times in ms from navigation start (start) or from the action (others).`,
     "",
+    "## Work and load",
+    "",
+    table(results, [
+      "runs",
+      "failedRuns",
+      "contendedRuns",
+      "machineCpuPct",
+      "workTaskMs",
+      "workScriptMs",
+      "workLayoutMs",
+      "workStyleMs",
+      "layouts",
+      "styleRecalcs",
+    ]),
+    "",
     "## Start",
     "",
     table(group("start"), [
@@ -81,6 +97,7 @@ export function markdown(meta: Meta, results: ReadonlyArray<Result>): string {
       "taskMs",
       "layoutMs",
       "requests",
+      "cachedRequests",
       "totalKB",
       "firstTile",
       "pinsDrawn",
@@ -111,7 +128,7 @@ export function markdown(meta: Meta, results: ReadonlyArray<Result>): string {
       true,
     ),
     "",
-    "Search typing, per keystroke (paintN: key press to the next frame after the page changed; inpN: event-timing duration):",
+    "Search typing, per keystroke (paintN: key press to paint with results or an empty state; inpN: event-timing duration):",
     "",
     table(
       group("interaction").filter((result) => result.name === "search-typing"),
