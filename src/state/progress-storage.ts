@@ -2,7 +2,7 @@ import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Clock, Effect, Option, Schema } from "effect";
 import { KeyValueStore } from "effect/persistence/KeyValueStore";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { entryAtom } from "../data/atlas-data.ts";
+import { entryAtom, successOf } from "../data/atlas-data.ts";
 import {
   saveEvidence,
   showProgress,
@@ -118,35 +118,34 @@ const snapshotCacheAtom = Atom.make(() => {
     };
     const written: boolean[] = [];
     for (const edit of batch) {
+      const allowed =
+        edit === "reset" ? canReset(current.status) : reset || current.status === "ready";
+      written.push(allowed);
+      if (!allowed) continue;
       if (edit === "reset") {
-        written.push(canReset(current.status));
-        if (!canReset(current.status)) continue;
         reset = true;
         Object.keys(unreadable).forEach(touch);
         next = EMPTY_PROGRESS;
-      } else {
-        written.push(reset || current.status === "ready");
-        if (!reset && current.status !== "ready") continue;
-        if ("manual" in edit) {
-          for (const key of Object.keys(unreadable)) {
-            if (Object.hasOwn(edit.manual.entries, key) || Object.hasOwn(edit.save, key))
-              touch(key);
-          }
-          next = edit.replace ? edit.manual : mergeProgress(next, edit.manual);
-          continue;
-        }
-        const raw = yield* store.get(edit.key);
-        if (raw === undefined) continue;
-        const mark = Option.getOrUndefined(decodeMark(raw));
-        if (mark === undefined) continue;
-        const { keys } = mark;
-        keys.forEach(touch);
-        const marked =
-          mark.marked === "toggle" ? !keys.every((key) => found(next, key)) : mark.marked;
-        // A crash after saving but before cleanup must not toggle the same mark twice.
-        if (mark.marked === "toggle") yield* store.set(edit.key, JSON.stringify({ keys, marked }));
-        next = keys.reduce((progress, key) => setFound(progress, key, marked), next);
+        continue;
       }
+      if ("manual" in edit) {
+        for (const key of Object.keys(unreadable)) {
+          if (Object.hasOwn(edit.manual.entries, key) || Object.hasOwn(edit.save, key)) touch(key);
+        }
+        next = edit.replace ? edit.manual : mergeProgress(next, edit.manual);
+        continue;
+      }
+      const raw = yield* store.get(edit.key);
+      if (raw === undefined) continue;
+      const mark = Option.getOrUndefined(decodeMark(raw));
+      if (mark === undefined) continue;
+      const { keys } = mark;
+      keys.forEach(touch);
+      const marked =
+        mark.marked === "toggle" ? !keys.every((key) => found(next, key)) : mark.marked;
+      // A crash after saving but before cleanup must not toggle the same mark twice.
+      if (mark.marked === "toggle") yield* store.set(edit.key, JSON.stringify({ keys, marked }));
+      next = keys.reduce((progress, key) => setFound(progress, key, marked), next);
     }
     if (displaced.length > 0) yield* backUpUnreadable(store, current.unreadable, displaced);
     if (reset || next !== current.progress || displaced.length > 0) {
@@ -227,8 +226,8 @@ export const manualProgressAtom = Atom.map(progressStorageAtom, (storage) => sto
 
 // atlas.json's herbTags flag, read the same way by the join (src/saves/join-index.ts).
 export const saveEvidenceAtom = Atom.make((get) => {
-  const entry = get(entryAtom);
-  return saveEvidence({ regions: AsyncResult.isSuccess(entry) ? entry.value.regions : [] });
+  const entry = successOf(get(entryAtom));
+  return saveEvidence({ regions: entry?.regions ?? [] });
 });
 
 // What shows: the save decides the kinds it gives evidence for while it is chosen, the manual
@@ -241,12 +240,7 @@ export const progressAtom = Atom.make((get) => {
   const evidence = get(saveEvidenceAtom);
   if (AsyncResult.isInitial(source)) return showProgressLoading(manual, choice, evidence);
   // An unreadable IndexedDB shows the manual marks.
-  return showProgress(
-    manual,
-    AsyncResult.isSuccess(source) ? source.value : undefined,
-    choice,
-    evidence,
-  );
+  return showProgress(manual, successOf(source), choice, evidence);
 });
 
 type Pending = { readonly edit: StoredEdit; readonly done: (written: boolean) => void };
@@ -306,6 +300,4 @@ const editAtom = runtime.atom((get) => {
 });
 
 // Writes the manual source only: setFound, Reset and the manual half of Merge and Replace.
-export const editProgressAtom = Atom.map(editAtom, (result) =>
-  AsyncResult.isSuccess(result) ? result.value : undefined,
-);
+export const editProgressAtom = Atom.map(editAtom, successOf);
