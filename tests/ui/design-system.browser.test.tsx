@@ -12,8 +12,10 @@ import {
   DialogTitle,
 } from "../../src/components/ui/dialog.tsx";
 import { CheckControl } from "../../src/ui/CheckControl.tsx";
+import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { RegionName } from "../../src/ui/RegionName.tsx";
 import { FilterRow } from "../../src/ui/FilterRow.tsx";
+import { gameSymbols } from "../browser.ts";
 import { transitionsDone } from "../contrast/paint.ts";
 
 const LABEL = "label";
@@ -166,16 +168,34 @@ test.each([
 test.each(["tool", "legend", "dialog", "action", "dense"] as const)(
   "forced colours hide a focused %s check control's frame for the box's own outline",
   async (variant) => {
+    await render(
+      <GameUiContext value={gameSymbols({ checkOn: [12, 12], checkOff: [16, 16] })}>
+        <CheckControl
+          variant={variant}
+          label={LABEL}
+          text={variant === "dense" ? undefined : LABEL}
+          checked={false}
+          onChange={() => undefined}
+        />
+      </GameUiContext>,
+    );
+    await userEvent.tab();
+    const box = page.getByRole("checkbox", { name: LABEL }).element();
+    expect(box).toHaveFocus();
+    const control = box.closest("label");
+    if (control === null) throw new Error("no check control");
+    expect(getComputedStyle(control, "::after").visibility).toBe("visible");
+    expect(getComputedStyle(box).outlineStyle).toBe("none");
     await cdp().send("Emulation.setEmulatedMedia", {
       features: [{ name: "forced-colors", value: "active" }],
     });
-    await render(
-      <CheckControl variant={variant} label={LABEL} checked={false} onChange={() => undefined} />,
-    );
-    await userEvent.tab();
-    const control = page.getByRole("checkbox").element().closest("label");
-    if (control === null) throw new Error("no check control");
     expect(getComputedStyle(control, "::after").visibility).toBe("hidden");
+    const style = getComputedStyle(box);
+    expect([style.outlineStyle, style.outlineWidth, style.outlineOffset]).toEqual([
+      "solid",
+      "2px",
+      "2px",
+    ]);
   },
 );
 

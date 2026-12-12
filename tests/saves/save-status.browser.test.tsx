@@ -417,6 +417,7 @@ test("a row's box shows the save's state, disabled with its reason, and M writes
   await expect.element(row).toBeChecked();
   await expect.element(row).toBeDisabled();
   await expect.element(row).toHaveAttribute("aria-description", en.save.decides);
+  expect(row.element().closest("label")?.title).toBe(en.save.decides);
   await page.getByRole("button", { name: "The Fixture Errand" }).click();
   await userEvent.keyboard("m");
   await expect

@@ -248,6 +248,8 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
 
 test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls name only those", async () => {
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
+  const mark = card().getByRole("checkbox");
+  await expect.element(mark).toHaveAttribute("aria-keyshortcuts", "M");
   const helpButton = page.getByRole("button", { name: en.shortcuts.open });
   const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });
   const zoomOut = page.getByRole("button", { name: en.overview.zoomOut });
@@ -280,6 +282,7 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   await expect.element(zoomIn).toHaveAttribute("title", en.overview.zoomIn);
   await expect.element(zoomOut).toHaveAttribute("title", en.overview.zoomOut);
   await expect.element(helpButton).toHaveAttribute("title", en.shortcuts.open);
+  await expect.element(mark).not.toHaveAttribute("aria-keyshortcuts");
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "Control+K");
   blur();
   await userEvent.keyboard("/?");

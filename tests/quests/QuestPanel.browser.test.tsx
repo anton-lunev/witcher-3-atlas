@@ -83,16 +83,19 @@ const reveal = (): Promise<void> => page.getByRole("button", { name: en.quests.r
 const button = (name: string) => page.getByRole("button", { name: new RegExp(name, "i") });
 
 test("marking a quest commits only that row's progress control", async () => {
-  await show(undefined);
-  const check = page.getByRole("checkbox", {
-    name: fill(en.progress.markQuest, { name: "The Fixture Errand" }),
-  });
-  await expect.element(check).toBeEnabled();
-  expect(commits).toHaveBeenCalled();
   commits.mockClear();
-  await check.click();
+  await show(undefined);
+  const name = fill(en.progress.markQuest, { name: "The Fixture Errand" });
+  const check = page.getByRole("checkbox", { name });
+  await expect.element(check).toBeEnabled();
+  expect(check.element().closest("label")?.title).toBe(name);
+  const committedKeys = () => new Set(commits.mock.calls.map(([key]) => key));
+  expect(committedKeys()).toContain(`quest:${Q2}`);
+  commits.mockClear();
+  check.element().focus();
+  await userEvent.keyboard(" ");
   await expect.element(check).toBeChecked();
-  expect(new Set(commits.mock.calls.map(([key]) => key))).toEqual(new Set([`quest:${Q1}`]));
+  expect(committedKeys()).toEqual(new Set([`quest:${Q1}`]));
 });
 
 test("every journal group has a name that resolves without the journal container", async () => {
