@@ -7,6 +7,8 @@ import { defineConfig } from "vitest/config";
 // Headless Chromium hides scrollbars. Only the "scrollbars" project shows them as a user's browser
 // does, since a track takes room from every box that scrolls and the other tests measure without it.
 const SCROLLBARS = "tests/**/scrollbars.browser.test.{ts,tsx}";
+// The first label-placement test depends on a fresh browser tab, even when files run serially.
+const REGION_PINS = "tests/routes/region-pins.browser.test.tsx";
 // Test files share one origin, so a save one file stores shows in every other open file's
 // progress; timing-sensitive long-task tests also need uncontended CPU. These files run alone, one
 // after another, after the rest.
@@ -18,6 +20,7 @@ const SAVES = [
   "tests/saves/character.browser.test.tsx",
   "tests/saves/folder.browser.test.ts",
   "tests/saves/player.browser.test.tsx",
+  "tests/saves/save-status.browser.test.tsx",
   "tests/saves/save-store.browser.test.ts",
 ];
 const browserProject = (
@@ -96,14 +99,20 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
-          // The extractor and validator tests take 0.1 to 0.8 s alone, but run beside three Chromium
+          // The extractor and validator tests take 0.1 to 0.8 s alone, but run beside Chromium
           // projects on the same cores; a loaded run stretches them past the default 5 s.
           testTimeout: 30_000,
           include: ["tests/**/*.test.ts"],
           exclude: ["tests/**/*.browser.test.ts"],
         },
       },
-      browserProject("browser", ["tests/**/*.browser.test.{ts,tsx}"], [SCROLLBARS, ...SAVES], {}),
+      browserProject(
+        "browser",
+        ["tests/**/*.browser.test.{ts,tsx}"],
+        [SCROLLBARS, REGION_PINS, ...SAVES],
+        {},
+      ),
+      browserProject("pins", [REGION_PINS], [], {}, true),
       browserProject("saves", SAVES, [], {}, true),
       browserProject("scrollbars", [SCROLLBARS], [], { ignoreDefaultArgs: ["--hide-scrollbars"] }),
     ],
