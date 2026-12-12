@@ -14,7 +14,7 @@ import { ActionRow } from "../ui/ActionRow.tsx";
 import { PANEL_GLASS, PANEL_STACK } from "../ui/classes.ts";
 import { listRow } from "../ui/ListRow.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
-import { entryLevel, levelLabel, signName } from "./model.ts";
+import { entryLevel, levelLabel, weaknessItems, signName } from "./model.ts";
 import { MonsterIcon } from "./MonsterIcon.tsx";
 import { Resistances } from "./Resistances.tsx";
 import { healthLabel, places, useTraitNames } from "./traits.ts";
@@ -160,7 +160,7 @@ function PreviewTraits(props: {
 }): ReactNode {
   const { entry } = props;
   const { t, i18n } = useTranslation();
-  const ids = entry.weaknesses.flatMap((w) => (w._tag === "Item" ? [w.item] : []));
+  const ids = weaknessItems(entry.weaknesses);
   const loot = successOf(useDataAtom(lootAtom));
   const { items, strings } = useNamedItems(ids, lootIndex(loot).items, props.strings);
   const names = useTraitNames(props.strings);

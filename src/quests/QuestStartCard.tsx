@@ -60,9 +60,16 @@ export function QuestStartCard(props: {
   readonly ref?: Ref<HTMLElement>;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const footerToggle = useFooterToggle(questProgressKey(props.quest.id));
+  const progressKey = questProgressKey(props.quest.id);
+  const footerToggle = useFooterToggle(progressKey);
   const title = titleOf(props.strings, props.quest);
   if (title === undefined) return null;
+  const mark = {
+    progressKey,
+    name: title,
+    label: t("progress.markStart", { name: title }),
+    keyShortcut: props.progressShortcut,
+  };
   const level = questLevelText(props.quest, props.index, props.strings, i18n.language);
   return (
     <section
@@ -76,15 +83,7 @@ export function QuestStartCard(props: {
           ? {}
           : { copy: { name: t("share.place"), onCopy: props.onCopyLink } })}
         close={{ label: t("feature.close"), onClose: props.onClose }}
-        check={
-          <FoundHeaderCheck
-            progressKey={questProgressKey(props.quest.id)}
-            label={t("progress.markStart", { name: title })}
-            name={title}
-            done
-            keyShortcut={props.progressShortcut}
-          />
-        }
+        check={<FoundHeaderCheck {...mark} done />}
       />
       <div data-details className="mt-1 flex flex-col items-center px-3.5 text-center">
         <p className="text-w3-body w3-type-body">{t(TYPE_KEYS[props.quest.type])}</p>
@@ -93,14 +92,7 @@ export function QuestStartCard(props: {
       <ActionRow placement="card">
         <Button onClick={props.onOpen}>{t("quests.openInJournal")}</Button>
         {footerToggle ? (
-          <FoundToggle
-            progressKey={questProgressKey(props.quest.id)}
-            label={t("progress.markStart", { name: title })}
-            name={title}
-            text={t("progress.markDone")}
-            checkedText={t("progress.done")}
-            keyShortcut={props.progressShortcut}
-          />
+          <FoundToggle {...mark} text={t("progress.markDone")} checkedText={t("progress.done")} />
         ) : null}
         <GuideLinks title={title} />
       </ActionRow>

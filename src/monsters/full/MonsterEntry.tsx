@@ -19,14 +19,15 @@ import {
   familyOf,
   familyName,
   levelLabel,
+  weaknessItems,
   type BestiaryIndex,
 } from "../model.ts";
+import { MonsterLoot } from "../MonsterLoot.tsx";
 import { MonsterPicture } from "../MonsterPicture.tsx";
 import { Resistances } from "../Resistances.tsx";
 import { places, traitList, useTraitNames } from "../traits.ts";
 import { useNamedItems } from "../useNamedItems.ts";
 import { Weaknesses } from "../Weaknesses.tsx";
-import { MonsterLoot } from "./MonsterLoot.tsx";
 import { MonsterTraits } from "./MonsterTraits.tsx";
 
 export function MonsterEntry(props: {
@@ -53,7 +54,7 @@ export function MonsterEntry(props: {
       ...(entry.oils ?? []),
       ...(entry.carries ?? []),
       ...drops.map(({ item }) => item),
-      ...entry.weaknesses.flatMap((w) => (w._tag === "Item" ? [w.item] : [])),
+      ...weaknessItems(entry.weaknesses),
     ],
     items,
     strings,
@@ -61,8 +62,7 @@ export function MonsterEntry(props: {
   const Heading = props.titled ? "h2" : "h3";
   const name = entryName(entry, strings, t("monster.browse.unnamed"));
   const owner = t("monster.entryOf", { name });
-  const family = familyOf(index, entry);
-  const kind = family === undefined ? undefined : familyName(family, strings);
+  const kind = familyName(familyOf(index, entry), strings);
   const level = entryLevel(entry);
   const count = places(entry);
   const counts = new Map(entry.regions.map((site) => [site.region, site.spawns]));
@@ -153,11 +153,11 @@ export function MonsterEntry(props: {
           )}
           <MonsterLoot
             Heading={Heading}
-            entry={entry}
+            carries={entry.carries ?? []}
             name={owner}
             loot={loot}
             catalog={catalog}
-            drops={drops}
+            groups={[{ key: "may", heading: t("monster.mayDrop"), entries: drops }]}
           />
           <Contracts Heading={Heading} entry={entry} index={index} strings={strings} name={owner} />
         </div>

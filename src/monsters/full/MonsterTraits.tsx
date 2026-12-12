@@ -3,11 +3,10 @@ import { use, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { namedItemText } from "../../data/names.ts";
 import type { BestiaryEntry } from "../../data/schema.ts";
-import { formatNumber } from "../../i18n/numbers.ts";
 import { OpenItem } from "../../items/open-item.ts";
 import { LINK_TARGET } from "../../ui/classes.ts";
 import { ITEM_LINK, QUALITY, type TipCatalog } from "../../ui/ItemList.tsx";
-import { distinctMonsterNames } from "../model.ts";
+import { monsterControlNames } from "../model.ts";
 import type { TraitNames } from "../trait-names.ts";
 import { healthLabel } from "../traits.ts";
 
@@ -30,9 +29,10 @@ export function MonsterTraits(props: {
       ? []
       : [{ id, key, name, color: QUALITY.get(item?.quality ?? 1) }];
   });
-  const oilNames = distinctMonsterNames(
+  const oilNames = monsterControlNames(
     oils.map(({ name }) => name),
-    (name, number) => t("monster.numbered", { name, number: formatNumber(number, i18n.language) }),
+    t,
+    i18n.language,
   );
   if (!health && !entry.flies && !entry.regenerates && oils.length === 0) return null;
   return (
