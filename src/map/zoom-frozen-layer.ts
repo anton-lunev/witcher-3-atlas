@@ -55,12 +55,18 @@ export class ZoomFrozenLayer<
     if (renderer === null || extent === null) return null;
     let prepared = frameState;
     if (panning) {
-      // OpenLayers buffers both extents before testing containment. Build one extra buffer so
-      // nearby pan frames reuse the replay while still drawing every newly exposed edge.
-      if (this.#cover === undefined || !containsExtent(this.#cover, extent)) {
-        this.#cover = buffer(extent, (this.getRenderBuffer() ?? 0) * resolution);
+      // OpenLayers adds its normal buffer on all sides. Only look ahead on newly exposed
+      // edges, or every frame also replays a second buffer of pins behind the pan.
+      const previous = this.#cover;
+      if (previous === undefined || !containsExtent(previous, extent)) {
+        const ahead = buffer(extent, (this.getRenderBuffer() ?? 0) * resolution);
+        this.#cover = extent.map((edge, index) => {
+          const old = previous?.[index] ?? edge;
+          const exposed = index < 2 ? edge < old : edge > old;
+          return exposed ? (ahead[index] ?? edge) : edge;
+        });
       }
-      prepared = { ...frameState, extent: this.#cover };
+      prepared = { ...frameState, extent: this.#cover ?? extent };
     } else if (this.#built === resolution) this.#cover = extent;
     else {
       if (this.#cover === undefined || !containsExtent(this.#cover, extent)) {

@@ -474,13 +474,14 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       plan.ranks === ranks
     )
       return plan;
-    // A gesture reuses the last placement and places once at rest; an animated zoom asks only at
-    // its layers' steps (`NAME_STEP`).
+    // A pinch keeps the resting placement within a tier. Crossing into the close tier needs
+    // ordinary names immediately, before the gesture ends.
     const view = over.getMapInternal()?.getView();
     if (
       plan !== undefined &&
       view !== undefined &&
       view.getInteracting() &&
+      plan.close === close &&
       plan.rotation === rotation &&
       plan.version === version &&
       plan.ranks === ranks

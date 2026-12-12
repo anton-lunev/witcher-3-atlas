@@ -479,22 +479,15 @@ export function attachMapInteractions(
     else handlers.onGoInside(floor, only);
   };
 
-  const onPointerLeave = (): void => {
+  const clearHover = (): void => {
     cancelHover();
     hoverStart(undefined);
     hover(undefined);
   };
   // A moving map carries the pin away from its name.
   const onMoveStart = (): void => {
-    cancelHover();
     closeCard();
-    if (tipStart !== undefined) {
-      tipStart = undefined;
-      clusters.onStartHover(undefined);
-    }
-    if (overPin === undefined) return;
-    overPin = undefined;
-    clusters.onPinHover(undefined);
+    clearHover();
   };
   const onDocumentKey = (event: KeyboardEvent): void => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -518,20 +511,20 @@ export function attachMapInteractions(
     map.on("pointermove", onPointerMove),
     map.on("singleclick", onSingleClick),
     map.on("movestart", onMoveStart),
+    // OpenLayers emits movestart during rendering, after an already queued hover can run.
+    map.getView().on("propertychange", cancelHover),
   ];
-  viewport.addEventListener("pointerleave", onPointerLeave);
-  viewport.addEventListener("pointerdown", cancelHover);
+  viewport.addEventListener("pointerleave", clearHover);
+  viewport.addEventListener("pointerdown", clearHover);
   document.addEventListener("keydown", onDocumentKey);
   element.addEventListener("keydown", onTargetKey);
   return () => {
-    cancelHover();
     unByKey(keys);
-    viewport.removeEventListener("pointerleave", onPointerLeave);
-    viewport.removeEventListener("pointerdown", cancelHover);
+    viewport.removeEventListener("pointerleave", clearHover);
+    viewport.removeEventListener("pointerdown", clearHover);
     document.removeEventListener("keydown", onDocumentKey);
     element.removeEventListener("keydown", onTargetKey);
-    hoverStart(undefined);
-    hover(undefined);
+    clearHover();
   };
 }
 
