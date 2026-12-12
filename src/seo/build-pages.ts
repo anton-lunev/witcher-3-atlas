@@ -1,6 +1,6 @@
 // No browser import: the prerender bundle runs this in Node.
 import i18next from "i18next";
-import { plainGameText, textOf } from "../data/names.ts";
+import { namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type {
   AtlasEntry,
   BestiaryEntry,
@@ -9,12 +9,13 @@ import type {
   RegionId,
   SearchFile,
   SearchItem,
-  SearchSpot,
   StringId,
   StringsFile,
 } from "../data/schema.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
+import { findSources, itemHome, regionTotals, totalOf } from "../items/sources.ts";
+import { entryName } from "../monsters/model.ts";
 import type { PageLink, PageSection, SeoPage } from "./page-data.ts";
 import {
   entityPath,
@@ -269,27 +270,10 @@ export function regionPage(inputs: SeoInputs, id: RegionId, lang: Locale): SeoPa
   };
 }
 
-function regionsOf(
-  inputs: SeoInputs,
-  strings: StringsFile,
-  lang: Locale,
-  spots: Array<SearchSpot>,
-) {
-  const byRegion = new Map<number, number>();
-  for (const spot of spots) byRegion.set(spot.region, (byRegion.get(spot.region) ?? 0) + 1);
-  return [...byRegion].flatMap(([at, count]) => {
-    const id = inputs.search.regions[at];
-    const region = inputs.entry.regions.find((each) => each.id === id);
-    return region === undefined
-      ? []
-      : [{ id: region.id, name: seoRegionName(region, strings, lang), count }];
-  });
-}
-
 export function monsterPage(inputs: SeoInputs, entry: BestiaryEntry, lang: Locale): SeoPage {
   const t = i18next.getFixedT(lang);
   const strings = inputs.strings[lang];
-  const title = name(strings, entry.nameStringId) ?? entry.tag;
+  const title = entryName(entry, strings, t("monster.browse.unnamed"));
   const family =
     entry.family === undefined
       ? undefined
@@ -388,11 +372,11 @@ export function itemPage(inputs: SeoInputs, item: SearchItem, lang: Locale): Seo
   const t = i18next.getFixedT(lang);
   const strings = inputs.strings[lang];
   const number = (value: number) => formatNumber(value, lang);
-  const title = name(strings, item.nameStringId) ?? item.nameStringId;
+  const title = namedItemText(strings, item.nameStringId) ?? t("items.unnamed");
   const category = itemCategory(inputs, item, lang);
-  const spots = [...item.found, ...item.picked, ...item.sold, ...(item.mayHold ?? [])].flatMap(
-    (at) => inputs.search.spots[at] ?? [],
-  );
+  const found = findSources(inputs.search, item.nameStringId);
+  if (found === undefined) throw new Error(`No search row for ${item.nameStringId}`);
+  const home = itemHome(inputs.search, found);
   const path = itemHref(inputs, item, lang);
   if (path === undefined) throw new Error(`Unpublished item ${item.nameStringId}`);
   const level =
@@ -401,10 +385,16 @@ export function itemPage(inputs: SeoInputs, item: SearchItem, lang: Locale): Seo
       : item.levelMax === undefined
         ? number(item.level)
         : `${number(item.level)}–${number(item.levelMax)}`;
-  const regions = regionsOf(inputs, strings, lang, spots);
+  const regions = regionTotals(found).flatMap((total) => {
+    const id = inputs.search.regions[total.region];
+    const region = inputs.entry.regions.find((each) => each.id === id);
+    return region === undefined
+      ? []
+      : [{ name: seoRegionName(region, strings, lang), count: totalOf(total) }];
+  });
   const pageTitle = titled(
     lang,
-    spots.length === 0
+    regions.length === 0
       ? t("seo.item.noMapTitle", { name: title })
       : t("seo.item.title", { name: title }),
   );
@@ -425,18 +415,20 @@ export function itemPage(inputs: SeoInputs, item: SearchItem, lang: Locale): Seo
   ];
   return {
     path,
-    map: behind(inputs, busiest(regions)),
+    map: behind(inputs, home === undefined ? undefined : inputs.search.regions[home]),
     head: {
       title: pageTitle,
       description: clip(
         where === ""
           ? t("seo.item.noMap", { name: title })
-          : t("seo.item.description", {
-              name: title,
-              category,
-              level: level === undefined ? "" : t("seo.item.level_part", { level }),
-              where,
-            }),
+          : category === ""
+            ? t("seo.item.descriptionNoCategory", { name: title, where })
+            : t("seo.item.description", {
+                name: title,
+                category,
+                level: level === undefined ? "" : t("seo.item.level_part", { level }),
+                where,
+              }),
       ),
       lang,
       alternates: inputs.languages.map((each) => ({
@@ -469,23 +461,20 @@ export function indexPage(inputs: SeoInputs, type: "bestiary" | "items", lang: L
   if (type === "bestiary") {
     for (const entry of inputs.bestiary.entries) {
       const href = monsterHref(inputs, entry, lang);
-      const text = name(strings, entry.nameStringId);
+      const text = entryName(entry, strings, t("monster.browse.unnamed"));
       const family =
         entry.family === undefined
           ? undefined
           : name(strings, inputs.bestiary.families[entry.family]?.nameStringId);
-      add(
-        family ?? t("seo.index.other"),
-        href === undefined || text === undefined ? undefined : { href, text },
-      );
+      add(family ?? t("seo.index.other"), href === undefined ? undefined : { href, text });
     }
   } else {
     for (const item of inputs.search.items) {
       const href = itemHref(inputs, item, lang);
-      const text = name(strings, item.nameStringId);
+      const text = namedItemText(strings, item.nameStringId) ?? t("items.unnamed");
       add(
         itemCategory(inputs, item, lang) || t("seo.index.other"),
-        href === undefined || text === undefined ? undefined : { href, text },
+        href === undefined ? undefined : { href, text },
       );
     }
   }

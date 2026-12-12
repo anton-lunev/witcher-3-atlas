@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { Option, Predicate, Schema } from "effect";
 import type { AtlasEntry } from "../src/data/schema.ts";
 import { locales } from "../src/i18n/settings.ts";
-import { HeadShard } from "../src/seo/page-data.ts";
+import { EntryShard, HeadShard } from "../src/seo/page-data.ts";
 import { FRAME_SLOTS } from "../src/seo/page-html.ts";
-import { framesUrl, siteUrl, slugsUrl } from "../src/seo/shards.ts";
+import { framesUrl, headShardUrl, siteUrl, slugsUrl } from "../src/seo/shards.ts";
 import { localePath, parseEntityPath, publishedTypes, workerRoutes } from "../src/seo/site.ts";
 import { FramesFile, SiteFile } from "../src/seo/worker.ts";
 
@@ -43,6 +43,8 @@ export function checkPublished(
   if (published === undefined) return problems;
   const { site, origin } = published;
   const languages = locales.filter((lang) => atlas.locales.some((each) => each.tag === lang));
+  const hubUrls = new Set<string>();
+  const scopes = new Map([["sitemap-hubs.xml", hubUrls]]);
   const checkPage = (path: string, entry: boolean) => {
     const name = pageFile(path);
     const html = read(name);
@@ -61,7 +63,12 @@ export function checkPublished(
       ...atlas.regions.map((region) => `/${region.id}`),
       ...publishedTypes(site).map((type) => `/${type}`),
     ];
-    for (const hub of hubs) checkPage(localePath(lang, hub, site), false);
+    for (const hub of hubs) {
+      const path = localePath(lang, hub, site);
+      checkPage(path, false);
+      hubUrls.add(origin + path);
+    }
+    for (const type of publishedTypes(site)) scopes.set(`sitemap-${lang}-${type}.xml`, new Set());
     const frames = decode(framesUrl("", lang), FramesFile);
     for (const [region, frame] of Object.entries(frames?.regions ?? {}))
       if (!frame.includes(FRAME_SLOTS.head) || !frame.includes(FRAME_SLOTS.entry))
@@ -74,17 +81,44 @@ export function checkPublished(
   if (shards.length === 0 && publishedTypes(site).length > 0) problems.push("no entry shards");
   for (const name of shards) {
     const shard = decode(name, HeadShard);
-    for (const page of Object.values(shard ?? {})) {
+    const entries = decode(name.replace(/\.json$/u, ".entries.json"), EntryShard);
+    for (const [slug, page] of Object.entries(shard ?? {})) {
+      const record = entries?.[slug];
+      if (typeof page === "string" && record !== page)
+        problems.push(`missing alias: ${name} ${slug}`);
       if (typeof page === "string") continue;
       const address = parseEntityPath(page.path, site);
-      if (address === undefined) problems.push(`entry address outside the site: ${page.path}`);
-      else if (site.staticTypes.includes(address.type)) checkPage(page.path, true);
-      if (!files.has(name.replace(/\.json$/u, ".entries.json")))
-        problems.push(`missing file: ${name.replace(/\.json$/u, ".entries.json")}`);
+      if (
+        address === undefined ||
+        address.slug !== slug ||
+        headShardUrl("", address) !== name ||
+        !publishedTypes(site).includes(address.type)
+      ) {
+        problems.push(`entry in wrong shard: ${name} ${page.path}`);
+        continue;
+      }
+      scopes.get(`sitemap-${address.lang}-${address.type}.xml`)?.add(origin + page.path);
+      if (site.staticTypes.includes(address.type)) checkPage(page.path, true);
+      if (
+        typeof record !== "object" ||
+        record.page.path !== page.path ||
+        count(record.entry, /<h1\b/gu) !== 1
+      )
+        problems.push(`missing or invalid entry: ${page.path}`);
     }
   }
   read(slugsUrl(""));
-  read("sitemap.xml");
+  const checkMap = (name: string, expected: Set<string>) => {
+    const xml = read(name);
+    if (xml === undefined) return;
+    for (const [, url] of xml.matchAll(/<loc>([^<]+)<\/loc>/gu)) {
+      if (url !== undefined && !expected.delete(url))
+        problems.push(`unexpected or duplicate URL in ${name}: ${url}`);
+    }
+    for (const url of expected) problems.push(`missing URL in ${name}: ${url}`);
+  };
+  checkMap("sitemap.xml", new Set([...scopes.keys()].map((name) => `${origin}/${name}`)));
+  for (const [name, urls] of scopes) checkMap(name, urls);
   read("robots.txt");
   const notFound = read("404.html");
   if (notFound !== undefined && !notFound.includes('<meta name="robots" content="noindex" />'))

@@ -1,6 +1,5 @@
 // No browser or Node import: the prerender, the Worker and the app all read this module.
 import { Schema } from "effect";
-import type { EntityType } from "./site.ts";
 
 // URL words from an English game name: "Griffins" → "griffins", "Aerondight" → "aerondight".
 export function slugOf(name: string): string {
@@ -74,11 +73,11 @@ export function assignSlugs(
   return result;
 }
 
-export const slugsOf = (
-  book: SlugBook,
-  type: EntityType,
-  ids: ReadonlySet<string>,
-): ReadonlyMap<string, string> =>
-  new Map(
-    Object.entries(book[type]).flatMap(([id, record]) => (ids.has(id) ? [[id, record.slug]] : [])),
-  );
+// Retired entries still reserve their aliases, but have no redirect target.
+export function* aliasesOf(
+  records: Readonly<Record<string, SlugRecord>>,
+  current: ReadonlyMap<string, string>,
+) {
+  for (const [id, slug] of current)
+    for (const alias of records[id]?.aliases ?? []) yield [alias, slug] as const;
+}

@@ -41,14 +41,9 @@ export function LanguageSwitch(props: {
     try {
       if (!(await applyLocale(registry, tag))) return;
       storeLocale(tag);
-      // The address names the language: the same view moves to the other language's page.
-      await router.navigate({
-        to: ".",
-        search: true,
-        params: true,
-        replace: true,
-        state: (prev) => prev,
-      });
+      // Router navigation skips a change to just the rewritten public URL.
+      const next = router.buildLocation({ to: ".", search: true, params: true, hash: true });
+      router.history.replace(next.publicHref, router.history.location.state);
     } catch {
       setFailed(true);
     }

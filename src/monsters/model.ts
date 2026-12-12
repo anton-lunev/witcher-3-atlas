@@ -82,7 +82,7 @@ export function entryName(
   fallback = entry.tag,
 ): string {
   const text = textOf(strings, entry.nameStringId);
-  return text === undefined ? fallback : plainGameText(text);
+  return text === undefined ? fallback : plainGameText(text).trim() || fallback;
 }
 
 export function familyName(

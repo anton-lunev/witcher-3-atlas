@@ -1,13 +1,46 @@
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePage } from "../seo/page-atoms.ts";
+import type { SeoPage } from "../seo/page-data.ts";
+import { headTags } from "../seo/page-html.ts";
 import { Attribution } from "../ui/Attribution.tsx";
 import { QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
 import { GameUiProvider } from "../ui/gameUi.tsx";
 import { useHydrated } from "../ui/hydrated.ts";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
+
+// The tags a page's own head carries (src/seo/page-html.ts): a page the app opens in place gets
+// its own, and leaves without them.
+const PAGE_TAGS =
+  'link[rel="canonical"],link[hreflang],meta[name="description"],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]';
+
+// `ownTitle`: the page sets the document's title too; a region page retitles it with the selection.
+function usePageHead(page: SeoPage | undefined, ownTitle: boolean): void {
+  const { t } = useTranslation();
+  const app = t("app.title");
+  useEffect(() => {
+    if (page === undefined) return;
+    const origin =
+      document.querySelector<HTMLMetaElement>('meta[name="atlas-site"]')?.dataset["origin"] ??
+      location.origin;
+    const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonical?.href !== origin + page.path) {
+      for (const tag of document.head.querySelectorAll(PAGE_TAGS)) tag.remove();
+      const template = document.createElement("template");
+      template.innerHTML = headTags(page, origin);
+      // The title is the document's own; region pages retitle it as the selection changes.
+      template.content.querySelector("title")?.remove();
+      document.head.append(template.content);
+    }
+    if (ownTitle) document.title = page.head.title;
+    return () => {
+      for (const tag of document.head.querySelectorAll(PAGE_TAGS)) tag.remove();
+      if (ownTitle) document.title = app;
+    };
+  }, [page, app, ownTitle]);
+}
 
 export function Root(): ReactNode {
   const { t } = useTranslation();
@@ -17,8 +50,9 @@ export function Root(): ReactNode {
   // A type's index heads its page itself, as a region's guide does until the map replaces it.
   const page = usePage(
     useLocation({ select: (location) => location.publicHref.split(/[?#]/u)[0] ?? "" }),
-    !ownHeading,
+    hydrated || !ownHeading,
   );
+  usePageHead(page, page?.body?.kind !== "region");
   const ownPage = page?.body?.kind === "index" || (page?.body !== undefined && !hydrated);
   const AppTitle = ownHeading || ownPage ? "p" : "h1";
   return (

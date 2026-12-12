@@ -63,10 +63,11 @@ function assetReader<S extends Schema.ConstraintDecoder<unknown>>(schema: S) {
   const files = new Map<string, S["Type"]>();
   return async (env: Env, url: URL): Promise<S["Type"] | AssetFailure | undefined> => {
     if (files.has(url.pathname)) return files.get(url.pathname);
-    const response = await env.ASSETS.fetch(new Request(url));
+    const response = await env.ASSETS.fetch(new Request(url)).catch(() => undefined);
+    if (response === undefined) return new AssetFailure(503);
     if (response.status === 404) return undefined;
     if (!response.ok) return new AssetFailure(response.status === 429 ? 429 : 503);
-    const value = decode(await response.json());
+    const value = decode(await response.json().catch(() => undefined));
     if (Option.isNone(value)) return new AssetFailure(503);
     files.set(url.pathname, value.value);
     if (files.size > MAX_FILES) {
@@ -135,9 +136,23 @@ async function resolve(read: Readers, env: Env, url: URL): Promise<Resolved> {
   const trimmed = url.pathname.length > 1 ? url.pathname.replace(/\/$/u, "") : url.pathname;
   // English moved under /en: an unprefixed address is its English page's old one.
   if (site.site.englishPrefix && splitLocale(trimmed, site.site) === undefined) {
-    const english = splitLocale(`/en${trimmed === "/" ? "" : trimmed}`, site.site);
-    if (english !== undefined)
-      return { kind: "redirect", location: localePath("en", english.path, site.site) + url.search };
+    const path = localePath("en", trimmed, site.site);
+    const address = parseEntityPath(path, site.site);
+    const types = publishedTypes(site.site);
+    if (
+      trimmed === "/" ||
+      trimmed === "/about" ||
+      types.some((type) => trimmed === `/${type}`) ||
+      (address !== undefined && types.includes(address.type))
+    )
+      return { kind: "redirect", location: path + url.search };
+    if (/^\/[a-z0-9-]+$/u.test(trimmed)) {
+      const frames = await read.frames(env, new URL(framesUrl("/", "en"), url));
+      if (frames instanceof AssetFailure) return { kind: "failure", status: frames.status };
+      if (frames !== undefined && Object.hasOwn(frames.regions, trimmed.slice(1)))
+        return { kind: "redirect", location: path + url.search };
+    }
+    return { kind: "assets" };
   }
   // Only addresses without a file reach the Worker: every Worker type's entries, and a static
   // type's renamed or unknown ones.

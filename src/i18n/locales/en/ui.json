@@ -1043,6 +1043,7 @@
     }
   },
   "seo": {
+    "numbered": "{{name}} ({{number}})",
     "region": {
       "description": "Interactive map of {{region}} in The Witcher 3: Wild Hunt with {{places}}, {{quests}} and {{monsters}}. Signposts, treasure, merchants and Gwent players, all read from the game files.",
       "heading": "{{region}} map",
@@ -1060,6 +1061,7 @@
     },
     "item": {
       "title": "{{name}} – where to find",
+      "descriptionNoCategory": "Where to find {{name}} in The Witcher 3. {{where}}, with every place on the interactive map.",
       "description": "Where to find {{name}} in The Witcher 3: {{category}}{{level}}. {{where}}, with every place on the interactive map.",
       "level_part": ", level {{level}}",
       "noMapTitle": "{{name}} – item",

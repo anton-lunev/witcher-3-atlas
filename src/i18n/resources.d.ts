@@ -1051,6 +1051,7 @@ export default interface Resources {
       },
       "item": {
         "description": "Where to find {{name}} in The Witcher 3: {{category}}{{level}}. {{where}}, with every place on the interactive map.",
+        "descriptionNoCategory": "Where to find {{name}} in The Witcher 3. {{where}}, with every place on the interactive map.",
         "level_part": ", level {{level}}",
         "noMap": "{{name}} in The Witcher 3: Wild Hunt. The atlas has no mapped sources for this item.",
         "noMapTitle": "{{name}} – item",
@@ -1063,6 +1064,7 @@ export default interface Resources {
         "noMapTitle": "{{name}} – bestiary entry",
         "title": "{{name}} – weaknesses and locations"
       },
+      "numbered": "{{name}} ({{number}})",
       "region": {
         "description": "Interactive map of {{region}} in The Witcher 3: Wild Hunt with {{places}}, {{quests}} and {{monsters}}. Signposts, treasure, merchants and Gwent players, all read from the game files.",
         "heading": "{{region}} map",

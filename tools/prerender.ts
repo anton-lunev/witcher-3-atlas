@@ -27,7 +27,7 @@ import {
   type EntityType,
   type SiteConfig,
 } from "../src/seo/site.ts";
-import { EMPTY_BOOK, SlugBook } from "../src/seo/slugs.ts";
+import { aliasesOf, EMPTY_BOOK, SlugBook } from "../src/seo/slugs.ts";
 import { entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
 import { writeRoutePages } from "./route-pages.ts";
 
@@ -178,6 +178,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
 
   // Entries: the app's own dialog, rendered per language once its data loads, by shard.
   const entities = server.entityPages(inputs);
+  const redirects: Array<string> = [];
   const heads = new Map<string, Record<string, SeoPage | string>>();
   const entries = new Map<string, Record<string, EntryRecord | string>>();
   const put = <T>(
@@ -196,7 +197,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const statics: Array<{ readonly path: string; readonly record: EntryRecord }> = [];
   const renderStarted = performance.now();
   for (const lang of inputs.languages) {
-    const renderer = await server.entryRenderer(lang, site);
+    const renderer = await server.entryRenderer(lang, site, inputs.slugs);
     try {
       for (const page of entities) {
         const address = parseEntityPath(page.path, site);
@@ -213,12 +214,15 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     }
     // A renamed entry's old slug answers with a redirect to its current one.
     for (const type of publishedTypes(site))
-      for (const each of Object.values(book[type]))
-        for (const alias of each.aliases ?? []) {
-          const file = shardFile(lang, type, alias);
-          put(heads, file, alias, each.slug);
-          put(entries, file, alias, each.slug);
-        }
+      for (const [alias, slug] of aliasesOf(book[type], inputs.slugs[type])) {
+        const file = shardFile(lang, type, alias);
+        put(heads, file, alias, slug);
+        put(entries, file, alias, slug);
+        if (site.staticTypes.includes(type))
+          redirects.push(
+            `${entityPath({ lang, type, slug: alias }, site)} ${entityPath({ lang, type, slug }, site)} 301`,
+          );
+      }
   }
   const renderMs = performance.now() - renderStarted;
   for (const [file, shard] of heads)
@@ -249,16 +253,6 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     if (file === undefined) throw new Error(`No frames for ${path}`);
     write(join(dist, pageFile(path)), entityHtml(file, origin, record));
   }
-  // Redirects the host answers itself: a static type's renamed entries, and with English under
-  // /en, its old unprefixed addresses. The Worker answers its own types'.
-  const redirects: Array<string> = [];
-  for (const type of site.staticTypes)
-    for (const lang of inputs.languages)
-      for (const each of Object.values(book[type]))
-        for (const alias of each.aliases ?? [])
-          redirects.push(
-            `${entityPath({ lang, type, slug: alias }, site)} ${entityPath({ lang, type, slug: each.slug }, site)} 301`,
-          );
   if (site.englishPrefix) {
     for (const hub of hubs)
       if (hub.page.head.lang === "en") {

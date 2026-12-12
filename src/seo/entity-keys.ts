@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { memoize } from "effect/Function";
 import { Atom } from "effect/reactivity";
 import {
   atlasRuntime,
@@ -75,6 +76,11 @@ export function computedItemKeys(file: SearchFile, english: StringsFile): Entity
   );
 }
 
+const publishedKeys = memoize((published: PublishedSlugs) => ({
+  items: keysOf("items", Object.entries(published.items)),
+  bestiary: keysOf("bestiary", Object.entries(published.bestiary)),
+}));
+
 // An entity type's keys once known: the published book, else (only once it failed to load) the
 // slugs from the English names.
 export function useEntityKeys(type: EntityType, enabled: boolean): EntityKeys | undefined {
@@ -84,7 +90,7 @@ export function useEntityKeys(type: EntityType, enabled: boolean): EntityKeys | 
   const english = successOf(useOptionalDataAtom(fallback, stringsAtom(DEFAULT_LOCALE)));
   const bestiary = successOf(useOptionalDataAtom(fallback && type === "bestiary", bestiaryAtom));
   const search = successOf(useOptionalDataAtom(fallback && type === "items", searchAtom));
-  if (published !== undefined) return keysOf(type, Object.entries(published[type]));
+  if (published !== undefined) return publishedKeys(published)[type];
   if (english === undefined) return undefined;
   if (type === "bestiary")
     return bestiary === undefined ? undefined : computedBestiaryKeys(bestiary, english);

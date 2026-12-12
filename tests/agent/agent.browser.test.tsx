@@ -1627,6 +1627,28 @@ test.each([
   },
 );
 
+test("history restores the language of the URL after switching languages", async () => {
+  onTestFinished(async () => {
+    await i18n.changeLanguage("en");
+    document.documentElement.lang = "en";
+  });
+  const { router } = await openApp("/");
+  await expect.element(page.getByRole("link", { name: en.nav.about })).toBeVisible();
+  await act({ ref: en.nav.about, action: "press" });
+  await expect.poll(() => location.pathname).toBe("/about");
+  await act(
+    { ref: fill(en.language.choose, { name: "English" }), action: "press" },
+    { ref: "Русский", action: "press" },
+  );
+  await expect.poll(() => location.pathname).toBe("/ru/about");
+  router.history.back();
+  await expect.poll(() => location.pathname).toBe("/");
+  await expect.poll(() => document.documentElement.lang).toBe("en");
+  router.history.forward();
+  await expect.poll(() => location.pathname).toBe("/ru/about");
+  await expect.poll(() => document.documentElement.lang).toBe("ru");
+});
+
 test("an agent opens the language menu and picks each language by its own name", async () => {
   onTestFinished(async () => {
     await i18n.changeLanguage("en");
@@ -2195,7 +2217,24 @@ test("an agent opens a region's guide tab and reads its links, each name once", 
 });
 
 test("an agent reads the bestiary index and goes home from it", async () => {
-  serve({ ...FILES, "/pages/bestiary.json": seoPage("/bestiary", "index", "Bestiary") });
+  serve({
+    ...FILES,
+    "/pages/bestiary.json": seoPage("/bestiary", "index", "Bestiary"),
+    "/pages/index.json": {
+      path: "/",
+      head: { title: "Fixture Home", description: "Home", lang: "en", alternates: [], jsonLd: [] },
+    },
+    "/pages/about.json": {
+      path: "/about",
+      head: {
+        title: "Fixture About",
+        description: "About",
+        lang: "en",
+        alternates: [],
+        jsonLd: [],
+      },
+    },
+  });
   await openApp("/bestiary");
   await expect.element(page.getByRole("heading", { level: 1, name: "Bestiary" })).toBeVisible();
   const home = fill(en.seo.follow, { text: "The Witcher 3 Atlas", scope: "Bestiary" });
@@ -2208,6 +2247,22 @@ test("an agent reads the bestiary index and goes home from it", async () => {
   expect(duplicates()).toEqual([]);
   await act({ ref: en.nav.home, action: "press" });
   await expect.poll(() => location.pathname).toBe("/");
+  const canonical = () => document.querySelector('link[rel="canonical"]')?.getAttribute("href");
+  await expect.poll(canonical).toBe(location.origin + "/");
+  expect(document.title).toBe("Fixture Home");
+  await act({ ref: en.nav.about, action: "press" });
+  await expect.poll(canonical).toBe(location.origin + "/about");
+  expect(document.title).toBe("Fixture About");
+});
+
+test("an agent can distinguish two entries with the same name in one index section", async () => {
+  const index = seoPage("/bestiary", "index", "Bestiary");
+  index.body.sections[0]!.links.push({ href: "/bestiary/fixture-wolf-2", text: "Fixture Wolf" });
+  serve({ ...FILES, "/pages/bestiary.json": index });
+  await openApp("/bestiary");
+  await expect.element(page.getByRole("heading", { level: 1, name: "Bestiary" })).toBeVisible();
+  expect(expectEveryoneNamed().filter((name) => name.includes("Fixture Wolf"))).toHaveLength(2);
+  expect(duplicates()).toEqual([]);
 });
 
 test("an agent reads an item's entry over the map and closes it, each name once", async () => {
@@ -2222,9 +2277,23 @@ test("an agent reads an item's entry over the map and closes it, each name once"
     heading: fill(en.items.heading, { name: "Fixture Sword" }),
   });
   await expect.element(page.getByRole("button", { name: close })).toBeVisible();
-  expect(expectEveryoneNamed()).toContain(close);
+  expect(expectEveryoneNamed()).toEqual(
+    expect.arrayContaining([close, en.share.item, en.items.fit]),
+  );
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  await act({ ref: en.share.item, action: "press" });
+  await expect.poll(() => copy.mock.lastCall?.[0]).toBe(location.origin + "/items/fixture-sword");
   expect(duplicates()).toEqual([]);
   await act({ ref: close, action: "press" });
   await expect.element(dialog).not.toBeInTheDocument();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+});
+
+test("an agent shows an item's sources on the map from its entry", async () => {
+  serve(CATALOG_FILES);
+  await openApp("/fixture-land?entity=items/fixture-sword");
+  await expect.element(page.getByRole("button", { name: en.items.fit })).toBeVisible();
+  await act({ ref: en.items.fit, action: "press" });
+  await expect.poll(() => param("item")).toBe("9000702");
   await expect.poll(() => location.pathname).toBe("/fixture-land");
 });

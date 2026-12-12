@@ -1,10 +1,11 @@
 // The prerender's entry, built by `vite build --ssr` and run in Node by tools/prerender.ts, which
 // installs a `fetch` that reads the built files.
+import { setImmediate } from "node:timers/promises";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { createMemoryHistory, RouterContextProvider } from "@tanstack/react-router";
 import { attachRouterServerSsrUtils } from "@tanstack/react-router/ssr/server";
 import { Option, Schema } from "effect";
-import { type Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
 import i18next from "i18next";
 import { StrictMode, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
@@ -50,10 +51,18 @@ import {
   type SeoInputs,
 } from "./build-pages.ts";
 import { EntryDialog, type EntryActions } from "./EntryDialog.tsx";
+import { publishedSlugsAtom } from "./entity-keys.ts";
 import { seedAtom, siteAtom } from "./page-atoms.ts";
 import type { PageSeed, SeoPage } from "./page-data.ts";
 import { rememberEntityRegion } from "./site-rewrite.ts";
-import { entityKey, entityPath, localePath, publishedTypes, type SiteConfig } from "./site.ts";
+import {
+  entityKey,
+  entityPath,
+  localePath,
+  parseEntityPath,
+  publishedTypes,
+  type SiteConfig,
+} from "./site.ts";
 import { assignSlugs, type SlugBook } from "./slugs.ts";
 
 export type ReadJson = (path: string) => unknown;
@@ -369,14 +378,24 @@ export function trackRequest<T>(request: Promise<T>): Promise<T> {
 
 const settle = async () => {
   while (inflight.size > 0) await Promise.allSettled([...inflight]);
-  // The atoms decode and publish their results on later turns.
-  for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setTimeout(resolve, 0));
+  // Effect schedules work with setImmediate in Node. Timers can cost a full Windows clock tick per turn.
+  for (let turn = 0; turn < 5; turn++) await setImmediate();
 };
 
 // A registry for one language's entries: every atom a render reads stays mounted, so the data
 // loads once and each later render finds it.
-function entryRegistry(site: SiteConfig, lang: Locale) {
-  const registry = siteRegistry(site, {}, lang);
+function entryRegistry(site: SiteConfig, lang: Locale, slugs: SeoInputs["slugs"]) {
+  const published = {
+    bestiary: Object.fromEntries(slugs.bestiary),
+    items: Object.fromEntries(slugs.items),
+  };
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [siteAtom, site],
+      [activeLocaleAtom, toLocaleTag(lang)],
+      [publishedSlugsAtom, AsyncResult.success(published), { skipInitialRun: true }],
+    ],
+  });
   const mounted = new Set<Atom.Atom<unknown>>();
   const get = <A,>(atom: Atom.Atom<A>): A => {
     if (!mounted.has(atom)) {
@@ -401,9 +420,13 @@ export interface EntryRenderer {
 
 // The same entry dialog component the app shows, rendered once its data has loaded: the markup an
 // entry's page carries outside the app's root (src/seo/page-html.ts).
-export async function entryRenderer(lang: Locale, site: SiteConfig): Promise<EntryRenderer> {
+export async function entryRenderer(
+  lang: Locale,
+  site: SiteConfig,
+  slugs: SeoInputs["slugs"],
+): Promise<EntryRenderer> {
   await switchLanguage(lang);
-  const registry = entryRegistry(site, lang);
+  const registry = entryRegistry(site, lang, slugs);
   const router = createAppRouter({
     site,
     history: createMemoryHistory({ initialEntries: [localePath(lang, "/", site)] }),
@@ -412,13 +435,14 @@ export async function entryRenderer(lang: Locale, site: SiteConfig): Promise<Ent
   return {
     async render(page) {
       await switchLanguage(lang);
-      const [, type = "", slug = ""] = /^(?:\/[a-z]{2})?\/([a-z]+)\/(.+)$/u.exec(page.path) ?? [];
+      const address = parseEntityPath(page.path, site);
+      if (address === undefined) throw new Error(`Invalid entity path ${page.path}`);
       const region = Option.getOrUndefined(Schema.decodeUnknownOption(RegionId)(page.map));
       if (region === undefined) throw new Error(`No map behind ${page.path}`);
       const element = (
         <RegistryContext.Provider value={registry}>
           <RouterContextProvider router={router}>
-            <ServerEntry entity={`${type}/${slug}`} region={region} />
+            <ServerEntry entity={entityKey(address.type, address.slug)} region={region} />
           </RouterContextProvider>
         </RegistryContext.Provider>
       );

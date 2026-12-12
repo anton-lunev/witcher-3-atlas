@@ -1,6 +1,8 @@
 import { Button } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n/numbers.ts";
+import { distinctMonsterNames } from "../monsters/model.ts";
 import { PAGE_HEADING, PANEL_GLASS, QUIET_LINK } from "../ui/classes.ts";
 import type { PageBody } from "./page-data.ts";
 
@@ -19,7 +21,7 @@ export function SeoArticle(props: {
   readonly plain?: boolean;
   readonly children?: ReactNode;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { body } = props;
   const Heading = props.headingLevel === 2 ? "h2" : "h1";
   const Sub = props.headingLevel === 2 ? "h3" : "h2";
@@ -64,24 +66,30 @@ export function SeoArticle(props: {
           ))}
         </dl>
       )}
-      {body.sections.map((section) =>
-        section.links.length === 0 && (section.names?.length ?? 0) === 0 ? null : (
+      {body.sections.map((section) => {
+        if (section.links.length === 0 && (section.names?.length ?? 0) === 0) return null;
+        const names = distinctMonsterNames(
+          section.links.map((link) => link.text),
+          (name, number) =>
+            t("seo.numbered", { name, number: formatNumber(number, i18n.language) }),
+        );
+        return (
           <section key={section.heading} className="grid gap-2">
             <Sub className={SECTION_HEADING}>{section.heading}</Sub>
             {section.text === undefined ? null : <p className={TEXT}>{section.text}</p>}
             <ul className={LINKS}>
-              {section.links.map((link) => (
+              {section.links.map((link, at) => (
                 <li key={link.href}>
                   <Button
                     className={QUIET_LINK}
                     render={<a href={link.href} />}
                     aria-label={t("seo.followSection", {
-                      text: link.text,
+                      text: names[at] ?? link.text,
                       section: section.heading,
                       scope,
                     })}
                   >
-                    {link.text}
+                    {names[at]}
                   </Button>
                 </li>
               ))}
@@ -90,8 +98,8 @@ export function SeoArticle(props: {
               ))}
             </ul>
           </section>
-        ),
-      )}
+        );
+      })}
     </article>
   );
 }
