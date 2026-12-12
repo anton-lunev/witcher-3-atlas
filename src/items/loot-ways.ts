@@ -144,6 +144,7 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
     ...(idsByName(loot.items).get(name) ?? []),
     ...(catalog === undefined ? [] : (idsByName(catalog.items).get(name) ?? [])),
   ]);
+  if (ids.size === 0) return NONE;
   const byItem = tablesByItem(loot);
   const drawn = new Set([...ids].flatMap((id) => byItem.get(id) ?? []));
   // In the file's order of tables, which is by ID.

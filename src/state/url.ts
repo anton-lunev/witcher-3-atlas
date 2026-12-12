@@ -72,7 +72,8 @@ declare module "@tanstack/react-router" {
 const pick = <S extends Schema.ConstraintDecoder<unknown>>(
   schema: S,
   value: unknown,
-): S["Type"] | undefined => Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value));
+): S["Type"] | undefined =>
+  value === undefined ? undefined : Option.getOrUndefined(Schema.decodeOption(schema)(value));
 
 // Every key is present. TanStack Router lays this over the raw search, so a missing key would keep its raw value.
 export function parseRegionSearch(input: Record<string, unknown>): RegionSearch {
