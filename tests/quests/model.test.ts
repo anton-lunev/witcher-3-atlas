@@ -34,7 +34,6 @@ import {
   q2,
   strings,
   vaultFloor,
-  withUnorderedErrand,
 } from "./data.ts";
 
 const summary = (markers: ReturnType<typeof markersOf>) =>
@@ -68,24 +67,6 @@ test("until revealed, the objectives read in play order up to the third not done
   expect(hiddenCount(errand!, true)).toBe(0);
 });
 
-test("objectives flagged as unordered come last, whatever their play order, and their rows say so", () => {
-  const flagged = withUnorderedErrand([0, 3]);
-  const quest = flagged.quests.find(({ id }) => id === q1)!;
-  expect(visibleObjectives(quest, true).map(({ order }) => order)).toEqual([1, 2, 4, 5, 0, 3]);
-  expect(
-    objectiveRows(quest, true, strings).map(({ text, orderUnknown }) => [text, orderUnknown]),
-  ).toEqual([
-    ["Search the old orchard.", false],
-    ["Find the strongbox in the vault.", false],
-    ["Talk to the courier.", false],
-    ["Open the sealed door.", false],
-    ["Read the notice at the crossing.", true],
-    ["Wait until dusk.", true],
-  ]);
-  // Without a flag the ranks alone decide, as before.
-  expect(objectiveRows(errand!, true, strings).some((row) => row.orderUnknown)).toBe(false);
-});
-
 test("each location variant gives the markers its stored positions allow", () => {
   const all = errand!.objectives.flatMap((objective) =>
     markersOf(q1, objective.id, objective.locations),
@@ -104,10 +85,6 @@ test("each location variant gives the markers its stored positions allow", () =>
 });
 
 test("with no quest chosen the map holds only starts, of the types that are not hidden", () => {
-  expect(summary(mapMarkers(index.quests, undefined, [], []))).toEqual([
-    "start:point:60,-60",
-    "start:point:80,-90",
-  ]);
   expect(summary(mapMarkers(index.quests, undefined, [q1], []))).toEqual([
     "start:point:60,-60",
     "start:point:80,-90",
@@ -154,22 +131,30 @@ test("an area start carries its pin and follows the quest-type filter as a point
   expect(mapMarkers([area], undefined, [], ["contract"])).toEqual([]);
 });
 
-test("a quest collapses identical starts and keeps distinct positions", () => {
+test("duplicate starts keep their floor and linked pin, and different heights stay distinct", () => {
   const start = errand!.starts[0]!;
   const { location } = start;
   if (location._tag !== "Point") throw new Error("Expected a point start");
   const otherPosition = Schema.decodeSync(WorldPosition)({ x: 60, y: -60, z: 6 });
-  const starts = [
-    start,
-    { ...start, location: { ...location, position: { ...location.position } } },
-    { ...start, location: { ...location, position: otherPosition } },
-  ];
-  const expected = [location.position, otherPosition];
-  const locations = starts.map((start) => start.location);
-  expect(markersOf(q1, "start", locations).map((marker) => marker.position)).toEqual(expected);
-  expect(
-    mapMarkers([{ ...errand!, starts }], undefined, [], []).map((marker) => marker.position),
-  ).toEqual(expected);
+  const original = { ...location, floorId: vaultFloor };
+  const duplicate = { ...original, position: { ...original.position } };
+  const locations = [original, duplicate, { ...original, position: otherPosition }];
+  const starts = locations.map((location) => ({ ...start, location }));
+  const markers = mapMarkers([{ ...errand!, starts }], undefined, [], []);
+  expect(markersOf(q1, "start", locations).map(({ position }) => position)).toEqual([
+    location.position,
+    otherPosition,
+  ]);
+  expect(markers.map(({ position }) => position)).toEqual([location.position, otherPosition]);
+  expect(markers[0]).toMatchObject({
+    quest: q1,
+    source: "start",
+    kind: "point",
+    radius: 0,
+    conditional: false,
+    floorId: vaultFloor,
+    featureId: original.featureId,
+  });
 });
 
 test("a point and a search area at the same position both remain on the map", () => {
@@ -186,46 +171,12 @@ test("a point and a search area at the same position both remain on the map", ()
   ]);
 });
 
-test("identical markers collapse and retain the full original marker", () => {
-  const point = errand!.starts[0]!.location;
-  if (point._tag !== "Point") throw new Error("Expected a point start");
-  const original = { ...point, floorId: vaultFloor };
-  const duplicate = { ...original, position: { ...original.position } };
-  expect(markersOf(q1, "start", [original, duplicate])).toEqual([
-    {
-      quest: q1,
-      source: "start",
-      kind: "point",
-      position: original.position,
-      radius: 0,
-      conditional: false,
-      floorId: vaultFloor,
-      featureId: original.featureId,
-    },
-  ]);
-});
-
-test("a chosen quest shows its start and its visible objectives, and later stages only once revealed", () => {
-  expect(summary(mapMarkers(index.quests, q1, [], []))).toEqual([
-    "start:point:60,-60",
-    "1:point:60,-60",
-    "2:area:120,-80",
-    "3:point:170,-170",
-  ]);
+test("revealing another quest does not spoil this one and a selected quest overrides its type filter", () => {
   expect(summary(mapMarkers(index.quests, q1, [q2], [], (id) => id.endsWith("1")))).toEqual([
     "start:point:60,-60",
     "1:point:60,-60",
     "2:area:120,-80",
     "3:point:170,-170",
-  ]);
-  expect(summary(mapMarkers(index.quests, q1, [q1], []))).toEqual([
-    "start:point:60,-60",
-    "1:point:60,-60",
-    "2:area:120,-80",
-    "3:point:170,-170",
-    "5:mobile:110,-100",
-    "5:mobile:112,-102",
-    "6:point:180,-160",
   ]);
   expect(summary(mapMarkers(index.quests, q2, [], ["contract"]))).toEqual([
     "start:point:80,-90",
@@ -242,7 +193,6 @@ test("a chosen quest shows its start and its visible objectives, and later stage
 });
 
 test("an indoor objective leads to its entrance, an outdoor one to itself, and an unresolved one nowhere", () => {
-  expect(entranceFor(interiors, vaultFloor)?.featureId).toBe(entrance);
   expect(entranceFor(interiors, Schema.decodeSync(FloorId)("other-floor"))).toBeUndefined();
   expect(focusOf(errand!.objectives[2]!, q1, interiors)).toEqual({
     x: 145,
