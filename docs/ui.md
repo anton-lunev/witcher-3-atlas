@@ -835,6 +835,8 @@ The Gwent cards panel lists every card of the Gwent file, 228 in build 5.0.0.114
 
 ### 6.24 Save sync
 
+Owner ruling of 2026-12-12 ("fix the rest"). The reader treats identical text at different name-table indexes as the same name. It reads one-byte strings as Latin-1, with one code point per byte as in the extractor, so names agree when the atlas looks them up. The existing file, chunk and count limits apply without a separate work limit. An LZ4 block may end in a match if the output fills the declared size exactly.
+
 The player's own saves fill in the atlas's progress, read in the page and never sent anywhere (save-sync plan, `docs/superpowers/plans/2026-12-10-save-sync.md`). The code is `src/saves/SaveStatus.tsx`, `src/saves/SavePicker.tsx` and `src/saves/save-view.ts`.
 
 - **Where.** Progress settings gains a section "Your save" (`save.section`) below Import.

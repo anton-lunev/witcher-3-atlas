@@ -11,6 +11,7 @@ export type SaveFault =
   | { readonly _tag: "None" }
   | { readonly _tag: "StringCount"; readonly count: number; readonly fill: boolean }
   | { readonly _tag: "NameZero" }
+  | { readonly _tag: "DuplicateName"; readonly name: string }
   | {
       readonly _tag: "ListSize";
       readonly list: "journal" | "known" | "cards";
@@ -555,6 +556,8 @@ function writeNode(
 
 export function writeBody(spec: SaveSpec): Uint8Array {
   const names = new Names();
+  // Leave an earlier copy unreferenced so every use points at the second spelling.
+  if (spec.fault._tag === "DuplicateName") names.list.push(spec.fault.name);
   const index: Array<readonly [number, number]> = [];
   const writer = new ByteWriter();
   writer.ascii("SAV3").u32(spec.saveVersion).u32(spec.gameVersion).u32(spec.resourceVersion);

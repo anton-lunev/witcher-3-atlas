@@ -198,7 +198,7 @@ class SaveTree {
   readonly names: ReadonlyArray<string>;
   readonly roots: ReadonlyMap<string, number>;
   readonly rootIndex: number;
-  readonly #ids: ReadonlyMap<string, number>;
+  readonly #knownNames: ReadonlySet<string>;
   readonly #sizes: ReadonlyMap<number, number>;
   readonly #saveVersion: number;
 
@@ -233,17 +233,15 @@ class SaveTree {
       reader.fail(`the string table lists ${nameCount} names in ${enod - at} bytes`, table + 6);
     }
     const names: Array<string> = [];
-    const ids = new Map<string, number>();
     for (let index = 0; index < nameCount; index++) {
       const length = reader.u8(at);
       if (at + 1 + length > enod) reader.fail("a name runs past the string table", at);
       const name = reader.text(at + 1, length, "a name");
       names.push(name);
-      if (!ids.has(name)) ids.set(name, index + 1);
       at += 1 + length;
     }
     this.names = names;
-    this.#ids = ids;
+    this.#knownNames = new Set(names);
 
     reader.expect(rootIndex, "RB");
     const rootCount = reader.u32(rootIndex + 2);
@@ -284,8 +282,8 @@ class SaveTree {
     return offset;
   }
 
-  id(name: string): number {
-    return this.#ids.get(name) ?? 0;
+  hasName(name: string): boolean {
+    return this.#knownNames.has(name);
   }
 
   nameAt(at: number): string {
@@ -345,8 +343,7 @@ class SaveTree {
 
   // The first child named `name`; an `SS` record has no name and never matches.
   child(at: number, name: string): number | undefined {
-    const id = this.id(name);
-    if (id === 0) return undefined;
+    if (!this.hasName(name)) return undefined;
     for (const child of this.children(at)) {
       if (!this.reader.is(child, "SS") && this.nameAt(child + 2) === name) return child;
     }
@@ -494,9 +491,7 @@ function findProperty(
   type: string | undefined,
 ): number | undefined {
   const reader: SaveReader = tree.reader;
-  const id = tree.id(name);
-  const typeId = type === undefined ? 0 : tree.id(type);
-  if (id === 0 || (type !== undefined && typeId === 0)) return undefined;
+  if (!tree.hasName(name) || (type !== undefined && !tree.hasName(type))) return undefined;
   const bytes = reader.bytes;
   for (
     let at = bytes.indexOf(0x50, from);
@@ -505,8 +500,8 @@ function findProperty(
   ) {
     if (
       reader.is(at, "PORP") &&
-      reader.u16(at + 4) === id &&
-      (typeId === 0 || reader.u16(at + 6) === typeId)
+      tree.names[reader.u16(at + 4) - 1] === name &&
+      (type === undefined || tree.names[reader.u16(at + 6) - 1] === type)
     ) {
       return at;
     }
@@ -776,13 +771,11 @@ function readEntry(tree: SaveTree, entry: number): SaveJournalEntry {
 function readTags(tree: SaveTree, manager: number, name: string): ReadonlyArray<string> {
   const list = tree.requireChild(manager, name);
   const { count, first, end } = tree.listSize(list, 8);
-  const tagName = tree.id("MapPinTag");
-  const cname = tree.id("CName");
   const tags: Array<string> = [];
   let at = first;
   for (let index = 0; index < count; index++, at += 8) {
     tree.reader.expect(at, "VL");
-    if (tree.reader.u16(at + 2) !== tagName || tree.reader.u16(at + 4) !== cname) {
+    if (tree.nameAt(at + 2) !== "MapPinTag" || tree.nameAt(at + 4) !== "CName") {
       tree.reader.fail(`${name} holds something other than a MapPinTag CName`, at);
     }
     tags.push(tree.nameAt(at + 6));
