@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { lootIndex } from "../data/loot-contents.ts";
 import type { CountRange, ItemId, LootFile, LootTableId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { Entries } from "../ui/CatalogDetails.tsx";
+import { Entries } from "../ui/LootEntries.tsx";
 import { ItemLine, lineContexts } from "../ui/ItemList.tsx";
 import { dropsOf } from "./model.ts";
 import { useNamedItems } from "./useNamedItems.ts";

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { BestiaryEntry, LootEntry, LootFile } from "../../data/schema.ts";
-import { Entries } from "../../ui/CatalogDetails.tsx";
+import { Entries } from "../../ui/LootEntries.tsx";
 import { ItemLine, lineContexts, type TipCatalog } from "../../ui/ItemList.tsx";
 
 export function MonsterLoot(props: {

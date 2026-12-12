@@ -1,10 +1,9 @@
 import { Input } from "@ui-sdk/react/input";
-import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import type { ComponentProps, ReactNode } from "react";
 import { isDismissKey } from "../shortcuts/escape.ts";
 import { FIELD_FRAME } from "./classes.ts";
 
-const FIELD_INPUT =
+export const FIELD_INPUT =
   "h-w3-control pointer-coarse:h-w3-control-coarse min-w-0 flex-1 cursor-text px-w3-inset w3-type-control placeholder:text-w3-muted";
 
 type InputProps = Omit<ComponentProps<typeof Input>, "className">;
@@ -44,33 +43,5 @@ export function FilterField({
         onValueChange("");
       }}
     />
-  );
-}
-
-export function NumberField(props: {
-  readonly label: string;
-  readonly placeholder: string;
-  readonly value: number | null;
-  readonly min?: number | undefined;
-  readonly max?: number | undefined;
-  readonly className?: string | undefined;
-  readonly onValueChange: (value: number | null) => void;
-}): ReactNode {
-  return (
-    <NumberInput
-      value={props.value}
-      {...(props.min === undefined ? {} : { min: props.min })}
-      {...(props.max === undefined ? {} : { max: props.max })}
-      {...(props.className === undefined ? {} : { className: props.className })}
-      onValueChange={(value) => props.onValueChange(value)}
-    >
-      <NumberInputGroup className={FIELD_FRAME}>
-        <NumberInputControl
-          aria-label={props.label}
-          placeholder={props.placeholder}
-          className={FIELD_INPUT}
-        />
-      </NumberInputGroup>
-    </NumberInput>
   );
 }

@@ -23,7 +23,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { OpenItem } from "../../src/items/open-item.ts";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
-import { Entries } from "../../src/ui/CatalogDetails.tsx";
+import { Entries } from "../../src/ui/LootEntries.tsx";
 import { ItemLine, ItemTipsProvider, lineContexts } from "../../src/ui/ItemList.tsx";
 import { Q1 } from "../quests/data.ts";
 

@@ -30,7 +30,8 @@ import { itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { CheckControl } from "../ui/CheckControl.tsx";
 import { COUNT_LINE, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
-import { FilterField, NumberField } from "../ui/FilterField.tsx";
+import { FilterField } from "../ui/FilterField.tsx";
+import { NumberField } from "../ui/NumberField.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
   ALL_CATEGORIES,
