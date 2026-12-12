@@ -19,12 +19,16 @@ export const CONTROL_SIZE = "w3-control-size";
 // A framed control: dn's palette, the control height and the control label (§6.2, §9.6).
 export const CONTROL = `w3-control w3-frame ${CONTROL_SIZE} w3-type-control`;
 
+// The side inset every framed control shares, so buttons, checks and links side by side match.
+export const CONTROL_PAD_X = "px-2.5";
+// 1 px down puts the caps, not the line box, on the middle (docs/ui.md §9.6, Control labels).
+export const CONTROL_INSET = `${CONTROL_PAD_X} pt-px`;
+
 // Override the generated button's text-sm and press offset (docs/ui.md §12).
 export const TEXT_BUTTON = [
   "w3-control w3-frame w3-sel-map w3-type-control!",
   CONTROL_SIZE,
-  // 1 px down puts the caps, not the line box, on the middle (docs/ui.md §9.6, Control labels).
-  "inline-flex items-center px-2.5 pt-px",
+  `inline-flex items-center ${CONTROL_INSET}`,
   "h-auto max-w-full justify-center whitespace-normal wrap-anywhere font-normal",
   "cursor-pointer transition-colors ease-out",
   "active:after:visible active:not-aria-[haspopup]:translate-y-0 data-pressed:after:visible aria-pressed:after:visible",
