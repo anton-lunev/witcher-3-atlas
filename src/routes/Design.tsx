@@ -26,14 +26,7 @@ import { TrackerRow, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { QuestTypeRow } from "../quests/QuestTypeFilter.tsx";
 import { shortcuts } from "../shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelpPanel } from "../shortcuts/ShortcutHelp.tsx";
-import {
-  NOTICE,
-  PAGE_GUTTER,
-  PAGE_HEADING,
-  PANEL,
-  QUIET_LINK,
-  TEXT_BUTTON,
-} from "../ui/classes.ts";
+import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, QUIET_LINK } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { artFile, GameSymbol, usePixelRatio } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
@@ -111,25 +104,19 @@ export function Design(): ReactNode {
 
       <section className="flex flex-wrap items-start gap-4">
         <Box name="button/text/rest">
-          <Button className={TEXT_BUTTON}>{t("nav.home")}</Button>
+          <Button>{t("nav.home")}</Button>
         </Box>
         <Box name="button/text/hover">
-          <Button className={`${TEXT_BUTTON} text-w3-bright`}>{t("nav.home")}</Button>
+          <Button className="text-w3-bright">{t("nav.home")}</Button>
         </Box>
         <Box name="button/text/pressed" pulse="first">
-          <Button className={TEXT_BUTTON} aria-pressed="true">
-            {t("nav.home")}
-          </Button>
+          <Button aria-pressed="true">{t("nav.home")}</Button>
         </Box>
         <Box name="button/text/disabled">
-          <Button className={TEXT_BUTTON} disabled>
-            {t("nav.home")}
-          </Button>
+          <Button disabled>{t("nav.home")}</Button>
         </Box>
         <Box name="button/text/focus" pulse="first" className="[&_button]:w3-focus-held">
-          <Button className={TEXT_BUTTON} data-selected>
-            {t("nav.home")}
-          </Button>
+          <Button data-selected>{t("nav.home")}</Button>
         </Box>
       </section>
 

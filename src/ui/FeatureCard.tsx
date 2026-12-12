@@ -31,7 +31,7 @@ import type {
 import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
 import { cardExpandedAtom } from "../state/preferences.ts";
-import { CARD_COMPACT_PERCENT, cardPanel, CONTROL_PAD_X_COMPACT, TEXT_BUTTON } from "./classes.ts";
+import { CARD_COMPACT_PERCENT, cardPanel, CONTROL_PAD_X_COMPACT } from "./classes.ts";
 import { CardHeader, CARD_TITLE, TITLE_ROOM } from "./CardHeader.tsx";
 import { CloseButton } from "./CloseButton.tsx";
 import { CopyLinkButton } from "./CopyLinkButton.tsx";
@@ -197,10 +197,7 @@ export function FeatureCard({
           className="flex shrink-0 flex-wrap justify-center gap-1 px-1 py-4 lg:gap-2.5 lg:px-2.5"
         >
           {props.onGoInside === undefined ? null : (
-            <Button
-              className={`${TEXT_BUTTON} ${compactActions ? CONTROL_PAD_X_COMPACT : ""}`}
-              onClick={props.onGoInside}
-            >
+            <Button size={compactActions ? "compact" : "default"} onClick={props.onGoInside}>
               {t("feature.goInside")}
             </Button>
           )}

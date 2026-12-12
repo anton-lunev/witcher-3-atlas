@@ -3,7 +3,7 @@ import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/fi
 import { AsyncResult } from "effect/reactivity";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "../components/ui/button.tsx";
+import { Button, buttonVariants } from "../components/ui/button.tsx";
 import {
   Dialog,
   DialogClose,
@@ -29,7 +29,7 @@ import {
 import { validateImportAtom } from "../state/progress-import.ts";
 import { atlasBuildOf, decodeProgressFile } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
-import { CONTROL, DIALOG_MESSAGE, TOOLBAR_INSET, DIALOG_TITLE, TEXT_BUTTON } from "./classes.ts";
+import { CONTROL, DIALOG_MESSAGE, TOOLBAR_INSET, DIALOG_TITLE } from "./classes.ts";
 import { DialogFooter, GameDialogPanel } from "./GameDialog.tsx";
 import { ProgressNotice } from "./ProgressNotice.tsx";
 
@@ -266,7 +266,6 @@ function ProgressDialog({
                 <ProgressNotice />
                 <div className="flex flex-wrap gap-2.5">
                   <Button
-                    className={TEXT_BUTTON}
                     disabled={
                       storage.status === "loading" ||
                       storage.status === "unavailable" ||
@@ -295,7 +294,7 @@ function ProgressDialog({
                       });
                     }}
                   >
-                    <FileInputTrigger render={<Button className={TEXT_BUTTON} />}>
+                    <FileInputTrigger render={<Button />}>
                       {t("progress.chooseFile")}
                     </FileInputTrigger>
                   </FileInput>
@@ -305,7 +304,6 @@ function ProgressDialog({
                 )}
                 <div className="flex flex-wrap gap-2.5">
                   <Button
-                    className={TEXT_BUTTON}
                     disabled={!writable || file === undefined || pending || confirmReset}
                     aria-describedby={file === undefined ? fileHint : undefined}
                     onClick={() => void importFile(false)}
@@ -313,7 +311,6 @@ function ProgressDialog({
                     {t("progress.merge")}
                   </Button>
                   <Button
-                    className={TEXT_BUTTON}
                     disabled={!writable || file === undefined || pending || confirmReset}
                     data-agent-confirm={t("progress.confirmReplace")}
                     aria-describedby={file === undefined ? fileHint : undefined}
@@ -363,15 +360,10 @@ function ProgressDialog({
                   actions={
                     confirmReset ? (
                       <>
-                        <Button
-                          className={TEXT_BUTTON}
-                          disabled={pending}
-                          onClick={() => setConfirmReset(false)}
-                        >
+                        <Button disabled={pending} onClick={() => setConfirmReset(false)}>
                           {t("progress.keep")}
                         </Button>
                         <Button
-                          className={TEXT_BUTTON}
                           data-agent-confirm={t("progress.confirmReset")}
                           disabled={!resettable || pending}
                           onClick={() => void clear()}
@@ -382,7 +374,6 @@ function ProgressDialog({
                     ) : (
                       <>
                         <Button
-                          className={TEXT_BUTTON}
                           disabled={!resettable || pending}
                           onClick={() => setConfirmReset(true)}
                         >
@@ -399,7 +390,7 @@ function ProgressDialog({
                   }
                   close={
                     <DialogClose
-                      className={TEXT_BUTTON}
+                      className={buttonVariants()}
                       disabled={pending}
                       aria-label={t("progress.closeLabel")}
                     >

@@ -9,7 +9,7 @@ import { textOf } from "../data/names.ts";
 import type { ObjectiveId, Quest, StringsFile } from "../data/schema.ts";
 import { found, objectiveProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL_GLASS } from "../ui/classes.ts";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { SHOWN_AHEAD, focusOf, objectiveRows, type FloorOwner, type Focus } from "./model.ts";
 
@@ -125,7 +125,7 @@ export function QuestTracker(props: {
             })}
           </ol>
         )}
-        <TextButton className={`${TEXT_BUTTON} self-end`} onClick={props.onShowAll}>
+        <TextButton className="self-end" onClick={props.onShowAll}>
           {t("quests.showAll")}
         </TextButton>
       </div>

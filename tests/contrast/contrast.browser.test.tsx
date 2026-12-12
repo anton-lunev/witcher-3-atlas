@@ -4,7 +4,6 @@ import { render } from "vitest-browser-react";
 import { Button } from "../../src/components/ui/button.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
-import { TEXT_BUTTON } from "../../src/ui/classes.ts";
 import { DOOR, openRegion, prepare } from "../agent/fixture.ts";
 import { fill } from "../browser.ts";
 import { card, field, levelButton, pinFilter, restoreUrl } from "../open-app.ts";
@@ -204,11 +203,7 @@ test("the level picker's pressed and resting floor numbers", async () => {
 });
 
 test("a disabled text button", async () => {
-  await render(
-    <Button className={TEXT_BUTTON} disabled>
-      {en.feature.close}
-    </Button>,
-  );
+  await render(<Button disabled>{en.feature.close}</Button>);
   const button = page.getByRole("button", { name: en.feature.close });
   await expect.element(button).toBeDisabled();
   const element = button.element();

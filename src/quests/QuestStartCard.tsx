@@ -14,7 +14,7 @@ import type { Quest, QuestId, QuestIndex, QuestType, StringsFile } from "../data
 import { MapTip } from "../map/PinTooltip.tsx";
 import { questProgressKey } from "../state/progress-model.ts";
 import { useRegionParam } from "../state/url.ts";
-import { CARD_ACTIONS, cardPanel, TEXT_BUTTON } from "../ui/classes.ts";
+import { CARD_ACTIONS, cardPanel } from "../ui/classes.ts";
 import { CardHeader } from "../ui/CardHeader.tsx";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
@@ -87,9 +87,7 @@ export function QuestStartCard(props: {
         {level === undefined ? null : <p className="text-w3-title w3-type-counter">{level}</p>}
       </div>
       <div className={CARD_ACTIONS}>
-        <Button className={TEXT_BUTTON} onClick={props.onOpen}>
-          {t("quests.openInJournal")}
-        </Button>
+        <Button onClick={props.onOpen}>{t("quests.openInJournal")}</Button>
         <FoundToggle
           progressKey={questProgressKey(props.quest.id)}
           label={t("progress.markStart", { name: title })}

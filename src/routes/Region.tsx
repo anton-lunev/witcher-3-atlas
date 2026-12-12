@@ -172,7 +172,7 @@ import {
   useRegionParam,
   useRegionSearch,
 } from "../state/url.ts";
-import { CORNER_BUTTON, PANEL_GLASS, PANEL_SCROLL, TEXT_BUTTON } from "../ui/classes.ts";
+import { CORNER_BUTTON, PANEL_GLASS, PANEL_SCROLL } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ChosenCardNote } from "../gwent/ChosenCardNote.tsx";
 import { placeKinds } from "../gwent/checklist.ts";
@@ -1026,11 +1026,7 @@ function RegionPage(): ReactNode {
       <div className={STATE}>
         <MessagePanel>
           <h2>{notFound ? t("region.notFound") : t("region.loadFailed")}</h2>
-          {notFound ? (
-            <Button render={<Link to="/" />} className={TEXT_BUTTON}>
-              {t("nav.home")}
-            </Button>
-          ) : null}
+          {notFound ? <Button render={<Link to="/" />}>{t("nav.home")}</Button> : null}
         </MessagePanel>
       </div>
     );
@@ -2095,7 +2091,7 @@ function RegionPage(): ReactNode {
       }
     >
       <Button
-        className={`${TEXT_BUTTON} sr-only not-focus:whitespace-nowrap focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-50`}
+        className="sr-only not-focus:whitespace-nowrap focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-50"
         onClick={() => map?.getTargetElement()?.focus()}
       >
         {t("region.skipToMap")}
