@@ -797,7 +797,6 @@ function HubLink(props: {
   const intent = useRegionIntent();
   const { shown, hit, origin, src } = props;
   const { hub } = shown;
-  const [x, y, width, height] = hub.rest.box;
   const [hitX, hitY, hitWidth] = hit;
   const [labelX, labelY, labelWidth] = hub.label.box;
   const font = `max(${stagePx(hub.label.size)}, ${LABEL_MIN}rem)`;
@@ -812,7 +811,7 @@ function HubLink(props: {
         aria-hidden="true"
         src={src(hub.rest)}
         className="w3-world-icon pointer-events-none absolute block max-w-none"
-        style={placed([x, y, width, height], [hitX, hitY])}
+        style={placed(hub.rest.box, [hitX, hitY])}
       />
       {props.decorative ? null : (
         <span
@@ -832,6 +831,12 @@ function HubLink(props: {
       )}
     </>
   );
+  const link = {
+    to: "/$region" as const,
+    ...intent(hub.region),
+    params: { region: hub.region },
+    search: hub.camera ?? {},
+  };
   const className = "w3-world-hub group absolute block";
   // The focus ring goes round the icon and its label together (world-view.css).
   const style = {
@@ -847,10 +852,7 @@ function HubLink(props: {
   if (props.decorative) {
     return (
       <Link
-        to="/$region"
-        {...intent(hub.region)}
-        params={{ region: hub.region }}
-        search={hub.camera ?? {}}
+        {...link}
         aria-hidden="true"
         tabIndex={-1}
         data-hub={hub.hub}
@@ -869,14 +871,7 @@ function HubLink(props: {
       onOpenChange={(open) => props.onOpenChange(open)}
     >
       <HoverCardTrigger
-        render={
-          <Link
-            to="/$region"
-            {...intent(hub.region)}
-            params={{ region: hub.region }}
-            search={hub.camera ?? {}}
-          />
-        }
+        render={<Link {...link} />}
         data-hub={hub.hub}
         className={className}
         style={style}

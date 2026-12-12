@@ -29,11 +29,10 @@ export function RegionCompletion(props: {
   const { t, i18n } = useTranslation();
   const progress = useAtomValue(progressAtom);
   const hideCounts = useAtomValue(hideLegendCountsAtom);
-  const features = useDataAtom(featuresAtom(props.region));
+  const featuresFile = successOf(useDataAtom(featuresAtom(props.region)));
   const featured = useDataAtom(featuredContainersAtom(props.region));
   const quests = useDataAtom(questsAtom(props.region));
   const merchants = useDataAtom(merchantsAtom(props.region));
-  const featuresFile = successOf(features);
   // Only every counted file loaded gives the badges' sum: one still loading would make the figure
   // grow, one failed would drop its groups and disagree with the world view.
   if (
@@ -48,9 +47,9 @@ export function RegionCompletion(props: {
   const tallies = tallyGroups(
     completionKeys({
       features: featuresFile.features,
-      featured: successOf(featured),
-      quests: successOf(quests),
-      merchants: successOf(merchants),
+      featured: featured.value,
+      quests: quests.value,
+      merchants: merchants.value,
     }),
     progress,
   );

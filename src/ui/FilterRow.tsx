@@ -11,18 +11,18 @@ export const toggled = <A extends string>(hidden: ReadonlyArray<A>, id: A): Read
   hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id];
 
 // An odd last row gets an empty band beside it, so the grid reads as whole tiles (docs/ui.md §6.5).
-export const FILTER_GRID =
+const FILTER_GRID =
   "grid grid-cols-1 gap-1 lg:grid-cols-2 lg:gap-0.5 lg:[&:has(>:last-child:nth-child(odd))]:after:bg-w3-list-band";
 
 // The largest found and total among a grid's rows. With tabular figures "largest found / largest
 // total" is the widest badge any row can show, so every badge takes its width (docs/ui.md §6.5).
-export interface BadgeFit {
+interface BadgeFit {
   readonly found: number;
   readonly total: number;
 }
 const BadgeFitContext = createContext<BadgeFit | undefined>(undefined);
 
-export const badgeFit = (rows: Iterable<{ readonly found: number; readonly total: number }>) => {
+export const badgeFit = (rows: Iterable<BadgeFit>) => {
   let fit: BadgeFit = { found: 0, total: 0 };
   for (const row of rows)
     fit = { found: Math.max(fit.found, row.found), total: Math.max(fit.total, row.total) };

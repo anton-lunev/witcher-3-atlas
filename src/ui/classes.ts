@@ -25,7 +25,7 @@ export const CONTROL_INSET = `${CONTROL_PAD_X} pt-px`;
 // The room between a control's check box or icon and its label.
 export const CONTROL_GAP = "gap-2";
 // Below 64 rem the place card's three actions fit one row at 360 px (docs/ui.md §6.8, Actions).
-export const CONTROL_PAD_X_COMPACT = "px-2!";
+export const CONTROL_DENSITY = { default: "", compact: "px-2!" } as const;
 export const HEADER_LINE = `inline-flex min-h-12 items-center ${CONTROL_INSET}`;
 
 export const NOTICE = "text-xs leading-4 text-w3-quiet max-[22rem]:tracking-tight";
@@ -60,7 +60,7 @@ export const PANEL_STACK = "grid min-w-0 gap-w3-block";
 export const GROUP_BAND =
   "flex min-h-11 w-full items-center gap-2 bg-w3-row pt-0.5 pe-2 text-start uppercase";
 export const ROW_TITLE = "line-clamp-2 wrap-anywhere";
-export const COUNT_LINE = "text-w3-title w3-type-counter";
+export const COUNT_LINE = SECTION_HEADING;
 
 export const CONTROL_FRAME =
   "w3-frame border border-w3-control-edge bg-w3-control text-w3-control-text";

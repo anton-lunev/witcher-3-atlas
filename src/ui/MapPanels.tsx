@@ -138,101 +138,98 @@ function useTabIntent() {
     });
 }
 
-export function PanelTabs(props: {
-  readonly value: PanelTab;
+interface PanelSlots {
   readonly pending?: LeftTab | undefined;
   readonly listRef?: Ref<HTMLDivElement>;
-  // Also on a press of the tab already chosen, which raises a resting sheet.
-  readonly onValueChange: (tab: PanelTab) => void;
-  // Focus entering a tab's content, which a resting sheet hides below the screen.
-  readonly onPanelFocus?: () => void;
   readonly questKeys?: string | undefined;
-  readonly filterKeys?: string | undefined;
-  readonly card: ReactNode;
   readonly quests: ReactNode;
   readonly filters: ReactNode;
-  // Absent when the atlas has no Gwent cards.
   readonly gwent?: ReactNode;
-  // Absent when the atlas has no search file.
   readonly items?: ReactNode;
   readonly bestiary?: ReactNode;
-  // Absent until the region's guide loads.
   readonly guide?: ReactNode;
+}
+
+function hasPanel(id: LeftTab, content: ReactNode): boolean {
+  return id === "filters" || id === "quests" || content !== undefined;
+}
+
+function isDeferredTab(tab: PanelTab | null): tab is "items" | "bestiary" | "gwent" {
+  return tab === "items" || tab === "bestiary" || tab === "gwent";
+}
+
+function PanelButton({
+  children,
+  ...props
+}: Omit<ComponentProps<typeof TabsTab>, "children" | "className"> & {
+  readonly children: string;
 }): ReactNode {
+  return (
+    <TabsTab {...props} className={TAB}>
+      <span className={TAB_LABEL}>{children}</span>
+    </TabsTab>
+  );
+}
+
+export function PanelTabs(
+  props: PanelSlots & {
+    readonly value: PanelTab;
+    // A second press of the current tab raises a resting sheet.
+    readonly onValueChange: (tab: PanelTab) => void;
+    readonly onPanelFocus?: () => void;
+    readonly filterKeys?: string | undefined;
+    readonly card: ReactNode;
+  },
+): ReactNode {
   const { t } = useTranslation();
   const intent = useTabIntent();
+  const tab = (value: PanelTab) => ({
+    ...(isDeferredTab(value)
+      ? { ...intent(value), "aria-busy": props.pending === value || undefined }
+      : {}),
+    value,
+    onClick: () => props.onValueChange(value),
+  });
   // The negative margin and padding leave room for a focused row's outline inside the scroller.
   const scroll =
     "-m-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain p-1 w3-scroll not-[[data-selected]]:hidden";
+  const panel = {
+    active: props.value,
+    pending: props.pending !== undefined,
+    onFocus: props.onPanelFocus,
+    className: scroll,
+  };
   return (
     <Tabs
       value={props.value}
       onValueChange={(tab, details) => {
         // The controlled selection waits for the requested panel to be readable.
-        if (tab === "items" || tab === "bestiary" || tab === "gwent") details.cancel();
+        if (isDeferredTab(tab)) details.cancel();
         if (tab !== null) props.onValueChange(tab);
       }}
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5"
     >
       <TabStrip ref={props.listRef} aria-label={t("layout.choose")}>
         {props.card === undefined ? null : (
-          <TabsTab value="card" className={TAB} onClick={() => props.onValueChange("card")}>
-            <span className={TAB_LABEL}>{t("layout.card")}</span>
-          </TabsTab>
+          <PanelButton {...tab("card")}>{t("layout.card")}</PanelButton>
         )}
-        <TabsTab
-          value="filters"
-          aria-keyshortcuts={props.filterKeys}
-          className={TAB}
-          onClick={() => props.onValueChange("filters")}
-        >
-          <span className={TAB_LABEL}>{t("filters.heading")}</span>
-        </TabsTab>
-        <TabsTab
-          value="quests"
-          aria-keyshortcuts={props.questKeys}
-          className={TAB}
-          onClick={() => props.onValueChange("quests")}
-        >
-          <span className={TAB_LABEL}>{t("layout.quests")}</span>
-        </TabsTab>
+        <PanelButton {...tab("filters")} aria-keyshortcuts={props.filterKeys}>
+          {t("filters.heading")}
+        </PanelButton>
+        <PanelButton {...tab("quests")} aria-keyshortcuts={props.questKeys}>
+          {t("layout.quests")}
+        </PanelButton>
         {props.gwent === undefined ? null : (
-          <TabsTab
-            {...intent("gwent")}
-            aria-busy={props.pending === "gwent" || undefined}
-            value="gwent"
-            className={TAB}
-            onClick={() => props.onValueChange("gwent")}
-          >
-            <span className={TAB_LABEL}>{t("gwent.checklist.tab")}</span>
-          </TabsTab>
+          <PanelButton {...tab("gwent")}>{t("gwent.checklist.tab")}</PanelButton>
         )}
         {props.items === undefined ? null : (
-          <TabsTab
-            {...intent("items")}
-            aria-busy={props.pending === "items" || undefined}
-            value="items"
-            className={TAB}
-            onClick={() => props.onValueChange("items")}
-          >
-            <span className={TAB_LABEL}>{t("items.browse.tab")}</span>
-          </TabsTab>
+          <PanelButton {...tab("items")}>{t("items.browse.tab")}</PanelButton>
         )}
         {props.bestiary === undefined ? null : (
-          <TabsTab
-            {...intent("bestiary")}
-            aria-busy={props.pending === "bestiary" || undefined}
-            value="bestiary"
-            className={TAB}
-            onClick={() => props.onValueChange("bestiary")}
-          >
-            <span className={TAB_LABEL}>{t("monster.browse.tab")}</span>
-          </TabsTab>
+          <PanelButton {...tab("bestiary")}>{t("monster.browse.tab")}</PanelButton>
         )}
         {props.guide === undefined ? null : (
-          <TabsTab value="guide" className={TAB} onClick={() => props.onValueChange("guide")}>
-            <span className={TAB_LABEL}>{t("seo.guide.tab")}</span>
-          </TabsTab>
+          <PanelButton {...tab("guide")}>{t("seo.guide.tab")}</PanelButton>
         )}
       </TabStrip>
       {props.card === undefined ? null : (
@@ -241,68 +238,27 @@ export function PanelTabs(props: {
         </TabsPanel>
       )}
       <KeptPanel
-        pending={props.pending !== undefined}
+        {...panel}
         value="quests"
-        shown={props.value === "quests"}
-        onFocus={props.onPanelFocus}
-        // The other panels' 4 px of focus room; the journal scrolls inside its own box.
         className="-m-1 flex min-h-0 flex-1 flex-col not-[[data-selected]]:hidden"
       >
         {props.quests}
       </KeptPanel>
-      <KeptPanel
-        pending={props.pending !== undefined}
-        value="filters"
-        shown={props.value === "filters"}
-        className={scroll}
-        onFocus={props.onPanelFocus}
-      >
+      <KeptPanel {...panel} value="filters">
         {props.filters}
       </KeptPanel>
-      {props.gwent === undefined ? null : (
-        <KeptPanel
-          pending={props.pending !== undefined}
-          value="gwent"
-          shown={props.value === "gwent"}
-          className={scroll}
-          onFocus={props.onPanelFocus}
-        >
-          {props.gwent}
-        </KeptPanel>
-      )}
-      {props.items === undefined ? null : (
-        <KeptPanel
-          pending={props.pending !== undefined}
-          value="items"
-          shown={props.value === "items"}
-          className={scroll}
-          onFocus={props.onPanelFocus}
-        >
-          {props.items}
-        </KeptPanel>
-      )}
-      {props.bestiary === undefined ? null : (
-        <KeptPanel
-          pending={props.pending !== undefined}
-          value="bestiary"
-          shown={props.value === "bestiary"}
-          className={scroll}
-          onFocus={props.onPanelFocus}
-        >
-          {props.bestiary}
-        </KeptPanel>
-      )}
-      {props.guide === undefined ? null : (
-        <KeptPanel
-          pending={props.pending !== undefined}
-          value="guide"
-          shown={props.value === "guide"}
-          className={scroll}
-          onFocus={props.onPanelFocus}
-        >
-          {props.guide}
-        </KeptPanel>
-      )}
+      <KeptPanel {...panel} value="gwent">
+        {props.gwent}
+      </KeptPanel>
+      <KeptPanel {...panel} value="items">
+        {props.items}
+      </KeptPanel>
+      <KeptPanel {...panel} value="bestiary">
+        {props.bestiary}
+      </KeptPanel>
+      <KeptPanel {...panel} value="guide">
+        {props.guide}
+      </KeptPanel>
     </Tabs>
   );
 }
@@ -312,64 +268,36 @@ export function PanelTabs(props: {
 export function LeftPanel({
   listRef,
   ...props
-}: {
+}: PanelSlots & {
   readonly value: LeftTab;
-  readonly pending?: LeftTab | undefined;
   readonly open: boolean;
   readonly onChoose: (tab: LeftTab) => void;
-  readonly questKeys?: string | undefined;
-  readonly filters: ReactNode;
-  readonly quests: ReactNode;
-  // Absent when the atlas has no Gwent cards.
-  readonly gwent?: ReactNode;
-  // Absent when the atlas has no search file.
-  readonly items?: ReactNode;
-  readonly bestiary?: ReactNode;
-  readonly guide?: ReactNode;
-  readonly listRef?: Ref<HTMLDivElement>;
   readonly listClassName: string;
   readonly panelClassName: string;
 }): ReactNode {
   const { t } = useTranslation();
-  const value =
-    (props.gwent === undefined && props.value === "gwent") ||
-    (props.items === undefined && props.value === "items") ||
-    (props.bestiary === undefined && props.value === "bestiary") ||
-    (props.guide === undefined && props.value === "guide")
-      ? "filters"
-      : props.value;
+  const value = hasPanel(props.value, props[props.value]) ? props.value : "filters";
   const intent = useTabIntent();
-  const tab = (id: LeftTab, label: string, keys?: string) => (
-    <TabsTab
-      {...intent(id)}
-      aria-busy={props.pending === id || undefined}
-      value={id}
-      aria-keyshortcuts={keys}
-      aria-expanded={id === value ? props.open : undefined}
-      className={TAB}
-      onClick={() => props.onChoose(id)}
-    >
-      <span className={TAB_LABEL}>{label}</span>
-    </TabsTab>
-  );
-  const panel = (id: LeftTab, content: ReactNode) => (
-    <KeptPanel
-      pending={props.pending !== undefined}
-      value={id}
-      shown={props.open && id === value}
-      data-map-cover="left"
-      className={`${props.panelClassName} ${props.open ? "not-[[data-selected]]:hidden" : "hidden"}`}
-    >
-      {content}
-    </KeptPanel>
-  );
+  const tab = (id: LeftTab) => ({
+    ...intent(id),
+    "aria-busy": props.pending === id || undefined,
+    value: id,
+    "aria-expanded": id === value ? props.open : undefined,
+    onClick: () => props.onChoose(id),
+  });
+  const panel = {
+    pending: props.pending !== undefined,
+    active: props.open ? value : null,
+    "data-map-cover": "left",
+    className: `${props.panelClassName} ${props.open ? "not-[[data-selected]]:hidden" : "hidden"}`,
+  };
   return (
     // A closed panel selects no tab: the SDK drops a setValue of the selected value, so an
     // agent's choice of the closed panel's tab has to be a change to reopen it.
     <Tabs
-      value={props.open ? value : null}
+      value={panel.active}
       onValueChange={(next, details) => {
-        if (next === "items" || next === "bestiary" || next === "gwent") details.cancel();
+        if (isDeferredTab(next)) details.cancel();
         // The bridge puts a closed panel back to no tab after it looked behind one.
         if (next === null) {
           if (props.open) props.onChoose(value);
@@ -383,19 +311,41 @@ export function LeftPanel({
         aria-label={t("layout.choose")}
         frameClassName={props.listClassName}
       >
-        {tab("filters", t("filters.heading"))}
-        {tab("quests", t("quests.heading"), props.questKeys)}
-        {props.gwent === undefined ? null : tab("gwent", t("gwent.checklist.heading"))}
-        {props.items === undefined ? null : tab("items", t("items.browse.heading"))}
-        {props.bestiary === undefined ? null : tab("bestiary", t("monster.browse.tab"))}
-        {props.guide === undefined ? null : tab("guide", t("seo.guide.tab"))}
+        <PanelButton {...tab("filters")}>{t("filters.heading")}</PanelButton>
+        <PanelButton {...tab("quests")} aria-keyshortcuts={props.questKeys}>
+          {t("quests.heading")}
+        </PanelButton>
+        {props.gwent === undefined ? null : (
+          <PanelButton {...tab("gwent")}>{t("gwent.checklist.heading")}</PanelButton>
+        )}
+        {props.items === undefined ? null : (
+          <PanelButton {...tab("items")}>{t("items.browse.heading")}</PanelButton>
+        )}
+        {props.bestiary === undefined ? null : (
+          <PanelButton {...tab("bestiary")}>{t("monster.browse.tab")}</PanelButton>
+        )}
+        {props.guide === undefined ? null : (
+          <PanelButton {...tab("guide")}>{t("seo.guide.tab")}</PanelButton>
+        )}
       </TabStrip>
-      {panel("filters", props.filters)}
-      {panel("quests", props.quests)}
-      {props.gwent === undefined ? null : panel("gwent", props.gwent)}
-      {props.items === undefined ? null : panel("items", props.items)}
-      {props.bestiary === undefined ? null : panel("bestiary", props.bestiary)}
-      {props.guide === undefined ? null : panel("guide", props.guide)}
+      <KeptPanel {...panel} value="filters">
+        {props.filters}
+      </KeptPanel>
+      <KeptPanel {...panel} value="quests">
+        {props.quests}
+      </KeptPanel>
+      <KeptPanel {...panel} value="gwent">
+        {props.gwent}
+      </KeptPanel>
+      <KeptPanel {...panel} value="items">
+        {props.items}
+      </KeptPanel>
+      <KeptPanel {...panel} value="bestiary">
+        {props.bestiary}
+      </KeptPanel>
+      <KeptPanel {...panel} value="guide">
+        {props.guide}
+      </KeptPanel>
     </Tabs>
   );
 }
@@ -403,19 +353,24 @@ export function LeftPanel({
 // A hidden tab stays in the page under a hidden <Activity>: its state is kept, its effects stop and
 // it renders at idle priority (docs/ui.md 9.2, Hidden tabs).
 function KeptPanel({
-  shown,
+  active,
   pending,
+  value,
   children,
   ...rest
-}: Omit<ComponentProps<typeof TabsPanel>, "children"> & {
-  readonly shown: boolean;
+}: Omit<ComponentProps<typeof TabsPanel>, "children" | "value"> & {
+  readonly value: LeftTab;
+  readonly active: PanelTab | null;
   readonly pending: boolean;
   readonly children: ReactNode;
 }): ReactNode {
   const panel = useRef<HTMLDivElement>(null);
+  if (!hasPanel(value, children)) return null;
+  const shown = active === value;
   return (
     <TabsPanel
       ref={panel}
+      value={value}
       keepMounted
       {...rest}
       inert={shown && pending}
