@@ -1,7 +1,14 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { use } from "react";
 import { onIntent } from "../data/prefetch.ts";
-import { loadEntry, prepareItem, prepareMonster, warm, loadMap } from "../ui/prepare.ts";
+import {
+  loadItemDialog,
+  loadEntry,
+  prepareItem,
+  prepareMonster,
+  warm,
+  loadMap,
+} from "../ui/prepare.ts";
 import { siteAtom } from "./page-atoms.ts";
 import { parseEntityPath } from "./site.ts";
 import { Button } from "@ui-sdk/react/button";
@@ -38,9 +45,13 @@ export function SeoArticle(props: {
     const address = parseEntityPath(href, site);
     if (address === undefined) return;
     warm(loadMap());
-    warm(loadEntry());
-    if (address.type === "items") prepareItem(registry);
-    else prepareMonster(registry);
+    if (address.type === "items") {
+      warm(loadItemDialog());
+      prepareItem(registry);
+    } else {
+      warm(loadEntry());
+      prepareMonster(registry);
+    }
   }
   return (
     <article className={props.plain === true ? "grid gap-4" : ARTICLE} data-seo-article={body.kind}>

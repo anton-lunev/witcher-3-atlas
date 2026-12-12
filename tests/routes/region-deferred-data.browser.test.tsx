@@ -8,7 +8,7 @@ import { AtlasEntry } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, PLACES, prepare } from "../agent/fixture.ts";
 import { featureJson } from "../builders.ts";
-import { requestedUrls, serve } from "../browser.ts";
+import { requestedUrls, serve, urlOf } from "../browser.ts";
 import { card, openApp, restoreUrl, showing } from "../open-app.ts";
 
 const atlas = Schema.decodeUnknownSync(AtlasEntry)(CATALOG_FILES["/atlas.json"]);
@@ -112,6 +112,33 @@ describe("deferred herbs.json and gwent.json loading", () => {
     await tab.click();
     await expect.element(tab).toHaveAttribute("aria-selected", "true");
     expect(searches()).toHaveLength(1);
+  });
+
+  test("Items keeps the current panel until the first rows arrive", async () => {
+    const spy = serve(DEFERRED_FILES);
+    const fetchFile = spy.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    spy.mockImplementation(async (input, init) => {
+      const response = await fetchFile(input, init);
+      if (urlOf(input) === "/" + atlas.search) await gate;
+      return response;
+    });
+    try {
+      await openApp("/fixture-land");
+      const tab = page.getByRole("tab", { name: en.items.browse.heading, exact: true });
+      await expect.element(tab).toBeVisible();
+      await tab.click();
+      await expect.element(tab).toHaveAttribute("aria-busy", "true");
+      await expect.element(page.getByRole("button", { name: en.catalog.herbs })).toBeVisible();
+      release();
+      await expect.element(tab).toHaveAttribute("aria-selected", "true");
+      await expect.element(tab).not.toHaveAttribute("aria-busy");
+    } finally {
+      release();
+    }
   });
 
   test("herbs.json loads immediately when the Herbs section is opened", async () => {

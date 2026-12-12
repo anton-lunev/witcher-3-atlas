@@ -92,6 +92,7 @@ export function MapTopRow(props: {
 
 export function PanelTabs(props: {
   readonly value: PanelTab;
+  readonly pending?: LeftTab | undefined;
   // Also on a press of the tab already chosen, which raises a resting sheet.
   readonly onValueChange: (tab: PanelTab) => void;
   // Focus entering a tab's content, which a resting sheet hides below the screen.
@@ -147,6 +148,7 @@ export function PanelTabs(props: {
         {props.gwent === undefined ? null : (
           <TabsTab
             {...intent("gwent")}
+            aria-busy={props.pending === "gwent" || undefined}
             value="gwent"
             className={TAB}
             onClick={() => props.onValueChange("gwent")}
@@ -157,6 +159,7 @@ export function PanelTabs(props: {
         {props.items === undefined ? null : (
           <TabsTab
             {...intent("items")}
+            aria-busy={props.pending === "items" || undefined}
             value="items"
             className={TAB}
             onClick={() => props.onValueChange("items")}
@@ -167,6 +170,7 @@ export function PanelTabs(props: {
         {props.bestiary === undefined ? null : (
           <TabsTab
             {...intent("bestiary")}
+            aria-busy={props.pending === "bestiary" || undefined}
             value="bestiary"
             className={TAB}
             onClick={() => props.onValueChange("bestiary")}
@@ -250,6 +254,7 @@ export function PanelTabs(props: {
 // (docs/ui.md section 9.2). A press of the open tab closes the panel, as the Filters toggle did.
 export function LeftPanel(props: {
   readonly value: LeftTab;
+  readonly pending?: LeftTab | undefined;
   readonly open: boolean;
   readonly onChoose: (tab: LeftTab) => void;
   readonly questKeys?: string | undefined;
@@ -277,6 +282,7 @@ export function LeftPanel(props: {
   const tab = (id: LeftTab, label: string, keys?: string) => (
     <TabsTab
       {...intent(id)}
+      aria-busy={props.pending === id || undefined}
       value={id}
       aria-keyshortcuts={keys}
       aria-expanded={id === value ? props.open : undefined}

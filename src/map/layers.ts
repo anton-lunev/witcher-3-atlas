@@ -5,6 +5,7 @@ import ImageTile from "ol/source/ImageTile";
 import TileState from "ol/TileState";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { baseMap, layerExtent, tileGridFor, tileUrl, type AvailableLayer } from "./region.ts";
+import { prefersReducedMotion } from "./motion.ts";
 import { isListedTile } from "./tile-path.ts";
 
 // Decode off the main thread without creating an ImageBitmap copy, so newly loaded tiles do not stall drawImage.
@@ -24,7 +25,7 @@ const decodeTile = (url: string): Promise<HTMLImageElement> => {
 // The layer property that marks a base layer and names its kind.
 const KIND = "kind";
 
-// An unlisted cell is a loaded, empty tile: OpenLayers never queues or requests it and draws nothing.
+// A missing tile is loaded and fully transitioned, so a parent cannot fill the gap during a fade.
 // Returning null would show the coarser stand-in tile there. `getTile` is an override, not @api: recheck on an ol upgrade past 10.11.0.
 class ListedTiles extends ImageTile {
   readonly #layer: AvailableLayer;
@@ -33,7 +34,7 @@ class ListedTiles extends ImageTile {
     super({
       projection,
       tileGrid: tileGridFor(layer, overview),
-      transition: 0,
+      transition: overview || prefersReducedMotion() ? 0 : 150,
       wrapX: false,
       // Its own `Image`, without `crossOrigin`: the `url` option would set it to
       // "anonymous", and the tiles are same-origin.
@@ -50,7 +51,10 @@ class ListedTiles extends ImageTile {
   override getTile(...args: Parameters<ImageTile["getTile"]>): ReturnType<ImageTile["getTile"]> {
     const tile = super.getTile(...args);
     const [z, x, y] = args;
-    if (tile !== null && !isListedTile(this.#layer, z, x, y)) tile.setState(TileState.LOADED);
+    if (tile !== null && !isListedTile(this.#layer, z, x, y)) {
+      tile.setState(TileState.LOADED);
+      tile.getAlpha = () => 1;
+    }
     return tile;
   }
 }

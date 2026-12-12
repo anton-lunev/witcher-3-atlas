@@ -8,6 +8,7 @@ import {
   catalogStringsAtom,
   itemCatalogAtom,
   lootAtom,
+  pinSymbolsAtom,
   regionAtom,
   searchAtom,
 } from "../data/atlas-data.ts";
@@ -19,7 +20,8 @@ import { loadPanelSheet } from "./panel-sheet-loader.ts";
 
 export const loadItemPanels = () => import("../items/lazy-panels.ts");
 export const loadBestiary = () => import("../monsters/BestiaryBrowser.tsx");
-export const loadEntry = () => import("../seo/EntryDialog.tsx");
+export const loadEntry = () => import("../monsters/full/MonsterEntry.tsx");
+export const loadItemDialog = () => import("../items/ItemDialog.tsx");
 
 export function loadMap() {
   return Promise.all([
@@ -70,6 +72,7 @@ export function useTabIntent() {
         registry.get(catalogStringsAtom(registry.get(activeLocaleAtom)));
       } else if (id === "bestiary") {
         warm(loadBestiary());
+        registry.get(pinSymbolsAtom);
         registry.get(bestiaryAtom);
         registry.get(lootAtom);
       }

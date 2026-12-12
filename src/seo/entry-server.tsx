@@ -50,6 +50,8 @@ import {
   regionPage,
   type SeoInputs,
 } from "./build-pages.ts";
+import { ItemDialog } from "../items/ItemDialog.tsx";
+import { MonsterEntry } from "../monsters/full/MonsterEntry.tsx";
 import { EntryDialog, type EntryActions } from "./EntryDialog.tsx";
 import { publishedSlugsAtom } from "./entity-keys.ts";
 import { seedAtom, siteAtom } from "./page-atoms.ts";
@@ -352,6 +354,8 @@ function ServerEntry(props: { readonly entity: string; readonly region: RegionId
         <OpenItem value={nothing}>
           <OpenQuest value={questOpener}>
             <EntryDialog
+              Item={ItemDialog}
+              Entry={MonsterEntry}
               entity={props.entity}
               region={props.region}
               regions={entry?.regions ?? []}

@@ -148,6 +148,23 @@ const questScrollArea = () => {
   return area;
 };
 
+test("returning from a quest restores the journal row and scroll", async () => {
+  await page.viewport(1280, 440);
+  await open("/fixture-land");
+  const row = panel().getByRole("button", { name: "The Fixture Errand" });
+  await expect.element(row).toBeVisible();
+  row.element().scrollIntoView({ block: "center" });
+  (row.element() as HTMLElement).focus();
+  const top = questScrollArea().scrollTop;
+  expect(top).toBeGreaterThan(0);
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => param("quest")).toBe(Q1);
+  history.back();
+  await expect.poll(() => param("quest")).toBeNull();
+  await expect.element(row).toHaveFocus();
+  expect(questScrollArea().scrollTop).toBe(top);
+});
+
 test("the desktop journal keeps the stage width and inset of the group header", async () => {
   await page.viewport(1920, 1080);
   await open("/fixture-land");

@@ -9,7 +9,7 @@ import {
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button as TextButton } from "../components/ui/button.tsx";
 import {
@@ -372,6 +372,20 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   const view = useAtomValue(journalViewAtom);
   const filter = useAtomValue(journalFilterAtom);
   const listing = props.selected === undefined;
+  const scroller = useRef<HTMLDivElement>(null);
+  const returnTo = useRef<{ quest: QuestId; top: number }>(undefined);
+  useLayoutEffect(() => {
+    const saved = returnTo.current;
+    const box = scroller.current;
+    if (!listing || saved === undefined || box === null) return;
+    const button = box.querySelector<HTMLButtonElement>(
+      `[data-quest-row="${CSS.escape(saved.quest)}"] button`,
+    );
+    if (button === null) return;
+    box.scrollTop = saved.top;
+    if (document.activeElement === document.body) button.focus({ preventScroll: true });
+    returnTo.current = undefined;
+  }, [listing]);
   const everyResult = useOptionalDataAtom(listing && view.allRegions, allQuestsAtom);
   const everyRegion = successOf(everyResult);
   const everyFailed = view.allRegions && isSettledFailure(everyResult);
@@ -492,7 +506,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
             <AccordionPanel>
               <ul>
                 {rows.map((row) => (
-                  <li key={row.quest.id} className="relative">
+                  <li key={row.quest.id} data-quest-row={row.quest.id} className="relative">
                     <QuestRow
                       type={type}
                       crest={crestOf(row.region)}
@@ -502,11 +516,17 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
                       expansion={row.quest.expansion}
                       tracked={source?.trackedQuest === row.quest.id}
                       failed={failedOf(source, questProgressKey(row.quest.id))}
-                      onSelect={() =>
-                        row.region === props.quests.region
-                          ? props.onSelect(row.quest.id)
-                          : props.onSelect(row.quest.id, row.region)
-                      }
+                      onSelect={() => {
+                        if (row.region !== props.quests.region)
+                          props.onSelect(row.quest.id, row.region);
+                        else {
+                          returnTo.current = {
+                            quest: row.quest.id,
+                            top: scroller.current?.scrollTop ?? 0,
+                          };
+                          props.onSelect(row.quest.id);
+                        }
+                      }}
                     />
                     <div className="absolute inset-y-0 end-1 flex items-center">
                       <FoundToggle
@@ -565,6 +585,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
       className={`w3-frame lg:w3-glass pointer-events-auto flex min-h-0 w-w3-quest-panel max-w-full before:z-1 max-lg:h-full max-lg:w-full max-lg:before:hidden`}
     >
       <div
+        ref={scroller}
         data-part="quest-scroll"
         className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto w3-scroll"
       >

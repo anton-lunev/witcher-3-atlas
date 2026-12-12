@@ -203,7 +203,11 @@ test("collapsing the legend while the map rests brings back the names it covered
   await open("/fixture-land?x=270&y=50&res=0.5");
   await expect.element(showing(5, 6)).toBeVisible();
   await quiet();
-  const olMap: unknown = added.mock.contexts.at(-1);
+  // The overview can add its layer last, depending on when the map tiles arrive.
+  const target = map().element();
+  const olMap: unknown = added.mock.contexts.find(
+    (value: unknown) => value instanceof OlMap && value.getTargetElement() === target,
+  );
   if (!(olMap instanceof OlMap)) throw new Error(`no map in ${added.mock.contexts.length} calls`);
   let named: ReadonlyArray<string> = [];
   olMap.on("postrender", ({ frameState }) => {

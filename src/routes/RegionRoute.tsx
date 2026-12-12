@@ -4,6 +4,7 @@ import { useGuide } from "../seo/page-atoms.ts";
 import { SeoArticle } from "../seo/SeoArticle.tsx";
 import { PAGE_GUTTER } from "../ui/classes.ts";
 import { useHydrated } from "../ui/hydrated.ts";
+import { RegionPending } from "../ui/RegionPending.tsx";
 import { loadMap } from "../ui/prepare.ts";
 
 const regionApi = getRouteApi("/$region");
@@ -24,7 +25,7 @@ export function RegionRoute(): ReactNode {
   return (
     <>
       {hydrated ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<RegionPending />}>
           <LazyRegion />
         </Suspense>
       ) : null}

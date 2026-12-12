@@ -1,3 +1,4 @@
+import { revealImage } from "../ui/reveal-image.ts";
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,8 +19,6 @@ export function MonsterPicture(props: {
   readonly src: string;
   readonly name: string;
   readonly title: string;
-  // The full entry is server-rendered, so it holds the picture's box before the file loads.
-  readonly sized?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -31,12 +30,15 @@ export function MonsterPicture(props: {
         className="w3-sel-map relative mx-auto block w-full max-w-64 cursor-zoom-in"
         aria-label={t("monster.pictureEnlarge", { name })}
       >
-        {/* The size nearly every bestiary picture has; h-auto takes the file's own once loaded. */}
         <img
           src={props.src}
           alt=""
-          {...(props.sized === true ? { width: 654, height: 727 } : {})}
-          className="block h-auto w-full"
+          width={654}
+          height={727}
+          decoding="async"
+          ref={revealImage}
+          key={props.src}
+          className="block aspect-[654/727] w-full object-contain transition-opacity duration-150 ease-out"
         />
       </DialogTrigger>
       {open ? (
@@ -61,6 +63,8 @@ export function MonsterPicture(props: {
                 <img
                   src={props.src}
                   alt={t("monster.picture", { name: title })}
+                  ref={revealImage}
+                  decoding="async"
                   className="mx-auto block h-auto max-h-w3-picture w-auto max-w-full"
                 />
                 <DialogFooter

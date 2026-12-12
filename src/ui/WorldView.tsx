@@ -1,3 +1,4 @@
+import { revealImage } from "./reveal-image.ts";
 import { useRegionIntent } from "./prepare.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
@@ -384,6 +385,8 @@ export function WorldView(props: {
           >
             <div className="absolute" style={{ left: stage.left, top: stage.top }}>
               <img
+                ref={revealImage}
+                decoding="async"
                 alt=""
                 aria-hidden="true"
                 src={src(file.backdrop)}
@@ -391,6 +394,8 @@ export function WorldView(props: {
                 style={placed(file.backdrop.box, stage.origin)}
               />
               <img
+                ref={revealImage}
+                decoding="async"
                 alt=""
                 aria-hidden="true"
                 src={src(file.edge)}
@@ -778,6 +783,8 @@ function HubLink(props: {
   const content = (
     <>
       <img
+        ref={revealImage}
+        decoding="async"
         alt=""
         aria-hidden="true"
         src={src(hub.rest)}
