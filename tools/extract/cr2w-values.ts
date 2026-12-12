@@ -1,3 +1,4 @@
+import { singleByteText } from "../../src/data/single-byte-text.ts";
 import { ByteReader } from "./bytes.ts";
 import { CorruptInput } from "./errors.ts";
 
@@ -21,10 +22,7 @@ export class RawValue {
   }
 }
 
-/** One code point per byte: names, paths and single-byte strings are stored in an undetermined code page. */
-export function singleByteText(view: Uint8Array): string {
-  return Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString("latin1");
-}
+export { singleByteText };
 
 // A property's name index, type index and size.
 const PROPERTY_HEADER = 8;

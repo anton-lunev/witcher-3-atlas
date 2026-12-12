@@ -509,17 +509,6 @@ export function SearchBox({
     return true;
   }
 
-  // An agent names a shown row by its option's name, or by its own name when no other shown row
-  // has it; the index finds the rest.
-  const rowOf = (value: string, loaded: BrowserIndex | undefined) => {
-    const named = shownRows.filter((row) => row.name === value);
-    return (
-      shownRows.find((row) => row.key === value || labelOf(row) === value) ??
-      (named.length === 1 ? named[0] : undefined) ??
-      loaded?.find(value, region)
-    );
-  };
-
   async function loadIndex(): Promise<BrowserIndex | undefined> {
     const read = Effect.all([
       AtomRegistry.getResult(registry, searchAtom),
@@ -538,7 +527,9 @@ export function SearchBox({
 
   // An agent's query lists every result up to the limit: its list has no Show all to choose.
   async function agentChoice(text: string, loaded: BrowserIndex | undefined): Promise<void> {
-    const choice = rowOf(text, loaded);
+    const choice =
+      shownRows.find((row) => row.key === text || labelOf(row) === text) ??
+      loaded?.find(text, region);
     const row = choice instanceof Promise ? await choice : choice;
     if (row !== undefined) {
       choose(row, loaded);

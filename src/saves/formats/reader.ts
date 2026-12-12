@@ -1,7 +1,5 @@
 import { CorruptSave } from "../../data/schema.ts";
-
-// Latin-1 maps every byte to one character, so a damaged name still decodes and then fails a lookup.
-const latin1 = new TextDecoder("latin1");
+import { singleByteText } from "../../data/single-byte-text.ts";
 
 // Every read is little-endian and bounds-checked. `base` is added to each offset a failure names,
 // so a reader over the body reports file offsets, as the body's own stored offsets are.
@@ -57,7 +55,7 @@ export class SaveReader {
 
   text(at: number, length: number, what: string): string {
     this.need(at, length, what);
-    return latin1.decode(this.bytes.subarray(at, at + length));
+    return singleByteText(this.bytes.subarray(at, at + length));
   }
 
   is(at: number, magic: string): boolean {

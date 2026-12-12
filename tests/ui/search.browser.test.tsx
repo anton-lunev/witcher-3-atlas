@@ -405,6 +405,17 @@ test("an agent finds the field by its name, searches, and chooses a result by it
   await expect.element(field()).toHaveValue("Fixture Crossing");
 });
 
+test("an agent picks an unseen option by its full accessible name", async () => {
+  await mount();
+  const label = "Fixture Crossing, Signpost · near Fixture Mill · in Velen";
+  const choice = await agent.act({
+    steps: [{ ref: en.search.label, action: "setValue", args: [label] }],
+  });
+  expect(choice.ok, choice.error?.message).toBe(true);
+  await expect.poll(picked).toEqual(["fixture-land/RoadSign/fixture_crossing"]);
+  await expect.element(field()).toHaveValue("Fixture Crossing");
+});
+
 test("the result count is announced in the page's language once typing pauses", async () => {
   await mount();
   const announced = () =>
@@ -436,6 +447,25 @@ test("the list is on the glass fill at every width, with no other fill under it 
     await screen.unmount();
   }
   await page.viewport(414, 896);
+});
+
+test("an agent cannot choose an ambiguous name just because a type query hides the other pin", async () => {
+  serveSearch(
+    [
+      featureJson("camp_north", "Bandits", 100, 60, { nameStringId: "9100003" }),
+      featureJson("camp_south", "RoadSign", 100, 40, { nameStringId: "9100003" }),
+    ],
+    { "9100003": "Camp" },
+  );
+  await mount();
+  await field().fill("signpost");
+  await expect.poll(names).toEqual(["Camp"]);
+  const choice = await agent.act({
+    steps: [{ ref: en.search.label, action: "setValue", args: ["Camp"] }],
+  });
+  expect(choice.ok, choice.error?.message).toBe(true);
+  expect(picked()).toEqual([]);
+  await expect.poll(names).toEqual(["Camp", "Camp"]);
 });
 
 test("an agent chooses one of two places with the same name by its option's name or its id", async () => {

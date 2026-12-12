@@ -12,7 +12,7 @@ import type {
   StringId,
   StringsFile,
 } from "../data/schema.ts";
-import { fold, tokenize } from "./normalize.ts";
+import { CJK, fold, tokenize } from "./normalize.ts";
 import {
   EXPANDED_LIMIT,
   GROUP_PREVIEW,
@@ -72,6 +72,8 @@ class MiniSearchIndex implements SearchIndex {
   readonly #data: SearchData;
   readonly #index: MiniSearch<SearchDocument>;
   readonly #regionIds: ReadonlyArray<RegionId>;
+  readonly #byName = new Map<string, Array<string>>();
+  readonly #numbered: ReadonlyMap<string, string>;
   // The first kind of a pin type wins, as a find would.
   readonly #kindNames = new Map<string, StringId>();
 
@@ -88,9 +90,10 @@ class MiniSearchIndex implements SearchIndex {
       tokenize: (text) => [...tokenize(text)],
       processTerm: (term) => fold(term) || null,
       searchOptions: {
-        prefix: true,
+        // Folding decomposes kana and Hangul, so a prefix can be only part of one character.
+        prefix: (term) => !CJK.test(term),
         combineWith: "AND",
-        fuzzy: (term) => (term.length < 4 ? false : term.length < 6 ? 1 : 2),
+        fuzzy: (term) => (term.length < 4 || CJK.test(term) ? false : term.length < 6 ? 1 : 2),
         weights: { fuzzy: 0.2, prefix: 0.6 },
         boost: { aliases: 0.65 },
       },
@@ -132,6 +135,24 @@ class MiniSearchIndex implements SearchIndex {
       ),
     );
     this.#index.addAll(documents);
+    // Equal labels can span groups or match different aliases. Number them once in extract order.
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const { text } of documents) {
+      if (seen.has(text)) repeated.add(text);
+      seen.add(text);
+    }
+    this.#numbered = numbered(
+      documents.flatMap(({ id, text }) =>
+        repeated.has(text) ? this.#rows(id).map(([, row]) => row) : [],
+      ),
+    );
+    for (const { id, text } of documents) {
+      const name = this.#numbered.get(id) ?? text;
+      const ids = this.#byName.get(name);
+      if (ids === undefined) this.#byName.set(name, [id]);
+      else ids.push(id);
+    }
   }
 
   get size(): number {
@@ -404,8 +425,6 @@ class MiniSearchIndex implements SearchIndex {
     const stripped = query.replace(NUMBER_SUFFIX, "");
     const text = tokenize(stripped).length === 0 ? query : stripped;
     const options = {
-      // A length bonus puts a short exact name before a long one that contains it, and the page's
-      // own region comes first among equals.
       boostDocument: (_id: string, _term: string, stored?: Record<string, unknown>) => {
         const length = stored?.["length"];
         const lengthBoost = typeof length === "number" ? 1 + 4 / (4 + length) : 1;
@@ -416,6 +435,8 @@ class MiniSearchIndex implements SearchIndex {
     // never reaches "Deira" while "Keira Metz" exists.
     const exact = this.#index.search(text, { ...options, fuzzy: false });
     const hits = exact.length > 0 ? exact : this.#index.search(text, options);
+    const spelling = text.trim();
+    const folded = fold(spelling);
     const groups = new Map<SearchGroup, Array<SearchRow>>();
     for (const hit of hits) {
       for (const [group, row] of this.#rows(String(hit.id))) {
@@ -427,54 +448,65 @@ class MiniSearchIndex implements SearchIndex {
     return new Map(
       SEARCH_GROUPS.flatMap((group) => {
         const rows = groups.get(group);
-        return rows === undefined ? [] : [[group, numbered(rows)] as const];
+        if (rows === undefined) return [];
+        // Repeated terms can outscore any length bonus. Keep MiniSearch order within each tier.
+        const literal: Array<SearchRow> = [];
+        const equivalent: Array<SearchRow> = [];
+        const rest: Array<SearchRow> = [];
+        for (const row of rows) {
+          if (row.name === spelling) literal.push(row);
+          else if (fold(row.name) === folded) equivalent.push(row);
+          else rest.push(row);
+        }
+        return [
+          [group, [...literal, ...equivalent, ...rest].map((row) => this.#option(row))] as const,
+        ];
       }),
     );
+  }
+
+  #option(row: SearchRow): SearchRow {
+    const name = this.#numbered.get(row.key);
+    return name === undefined ? row : { ...row, name };
   }
 
   row(key: string): SearchRow | undefined {
     const [document = ""] = key.split("@");
     return this.#rows(document)
-      .map(([, row]) => row)
+      .map(([, row]) => this.#option(row))
       .find((row) => row.key === key);
   }
 
-  find(text: string, current?: RegionId): SearchRow | undefined {
+  find(text: string): SearchRow | undefined {
     const spot = this.#data.file.spots.findIndex(({ sel }) => sel === text);
     if (spot !== -1) return this.row(`spot:${spot}`);
-    const rows = [...this.search(text, current).values()].flat();
-    const named = rows.filter((row) => row.name === text);
-    return (
-      this.row(text) ??
-      rows.find((row) => labelOf(row) === text) ??
-      (named.length === 1 ? named[0] : undefined)
-    );
+    const keyed = this.row(text);
+    if (keyed !== undefined) return keyed;
+    // Details aren't indexed. A comma can also belong to the name, so verify the whole label.
+    for (let at = text.indexOf(", "); at !== -1; at = text.indexOf(", ", at + 2)) {
+      for (const id of this.#byName.get(text.slice(0, at)) ?? []) {
+        const row = this.row(id);
+        if (row !== undefined && labelOf(row) === text) return row;
+      }
+    }
+    const named = (this.#byName.get(text) ?? []).flatMap((id) => this.row(id) ?? []);
+    return named.length === 1 ? named[0] : undefined;
   }
 }
 
-// Rows that read the same are numbered in extract order, so a number names one row whatever is
-// typed; they keep the places the score gave them (docs/ui.md section 6.4).
-const keyOrder = new Intl.Collator("en", { numeric: true });
-function numbered(rows: ReadonlyArray<SearchRow>): Array<SearchRow> {
-  const places = new Map<string, Array<number>>();
-  rows.forEach((row, at) => {
+function numbered(rows: ReadonlyArray<SearchRow>): ReadonlyMap<string, string> {
+  const places = new Map<string, Array<SearchRow>>();
+  for (const row of rows) {
     const label = labelOf(row);
     const known = places.get(label);
-    if (known === undefined) places.set(label, [at]);
-    else known.push(at);
-  });
-  const result = [...rows];
-  for (const at of places.values()) {
-    if (at.length < 2) continue;
-    const same = at
-      .map((place) => rows[place])
-      .filter((row) => row !== undefined)
-      .sort((a, b) => keyOrder.compare(a.key, b.key));
+    if (known === undefined) places.set(label, [row]);
+    else known.push(row);
+  }
+  const result = new Map<string, string>();
+  for (const same of places.values()) {
+    if (same.length < 2) continue;
     same.forEach((row, number) => {
-      result[at[number] ?? 0] = {
-        ...row,
-        name: i18next.t("search.numbered", { name: row.name, number: number + 1 }),
-      };
+      result.set(row.key, i18next.t("search.numbered", { name: row.name, number: number + 1 }));
     });
   }
   return result;
