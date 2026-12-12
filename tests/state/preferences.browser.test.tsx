@@ -61,12 +61,13 @@ beforeEach(() => {
 
 test("only hidden places start filtered out and filter changes survive reopening the map", async () => {
   const first = await mount();
-  await expect.element(page.getByText("hidden: hidden /")).toBeVisible();
+  await expect.element(page.getByText("hidden: hidden /", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: HIDE_BUFFS }).click();
-  await expect.element(page.getByText("hidden: hidden,buffs /")).toBeVisible();
+  const changed = page.getByText("hidden: hidden,buffs /", { exact: true });
+  await expect.element(changed).toBeVisible();
   await first.unmount();
   await mount();
-  await expect.element(page.getByText("hidden: hidden,buffs /")).toBeVisible();
+  await expect.element(changed).toBeVisible();
 });
 
 test("a stored value that fails its schema, or is not JSON, falls back to the default", async () => {

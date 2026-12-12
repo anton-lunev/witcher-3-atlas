@@ -277,6 +277,7 @@ test.each(["native", "fallback"])(
       for (const element of [letter, label]) {
         if (!(element instanceof HTMLElement)) throw new Error("not an element");
         const fallback = unsupportedStyle(element);
+        expect(Object.keys(fallback)).toEqual(["margin-top"]);
         element.style.setProperty("text-box", "normal");
         element.style.marginTop = fallback["margin-top"] ?? "";
       }

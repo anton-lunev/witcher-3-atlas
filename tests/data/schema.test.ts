@@ -1,17 +1,34 @@
 import { Schema } from "effect";
-import { expect, test } from "vitest";
+import { expect, expectTypeOf, test } from "vitest";
 import {
   AtlasEntry,
+  type BestiaryId,
   Feature,
+  type FeatureId,
+  type FloorId,
   HerbsFile,
   InteriorFloor,
+  type LayerPixels,
+  type LocaleTag,
+  type ObjectiveId,
   PlanLevelImage,
+  type QuestId,
+  type RegionId,
   RegionManifest,
   StringId,
   StringsFile,
   TileCoord,
   TileLayer,
+  type WorldMetres,
 } from "../../src/data/schema.ts";
+
+expectTypeOf<string>().not.toExtend<
+  RegionId | FeatureId | FloorId | StringId | QuestId | ObjectiveId | LocaleTag | BestiaryId
+>();
+expectTypeOf<number>().not.toExtend<WorldMetres | LayerPixels | TileCoord>();
+expectTypeOf<FeatureId>().not.toExtend<RegionId>();
+expectTypeOf<BestiaryId>().not.toExtend<FeatureId>();
+expectTypeOf<LayerPixels>().not.toExtend<WorldMetres>();
 
 const feature = {
   id: "velen-novigrad/RoadSign/downwarren",
@@ -241,7 +258,9 @@ test("the published fractional Velen resolutions round-trip", () => {
     [23.4375, 11.71875, 5.859375, 2.9296875, 1.46484375, 0.732421875, 0.3662109375],
   ]) {
     const layer = { ...availableLayer, resolutions };
-    expect(Schema.encodeSync(TileLayer)(Schema.decodeUnknownSync(TileLayer)(layer))).toEqual(layer);
+    const decoded = Schema.decodeUnknownSync(TileLayer)(layer);
+    expect(decoded).toMatchObject({ resolutions });
+    expect(Schema.encodeSync(TileLayer)(decoded)).toEqual(layer);
   }
 });
 
@@ -296,7 +315,10 @@ test("a strings file with a key that is not a StringId fails", () => {
 test("a strings file round-trips", () => {
   const file = { locale: "en", strings: { "1053361": "Novigrad" } };
   const decoded = Schema.decodeSync(StringsFile)(file);
-  expect(decoded.strings[Schema.decodeSync(StringId)("1053361")]).toBe("Novigrad");
+  const id = Schema.decodeSync(StringId)("1053361");
+  expectTypeOf<string>().not.toExtend<keyof typeof decoded.strings>();
+  expectTypeOf(decoded.strings[id]).toEqualTypeOf<string | undefined>();
+  expect(decoded.strings[id]).toBe("Novigrad");
   expect(Schema.encodeSync(StringsFile)(decoded)).toEqual(file);
   expect(Schema.decodeSync(StringsFile)({ locale: "en", strings: {} })).toEqual({
     locale: "en",

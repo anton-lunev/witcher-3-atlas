@@ -33,7 +33,7 @@ async function longestBlock(run: () => Promise<void>): Promise<number> {
   channel.port2.postMessage(0);
   try {
     await run();
-    return longest;
+    return Math.max(longest, performance.now() - last);
   } finally {
     channel.port1.close();
     channel.port2.close();
@@ -88,7 +88,11 @@ describe("full-game-sized manifests", () => {
     const box = field();
     await userEvent.click(box);
     await userEvent.fill(box, "Synthetic steelsword");
-    await expect.element(page.getByRole("option").first(), { timeout: 5000 }).toBeVisible();
+    const item = page
+      .getByRole("group", { name: en.search.groups.items })
+      .getByRole("option", { name: /^Synthetic steelsword /u })
+      .first();
+    await expect.element(item, { timeout: 5000 }).toBeVisible();
   };
 
   const openItems = async () => {

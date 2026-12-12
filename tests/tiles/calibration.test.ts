@@ -168,8 +168,8 @@ test("a layer whose artwork stands off the world has its origin moved back, and 
   const after = layerPixel(moved, building);
   expect(after.x).toBeCloseTo(before.x, 9);
   expect(after.y).toBeCloseTo(before.y, 9);
-  expect(onWorld(plan, artworkOffsetOf("skellige", "outdoor")).origin).toEqual({
-    x: -4312.5,
-    y: 4312.5,
+  expect(onWorld(plan, artworkOffsetOf("skellige", "outdoor"))).toEqual({
+    ...plan,
+    origin: { x: -4312.5, y: 4312.5 },
   });
 });

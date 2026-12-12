@@ -382,22 +382,38 @@ const placeNames = (found: SearchIndex, query: string) =>
     .get("places")
     ?.map((row) => row.name) ?? [];
 
-test("search handles accents, ligatures, punctuation and individual Japanese characters", () => {
-  const found = pinsNamed([
-    "Żółw",
-    "Straße",
-    "ﺍﻟﻌﺮﺑﻴﺔ",
-    "Raven's Perch",
-    "古い砦",
-    "ガード",
-    "カード",
-  ]);
-  expect(placeNames(found, "zolw")).toEqual(["Żółw"]);
-  expect(placeNames(found, "strasse")).toEqual(["Straße"]);
-  expect(placeNames(found, "العربية")).toEqual(["ﺍﻟﻌﺮﺑﻴﺔ"]);
+test("equivalent spellings rank after the exact name and ahead of repeated words", () => {
+  for (const [name, query] of [
+    ["Żółw", "zolw"],
+    ["Straße", "strasse"],
+    ["Sønder", "sonder"],
+    ["Đakovo", "dakovo"],
+    ["Iğdır", "igdir"],
+    ["Æsir", "aesir"],
+    ["Œil", "oeil"],
+    ["Þórður", "thordur"],
+    ["Ґанок", "ганок"],
+    ["ﺍﻟﻌﺮﺑﻴﺔ", "العربية"],
+  ] as const) {
+    const repeated = `${query} ${query}`;
+    const found = pinsNamed([repeated, name, query]);
+    expect(placeNames(found, query), name).toEqual([query, name, repeated]);
+  }
+});
+
+test("an apostrophe separates searchable words", () => {
+  const found = pinsNamed(["Raven's Perch"]);
   expect(placeNames(found, "raven perch")).toEqual(["Raven's Perch"]);
+  expect(placeNames(found, "s perch")).toEqual(["Raven's Perch"]);
+});
+
+test("individual Japanese characters match with their voicing marks intact", () => {
+  const found = pinsNamed(["古い砦", "ガード", "カード", "パン", "ハン"]);
+  expect(placeNames(found, "い")).toEqual(["古い砦"]);
   expect(placeNames(found, "砦")).toEqual(["古い砦"]);
   expect(placeNames(found, "ガ")).toEqual(["ガード"]);
+  expect(placeNames(found, "カ")).toEqual(["カード"]);
+  expect(placeNames(found, "パ")).toEqual(["パン"]);
 });
 
 test("a name that matches exactly or by prefix is not padded with look-alikes", () => {
