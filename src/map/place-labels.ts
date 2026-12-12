@@ -6,6 +6,7 @@ import { unByKey } from "ol/Observable";
 import VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
+import RBush from "ol/structs/RBush";
 import type Style from "ol/style/Style";
 import ViewHint from "ol/ViewHint";
 import { plainGameText } from "../data/names.ts";
@@ -197,8 +198,7 @@ interface Plan {
   readonly suppressed: ReadonlySet<FeatureId>;
   // The side of each fast-travel name drawn; one missing from it would cover a name drawn before.
   readonly sides: ReadonlyMap<FeatureId, LabelSide>;
-  // The side of each other name drawn; one missing from it would cover a pin or a panel.
-  readonly underSides: ReadonlyMap<FeatureId, LabelSide>;
+  readonly underSide: (id: FeatureId) => LabelSide | undefined;
 }
 
 export interface PlaceLabels {
@@ -303,6 +303,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     place: Place,
     resolution: number,
     inks: Map<FeatureLike, RestingBox>,
+    previous?: RBush<OlFeature>,
   ) => {
     const [x, y] = pixelOf(pin, resolution);
     const boxes = SIDES.map((side) => {
@@ -319,7 +320,8 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     );
     const geometry = pin.getGeometry();
     const coordinate = geometry instanceof Point ? geometry.getCoordinates() : [0, 0];
-    const obstacles = pinsNear(pins, coordinate, resolution, rotation, reach).map((near) => {
+    const nearby = pinsNear(pins, coordinate, resolution, rotation, reach, previous);
+    const obstacles = nearby.map((near) => {
       let ink = inks.get(near);
       if (ink === undefined) {
         const [nearX, nearY] = pixelOf(near, resolution);
@@ -369,17 +371,18 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
             !covered(textBox, beyond) &&
             (underMarks || !marks.some((mark) => overlaps(box, mark))) &&
             !obstacles.some(
-              ({ pin: near, ink }) => blocks(near) && !twin(near) && overlaps(box, ink),
+              ({ pin: near, ink }) => overlaps(box, ink) && blocks(near) && !twin(near),
             )
           );
         };
         // A navigation hub matters more than a lesser signpost's or harbour's icon; of those, a
         // lesser hub's pin is covered last.
         const lesser = (hubs: boolean) => (near: FeatureLike) => {
-          const [only, ...more] = clusterFeatures(near);
+          const members = clusterFeatures(near);
+          const [only] = members;
           return (
             only !== undefined &&
-            more.length === 0 &&
+            members.length === 1 &&
             isFastTravel(only.pinType) &&
             ranked(place.feature, only) < 0 &&
             (hubs || !top.has(only.id))
@@ -398,9 +401,11 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
               { blocks: lesserHubs, underMarks: true },
             ]
           : [{ blocks: () => true, underMarks: false }];
-        const index =
-          tiers.map((tier) => boxes.findIndex((box) => free(box, tier))).find((at) => at !== -1) ??
-          -1;
+        let index = -1;
+        for (const tier of tiers) {
+          index = boxes.findIndex((box) => free(box, tier));
+          if (index !== -1) break;
+        }
         const box = boxes[index];
         const side = SIDES[index];
         if (box === undefined || side === undefined) continue;
@@ -410,18 +415,35 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     return sides;
   };
 
-  // Pins come first: a name under them takes the first side clear of every pin and panel, or none.
+  // Ordinary names don't claim space from each other until decluttering. Only measure and draw
+  // their sprites when they enter the render buffer, keeping the plan's original obstacles.
   const placeOtherNames = (
     others: ReadonlyArray<{ readonly pin: FeatureLike; readonly place: Place }>,
+    clusters: Array<OlFeature>,
     resolution: number,
     covered: Covered,
     marks: ReadonlyArray<RestingBox>,
     player: ReadonlyArray<RestingBox>,
-  ): Plan["underSides"] => {
+  ): Plan["underSide"] => {
+    const revision = source.getRevision();
+    let previous: RBush<OlFeature> | undefined;
+    const pending = new Map(others.map((entry) => [entry.place.feature.id, entry]));
     const sides = new Map<FeatureId, LabelSide>();
     const inks = new Map<FeatureLike, RestingBox>();
-    for (const { pin, place } of others) {
-      const { boxes, obstacles } = sidesOf(pin, place, resolution, inks);
+    return (id) => {
+      const entry = pending.get(id);
+      if (entry === undefined) return sides.get(id);
+      pending.delete(id);
+      // A pinch can replace the spatial index mid-gesture. Rebuild the old index only if a new
+      // name enters the buffer before the gesture ends and still needs the old obstacles.
+      if (previous === undefined && source.getRevision() !== revision) {
+        previous = new RBush();
+        previous.load(
+          clusters.map((pin) => pin.getGeometry()?.getExtent() ?? []),
+          clusters,
+        );
+      }
+      const { boxes, obstacles } = sidesOf(entry.pin, entry.place, resolution, inks, previous);
       const free = (box: RestingBox | undefined, beyond: boolean) => {
         if (box === undefined) return false;
         const textBox = textOf(box);
@@ -434,9 +456,9 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       };
       const inMap = boxes.findIndex((box) => free(box, false));
       const side = SIDES[inMap === -1 ? boxes.findIndex((box) => free(box, true)) : inMap];
-      if (side !== undefined) sides.set(place.feature.id, side);
-    }
-    return sides;
+      if (side !== undefined) sides.set(id, side);
+      return side;
+    };
   };
 
   const planFor = (resolution: number): Plan => {
@@ -452,19 +474,21 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       plan.ranks === ranks
     )
       return plan;
-    // A gesture reuses the last placement and places once at rest; an animated zoom asks only at
-    // its layers' steps (`NAME_STEP`).
+    // A pinch keeps the resting placement within a tier. Crossing into the close tier needs
+    // ordinary names immediately, before the gesture ends.
     const view = over.getMapInternal()?.getView();
     if (
       plan !== undefined &&
       view !== undefined &&
       view.getInteracting() &&
+      plan.close === close &&
       plan.rotation === rotation &&
       plan.version === version &&
       plan.ranks === ranks
     )
       return plan;
-    const candidates = source.getFeatures().flatMap((pin) => {
+    const clusters = source.getFeatures();
+    const candidates = clusters.flatMap((pin) => {
       const place = placeOf(pins, pin);
       return place !== undefined && eligible(place, close) ? [{ pin, place }] : [];
     });
@@ -503,7 +527,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       player,
       suppressed,
       sides: placeTravelNames(travel, resolution, covered, marks, player, suppressed, ranks),
-      underSides: placeOtherNames(others, resolution, covered, marks, player),
+      underSide: placeOtherNames(others, clusters, resolution, covered, marks, player),
     };
     return plan;
   };
@@ -590,10 +614,10 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
             return;
           }
           if (ownLayer(place) !== kind) return;
-          const { suppressed, sides, underSides, player } = planFor(resolution);
+          const { suppressed, sides, underSide, player } = planFor(resolution);
           if (suppressed.has(place.feature.id)) return;
           if (kind === "under") {
-            const side = underSides.get(place.feature.id);
+            const side = underSide(place.feature.id);
             return side === undefined
               ? undefined
               : placeLabelStyle(pins, feature, place.text, side);
@@ -788,6 +812,8 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       plan !== undefined &&
       (plan.resolution !== frameState.viewState.resolution ||
         plan.sourceRevision !== source.getRevision());
+    // With no visible names no style asks for a new plan; invalidate just once at rest.
+    if (settledPlanStale) plan = undefined;
     const sameView =
       cover.centre[0] === x &&
       cover.centre[1] === y &&

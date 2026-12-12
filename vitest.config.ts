@@ -61,6 +61,7 @@ const browserProject = (
       "ol/layer/Group",
       "ol/layer/Layer",
       "ol/render/canvas/ExecutorGroup",
+      "ol/structs/RBush",
       "ol/style/Circle",
       "ol/style/Fill",
       "ol/style/Icon",

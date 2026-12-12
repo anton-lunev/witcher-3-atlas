@@ -74,6 +74,17 @@ export function planGlides<Pin>(
     const to = pointOf(cluster);
     if (to === undefined) continue;
     const pins = pinsOf(cluster);
+    // At close zoom most pins stand alone. Skip building a source map for each of them.
+    const [single] = pins;
+    if (pins.length === 1 && single !== undefined) {
+      const old = before.get(single);
+      if (old === undefined) continue;
+      const { at: from } = old;
+      if (pinsOf(old.cluster).length === 1 && from[0] === to[0] && from[1] === to[1]) continue;
+      glides.push({ feature: cluster, from, to });
+      hidden.add(cluster);
+      continue;
+    }
     const sources = new Map<Feature, { readonly from: Coordinate; readonly pins: Array<Pin> }>();
     for (const pin of pins) {
       const old = before.get(pin);

@@ -2,6 +2,7 @@
 import { Schema } from "effect";
 import OlFeature from "ol/Feature";
 import OlMap from "ol/Map";
+import MapBrowserEvent from "ol/MapBrowserEvent";
 import View from "ol/View";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
@@ -31,6 +32,7 @@ import {
   PIN_OVERLAY,
   clusterMembers,
   createFeatureLayer,
+  layerHovered,
   setLayerGrouping,
   setLayerHover,
   setLayerLabels,
@@ -176,6 +178,15 @@ const mount = async ({
     const [px, py] = map.getPixelFromCoordinate([x, y]);
     return { position: { x: Math.round(px!), y: Math.round(py!) } };
   };
+  const pointer = (x: number, y: number) => {
+    const { position } = at(x, y);
+    return new PointerEvent("pointermove", {
+      pointerType: "mouse",
+      clientX: position.x,
+      clientY: position.y,
+    });
+  };
+  const move = (x: number, y: number) => map.getViewport()!.dispatchEvent(pointer(x, y));
   const tap = (x: number, y: number): void => {
     const { position } = at(x, y);
     const init = {
@@ -210,6 +221,8 @@ const mount = async ({
     tips,
     startTips,
     at,
+    pointer,
+    move,
     tap,
     groups,
     detach,
@@ -479,6 +492,67 @@ test("the pointer over a pin or a cluster shows the pointer cursor and the hover
   await userEvent.hover(target, at(150, -150));
   await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(false);
   expect(opacities(pins, hovered)).toEqual([1]);
+});
+
+test("a pointer burst queries only the last position once per frame and never after leave or detach", async () => {
+  const { map, tips, cards, detach, move } = await mount();
+  const viewport = map.getViewport()!;
+  // The initial cluster load queues another frame and OpenLayers' first movestart.
+  map.renderSync();
+  const query = vi.spyOn(map, "getCoordinateFromPixel");
+  for (let x = 0; x < 100; x++) move(x, 0);
+  move(100, 100);
+  await new Promise(requestAnimationFrame);
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(tips).toEqual(["tip:sign"]);
+  expect(cards).toEqual([]);
+  move(12, 0);
+  viewport.dispatchEvent(new PointerEvent("pointerleave"));
+  await new Promise(requestAnimationFrame);
+  move(12, 0);
+  detach();
+  await new Promise(requestAnimationFrame);
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(tips).toEqual(["tip:sign", "tip:none"]);
+  expect(cards).toEqual([]);
+});
+
+test.each(["pointerdown", "movestart", "pointerleave"])(
+  "%s clears the current hit and cancels a queued hover",
+  async (event) => {
+    const { map, pins, tips, cards, target, move } = await mount();
+    const viewport = map.getViewport()!;
+    map.renderSync();
+    move(100, 100);
+    await new Promise(requestAnimationFrame);
+    expect(layerHovered(pins)).toBeDefined();
+    move(12, 0);
+    if (event === "movestart") map.dispatchEvent(event);
+    else viewport.dispatchEvent(new PointerEvent(event));
+    await new Promise(requestAnimationFrame);
+    expect(layerHovered(pins)).toBeUndefined();
+    expect(target.hasAttribute("data-over-pin")).toBe(false);
+    expect(tips).toEqual(["tip:sign", "tip:none"]);
+    expect(cards).toEqual([]);
+  },
+);
+
+test("a view change before the render frame cannot publish the old pointer hit", async () => {
+  const { map, move, tips, view } = await mount();
+  map.renderSync();
+  move(100, 100);
+  view.setCenter([50, 0]);
+  await new Promise(requestAnimationFrame);
+  expect(tips).toEqual([]);
+});
+
+test("singleclick hits its own pixel synchronously with a hover still queued", async () => {
+  const { map, move, pointer, log, tips } = await mount();
+  map.renderSync();
+  move(-100, -100);
+  map.dispatchEvent(new MapBrowserEvent("singleclick", map, pointer(100, 100)));
+  expect(log).toEqual([`select:${SIGN}`]);
+  expect(tips).toEqual([]);
 });
 
 test("the pointer over a single pin asks for its name at once, and not over a cluster", async () => {

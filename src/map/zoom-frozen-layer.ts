@@ -1,4 +1,4 @@
-import { containsExtent, type Extent, getCenter, getHeight, getWidth } from "ol/extent";
+import { buffer, containsExtent, type Extent, getCenter, getHeight, getWidth } from "ol/extent";
 import type { FeatureLike } from "ol/Feature";
 import type { FrameState } from "ol/Map";
 import VectorLayer, { type Options } from "ol/layer/Vector";
@@ -39,6 +39,10 @@ export class ZoomFrozenLayer<
     // A layer out of its resolution range is not rendered, so its last build is stale.
     const skipped = index !== this.#index + 1;
     this.#index = index;
+    const panning =
+      !skipped &&
+      this.#built === resolution &&
+      ((viewHints[ViewHint.ANIMATING] ?? 0) > 0 || (viewHints[ViewHint.INTERACTING] ?? 0) > 0);
     if (
       this.#built === undefined ||
       skipped ||
@@ -50,7 +54,20 @@ export class ZoomFrozenLayer<
     const renderer = this.getRenderer();
     if (renderer === null || extent === null) return null;
     let prepared = frameState;
-    if (this.#built === resolution) this.#cover = extent;
+    if (panning) {
+      // OpenLayers adds its normal buffer on all sides. Only look ahead on newly exposed
+      // edges, or every frame also replays a second buffer of pins behind the pan.
+      const previous = this.#cover;
+      if (previous === undefined || !containsExtent(previous, extent)) {
+        const ahead = buffer(extent, (this.getRenderBuffer() ?? 0) * resolution);
+        this.#cover = extent.map((edge, index) => {
+          const old = previous?.[index] ?? edge;
+          const exposed = index < 2 ? edge < old : edge > old;
+          return exposed ? (ahead[index] ?? edge) : edge;
+        });
+      }
+      prepared = { ...frameState, extent: this.#cover ?? extent };
+    } else if (this.#built === resolution) this.#cover = extent;
     else {
       if (this.#cover === undefined || !containsExtent(this.#cover, extent)) {
         const [x = 0, y = 0] = getCenter(extent);
