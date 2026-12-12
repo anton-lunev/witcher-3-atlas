@@ -83,21 +83,20 @@ test("a place card copies its selection without the camera, and the link reopens
   await expect.poll(() => param("x")).not.toBeNull();
 });
 
-test("a selection inside a building carries its floor", async () => {
+test("an outdoor entrance stays outdoors when copied after Go inside", async () => {
   stubClipboard();
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
   await button(en.feature.goInside).click();
   await expect.poll(() => param("floor")).not.toBeNull();
-  const floor = param("floor");
   await button(en.share.place).click();
   await expect.poll(() => written.length).toBe(1);
   const url = lastLink();
   expect(url.searchParams.get("sel")).toBe(DOOR);
-  expect(url.searchParams.get("floor")).toBe(floor);
+  expect([...url.searchParams.keys()]).toEqual(["sel"]);
 
   await openRegion(pathOf(url));
   expect(param("sel")).toBe(DOOR);
-  expect(param("floor")).toBe(floor);
+  expect(param("floor")).toBeNull();
   await expect.element(card()).toBeVisible();
 });
 

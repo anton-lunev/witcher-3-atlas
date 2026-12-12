@@ -17,6 +17,7 @@ const SAVES = [
   "tests/agent/agent.browser.test.tsx",
   "tests/data/full-size-manifests.browser.test.ts",
   "tests/monsters/save-monsters.browser.test.tsx",
+  "tests/oracles/navigation.oracle.test.tsx",
   "tests/routes/region-corner.browser.test.tsx",
   "tests/saves/character.browser.test.tsx",
   "tests/saves/folder.browser.test.ts",

@@ -378,7 +378,7 @@ test("with indoor maps a pan off the plan drops its level from the URL", async (
 
 test("with indoor maps a link to a level flies to its plan and shows that level", async () => {
   localStorage.setItem("atlas.interiorsOnMap", "true");
-  await open("/fixture-land?x=100&y=50&res=0.5&floor=house.2");
+  await open("/fixture-land?floor=house.2");
   await expect.element(upstairs(2)).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => Math.abs(Number(param("x")) + 100)).toBeLessThan(30);
   expect(param("floor")).toBe("house.2");

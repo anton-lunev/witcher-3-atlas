@@ -50,7 +50,7 @@ export function useIndoorFloor(args: {
       ? 0
       : nearestLevel(focus, asked);
   // docs/ui.md, 6.17, Ruling: a plan a selection drew hides with it; one the player chose stays.
-  const fromSelection = askedPlan !== undefined && historyState?.floorBy === "selection";
+  const fromSelection = asked !== undefined && historyState?.floorBy === "selection";
   const stepTo = (next: number) => {
     const floor = stops[next];
     return floor === undefined

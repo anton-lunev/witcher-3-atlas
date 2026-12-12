@@ -13,7 +13,7 @@ import { NotFound, Pending, Root } from "./routes/Root.tsx";
 import { DEFAULT_SITE, FALLBACK_REGION, type SiteConfig } from "./seo/site.ts";
 import { siteRewrite } from "./seo/site-rewrite.ts";
 import { RegionPending } from "./ui/RegionPending.tsx";
-import { parseRegionSearch, type RegionSearch } from "./state/url.ts";
+import { parseAtlasSearch, parseRegionSearch, type RegionSearch } from "./state/url.ts";
 
 export interface DehydratedSeed {
   readonly seed: string;
@@ -105,6 +105,7 @@ export const createAppRouter = (options: AppRouterOptions = {}) => {
   let shownPath: string | undefined;
   return createRouter({
     routeTree,
+    parseSearch: parseAtlasSearch,
     // The public URL names the language and an entity's own path (src/seo/site-rewrite.ts).
     rewrite: siteRewrite(
       options.site ?? DEFAULT_SITE,

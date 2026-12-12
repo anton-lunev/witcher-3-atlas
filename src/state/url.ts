@@ -1,4 +1,4 @@
-import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
+import { defaultParseSearch, getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { Option, Schema } from "effect";
 import {
   BestiaryId,
@@ -15,6 +15,20 @@ import type { Camera } from "../map/camera.ts";
 // By ID, not the route object: this file does not import the router, so no cycle forms.
 const regionApi = getRouteApi("/$region");
 const decodeRegionId = Schema.decodeSync(RegionId);
+const itemId = Schema.Finite.check(Schema.isUint32());
+
+// JSON parsing erases the difference between 1, 1.0 and 1e0. Check the spelling before validation.
+export function parseAtlasSearch(query: string): Record<string, unknown> {
+  const parsed: Record<string, unknown> = defaultParseSearch(query);
+  if (parsed["item"] !== undefined || parsed["items"] !== undefined) {
+    const raw = new URLSearchParams(query);
+    const item = raw.get("item");
+    const items = raw.get("items");
+    if (item !== null && !/^(?:0|[1-9]\d*)$/u.test(item)) delete parsed["item"];
+    if (items !== null && !/^\s*\[[\d,\s]*\]\s*$/u.test(items)) delete parsed["items"];
+  }
+  return parsed;
+}
 
 // A new param is one entry here plus one line in `parseRegionSearch`; the type check fails until then.
 export const SEARCH_FIELDS = {
@@ -28,13 +42,10 @@ export const SEARCH_FIELDS = {
   start: QuestId,
   // The item whose sources the map shows, by its name's string ID (docs/ui.md section 6.22). A
   // number, as the router reads a bare `item=1077`; a string would be written quoted.
-  item: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  item: itemId,
   // The items whose places Show on map draws together, as `item` names one (docs/ui.md section
   // 6.25); never together with `item`.
-  items: Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(MAP_ITEMS_MAX),
-  ),
+  items: Schema.Array(itemId).check(Schema.isMinLength(1), Schema.isMaxLength(MAP_ITEMS_MAX)),
   monster: BestiaryId,
   // The entity whose full entry lies open over the map, as `bestiary/griffins`. The address bar
   // shows its own path instead (src/seo/site-rewrite.ts).
@@ -77,16 +88,18 @@ const pick = <S extends Schema.ConstraintDecoder<unknown>>(
 
 // Every key is present. TanStack Router lays this over the raw search, so a missing key would keep its raw value.
 export function parseRegionSearch(input: Record<string, unknown>): RegionSearch {
+  const sel = pick(SEARCH_FIELDS.sel, input["sel"]);
+  const item = pick(SEARCH_FIELDS.item, input["item"]);
   return {
     x: pick(SEARCH_FIELDS.x, input["x"]),
     y: pick(SEARCH_FIELDS.y, input["y"]),
     res: pick(SEARCH_FIELDS.res, input["res"]),
-    sel: pick(SEARCH_FIELDS.sel, input["sel"]),
+    sel,
     floor: pick(SEARCH_FIELDS.floor, input["floor"]),
     quest: pick(SEARCH_FIELDS.quest, input["quest"]),
-    start: pick(SEARCH_FIELDS.start, input["start"]),
-    item: pick(SEARCH_FIELDS.item, input["item"]),
-    items: pick(SEARCH_FIELDS.items, input["items"]),
+    start: sel === undefined ? pick(SEARCH_FIELDS.start, input["start"]) : undefined,
+    item,
+    items: item === undefined ? pick(SEARCH_FIELDS.items, input["items"]) : undefined,
     monster: pick(SEARCH_FIELDS.monster, input["monster"]),
     entity: pick(SEARCH_FIELDS.entity, input["entity"]),
     layer: undefined,
@@ -103,7 +116,12 @@ export function oneSelection(patch: Partial<RegionSearch>): Partial<RegionSearch
 const decodeStringId = Schema.decodeSync(StringId);
 export const itemOf = (search: Pick<RegionSearch, "item">): StringId | undefined =>
   search.item === undefined ? undefined : decodeStringId(String(search.item));
-export const itemParam = (name: StringId): number => Number(name);
+export const itemParam = (name: StringId): number | undefined => {
+  const id = Number(name);
+  return String(id) === name ? pick(itemId, id) : undefined;
+};
+export const itemsParam = (names: ReadonlyArray<StringId>) =>
+  pick(SEARCH_FIELDS.items, names.map(itemParam));
 export const itemsOf = (search: Pick<RegionSearch, "items">): ReadonlyArray<StringId> | undefined =>
   search.items?.map((name) => decodeStringId(String(name)));
 
