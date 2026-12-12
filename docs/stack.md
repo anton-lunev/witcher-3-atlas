@@ -6,7 +6,7 @@ Decided 2026-12-07, except where a section gives another date. Versions are the 
 
 | Area | Choice | Version checked |
 |---|---|---|
-| App shell | Vite single-page app with React | `vite` 8.4.1, `react` 19.3.1 |
+| App shell | Vite single-page app with React | `vite` 8.4.2, `react` 19.3.1 |
 | Language | TypeScript for the app, the extractor and the tile builder | `typescript` 7.0.2 |
 | Automatic memoization | React Compiler, Rust port. Experimental | `oxc-transform-react` 0.156.0 through `@vitejs/plugin-react` 6.3.1 |
 | Routing and URL state | TanStack Router | `@tanstack/react-router` 1.171.0 |
@@ -14,21 +14,21 @@ Decided 2026-12-07, except where a section gives another date. Versions are the 
 | Loading data | Browser `fetch` inside one Effect service, decoded with the manifest schemas, read in React through atoms | `effect` 4.2.1, `@effect/atom-react` 4.2.1 |
 | Storing data | URL for view state, `localStorage` for preferences, IndexedDB for the save-folder handle | `@effect/platform-browser` 4.2.1, `idb-keyval` 6.3.0 |
 | Map | OpenLayers | `ol` 10.11.0 |
-| Atlas UI translations | i18next, native JSON format | `i18next` 27.2.11, `react-i18next` 18.0.3, `i18next-resources-to-backend` 1.3.0, `i18next-cli` 1.97.0 |
+| Atlas UI translations | i18next, native JSON format | `i18next` 27.2.12, `react-i18next` 18.0.3, `i18next-resources-to-backend` 1.3.1, `i18next-cli` 1.98.0 |
 | Lint and format | oxlint and oxfmt. No ESLint | `oxlint` 1.97.0, `oxfmt` 0.82.0 |
 | Logic tests | Vitest in Node, with `@effect/vitest` | `vitest` 5.1.2 |
-| Component, map and storage tests | Vitest Browser Mode in headless Chromium | `@vitest/browser-playwright` 5.1.2, `vitest-browser-react` 2.3.0, `playwright` 1.65.2 |
-| End-to-end and performance tests | Playwright Test against the built app | `@playwright/test` 1.65.2 |
+| Component, map and storage tests | Vitest Browser Mode in headless Chromium | `@vitest/browser-playwright` 5.1.2, `vitest-browser-react` 2.3.0, `playwright` 1.66.0 |
+| End-to-end and performance tests | Playwright Test against the built app | `@playwright/test` 1.66.0 |
 | Search | MiniSearch with the atlas's own text normalisation, index built in the browser | `minisearch` 7.2.0 |
-| Keyboard shortcuts | TanStack Hotkeys. Beta. See Keyboard shortcuts | `@tanstack/react-hotkeys` 0.35.0, which pins `@tanstack/hotkeys` 0.47.0 |
+| Keyboard shortcuts | TanStack Hotkeys. Beta. See Keyboard shortcuts | `@tanstack/react-hotkeys` 0.37.0, which pins `@tanstack/hotkeys` 0.49.0 |
 | Package manager | pnpm, settings in `pnpm-workspace.yaml`. See Package manager | `pnpm` 12.26.0 |
 | Extractor and tools | TypeScript files run directly by Node, with `effect/cli` | `@effect/platform-node` 4.2.1, `@effect/vitest` 4.2.1 |
-| Type check with Effect diagnostics | `effect-tsgo tsc` | `@effect/tsgo` 0.74.2 |
+| Type check with Effect diagnostics | `effect-tsgo tsc` | `@effect/tsgo` 0.76.2 |
 | Type-aware lint | `oxlint --type-aware` | `oxlint-tsgolint` 7.0.2009 |
 | Styling and UI components | Tailwind CSS 4 with shadcn, UI SDK base, pointer cursors | `tailwindcss` 4.3.5, `@tailwindcss/vite` 4.3.5, `shadcn` CLI 4.24.1 |
 | Image encoding | Sharp | `sharp` 0.35.6 |
 | Fidelity check | `ssim.js` 5.0.1 with Sharp and Playwright | `ssim.js` 5.0.1 |
-| Hosting and deployment | Cloudflare Workers Static Assets through Wrangler | `wrangler` 4.171.1 |
+| Hosting and deployment | Cloudflare Workers Static Assets through Wrangler | `wrangler` 4.173.1 |
 
 Use Node 26; `engines.node` with pnpm's `engineStrict` enforces it at install (see Package manager). Vite 8, Vitest 5 and Wrangler require Node 22.12 or newer, and `@effect/platform-node` 4.2.1 requires 22.19 or newer. Running the tools' `.ts` files directly with `node`, with `.ts` import specifiers, was checked on 26.14.0 only.
 
@@ -126,8 +126,8 @@ OpenLayers has 156 modules in the lazy `Region` chunk and 24 in `SearchBox`. The
 - `effect/ui` is experimental and is not used.
 - Measured with Vite, minified and gzipped, React excluded: Effect core 12.5 KB, Schema 31.4 KB, a save service using Schema, Stream, Layer and a runtime 46.8 KB.
 - Tooling: `@effect/tsgo` is the Effect language service for TypeScript 7. `@effect/vitest` requires Vitest 5.
-- Type check: `effect-tsgo tsc -p tsconfig.json` runs the TypeScript 7.0.2 compiler with the Effect diagnostics added. Checked on a file with two planted mistakes: it reported the type error and an unused Effect value (`floatingEffect`), and exited with code 1. Plain `tsc` reported only the type error. `@effect/tsgo` 0.74.2 was published 2026-12-06 and lists TypeScript 7.0.2 and `oxlint-tsgolint` 7.0.2009 as supported. Configure it with `effect-tsgo setup`. Effect's unstable APIs are allowed only through `allowedUnstableApis` in the plugin entry of `tsconfig.json`: `effect/reactivity`, `@effect/atom-react`, `effect/cli`, `@effect/platform-node/NodeRuntime`, `@effect/platform-node/NodeServices`, `@effect/platform-browser/BrowserKeyValueStore#layerLocalStorage`, and for the save decoder worker (Task 7) `effect/rpc`, `effect/workers/Transferable#Uint8Array`, `@effect/platform-browser/BrowserWorker#layer`, `@effect/platform-browser/BrowserWorkerRunner#layer` and `@effect/platform-browser/BrowserRuntime#runMain`; any other unstable API fails the type check.
-- Lint stays on stock `oxlint --type-aware`. The Effect-patched oxlint in `@effect/tsgo` 0.74.2 supports oxlint 1.93 to 1.95, and this project uses 1.97.0.
+- Type check: `effect-tsgo tsc -p tsconfig.json` runs the TypeScript 7.0.2 compiler with the Effect diagnostics added. Checked on a file with two planted mistakes: it reported the type error and an unused Effect value (`floatingEffect`), and exited with code 1. Plain `tsc` reported only the type error. The same probe gave the same result after the update to `@effect/tsgo` 0.76.2 on 2026-12-12. `@effect/tsgo` 0.76.2 was published 2026-12-09 and its README lists TypeScript 7.0.2 and `oxlint-tsgolint` 7.0.2009 as supported. Configure it with `effect-tsgo setup`. Effect's unstable APIs are allowed only through `allowedUnstableApis` in the plugin entry of `tsconfig.json`: `effect/reactivity`, `@effect/atom-react`, `effect/cli`, `@effect/platform-node/NodeRuntime`, `@effect/platform-node/NodeServices`, `@effect/platform-browser/BrowserKeyValueStore#layerLocalStorage`, and for the save decoder worker (Task 7) `effect/rpc`, `effect/workers/Transferable#Uint8Array`, `@effect/platform-browser/BrowserWorker#layer`, `@effect/platform-browser/BrowserWorkerRunner#layer` and `@effect/platform-browser/BrowserRuntime#runMain`; any other unstable API fails the type check.
+- Lint stays on stock `oxlint --type-aware`. The Effect-patched oxlint in `@effect/tsgo` 0.76.2 supports oxlint 1.94.0, 1.96.0 and 1.97.0 (its README), so it would now cover this project's 1.97.0; it has not been tried here.
 - Agent guidance: the official `effect-ts` skill is in `.claude/skills/effect-ts`. Once `effect` is installed, add its pointer to `node_modules/effect/AGENTS.md` in the repository's `AGENTS.md`.
 - Worker RPC, checked 2026-12-10 in Chromium through Vitest Browser Mode (`tests/saves/decoder-worker.browser.test.ts`): the save decoder round trip, typed errors, a transferred (detached) buffer, one decode at a time, and a worker that fails to load becoming a defect. `vite build` emits the module worker as its own chunk (Vite's default `iife` format, 59 KB gzipped). The pool in `RpcClient.layerProtocolWorker` respawns a failed worker every second under the same id and never terminates a Worker, so `src/saves/decoder-client.ts` caps the spawns and terminates the Worker itself.
 - Built app: `e2e/save-sync.spec.ts` imports a save through the worker in the built app under `vite preview`, in Chromium only (the Playwright config has one project). Not verified: the worker RPC in Firefox and WebKit.
@@ -331,7 +331,7 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
   | `@ui-sdk/core`, `@ui-sdk/react` | 0.1.0-beta.24 | The UI SDK primitives the generated components wrap |
   | `class-variance-authority` | 0.7.1 | Variant classes in `button.tsx` |
   | `cn` | 0.5.2 | Class merging; `src/lib/utils.ts` re-exports it |
-  | `lucide-react` | 1.88.0 | Icons of the generated components |
+  | `lucide-react` | 1.90.0 | Icons of the generated components |
   | `shadcn` | 4.24.1 | Provides `shadcn/tailwind.css` |
   | `tw-animate-css` | 1.4.0 | Imported by the stylesheet |
   | `@fontsource-variable/sofia-sans-condensed` | 5.3.1 | The atlas family, OFL-1.1 |
@@ -339,7 +339,7 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
 
   English and Russian use the Latin, Latin Extended and Cyrillic WOFF2 files. The other script families in `docs/ui.md` section 3.2 are candidates for future locales.
 
-  The CLI also added `@fontsource-variable/geist`, which the fonts replace and which was removed. `lucide-react` 1.89.0 (published 2026-12-08) was younger than `minimumReleaseAge`, so 1.88.0, the version the CLI installed, is pinned. `@ui-sdk/core` ships agent skills, which pnpm reported as awaiting approval; pnpm's linking is denied with a `skills: false` entry, as the Package manager section rules, and the `ui-sdk` skill is copied instead (see Agent skills).
+  The CLI also added `@fontsource-variable/geist`, which the fonts replace and which was removed. `lucide-react` 1.89.0 (published 2026-12-08) was younger than `minimumReleaseAge`, so 1.88.0, the version the CLI installed, was pinned; it was updated to 1.90.0 on 2026-12-12, which changes only icons the atlas does not use (`mountain`, `mountain-snow`, the camcorder icons; compared in the published `dist/esm/icons`). `@ui-sdk/core` ships agent skills, which pnpm reported as awaiting approval; pnpm's linking is denied with a `skills: false` entry, as the Package manager section rules, and the `ui-sdk` skill is copied instead (see Agent skills).
 - The generated `Button` and `Dialog` work compiled by React Compiler in Browser Mode (`tests/ui/shadcn.browser.test.tsx`): a real click, Escape closing the dialog, and focus returning to the opener.
 - `dialog.tsx` contains the literal word `Close`; `i18next-cli lint` honours the extract ignore list, so `i18next.config.ts` has `ignore: ["src/components/ui/**"]` under `extract`.
 - The stylesheet is `src/index.css`, outlined in `docs/ui.md` section 2.3. A generated component's own utilities come later in the output than the stylesheet's own `@utility` classes, and `cn` does not know that the two conflict, so such a class passed as `className` over a generated one needs the important modifier, as `w3-type-header!` would over a generated `text-sm`. The atlas's button looks are `buttonVariants` variants in `src/components/ui/button.tsx`, so a call site passes layout only.
@@ -400,7 +400,7 @@ Cloudflare Workers Static Assets through Wrangler. `wrangler.json` sets `main` t
 - Every deep link is an address of the map: a region page, or an entity's URL, which opens the map with that entry's modal. For the types published as files the build writes the entity's HTML; for the other types the script produces the same HTML on request from `pages/<lang>/frames.json` (the map shell per region) and one `pages/<lang>/<type>/<shard>.entries.json`, read through the `ASSETS` binding, and caches it per build. Which types are files is `site.static` in `src/seo/site.ts`.
 - `_redirects` can proxy with status 200, but its rules are always followed whether or not a file matches, so a `/:region` rule would also capture `/atlas.json`. It is used only for plain 301s the static side needs: a renamed entry's old slug of a prebuilt type, and, with the English prefix on, unprefixed paths to `/en/…`. The script answers the same moves for its own types from the shard's aliases.
 - The atlas needs about 3,500 tiles and textures before generated levels, by the counts in the data sources document, which fits the free plan as long as source tiles are not re-cut into smaller ones. Task 0 adds a forecast from the real tile sizes.
-- `wrangler` 4.171.1 is a dev dependency. The configuration is `wrangler.json`, in plain JSON so the build validator can read it. A configuration without `name` deploys under the project folder's name, so the validator refuses it. `wrangler deploy --dry-run --name <name>` passed without a login and reported reading 583 files from the fixture build's `dist/`. `WRANGLER_SEND_METRICS=false` turns off usage metrics, as verified in the installed 4.171.1 package.
+- `wrangler` 4.173.1 is a dev dependency (updated from 4.171.1 on 2026-12-12; `wrangler deploy --dry-run` on the fixture build still passed without a login, and the CLI still reads `WRANGLER_SEND_METRICS`). The configuration is `wrangler.json`, in plain JSON so the build validator can read it. A configuration without `name` deploys under the project folder's name, so the validator refuses it. `wrangler deploy --dry-run --name <name>` passed without a login and reported reading 583 files from the fixture build's `dist/`. `WRANGLER_SEND_METRICS=false` turns off usage metrics, as verified in the installed 4.171.1 package.
 - The owner deploys from a local build with real data. CI builds and tests on fixtures and never deploys.
 - On a real deployment, verify that `/name` serves `name.html`, that its query string survives, and whether the 20,000-file limit counts `_headers`. The deployed-origin tests in `e2e/smoke.spec.ts` check the first two. [Release instructions](release.md#check)
 
@@ -445,9 +445,9 @@ The owner asked on 2026-12-08 for agent skills for the stack's libraries. They l
 | `react-best-practices` | Merged by hand from `vercel-labs/agent-skills` at `5a37a63` and an archive the owner supplied. Not in `skills-lock.json` | See the skill's `README.md` for what was kept, adapted and dropped |
 | `vercel-composition-patterns`, `web-design-guidelines` | `vercel-labs/agent-skills` at `5a37a63` | The second runs only when a UI review is asked for and uses its bundled copy of the rules |
 | `i18n-best-practices` | `i18next/i18n-best-practices` at `b37816a` | One file |
-| `react-hotkeys`, `hotkeys-core`, `app-hotkeys` | `TanStack/hotkeys` at `5c8f92f`, identical to the skills inside npm 0.35.0 and 0.47.0 | Its line that runs `npx @tanstack/intent@latest load` is not followed |
+| `react-hotkeys`, `hotkeys-core`, `app-hotkeys` | `TanStack/hotkeys` at `94d3cfe` (the `@tanstack/react-hotkeys@0.37.0` release tag), identical to the skills inside npm 0.37.0 and 0.49.0 | Its line that runs `npx @tanstack/intent@latest load` is not followed |
 | `vitest` | `antfu/skills` at `891e327`, written from Vitest 5.1 documentation | One example uses the old browser-provider form |
-| `playwright-trace` | `microsoft/playwright` at tag `v1.65.2` | Its commands were rewritten from `npx playwright trace` to `pnpm exec playwright trace` |
+| `playwright-trace` | `microsoft/playwright` at tag `v1.66.0` | Its commands were rewritten from `npx playwright trace` to `pnpm exec playwright trace` |
 | `shadcn` | `shadcn-ui/ui` at `c666d3c` | Changed locally, see below |
 | `ui-sdk` | Copied unchanged from `node_modules/@ui-sdk/core/skills/ui-sdk` of `@ui-sdk/core` 0.1.0-beta.24, the pinned version, whose files the lockfile's integrity hash covers. Not in `skills-lock.json` | Added on 2026-12-09 at the owner's request. `AGENTS.md` lists what this project overrides. To update it, copy the folder again after the package is updated and read the diff |
 
