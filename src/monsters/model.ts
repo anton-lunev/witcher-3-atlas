@@ -177,8 +177,9 @@ export const timeSlotOf = (spawn: MonsterSpawn): TimeSlot | undefined =>
 const DAY = 24 * 60 * 60;
 const DUSK = 18 * 60 * 60;
 const DAWN = 6 * 60 * 60;
+// 86,400 is the same midnight as 0, so a slot to 24:00 is one to 00:00 (owner, 2026-12-12, D20).
 export const isNight = ({ begin, end }: TimeSlot): boolean =>
-  end < begin && begin >= DUSK && end <= DAWN;
+  end % DAY < begin % DAY && begin % DAY >= DUSK && end % DAY <= DAWN;
 export const minutesOfDay = (seconds: number): number => Math.floor((seconds % DAY) / 60);
 
 export interface LevelRange {

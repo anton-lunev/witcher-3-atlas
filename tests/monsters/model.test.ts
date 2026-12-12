@@ -64,6 +64,11 @@ test("a slot from dusk past midnight to dawn is a night slot", () => {
   expect(isNight(slot)).toBe(true);
   expect(isNight({ _tag: "TimeSlot", begin: 36000, end: 50400 })).toBe(false);
   expect(isNight({ _tag: "TimeSlot", begin: 50400, end: 36000 })).toBe(false);
+  // Midnight written as 86,400 reads as 0 (D20): 22:00 to 24:00 is night, as 22:00 to 00:00 is.
+  for (const midnight of [0, 86400]) {
+    expect(isNight({ _tag: "TimeSlot", begin: 79200, end: midnight })).toBe(true);
+    expect(isNight({ _tag: "TimeSlot", begin: midnight, end: 18000 })).toBe(false);
+  }
   expect(timeSlotOf(drowners)).toBeUndefined();
   expect(minutesOfDay(75600)).toBe(21 * 60);
   expect(minutesOfDay(86400 + 60)).toBe(1);
