@@ -1,7 +1,9 @@
 // No browser import: the unit tests run this module in Node.
 import { Schema } from "effect";
+import { memoize } from "effect/Function";
 import {
   Expansion,
+  type ItemCatalogFile,
   ItemSetTag,
   type SearchFile,
   type SearchItem,
@@ -113,6 +115,7 @@ export function matchesLevel(
   to?: number,
 ): boolean {
   if (from === undefined && to === undefined) return true;
+  if (from !== undefined && to !== undefined && from > to) return false;
   if (item.level === undefined) return false;
   const high = item.levelMax ?? item.level;
   return (from === undefined || high >= from) && (to === undefined || item.level <= to);
@@ -138,24 +141,46 @@ export const collatorOf = (language: string | undefined): Intl.Collator => {
 
 interface LastRows {
   readonly strings: StringsFile | undefined;
+  readonly catalog: ItemCatalogFile | undefined;
   readonly key: string;
   readonly rows: ReadonlyArray<BrowseRow>;
 }
 const lastRows = new WeakMap<SearchFile, LastRows>();
 
-// The listed items, sorted (docs/ui.md section 6.25). A nameless item has no row: it has no view.
-// The last result is kept per file, so a render that changes no filter does not refilter.
+const definitionsOf = memoize((catalog: ItemCatalogFile) => {
+  const byName = new Map<
+    StringId,
+    { readonly categories: Set<string>; readonly expansions: Set<string> }
+  >();
+  for (const { nameStringId, category, expansion } of catalog.items) {
+    if (nameStringId === undefined) continue;
+    const known = byName.get(nameStringId) ?? { categories: new Set(), expansions: new Set() };
+    known.categories.add(browseCategory(category));
+    known.expansions.add(expansion ?? "base");
+    byName.set(nameStringId, known);
+  }
+  return byName;
+});
+
+// Keep the last result per file so unrelated renders do not refilter the list.
 export function browseRows(
   file: SearchFile,
   filters: BrowseFilters,
   strings: StringsFile | undefined,
   language: string | undefined,
+  catalog?: ItemCatalogFile,
 ): ReadonlyArray<BrowseRow> {
   const key = `${language ?? ""} ${JSON.stringify(filters)}`;
   const last = lastRows.get(file);
-  if (last !== undefined && last.strings === strings && last.key === key) return last.rows;
-  const rows = sortedRows(file, filters, strings, language);
-  lastRows.set(file, { strings, key, rows });
+  if (
+    last !== undefined &&
+    last.strings === strings &&
+    last.catalog === catalog &&
+    last.key === key
+  )
+    return last.rows;
+  const rows = sortedRows(file, filters, strings, language, catalog);
+  lastRows.set(file, { strings, catalog, key, rows });
   return rows;
 }
 
@@ -164,12 +189,24 @@ function sortedRows(
   filters: BrowseFilters,
   strings: StringsFile | undefined,
   language: string | undefined,
+  catalog: ItemCatalogFile | undefined,
 ): ReadonlyArray<BrowseRow> {
   const matchingName = filterNames(strings, filters.text);
+  const definitions = catalog === undefined ? undefined : definitionsOf(catalog);
   const rows = file.items.flatMap((item): ReadonlyArray<BrowseRow> => {
-    if (filters.category !== ALL_CATEGORIES && browseCategory(item.category) !== filters.category)
+    const others = definitions?.get(item.nameStringId);
+    if (
+      filters.category !== ALL_CATEGORIES &&
+      browseCategory(item.category) !== filters.category &&
+      others?.categories.has(filters.category) !== true
+    )
       return [];
-    if (filters.expansion !== "all" && (item.expansion ?? "base") !== filters.expansion) return [];
+    if (
+      filters.expansion !== "all" &&
+      (item.expansion ?? "base") !== filters.expansion &&
+      others?.expansions.has(filters.expansion) !== true
+    )
+      return [];
     if (!matchesQuality(item, filters.quality)) return [];
     if (!matchesLevel(item, filters.levelFrom, filters.levelTo)) return [];
     const name = matchingName(item.nameStringId);
@@ -223,10 +260,17 @@ export function browseCategories(
   file: SearchFile,
   wordOf: (id: StringId) => string | undefined,
   extra: ReadonlyArray<string> = [],
+  catalog?: ItemCatalogFile,
 ): ReadonlyArray<{ readonly category: BrowseCategory; readonly name: string | undefined }> {
   const held = new Set(
     [...file.items.map(({ category }) => category), ...extra].map(browseCategory),
   );
+  if (catalog !== undefined) {
+    const definitions = definitionsOf(catalog);
+    for (const { nameStringId } of file.items)
+      for (const category of definitions.get(nameStringId)?.categories ?? [])
+        held.add(browseCategory(category));
+  }
   const order: ReadonlyArray<BrowseCategory> = [...CATEGORY_ORDER, OTHER_CATEGORY];
   return order.flatMap((category) => {
     if (!held.has(category)) return [];

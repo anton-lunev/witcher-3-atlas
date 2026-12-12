@@ -463,6 +463,9 @@
       "none": "No item matches these filters.",
       "choose": "Show where to get {{name}}",
       "chooseCatalog": "How to get {{name}}",
+      "chooseDistinct": "Show where to get {{name}} ({{distinction}})",
+      "chooseCatalogDistinct": "How to get {{name}} ({{distinction}})",
+      "variant": "Variant {{number}}",
       "level": "Level {{level}}",
       "levelRange": "Level {{from}}–{{to}}",
       "kind": {
@@ -505,6 +508,8 @@
       "more_other": "Show {{formatted}} more ({{left}} left)"
     },
     "set": {
+      "choose": "Open mapped item {{name}}",
+      "chooseDistinct": "Open mapped item {{name}} ({{distinction}})",
       "heading_one": "{{formatted}} item on the map",
       "heading_other": "{{formatted}} items on the map",
       "shown": "Shown items",

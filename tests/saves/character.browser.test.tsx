@@ -127,6 +127,46 @@ test("the Items tab badges what the save holds, and Owned lists only those items
   await expect.element(itemRow("Fixture Moss")).not.toBeInTheDocument();
 });
 
+test("a merged catalogue row includes the second ID's inventory and opens their shared view", async () => {
+  const strings = "/data/strings/en.cccccccccccccccc.json";
+  const catalog = SAVE_FILES[`/${CATALOG}`] as { items: object[] };
+  serve({
+    ...SAVE_FILES,
+    [strings]: {
+      locale: "en",
+      strings: {
+        ...(SAVE_FILES[strings] as { strings: object }).strings,
+        "9000709": "Fixture Armour",
+      },
+    },
+    [`/${CATALOG}`]: {
+      ...catalog,
+      items: [
+        ...catalog.items,
+        { id: "other_armour", nameStringId: "9000709", category: "armor", quality: 5 },
+      ],
+    },
+  });
+  await storeSave();
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await page.getByRole("tab", { name: en.items.browse.tab }).click();
+  const armour = page.getByRole("button", {
+    name: fill(en.items.browse.chooseCatalog, { name: "Fixture Armour" }),
+    exact: true,
+  });
+  await expect
+    .element(armour)
+    .toHaveAccessibleDescription(`${en.items.equipped} · ${en.items.inInventory_one}`);
+  await owned().click();
+  await armour.click();
+  await expect.poll(() => new URL(location.href).searchParams.get("item")).toBe("9000709");
+  await expect
+    .element(
+      page.getByRole("heading", { name: fill(en.items.heading, { name: "Fixture Armour" }) }),
+    )
+    .toBeVisible();
+});
+
 test("Owned waits for the loot file instead of listing every item", async () => {
   let answer: (response: Response) => void = () => {};
   const held = new Promise<Response>((resolve) => {

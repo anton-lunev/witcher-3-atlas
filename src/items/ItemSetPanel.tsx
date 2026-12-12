@@ -11,6 +11,8 @@ import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
 import type { GivenThing, SetSources } from "./browse.ts";
 import { sourceSummary } from "./ItemSourcesPanel.tsx";
+import { chooseLabel, distinctionLine, localizedNames } from "./row-label.ts";
+import { rowNames } from "./row-names.ts";
 import { findSources, regionTotals } from "./sources.ts";
 
 export type ItemSetState =
@@ -22,6 +24,7 @@ export type ItemSetState =
 // lists the other regions and the items; the places are the pins.
 export function ItemSetPanel(props: {
   readonly ref?: Ref<HTMLElement>;
+  readonly besideTabs: boolean;
   readonly names: ReadonlyArray<StringId>;
   readonly state: ItemSetState;
   readonly region: RegionId;
@@ -53,10 +56,22 @@ export function ItemSetPanel(props: {
       ? []
       : [{ id, name: listed === undefined ? id : regionName(listed, strings), total }];
   });
+  const words =
+    file === undefined
+      ? undefined
+      : { t, language: i18n.language, file, strings, regions: props.regions };
+  const named =
+    words === undefined
+      ? undefined
+      : localizedNames(rowNames(words.file, undefined, undefined, strings), words);
   const items = props.names.flatMap((name) => {
     const text = namedItemText(strings, name);
     const found = file === undefined ? undefined : findSources(file, name);
-    return text === undefined ? [] : [{ name, text, found }];
+    if (text === undefined || words === undefined || named === undefined) return [];
+    const row = named.of(name);
+    const label = chooseLabel(props.besideTabs ? "set" : "map", text, row, words);
+    const distinction = distinctionLine(row.distinction, words, true);
+    return [{ name, text, found, label, distinction }];
   });
   return (
     <section
@@ -115,15 +130,15 @@ export function ItemSetPanel(props: {
         <div className="grid gap-w3-heading">
           <h3 className={SECTION_HEADING}>{t("items.set.shown")}</h3>
           <ul>
-            {items.map(({ name, text, found }) => (
+            {items.map(({ name, text, found, label, distinction }) => (
               <li key={name} className="odd:bg-w3-list-band">
-                <ListAction
-                  onClick={() => props.onOpenItem(name)}
-                  aria-label={t("items.browse.choose", { name: text })}
-                >
+                <ListAction onClick={() => props.onOpenItem(name)} aria-label={label}>
                   <ItemIcon icon={found?.icon} />
                   <span className={`${LINE_TEXT} ${QUALITY.get(found?.quality ?? 1) ?? ""}`}>
                     {text}
+                    {distinction === "" ? null : (
+                      <span className={`block ${SUB_COUNTER}`}>{distinction}</span>
+                    )}
                   </span>
                 </ListAction>
               </li>

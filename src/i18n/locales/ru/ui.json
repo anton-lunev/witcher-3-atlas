@@ -503,6 +503,9 @@
       "none": "Нет предметов, подходящих под фильтры.",
       "choose": "Показать, где добыть: {{name}}",
       "chooseCatalog": "Как добыть: {{name}}",
+      "chooseDistinct": "Показать, где добыть: {{name}} ({{distinction}})",
+      "chooseCatalogDistinct": "Как добыть: {{name}} ({{distinction}})",
+      "variant": "Вариант {{number}}",
       "level": "Уровень {{level}}",
       "levelRange": "Уровень {{from}}–{{to}}",
       "kind": {
@@ -567,6 +570,8 @@
       "more_other": "Показать ещё {{formatted}} (осталось {{left}})"
     },
     "set": {
+      "choose": "Открыть предмет на карте «{{name}}»",
+      "chooseDistinct": "Открыть предмет на карте «{{name}}» ({{distinction}})",
       "heading_one": "{{formatted}} предмет на карте",
       "heading_few": "{{formatted}} предмета на карте",
       "heading_many": "{{formatted}} предметов на карте",

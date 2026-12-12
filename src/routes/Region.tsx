@@ -1580,6 +1580,7 @@ function RegionPage(): ReactNode {
       <ItemBrowser
         shown={shown}
         strings={strings}
+        regions={successOf(entry)?.regions ?? []}
         chosen={itemFound?.kind === "card" ? undefined : itemName}
         onChoose={(name) => {
           // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
@@ -1642,6 +1643,7 @@ function RegionPage(): ReactNode {
     ) : itemNames !== undefined ? (
       <Suspense fallback={loadingItem}>
         <LazyItemSetPanel
+          besideTabs={!desktop && shownTab === "items"}
           embedded={layout === "side"}
           ref={setViewPanelBox}
           names={itemNames}

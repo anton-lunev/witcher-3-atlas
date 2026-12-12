@@ -258,6 +258,131 @@ test("the tab filters by category, level, quality and name, and sorts by level, 
   await expect.element(panel().getByText(/^Level 12 · 1 place$/u)).toBeVisible();
 });
 
+test("two items of one name say what tells them apart, and From above To lists nothing", async () => {
+  // A Blood and Wine root of the same name, sold where the root grows (owner ruling, 2026-12-12).
+  const root = encoded.items.find((item) => item.nameStringId === ROOT);
+  serve({
+    ...BROWSE_FILES,
+    [STRINGS]: {
+      ...(BROWSE_FILES[STRINGS] as object),
+      strings: {
+        ...(BROWSE_FILES[STRINGS] as { strings: object }).strings,
+        "9000799": "Fixture Root",
+      },
+    },
+    [SEARCH]: {
+      ...(BROWSE_FILES[SEARCH] as object),
+      items: [
+        ...withFacts(encoded.items),
+        { ...root, ...facts[ROOT], nameStringId: "9000799", expansion: "blood-and-wine" },
+      ],
+    },
+  });
+  await openRegion("/fixture-land");
+  await openTab();
+  await panel().getByRole("searchbox", { name: en.items.browse.filter }).fill("roo");
+  await expect
+    .poll(rowNames)
+    .toEqual(["Fixture Root (Base game)", "Fixture Root (Blood and Wine)"]);
+  await expect.element(panel().getByText(/^Blood and Wine · /u)).toBeVisible();
+  await panel().getByRole("searchbox", { name: en.items.browse.filter }).fill("");
+  await panel().getByRole("textbox", { name: en.items.browse.levelFrom }).fill("20");
+  await panel().getByRole("textbox", { name: en.items.browse.levelTo }).fill("10");
+  await expect.element(panel().getByText(en.items.browse.none)).toBeVisible();
+});
+
+test("Show on map keeps the distinctions and opens the chosen ID on a phone", async () => {
+  const root = encoded.items.find((item) => item.nameStringId === ROOT);
+  serve({
+    ...BROWSE_FILES,
+    [STRINGS]: { locale: "en", strings: { ...strings, "9000799": "Fixture Root" } },
+    [SEARCH]: {
+      ...encoded,
+      items: [
+        { ...root, ...facts[ROOT], nameStringId: "9000799", expansion: "blood-and-wine" },
+        ...withFacts(encoded.items),
+      ],
+    },
+  });
+  await page.viewport(375, 812);
+  await openRegion("/fixture-land");
+  await page.getByRole("tab", { name: en.items.browse.tab }).click();
+  await panel().getByRole("searchbox").fill("roo");
+  await expect.poll(rowNames).toHaveLength(2);
+  await i18n.changeLanguage("ru");
+  const label = fill(ru.items.browse.chooseDistinct, {
+    name: "Fixture Root",
+    distinction: ru.filters.expansion.bloodAndWine,
+  });
+  const button = () => page.getByRole("button", { name: label, exact: true });
+  await expect.element(button()).toBeVisible();
+  expect(button().element().scrollWidth).toBeLessThanOrEqual(button().element().clientWidth);
+  await page.getByRole("button", { name: ru.items.browse.showOnMap }).click();
+  await expect.poll(() => param("items")).toBe(JSON.stringify([9000799, Number(ROOT)]));
+  await expect.element(page.getByRole("heading", { name: ru.items.set.shown })).toBeVisible();
+  const mapped = fill(ru.items.set.chooseDistinct, {
+    name: "Fixture Root",
+    distinction: ru.filters.expansion.bloodAndWine,
+  });
+  const visible = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage)
+    .map((entry) => entry.label);
+  expect(visible.filter((name) => name === label)).toHaveLength(1);
+  expect(visible.filter((name) => name === mapped)).toHaveLength(1);
+  await page.getByRole("button", { name: mapped }).click();
+  await expect.poll(() => param("item")).toBe("9000799");
+});
+
+test("a link to either twin selects the merged row and Copy link preserves the ID", async () => {
+  const root = encoded.items.find((item) => item.nameStringId === ROOT);
+  serve({
+    ...BROWSE_FILES,
+    [STRINGS]: { locale: "en", strings: { ...strings, "9000799": "Fixture Root" } },
+    [SEARCH]: {
+      ...encoded,
+      items: [{ ...root, ...facts[ROOT], nameStringId: "9000799" }, ...withFacts(encoded.items)],
+    },
+  });
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  await page.viewport(844, 390);
+  await openApp("/fixture-land?item=9000799");
+  await openTab();
+  const button = panel().getByRole("button", {
+    name: fill(en.items.browse.choose, { name: "Fixture Root" }),
+    exact: true,
+  });
+  await expect.element(button).toHaveAttribute("aria-current", "true");
+  await page.getByRole("button", { name: en.share.item }).click();
+  await expect.poll(() => copy.mock.lastCall?.[0]).toBeTruthy();
+  expect(new URL(copy.mock.lastCall![0]).searchParams.get("item")).toBe("9000799");
+  await button.click();
+  await expect.poll(() => param("item")).toBe(ROOT);
+  await panel().getByRole("searchbox").fill("roo");
+  await expect.poll(rowNames).toEqual(["Fixture Root"]);
+  await panel().getByRole("button", { name: en.items.browse.showOnMap }).click();
+  await expect.poll(() => param("items")).toBe(JSON.stringify([Number(ROOT)]));
+  await page.getByRole("button", { name: en.share.items }).click();
+  await expect
+    .poll(() => new URL(copy.mock.lastCall![0]).searchParams.get("items"))
+    .toBe(JSON.stringify([Number(ROOT)]));
+});
+
+test("the Category menu includes a map item's other definition", async () => {
+  serve({
+    ...AGENT_FILES,
+    [SEARCH]: BROWSE_FILES[SEARCH],
+    [`/${AGENT_CATALOG}`]: {
+      items: [{ id: "other_root", nameStringId: ROOT, category: "book" }],
+      quests: [],
+    },
+  });
+  await openRegion("/fixture-land");
+  await openTab();
+  await choose(en.items.browse.category, en.items.browse.categoryName.book);
+  await expect.poll(rowNames).toEqual(["Fixture Root"]);
+});
+
 test("choosing a row opens the item view with its pins, and Clear brings the tab back as it was", async () => {
   await openRegion("/fixture-land");
   await openTab();

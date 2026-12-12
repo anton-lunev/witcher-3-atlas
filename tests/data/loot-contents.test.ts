@@ -117,3 +117,33 @@ test("what a quest puts in a container is grouped by quest, apart from the templ
   ]);
   expect(guaranteed.map(({ item }) => item)).toEqual(["sword"]);
 });
+
+test("a zero-chance reference and an empty quest group leave the other draws intact", () => {
+  const file = Schema.decodeSync(ContainersFile)({
+    ...Schema.encodeSync(ContainersFile)(containers),
+    templates: [
+      {
+        path: "fixture",
+        params: [
+          {
+            alwaysPresent: true,
+            tables: [
+              { table: "real", chance: 0 },
+              { table: "real", chance: 50 },
+              { table: "free" },
+            ],
+          },
+        ],
+      },
+    ],
+    containers: [
+      { ...Schema.encodeSync(ContainersFile)(containers).containers[0]!, placed: ["cards"] },
+    ],
+  });
+  const result = contentsOf({ file, container: file.containers[0]! }, lootIndex(loot).tables);
+  expect(result.pools.map(({ rolls, entries }) => [rolls, entries.map((e) => e.item)])).toEqual([
+    [qty(0, 1), ["sword", "gold"]],
+  ]);
+  expect(result.guaranteed.map((e) => e.item)).toEqual(["sword"]);
+  expect(result.placed).toEqual([]);
+});

@@ -9,26 +9,13 @@ import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { listRow } from "../ui/ListRow.tsx";
 import type { CatalogRow } from "./catalog-browse.ts";
 import { type LootWays, creatureCount } from "./loot-ways.ts";
+import { levelText } from "./row-label.ts";
 import type { RegionTotal } from "./sources.ts";
 
 const ROW = listRow({ kind: "browse" });
 
 // The hook's own type runs too deep for the compiler with this many keys.
 type T = TFunction;
-
-export function levelText(
-  item: { readonly level?: number | undefined; readonly levelMax?: number | undefined },
-  t: T,
-  language: string,
-): string {
-  if (item.level === undefined) return "";
-  if (item.levelMax === undefined)
-    return t("items.browse.level", { level: formatNumber(item.level, language) });
-  return t("items.browse.levelRange", {
-    from: formatNumber(item.level, language),
-    to: formatNumber(item.levelMax, language),
-  });
-}
 
 // A Gwent card's places summed over the regions, for a catalogue row of its name.
 export type CardTotal = Pick<RegionTotal, "won" | "sold" | "found" | "random">;
@@ -110,6 +97,8 @@ export function CatalogRowButton(props: {
   // Where the chosen save holds the item, as the map rows say it.
   readonly badges: ReadonlyArray<string>;
   readonly current: boolean;
+  readonly label: string;
+  readonly distinction: string;
   readonly onChoose: (name: StringId) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
@@ -117,11 +106,12 @@ export function CatalogRowButton(props: {
   const { entry, name } = props.row;
   const facts = [
     levelText(entry, t, i18n.language),
+    props.distinction,
     ...catalogFacts(props.row, props.ways, props.card, t, i18n.language),
   ];
   return (
     <Button
-      aria-label={t("items.browse.chooseCatalog", { name })}
+      aria-label={props.label}
       aria-current={props.current ? "true" : undefined}
       aria-describedby={props.badges.length === 0 ? undefined : badgesId}
       onClick={() => props.onChoose(entry.nameStringId)}
