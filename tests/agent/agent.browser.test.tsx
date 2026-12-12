@@ -437,6 +437,14 @@ test("panning with Hide found on leaves the pin and catalogue clusters intact", 
 });
 
 test("an agent exports, merges, replaces and confirms clearing progress", async () => {
+  const unreadable = { manual: { state: "future" } };
+  localStorage.setItem(
+    "atlas.progress",
+    JSON.stringify({
+      version: 1,
+      entries: { [`feature:${CROSSING}`]: unreadable, [`quest:${Q1}`]: null },
+    }),
+  );
   await openRegion(`/fixture-land?x=100&y=50&res=0.5&sel=${CROSSING}`);
   const feature = fill(en.progress.markFeature, { name: "Fixture Crossing" });
   await act({ ref: feature, action: "setChecked", args: [true] });
@@ -444,6 +452,7 @@ test("an agent exports, merges, replaces and confirms clearing progress", async 
   await act({ ref: en.progress.settings, action: "press" });
   const settings = page.getByRole("dialog", { name: en.progress.title });
   await expect.element(settings).toBeVisible();
+  await expect.element(settings.getByText(en.progress.unreadable)).toBeVisible();
   expect(expectEveryoneNamed()).toEqual(
     expect.arrayContaining([
       en.progress.title,
@@ -506,7 +515,12 @@ test("an agent exports, merges, replaces and confirms clearing progress", async 
     .not.toBeInTheDocument();
   await expect.element(settings.getByText(en.progress.differentBuild)).toBeVisible();
   const stored = () => JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries;
-  expect(Object.keys(stored()).sort()).toEqual([`feature:${CROSSING}`, `quest:${Q1}`]);
+  expect(stored()).toEqual({ [`feature:${CROSSING}`]: entry, [`quest:${Q1}`]: entry });
+  await expect.element(settings.getByText(en.progress.unreadable)).not.toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem("atlas.progress.unreadable-backup") ?? "{}")).toEqual({
+    [`feature:${CROSSING}`]: { raw: unreadable, backedUpAt: expect.any(Number) },
+    [`quest:${Q1}`]: { raw: null, backedUpAt: expect.any(Number) },
+  });
 
   await upload(incoming);
   const replacement = await agent.act({ steps: [{ ref: en.progress.replace, action: "press" }] });

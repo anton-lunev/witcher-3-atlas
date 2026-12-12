@@ -252,11 +252,7 @@ function ObjectiveCheck(props: {
   // A dense row: while the save decides, the box shows the save's state (docs/ui.md 6.24).
   const decides = props.keys.some(useAtomValue(saveDecidesAtom));
   const checked = props.keys.every((key) => found(decides ? shown : storage.progress, key));
-  const disabled =
-    decides ||
-    !storage.writable ||
-    edit === undefined ||
-    props.keys.some((key) => Object.hasOwn(storage.unreadable, key));
+  const disabled = decides || !storage.writable || edit === undefined;
   return (
     <label
       title={decides ? t("save.decides") : undefined}

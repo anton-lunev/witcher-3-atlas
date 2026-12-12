@@ -1,5 +1,5 @@
 import { BrowserKeyValueStore } from "@effect/platform-browser";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { KeyValueStore } from "effect/persistence/KeyValueStore";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { entryAtom } from "../data/atlas-data.ts";
@@ -20,6 +20,7 @@ import {
   EMPTY_PROGRESS,
   PROGRESS_KEY,
   found,
+  mergeProgress,
   readStoredProgress,
   setFound,
   type Progress,
@@ -27,12 +28,17 @@ import {
 } from "./progress-model.ts";
 
 const MARK_PREFIX = `${PROGRESS_KEY}.mark.`;
+const BACKUP_KEY = `${PROGRESS_KEY}.unreadable-backup`;
+const decodeBackups = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+);
 const Mark = Schema.Struct({
   keys: Schema.Array(Schema.String),
   marked: Schema.Union([Schema.Boolean, Schema.Literal("toggle")]),
 });
 const decodeMark = Schema.decodeOption(Schema.fromJsonString(Mark));
-type EditProgress = "reset" | ((current: Progress) => Progress) | typeof Mark.Type;
+type ImportEdit = ReturnType<typeof splitProgress> & { readonly replace: boolean };
+type EditProgress = "reset" | ImportEdit | typeof Mark.Type;
 type StoredEdit = Exclude<EditProgress, typeof Mark.Type> | { readonly key: string };
 let sequence = 0;
 
@@ -76,6 +82,22 @@ const migrate = (
     ),
   );
 
+const backUpUnreadable = Effect.fnUntraced(function* (
+  store: KeyValueStore,
+  unreadable: ProgressSnapshot["unreadable"],
+  keys: readonly string[],
+) {
+  const stored = yield* store.get(BACKUP_KEY);
+  const backups = stored === undefined ? {} : yield* decodeBackups(stored);
+  const missing = keys.filter((key) => !Object.hasOwn(backups, key));
+  if (missing.length === 0) return;
+  const backedUpAt = yield* Clock.currentTimeMillis;
+  const added = Object.fromEntries(
+    missing.map((key) => [key, { raw: unreadable[key], backedUpAt }]),
+  );
+  yield* store.set(BACKUP_KEY, JSON.stringify({ ...backups, ...added }));
+});
+
 // The lock still reads storage every time. Matching bytes let the writer and readers reuse one decode.
 const snapshotCacheAtom = Atom.make(() => {
   let latest: ProgressSnapshot | undefined;
@@ -87,18 +109,30 @@ const snapshotCacheAtom = Atom.make(() => {
     const current = read(yield* store.get(PROGRESS_KEY));
     let next = current.progress;
     let reset = false;
+    const unreadable = { ...current.unreadable };
+    const displaced: string[] = [];
+    const touch = (key: string) => {
+      if (!Object.hasOwn(unreadable, key)) return;
+      displaced.push(key);
+      delete unreadable[key];
+    };
     const written: boolean[] = [];
     for (const edit of batch) {
       if (edit === "reset") {
         written.push(canReset(current.status));
         if (!canReset(current.status)) continue;
         reset = true;
+        Object.keys(unreadable).forEach(touch);
         next = EMPTY_PROGRESS;
       } else {
         written.push(reset || current.status === "ready");
         if (!reset && current.status !== "ready") continue;
-        if (typeof edit === "function") {
-          next = edit(next);
+        if ("manual" in edit) {
+          for (const key of Object.keys(unreadable)) {
+            if (Object.hasOwn(edit.manual.entries, key) || Object.hasOwn(edit.save, key))
+              touch(key);
+          }
+          next = edit.replace ? edit.manual : mergeProgress(next, edit.manual);
           continue;
         }
         const raw = yield* store.get(edit.key);
@@ -106,6 +140,7 @@ const snapshotCacheAtom = Atom.make(() => {
         const mark = Option.getOrUndefined(decodeMark(raw));
         if (mark === undefined) continue;
         const { keys } = mark;
+        keys.forEach(touch);
         const marked =
           mark.marked === "toggle" ? !keys.every((key) => found(next, key)) : mark.marked;
         // A crash after saving but before cleanup must not toggle the same mark twice.
@@ -113,8 +148,8 @@ const snapshotCacheAtom = Atom.make(() => {
         next = keys.reduce((progress, key) => setFound(progress, key, marked), next);
       }
     }
-    if (reset || next !== current.progress) {
-      const unreadable = reset ? {} : current.unreadable;
+    if (displaced.length > 0) yield* backUpUnreadable(store, current.unreadable, displaced);
+    if (reset || next !== current.progress || displaced.length > 0) {
       const clean = Object.keys(unreadable).length === 0;
       const raw = JSON.stringify(
         clean ? next : { ...next, entries: { ...next.entries, ...unreadable } },
@@ -122,7 +157,7 @@ const snapshotCacheAtom = Atom.make(() => {
       yield* store.set(PROGRESS_KEY, raw);
       if (clean) latest = { status: "ready", raw, progress: next, unreadable };
     }
-    for (const edit of batch) if (typeof edit === "object") yield* store.remove(edit.key);
+    for (const edit of batch) if (edit !== "reset" && "key" in edit) yield* store.remove(edit.key);
     return written;
   });
   return { read, write };
@@ -253,7 +288,7 @@ const editAtom = runtime.atom((get) => {
           done(false);
           return;
         }
-        if (typeof edit === "object") {
+        if (edit !== "reset" && "keys" in edit) {
           // A closing tab can disappear before Web Locks grants its request.
           const key = `${MARK_PREFIX}${Date.now()}.${String(sequence++).padStart(10, "0")}.${crypto.randomUUID()}`;
           try {

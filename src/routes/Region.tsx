@@ -2122,10 +2122,7 @@ function RegionPage(): ReactNode {
           help: dialogOpen ? undefined : showHelp,
           quests: dialogOpen || quests === undefined ? undefined : toggleQuests,
           markFound:
-            dialogOpen ||
-            shortcutKey === undefined ||
-            !storage.writable ||
-            Object.hasOwn(storage.unreadable, shortcutKey)
+            dialogOpen || shortcutKey === undefined || !storage.writable
               ? undefined
               : () => {
                   const keys = shortcutKeys.filter((key) => key !== undefined);

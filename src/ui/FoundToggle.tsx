@@ -25,10 +25,7 @@ export function FoundToggle(props: {
 }): ReactNode {
   const { t } = useTranslation();
   const key = props.progressKey;
-  const writable = useAtomValue(
-    progressStorageAtom,
-    (storage) => storage.writable && !Object.hasOwn(storage.unreadable, key),
-  );
+  const writable = useAtomValue(progressStorageAtom, (storage) => storage.writable);
   const edit = useAtomValue(editProgressAtom);
   const decides = useAtomValue(saveDecidesAtom, (decide) => decide(key));
   const dense = props.compact === true;

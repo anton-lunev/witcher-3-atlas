@@ -27,7 +27,7 @@ import {
   storeProgressFileAtom,
 } from "../saves/save-store.ts";
 import { validateImportAtom } from "../state/progress-import.ts";
-import { atlasBuildOf, decodeProgressFile, mergeProgress } from "../state/progress-model.ts";
+import { atlasBuildOf, decodeProgressFile } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { CONTROL, DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "./classes.ts";
 import { DialogFooter, GameDialogPanel } from "./GameDialog.tsx";
@@ -160,7 +160,7 @@ function ProgressDialog({
             now: Date.now(),
           });
         } else if (replace) await clearProgressFile();
-        written = await write((current) => (replace ? manual : mergeProgress(current, manual)));
+        written = await write({ manual, save, replace });
       } catch {
         // The throw is shown below, once the saves are back.
       }

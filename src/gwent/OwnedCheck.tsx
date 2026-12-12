@@ -12,10 +12,7 @@ export function OwnedCheck(props: {
 }): ReactNode {
   const key = gwentProgressKey(props.card);
   const checked = useAtomValue(progressStorageAtom, (storage) => found(storage.progress, key));
-  const writable = useAtomValue(
-    progressStorageAtom,
-    (storage) => storage.writable && !Object.hasOwn(storage.unreadable, key),
-  );
+  const writable = useAtomValue(progressStorageAtom, (storage) => storage.writable);
   const edit = useAtomValue(editProgressAtom);
   return (
     <GameCheckbox
