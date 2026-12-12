@@ -24,6 +24,15 @@ const NAMES = [
   "button/text/pressed",
   "button/text/disabled",
   "button/text/focus",
+  "field/filter/rest",
+  "field/text/rest",
+  "field/number/rest",
+  "select/default/rest",
+  "select/chip/rest",
+  "menu/row/rest",
+  "menu/control/rest",
+  "menu/touch/rest",
+  "menu/region/rest",
   "legend/row/shown",
   "legend/row/hidden",
   "legend/row/focus",
@@ -125,6 +134,51 @@ test("each check control has an off and on sample outside the agent's controls",
       .snapshot()
       .filter((entry) => entry.component === "checkbox"),
   ).toEqual([]);
+});
+
+test("the sample fields and open select stay outside the agent's controls", async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  const filter = page.getByRole("searchbox", { name: en.items.browse.filter });
+  await filter.fill("root");
+  await expect.element(filter).toHaveValue("root");
+  const text = page.getByRole("textbox", { name: en.region.currentMap });
+  await expect.element(text).toHaveValue(en.design.sampleLabel);
+  await expect.element(text).toHaveAttribute("readonly");
+  const number = page.getByRole("textbox", { name: en.items.browse.levelFrom });
+  await expect.element(number).toHaveValue("12");
+  const full = page.getByRole("combobox", { name: en.save.picker, exact: true });
+  const chip = page.getByRole("combobox", { name: en.save.pickerCompact });
+  expect(full.element().getBoundingClientRect().height).toBe(40);
+  expect(chip.element().getBoundingClientRect().height).toBe(35);
+  await chip.click();
+  const manual = page.getByRole("option", { name: en.save.manualOnly });
+  await expect.element(manual).toBeVisible();
+  const labels = createAgent()
+    .snapshot()
+    .map((entry) => entry.label);
+  for (const label of [
+    en.items.browse.filter,
+    en.region.currentMap,
+    en.items.browse.levelFrom,
+    en.save.picker,
+    en.save.pickerCompact,
+  ]) {
+    expect(labels).not.toContain(label);
+  }
+  await manual.click();
+  await expect.element(full).toHaveTextContent(en.save.manualOnly);
+  await expect.element(chip).toHaveTextContent(en.save.manualOnly);
+});
+
+test("the menu samples show all four row heights", async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  for (const [size, height] of Object.entries({ row: 32, control: 40, touch: 44, region: 48 })) {
+    const sample = box(`menu/${size}/rest`)[0];
+    expect(sample?.hasAttribute("data-agent-hidden"), size).toBe(true);
+    expect(sample?.firstElementChild?.getBoundingClientRect().height, size).toBe(height);
+  }
 });
 
 test("the disclosure sample opens by default and stays out of the agent's controls", async () => {

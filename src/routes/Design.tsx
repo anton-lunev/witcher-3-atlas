@@ -3,7 +3,8 @@ import "@fontsource/barlow-condensed/latin-400.css";
 import "@fontsource/barlow-condensed/latin-ext-400.css";
 import { Link } from "@tanstack/react-router";
 import { Button as LinkButton } from "@ui-sdk/react/button";
-import type { ReactNode } from "react";
+import { SelectValue } from "@ui-sdk/react/select";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -15,6 +16,7 @@ import {
 } from "../data/atlas-data.ts";
 import { QuestType, type PinArt, type PinPicture, type WorldArt } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { LEVEL_MAX, LEVEL_MIN } from "../items/browse.ts";
 import { COUNT_BOX_OFFSET, countBoxAbove } from "../map/pin-symbols.ts";
 import {
   QuestDetailHeader,
@@ -30,9 +32,12 @@ import { CheckControl } from "../ui/CheckControl.tsx";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, QUIET_LINK } from "../ui/classes.ts";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
+import { FilterField, NumberField, TextField } from "../ui/FilterField.tsx";
 import { artFile, GameSymbol, usePixelRatio } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
 import { LevelBadgeSample } from "../ui/MapKey.tsx";
+import { menuItem } from "../ui/menu-classes.ts";
+import { SelectField } from "../ui/SelectField.tsx";
 import { UI_SYMBOL_NAMES } from "../ui/ui-element-names.ts";
 import { RegionName } from "../ui/RegionName.tsx";
 import { SearchField, SearchListSample } from "../ui/SearchBox.tsx";
@@ -123,6 +128,8 @@ export function Design(): ReactNode {
       </section>
 
       <CheckBoxes />
+      <FieldBoxes />
+      <MenuBoxes />
       <LegendBoxes />
       <QuestBoxes />
 
@@ -487,6 +494,74 @@ function CheckBoxes(): ReactNode {
             </Box>
           ))}
         </div>
+      ))}
+    </section>
+  );
+}
+
+function FieldBoxes(): ReactNode {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [level, setLevel] = useState<number | null>(12);
+  const [save, setSave] = useState("latest");
+  const options = [
+    { value: "latest", label: t("save.latest") },
+    { value: "manual", label: t("save.manualOnly") },
+  ];
+  return (
+    <section className="flex flex-wrap items-start gap-4">
+      <Box name="field/filter/rest" className="w-64">
+        <FilterField
+          label={t("items.browse.filter")}
+          placeholder={t("items.browse.filterPlaceholder")}
+          value={query}
+          onValueChange={setQuery}
+        />
+      </Box>
+      <Box name="field/text/rest" className="w-64">
+        <TextField aria-label={t("region.currentMap")} value={t("design.sampleLabel")} readOnly />
+      </Box>
+      <Box name="field/number/rest" className="w-40">
+        <NumberField
+          label={t("items.browse.levelFrom")}
+          placeholder={t("items.browse.levelFrom")}
+          min={LEVEL_MIN}
+          max={LEVEL_MAX}
+          value={level}
+          onValueChange={setLevel}
+        />
+      </Box>
+      {(["default", "chip"] as const).map((size) => (
+        <Box key={size} name={`select/${size}/rest`} className="w-64">
+          <SelectField
+            label={size === "chip" ? t("save.pickerCompact") : t("save.picker")}
+            size={size}
+            options={options}
+            value={save}
+            onValueChange={setSave}
+          >
+            <SelectValue />
+          </SelectField>
+        </Box>
+      ))}
+    </section>
+  );
+}
+
+function MenuBoxes(): ReactNode {
+  const { t } = useTranslation();
+  const samples = [
+    { kind: "locale", size: "row", label: t("language.heading") },
+    { kind: "command", size: "control", label: t("filters.showAll") },
+    { kind: "option", size: "touch", label: t("save.manualOnly") },
+    { kind: "place", size: "region", label: t("design.sampleLabel") },
+  ] as const;
+  return (
+    <section className="flex flex-wrap items-start gap-4">
+      {samples.map(({ kind, size, label }) => (
+        <Box key={size} name={`menu/${size}/rest`} className="w-56" inert>
+          <div className={menuItem({ kind, size })}>{label}</div>
+        </Box>
       ))}
     </section>
   );
