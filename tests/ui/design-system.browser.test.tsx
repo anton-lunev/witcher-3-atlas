@@ -86,7 +86,7 @@ test("a text button: solid panel fill, the 20 px sentence-case control label, sq
   await expect.poll(() => getComputedStyle(active!).color).toBe("rgb(237, 224, 206)");
 });
 
-test.each(["frame", "action", "guide", "toolbar", "ghost"] as const)(
+test.each(["frame", "action", "guide", "toolbar", "header", "tile", "corner", "ghost"] as const)(
   "a disabled %s button stays under the pointer for its title",
   async (variant) => {
     await render(
@@ -98,6 +98,28 @@ test.each(["frame", "action", "guide", "toolbar", "ghost"] as const)(
     expect(getComputedStyle(button).pointerEvents).toBe("auto");
     const { x, y, width, height } = button.getBoundingClientRect();
     expect(document.elementFromPoint(x + width / 2, y + height / 2)).toBe(button);
+  },
+);
+
+test.each([
+  ["header", 44, "rgba(0, 0, 0, 0)", "none"],
+  ["tile", 48, "rgb(14, 13, 12)", '""'],
+  ["corner", 40, "rgb(14, 13, 12)", "none"],
+] as const)(
+  "a %s icon button is %i px square with its icon in the middle; only the tile is framed (sections 6.8, 9.6)",
+  async (variant, size, fill, frame) => {
+    await render(
+      <Button variant={variant} aria-label={LABEL}>
+        <svg data-testid="icon" className="size-5" />
+      </Button>,
+    );
+    const button = page.getByRole("button").element();
+    const box = button.getBoundingClientRect();
+    const icon = page.getByTestId("icon").element().getBoundingClientRect();
+    expect([box.width, box.height]).toEqual([size, size]);
+    expect([icon.left - box.left, icon.top - box.top]).toEqual([(size - 20) / 2, (size - 20) / 2]);
+    expect(getComputedStyle(button).backgroundColor).toBe(fill);
+    expect(getComputedStyle(button, "::before").content).toBe(frame);
   },
 );
 

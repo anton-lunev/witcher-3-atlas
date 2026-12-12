@@ -1,5 +1,4 @@
 import { isDismissKey } from "../shortcuts/escape.ts";
-import { Button } from "@ui-sdk/react/button";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { SearchIcon, XIcon } from "lucide-react";
@@ -28,6 +27,7 @@ import {
 import { onIntent } from "../data/prefetch.ts";
 import { gwentAtom } from "../gwent/gwent-data.ts";
 import { loadBestiary, prepareItem, warm } from "./prepare.ts";
+import { Button } from "../components/ui/button.tsx";
 import { CONTROL_FRAME } from "./classes.ts";
 
 // The panels below 64 rem: one top row over the map, and the card, filters, journal and Gwent cards
@@ -38,8 +38,6 @@ export type PanelTab = "card" | LeftTab;
 export const PEEK: SnapPoint = "6.5rem";
 export const HALF: SnapPoint = 0.5;
 
-const ICON_BUTTON =
-  "w3-control w3-frame w3-sel-map grid size-12 shrink-0 cursor-pointer place-items-center transition-colors ease-out";
 // The game menu's tab: its label colour at rest, its band and a black label when selected, no pulse
 // and widths from the labels, not the selection, so a change of tab moves nothing (docs/ui.md section 12).
 const TAB =
@@ -82,7 +80,7 @@ export function MapTopRow(props: {
           >
             {props.search}
           </div>
-          <Button aria-label={t("layout.closeSearch")} className={ICON_BUTTON} onClick={close}>
+          <Button aria-label={t("layout.closeSearch")} variant="tile" onClick={close}>
             <XIcon aria-hidden="true" className="size-5" />
           </Button>
         </>
@@ -92,7 +90,7 @@ export function MapTopRow(props: {
           <Button
             ref={opener}
             aria-label={t("layout.openSearch")}
-            className={ICON_BUTTON}
+            variant="tile"
             onClick={() => props.onSearchOpenChange(true)}
           >
             <SearchIcon aria-hidden="true" className="size-5" />

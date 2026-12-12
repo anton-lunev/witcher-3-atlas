@@ -19,7 +19,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "../components/ui/button.tsx";
+import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import {
@@ -172,7 +172,7 @@ import {
   useRegionParam,
   useRegionSearch,
 } from "../state/url.ts";
-import { CORNER_BUTTON, PANEL_GLASS, PANEL_SCROLL } from "../ui/classes.ts";
+import { PANEL_GLASS, PANEL_SCROLL } from "../ui/classes.ts";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { ChosenCardNote } from "../gwent/ChosenCardNote.tsx";
 import { placeKinds } from "../gwent/checklist.ts";
@@ -1689,7 +1689,7 @@ function RegionPage(): ReactNode {
       returnFocus={helpReturnFocus}
       trigger={
         <DialogTrigger
-          className={`${CORNER_BUTTON} pointer-coarse:hidden`}
+          className={buttonVariants({ variant: "corner", className: "pointer-coarse:hidden" })}
           aria-label={t("shortcuts.open")}
           aria-keyshortcuts={ariaKeys(["help"])}
           title={shortcutTooltip(t("shortcuts.open"), "?")}
