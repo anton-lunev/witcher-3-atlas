@@ -1,8 +1,7 @@
 import { Option, Record, Schema, SchemaTransformation } from "effect";
 import { boundsOf } from "../tiles/calibration.ts";
-import { utf8Text } from "./bytes.ts";
 import { CorruptInput } from "./errors.ts";
-import type { Game } from "./game.ts";
+import { type Game, readGameText } from "./game.ts";
 import { type RegionSource, WORLD_DESCRIPTION_CLASS, dlcChunks } from "./regions.ts";
 import type { StoredFields } from "./stored-fields.ts";
 
@@ -221,7 +220,7 @@ export function parseMapSettingsTable(
  */
 export function readMaxZoom(game: Game, areas: ReadonlyArray<string>): number | undefined {
   if (game.find(MAP_SETTINGS_TABLE) === undefined) return undefined;
-  const [header, ...rows] = linesOf(utf8Text(game.read(MAP_SETTINGS_TABLE), MAP_SETTINGS_TABLE));
+  const [header, ...rows] = linesOf(readGameText(game, MAP_SETTINGS_TABLE));
   const zoomIndex = header?.cells.indexOf("maxzoom") ?? -1;
   const areaIndex = header?.cells.indexOf(AREA_COLUMN) ?? -1;
   if (zoomIndex === -1 || areaIndex === -1) return undefined;
@@ -253,10 +252,7 @@ export function settingsFromWorldDescription(fields: StoredFields): MapSettings 
  */
 export function readMapSettings(game: Game, region: RegionSource): MapSettings | undefined {
   if (game.find(MAP_SETTINGS_TABLE) !== undefined) {
-    const table = parseMapSettingsTable(
-      utf8Text(game.read(MAP_SETTINGS_TABLE), MAP_SETTINGS_TABLE),
-      MAP_SETTINGS_TABLE,
-    );
+    const table = parseMapSettingsTable(readGameText(game, MAP_SETTINGS_TABLE), MAP_SETTINGS_TABLE);
     for (const area of region.areaNames) {
       const settings = table.get(area);
       if (settings !== undefined && settings.worldSize > 0) {

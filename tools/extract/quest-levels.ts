@@ -1,6 +1,5 @@
-import { utf8Text } from "./bytes.ts";
 import { CorruptInput } from "./errors.ts";
-import type { Game } from "./game.ts";
+import { type Game, normalizeDepotPath, readGameText } from "./game.ts";
 import { dlcChunks } from "./regions.ts";
 
 /** The base game's table, which `r4Game.ws` loads first (line 716). */
@@ -51,13 +50,13 @@ export function readQuestLevels(game: Game): ReadonlyMap<string, number> {
     QUEST_LEVELS_FILE,
     ...dlcChunks(game, QUEST_MOUNTER_CLASS).flatMap(({ fields }) => {
       const path = fields.string("questLevelsFilePath");
-      return path === undefined ? [] : [path.replaceAll("\\", "/").toLowerCase()];
+      return path === undefined ? [] : [normalizeDepotPath(path)];
     }),
   ];
   const levels = new Map<string, number>();
   for (const file of files) {
     if (game.find(file) === undefined) continue;
-    for (const [name, level] of parseQuestLevels(utf8Text(game.read(file), file), file)) {
+    for (const [name, level] of parseQuestLevels(readGameText(game, file), file)) {
       if (level > 1) {
         levels.set(name, level);
       } else {

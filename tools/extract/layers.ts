@@ -1,4 +1,4 @@
-import { type Cr2wChunk, parseResource } from "./cr2w.ts";
+import { type Cr2wChunk, readResource } from "./cr2w.ts";
 import type { Game, GameResource } from "./game.ts";
 import { chunkFields } from "./stored-fields.ts";
 import { transformOf } from "./transform.ts";
@@ -47,7 +47,7 @@ export function worldLayers(
  */
 export function readLayer(game: Game, layer: GameResource): ReadonlyArray<LayerEntity> {
   const path = layer.entry.path;
-  const resource = parseResource(game.read(path), path);
+  const resource = readResource(game, path);
   const { chunks } = resource;
   const children = new Map<number, Array<Cr2wChunk>>();
   for (const chunk of chunks) {

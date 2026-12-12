@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { Order, Schema } from "effect";
 import { type Expansion, RegionId } from "../../src/data/schema.ts";
-import { parseResource } from "./cr2w.ts";
+import { readResource } from "./cr2w.ts";
 import { CorruptInput, MissingResource } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { type StoredFields, chunkFields, rootFields } from "./stored-fields.ts";
@@ -80,7 +80,7 @@ export function dlcChunks(
   className: string,
 ): ReadonlyArray<{ readonly file: string; readonly fields: StoredFields }> {
   return game.list(DLC_SUFFIX).flatMap(({ entry: { path } }) => {
-    const resource = parseResource(game.read(path), path);
+    const resource = readResource(game, path);
     return resource.chunks
       .filter((chunk) => chunk.className === className)
       .map((chunk) => ({ file: path, fields: chunkFields(resource, chunk) }));
@@ -109,7 +109,7 @@ const byAreaType = Order.mapInput(Order.Number, (record: AreaRecord) => record.a
  * `.reddlc` files, files in depot path order, then chunks in chunk order.
  */
 export function readAreas(game: Game): ReadonlyArray<AreaRecord> {
-  const resource = parseResource(game.read(AREAS_FILE), AREAS_FILE);
+  const resource = readResource(game, AREAS_FILE);
   // `toSorted` is stable, so records of one area type stay in record order.
   const base = rootFields(resource, AREAS_CLASS)
     .records("mappinsInfo")

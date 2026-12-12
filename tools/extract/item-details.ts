@@ -12,9 +12,9 @@ import {
   type ItemRef,
   ItemSetTag,
   type ItemStat,
-  ItemId,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
+import { decodeItemId } from "./ids.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
 import { PRIMARY, levelFacts } from "./item-levels.ts";
 import { type SetAbilities, itemSet, readSetAbilities } from "./item-sets.ts";
@@ -59,7 +59,6 @@ const RARITY_KEYS: ReadonlyArray<readonly [number, string]> = [
   [5, "panel_inventory_item_rarity_type_set"],
 ];
 
-const decodeItemId = Schema.decodeSync(ItemId);
 const isSetTag = Schema.is(ItemSetTag);
 const encodeDetails = Schema.encodeSync(ItemDetailsFile);
 const decodeDetails = Schema.decodeSync(ItemDetailsFile);
@@ -73,7 +72,7 @@ const isPercent = (name: string, min: number, max: number): boolean =>
 const rounded = (value: number): number => Math.round(value * 1000) / 1000;
 
 /** The stat lines, level, weight and set bonuses of `item` from its definition and base abilities. */
-export function itemFacts(
+function itemFacts(
   context: ExtractContext,
   index: LootIndex,
   item: ItemDraft,
@@ -208,7 +207,7 @@ export function craftedItems(index: LootIndex, items: Iterable<string>): Readonl
 }
 
 /** What `buildItemDetails` writes: the shard paths, the labels and each item's level and set. */
-export interface ItemDetailsBuilt {
+interface ItemDetailsBuilt {
   readonly details: ReadonlyArray<string>;
   readonly labels: ItemLabels;
   readonly browse: ReadonlyMap<string, BrowseFacts>;

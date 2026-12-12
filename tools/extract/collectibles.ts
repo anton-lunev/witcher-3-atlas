@@ -2,9 +2,8 @@ import { posix } from "node:path";
 import { Order, Schema } from "effect";
 import { type RegionId, WorldPosition } from "../../src/data/schema.ts";
 import { contentHash } from "../hash.ts";
-import { utf8Text } from "./bytes.ts";
-import { parseResource } from "./cr2w.ts";
-import type { Game, GameResource } from "./game.ts";
+import { findResource } from "./cr2w.ts";
+import { type Game, type GameResource, readGameText } from "./game.ts";
 import type { RawFeature } from "./ids.ts";
 import type { LayerEntity, LayerVisitor } from "./layers.ts";
 import { expansionOf } from "./regions.ts";
@@ -60,7 +59,7 @@ export function hiddenLayerGroups(game: Game): ReadonlyArray<string> {
     const dir = posix.dirname(path) === "." ? "" : `${posix.dirname(path)}/`;
     const world = posix.basename(path, LAYER_GROUPS_SUFFIX);
     const addOn = /^dlc\/([^/]+)\/levels\/$/.exec(dir)?.[1];
-    const [, ...rows] = utf8Text(game.read(entry.path), entry.path).split(/\r?\n/);
+    const [, ...rows] = readGameText(game, entry.path).split(/\r?\n/);
     for (const row of rows) {
       const group = row
         .trim()
@@ -140,12 +139,9 @@ export function createCollectibleCollector(
     if (known !== undefined) return known;
     // A template that includes itself through a cycle reads as including nothing more.
     includes.set(template, new Set());
-    const direct =
-      game.find(template) === undefined
-        ? []
-        : parseResource(game.read(template), template)
-            .imports.map((entry) => entry.path)
-            .filter((path) => path.endsWith(TEMPLATE_SUFFIX));
+    const direct = (findResource(game, template)?.imports ?? [])
+      .map((entry) => entry.path)
+      .filter((path) => path.endsWith(TEMPLATE_SUFFIX));
     const all = new Set(direct);
     for (const path of direct) {
       for (const deeper of includesOf(path)) all.add(deeper);

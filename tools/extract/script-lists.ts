@@ -3,7 +3,7 @@
 // A script counts only where the list is a run of literal names in one function.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseResource } from "./cr2w.ts";
+import { readResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import { chunkFields } from "./stored-fields.ts";
 
@@ -56,7 +56,7 @@ export const calledWith = (body: string, callee: string): ReadonlyArray<string> 
 export function readStartingKnowledge(game: Game): ReadonlySet<string> {
   const known = new Set<string>();
   if (game.find(PLAYER_TEMPLATE) !== undefined) {
-    const resource = parseResource(game.read(PLAYER_TEMPLATE), PLAYER_TEMPLATE);
+    const resource = readResource(game, PLAYER_TEMPLATE);
     for (const chunk of resource.chunks) {
       if (chunk.className !== PLAYER_CLASS) continue;
       const fields = chunkFields(resource, chunk);

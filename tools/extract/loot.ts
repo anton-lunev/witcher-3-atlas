@@ -7,23 +7,23 @@ import {
   LootFile,
   type LootOdds,
   type LootTable,
-  QuestId,
   type SourceFile,
   type StringId,
 } from "../../src/data/schema.ts";
 import { contentHash, writeHashed } from "../hash.ts";
+import { decodeQuestId } from "./ids.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { stableJson } from "./json.ts";
 import { keyHash } from "./locales.ts";
 import type { ExtractContext } from "./run.ts";
 import type { TemplateScan } from "./template-scan.ts";
-import { type XmlElement, elementsUnder, parseXml } from "./xml.ts";
+import { type XmlElement, elementsUnder, parseXml, readXml } from "./xml.ts";
 
 /** The item definition folders the game reads: the base one and each add-on's, never `items_plus` (Loot definitions, C3). */
-export const ITEMS_FOLDER = /^(?:dlc\/[^/]+\/data\/)?gameplay\/items\/[^/]+\.xml$/;
+const ITEMS_FOLDER = /^(?:dlc\/[^/]+\/data\/)?gameplay\/items\/[^/]+\.xml$/;
 /** The New Game+ folders, compared with `ITEMS_FOLDER` for the coverage report only. */
-export const ITEMS_PLUS_FOLDER = /^(?:dlc\/[^/]+\/data\/)?gameplay\/items_plus\/[^/]+\.xml$/;
+const ITEMS_PLUS_FOLDER = /^(?:dlc\/[^/]+\/data\/)?gameplay\/items_plus\/[^/]+\.xml$/;
 /** The tag of a quest item (`IsItemQuest`, `inventoryComponent.ws`). */
 export const QUEST_TAG = "Quest";
 /** The quality from which the game autosaves on pick-up: relic and above (`inventoryComponent.ws` lines 5089–5106). */
@@ -94,7 +94,7 @@ export interface AbilityAttribute {
 }
 
 /** A crafting diagram (`<schematic>`) or an alchemy or cooking formula (`<recipe>`). */
-export interface CraftDraft {
+interface CraftDraft {
   readonly kind: "Schematic" | "Recipe";
   readonly name: string;
   readonly crafted: string;
@@ -350,7 +350,7 @@ export function readLootIndex(game: Game): LootIndex {
 
   const plusDifferences = filesOf(game, ITEMS_PLUS_FOLDER).flatMap((resource) => {
     const path = resource.entry.path;
-    const plus = definitionsOf(parseXml(game.read(path), path), path);
+    const plus = definitionsOf(readXml(game, path), path);
     const reason = difference(parsed.get(path.replace("/items_plus/", "/items/")), plus);
     return reason === undefined ? [] : [{ file: path, reason }];
   });
@@ -477,7 +477,7 @@ export function usedItemsOf(
 }
 
 /** What the later loot stages add to the file: icons, tooltips and the quests of quest items. */
-export interface LootExtras {
+interface LootExtras {
   readonly icons: ReadonlyMap<string, ItemIconFile>;
   readonly details?: { readonly details: ReadonlyArray<string>; readonly labels: ItemLabels };
   /** Item name to quest GUID. */
@@ -526,7 +526,6 @@ export function useNameKey(
     : context.useKey(nameKey);
 }
 
-const decodeQuestId = Schema.decodeSync(QuestId);
 const encodeLoot = Schema.encodeSync(LootFile);
 const decodeLoot = Schema.decodeSync(LootFile);
 const byName = Order.String;
