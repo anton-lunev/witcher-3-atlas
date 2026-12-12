@@ -6,7 +6,7 @@ import type { BestiaryId, MonsterSpawn, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
 import {
-  distinctMonsterNames,
+  monsterControlNames,
   entryName,
   isNight,
   levelOf,
@@ -61,9 +61,10 @@ export function MonsterCard(props: {
     const entry = index.entries.get(each.entry);
     return entry === undefined ? [] : [{ each, entry }];
   });
-  const names = distinctMonsterNames(
+  const names = monsterControlNames(
     entries.map(({ entry }) => entryName(entry, strings)),
-    (name, number) => t("monster.numbered", { name, number: formatNumber(number, i18n.language) }),
+    t,
+    i18n.language,
   );
   return (
     <ItemTipsProvider linkNames>
@@ -83,7 +84,6 @@ export function MonsterCard(props: {
             loot={loot}
             level={levelOf(each)}
             playerLevel={props.playerLevel}
-            limit={each.limit}
             traits={each}
             known={props.known?.has(each.entry)}
             unlocked={props.unlocked}

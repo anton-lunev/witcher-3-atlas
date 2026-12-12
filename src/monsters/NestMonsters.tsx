@@ -2,8 +2,7 @@ import { Button } from "../components/ui/button.tsx";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MonsterSpawn, StringsFile } from "../data/schema.ts";
-import { formatNumber } from "../i18n/numbers.ts";
-import { distinctMonsterNames, type BestiaryIndex } from "./model.ts";
+import { monsterControlNames, type BestiaryIndex } from "./model.ts";
 import { spawnTitle } from "./useMonsters.ts";
 
 // A nest's card names the spawns it links; each opens its own monster pin a few metres away
@@ -16,9 +15,10 @@ export function NestMonsters(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   if (props.spawns.length === 0) return null;
-  const names = distinctMonsterNames(
+  const names = monsterControlNames(
     props.spawns.map((spawn) => spawnTitle(spawn, props.index, props.strings)),
-    (name, number) => t("monster.numbered", { name, number: formatNumber(number, i18n.language) }),
+    t,
+    i18n.language,
   );
   return (
     <section

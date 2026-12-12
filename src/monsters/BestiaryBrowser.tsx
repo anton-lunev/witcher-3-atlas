@@ -19,11 +19,12 @@ import { usePanelAction } from "../ui/usePanelAction.ts";
 import { useLayout } from "../ui/layout.ts";
 import { CheckControl } from "../ui/CheckControl.tsx";
 import {
-  distinctMonsterNames,
+  monsterControlNames,
   entryName,
   familyName,
   familyOf,
   signName,
+  weaknessItems,
   type BestiaryIndex,
 } from "./model.ts";
 import { useNamedItems } from "./useNamedItems.ts";
@@ -188,7 +189,7 @@ function WeaknessChoice(props: {
       weaknesses.map((each) => [weaknessKey(each), each] as const),
     ),
   );
-  const ids = [...all.values()].flatMap((each) => (each._tag === "Item" ? [each.item] : []));
+  const ids = weaknessItems([...all.values()]);
   const { items, strings } = useNamedItems(
     ids,
     lootIndex(successOf(loot)).items,
@@ -205,9 +206,10 @@ function WeaknessChoice(props: {
             t("monster.browse.unnamedWeakness")),
     };
   });
-  const names = distinctMonsterNames(
+  const names = monsterControlNames(
     options.map(({ label }) => label),
-    (name, number) => t("monster.numbered", { name, number: formatNumber(number, i18n.language) }),
+    t,
+    i18n.language,
   );
   const order = new Intl.Collator(i18n.language);
   return (
@@ -241,9 +243,10 @@ function BestiaryRows(props: {
     name: entryName(entry, strings, unnamed),
     family: familyOf(index, entry),
   }));
-  const names = distinctMonsterNames(
+  const names = monsterControlNames(
     entries.map(({ name }) => name),
-    (name, number) => t("monster.numbered", { name, number: formatNumber(number, language) }),
+    t,
+    language,
   );
   const rows = entries.map(({ entry, name, family }, at) => ({
     entry,
@@ -256,10 +259,7 @@ function BestiaryRows(props: {
         entry={entry}
         strings={strings}
         name={names[at] ?? name}
-        family={
-          (family === undefined ? undefined : familyName(family, strings)) ??
-          t("monster.browse.otherFamily")
-        }
+        family={familyName(family, strings) ?? t("monster.browse.otherFamily")}
         onEntry={props.onEntry}
         onChoose={props.onChoose}
       />
@@ -317,7 +317,7 @@ function FilteredRows({
       {[...index.file.families, undefined].map((family) => {
         const group = rows.filter((row) => row.family === family);
         if (group.length === 0) return null;
-        const label = family === undefined ? undefined : familyName(family, strings);
+        const label = familyName(family, strings);
         return (
           <div key={family?.id ?? ANY} className="grid min-w-0 gap-w3-heading">
             <h3 className={`${GROUP_BAND} ps-2 text-w3-header-open`}>
@@ -325,9 +325,7 @@ function FilteredRows({
                 className="min-w-0 flex-1 text-xl/[1.1]"
                 text={label ?? t("monster.browse.otherFamily")}
               />
-              <span className="text-w3-title w3-type-counter">
-                {formatNumber(group.length, language)}
-              </span>
+              <span className={COUNT_LINE}>{formatNumber(group.length, language)}</span>
             </h3>
             <div className="grid min-w-0">{group.map((row) => row.content)}</div>
           </div>

@@ -15,7 +15,13 @@ import { ViewHeader } from "../ui/ViewHeader.tsx";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { ListAction } from "../ui/ListRow.tsx";
-import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
+import {
+  entryLevel,
+  entryName,
+  missingEntryText,
+  type BestiaryIndex,
+  type LevelRange,
+} from "./model.ts";
 import { MonsterDetails } from "./MonsterDetails.tsx";
 
 export function MonsterView(props: {
@@ -52,18 +58,11 @@ export function MonsterView(props: {
     const count = counts.get(listed.id) ?? 0;
     return listed.id === region || count === 0 ? [] : [{ listed, count }];
   });
-  const status =
-    entry === undefined
-      ? props.failed
-        ? t("monster.browse.failed")
-        : index === undefined
-          ? t("monster.browse.loading")
-          : t("monster.view.unknown")
-      : here > 0
-        ? t("monster.view.here", { count: here, formatted: formatNumber(here, i18n.language) })
-        : others.length === 0
-          ? t("monster.view.unplaced")
-          : t("monster.view.noneHere");
+  let status: string;
+  if (entry === undefined) status = missingEntryText(index, props.failed, t);
+  else if (here > 0)
+    status = t("monster.view.here", { count: here, formatted: formatNumber(here, i18n.language) });
+  else status = others.length === 0 ? t("monster.view.unplaced") : t("monster.view.noneHere");
   const level = entry === undefined ? undefined : (entryLevel(entry) ?? props.localLevel);
   return (
     <section

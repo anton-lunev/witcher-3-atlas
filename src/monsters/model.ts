@@ -43,24 +43,22 @@ export function namedItems(
   loot: ReadonlyMap<ItemId, TipItem>,
   catalog: ItemCatalogFile | undefined,
 ): ReadonlyMap<ItemId, TipItem> {
-  return new Map(
-    ids.flatMap((id) => {
-      const own = loot.get(id);
-      const listed = unnamedIn(loot, id) ? catalog && catalogById(catalog).get(id) : undefined;
-      const quest = listed?.questId;
-      const questTitleStringId =
-        quest === undefined
-          ? undefined
-          : catalog?.quests.find((each) => each.id === quest)?.titleStringId;
-      const item =
-        listed === undefined
-          ? own
-          : questTitleStringId === undefined
-            ? listed
-            : { ...listed, questTitleStringId };
-      return item === undefined ? [] : [[id, item] as const];
-    }),
-  );
+  const items = new Map<ItemId, TipItem>();
+  for (const id of ids) {
+    const own = loot.get(id);
+    const listed = catalog && unnamedIn(loot, id) ? catalogById(catalog).get(id) : undefined;
+    if (listed === undefined) {
+      if (own !== undefined) items.set(id, own);
+      continue;
+    }
+    const quest = listed.questId;
+    const questTitleStringId =
+      quest === undefined
+        ? undefined
+        : catalog?.quests.find((each) => each.id === quest)?.titleStringId;
+    items.set(id, questTitleStringId === undefined ? listed : { ...listed, questTitleStringId });
+  }
+  return items;
 }
 
 export interface BestiaryIndex {
@@ -90,11 +88,23 @@ export function entryName(
 }
 
 export function familyName(
-  family: BestiaryFamily,
+  family: BestiaryFamily | undefined,
   strings: StringsFile | undefined,
 ): string | undefined {
-  const text = textOf(strings, family.nameStringId);
+  const text = textOf(strings, family?.nameStringId);
   return text === undefined ? undefined : plainGameText(text);
+}
+
+export const weaknessItems = (weaknesses: ReadonlyArray<BestiaryWeakness>): ReadonlyArray<ItemId> =>
+  weaknesses.flatMap((weakness) => (weakness._tag === "Item" ? [weakness.item] : []));
+
+export function missingEntryText(
+  index: BestiaryIndex | undefined,
+  failed: boolean,
+  t: TFunction,
+): string {
+  if (failed) return t("monster.browse.failed");
+  return index === undefined ? t("monster.browse.loading") : t("monster.view.unknown");
 }
 
 const SIGN_LABEL = {
@@ -112,6 +122,12 @@ export function signName(
 ): string {
   const label = textOf(strings, sign.labelStringId);
   return label === undefined ? t(SIGN_LABEL[sign.sign]) : plainGameText(label);
+}
+
+export function monsterControlNames(names: ReadonlyArray<string>, t: TFunction, language: string) {
+  return distinctMonsterNames(names, (name, number) =>
+    t("monster.numbered", { name, number: formatNumber(number, language) }),
+  );
 }
 
 export function distinctMonsterNames(
@@ -145,7 +161,7 @@ export function spawnShown(
   });
 }
 
-export interface FamilyCount {
+interface FamilyCount {
   readonly family: BestiaryFamily;
   readonly spawns: number;
 }
@@ -168,7 +184,7 @@ export const familyCounts = memoize((file: MonstersFile) =>
   }),
 );
 
-export type TimeSlot = Extract<MonsterCondition, { readonly _tag: "TimeSlot" }>;
+type TimeSlot = Extract<MonsterCondition, { readonly _tag: "TimeSlot" }>;
 
 export const timeSlotOf = (spawn: MonsterSpawn): TimeSlot | undefined =>
   spawn.conditions.find((condition): condition is TimeSlot => condition._tag === "TimeSlot");
@@ -212,7 +228,7 @@ export function upscaledLevel(level: LevelRange, player: number): LevelRange | u
   return { level: player, levelMax: highest === player ? undefined : highest };
 }
 
-export interface Drops {
+interface Drops {
   readonly guaranteed: ReadonlyArray<LootEntry>;
   readonly possible: ReadonlyArray<LootEntry>;
   readonly pools: ReadonlyArray<{

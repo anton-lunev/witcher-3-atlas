@@ -9,7 +9,7 @@ import type {
   TraitLabels,
 } from "../data/schema.ts";
 
-export const RESISTANCE_NAME = {
+const RESISTANCE_NAME = {
   Physical: "monster.resistance.Physical",
   Slashing: "monster.resistance.Slashing",
   Piercing: "monster.resistance.Piercing",
@@ -26,7 +26,7 @@ export const RESISTANCE_NAME = {
   Will: "monster.resistance.Will",
 } as const satisfies Record<ResistanceType, string>;
 
-export const EFFECT_NAME = {
+const EFFECT_NAME = {
   Knockdown: "monster.effect.Knockdown",
   HeavyKnockdown: "monster.effect.HeavyKnockdown",
   Stagger: "monster.effect.Stagger",
@@ -46,7 +46,7 @@ export const EFFECT_NAME = {
   Immobilized: "monster.effect.Immobilized",
 } as const satisfies Record<EffectKind, string>;
 
-export const HEALTH_NAME = {
+const HEALTH_NAME = {
   Vitality: "monster.health.Vitality",
   Essence: "monster.health.Essence",
 } as const satisfies Record<HealthType, string>;
