@@ -224,13 +224,12 @@ test("the action row is a footer inside the frame with even padding, and the las
   await expect.element(control(en.feature.goInside)).toBeVisible();
   const body = scroller();
   const bar = footer();
-  expect(rect(bar).bottom).toBeLessThanOrEqual(rect(section()).bottom);
-  expect(rect(bar).top).toBeGreaterThanOrEqual(rect(body).bottom);
+  expect(rect(bar).bottom).toBeCloseTo(rect(section()).bottom, 0);
+  expect(rect(bar).top).toBeCloseTo(rect(body).bottom, 0);
   // The buttons have the same room above and below, inside the frame.
   const button = rect(control(en.feature.goInside).element());
-  const below = rect(section()).bottom - button.bottom;
-  expect(Math.abs(button.top - rect(body).bottom - below)).toBeLessThanOrEqual(1);
-  expect(below).toBeGreaterThanOrEqual(8);
+  expect(button.top - rect(bar).top).toBeCloseTo(16, 0);
+  expect(rect(bar).bottom - button.bottom).toBeCloseTo(16, 0);
   // The last row scrolls to just above the footer, none of it under the footer.
   body.scrollTop = body.scrollHeight;
   await expect

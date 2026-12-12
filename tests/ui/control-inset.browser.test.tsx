@@ -75,11 +75,18 @@ test.each([
     if (mark === null) throw new Error("no Mark as done row");
     expectInsets(open, "Open in journal");
     expectInsets(mark, "Mark as done");
-    const links = card.getByRole("link").elements();
-    for (const link of links) expectInsets(link, link.textContent ?? "");
-    // One row stretches every control to the tallest: 40 px, or 44 px on a touch screen.
-    for (const action of [open, mark, ...links])
+    const guide = card.getByRole("link").element();
+    expectInsets(guide, en.guides.fandom);
+    for (const action of [open, mark, guide])
       near(action.getBoundingClientRect().height, touch ? 44 : 40, `${action.textContent} height`);
+    const first = open.getBoundingClientRect();
+    const second = mark.getBoundingClientRect();
+    const last = guide.getBoundingClientRect();
+    near(second.left - first.right, touch ? 4 : 10, "gap before Mark as done");
+    // The guide wraps onto a second line on the phone.
+    if (touch) near(last.top - second.bottom, 4, "gap above guide");
+    else near(last.left - second.right, 10, "gap before guide");
+    near(card.element().getBoundingClientRect().bottom - last.bottom, 16, "room below actions");
   },
 );
 

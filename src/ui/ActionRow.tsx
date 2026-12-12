@@ -2,9 +2,8 @@ import type { ReactNode } from "react";
 import { ActionDensityContext, type ActionDensity } from "./action-density.ts";
 
 const PLACEMENT = {
-  // A card's footer, 16 px above and below; below 64 rem its gap and inset are 4 px (docs/ui.md
-  // §6.8, Actions). Margins keep the quest-start card's look: its bottom one collapses past the frame.
-  card: "my-4 shrink-0 justify-center gap-1 px-1 lg:gap-2.5 lg:px-2.5",
+  // A bottom margin would collapse past the quest-start card's frame (docs/ui.md §6.8, Actions).
+  card: "shrink-0 justify-center gap-1 px-1 py-4 lg:gap-2.5 lg:px-2.5",
   view: "gap-w3-block",
   // Before the dialog's Close, which ends the footer (docs/ui.md §6.10).
   dialog: "me-auto gap-w3-block",

@@ -514,6 +514,8 @@ test.each([
     expect(targets).toHaveLength(3);
     await document.fonts.ready;
     const labels = language === "ru" ? ru : en;
+    const place = page.getByRole("region", { name: labels.feature.card }).element();
+    expect(bounds(place).bottom - bounds(targets[0]!).bottom).toBeCloseTo(16, 0);
     const name = "Fixture Crossing";
     expect(targets[0]).toHaveAccessibleName(labels.feature.goInside);
     expect(targets[1]!.querySelector("button")).toHaveAccessibleName(
