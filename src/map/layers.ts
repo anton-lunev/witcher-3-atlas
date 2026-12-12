@@ -1,5 +1,6 @@
 import { load } from "ol/Image";
 import TileLayer from "ol/layer/Tile";
+import type OlMap from "ol/Map";
 import type { Projection } from "ol/proj";
 import ImageTile from "ol/source/ImageTile";
 import Tile from "ol/Tile";
@@ -95,4 +96,12 @@ export function createBaseLayers(
   return map.detail === undefined
     ? [layerOf(map.base)]
     : [layerOf(map.base), layerOf(map.detail.layer, map.detail.below)];
+}
+
+export function disposeMap(map: OlMap): void {
+  // Release the backing stores before the next region allocates its canvases on mobile Safari.
+  for (const canvas of map.getViewport()?.querySelectorAll("canvas") ?? []) canvas.width = 0;
+  map.setTarget(undefined);
+  map.dispose();
+  map.getView().cancelAnimations();
 }

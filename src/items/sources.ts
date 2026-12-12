@@ -57,16 +57,20 @@ export interface RegionTotal {
 export const totalOf = (total: RegionTotal): number =>
   total.sold + total.found + total.picked + total.won + total.random + total.may;
 
-const byFile = new WeakMap<SearchFile, Map<StringId, ItemSources | undefined>>();
+const byFile = new WeakMap<SearchFile, Map<StringId, ItemSources>>();
 
 // The item of that name, else the Gwent card of that name: an item line knows only its name.
 // Cached per file and name, so the result keeps its identity across renders.
 export function findSources(file: SearchFile, name: StringId): ItemSources | undefined {
-  const cached = byFile.get(file) ?? new Map<StringId, ItemSources | undefined>();
-  byFile.set(file, cached);
-  if (cached.has(name)) return cached.get(name);
+  const cached = byFile.get(file);
+  const known = cached?.get(name);
+  if (known !== undefined) return known;
   const found = resolve(file, name);
-  cached.set(name, found);
+  // A URL can name any number. Only names from the file belong in its cache.
+  if (found !== undefined) {
+    if (cached === undefined) byFile.set(file, new Map([[name, found]]));
+    else cached.set(name, found);
+  }
   return found;
 }
 

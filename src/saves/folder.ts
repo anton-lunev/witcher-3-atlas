@@ -51,6 +51,7 @@ import {
   readSaveSource,
   saveChoiceAtom,
   saveLabelKey,
+  supersedesLabel,
   writeSaveLabels,
   writeSaveSource,
 } from "./save-store.ts";
@@ -160,7 +161,10 @@ export class SaveStore extends Context.Service<
     readonly imported: Effect.Effect<ReadonlyArray<SaveSource>>;
     readonly addImported: (source: SaveSource) => Effect.Effect<void>;
     readonly labels: Effect.Effect<Readonly<Record<string, SaveLabelRead>>>;
-    readonly writeLabels: (labels: Readonly<Record<string, SaveLabelRead>>) => Effect.Effect<void>;
+    readonly writeLabels: (
+      labels: Readonly<Record<string, SaveLabelRead>>,
+      removed?: ReadonlyArray<string>,
+    ) => Effect.Effect<void>;
     readonly forget: Effect.Effect<void>;
   }
 >()("atlas/saves/SaveStore") {}
@@ -179,7 +183,7 @@ export const SaveStoreLive = Layer.effect(
       imported: Effect.orDie(readImportedSaves),
       addImported: (source) => Effect.orDie(addImportedSave(source)),
       labels: Effect.orDie(readSaveLabels),
-      writeLabels: (labels) => Effect.orDie(writeSaveLabels(labels)),
+      writeLabels: (labels, removed) => Effect.orDie(writeSaveLabels(labels, removed)),
       forget: Effect.orDie(forgetSaveSources),
     });
   }),
@@ -358,8 +362,11 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
       const record = (file: Pick<Entry, "file" | "size" | "modified">, read: SaveLabelRead) =>
         Effect.gen(function* () {
           const key = keyOf(file);
+          // A missing or half-written file can return. Retire its old label with the replacement.
+          const removed = [...labels.keys()].filter((other) => supersedesLabel(file, other));
+          yield* store.writeLabels({ [key]: read }, removed);
+          for (const other of removed) labels.delete(other);
           labels.set(key, read);
-          yield* store.writeLabels({ [key]: read });
           yield* publish;
         });
 
@@ -550,13 +557,13 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
             if (next === undefined) return;
             yield* idle;
             const read = yield* Effect.result(readEntry(folder, next.file, false));
-            // Only after a finished read: an interrupted one is tried again by the next refresh.
-            attempted.add(keyOf(next));
             if (Result.isSuccess(read)) {
               yield* recordRead(read.success.file, read.success.snapshot);
             } else if (read.failure._tag !== "FileGone") {
               yield* recordFailure(next, read.failure);
             }
+            // An interruption during the join or label write must leave the entry retryable.
+            attempted.add(keyOf(next));
           }
         });
 
@@ -606,6 +613,9 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         if (folder === undefined || !(yield* access(folder))) return;
         const scanned = yield* listFolder(folder);
         if (scanned === undefined) return;
+        // Autosaves reuse filenames, but each write has a different size or timestamp.
+        const current = new Set(scanned.map(keyOf));
+        for (const key of attempted) if (!current.has(key)) attempted.delete(key);
         entries = scanned;
         yield* publish;
         yield* withPriority(syncLock.withPermits(1)(syncByChoice(folder)));
@@ -618,7 +628,12 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
 
       const refreshNow = FiberHandle.run(work)(refresh);
       const refreshLater = FiberHandle.run(work)(
-        Effect.andThen(Effect.sleep(timings.debounce), refresh),
+        Effect.gen(function* () {
+          yield* Effect.sleep(timings.debounce);
+          // The interrupted scan may have published its listing before reading all the labels.
+          if (!visible()) yield* Stream.runDrain(Stream.take(becameVisible, 1));
+          yield* refresh;
+        }),
       );
 
       // A poll or a visibility check: a changed listing starts the debounced refresh.
@@ -637,18 +652,22 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         ),
       );
 
-      const becameVisible = Stream.fromEventListener(document, "visibilitychange").pipe(
-        Stream.filter(visible),
-      );
+      const becameVisible = Stream.merge(
+        Stream.fromEventListener(document, "visibilitychange"),
+        Stream.fromEventListener<PageTransitionEvent>(window, "pageshow").pipe(
+          Stream.filter((event) => event.persisted),
+        ),
+      ).pipe(Stream.filter(visible));
 
       // FileSystemObserver is experimental (section 6): a missing or failing one means polling.
       const observe = (folder: FileSystemDirectoryHandle, into: Scope.Scope) =>
         Effect.gen(function* () {
           const Observer = globalThis.FileSystemObserver;
           if (typeof Observer !== "function") return false;
-          const changes = yield* Queue.unbounded<void>();
+          // A single pending scan covers a burst. The visibility listener checks missed changes.
+          const changes = yield* Queue.dropping<void>(1);
           const observer = new Observer(() => {
-            Queue.offerUnsafe(changes, undefined);
+            if (visible()) Queue.offerUnsafe(changes, undefined);
           });
           yield* Scope.addFinalizer(
             into,

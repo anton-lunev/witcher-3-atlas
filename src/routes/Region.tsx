@@ -637,6 +637,14 @@ function RegionPage(): ReactNode {
     ? desktopPanelOpen && leftTab === "bestiary"
     : shownTab === "bestiary";
   const router = useRouter();
+  // Removing focused search during commit skips React's focusout handling and retains the old map.
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", ({ pathChanged }) => {
+        if (pathChanged) searchField.current?.blur();
+      }),
+    [router],
+  );
   const [entryOpener, setEntryOpener] = useState<HTMLElement>();
   const showEntry = (entity: string, opener: HTMLElement) => {
     rememberEntityRegion(entity, id);

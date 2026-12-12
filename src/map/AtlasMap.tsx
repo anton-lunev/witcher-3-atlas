@@ -2,13 +2,14 @@ import OlMap from "ol/Map";
 import View from "ol/View";
 import { getCenter } from "ol/extent";
 import { defaults as defaultInteractions } from "ol/interaction/defaults";
+import { shared as iconCache } from "ol/style/IconImageCache";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import "./atlas-map.css";
 import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
 import { showOverview } from "./first-frame.ts";
-import { createBaseLayers } from "./layers.ts";
+import { createBaseLayers, disposeMap } from "./layers.ts";
 import { MapContext } from "./MapContext.ts";
 import { ZOOM_DURATION_MS } from "./motion.ts";
 import {
@@ -28,6 +29,16 @@ export interface AtlasMapProps {
   readonly onCameraChange: (camera: Camera) => void;
   readonly onMapReady?: (map: OlMap) => void;
   readonly children?: ReactNode;
+}
+
+let activeMaps = 0;
+
+function retainSprites(): () => void {
+  activeMaps++;
+  return () => {
+    // OpenLayers caches generated sprites by canvas identity across all maps.
+    if (--activeMaps === 0) iconCache.clear();
+  };
 }
 
 export function AtlasMap(props: AtlasMapProps): ReactNode {
@@ -106,13 +117,14 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     // OpenLayers sends the first `moveend` from the second frame. A map with no
     // tiles to load renders only one, so the default view would never be reported.
     created.once("postrender", () => created.render());
+    const releaseSprites = retainSprites();
     setMap(created);
     mapReady(created);
     return () => {
       setMap(null);
       stopOverview();
-      created.setTarget(undefined);
-      created.dispose();
+      disposeMap(created);
+      releaseSprites();
     };
   }, [props.region]);
 

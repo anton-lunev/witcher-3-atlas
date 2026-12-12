@@ -209,20 +209,20 @@ test("collapsing the legend while the map rests brings back the names it covered
     (value: unknown) => value instanceof OlMap && value.getTargetElement() === target,
   );
   if (!(olMap instanceof OlMap)) throw new Error(`no map in ${added.mock.contexts.length} calls`);
-  let named: ReadonlyArray<string> = [];
+  let named: ReadonlyArray<string> | undefined;
   olMap.on("postrender", ({ frameState }) => {
-    named =
-      frameState?.declutter?.["place-names"]?.all().flatMap(({ value }) => clusterMembers(value)) ??
-      [];
+    named = frameState?.declutter?.["place-names"]
+      ?.all()
+      .flatMap(({ value }) => clusterMembers(value));
   });
   olMap.render();
-  await quiet();
+  await expect.poll(() => named).toBeDefined();
   expect(named).not.toContain(CROSSING);
   // No pan and no zoom: the map draws again only because a panel changed.
   await page.getByRole("tab", { name: en.filters.heading }).click();
   await expect.poll(() => named).toContain(CROSSING);
   await page.getByRole("tab", { name: en.filters.heading }).click();
-  await expect.poll(() => named).not.toContain(CROSSING);
+  await expect.poll(() => named?.includes(CROSSING)).toBe(false);
 });
 
 test("names keep clear of the region switcher row and the left panel's tab row", async () => {
@@ -240,6 +240,20 @@ test("names keep clear of the region switcher row and the left panel's tab row",
     const { width } = cover!.getBoundingClientRect();
     expect(width).toBeLessThan(600);
   }
+});
+
+test("search keeps focus for camera changes and releases it before leaving the region", async () => {
+  const { router } = await openApp("/fixture-land?x=100&y=50&res=2");
+  await expect.element(searchField()).toBeVisible();
+  await searchField().click();
+  const field = searchField().element();
+  const released = vi.fn(() => field.isConnected);
+  field.addEventListener("focusout", released, { once: true });
+  await router.navigate({ to: ".", search: (prev) => ({ ...prev, x: 110 }) });
+  expect(document.activeElement).toBe(field);
+  await router.navigate({ to: "/" });
+  await expect.poll(() => field.isConnected).toBe(false);
+  expect(released).toHaveReturnedWith(true);
 });
 
 test("names keep clear of the open search results", async () => {
