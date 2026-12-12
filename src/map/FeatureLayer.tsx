@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { use, useEffect, useState } from "react";
 import type { Feature, FeatureId } from "../data/schema.ts";
+import { loadTextFont } from "../fonts.ts";
 import { FeatureProgressAliases } from "../state/feature-progress.ts";
 import { filtersAtom, groupPinsAtom, type Filters } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
@@ -111,9 +112,18 @@ export function FeatureLayer(props: {
     setLayerArt(layer, props.art);
     return props.art?.onImageLoad?.(() => layer.changed());
   }, [layer, props.art]);
+  const { labels } = props;
   useEffect(() => {
-    setLayerLabels(layer, props.labels);
-  }, [layer, props.labels]);
+    if (labels.size === 0) return setLayerLabels(layer, labels);
+    // A name can be the only use of Latin Extended. Canvas caches the first drawing.
+    let current = true;
+    void loadTextFont([...labels.values()].join("")).then(() => {
+      if (current) setLayerLabels(layer, labels);
+    });
+    return () => {
+      current = false;
+    };
+  }, [layer, labels]);
   useEffect(() => {
     setLayerProgress(layer, progress, aliases, hideFound);
   }, [layer, progress, aliases, hideFound]);

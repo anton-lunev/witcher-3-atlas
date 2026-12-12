@@ -188,7 +188,7 @@ The stylesheet is `src/index.css`; read the values there. It replaces the file `
 - `@layer components`: the nine-slice game frames of section 4.1 on pseudo-elements, the row band and the selection frames of sections 4.2 and 4.6, with one eased pulse shared by the three periods;
 - the vignette (section 9.2), the `w3-pulse` keyframes, the forced-colours and focus rules (section 10), the dialog backdrop (section 6.2), reduced motion (section 8) and `w3-focus-held` for the fidelity captures.
 
-Packages this needs beyond Plan 04 Task 1's list: `@fontsource-variable/sofia-sans-condensed` 5.3.1 in place of `@fontsource-variable/geist`, and the five locale packages of section 3.2. All are SIL Open Font License 1.1 (each package's `license` field). Install them with `pnpm add --save-exact`.
+The English and Russian build uses `@fontsource-variable/sofia-sans-condensed` 5.3.1 in place of `@fontsource-variable/geist`. Its licence is SIL Open Font License 1.1.
 
 ### 2.4 CSS conventions
 
@@ -218,29 +218,8 @@ Before adding a token, check `src/index.css` for an existing one. Tokens added s
 | `zh-Hans`, `zh-CN` | Noto Sans SC Variable | `@fontsource-variable/noto-sans-sc` 5.3.2 | a UD Hei (sans) face |
 | `zh-Hant`, `zh-TW` | Noto Sans TC Variable | `@fontsource-variable/noto-sans-tc` 5.3.2 | Noto Sans TC |
 
-- The `:lang()` rules in the stylesheet switch `--font-w3`. Cap-height matching is off for these scripts (`font-size-adjust: none`), because 0.707 is a Latin measurement.
-- The locale CSS loads only for that locale, through `src/fonts.ts`:
-
-```ts
-/**
- * The extra face for a locale whose script the condensed Latin family does not cover. Each loader is a
- * dynamic import, so Vite splits that CSS into its own file: a page in another locale never fetches
- * the CSS, and the font files load only when text in that script is drawn.
- */
-const LOADERS: Readonly<Record<string, () => Promise<unknown>>> = {
-  ar: () => import("@fontsource-variable/noto-sans-arabic"),
-  ja: () => import("@fontsource-variable/noto-serif-jp"),
-  ko: () => import("@fontsource/nanum-myeongjo/400.css"),
-  "zh-Hans": () => import("@fontsource-variable/noto-sans-sc"),
-  "zh-Hant": () => import("@fontsource-variable/noto-sans-tc"),
-}
-
-/** Load the face for a BCP 47 tag such as "ja" or "zh-Hant"; resolves at once for Latin and Cyrillic locales. */
-export async function loadLocaleFont(lang: string): Promise<void> {
-  const load = LOADERS[lang] ?? LOADERS[lang.split("-")[0] ?? ""]
-  if (load !== undefined) await load()
-}
-```
+- The English and Russian build ships Sofia Sans Condensed in Latin, Latin Extended and Cyrillic. The ranges and variable weight range in `src/index.css` follow Fontsource. The prerender preloads Latin and adds Cyrillic for Russian. Both use `font-display: swap`. The locale switch waits for Cyrillic. Before drawing its labels, the map layer also loads the subsets their text needs, including Latin Extended for names that appear only on the canvas.
+- The remaining stacks in the table are reserved for future locales. Install the relevant package and add its CSS when publishing a script. Even a dynamic import includes every subset in the build.
 
 ### 3.3 Text set like the game's text fields
 

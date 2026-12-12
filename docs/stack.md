@@ -332,11 +332,8 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
   | `tw-animate-css` | 1.4.0 | Imported by the stylesheet |
   | `@fontsource-variable/sofia-sans-condensed` | 5.3.1 | The atlas family, OFL-1.1 |
   | `@fontsource/barlow-condensed` | 5.3.1 | The alternative family, on the components page only, OFL-1.1 |
-  | `@fontsource-variable/noto-sans-arabic` | 5.3.1 | `ar`, OFL-1.1 |
-  | `@fontsource-variable/noto-serif-jp` | 5.3.2 | `ja`, OFL-1.1 |
-  | `@fontsource/nanum-myeongjo` | 5.3.1 | `ko`, OFL-1.1 |
-  | `@fontsource-variable/noto-sans-sc` | 5.3.2 | `zh-Hans`, OFL-1.1 |
-  | `@fontsource-variable/noto-sans-tc` | 5.3.2 | `zh-Hant`, OFL-1.1 |
+
+  English and Russian use the Latin, Latin Extended and Cyrillic WOFF2 files. The other script families in `docs/ui.md` section 3.2 are candidates for future locales.
 
   The CLI also added `@fontsource-variable/geist`, which the fonts replace and which was removed. `lucide-react` 1.89.0 (published 2026-12-08) was younger than `minimumReleaseAge`, so 1.88.0, the version the CLI installed, is pinned. `@ui-sdk/core` ships agent skills, which pnpm reported as awaiting approval; pnpm's linking is denied with a `skills: false` entry, as the Package manager section rules, and the `ui-sdk` skill is copied instead (see Agent skills).
 - The generated `Button` and `Dialog` work compiled by React Compiler in Browser Mode (`tests/ui/shadcn.browser.test.tsx`): a real click, Escape closing the dialog, and focus returning to the opener.

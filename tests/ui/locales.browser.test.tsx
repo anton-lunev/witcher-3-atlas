@@ -75,7 +75,7 @@ const files: Readonly<Record<string, unknown>> = {
     gameUi: { "filters.heading": FILTERS_ID },
     strings: {
       "9000000": "Фикстурный край",
-      "9000001": "Перекрёсток фикстуры",
+      "9000001": "Перекрёсток Łódź",
       "9000002": "Верхнее святилище",
       [FILTERS_ID]: "Фильтры фикстуры",
     },
@@ -218,9 +218,21 @@ test("a place is found by its Russian name after switching, and opens on its flo
     .toHaveAttribute("aria-pressed", "true");
 });
 
-test("the map's labels draw Cyrillic in the atlas face, not the fallback", async () => {
+test("a canvas-only name has Cyrillic and Latin Extended ready on its first draw", async () => {
   await open();
+  const load = vi.spyOn(document.fonts, "load");
+  const draw = Reflect.get(CanvasRenderingContext2D.prototype, "fillText");
+  let firstDraw: boolean | undefined;
+  vi.spyOn(CanvasRenderingContext2D.prototype, "fillText").mockImplementation(function (
+    this: CanvasRenderingContext2D,
+    ...args
+  ) {
+    if (args[0].includes("Łódź")) firstDraw ??= document.fonts.check(this.font, args[0]);
+    draw.apply(this, args);
+  });
   await toRussian();
+  await expect.poll(() => firstDraw).toBe(true);
+  expect(load).toHaveBeenCalledWith(expect.any(String), expect.stringContaining("Łódź"));
   const { font } = readMapTokens(document.documentElement);
   const context = new OffscreenCanvas(1, 1).getContext("2d");
   const width = (family: string) => {
