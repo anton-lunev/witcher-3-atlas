@@ -5,12 +5,14 @@ import { Entries } from "../../ui/LootEntries.tsx";
 import { ItemLine, lineContexts, type TipCatalog } from "../../ui/ItemList.tsx";
 
 export function MonsterLoot(props: {
+  readonly Heading: "h2" | "h3";
   readonly entry: BestiaryEntry;
   readonly name: string;
   readonly loot: LootFile | undefined;
   readonly catalog: TipCatalog;
   readonly drops: ReadonlyArray<LootEntry>;
 }): ReactNode {
+  const Subheading = props.Heading === "h2" ? "h3" : "h4";
   const { t } = useTranslation();
   const {
     entry: { carries = [] },
@@ -32,10 +34,10 @@ export function MonsterLoot(props: {
   );
   return (
     <section className="grid gap-w3-heading" aria-label={t("monster.dropsOf", { name })}>
-      <h5 className="text-w3-title w3-type-counter">{t("monster.drops")}</h5>
+      <props.Heading className="text-w3-title w3-type-counter">{t("monster.drops")}</props.Heading>
       {carries.length === 0 ? null : (
         <div className="grid gap-w3-heading">
-          <h6 className="text-w3-sub">{t("monster.full.carries")}</h6>
+          <Subheading className="text-w3-sub">{t("monster.full.carries")}</Subheading>
           <ul>
             {carries.map((id, i) => (
               <ItemLine
@@ -53,7 +55,7 @@ export function MonsterLoot(props: {
       )}
       {drops.length === 0 ? null : (
         <div className="grid gap-w3-heading">
-          <h6 className="text-w3-sub">{t("monster.mayDrop")}</h6>
+          <Subheading className="text-w3-sub">{t("monster.mayDrop")}</Subheading>
           <Entries
             entries={drops}
             items={items}

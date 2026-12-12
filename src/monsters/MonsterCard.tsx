@@ -74,6 +74,7 @@ export function MonsterCard(props: {
         )}
         {entries.map(({ each, entry }, row) => (
           <MonsterDetails
+            Heading="h4"
             key={each.entry}
             entry={entry}
             index={index}

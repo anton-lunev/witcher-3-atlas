@@ -131,6 +131,7 @@ export function MonsterView(props: {
       {entry === undefined || index === undefined || name === undefined ? null : (
         <ItemTipsProvider linkNames>
           <MonsterDetails
+            Heading="h3"
             entry={entry}
             index={index}
             strings={strings}

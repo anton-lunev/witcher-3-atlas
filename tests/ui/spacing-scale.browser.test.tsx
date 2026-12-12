@@ -491,9 +491,14 @@ test.each(sizes)("monster headings share one text edge at %i × %i", async (widt
   const title = view.element().querySelector("h2")!;
   near(box(title.parentElement!.nextElementSibling!).left - box(title).right, BLOCK, "header gap");
   expect(headings.length).toBeGreaterThanOrEqual(7);
+  expect(view.getByRole("heading", { name: "Fixture Wolf", exact: true }).element().tagName).toBe(
+    "H3",
+  );
+  expect(view.getByRole("heading", { name: en.monster.drops }).element().tagName).toBe("H4");
+  expect(view.element().querySelector("h6")).toBeNull();
   for (const heading of headings) {
     near(textLeft(heading), box(view.element()).left + INSET, heading.textContent);
-    if (heading.matches("h3,h5,h6")) {
+    if (heading.matches("h3,h4,h5")) {
       near(box(heading.nextElementSibling!).top - box(heading).bottom, RULE, "heading gap");
       expect(getComputedStyle(heading).fontWeight).toBe("400");
     }
@@ -509,6 +514,7 @@ test.each(sizes)(
     const stock = card().getByRole("heading", { name: en.catalog.stock });
     await expect.element(stock).toBeVisible();
     const usual = card().getByRole("heading", { name: en.catalog.defaultPosition }).element();
+    expect([usual.tagName, stock.element().tagName]).toEqual(["H4", "H4"]);
     near(textLeft(stock.element()), textLeft(usual), "stock heading");
     near(
       box(stock.element().nextElementSibling!).top - box(stock.element()).bottom,

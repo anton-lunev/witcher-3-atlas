@@ -58,6 +58,7 @@ export function MonsterEntry(props: {
     items,
     strings,
   );
+  const Heading = props.titled ? "h2" : "h3";
   const name = entryName(entry, strings, t("monster.browse.unnamed"));
   const owner = t("monster.entryOf", { name });
   const family = familyOf(index, entry);
@@ -91,10 +92,16 @@ export function MonsterEntry(props: {
               )}
             </div>
           )}
-          <MonsterTraits entry={entry} name={name} catalog={catalog} names={names} />
+          <MonsterTraits
+            Heading={Heading}
+            entry={entry}
+            name={name}
+            catalog={catalog}
+            names={names}
+          />
           {count === 0 ? null : (
             <section className="grid gap-w3-heading">
-              <h5 className="text-w3-title w3-type-counter">{t("monster.full.where")}</h5>
+              <Heading className="text-w3-title w3-type-counter">{t("monster.full.where")}</Heading>
               <p>{t("monster.full.places", { count, number: number(count) })}</p>
               <ul>
                 {props.regions.map((region) => {
@@ -128,16 +135,31 @@ export function MonsterEntry(props: {
               <Paragraphs entry={entry} name={owner} unlocked={save?.unlocked} full />
             </div>
           )}
-          <Weaknesses weaknesses={entry.weaknesses} name={owner} loot={loot} strings={strings} />
-          <Resistances values={entry.resistances ?? []} names={names} />
+          <Weaknesses
+            Heading={Heading}
+            weaknesses={entry.weaknesses}
+            name={owner}
+            loot={loot}
+            strings={strings}
+          />
+          <Resistances Heading={Heading} values={entry.resistances ?? []} names={names} />
           {immunities.length === 0 ? null : (
             <section className="grid gap-w3-heading">
-              <h5 className="text-w3-title w3-type-counter">{t("monster.full.immune")}</h5>
+              <Heading className="text-w3-title w3-type-counter">
+                {t("monster.full.immune")}
+              </Heading>
               <p>{traitList(immunities, i18n.language)}</p>
             </section>
           )}
-          <MonsterLoot entry={entry} name={owner} loot={loot} catalog={catalog} drops={drops} />
-          <Contracts entry={entry} index={index} strings={strings} name={owner} />
+          <MonsterLoot
+            Heading={Heading}
+            entry={entry}
+            name={owner}
+            loot={loot}
+            catalog={catalog}
+            drops={drops}
+          />
+          <Contracts Heading={Heading} entry={entry} index={index} strings={strings} name={owner} />
         </div>
       </article>
     </ItemTipsProvider>

@@ -25,6 +25,7 @@ import { Weaknesses } from "./Weaknesses.tsx";
 // contracts and its bestiary text. The card shows one per entry of a spawn; the monster view shows
 // one alone (docs/ui.md section 6.28).
 export function MonsterDetails(props: {
+  readonly Heading: "h3" | "h4";
   readonly entry: BestiaryEntry;
   readonly index: BestiaryIndex;
   readonly strings: StringsFile | undefined;
@@ -44,6 +45,7 @@ export function MonsterDetails(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { entry, index, strings } = props;
+  const Subheading = props.Heading === "h3" ? "h4" : "h5";
   const name = props.displayName ?? entryName(entry, strings);
   const controlName = props.controlName ?? name;
   const names = traitNames(index.file.labels, strings, t);
@@ -63,7 +65,7 @@ export function MonsterDetails(props: {
       <div className="flex flex-row-reverse items-center gap-2">
         <MonsterIcon file={entry.icon} large />
         <div className="grid min-w-0 flex-1 gap-w3-heading">
-          <h4 className={SECTION_HEADING}>{name}</h4>
+          <props.Heading className={SECTION_HEADING}>{name}</props.Heading>
           {kind === undefined ? null : <p className={SUB_TEXT}>{kind}</p>}
           {level === undefined ? null : (
             <p>
@@ -87,6 +89,7 @@ export function MonsterDetails(props: {
         </div>
       </div>
       <Weaknesses
+        Heading={Subheading}
         weaknesses={entry.weaknesses}
         name={controlName}
         loot={props.loot}
@@ -94,11 +97,22 @@ export function MonsterDetails(props: {
       />
       {props.traits === undefined ? null : (
         <>
-          <SpawnResistances traits={props.traits} name={controlName} names={names} />
-          <SpawnImmunities traits={props.traits} name={controlName} names={names} />
+          <SpawnResistances
+            Heading={Subheading}
+            traits={props.traits}
+            name={controlName}
+            names={names}
+          />
+          <SpawnImmunities
+            Heading={Subheading}
+            traits={props.traits}
+            name={controlName}
+            names={names}
+          />
         </>
       )}
       <MonsterDrops
+        Heading={Subheading}
         // The spawn's own templates' tables where the extract gives them, not every kind's of the entry.
         drops={props.traits?.drops ?? entry.drops}
         carries={props.traits?.carries}
@@ -109,7 +123,13 @@ export function MonsterDetails(props: {
         loot={props.loot}
         strings={strings}
       />
-      <Contracts entry={entry} index={index} strings={strings} name={controlName} />
+      <Contracts
+        Heading={Subheading}
+        entry={entry}
+        index={index}
+        strings={strings}
+        name={controlName}
+      />
       <BestiaryText
         entry={entry}
         name={controlName}

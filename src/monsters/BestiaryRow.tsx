@@ -190,7 +190,7 @@ function PreviewTraits(props: {
           </ul>
         </section>
       )}
-      <Resistances compact values={entry.resistances ?? []} names={names} />
+      <Resistances Heading="h5" compact values={entry.resistances ?? []} names={names} />
       <p className="text-w3-sub">
         {count === 0
           ? t("monster.view.unplaced")
