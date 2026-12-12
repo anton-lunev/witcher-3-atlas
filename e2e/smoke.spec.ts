@@ -24,7 +24,9 @@ for (const visit of ["direct", "from home"]) {
       } else {
         await page.goto("/");
         await page.getByRole("link", { name: "Fixture Land" }).click();
-        await expect(page.locator(".w3-map-pending img")).toBeVisible();
+        const frame = page.locator(".w3-map-pending");
+        await expect(frame.getByText("Fixture Land", { exact: true })).toBeVisible();
+        await expect(frame.locator("img")).toHaveCount(0);
       }
       await expect(page.getByText(en.region.loading)).toBeVisible();
     } finally {
