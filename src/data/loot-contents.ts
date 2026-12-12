@@ -27,6 +27,18 @@ export function entriesAtLevel(
   });
 }
 
+// docs/ui.md 6.8 and 6.22: a draw that can never give anything is listed nowhere, on a card or in
+// an item view (owner ruling, 2026-12-12). A carried inventory's entries are given on their own, so
+// its rolls say nothing.
+export function canGive(table: LootTable, entry: LootEntry): boolean {
+  if (entry.quantity.max <= 0) return false;
+  if (entry.odds._tag === "Stated" && entry.odds.value <= 0) return false;
+  if (table.chance !== undefined && table.chance <= 0) return false;
+  if (entry.odds._tag === "Pool" && table.fixed !== true && table.rolls.max <= 0) return false;
+  const low = Math.max(entry.minLevel ?? 0, table.minLevel ?? 0);
+  return low <= Math.min(entry.maxLevel ?? Infinity, table.maxLevel ?? Infinity);
+}
+
 export function lootIndex(file: LootFile | undefined) {
   return {
     items: new Map(file?.items.map((item) => [item.id, item])),
@@ -52,7 +64,7 @@ export function contentsOf(details: ContainerDetails, tables: ReadonlyMap<LootTa
     if (table === undefined) continue;
     const quest = table.giver?._tag === "Quest" ? table.giver.quest : undefined;
     const group = placed.find((each) => each.quest === quest);
-    const entries = table.entries.filter((entry) => entry.quantity.max > 0);
+    const entries = table.entries.filter((entry) => canGive(table, entry));
     if (group === undefined) placed.push({ quest, entries: [...entries] });
     else group.entries.push(...entries);
   }
@@ -70,9 +82,11 @@ export function contentsOf(details: ContainerDetails, tables: ReadonlyMap<LootTa
         (ref.chance ?? CERTAIN_CHANCE) >= CERTAIN_CHANCE &&
         (table.chance ?? CERTAIN_CHANCE) >= CERTAIN_CHANCE;
       const pool: Array<LootEntry> = [];
-      for (const entry of entriesAtLevel(table, table.entries)) {
-        // An entry of 0 can never be had: the game's Gwent card tables carry one of Orens, with 0 rolls.
-        if (entry.quantity.max === 0) continue;
+      // The game's Gwent card tables carry one entry of 0 Orens, with 0 rolls.
+      for (const entry of entriesAtLevel(
+        table,
+        table.entries.filter((entry) => canGive(table, entry)),
+      )) {
         switch (entry.odds._tag) {
           case "Guaranteed":
             (certain ? guaranteed : possible).push(entry);

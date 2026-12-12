@@ -1,5 +1,6 @@
 // No browser import: the unit tests run this module in Node.
 import { memoize } from "effect/Function";
+import { canGive } from "../data/loot-contents.ts";
 import type {
   BestiaryId,
   CountRange,
@@ -95,7 +96,9 @@ const NONE: LootWays = {
 const tablesByItem = memoize((loot: LootFile): ReadonlyMap<ItemId, ReadonlyArray<LootTable>> => {
   const byItem = new Map<ItemId, Array<LootTable>>();
   for (const table of loot.tables) {
-    for (const { item } of table.entries) {
+    for (const entry of table.entries) {
+      if (!canGive(table, entry)) continue;
+      const { item } = entry;
       const known = byItem.get(item) ?? [];
       if (known.at(-1) !== table) known.push(table);
       byItem.set(item, known);
@@ -170,7 +173,7 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
     const giver = table.giver;
     switch (giver?._tag) {
       case "Creature": {
-        const held = table.entries.filter(({ item }) => ids.has(item));
+        const held = table.entries.filter((entry) => ids.has(entry.item) && canGive(table, entry));
         const [entry] = held;
         // Two definitions of the name roll on their own, so no one value is the name's chance.
         if (entry === undefined) break;
