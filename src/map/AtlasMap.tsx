@@ -9,6 +9,7 @@ import "./atlas-map.css";
 import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
 import { createBaseLayers } from "./layers.ts";
 import { MapContext } from "./MapContext.ts";
+import { markMapMilestones } from "./milestones.ts";
 import { ZOOM_DURATION_MS } from "./motion.ts";
 import {
   coverResolution,
@@ -104,6 +105,7 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     // OpenLayers sends the first `moveend` from the second frame. A map with no
     // tiles to load renders only one, so the default view would never be reported.
     created.once("postrender", () => created.render());
+    markMapMilestones(created);
     setMap(created);
     mapReady(created);
     return () => {

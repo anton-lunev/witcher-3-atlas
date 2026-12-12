@@ -438,7 +438,10 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
                 truncated: true,
               }),
           });
-          return yield* decoder.decode(new Uint8Array(buffer));
+          const start = performance.now();
+          const snapshot = yield* decoder.decode(new Uint8Array(buffer));
+          performance.measure("atlas:save-decode", { start });
+          return snapshot;
         });
 
       const readEntry = (
@@ -476,9 +479,14 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
 
       const sourceOf = (file: File, snapshot: SaveSnapshot, imported: boolean) =>
         Effect.gen(function* () {
+          const waited = performance.now();
           const index = yield* join.index;
           const atlasBuild = yield* join.atlasBuild;
-          return joinSnapshot(snapshot, baseLabel(file, imported), index, atlasBuild);
+          const start = performance.now();
+          performance.measure("atlas:save-join-wait", { start: waited, end: start });
+          const source = joinSnapshot(snapshot, baseLabel(file, imported), index, atlasBuild);
+          performance.measure("atlas:save-join", { start });
+          return source;
         });
 
       const fromFolder = (label: SaveLabel): boolean =>

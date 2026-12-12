@@ -190,7 +190,14 @@ export const loadJoinSources = Effect.gen(function* () {
 });
 
 // Read only while a save is joined or a stored source needs a re-join.
-export const joinIndexAtom = atlasRuntime.atom(Effect.map(loadJoinSources, buildJoinIndex));
+export const joinIndexAtom = atlasRuntime.atom(
+  Effect.map(loadJoinSources, (sources) => {
+    const start = performance.now();
+    const index = buildJoinIndex(sources);
+    performance.measure("atlas:save-join-index", { start });
+    return index;
+  }),
+);
 
 export const atlasBuildAtom = atlasRuntime.atom(
   Effect.gen(function* () {
