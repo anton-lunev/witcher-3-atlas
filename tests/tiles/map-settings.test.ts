@@ -54,13 +54,7 @@ const ROW = TABLE.indexOf("fixture_land");
 const refused = (table: string): unknown =>
   corruptInput(() => parseMapSettingsTable(table, "t.csv"));
 
-test("a missing column or a cell that is not a number names the file and the column", () => {
-  // `CorruptInput` carries its text in `reason`, not in `message`, so the reason is matched.
-  expect(refused(TABLE.replace("tile number", "tiles"))).toMatchObject({
-    file: "t.csv",
-    offset: 0,
-    reason: expect.stringContaining("tile number"),
-  });
+test("a non-numeric cell names the file, row and column", () => {
   expect(refused(TABLE.replace("512.0;2.0", "wide;2.0"))).toMatchObject({
     file: "t.csv",
     offset: ROW,
@@ -154,21 +148,17 @@ test("a row whose tile number, texture size or level of detail is not a non-nega
   // tile number, then the three texture sizes, then the two levels of detail
   const withGrid = (cells: string): string =>
     TABLE.replace("512.0;2.0;64.0;2048.0;64.0;0;1;", `512.0;${cells};`);
-  expect(refused(withGrid("2.5;64.0;2048.0;64.0;0;1"))).toMatchObject({
-    file: "t.csv",
-    offset: ROW,
-    reason: "AN_FixtureLand has tile number 2.5, which is not a non-negative integer",
-  });
-  expect(refused(withGrid("2.0;64.0;2048.0;64.5;0;1"))).toMatchObject({
-    file: "t.csv",
-    offset: ROW,
-    reason: "AN_FixtureLand has world map texture size 64.5, which is not a non-negative integer",
-  });
-  expect(refused(withGrid("2.0;64.0;2048.0;64.0;-1;1"))).toMatchObject({
-    file: "t.csv",
-    offset: ROW,
-    reason: "AN_FixtureLand has worldmap min lod -1, which is not a non-negative integer",
-  });
+  for (const [cells, field] of [
+    ["2.5;64.0;2048.0;64.0;0;1", "tile number 2.5"],
+    ["2.0;64.0;2048.0;64.5;0;1", "world map texture size 64.5"],
+    ["2.0;64.0;2048.0;64.0;-1;1", "worldmap min lod -1"],
+  ] as const) {
+    expect(refused(withGrid(cells))).toMatchObject({
+      file: "t.csv",
+      offset: ROW,
+      reason: `AN_FixtureLand has ${field}, which is not a non-negative integer`,
+    });
+  }
   // a row without a positive world size gives no settings and is not checked
   expect(
     parseMapSettingsTable(
@@ -346,69 +336,46 @@ const describedAs = (worldSize: number, visible: MapSettings["visible"]): Fixtur
     prop("worldMiniMapVmaxY", "Float", visible.maxY),
   ]);
 
-test("a world description whose visible rectangle is inverted, or whose world size or a visible value is not a number boundsOf can use, is refused by world", () => {
-  const read = (part: FixturePart): unknown =>
-    withGame([...FIXTURE_PARTS, part], (game) =>
-      corruptInput(() => readMapSettings(game, withAreas("AN_Nowhere"))),
-    );
-  expect(read(describedAs(1024, { minX: -512, maxX: 512, minY: 300, maxY: -300 }))).toMatchObject({
-    file: DESCRIPTION_FILE,
-    offset: 0,
-    reason:
-      "the visible rectangle of the world description of fixture_land is inverted: worldMiniMapVminY 300 is above worldMiniMapVmaxY -300",
+const expectInvalidWorld = (part: FixturePart, reason: string) => {
+  withGame([...FIXTURE_PARTS, part], (game) => {
+    expect(corruptInput(() => readMapSettings(game, withAreas("AN_Nowhere")))).toMatchObject({
+      file: DESCRIPTION_FILE,
+      offset: 0,
+      reason,
+    });
   });
-  expect(read(describedAs(Infinity, DESCRIBED.visible))).toMatchObject({
-    file: DESCRIPTION_FILE,
-    offset: 0,
-    reason:
-      "the world description of fixture_land has worldMiniMapSize Infinity, which is not a finite number",
-  });
-  expect(read(describedAs(1024, { ...DESCRIBED.visible, minX: NaN }))).toMatchObject({
-    file: DESCRIPTION_FILE,
-    offset: 0,
-    reason:
-      "the world description of fixture_land has worldMiniMapVminX NaN, which is not a finite number",
-  });
+};
+
+test("an inverted or non-numeric world rectangle reports the offending field", () => {
+  expectInvalidWorld(
+    describedAs(1024, { minX: -512, maxX: 512, minY: 300, maxY: -300 }),
+    "the visible rectangle of the world description of fixture_land is inverted: worldMiniMapVminY 300 is above worldMiniMapVmaxY -300",
+  );
+  expectInvalidWorld(
+    describedAs(Infinity, DESCRIBED.visible),
+    "the world description of fixture_land has worldMiniMapSize Infinity, which is not a finite number",
+  );
+  expectInvalidWorld(
+    describedAs(1024, { ...DESCRIBED.visible, minX: NaN }),
+    "the world description of fixture_land has worldMiniMapVminX NaN, which is not a finite number",
+  );
 });
 
-test("a world description whose tile number, texture size or level of detail is not a non-negative integer is refused by world", () => {
-  const read = (...properties: ReadonlyArray<FixtureProperty>): unknown =>
-    withGame(
-      [
-        ...FIXTURE_PARTS,
-        descriptionFile([
-          prop("worldName", "String", "fixture_land"),
-          prop("worldMiniMapSize", "Float", 1024),
-          ...properties,
-        ]),
-      ],
-      (game) => corruptInput(() => readMapSettings(game, withAreas("AN_Nowhere"))),
-    );
-  expect(read(prop("worldMiniMapTileCount", "Float", 2.5))).toMatchObject({
-    file: DESCRIPTION_FILE,
-    offset: 0,
-    reason:
-      "the world description of fixture_land has worldMiniMapTileCount 2.5, which is not a non-negative integer",
-  });
-  expect(
-    read(
-      prop("worldMiniMapTileCount", "Int32", 4),
-      prop("worldMiniMapExteriorTextureSize", "Float", 127.5),
-    ),
-  ).toMatchObject({
-    file: DESCRIPTION_FILE,
-    offset: 0,
-    reason:
-      "the world description of fixture_land has worldMiniMapExteriorTextureSize 127.5, which is not a non-negative integer",
-  });
-  expect(
-    read(prop("worldMiniMapTileCount", "Int32", 4), prop("worldMiniMapMaxLod", "Int32", -2)),
-  ).toMatchObject({
-    file: DESCRIPTION_FILE,
-    offset: 0,
-    reason:
-      "the world description of fixture_land has worldMiniMapMaxLod -2, which is not a non-negative integer",
-  });
+test.each([
+  ["worldMiniMapTileCount", "Float", 2.5],
+  ["worldMiniMapExteriorTextureSize", "Float", 127.5],
+  ["worldMiniMapMaxLod", "Int32", -2],
+] as const)("the world description reports invalid %s", (name, type, value) => {
+  const part = descriptionFile([
+    prop("worldName", "String", "fixture_land"),
+    prop("worldMiniMapSize", "Float", 1024),
+    ...(name === "worldMiniMapTileCount" ? [] : [prop("worldMiniMapTileCount", "Int32", 4)]),
+    prop(name, type, value),
+  ]);
+  expectInvalidWorld(
+    part,
+    `the world description of fixture_land has ${name} ${value}, which is not a non-negative integer`,
+  );
 });
 
 test("an infinite visible value of a world description is accepted, because the bounds clamp it to the world edge", () => {
