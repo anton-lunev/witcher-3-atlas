@@ -111,6 +111,8 @@ test("a container shows what each quest puts in it, under the quest's link when 
       owner: fill(en.catalog.placedDuring, { quest: "The Fixture Errand" }),
     }),
   });
+  // A pointer left over the first item opens its popover over the next group's quest link.
+  await headings.first().hover();
   await link.click();
   expect(opened).toEqual([QUEST]);
   // Each line's name says which quest put it there, so the report in both groups differs.

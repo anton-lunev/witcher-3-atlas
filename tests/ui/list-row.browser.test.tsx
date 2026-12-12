@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright" />
 import { afterEach, expect, test } from "vitest";
-import { cdp, page } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import { ListAction, type ListRowKind, listLine, listRow } from "../../src/ui/ListRow.tsx";
@@ -70,9 +70,14 @@ test("each kind keeps its height, insets and gap", async () => {
 test("every kind but the cluster card's eases its hover colours", async () => {
   await renderKinds();
   for (const kind of KINDS) {
-    const property = getComputedStyle(row(kind)).transitionProperty;
-    if (kind === "cluster") expect(property, kind).toBe("all");
-    else expect(property, kind).toContain("background-color");
+    const style = getComputedStyle(row(kind));
+    if (kind === "cluster") {
+      expect(style.transitionDuration, kind).toBe("0s");
+    } else {
+      expect(style.transitionProperty, kind).toContain("background-color");
+      expect(parseFloat(style.transitionDuration), kind).toBeGreaterThan(0);
+      expect(style.transitionTimingFunction, kind).toBe("cubic-bezier(0, 0, 0.2, 1)");
+    }
   }
 });
 
@@ -85,7 +90,7 @@ test("on a touch screen the rows grow to 44 px", async () => {
 
 test("browse rows band odd siblings unless the surrounding row owns the band", async () => {
   await render(
-    <div>
+    <div inert>
       <button type="button" className={listRow({ kind: "browse" })}>
         banded
       </button>
@@ -95,12 +100,16 @@ test("browse rows band odd siblings unless the surrounding row owns the band", a
       <button type="button" className={listRow({ kind: "browse", band: "none" })}>
         clear
       </button>
+      <button type="button" className={listRow({ kind: "browse" })} aria-current="true">
+        current
+      </button>
     </div>,
   );
   await frames();
   expect(getComputedStyle(row("banded")).backgroundColor).toBe("rgba(0, 0, 0, 0.45)");
   expect(getComputedStyle(row("even")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   expect(getComputedStyle(row("clear")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(getComputedStyle(row("current")).backgroundColor).toBe("rgb(33, 31, 29)");
 });
 
 test("a static line has the row's box without its pointer or hover", async () => {
@@ -119,7 +128,9 @@ test("a static line has the row's box without its pointer or hover", async () =>
   near(line.getBoundingClientRect().height, 40, "line height");
   near(parseFloat(style.paddingInlineStart), 8, "line start");
   expect(style.cursor).toBe("auto");
-  expect(style.transitionProperty).toBe("all");
+  expect(style.transitionDuration).toBe("0s");
+  await userEvent.hover(page.getByTestId("line"));
+  expect(getComputedStyle(line).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 });
 
 test("a stacked action puts its two lines at the start, 8 px apart; a line action centres its icon", async () => {

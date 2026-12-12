@@ -330,9 +330,14 @@ test("the Source field lines up with the filter field to the half pixel", async 
 test("a crafted item with no place lists its diagram, and the diagram's view draws its pins", async () => {
   await openRegion("/fixture-land");
   await openTab();
-  await catalogRow("Fixture Crossbow").click();
+  const crossbow = catalogRow("Fixture Crossbow");
+  await expect.element(crossbow).toBeVisible();
+  const button = crossbow.element();
+  expect(getComputedStyle(button).contentVisibility).toBe("auto");
+  await crossbow.click();
   await expect.poll(() => param("item")).toBe(CROSSBOW);
   await expect.element(viewHeading("Fixture Crossbow")).toBeVisible();
+  await expect.poll(() => button.getAttribute("aria-current")).toBe("true");
   await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
   // No pins and no fit for the crossbow itself.
   expect(highlighted()).toEqual([]);

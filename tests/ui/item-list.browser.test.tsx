@@ -214,6 +214,7 @@ test("an item line shows its icon at a fixed size, lazily, or an empty frame wit
     .element(trigger("Fixture Sword").getByText("Fixture Sword"))
     .toHaveClass("text-w3-quality-relic");
   const seal = trigger("Fixture Seal").element();
+  expect(getComputedStyle(seal).transitionProperty).toContain("background-color");
   expect(seal.querySelector("img")).toBeNull();
   expect(seal.querySelector('span[aria-hidden="true"]')).not.toBeNull();
   await view.unmount();

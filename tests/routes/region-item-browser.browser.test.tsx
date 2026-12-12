@@ -190,6 +190,12 @@ test("a 4,000 item catalogue mounts one page and can find a name beyond it", asy
   await openRegion("/fixture-land");
   await openTab();
   await expect.poll(() => panel().element().querySelectorAll("li").length).toBe(ROWS_PER_PAGE);
+  const first = panel()
+    .getByRole("button", { name: /^Show where to get / })
+    .first()
+    .element();
+  expect(getComputedStyle(first).contentVisibility).toBe("auto");
+  expect(getComputedStyle(first).containIntrinsicSize).toBe("auto 48px");
   await panel().getByRole("searchbox").fill("9103990");
   await expect.poll(rowNames).toEqual(["Coin 9103990"]);
 });
@@ -258,19 +264,23 @@ test("choosing a row opens the item view with its pins, and Clear brings the tab
   await choose(en.items.browse.category, "Steel Sword");
   const tabContent = panel().element().closest('[role="tabpanel"]')?.firstElementChild;
   if (!(tabContent instanceof HTMLElement)) throw new Error("The Items tab has no content");
-  await panel()
-    .getByRole("button", { name: fill(en.items.browse.choose, { name: "Fixture Sword" }) })
-    .click();
+  const sword = panel().getByRole("button", {
+    name: fill(en.items.browse.choose, { name: "Fixture Sword" }),
+  });
+  const button = sword.element();
+  await sword.click();
   await expect.poll(() => param("item")).toBe(SWORD);
   const heading = fill(en.items.heading, { name: "Fixture Sword" });
   await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
   expect(tabContent.isConnected).toBe(true);
   expect(tabContent.style.display).toBe("none");
+  await expect.poll(() => button.getAttribute("aria-current")).toBe("true");
   await expect.poll(highlighted).toEqual([CHEST]);
   await page.getByRole("button", { name: fill(en.items.closeLabel, { heading }) }).click();
   await expect.poll(() => param("item")).toBeNull();
   await expect.element(panel()).toBeVisible();
   expect(tabContent.style.display).toBe("");
+  expect(button.hasAttribute("aria-current")).toBe(false);
   await expect.poll(rowNames).toEqual(["Fixture Sword"]);
 });
 
