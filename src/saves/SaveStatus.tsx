@@ -1,5 +1,4 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -7,9 +6,9 @@ import { HardDriveDownloadIcon } from "lucide-react";
 import { use, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { Button, buttonVariants } from "../components/ui/button.tsx";
+import { Button } from "../components/ui/button.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
-import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { FILTER_CONTROL } from "../ui/FilterRow.tsx";
 import {
   folderStatusAtom,
@@ -306,12 +305,11 @@ export function SaveSection(): ReactNode {
         </p>
       )}
       {unmatched === undefined || unmatchedTotal === 0 ? null : (
-        <Collapsible>
-          <CollapsibleTrigger className={buttonVariants({ variant: "action" })}>
+        <Disclosure>
+          <DisclosureTrigger>
             {t("save.unmatched", { count: unmatchedTotal, number: number(unmatchedTotal) })}
-            <ExpanderArrow />
-          </CollapsibleTrigger>
-          <CollapsiblePanel>
+          </DisclosureTrigger>
+          <DisclosurePanel>
             <dl aria-label={t("save.unmatchedDetails")} className="mt-1 grid gap-y-0.5 px-2">
               {[
                 { key: "quests", word: t("save.unmatchedQuests"), count: unmatched.quests },
@@ -333,8 +331,8 @@ export function SaveSection(): ReactNode {
                 </div>
               ))}
             </dl>
-          </CollapsiblePanel>
-        </Collapsible>
+          </DisclosurePanel>
+        </Disclosure>
       )}
     </section>
   );

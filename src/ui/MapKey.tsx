@@ -1,4 +1,3 @@
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -12,8 +11,7 @@ import {
   LEVEL_TEXT,
   levelArrowPoints,
 } from "../map/pin-symbols.ts";
-import { buttonVariants } from "../components/ui/button.tsx";
-import { ExpanderArrow } from "./ExpanderArrow.tsx";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 import { LegendIcon } from "./FilterRow.tsx";
 
 // The level badge of an indoor pin at the canvas's own sizes (docs/ui.md section 12).
@@ -94,12 +92,9 @@ export function MapKey(props: { readonly art: PinArtSet | undefined }): ReactNod
     ],
   ];
   return (
-    <Collapsible>
-      <CollapsibleTrigger className={buttonVariants({ variant: "action" })}>
-        {t("mapKey.heading")}
-        <ExpanderArrow />
-      </CollapsibleTrigger>
-      <CollapsiblePanel>
+    <Disclosure>
+      <DisclosureTrigger>{t("mapKey.heading")}</DisclosureTrigger>
+      <DisclosurePanel>
         <dl className="mt-1 grid grid-cols-[--spacing(9)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 text-w3-body w3-type-counter">
           {rows.map(([id, mark, text]) => (
             <div key={id} className="contents">
@@ -108,7 +103,7 @@ export function MapKey(props: { readonly art: PinArtSet | undefined }): ReactNod
             </div>
           ))}
         </dl>
-      </CollapsiblePanel>
-    </Collapsible>
+      </DisclosurePanel>
+    </Disclosure>
   );
 }

@@ -1,5 +1,4 @@
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { plainGameText, textOf } from "../data/names.ts";
@@ -152,19 +151,18 @@ export function GwentCardView(props: {
     facts.abilityTitle,
   ].filter((part) => part !== undefined);
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="grid gap-1">
-      <CollapsibleTrigger
+    <Disclosure open={open} onOpenChange={setOpen} className="grid gap-1">
+      <DisclosureTrigger
         aria-label={t("gwent.cardIn", { name: facts.name, section: props.section })}
-        className="flex w-full items-center gap-2 px-1 py-0.5 text-start hover:bg-w3-row-hover"
+        variant="card"
       >
         <CardPicture file={card.picture?.small} />
         <span className="grid min-w-0">
           <span className="text-w3-title">{facts.name}</span>
           <span className={SUB}>{short.join(" · ")}</span>
         </span>
-        <ExpanderArrow />
-      </CollapsibleTrigger>
-      <CollapsiblePanel className="grid gap-2 px-1 pb-1 sm:grid-cols-[auto_1fr]">
+      </DisclosureTrigger>
+      <DisclosurePanel className="grid gap-2 px-1 pb-1 sm:grid-cols-[auto_1fr]">
         {open ? <CardPicture file={card.picture?.large} large /> : null}
         <div className="grid content-start gap-2">
           <CardFactList facts={facts} gwent={gwent} strings={strings} />
@@ -182,7 +180,7 @@ export function GwentCardView(props: {
             />
           ))}
         </div>
-      </CollapsiblePanel>
-    </Collapsible>
+      </DisclosurePanel>
+    </Disclosure>
   );
 }
