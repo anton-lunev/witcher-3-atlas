@@ -21,7 +21,8 @@ import type { LoadedRegion } from "../data/atlas-data.ts";
 import { followPlayerAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { useShortcutTooltip } from "../shortcuts/useShortcutAria.ts";
 import { overviewAtom } from "../state/preferences.ts";
-import { CORNER_BUTTON, PANEL_GLASS } from "../ui/classes.ts";
+import { Button as IconButton, buttonVariants } from "../components/ui/button.tsx";
+import { PANEL_GLASS } from "../ui/classes.ts";
 import { createOverviewLayer, disposeMap } from "./layers.ts";
 import { MapLayers } from "./MapLayers.tsx";
 import { useMap } from "./MapContext.ts";
@@ -111,14 +112,14 @@ export function RegionOverview(props: {
         <ZoomButtons keys={props.zoomKeys} />
         <div className={CORNER_GROUP}>
           {props.onCopyView === undefined ? null : (
-            <Button
+            <IconButton
               aria-label={t("share.view")}
               title={t("share.view")}
-              className={CORNER_BUTTON}
+              variant="corner"
               onClick={(event) => props.onCopyView?.(event.currentTarget)}
             >
               <LinkIcon aria-hidden="true" className="size-4" />
-            </Button>
+            </IconButton>
           )}
           <Toggle
             pressed={requested && !overlapsCard}
@@ -126,7 +127,7 @@ export function RegionOverview(props: {
             onPressedChange={setChoice}
             aria-label={t("overview.show")}
             title={t("overview.show")}
-            className={`${CORNER_BUTTON} aria-pressed:text-w3-bright`}
+            className={buttonVariants({ variant: "corner" })}
           >
             <MapIcon aria-hidden="true" className="size-4" />
           </Toggle>
@@ -148,7 +149,7 @@ function FollowButton(): ReactNode {
       onPressedChange={setFollow}
       aria-label={t("save.followPlayer")}
       title={t("save.followPlayer")}
-      className={`w3-frame pointer-events-auto ${CORNER_BUTTON} aria-pressed:text-w3-bright`}
+      className={buttonVariants({ variant: "corner", className: "w3-frame pointer-events-auto" })}
     >
       {follow ? (
         <LocateFixedIcon aria-hidden="true" className="size-4" />
@@ -175,26 +176,26 @@ function ZoomButtons(props: {
   );
   return (
     <div className={CORNER_GROUP}>
-      <Button
+      <IconButton
         aria-label={t("overview.zoomIn")}
         title={tooltip(t("overview.zoomIn"), "+")}
         aria-keyshortcuts={props.keys?.in}
         disabled={zoom !== undefined && zoom >= view.getMaxZoom()}
-        className={CORNER_BUTTON}
+        variant="corner"
         onClick={() => zoomBy(view, 1)}
       >
         <PlusIcon aria-hidden="true" className="size-4" />
-      </Button>
-      <Button
+      </IconButton>
+      <IconButton
         aria-label={t("overview.zoomOut")}
         title={tooltip(t("overview.zoomOut"), "-")}
         aria-keyshortcuts={props.keys?.out}
         disabled={zoom !== undefined && zoom <= view.getMinZoom()}
-        className={CORNER_BUTTON}
+        variant="corner"
         onClick={() => zoomBy(view, -1)}
       >
         <MinusIcon aria-hidden="true" className="size-4" />
-      </Button>
+      </IconButton>
     </div>
   );
 }

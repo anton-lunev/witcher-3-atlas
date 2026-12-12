@@ -28,9 +28,6 @@ export const CONTROL_GAP = "gap-2";
 export const CONTROL_PAD_X_COMPACT = "px-2!";
 export const HEADER_LINE = `inline-flex min-h-12 items-center ${CONTROL_INSET}`;
 
-export const CORNER_BUTTON =
-  "w3-control w3-sel-map relative grid size-9 cursor-pointer place-items-center transition-colors ease-out disabled:cursor-default lg:size-10 pointer-coarse:size-11";
-
 export const NOTICE = "text-xs leading-4 text-w3-quiet max-[22rem]:tracking-tight";
 export const LINK_TARGET = "min-h-6 min-w-6 cursor-pointer pointer-coarse:min-h-11";
 export const DETAIL_LINK = `${LINK_TARGET} text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright`;

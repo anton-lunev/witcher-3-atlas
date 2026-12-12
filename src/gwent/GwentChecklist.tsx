@@ -6,11 +6,11 @@ import {
   AccordionPanel,
   AccordionTrigger,
 } from "@ui-sdk/react/accordion";
-import { Button } from "@ui-sdk/react/button";
 import { FilterInput } from "../ui/FilterInput.tsx";
 import { MapPinIcon } from "lucide-react";
 import { useDeferredValue, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "../components/ui/button.tsx";
 import { textOf } from "../data/names.ts";
 import type {
   GwentCard,
@@ -281,7 +281,8 @@ function ChooseCard(props: {
       aria-label={t("gwent.checklist.choose", { name: props.label })}
       aria-current={props.current ? "true" : undefined}
       onClick={() => props.onChoose(props.name)}
-      className="w3-sel-map grid w-11 shrink-0 cursor-pointer place-items-center text-w3-muted transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright aria-[current=true]:text-w3-bright"
+      variant="header"
+      className="h-auto w3-sel-map text-w3-muted aria-[current=true]:text-w3-bright"
     >
       <MapPinIcon aria-hidden="true" className="size-5" />
     </Button>

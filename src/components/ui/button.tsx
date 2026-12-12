@@ -19,7 +19,13 @@ const buttonVariants = cva(
         action: `${framed} flex w-full ${CONTROL_INSET} text-start focus-visible:after:visible`,
         toolbar: `${framed} inline-flex justify-center ${TOOLBAR_INSET} focus-visible:after:visible`,
         guide: `${framed} inline-flex focus-visible:after:visible`,
-        // The generated ghost look under HeaderButton and the tracker's title, until they get their own variant.
+        // 44 px: docs/ui.md §6.8, Header controls.
+        header:
+          "grid size-11 place-items-center bg-transparent text-w3-control-text not-disabled:hover:bg-w3-row-hover not-disabled:hover:text-w3-bright",
+        tile: "w3-control w3-frame w3-sel-map grid size-12 place-items-center",
+        corner:
+          "w3-control w3-sel-map grid size-9 place-items-center lg:size-10 pointer-coarse:size-11 aria-pressed:text-w3-bright",
+        // Only the generated dialog's unused close button still draws this.
         ghost:
           "group/button bg-clip-padding inline-flex justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium whitespace-nowrap active:not-aria-[haspopup]:translate-y-px hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50 disabled:hover:bg-transparent disabled:hover:text-w3-disabled aria-disabled:hover:bg-transparent aria-disabled:hover:text-w3-disabled [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 h-8 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
       },

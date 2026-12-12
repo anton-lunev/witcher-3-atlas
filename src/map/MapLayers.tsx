@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { placeNamesAtom } from "../state/preferences.ts";
-import { CORNER_BUTTON, LAYER_CHECK, PANEL_GLASS, PANEL_TOOLS } from "../ui/classes.ts";
+import { buttonVariants } from "../components/ui/button.tsx";
+import { LAYER_CHECK, PANEL_GLASS, PANEL_TOOLS } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 
 export function MapLayers(): ReactNode {
@@ -16,7 +17,7 @@ export function MapLayers(): ReactNode {
       <PopoverTrigger
         aria-label={t("filters.layers")}
         title={t("filters.layers")}
-        className={`${CORNER_BUTTON} data-open:text-w3-accent`}
+        className={buttonVariants({ variant: "corner", className: "data-open:text-w3-accent" })}
       >
         <LayersIcon aria-hidden="true" className="size-4" />
       </PopoverTrigger>

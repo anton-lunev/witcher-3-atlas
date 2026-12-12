@@ -1,6 +1,6 @@
 import { entryIntent } from "../ui/prepare.ts";
 import { Button } from "@ui-sdk/react/button";
-import { Button as TextButton } from "../components/ui/button.tsx";
+import { Button as TextButton, buttonVariants } from "../components/ui/button.tsx";
 import { Popover, PopoverTrigger, PopoverContent } from "@ui-sdk/react/popover";
 import { Info } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -101,7 +101,7 @@ export function BestiaryRow(props: {
           <PopoverTrigger
             ref={info}
             aria-label={preview}
-            className="grid size-11 cursor-pointer place-items-center text-w3-control-text hover:bg-w3-row-hover hover:text-w3-bright"
+            className={buttonVariants({ variant: "header" })}
           >
             <Info aria-hidden="true" className="size-5" />
           </PopoverTrigger>
