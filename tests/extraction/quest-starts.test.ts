@@ -1,8 +1,5 @@
-import { join } from "node:path";
-import { Schema } from "effect";
-import { beforeAll, expect, test } from "vitest";
-import { type CoverageReport, QuestIndex } from "../../src/data/schema.ts";
-import { openGame } from "../../tools/extract/game.ts";
+import { expect, test } from "vitest";
+import { QuestIndex } from "../../src/data/schema.ts";
 import {
   type GraphPlace,
   nextPlaces,
@@ -18,7 +15,6 @@ import {
   readStartWalks,
   type StartScan,
 } from "../../tools/extract/quest-starts.ts";
-import { runExtract } from "../../tools/extract/run.ts";
 import {
   connections,
   dynamicMappin,
@@ -28,29 +24,25 @@ import {
   scriptBlock,
 } from "../../tools/fixtures/quests.ts";
 import { type FixtureChunk, prop, writeResource } from "../../tools/fixtures/write-resource.ts";
-import { corruptInput, emptyDir, fixtureGame, gameWith, loadAtlas, readJson } from "./helpers.ts";
+import { extractFixture } from "./fixture-atlas.ts";
+import { corruptInput, gameWith, openFixture } from "./helpers.ts";
 
 const Q1 = "A0000000-00000000-00000000-00000001";
 const Q2 = "A0000000-00000000-00000000-00000002";
 const GRAPH = "gameplay/quests/fixture_errand.w2phase";
 const CONTRACT = "gameplay/quests/fixture_contract.w2phase";
 
-let scan: StartScan;
-let quests: QuestIndex;
-let coverage: CoverageReport;
-beforeAll(async () => {
-  const gameRoot = fixtureGame();
-  const game = openGame(gameRoot);
-  scan = readStartMarkers(game, new Set([Q1, Q2]));
-  game.close();
-  const out = emptyDir();
-  await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
-  const { manifest, regionDir, coverage: report } = loadAtlas(out, "fixture-land");
-  quests = Schema.decodeUnknownSync(QuestIndex)(readJson(join(regionDir, manifest.files.quests!)));
-  coverage = report;
-}, 120_000);
+const {
+  gameRoot,
+  data: { manifest, coverage },
+  readRegion,
+} = await extractFixture();
+const quests = readRegion(manifest.files.quests, QuestIndex);
+const fixture = openFixture(gameRoot);
+const scan = readStartMarkers(fixture, new Set([Q1, Q2]));
 
 test("a marker belongs to the quest its nearest graph refers to, looking outward", () => {
+  // Fluff errands, disabled pins and other pin types (chunks 6, 7 and 11) stay out.
   expect(scan.markers).toEqual([
     {
       quest: Q1,
@@ -88,12 +80,6 @@ test("a marker belongs to the quest its nearest graph refers to, looking outward
       attribution: "playing-graph",
     },
   ]);
-});
-
-test("fluff errands, disabled pins and other pin types are not markers", () => {
-  expect(scan.markers.map((marker) => marker.chunk)).not.toContain(6);
-  expect(scan.markers.map((marker) => marker.chunk)).not.toContain(7);
-  expect(scan.markers.map((marker) => marker.chunk)).not.toContain(11);
 });
 
 test("a marker under a graph that names two quests, or none, is reported and not guessed", () => {
@@ -177,9 +163,7 @@ test("a quest's starts are resolved like pins, once per marker and tag", () => {
 });
 
 test("a trigger area starts a quest only when the player enters or is inside it, and a note only when held", () => {
-  const game = openGame(fixtureGame());
-  const walks = readStartWalks(readQuestGraphs(game), new Set([Q1, Q2]));
-  game.close();
+  const walks = readStartWalks(readQuestGraphs(fixture), new Set([Q1, Q2]));
   expect(walks.get(Q2)?.clues.map((clue) => [clue.kind, clue.block.chunk])).toEqual([
     ["readable", 5],
     ["trigger-area", 5],

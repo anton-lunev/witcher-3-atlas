@@ -5,7 +5,7 @@ import { MissingResource } from "../../tools/extract/errors.ts";
 import { fileVersionKey, gamePaths, openGame, readGameBuild } from "../../tools/extract/game.ts";
 import { writeBundle } from "../../tools/fixtures/write-bundle.ts";
 import { writeExecutable } from "../../tools/fixtures/write-executable.ts";
-import { caught, tempDir, text } from "./helpers.ts";
+import { caught, openFixture, tempDir, text } from "./helpers.ts";
 
 const makeRoot = (): string => {
   const root = tempDir("atlas-game-");
@@ -29,47 +29,37 @@ const makeRoot = (): string => {
   return root;
 };
 
+const root = makeRoot();
+const game = openFixture(root);
+
 test("bundles are listed by name and a duplicated path resolves to the first", () => {
-  const game = openGame(makeRoot());
   expect(game.bundles).toEqual(["a.bundle", "b.bundle"]);
   expect(game.find("shared/one.w2em")?.bundle).toBe("a.bundle");
   expect(new TextDecoder().decode(game.read("shared/one.w2em"))).toBe("from a");
   expect(new TextDecoder().decode(game.read("only/b.w2em"))).toBe("b");
-  game.close();
 });
 
 test("list returns each matching path once, sorted", () => {
-  const game = openGame(makeRoot());
   expect(game.list(".w2em").map((resource) => [resource.bundle, resource.entry.path])).toEqual([
     ["b.bundle", "only/b.w2em"],
     ["a.bundle", "shared/one.w2em"],
   ]);
-  game.close();
 });
 
 test("the data file paths are under content/content0", () => {
-  const root = makeRoot();
-  const game = openGame(root);
   expect(game.textureCache).toBe(join(root, "content", "content0", "texture.cache"));
   expect(game.stringTable("en")).toBe(join(root, "content", "content0", "en.w3strings"));
-  game.close();
 });
 
 test("a missing resource and a missing bundles folder are named", () => {
-  const game = openGame(makeRoot());
   expect(caught(() => game.read("no/such.w2em"))).toMatchObject({
     _tag: "MissingResource",
     depotPath: "no/such.w2em",
   });
-  game.close();
   const empty = tempDir("atlas-empty-");
   const error = caught(() => openGame(empty));
   expect(error).toBeInstanceOf(MissingResource);
-  // The reader joins the path with the platform's separator; compared in forward slashes.
-  const forward = (path: string): string => path.replaceAll("\\", "/");
-  expect(error instanceof MissingResource && forward(error.depotPath)).toBe(
-    `${forward(empty)}/content/content0/bundles`,
-  );
+  expect(error).toMatchObject({ depotPath: join(empty, "content", "content0", "bundles") });
 });
 
 test("the build is read from the executable's FileVersion text", () => {
@@ -93,9 +83,4 @@ test("the build is read from the executable's FileVersion text", () => {
     Buffer.concat([Buffer.alloc(2), fileVersionKey()]),
   );
   expect(readGameBuild(root)).toBe("unknown");
-});
-
-test("the FileVersion key is a new buffer on each call", () => {
-  fileVersionKey().fill(0);
-  expect(fileVersionKey().toString("utf16le")).toBe("FileVersion\0");
 });

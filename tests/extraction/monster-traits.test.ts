@@ -3,7 +3,6 @@ import { expect, test } from "vitest";
 import { StringId } from "../../src/data/schema.ts";
 import { readAbilities } from "../../tools/extract/abilities.ts";
 import { readTemplateFacts } from "../../tools/extract/bestiary-rule.ts";
-import { openGame } from "../../tools/extract/game.ts";
 import { readLootIndex } from "../../tools/extract/loot.ts";
 import {
   baseOils,
@@ -14,9 +13,9 @@ import {
 } from "../../tools/extract/monster-traits.ts";
 import { CATEGORY_INDEX, EFFECT_INDEX } from "../../tools/fixtures/bestiary.ts";
 import { inventoryTemplate } from "../../tools/fixtures/inventories.ts";
-import { fixtureGame, gameOf, gameWith } from "./helpers.ts";
+import { openFixture, gameOf, gameWith } from "./helpers.ts";
 
-const game = openGame(fixtureGame());
+const game = openFixture();
 
 const xml = (abilities: ReadonlyArray<string>) =>
   new TextEncoder().encode(

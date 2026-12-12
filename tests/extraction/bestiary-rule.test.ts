@@ -21,7 +21,6 @@ import {
 } from "../../tools/extract/bestiary-rule.ts";
 import { entriesByTemplate, readBestiary } from "../../tools/extract/bestiary.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
-import { openGame } from "../../tools/extract/game.ts";
 import { readLootIndex } from "../../tools/extract/loot.ts";
 import { scanMonsterTemplates } from "../../tools/extract/monster-templates.ts";
 import { carriedItems } from "../../tools/extract/monster-traits.ts";
@@ -59,9 +58,9 @@ import {
   WOLF_LVL1,
   WOLF_LVL2,
 } from "../../tools/fixtures/bestiary.ts";
-import { caught, fixtureGame, tempDir } from "./helpers.ts";
+import { caught, openFixture, tempDir } from "./helpers.ts";
 
-const game = openGame(fixtureGame());
+const game = openFixture();
 
 const EXCERPT = [
   "function AddBestiaryKnowledge()",
@@ -233,14 +232,19 @@ test("the base level is the abilities' sum plus the template level above 1", () 
   expect(baseLevel({ ...facts(["a", "NPCDoNotGainBoost"], 20), guard: true }, level)).toBe(1);
 });
 
-test("a template joins its entry: the entry's own template first, then the rule", () => {
+const monsterJoin = (shipped?: (entry: string) => boolean) => {
   const sources = readBestiary(game);
-  const byTemplate = new Map(
-    sources.creatures.flatMap(({ template, guid }) =>
-      template === undefined ? [] : [[template, guid] as const],
-    ),
+  return createMonsterJoin(
+    game,
+    readKillRules(game),
+    sources.byJournal,
+    entriesByTemplate(sources),
+    shipped,
   );
-  const join = createMonsterJoin(game, readKillRules(game), sources.byJournal, byTemplate);
+};
+
+test("a template joins its entry: the entry's own template first, then the rule", () => {
+  const join = monsterJoin();
   expect(join(WOLF_LVL1)).toMatchObject({
     entry: WOLF_GUID,
     by: "rule",
@@ -265,14 +269,7 @@ test("a template joins its entry: the entry's own template first, then the rule"
 });
 
 test("an entry that is not shipped joins nothing; its own template falls back to the rule", () => {
-  const sources = readBestiary(game);
-  const join = createMonsterJoin(
-    game,
-    readKillRules(game),
-    sources.byJournal,
-    entriesByTemplate(sources),
-    (entry) => entry !== HOUND_GUID && entry !== BAT_GUID,
-  );
+  const join = monsterJoin((entry) => entry !== HOUND_GUID && entry !== BAT_GUID);
   expect(join(HOUND_CONTRACT)).toMatchObject({
     entry: WOLF_GUID,
     by: "rule",
@@ -299,13 +296,7 @@ test("a death tree spawns the alias its parameter names, else its own resource, 
 });
 
 test("a cloaked creature joins what its death spawns; a quest template joins the entry whose own template it includes", () => {
-  const sources = readBestiary(game);
-  const join = createMonsterJoin(
-    game,
-    readKillRules(game),
-    sources.byJournal,
-    entriesByTemplate(sources),
-  );
+  const join = monsterJoin();
   // The spawned monster's own level and body, whatever the cloak stores.
   expect(join(CLOAKED_BAT)).toMatchObject({
     entry: BAT_GUID,
@@ -349,13 +340,7 @@ test("two scripts that declare one class keep the later path", () => {
 });
 
 test("a level set outside the template: by an initializer, by a quest, or by a quest at run time", () => {
-  const sources = readBestiary(game);
-  const join = createMonsterJoin(
-    game,
-    readKillRules(game),
-    sources.byJournal,
-    entriesByTemplate(sources),
-  );
+  const join = monsterJoin();
   // An initializer replaces the template level, or adds to it, before the bonuses.
   expect(join(WOLF_LVL2)?.levelWith({ _tag: "Set", level: 12 })).toBe(14);
   expect(join(WOLF_LVL2)?.bonusesWith({ _tag: "Set", level: 12 })).toBe(11);
@@ -382,13 +367,7 @@ test("what a quest turns hostile to the player: groups by SetGroupAttitudeQuest,
 });
 
 test("a monster friendly or neutral toward the player has no level; a hostile one keeps it", () => {
-  const sources = readBestiary(game);
-  const join = createMonsterJoin(
-    game,
-    readKillRules(game),
-    sources.byJournal,
-    entriesByTemplate(sources),
-  );
+  const join = monsterJoin();
   expect(join(TAME_WOLF)).toMatchObject({ entry: WOLF_GUID, level: undefined });
   expect(join(TAME_WOLF)?.levelWith({ _tag: "Set", level: 12 })).toBeUndefined();
   // A contract monster, neutral until its quest moves the tag its spawn gives into a hostile group.
@@ -408,13 +387,7 @@ test("a monster friendly or neutral toward the player has no level; a hostile on
 });
 
 function wolfPack() {
-  const sources = readBestiary(game);
-  const join = createMonsterJoin(
-    game,
-    readKillRules(game),
-    sources.byJournal,
-    entriesByTemplate(sources),
-  );
+  const join = monsterJoin();
   const carried = carriedItems(readLootIndex(game));
   return (...creatures: Array<SpawnCreature>) => {
     const draft: SpawnDraft = {

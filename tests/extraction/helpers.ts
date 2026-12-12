@@ -9,6 +9,7 @@ import {
   AtlasEntry,
   CoverageReport,
   FeaturesFile,
+  RegionId,
   RegionManifest,
   StringsFile,
 } from "../../src/data/schema.ts";
@@ -17,6 +18,7 @@ import { CorruptInput } from "../../tools/extract/errors.ts";
 import { type Game, openGame } from "../../tools/extract/game.ts";
 import { readStringTable } from "../../tools/extract/locales.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
+import type { RegionSource } from "../../tools/extract/regions.ts";
 import type { ExtractContext } from "../../tools/extract/run.ts";
 import { type DecodedTexture, openTextureCache } from "../../tools/extract/textures.ts";
 import { FIXTURE_PARTS, type FixturePart, buildFixtureGame } from "../../tools/fixtures/build.ts";
@@ -53,6 +55,17 @@ export const toHex = (bytes: Uint8Array): string => Buffer.from(bytes).toString(
 
 /** The UTF-8 bytes of `value`. */
 export const text = (value: string): Uint8Array => new TextEncoder().encode(value);
+
+export const fixtureRegion: RegionSource = {
+  id: Schema.decodeSync(RegionId)("fixture-land"),
+  gameWorld: "fixture_land",
+  worldDirs: ["fixture_land"],
+  worlds: ["levels/fixture_land/fixture_land.w2w"],
+  areaNames: [],
+  nameKeys: [],
+  pinFiles: [],
+  questPinFiles: [],
+};
 
 const madeDirs: Array<string> = [];
 const openedGames: Array<Game> = [];
@@ -108,11 +121,15 @@ export const fixtureGame = (
   return root;
 };
 
-/** A game that holds exactly `resources`, with no textures or strings; closed when the test file ends. */
-export const gameOf = (resources: FixturePart["resources"]): Game => {
-  const game = openGame(fixtureGame(undefined, [{ resources, textures: [], strings: [] }]));
+export const openFixture = (root = fixtureGame()): Game => {
+  const game = openGame(root);
   openedGames.push(game);
   return game;
+};
+
+/** A game that holds exactly `resources`, with no textures or strings; closed when the test file ends. */
+export const gameOf = (resources: FixturePart["resources"]): Game => {
+  return openFixture(fixtureGame(undefined, [{ resources, textures: [], strings: [] }]));
 };
 
 /** A game that holds exactly these depot files, in one bundle, `world.bundle`. */

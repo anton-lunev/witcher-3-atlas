@@ -8,7 +8,6 @@ import {
   shipsCreature,
 } from "../../tools/extract/bestiary.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
-import { openGame } from "../../tools/extract/game.ts";
 import {
   BAT_GUID,
   BAT_JOURNAL,
@@ -21,9 +20,9 @@ import {
   WOLF_JOURNAL,
   WOLF_N,
 } from "../../tools/fixtures/bestiary.ts";
-import { fixtureGame } from "./helpers.ts";
+import { openFixture } from "./helpers.ts";
 
-const sources = readBestiary(openGame(fixtureGame()));
+const sources = readBestiary(openFixture());
 const decodeStringId = Schema.decodeSync(StringId);
 const creature = (guid: string) => sources.creatures.find((entry) => entry.guid === guid);
 
@@ -105,17 +104,17 @@ test("a name that resolves to whitespace is as unusable as a missing English str
   expect(shipsCreature(wolf, new Map([[9001101, "Wolf"]]))).toBe(true);
 });
 
-test("a missing paragraph and weakness are listed, and a missing name string excludes the entry", () => {
+const build = (
+  english: ReadonlyMap<number, string>,
+  contracts = sources.contracts,
+  missingParagraph?: number,
+) => {
   const coverage = createCoverage();
   const file = buildBestiary(
+    { coverage, useString: (id) => decodeStringId(String(id)), useKey: () => undefined },
     {
-      coverage,
-      useString: (id) => decodeStringId(String(id)),
-      useKey: () => undefined,
-    },
-    {
-      sources,
-      english: new Map([[9001101, "Wolf"]]),
+      sources: { ...sources, contracts },
+      english,
       rules: { rules: [], aliases: new Map() },
       templates: {
         joins: new Map(),
@@ -129,16 +128,19 @@ test("a missing paragraph and weakness are listed, and a missing name string exc
       tables: new Set(),
       items: new Set(),
     },
-    (id) => (id === 9001111 ? undefined : decodeStringId(String(id))),
+    (id) => (id === missingParagraph ? undefined : decodeStringId(String(id))),
   );
+  return { file, unresolved: coverage.build("fixture").unresolved };
+};
+
+test("a missing paragraph and weakness are listed, and a missing name string excludes the entry", () => {
+  const { file, unresolved } = build(new Map([[9001101, "Wolf"]]), sources.contracts, 9001111);
   const wolf = file.entries.find(({ id }) => id === WOLF_GUID);
   expect(wolf?.descriptions).toEqual([{ stringId: "9001110", guid: paragraphGuid(WOLF_N, 0) }]);
   expect(wolf?.nameStringId).toBe("9001101");
   expect(file.entries.map(({ id }) => id)).toEqual([WOLF_GUID]);
   expect(wolf?.weaknesses).toEqual([{ _tag: "Sign", sign: "Igni" }]);
-  const rows = coverage
-    .build("fixture")
-    .unresolved.filter(({ reference }) => reference === "FixtureWolf");
+  const rows = unresolved.filter(({ reference }) => reference === "FixtureWolf");
   expect(rows.map(({ kind }) => kind).toSorted()).toEqual([
     "bestiary-paragraph",
     "bestiary-weakness",
@@ -146,36 +148,14 @@ test("a missing paragraph and weakness are listed, and a missing name string exc
 });
 
 test("a contract without an English title is omitted and reported once per affected entry", () => {
-  const build = (english: ReadonlyMap<number, string>, contracts = sources.contracts) => {
-    const coverage = createCoverage();
-    const file = buildBestiary(
-      { coverage, useString: (id) => decodeStringId(String(id)), useKey: () => undefined },
-      {
-        sources: { ...sources, contracts },
-        english,
-        rules: { rules: [], aliases: new Map() },
-        templates: {
-          joins: new Map(),
-          drops: new Map(),
-          uncertain: new Map(),
-          droppers: new Map(),
-          loot: new Map(),
-          read: 0,
-        },
-        art: new Map(),
-        tables: new Set(),
-        items: new Set(),
-      },
-      (id) => decodeStringId(String(id)),
-    );
+  const contractLinks = (english: ReadonlyMap<number, string>, contracts = sources.contracts) => {
+    const { file, unresolved } = build(english, contracts);
     const hound = file.entries.find(({ id }) => id === HOUND_GUID);
-    const rows = coverage
-      .build("fixture")
-      .unresolved.filter(({ kind }) => kind === "bestiary-quest");
+    const rows = unresolved.filter(({ kind }) => kind === "bestiary-quest");
     return { hound, entries: file.entries, quests: file.quests, rows };
   };
   const quest = "A0000000-00000000-00000000-00000002";
-  const titled = build(
+  const titled = contractLinks(
     new Map([
       [9001102, "Hound"],
       [9000413, "Contract: Hound"],
@@ -192,7 +172,7 @@ test("a contract without an English title is omitted and reported once per affec
       [9000413, " "],
     ]),
   ]) {
-    const untitled = build(english);
+    const untitled = contractLinks(english);
     expect(untitled.hound?.quests).toEqual([]);
     expect(untitled.quests).toEqual([]);
     expect(untitled.rows).toEqual([
@@ -203,7 +183,7 @@ test("a contract without an English title is omitted and reported once per affec
       },
     ]);
   }
-  const shared = build(
+  const shared = contractLinks(
     new Map([
       [9001101, "Wolf"],
       [9001102, "Hound"],

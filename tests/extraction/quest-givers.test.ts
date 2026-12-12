@@ -1,19 +1,9 @@
-import { join } from "node:path";
-import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { ItemCatalogFile } from "../../src/data/schema.ts";
-import { runExtract } from "../../tools/extract/run.ts";
-import { emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
+import { extractItems } from "./fixture-atlas.ts";
 
 const Q1 = "A0000000-00000000-00000000-00000001";
 const Q2 = "A0000000-00000000-00000000-00000002";
-const out = emptyDir();
-await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
-const data = loadAtlas(out);
-const catalog = Schema.decodeUnknownSync(ItemCatalogFile)(
-  readJson(join(out, data.atlas.itemCatalog ?? "")),
-);
-const row = (id: string) => catalog.items.find((each) => each.id === id);
+const { data, catalog, row } = await extractItems();
 
 test("a dialogue scene's reward event hands its item over in the quest whose graph plays the scene", () => {
   expect(row("Fixture Ring")).toMatchObject({ givenBy: [Q1] });

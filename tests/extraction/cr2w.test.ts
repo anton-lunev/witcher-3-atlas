@@ -443,24 +443,25 @@ test("a chunk that is not a property list is all tail, and bytes after the file 
   expect(parseResource(longer, "layer.w2l").chunks).toEqual([thing]);
 });
 
-test("a short file, a wrong magic and a cut file are corrupt input", () => {
-  expect(caught(() => parseResource(handBuilt().subarray(0, 100), "cut.w2x"))).toMatchObject({
-    _tag: "CorruptInput",
+test.each([
+  [100, 0],
+  [160, 24],
+  [200, 24],
+  [240, 24],
+  [267, 24],
+])("a resource cut to %i bytes reports offset %i", (length, offset) => {
+  const bytes = handBuilt().subarray(0, length);
+  expect(corruptInput(() => parseResource(bytes, "cut.w2x"))).toMatchObject({
     file: "cut.w2x",
-    offset: 0,
+    offset,
   });
-  expect(caught(() => parseResource(patched(0, [0x58]), "magic.w2x"))).toMatchObject({
-    _tag: "CorruptInput",
+});
+
+test("a wrong magic is corrupt input at the start of the file", () => {
+  expect(corruptInput(() => parseResource(patched(0, [0x58]), "magic.w2x"))).toMatchObject({
     file: "magic.w2x",
     offset: 0,
   });
-  for (const length of [160, 200, 240, 267]) {
-    expect(caught(() => parseResource(handBuilt().subarray(0, length), "cut.w2x"))).toMatchObject({
-      _tag: "CorruptInput",
-      file: "cut.w2x",
-      offset: 24,
-    });
-  }
 });
 
 test("another container version is refused by name", () => {
@@ -473,29 +474,20 @@ test("another container version is refused by name", () => {
   });
 });
 
-test("a table, a name or a chunk that passes the end names its record", () => {
-  // The strings table starts at 65535.
-  expect(offsetOf(patched(40, [0xff, 0xff, 0x00, 0x00]))).toBe(40);
-  // The names table has 400 records.
-  expect(offsetOf(patched(56, [0x90, 0x01, 0x00, 0x00]))).toBe(52);
-  // Name 2 has its text at 999 in a 21-byte strings table.
-  expect(offsetOf(patched(197, [0xe7, 0x03, 0x00, 0x00]))).toBe(197);
-  // The export's class is name 9 of 4.
-  expect(offsetOf(patched(229, [0x09, 0x00]))).toBe(229);
-  // The export's parent is chunk 5 of 1.
-  expect(offsetOf(patched(233, [0x05, 0x00, 0x00, 0x00]))).toBe(229);
-  // The export's data is 100 bytes long.
-  expect(offsetOf(patched(237, [0x64, 0x00, 0x00, 0x00]))).toBe(229);
-});
-
-test("a damaged property list is corrupt input at the property", () => {
-  // The property at 254: name index 9, type index 9, size 400, size 3.
-  expect(offsetOf(patched(254, [0x09, 0x00]))).toBe(254);
-  expect(offsetOf(patched(256, [0x09, 0x00]))).toBe(254);
-  expect(offsetOf(patched(258, [0x90, 0x01, 0x00, 0x00]))).toBe(254);
-  expect(offsetOf(patched(258, [0x03, 0x00, 0x00, 0x00]))).toBe(254);
-  // The chunk is 13 bytes long, so it ends before the zero that ends the list.
-  expect(offsetOf(patched(237, [0x0d, 0x00, 0x00, 0x00]))).toBe(266);
+test.each([
+  ["strings table start", 40, u32(65535), 40],
+  ["name count", 56, u32(400), 52],
+  ["name text offset", 197, u32(999), 197],
+  ["export class", 229, u16(9), 229],
+  ["export parent", 233, u32(5), 229],
+  ["export length", 237, u32(100), 229],
+  ["property name", 254, u16(9), 254],
+  ["property type", 256, u16(9), 254],
+  ["oversized property", 258, u32(400), 254],
+  ["undersized property", 258, u32(3), 254],
+  ["missing property list terminator", 237, u32(13), 266],
+] as const)("reports a corrupt %s at its record", (_field, at, bytes, offset) => {
+  expect(offsetOf(patched(at, bytes))).toBe(offset);
 });
 
 test("an EngineTransform written by hand stores position, rotation as roll, pitch, yaw, then scale", () => {
