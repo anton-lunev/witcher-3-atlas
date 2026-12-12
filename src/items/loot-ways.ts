@@ -179,7 +179,8 @@ export function lootWays(loot: LootFile, name: StringId, catalog?: ItemCatalogFi
         // A conditional table or a zero minimum can still leave the player empty-handed.
         const conditional =
           entry.odds._tag === "Guaranteed" &&
-          ((table.chance !== undefined && table.chance < 100) || entry.quantity.min === 0);
+          ((table.chance !== undefined && table.chance >= 0 && table.chance < 100) ||
+            entry.quantity.min === 0);
         const line: Creature = {
           table: table.id,
           name: giver.name,

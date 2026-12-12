@@ -57,8 +57,12 @@ const BESTIARY = [
   "BE570000-00000000-00000000-00000002",
 ] as const;
 const STATED = [0, 5, 25.5] as const;
-// undefined: no table chance.
-const TABLE_CHANCES = [undefined, 0, 25, 100] as const;
+// undefined: no table chance; -1: the game's unset chance, read as none (real data has 281 such tables).
+const TABLE_CHANCES = [undefined, 0, 25, 100, -1] as const;
+const tableChance = (t: { readonly chance: number }): number => {
+  const chance = TABLE_CHANCES[t.chance];
+  return chance === undefined || chance < 0 ? 100 : chance;
+};
 const GIVERS = [
   "creature A",
   "creature B",
@@ -229,7 +233,7 @@ function possible(t: TableH, e: EntryH): boolean {
   return (
     rolls &&
     e.high > 0 &&
-    (TABLE_CHANCES[t.chance] ?? 100) > 0 &&
+    tableChance(t) > 0 &&
     (e.odds !== 1 || (STATED[e.stated] ?? 0) > 0) &&
     [1, 2, 3].some((level) => admits(t, level) && admits(e, level))
   );
@@ -253,7 +257,7 @@ function lines(history: History): ReadonlyArray<Line> {
     if (!isCreature(t) || h.length === 0) continue;
     const key = t.giver === 0 ? (t.named ? "50" : "Wolf") : "Pirate";
     const entry = h.length === 1 ? h[0] : undefined;
-    const certain = (TABLE_CHANCES[t.chance] ?? 100) >= 100 && entry?.low !== 0;
+    const certain = tableChance(t) >= 100 && entry?.low !== 0;
     const odds = oddsKey(entry?.odds === 0 && !certain ? undefined : entry);
     const rolls = t.fixed ? undefined : ([Math.min(1, t.rolls), t.rolls] as const);
     const known = byKey.get(key);

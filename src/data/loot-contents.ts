@@ -27,11 +27,14 @@ export function entriesAtLevel(
   });
 }
 
+// The game writes -1 for a chance it leaves unset (tools/extract/loot.ts), so only 0 rules a draw out.
+export const neverDrawn = (chance: number | undefined): boolean => chance === 0;
+
 // A fixed inventory gives entries individually, so its roll count is irrelevant.
 export function canGive(table: LootTable, entry: LootEntry): boolean {
   if (entry.quantity.max <= 0) return false;
-  if (entry.odds._tag === "Stated" && entry.odds.value <= 0) return false;
-  if (table.chance !== undefined && table.chance <= 0) return false;
+  if (entry.odds._tag === "Stated" && neverDrawn(entry.odds.value)) return false;
+  if (neverDrawn(table.chance)) return false;
   if (entry.odds._tag === "Pool" && table.fixed !== true && table.rolls.max <= 0) return false;
   const low = Math.max(entry.minLevel ?? 0, table.minLevel ?? 0);
   return low <= Math.min(entry.maxLevel ?? Infinity, table.maxLevel ?? Infinity);
@@ -75,7 +78,7 @@ export function contentsOf(details: ContainerDetails, tables: ReadonlyMap<LootTa
       (allParams || param.alwaysPresent) && takesAll(param.use, param.tables.length);
     for (const [offset, ref] of param.tables.entries()) {
       const table = tables.get(ref.table);
-      if (table === undefined || (ref.chance !== undefined && ref.chance <= 0)) continue;
+      if (table === undefined || neverDrawn(ref.chance)) continue;
       const certain =
         guaranteedParam &&
         (ref.chance ?? CERTAIN_CHANCE) >= CERTAIN_CHANCE &&
