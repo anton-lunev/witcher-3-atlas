@@ -6,7 +6,28 @@ import { defineConfig } from "vite";
 
 export default defineConfig(({ isSsrBuild }) => ({
   // The prerender bundle needs no copy of the game data.
-  ...(isSsrBuild === true ? { build: { copyPublicDir: false } } : {}),
+  build:
+    isSsrBuild === true
+      ? { copyPublicDir: false }
+      : {
+          manifest: true,
+          rolldownOptions: {
+            output: {
+              codeSplitting: {
+                // Consolidate only shared static imports. Lazy routes keep their own dependencies.
+                groups: [
+                  {
+                    name: "effect",
+                    test: /node_modules\/effect\//u,
+                    tags: ["$initial"],
+                    priority: 2,
+                  },
+                  { name: "startup", tags: ["$initial"], minShareCount: 2, priority: 1 },
+                ],
+              },
+            },
+          },
+        },
   plugins: [
     react({ compiler: true }),
     tailwindcss(),

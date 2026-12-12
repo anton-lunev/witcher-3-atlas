@@ -52,6 +52,10 @@ Pin every dependency to an exact version.
 
 ### Entry bundle size
 
+CI runs `tools/validate-dist.ts` after the fixture build. The limits in `tools/initial-assets.ts` count the gzip size of each built JavaScript and CSS response once per page, following the Vite manifest's static imports. The home, about, index, region, item and bestiary graphs include their own route chunks. The last three also include the map, with separate allowances for the phone sheet, Russian catalogue and WebMCP bridge where applicable. The font count and bytes cover the entire build.
+
+The prerender links the route styles and preloads its modules and first data files. Item and bestiary entries share a region frame, so hydration starts the matching dialog chunk and its data once the address identifies the entry type. The route waits for the map module while TanStack shows `RegionPending` during navigation. Direct visits keep the prerendered frame or entry visible during that wait.
+
 Measured on 2026-12-09 with `rollup-plugin-visualizer` 7.3.0. Run `ATLAS_BUNDLE_REPORT=1 pnpm run build` to write `reference/bundle/stats.yml`. The table sums module sizes in bytes, using the last `node_modules/` path segment to identify the package. The static graph includes the entry and all of its static JavaScript imports. The visualizer reports rendered module sizes before final minification and compresses each module separately.
 
 | Package or source | Entry rendered | Entry gzip | Static graph rendered | Static graph gzip |
