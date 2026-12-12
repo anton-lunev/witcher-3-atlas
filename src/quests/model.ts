@@ -19,7 +19,7 @@ import type {
 } from "../data/schema.ts";
 import { levelShown, type IndoorAt, type LevelBadge } from "../interiors/plans.ts";
 import { fold, tokenize } from "../search/normalize.ts";
-import { chainLevels } from "./chain-levels.ts";
+import { questChain } from "./chain-levels.ts";
 
 export interface Marker {
   readonly quest: QuestId;
@@ -328,6 +328,20 @@ export interface JournalEntry {
   readonly title: string;
 }
 
+export function groupJournal<E extends JournalEntry, K>(
+  entries: ReadonlyArray<E>,
+  keyOf: (entry: E) => K,
+) {
+  const groups = new Map<K, Array<E>>();
+  for (const entry of entries) {
+    const key = keyOf(entry);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [entry]);
+    else group.push(entry);
+  }
+  return groups;
+}
+
 export function orderJournal<E extends JournalEntry>(
   entries: ReadonlyArray<E>,
   order: JournalOrder,
@@ -336,6 +350,7 @@ export function orderJournal<E extends JournalEntry>(
   const collator = new Intl.Collator(language);
   const byTitle = (left: JournalEntry, right: JournalEntry) =>
     collator.compare(left.title, right.title);
+  if (order === "title") return entries.toSorted(byTitle);
   const { levels, predecessors, successors } = linksOf(entries);
   const levelOf = ({ quest }: JournalEntry) => levels.get(quest.id) ?? Infinity;
   const leads = ({ quest }: JournalEntry) => successors.get(quest.id)?.length ?? 0;
@@ -344,19 +359,13 @@ export function orderJournal<E extends JournalEntry>(
     (left.quest.part ?? 0) - (right.quest.part ?? 0) ||
     leads(right) - leads(left) ||
     byTitle(left, right);
-  if (order === "title") return entries.toSorted(byTitle);
   if (entries.some(({ quest }) => quest.type !== "main")) return entries.toSorted(byLevel);
   return storyOrder(entries, byLevel, predecessors);
 }
 
 // A quest's links among the listed ones: its `after`, and part N of a title follows part N - 1. A
 // quest without a level sorts at the level its chain gives it (docs/ui.md §6.13, Journal order).
-function linksOf(entries: ReadonlyArray<JournalEntry>): {
-  readonly levels: ReadonlyMap<QuestId, number>;
-  readonly predecessors: ReadonlyMap<QuestId, ReadonlyArray<QuestId>>;
-  readonly successors: ReadonlyMap<QuestId, ReadonlyArray<QuestId>>;
-} {
-  const listed = new Set(entries.map(({ quest }) => quest.id));
+function linksOf(entries: ReadonlyArray<JournalEntry>) {
   const parts = new Map(
     entries.flatMap(({ quest, title }) =>
       quest.part === undefined ? [] : [[`${title}/${quest.part}`, quest.id] as const],
@@ -367,15 +376,10 @@ function linksOf(entries: ReadonlyArray<JournalEntry>): {
     const after = [
       ...(quest.after ?? []).map(({ quest: id }) => id),
       ...(part === undefined ? [] : [part]),
-    ].filter((id) => listed.has(id));
+    ];
     return { id: quest.id, level: quest.level ?? quest.chainLevel, after };
   });
-  const successors = new Map<QuestId, Array<QuestId>>();
-  for (const { id, after } of chain) {
-    for (const before of after) successors.set(before, [...(successors.get(before) ?? []), id]);
-  }
-  const predecessors = new Map(chain.map(({ id, after }) => [id, after]));
-  return { levels: chainLevels(chain), predecessors, successors };
+  return questChain(chain);
 }
 
 // Quests that name each other as predecessors, directly or round a loop, are one unit (Tarjan's
@@ -385,27 +389,25 @@ function unitsOf(
   predecessors: ReadonlyMap<QuestId, ReadonlyArray<QuestId>>,
 ): ReadonlyMap<QuestId, number> {
   const index = new Map<QuestId, number>();
-  const low = new Map<QuestId, number>();
   const stack: Array<QuestId> = [];
   const units = new Map<QuestId, number>();
-  const visit = (id: QuestId): void => {
-    index.set(id, index.size);
-    low.set(id, index.get(id)!);
+  const visit = (id: QuestId): number => {
+    const start = index.size;
+    index.set(id, start);
     stack.push(id);
+    let low = start;
     for (const before of predecessors.get(id) ?? []) {
-      if (!index.has(before)) {
-        visit(before);
-        low.set(id, Math.min(low.get(id)!, low.get(before)!));
-      } else if (!units.has(before) && stack.includes(before)) {
-        low.set(id, Math.min(low.get(id)!, index.get(before)!));
+      const seen = index.get(before);
+      if (seen === undefined) low = Math.min(low, visit(before));
+      else if (!units.has(before)) low = Math.min(low, seen);
+    }
+    if (low === start) {
+      for (let member = stack.pop(); member !== undefined; member = stack.pop()) {
+        units.set(member, start);
+        if (member === id) break;
       }
     }
-    if (low.get(id) !== index.get(id)) return;
-    const unit = units.size;
-    for (let member = stack.pop(); member !== undefined; member = stack.pop()) {
-      units.set(member, unit);
-      if (member === id) break;
-    }
+    return low;
   };
   for (const id of ids) if (!index.has(id)) visit(id);
   return units;
@@ -423,26 +425,21 @@ function storyOrder<E extends JournalEntry>(
     entries.map(({ quest }) => quest.id),
     predecessors,
   );
-  const unitOf = ({ quest }: JournalEntry) => units.get(quest.id);
-  const placed = new Set<QuestId>();
-  const left = entries.toSorted(byLevel);
+  const pending = groupJournal(entries.toSorted(byLevel), ({ quest }) => units.get(quest.id));
   const ordered: Array<E> = [];
-  while (left.length > 0) {
-    const ready = left.find((entry) =>
-      left
-        .filter((other) => unitOf(other) === unitOf(entry))
-        .every(({ quest }) =>
-          (predecessors.get(quest.id) ?? []).every(
-            (before) => placed.has(before) || units.get(before) === unitOf(entry),
-          ),
-        ),
+  while (pending.size > 0) {
+    const ready = [...pending].find(([unit, members]) =>
+      members.every(({ quest }) =>
+        (predecessors.get(quest.id) ?? []).every((before) => {
+          const other = units.get(before);
+          return other === unit || !pending.has(other);
+        }),
+      ),
     );
     if (ready === undefined) break;
-    for (const member of left.filter((other) => unitOf(other) === unitOf(ready))) {
-      left.splice(left.indexOf(member), 1);
-      placed.add(member.quest.id);
-      ordered.push(member);
-    }
+    const [unit, members] = ready;
+    pending.delete(unit);
+    ordered.push(...members);
   }
   return ordered;
 }

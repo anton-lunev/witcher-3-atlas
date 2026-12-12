@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootIndex } from "../data/loot-contents.ts";
-import type { CountRange, ItemId, LootFile, LootTableId, StringsFile } from "../data/schema.ts";
-import { formatNumber } from "../i18n/numbers.ts";
-import { Entries } from "../ui/LootEntries.tsx";
-import { ItemLine, lineContexts } from "../ui/ItemList.tsx";
+import type { ItemId, LootFile, LootTableId, StringsFile } from "../data/schema.ts";
+import { useRange } from "../ui/LootEntries.tsx";
+import { MonsterLoot } from "./MonsterLoot.tsx";
 import { dropsOf } from "./model.ts";
 import { useNamedItems } from "./useNamedItems.ts";
 
@@ -18,83 +17,34 @@ export function MonsterDrops(props: {
   readonly loot: LootFile | undefined;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
-  const Subheading = props.Heading === "h4" ? "h5" : "h6";
-  const { t, i18n } = useTranslation();
-  const loot = lootIndex(props.loot);
+  const { t } = useTranslation();
+  const range = useRange();
+  const { items, tables } = lootIndex(props.loot);
   const carries = props.carries ?? [];
-  const { guaranteed, possible, pools } = dropsOf(props.drops, loot.tables, props.uncertain);
-  const { items, strings } = useNamedItems(
-    [
-      ...carries,
-      ...[...guaranteed, ...pools.flatMap((pool) => pool.entries), ...possible].map(
-        ({ item }) => item,
-      ),
-    ],
-    loot.items,
-    props.strings,
-  );
-  if ((props.drops.length === 0 && carries.length === 0) || props.loot === undefined) return null;
-  const number = (value: number) => formatNumber(value, i18n.language);
-  const rolls = ({ min, max }: CountRange) =>
-    t("catalog.rolls", {
-      number:
-        min === max ? number(min) : t("catalog.range", { min: number(min), max: number(max) }),
-    });
+  const { guaranteed, possible, pools } = dropsOf(props.drops, tables, props.uncertain);
   const groups = [
     { key: "always", heading: t("catalog.always"), entries: guaranteed },
-    ...pools.map((pool) => ({ key: pool.id, heading: rolls(pool.rolls), entries: pool.entries })),
+    ...pools.map(({ id, rolls, entries }) => ({
+      key: id,
+      heading: t("catalog.rolls", { number: range(rolls) }),
+      entries,
+    })),
     { key: "may", heading: t("monster.mayDrop"), entries: possible },
-  ]
-    .filter(({ entries }) => entries.length > 0)
-    .map((group) => ({
-      ...group,
-      section: t("monster.dropGroup", { group: group.heading, name: props.name }),
-    }));
-  if (groups.length === 0 && carries.length === 0) return null;
-  const carried = t("monster.dropGroup", { group: t("monster.full.carries"), name: props.name });
-  const [carriedContexts, ...contexts] = lineContexts(
-    [
-      { section: carried, ids: carries },
-      ...groups.map(({ section, entries }) => ({ section, ids: entries.map(({ item }) => item) })),
-    ],
+  ];
+  const catalog = useNamedItems(
+    [...carries, ...groups.flatMap(({ entries }) => entries.map(({ item }) => item))],
     items,
-    strings,
+    props.strings,
   );
-  const label = t("monster.dropsOf", { name: props.name });
+  if (props.loot === undefined) return null;
   return (
-    <section aria-label={label} className="grid gap-w3-heading">
-      <props.Heading className="text-w3-title w3-type-counter">{t("monster.drops")}</props.Heading>
-      {carries.length === 0 ? null : (
-        <div className="grid gap-w3-heading">
-          <Subheading className="text-w3-sub">{t("monster.full.carries")}</Subheading>
-          <ul>
-            {carries.map((id, row) => (
-              <ItemLine
-                key={id}
-                id={id}
-                item={items.get(id)}
-                context={carriedContexts?.[row]}
-                loot={props.loot}
-                strings={strings}
-                section={carried}
-              />
-            ))}
-          </ul>
-        </div>
-      )}
-      {groups.map((group, index) => (
-        <div key={group.key} className="grid gap-w3-heading">
-          <Subheading className="text-w3-sub">{group.heading}</Subheading>
-          <Entries
-            entries={group.entries}
-            items={items}
-            loot={props.loot}
-            strings={strings}
-            section={group.section}
-            contexts={contexts[index]}
-          />
-        </div>
-      ))}
-    </section>
+    <MonsterLoot
+      Heading={props.Heading}
+      name={props.name}
+      loot={props.loot}
+      catalog={catalog}
+      carries={carries}
+      groups={groups}
+    />
   );
 }

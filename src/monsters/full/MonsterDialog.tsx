@@ -4,7 +4,7 @@ import type { AtlasEntry, BestiaryId, RegionId, StringsFile } from "../../data/s
 import { useCopyLink } from "../../state/useCopyLink.ts";
 import { CardHeader } from "../../ui/CardHeader.tsx";
 import { EntryDialogShell } from "../../ui/GameDialog.tsx";
-import { entryName, type BestiaryIndex } from "../model.ts";
+import { entryName, missingEntryText, type BestiaryIndex } from "../model.ts";
 import type { MonsterEntry } from "./MonsterEntry.tsx";
 
 export function MonsterDialog(props: {
@@ -56,11 +56,7 @@ export function MonsterDialog(props: {
       <div className="min-h-0 overflow-y-auto overscroll-contain p-w3-inset w3-scroll">
         {entry === undefined || index === undefined ? (
           <p role="status" className="text-w3-body w3-type-body">
-            {props.failed
-              ? t("monster.browse.failed")
-              : index === undefined
-                ? t("monster.browse.loading")
-                : t("monster.view.unknown")}
+            {missingEntryText(index, props.failed, t)}
           </p>
         ) : (
           <Suspense

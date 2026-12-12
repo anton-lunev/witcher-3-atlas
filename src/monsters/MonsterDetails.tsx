@@ -21,9 +21,6 @@ import { traitNames } from "./trait-names.ts";
 import { SpawnImmunities, SpawnResistances, SpawnTraitLine } from "./SpawnTraits.tsx";
 import { Weaknesses } from "./Weaknesses.tsx";
 
-// One bestiary entry: its icon, name, family and level, what it is weak to, what it drops, its
-// contracts and its bestiary text. The card shows one per entry of a spawn; the monster view shows
-// one alone (docs/ui.md section 6.28).
 export function MonsterDetails(props: {
   readonly Heading: "h3" | "h4";
   readonly entry: BestiaryEntry;
@@ -35,8 +32,6 @@ export function MonsterDetails(props: {
   // The spawn's templates' level; `playerLevel`, a save's, which enemy upscaling raises it to.
   readonly level?: LevelRange | undefined;
   readonly playerLevel?: number | undefined;
-  // `totalSpawnLimit`, how many the spawn makes in all.
-  readonly limit?: number | undefined;
   readonly traits?: MonsterSpawnEntry | undefined;
   readonly known?: boolean | undefined;
   readonly unlocked?: ReadonlySet<string> | undefined;
@@ -44,14 +39,13 @@ export function MonsterDetails(props: {
   readonly onShowAll?: (() => void) | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const { entry, index, strings } = props;
+  const { entry, index, strings, traits } = props;
+  const limit = traits?.limit;
   const Subheading = props.Heading === "h3" ? "h4" : "h5";
   const name = props.displayName ?? entryName(entry, strings);
   const controlName = props.controlName ?? name;
   const names = traitNames(index.file.labels, strings, t);
-  const family = familyOf(index, entry);
-  const kind = family === undefined ? undefined : familyName(family, strings);
-  const number = (value: number) => formatNumber(value, i18n.language);
+  const kind = familyName(familyOf(index, entry), strings);
   const level = props.level === undefined ? undefined : levelLabel(props.level, t, i18n.language);
   const upscaled =
     props.level === undefined || props.playerLevel === undefined
@@ -77,12 +71,10 @@ export function MonsterDetails(props: {
                   })}
             </p>
           )}
-          {props.traits === undefined ? null : (
-            <SpawnTraitLine traits={props.traits} names={names} />
-          )}
-          {props.limit === undefined ? null : (
+          {traits === undefined ? null : <SpawnTraitLine traits={traits} names={names} />}
+          {limit === undefined ? null : (
             <p className={SUB_TEXT}>
-              {t("monster.limit", { count: props.limit, number: number(props.limit) })}
+              {t("monster.limit", { count: limit, number: formatNumber(limit, i18n.language) })}
             </p>
           )}
           {props.known === true ? <p className="text-w3-quest">{t("monster.known")}</p> : null}
@@ -95,30 +87,18 @@ export function MonsterDetails(props: {
         loot={props.loot}
         strings={strings}
       />
-      {props.traits === undefined ? null : (
+      {traits === undefined ? null : (
         <>
-          <SpawnResistances
-            Heading={Subheading}
-            traits={props.traits}
-            name={controlName}
-            names={names}
-          />
-          <SpawnImmunities
-            Heading={Subheading}
-            traits={props.traits}
-            name={controlName}
-            names={names}
-          />
+          <SpawnResistances Heading={Subheading} traits={traits} name={controlName} names={names} />
+          <SpawnImmunities Heading={Subheading} traits={traits} name={controlName} names={names} />
         </>
       )}
       <MonsterDrops
         Heading={Subheading}
         // The spawn's own templates' tables where the extract gives them, not every kind's of the entry.
-        drops={props.traits?.drops ?? entry.drops}
-        carries={props.traits?.carries}
-        uncertain={
-          props.traits?.drops === undefined ? entry.uncertainDrops : props.traits.uncertainDrops
-        }
+        drops={traits?.drops ?? entry.drops}
+        carries={traits?.carries}
+        uncertain={traits?.drops === undefined ? entry.uncertainDrops : traits.uncertainDrops}
         name={controlName}
         loot={props.loot}
         strings={strings}

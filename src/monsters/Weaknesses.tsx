@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { lootIndex } from "../data/loot-contents.ts";
 import type { BestiaryWeakness, LootFile, StringsFile } from "../data/schema.ts";
 import { ItemLine, LINE_TEXT, lineContexts } from "../ui/ItemList.tsx";
-import { signName } from "./model.ts";
+import { signName, weaknessItems } from "./model.ts";
 import { useNamedItems } from "./useNamedItems.ts";
 
 // What the game's bestiary lists under an entry, in its order: items open their view, signs read
@@ -16,9 +16,7 @@ export function Weaknesses(props: {
   readonly strings: StringsFile | undefined;
 }): ReactNode {
   const { t } = useTranslation();
-  const ids = props.weaknesses.flatMap((weakness) =>
-    weakness._tag === "Item" ? [weakness.item] : [],
-  );
+  const ids = weaknessItems(props.weaknesses);
   const { items, strings } = useNamedItems(ids, lootIndex(props.loot).items, props.strings);
   if (props.weaknesses.length === 0) return null;
   const section = t("monster.weaknessesOf", { name: props.name });

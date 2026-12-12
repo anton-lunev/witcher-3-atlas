@@ -1,4 +1,4 @@
-export interface ChainQuest<Id> {
+interface ChainQuest<Id> {
   readonly id: Id;
   readonly level: number | undefined;
   readonly after: ReadonlyArray<Id>;
@@ -7,6 +7,10 @@ export interface ChainQuest<Id> {
 // A quest without a level takes its nearest predecessor's, else its nearest successor's, passed on
 // along the chain (docs/ui.md §6.13, Journal order); links to quests not given are left out.
 export function chainLevels<Id>(quests: ReadonlyArray<ChainQuest<Id>>): ReadonlyMap<Id, number> {
+  return questChain(quests).levels;
+}
+
+export function questChain<Id>(quests: ReadonlyArray<ChainQuest<Id>>) {
   const given = new Set(quests.map(({ id }) => id));
   const predecessors = new Map<Id, ReadonlyArray<Id>>();
   const successors = new Map<Id, Array<Id>>();
@@ -45,5 +49,5 @@ export function chainLevels<Id>(quests: ReadonlyArray<ChainQuest<Id>>): Readonly
     });
     levels = new Map([...known, ...found]);
   }
-  return levels;
+  return { levels, predecessors, successors };
 }
