@@ -62,7 +62,7 @@ test("a list filter owns Escape while it has text", async ({ page }) => {
     en.monster.browse.tab,
   ]) {
     await page.getByRole("tab", { name }).click();
-    const filter = page.getByRole("searchbox");
+    const filter = page.getByRole("tabpanel", { name }).getByRole("searchbox");
     await filter.fill("q?f/n");
     await filter.press("Escape");
     await expect(filter).toHaveValue("");

@@ -15,6 +15,7 @@ for (const visit of ["direct", "from home"]) {
       await gate;
       await route.continue();
     });
+    const frame = page.locator(".w3-map-pending");
     try {
       if (visit === "direct") {
         // Quests have no HTML preload. Their request proves the atoms started before the map.
@@ -23,15 +24,18 @@ for (const visit of ["direct", "from home"]) {
         expect((await quests).ok()).toBe(true);
       } else {
         await page.goto("/");
+        const manifest = page.waitForResponse(/\/fixture-land\/manifest\.[^/]+\.json$/u);
         await page.getByRole("link", { name: "Fixture Land" }).click();
-        await expect(page.locator(".w3-map-pending img")).toBeVisible();
+        expect((await manifest).ok()).toBe(true);
       }
-      await expect(page.getByText(en.region.loading)).toBeVisible();
+      await expect(frame.getByText("Fixture Land")).toBeVisible();
+      await expect(frame.getByText(en.region.loading)).toBeVisible();
+      await expect(frame.locator("img")).toHaveCount(0);
     } finally {
       release();
     }
     await expect(page.locator(".atlas-map canvas").first()).toBeVisible();
-    await expect(page.getByText(en.region.loading)).toBeHidden();
+    await expect(frame).toBeHidden();
   });
 }
 
