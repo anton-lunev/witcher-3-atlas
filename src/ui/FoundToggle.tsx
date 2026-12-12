@@ -44,7 +44,7 @@ export function FoundToggle(props: {
   const toggle = (
     <label
       title={dense ? (decides ? t("save.decides") : props.label) : undefined}
-      className={`${dense ? `${FILTER_CONTROL} min-h-8.75 border border-w3-frame w3-type-counter gap-1 pe-2 ps-0.5` : `${CONTROL} ${CONTROL_PAD_X} ${CONTROL_GAP} cursor-pointer transition-colors ease-out`} w3-sel-check relative inline-flex shrink-0 items-center has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent has-disabled:cursor-default ${colour} ${props.className ?? ""}`}
+      className={`${dense ? `${FILTER_CONTROL} min-h-8.75 border border-w3-frame w3-type-counter px-1.25` : `${CONTROL} ${CONTROL_PAD_X} ${CONTROL_GAP} cursor-pointer transition-colors ease-out`} w3-sel-check relative inline-flex shrink-0 items-center has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent has-disabled:cursor-default ${colour} ${props.className ?? ""}`}
     >
       <GameCheckbox
         label={myMark ? t("save.myMarkFor", { name: props.name ?? props.label }) : props.label}

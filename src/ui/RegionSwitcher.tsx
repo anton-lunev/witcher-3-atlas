@@ -8,7 +8,7 @@ import { successOf, useOptionalDataAtom, worldViewAtom } from "../data/atlas-dat
 import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
 import { worldPlaces } from "../data/world-places.ts";
 import { formatList } from "../i18n/numbers.ts";
-import { CONTROL_GAP, HEADER_LINE, CONTROL_FRAME } from "./classes.ts";
+import { CONTROL_FRAME, CONTROL_GAP, CONTROL_PAD_X, HEADER_LINE } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { useTruncatedTitle } from "./truncated-title.ts";
 
@@ -87,7 +87,7 @@ export function RegionSwitcher(props: {
                     currentMap={current}
                   />
                 }
-                className="w3-sel-map flex min-h-12 cursor-pointer items-center gap-2.5 bg-w3-list-band px-2.5 py-1 transition-colors ease-out w3-type-row hover:bg-w3-row-hover hover:text-w3-bright aria-[current=page]:text-w3-bright data-[highlighted]:after:visible"
+                className={`w3-sel-map flex min-h-12 cursor-pointer items-center ${CONTROL_GAP} bg-w3-list-band ${CONTROL_PAD_X} py-1 transition-colors ease-out w3-type-row hover:bg-w3-row-hover hover:text-w3-bright aria-[current=page]:text-w3-bright data-[highlighted]:after:visible`}
               >
                 {hub === undefined ? (
                   <span aria-hidden="true" className="h-10 w-11 shrink-0" />
