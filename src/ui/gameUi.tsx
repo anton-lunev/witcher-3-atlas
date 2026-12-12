@@ -49,7 +49,7 @@ export function installGameUi(
   }
 }
 
-export interface GameSymbols {
+interface GameSymbols {
   readonly symbols: ReadonlyMap<string, UiSymbolArt>;
   readonly pixelRatio: number;
 }

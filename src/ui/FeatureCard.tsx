@@ -19,14 +19,7 @@ import {
   questsStartedAt,
   textOf,
 } from "../data/names.ts";
-import type {
-  Feature,
-  FeatureId,
-  MerchantId,
-  Quest,
-  QuestIndex,
-  RegionId,
-} from "../data/schema.ts";
+import type { Feature, FeatureId, MerchantId, Quest, RegionId } from "../data/schema.ts";
 import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
 import { cardExpandedAtom } from "../state/preferences.ts";
@@ -84,6 +77,15 @@ export function FeatureCard({
     props.onGoInside !== undefined &&
     footerToggle &&
     guideSites.length === 1;
+  const progress =
+    props.progressKey === undefined
+      ? undefined
+      : {
+          progressKey: props.progressKey,
+          label: t("progress.markFeature", { name: props.title }),
+          name: props.title,
+          keyShortcut: props.progressShortcut,
+        };
   const hasActions = props.onGoInside !== undefined || footerToggle || guideSites.length > 0;
   function watchHeight(content: HTMLElement | null) {
     if (props.floating !== true) return;
@@ -141,18 +143,7 @@ export function FeatureCard({
             }
           : {})}
         close={{ label: t("feature.close"), onClose: props.onClose }}
-        {...(props.progressKey === undefined
-          ? {}
-          : {
-              check: (
-                <FoundHeaderCheck
-                  progressKey={props.progressKey}
-                  label={t("progress.markFeature", { name: props.title })}
-                  name={props.title}
-                  keyShortcut={props.progressShortcut}
-                />
-              ),
-            })}
+        check={progress === undefined ? undefined : <FoundHeaderCheck {...progress} />}
         {...(props.floating === true ? { probeRef: titleProbe } : {})}
       />
       {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. The
@@ -186,14 +177,8 @@ export function FeatureCard({
           {props.onGoInside === undefined ? null : (
             <Button onClick={props.onGoInside}>{t("feature.goInside")}</Button>
           )}
-          {props.progressKey === undefined || !footerToggle ? null : (
-            <FoundToggle
-              progressKey={props.progressKey}
-              {...(compactActions ? { text: t("progress.found") } : {})}
-              label={t("progress.markFeature", { name: props.title })}
-              name={props.title}
-              keyShortcut={props.progressShortcut}
-            />
+          {progress === undefined || !footerToggle ? null : (
+            <FoundToggle {...progress} {...(compactActions ? { text: t("progress.found") } : {})} />
           )}
           {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
         </ActionRow>
@@ -220,13 +205,12 @@ function FeatureDetails({
   const quests = successOf(useDataAtom(questsAtom(region)));
   const description = featureDescription(feature, strings, legend, entrance === undefined);
   const starting = quests === undefined ? [] : questsStartedAt(quests.quests, feature.id);
-  const started = questItems(starting, quests);
+  const started = questItems(starting);
   // A treasure the journal's objectives lead to, linked by the quest's own data (docs/ui.md §6.8).
   const leading = questItems(
     quests === undefined
       ? []
       : questsLeadingTo(quests.quests, feature).filter((quest) => !starting.includes(quest)),
-    quests,
   );
   if (
     description === undefined &&
@@ -235,11 +219,12 @@ function FeatureDetails({
     entrance === undefined
   )
     return null;
-  function questItems(list: ReadonlyArray<Quest>, index: QuestIndex | undefined) {
+  function questItems(list: ReadonlyArray<Quest>) {
+    if (quests === undefined) return [];
     return list.flatMap((quest) => {
       const title = textOf(strings, quest.titleStringId);
-      if (title === undefined || index === undefined) return [];
-      return [{ quest, title, level: questLevelText(quest, index, strings, i18n.language) }];
+      if (title === undefined) return [];
+      return [{ quest, title, level: questLevelText(quest, quests, strings, i18n.language) }];
     });
   }
   const questList = (items: typeof started, label: string) => (

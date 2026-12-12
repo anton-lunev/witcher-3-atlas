@@ -1,13 +1,7 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ReactNode } from "react";
-import {
-  CONTROL,
-  CONTROL_GAP,
-  CONTROL_PAD_X,
-  CONTROL_PAD_X_COMPACT,
-  CONTROL_SIZE,
-} from "./classes.ts";
+import { CONTROL, CONTROL_DENSITY, CONTROL_GAP, CONTROL_PAD_X, CONTROL_SIZE } from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 
@@ -32,11 +26,7 @@ const checkControl = cva(ROW, {
       // A dense row's lone box sits in the middle of its frame (docs/ui.md §9.6).
       dense: `${FILTER_CONTROL} min-h-8.75 pointer-coarse:min-w-11 justify-center border border-w3-frame w3-type-counter px-1.25 ${FOUND}`,
     },
-    size: {
-      default: "",
-      // Below 64 rem the place card's actions fit one row at 360 px (docs/ui.md §6.8, Actions).
-      compact: CONTROL_PAD_X_COMPACT,
-    },
+    size: CONTROL_DENSITY,
     disabledTone: { default: null, dim: null },
   },
   compoundVariants: [
@@ -76,7 +66,7 @@ export function CheckLabel(props: {
 
 export function CheckControl(props: {
   readonly variant: Variant;
-  readonly size?: "default" | "compact";
+  readonly size?: keyof typeof CONTROL_DENSITY;
   readonly disabledTone?: "default" | "dim";
   readonly label?: string | undefined;
   readonly text?: string | undefined;

@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
-import { AsyncResult } from "effect/reactivity";
+import { successOf } from "../data/atlas-data.ts";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, buttonVariants } from "../components/ui/button.tsx";
@@ -102,8 +102,7 @@ function ProgressDialog({
   const clearProgressFile = useAtomSet(clearProgressFileAtom, { mode: "promise" });
   const snapshotSaves = useAtomSet(snapshotSavesAtom, { mode: "promise" });
   const restoreSaves = useAtomSet(restoreSavesAtom, { mode: "promise" });
-  const sourceResult = useAtomValue(saveSourceAtom);
-  const source = AsyncResult.isSuccess(sourceResult) ? sourceResult.value : undefined;
+  const source = successOf(useAtomValue(saveSourceAtom));
   const fileHint = useId();
   const [files, setFiles] = useState<Array<File>>([]);
   const [status, setStatus] = useState<ImportStatus>();
@@ -115,7 +114,6 @@ function ProgressDialog({
   const exportRaw =
     storage.status === "future" || storage.status === "invalid" ? storage.raw : undefined;
   const exportFile = (): void => {
-    if (atlasBuild === undefined && exportRaw === undefined) return;
     const text =
       exportRaw ??
       (atlasBuild === undefined
@@ -199,23 +197,26 @@ function ProgressDialog({
     setConfirmReset(false);
     if (cleared) setStatus({ kind: "reset" });
   };
-  const message =
-    status?.kind === "imported"
-      ? t("progress.imported", {
+  function importMessage() {
+    switch (status?.kind) {
+      case "imported":
+        return t("progress.imported", {
           count: status.imported,
           number: formatNumber(status.imported, i18n.language),
-        })
-      : status?.kind === "tooLarge"
-        ? t("progress.tooLarge", { size: formatNumber(IMPORT_LIMIT_MIB, i18n.language) })
-        : status?.kind === "invalid"
-          ? t("progress.invalid")
-          : status?.kind === "unavailable"
-            ? t("progress.unavailable")
-            : status?.kind === "reset"
-              ? t("progress.resetDone")
-              : pending && !confirmReset
-                ? t("progress.importing")
-                : undefined;
+        });
+      case "tooLarge":
+        return t("progress.tooLarge", { size: formatNumber(IMPORT_LIMIT_MIB, i18n.language) });
+      case "invalid":
+        return t("progress.invalid");
+      case "unavailable":
+        return t("progress.unavailable");
+      case "reset":
+        return t("progress.resetDone");
+      default:
+        return pending && !confirmReset ? t("progress.importing") : undefined;
+    }
+  }
+  const message = importMessage();
   const savePending = saveImportState.kind === "importing";
   return (
     <GameDialogPanel

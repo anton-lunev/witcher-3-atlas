@@ -472,8 +472,7 @@
   text-transform: uppercase;
 }
 @utility w3-type-title {
-  font-size: calc(var(--w3-size-title) * var(--w3-type-scale));
-  line-height: 1.1;
+  @apply w3-type-heading;
   text-transform: uppercase;
 }
 @utility w3-type-heading {
@@ -503,8 +502,7 @@
   line-height: 1.15;
 }
 @utility w3-type-sub {
-  font-size: calc(var(--w3-size-row) * var(--w3-type-scale));
-  line-height: 1.15;
+  @apply w3-type-row;
 }
 @utility w3-type-counter {
   font-size: calc(var(--w3-size-counter) * var(--w3-type-scale));
@@ -588,6 +586,21 @@
   text-shadow: var(--w3-pin-label-shadow), var(--w3-pin-label-shadow);
 }
 
+@utility w3-frame-art {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border: var(--w3-line) solid transparent;
+  border-image-repeat: stretch;
+}
+
+@utility w3-frame-image {
+  @apply w3-frame-art;
+  border-image-source: var(--_src);
+  border-image-slice: var(--_slice);
+  border-image-width: calc(var(--_slice) * var(--w3-line));
+}
+
 /* Nine-slice game frames painted on pseudo-elements so host layout and focus stay untouched (docs/ui.md section 4.1). */
 @layer components {
   .w3-frame,
@@ -595,30 +608,12 @@
   .w3-frame-header-down,
   .w3-frame-dialog,
   .w3-frame-input,
-  .w3-frame-input-area,
-  .w3-sel-map,
-  .w3-sel-journal,
-  .w3-sel-objective,
-  .w3-sel-tracker,
-  .w3-sel-header,
-  .w3-sel-check {
+  .w3-frame-input-area {
     position: relative;
-  }
-  .w3-frame::before,
-  .w3-frame-header::before,
-  .w3-frame-header-down::before,
-  .w3-frame-dialog::before,
-  .w3-frame-input::before,
-  .w3-frame-input-area::before {
-    content: "";
-    position: absolute;
-    inset: var(--w3-frame-inset, 0);
-    pointer-events: none;
-    border: var(--w3-line) solid transparent;
-    border-image-source: var(--_src);
-    border-image-slice: var(--_slice);
-    border-image-width: calc(var(--_slice) * var(--w3-line));
-    border-image-repeat: stretch;
+    &::before {
+      @apply w3-frame-image;
+      inset: var(--w3-frame-inset, 0);
+    }
   }
   .w3-frame::before {
     --_src: var(--w3-frame-map);
@@ -651,32 +646,24 @@
     isolation: isolate;
   }
   .w3-tab[aria-selected="true"]::before {
-    content: "";
-    position: absolute;
+    @apply w3-frame-art;
     /* The band's file is 3.3 px wider and 0.8 px taller than its clipped bitmap (docs/ui.md section 12). */
     inset: 0 calc(-3.3 * var(--w3-line)) calc(-0.8 * var(--w3-line)) 0;
     z-index: -1;
-    pointer-events: none;
-    border: var(--w3-line) solid transparent;
     border-image-source: var(--w3-symbol-tab-selected-band);
     border-image-slice: var(--w3-tab-band-slice) fill;
     border-image-width: calc(var(--w3-tab-band-slice) * var(--w3-line));
-    border-image-repeat: stretch;
     /* Under the band's opaque middle, so the black label stays readable without the game's art. */
     padding: calc(3 * var(--w3-line));
     background: var(--w3-arrow-tab) content-box;
   }
 
   .w3-key::before {
-    content: "";
-    position: absolute;
+    @apply w3-frame-art;
     inset: 0;
-    pointer-events: none;
-    border: var(--w3-line) solid transparent;
     border-image-source: var(--w3-frame-key);
     border-image-slice: var(--w3-frame-key-slice) fill;
     border-image-width: calc(var(--w3-frame-key-slice) * var(--w3-line));
-    border-image-repeat: stretch;
   }
   /* Hint label glow (docs/ui.md section 4.5). */
   .w3-glow {
@@ -685,24 +672,30 @@
       0 0 var(--w3-glow-blur) rgb(0 0 0 / 0.6);
   }
 
-  .w3-sel-map::after,
-  .w3-sel-journal::after,
-  .w3-sel-objective::after,
-  .w3-sel-tracker::after,
-  .w3-sel-header::after,
-  .w3-sel-check::after {
-    content: "";
-    position: absolute;
-    inset: var(--w3-sel-inset, 0);
-    width: var(--w3-sel-w, auto);
-    height: var(--w3-sel-h, auto);
-    pointer-events: none;
-    border: var(--w3-line) solid transparent;
-    border-image-source: var(--_src);
-    border-image-slice: var(--_slice);
-    border-image-width: calc(var(--_slice) * var(--w3-line));
-    border-image-repeat: stretch;
-    visibility: hidden;
+  .w3-sel-map,
+  .w3-sel-journal,
+  .w3-sel-objective,
+  .w3-sel-tracker,
+  .w3-sel-header,
+  .w3-sel-check {
+    position: relative;
+    &::after {
+      @apply w3-frame-image;
+      inset: var(--w3-sel-inset, 0);
+      width: var(--w3-sel-w, auto);
+      height: var(--w3-sel-h, auto);
+      visibility: hidden;
+    }
+    &:is(
+        [aria-selected="true"],
+        [aria-current="true"],
+        [data-selected],
+        :focus-visible,
+        :has(> input:checked),
+        :has(> input:focus-visible)
+      )::after {
+      visibility: visible;
+    }
   }
   .w3-sel-map::after {
     --_src: var(--w3-frame-select-map);
@@ -727,23 +720,6 @@
   .w3-sel-check::after {
     --_src: var(--w3-frame-check-row);
     --_slice: var(--w3-frame-check-row-slice);
-  }
-  :is(
-      .w3-sel-map,
-      .w3-sel-journal,
-      .w3-sel-objective,
-      .w3-sel-tracker,
-      .w3-sel-header,
-      .w3-sel-check
-    ):is(
-      [aria-selected="true"],
-      [aria-current="true"],
-      [data-selected],
-      :focus-visible,
-      :has(> input:checked),
-      :has(> input:focus-visible)
-    )::after {
-    visibility: visible;
   }
   /* Harness hooks for the design page: the selection frame at full or at its low alpha. */
   :is([data-pulse-frame="first"], [data-pulse-frame="first"] *)::after {
@@ -800,8 +776,7 @@
 
 /* Unlayered to override generated outline-none; outline survives forced-colors where box-shadow does not. */
 :focus-visible {
-  outline: var(--w3-focus-width) solid var(--ring);
-  outline-offset: var(--w3-focus-offset);
+  @apply w3-focus-held;
   --tw-ring-shadow: 0 0 #0000;
 }
 
@@ -836,14 +811,15 @@ img[data-decoding] {
 }
 
 .w3-tab[aria-busy="true"] {
-  @apply relative bg-w3-row-hover text-w3-bright;
+  @apply bg-w3-row-hover text-w3-bright;
 }
 
 .w3-tab[aria-busy="true"]::after {
   content: "";
-  @apply absolute inset-x-1 bottom-0 h-px bg-current transition-opacity delay-300 duration-150 ease-out starting:opacity-0;
+  @apply absolute inset-x-1 bottom-0 h-px bg-current;
 }
 
+.w3-tab[aria-busy="true"]::after,
 .w3-wait {
   @apply transition-opacity delay-300 duration-150 ease-out starting:opacity-0;
 }

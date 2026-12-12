@@ -3,7 +3,7 @@ import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { ActionDensityContext } from "../../ui/action-density.ts";
-import { CONTROL, CONTROL_INSET, CONTROL_PAD_X_COMPACT } from "../../ui/classes.ts";
+import { CONTROL, CONTROL_INSET, CONTROL_DENSITY } from "../../ui/classes.ts";
 
 const framed = `${CONTROL} w3-sel-map`;
 // The Filters toolbar fits one row at 390 px in English and Russian (docs/ui.md §9.6).
@@ -33,11 +33,7 @@ const buttonVariants = cva(
         framed: "w3-frame pointer-events-auto",
         accentOnOpen: "data-open:text-w3-accent",
       },
-      size: {
-        default: "",
-        // Below 64 rem the place card's actions fit one row at 360 px (docs/ui.md §6.8, Actions).
-        compact: CONTROL_PAD_X_COMPACT,
-      },
+      size: CONTROL_DENSITY,
     },
     compoundVariants: [
       { variant: "header", iconStyle: "default", className: "size-11 text-w3-control-text" },

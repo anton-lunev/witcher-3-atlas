@@ -4,6 +4,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { ExternalLinkIcon } from "lucide-react";
 import { use, useRef, useState, type ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { plainGameText } from "../data/names.ts";
 import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
@@ -20,7 +21,11 @@ const WIKIS = {
   },
 } as const;
 
-export function guideUrl(site: GuideSite, title: string): string {
+function guideNames(t: TFunction) {
+  return { fandom: t("guides.fandom"), fextralife: t("guides.fextralife") };
+}
+
+function guideUrl(site: GuideSite, title: string): string {
   const { base, separator } = WIKIS[site];
   return base + plainGameText(title).trim().split(/\s+/u).map(encodeURIComponent).join(separator);
 }
@@ -33,7 +38,7 @@ export function useGuideSites(title: string | undefined): ReadonlyArray<GuideSit
 // In a compact action row each link is an icon that names its site in a tooltip (docs/ui.md §6.8).
 export function GuideLinks(props: { readonly title: string }): ReactNode {
   const { t } = useTranslation();
-  const names = { fandom: t("guides.fandom"), fextralife: t("guides.fextralife") };
+  const names = guideNames(t);
   const sites = useGuideSites(props.title);
   const compact = use(ActionDensityContext) === "compact";
   if (sites.length === 0) return null;
@@ -71,7 +76,7 @@ export function GuideLinks(props: { readonly title: string }): ReactNode {
 
 export function GuideLinksSetting(): ReactNode {
   const { t } = useTranslation();
-  const names = { fandom: t("guides.fandom"), fextralife: t("guides.fextralife") };
+  const names = guideNames(t);
   const [sites, setSites] = useAtom(guideSitesAtom);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
