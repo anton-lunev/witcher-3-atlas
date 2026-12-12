@@ -2,10 +2,12 @@ import { QUEST_LEVELS_FILE, QUEST_MOUNTER_CLASS } from "../extract/quest-levels.
 import { QUEST_PINS_CLASS } from "../extract/quests.ts";
 import { FAMILY_GUID, HOUND_GUID } from "./bestiary.ts";
 import type { FixturePart } from "./build.ts";
-import { SHARED_SCENE, THANKS_SCENE } from "./quest-givers.ts";
 import { flatPicture, roomEntity } from "./interiors.ts";
 import { pinRecord } from "./pins.ts";
+import { SHARED_SCENE, THANKS_SCENE } from "./quest-givers.ts";
 import { DLC_DEFINITION_CLASS, pinFile, pinsMounter } from "./regions.ts";
+import { resource } from "./write-bundle.ts";
+import { type JournalEntry, writeJournal } from "./write-journal.ts";
 import { type Triple, writeLayer } from "./write-layer.ts";
 import {
   type FixtureChunk,
@@ -13,11 +15,11 @@ import {
   type FixtureValue,
   optionalProp,
   prop,
+  struct,
   vector,
   writeResource,
 } from "./write-resource.ts";
 
-const STARTUP = "startup.bundle";
 const WORLD = "levels/fixture_land/fixture_land.w2w";
 const QUEST_PINS = "dlc/fixturequests/data/game/hub_pins/fixture_land.w2em";
 const VAULT = "fixture_quest_vault";
@@ -54,69 +56,8 @@ interface FixtureQuest {
   readonly hunts?: ReadonlyArray<string>;
 }
 
-/** A journal entry: a chunk of `className` with `properties`, whose `children` are its child entries. */
-interface JournalEntry {
-  readonly className: string;
-  readonly properties: ReadonlyArray<FixtureProperty>;
-  readonly children?: ReadonlyArray<JournalEntry>;
-  // A `CJournalPath` chain stored after the children, outermost GUID first (`huntingQuestPath`).
-  readonly path?: { readonly field: string; readonly guids: ReadonlyArray<string> };
-}
-
 const guid = (value: string): FixtureProperty => prop("guid", "CGUID", value);
 const title = (stringId: number): FixtureProperty => prop("title", "LocalizedString", { stringId });
-
-/**
- * A `.journal`: chunk 0 is the `CJournalResource` whose `entry` points at
- * chunk 1, the root entry; then the entries in tree order. An entry's
- * `children` point at the chunks of its child entries, whose parent is the entry.
- */
-function writeJournal(root: JournalEntry): Uint8Array {
-  const chunks: Array<FixtureChunk> = [
-    {
-      className: "CJournalResource",
-      properties: [prop("entry", "handle:CJournalBase", { chunk: 1 })],
-    },
-  ];
-  const add = (
-    { className, properties, children = [], path }: JournalEntry,
-    parent: number,
-  ): number => {
-    const index = chunks.length;
-    // Held until the children have their chunk indexes.
-    chunks.push({ className, parent, properties: [] });
-    const pointers: ReadonlyArray<FixtureValue> = children.map((child) => ({
-      chunk: add(child, index),
-    }));
-    const pathAt = chunks.length;
-    (path?.guids ?? []).forEach((value, at, guids) => {
-      chunks.push({
-        className: "CJournalPath",
-        parent: at === 0 ? index : pathAt + at - 1,
-        properties: [
-          guid(value),
-          ...(at === guids.length - 1
-            ? []
-            : [prop("child", "handle:CJournalPath", { chunk: pathAt + at + 1 })]),
-        ],
-      });
-    });
-    chunks[index] = {
-      className,
-      parent,
-      properties: [
-        ...properties,
-        ...(path === undefined ? [] : [prop(path.field, "handle:CJournalPath", { chunk: pathAt })]),
-        ...(pointers.length === 0
-          ? []
-          : [prop("children", "array:2,0,ptr:CJournalContainerEntry", pointers)]),
-      ],
-    };
-    return index;
-  };
-  add(root, 0);
-  return writeResource({ chunks });
-}
 
 const mapPin = ({ tag, radius, enabledAtStartup }: FixtureMapPin): JournalEntry => ({
   className: "CJournalQuestMapPin",
@@ -141,7 +82,7 @@ const objective = (spec: FixtureObjective): JournalEntry => ({
 
 /** A quest journal: the quest, its description group, then its phases. */
 const questJournal = (spec: FixtureQuest): Uint8Array =>
-  writeJournal({
+  writeJournal("handle:CJournalBase", {
     className: "CJournalQuest",
     properties: [
       guid(`A0000000-00000000-00000000-0000000${spec.n}`),
@@ -238,7 +179,7 @@ const debug = questJournal({
   phases: [[{ n: "F", title: 9000598 }]],
 });
 
-const group = writeJournal({
+const group = writeJournal("handle:CJournalBase", {
   className: "CJournalQuestGroup",
   properties: [guid("A0000000-00000000-00000000-000000FF")],
 });
@@ -268,9 +209,6 @@ function community(
   spawns: ReadonlyArray<FixtureSpawn>,
   layerNames: ReadonlyArray<string>,
 ): Uint8Array {
-  const struct = (properties: ReadonlyArray<FixtureProperty>): FixtureValue => ({
-    struct: properties,
-  });
   const table = spawns.map(({ tags, phases }) =>
     struct([
       prop("entities", "array:2,0,CSEntitiesEntry", [
@@ -328,9 +266,6 @@ function community(
  * an action point tag.
  */
 const roasterCommunity = (() => {
-  const struct = (properties: ReadonlyArray<FixtureProperty>): FixtureValue => ({
-    struct: properties,
-  });
   const phase = (name: string, timetable: string) =>
     struct([
       prop("storyPhaseName", "CSStoryPhaseNames", struct([prop("tags", "TagList", [name])])),
@@ -854,13 +789,6 @@ const levelsMounter = writeResource({
   ],
 });
 
-const resource = (path: string, bytes: Uint8Array, bundle = STARTUP, compression: 0 | 1 = 1) => ({
-  bundle,
-  path,
-  bytes,
-  compression,
-});
-
 /**
  * The quests of Fixture Land: four quest journals and a group journal; the
  * layers, cooked quest pins and communities their map pins join to; a notice
@@ -873,7 +801,7 @@ const resource = (path: string, bytes: Uint8Array, bundle = STARTUP, compression
 export const questsPart: FixturePart = {
   resources: [
     resource("gameplay/journal/quests/fixture_errand.journal", errand),
-    resource("dlc/ep1/journal/quests/fixture_contract.journal", contract, "ep1.bundle"),
+    resource("dlc/ep1/journal/quests/fixture_contract.journal", contract, { bundle: "ep1.bundle" }),
     resource("gameplay/journal/quests/fixture_wide_world.journal", wideWorld),
     resource("gameplay/journal/quests/fixture_debug.journal", debug),
     resource("gameplay/journal/quests/fixture_group.journal", group),
@@ -908,7 +836,9 @@ export const questsPart: FixturePart = {
       ]),
     ),
     resource("levels/other_land/quests/far.w2l", taggedLayer([["fq_nowhere", [1, 1, 1]]])),
-    resource("dlc/fixturequests/fixturequests.reddlc", pinsMounter(WORLD, QUEST_PINS), STARTUP, 0),
+    resource("dlc/fixturequests/fixturequests.reddlc", pinsMounter(WORLD, QUEST_PINS), {
+      compression: 0,
+    }),
     resource(
       QUEST_PINS,
       pinFile([
@@ -973,11 +903,10 @@ export const questsPart: FixturePart = {
     resource(
       QUEST_LEVELS_FILE,
       levelTable(["fixture_errand;7", "fixture_contract;1", "fixture_wide_world;1"]),
-      STARTUP,
-      0,
+      { compression: 0 },
     ),
-    resource("dlc/fixturelevels/fixturelevels.reddlc", levelsMounter, STARTUP, 0),
-    resource(QUEST_LEVELS_DLC, levelTable(["fixture_contract;12"]), STARTUP, 0),
+    resource("dlc/fixturelevels/fixturelevels.reddlc", levelsMounter, { compression: 0 }),
+    resource(QUEST_LEVELS_DLC, levelTable(["fixture_contract;12"]), { compression: 0 }),
   ],
   textures: [flatPicture(VAULT, 320, 320, [255, 255, 0])],
   strings: [

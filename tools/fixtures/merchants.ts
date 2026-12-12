@@ -1,18 +1,19 @@
 import { BANDIT, WOLF_LVL1, WOLF_LVL2 } from "./bestiary.ts";
 import type { FixturePart } from "./build.ts";
+import { resource } from "./write-bundle.ts";
 import { type FixtureEntity, type Triple, writeLayer } from "./write-layer.ts";
 import {
   type FixtureChunk,
   type FixtureImport,
-  type FixtureProperty,
   type FixtureValue,
   optionalProp,
   prop,
+  struct,
+  templateImport,
   vector,
   writeResource,
 } from "./write-resource.ts";
 
-const BUNDLE = "startup.bundle";
 const TEMPLATE_CLASS = "CEntityTemplate";
 
 export const SMITH = "fixtures/merchants/fixture_smith.w2ent";
@@ -38,9 +39,6 @@ export const CELLAR = "levels/fixture_land/living_world/fixture_market/cellar.w2
 const CELLAR_LAYER = "living_world\\fixture_market\\cellar;levels\\fixture_land\\fixture_land";
 const FAR_LAYER = "quests\\far;levels\\other_land\\other_land";
 
-const struct = (properties: ReadonlyArray<FixtureProperty>): FixtureValue => ({
-  struct: properties,
-});
 const handles = (indices: ReadonlyArray<number>): FixtureValue =>
   indices.map((chunk) => ({ chunk }));
 const gameTime = (seconds: number): FixtureValue => struct([prop("m_seconds", "Int32", seconds)]);
@@ -145,8 +143,8 @@ const definition = (parent: number, name: string, template: number): FixtureChun
 // (`after_fire`). Encounter 14: the peddler, one unnamed phase, no action point, while a fact is 0.
 function marketLayer(): Uint8Array {
   const imports: ReadonlyArray<FixtureImport> = [
-    { path: SMITH, className: TEMPLATE_CLASS, flags: 0 },
-    { path: PEDDLER, className: TEMPLATE_CLASS, flags: 0 },
+    templateImport(SMITH),
+    templateImport(PEDDLER),
     { path: STALLS_TREE, className: "CSpawnTree", flags: 0 },
   ];
   const at = { transform: { position: { x: 20, y: -60, z: 2 } } };
@@ -270,11 +268,7 @@ function marketLayer(): Uint8Array {
 
 // Wolves of two templates and a bandit, out at night only, in a 200 m square trigger area.
 function wildsLayer(): Uint8Array {
-  const imports: ReadonlyArray<FixtureImport> = [WOLF_LVL1, WOLF_LVL2, BANDIT].map((path) => ({
-    path,
-    className: TEMPLATE_CLASS,
-    flags: 0,
-  }));
+  const imports: ReadonlyArray<FixtureImport> = [WOLF_LVL1, WOLF_LVL2, BANDIT].map(templateImport);
   const [x, y, z] = [120, -40, 3];
   const corners = [
     [x - 100, y - 100],
@@ -352,7 +346,7 @@ const factCondition = (fact: string, value: number, operator: string): FixtureCh
 /** The stalls tree: it defines the stall armorer itself and puts it at its stall. */
 const stallsTree = (): Uint8Array =>
   writeResource({
-    imports: [{ path: STALL_ARMORER, className: TEMPLATE_CLASS, flags: 0 }],
+    imports: [templateImport(STALL_ARMORER)],
     chunks: [
       {
         className: "CSpawnTree",
@@ -399,7 +393,7 @@ function merchantCommunity(
   imports: ReadonlyArray<string>,
 ): Uint8Array {
   return writeResource({
-    imports: imports.map((path) => ({ path, className: TEMPLATE_CLASS, flags: 0 })),
+    imports: imports.map(templateImport),
     chunks: [
       {
         className: "CCommunity",
@@ -484,7 +478,7 @@ function merchantCommunity(
 /** A scene that names `template`, as a scene's import table does. */
 const scene = (template: string): Uint8Array =>
   writeResource({
-    imports: [{ path: template, className: TEMPLATE_CLASS, flags: 0 }],
+    imports: [templateImport(template)],
     chunks: [{ className: "CStoryScene", properties: [] }],
   });
 
@@ -494,13 +488,6 @@ const questPhase = (scenePath: string): Uint8Array =>
     imports: [{ path: scenePath, className: "CStoryScene", flags: 0 }],
     chunks: [{ className: "CQuestPhase", properties: [] }],
   });
-
-const resource = (path: string, bytes: Uint8Array) => ({
-  bundle: BUNDLE,
-  path,
-  compression: 1 as const,
-  bytes,
-});
 
 // One stand-in per case of docs/data-sources.md, Merchants; the stock names are tables of the
 // loot lane's fixture (tools/fixtures/loot.ts on the loot lane).

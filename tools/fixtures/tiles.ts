@@ -1,6 +1,7 @@
 import { MAP_SETTINGS_TABLE } from "../extract/map-settings.ts";
 import { TEXTURE_FORMAT_DXT5 } from "../extract/textures.ts";
 import type { FixturePart } from "./build.ts";
+import { resource } from "./write-bundle.ts";
 import type { TextureFixture } from "./write-texture-cache.ts";
 
 const MAPS = "gameplay/gui_new/maps/fixture_land";
@@ -55,14 +56,7 @@ export const texture = (path: string, west: Colour, east: Colour = west): Textur
  * transparent and its north-east tile half transparent.
  */
 export const tilesPart: FixturePart = {
-  resources: [
-    {
-      bundle: "startup.bundle",
-      path: MAP_SETTINGS_TABLE,
-      compression: 1,
-      bytes: new TextEncoder().encode(MAP_SETTINGS_TEXT),
-    },
-  ],
+  resources: [resource(MAP_SETTINGS_TABLE, new TextEncoder().encode(MAP_SETTINGS_TEXT))],
   textures: [
     texture(`${MAPS}/level0/tile0x0.jpg`, WHITE),
     texture(`${MAPS}/level1/tile0x0.jpg`, RED),

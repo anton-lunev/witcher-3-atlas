@@ -1,6 +1,7 @@
 import type { FixturePart } from "./build.ts";
 import { pinRecord } from "./pins.ts";
 import { pinFile, pinsMounter } from "./regions.ts";
+import { resource } from "./write-bundle.ts";
 
 const WORLD = "levels/fixture_land/fixture_land.w2w";
 const PIN_FILE = "dlc/fixturelabels/data/game/hub_pins/fixture_land.w2em";
@@ -28,21 +29,16 @@ const places = Array.from({ length: 120 }, (_, i) => {
 
 export const denseLabelsPart: FixturePart = {
   resources: [
-    {
-      bundle: "startup.bundle",
-      path: "dlc/fixturelabels/fixturelabels.reddlc",
+    resource("dlc/fixturelabels/fixturelabels.reddlc", pinsMounter(WORLD, PIN_FILE), {
       compression: 0,
-      bytes: pinsMounter(WORLD, PIN_FILE),
-    },
-    {
-      bundle: "startup.bundle",
-      path: PIN_FILE,
-      compression: 1,
-      bytes: pinFile([
+    }),
+    resource(
+      PIN_FILE,
+      pinFile([
         ...places.map(({ pin }) => pin),
         ...namedPairs.map(({ tag, type, x, y }) => pinRecord(tag, type, [tag], [x, y, 2])),
       ]),
-    },
+    ),
   ],
   textures: [],
   strings: [

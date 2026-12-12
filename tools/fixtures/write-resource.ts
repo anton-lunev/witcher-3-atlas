@@ -77,6 +77,16 @@ export interface ResourceFixture {
   readonly version?: number;
 }
 
+export const templateImport = (path: string): FixtureImport => ({
+  path,
+  className: "CEntityTemplate",
+  flags: 0,
+});
+
+export const struct = (properties: ReadonlyArray<FixtureProperty>): FixtureValue => ({
+  struct: properties,
+});
+
 export function prop(name: string, type: string, value: FixtureValue): FixtureProperty {
   return { name, type, value };
 }
