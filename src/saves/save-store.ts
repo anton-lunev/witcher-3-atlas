@@ -19,6 +19,7 @@ import { buildJoinIndex, type JoinSources } from "./join-index.ts";
 import { joinSave } from "./join-worker.ts";
 import {
   isProgressFileSource,
+  fillUntracked,
   PROGRESS_FILE_SOURCE,
   progressFileSource,
   SaveChoice,
@@ -235,15 +236,20 @@ export const atlasBuildAtom = atlasRuntime.atom(
 );
 
 // A source joined under another build is joined again from its snapshot and written back.
-// A source from a progress file has no snapshot and keeps its keys.
+// A source from a progress file has no snapshot and keeps its keys. Either gets the build's
+// untracked keys once if it was stored without them (before 2026-12-12).
 export const rejoinAtom = atlasRuntime.atom((get) =>
   Effect.gen(function* () {
     const source = yield* get.result(saveSourceAtom);
-    if (source?.snapshot === undefined) return;
+    if (source === undefined) return;
     const atlasBuild = yield* get.result(atlasBuildAtom);
-    if (source.atlasBuild === atlasBuild) return;
+    const current = source.snapshot === undefined || source.atlasBuild === atlasBuild;
+    if (current && source.untracked !== undefined) return;
     const index = yield* get.result(joinIndexAtom);
-    const next = yield* joinSave(source.snapshot, source.label, index, atlasBuild, source.syncedAt);
+    const next =
+      current || source.snapshot === undefined
+        ? fillUntracked(source, index)
+        : yield* joinSave(source.snapshot, source.label, index, atlasBuild, source.syncedAt);
     yield* locked(
       Effect.flatMap(readSource, (stored) =>
         // Another tab or a sync may have written a newer source meanwhile.

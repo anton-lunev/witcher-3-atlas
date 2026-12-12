@@ -8,7 +8,7 @@ import type { Filters } from "../state/preferences.ts";
 import { questProgressKey } from "../state/progress-model.ts";
 import { knownEntries, saveBestiaryOf } from "./bestiary.ts";
 import { ownedItemsOf, shownSaveOf } from "./owned.ts";
-import { ACTIVITY_PIN_TYPES, type SaveSource, type SaveState } from "./progress.ts";
+import { ACTIVITY_PIN_TYPES, recordable, type SaveSource, type SaveState } from "./progress.ts";
 import { saveChoiceAtom, saveSourceAtom } from "./save-store.ts";
 
 // The chosen save while one is shown; undefined in "Manual marks only" and before any import.
@@ -46,9 +46,18 @@ export const followPlayerAtom = Atom.kvs({
 const never = (): boolean => false;
 
 // True where the active save decides what shows (docs/ui.md 6.24, Card and rows).
-export const saveDecidesAtom: Atom.Atom<(key: string) => boolean> = Atom.make((get) =>
-  get(shownSaveAtom) === undefined ? never : get(saveEvidenceAtom),
-);
+export const saveDecidesAtom: Atom.Atom<(key: string) => boolean> = Atom.make((get) => {
+  const source = get(shownSaveAtom);
+  return source === undefined ? never : recordable(source, get(saveEvidenceAtom));
+});
+
+// True where a save is shown but cannot record the key, so the manual mark decides (D1).
+export const saveSkipsAtom: Atom.Atom<(key: string) => boolean> = Atom.make((get) => {
+  const source = get(shownSaveAtom);
+  if (source === undefined) return never;
+  const records = recordable(source, get(saveEvidenceAtom));
+  return (key: string) => !records(key);
+});
 
 export type SaveStateWord =
   | "save.stateFound"

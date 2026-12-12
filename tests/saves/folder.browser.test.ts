@@ -41,6 +41,7 @@ const index: SaveJoinIndex = {
   objectives: new Set(),
   cardsByIndex: new Map(),
   regionsByWorld: new Map([[FIXTURE_WORLD, FIXTURE_REGION]]),
+  untracked: new Set(),
   evidence: () => true,
 };
 const FakeJoin = Layer.succeed(SaveJoin)(

@@ -68,11 +68,13 @@ export function completionKeys(sources: CompletionSources): ReadonlyArray<GroupK
     last.sources.merchants === sources.merchants
   )
     return last.groups;
-  const keys = new Map<CompletionGroup, Array<string>>();
+  // Completion counts things, not pins: a container two pins stand for counts once (owner,
+  // 2026-12-12, D5). The legend's badges still count pins.
+  const keys = new Map<CompletionGroup, Set<string>>();
   const add = (group: CompletionGroup, key: string): void => {
-    const list = keys.get(group);
-    if (list === undefined) keys.set(group, [key]);
-    else list.push(key);
+    const set = keys.get(group);
+    if (set === undefined) keys.set(group, new Set([key]));
+    else set.add(key);
   };
   const keyOf = pinKey(sources.featured);
   for (const { id, pinType } of sources.features) add(categoryOf(pinType), keyOf(id));
@@ -85,8 +87,8 @@ export function completionKeys(sources: CompletionSources): ReadonlyArray<GroupK
       add("merchants", featureProgressKey(merchant.id));
   }
   const groups = CompletionGroup.literals.flatMap((group) => {
-    const list = keys.get(group);
-    return list === undefined ? [] : [{ group, keys: list }];
+    const set = keys.get(group);
+    return set === undefined ? [] : [{ group, keys: [...set] }];
   });
   byFeatures.set(sources.features, { sources, groups });
   return groups;
@@ -117,11 +119,15 @@ const byGroups = new WeakMap<ReadonlyArray<GroupKeys>, { progress: Progress; tal
 export const tallyGroups = (groups: ReadonlyArray<GroupKeys>, progress: Progress): Counted => {
   const last = byGroups.get(groups);
   if (last?.progress === progress) return last.tallies;
-  const tallies = groups.map(({ group, keys }) => ({
-    group,
-    total: keys.length,
-    found: keys.reduce((count, key) => count + Number(found(progress, key)), 0),
-  }));
+  // Keys files before 2026-12-12 repeat a key where two pins stand for one container (D5).
+  const tallies = groups.map(({ group, keys }) => {
+    const things = new Set(keys);
+    return {
+      group,
+      total: things.size,
+      found: [...things].reduce((count, key) => count + Number(found(progress, key)), 0),
+    };
+  });
   byGroups.set(groups, { progress, tallies });
   return tallies;
 };
