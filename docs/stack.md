@@ -20,7 +20,7 @@ Decided 2026-12-07, except where a section gives another date. Versions are the 
 | Component, map and storage tests | Vitest Browser Mode in headless Chromium | `@vitest/browser-playwright` 5.1.2, `vitest-browser-react` 2.3.0, `playwright` 1.66.0 |
 | End-to-end and performance tests | Playwright Test against the built app | `@playwright/test` 1.66.0 |
 | Search | MiniSearch with the atlas's own text normalisation, index built in the browser | `minisearch` 7.2.0 |
-| Keyboard shortcuts | TanStack Hotkeys. Beta. See Keyboard shortcuts | `@tanstack/react-hotkeys` 0.35.0, which pins `@tanstack/hotkeys` 0.47.0 |
+| Keyboard shortcuts | TanStack Hotkeys. Beta. See Keyboard shortcuts | `@tanstack/react-hotkeys` 0.37.0, which pins `@tanstack/hotkeys` 0.49.0 |
 | Package manager | pnpm, settings in `pnpm-workspace.yaml`. See Package manager | `pnpm` 12.26.0 |
 | Extractor and tools | TypeScript files run directly by Node, with `effect/cli` | `@effect/platform-node` 4.2.1, `@effect/vitest` 4.2.1 |
 | Type check with Effect diagnostics | `effect-tsgo tsc` | `@effect/tsgo` 0.76.2 |
@@ -444,7 +444,7 @@ The owner asked on 2026-12-08 for agent skills for the stack's libraries. They l
 | `react-best-practices` | Merged by hand from `vercel-labs/agent-skills` at `5a37a63` and an archive the owner supplied. Not in `skills-lock.json` | See the skill's `README.md` for what was kept, adapted and dropped |
 | `vercel-composition-patterns`, `web-design-guidelines` | `vercel-labs/agent-skills` at `5a37a63` | The second runs only when a UI review is asked for and uses its bundled copy of the rules |
 | `i18n-best-practices` | `i18next/i18n-best-practices` at `b37816a` | One file |
-| `react-hotkeys`, `hotkeys-core`, `app-hotkeys` | `TanStack/hotkeys` at `5c8f92f`, identical to the skills inside npm 0.35.0 and 0.47.0 | Its line that runs `npx @tanstack/intent@latest load` is not followed |
+| `react-hotkeys`, `hotkeys-core`, `app-hotkeys` | `TanStack/hotkeys` at `94d3cfe` (the `@tanstack/react-hotkeys@0.37.0` release tag), identical to the skills inside npm 0.37.0 and 0.49.0 | Its line that runs `npx @tanstack/intent@latest load` is not followed |
 | `vitest` | `antfu/skills` at `891e327`, written from Vitest 5.1 documentation | One example uses the old browser-provider form |
 | `playwright-trace` | `microsoft/playwright` at tag `v1.66.0` | Its commands were rewritten from `npx playwright trace` to `pnpm exec playwright trace` |
 | `shadcn` | `shadcn-ui/ui` at `c666d3c` | Changed locally, see below |

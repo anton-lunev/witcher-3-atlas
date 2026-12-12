@@ -1,10 +1,10 @@
 {
   "skills": {
     "app-hotkeys": {
-      "commit": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "commit": "94d3cfed962a2596cc0595d6622f7a5a5194cbd9",
       "computedHash": "52474d50f26cd1bd2af7834d791a872364463106389e165ed2fddaf782102db6",
       "installMode": "copy",
-      "ref": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "ref": "94d3cfed962a2596cc0595d6622f7a5a5194cbd9",
       "skillPath": "packages/hotkeys/skills/app-hotkeys/SKILL.md",
       "source": "TanStack/hotkeys",
       "sourceType": "github"
@@ -18,10 +18,10 @@
       "sourceType": "github"
     },
     "hotkeys-core": {
-      "commit": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
-      "computedHash": "b866448d833a4d107020eb1436ef3e2ca4c2a4ae454e571172fa07398889c2aa",
+      "commit": "94d3cfed962a2596cc0595d6622f7a5a5194cbd9",
+      "computedHash": "27a2284b890147ec8453c980b3669c9918feb365f7b3bc3cf37ee4f02bb46762",
       "installMode": "copy",
-      "ref": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "ref": "94d3cfed962a2596cc0595d6622f7a5a5194cbd9",
       "skillPath": "packages/hotkeys/skills/hotkeys-core/SKILL.md",
       "source": "TanStack/hotkeys",
       "sourceType": "github"
@@ -45,10 +45,10 @@
       "sourceType": "github"
     },
     "react-hotkeys": {
-      "commit": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "commit": "94d3cfed962a2596cc0595d6622f7a5a5194cbd9",
       "computedHash": "1509642299b6dbcf221568e7bd8e99b7e59849163044a0530ef69ddbe28fb1a2",
       "installMode": "copy",
-      "ref": "5c8f92fd04b2c3adf72de350d818fcd0416f3af9",
+      "ref": "94d3cfed962a2596cc0595d6622f7a5a5194cbd9",
       "skillPath": "packages/react-hotkeys/skills/react-hotkeys/SKILL.md",
       "source": "TanStack/hotkeys",
       "sourceType": "github"
