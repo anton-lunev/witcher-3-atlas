@@ -13,7 +13,7 @@ import { knownBestiaryAtom, saveBestiaryAtom } from "../saves/save-view.ts";
 import { ActionRow } from "../ui/ActionRow.tsx";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
-import { PANEL_GLASS } from "../ui/classes.ts";
+import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { ListAction } from "../ui/ListRow.tsx";
 import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
 import { MonsterDetails } from "./MonsterDetails.tsx";
@@ -97,7 +97,7 @@ export function MonsterView(props: {
       )}
       {others.length === 0 ? null : (
         <section className="grid gap-w3-heading">
-          <h3 className="text-w3-title w3-type-counter">{t("monster.view.otherRegions")}</h3>
+          <h3 className={SECTION_HEADING}>{t("monster.view.otherRegions")}</h3>
           <ul>
             {others.map(({ listed, count }) => {
               const name = regionName(listed, strings);
@@ -120,7 +120,7 @@ export function MonsterView(props: {
                     }
                   >
                     <span className="w3-type-row text-w3-text">{name}</span>
-                    <span className="text-w3-sub w3-type-counter">{spawns}</span>
+                    <span className={SUB_COUNTER}>{spawns}</span>
                   </ListAction>
                 </li>
               );

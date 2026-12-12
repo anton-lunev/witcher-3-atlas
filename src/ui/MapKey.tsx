@@ -2,17 +2,10 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n/numbers.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
-import {
-  LEVEL_ARROW_GAP,
-  LEVEL_ARROW_HEIGHT,
-  LEVEL_ARROW_WIDTH,
-  LEVEL_BOX_HEIGHT,
-  LEVEL_BOX_INSET,
-  LEVEL_TEXT,
-  levelArrowPoints,
-} from "../map/pin-symbols.ts";
+import { LEVEL_ARROW_HEIGHT, LEVEL_ARROW_WIDTH, levelArrowPoints } from "../map/pin-symbols.ts";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 import { LegendIcon } from "./FilterRow.tsx";
+import { TypeMark } from "./TypeMark.tsx";
 
 // The level badge of an indoor pin at the canvas's own sizes (docs/ui.md section 12).
 export function LevelBadgeSample(props: {
@@ -23,15 +16,7 @@ export function LevelBadgeSample(props: {
     .map(([x, y]) => `${x},${y}`)
     .join(" ");
   return (
-    <span
-      className="inline-flex items-center border border-w3-accent bg-w3-row leading-none text-w3-title tabular-nums"
-      style={{
-        height: LEVEL_BOX_HEIGHT,
-        gap: LEVEL_ARROW_GAP,
-        paddingInline: LEVEL_BOX_INSET,
-        fontSize: LEVEL_TEXT,
-      }}
-    >
+    <TypeMark size="level">
       <svg
         aria-hidden="true"
         width={LEVEL_ARROW_WIDTH}
@@ -42,7 +27,7 @@ export function LevelBadgeSample(props: {
         <polygon points={points} />
       </svg>
       {props.number}
-    </span>
+    </TypeMark>
   );
 }
 

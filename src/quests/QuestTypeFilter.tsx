@@ -14,6 +14,7 @@ import {
   toggled,
 } from "../ui/FilterRow.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
+import { TypeMark } from "../ui/TypeMark.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 
 export const QUEST_TYPE_KEYS = {
@@ -62,9 +63,7 @@ export function QuestTypeRow(props: {
       icon={
         <span className="flex items-center gap-1">
           <GameSymbol name={QUEST_BARS[props.type]} scale={30 / 77} />
-          <span className="grid h-4.5 min-w-4.5 place-items-center border border-w3-accent bg-w3-row px-0.5 text-sm/none text-w3-title">
-            {t(TYPE_MARK_KEYS[props.type])}
-          </span>
+          <TypeMark size="quest">{t(TYPE_MARK_KEYS[props.type])}</TypeMark>
         </span>
       }
       onToggle={props.onToggle}

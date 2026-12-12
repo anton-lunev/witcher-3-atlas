@@ -13,9 +13,11 @@ import {
 } from "../../src/components/ui/dialog.tsx";
 import { ActionRow } from "../../src/ui/ActionRow.tsx";
 import { CheckControl } from "../../src/ui/CheckControl.tsx";
+import { SECTION_HEADING, SUB_COUNTER, SUB_TEXT } from "../../src/ui/classes.ts";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { RegionName } from "../../src/ui/RegionName.tsx";
 import { FilterRow } from "../../src/ui/FilterRow.tsx";
+import { TypeMark } from "../../src/ui/TypeMark.tsx";
 import { gameSymbols } from "../browser.ts";
 import { transitionsDone } from "../contrast/paint.ts";
 
@@ -65,6 +67,53 @@ test("the type roles have the game's sizes and case, and shrink by 0.8 below 48 
   await page.viewport(390, 844);
   await expect.poll(() => style("select").fontSize).toBe("16.8px");
 });
+
+test("section headings and sub counters scale together, plain sub text inherits its size", async () => {
+  await render(
+    <div className="w3-type-row">
+      <h3 data-testid="section" className={SECTION_HEADING}>
+        {LABEL}
+      </h3>
+      <span data-testid="sub" className={SUB_TEXT}>
+        {LABEL}
+      </span>
+      <span data-testid="counter" className={SUB_COUNTER}>
+        {LABEL}
+      </span>
+    </div>,
+  );
+  const role = (id: string) => {
+    const style = getComputedStyle(page.getByTestId(id).element());
+    return [style.fontSize, style.color];
+  };
+  for (const [width, counter, row] of [
+    [1440, "20px", "22px"],
+    [390, "16px", "17.6px"],
+  ] as const) {
+    await page.viewport(width, 844);
+    expect(role("section")).toEqual([counter, "rgb(255, 255, 255)"]);
+    expect(role("sub")).toEqual([row, "rgb(157, 155, 153)"]);
+    expect(role("counter")).toEqual([counter, "rgb(157, 155, 153)"]);
+  }
+});
+
+test.each([
+  ["quest", "14px", "2px", "normal"],
+  ["level", "15px", "3px", "2px"],
+] as const)(
+  "the %s mark keeps its type, insets and gap inside the 18 px frame",
+  async (size, font, inset, gap) => {
+    await render(<TypeMark size={size}>{LABEL}</TypeMark>);
+    const mark = getComputedStyle(page.getByText(LABEL).element());
+    expect([mark.height, mark.fontSize, mark.paddingInline, mark.columnGap]).toEqual([
+      "18px",
+      font,
+      inset,
+      gap,
+    ]);
+    if (size === "quest") expect(mark.minWidth).toBe("18px");
+  },
+);
 
 test("a text button: solid panel fill, the 20 px sentence-case control label, square, 40 px tall; #ede0ce under the pointer, #635f5e disabled (sections 9.6, 12)", async () => {
   await render(

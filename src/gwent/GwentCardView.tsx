@@ -5,8 +5,7 @@ import { plainGameText, textOf } from "../data/names.ts";
 import type { GwentCard, GwentFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
-
-const SUB = "text-w3-sub";
+import { SUB_TEXT } from "../ui/classes.ts";
 
 // The game's range words end in a line break, which its tooltip removes (`GetGwintCardDescription`).
 const gameWord = (
@@ -120,7 +119,7 @@ export function CardFactList(props: {
       {rows.map(([label, value]) =>
         label === undefined || value === undefined ? null : (
           <div key={label} className="contents">
-            <dt className={SUB}>{label}</dt>
+            <dt className={SUB_TEXT}>{label}</dt>
             <dd>{value}</dd>
           </div>
         ),
@@ -159,7 +158,7 @@ export function GwentCardView(props: {
         <CardPicture file={card.picture?.small} />
         <span className="grid min-w-0">
           <span className="text-w3-title">{facts.name}</span>
-          <span className={SUB}>{short.join(" · ")}</span>
+          <span className={SUB_TEXT}>{short.join(" · ")}</span>
         </span>
       </DisclosureTrigger>
       <DisclosurePanel className="grid gap-2 px-1 pb-1 sm:grid-cols-[auto_1fr]">
@@ -167,7 +166,7 @@ export function GwentCardView(props: {
         <div className="grid content-start gap-2">
           <CardFactList facts={facts} gwent={gwent} strings={strings} />
           {facts.ability === undefined ? null : <p>{facts.ability}</p>}
-          {facts.quote === undefined ? null : <p className={SUB}>{facts.quote}</p>}
+          {facts.quote === undefined ? null : <p className={SUB_TEXT}>{facts.quote}</p>}
           {quests.map((quest) => (
             <QuestLink
               key={quest}

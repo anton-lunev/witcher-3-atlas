@@ -29,7 +29,7 @@ import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { CheckControl } from "../ui/CheckControl.tsx";
-import { COUNT_LINE, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
+import { COUNT_LINE, PANEL_STACK, PANEL_TOOLS, SUB_TEXT } from "../ui/classes.ts";
 import { listRow } from "../ui/ListRow.tsx";
 import { FilterField } from "../ui/FilterField.tsx";
 import { NumberField } from "../ui/NumberField.tsx";
@@ -66,7 +66,6 @@ import { findSources, regionTotals } from "./sources.ts";
 import { usePanelAction } from "../ui/usePanelAction.ts";
 import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
 
-const SUB = "text-w3-sub";
 const ROW = listRow({ kind: "browse" });
 const EXPANSIONS: ReadonlyArray<Expansion> = ["base", "hearts-of-stone", "blood-and-wine"];
 const isQuality = Schema.is(QualityChoice);
@@ -229,7 +228,7 @@ function ItemResults(
           })}
         </p>
         {catalogNote === undefined ? null : (
-          <p role="status" className={SUB}>
+          <p role="status" className={SUB_TEXT}>
             {catalogNote}
           </p>
         )}
@@ -319,7 +318,7 @@ function ShowOnMap(props: {
         {t("items.browse.showOnMap")}
       </TextButton>
       {props.tooMany ? (
-        <p id={why} className={SUB}>
+        <p id={why} className={SUB_TEXT}>
           {t("items.browse.tooMany", {
             count: props.count,
             formatted: formatNumber(props.count, i18n.language),
@@ -357,7 +356,7 @@ function Row(props: {
       <ItemIcon icon={item.icon} />
       <span className="grid min-w-0">
         <span className={`w3-type-row ${QUALITY.get(item.quality ?? 1) ?? ""}`}>{name}</span>
-        <span className={SUB}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
+        <span className={SUB_TEXT}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
         {badges.length === 0 ? null : (
           <span id={badgesId} className="text-w3-quest w3-type-counter">
             {badges.join(" · ")}
@@ -600,7 +599,7 @@ function Tools(props: {
             onChange={(owned) => onChange({ owned })}
           />
           {props.ownedFilter === "failed" ? (
-            <p id={ownedWhy} className={SUB}>
+            <p id={ownedWhy} className={SUB_TEXT}>
               {t("items.ownedFailed")}
             </p>
           ) : null}

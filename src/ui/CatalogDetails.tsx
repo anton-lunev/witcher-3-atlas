@@ -21,12 +21,12 @@ import type {
 import { itemName, pinTypeLookup, plainGameText, textOf } from "../data/names.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
+import { SECTION_HEADING, SUB_TEXT } from "./classes.ts";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 import { ItemLine, ItemTipsProvider, lineContexts } from "./ItemList.tsx";
 
 const merchantPinType = pinTypeLookup<MerchantsFile["pinTypes"][number]>();
 
-const HEADING = "text-w3-title w3-type-counter";
 // A divided block: one block gap above its line and below it, its heading 4 px over its content (§9.6).
 const SECTION = "grid gap-w3-heading border-t border-w3-frame pt-w3-block";
 
@@ -35,7 +35,9 @@ const SECTION = "grid gap-w3-heading border-t border-w3-frame pt-w3-block";
 function Group(props: { readonly heading: string; readonly children: ReactNode }): ReactNode {
   return (
     <div>
-      <h5 className={`${HEADING} w3-list-icon-heading sticky top-0 z-1 bg-w3-panel-solid py-1`}>
+      <h5
+        className={`${SECTION_HEADING} w3-list-icon-heading sticky top-0 z-1 bg-w3-panel-solid py-1`}
+      >
         {props.heading}
       </h5>
       {props.children}
@@ -110,7 +112,7 @@ export function ContainerContents(props: {
   return (
     <ItemTipsProvider>
       <section aria-label={t("catalog.contents")} className={SECTION}>
-        <h4 className={`${HEADING} w3-list-icon-heading`}>{t("catalog.contents")}</h4>
+        <h4 className={`${SECTION_HEADING} w3-list-icon-heading`}>{t("catalog.contents")}</h4>
         {container?.badges === undefined ? null : (
           <ul className="flex flex-wrap gap-2">
             {container.badges.map((badge) => (
@@ -121,7 +123,7 @@ export function ContainerContents(props: {
           </ul>
         )}
         {container?.flags?.includes("hidden-at-start") === true ? (
-          <p className="text-w3-sub">{t("catalog.later")}</p>
+          <p className={SUB_TEXT}>{t("catalog.later")}</p>
         ) : null}
         {list === undefined ? (
           <p role="status">{props.failed ? t("catalog.unavailable") : t("catalog.loading")}</p>
@@ -221,7 +223,7 @@ function MerchantPosition(props: {
   // docs/ui.md §6.8: no coordinates or story conditions; they are raw data and can spoil quests.
   return (
     <div className="grid gap-w3-heading">
-      <h5 className={HEADING}>{label}</h5>
+      <h5 className={SECTION_HEADING}>{label}</h5>
       {at === undefined ? <p>{t("catalog.unplaced")}</p> : null}
       {at === undefined ? null : <p>{WHEN[phase.availability][scheduleOf(phase)](t)}</p>}
       {props.show === undefined ? null : (
@@ -278,7 +280,7 @@ export function MerchantDetails(props: {
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           {merchant.craftsman.length === 0 ? null : (
             <>
-              <dt className="text-w3-sub">{t("catalog.craftsmanLevel")}</dt>
+              <dt className={SUB_TEXT}>{t("catalog.craftsmanLevel")}</dt>
               <dd>
                 <ul>
                   {merchant.craftsman.map(({ type, level }) => (
@@ -290,7 +292,7 @@ export function MerchantDetails(props: {
               </dd>
             </>
           )}
-          <dt className="text-w3-sub">{t("catalog.funds")}</dt>
+          <dt className={SUB_TEXT}>{t("catalog.funds")}</dt>
           <dd>{funds[merchant.funds]}</dd>
         </dl>
       </div>
@@ -325,7 +327,7 @@ export function MerchantDetails(props: {
         )}
       </div>
       <section aria-label={t("catalog.stock")} className={SECTION}>
-        <h5 className={HEADING}>{t("catalog.stock")}</h5>
+        <h5 className={SECTION_HEADING}>{t("catalog.stock")}</h5>
         {merchant.stock.length === 0 ? (
           <p>{t("catalog.empty")}</p>
         ) : (

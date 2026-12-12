@@ -32,7 +32,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
-import { DETAIL_LINK, LINK_TARGET } from "./classes.ts";
+import { DETAIL_LINK, LINK_TARGET, SECTION_HEADING, SUB_TEXT } from "./classes.ts";
 import { QUALITY } from "./item-quality.ts";
 import { listLine, listRow } from "./ListRow.tsx";
 
@@ -41,8 +41,6 @@ export const LINE_TEXT = "pt-px";
 export { QUALITY };
 export const ITEM_LINK =
   "text-start underline decoration-w3-sub underline-offset-2 hover:text-w3-bright";
-const SUB = "text-w3-sub";
-const HEADING = "text-w3-title w3-type-counter";
 const CARD_ITEM = "gwint";
 const ITEM_ROW = listRow({ kind: "item" });
 const ITEM_LINE = listLine({ kind: "item" });
@@ -446,7 +444,7 @@ function Facts(props: {
         <dl className="grid grid-cols-[1fr_auto] gap-x-3">
           {rows.map(([name, value], index) => (
             <div key={`${name}/${index}`} className="contents">
-              <dt className={SUB}>{name}</dt>
+              <dt className={SUB_TEXT}>{name}</dt>
               <dd className="text-end tabular-nums">{value}</dd>
             </div>
           ))}
@@ -457,14 +455,14 @@ function Facts(props: {
       )}
       {facts.set === undefined ? null : (
         <div className="grid gap-1">
-          <h5 className={HEADING}>{t("catalog.setBonuses")}</h5>
+          <h5 className={SECTION_HEADING}>{t("catalog.setBonuses")}</h5>
           {facts.set.lockedStringId === undefined ? null : (
-            <p className={SUB}>{label(facts.set.lockedStringId, "")}</p>
+            <p className={SUB_TEXT}>{label(facts.set.lockedStringId, "")}</p>
           )}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3">
             {facts.set.bonuses.map((bonus) => (
               <div key={bonus.pieces} className="contents">
-                <dt className={`${SUB} tabular-nums`}>
+                <dt className={`${SUB_TEXT} tabular-nums`}>
                   {t("catalog.setPieces", {
                     count: bonus.pieces,
                     number: formatNumber(bonus.pieces, i18n.language),
@@ -509,7 +507,7 @@ function RefLine(props: {
           {name}
         </Button>
       )}
-      <span className={`${SUB} tabular-nums`}>
+      <span className={`${SUB_TEXT} tabular-nums`}>
         {t("catalog.quantity", { number: formatNumber(item.quantity, i18n.language) })}
       </span>
     </li>
@@ -543,10 +541,12 @@ function ItemTip(props: { readonly id: ItemId }): ReactNode {
             {itemName(strings, item)}
           </PopoverTitle>
           {detail?.typeStringId === undefined ? null : (
-            <span className={SUB}>{plainGameText(textOf(strings, detail.typeStringId) ?? "")}</span>
+            <span className={SUB_TEXT}>
+              {plainGameText(textOf(strings, detail.typeStringId) ?? "")}
+            </span>
           )}
           {rarity === undefined ? null : (
-            <span className={SUB}>{plainGameText(textOf(strings, rarity) ?? "")}</span>
+            <span className={SUB_TEXT}>{plainGameText(textOf(strings, rarity) ?? "")}</span>
           )}
         </div>
       </div>
@@ -558,14 +558,14 @@ function ItemTip(props: { readonly id: ItemId }): ReactNode {
       {detail === undefined ? null : <Facts facts={detail} loot={loot} strings={strings} />}
       {detail?.craft === undefined ? null : (
         <div className="grid gap-1 border-t border-w3-frame pt-2">
-          <h5 className={HEADING}>{t("catalog.crafts")}</h5>
+          <h5 className={SECTION_HEADING}>{t("catalog.crafts")}</h5>
           <ul>
             <RefLine item={detail.craft.crafted} strings={strings} />
           </ul>
           {detail.craft.crafted.facts === undefined ? null : (
             <Facts facts={detail.craft.crafted.facts} loot={loot} strings={strings} />
           )}
-          <h5 className={HEADING}>{t("catalog.ingredients")}</h5>
+          <h5 className={SECTION_HEADING}>{t("catalog.ingredients")}</h5>
           <ul className="grid gap-1">
             {detail.craft.ingredients.map((ingredient) => (
               <RefLine key={ingredient.item} item={ingredient} strings={strings} />
@@ -611,7 +611,7 @@ function CardTip(props: {
       )}
       <CardFactList facts={facts} gwent={gwent} strings={props.strings} />
       {facts.ability === undefined ? null : <p>{facts.ability}</p>}
-      {facts.quote === undefined ? null : <p className={SUB}>{facts.quote}</p>}
+      {facts.quote === undefined ? null : <p className={SUB_TEXT}>{facts.quote}</p>}
     </div>
   );
 }

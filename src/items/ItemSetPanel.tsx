@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { PANEL_GLASS } from "../ui/classes.ts";
+import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { ListAction } from "../ui/ListRow.tsx";
 import { ActionRow } from "../ui/ActionRow.tsx";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
@@ -12,9 +12,6 @@ import { ViewHeader } from "../ui/ViewHeader.tsx";
 import type { GivenThing, SetSources } from "./browse.ts";
 import { sourceSummary } from "./ItemSourcesPanel.tsx";
 import { findSources, regionTotals } from "./sources.ts";
-
-const SUB = "w3-type-counter text-w3-sub";
-const HEADING = "w3-type-counter text-w3-title";
 
 export type ItemSetState =
   | { readonly _tag: "loading" }
@@ -94,7 +91,7 @@ export function ItemSetPanel(props: {
       )}
       {others.length === 0 ? null : (
         <div className="grid gap-w3-heading">
-          <h3 className={HEADING}>{t("items.otherRegions")}</h3>
+          <h3 className={SECTION_HEADING}>{t("items.otherRegions")}</h3>
           <ul>
             {others.map((other) => {
               const summary = sourceSummary(other.total, t, i18n.language);
@@ -106,7 +103,7 @@ export function ItemSetPanel(props: {
                     layout="stacked"
                   >
                     <span className="w3-type-row text-w3-text">{other.name}</span>
-                    <span className={SUB}>{summary}</span>
+                    <span className={SUB_COUNTER}>{summary}</span>
                   </ListAction>
                 </li>
               );
@@ -116,7 +113,7 @@ export function ItemSetPanel(props: {
       )}
       {items.length === 0 ? null : (
         <div className="grid gap-w3-heading">
-          <h3 className={HEADING}>{t("items.set.shown")}</h3>
+          <h3 className={SECTION_HEADING}>{t("items.set.shown")}</h3>
           <ul>
             {items.map(({ name, text, found }) => (
               <li key={name} className="odd:bg-w3-list-band">

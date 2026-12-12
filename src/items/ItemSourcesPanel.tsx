@@ -13,7 +13,7 @@ import type {
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
-import { PANEL_GLASS } from "../ui/classes.ts";
+import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { ListAction } from "../ui/ListRow.tsx";
 import { ActionRow } from "../ui/ActionRow.tsx";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
@@ -25,9 +25,6 @@ import { QUEST_LIST } from "./quest-list.ts";
 import { catalogEntry, withCatalogStrings } from "./catalog-browse.ts";
 import { type ItemSources, type RegionTotal, regionTotals } from "./sources.ts";
 import type { ItemCatalogState } from "./useItemCatalog.ts";
-
-const SUB = "w3-type-counter text-w3-sub";
-const HEADING = "w3-type-counter text-w3-title";
 
 // "Picked at 52 spots · Sold by 3 merchants", in the order search sums up an item.
 export function sourceSummary(
@@ -193,7 +190,7 @@ export function ItemSourcesPanel(props: {
         close={{ label: t("items.closeLabel", { heading }), onClose: props.onClose }}
       />
       {baseName === undefined ? null : (
-        <p className={SUB}>{t("items.ngPlus", { base: baseName })}</p>
+        <p className={SUB_COUNTER}>{t("items.ngPlus", { base: baseName })}</p>
       )}
       {props.onFit === undefined ? null : (
         <ActionRow placement="view">
@@ -219,7 +216,7 @@ export function ItemSourcesPanel(props: {
       )}
       {diagrams.length === 0 ? null : (
         <div className="grid gap-w3-heading">
-          <h3 className={HEADING}>{t("items.craftedFrom")}</h3>
+          <h3 className={SECTION_HEADING}>{t("items.craftedFrom")}</h3>
           <ul>
             {diagrams.map(({ diagram, name: diagramName }) => (
               <li key={diagram.nameStringId} className="odd:bg-w3-list-band">
@@ -239,7 +236,7 @@ export function ItemSourcesPanel(props: {
       )}
       {quests.length === 0 ? null : (
         <div className="grid gap-w3-heading">
-          <h3 className={HEADING}>{t("items.rewards")}</h3>
+          <h3 className={SECTION_HEADING}>{t("items.rewards")}</h3>
           <div className={QUEST_LIST}>
             {quests.map((quest) => (
               <QuestLink key={quest.id} quest={quest.id} title={questTitle(quest.titleStringId)} />
@@ -249,7 +246,7 @@ export function ItemSourcesPanel(props: {
       )}
       {others.length === 0 ? null : (
         <div className="grid gap-w3-heading">
-          <h3 className={HEADING}>{t("items.otherRegions")}</h3>
+          <h3 className={SECTION_HEADING}>{t("items.otherRegions")}</h3>
           <ul>
             {others.map((other) => {
               const summary = sourceSummary(other.total, t, i18n.language);
@@ -261,7 +258,7 @@ export function ItemSourcesPanel(props: {
                     layout="stacked"
                   >
                     <span className="w3-type-row text-w3-text">{other.name}</span>
-                    <span className={SUB}>{summary}</span>
+                    <span className={SUB_COUNTER}>{summary}</span>
                   </ListAction>
                 </li>
               );

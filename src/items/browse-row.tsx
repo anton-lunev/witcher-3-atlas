@@ -4,13 +4,13 @@ import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import type { StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { SUB_TEXT } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { listRow } from "../ui/ListRow.tsx";
 import type { CatalogRow } from "./catalog-browse.ts";
 import { type LootWays, creatureCount } from "./loot-ways.ts";
 import type { RegionTotal } from "./sources.ts";
 
-const SUB = "text-w3-sub";
 const ROW = listRow({ kind: "browse" });
 
 // The hook's own type runs too deep for the compiler with this many keys.
@@ -130,7 +130,7 @@ export function CatalogRowButton(props: {
       <ItemIcon icon={entry.icon} />
       <span className="grid min-w-0">
         <span className={`w3-type-row ${QUALITY.get(entry.quality ?? 1) ?? ""}`}>{name}</span>
-        <span className={SUB}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
+        <span className={SUB_TEXT}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
         {props.badges.length === 0 ? null : (
           <span id={badgesId} className="text-w3-quest w3-type-counter">
             {props.badges.join(" · ")}

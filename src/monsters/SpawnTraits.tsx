@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MonsterSpawnEntry, ResistanceType, SpawnResistance } from "../data/schema.ts";
+import { SECTION_HEADING } from "../ui/classes.ts";
 import { LINE_TEXT } from "../ui/ItemList.tsx";
 import type { TraitNames } from "./trait-names.ts";
 import { resistanceFormatter, traitList } from "./traits.ts";
-
-const HEADING = "text-w3-title w3-type-counter";
 
 // A line centred in the icon slot's height, so a wrapped name keeps its value on its first line
 // (docs/ui.md section 6.28, Traits).
@@ -54,7 +53,7 @@ export function SpawnResistances(props: {
   const label = t("monster.resistancesOf", { name: props.name });
   return (
     <section aria-label={label} className="grid gap-w3-heading">
-      <h5 className={HEADING}>{t("monster.full.resistances")}</h5>
+      <h5 className={SECTION_HEADING}>{t("monster.full.resistances")}</h5>
       <table className="w-full">
         <tbody>
           {rows.map((row) => (
@@ -92,7 +91,7 @@ export function SpawnImmunities(props: {
       aria-label={t("monster.immuneOf", { name: props.name })}
       className="grid gap-w3-heading"
     >
-      <h5 className={HEADING}>{t("monster.full.immune")}</h5>
+      <h5 className={SECTION_HEADING}>{t("monster.full.immune")}</h5>
       <p className="flex gap-2 w3-list-inset">
         <span aria-hidden="true" className="w-8 shrink-0" />
         <span>{traitList(immunities.map(names.effect), i18n.language)}</span>

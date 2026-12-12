@@ -3,14 +3,13 @@ import { useTranslation } from "react-i18next";
 import { namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type { StringId, StringsFile } from "../data/schema.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
+import { SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
 import { ListAction, listLine } from "../ui/ListRow.tsx";
 import type { CatalogEntry, QuestRef } from "./catalog-browse.ts";
 import type { LootWays } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
 
-const HEADING = "w3-type-counter text-w3-title";
-const SUB = "w3-type-counter text-w3-sub";
 const ROW = listLine({ kind: "action" });
 
 // docs/ui.md section 6.22, An item with no place: how to get it instead. A diagram opens its own
@@ -44,11 +43,11 @@ export function CatalogSources(props: {
   }));
   return (
     <>
-      {entry.known ? <p className={SUB}>{t("items.known")}</p> : null}
-      {entry.account ? <p className={SUB}>{t("items.account")}</p> : null}
+      {entry.known ? <p className={SUB_COUNTER}>{t("items.known")}</p> : null}
+      {entry.account ? <p className={SUB_COUNTER}>{t("items.account")}</p> : null}
       {diagrams.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.craftedFrom")}</h3>
+          <h3 className={SECTION_HEADING}>{t("items.craftedFrom")}</h3>
           <ul>
             {diagrams.map(({ diagram, name }) => {
               const label = (
@@ -80,7 +79,7 @@ export function CatalogSources(props: {
       )}
       {entry.rewardOf.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.rewards")}</h3>
+          <h3 className={SECTION_HEADING}>{t("items.rewards")}</h3>
           <div className={QUEST_LIST}>
             {entry.rewardOf.map((quest) => {
               const title = textOf(strings, quest.titleStringId);
@@ -97,7 +96,7 @@ export function CatalogSources(props: {
       )}
       {groups.map(({ heading, quests }) => (
         <div key={heading} className="grid gap-1">
-          <h3 className={HEADING}>{heading}</h3>
+          <h3 className={SECTION_HEADING}>{heading}</h3>
           <div className={QUEST_LIST}>
             {quests.map((quest) => {
               const title = textOf(strings, quest.titleStringId);
@@ -114,7 +113,7 @@ export function CatalogSources(props: {
         </div>
       ))}
       {unnamed === undefined ? null : (
-        <p className={SUB}>
+        <p className={SUB_COUNTER}>
           {t(unnamed === "given" ? "items.givenUnknown" : "items.placedUnknown")}
         </p>
       )}

@@ -9,12 +9,9 @@ import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { bestiaryIndex, distinctMonsterNames, entryName } from "../monsters/model.ts";
 import { OpenMonster } from "../monsters/open-monster.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
-import { DETAIL_LINK } from "../ui/classes.ts";
+import { DETAIL_LINK, SECTION_HEADING, SUB_COUNTER, SUB_TEXT } from "../ui/classes.ts";
 import type { Creature, LootWays, MonsterDrop } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
-
-const HEADING = "w3-type-counter text-w3-title";
-const SUB = "w3-type-counter text-w3-sub";
 
 // docs/ui.md section 6.22, Loot: the bestiary entries that drop the item, each placed one a link
 // to its monster view. An entry some of whose kinds may not drop the item says so.
@@ -42,7 +39,7 @@ function MonsterLinks(props: {
   );
   return (
     <div className="grid gap-0.5">
-      <h4 className={SUB}>{t("items.droppedByMonsters")}</h4>
+      <h4 className={SUB_COUNTER}>{t("items.droppedByMonsters")}</h4>
       <ul className="grid gap-0.5 w3-type-row">
         {rows.map(({ id, name: original, uncertain, placed }, at) => {
           const name = names[at] ?? original;
@@ -62,9 +59,7 @@ function MonsterLinks(props: {
                   {name}
                 </Button>
               )}
-              {uncertain ? (
-                <span className="text-w3-sub">{t("items.monsterUncertain")}</span>
-              ) : null}
+              {uncertain ? <span className={SUB_TEXT}>{t("items.monsterUncertain")}</span> : null}
             </li>
           );
         })}
@@ -135,7 +130,7 @@ export function LootSources(props: {
     <>
       {creatures.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.droppedBy")}</h3>
+          <h3 className={SECTION_HEADING}>{t("items.droppedBy")}</h3>
           <ul className="grid gap-0.5">
             {creatures.map(({ key, text }) => (
               <li key={key} className="w3-list-inset w3-type-row text-w3-text odd:bg-w3-list-band">
@@ -148,7 +143,7 @@ export function LootSources(props: {
       )}
       {ways.quests.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.questLoot")}</h3>
+          <h3 className={SECTION_HEADING}>{t("items.questLoot")}</h3>
           <div className={QUEST_LIST}>
             {ways.quests.map((quest) => {
               const title = textOf(strings, quest.titleStringId);
@@ -166,7 +161,7 @@ export function LootSources(props: {
       )}
       {ways.placed.length === 0 ? null : (
         <div className="grid gap-1">
-          <h3 className={HEADING}>{t("items.placedIn")}</h3>
+          <h3 className={SECTION_HEADING}>{t("items.placedIn")}</h3>
           <div className={QUEST_LIST}>
             {ways.placed.map((quest) => {
               const title = textOf(strings, quest.titleStringId);
@@ -183,7 +178,7 @@ export function LootSources(props: {
         </div>
       )}
       {lines.map((line) => (
-        <p key={line} className={SUB}>
+        <p key={line} className={SUB_COUNTER}>
           {line}
         </p>
       ))}

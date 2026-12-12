@@ -14,6 +14,7 @@ import type { ItemCatalogFile, ItemId, SaveInventory, StringsFile } from "../dat
 import { formatNumber } from "../i18n/numbers.ts";
 import { categoryName } from "../items/category-name.ts";
 import { OpenItem } from "../items/open-item.ts";
+import { SECTION_HEADING, SUB_COUNTER, SUB_TEXT } from "../ui/classes.ts";
 import { CutLine } from "../ui/CutLine.tsx";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import {
@@ -32,8 +33,6 @@ import { slotName } from "./slot-name.ts";
 
 const NO_ITEMS: ReadonlyMap<ItemId, TipItem> = new Map();
 type Quests = Pick<ItemCatalogFile, "quests"> | undefined;
-const HEADING = "text-w3-title w3-type-counter";
-const SUB = "text-w3-sub";
 
 // The Character disclosure of Progress settings (docs/ui.md 6.26): the chosen save's equipped gear
 // in its slots, then the inventory and the stash by category. The item catalogue loads on opening.
@@ -103,7 +102,7 @@ function Contents(props: { readonly inventory: SaveInventory }): ReactNode {
       <div className="grid gap-3 w3-type-counter">
         <Slots inventory={props.inventory} items={items} strings={strings} quests={quests} />
         <section aria-label={t("save.inventory")} className="grid gap-1">
-          <h4 className={HEADING}>{t("save.inventory")}</h4>
+          <h4 className={SECTION_HEADING}>{t("save.inventory")}</h4>
           <Groups
             groups={carried}
             where={t("save.inventory")}
@@ -114,9 +113,9 @@ function Contents(props: { readonly inventory: SaveInventory }): ReactNode {
         </section>
         {stash === undefined ? null : (
           <section aria-label={t("save.stash")} className="grid gap-1">
-            <h4 className={HEADING}>{t("save.stash")}</h4>
+            <h4 className={SECTION_HEADING}>{t("save.stash")}</h4>
             {stash.length === 0 ? (
-              <p className={`${SUB} w3-type-counter`}>{t("save.stashEmpty")}</p>
+              <p className={SUB_COUNTER}>{t("save.stashEmpty")}</p>
             ) : (
               <Groups
                 groups={stash}
@@ -157,9 +156,9 @@ function Slots(props: {
   );
   return (
     <section aria-label={t("save.equipped")} className="grid gap-1">
-      <h4 className={`${HEADING} w3-list-icon-heading`}>{t("save.equipped")}</h4>
+      <h4 className={`${SECTION_HEADING} w3-list-icon-heading`}>{t("save.equipped")}</h4>
       {list(GEAR_SLOTS)}
-      <h5 className={`${SUB} w3-list-icon-heading w3-type-counter`}>{t("save.horse")}</h5>
+      <h5 className={`${SUB_COUNTER} w3-list-icon-heading`}>{t("save.horse")}</h5>
       {list(HORSE_SLOTS)}
     </section>
   );
@@ -176,7 +175,7 @@ function Slot(props: {
   const label = slotName(props.slot, t, i18n.language);
   const item = props.id === undefined ? undefined : props.items.get(props.id);
   const name = props.id === undefined ? undefined : rowName(props.id, item, props.strings);
-  const caption = <span className={SUB}>{label}</span>;
+  const caption = <span className={SUB_TEXT}>{label}</span>;
   if (props.id === undefined || name === undefined) {
     return (
       <li className="flex min-h-10 items-center gap-2 w3-list-inset py-1 odd:bg-w3-list-band">
@@ -255,7 +254,7 @@ function Group(props: {
           variant="group"
         >
           <CutLine className="min-w-0 flex-1" text={name} />
-          <span className={SUB}>{formatNumber(group.rows.length, i18n.language)}</span>
+          <span className={SUB_TEXT}>{formatNumber(group.rows.length, i18n.language)}</span>
         </DisclosureTrigger>
         <DisclosurePanel>
           {open ? (
@@ -290,7 +289,7 @@ function Row(props: {
   const { row } = props;
   const count =
     row.quantity > 1 ? (
-      <span className={SUB}>{formatNumber(row.quantity, i18n.language)}</span>
+      <span className={SUB_TEXT}>{formatNumber(row.quantity, i18n.language)}</span>
     ) : null;
   if (row.item === undefined) {
     return (

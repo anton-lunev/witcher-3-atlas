@@ -35,6 +35,9 @@ export const QUIET_LINK =
   "cursor-pointer text-w3-quiet underline transition-colors ease-out hover:text-w3-bright";
 
 export const QUIET_TEXT = "w3-type-body text-w3-sub";
+export const SECTION_HEADING = "text-w3-title w3-type-counter";
+export const SUB_TEXT = "text-w3-sub";
+export const SUB_COUNTER = "w3-type-counter text-w3-sub";
 
 export const PAGE_GUTTER = "p-2.5 lg:px-15";
 

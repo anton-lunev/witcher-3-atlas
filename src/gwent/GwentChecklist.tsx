@@ -25,7 +25,7 @@ import { matchesFilter } from "../quests/model.ts";
 import { cardFilterAtom, hideOwnedCardsAtom } from "../state/preferences.ts";
 import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { COUNT_LINE, GROUP_BAND, ROW_TITLE, PANEL_STACK } from "../ui/classes.ts";
+import { COUNT_LINE, GROUP_BAND, ROW_TITLE, PANEL_STACK, SUB_TEXT } from "../ui/classes.ts";
 import { CheckControl } from "../ui/CheckControl.tsx";
 import { DisclosureArrow } from "../ui/Disclosure.tsx";
 import { CutLine } from "../ui/CutLine.tsx";
@@ -39,7 +39,6 @@ import {
 import { usePanelAction } from "../ui/usePanelAction.ts";
 import { OwnedCheck } from "./OwnedCheck.tsx";
 
-const SUB = "text-w3-sub";
 const SCROLL =
   "[scrollbar-color:var(--w3-scroll-thumb-inner)_var(--w3-scroll-track)] [scrollbar-width:thin]";
 
@@ -292,7 +291,7 @@ function CardFace(props: {
       {/* 2 px on top centre the two lines on the art by their caps (docs/ui.md §6.23). */}
       <span className="grid min-w-0 pt-0.5">
         <span className={`${ROW_TITLE} text-w3-title`}>{props.label}</span>
-        <CutLine text={props.kinds} className={SUB} />
+        <CutLine text={props.kinds} className={SUB_TEXT} />
       </span>
     </>
   );

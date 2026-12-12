@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { BestiaryEntry, LootFile, MonsterSpawnEntry, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { SECTION_HEADING, SUB_TEXT } from "../ui/classes.ts";
 import { Contracts } from "./Contracts.tsx";
 import { BestiaryText } from "./BestiaryText.tsx";
 import {
@@ -19,8 +20,6 @@ import { MonsterIcon } from "./MonsterIcon.tsx";
 import { traitNames } from "./trait-names.ts";
 import { SpawnImmunities, SpawnResistances, SpawnTraitLine } from "./SpawnTraits.tsx";
 import { Weaknesses } from "./Weaknesses.tsx";
-
-const HEADING = "text-w3-title w3-type-counter";
 
 // One bestiary entry: its icon, name, family and level, what it is weak to, what it drops, its
 // contracts and its bestiary text. The card shows one per entry of a spawn; the monster view shows
@@ -64,8 +63,8 @@ export function MonsterDetails(props: {
       <div className="flex flex-row-reverse items-center gap-2">
         <MonsterIcon file={entry.icon} large />
         <div className="grid min-w-0 flex-1 gap-w3-heading">
-          <h4 className={HEADING}>{name}</h4>
-          {kind === undefined ? null : <p className="text-w3-sub">{kind}</p>}
+          <h4 className={SECTION_HEADING}>{name}</h4>
+          {kind === undefined ? null : <p className={SUB_TEXT}>{kind}</p>}
           {level === undefined ? null : (
             <p>
               {upscaled === undefined
@@ -80,7 +79,7 @@ export function MonsterDetails(props: {
             <SpawnTraitLine traits={props.traits} names={names} />
           )}
           {props.limit === undefined ? null : (
-            <p className="text-w3-sub">
+            <p className={SUB_TEXT}>
               {t("monster.limit", { count: props.limit, number: number(props.limit) })}
             </p>
           )}
