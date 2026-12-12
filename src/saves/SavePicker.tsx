@@ -1,22 +1,25 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { AsyncResult } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { activeLocaleAtom, entryAtom, stringsAtom, successOf } from "../data/atlas-data.ts";
 import { regionName } from "../data/names.ts";
 import type { AtlasEntry, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { SelectField, type SelectOption, type SelectOptionGroup } from "../ui/SelectField.tsx";
+import {
+  SelectField,
+  type SelectOption as Option,
+  type SelectOptionGroup as Group,
+} from "../ui/SelectField.tsx";
 import { useTruncatedTitle } from "../ui/truncated-title.ts";
 import { chooseSaveAtom, importedApartAtom, saveListAtom } from "./folder-atoms.ts";
-import type { SaveListing } from "./folder.ts";
+import { playthroughOf, type SaveListing } from "./folder.ts";
 import {
   PROGRESS_FILE_SOURCE,
   type SaveChoice,
   type SaveKind,
   type SaveSource,
 } from "./progress.ts";
-import { saveChoiceAtom, saveSourceAtom } from "./save-store.ts";
+import { saveChoiceAtom, type SaveFileInfo, saveLabelKey, saveSourceAtom } from "./save-store.ts";
 
 const KIND_WORDS = {
   auto: "save.kindAuto",
@@ -28,16 +31,9 @@ const KIND_WORDS = {
 
 const LATEST = "latest";
 const MANUAL = "manual";
-const valueOf = (save: {
-  readonly file: string;
-  readonly size: number;
-  readonly modified: number;
-}) => `save:${save.file}|${save.size}|${save.modified}`;
+const valueOf = (save: SaveFileInfo) => `save:${saveLabelKey(save)}`;
 const choiceValue = (choice: SaveChoice): string =>
   choice.mode === "pinned" ? valueOf(choice) : choice.mode;
-
-type Option = SelectOption;
-type Group = SelectOptionGroup;
 
 const formats = new Map<
   string,
@@ -59,24 +55,21 @@ function saveFormats(language: string) {
   return pair;
 }
 
-const playthroughOf = (listing: SaveListing): string | undefined =>
-  listing.read._tag === "Read" ? listing.read.label.playthrough : undefined;
-
 // The picker's options (docs/ui.md 6.24, Save picker): the two modes, then the saves grouped by
 // playthrough, the current one first. A save whose label is not read yet joins the current group.
 // Imported saves a watched folder does not hold follow under Imported.
-export function useSaveOptions(): {
+function useSaveOptions(): {
   readonly value: string;
   readonly fixed: ReadonlyArray<Option>;
   readonly groups: ReadonlyArray<Group>;
   readonly short: string;
+  readonly listings: ReadonlyArray<SaveListing>;
 } {
   const { t, i18n } = useTranslation();
   const listings = useAtomValue(saveListAtom);
   const apart = useAtomValue(importedApartAtom);
   const choice = useAtomValue(saveChoiceAtom);
-  const sourceResult = useAtomValue(saveSourceAtom);
-  const source = AsyncResult.isSuccess(sourceResult) ? sourceResult.value : undefined;
+  const source = successOf(useAtomValue(saveSourceAtom));
   const entry = successOf(useAtomValue(entryAtom));
   const strings = successOf(useAtomValue(stringsAtom(useAtomValue(activeLocaleAtom))));
   const { time, day } = saveFormats(i18n.language);
@@ -92,19 +85,12 @@ export function useSaveOptions(): {
     });
     const { read } = listing;
     if (read._tag === "Pending") return { value: valueOf(listing), label: base };
-    if (read._tag === "Unsupported") {
-      return {
-        value: valueOf(listing),
-        label: [base, t("save.unsupported", { version: read.saveVersion })].join(" · "),
-        disabled: true,
-      };
-    }
-    if (read._tag === "Corrupt") {
-      return {
-        value: valueOf(listing),
-        label: [base, t("save.corrupt")].join(" · "),
-        disabled: true,
-      };
+    if (read._tag !== "Read") {
+      const reason =
+        read._tag === "Unsupported"
+          ? t("save.unsupported", { version: read.saveVersion })
+          : t("save.corrupt");
+      return { value: valueOf(listing), label: [base, reason].join(" · "), disabled: true };
     }
     const { level, region } = read.label;
     const place = region === undefined ? undefined : nameOf(entry, strings, region);
@@ -126,7 +112,9 @@ export function useSaveOptions(): {
   const byPlaythrough = new Map<string, Array<SaveListing>>();
   for (const listing of listings) {
     const key = playthroughOf(listing) ?? current ?? "";
-    byPlaythrough.set(key, [...(byPlaythrough.get(key) ?? []), listing]);
+    const group = byPlaythrough.get(key);
+    if (group === undefined) byPlaythrough.set(key, [listing]);
+    else group.push(listing);
   }
   const ordered = [...byPlaythrough].toSorted(
     ([a], [b]) => Number(b === (current ?? "")) - Number(a === (current ?? "")),
@@ -199,7 +187,7 @@ export function useSaveOptions(): {
                   : kindOf("other"),
               time: day.format(choice.modified),
             });
-  return { value, fixed, groups, short };
+  return { value, fixed, groups, short, listings: [...listings, ...apart] };
 }
 
 const nameOf = (
@@ -225,9 +213,8 @@ const goneLabel = (
 // status chip, which shows the chosen option's short form.
 export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
   const { t } = useTranslation();
-  const { value, fixed, groups, short } = useSaveOptions();
+  const { value, fixed, groups, short, listings } = useSaveOptions();
   const { ref: chipRef, title: chipTitle } = useTruncatedTitle(props.compact ? short : "");
-  const listings = [...useAtomValue(saveListAtom), ...useAtomValue(importedApartAtom)];
   const choose = useAtomSet(chooseSaveAtom, { mode: "promise" });
   const setChoice = useAtomSet(saveChoiceAtom);
   const onChange = (next: string): void => {

@@ -38,6 +38,7 @@ import {
   type SaveLabel,
   type SaveLabelRead,
   type SaveSource,
+  baseLabel,
   saveKindOf,
 } from "./progress.ts";
 import {
@@ -51,6 +52,7 @@ import {
   readSaveSource,
   saveChoiceAtom,
   saveLabelKey,
+  type SaveFileInfo,
   supersedesLabel,
   writeSaveLabels,
   writeSaveSource,
@@ -127,11 +129,11 @@ export type FolderStatus =
   | { readonly _tag: "NeedsPermission"; readonly name: string }
   | { readonly _tag: "Watching"; readonly name: string; readonly mode: "observe" | "poll" };
 
-export interface SaveListing {
-  readonly file: string;
-  readonly size: number;
-  readonly modified: number;
+interface Entry extends SaveFileInfo {
   readonly kind: SaveKind;
+}
+
+export interface SaveListing extends Entry {
   readonly read: { readonly _tag: "Pending" } | SaveLabelRead;
 }
 
@@ -240,24 +242,12 @@ export class SaveFolder extends Context.Service<
 
 const PENDING = { _tag: "Pending" } as const;
 
-interface Entry {
-  readonly file: string;
-  readonly size: number;
-  readonly modified: number;
-  readonly kind: SaveKind;
-}
+const sameFile = (a: SaveFileInfo, b: SaveFileInfo): boolean =>
+  a.file === b.file && a.size === b.size && a.modified === b.modified;
 
-const keyOf = (entry: Pick<Entry, "file" | "size" | "modified">): string =>
-  saveLabelKey(entry.file, entry.size, entry.modified);
+const fingerprint = (entries: ReadonlyArray<Entry>): string => entries.map(saveLabelKey).join("\n");
 
-const sameFile = (
-  a: Pick<Entry, "file" | "size" | "modified">,
-  b: Pick<Entry, "file" | "size" | "modified">,
-): boolean => a.file === b.file && a.size === b.size && a.modified === b.modified;
-
-const fingerprint = (entries: ReadonlyArray<Entry>): string => entries.map(keyOf).join("\n");
-
-const playthroughOf = (listing: SaveListing): string | undefined =>
+export const playthroughOf = (listing: SaveListing): string | undefined =>
   listing.read._tag === "Read" ? listing.read.label.playthrough : undefined;
 
 // Groups follow their newest save; a save whose playthrough is not read yet is a group of its own,
@@ -303,14 +293,6 @@ const isDomError = (cause: unknown, name: string): boolean =>
 const tooLarge = () =>
   new CorruptSave({ offset: 0, reason: "the file is larger than 64 MiB", truncated: false });
 
-const baseLabel = (file: File, imported: boolean) => ({
-  file: file.name,
-  size: file.size,
-  modified: file.lastModified,
-  kind: saveKindOf(file.name),
-  ...(imported ? { imported: true as const } : {}),
-});
-
 const visible = (): boolean => document.visibilityState === "visible";
 
 export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveStore | SaveJoin> =
@@ -355,13 +337,16 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           handle === undefined || session === undefined
             ? []
             : groupListings(
-                entries.map((entry) => ({ ...entry, read: labels.get(keyOf(entry)) ?? PENDING })),
+                entries.map((entry) => ({
+                  ...entry,
+                  read: labels.get(saveLabelKey(entry)) ?? PENDING,
+                })),
               ),
         ),
       );
-      const record = (file: Pick<Entry, "file" | "size" | "modified">, read: SaveLabelRead) =>
+      const record = (file: SaveFileInfo, read: SaveLabelRead) =>
         Effect.gen(function* () {
-          const key = keyOf(file);
+          const key = saveLabelKey(file);
           // A missing or half-written file can return. Retire its old label with the replacement.
           const removed = [...labels.keys()].filter((other) => supersedesLabel(file, other));
           yield* store.writeLabels({ [key]: read }, removed);
@@ -371,12 +356,9 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         });
 
       // A truncated save gets no label: it is still being written, and its next size reads again.
-      const recordFailure = (
-        file: Pick<Entry, "file" | "size" | "modified">,
-        error: UnsupportedSaveVersion | CorruptSave,
-      ) =>
+      const recordFailure = (file: SaveFileInfo, error: UnsupportedSaveVersion | CorruptSave) =>
         error._tag === "CorruptSave" && error.truncated
-          ? Effect.sync(() => attempted.add(keyOf(file)))
+          ? Effect.sync(() => attempted.add(saveLabelKey(file)))
           : record(file, readOf(error));
 
       const withPriority = <A, E>(effect: Effect.Effect<A, E>) =>
@@ -509,7 +491,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
               return;
             }
             // Reported when it was read; its label still says why.
-            const known = labels.get(keyOf(entry));
+            const known = labels.get(saveLabelKey(entry));
             if (known !== undefined && known._tag !== "Read") continue;
             const read = yield* Effect.result(readEntry(folder, entry.file, true));
             if (Result.isFailure(read)) {
@@ -559,9 +541,10 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
       const readLabels = (folder: FileSystemDirectoryHandle) =>
         Effect.gen(function* () {
           for (;;) {
-            const next = entries.find(
-              (entry) => !labels.has(keyOf(entry)) && !attempted.has(keyOf(entry)),
-            );
+            const next = entries.find((entry) => {
+              const key = saveLabelKey(entry);
+              return !labels.has(key) && !attempted.has(key);
+            });
             if (next === undefined) return;
             yield* idle;
             const read = yield* Effect.result(readEntry(folder, next.file, false));
@@ -571,7 +554,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
               yield* recordFailure(next, read.failure);
             }
             // An interruption during the join or label write must leave the entry retryable.
-            attempted.add(keyOf(next));
+            attempted.add(saveLabelKey(next));
           }
         });
 
@@ -622,7 +605,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         const scanned = yield* listFolder(folder);
         if (scanned === undefined) return;
         // Autosaves reuse filenames, but each write has a different size or timestamp.
-        const current = new Set(scanned.map(keyOf));
+        const current = new Set(scanned.map(saveLabelKey));
         for (const key of attempted) if (!current.has(key)) attempted.delete(key);
         entries = scanned;
         yield* publish;
