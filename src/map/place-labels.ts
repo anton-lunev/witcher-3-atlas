@@ -193,6 +193,7 @@ interface Plan {
   readonly version: number;
   readonly cover: Cover;
   readonly ranks: PlaceRanks;
+  readonly player: ReadonlyArray<RestingBox>;
   readonly suppressed: ReadonlySet<FeatureId>;
   // The side of each fast-travel name drawn; one missing from it would cover a name drawn before.
   readonly sides: ReadonlyMap<FeatureId, LabelSide>;
@@ -272,10 +273,10 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     pins
       .getMapInternal()
       ?.getAllLayers()
-      .find((layer) => layer.get("overlay") === PLAYER_OVERLAY);
+      .find((layer) => layer.get("overlay") === PLAYER_OVERLAY && layer.getVisible());
   const playerAt = (resolution: number): ReadonlyArray<RestingBox> => {
     const layer = playerOf();
-    if (!(layer instanceof VectorLayer) || !layer.getVisible()) return [];
+    if (!(layer instanceof VectorLayer)) return [];
     const player: VectorSource | null = layer.getSource();
     return (player?.getFeatures() ?? []).flatMap((feature) => {
       const box = playerBox(feature);
@@ -499,6 +500,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       version,
       cover,
       ranks,
+      player,
       suppressed,
       sides: placeTravelNames(travel, resolution, covered, marks, player, suppressed, ranks),
       underSides: placeOtherNames(others, resolution, covered, marks, player),
@@ -588,7 +590,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
             return;
           }
           if (ownLayer(place) !== kind) return;
-          const { suppressed, sides, underSides } = planFor(resolution);
+          const { suppressed, sides, underSides, player } = planFor(resolution);
           if (suppressed.has(place.feature.id)) return;
           if (kind === "under") {
             const side = underSides.get(place.feature.id);
@@ -597,8 +599,19 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
               : placeLabelStyle(pins, feature, place.text, side);
           }
           const side = sides.get(place.feature.id);
-          if (side !== undefined || kind === "lit")
-            return placeLabelStyle(pins, feature, place.text, side, true);
+          if (side !== undefined) return placeLabelStyle(pins, feature, place.text, side, true);
+          if (kind !== "lit") return;
+          // An active name may cover other pins, but still gives way to the player.
+          const [x, y] = pixelOf(feature, resolution);
+          for (const candidate of SIDES) {
+            const style = placeLabelStyle(pins, feature, place.text, candidate, true);
+            const box = imageBox(style);
+            if (
+              box !== undefined &&
+              !player.some((spot) => overlaps(textOf(moved(box, x, y)), spot))
+            )
+              return style;
+          }
         },
       },
       NAME_STEP,

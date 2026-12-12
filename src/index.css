@@ -422,6 +422,10 @@
     font-size-adjust: cap-height var(--w3-cap);
     letter-spacing: var(--w3-tracking);
   }
+  /* Chromium applies the inherited adjustment again when drawing the measured map text. */
+  .ol-layer canvas {
+    font-size-adjust: none;
+  }
   /* Scripts Sofia Sans Condensed lacks; loaded per locale by src/fonts.ts (docs/ui.md section 3.2). */
   :lang(ar) {
     --font-w3: "Noto Sans Arabic Variable", Arial, sans-serif;

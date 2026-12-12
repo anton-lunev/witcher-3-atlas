@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type { RegionId } from "../data/schema.ts";
 import { useMap } from "../map/MapContext.ts";
+import { refreshWhenMapTokensReady } from "../map/tokens.ts";
 import { artFile, artScale, usePixelRatio } from "../ui/gameUi.tsx";
 import { createPlayerLayer, playerArt, setPlayer } from "./player-layer.ts";
 import { shownSaveAtom } from "./save-view.ts";
@@ -58,12 +59,12 @@ export function PlayerMarker(props: { readonly region: RegionId }): null {
   const y = drawn ? player.y : undefined;
   const yaw = drawn ? player.yaw : undefined;
   useEffect(() => {
-    setPlayer(
-      layer,
-      x === undefined || y === undefined || yaw === undefined ? undefined : { x, y, yaw },
-      art,
-      label,
-    );
+    const spot =
+      x === undefined || y === undefined || yaw === undefined ? undefined : { x, y, yaw };
+    const draw = () => setPlayer(layer, spot, art, label);
+    draw();
+    if (spot !== undefined && document.fonts.status === "loading")
+      return refreshWhenMapTokensReady(draw);
   }, [layer, x, y, yaw, art, label]);
   return null;
 }

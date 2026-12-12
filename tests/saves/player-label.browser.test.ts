@@ -10,16 +10,20 @@ import Style from "ol/style/Style";
 import Text from "ol/style/Text";
 import View from "ol/View";
 import { Projection } from "ol/proj";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { PinPicture } from "../../src/data/schema.ts";
 import { NAME_DECLUTTER, PLACE_LABEL_LAYER_Z } from "../../src/map/layer-order.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
-import { createPlayerLayer, playerArt, setPlayer } from "../../src/saves/player-layer.ts";
+import {
+  createPlayerLayer,
+  playerArt,
+  playerBox,
+  setPlayer,
+} from "../../src/saves/player-layer.ts";
 import "../../src/index.css";
 
 const SIZE = 200;
-const RATIO = 2;
 // A stand-in arrow, 50 px square with its anchor in the middle: the tip 22 px up, the tail 20 px down.
 const ARROW = "M25 3L40 38L31 38L25 45L19 38L10 38Z";
 const PLAYER_FILE = "data/pins/Player.0000000000000000.svg";
@@ -30,10 +34,10 @@ const picture = Schema.decodeSync(PinPicture)({
   anchor: [25, 25],
 });
 
-const svg = async (body: string): Promise<HTMLImageElement> => {
+const svg = async (body: string, ratio = 1): Promise<HTMLImageElement> => {
   const image = new Image();
   image.src = `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50">${body}</svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${50 * ratio}" height="${50 * ratio}" viewBox="0 0 50 50">${body}</svg>`,
   )}`;
   await image.decode();
   return image;
@@ -47,7 +51,7 @@ afterEach(() => {
   }
 });
 
-const mount = () => {
+const mount = (ratio = 2) => {
   const target = document.createElement("div");
   target.style.cssText = `width:${SIZE}px;height:${SIZE}px;position:absolute;left:0;top:0`;
   document.body.append(target);
@@ -57,15 +61,20 @@ const mount = () => {
     center: [0, 0],
     resolution: 1,
   });
-  const map = new OlMap({ target, view, controls: [], layers: [layer], pixelRatio: RATIO });
+  const map = new OlMap({ target, view, controls: [], layers: [layer], pixelRatio: ratio });
   mounted.push({ map, target });
   // The inked rows and columns, in CSS px from the player's spot.
   const ink = () => {
     map.renderSync();
     const canvas = target.querySelector("canvas")!;
-    const { data, width, height } = canvas
-      .getContext("2d")!
-      .getImageData(0, 0, canvas.width, canvas.height);
+
+    // OpenLayers turns the backing canvas with CSS when the view rotates.
+    const screen = new OffscreenCanvas(SIZE * ratio, SIZE * ratio).getContext("2d")!;
+    screen.setTransform(
+      new DOMMatrix().scale(ratio).multiply(new DOMMatrix(canvas.style.transform)),
+    );
+    screen.drawImage(canvas, 0, 0);
+    const { data, width, height } = screen.getImageData(0, 0, SIZE * ratio, SIZE * ratio);
     let top = Infinity;
     let bottom = -Infinity;
     let left = Infinity;
@@ -81,9 +90,11 @@ const mount = () => {
     }
     const [cx = 0, cy = 0] = map.getPixelFromCoordinate([0, 0]);
     return {
-      top: top / RATIO - cy,
-      bottom: bottom / RATIO - cy,
-      centre: (left + right) / 2 / RATIO - cx,
+      top: top / ratio - cy,
+      bottom: bottom / ratio - cy,
+      left: left / ratio - cx,
+      right: right / ratio - cx,
+      centre: (left + right) / 2 / ratio - cx,
     };
   };
   // Pure red pixels across every canvas the map drew.
@@ -101,37 +112,59 @@ const mount = () => {
   return { map, layer, ink, red };
 };
 
-test("the label's ink starts 2 px below the farthest the arrow reaches at any heading, centred under it", async () => {
-  await document.fonts.load(
-    "20px 'Sofia Sans Condensed Variable'",
-    `${en.save.playerMarker}${ru.save.playerMarker}`,
-  );
-  const arrow = playerArt(await svg(`<path d="${ARROW}"/>`), picture);
-  const blank = { ...arrow, image: await svg("") };
-  const { layer, ink } = mount();
-  const yaws = Array.from({ length: 24 }, (_, step) => step * 15);
-  const lowest = Math.max(
-    ...yaws.map((yaw) => {
-      setPlayer(layer, { x: 0, y: 0, yaw }, arrow, "");
-      return ink().bottom;
-    }),
-  );
-  // The tip turned straight down reaches 22 px.
-  expect(lowest).toBeCloseTo(22, 0);
-  for (const label of [en.save.playerMarker, ru.save.playerMarker]) {
-    for (const yaw of [0, 90, 180]) {
-      setPlayer(layer, { x: 0, y: 0, yaw }, blank, label);
-      const text = ink();
-      expect(text.top - lowest).toBeGreaterThanOrEqual(1.5);
-      expect(text.top - lowest).toBeLessThanOrEqual(2.5);
-      expect(Math.abs(text.centre)).toBeLessThanOrEqual(0.5);
+test.each([1, 2, 3])(
+  "the label's ink starts 2 px below the farthest the arrow reaches at any heading at ratio %i",
+  async (ratio) => {
+    await document.fonts.load(
+      "20px 'Sofia Sans Condensed Variable'",
+      `${en.save.playerMarker}${ru.save.playerMarker}`,
+    );
+    const arrow = playerArt(await svg(`<path d="${ARROW}"/>`, ratio), picture)!;
+    const blank = { ...arrow, image: await svg("", ratio) };
+    const { map, layer, ink } = mount(ratio);
+    const yaws = Array.from({ length: 24 }, (_, step) => step * 15);
+    const lowest = Math.max(
+      ...yaws.map((yaw) => {
+        setPlayer(layer, { x: 0, y: 0, yaw }, arrow, "");
+        return ink().bottom;
+      }),
+    );
+    // The tip turned straight down reaches 22 px.
+    expect(lowest).toBeCloseTo(22, 0);
+    for (const label of [en.save.playerMarker, ru.save.playerMarker, "Игрок Игрок Игрок"]) {
+      for (const yaw of [0, 90, 180]) {
+        map.getView().setRotation((yaw * Math.PI) / 180);
+        setPlayer(layer, { x: 0, y: 0, yaw }, blank, label);
+        const text = ink();
+        const box = playerBox(layer.getSource()!.getFeatures()[0]!)!;
+        expect(text.top - lowest).toBeGreaterThanOrEqual(1.5);
+        expect(text.top - lowest).toBeLessThanOrEqual(2.5);
+        expect(Math.abs(text.centre)).toBeLessThanOrEqual(0.5);
+        expect(text.left).toBeGreaterThanOrEqual(box[0]);
+        expect(text.right).toBeLessThanOrEqual(box[2]);
+        expect(text.bottom).toBeLessThanOrEqual(box[3]);
+      }
     }
+  },
+);
+
+test("a canvas that denies pixel reads falls back to the triangle", async () => {
+  const image = await svg(`<path d="${ARROW}"/>`);
+  const read = vi
+    .spyOn(OffscreenCanvasRenderingContext2D.prototype, "getImageData")
+    .mockImplementationOnce(() => {
+      throw new DOMException("Canvas is tainted", "SecurityError");
+    });
+  try {
+    expect(playerArt(image, picture)).toBeUndefined();
+  } finally {
+    read.mockRestore();
   }
 });
 
 test("a place name that would meet the player or its label gives way to them", async () => {
   await document.fonts.load("20px 'Sofia Sans Condensed Variable'", en.save.playerMarker);
-  const arrow = playerArt(await svg(`<path d="${ARROW}"/>`), picture);
+  const arrow = playerArt(await svg(`<path d="${ARROW}"/>`), picture)!;
   const { map, layer, red } = mount();
   // An ordinary place name in red, centred where the label sits.
   const name = new Feature(new Point([0, -36]));
@@ -155,4 +188,10 @@ test("a place name that would meet the player or its label gives way to them", a
   expect(red()).toBeGreaterThan(0);
   setPlayer(layer, { x: 0, y: 0, yaw: 0 }, arrow, en.save.playerMarker);
   expect(red()).toBe(0);
+  name.getGeometry()!.setCoordinates([0, 0]);
+  expect(red()).toBe(0);
+  // At 45 degrees a transparent corner reaches 35 px above the anchor, but the arrow never exceeds 22.
+  name.getGeometry()!.setCoordinates([0, 42]);
+  setPlayer(layer, { x: 0, y: 0, yaw: 45 }, arrow, en.save.playerMarker);
+  expect(red()).toBeGreaterThan(0);
 });

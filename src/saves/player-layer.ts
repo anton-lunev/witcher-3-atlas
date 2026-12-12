@@ -29,13 +29,20 @@ export interface PlayerArt {
   readonly reach: number;
 }
 
-export function playerArt(image: HTMLImageElement, picture: PinPicture): PlayerArt {
+export function playerArt(image: HTMLImageElement, picture: PinPicture): PlayerArt | undefined {
   const width = Math.ceil(picture.width * REACH_SAMPLES);
   const height = Math.ceil(picture.height * REACH_SAMPLES);
   const context = new OffscreenCanvas(width, height).getContext("2d");
-  if (context === null) return { picture, image, reach: Math.hypot(picture.width, picture.height) };
+  if (context === null) return undefined;
   context.drawImage(image, 0, 0, width, height);
-  const { data } = context.getImageData(0, 0, width, height);
+  let data: Uint8ClampedArray;
+  try {
+    data = context.getImageData(0, 0, width, height).data;
+  } catch (error) {
+    // A tainted image would also taint the map's shared canvas.
+    if (error instanceof DOMException && error.name === "SecurityError") return undefined;
+    throw error;
+  }
   const [anchorX = 0, anchorY = 0] = picture.anchor.map((value) => value * REACH_SAMPLES);
   let farthest = 0;
   for (let y = 0; y < height; y += 1) {
@@ -55,19 +62,37 @@ function labelPlace(
   label: string,
   font: string,
   reach: number,
-): { readonly offset: number; readonly box: RestingBox } {
+  ratio: number,
+): {
+  readonly x: number;
+  readonly y: number;
+  readonly box: RestingBox;
+  readonly padding: number[];
+} {
   const context = new OffscreenCanvas(1, 1).getContext("2d");
   if (context !== null) {
     context.font = font;
     context.textBaseline = "middle";
+    context.textAlign = "center";
   }
   const metrics = context?.measureText(label);
   const ascent = metrics?.actualBoundingBoxAscent ?? LABEL_SIZE / 2;
   const descent = metrics?.actualBoundingBoxDescent ?? LABEL_SIZE / 2;
-  const half = (metrics?.width ?? label.length * LABEL_SIZE) / 2 + LABEL_LINE / 2;
-  const offset = reach + LABEL_GAP + LABEL_LINE / 2 + ascent;
-  const side = Math.max(reach, half);
-  return { offset, box: [-side, -reach, side, offset + descent + LABEL_LINE / 2] };
+  const left = metrics?.actualBoundingBoxLeft ?? (label.length * LABEL_SIZE) / 2;
+  const right = metrics?.actualBoundingBoxRight ?? left;
+  // OpenLayers snaps the label to a device pixel (docs/ui.md §6.26).
+  const x = Math.trunc(left - right) / 2;
+  const y = reach + LABEL_GAP + Math.ceil((ascent + LABEL_LINE / 2) * ratio) / ratio;
+  const side = Math.max(reach, Math.ceil(Math.max(left - x, right + x) + LABEL_LINE / 2));
+  const bottom = Math.ceil(y + descent + LABEL_LINE / 2 + 0.5 / ratio);
+  // Include the arrow in the label obstacle. Rotating the whole image would reserve its transparent corners.
+  const extra = Math.max(0, reach + Math.abs(x) - (metrics?.width ?? 0) / 2);
+  return {
+    x,
+    y,
+    box: [-side, -reach, side, bottom],
+    padding: [2 * reach + LABEL_GAP, extra, 0, extra],
+  };
 }
 
 const BOX = "box";
@@ -99,7 +124,7 @@ export function createPlayerLayer(): VectorLayer<VectorSource<Feature<Point>>> {
   const layer = new VectorLayer({
     source: new VectorSource<Feature<Point>>(),
     zIndex: PLAYER_LAYER_Z,
-    // The arrow and its label are obstacles: a place name that meets them is not drawn.
+    // The arrow and its label share one obstacle in the place names' overlap group.
     declutter: NAME_DECLUTTER,
     updateWhileAnimating: true,
     updateWhileInteracting: true,
@@ -115,7 +140,7 @@ function fallbackArrow(tokens: MapTokens): RegularShape {
     radius: FALLBACK_RADIUS,
     fill: new Fill({ color: tokens.label }),
     stroke: new Stroke({ color: tokens.outline, width: FALLBACK_LINE }),
-    declutterMode: "obstacle",
+    declutterMode: "none",
   });
 }
 
@@ -130,12 +155,17 @@ export function setPlayer(
   if (spot === undefined || source === null) return;
   const tokens = readMapTokens(document.documentElement);
   const image =
-    art === undefined ? fallbackArrow(tokens) : pictureIcon(art.image, art.picture, 1, "obstacle");
+    art === undefined ? fallbackArrow(tokens) : pictureIcon(art.image, art.picture, 1, "none");
   image.setRotation(markerRotation(spot.yaw));
   image.setRotateWithView(true);
   const font = `400 ${LABEL_SIZE * tokens.fontScale}px ${tokens.font}`;
   const reach = art === undefined ? FALLBACK_RADIUS + FALLBACK_LINE : art.reach;
-  const place = labelPlace(label, font, reach);
+  const place = labelPlace(
+    label,
+    font,
+    reach,
+    layer.getMapInternal()?.getPixelRatio() ?? window.devicePixelRatio,
+  );
   const feature = new Feature(new Point([spot.x, spot.y]));
   feature.set(BOX, place.box);
   feature.setStyle(
@@ -143,7 +173,9 @@ export function setPlayer(
       image,
       text: new Text({
         text: label,
-        offsetY: place.offset,
+        offsetX: place.x,
+        offsetY: place.y,
+        padding: place.padding,
         declutterMode: "obstacle",
         font,
         fill: new Fill({ color: tokens.label }),
