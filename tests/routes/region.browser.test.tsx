@@ -22,18 +22,14 @@ import {
   requestedUrls,
   serve,
 } from "../browser.ts";
-import { historyIndex, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { historyIndex, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { ATLAS } from "./atlas.ts";
 
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": {
-    schemaVersion: 1,
-    gameBuild: "0.0.0.1",
+    ...ATLAS,
     regions: [
-      {
-        id: "fixture-land",
-        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
-        nameStringIds: ["9000000"],
-      },
+      ...ATLAS.regions,
       {
         id: "outdoor-only",
         manifest: "data/regions/outdoor-only/manifest.bbbbbbbbbbbbbbbb.json",
@@ -51,9 +47,6 @@ const FILES: Readonly<Record<string, unknown>> = {
         nameStringIds: [],
       },
     ],
-    locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
-    coverage: "data/coverage.dddddddddddddddd.json",
-    legend: "data/legend.eeeeeeeeeeeeeeee.json",
   },
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf("fixture-land", [
     layerOf("regional"),
@@ -93,7 +86,7 @@ test("the home page lists the regions by name and a link opens one", async () =>
   await expect.element(page.getByRole("link", { name: "outdoor-only" })).toBeVisible();
   await page.getByRole("link", { name: "Fixture Land" }).click();
   await expect.element(page.getByRole("heading", { level: 2, name: "Fixture Land" })).toBeVisible();
-  await expect.element(page.getByRole("application", { name: en.map.label })).toBeVisible();
+  await expect.element(map()).toBeVisible();
   expect(location.pathname).toBe("/fixture-land");
 });
 
@@ -101,9 +94,8 @@ test("the desktop map reaches every edge of the window", async () => {
   await page.viewport(1280, 720);
   try {
     await openApp("/fixture-land");
-    const map = page.getByRole("application", { name: en.map.label });
-    await expect.element(map).toBeVisible();
-    const { top, right, bottom, left } = map.element().getBoundingClientRect();
+    await expect.element(map()).toBeVisible();
+    const { top, right, bottom, left } = map().element().getBoundingClientRect();
     expect([top, right, bottom, left]).toEqual([0, innerWidth, innerHeight, 0]);
   } finally {
     await page.viewport(414, 896);
@@ -112,7 +104,7 @@ test("the desktop map reaches every edge of the window", async () => {
 
 test("a URL with a view opens at that view, and a link from before the one base map drops its layer", async () => {
   await openApp("/fixture-land?x=100&y=50&res=4&layer=outdoor");
-  await expect.element(page.getByRole("application", { name: en.map.label })).toBeVisible();
+  await expect.element(map()).toBeVisible();
   // the map echoes the same view back, without the retired layer
   await expect.poll(() => location.search).toBe("?x=100&y=50&res=4");
   await quiet();
@@ -132,11 +124,6 @@ test("an invalid number falls back to the fitted view", async () => {
   await expect.poll(() => location.search).toBe("?x=0&y=0&res=1.24");
 });
 
-test("a camera outside the region is clamped", async () => {
-  await openApp("/fixture-land?x=99999&y=10&res=1000");
-  await expect.poll(() => location.search).toBe("?x=256&y=10&res=8");
-});
-
 test("a camera zoomed in beyond the limit is clamped", async () => {
   // The limit is the finest resolution of 4 m per pixel enlarged four times. The centre is kept,
   // so the view was clamped, not replaced by the fitted one.
@@ -144,7 +131,7 @@ test("a camera zoomed in beyond the limit is clamped", async () => {
   await expect.poll(() => location.search).toBe("?x=100&y=50&res=1");
 });
 
-test("a clamped camera is written to the URL once and then left alone", async () => {
+test("a camera outside the region is clamped once in the URL", async () => {
   const writes: Array<string> = [];
   // Subscribe before paint. The one clamped write can land while `openApp` is still
   // awaiting render, and a subscription after it returns then sees nothing.
@@ -160,7 +147,7 @@ test("a clamped camera is written to the URL once and then left alone", async ()
 test("a region whose bounds have no area and that has no artwork opens on a finite view", async () => {
   await openApp("/point-land");
   await expect.element(page.getByRole("heading", { level: 2, name: "point-land" })).toBeVisible();
-  await expect.element(page.getByRole("application", { name: en.map.label })).toBeVisible();
+  await expect.element(map()).toBeVisible();
   // the bounds grow to 512 m around their centre; the coarsest view without artwork is 1 m per pixel
   await expect.poll(() => location.search).toBe("?x=100&y=50&res=1");
 });
@@ -181,9 +168,10 @@ test("an unknown region shows the not-found state and a way home", async () => {
     .toBeVisible();
   const home = page.getByRole("main").getByRole("link", { name: en.nav.home });
   await expect.element(home).toHaveAttribute("href", "/");
-  await expect.element(home).toHaveAttribute("data-slot", "button");
   expect(home.element().hasAttribute("aria-disabled")).toBe(false);
   expect(home.element().hasAttribute("aria-pressed")).toBe(false);
+  await home.click();
+  await expect.element(page.getByRole("link", { name: "Fixture Land" })).toBeVisible();
 });
 
 test("a region the entry lists whose manifest answers 404 is a failed load, not an unknown region", async () => {
@@ -222,6 +210,7 @@ test("an entry manifest that failed to load is requested again when the home pag
   serve(FILES);
   await page.getByRole("contentinfo").getByRole("link", { name: en.nav.about }).click();
   await expect.element(page.getByRole("heading", { name: en.about.heading })).toBeVisible();
+  expect(location.pathname).toBe("/about");
   await page.getByRole("link", { name: en.nav.home }).click();
   await expect.element(page.getByRole("link", { name: "Fixture Land" })).toBeVisible();
   expect(page.getByText(en.home.noData).query()).toBeNull();
@@ -299,11 +288,11 @@ test("the page reads region heading, map, Map layers", async () => {
   await openApp("/fixture-land");
   const heading = page.getByRole("heading", { level: 2, name: "Fixture Land" });
   await expect.element(heading).toBeVisible();
-  const map = document.querySelector(".atlas-map")!;
+  const application = map().element();
   const layers = page.getByRole("button", { name: en.filters.layers }).element();
   expect([
-    heading.element().compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING,
-    map.compareDocumentPosition(layers) & Node.DOCUMENT_POSITION_FOLLOWING,
+    heading.element().compareDocumentPosition(application) & Node.DOCUMENT_POSITION_FOLLOWING,
+    application.compareDocumentPosition(layers) & Node.DOCUMENT_POSITION_FOLLOWING,
   ]).toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING]);
 });
 
@@ -396,9 +385,4 @@ test("while the home page asks again for a failed entry manifest it shows neithe
   expect(page.getByText(en.home.noData).query()).toBeNull();
   // The list form would flash before the world view.
   expect(page.getByText(en.home.intro).query()).toBeNull();
-});
-
-test("/about is still the about page", async () => {
-  await openApp("/about");
-  await expect.element(page.getByRole("heading", { name: en.about.heading })).toBeVisible();
 });

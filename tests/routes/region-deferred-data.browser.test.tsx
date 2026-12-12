@@ -8,7 +8,7 @@ import { AtlasEntry } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, PLACES, prepare } from "../agent/fixture.ts";
 import { featureJson } from "../builders.ts";
-import { requestedUrls, serve, urlOf } from "../browser.ts";
+import { fill, requestedUrls, serve, urlOf } from "../browser.ts";
 import { card, openApp, restoreUrl, showing } from "../open-app.ts";
 
 const atlas = Schema.decodeUnknownSync(AtlasEntry)(CATALOG_FILES["/atlas.json"]);
@@ -195,21 +195,17 @@ describe("deferred herbs.json and gwent.json loading", () => {
     await expect.element(showing(11, 11)).toBeVisible();
   });
 
-  test("herbs.json loads immediately when a herb pin is selected in the URL", async () => {
+  test.each([
+    ["herb", HERB_ITEM, HERBS_URL, "Fixture Root"],
+    ["Gwent card", GWENT_CARD_ITEM, GWENT_URL, "Fixture Lute Card"],
+  ] as const)("a %s item link shows its sources before idle", async (_, item, file, name) => {
     holdIdleCallbacks();
     const spy = serve(DEFERRED_FILES);
-    await openApp(`/fixture-land?sel=${encodeURIComponent(HERB_SEL)}`);
-
-    await expect.poll(() => requestedUrls(spy)).toContain(HERBS_URL);
-    await expect.element(card().getByRole("heading", { name: /Fixture Root/ })).toBeVisible();
-  });
-
-  test("herbs.json loads immediately when an herb item source is shown", async () => {
-    holdIdleCallbacks();
-    const spy = serve(DEFERRED_FILES);
-    await openApp(`/fixture-land?item=${HERB_ITEM}`);
-
-    await expect.poll(() => requestedUrls(spy)).toContain(HERBS_URL);
+    await openApp(`/fixture-land?item=${item}`);
+    await expect.poll(() => requestedUrls(spy)).toContain(file);
+    await expect
+      .element(page.getByRole("heading", { name: fill(en.items.heading, { name }) }))
+      .toBeVisible();
   });
 
   test("gwent.json loads immediately when the Gwent tab becomes visible", async () => {
@@ -225,28 +221,25 @@ describe("deferred herbs.json and gwent.json loading", () => {
     await expect.element(page.getByText("Fixture Lute Card")).toBeVisible();
   });
 
-  test("gwent.json loads immediately when a Gwent card source is shown", async () => {
+  test.each([
+    ["herb", HERB_SEL, HERBS_URL, () => card().getByRole("heading", { name: /Fixture Root/ })],
+    [
+      "paired merchant",
+      SMITH_SEL,
+      GWENT_URL,
+      () => card().getByRole("region", { name: en.gwent.section }),
+    ],
+    [
+      "Gwent player",
+      PAIRED_PLAYER_SEL,
+      GWENT_URL,
+      () => card().getByRole("heading", { name: /Fixture Card Player/ }),
+    ],
+  ] as const)("a %s pin link opens the card before idle", async (_, selection, file, details) => {
     holdIdleCallbacks();
     const spy = serve(DEFERRED_FILES);
-    await openApp(`/fixture-land?item=${GWENT_CARD_ITEM}`);
-
-    await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
-  });
-
-  test("gwent.json loads immediately when a Gwent player or paired merchant is selected", async () => {
-    holdIdleCallbacks();
-    const spy = serve(DEFERRED_FILES);
-    await openApp(`/fixture-land?sel=${encodeURIComponent(SMITH_SEL)}`);
-
-    await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
-    await expect.element(card().getByRole("region", { name: en.gwent.section })).toBeVisible();
-  });
-
-  test("gwent.json loads immediately when a GwentPlayer pin is selected in the URL", async () => {
-    holdIdleCallbacks();
-    const spy = serve(DEFERRED_FILES);
-    await openApp(`/fixture-land?sel=${encodeURIComponent(PAIRED_PLAYER_SEL)}`);
-
-    await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
+    await openApp(`/fixture-land?sel=${encodeURIComponent(selection)}`);
+    await expect.poll(() => requestedUrls(spy)).toContain(file);
+    await expect.element(details()).toBeVisible();
   });
 });

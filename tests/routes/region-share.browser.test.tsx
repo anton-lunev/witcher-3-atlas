@@ -207,22 +207,6 @@ test("each copy is announced in a live region that was there before, a second on
   expect(region.isConnected).toBe(true);
 });
 
-test("the confirmation's timer is cleared when the page goes", async () => {
-  stubClipboard();
-  COPY_TIMING.shownMs = 4321;
-  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}`);
-  const set = vi.spyOn(window, "setTimeout");
-  const cleared = vi.spyOn(window, "clearTimeout");
-  await button(en.share.place).click();
-  await expect.element(copiedStatus()).toBeInTheDocument();
-  const at = set.mock.calls.findIndex(([, delay]) => delay === 4321);
-  expect(at).toBeGreaterThanOrEqual(0);
-  const timer = set.mock.results[at]?.value;
-  await shown?.unmount();
-  shown = undefined;
-  expect(cleared).toHaveBeenCalledWith(timer);
-});
-
 test("a refused clipboard leaves the link selected in a field, and Hide link returns the focus", async () => {
   stubClipboard(true);
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}`);

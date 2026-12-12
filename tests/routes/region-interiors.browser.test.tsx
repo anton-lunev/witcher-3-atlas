@@ -2,8 +2,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { expectHover, fill, manifestOf, quiet, recordImages, serve } from "../browser.ts";
-import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
+import { DOOR, PLACES, param } from "../agent/fixture.ts";
+import { expectHover, fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
+import { FIXTURE_INTERIORS } from "../builders.ts";
 import {
   card,
   clickMapUntil,
@@ -15,6 +16,7 @@ import {
   saveUrl,
   showing,
 } from "../open-app.ts";
+import { ATLAS } from "./atlas.ts";
 
 // Not the shared fixture: levels of 1 and 0.5 m per pixel, so the view may go down to 0.25. At 0.5 a cluster spans 20 m and the two entrances, 52 m apart, stay separate.
 const FINE_LEVELS = [
@@ -22,31 +24,14 @@ const FINE_LEVELS = [
   { z: 1, minX: 0, maxX: 3, minY: 0, maxY: 3, absent: [] },
 ];
 const fineLayerOf = (kind: string) => ({
-  _tag: "Available",
-  kind,
-  urlTemplate: `tiles/${kind}-0000000000000000/{z}/{x}/{y}.webp`,
+  ...layerOf(kind),
   tileSize: 256,
-  origin: { x: -256, y: 256 },
   resolutions: [1, 0.5],
   levels: FINE_LEVELS,
 });
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
-const DOOR = "fixture-land/Entrance/fixture_house_door";
 const FILES: Readonly<Record<string, unknown>> = {
-  "/atlas.json": {
-    schemaVersion: 1,
-    gameBuild: "0.0.0.1",
-    regions: [
-      {
-        id: "fixture-land",
-        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
-        nameStringIds: ["9000000"],
-      },
-    ],
-    locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
-    coverage: "data/coverage.dddddddddddddddd.json",
-    legend: "data/legend.eeeeeeeeeeeeeeee.json",
-  },
+  "/atlas.json": ATLAS,
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
     ...manifestOf("fixture-land", [fineLayerOf("regional"), fineLayerOf("outdoor")]),
     files: {
@@ -56,11 +41,7 @@ const FILES: Readonly<Record<string, unknown>> = {
   },
   "/data/regions/fixture-land/features.0000000000000000.json": {
     region: "fixture-land",
-    features: [
-      featureJson("fixture_crossing", "RoadSign", 100, 50, { nameStringId: "9000001" }),
-      featureJson("fixture_cave_mouth", "Entrance", -108, -100),
-      featureJson("fixture_house_door", "Entrance", -100, -152, { z: 21 }),
-    ],
+    features: PLACES,
   },
   "/data/regions/fixture-land/interiors.9999999999999999.json": {
     region: "fixture-land",
@@ -110,7 +91,6 @@ afterEach(async () => {
   document.body.style.paddingBottom = "";
   await page.viewport(414, 896);
 });
-const param = (name: string): string | null => new URLSearchParams(location.search).get(name);
 // OpenLayers caches a picture by its URL across tests, so only a picture no earlier test drew counts.
 const drawn = (name: string) => images.some((src) => src.endsWith(`/${name}.webp`));
 const GROUND = fill(en.interior.levelGround, { number: 1 });
@@ -131,6 +111,8 @@ test("with indoor maps off a URL with a floor draws that level, and the picker r
   expect(drawn("fixture_cave")).toBe(false);
   expect(param("sel")).toBeNull();
   const before = historyIndex();
+  await levelButton(UPPER).hover();
+  await expect.element(levelButton(UPPER)).toHaveAttribute("title", UPPER);
   await expectHover(levelButton(GROUND));
   await levelButton(GROUND).click();
   await expect.poll(() => param("floor")).toBe("house.1");
@@ -179,13 +161,6 @@ test("Enter on the map goes inside the selected entrance's floor", async () => {
   await expect.poll(() => param("floor")).toBe("house.1");
   expect(param("sel")).toBe(DOOR);
   await expect.element(levelButton(GROUND)).toBeVisible();
-});
-
-test("each level button names its floor in words, also as its tooltip", async () => {
-  await open("/fixture-land?x=-100&y=-150&res=0.5&floor=house.2");
-  await expect.element(levelButton(UPPER)).toBeVisible();
-  await levelButton(UPPER).hover();
-  await expect.element(levelButton(UPPER)).toHaveAttribute("title", UPPER);
 });
 
 test("a pointer over a plan shows no preview and a click there selects and opens nothing", async () => {

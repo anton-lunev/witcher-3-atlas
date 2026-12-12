@@ -2,7 +2,6 @@
 // Below 64 rem the map fills the screen; one row sits over its top and the panels share a bottom
 // sheet (upright) or a side panel (turned), docs/ui.md section 9.4.
 import { Schema } from "effect";
-import OlMap from "ol/Map";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { QuestIndex } from "../../src/data/schema.ts";
@@ -28,6 +27,7 @@ import {
 } from "../open-app.ts";
 import { index } from "../quests/data.ts";
 import { resultOption } from "../search-box.tsx";
+import { watchRegionMap } from "./atlas.ts";
 
 const FEATURE_FILE = "/data/regions/fixture-land/features.0000000000000000.json";
 const QUEST_FILE = "/data/regions/fixture-land/quests.0123456789abcdef.json";
@@ -209,35 +209,17 @@ describe.each([
     await expect.poll(snapOf).toBe("1");
   });
 
-  test("a tab raises the sheet, which keeps a third of the map in view and scrolls inside", async () => {
+  test("Filters and Quests scroll within the half-height sheet and keep the map in view", async () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(filtersTab()).toBeVisible();
     await filtersTab().click();
     await expect.poll(snapOf).toBe("0.5");
     await expect.element(filtersTab()).toHaveAttribute("aria-selected", "true");
     await expect.element(showing(39, 39)).toBeVisible();
-    await quiet();
-    expect(clearMapHeight()).toBeGreaterThanOrEqual(innerHeight * 0.38);
-    expectScrollsInside(filtersPanel().element());
-    await questsTab().click();
-    await expect.element(journal()).toBeVisible();
-    expect(snapOf()).toBe("0.5");
-    expectScrollsInside(journal().element());
-    // A press of the tab in front keeps the sheet where it is; the handle and Escape lower it.
-    await questsTab().click();
-    await quiet();
-    expect(snapOf()).toBe("0.5");
-  });
-
-  test("at half height each tab's scroller ends at the screen's bottom, so its last row scrolls into view", async () => {
-    await openApp("/fixture-land?x=0&y=0&res=0.5");
-    await filtersTab().click();
-    await expect.poll(snapOf).toBe("0.5");
-    await expect.element(showing(39, 39)).toBeVisible();
     const legend = filtersPanel().element();
-    // The sheet keeps settling after it reports its snap point, and a panel caught on the way up
-    // still ends below the screen.
     await atRest();
+    expect(clearMapHeight()).toBeGreaterThanOrEqual(innerHeight * 0.38);
+    expectScrollsInside(legend);
     await expect.poll(() => bounds(legend).bottom).toBeLessThanOrEqual(innerHeight);
     const last = [...legend.querySelectorAll("button, input")].at(-1);
     if (last === undefined) throw new Error("Expected a control in the legend");
@@ -249,6 +231,11 @@ describe.each([
     if (quests === null) throw new Error("Expected the journal's scroller");
     expect(quests.scrollHeight).toBeGreaterThan(quests.clientHeight);
     expect(bounds(quests).bottom).toBeLessThanOrEqual(innerHeight);
+    expect(snapOf()).toBe("0.5");
+    expectScrollsInside(journal().element());
+    await questsTab().click();
+    await quiet();
+    expect(snapOf()).toBe("0.5");
   });
 
   test("a selection brings its card to the front and up, keeps its place in view, and Close lowers the sheet", async () => {
@@ -574,15 +561,14 @@ test("with the on-screen keyboard up the result list keeps three rows", async ()
 
 test("in the upright sheet names keep clear of the half-height sheet and are placed above it", async () => {
   await page.viewport(390, 844);
-  const added = vi.spyOn(OlMap.prototype, "addLayer");
+  const regionMap = watchRegionMap();
   // At 2 px per metre the crossing lies 200 px below the map's middle, under the half-height
   // sheet; the post lies 100 px above it, so the selection moves no camera.
   await openApp(`/fixture-land?x=100&y=150&res=0.5&sel=${POST}`);
   await expect.element(card()).toBeVisible();
   await expect.poll(snapOf).toBe("0.5");
   await atRest();
-  const olMap: unknown = added.mock.contexts.at(-1);
-  if (!(olMap instanceof OlMap)) throw new Error(`no map in ${added.mock.contexts.length} calls`);
+  const olMap = regionMap();
   const sheet = bounds(handle().element().closest('[role="dialog"]')!);
   const [, crossingY = 0] = olMap.getPixelFromCoordinate([100, 50]);
   const [, postY = 0] = olMap.getPixelFromCoordinate([170, 200]);

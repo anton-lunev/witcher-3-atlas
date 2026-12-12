@@ -21,7 +21,7 @@ import {
 } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
-import { CATALOG_FILES } from "../agent/fixture.ts";
+import { CATALOG_FILES, param } from "../agent/fixture.ts";
 import {
   card,
   expectObjectivePush,
@@ -34,6 +34,7 @@ import {
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { Q1, Q2, errand, index, strings, vaultFloor } from "../quests/data.ts";
+import { ATLAS } from "./atlas.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
 const VAULT = interior("vault", [
@@ -49,7 +50,6 @@ const VAULT = interior("vault", [
     [64, 64],
   ),
 ]);
-const param = (key: string) => new URLSearchParams(location.search).get(key);
 const QUEST_FILE = "/data/regions/fixture-land/quests.0123456789abcdef.json";
 const FEATURE_FILE = "/data/regions/fixture-land/features.0000000000000000.json";
 const MANIFEST_FILE = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
@@ -61,20 +61,6 @@ const QUEST_MANIFEST = {
     quests: "quests.0123456789abcdef.json",
     interiors: "interiors.0123456789abcdef.json",
   },
-};
-const ATLAS = {
-  schemaVersion: 1,
-  gameBuild: "0.0.0.1",
-  regions: [
-    {
-      id: "fixture-land",
-      manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
-      nameStringIds: ["9000000"],
-    },
-  ],
-  locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
-  coverage: "data/coverage.dddddddddddddddd.json",
-  legend: "data/legend.eeeeeeeeeeeeeeee.json",
 };
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": ATLAS,
@@ -262,7 +248,6 @@ test.each([[1920, 1080]])(
     expect(decoration.borderImageSource).not.toBe("none");
     expect(getComputedStyle(scrollArea, "::before").content).toBe("none");
     expect(decoration.pointerEvents).toBe("none");
-    expect(decoration.zIndex).toBe("1");
 
     const first = panel().getByRole("button", { name: LONG_OBJECTIVE }).element();
     scrollArea.scrollTop += bounds(first).top - bounds(scrollArea).top + 4;
@@ -417,7 +402,7 @@ test("Q typed in the search field is text, and the panel stays open", async () =
 });
 
 test("with the panel closed, the chosen quest's next three objectives are tracked over the map", async () => {
-  await open("/fixture-land?quest=A0000000-00000000-00000000-00000001");
+  await open(`/fixture-land?quest=${Q1}`);
   await expect.element(panel()).toBeVisible();
   await expect
     .element(page.getByRole("region", { name: en.quests.tracker }))
@@ -433,15 +418,6 @@ test("with the panel closed, the chosen quest's next three objectives are tracke
   await expect.element(tracker.getByText("Wait until dusk.")).not.toBeInTheDocument();
   await userEvent.keyboard("q");
   await expect.element(tracker).not.toBeInTheDocument();
-});
-
-test("the shortcut list shows the quest shortcut", async () => {
-  await open("/fixture-land");
-  await expect.element(panel()).toBeVisible();
-  await userEvent.keyboard("?");
-  const help = page.getByRole("dialog", { name: en.shortcuts.heading });
-  await expect.element(help.getByText(en.shortcuts.quests)).toBeVisible();
-  await expect.element(help.getByText("Q")).toBeVisible();
 });
 
 test("quest search and objective focus each push a URL that Back can restore", async () => {

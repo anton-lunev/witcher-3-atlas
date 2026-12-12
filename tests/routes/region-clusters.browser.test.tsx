@@ -10,6 +10,7 @@ import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../
 import { featureJson as pin } from "../builders.ts";
 import { card, map, openApp, restoreUrl, saveUrl, showing } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
+import { ATLAS } from "./atlas.ts";
 
 // The artwork's 8 and 4 m per pixel let the view range from 8 down to 2; clusters split from 4
 // (twice the finest view), so they form only between 4 and 8, where 40 px span 160 to 320 m.
@@ -26,20 +27,7 @@ const FEATURES = [
 const CROSSING = "fixture-land/PlayerStash/fixture_crossing";
 const BOARD = "fixture-land/NoticeBoard/crossing_board";
 const FILES: Readonly<Record<string, unknown>> = {
-  "/atlas.json": {
-    schemaVersion: 1,
-    gameBuild: "0.0.0.1",
-    regions: [
-      {
-        id: "fixture-land",
-        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
-        nameStringIds: ["9000000"],
-      },
-    ],
-    locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
-    coverage: "data/coverage.dddddddddddddddd.json",
-    legend: "data/legend.eeeeeeeeeeeeeeee.json",
-  },
+  "/atlas.json": ATLAS,
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf("fixture-land", [
     layerOf("regional"),
     layerOf("outdoor"),
