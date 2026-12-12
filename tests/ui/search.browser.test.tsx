@@ -405,6 +405,17 @@ test("an agent finds the field by its name, searches, and chooses a result by it
   await expect.element(field()).toHaveValue("Fixture Crossing");
 });
 
+test("an agent picks an unseen option by its full accessible name", async () => {
+  await mount();
+  const label = "Fixture Crossing, Signpost · near Fixture Mill · in Velen";
+  const choice = await agent.act({
+    steps: [{ ref: en.search.label, action: "setValue", args: [label] }],
+  });
+  expect(choice.ok, choice.error?.message).toBe(true);
+  await expect.poll(picked).toEqual(["fixture-land/RoadSign/fixture_crossing"]);
+  await expect.element(field()).toHaveValue("Fixture Crossing");
+});
+
 test("the result count is announced in the page's language once typing pauses", async () => {
   await mount();
   const announced = () =>

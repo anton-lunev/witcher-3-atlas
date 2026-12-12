@@ -12,7 +12,7 @@ import type {
   StringId,
   StringsFile,
 } from "../data/schema.ts";
-import { fold, tokenize } from "./normalize.ts";
+import { CJK, fold, tokenize } from "./normalize.ts";
 import {
   EXPANDED_LIMIT,
   GROUP_PREVIEW,
@@ -88,7 +88,8 @@ class MiniSearchIndex implements SearchIndex {
       tokenize: (text) => [...tokenize(text)],
       processTerm: (term) => fold(term) || null,
       searchOptions: {
-        prefix: true,
+        // Folding decomposes kana and Hangul, so a prefix can be only part of one character.
+        prefix: (term) => !CJK.test(term),
         combineWith: "AND",
         fuzzy: (term) => (term.length < 4 ? false : term.length < 6 ? 1 : 2),
         weights: { fuzzy: 0.2, prefix: 0.6 },
@@ -404,8 +405,6 @@ class MiniSearchIndex implements SearchIndex {
     const stripped = query.replace(NUMBER_SUFFIX, "");
     const text = tokenize(stripped).length === 0 ? query : stripped;
     const options = {
-      // A length bonus puts a short exact name before a long one that contains it, and the page's
-      // own region comes first among equals.
       boostDocument: (_id: string, _term: string, stored?: Record<string, unknown>) => {
         const length = stored?.["length"];
         const lengthBoost = typeof length === "number" ? 1 + 4 / (4 + length) : 1;
@@ -416,6 +415,8 @@ class MiniSearchIndex implements SearchIndex {
     // never reaches "Deira" while "Keira Metz" exists.
     const exact = this.#index.search(text, { ...options, fuzzy: false });
     const hits = exact.length > 0 ? exact : this.#index.search(text, options);
+    const spelling = text.trim();
+    const folded = fold(spelling);
     const groups = new Map<SearchGroup, Array<SearchRow>>();
     for (const hit of hits) {
       for (const [group, row] of this.#rows(String(hit.id))) {
@@ -427,7 +428,17 @@ class MiniSearchIndex implements SearchIndex {
     return new Map(
       SEARCH_GROUPS.flatMap((group) => {
         const rows = groups.get(group);
-        return rows === undefined ? [] : [[group, numbered(rows)] as const];
+        if (rows === undefined) return [];
+        // Repeated terms can outscore any length bonus. Keep MiniSearch order within each tier.
+        const literal: Array<SearchRow> = [];
+        const equivalent: Array<SearchRow> = [];
+        const rest: Array<SearchRow> = [];
+        for (const row of rows) {
+          if (row.name === spelling) literal.push(row);
+          else if (fold(row.name) === folded) equivalent.push(row);
+          else rest.push(row);
+        }
+        return [[group, numbered([...literal, ...equivalent, ...rest])] as const];
       }),
     );
   }
@@ -442,13 +453,18 @@ class MiniSearchIndex implements SearchIndex {
   find(text: string, current?: RegionId): SearchRow | undefined {
     const spot = this.#data.file.spots.findIndex(({ sel }) => sel === text);
     if (spot !== -1) return this.row(`spot:${spot}`);
+    const keyed = this.row(text);
+    if (keyed !== undefined) return keyed;
+    // Details aren't indexed. A comma can also belong to the name, so verify the whole label.
+    for (let at = text.indexOf(", "); at !== -1; at = text.indexOf(", ", at + 2)) {
+      for (const group of this.search(text.slice(0, at), current).values()) {
+        const option = group.find((row) => labelOf(row) === text);
+        if (option !== undefined) return option;
+      }
+    }
     const rows = [...this.search(text, current).values()].flat();
     const named = rows.filter((row) => row.name === text);
-    return (
-      this.row(text) ??
-      rows.find((row) => labelOf(row) === text) ??
-      (named.length === 1 ? named[0] : undefined)
-    );
+    return named.length === 1 ? named[0] : undefined;
   }
 }
 

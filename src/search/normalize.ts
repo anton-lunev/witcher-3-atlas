@@ -11,7 +11,7 @@ const SPECIAL: Readonly<Record<string, string>> = {
   ґ: "г",
 };
 const KEPT_MARKS = new Set(["゙", "゚"]); // Japanese voicing marks: ガ must not become カ
-const CJK = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}]/u;
+export const CJK = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}]/u;
 
 export function fold(text: string): string {
   return text
