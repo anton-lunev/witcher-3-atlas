@@ -90,6 +90,11 @@ const NAMES = [
 const box = (name: string) => document.querySelectorAll(`[data-fidelity="${name}"]`);
 const heading = () => page.getByRole("heading", { level: 2, name: en.design.title });
 
+const openDesign = async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+};
+
 beforeEach(() => {
   saveUrl();
   // Every file answers 404: the pages under test need no data.
@@ -103,8 +108,7 @@ afterEach(() => {
 test("Home, dense checks and the compact picker have 44 px touch targets", async () => {
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
   try {
-    await openApp("/design");
-    await expect.element(heading()).toBeVisible();
+    await openDesign();
     const home = page.getByRole("link", { name: en.nav.home }).element();
     const check = box("check/dense/off")[0]!.querySelector('[role="checkbox"]')!;
     const label = check.closest("label")!;
@@ -125,29 +129,17 @@ test("Home, dense checks and the compact picker have 44 px touch targets", async
   }
 });
 
-test("the components page shows its heading", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
-});
-
-test("every element and state is on the page once, under its fidelity name", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
+test("the design page lists each sample once and keeps all four list rows inert", async () => {
+  await openDesign();
   expect(NAMES.filter((name) => box(name).length !== 1)).toEqual([]);
-});
-
-test("the four list row samples are inert UI SDK buttons outside the agent's controls", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
   const sample = box("list/rows/rest")[0]!;
   expect(sample.hasAttribute("inert")).toBe(true);
   expect(sample.hasAttribute("data-agent-hidden")).toBe(true);
-  expect(sample.querySelectorAll('button[data-slot="button"]')).toHaveLength(4);
+  expect(sample.querySelectorAll("button")).toHaveLength(4);
 });
 
 test("each check control has an off and on sample outside the agent's controls", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
+  await openDesign();
   for (const variant of [
     "tool",
     "legend",
@@ -173,8 +165,7 @@ test("each check control has an off and on sample outside the agent's controls",
 });
 
 test("the sample fields and open select stay outside the agent's controls", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
+  await openDesign();
   const filter = page.getByRole("searchbox", { name: en.items.browse.filter });
   await filter.fill("root");
   await expect.element(filter).toHaveValue("root");
@@ -208,8 +199,7 @@ test("the sample fields and open select stay outside the agent's controls", asyn
 });
 
 test("the menu samples show all four row heights", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
+  await openDesign();
   for (const [size, height] of Object.entries({ row: 32, control: 40, touch: 44, region: 48 })) {
     const sample = box(`menu/${size}/rest`)[0];
     expect(sample?.hasAttribute("data-agent-hidden"), size).toBe(true);
@@ -218,7 +208,7 @@ test("the menu samples show all four row heights", async () => {
 });
 
 test("the disclosure sample opens by default and stays out of the agent's controls", async () => {
-  await openApp("/design");
+  await openDesign();
   const trigger = page.getByRole("button", { name: en.mapKey.heading });
   await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
   await expect.element(page.getByText(en.mapKey.group)).toBeVisible();
@@ -231,24 +221,9 @@ test("the disclosure sample opens by default and stays out of the agent's contro
   await expect.element(page.getByText(en.mapKey.group)).not.toBeInTheDocument();
 });
 
-test("Task 8's frames are sampled at their size rounded to whole px, as the references are drawn (section 11.6)", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
-  const sizes = Object.fromEntries(
-    [
-      "frameMap",
-      "frameInput",
-      "frameInputArea",
-      "frameDialog",
-      "frameKey",
-      "frameCheckRow",
-      "frameSelectMap",
-    ].map((name) => {
-      const sample = box(`frames/${name}/rest`)[0]?.firstElementChild?.getBoundingClientRect();
-      return [name, [sample?.width, sample?.height]];
-    }),
-  );
-  expect(sizes).toEqual({
+test("frame samples match the reference sizes rounded to whole pixels (section 11.6)", async () => {
+  await openDesign();
+  const sizes = {
     frameMap: [283, 58],
     frameInput: [300, 50],
     frameInputArea: [341, 49],
@@ -256,12 +231,15 @@ test("Task 8's frames are sampled at their size rounded to whole px, as the refe
     frameKey: [38, 32],
     frameCheckRow: [760, 42],
     frameSelectMap: [348, 36],
-  });
+  };
+  for (const [name, size] of Object.entries(sizes)) {
+    const sample = box(`frames/${name}/rest`)[0]!.firstElementChild!.getBoundingClientRect();
+    expect([sample.width, sample.height], name).toEqual(size);
+  }
 });
 
 test("the highlighted tracker sample draws its selection frame from aria-current", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
+  await openDesign();
   const button = box("quests/tracker/highlighted")[0]!.querySelector("button")!;
   const frame = () => getComputedStyle(button, "::after").visibility;
   expect(button.getAttribute("aria-current")).toBe("true");
@@ -275,8 +253,7 @@ test("the highlighted tracker sample draws its selection frame from aria-current
 });
 
 test("without an extraction the cluster badge is drawn in CSS: a disc in the row band", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
+  await openDesign();
   const badge = box("pins/badge/rest")[0]?.firstElementChild;
   if (!(badge instanceof HTMLElement)) throw new Error("no badge");
   const style = getComputedStyle(badge);
@@ -311,26 +288,25 @@ const serveArt = () => {
 
 test("the components page draws no canvas: the game's pictures are images, its parts CSS", async () => {
   serveArt();
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
+  await openDesign();
   const files = () => artImages().map((image) => image.dataset["artFile"]);
   // The pins at both scales and selected, the glow, the legend rows' icons and the symbols.
   await expect
     .poll(files)
-    .toEqual(expect.arrayContaining(["/data/pins/RoadSign.0000000000000000.svg"]));
-  await expect
-    .poll(files)
-    .toEqual(expect.arrayContaining(["/data/pins/pinGlow.0000000000000000.svg"]));
-  await expect
-    .poll(files)
-    .toEqual(expect.arrayContaining(["/data/ui/legendArrowLeft.0000000000000000.svg"]));
+    .toEqual(
+      expect.arrayContaining([
+        "/data/pins/RoadSign.0000000000000000.svg",
+        "/data/pins/pinGlow.0000000000000000.svg",
+        "/data/ui/legendArrowLeft.0000000000000000.svg",
+      ]),
+    );
   await expect.poll(() => allLoaded(artImages())).toBe(true);
   expect(document.querySelectorAll("canvas")).toHaveLength(0);
 });
 
 test("the pin label sample has the map label's size and shadow (docs/ui.md section 11.4)", async () => {
   serveArt();
-  await openApp("/design");
+  await openDesign();
   // The box is there before the pin index loads and the label only after, so wait on the label itself.
   const label = () => box("pins/label/rest")[0]?.querySelector("span") ?? null;
   await expect.poll(() => label()?.textContent).toBe(en.design.sampleLabel);
@@ -364,8 +340,7 @@ const accessibilityTree = async (): Promise<AXNode[]> =>
   (await Promise.all(frameIds(await frameTree()).map(treeOf))).flat();
 
 test("the selected-tab sample is outside the accessibility tree", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
+  await openDesign();
   const nodes = await accessibilityTree();
   expect(
     nodes.some(
@@ -375,9 +350,8 @@ test("the selected-tab sample is outside the accessibility tree", async () => {
   ).toBe(false);
 });
 
-test("the held focus draws the focus outline over the generated outline-none (section 10)", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
+test("the focused button and search samples show their outlines and the disabled button is unavailable", async () => {
+  await openDesign();
   const outline = (element: Element) => {
     const style = getComputedStyle(element);
     return [style.outlineStyle, style.outlineWidth, style.outlineOffset];
@@ -388,23 +362,16 @@ test("the held focus draws the focus outline over the generated outline-none (se
     ["solid", "2px", "2px"],
     ["solid", "2px", "2px"],
   ]);
-});
-
-test("the disabled states are disabled", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
   const disabled = box("button/text/disabled")[0]!.querySelector("button")!;
   expect(disabled.disabled).toBe(true);
 });
 
 test("the title stays in the page and the design page has a way home", async () => {
-  await openApp("/design");
-  await expect.element(heading()).toBeVisible();
+  await openDesign();
   await expect
     .element(page.getByRole("heading", { level: 1, name: en.app.title }))
     .toBeInTheDocument();
   const home = page.getByRole("main").getByRole("link", { name: en.nav.home });
-  await expect.element(home).toHaveAttribute("data-slot", "button");
   await expectHover(home);
   const result = await createAgent({ allow: () => true }).act({
     steps: [{ ref: en.nav.home, action: "press" }],

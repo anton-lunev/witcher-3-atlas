@@ -10,6 +10,7 @@ import { restoreUrl } from "../open-app.ts";
 beforeEach(async () => {
   await prepare();
   serve(CATALOG_FILES);
+  localStorage.setItem("atlas.legendOpen", "true");
 });
 afterEach(async () => {
   restoreUrl();
@@ -26,23 +27,21 @@ const journal = () => page.getByRole("region", { name: en.quests.heading });
 const gwent = () => page.getByRole("region", { name: en.gwent.checklist.heading });
 const lute = fill(en.gwent.checklist.owned, { name: "Fixture Lute Card" });
 
-test("on a desktop the hidden tabs stay in the page under a hidden Activity, out of reach of keys and the accessibility tree", async () => {
-  localStorage.setItem("atlas.legendOpen", "true");
+test("hidden desktop tabs keep their controls out of focus and the accessibility tree", async () => {
   await openRegion("/fixture-land");
-  await expect.element(tab(en.filters.heading)).toHaveAttribute("aria-selected", "true");
-  // React hides an Activity's top nodes with display: none; the Gwent list is built at idle priority.
-  await expect.poll(() => document.querySelector('[aria-label="Gwent cards"]')).not.toBeNull();
-  const hidden = document.querySelector<HTMLElement>('[aria-label="Gwent cards"]');
-  expect(hidden?.checkVisibility()).toBe(false);
-  await expect.element(gwent()).not.toBeInTheDocument();
-  const check = () => hidden?.querySelector<HTMLElement>(`[aria-label="${lute}"]`);
-  await expect.poll(check).not.toBeNull();
   const filtersTab = tab(en.filters.heading);
+  await expect.element(filtersTab).toHaveAttribute("aria-selected", "true");
+  // React builds hidden tabs at idle priority. The loading panel can appear before its cards.
+  const check = page.getByLabelText(lute, { exact: true });
+  await expect.element(check).toBeInTheDocument();
+  const hidden = check.element().closest(`section[aria-label="${en.gwent.checklist.heading}"]`)!;
+  expect(hidden.checkVisibility()).toBe(false);
+  await expect.element(gwent()).not.toBeInTheDocument();
   filtersTab.element().focus();
-  check()?.focus();
+  check.element().focus();
   await expect.element(filtersTab).toHaveFocus();
   await userEvent.tab();
-  expect(hidden?.contains(document.activeElement)).toBe(false);
+  expect(hidden.contains(document.activeElement)).toBe(false);
   await tab(en.gwent.checklist.heading).click();
   await expect.element(gwent()).toBeVisible();
   const filters = panels().find((panel) => !panel.hasAttribute("data-selected"));
@@ -53,7 +52,6 @@ test("on a desktop the hidden tabs stay in the page under a hidden Activity, out
 });
 
 test("a tab opens as it was left: the journal's groups, the Gwent decks and its scroll position", async () => {
-  localStorage.setItem("atlas.legendOpen", "true");
   // With the first deck collapsed the fixture needs a short panel to scroll (docs/ui.md §9.2).
   await page.viewport(1280, 312);
   await openRegion("/fixture-land");
@@ -90,7 +88,6 @@ test("a tab opens as it was left: the journal's groups, the Gwent decks and its 
 });
 
 test("an agent reaches a control in a tab that is not open, and in a closed panel", async () => {
-  localStorage.setItem("atlas.legendOpen", "true");
   await openRegion("/fixture-land");
   await expect.element(gwent()).not.toBeInTheDocument();
   expect(agent.snapshot().some(({ label, offPage }) => label === lute && !offPage)).toBe(false);

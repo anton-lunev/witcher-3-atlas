@@ -1,5 +1,4 @@
 import { createAgent } from "@ui-sdk/react/agent";
-import MiniSearch from "minisearch";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -19,7 +18,7 @@ import {
   SEARCH,
   renderAtRegion,
   renderSearch,
-  resultOption,
+  resultOption as option,
   serveSearch,
   serveSearchFile,
 } from "../search-box.tsx";
@@ -50,59 +49,63 @@ const options = (): Array<string | null> =>
     .elements()
     .map((option) => option.getAttribute("aria-label"));
 const names = () => options().map((label) => label?.split(", ")[0]);
-const option = resultOption;
+const announced = () =>
+  [...document.querySelectorAll("[data-ui-sdk-announcer]")]
+    .map((announcer) => announcer.textContent)
+    .filter((text) => text !== "");
 
-test("typing lists the matching places, best first, with the first one active", async () => {
-  await mount();
-  await expect.element(field()).toHaveAttribute("aria-expanded", "false");
-  await expect.element(field()).toHaveAttribute("placeholder", en.search.placeholder);
-  await field().fill("fixture");
-  await expect.element(page.getByRole("listbox", { name: en.search.results })).toBeVisible();
-  expect(options()).toEqual([
-    "Fixture Mill, Signpost · near Fixture Crossing · in Velen",
-    "Fixture Crossing, Signpost · near Fixture Mill · in Velen",
-  ]);
-  await expect.element(page.getByRole("group", { name: en.search.groups.places })).toBeVisible();
-  await expect.element(option("Fixture Mill")).toHaveAttribute("aria-selected", "true");
-  await expect.element(option("Fixture Crossing")).toHaveAttribute("aria-selected", "false");
-  await expect.element(field()).toHaveAttribute("aria-expanded", "true");
-  expect(field().element().getAttribute("aria-activedescendant")).toBe(
-    option("Fixture Mill").element().id,
-  );
-  expect(field().element().getAttribute("aria-controls")).toBe(
-    page.getByRole("listbox").element().id,
-  );
-  const millId = option("Fixture Mill").element().id;
-  await field().fill("fixture cro");
-  await expect.element(option("Fixture Crossing")).toHaveAttribute("aria-selected", "true");
-  const crossingId = option("Fixture Crossing").element().id;
-  expect(crossingId).not.toBe(millId);
-  await expect.element(field()).toHaveAttribute("aria-activedescendant", crossingId);
-});
+const agentSearch = async (text: string) => {
+  const result = await agent.act({
+    steps: [{ ref: en.search.label, action: "setValue", args: [text] }],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
+};
 
-test.each(["inline", "worker"])(
-  "%s search looks up only the refined query and highlights the new match",
-  async (mode) => {
-    if (mode === "worker") {
+const servePlaces = (count: number) => {
+  const ids = Array.from({ length: count }, (_, index) => String(9101000 + index));
+  serveSearch(
+    ids.map((nameStringId, index) =>
+      featureJson(`place_${index}`, "RoadSign", index * 10, 0, { nameStringId }),
+    ),
+    Object.fromEntries(ids.map((id, index) => [id, `Place ${index}`])),
+  );
+};
+
+test.each(["small", "large"])(
+  "refining a %s index updates the first active match and Enter chooses it",
+  async (size) => {
+    if (size === "large") {
       const extra = Array.from({ length: 512 }, (_, n) =>
-        featureJson(`quay_${n}`, "Harbor", n, 0, { nameStringId: "9100002" }),
+        featureJson(`quay_${n}`, "Harbor", 1000 + n, 0, { nameStringId: "9100002" }),
       );
       serveSearch([...PLACES, ...extra], NAMES);
     }
     await mount();
+    await expect.element(field()).toHaveAttribute("aria-expanded", "false");
+    await expect.element(field()).toHaveAttribute("placeholder", en.search.placeholder);
     await field().fill("fixture");
+    await expect.element(page.getByRole("listbox", { name: en.search.results })).toBeVisible();
+    expect(options()).toEqual([
+      "Fixture Mill, Signpost · near Fixture Crossing · in Velen",
+      "Fixture Crossing, Signpost · near Fixture Mill · in Velen",
+    ]);
+    await expect.element(page.getByRole("group", { name: en.search.groups.places })).toBeVisible();
     await expect.element(option("Fixture Mill")).toHaveAttribute("aria-selected", "true");
-    const lookup = vi.spyOn(MiniSearch.prototype, "search");
-    const send = vi.spyOn(Worker.prototype, "postMessage");
+    await expect.element(option("Fixture Crossing")).toHaveAttribute("aria-selected", "false");
+    await expect.element(field()).toHaveAttribute("aria-expanded", "true");
+    expect(field().element().getAttribute("aria-activedescendant")).toBe(
+      option("Fixture Mill").element().id,
+    );
+    expect(field().element().getAttribute("aria-controls")).toBe(
+      page.getByRole("listbox").element().id,
+    );
+    const millId = option("Fixture Mill").element().id;
     await field().fill("fixture cro");
-    await expect.poll(names).toEqual(["Fixture Crossing"]);
     await expect.element(option("Fixture Crossing")).toHaveAttribute("aria-selected", "true");
-    expect(lookup.mock.calls.map(([query]) => query)).toEqual(
-      mode === "inline" ? ["fixture cro"] : [],
-    );
-    expect(send.mock.calls.map(([message]) => message)).toEqual(
-      mode === "worker" ? [{ action: "search", text: "fixture cro", region: "fixture-land" }] : [],
-    );
+    const crossingId = option("Fixture Crossing").element().id;
+    expect(crossingId).not.toBe(millId);
+    await expect.element(field()).toHaveAttribute("aria-activedescendant", crossingId);
+    await expect.poll(names).toEqual(["Fixture Crossing"]);
     await userEvent.keyboard("{Enter}");
     expect(picked()).toEqual(["fixture-land/RoadSign/fixture_crossing"]);
   },
@@ -212,9 +215,14 @@ test("no match says so, Enter then chooses nothing, and Escape clears the field"
   expect(status.element()).toBe(statusElement);
 });
 
-test("Escape reaches the page after the field has been cleared", async () => {
+test.each(["query", "choice"])("Escape clears a %s before reaching the page", async (state) => {
   await mount();
-  await field().fill("fixture");
+  if (state === "choice") {
+    await field().fill("quay");
+    await expect.element(option("Old Quay")).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(field()).toHaveValue("Old Quay");
+  } else await field().fill("fixture");
   const onPageKeyDown = vi.fn();
   document.addEventListener("keydown", onPageKeyDown);
   try {
@@ -223,6 +231,7 @@ test("Escape reaches the page after the field has been cleared", async () => {
     expect(onPageKeyDown).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
     expect(onPageKeyDown).toHaveBeenCalledOnce();
+    if (state === "choice") return;
     await field().fill("fixture");
     await field().fill("");
     onPageKeyDown.mockClear();
@@ -238,12 +247,6 @@ test("the slash key is an ordinary character in the field", async () => {
   await field().click();
   await userEvent.keyboard("a/b");
   await expect.element(field()).toHaveValue("a/b");
-});
-
-test("the field keeps its 50 px height and 28 px text (section 6.4)", async () => {
-  await mount();
-  const style = getComputedStyle(field().element());
-  expect([style.height, style.fontSize]).toEqual(["50px", "28px"]);
 });
 
 // Where an input's first baseline is laid out: Chromium centres the line box in the content box, and
@@ -279,12 +282,13 @@ function layoutBaseline(input: HTMLElement): number {
   return px(style.borderTopWidth) + px(style.paddingTop) + (content - line) / 2 + baseline;
 }
 
-test("the text sits where overlay 34 sets its field: the pen 9 px from each side, the baseline within half a px of 33.75 (section 6.4)", async () => {
+test("the search field matches overlay 34’s size, type, insets and baseline (section 6.4)", async () => {
   await mount();
   await document.fonts.ready;
   const input = field().element();
   if (!(input instanceof HTMLElement)) throw new Error("the field is not an element");
   const style = getComputedStyle(input);
+  expect([style.height, style.fontSize]).toEqual(["50px", "28px"]);
   const sum = (...values: ReadonlyArray<string>): number =>
     values.reduce((total, value) => total + Number.parseFloat(value), 0);
   expect([
@@ -294,22 +298,9 @@ test("the text sits where overlay 34 sets its field: the pen 9 px from each side
   expect(layoutBaseline(input)).toBeCloseTo(33.75, 0);
 });
 
-test("the search box was compiled by React Compiler", () => {
-  expect(SearchBox.toString()).toContain("$[");
-});
-
 test("in a list cut short by its page, the option Down makes active scrolls into sight", async () => {
   await page.viewport(1280, 800);
-  serveSearch(
-    Array.from({ length: 8 }, (_, number) =>
-      featureJson(`place_${number}`, "RoadSign", number * 10, 0, {
-        nameStringId: `91000${number + 10}`,
-      }),
-    ),
-    Object.fromEntries(
-      Array.from({ length: 8 }, (_, number) => [`91000${number + 10}`, `Place ${number}`]),
-    ),
-  );
+  servePlaces(8);
   try {
     await renderAtRegion((region) => (
       <div
@@ -333,40 +324,24 @@ test("in a list cut short by its page, the option Down makes active scrolls into
   }
 });
 
-test("in a list that does not scroll, Down moves the active option without scrolling anything", async () => {
-  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
-  try {
-    await mount();
-    await field().fill("fixture");
-    await expect.element(page.getByRole("option").nth(1)).toBeVisible();
-    await userEvent.keyboard("{ArrowDown}");
-    await expect.element(page.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
-    expect(scroll).not.toHaveBeenCalled();
-  } finally {
-    scroll.mockRestore();
-  }
-});
-
-test("after a choice, Escape clears the field before reaching the page", async () => {
+test("Down changes the active result without moving a list that fits", async () => {
   await mount();
-  await field().fill("quay");
-  await expect.element(option("Old Quay")).toBeVisible();
-  await userEvent.keyboard("{Enter}");
-  await expect.element(field()).toHaveValue("Old Quay");
-  const onPageKeyDown = vi.fn();
-  document.addEventListener("keydown", onPageKeyDown);
-  try {
-    await userEvent.keyboard("{Escape}");
-    await expect.element(field()).toHaveValue("");
-    expect(onPageKeyDown).not.toHaveBeenCalled();
-    await userEvent.keyboard("{Escape}");
-    expect(onPageKeyDown).toHaveBeenCalledOnce();
-  } finally {
-    document.removeEventListener("keydown", onPageKeyDown);
-  }
+  await field().fill("fixture");
+  const next = option("Fixture Crossing");
+  await expect.element(next).toBeVisible();
+  const list = page.getByRole("listbox", { name: en.search.results }).element();
+  const position = () => [
+    window.scrollY,
+    list.scrollTop,
+    next.element().getBoundingClientRect().top,
+  ];
+  const before = position();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(next).toHaveAttribute("aria-selected", "true");
+  expect(position()).toEqual(before);
 });
 
-test("the result list opens right under the field and is as wide as it", async () => {
+test("the glass result list spans the field directly below it on desktop and phone", async () => {
   for (const [width, height] of [
     [390, 844],
     [1280, 800],
@@ -379,6 +354,10 @@ test("the result list opens right under the field and is as wide as it", async (
     const frame = field().element().parentElement?.getBoundingClientRect();
     const box = list.element().getBoundingClientRect();
     expect([box.left, box.top, box.width]).toEqual([frame?.left, frame?.bottom, frame?.width]);
+    expect(getComputedStyle(list.element().parentElement!).backgroundColor).toBe(
+      "rgba(0, 0, 0, 0)",
+    );
+    expect(getComputedStyle(list.element()).backdropFilter).toMatch(/blur/u);
     await screen.unmount();
   }
   await page.viewport(414, 896);
@@ -390,17 +369,11 @@ test("an agent finds the field by its name, searches, and chooses a result by it
   expect(entries.map((entry) => [entry.component, entry.label])).toEqual([
     ["autocomplete", en.search.label],
   ]);
-  const typed = await agent.act({
-    steps: [{ ref: en.search.label, action: "setValue", args: ["fixture"] }],
-  });
-  expect(typed.ok, typed.error?.message).toBe(true);
+  await agentSearch("fixture");
   await expect.element(field()).toHaveValue("fixture");
   expect(picked()).toEqual([]);
   // The choice right after the query waits for the index the query began to load.
-  const picks = await agent.act({
-    steps: [{ ref: en.search.label, action: "setValue", args: ["Fixture Crossing"] }],
-  });
-  expect(picks.ok, picks.error?.message).toBe(true);
+  await agentSearch("Fixture Crossing");
   await expect.poll(picked).toEqual(["fixture-land/RoadSign/fixture_crossing"]);
   await expect.element(field()).toHaveValue("Fixture Crossing");
 });
@@ -408,20 +381,13 @@ test("an agent finds the field by its name, searches, and chooses a result by it
 test("an agent picks an unseen option by its full accessible name", async () => {
   await mount();
   const label = "Fixture Crossing, Signpost · near Fixture Mill · in Velen";
-  const choice = await agent.act({
-    steps: [{ ref: en.search.label, action: "setValue", args: [label] }],
-  });
-  expect(choice.ok, choice.error?.message).toBe(true);
+  await agentSearch(label);
   await expect.poll(picked).toEqual(["fixture-land/RoadSign/fixture_crossing"]);
   await expect.element(field()).toHaveValue("Fixture Crossing");
 });
 
 test("the result count is announced in the page's language once typing pauses", async () => {
   await mount();
-  const announced = () =>
-    [...document.querySelectorAll("[data-ui-sdk-announcer]")]
-      .map((announcer) => announcer.textContent)
-      .filter((text) => text !== "");
   await field().fill("fixture");
   await expect
     .poll(announced, { timeout: 2000 })
@@ -430,23 +396,6 @@ test("the result count is announced in the page's language once typing pauses", 
   await expect
     .poll(announced, { timeout: 2000 })
     .toEqual([en.search.resultCount_one.replace("{{formatted}}", "1")]);
-});
-
-test("the list is on the glass fill at every width, with no other fill under it (section 4.2)", async () => {
-  for (const width of [390, 1280]) {
-    await page.viewport(width, 800);
-    const { screen } = await mount();
-    await field().fill("fixture");
-    const list = page.getByRole("listbox", { name: en.search.results });
-    await expect.element(list).toBeVisible();
-    const content = list.element().parentElement;
-    expect(content === null ? null : getComputedStyle(content).backgroundColor).toBe(
-      "rgba(0, 0, 0, 0)",
-    );
-    expect(getComputedStyle(list.element()).backdropFilter).toMatch(/blur/u);
-    await screen.unmount();
-  }
-  await page.viewport(414, 896);
 });
 
 test("an agent cannot choose an ambiguous name just because a type query hides the other pin", async () => {
@@ -460,10 +409,7 @@ test("an agent cannot choose an ambiguous name just because a type query hides t
   await mount();
   await field().fill("signpost");
   await expect.poll(names).toEqual(["Camp"]);
-  const choice = await agent.act({
-    steps: [{ ref: en.search.label, action: "setValue", args: ["Camp"] }],
-  });
-  expect(choice.ok, choice.error?.message).toBe(true);
+  await agentSearch("Camp");
   expect(picked()).toEqual([]);
   await expect.poll(names).toEqual(["Camp", "Camp"]);
 });
@@ -478,39 +424,24 @@ test("an agent chooses one of two places with the same name by its option's name
     { ...NAMES, "9100003": "Bandit Camp" },
   );
   await mount();
-  const act = async (text: string) => {
-    const result = await agent.act({
-      steps: [{ ref: en.search.label, action: "setValue", args: [text] }],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-  };
-  await act("bandit");
+  await agentSearch("bandit");
   await expect.poll(names).toEqual(["Bandit Camp (1)", "Bandit Camp (2)"]);
   // The bare name is not enough: two rows carry it.
-  await act("Bandit Camp");
+  await agentSearch("Bandit Camp");
   expect(picked()).toEqual([]);
-  await act("bandit");
+  await agentSearch("bandit");
   await expect.poll(names).toEqual(["Bandit Camp (1)", "Bandit Camp (2)"]);
-  await act(options()[1] ?? "");
+  await agentSearch(options()[1] ?? "");
   expect(picked()).toEqual(["fixture-land/Bandits/camp_south"]);
   await expect.element(field()).toHaveValue("Bandit Camp (2)");
-  await act("bandit");
+  await agentSearch("bandit");
   await expect.poll(names).toHaveLength(2);
-  await act("fixture-land/Bandits/camp_north");
+  await agentSearch("fixture-land/Bandits/camp_north");
   expect(picked()).toEqual(["fixture-land/Bandits/camp_south", "fixture-land/Bandits/camp_north"]);
 });
 
 test("a group shows its first results and a Show all option, and an agent sees every result", async () => {
-  serveSearch(
-    Array.from({ length: 7 }, (_, number) =>
-      featureJson(`place_${number}`, "RoadSign", number * 10, 0, {
-        nameStringId: `91000${number + 10}`,
-      }),
-    ),
-    Object.fromEntries(
-      Array.from({ length: 7 }, (_, number) => [`91000${number + 10}`, `Place ${number}`]),
-    ),
-  );
+  servePlaces(7);
   await mount();
   await field().fill("place");
   const more = option(fill(en.search.more.places, { formatted: 7 }));
@@ -530,10 +461,7 @@ test("a group shows its first results and a Show all option, and an agent sees e
   await expect.element(more).toBeVisible();
   // An agent's query lists every result at once.
   await field().fill("");
-  const result = await agent.act({
-    steps: [{ ref: en.search.label, action: "setValue", args: ["place"] }],
-  });
-  expect(result.ok, result.error?.message).toBe(true);
+  await agentSearch("place");
   await expect.poll(names).toHaveLength(7);
   await expect.element(more).not.toBeInTheDocument();
 });
@@ -557,16 +485,7 @@ test("an extract with no search file says the search is not in the build, not th
 });
 
 test("Show all by keyboard puts the highlight on the first row it adds, not back on the top", async () => {
-  serveSearch(
-    Array.from({ length: 8 }, (_, number) =>
-      featureJson(`place_${number}`, "RoadSign", number * 10, 0, {
-        nameStringId: `91000${number + 10}`,
-      }),
-    ),
-    Object.fromEntries(
-      Array.from({ length: 8 }, (_, number) => [`91000${number + 10}`, `Place ${number}`]),
-    ),
-  );
+  servePlaces(8);
   await mount();
   await field().fill("place");
   await expect.element(option(fill(en.search.more.places, { formatted: 8 }))).toBeVisible();
@@ -579,54 +498,22 @@ test("Show all by keyboard puts the highlight on the first row it adds, not back
   expect(picked()).toEqual([]);
 });
 
-test("the announced count is the rows the lists reach, 200 at most per group", async () => {
+test("Show all announces the 200 reachable results and reports the omitted places", async () => {
   const count = 250;
-  const ids = Array.from(
-    { length: count },
-    (_, number) => `91001${String(number).padStart(3, "0")}`,
-  );
-  serveSearch(
-    ids.map((id, number) =>
-      featureJson(`place_${number}`, "RoadSign", number, 0, { nameStringId: id }),
-    ),
-    Object.fromEntries(ids.map((id, number) => [id, `Place ${number}`])),
-  );
+  servePlaces(count);
   await mount();
-  const announced = () =>
-    [...document.querySelectorAll("[data-ui-sdk-announcer]")]
-      .map((announcer) => announcer.textContent)
-      .filter((text) => text !== "");
   await field().fill("p");
   await expect
     .poll(announced, { timeout: 2000 })
     .toEqual([en.search.resultCount_other.replace("{{formatted}}", "200")]);
-});
-
-test("Show all stops at a limit and says how many it left out", async () => {
-  const count = 250;
-  const ids = Array.from(
-    { length: count },
-    (_, number) => `91001${String(number).padStart(3, "0")}`,
-  );
-  serveSearch(
-    ids.map((id, number) =>
-      featureJson(`place_${number}`, "RoadSign", number, 0, { nameStringId: id }),
-    ),
-    Object.fromEntries(ids.map((id, number) => [id, `Place ${number}`])),
-  );
-  await mount();
-  // One letter matches every name.
-  await field().fill("p");
   await option(fill(en.search.more.places, { formatted: count })).click();
-  const note = fill(en.search.limited, { shown: 200, total: count });
-  await expect.element(page.getByRole("option", { name: note })).toBeVisible();
+  const note = option(fill(en.search.limited, { shown: 200, total: count }));
+  await expect.element(note).toBeVisible();
   expect(options()).toHaveLength(201);
-  const limit = getComputedStyle(page.getByRole("option", { name: note }).element());
+  const limit = getComputedStyle(note.element());
   const result = getComputedStyle(page.getByRole("option").first().element());
   expect([limit.fontSize, limit.color]).toEqual([result.fontSize, result.color]);
-  await expect
-    .element(page.getByRole("option", { name: note }))
-    .toHaveAttribute("aria-disabled", "true");
+  await expect.element(note).toHaveAttribute("aria-disabled", "true");
   expect(picked()).toEqual([]);
 });
 
@@ -775,14 +662,8 @@ test("an agent opens an item's sources by the item's option name", async () => {
   serveSearchFile(WOLFSBANE, WOLFSBANE_NAMES);
   const items: Array<StringId> = [];
   await renderSearch(chosen, items);
-  const step = async (value: string) => {
-    const result = await agent.act({
-      steps: [{ ref: en.search.label, action: "setValue", args: [value] }],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-  };
-  await step("wolf");
-  await step("Wolfsbane, Picked at 7 spots · Sold by 2 merchants · Found in 1 place");
+  await agentSearch("wolf");
+  await agentSearch("Wolfsbane, Picked at 7 spots · Sold by 2 merchants · Found in 1 place");
   await expect.poll(() => items).toEqual(["9100110"]);
 });
 

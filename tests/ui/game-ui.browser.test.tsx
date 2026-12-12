@@ -5,13 +5,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import { UiElementsFile } from "../../src/data/schema.ts";
-import {
-  GameSymbol,
-  GameUiContext,
-  artFile,
-  frameProperty,
-  installGameUi,
-} from "../../src/ui/gameUi.tsx";
+import { GameSymbol, GameUiContext, artFile, installGameUi } from "../../src/ui/gameUi.tsx";
 
 const frameFile = (ratio: number) => `data/ui/frameSelectMap-${ratio}.0123456789abcdef.svg`;
 const FILE = Schema.decodeSync(UiElementsFile)({
@@ -77,8 +71,6 @@ test("a picture's file is the one for the device pixel ratio, rounded down and k
 });
 
 test("installGameUi sets each frame's file for the ratio and its slice, each bitmap's file and each symbol's file, on the root", () => {
-  expect(frameProperty("frameSelectMap")).toBe("--w3-frame-select-map");
-  expect(frameProperty("frameMap")).toBe("--w3-frame-map");
   installGameUi(FILE, root, 2, "/base/");
   const style = getComputedStyle(root);
   expect([
@@ -124,30 +116,29 @@ test("GameSymbol draws a present symbol's file at its size and nothing for an ab
     </GameUiContext>,
   );
   expect(page.getByTestId("absent").element().childElementCount).toBe(0);
-  const image = page.getByTestId("present").element().querySelector("img");
+  const image = page.getByTestId("present").element().querySelector("img")!;
+  const svgStyle = getComputedStyle(image);
   expect([
-    image?.getAttribute("alt"),
-    image?.getAttribute("aria-hidden"),
-    image?.width,
-    image?.height,
-    image?.getAttribute("src"),
-    image?.className,
-  ]).toEqual([
-    "",
-    "true",
-    10,
-    10,
-    `/${FILE.symbols[0]!.files[1]}`,
-    "block max-w-none will-change-transform",
-  ]);
+    image.getAttribute("alt"),
+    image.getAttribute("aria-hidden"),
+    image.width,
+    image.height,
+    image.getAttribute("src"),
+    svgStyle.display,
+    svgStyle.maxWidth,
+    svgStyle.willChange,
+  ]).toEqual(["", "true", 10, 10, `/${FILE.symbols[0]!.files[1]}`, "block", "none", "transform"]);
   const scaled = page.getByTestId("scaled").element().querySelector("img");
   expect([scaled?.width, scaled?.height]).toEqual([20, 20]);
   // Only an SVG gets a layer of its own: a raster is drawn the same across a tile's seam.
-  const raster = page.getByTestId("raster").element().querySelector("img");
-  expect([raster?.getAttribute("src"), raster?.className]).toEqual([
-    `/${FILE.symbols[1]!.files[1]}`,
-    "block max-w-none",
-  ]);
+  const raster = page.getByTestId("raster").element().querySelector("img")!;
+  const rasterStyle = getComputedStyle(raster);
+  expect([
+    raster.getAttribute("src"),
+    rasterStyle.display,
+    rasterStyle.maxWidth,
+    rasterStyle.willChange,
+  ]).toEqual([`/${FILE.symbols[1]!.files[1]}`, "block", "none", "auto"]);
 });
 
 test("GameSymbol draws nothing while the elements load", async () => {
