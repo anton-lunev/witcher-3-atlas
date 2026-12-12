@@ -1,6 +1,7 @@
 import i18next from "i18next";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import type { CategoryId } from "../map/categories.ts";
+import { firstBy } from "./by-id.ts";
 import type {
   AtlasEntry,
   Feature,
@@ -38,8 +39,6 @@ const CATALOGUE_PIN_NAMES = new Map<string, () => string>([
   ["Corpse", () => i18next.t("catalog.kind.corpse")],
 ]);
 
-// A lookup of a file's rows by pin type: one Map per file, built on its first use, so a call per
-// feature is not a scan of the file. The first row of a pin type wins, as a find would.
 export function pinTypeLookup<Row extends { readonly pinType: string }>(): (
   rows: ReadonlyArray<Row> | undefined,
   pinType: string,
@@ -49,9 +48,7 @@ export function pinTypeLookup<Row extends { readonly pinType: string }>(): (
     if (rows === undefined) return undefined;
     let byType = maps.get(rows);
     if (byType === undefined) {
-      const built = new Map<string, Row>();
-      for (const row of rows) if (!built.has(row.pinType)) built.set(row.pinType, row);
-      byType = built;
+      byType = firstBy(rows, (row) => row.pinType);
       maps.set(rows, byType);
     }
     return byType.get(pinType);
