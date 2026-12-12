@@ -172,7 +172,7 @@ describe.each([
   test("the map fills the screen under one top row, and the sheet rests at its peek", async () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();
-    // The sheet stays hidden until the drawer's lazily loaded sheet code has placed it.
+    // The handle becomes available once the drawer's lazy driver takes over.
     await expect.element(handle()).toBeVisible();
     const box = bounds(map().element());
     expect([box.top, box.right, box.bottom, box.left]).toEqual([0, innerWidth, innerHeight, 0]);

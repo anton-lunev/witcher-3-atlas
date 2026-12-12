@@ -102,6 +102,29 @@ test("a late item panel leaves a new search focused", async ({ page }) => {
 test.describe("phone panels", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
+  test("the tabs work at the bottom of the map even if the drawer driver fails to load", async ({
+    page,
+  }) => {
+    const driver = /\/assets\/sheet-(?!layers-)[^/]+\.js$/u;
+    await page.route(driver, (route) => route.abort());
+    const failed = page.waitForEvent("requestfailed", (request) => driver.test(request.url()));
+    await page.goto("/fixture-land");
+    await failed;
+    const sheet = page.getByRole("dialog", { name: en.layout.panels });
+    await expect(sheet).toBeVisible();
+    const cover = page.locator('main [data-map-cover="bottom"]');
+    expect((await sheet.boundingBox())?.y).toBe((await cover.boundingBox())?.y);
+    const handle = sheet.locator('[data-slot="drawer-handle"]');
+    await expect(handle).toBeHidden();
+    await handle.evaluate((button) => button.focus());
+    await expect(handle).not.toBeFocused();
+    const filters = page.getByRole("tab", { name: en.filters.heading });
+    await filters.tap();
+    await expect(page.getByRole("button", { name: en.completion.details })).toBeInViewport();
+    await filters.press("Escape");
+    await expect(sheet).toHaveAttribute("data-snap-point", "6.5rem");
+  });
+
   test("one tap opens Progress settings above the Filters sheet", async ({ page }) => {
     await page.goto("/fixture-land");
     // The selected panel is mounted below the viewport until a tap raises the sheet.
