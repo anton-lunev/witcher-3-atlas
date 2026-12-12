@@ -174,12 +174,17 @@ test("a legend row without a game name shows the atlas's translated name", async
   await expect.element(pinFilter("Honeycomb", "Beehive")).toBeVisible();
 });
 
-test("a pin toggle preserves its siblings and a mixed category click shows the whole group", async () => {
-  await mount();
+test("a hidden pin type stays hidden on reopening until its mixed category is shown", async () => {
+  const first = await mount();
   await signpost().click();
   await expect.element(signpost()).toHaveAttribute(...HIDDEN);
   await expect.element(harbor()).toHaveAttribute(...SHOWN);
   await expect.element(showing(3, 6)).toBeVisible();
+  await expect.element(general()).toHaveAttribute("aria-pressed", "mixed");
+  await first.unmount();
+  await mount();
+  await expect.element(signpost()).toHaveAttribute(...HIDDEN);
+  await expect.element(harbor()).toHaveAttribute(...SHOWN);
   await expect.element(general()).toHaveAttribute("aria-pressed", "mixed");
   await general().click();
   await expect.element(showing(5, 6)).toBeVisible();

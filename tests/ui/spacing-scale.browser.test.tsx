@@ -145,13 +145,15 @@ test.each(TABS)(
     }
     const last = toolsBottom(panel);
     const next = Math.min(...tops(panel, last));
-    near(next - last, ruledBetween(panel, last, next) ? 2 * RULE + 1 : BLOCK, "tools to content");
     if (
       name === en.gwent.checklist.heading ||
       name === en.items.browse.tab ||
       name === en.monster.browse.tab
     ) {
       expect(box(panel.querySelector("p.w3-type-counter")!).top).toBe(next);
+      near(next - last, BLOCK, `${name} tools to count`);
+    } else {
+      near(next - last, ruledBetween(panel, last, next) ? 2 * RULE + 1 : BLOCK, "tools to content");
     }
   },
 );

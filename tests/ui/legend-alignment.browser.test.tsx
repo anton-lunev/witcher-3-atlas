@@ -43,6 +43,7 @@ const LONG_STRINGS = Schema.decodeSync(StringsFile)({
 
 const SETUPS = [
   { width: 1920, height: 1080, locale: "en", desktop: true, rowHeight: 30 },
+  { width: 414, height: 896, locale: "en", desktop: false, rowHeight: 35 },
   { width: 390, height: 844, locale: "en", desktop: false, rowHeight: 35 },
   { width: 390, height: 844, locale: "ru", desktop: false, rowHeight: 35 },
 ] as const;

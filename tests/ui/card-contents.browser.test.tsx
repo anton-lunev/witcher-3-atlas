@@ -6,6 +6,7 @@ import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { card, hoverEdge, rect, registry, row, scroller } from "./card-fixture.tsx";
+import { expectHeaderRow } from "./header-geometry.ts";
 
 beforeEach(async () => {
   await i18nReady;
@@ -111,9 +112,13 @@ test("a place card opens at half height and keeps its header controls visible th
   // The body scrolls inside; the title with its X and the action row stay in the card.
   const body = scroller();
   expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
-  const header = [en.share.place, en.feature.expand, en.feature.close];
-  for (const name of header) {
-    expect(inView(control(name).element(), section()), name).toBe(true);
+  const controls = [en.share.place, en.feature.expand, en.feature.close].map((name) =>
+    control(name).element(),
+  );
+  expectHeaderRow(title().element(), controls);
+  for (const button of controls) {
+    expect(inView(button, section()), button.getAttribute("aria-label") ?? "").toBe(true);
+    expect(footer().contains(button)).toBe(false);
   }
   const room = getComputedStyle(title().element());
   expect(room.paddingLeft).toBe(room.paddingRight);

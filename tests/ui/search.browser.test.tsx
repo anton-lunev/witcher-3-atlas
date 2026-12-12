@@ -343,6 +343,7 @@ test("Down changes the active result without moving a list that fits", async () 
 
 test("the glass result list spans the field directly below it on desktop and phone", async () => {
   for (const [width, height] of [
+    [390, 800],
     [390, 844],
     [1280, 800],
   ] as const) {
