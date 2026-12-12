@@ -35,7 +35,7 @@ import {
   PANEL_STACK,
 } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
-import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
+import { DisclosureArrow } from "../ui/Disclosure.tsx";
 import { CutLine } from "../ui/CutLine.tsx";
 import {
   cardLabels,
@@ -241,7 +241,7 @@ function Decks({
                       total: formatNumber(group.cards.length, i18n.language),
                     })}
                   </span>
-                  <ExpanderArrow />
+                  <DisclosureArrow />
                 </AccordionTrigger>
               </AccordionHeader>
               <AccordionPanel>

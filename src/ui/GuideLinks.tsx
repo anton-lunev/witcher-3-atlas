@@ -97,7 +97,6 @@ export function GuideLinksSetting(): ReactNode {
         aria-label={t("guides.settings")}
         title={t("guides.settings")}
         variant="toolbar"
-        className="grow text-start"
       >
         {t("guides.settingsLabel")}
       </DisclosureTrigger>

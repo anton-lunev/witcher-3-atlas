@@ -46,9 +46,7 @@ export function CharacterPanel(props: { readonly onLeave: () => void }): ReactNo
   if (inventory === undefined) return null;
   return (
     <Disclosure open={open} onOpenChange={setOpen} className="w3-frame-input-area grid gap-2 p-1">
-      <DisclosureTrigger variant="row" className="ps-1 text-w3-text w3-type-row">
-        {t("save.character")}
-      </DisclosureTrigger>
+      <DisclosureTrigger variant="row">{t("save.character")}</DisclosureTrigger>
       <DisclosurePanel className="grid gap-3 px-1 pb-1">
         {open ? (
           <OpenItem
@@ -254,8 +252,7 @@ function Group(props: {
             count: group.rows.length,
             formatted: formatNumber(group.rows.length, i18n.language),
           })}
-          variant="row"
-          className="w3-list-icon-heading text-w3-text w3-type-counter"
+          variant="group"
         >
           <CutLine className="min-w-0 flex-1" text={name} />
           <span className={SUB}>{formatNumber(group.rows.length, i18n.language)}</span>
