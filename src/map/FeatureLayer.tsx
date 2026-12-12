@@ -47,7 +47,7 @@ export function FeatureLayer(props: {
   const hideFound = useAtomValue(filtersAtom, (filters) => filters.hideFound === true);
   const aliases = use(FeatureProgressAliases);
   const progress = useAtomValue(progressAtom);
-  const [layers] = useState(() => {
+  const [{ layer, names }] = useState(() => {
     const layer = createFeatureLayer(
       props.features,
       props.filters,
@@ -58,7 +58,6 @@ export function FeatureLayer(props: {
     const names = props.placeNames === undefined ? undefined : createPlaceLabels(layer);
     return { layer, names };
   });
-  const { layer, names } = layers;
   const highlight = props.highlight === true;
   useEffect(() => {
     if (highlight) layer.setZIndex(HIGHLIGHT_PIN_LAYER_Z);
@@ -67,10 +66,10 @@ export function FeatureLayer(props: {
     if (names !== undefined) map.addLayer(names.group);
     const restyle = () => names?.restyle();
     layer.on("change", restyle);
-    const cancelRefresh = refreshWhenMapTokensReady(() => refreshLayerTokens(layer));
+    const rescale = () => refreshLayerTokens(layer);
+    const cancelRefresh = refreshWhenMapTokensReady(rescale);
     // The label and group scales change at 64 rem (docs/ui.md section 7.6).
     const narrow = matchMedia("(width < 64rem)");
-    const rescale = () => refreshLayerTokens(layer);
     narrow.addEventListener("change", rescale);
     return () => {
       narrow.removeEventListener("change", rescale);
