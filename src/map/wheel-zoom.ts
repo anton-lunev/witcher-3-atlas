@@ -5,7 +5,7 @@ import type OlMap from "ol/Map";
 import { clamp } from "ol/math";
 import type { Pixel } from "ol/pixel";
 import type View from "ol/View";
-import { prefersReducedMotion, ZOOM_DURATION_MS } from "./motion.ts";
+import { onZoomEnd, prefersReducedMotion, ZOOM_DURATION_MS } from "./motion.ts";
 
 // Match OpenLayers' MouseWheelZoom delta normalisation so one notch covers the same zoom distance.
 const DELTA_LINE_MULTIPLIER = 40;
@@ -43,7 +43,7 @@ interface Flight {
 // Replaces OpenLayers' MouseWheelZoom, whose 80 ms debounce stalls the first frame of every wheel
 // notch and whose cancelAnimations drops the remaining delta during rapid scrolling (docs/ui.md §8).
 export class WheelZoom extends Interaction {
-  private mode: "trackpad" | "wheel" | undefined;
+  private mode: "trackpad" | "wheel" | "pinch" | undefined;
   private lastEventTime = 0;
   private trackpadTimer: ReturnType<typeof setTimeout> | undefined;
   private lastDelta = 0;
@@ -108,12 +108,14 @@ export class WheelZoom extends Interaction {
     this.lastPixel = mapBrowserEvent.pixel;
     const isPinch = original.ctrlKey;
     const now = Date.now();
-    if (this.mode === undefined || now - this.lastEventTime > TRACKPAD_GAP_MS) {
-      this.mode = isPinch || Math.abs(delta) < TRACKPAD_THRESHOLD ? "trackpad" : "wheel";
+    if (!isPinch && this.mode === "pinch") this.clearTrackpad();
+    if (isPinch) this.mode = "pinch";
+    else if (this.mode === undefined || now - this.lastEventTime > TRACKPAD_GAP_MS) {
+      this.mode = Math.abs(delta) < TRACKPAD_THRESHOLD ? "trackpad" : "wheel";
     }
     this.lastEventTime = now;
 
-    if (this.mode === "trackpad") {
+    if (this.mode !== "wheel") {
       this.holdInteraction(view);
       const scaled = isPinch ? delta * DELTA_PINCH_MULTIPLIER : delta;
       view.adjustZoom(-scaled / DELTA_PER_ZOOM, anchor);
@@ -179,17 +181,10 @@ export class WheelZoom extends Interaction {
       duration: flight.duration,
       easing: easeFrom(flight.slope),
     });
-    // OpenLayers defers the animation callback. The view drops its animating hint synchronously,
-    // before a button can start another zoom in the same turn.
-    if (view.getAnimating()) {
-      this.flight = flight;
-      const stopped = () => {
-        if (view.getAnimating()) return;
-        view.un("change", stopped);
-        if (this.flight === flight) this.flight = undefined;
-      };
-      view.on("change", stopped);
-    }
+    this.flight = flight;
+    onZoomEnd(view, () => {
+      if (this.flight === flight) this.flight = undefined;
+    });
     return false;
   }
 

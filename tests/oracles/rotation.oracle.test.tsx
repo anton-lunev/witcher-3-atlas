@@ -11,6 +11,7 @@ import { render } from "vitest-browser-react";
 import { RegionManifest } from "../../src/data/schema.ts";
 import "../../src/i18n/i18n.ts";
 import { AtlasMap } from "../../src/map/AtlasMap.tsx";
+import { cameraOf, parseRegionSearch } from "../../src/state/url.ts";
 import { manifestOf, NO_ARTWORK } from "../browser.ts";
 import { scenes } from "./map-scene.ts";
 
@@ -53,6 +54,7 @@ test("neither gestures nor incoming state can turn the map", async () => {
     manifest: Schema.decodeUnknownSync(RegionManifest)(manifestOf("fixture-land", NO_ARTWORK)),
   };
   const camera = { x: 0, y: 0, res: 1, rotation: 1 };
+  expect(cameraOf(parseRegionSearch(camera))).toStrictEqual({ x: 0, y: 0, res: 1 });
   let ready: OlMap | undefined;
   const screen = await render(
     <Suspense fallback={null}>
@@ -75,7 +77,7 @@ test("neither gestures nor incoming state can turn the map", async () => {
   try {
     expect(view.getRotation()).toBe(0);
     for (const history of scenes(
-      fc.array(fc.constantFrom("drag", "twist", "set", "adjust", "resize"), {
+      fc.array(fc.constantFrom("drag", "twist", "key", "set", "adjust", "resize"), {
         minLength: 3,
         maxLength: 8,
       }),
@@ -88,6 +90,16 @@ test("neither gestures nor incoming state can turn the map", async () => {
             break;
           case "twist":
             turn(map, true);
+            break;
+          case "key":
+            map.getTargetElement()!.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: "ArrowLeft",
+                altKey: true,
+                shiftKey: true,
+                bubbles: true,
+              }),
+            );
             break;
           case "set":
             view.setRotation(1);

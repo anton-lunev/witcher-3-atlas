@@ -9,6 +9,18 @@ export const ZOOM_DURATION_MS = 120;
 
 const zoomTargets = new WeakMap<View, number>();
 
+// OpenLayers defers animation callbacks. Its animating hint drops synchronously, even when
+// another input cancels a zoom and starts a new one in the same turn.
+export function onZoomEnd(view: View, clear: () => void): void {
+  if (!view.getAnimating()) return clear();
+  const stopped = () => {
+    if (view.getAnimating()) return;
+    view.un("change", stopped);
+    clear();
+  };
+  view.on("change", stopped);
+}
+
 export function prefersReducedMotion(): boolean {
   return matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -41,9 +53,7 @@ export function zoomBy(view: View, delta: 1 | -1): void {
     view.setZoom(zoom);
   } else {
     zoomTargets.set(view, zoom);
-    // Cancelled too: a later zoom stacks onto where the view stopped, not onto this target.
-    view.animate({ zoom, duration: ZOOM_DURATION_MS, easing: easeOut }, () => {
-      if (zoomTargets.get(view) === zoom) zoomTargets.delete(view);
-    });
+    view.animate({ zoom, duration: ZOOM_DURATION_MS, easing: easeOut });
+    onZoomEnd(view, () => zoomTargets.delete(view));
   }
 }

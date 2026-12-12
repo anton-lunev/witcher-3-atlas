@@ -5,10 +5,13 @@ import fc from "fast-check";
 import Point from "ol/geom/Point";
 import { expect, test } from "vitest";
 import { QuestId, WorldPosition } from "../../src/data/schema.ts";
+import { coveredBoxes } from "../../src/interiors/go-inside.ts";
 import {
   clusterMembers,
   createFeatureLayer,
   setLayerGrouping,
+  setLayerIndoor,
+  setLayerSelection,
   spreadPins,
 } from "../../src/map/features.ts";
 import { pinsInExtent, startsInExtent, stepPin } from "../../src/map/selection.ts";
@@ -42,6 +45,7 @@ test("both directions visit every uncovered stop once in screen order and wrap",
     cells: fc.subarray([0, 1, 2, 3, 4, 5, 6, 7, 8]),
     edge: fc.constantFrom(0, 79, 80, 200, 320, 400),
     journal: fc.boolean(),
+    control: fc.boolean(),
   });
   for (const h of scenes(grid, 64)) {
     const rows = h.cells.map((cell) => {
@@ -68,6 +72,10 @@ test("both directions visit every uncovered stop once in screen order and wrap",
       art,
     );
     const { map, dispose } = scene([pins, marks], h.resolution);
+    const panel = document.createElement("div");
+    panel.setAttribute(h.control ? "data-label-cover" : "data-map-cover", "left");
+    panel.style.cssText = `position:absolute;left:0;top:0;width:${h.edge}px;height:400px`;
+    document.body.append(panel);
     try {
       const expected = [
         ...new Set(
@@ -82,7 +90,7 @@ test("both directions visit every uncovered stop once in screen order and wrap",
         for (const key of [...order, order[0]]) {
           const result = stepPin(
             map,
-            [[0, 0, h.edge, 400]],
+            coveredBoxes(map),
             h.journal ? quest : undefined,
             current,
             direction,
@@ -93,6 +101,42 @@ test("both directions visit every uncovered stop once in screen order and wrap",
             expect(result?.index).toBe(expected.indexOf(key));
           }
           current = result?.stop.key;
+        }
+      }
+    } finally {
+      panel.remove();
+      dispose();
+    }
+  }
+});
+
+test("changing floors keeps only the drawn level and the selected pin in the walk", () => {
+  const ground = feature("ground", "NoticeBoard", -80, 0, { floorId: "house.1" });
+  const upper = feature("upper", "NoticeBoard", 80, 0, { floorId: "house.2" });
+  const house = { plan: "house", building: true, unpictured: false, levelNumbers: [1, 2] };
+  for (const history of scenes(
+    fc.array(fc.constantFrom(0, 1), { minLength: 2, maxLength: 6 }),
+    12,
+  )) {
+    const pins = createFeatureLayer([upper, ground], filters, undefined);
+    const { map, dispose } = scene([pins]);
+    try {
+      for (const level of history) {
+        setLayerIndoor(pins, {
+          levelOf: (pin) =>
+            pin.id === ground.id
+              ? { ...house, level: 0, number: 1, place: "ground" }
+              : { ...house, level: 1, number: 2, place: "above" },
+          shown: new Map([["house", level]]),
+        });
+        const shown = level === 0 ? ground : upper;
+        const other = level === 0 ? upper : ground;
+        for (const selected of [other.id, undefined]) {
+          setLayerSelection(pins, selected);
+          map.renderSync();
+          const result = stepPin(map, [], undefined, selected, 1);
+          expect(result?.stop.key).toBe(shown.id);
+          expect(result?.total).toBe(selected === undefined ? 1 : 2);
         }
       }
     } finally {
@@ -163,9 +207,13 @@ test("pins spread across an edge are stops at the spots where they are drawn", (
         actual.map((pin) => pin.id),
         JSON.stringify(h),
       ).toEqual(clusterMembers(inside!));
-      expect(stepPin(map, [[380, 0, 400, 400]], undefined, undefined, -1)?.stop.key).toBe(
-        clusterMembers(inside!)[0],
-      );
+      const id = clusterMembers(inside!)[0]!;
+      setLayerSelection(pins, id);
+      map.renderSync();
+      const step = stepPin(map, [[380, 0, 400, 400]], undefined, id, -1);
+      expect(step?.stop.key).toBe(id);
+      expect(step?.total).toBe(1);
+      expect(step?.stop.position).toEqual({ x: x - 36 * h.resolution, y: 0 });
     } finally {
       dispose();
     }

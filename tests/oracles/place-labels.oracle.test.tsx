@@ -9,20 +9,24 @@ import { scene, scenes } from "./map-scene.ts";
 
 for (const kind of ["NoticeBoard", "RoadSign"]) {
   test(`a selected ${kind} name takes a clear side when a panel meets its pin`, () => {
-    for (const { left, gap, control } of scenes(
+    for (const { left, gap, control, edge } of scenes(
       fc.record({
         left: fc.boolean(),
         gap: fc.integer({ min: 1, max: 70 }),
         control: fc.boolean(),
+        edge: fc.boolean(),
       }),
     )) {
       const panel = document.createElement("div");
       panel.setAttribute(control ? "data-label-cover" : "data-map-cover", left ? "left" : "right");
       panel.style.cssText = `position:absolute;left:${left ? 0 : 200}px;top:0;width:200px;height:400px`;
       document.body.append(panel);
-      const pin = feature("one", kind, left ? gap : -gap, 0);
+      const sign = left ? 1 : -1;
+      const pin = feature("one", kind, sign * (edge ? 198 : gap), 0);
+      // Only the inward side fits at the edge. An active name may cover the neighbouring pin.
+      const other = feature("two", "NoticeBoard", sign * 145, 0);
       const pins = createFeatureLayer(
-        [pin],
+        edge ? [pin, other] : [pin],
         { hiddenCategories: [], hiddenExpansions: [] },
         undefined,
         false,
@@ -38,11 +42,14 @@ for (const kind of ["NoticeBoard", "RoadSign"]) {
           edges =
             frameState?.declutter?.["place-names"]
               ?.all()
-              .map(({ minX, maxX }) => (left ? minX + 4 : 400 - maxX + 4)) ?? [];
+              .map(({ minX, maxX }) =>
+                Math.min(minX + 4 - (left ? 200 : 0), (left ? 400 : 200) - maxX + 4),
+              ) ?? [];
         });
         map.renderSync();
-        expect(edges).toHaveLength(1);
-        expect(edges[0], JSON.stringify({ left, gap, control })).toBeGreaterThanOrEqual(200);
+        const context = JSON.stringify({ left, gap, control, edge });
+        expect(edges, context).toHaveLength(1);
+        expect(edges[0], context).toBeGreaterThanOrEqual(0);
       } finally {
         labels.dispose();
         dispose();

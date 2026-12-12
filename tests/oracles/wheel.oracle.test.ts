@@ -38,11 +38,12 @@ class Scroll extends Event {
   static DOM_DELTA_PAGE = 2;
   deltaY: number;
   deltaMode: number;
-  ctrlKey = false;
-  constructor(delta: number, mode: number) {
+  ctrlKey: boolean;
+  constructor(delta: number, mode: number, pinch: boolean) {
     super("wheel", { cancelable: true });
     this.deltaY = delta;
     this.deltaMode = mode;
+    this.ctrlKey = pinch;
   }
 }
 
@@ -69,11 +70,11 @@ function camera(start: number, offset: number, reduced: boolean) {
   } as unknown as OlMap;
   const wheel = new WheelZoom();
   wheel.setMap(map);
-  const scroll = (delta: number, mode = 0) => {
+  const scroll = (delta: number, mode = 0, pinch = false) => {
     const event = new MapBrowserEvent(
       "wheel",
       map,
-      new Scroll(delta, mode) as unknown as WheelEvent,
+      new Scroll(delta, mode, pinch) as unknown as WheelEvent,
     );
     event.pixel = [200 + offset, 200];
     wheel.handleEvent(event);
@@ -216,7 +217,8 @@ law(
     const interrupted = shown(2, 2 + Math.sign(-first) / 3, gap);
     const base = again ? interrupted + button : interrupted;
     const screen = shown(base, cap(base + button), after);
-    return [rounded(screen), rounded(cap(screen + step(last)))];
+    const target = cap(screen + step(last));
+    return [rounded(screen), rounded(shown(screen, target, 1)), rounded(target)];
   },
   ({ view, scroll, advance, zoom }, { first, last, gap, after, button, again }) => {
     view.setZoom(2);
@@ -230,10 +232,49 @@ law(
     advance(after);
     const before = zoom();
     scroll(last);
-    advance(32);
-    return [rounded(before), rounded(zoom())];
+    advance(1);
+    const firstFrame = zoom();
+    advance(31);
+    return [rounded(before), rounded(firstFrame), rounded(zoom())];
   },
-  [2.4, 2],
+  [2.4, 2.3, 2],
+);
+
+law(
+  "wheel-button-restart",
+  "A button interrupted by a wheel tick cannot contribute its old target to another press.",
+  ({ button, after }) => rounded(shown(2, 2 + button, after) + button),
+  ({ view, scroll, advance, zoom }, { button, after, last }) => {
+    view.setZoom(2);
+    zoomBy(view, button);
+    advance(after);
+    scroll(last);
+    // Both inputs arrive before OpenLayers can post its cancellation callback.
+    zoomBy(view, button);
+    advance(32);
+    return rounded(zoom());
+  },
+  4,
+);
+
+law(
+  "wheel-pinch",
+  "A Ctrl-wheel pinch interrupts a notch immediately and releases its interaction on idle.",
+  ({ first, after, last }) => {
+    const screen = shown(2, 2 + Math.sign(-first) / 3, after);
+    const pinched = rounded(screen - Math.sign(last) / 10);
+    return [pinched, true, pinched, false];
+  },
+  ({ view, scroll, advance, zoom }, { first, after, last }) => {
+    view.setZoom(2);
+    scroll(Math.sign(first) * 100);
+    advance(after);
+    scroll(Math.sign(last) * 10, 0, true);
+    const immediate = [rounded(zoom()), view.getInteracting()];
+    advance(32);
+    return [...immediate, rounded(zoom()), view.getInteracting()];
+  },
+  [2, false, 2, false],
 );
 
 law(

@@ -1,7 +1,7 @@
 import type OlMap from "ol/Map";
 import type { Coordinate } from "ol/coordinate";
 import { boundingExtent, getForViewAndSize, type Extent } from "ol/extent";
-import { coversOver, MAP_COVER } from "../map/covers.ts";
+import { coverBoxes, coversOver, MAP_COVER } from "../map/covers.ts";
 import { prefersReducedMotion, MOVE_DURATION_MS } from "../map/motion.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "./overlay.ts";
 import { isBuilding, planExtent, type Plan } from "./plans.ts";
@@ -53,17 +53,7 @@ export function coveredRoom(map: OlMap): ReadonlyArray<number> {
 // The boxes of the panels over the map, as left, top, right and bottom in the map's pixels.
 export function coveredBoxes(map: OlMap): ReadonlyArray<readonly [number, number, number, number]> {
   const target = map.getTargetElement();
-  if (!(target instanceof HTMLElement)) return [];
-  const box = target.getBoundingClientRect();
-  return coversOver(target, MAP_COVER).map(
-    ({ rect }) =>
-      [
-        rect.left - box.left,
-        rect.top - box.top,
-        rect.right - box.left,
-        rect.bottom - box.top,
-      ] as const,
-  );
+  return target instanceof HTMLElement ? coverBoxes(target) : [];
 }
 
 export function coveredPadding(map: OlMap, width: number, height: number): Padding {
