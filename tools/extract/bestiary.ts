@@ -290,11 +290,14 @@ export function buildBestiary(
   const placements = inputs.placements ?? [];
   const levels = levelRanges(templates, placements);
   const placed = new Map<string, Array<number | undefined>>();
+  // A cloak's spawns count as its body's: the body is the one creature that fights.
   for (const { template, bonuses } of placements) {
-    placed.set(template, [...(placed.get(template) ?? []), bonuses]);
+    const body = templates.joins.get(template)?.body ?? template;
+    placed.set(body, [...(placed.get(body) ?? []), bonuses]);
   }
   const byEntry = new Map<string, Array<EntryTemplate>>();
   for (const [path, joined] of templates.joins) {
+    if (joined.body !== path) continue;
     byEntry.set(joined.entry, [
       ...(byEntry.get(joined.entry) ?? []),
       { path, traits: joined.traits, bonuses: joined.bonusesWith(undefined) },
@@ -428,7 +431,7 @@ export function buildBestiary(
     family: "monster-templates",
     found: templates.read,
     emitted: joins.length,
-    skipped: [{ reason: "no entry by the kill rule", count: templates.read - joins.length }],
+    skipped: [{ reason: "no bestiary entry joins it", count: templates.read - joins.length }],
   });
   for (const [path, join] of joins) {
     if (join.ruleEntry === undefined) continue;
