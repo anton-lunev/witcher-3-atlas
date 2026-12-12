@@ -236,3 +236,39 @@ test("the catalogue's texts fill only the IDs the page's own locale lacks", () =
   expect(withCatalogStrings(arabic, catalogTexts)).toBe(merged);
   expect(withCatalogStrings(undefined, catalogTexts)).toBe(catalogTexts);
 });
+
+test("generated name groups preserve the original level range and quest priority", () => {
+  const file = Schema.decodeSync(ItemCatalogFile)({
+    quests: Array.from({ length: 23 }, (_, i) => ({ id: "q" + i })),
+    items: Array.from({ length: 500 }, (_, i) => ({
+      id: "item" + i,
+      nameStringId: String((i % 41) + 1),
+      category: "junk",
+      ...(i % 7 ? { level: (i % 20) + 1 } : {}),
+      ...(i % 5 || i % 7 === 0 ? {} : { levelMax: 40 }),
+      rewardOf: ["q" + (i % 13)],
+      givenBy: ["q" + (i % 17)],
+      placedBy: ["q" + (i % 23)],
+    })),
+  });
+  for (const name of new Set(file.items.map((item) => item.nameStringId))) {
+    if (name === undefined) continue;
+    const items = file.items.filter((item) => item.nameStringId === name);
+    const rewards = [...new Set(items.flatMap((item) => item.rewardOf ?? []))];
+    const given = [...new Set(items.flatMap((item) => item.givenBy ?? []))].filter(
+      (q) => !rewards.includes(q),
+    );
+    const placed = [...new Set(items.flatMap((item) => item.placedBy ?? []))].filter(
+      (q) => !rewards.includes(q) && !given.includes(q),
+    );
+    const entry = catalogEntry(file, name);
+    expect(entry?.level).toBe(Math.min(...items.flatMap((item) => item.level ?? [])));
+    expect(entry?.levelMax).toBe(
+      Math.max(...items.flatMap((item) => item.levelMax ?? item.level ?? [])),
+    );
+    expect(entry?.rewardOf.map((q) => q.id)).toEqual(rewards);
+    expect(entry?.givenBy.map((q) => q.id)).toEqual(given);
+    expect(entry?.placedBy.map((q) => q.id)).toEqual(placed);
+    expect(catalogEntry(file, name)).toBe(entry);
+  }
+});

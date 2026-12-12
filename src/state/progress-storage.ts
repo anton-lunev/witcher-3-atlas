@@ -66,7 +66,22 @@ const migrate = (
     ),
   );
 
+// The lock still reads storage every time. Matching bytes let the writer and readers reuse one decode.
+const snapshotCacheAtom = Atom.make(() => {
+  let latest: ProgressSnapshot | undefined;
+  return {
+    read(raw: string | undefined) {
+      if (latest === undefined || latest.raw !== raw) latest = readStoredProgress(raw);
+      return latest;
+    },
+    remember(value: ProgressSnapshot) {
+      latest = value;
+    },
+  };
+});
+
 const readAtom = runtime.atom((get) => {
+  const snapshots = get(snapshotCacheAtom);
   // A prerender has no reader's storage: its page shows progress loading, as the first browser
   // render does.
   if (typeof window === "undefined") return Effect.never;
@@ -77,12 +92,12 @@ const readAtom = runtime.atom((get) => {
   get.addFinalizer(() => window.removeEventListener("storage", onStorage));
   return KeyValueStore.use((store) =>
     Effect.gen(function* () {
-      const snapshot = readStoredProgress(yield* store.get(PROGRESS_KEY));
+      const snapshot = snapshots.read(yield* store.get(PROGRESS_KEY));
       if (snapshot.status !== "ready" || !hasSaveEntries(snapshot.progress)) return snapshot;
       if (navigator.locks !== undefined) {
         yield* migrate(store, (choice) => get.set(saveChoiceAtom, choice));
       }
-      return readStoredProgress(yield* store.get(PROGRESS_KEY));
+      return snapshots.read(yield* store.get(PROGRESS_KEY));
     }),
   );
 });
@@ -129,39 +144,89 @@ export const progressAtom = Atom.make((get) => {
   );
 });
 
+type Pending = { readonly edit: EditProgress; readonly done: (written: boolean) => void };
+
 const editAtom = runtime.atom((get) => {
   const registry = get.registry;
-  return Effect.map(KeyValueStore, (store) => async (edit: EditProgress): Promise<boolean> => {
-    if (navigator.locks === undefined) return false;
-    try {
-      // The origin-wide lock covers the read and write, including edits from other tabs.
-      const written = await navigator.locks.request(PROGRESS_KEY, () =>
-        Effect.runPromise(
-          Effect.gen(function* () {
-            const current = readStoredProgress(yield* store.get(PROGRESS_KEY));
-            if (edit === "reset") {
-              if (!canReset(current.status)) return false;
-              yield* store.set(PROGRESS_KEY, JSON.stringify(EMPTY_PROGRESS));
-              return true;
-            }
-            if (current.status !== "ready") return false;
-            const next = edit(current.progress);
-            if (next !== current.progress) {
-              const entries = { ...next.entries, ...current.unreadable };
-              yield* store.set(PROGRESS_KEY, JSON.stringify({ ...next, entries }));
-            }
-            return true;
-          }),
-        ),
-      );
-      registry.set(storageFailureAtom, false);
-      return written;
-    } catch {
-      registry.set(storageFailureAtom, true);
-      return false;
-    } finally {
-      registry.refresh(readAtom);
-    }
+  const snapshots = get(snapshotCacheAtom);
+  return Effect.map(KeyValueStore, (store) => {
+    let pending: Pending[] = [];
+    const write = (batch: readonly Pending[]) =>
+      Effect.gen(function* () {
+        const current = snapshots.read(yield* store.get(PROGRESS_KEY));
+        let next = current.progress;
+        let reset = false;
+        const written = batch.map(({ edit }) => {
+          if (edit === "reset") {
+            if (!canReset(current.status)) return false;
+            reset = true;
+            next = EMPTY_PROGRESS;
+          } else {
+            if (!reset && current.status !== "ready") return false;
+            next = edit(next);
+          }
+          return true;
+        });
+        if (reset || next !== current.progress) {
+          const unreadable = reset ? {} : current.unreadable;
+          const clean = Object.keys(unreadable).length === 0;
+          const raw = JSON.stringify(
+            clean ? next : { ...next, entries: { ...next.entries, ...unreadable } },
+          );
+          yield* store.set(PROGRESS_KEY, raw);
+          if (clean) snapshots.remember({ status: "ready", raw, progress: next, unreadable });
+        }
+        return written;
+      });
+    const drain = async () => {
+      let closing = document.hidden;
+      let flush: (() => void) | undefined;
+      const hide = () => {
+        closing = true;
+        flush?.();
+      };
+      window.addEventListener("pagehide", hide);
+      document.addEventListener("visibilitychange", hide);
+      let batch: Pending[] = [];
+      try {
+        // Take the lock immediately. Once granted, pagehide can flush synchronously under it.
+        const written = await navigator.locks.request(PROGRESS_KEY, async () => {
+          if (!closing && pending.length > 1)
+            await new Promise<void>((resolve) => {
+              const timer = setTimeout(resolve, 12);
+              flush = () => {
+                clearTimeout(timer);
+                resolve();
+              };
+            });
+          batch = pending;
+          pending = [];
+          return Effect.runSync(write(batch));
+        });
+        registry.set(storageFailureAtom, false);
+        batch.forEach(({ done }, at) => done(written[at] === true));
+      } catch {
+        if (batch.length === 0) {
+          batch = pending;
+          pending = [];
+        }
+        registry.set(storageFailureAtom, true);
+        for (const { done } of batch) done(false);
+      } finally {
+        window.removeEventListener("pagehide", hide);
+        document.removeEventListener("visibilitychange", hide);
+        registry.refresh(readAtom);
+      }
+    };
+    return (edit: EditProgress): Promise<boolean> =>
+      new Promise((done) => {
+        if (navigator.locks === undefined) {
+          done(false);
+          return;
+        }
+        pending.push({ edit, done });
+        if (pending.length === 1) void drain();
+      });
   });
 });
 

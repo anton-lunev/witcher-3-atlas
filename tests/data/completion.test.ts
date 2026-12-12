@@ -60,6 +60,16 @@ const featured = Schema.decodeUnknownSync(ContainersFile)({
   ],
 });
 const sources = { features, featured, quests: index, merchants };
+test("unchanged files share their groups and a mark invalidates only the counts", () => {
+  const groups = completionKeys(sources);
+  const counts = tallyGroups(groups, EMPTY_PROGRESS);
+  expect(completionKeys({ ...sources })).toBe(groups);
+  expect(tallyGroups(groups, EMPTY_PROGRESS)).toBe(counts);
+  const marked = setFound(EMPTY_PROGRESS, featureProgressKey(sign.id), true);
+  expect(tallyGroups(groups, marked)).not.toBe(counts);
+  expect(sumTallies(tallyGroups(groups, marked)).found).toBe(1);
+  expect(completionKeys({ ...sources, featured: undefined })).not.toBe(groups);
+});
 const keysOf = (group: string) =>
   completionKeys(sources).find((entry) => entry.group === group)?.keys ?? [];
 

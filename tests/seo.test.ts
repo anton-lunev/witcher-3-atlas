@@ -328,7 +328,10 @@ test("the Worker answers entries, renamed and unknown ones, and keeps a page per
     expect(cache.get(`${origin}/items/sword?build=v1`)?.headers.get("cache-control")).toContain(
       "max-age=86400",
     );
+    const decodeText = vi.spyOn(Response.prototype, "text");
     const hit = await get("/items/sword");
+    expect(decodeText).not.toHaveBeenCalled();
+    decodeText.mockRestore();
     expect(await hit.text()).toBe(html);
     expect(hit.headers.get("cache-control")).toContain("max-age=0");
     expect((await get("/items/sword", "HEAD")).body).toBeNull();
