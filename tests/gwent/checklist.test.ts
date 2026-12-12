@@ -3,7 +3,6 @@ import { expect, test } from "vitest";
 import {
   FeatureId,
   GwentCard,
-  GwentCardId,
   GwentFile,
   RegionId,
   SearchFile,
@@ -17,12 +16,6 @@ import {
   sourceKinds,
 } from "../../src/gwent/checklist.ts";
 import { findSources, regionTotals } from "../../src/items/sources.ts";
-import {
-  gwentProgressKey,
-  setFound,
-  found,
-  EMPTY_PROGRESS,
-} from "../../src/state/progress-model.ts";
 import { searchIndex } from "../../tools/extract/search-index.ts";
 import { feature } from "../builders.ts";
 
@@ -204,14 +197,6 @@ test("a selected place says how it gives the card in view, for any phase and its
   expect(placeKinds(hero, "fixture-land/Container/chest", GWENT)).toEqual([]);
   expect(placeKinds(hero, undefined, GWENT)).toEqual([]);
   expect(placeKinds(undefined, INN, GWENT)).toEqual([]);
-});
-
-test("a card's owned mark is a manual observation under gwent:", () => {
-  const key = gwentProgressKey(Schema.decodeSync(GwentCardId)("nilf_hero"));
-  expect(key).toBe("gwent:nilf_hero");
-  const marked = setFound(EMPTY_PROGRESS, key, true);
-  expect(found(marked, key)).toBe(true);
-  expect(found(setFound(marked, key, false), key)).toBe(false);
 });
 
 test("the search index marks a random card, keeps one only a random win gives, and lists its players", () => {

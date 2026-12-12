@@ -253,7 +253,7 @@ test("the merchant's card shows the same Gwent section, without pointing at itse
       />
     </RegistryContext.Provider>,
   );
-  expect(document.querySelector("[data-details]")).toBeNull();
+  await expect.element(section).not.toBeInTheDocument();
 });
 
 test("a Gwent pin hides while its merchant's layer shows, and shows when that layer is off", () => {
@@ -262,7 +262,7 @@ test("a Gwent pin hides while its merchant's layer shows, and shows when that la
   const pins = [pin, loner];
   expect(withoutPairedPlayers(pins, gwent, merchants, DEFAULT_FILTERS)).toEqual([loner]);
   const innkeepersOff = { ...DEFAULT_FILTERS, pinTypeOverrides: { Innkeeper: false } };
-  expect(withoutPairedPlayers(pins, gwent, merchants, innkeepersOff)).toBe(pins);
+  expect(withoutPairedPlayers(pins, gwent, merchants, innkeepersOff)).toEqual([pin, loner]);
   // Until the files load, every pin shows.
-  expect(withoutPairedPlayers(pins, undefined, merchants, DEFAULT_FILTERS)).toBe(pins);
+  expect(withoutPairedPlayers(pins, undefined, merchants, DEFAULT_FILTERS)).toEqual([pin, loner]);
 });

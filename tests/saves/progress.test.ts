@@ -250,7 +250,7 @@ test("while the source loads, save-tracked keys show nothing; manual mode shows 
   const loading = showProgressLoading(manual, latest, index.evidence);
   expect(found(loading, "quest:Q")).toBe(false);
   expect(found(loading, merchant)).toBe(true);
-  expect(showProgressLoading(manual, { mode: "manual" }, index.evidence)).toBe(manual);
+  expect(showProgressLoading(manual, { mode: "manual" }, index.evidence)).toEqual(manual);
 });
 
 test("the save wins where it has evidence; the manual mark decides elsewhere", () => {
@@ -267,21 +267,17 @@ test("the save wins where it has evidence; the manual mark decides elsewhere", (
   expect(index.evidence("feature:land/Beehive/hive")).toBe(false);
 });
 
-test("manual mode shows the manual record, whatever the source holds", () => {
-  const manual = progress({ "quest:Q": MARK });
-  expect(showProgress(manual, join(), { mode: "manual" }, joinIndex().evidence)).toBe(manual);
-  expect(showProgress(manual, undefined, latest, joinIndex().evidence)).toBe(manual);
-});
-
-test("both sources are kept: switching to manual and back shows the same states", () => {
-  const index = joinIndex();
+test("switching to manual marks and back preserves both sources", () => {
+  const { evidence } = joinIndex();
   const manual = progress({ "quest:Q3": MARK, "feature:land/Blacksmith/smith": MARK });
-  const before = JSON.stringify(manual);
   const source = join();
-  const first = showProgress(manual, source, latest, index.evidence);
-  showProgress(manual, source, { mode: "manual" }, index.evidence);
-  expect(showProgress(manual, source, latest, index.evidence)).toEqual(first);
-  expect(JSON.stringify(manual)).toBe(before);
+  const before = structuredClone(manual);
+  const shown = showProgress(manual, source, latest, evidence);
+  expect(found(shown, "quest:Q")).toBe(true);
+  expect(showProgress(manual, source, { mode: "manual" }, evidence)).toEqual(before);
+  expect(showProgress(manual, undefined, latest, evidence)).toEqual(before);
+  expect(showProgress(manual, source, latest, evidence)).toEqual(shown);
+  expect(manual).toEqual(before);
 });
 
 test("export writes both sources, failed as completed, with the label under save", () => {

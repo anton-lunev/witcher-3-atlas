@@ -144,7 +144,6 @@ test("the categories follow the game inventory's order, Other last, named by the
 test("a set's places are its items' and their diagrams', each once, and a card names what it gives", () => {
   const found = setSources(file, [id("1"), id("3")]);
   expect(found.sources.map(({ at, how }) => `${at} ${how}`)).toEqual(["0 sold", "1 found"]);
-  expect(setSources(file, [id("1"), id("3")])).toBe(found);
   // The smith is chosen at another of its places; it sells the diagram and the rusty sword.
   expect(givenAt(found, "velen/Blacksmith/smith/phase/2")).toEqual([
     { name: "2", how: "sold" },

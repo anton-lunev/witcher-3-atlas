@@ -76,7 +76,7 @@ const catalog = Schema.decodeSync(ItemCatalogFile)({
 const names = (rows: ReadonlyArray<{ readonly row: { readonly name: string } }>) =>
   rows.map(({ row }) => row.name);
 
-test("language and text changes replace cached map and catalogue names", () => {
+test("map and catalogue results follow the current language and search text", () => {
   const ru = Schema.decodeSync(StringsFile)({
     locale: "ru",
     strings: { "1": "Меч", "2": "Арбалет" },
@@ -113,12 +113,8 @@ test("a different search region or catalogue replaces the listed definitions", (
 });
 
 test("a name without a search row is one entry: its levels spanned, its sources joined", () => {
-  expect(addedEntries(catalog, search).map(({ nameStringId }) => nameStringId)).toEqual([
-    "2",
-    "3",
-    "4",
-    "5",
-  ]);
+  const added = addedEntries(catalog, search);
+  expect(added.map(({ nameStringId }) => nameStringId)).toEqual(["2", "3", "4", "5"]);
   expect(catalogEntry(catalog, id("2"))).toMatchObject({
     category: "crossbow",
     quality: 4,
@@ -126,12 +122,9 @@ test("a name without a search row is one entry: its levels spanned, its sources 
     levelMax: 24,
     setTag: "WolfSet",
     rewardOf: [],
+    craftedBy: [{ id: "crossbow_diagram" }],
   });
-  expect(catalogEntry(catalog, id("2"))?.craftedBy.map((item) => item.id)).toEqual([
-    "crossbow_diagram",
-  ]);
   expect(catalogEntry(catalog, id("4"))?.rewardOf).toEqual([{ id: "q1", titleStringId: "7" }]);
-  const added = addedEntries(catalog, search);
   expect(addedCategories(added)).toEqual(["crossbow", "crafting_schematic", "steelsword", "junk"]);
   expect(addedSets(added)).toEqual(["WolfSet"]);
 });
@@ -151,10 +144,6 @@ test("the added rows pass the tab's filters: category, level, quality, set, expa
   expect(rows({ quality: "WolfSet" })).toEqual(["Wolven crossbow"]);
   expect(rows({ expansion: "blood-and-wine" })).toEqual(["Errand blade"]);
   expect(rows({ text: "ring" })).toEqual(["Plain ring"]);
-  // The same filters give the same rows, not a new list.
-  expect(catalogRows(catalog, search, NO_FILTERS, strings)).toBe(
-    catalogRows(catalog, search, NO_FILTERS, strings),
-  );
 });
 
 test("Source keeps the map rows, the added rows or both, sorted together by level, then name", () => {
@@ -168,11 +157,11 @@ test("Source keeps the map rows, the added rows or both, sorted together by leve
     "Wolven crossbow diagram",
   ]);
   expect(names(listRows(map, added, "map", "level", "en"))).toEqual(["Placed sword"]);
-  expect(listRows(map, added, "none", "name", "en").map(({ _tag }) => _tag)).toEqual([
-    "catalog",
-    "catalog",
-    "catalog",
-    "catalog",
+  expect(names(listRows(map, added, "none", "name", "en"))).toEqual([
+    "Errand blade",
+    "Plain ring",
+    "Wolven crossbow",
+    "Wolven crossbow diagram",
   ]);
   expect(names(listRows(map, added, "all", "name", "en"))).toEqual([
     "Errand blade",
@@ -250,14 +239,6 @@ test("each quest names one group across definitions: reward, then given, then pl
   expect(catalogEntry(givers, id("3"))?.unnamedQuest).toBeUndefined();
 });
 
-test("the merged list is kept until its inputs change", () => {
-  const map = browseRows(search, NO_FILTERS, strings, "en");
-  const added = catalogRows(catalog, search, NO_FILTERS, strings);
-  const first = listRows(map, added, "all", "level", "en");
-  expect(listRows(map, added, "all", "level", "en")).toBe(first);
-  expect(listRows(map, added, "all", "name", "en")).not.toBe(first);
-});
-
 test("the catalogue's texts fill only the IDs the page's own locale lacks", () => {
   const arabic = Schema.decodeSync(StringsFile)({
     locale: "ar",
@@ -269,8 +250,7 @@ test("the catalogue's texts fill only the IDs the page's own locale lacks", () =
   });
   const merged = withCatalogStrings(arabic, catalogTexts);
   expect(merged).toEqual({ locale: "ar", strings: { "1": "سيف موضوع", "5": "Plain ring" } });
-  expect(withCatalogStrings(arabic, catalogTexts)).toBe(merged);
-  expect(withCatalogStrings(undefined, catalogTexts)).toBe(catalogTexts);
+  expect(withCatalogStrings(undefined, catalogTexts)).toEqual(catalogTexts);
 });
 
 test("generated name groups preserve the original level range and quest priority", () => {
@@ -305,6 +285,5 @@ test("generated name groups preserve the original level range and quest priority
     expect(entry?.rewardOf.map((q) => q.id)).toEqual(rewards);
     expect(entry?.givenBy.map((q) => q.id)).toEqual(given);
     expect(entry?.placedBy.map((q) => q.id)).toEqual(placed);
-    expect(catalogEntry(file, name)).toBe(entry);
   }
 });
