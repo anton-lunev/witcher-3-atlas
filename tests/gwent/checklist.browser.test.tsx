@@ -2,12 +2,15 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
+import { OwnedCheck } from "../../src/gwent/OwnedCheck.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, layerOf, manifestOf, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { quiet } from "../browser.ts";
 import { FILES, PLACES, param, prepare } from "../agent/fixture.ts";
 import { card, inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
+
+vi.mock(import("../../src/gwent/OwnedCheck.tsx"), { spy: true });
 
 const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
 const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
@@ -178,6 +181,26 @@ const openChecklist = async () => {
   await act({ ref: en.layout.choose, action: "setValue", args: ["gwent"] });
   await expect.element(panel()).toBeVisible();
 };
+
+test("a mark updates only its own checkbox and filtering reuses surviving rows", async () => {
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openChecklist();
+  await expect.element(total(0)).toBeVisible();
+  const renders = vi.mocked(OwnedCheck);
+  expect(renders).toHaveBeenCalled();
+  renders.mockClear();
+  await panel()
+    .getByRole("checkbox", { name: owned("Fixture Hero") })
+    .click();
+  await expect.element(total(1)).toBeVisible();
+  expect(new Set(renders.mock.calls.map(([props]) => props.card))).toEqual(
+    new Set(["fixture_hero"]),
+  );
+  renders.mockClear();
+  await panel().getByRole("searchbox").fill("hero");
+  await expect.poll(() => panel().getByRole("listitem").elements().length).toBe(1);
+  expect(renders).not.toHaveBeenCalled();
+});
 
 test("on a desktop the Gwent cards tab lists the decks with their totals and keeps the owned marks", async () => {
   await openRegion("/fixture-land?x=0&y=0&res=1");
@@ -375,4 +398,19 @@ test("an owned mark is exported, and an import keeps the atlas's cards and skips
   await expect.element(settings).not.toBeInTheDocument();
   await openChecklist();
   await expect.element(total(2)).toBeVisible();
+  const hero = panel().getByRole("checkbox", { name: owned("Fixture Hero") });
+  const far = panel().getByRole("checkbox", { name: owned("Fixture Far Card") });
+  await expect.element(hero).toBeChecked();
+  await expect.element(far).toBeChecked();
+
+  await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
+  await act({ ref: en.progress.settings, action: "press" });
+  await act({ ref: en.progress.reset, action: "press" });
+  await settings.getByRole("button", { name: en.progress.clear, exact: true }).click();
+  await expect.element(settings.getByText(en.progress.resetDone)).toBeVisible();
+  await act({ ref: en.progress.title, action: "press", args: [en.progress.close] });
+  await openChecklist();
+  await expect.element(total(0)).toBeVisible();
+  await expect.element(hero).not.toBeChecked();
+  await expect.element(far).not.toBeChecked();
 });

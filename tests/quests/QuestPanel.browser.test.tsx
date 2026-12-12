@@ -2,7 +2,7 @@ import { RegistryContext } from "@effect/atom-react";
 import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import { Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
-import { Suspense } from "react";
+import { Profiler, Suspense } from "react";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -14,7 +14,7 @@ import { QuestPanel } from "../../src/quests/QuestPanel.tsx";
 import { TrackerRow, TrackerTitle } from "../../src/quests/QuestTracker.tsx";
 import { QuestTypeFilter } from "../../src/quests/QuestTypeFilter.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
-import { expectHover, gameSymbols } from "../browser.ts";
+import { expectHover, fill, gameSymbols } from "../browser.ts";
 import {
   Q1,
   Q2,
@@ -27,6 +27,18 @@ import {
   strings,
   withUnorderedErrand,
 } from "./data.ts";
+
+const commits = vi.hoisted(() => vi.fn());
+vi.mock(import("../../src/ui/FoundToggle.tsx"), async (original) => {
+  const { FoundToggle } = await original();
+  return {
+    FoundToggle: (props) => (
+      <Profiler id={props.progressKey} onRender={commits}>
+        <FoundToggle {...props} />
+      </Profiler>
+    ),
+  };
+});
 
 beforeAll(async () => {
   await i18nReady;
@@ -68,6 +80,19 @@ const show = (
   );
 const reveal = (): Promise<void> => page.getByRole("button", { name: en.quests.reveal }).click();
 const button = (name: string) => page.getByRole("button", { name: new RegExp(name, "i") });
+
+test("marking a quest commits only that row's progress control", async () => {
+  await show(undefined);
+  const check = page.getByRole("checkbox", {
+    name: fill(en.progress.markQuest, { name: "The Fixture Errand" }),
+  });
+  await expect.element(check).toBeEnabled();
+  expect(commits).toHaveBeenCalled();
+  commits.mockClear();
+  await check.click();
+  await expect.element(check).toBeChecked();
+  expect(new Set(commits.mock.calls.map(([key]) => key))).toEqual(new Set([`quest:${Q1}`]));
+});
 
 test("every journal group has a name that resolves without the journal container", async () => {
   const story = index.quests.find(({ type }) => type === "main");

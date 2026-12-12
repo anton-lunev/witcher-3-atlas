@@ -9,7 +9,7 @@ import {
 import { Button } from "@ui-sdk/react/button";
 import { FilterInput } from "../ui/FilterInput.tsx";
 import { MapPinIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useDeferredValue, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { textOf } from "../data/names.ts";
 import type {
@@ -44,6 +44,7 @@ import {
   sourceKinds,
   type SourceKind,
 } from "./checklist.ts";
+import { usePanelAction } from "../ui/usePanelAction.ts";
 import { OwnedCheck } from "./OwnedCheck.tsx";
 
 const SUB = "text-w3-sub";
@@ -63,17 +64,22 @@ export interface GwentChecklistProps {
 // Every Gwent card by deck, with the owned marks; choosing a card opens its item view
 // (docs/ui.md §6.23).
 export function GwentChecklist(props: GwentChecklistProps): ReactNode {
+  const onChoose = usePanelAction(props.onChoose);
+  return (
+    <Checklist
+      gwent={props.gwent}
+      strings={props.strings}
+      failed={props.failed}
+      chosen={props.chosen}
+      onChoose={onChoose}
+    />
+  );
+}
+
+function Checklist(props: GwentChecklistProps): ReactNode {
   const { t, i18n } = useTranslation();
-  const progress = useAtomValue(progressAtom);
-  const hideOwned = useAtomValue(hideOwnedCardsAtom);
-  const filter = useAtomValue(cardFilterAtom);
+  const { onChoose } = props;
   const { gwent, strings } = props;
-  const owned = (card: GwentCardId) => found(progress, gwentProgressKey(card));
-  const factionName = (faction: GwentFaction) =>
-    textOf(strings, gwent?.factions.find((each) => each.faction === faction)?.nameStringId) ??
-    faction;
-  // UI SDK looks up accordion actions by item value, so the values are the visible names.
-  const [closed, setClosed] = useState<ReadonlyArray<GwentFaction>>([]);
   if (gwent === undefined) {
     return (
       <Shell>
@@ -95,17 +101,6 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
     t("gwent.checklist.numbered", { name, number: formatNumber(number, i18n.language) }),
   );
   const labelOf = (card: GwentCard) => labels.get(card.id) ?? nameOf(card);
-  const groups = checklistGroups(gwent, owned);
-  const total = gwent.cards.length;
-  const ownedTotal = groups.reduce((sum, group) => sum + group.owned, 0);
-  const shown = groups
-    .map((group) => ({
-      ...group,
-      rows: group.cards.filter(
-        (card) => !(hideOwned && owned(card.id)) && matchesFilter(nameOf(card), filter),
-      ),
-    }))
-    .filter(({ rows }) => rows.length > 0);
   const kindWord = (kind: SourceKind): string => {
     switch (kind) {
       case "won":
@@ -126,6 +121,79 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
       ? t("gwent.checklist.noSourceShort")
       : kinds.map(kindWord).join(" · ");
   };
+  // The counts and filtering change independently of the cards in a deck.
+  const faces = new Map(
+    gwent.cards.map(
+      (card) =>
+        [
+          card.id,
+          <li
+            key={card.id}
+            data-current={
+              card.nameStringId !== undefined && card.nameStringId === props.chosen ? "" : undefined
+            }
+            // A row is 3.5 rem: the 52 px art and 2 px above and below it. Its estimate keeps the
+            // list's height, so a scroll position comes back whole (docs/ui.md 9.2).
+            className="flex items-stretch [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] odd:bg-w3-list-band data-current:bg-w3-row-hover"
+          >
+            <label
+              title={labelOf(card)}
+              className="group/shortcut-check w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1 py-0.5 ps-1 pe-1 transition-colors ease-out hover:bg-w3-row-hover has-focus-visible:after:visible"
+            >
+              <OwnedCheck
+                card={card.id}
+                label={t("gwent.checklist.owned", { name: labelOf(card) })}
+              />
+              <span className="flex min-w-0 flex-1 items-center gap-2 px-1">
+                <CardFace card={card} label={labelOf(card)} kinds={kindWords(card)} />
+              </span>
+            </label>
+            {card.nameStringId === undefined ? null : (
+              // A card with no name has no item view to open (docs/ui.md §6.22).
+              <ChooseCard
+                name={card.nameStringId}
+                label={labelOf(card)}
+                current={card.nameStringId === props.chosen}
+                onChoose={onChoose}
+              />
+            )}
+          </li>,
+        ] as const,
+    ),
+  );
+  return <Decks faces={faces} gwent={gwent} strings={strings} />;
+}
+
+function Decks({
+  faces,
+  gwent,
+  strings,
+}: {
+  readonly faces: ReadonlyMap<GwentCardId, ReactNode>;
+  readonly gwent: GwentFile;
+  readonly strings: StringsFile | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const progress = useAtomValue(progressAtom);
+  const hideOwned = useAtomValue(hideOwnedCardsAtom);
+  const filter = useDeferredValue(useAtomValue(cardFilterAtom));
+  const owned = (card: GwentCardId) => found(progress, gwentProgressKey(card));
+  const factionName = (faction: GwentFaction) =>
+    textOf(strings, gwent.factions.find((each) => each.faction === faction)?.nameStringId) ??
+    faction;
+  // UI SDK looks up accordion actions by item value, so the values are the visible names.
+  const [closed, setClosed] = useState<ReadonlyArray<GwentFaction>>([]);
+  const groups = checklistGroups(gwent, owned);
+  const total = gwent.cards.length;
+  const ownedTotal = groups.reduce((sum, group) => sum + group.owned, 0);
+  const shown = groups
+    .map((group) => ({
+      ...group,
+      rows: group.cards.filter(
+        (card) => !(hideOwned && owned(card.id)) && matchesFilter(cardName(card, strings), filter),
+      ),
+    }))
+    .filter(({ rows }) => rows.length > 0);
   return (
     <Shell>
       <ChecklistTools />
@@ -178,41 +246,7 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
               </AccordionHeader>
               <AccordionPanel>
                 <ul className="grid gap-0.5 py-1">
-                  {group.rows.map((card) => (
-                    <li
-                      key={card.id}
-                      data-current={
-                        card.nameStringId !== undefined && card.nameStringId === props.chosen
-                          ? ""
-                          : undefined
-                      }
-                      // A row is 3.5 rem: the 52 px art and 2 px above and below it. Its estimate keeps the
-                      // list's height, so a scroll position comes back whole (docs/ui.md 9.2).
-                      className="flex items-stretch [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] odd:bg-w3-list-band data-current:bg-w3-row-hover"
-                    >
-                      <label
-                        title={labelOf(card)}
-                        className="group/shortcut-check w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1 py-0.5 ps-1 pe-1 transition-colors ease-out hover:bg-w3-row-hover has-focus-visible:after:visible"
-                      >
-                        <OwnedCheck
-                          card={card.id}
-                          label={t("gwent.checklist.owned", { name: labelOf(card) })}
-                        />
-                        <span className="flex min-w-0 flex-1 items-center gap-2 px-1">
-                          <CardFace card={card} label={labelOf(card)} kinds={kindWords(card)} />
-                        </span>
-                      </label>
-                      {card.nameStringId === undefined ? null : (
-                        // A card with no name has no item view to open (docs/ui.md §6.22).
-                        <ChooseCard
-                          name={card.nameStringId}
-                          label={labelOf(card)}
-                          current={card.nameStringId === props.chosen}
-                          onChoose={props.onChoose}
-                        />
-                      )}
-                    </li>
-                  ))}
+                  {group.rows.map((card) => faces.get(card.id))}
                 </ul>
               </AccordionPanel>
             </AccordionItem>

@@ -24,18 +24,23 @@ export function FoundToggle(props: {
   readonly name?: string | undefined;
 }): ReactNode {
   const { t } = useTranslation();
-  const storage = useAtomValue(progressStorageAtom);
-  const shown = useAtomValue(progressAtom);
+  const key = props.progressKey;
+  const writable = useAtomValue(
+    progressStorageAtom,
+    (storage) => storage.writable && !Object.hasOwn(storage.unreadable, key),
+  );
   const edit = useAtomValue(editProgressAtom);
-  const source = useAtomValue(shownSaveAtom);
-  const decides = useAtomValue(saveDecidesAtom)(props.progressKey);
-  const unwritable =
-    !storage.writable || edit === undefined || Object.hasOwn(storage.unreadable, props.progressKey);
+  const decides = useAtomValue(saveDecidesAtom, (decide) => decide(key));
   const dense = props.compact === true;
-  const disabled = unwritable || (dense && decides);
-  const checked = found(dense && decides ? shown : storage.progress, props.progressKey);
+  const disabled = !writable || edit === undefined || (dense && decides);
+  const shown = useAtomValue(progressAtom, (progress) => dense && decides && found(progress, key));
+  const manual = useAtomValue(progressStorageAtom, (storage) => found(storage.progress, key));
+  const checked = dense && decides ? shown : manual;
   const colour = disabled ? "text-w3-disabled" : checked ? "text-w3-bright" : "text-w3-muted";
   const myMark = decides && !dense;
+  const saved = useAtomValue(shownSaveAtom, (source) =>
+    myMark ? savedStateOf(source, key) : undefined,
+  );
   const toggle = (
     <label
       title={dense ? (decides ? t("save.decides") : props.label) : undefined}
@@ -66,7 +71,7 @@ export function FoundToggle(props: {
   return (
     <>
       <p className="basis-full text-center text-w3-text w3-type-counter">
-        {t("save.fromSave", { state: t(saveStateWord(savedStateOf(source, props.progressKey))) })}
+        {t("save.fromSave", { state: t(saveStateWord(saved)) })}
       </p>
       {toggle}
     </>
