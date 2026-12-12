@@ -11,8 +11,8 @@ import type { AtlasEntry, BestiaryId, RegionId, StringsFile } from "../data/sche
 import { formatNumber } from "../i18n/numbers.ts";
 import { parseRegionSearch } from "../state/url.ts";
 import { knownBestiaryAtom, saveBestiaryAtom } from "../saves/save-view.ts";
-import { CloseButton } from "../ui/CloseButton.tsx";
-import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
+import { ActionRow } from "../ui/ActionRow.tsx";
+import { ViewHeader } from "../ui/ViewHeader.tsx";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
 import { LIST_ACTION, PANEL_GLASS } from "../ui/classes.ts";
 import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
@@ -72,23 +72,16 @@ export function MonsterView(props: {
       aria-labelledby={headingId}
       className={`${props.embedded ? "" : PANEL_GLASS} grid min-w-0 gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className}`}
     >
-      <div className="flex items-start gap-w3-block">
-        <div className="grid min-w-0 flex-1">
-          <h2 id={headingId} className="text-w3-title w3-type-row">
-            {heading}
-          </h2>
-          <p role="status" className="text-w3-sub w3-type-counter">
-            {status}
-          </p>
-        </div>
-        {/* 4 px out, so the × sits 4 px inside the frame. */}
-        <div className="-me-1 -mt-1 flex">
-          <CopyLinkButton name={t("monster.view.copy")} onCopy={props.onCopy} />
-          <CloseButton label={t("monster.view.close", { heading })} onClick={props.onClose} />
-        </div>
-      </div>
+      <ViewHeader
+        headingId={headingId}
+        heading={heading}
+        status={status}
+        statusRole="status"
+        copy={{ name: t("monster.view.copy"), onCopy: props.onCopy }}
+        close={{ label: t("monster.view.close", { heading }), onClose: props.onClose }}
+      />
       {name === undefined ? null : (
-        <div className="flex flex-wrap items-stretch gap-w3-block">
+        <ActionRow placement="view">
           <TextButton
             aria-label={t("monster.full.openOf", { name })}
             {...entryIntent}
@@ -100,7 +93,7 @@ export function MonsterView(props: {
           {props.onFit === undefined ? null : (
             <TextButton onClick={props.onFit}>{t("monster.view.fit")}</TextButton>
           )}
-        </div>
+        </ActionRow>
       )}
       {others.length === 0 ? null : (
         <section className="grid gap-w3-heading">

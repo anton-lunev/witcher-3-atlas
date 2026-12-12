@@ -15,9 +15,9 @@ import type {
 import { formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { LIST_ACTION, PANEL_GLASS } from "../ui/classes.ts";
-import { CloseButton } from "../ui/CloseButton.tsx";
-import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
+import { ActionRow } from "../ui/ActionRow.tsx";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
+import { ViewHeader } from "../ui/ViewHeader.tsx";
 import { CatalogSources } from "./CatalogSources.tsx";
 import { LootSources } from "./LootSources.tsx";
 import { hasLootWays, lootWays } from "./loot-ways.ts";
@@ -86,7 +86,6 @@ export function ItemSourcesPanel(props: {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const { state } = props;
-  const Heading = props.headingLevel === 1 ? "h1" : "h2";
   const catalog = props.catalog ?? { _tag: "off" };
   const strings =
     catalog._tag === "ready" ? withCatalogStrings(props.strings, catalog.strings) : props.strings;
@@ -165,46 +164,41 @@ export function ItemSourcesPanel(props: {
       aria-labelledby={headingId}
       className={`${props.embedded ? "" : PANEL_GLASS} grid gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className ?? ""}`}
     >
-      <div className="flex items-start gap-2.5">
-        <div className="grid min-w-0 flex-1">
-          {/* One sentence, so a language may put the name anywhere in it. */}
-          <Heading id={headingId} className="w3-type-row text-w3-sub">
-            <Trans
-              i18nKey="items.headingRich"
-              values={{ name }}
-              components={{
-                name: <span className={QUALITY.get(found?.quality ?? entry?.quality ?? 1)} />,
-              }}
-            />
-          </Heading>
-          {status === undefined ? (
-            <p className={SUB}>
-              {hereTotal === undefined
-                ? t("items.noneHere")
-                : t("items.here", { summary: sourceSummary(hereTotal, t, i18n.language) })}
-            </p>
-          ) : (
-            <p role="status" className={SUB}>
-              {status}
-            </p>
-          )}
-        </div>
-        <ItemIcon icon={found?.icon ?? entry?.icon} />
-        {/* 4 px out, so the × sits 4 px inside the frame. */}
-        <div className="-me-1 -mt-1 flex">
-          {props.onCopyLink === undefined ? null : (
-            <CopyLinkButton name={t("share.item")} onCopy={props.onCopyLink} />
-          )}
-          <CloseButton label={t("items.closeLabel", { heading })} onClick={props.onClose} />
-        </div>
-      </div>
+      <ViewHeader
+        headingId={headingId}
+        level={props.headingLevel ?? 2}
+        tone="sentence"
+        heading={
+          // One sentence, so a language may put the name anywhere in it.
+          <Trans
+            i18nKey="items.headingRich"
+            values={{ name }}
+            components={{
+              name: <span className={QUALITY.get(found?.quality ?? entry?.quality ?? 1)} />,
+            }}
+          />
+        }
+        {...(status === undefined
+          ? {
+              status:
+                hereTotal === undefined
+                  ? t("items.noneHere")
+                  : t("items.here", { summary: sourceSummary(hereTotal, t, i18n.language) }),
+            }
+          : { status, statusRole: "status" as const })}
+        icon={<ItemIcon icon={found?.icon ?? entry?.icon} />}
+        {...(props.onCopyLink === undefined
+          ? {}
+          : { copy: { name: t("share.item"), onCopy: props.onCopyLink } })}
+        close={{ label: t("items.closeLabel", { heading }), onClose: props.onClose }}
+      />
       {baseName === undefined ? null : (
         <p className={SUB}>{t("items.ngPlus", { base: baseName })}</p>
       )}
       {props.onFit === undefined ? null : (
-        <div className="flex flex-wrap items-stretch gap-2.5">
+        <ActionRow placement="view">
           <TextButton onClick={props.onFit}>{t("items.fit")}</TextButton>
-        </div>
+        </ActionRow>
       )}
       {entry === undefined || catalog._tag !== "ready" ? null : (
         <CatalogSources

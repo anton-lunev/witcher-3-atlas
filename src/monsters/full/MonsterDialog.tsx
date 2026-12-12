@@ -3,8 +3,6 @@ import { useTranslation } from "react-i18next";
 import type { AtlasEntry, BestiaryId, RegionId, StringsFile } from "../../data/schema.ts";
 import { useCopyLink } from "../../state/useCopyLink.ts";
 import { CardHeader } from "../../ui/CardHeader.tsx";
-import { CloseButton } from "../../ui/CloseButton.tsx";
-import { CopyLinkButton } from "../../ui/CopyLinkButton.tsx";
 import { EntryDialogShell } from "../../ui/GameDialog.tsx";
 import { entryName, type BestiaryIndex } from "../model.ts";
 import type { MonsterEntry } from "./MonsterEntry.tsx";
@@ -46,18 +44,13 @@ export function MonsterDialog(props: {
       <div className="shrink-0 bg-w3-panel-solid pt-1">
         <CardHeader
           level={1}
-          room={2}
           title={name}
           titleRef={title}
-          controls={
-            <>
-              <CopyLinkButton
-                name={t("monster.full.copy")}
-                onCopy={(from) => copy.copy({ entity: props.entity }, from)}
-              />
-              <CloseButton label={t("monster.full.close", { name })} onClick={onClose} />
-            </>
-          }
+          copy={{
+            name: t("monster.full.copy"),
+            onCopy: (from) => copy.copy({ entity: props.entity }, from),
+          }}
+          close={{ label: t("monster.full.close", { name }), onClose }}
         />
       </div>
       <div className="min-h-0 overflow-y-auto overscroll-contain p-w3-inset w3-scroll">

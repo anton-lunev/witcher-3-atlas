@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { savedStateOf } from "../saves/progress.ts";
 import { shownSaveAtom, saveDecidesAtom, saveStateWord } from "../saves/save-view.ts";
 import { found } from "../state/progress-model.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
+import { ActionDensityContext } from "./action-density.ts";
 import { CheckControl } from "./CheckControl.tsx";
 
 function useFoundState(key: string) {
@@ -27,7 +28,6 @@ export function FoundToggle(props: {
   readonly text?: string;
   // The words once checked: "Found", or "Done" for a quest (docs/ui.md §6.18).
   readonly checkedText?: string;
-  readonly size?: "default" | "compact";
   readonly keyShortcut?: string | undefined;
   // Names the "My mark" box apart from another card's while the save decides.
   readonly name?: string | undefined;
@@ -35,13 +35,14 @@ export function FoundToggle(props: {
   const { t } = useTranslation();
   const key = props.progressKey;
   const { editable, decides, manual, mark } = useFoundState(key);
+  const density = use(ActionDensityContext);
   const saved = useAtomValue(shownSaveAtom, (source) =>
     decides ? savedStateOf(source, key) : undefined,
   );
   const toggle = (
     <CheckControl
       variant="action"
-      size={props.size ?? "default"}
+      size={density}
       label={decides ? t("save.myMarkFor", { name: props.name ?? props.label }) : props.label}
       description={decides ? t("save.myMarkHint") : undefined}
       text={

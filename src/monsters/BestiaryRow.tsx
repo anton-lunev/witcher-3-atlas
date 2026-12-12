@@ -11,6 +11,7 @@ import { itemName } from "../data/names.ts";
 import type { BestiaryEntry, BestiaryId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ROW_BUTTON } from "../items/browse-row.tsx";
+import { ActionRow } from "../ui/ActionRow.tsx";
 import { PANEL_GLASS, PANEL_STACK } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { entryLevel, levelLabel, signName } from "./model.ts";
@@ -128,7 +129,7 @@ export function BestiaryRow(props: {
                 </div>
               </div>
               <PreviewTraits entry={entry} strings={props.strings} />
-              <div className="flex flex-wrap gap-w3-block">
+              <ActionRow placement="view">
                 <TextButton
                   {...entryIntent}
                   disabled={props.onEntry === undefined}
@@ -142,7 +143,7 @@ export function BestiaryRow(props: {
                     {t("monster.full.map")}
                   </TextButton>
                 )}
-              </div>
+              </ActionRow>
             </>
           ) : null}
         </PopoverContent>

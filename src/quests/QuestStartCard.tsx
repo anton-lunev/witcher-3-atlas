@@ -14,10 +14,9 @@ import type { Quest, QuestId, QuestIndex, QuestType, StringsFile } from "../data
 import { MapTip } from "../map/PinTooltip.tsx";
 import { questProgressKey } from "../state/progress-model.ts";
 import { useRegionParam } from "../state/url.ts";
-import { CARD_ACTIONS, cardPanel } from "../ui/classes.ts";
+import { ActionRow } from "../ui/ActionRow.tsx";
+import { cardPanel } from "../ui/classes.ts";
 import { CardHeader } from "../ui/CardHeader.tsx";
-import { CloseButton } from "../ui/CloseButton.tsx";
-import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GuideLinks } from "../ui/GuideLinks.tsx";
 
@@ -72,21 +71,16 @@ export function QuestStartCard(props: {
     >
       <CardHeader
         title={title}
-        room={props.onCopyLink === undefined ? 1 : 2}
-        controls={
-          <>
-            {props.onCopyLink === undefined ? null : (
-              <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
-            )}
-            <CloseButton label={t("feature.close")} onClick={props.onClose} />
-          </>
-        }
+        {...(props.onCopyLink === undefined
+          ? {}
+          : { copy: { name: t("share.place"), onCopy: props.onCopyLink } })}
+        close={{ label: t("feature.close"), onClose: props.onClose }}
       />
       <div data-details className="mt-1 flex flex-col items-center px-3.5 text-center">
         <p className="text-w3-body w3-type-body">{t(TYPE_KEYS[props.quest.type])}</p>
         {level === undefined ? null : <p className="text-w3-title w3-type-counter">{level}</p>}
       </div>
-      <div className={CARD_ACTIONS}>
+      <ActionRow placement="card">
         <Button onClick={props.onOpen}>{t("quests.openInJournal")}</Button>
         <FoundToggle
           progressKey={questProgressKey(props.quest.id)}
@@ -97,7 +91,7 @@ export function QuestStartCard(props: {
           keyShortcut={props.progressShortcut}
         />
         <GuideLinks title={title} />
-      </div>
+      </ActionRow>
     </section>
   );
 }

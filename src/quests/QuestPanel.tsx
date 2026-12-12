@@ -56,6 +56,7 @@ import { CheckControl } from "../ui/CheckControl.tsx";
 import { FoundCheck, FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
+import { ActionRow } from "../ui/ActionRow.tsx";
 import { GuideLinks } from "../ui/GuideLinks.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 import {
@@ -784,7 +785,7 @@ function QuestDetail({
         copyName={t("share.quest")}
       />
       {/* One wrapping row of actions, as the place card has (docs/ui.md §6.15). */}
-      <div className="flex flex-wrap items-stretch gap-2.5">
+      <ActionRow placement="view">
         <TextButton onClick={onBack}>{t("quests.back")}</TextButton>
         <FoundToggle
           progressKey={questProgressKey(quest.id)}
@@ -794,7 +795,7 @@ function QuestDetail({
           keyShortcut={questShortcut}
         />
         <GuideLinks title={title} />
-      </div>
+      </ActionRow>
       {after === undefined ? null : (
         <p className="w-137.5 max-w-full text-w3-body w3-type-body">
           {t("quests.startsAfter", { quests: after })}

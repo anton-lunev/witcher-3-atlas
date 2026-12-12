@@ -6,6 +6,7 @@ import {
 import type { ReactNode } from "react";
 import { Dialog, DialogContent } from "../components/ui/dialog.tsx";
 import type { CopyLinkState } from "../state/useCopyLink.ts";
+import { ActionRow } from "./ActionRow.tsx";
 import { DIALOG_FILL } from "./classes.ts";
 import { CopyLinkStatus } from "./CopyLinkStatus.tsx";
 
@@ -81,7 +82,7 @@ export function DialogFooter(props: {
     <div className="flex flex-wrap items-center justify-end gap-2.5">
       {props.note === undefined ? null : <div className="basis-full">{props.note}</div>}
       {props.actions === undefined ? null : (
-        <div className="me-auto flex flex-wrap gap-2.5">{props.actions}</div>
+        <ActionRow placement="dialog">{props.actions}</ActionRow>
       )}
       {props.close}
     </div>

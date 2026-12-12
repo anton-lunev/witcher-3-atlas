@@ -2,6 +2,7 @@ import * as React from "react";
 import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
+import { ActionDensityContext } from "../../ui/action-density.ts";
 import { CONTROL, CONTROL_INSET, CONTROL_PAD_X_COMPACT } from "../../ui/classes.ts";
 
 const framed = `${CONTROL} w3-sel-map`;
@@ -55,12 +56,14 @@ function Button({
   className,
   variant = "frame",
   iconStyle,
-  size = "default",
+  size,
   ...props
 }: React.ComponentProps<typeof ButtonPrimitive> & VariantProps<typeof buttonVariants>) {
+  // A button in an action row takes the row's density unless it names a size.
+  const density = React.use(ActionDensityContext);
   return (
     <ButtonPrimitive
-      className={cn(buttonVariants({ variant, iconStyle, size, className }))}
+      className={cn(buttonVariants({ variant, iconStyle, size: size ?? density, className }))}
       {...props}
     />
   );

@@ -56,20 +56,32 @@ const control = (name: string, role: "button" | "checkbox" | "link" = "button") 
   return role === "checkbox" ? (element.closest("label") ?? element) : element;
 };
 
-test("the quest start card's three actions share one inset and gap", async () => {
-  await page.viewport(1440, 900);
-  await openApp(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
-  const card = page.getByRole("region", { name: en.quests.startCard });
-  await expect.element(card.getByText(en.quests.type.secondary)).toBeVisible();
-  await quiet();
-  await document.fonts.ready;
-  const open = card.getByRole("button", { name: en.quests.openInJournal }).element();
-  const mark = card.getByRole("checkbox").element().closest("label");
-  if (mark === null) throw new Error("no Mark as done row");
-  expectInsets(open, "Open in journal");
-  expectInsets(mark, "Mark as done");
-  for (const link of card.getByRole("link").elements()) expectInsets(link, link.textContent ?? "");
-});
+test.each([
+  [1440, 900, false],
+  [390, 844, true],
+])(
+  "the quest start card's three actions share one inset, gap and height at %i × %i",
+  async (width, height, touch) => {
+    await page.viewport(width, height);
+    if (touch)
+      await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    await openApp(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
+    const card = page.getByRole("region", { name: en.quests.startCard });
+    await expect.element(card.getByText(en.quests.type.secondary)).toBeVisible();
+    await quiet();
+    await document.fonts.ready;
+    const open = card.getByRole("button", { name: en.quests.openInJournal }).element();
+    const mark = card.getByRole("checkbox").element().closest("label");
+    if (mark === null) throw new Error("no Mark as done row");
+    expectInsets(open, "Open in journal");
+    expectInsets(mark, "Mark as done");
+    const links = card.getByRole("link").elements();
+    for (const link of links) expectInsets(link, link.textContent ?? "");
+    // One row stretches every control to the tallest: 40 px, or 44 px on a touch screen.
+    for (const action of [open, mark, ...links])
+      near(action.getBoundingClientRect().height, touch ? 44 : 40, `${action.textContent} height`);
+  },
+);
 
 test("the journal's check row, its switches and an open quest's actions share one inset", async () => {
   await page.viewport(1440, 900);

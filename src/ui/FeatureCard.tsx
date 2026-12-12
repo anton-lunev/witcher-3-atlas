@@ -1,5 +1,4 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Maximize2Icon, Minimize2Icon } from "lucide-react";
 import { useRef, useState, type MouseEventHandler, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestLink } from "../quests/QuestLink.tsx";
@@ -32,12 +31,10 @@ import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
 import { cardExpandedAtom } from "../state/preferences.ts";
 import { CARD_COMPACT_PERCENT, cardPanel } from "./classes.ts";
-import { CardHeader, CARD_TITLE, TITLE_ROOM } from "./CardHeader.tsx";
-import { CloseButton } from "./CloseButton.tsx";
-import { CopyLinkButton } from "./CopyLinkButton.tsx";
+import { ActionRow } from "./ActionRow.tsx";
+import { CardHeader } from "./CardHeader.tsx";
 import { FoundToggle } from "./FoundToggle.tsx";
 import { GuideLinks, useGuideSites } from "./GuideLinks.tsx";
-import { HeaderButton } from "./HeaderButton.tsx";
 
 interface Entrance {
   readonly building: boolean;
@@ -80,6 +77,7 @@ export function FeatureCard({
   const compact = props.floating === true && !expanded;
   const expandable = props.floating === true && tall;
   const guideSites = useGuideSites(props.guideTitle);
+  // Below 64 rem Go inside, the found toggle and one guide share one row (docs/ui.md §6.8, Actions).
   const compactActions =
     props.floating !== true &&
     props.onGoInside !== undefined &&
@@ -87,8 +85,6 @@ export function FeatureCard({
     guideSites.length === 1;
   const hasActions =
     props.onGoInside !== undefined || props.progressKey !== undefined || guideSites.length > 0;
-  const baseControls = props.onCopyLink === undefined ? 1 : 2;
-  const controls = expandable ? (baseControls === 1 ? 2 : 3) : baseControls;
   function watchHeight(content: HTMLElement | null) {
     if (props.floating !== true) return;
     const card = content?.closest("section");
@@ -132,39 +128,21 @@ export function FeatureCard({
           heading sticks flush under it (docs/ui.md §6.8). */}
       <CardHeader
         title={props.title}
-        room={controls}
-        controls={
-          <>
-            {props.onCopyLink === undefined ? null : (
-              <CopyLinkButton name={t("share.place")} onCopy={props.onCopyLink} />
-            )}
-            {!expandable ? null : (
-              // The name is the action, so no aria-expanded: a screen reader would say both.
-              <HeaderButton
-                label={expanded ? t("feature.collapse") : t("feature.expand")}
-                onClick={() => setExpanded(!expanded)}
-              >
-                {expanded ? (
-                  <Minimize2Icon aria-hidden="true" className="size-5" />
-                ) : (
-                  <Maximize2Icon aria-hidden="true" className="size-5" />
-                )}
-              </HeaderButton>
-            )}
-            <CloseButton label={t("feature.close")} onClick={props.onClose} />
-          </>
-        }
-      >
-        {props.floating !== true ? null : (
-          <div
-            ref={titleProbe}
-            aria-hidden="true"
-            className={`invisible absolute inset-x-0 top-0 ${TITLE_ROOM[baseControls]} ${CARD_TITLE}`}
-          >
-            {props.title}
-          </div>
-        )}
-      </CardHeader>
+        {...(props.onCopyLink === undefined
+          ? {}
+          : { copy: { name: t("share.place"), onCopy: props.onCopyLink } })}
+        {...(expandable
+          ? {
+              expand: {
+                label: expanded ? t("feature.collapse") : t("feature.expand"),
+                expanded,
+                onToggle: () => setExpanded(!expanded),
+              },
+            }
+          : {})}
+        close={{ label: t("feature.close"), onClose: props.onClose }}
+        {...(props.floating === true ? { probeRef: titleProbe } : {})}
+      />
       {/* Only the body scrolls, so the title stays in view and a group heading sticks under it. The
           padding takes the last text line's one pixel of overflow, which showed a track. */}
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-0.5 w3-scroll">
@@ -192,28 +170,21 @@ export function FeatureCard({
       </div>
       {/* Outside the body, so these stay in view in both heights. */}
       {hasActions ? (
-        <div
-          data-card-actions=""
-          className="flex shrink-0 flex-wrap justify-center gap-1 px-1 py-4 lg:gap-2.5 lg:px-2.5"
-        >
+        <ActionRow placement="card" density={compactActions ? "compact" : "default"}>
           {props.onGoInside === undefined ? null : (
-            <Button size={compactActions ? "compact" : "default"} onClick={props.onGoInside}>
-              {t("feature.goInside")}
-            </Button>
+            <Button onClick={props.onGoInside}>{t("feature.goInside")}</Button>
           )}
           {props.progressKey === undefined ? null : (
             <FoundToggle
               progressKey={props.progressKey}
-              {...(compactActions ? { text: t("progress.found"), size: "compact" } : {})}
+              {...(compactActions ? { text: t("progress.found") } : {})}
               label={t("progress.markFeature", { name: props.title })}
               name={props.title}
               keyShortcut={props.progressShortcut}
             />
           )}
-          {props.guideTitle === undefined ? null : (
-            <GuideLinks title={props.guideTitle} compact={compactActions} />
-          )}
-        </div>
+          {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
+        </ActionRow>
       ) : null}
     </section>
   );

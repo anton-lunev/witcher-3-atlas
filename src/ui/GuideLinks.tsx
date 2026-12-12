@@ -3,12 +3,13 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "../components/ui/button.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { ExternalLinkIcon } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { use, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { plainGameText } from "../data/names.ts";
 import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
 import { toggled } from "./FilterRow.tsx";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
+import { ActionDensityContext } from "./action-density.ts";
 import { CheckControl } from "./CheckControl.tsx";
 
 const WIKIS = {
@@ -29,15 +30,13 @@ export function useGuideSites(title: string | undefined): ReadonlyArray<GuideSit
   return title === undefined || plainGameText(title).trim() === "" ? [] : sites;
 }
 
-export function GuideLinks(props: {
-  readonly title: string;
-  readonly compact?: boolean;
-}): ReactNode {
+// In a compact action row each link is an icon that names its site in a tooltip (docs/ui.md §6.8).
+export function GuideLinks(props: { readonly title: string }): ReactNode {
   const { t } = useTranslation();
   const names = { fandom: t("guides.fandom"), fextralife: t("guides.fextralife") };
   const sites = useGuideSites(props.title);
+  const compact = use(ActionDensityContext) === "compact";
   if (sites.length === 0) return null;
-  const compact = props.compact;
   return (
     <nav aria-label={t("guides.links")} className="flex flex-wrap justify-center gap-2.5">
       {GuideSite.literals
@@ -51,7 +50,6 @@ export function GuideLinks(props: {
                 <a href={guideUrl(site, props.title)} target="_blank" rel="noopener noreferrer" />
               }
               variant="guide"
-              size={compact ? "compact" : "default"}
             >
               {compact ? <ExternalLinkIcon aria-hidden="true" className="size-6.5" /> : names[site]}
             </Button>

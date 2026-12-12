@@ -6,9 +6,9 @@ import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { LIST_ACTION, PANEL_GLASS } from "../ui/classes.ts";
-import { CloseButton } from "../ui/CloseButton.tsx";
-import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
+import { ActionRow } from "../ui/ActionRow.tsx";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
+import { ViewHeader } from "../ui/ViewHeader.tsx";
 import type { GivenThing, SetSources } from "./browse.ts";
 import { sourceSummary } from "./ItemSourcesPanel.tsx";
 import { findSources, regionTotals } from "./sources.ts";
@@ -68,35 +68,29 @@ export function ItemSetPanel(props: {
       aria-labelledby={headingId}
       className={`${props.embedded ? "" : PANEL_GLASS} grid gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className ?? ""}`}
     >
-      <div className="flex items-start gap-2.5">
-        <div className="grid min-w-0 flex-1">
-          <h2 id={headingId} className="w3-type-row text-w3-title">
-            {heading}
-          </h2>
-          {state._tag === "ready" ? (
-            <p className={SUB}>
-              {hereTotal === undefined
-                ? t("items.noneHere")
-                : t("items.here", { summary: sourceSummary(hereTotal, t, i18n.language) })}
-            </p>
-          ) : (
-            <p role="status" className={SUB}>
-              {state._tag === "loading" ? t("items.loading") : t("items.failed")}
-            </p>
-          )}
-        </div>
-        {/* 4 px out, so the × sits 4 px inside the frame. */}
-        <div className="-me-1 -mt-1 flex">
-          {props.onCopyLink === undefined ? null : (
-            <CopyLinkButton name={t("share.items")} onCopy={props.onCopyLink} />
-          )}
-          <CloseButton label={t("items.closeLabel", { heading })} onClick={props.onClose} />
-        </div>
-      </div>
+      <ViewHeader
+        headingId={headingId}
+        heading={heading}
+        {...(state._tag === "ready"
+          ? {
+              status:
+                hereTotal === undefined
+                  ? t("items.noneHere")
+                  : t("items.here", { summary: sourceSummary(hereTotal, t, i18n.language) }),
+            }
+          : {
+              status: state._tag === "loading" ? t("items.loading") : t("items.failed"),
+              statusRole: "status" as const,
+            })}
+        {...(props.onCopyLink === undefined
+          ? {}
+          : { copy: { name: t("share.items"), onCopy: props.onCopyLink } })}
+        close={{ label: t("items.closeLabel", { heading }), onClose: props.onClose }}
+      />
       {props.onFit === undefined ? null : (
-        <div className="flex flex-wrap items-stretch gap-2.5">
+        <ActionRow placement="view">
           <TextButton onClick={props.onFit}>{t("items.fit")}</TextButton>
-        </div>
+        </ActionRow>
       )}
       {others.length === 0 ? null : (
         <div className="grid gap-w3-heading">
