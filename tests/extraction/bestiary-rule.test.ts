@@ -15,11 +15,15 @@ import {
   readQuestHostility,
   readQuestLevels,
   readTemplateFacts,
+  spawnedAlias,
   type TemplateInputs,
+  treeSpawns,
 } from "../../tools/extract/bestiary-rule.ts";
 import { entriesByTemplate, readBestiary } from "../../tools/extract/bestiary.ts";
+import { parseResource } from "../../tools/extract/cr2w.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import { readLootIndex } from "../../tools/extract/loot.ts";
+import { scanMonsterTemplates } from "../../tools/extract/monster-templates.ts";
 import { carriedItems } from "../../tools/extract/monster-traits.ts";
 import {
   resolveSpawns,
@@ -34,13 +38,20 @@ import {
   EFFECT_INDEX,
   BAT_GUID,
   BAT_JOURNAL,
+  CLOAKED_BAT,
+  CLOAKED_HOUND,
+  CLOAKED_UNGATED,
   CONTRACT_WOLF,
+  DEATH_TREE,
   DOG,
   GHOST,
   GUARD_WOLF,
   HOUND_CONTRACT,
   HOUND_GUID,
   LOST_WOLF,
+  QUEST_HOUND,
+  QUEST_HOUND_SILENT,
+  QUEST_WOLF,
   SPIRIT_WOLF,
   TAME_WOLF,
   WOLF_GUID,
@@ -143,6 +154,8 @@ test("a template gives its sfx, abilities with the included ones, tags and level
     group: false,
     category: CATEGORY_INDEX.Beast,
     carried: ["Fixture Wolf trophy"],
+    includes: [],
+    aiTrees: [],
   });
   expect(readTemplateFacts(game, BAT)).toMatchObject({
     flies: true,
@@ -204,6 +217,8 @@ test("the base level is the abilities' sum plus the template level above 1", () 
     group: false,
     category: undefined,
     carried: [],
+    includes: [],
+    aiTrees: [],
   });
   expect(baseLevel(facts(["a"], 5), level)).toBe(5);
   expect(baseLevel(facts(["a", "big"], 7), level)).toBe(10);
@@ -265,6 +280,60 @@ test("an entry that is not shipped joins nothing; its own template falls back to
     level: 12,
   });
   expect(join(BAT)).toBeUndefined();
+});
+
+test("a death tree spawns the alias its parameter names, else its own resource, behind its ability gate", () => {
+  const spawns = treeSpawns(parseResource(game.read(DEATH_TREE), DEATH_TREE));
+  expect(spawns).toEqual([
+    {
+      abilities: ["SpawnFixtureBat"],
+      parameter: "spawnEntityOnDeathName",
+      resourceName: "fixture_bat",
+    },
+  ]);
+  const aliasFor = (template: string) =>
+    spawnedAlias(readTemplateFacts(game, template)!, () => spawns);
+  expect(aliasFor(CLOAKED_BAT)).toBe("fixture_bat");
+  expect(aliasFor(CLOAKED_HOUND)).toBe("fixture_hound");
+  expect(aliasFor(CLOAKED_UNGATED)).toBeUndefined();
+});
+
+test("a cloaked creature joins what its death spawns; a quest template joins the entry whose own template it includes", () => {
+  const sources = readBestiary(game);
+  const join = createMonsterJoin(
+    game,
+    readKillRules(game),
+    sources.byJournal,
+    entriesByTemplate(sources),
+  );
+  // The spawned monster's own level and body, whatever the cloak stores.
+  expect(join(CLOAKED_BAT)).toMatchObject({
+    entry: BAT_GUID,
+    by: "spawned",
+    body: BAT,
+    level: 30,
+  });
+  expect(join(CLOAKED_HOUND)).toMatchObject({
+    entry: HOUND_GUID,
+    by: "spawned",
+    body: HOUND_CONTRACT,
+    level: 12,
+  });
+  expect(join(CLOAKED_HOUND)?.levelWith({ _tag: "Set", level: 2 })).toBe(12);
+  expect(join(CLOAKED_UNGATED)).toBeUndefined();
+  // The quest template keeps its own level; a rule-joined base or NoJournalEntry gives no link.
+  expect(join(QUEST_HOUND)).toMatchObject({
+    entry: HOUND_GUID,
+    by: "included",
+    body: QUEST_HOUND,
+    level: 7,
+  });
+  expect(join(QUEST_WOLF)).toBeUndefined();
+  expect(join(QUEST_HOUND_SILENT)).toBeUndefined();
+  // The cloak carries no loot; the hound it turns into drops the contract hound's tables.
+  expect(scanMonsterTemplates(game, join).loot.get(CLOAKED_HOUND)?.tables).toEqual(
+    new Set(["_monster__Fixture_wolf", "_monster_add__Fixture_trophies"]),
+  );
 });
 
 test("two scripts that declare one class keep the later path", () => {

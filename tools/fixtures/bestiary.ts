@@ -34,6 +34,16 @@ export const DOG = "characters/npc_entities/animals/fixture_dog.w2ent";
 export const GUARD_WOLF = "characters/npc_entities/monsters/fixture_wolf_guard.w2ent";
 export const CONTRACT_WOLF = "characters/npc_entities/monsters/fixture_wolf_contract.w2ent";
 export const ATTITUDE_PHASE = "quests/fixture/fixture_wolf_attitudes.w2phase";
+// Cloaked people whose death tree spawns a monster in their place, as `bruxa_cloaked_mid.w2ent`
+// (docs/data-sources.md, Bestiary, The kill rule and the templates).
+export const DEATH_TREE = "dlc/bob/data/gameplay/trees/fixture_death_spawn.w2behtree";
+export const CLOAKED_BAT = "dlc/bob/data/living_world/fixture_bat_cloaked.w2ent";
+export const CLOAKED_HOUND = "dlc/bob/data/living_world/fixture_hound_cloaked.w2ent";
+export const CLOAKED_UNGATED = "dlc/bob/data/living_world/fixture_cloaked_ungated.w2ent";
+// Quest templates built on another by `includes`, as `q106_plague_maiden.w2ent` on Pesta's own.
+export const QUEST_HOUND = "quests/fixture/characters/fixture_quest_hound.w2ent";
+export const QUEST_WOLF = "quests/fixture/characters/fixture_quest_wolf.w2ent";
+export const QUEST_HOUND_SILENT = "quests/fixture/characters/fixture_quest_hound_silent.w2ent";
 
 const guidOf = (n: number): string =>
   `BE570000-00000000-00000000-${n.toString(16).toUpperCase().padStart(8, "0")}`;
@@ -207,6 +217,10 @@ interface MonsterTemplate {
   readonly ai?: "flying" | "spawn-flying";
   // `CInventoryInitializerUniform.itemName` of each `CInventoryDefinitionEntry`.
   readonly inventory?: ReadonlyArray<string>;
+  // The root's `includes`.
+  readonly includes?: ReadonlyArray<string>;
+  // A death AI tree naming `DEATH_TREE`, with the alias its parameters store, if any.
+  readonly death?: { readonly spawnEntityOnDeathName?: string };
 }
 
 // A quest's script block; quests.ts has the general form but imports this file.
@@ -238,94 +252,180 @@ const levelBlock = (fn: string, tag: string, name: string, level: number): Fixtu
   ]);
 
 // A template as the game cooks one: the entity object, then its parameters as children of chunk 0.
-const monsterTemplate = (spec: MonsterTemplate): Uint8Array =>
-  writeResource({
-    chunks: [
+const monsterTemplate = (spec: MonsterTemplate): Uint8Array => {
+  const includes = spec.includes ?? [];
+  const chunks: Array<FixtureChunk> = [
+    {
+      className: "CEntityTemplate",
+      properties: [
+        ...(includes.length === 0
+          ? []
+          : [
+              prop(
+                "includes",
+                "array:2,0,handle:CEntityTemplate",
+                includes.map((_, at) => ({ import: at })),
+              ),
+            ]),
+        prop("entityObject", "handle:CEntity", { chunk: 1 }),
+      ],
+    },
+    {
+      className: spec.entityClass ?? "CNewNPC",
+      parent: 0,
+      properties: [
+        ...optionalProp("tags", "TagList", spec.tags),
+        ...optionalProp(
+          "displayName",
+          "LocalizedString",
+          spec.displayName === undefined ? undefined : { stringId: spec.displayName },
+        ),
+        ...optionalProp("level", "Uint32", spec.level),
+      ],
+    },
+    {
+      className: "CCharacterStatsParam",
+      parent: 0,
+      properties: [
+        prop("name", "String", "abilities"),
+        prop("abilities", "array:2,0,CName", spec.abilities),
+      ],
+    },
+    ...(spec.included === undefined
+      ? []
+      : [
+          {
+            className: "CCharacterStatsParam",
+            parent: 0,
+            properties: [
+              prop("wasIncluded", "Bool", true),
+              prop("name", "String", "base_abilities"),
+              prop("abilities", "array:2,0,CName", spec.included),
+            ],
+          },
+        ]),
+    ...(spec.loot === undefined
+      ? []
+      : [
+          {
+            className: "CR4LootParam",
+            parent: 0,
+            properties: paramProperties({ name: "monster", tables: spec.loot }),
+          },
+        ]),
+    ...(spec.sfx === undefined
+      ? []
+      : [
+          {
+            className: "CAnimGlobalParam",
+            parent: 0,
+            properties: [prop("sfxTag", "CName", spec.sfx)],
+          },
+        ]),
+    ...(spec.attitudeGroups ?? []).map((group, index) => ({
+      className: "CAIProfile",
+      parent: 0,
+      properties: [
+        ...(index === 0 ? [] : [prop("wasIncluded", "Bool", true)]),
+        prop("attitudeGroup", "CName", group),
+      ],
+    })),
+    ...(spec.monsterCategory === undefined
+      ? []
+      : [
+          {
+            className: "CMonsterParam",
+            parent: 0,
+            properties: [prop("monsterCategory", "Int32", spec.monsterCategory)],
+          },
+        ]),
+    ...(spec.npcGroupType === undefined
+      ? []
+      : [
+          {
+            className: "CAINPCGroupTypeRedefinition",
+            parent: 0,
+            properties: [prop("npcGroupType", "ENPCGroupType", spec.npcGroupType)],
+          },
+        ]),
+    ...traitChunks(spec),
+  ];
+  if (spec.death !== undefined) {
+    const params = chunks.length + 1;
+    chunks.push(
       {
-        className: "CEntityTemplate",
-        properties: [prop("entityObject", "handle:CEntity", { chunk: 1 })],
-      },
-      {
-        className: spec.entityClass ?? "CNewNPC",
+        className: "CAIBruxaNpcDeath",
         parent: 0,
         properties: [
-          ...optionalProp("tags", "TagList", spec.tags),
-          ...optionalProp(
-            "displayName",
-            "LocalizedString",
-            spec.displayName === undefined ? undefined : { stringId: spec.displayName },
-          ),
-          ...optionalProp("level", "Uint32", spec.level),
+          prop("tree", "handle:CBehTree", { import: includes.length }),
+          prop("params", "ptr:CAINpcBruxaDeathParams", { chunk: params }),
         ],
       },
       {
-        className: "CCharacterStatsParam",
-        parent: 0,
-        properties: [
-          prop("name", "String", "abilities"),
-          prop("abilities", "array:2,0,CName", spec.abilities),
-        ],
+        className: "CAINpcBruxaDeathParams",
+        parent: params - 1,
+        properties: optionalProp(
+          "spawnEntityOnDeathName",
+          "CName",
+          spec.death.spawnEntityOnDeathName,
+        ),
       },
-      ...(spec.included === undefined
-        ? []
-        : [
-            {
-              className: "CCharacterStatsParam",
-              parent: 0,
-              properties: [
-                prop("wasIncluded", "Bool", true),
-                prop("name", "String", "base_abilities"),
-                prop("abilities", "array:2,0,CName", spec.included),
-              ],
-            },
-          ]),
-      ...(spec.loot === undefined
-        ? []
-        : [
-            {
-              className: "CR4LootParam",
-              parent: 0,
-              properties: paramProperties({ name: "monster", tables: spec.loot }),
-            },
-          ]),
-      ...(spec.sfx === undefined
-        ? []
-        : [
-            {
-              className: "CAnimGlobalParam",
-              parent: 0,
-              properties: [prop("sfxTag", "CName", spec.sfx)],
-            },
-          ]),
-      ...(spec.attitudeGroups ?? []).map((group, index) => ({
-        className: "CAIProfile",
-        parent: 0,
-        properties: [
-          ...(index === 0 ? [] : [prop("wasIncluded", "Bool", true)]),
-          prop("attitudeGroup", "CName", group),
-        ],
-      })),
-      ...(spec.monsterCategory === undefined
-        ? []
-        : [
-            {
-              className: "CMonsterParam",
-              parent: 0,
-              properties: [prop("monsterCategory", "Int32", spec.monsterCategory)],
-            },
-          ]),
-      ...(spec.npcGroupType === undefined
-        ? []
-        : [
-            {
-              className: "CAINPCGroupTypeRedefinition",
-              parent: 0,
-              properties: [prop("npcGroupType", "ENPCGroupType", spec.npcGroupType)],
-            },
-          ]),
-      ...traitChunks(spec),
+    );
+  }
+  return writeResource({
+    chunks,
+    imports: [
+      ...includes.map((path) => ({ path, className: "CEntityTemplate", flags: 0 })),
+      ...(spec.death === undefined ? [] : [{ path: DEATH_TREE, className: "CBehTree", flags: 0 }]),
     ],
   });
+};
+
+// As `death_bruxa_spawn.w2behtree`: a decorator whose task checks an ability, above one whose task
+// spawns `resourceName` unless the parameter `spawnEntityOnDeathName` names something.
+const deathSpawnTree = writeResource({
+  chunks: [
+    {
+      className: "CBehTree",
+      properties: [prop("rootNode", "ptr:IBehTreeNodeDefinition", { chunk: 1 })],
+    },
+    {
+      className: "CBehTreeNodeScriptDecoratorDefinition",
+      parent: 0,
+      properties: [
+        prop("child", "ptr:IBehTreeNodeDefinition", { chunk: 2 }),
+        prop("taskOrigin", "ptr:IBehTreeTaskDefinition", { chunk: 3 }),
+      ],
+    },
+    {
+      className: "CBehTreeNodeScriptDecoratorDefinition",
+      parent: 1,
+      properties: [
+        prop("child", "ptr:IBehTreeNodeDefinition", { chunk: 5 }),
+        prop("taskOrigin", "ptr:IBehTreeTaskDefinition", { chunk: 4 }),
+      ],
+    },
+    {
+      className: "CBTTaskHasAbilityDef",
+      parent: 1,
+      properties: [prop("abilityName", "CName", "SpawnFixtureBat")],
+    },
+    {
+      className: "CBTTaskBruxaSpawnDef",
+      parent: 2,
+      properties: [
+        prop("resourceName", "CName", "fixture_bat"),
+        prop("spawnEntityOnDeathName", "CBehTreeValCName", {
+          struct: [
+            prop("varName", "CName", "spawnEntityOnDeathName"),
+            prop("value", "CName", "fixture_bat"),
+          ],
+        }),
+      ],
+    },
+    { className: "CBehTreeNodeAtomicIdleDefinition", parent: 2, properties: [] },
+  ],
+});
 
 // The parameters the traits read (docs/data-sources.md, Monster traits), after the ones above, so
 // the chunk indexes the inventory names count from `start`.
@@ -615,6 +715,7 @@ export const CATEGORY_INDEX = {
   Beast: CATEGORIES.indexOf("Beast"),
   Vampire: CATEGORIES.indexOf("Vampire"),
   Specter: CATEGORIES.indexOf("Specter"),
+  Human: CATEGORIES.indexOf("Human"),
 };
 const TYPES_SCRIPT = [
   "enum EMonsterCategory",
@@ -780,7 +881,60 @@ export const bestiaryPart: FixturePart = {
     ),
     resource(
       "dlc/bob/data/gameplay/globals/resources/gameplay.xml",
-      aliases([["BestiaryFixtureBat", BAT_JOURNAL]]),
+      aliases([
+        ["BestiaryFixtureBat", BAT_JOURNAL],
+        ["fixture_bat", BAT],
+        ["fixture_hound", HOUND_CONTRACT],
+      ]),
+    ),
+    resource(DEATH_TREE, deathSpawnTree),
+    // Killed, each spawns the bat, or the hound its parameters name; without the ability, nothing.
+    resource(
+      CLOAKED_BAT,
+      monsterTemplate({
+        tags: ["fixture_cloaked"],
+        abilities: ["SpawnFixtureBat", "Commoner"],
+        monsterCategory: CATEGORY_INDEX.Human,
+        death: {},
+      }),
+    ),
+    resource(
+      CLOAKED_HOUND,
+      monsterTemplate({
+        abilities: ["SpawnFixtureBat", "Commoner"],
+        monsterCategory: CATEGORY_INDEX.Human,
+        death: { spawnEntityOnDeathName: "fixture_hound" },
+      }),
+    ),
+    resource(
+      CLOAKED_UNGATED,
+      monsterTemplate({
+        abilities: ["Commoner"],
+        monsterCategory: CATEGORY_INDEX.Human,
+        death: { spawnEntityOnDeathName: "fixture_hound" },
+      }),
+    ),
+    // Built on the hound entry's own template, with no rule of its own.
+    resource(
+      QUEST_HOUND,
+      monsterTemplate({
+        level: 8,
+        abilities: ["fixture_quest_abl"],
+        includes: [HOUND_CONTRACT],
+      }),
+    ),
+    // Built on a template the rule joins but no entry names: no link.
+    resource(
+      QUEST_WOLF,
+      monsterTemplate({ level: 8, abilities: ["fixture_quest_abl"], includes: [WOLF_LVL1] }),
+    ),
+    resource(
+      QUEST_HOUND_SILENT,
+      monsterTemplate({
+        level: 8,
+        abilities: ["NoJournalEntry"],
+        includes: [HOUND_CONTRACT],
+      }),
     ),
     resource("gameplay/abilities/fixture_monsters.xml", abilities(1)),
     resource("gameplay/abilities_plus/fixture_monsters.xml", abilities(5)),

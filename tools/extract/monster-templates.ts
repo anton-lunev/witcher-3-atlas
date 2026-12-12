@@ -59,7 +59,8 @@ export function scanMonsterTemplates(
     if (joined === undefined) continue;
     joins.set(path, joined);
     templates.set(joined.entry, (templates.get(joined.entry) ?? 0) + 1);
-    const template = loot(path);
+    // A spawned monster drops its own loot, not that of the template it replaces.
+    const template = loot(joined.body);
     const counts = certain.get(joined.entry) ?? new Map<string, number>();
     for (const table of new Set(
       template === undefined ? [] : certainTables(template, template.pick),

@@ -443,7 +443,8 @@ test("the bestiary ships the entries a family holds, with their links and descri
   expect(hound).toMatchObject({
     regenerates: true,
     oils: ["Fixture Beast Oil 1"],
-    levels: { min: 12, max: 12 },
+    // The contract hound at 12, the quest hound that includes it at its own 7.
+    levels: { min: 7, max: 12 },
   });
   expect(hound?.flies).toBeUndefined();
   // The spirit wolf's essence mixes the health types, and so does the guard, whose health is its
@@ -485,8 +486,9 @@ test("the bestiary ships the entries a family holds, with their links and descri
     ],
   });
   expect(row("bestiary-rules")).toMatchObject({ found: 4, emitted: 4 });
-  // The wolf's nine templates, the hound's contract and the bat; not the ghost or the bandit.
-  expect(row("monster-templates")).toMatchObject({ found: 13, emitted: 11 });
+  // The wolf's nine templates, the hound's contract, the bat, two cloaks and the quest hound; not
+  // the ghost, the bandit, the ungated cloak or the two quest templates the rules exclude.
+  expect(row("monster-templates")).toMatchObject({ found: 19, emitted: 14 });
   expect(row("bestiary-art")).toMatchObject({ found: 6, emitted: 4 });
   expect(data.coverage.unresolved).toContainEqual({
     kind: "monster-template",

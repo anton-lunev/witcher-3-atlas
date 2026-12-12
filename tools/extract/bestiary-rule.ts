@@ -4,11 +4,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Order } from "effect";
-import { parseResource } from "./cr2w.ts";
+import { type Resource, parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { functionBody, readScript } from "./script-lists.ts";
-import type { LevelChange } from "./spawn-tree.ts";
+import { type LevelChange, handlesIn } from "./spawn-tree.ts";
 import { chunkFields, isRecord } from "./stored-fields.ts";
 import { namesText } from "./template-scan.ts";
 import { type Abilities, readAbilities } from "./abilities.ts";
@@ -296,6 +296,15 @@ export interface TemplateFacts extends TemplateInputs {
   readonly group: boolean;
   readonly category: number | undefined;
   readonly carried: ReadonlyArray<string>;
+  // The root's `includes`, in stored order: the templates this one is built on.
+  readonly includes: ReadonlyArray<string>;
+  // Each AI tree the template names, with a lookup of the stored fields of its `params`.
+  readonly aiTrees: ReadonlyArray<AiTree>;
+}
+
+export interface AiTree {
+  readonly tree: string;
+  readonly param: (field: string) => string | undefined;
 }
 
 const ROOT_CLASS = "CEntityTemplate";
@@ -319,8 +328,16 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
   let guard = objectFields?.string("npcGroupType") === GUARD;
   const immunities: Array<number> = [];
   let flies = false;
+  const aiTrees: Array<AiTree> = [];
   for (const chunk of resource.chunks) {
     const fields = chunkFields(resource, chunk);
+    const tree = fields.importPath("tree");
+    if (tree?.endsWith(BEHAVIOUR_TREE) === true) {
+      const at = fields.chunk("params");
+      const params = at === undefined ? undefined : resource.chunks[at];
+      const stored = params === undefined ? undefined : chunkFields(resource, params);
+      aiTrees.push({ tree, param: (field) => stored?.string(field) });
+    }
     // Included templates' parameters are compiled in, marked `wasIncluded`.
     if (chunk.className === "CCharacterStatsParam") {
       for (const ability of fields.strings("abilities") ?? []) abilities.add(ability);
@@ -361,7 +378,83 @@ export function readTemplateFacts(game: Game, path: string): TemplateFacts | und
     group: objectFields?.boolean("isMonsterType_Group") ?? false,
     category,
     carried: [...new Set(carried)],
+    includes: includesOf(root.properties["includes"]),
+    aiTrees,
   };
+}
+
+const BEHAVIOUR_TREE = ".w2behtree";
+
+// The import paths of an `includes` array; a null entry is skipped.
+function includesOf(stored: unknown): ReadonlyArray<string> {
+  if (!Array.isArray(stored)) return [];
+  return stored.flatMap((each: unknown) =>
+    isRecord(each) && typeof each["import"] === "string" ? [each["import"]] : [],
+  );
+}
+
+const SPAWN_TASK = "CBTTaskBruxaSpawnDef";
+const ABILITY_GATE = "CBTTaskHasAbilityDef";
+const DECORATOR = "CBehTreeNodeScriptDecoratorDefinition";
+
+// A `CBTTaskBruxaSpawnDef` of a behaviour tree: the abilities its decorators above it require, the
+// AI parameter that may name what it spawns and its own `resourceName`.
+export interface TreeSpawn {
+  readonly abilities: ReadonlyArray<string>;
+  readonly parameter: string | undefined;
+  readonly resourceName: string | undefined;
+}
+
+// The spawn tasks of a tree, walked from its root through every child handle; a script decorator
+// whose `taskOrigin` is `CBTTaskHasAbilityDef` gates everything under it.
+export function treeSpawns(resource: Resource): ReadonlyArray<TreeSpawn> {
+  const spawns: Array<TreeSpawn> = [];
+  const seen = new Set<number>();
+  const visit = (index: number, abilities: ReadonlyArray<string>): void => {
+    const chunk = resource.chunks[index];
+    if (chunk === undefined || seen.has(index)) return;
+    seen.add(index);
+    const fields = chunkFields(resource, chunk);
+    let gates = abilities;
+    if (chunk.className === DECORATOR) {
+      const at = fields.chunk("taskOrigin");
+      const origin = at === undefined ? undefined : resource.chunks[at];
+      const originFields = origin === undefined ? undefined : chunkFields(resource, origin);
+      if (origin?.className === ABILITY_GATE) {
+        const ability = originFields?.string("abilityName");
+        if (ability !== undefined) gates = [...gates, ability];
+      } else if (origin?.className === SPAWN_TASK) {
+        spawns.push({
+          abilities: gates,
+          parameter: originFields?.struct("spawnEntityOnDeathName")?.string("varName"),
+          resourceName: originFields?.string("resourceName"),
+        });
+      }
+    }
+    for (const [field, value] of Object.entries(chunk.properties)) {
+      if (field === "taskOrigin") continue;
+      for (const child of handlesIn(value, [])) visit(child, gates);
+    }
+  };
+  visit(0, []);
+  return spawns;
+}
+
+// What a cloaked bruxa's death tree spawns: the first task whose ability gates pass; its AI parameter
+// wins only when it names something (`OnSpawn`, btTaskBruxaSpawn.ws).
+export function spawnedAlias(
+  facts: Pick<TemplateFacts, "abilities" | "aiTrees">,
+  spawnsOf: (tree: string) => ReadonlyArray<TreeSpawn>,
+): string | undefined {
+  for (const { tree, param } of facts.aiTrees) {
+    for (const spawn of spawnsOf(tree)) {
+      if (!spawn.abilities.every((ability) => facts.abilities.has(ability))) continue;
+      const named = spawn.parameter === undefined ? undefined : param(spawn.parameter);
+      const alias = named === undefined || named === "" ? spawn.resourceName : named;
+      if (alias !== undefined && alias !== "") return alias;
+    }
+  }
+  return undefined;
 }
 
 // The abilities' `<level type="add">` (gameplay/abilities/*.xml), each with those its
@@ -409,9 +502,12 @@ export interface SpawnFacts {
 const NO_SPAWN: SpawnFacts = { tags: [] };
 
 export interface MonsterJoin {
-  // The entry's GUID; by the entry's own `entityTemplate` first, then by the kill rule.
+  // The entry's GUID; by the entry's own `entityTemplate` first, then by the kill rule, then by
+  // what its AI spawns in its place, then by an included template that is an entry's own.
   readonly entry: string;
-  readonly by: "template" | "rule";
+  readonly by: "template" | "rule" | "spawned" | "included";
+  // The template that fights and drops loot: the spawned one when `by` is "spawned".
+  readonly body: string;
   // The entry the rule alone gives, when the entry's own template overrides another.
   readonly ruleEntry: string | undefined;
   // Absent when a quest sets it at run time or the monster is not hostile to the player
@@ -634,8 +730,38 @@ export function createMonsterJoin(
   const attitudes = readPlayerAttitudes(game);
   const hostility = readQuestHostility(game, attitudes);
   const known = new Map<string, MonsterJoin | undefined>();
-  return (template) => {
+  const trees = new Map<string, ReadonlyArray<TreeSpawn>>();
+  const spawnsOf = (tree: string): ReadonlyArray<TreeSpawn> => {
+    const cached = trees.get(tree);
+    if (cached !== undefined) return cached;
+    const read =
+      game.find(tree) === undefined ? [] : treeSpawns(parseResource(game.read(tree), tree));
+    trees.set(tree, read);
+    return read;
+  };
+  const includes = new Map<string, ReadonlyArray<string>>();
+  const includesAt = (path: string): ReadonlyArray<string> => {
+    const cached = includes.get(path);
+    if (cached !== undefined) return cached;
+    const resource =
+      game.find(path) === undefined ? undefined : parseResource(game.read(path), path);
+    const read = includesOf(resource?.chunks[0]?.properties["includes"]);
+    includes.set(path, read);
+    return read;
+  };
+  // Depth first in stored order, as the includes are built in.
+  const includedEntry = (path: string, seen: Set<string>): string | undefined => {
+    for (const included of includesAt(path)) {
+      if (seen.has(included)) continue;
+      seen.add(included);
+      const entry = kept(byTemplate.get(included)) ?? includedEntry(included, seen);
+      if (entry !== undefined) return entry;
+    }
+    return undefined;
+  };
+  const joinOf = (template: string): MonsterJoin | undefined => {
     if (known.has(template)) return known.get(template);
+    known.set(template, undefined);
     const facts = readTemplateFacts(game, template);
     let join: MonsterJoin | undefined;
     if (facts?.entityClass !== undefined && npcClasses.has(facts.entityClass)) {
@@ -643,8 +769,33 @@ export function createMonsterJoin(
       const path = alias === undefined ? undefined : rules.aliases.get(alias);
       const ruleEntry = kept(path === undefined ? undefined : byJournal.get(path));
       const own = kept(byTemplate.get(template));
-      const entry = own ?? ruleEntry;
-      if (entry !== undefined) {
+      let entry = own ?? ruleEntry;
+      let by: MonsterJoin["by"] = own === undefined ? "rule" : "template";
+      const gives = !facts.abilities.has(NO_ENTRY_ABILITY) && !facts.tags.has(NO_ENTRY_TAG);
+      if (entry === undefined && gives) {
+        const spawned = spawnedAlias(facts, spawnsOf);
+        const body = spawned === undefined ? undefined : rules.aliases.get(spawned);
+        const inner = body === undefined ? undefined : joinOf(body);
+        if (body !== undefined && inner !== undefined) {
+          // The spawned monster keeps its own level and attitude and takes the owner's tags.
+          const tagged = (spawn: SpawnFacts): SpawnFacts => ({
+            tags: [...facts.tags, ...spawn.tags],
+          });
+          join = {
+            ...inner,
+            by: "spawned",
+            body,
+            ruleEntry: undefined,
+            peaceful: (spawn) => inner.peaceful(tagged(spawn)),
+            levelWith: (_change, spawn = NO_SPAWN) => inner.levelWith(undefined, tagged(spawn)),
+            bonusesWith: () => inner.bonusesWith(undefined),
+          };
+        } else {
+          entry = includedEntry(template, new Set([template]));
+          by = "included";
+        }
+      }
+      if (join === undefined && entry !== undefined) {
         const quests = [...facts.tags].flatMap((tag) => questLevels.get(tag) ?? []);
         const quest = quests.some(({ _tag }) => _tag === "Runtime")
           ? "Runtime"
@@ -684,7 +835,8 @@ export function createMonsterJoin(
             : baseLevel({ ...facts, level: levelOf(change) }, abilityLevel);
         join = {
           entry,
-          by: own === undefined ? "rule" : "template",
+          by,
+          body: template,
           ruleEntry: own !== undefined && ruleEntry !== own ? ruleEntry : undefined,
           level: levelAt(undefined),
           peaceful,
@@ -701,4 +853,5 @@ export function createMonsterJoin(
     known.set(template, join);
     return join;
   };
+  return joinOf;
 }
