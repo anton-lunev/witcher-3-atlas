@@ -1,5 +1,3 @@
-// The search box on a page of its own: a router with only the region route, a new atom registry,
-// and a search index of the given pins served beside the fixture's other files.
 import { RegistryContext } from "@effect/atom-react";
 import {
   Outlet,
@@ -27,30 +25,25 @@ import { SearchBox } from "../src/ui/SearchBox.tsx";
 import { searchIndex } from "../tools/extract/search-index.ts";
 import { FILES } from "./agent/fixture.ts";
 import { serve } from "./browser.ts";
-import type { featureJson } from "./builders.ts";
 
-const FIXTURE_LAND = Schema.decodeSync(RegionId)("fixture-land");
+const FIXTURE_LAND = "fixture-land";
 export const SEARCH = "data/search.1111111111111111.json";
 const entry = Schema.decodeUnknownSync(AtlasEntry)(FILES["/atlas.json"]);
 const STRINGS = `/${entry.locales[0]?.strings ?? ""}`;
 const strings = Schema.decodeUnknownSync(StringsFile)(FILES[STRINGS]);
 
-/**
- * Serves the fixture with a search index of `features`, whose names are `names`. The region is
- * called Velen, so a query for "fixture" finds the pins and not the region.
- */
+// Name the region Velen so a search for "fixture" only matches pins.
 export const serveSearch = (
-  features: ReadonlyArray<ReturnType<typeof featureJson>>,
+  features: (typeof FeaturesFile.Encoded)["features"],
   names: Readonly<Record<string, string>> = {},
 ) => {
-  const decoded = Schema.decodeSync(FeaturesFile)({ region: "fixture-land", features }).features;
+  const region = Schema.decodeSync(FeaturesFile)({ region: FIXTURE_LAND, features });
   return serveSearchFile(
-    searchIndex({ regions: [{ id: FIXTURE_LAND, features: decoded }] }),
+    searchIndex({ regions: [{ id: region.region, features: region.features }] }),
     names,
   );
 };
 
-/** Serves the fixture with `file` as its search index; the region is called Velen. */
 export const serveSearchFile = (file: SearchFile, names: Readonly<Record<string, string>> = {}) =>
   serve({
     ...FILES,
@@ -59,24 +52,22 @@ export const serveSearchFile = (file: SearchFile, names: Readonly<Record<string,
     [`/${SEARCH}`]: Schema.encodeSync(SearchFile)(file),
   });
 
-/** A router at `/fixture-land` whose region route alone renders `children`. */
 export const regionRouter = (children: (region: RegionId) => ReactNode) => {
   const root = createRootRoute({ component: Outlet });
-  const page = createRoute({
+  const route = createRoute({
     getParentRoute: () => root,
     path: "$region",
     component: function Page() {
-      const { region } = page.useParams();
+      const { region } = route.useParams();
       return <Suspense fallback={null}>{children(Schema.decodeSync(RegionId)(region))}</Suspense>;
     },
   });
   return createRouter({
-    routeTree: root.addChildren([page]),
-    history: createMemoryHistory({ initialEntries: ["/fixture-land"] }),
+    routeTree: root.addChildren([route]),
+    history: createMemoryHistory({ initialEntries: [`/${FIXTURE_LAND}`] }),
   });
 };
 
-/** Renders `children` in `regionRouter`, with a new atom registry. */
 export const renderAtRegion = async (children: (region: RegionId) => ReactNode) => {
   const router = regionRouter(children);
   const screen = await render(
@@ -87,10 +78,6 @@ export const renderAtRegion = async (children: (region: RegionId) => ReactNode) 
   return { router, screen };
 };
 
-/**
- * The search box at `/fixture-land`, its choices in the page's region pushed onto `chosen`, the
- * items it opens there onto `items`.
- */
 export const renderSearch = (chosen: Array<SearchTarget> = [], items: Array<StringId> = []) =>
   renderAtRegion((region) => (
     <SearchBox
@@ -100,7 +87,6 @@ export const renderSearch = (chosen: Array<SearchTarget> = [], items: Array<Stri
     />
   ));
 
-/** The result whose name is `name`, before what and where it is: "Old Quay" finds "Old Quay, Harbor · …". */
 export const resultOption = (name: string) =>
   page.getByRole("option", {
     name: new RegExp(`^${name.replaceAll(/[$()*+.?[\\\]^{|}]/gu, "\\$&")}(?:, |$)`, "u"),

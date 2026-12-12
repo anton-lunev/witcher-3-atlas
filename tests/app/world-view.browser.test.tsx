@@ -105,6 +105,12 @@ const FILES: Readonly<Record<string, unknown>> = {
 };
 const FOUND = { manual: { source: "manual", state: "found" } };
 
+const openHome = async (files = FILES, status: Readonly<Record<string, number>> = {}) => {
+  const requests = serve(files, status);
+  await openApp("/");
+  return requests;
+};
+
 const regions = () => page.getByRole("navigation", { name: en.home.regions });
 const linkOf = (name: string): Element => regions().getByRole("link", { name }).element();
 const cardOf = (name: string) => page.getByLabelText(fill(en.home.card.label, { name }));
@@ -175,15 +181,18 @@ test("the region menu marks a shared map once and keeps both destinations", asyn
     .element(menu.getByRole("menuitem", { name: /Fixture Coast/ }).last())
     .toHaveAttribute("href", COAST);
   expect(menu.element().querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-  expect(menu.element().querySelectorAll("svg:not(.invisible)")).toHaveLength(1);
+  expect(
+    [...menu.element().querySelectorAll("svg")].filter((icon) =>
+      icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+    ),
+  ).toHaveLength(1);
   await expect
     .element(menu.getByRole("menuitem", { name: /^Fixture Land/ }))
     .toHaveAttribute("href", "/fixture-land");
 });
 
 test("the home page is the world view: a link per hub of a region in the build, named by its area", async () => {
-  serve(FILES);
-  await openApp("/");
+  await openHome();
   await expect.element(regions().getByRole("link", { name: "Fixture Coast" })).toBeVisible();
   const links = [...regions().element().querySelectorAll("a")].map((link) => [
     link.textContent,
@@ -212,9 +221,8 @@ test("the home page is the world view: a link per hub of a region in the build, 
 // A hover or a focus starts a CSS transition, and a loaded run delays it and the page's first
 // paint past the poll's default second. The test takes 0.7 s alone.
 const LOOKED = { timeout: 10_000 };
-test("a hub lifts its one resting icon with CSS under the pointer and with keyboard focus", async () => {
-  serve(FILES);
-  await openApp("/");
+test("a hub brightens on hover and keyboard focus, and Escape closes its card without moving focus", async () => {
+  await openHome();
   const land = regions().getByRole("link", { name: "Fixture Land" });
   await expect.element(land, LOOKED).toBeVisible();
   await expect.poll(() => look("Fixture Land"), LOOKED).toEqual(RESTING);
@@ -246,6 +254,15 @@ test("a hub lifts its one resting icon with CSS under the pointer and with keybo
     Math.max(box.bottom, label.bottom) - 0.5,
   );
   expect(label.right > box.right || label.left < box.left || label.bottom > box.bottom).toBe(true);
+
+  const card = cardOf("Fixture Land");
+  await expect.element(card).toBeVisible();
+  await expect
+    .poll(() => card.element().textContent)
+    .toContain(fill(en.home.card.shared, { names: "Fixture Coast" }));
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => card.query()).toBeNull();
+  expect(document.activeElement?.textContent).toBe("Fixture Land");
 }, 30_000);
 
 test("pausing on a hub opens a card with its map's counts and found progress, beside the hub", async () => {
@@ -256,8 +273,7 @@ test("pausing on a hub opens a card with its map's counts and found progress, be
       entries: { "feature:fixture-land/RoadSign/sign-a": FOUND, [`quest:${Q1}`]: FOUND },
     }),
   );
-  serve(FILES);
-  await openApp("/");
+  await openHome();
   const coast = regions().getByRole("link", { name: "Fixture Coast" });
   await expect.element(coast).toBeVisible();
   expect(cardOf("Fixture Coast").query()).toBeNull();
@@ -293,8 +309,7 @@ test("pausing on a hub opens a card with its map's counts and found progress, be
 const HOVER_MANIFEST = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
 
 test("the world view uses its totals and warms just one manifest for hubs sharing a region", async () => {
-  const spy = serve(FILES);
-  await openApp("/");
+  const spy = await openHome();
   const land = regions().getByRole("link", { name: "Fixture Land" });
   await expect.element(land).toBeVisible();
   expect(requestedUrls(spy).filter((url) => url.includes("/regions/"))).toEqual([]);
@@ -334,37 +349,19 @@ test("a world view without totals counts from the region's files", async () => {
   expect(card.element().textContent).toContain(`${en.home.card.quests}${index.quests.length}`);
 });
 
-test("keyboard focus opens the card too, and Escape closes it", async () => {
-  serve(FILES);
-  await openApp("/");
-  await expect.element(regions().getByRole("link", { name: "Fixture Land" })).toBeVisible();
-  for (
-    let presses = 0;
-    presses < 8 && document.activeElement?.textContent !== "Fixture Land";
-    presses++
-  ) {
-    await userEvent.keyboard("{Tab}");
-  }
-  const card = cardOf("Fixture Land");
-  await expect.element(card).toBeVisible();
-  await expect
-    .poll(() => card.element().textContent)
-    .toContain(fill(en.home.card.shared, { names: "Fixture Coast" }));
-  await userEvent.keyboard("{Escape}");
-  await expect.poll(() => card.query()).toBeNull();
-  expect(document.activeElement?.textContent).toBe("Fixture Land");
-});
-
-test("an agent opens a region from the world view by its hub's name, and reads its card", async () => {
-  serve(FILES);
-  await openApp("/");
-  await expect.element(regions().getByRole("link", { name: "Fixture Coast" })).toBeVisible();
+const expectHubNames = () => {
   const names = agent
     .snapshot()
     .filter((entry) => !entry.offPage && entry.actions.includes("press"))
     .map((entry) => entry.label ?? "");
   expect(names).toEqual(expect.arrayContaining(["Fixture Land", "Fixture Coast", "outdoor-only"]));
   expect(new Set(names).size).toBe(names.length);
+};
+
+test("an agent opens a region from the world view by its hub's name, and reads its card", async () => {
+  await openHome();
+  await expect.element(regions().getByRole("link", { name: "Fixture Coast" })).toBeVisible();
+  expectHubNames();
   const opened = await agent.act({
     steps: [{ ref: "Fixture Coast", action: "setOpen", args: [true] }],
   });
@@ -399,8 +396,7 @@ test.each([
   "at %i × %i px nothing scrolls sideways, every hub and label is in the window, and each takes its own taps",
   async (width, height) => {
     await page.viewport(width, height);
-    serve(FILES);
-    await openApp("/");
+    await openHome();
     await expect.element(page.getByText(en.home.intro)).toBeVisible();
     await expect.poll(() => document.querySelectorAll("[data-hub]").length).toBe(2);
     expect(document.documentElement.scrollWidth).toBe(innerWidth);
@@ -439,8 +435,7 @@ test.each([
   "at %i × %i the phone map fits below the header and its list names every region once",
   async (width, height) => {
     await page.viewport(width, height);
-    serve(COMPLETED);
-    await openApp("/");
+    await openHome(COMPLETED);
     const list = page.getByRole("list", { name: en.home.allRegions });
     await expect.element(list.getByRole("link", { name: "Fixture Coast" })).toBeVisible();
     expect(
@@ -461,12 +456,7 @@ test.each([
       .all()
       .filter((link) => link.element().getAttribute("href") !== "/about");
     expect(hubs).toHaveLength(3);
-    const names = agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.actions.includes("press"))
-      .map((entry) => entry.label ?? "");
-    expect(names.filter((name) => name === "Fixture Coast")).toHaveLength(1);
-    expect(new Set(names).size).toBe(names.length);
+    expectHubNames();
     const map = document.querySelector(".w3-world-stage")!;
     expect(map.scrollWidth).toBe(map.clientWidth);
     const game = meter(en.completion.gameMeter);
@@ -494,8 +484,7 @@ test.each([
 
 test("on a phone the page scrolls as one and ends with the attribution, under the last region", async () => {
   await page.viewport(390, 640);
-  serve(FILES);
-  await openApp("/");
+  await openHome();
   const list = page.getByRole("list", { name: en.home.allRegions });
   await expect.element(list.getByRole("link", { name: "outdoor-only" })).toBeInTheDocument();
   // The list ends with the attribution; the window's fixed one hides.
@@ -552,8 +541,7 @@ const markInAnotherTab = (key: string) => {
 };
 
 test("the start page shows the game's completion and each region's in its card, with no pin file or keys", async () => {
-  const spy = serve(COMPLETED);
-  await openApp("/");
+  const spy = await openHome(COMPLETED);
   const game = meter(en.completion.gameMeter);
   await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(0));
   await expect
@@ -587,8 +575,7 @@ test("the start page shows the game's completion and each region's in its card, 
 });
 
 test("a place marked found raises the world view's figures, from the keys file alone", async () => {
-  const spy = serve(COMPLETED);
-  await openApp("/");
+  const spy = await openHome(COMPLETED);
   await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(0));
   markInAnotherTab("feature:fixture-land/RoadSign/sign-a");
   await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(1));
@@ -610,8 +597,7 @@ test("a place marked found raises the world view's figures, from the keys file a
 
 test("on a phone each region in the list shows its completion, which a mark raises", async () => {
   await page.viewport(390, 844);
-  serve(COMPLETED);
-  await openApp("/");
+  await openHome(COMPLETED);
   const coast = valueOf(fill(en.completion.regionMeter, { name: "Fixture Coast" }));
   await expect.poll(coast).toBe(figure(0));
   await expect.element(meter(en.completion.gameMeter)).toBeVisible();
@@ -629,8 +615,7 @@ test("on a phone each region in the list shows its completion, which a mark rais
 });
 
 test("when the keys file fails, a player with marks sees the totals alone, never a found count of 0", async () => {
-  const spy = serve(COMPLETED, { [KEYS_URL]: 404 });
-  await openApp("/");
+  const spy = await openHome(COMPLETED, { [KEYS_URL]: 404 });
   await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(0));
   markInAnotherTab("feature:fixture-land/RoadSign/sign-a");
   const totalOnly = fill(en.completion.totalOnly_other, { total: TOTAL });
@@ -658,8 +643,7 @@ test("when the keys file fails, a player with marks sees the totals alone, never
 });
 
 test("when the totals file fails, the start page counts from the world view as without the files", async () => {
-  const spy = serve(COMPLETED, { "/data/completion.2222222222222222.json": 404 });
-  await openApp("/");
+  const spy = await openHome(COMPLETED, { "/data/completion.2222222222222222.json": 404 });
   await userEvent.hover(regions().getByRole("link", { name: "Fixture Land" }));
   const card = cardOf("Fixture Land");
   await expect.element(card).toBeVisible();
@@ -672,8 +656,7 @@ test("when the totals file fails, the start page counts from the world view as w
 });
 
 test("without a world view the home page lists the regions", async () => {
-  serve(FILES, { "/data/world-view.ffffffffffffffff.json": 404 });
-  await openApp("/");
+  await openHome(FILES, { "/data/world-view.ffffffffffffffff.json": 404 });
   await expect.element(page.getByRole("link", { name: "outdoor-only" })).toBeVisible();
   await expect.element(page.getByText(en.home.intro)).toBeVisible();
   expect(page.getByRole("navigation", { name: en.home.regions }).query()).toBeNull();
@@ -700,8 +683,7 @@ const SEARCHABLE: Readonly<Record<string, unknown>> = {
 };
 
 test("the world view's search finds a place in a region and opens that region at it, selected", async () => {
-  serve(SEARCHABLE);
-  await openApp("/");
+  await openHome(SEARCHABLE);
   await field().fill("crossing");
   await resultOption("Fixture Crossing").click();
   await expect.poll(() => location.pathname).toBe("/fixture-land");
@@ -714,8 +696,7 @@ test("the world view's search finds a place in a region and opens that region at
 });
 
 test("an agent opens a region from the world view's search by the region's name", async () => {
-  serve(SEARCHABLE);
-  await openApp("/");
+  await openHome(SEARCHABLE);
   await expect.element(field()).toBeVisible();
   const result = await agent.act({
     steps: [{ ref: en.search.label, action: "setValue", args: ["Fixture Land"] }],
@@ -725,24 +706,7 @@ test("an agent opens a region from the world view's search by the region's name"
   expect(new URLSearchParams(location.search).get("sel")).toBeNull();
 });
 
-test("a quest chosen in the world view's search opens its region with the journal on it", async () => {
-  serve(SEARCHABLE);
-  await openApp("/");
-  await field().fill("errand");
-  await resultOption("The Fixture Errand").click();
-  await expect.poll(() => location.pathname).toBe("/fixture-land");
-  await expect.poll(() => new URLSearchParams(location.search).get("quest")).toBe(Q1);
-  await expect
-    .element(
-      page
-        .getByRole("region", { name: en.quests.heading })
-        .getByRole("heading", { name: "The Fixture Errand" }),
-    )
-    .toBeVisible();
-  expect(localStorage.getItem("atlas.leftTab")).toBe('"quests"');
-});
-
-test("a quest chosen in the world view's search reads in play order and fits the map to it", async () => {
+test("choosing a quest in the world view opens its region and journal in play order and fits the map", async () => {
   // The graph plays the orchard before the notice, whatever the journal lists first.
   const played = Schema.encodeSync(QuestIndex)({
     ...index,
@@ -763,7 +727,10 @@ test("a quest chosen in the world view's search reads in play order and fits the
   await field().fill("errand");
   await resultOption("The Fixture Errand").click();
   await expect.poll(() => new URLSearchParams(location.search).get("quest")).toBe(Q1);
+  expect(location.pathname).toBe("/fixture-land");
   const journal = page.getByRole("region", { name: en.quests.heading });
+  await expect.element(journal.getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  expect(localStorage.getItem("atlas.leftTab")).toBe('"quests"');
   const orchard = journal.getByRole("button", { name: "Search the old orchard." });
   const notice = journal.getByRole("button", { name: "Read the notice at the crossing." });
   await expect.element(orchard).toBeVisible();
@@ -777,8 +744,7 @@ test("a quest chosen in the world view's search reads in play order and fits the
 });
 
 test("the desktop stage stays put when the hint font loads in either language", async () => {
-  serve(COMPLETED);
-  await openApp("/");
+  await openHome(COMPLETED);
   await expect.element(meter(en.completion.gameMeter), LOOKED).toBeVisible();
   const stage = document.querySelector(".w3-world-stage")!;
   try {

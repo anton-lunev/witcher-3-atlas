@@ -9,16 +9,7 @@ import { fill, serve } from "../browser.ts";
 import { BESTIARY_BROWSER_FILES } from "../monsters/browser-fixture.ts";
 import { WOLF, WOLVES } from "../monsters/data.ts";
 import { field, openApp, restoreUrl } from "../open-app.ts";
-import { parse, ratio, textElement, transitionsDone } from "./paint.ts";
-
-const token = (name: string) => {
-  const probe = document.createElement("span");
-  probe.style.color = `var(--w3-${name})`;
-  document.body.append(probe);
-  const value = getComputedStyle(probe).color;
-  probe.remove();
-  return value;
-};
+import { parse, ratio, textElement, token, transitionsDone } from "./paint.ts";
 
 // Chromium keeps the pointer position when Vitest replaces the test iframe.
 const restControls = async () => {
@@ -64,10 +55,14 @@ test("map controls and both browsers use the shared fill, edge and label colour"
   await restControls();
   assertControl(field().element());
   assertControl(page.getByRole("link", { name: en.nav.worldMap }).element());
-  assertControl(page.getByRole("button", { name: /choose another region/ }).element());
-  assertControl(page.getByRole("button", { name: en.filters.layers }).element());
-  assertControl(page.getByRole("button", { name: en.progress.settings }).element());
-  assertControl(page.getByRole("button", { name: en.share.view }).element());
+  for (const name of [
+    /choose another region/,
+    en.filters.layers,
+    en.progress.settings,
+    en.share.view,
+  ]) {
+    assertControl(page.getByRole("button", { name }).element());
+  }
   const overview = page.getByRole("button", { name: en.overview.show }).element();
   expect(getComputedStyle(overview).backgroundColor).toBe(token("control-fill"));
   assertControl(
