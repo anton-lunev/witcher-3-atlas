@@ -49,6 +49,7 @@ import { shownSaveAtom, questActive, saveDecidesAtom } from "../saves/save-view.
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { found, objectiveProgressKey, questProgressKey } from "../state/progress-model.ts";
 import {
+  CONTROL_INSET,
   CONTROL_SIZE,
   FIELD_FRAME,
   FILTER_CHECK,
@@ -656,7 +657,7 @@ function JournalGroups({
   );
 }
 
-const SEGMENT = `w3-sel-map ${CONTROL_SIZE} min-w-0 flex-auto cursor-pointer px-2 pt-px text-w3-muted w3-type-control transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright`;
+const SEGMENT = `w3-sel-map ${CONTROL_SIZE} min-w-0 flex-auto cursor-pointer ${CONTROL_INSET} text-w3-muted w3-type-control transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-checked:bg-w3-row-pressed data-checked:text-w3-bright`;
 
 // The list's filter field and switches (docs/ui.md §6.13, Journal tools).
 function JournalTools(): ReactNode {

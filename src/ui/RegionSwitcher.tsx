@@ -8,7 +8,7 @@ import { successOf, useOptionalDataAtom, worldViewAtom } from "../data/atlas-dat
 import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
 import { worldPlaces } from "../data/world-places.ts";
 import { formatList } from "../i18n/numbers.ts";
-import { HEADER_LINE, CONTROL_FRAME } from "./classes.ts";
+import { CONTROL_GAP, HEADER_LINE, CONTROL_FRAME } from "./classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { useTruncatedTitle } from "./truncated-title.ts";
 
@@ -49,7 +49,7 @@ export function RegionSwitcher(props: {
       >
         <MenuTrigger
           aria-label={t("region.switch", { name: props.name })}
-          className={`w3-control w3-frame ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer gap-2.5 transition-colors ease-out w3-type-header lg:w-full lg:justify-between aria-expanded:after:visible`}
+          className={`w3-control w3-frame ${HEADER_LINE} w3-sel-map h-12 max-w-full cursor-pointer ${CONTROL_GAP} transition-colors ease-out w3-type-header lg:w-full lg:justify-between aria-expanded:after:visible`}
         >
           {/* A long name truncates in the narrow header; the tooltip and the open menu show it whole. */}
           <span ref={nameTitle.ref} className="truncate" title={nameTitle.title}>
