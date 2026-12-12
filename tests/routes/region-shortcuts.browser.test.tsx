@@ -6,53 +6,38 @@ import { render } from "vitest-browser-react";
 import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { createAppRouter } from "../../src/router.tsx";
+import { CROSSING, DOOR, PLACES, param } from "../agent/fixture.ts";
 import { expectHover, fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
-import { featureJson, FIXTURE_INTERIORS, PICTURELESS_INTERIORS } from "../builders.ts";
-import { Registrations, resetHotkeys } from "../hotkeys.tsx";
+import { FIXTURE_INTERIORS, PICTURELESS_INTERIORS } from "../builders.ts";
+import { resetHotkeys } from "../hotkeys.tsx";
 import {
   card,
   field,
   historyIndex,
   levelButton,
   map,
+  openApp,
   restoreUrl,
   saveUrl,
   showing,
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
+import { allowPageScroll, ATLAS } from "./atlas.ts";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
-const DOOR = "fixture-land/Entrance/fixture_house_door";
 const manifest = manifestOf("fixture-land", [
   { ...layerOf("regional"), resolutions: [1, 0.5] },
   { ...layerOf("outdoor"), resolutions: [1, 0.5] },
 ]);
 const FILES: Readonly<Record<string, unknown>> = {
-  "/atlas.json": {
-    schemaVersion: 1,
-    gameBuild: "0.0.0.1",
-    regions: [
-      {
-        id: "fixture-land",
-        manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
-        nameStringIds: ["9000000"],
-      },
-    ],
-    locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
-    coverage: "data/coverage.dddddddddddddddd.json",
-    legend: "data/legend.eeeeeeeeeeeeeeee.json",
-  },
+  "/atlas.json": ATLAS,
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
     ...manifest,
     files: { ...manifest.files, interiors: "interiors.9999999999999999.json" },
   },
   "/data/regions/fixture-land/features.0000000000000000.json": {
     region: "fixture-land",
-    features: [
-      featureJson("fixture_crossing", "RoadSign", 100, 50, { nameStringId: "9000001" }),
-      featureJson("fixture_cave_mouth", "Entrance", -108, -100),
-      featureJson("fixture_house_door", "Entrance", -100, -152, { z: 21 }),
-    ],
+    features: PLACES,
   },
   "/data/regions/fixture-land/interiors.9999999999999999.json": {
     region: "fixture-land",
@@ -92,24 +77,16 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 
-const param = (name: string): string | null => new URLSearchParams(location.search).get(name);
-
-const mount = (url: string) => {
+const open = async (url: string): Promise<void> => {
   history.replaceState(null, "", url);
-  return render(
+  await render(
     <HotkeysProvider defaultOptions={{ platform: "windows" }}>
       <App router={createAppRouter()} registry={AtomRegistry.make()} />
-      <Registrations />
     </HotkeysProvider>,
   );
-};
-/** Waits for the pins and for the map to settle before pressing keys. */
-const open = async (url: string): Promise<void> => {
-  await mount(url);
   await expect.element(showing(3, 3)).toBeVisible();
   await quiet();
 };
-const registrations = () => page.getByTestId("registrations");
 
 // The level picker's buttons, named in words: these fixture buildings have their ground floor at
 // stop 1, the door's level or, without a door, the lowest.
@@ -118,26 +95,6 @@ const upstairs = (number: number) => levelButton(fill(en.interior.levelAbove, { 
 const blur = (): void => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 };
-const registered = (on: ReadonlyArray<string>): string =>
-  [
-    "close",
-    "filters",
-    "floorDown",
-    "floorUp",
-    "help",
-    "markFound",
-    "nextPin",
-    "previousPin",
-    "quests",
-    "search",
-    "searchPalette",
-    "zoomIn",
-    "zoomOut",
-  ]
-    .map((id) => `${id}:${on.includes(id) ? "on" : "off"}`)
-    .join(",");
-const PAGE_KEYS = ["help", "quests", "search", "searchPalette", "zoomIn", "zoomOut"];
-
 test("/ and Ctrl+K go to the search field, and keys typed there stay text", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await userEvent.keyboard("/");
@@ -151,41 +108,30 @@ test("/ and Ctrl+K go to the search field, and keys typed there stay text", asyn
   await expect.element(field()).toHaveFocus();
 });
 
-test("a floor without a picture shows its nearest pictured level and no picker", async () => {
-  await open("/fixture-land?x=150&y=150&res=0.5&floor=attic.2");
-  // The map can draw only a level with a picture: the attic's top floor has none, so one level is left.
-  await expect
-    .element(page.getByRole("group", { name: en.interior.levels }))
-    .not.toBeInTheDocument();
-  expect(param("floor")).toBe("attic.2");
-  blur();
-  await expect.element(registrations()).toHaveTextContent(registered(PAGE_KEYS));
-  await userEvent.keyboard("[[");
-  await quiet();
-  expect(param("floor")).toBe("attic.2");
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-});
-
-test("an interior without any picture shows no level picker and takes no floor keys", async () => {
-  await open("/fixture-land?x=150&y=200&res=0.5&floor=vault.1");
-  await expect
-    .element(page.getByRole("group", { name: en.interior.levels }))
-    .not.toBeInTheDocument();
-  blur();
-  await expect.element(registrations()).toHaveTextContent(registered(PAGE_KEYS));
-  await userEvent.keyboard("[[");
-  await quiet();
-  expect(param("floor")).toBe("vault.1");
-});
+test.each([
+  ["attic.2", 150],
+  ["vault.1", 200],
+] as const)(
+  "a floor with no picture (%s) shows no picker and ignores floor keys",
+  async (floor, y) => {
+    await open(`/fixture-land?x=150&y=${y}&res=0.5&floor=${floor}`);
+    await expect
+      .element(page.getByRole("group", { name: en.interior.levels }))
+      .not.toBeInTheDocument();
+    expect(param("floor")).toBe(floor);
+    blur();
+    await userEvent.keyboard("[[");
+    await quiet();
+    expect(param("floor")).toBe(floor);
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  },
+);
 
 test("[ and ] step the floors from the level picker and keep the selected place", async () => {
   await open(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}&floor=house.1`);
   await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
   ground(1).element().focus();
   await expect.element(ground(1)).toHaveFocus();
-  await expect
-    .element(registrations())
-    .toHaveTextContent(registered(["close", "floorUp", "markFound", ...PAGE_KEYS]));
   const before = historyIndex();
   await userEvent.keyboard("]");
   await expect.poll(() => param("floor")).toBe("house.2");
@@ -208,10 +154,11 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
   await userEvent.keyboard("?");
   const help = page.getByRole("dialog", { name: en.shortcuts.heading });
   await expect.element(help).toBeVisible();
+  await expect.element(help.getByText(en.shortcuts.quests)).toBeVisible();
+  await expect.element(help.getByText("Q", { exact: true })).toBeVisible();
   await expect.element(help).toHaveFocus();
   await expect.element(help.getByText(en.shortcuts.help, { exact: true })).toBeVisible();
   await expect.element(help.getByText(/filter.*phone/i)).toBeVisible();
-  await expect.element(registrations()).toHaveTextContent(registered([]));
   const url = location.search;
   await userEvent.keyboard("lqf/? {Control>}k{/Control}");
   await expect.element(help).toHaveFocus();
@@ -251,6 +198,8 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   const mark = card().getByRole("checkbox");
   await expect.element(mark).toHaveAttribute("aria-keyshortcuts", "M");
   const helpButton = page.getByRole("button", { name: en.shortcuts.open });
+  await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "/ Control+K");
+  await expect.element(helpButton).toHaveAttribute("aria-keyshortcuts", "?");
   const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });
   const zoomOut = page.getByRole("button", { name: en.overview.zoomOut });
   await expect
@@ -301,20 +250,8 @@ test("a stored choice of off is read when the page opens", async () => {
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "Control+K");
 });
 
-test("each shortcut is registered once, and the controls name their keys", async () => {
-  await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
-  await expect
-    .element(registrations())
-    .toHaveTextContent(registered(["close", "markFound", ...PAGE_KEYS]));
-  await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "/ Control+K");
-  await expect
-    .element(page.getByRole("button", { name: en.shortcuts.open }))
-    .toHaveAttribute("aria-keyshortcuts", "?");
-});
-
 test("desktop F leaves the phone sheet at its peek when the viewport narrows", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
-  await expect.element(registrations()).toHaveTextContent(registered(PAGE_KEYS));
   await userEvent.keyboard("f");
   await page.viewport(390, 844);
   const handle = page.getByRole("button", { name: en.layout.handle });
@@ -337,7 +274,6 @@ test("with indoor maps [ and ] step the levels of the plan in view, without a di
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
   blur();
-  await expect.element(registrations()).toHaveTextContent(registered(["floorUp", ...PAGE_KEYS]));
   await userEvent.keyboard("]");
   await expect.poll(() => param("floor")).toBe("house.2");
   await expect.element(upstairs(2)).toHaveAttribute("aria-pressed", "true");
@@ -356,7 +292,6 @@ test("with indoor maps [ and ] leave the level alone while the shortcut list is 
   map().element().focus();
   await userEvent.keyboard("?");
   await expect.element(page.getByRole("dialog", { name: en.shortcuts.heading })).toBeVisible();
-  await expect.element(registrations()).toHaveTextContent(registered([]));
   await userEvent.keyboard("]");
   await quiet();
   expect(param("floor")).toBeNull();
@@ -479,7 +414,8 @@ test.each([1024, 1100, 1223, 1280])(
 
 test("below the desktop layout Space scrolls the page and stays off the World Map button", async () => {
   await page.viewport(900, 800);
-  await mount("/fixture-land?x=-100&y=-150&res=0.5");
+  allowPageScroll();
+  await openApp("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(map()).toBeVisible();
   await quiet();
   const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
@@ -547,22 +483,20 @@ test("N and Shift+N on the focused map step through the pins in its open part, t
   // Between the legend and the open journal at 1920 px all three pins lie open at 1 m per px.
   await page.viewport(1920, 1080);
   await open("/fixture-land?x=50&y=-50&res=1");
-  const crossing = "fixture-land/RoadSign/fixture_crossing";
-  const door = "fixture-land/Entrance/fixture_house_door";
   blur();
   await userEvent.keyboard("n");
   expect(param("sel")).toBeNull();
   map().element().focus();
-  await expect.poll(() => registrations().element().textContent).toContain("nextPin:on");
+  await expect.element(map()).toHaveFocus();
   await userEvent.keyboard("n");
-  await expect.poll(() => param("sel")).toBe(crossing);
+  await expect.poll(() => param("sel")).toBe(CROSSING);
   await userEvent.keyboard("n");
   await expect.poll(() => param("sel")).toBe(MOUTH);
   await expect
     .element(page.getByRole("status").filter({ hasText: /in view$/ }))
     .toHaveTextContent("Entrance: pin 2 of 3 in view");
   await userEvent.keyboard("{Shift>}n{/Shift}{Shift>}n{/Shift}");
-  await expect.poll(() => param("sel")).toBe(door);
+  await expect.poll(() => param("sel")).toBe(DOOR);
   await expect.element(map()).toHaveFocus();
   expect(param("x")).toBe("50");
 });

@@ -2,11 +2,7 @@
 // The Items tab (docs/ui.md section 6.25): filters and sort over the search file's items, a row
 // opens the item view, and Show on map draws every listed item's places, up to its bound.
 import { Schema } from "effect";
-import OlMap from "ol/Map";
-import type BaseLayer from "ol/layer/Base";
-import type VectorLayer from "ol/layer/Vector";
-import type Cluster from "ol/source/Cluster";
-import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import { AtlasEntry, SearchFile, StringsFile } from "../../src/data/schema.ts";
@@ -14,10 +10,10 @@ import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { MAP_ITEMS_MAX, ROWS_PER_PAGE } from "../../src/items/browse.ts";
-import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
 import { card, historyIndex, openApp, restoreUrl } from "../open-app.ts";
+import { choose, openTab, panel, watchItemMap } from "./item-map.ts";
 
 const SWORD = "9000702";
 const MOSS = "9000701";
@@ -132,11 +128,11 @@ const AGENT_FILES: Readonly<Record<string, unknown>> = {
   },
 };
 
-let added: MockInstance<OlMap["addLayer"]>;
+let itemMap: ReturnType<typeof watchItemMap>;
 beforeEach(async () => {
   await prepare();
   serve(BROWSE_FILES);
-  added = vi.spyOn(OlMap.prototype, "addLayer");
+  itemMap = watchItemMap();
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -145,33 +141,11 @@ afterEach(async () => {
   await page.viewport(1920, 1080);
 });
 
-const layers = (): ReadonlyArray<BaseLayer> =>
-  (added.mock.contexts.at(-1) as OlMap | undefined)?.getLayers().getArray() ?? [];
-const highlighted = () =>
-  (
-    layers().find(
-      (layer) => layer.get("overlay") === "pins" && layer.getZIndex() === HIGHLIGHT_PIN_LAYER_Z,
-    ) as VectorLayer<Cluster> | undefined
-  )
-    ?.getSource()
-    ?.getSource()
-    ?.getFeatures()
-    .map((pin) => String(pin.getId())) ?? [];
-
-const panel = () => page.getByRole("region", { name: en.items.browse.heading });
 const rowNames = () =>
   panel()
     .getByRole("button", { name: /^Show where to get / })
     .elements()
     .map((row) => row.getAttribute("aria-label")?.replace("Show where to get ", ""));
-const choose = async (label: string, option: string) => {
-  await panel().getByRole("combobox", { name: label, exact: true }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-};
-const openTab = async () => {
-  await page.getByRole("tab", { name: en.items.browse.heading }).click();
-  await expect.element(panel()).toBeVisible();
-};
 const count = (n: number) => fill(en.items.browse.count_other, { formatted: n });
 
 test("a 4,000 item catalogue mounts one page and can find a name beyond it", async () => {
@@ -400,7 +374,7 @@ test("choosing a row opens the item view with its pins, and Clear brings the tab
   expect(tabContent.isConnected).toBe(true);
   expect(tabContent.style.display).toBe("none");
   await expect.poll(() => button.getAttribute("aria-current")).toBe("true");
-  await expect.poll(highlighted).toEqual([CHEST]);
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   await page.getByRole("button", { name: fill(en.items.closeLabel, { heading }) }).click();
   await expect.poll(() => param("item")).toBeNull();
   await expect.element(panel()).toBeVisible();
@@ -421,7 +395,7 @@ test("Show on map draws every listed item's places, and Back leaves", async () =
   const heading = fill(en.items.set.heading_other, { formatted: 2 });
   await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
   // Both plants and the herbalist who sells them, each place once.
-  await expect.poll(() => highlighted().length).toBe(3);
+  await expect.poll(() => itemMap.highlighted().length).toBe(3);
   // The panel lists the items, each opening its own view.
   await page
     .getByRole("button", { name: fill(en.items.browse.choose, { name: "Fixture Root" }) })
@@ -580,7 +554,7 @@ test("Escape leaves the set view for the tab as it was", async () => {
   await expect.poll(() => param("items")).toBeNull();
   await expect.element(panel()).toBeVisible();
   await expect.poll(rowNames).toEqual(["Fixture Moss", "Fixture Root"]);
-  expect(highlighted()).toEqual([]);
+  expect(itemMap.highlighted()).toEqual([]);
 });
 
 test("on a phone the Items tab opens a row's view over the lowered sheet", async () => {
@@ -595,5 +569,5 @@ test("on a phone the Items tab opens a row's view over the lowered sheet", async
   await expect
     .element(page.getByRole("heading", { name: fill(en.items.heading, { name: "Fixture Sword" }) }))
     .toBeVisible();
-  await expect.poll(highlighted).toEqual([CHEST]);
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
 });

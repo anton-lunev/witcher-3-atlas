@@ -1,7 +1,6 @@
 /// <reference types="@vitest/browser-playwright" />
 import { Schema } from "effect";
 import { FeatureId } from "../../src/data/schema.ts";
-import OlMap from "ol/Map";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
@@ -42,6 +41,7 @@ import {
   showing,
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
+import { allowPageScroll, ATLAS, watchRegionMap } from "./atlas.ts";
 
 // At 2 m per pixel a cluster spans 80 m. No two of these pins are within 80 m of each other on both axes, so none cluster.
 const FEATURES = [
@@ -54,20 +54,6 @@ const FEATURES = [
 ];
 const CROSSING = "fixture-land/RoadSign/fixture_crossing";
 const MILL = "fixture-land/RoadSign/fixture_mill";
-const ATLAS = {
-  schemaVersion: 1,
-  gameBuild: "0.0.0.1",
-  regions: [
-    {
-      id: "fixture-land",
-      manifest: "data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
-      nameStringIds: ["9000000"],
-    },
-  ],
-  locales: [{ tag: "en", table: "en", strings: "data/strings/en.cccccccccccccccc.json" }],
-  coverage: "data/coverage.dddddddddddddddd.json",
-  legend: "data/legend.eeeeeeeeeeeeeeee.json",
-};
 const FILES: Readonly<Record<string, unknown>> = {
   "/atlas.json": ATLAS,
   "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": manifestOf("fixture-land", [
@@ -198,17 +184,12 @@ const storedView = (): unknown =>
   JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
 
 test("collapsing the legend while the map rests brings back the names it covered", async () => {
-  const added = vi.spyOn(OlMap.prototype, "addLayer");
+  const regionMap = watchRegionMap();
   // The crossing lands about 330 px from the map's left edge, under the legend, with every side of its name.
   await open("/fixture-land?x=270&y=50&res=0.5");
   await expect.element(showing(5, 6)).toBeVisible();
   await quiet();
-  // The overview can add its layer last, depending on when the map tiles arrive.
-  const target = map().element();
-  const olMap: unknown = added.mock.contexts.find(
-    (value: unknown) => value instanceof OlMap && value.getTargetElement() === target,
-  );
-  if (!(olMap instanceof OlMap)) throw new Error(`no map in ${added.mock.contexts.length} calls`);
+  const olMap = regionMap();
   let named: ReadonlyArray<string> | undefined;
   olMap.on("postrender", ({ frameState }) => {
     named = frameState?.declutter?.["place-names"]
@@ -497,16 +478,16 @@ test("a click on a pin puts it in the URL in a new history entry and shows its c
   await expect.element(card()).not.toBeInTheDocument();
 });
 
-test("a selection in the URL shows the card, with the type's name for a pin without a name of its own", async () => {
-  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
-  await expect.element(card().getByRole("heading", { level: 3, name: "Signpost" })).toBeVisible();
-  expect(sel()).toBe(MILL);
-});
-
-test("a click on the empty map clears the selection", async () => {
+test("a desktop selection link shows the unnamed pin type without scrolling, and an empty map click clears it", async () => {
+  allowPageScroll();
+  const before = [scrollX, scrollY];
   // Not at (0, 0): the label of Fixture Crossing, 50 px right and 25 px up of it, reaches there.
   await open(`/fixture-land?x=0&y=-100&res=2&sel=${MILL}`);
-  await expect.element(card()).toBeVisible();
+  await expect.element(card().getByRole("heading", { level: 3, name: "Signpost" })).toBeVisible();
+  expect(sel()).toBe(MILL);
+  await quiet();
+  expect(document.documentElement.scrollHeight).toBeGreaterThan(innerHeight);
+  expect([scrollX, scrollY]).toEqual(before);
   await clickMapUntil(() => sel() === null);
   await expect.element(card()).not.toBeInTheDocument();
 });
@@ -586,13 +567,6 @@ test("with reduced motion the map also ends on the chosen place", async () => {
   await chooseCrossing();
   await expect.poll(sel).toBe(CROSSING);
   await expect.poll(() => inOpenMap(100, 50)).toBe(true);
-});
-
-test("from 64 rem a selection does not scroll the page", async () => {
-  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
-  await open(`/fixture-land?x=0&y=0&res=2&sel=${MILL}`);
-  await expect.element(card()).toBeVisible();
-  expect(scroll).not.toHaveBeenCalled();
 });
 
 test("a selected container uses its floor row when the full catalogue fails", async () => {

@@ -3,21 +3,17 @@
 // that sums them up per region, opened from search or an item line, left by Close, Escape or Back.
 import { Schema } from "effect";
 import { containsCoordinate } from "ol/extent";
-import OlMap from "ol/Map";
-import type BaseLayer from "ol/layer/Base";
-import type VectorLayer from "ol/layer/Vector";
-import type Cluster from "ol/source/Cluster";
-import { afterEach, beforeEach, expect, type MockInstance, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import { AtlasEntry, SearchFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
-import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, quiet, serve } from "../browser.ts";
 import { card, field, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
+import { watchItemMap } from "./item-map.ts";
 
 const itemChunk = vi.hoisted(() => ({ ready: undefined as Promise<void> | undefined }));
 vi.mock("../../src/items/lazy-panels.ts", async (load) => {
@@ -89,36 +85,17 @@ const otherLand = () =>
     }),
   });
 
-let added: MockInstance<OlMap["addLayer"]>;
+let itemMap: ReturnType<typeof watchItemMap>;
 beforeEach(async () => {
   await prepare();
   serve(ITEM_FILES);
-  added = vi.spyOn(OlMap.prototype, "addLayer");
+  itemMap = watchItemMap();
 });
 afterEach(async () => {
   vi.restoreAllMocks();
   restoreUrl();
   await page.viewport(1920, 1080);
 });
-
-// The page's map: the one that added a layer last.
-const layers = (): ReadonlyArray<BaseLayer> =>
-  (added.mock.contexts.at(-1) as OlMap | undefined)?.getLayers().getArray() ?? [];
-const pinLayers = () => layers().filter((layer) => layer.get("overlay") === "pins");
-const highlight = () =>
-  pinLayers().find((layer) => layer.getZIndex() === HIGHLIGHT_PIN_LAYER_Z) as
-    | VectorLayer<Cluster>
-    | undefined;
-const highlighted = () =>
-  highlight()
-    ?.getSource()
-    ?.getSource()
-    ?.getFeatures()
-    .map((pin) => pin.getId()) ?? [];
-const dimmed = () =>
-  pinLayers()
-    .filter((layer) => layer !== highlight())
-    .map((layer) => layer.getOpacity());
 
 test("choosing an item in search shows its sources over the dimmed pins, and Close leaves", async () => {
   let release!: () => void;
@@ -135,8 +112,9 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   const loading = page.getByText(en.items.loading);
   await expect.element(loading).toBeVisible();
   expect(getComputedStyle(loading.element()).padding).toBe("8px");
-  expect(loading.element().matches(".w3-frame.w3-glass")).toBe(true);
-  await expect.poll(highlighted).toEqual([CHEST]);
+  expect(getComputedStyle(loading.element()).backdropFilter).toBe("blur(8px)");
+  expect(getComputedStyle(loading.element(), "::before").content).not.toBe("none");
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   expect([param("x"), param("y"), param("res")]).toEqual(["0", "0", "1"]);
   release();
   await expect.element(heading()).toBeVisible();
@@ -145,9 +123,9 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
     .toBeVisible();
   await expect.element(otherLand()).toBeVisible();
   // The chest holds the sword; it draws over the other pins, which dim, whatever the legend hides.
-  await expect.poll(highlighted).toEqual([CHEST]);
-  expect(dimmed().length).toBeGreaterThan(0);
-  expect(dimmed().every((opacity) => opacity === DIMMED_OPACITY)).toBe(true);
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
+  expect(itemMap.dimmed().length).toBeGreaterThan(0);
+  expect(itemMap.dimmed().every((opacity) => opacity === DIMMED_OPACITY)).toBe(true);
   // The panel takes the left panel's place, its tabs included.
   await expect.element(page.getByRole("tab", { name: en.filters.heading })).not.toBeInTheDocument();
   // Opening fitted the source into the open map.
@@ -157,9 +135,10 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   // Closing replaces the entry, as clearing a selection does.
   expect(historyIndex()).toBe(before + 1);
   await expect.element(heading()).not.toBeInTheDocument();
-  await expect.poll(highlight).toBeUndefined();
-  expect(dimmed().every((opacity) => opacity === 1)).toBe(true);
+  await expect.poll(itemMap.highlight).toBeUndefined();
+  expect(itemMap.dimmed().every((opacity) => opacity === 1)).toBe(true);
   await expect.element(page.getByRole("tab", { name: en.filters.heading })).toBeVisible();
+  await expect.element(page.getByRole("tab", { name: en.filters.heading })).toHaveFocus();
 });
 
 test("Back undoes opening an item, Forward brings it back, and Escape closes it", async () => {
@@ -172,7 +151,7 @@ test("Back undoes opening an item, Forward brings it back, and Escape closes it"
   await expect.element(heading()).not.toBeInTheDocument();
   history.forward();
   await expect.element(heading()).toBeVisible();
-  await expect.poll(highlighted).toEqual([CHEST]);
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   await page.getByRole("application").click({ position: { x: 5, y: 5 } });
   await quiet();
   await userEvent.keyboard("{Escape}");
@@ -236,7 +215,7 @@ test("an item line's popover opens the item's sources, keeps the card, and fits 
   const line = card().getByRole("button", {
     name: fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.catalog.always }),
   });
-  const map = added.mock.contexts.at(-1) as OlMap;
+  const map = itemMap.regionMap();
   // In view, whether or not the open card lies over it: the card stays, so the fit counts the view.
   const shows = (x: number, y: number) =>
     containsCoordinate(map.getView().calculateExtent(), [x, y]);
@@ -252,7 +231,7 @@ test("an item line's popover opens the item's sources, keeps the card, and fits 
   await expect.element(where).not.toBeInTheDocument();
   await expect.element(card()).toBeVisible();
   // The fit runs after layout and shows every source, the far smith and the chest.
-  await expect.poll(highlighted).toEqual(expect.arrayContaining([CHEST, FAR]));
+  await expect.poll(itemMap.highlighted).toEqual(expect.arrayContaining([CHEST, FAR]));
   await expect.poll(() => shows(-230, -230)).toBe(true);
   expect(shows(30, 30)).toBe(true);
   // Choosing the same item again, after the map moved away, fits again.
@@ -268,29 +247,25 @@ test("when the herbs file fails, the other sources are still drawn and fitted", 
   await openApp(`/fixture-land?item=${MOSS}`);
   await expect.element(heading("Fixture Moss")).toBeVisible();
   // The herbalist and the far smith; no plant, as the plants' file failed.
-  await expect.poll(highlighted).toEqual(["fixture-land/Herbalist/fixture_herbalist", FAR]);
+  await expect.poll(itemMap.highlighted).toEqual(["fixture-land/Herbalist/fixture_herbalist", FAR]);
   await expect.poll(() => inOpenMap(-230, -230)).toBe(true);
 });
 
-test("another region's button opens that region with the item", async () => {
+test("an item link fits its sources and keeps the item when switching regions", async () => {
   await openApp(`/fixture-land?item=${SWORD}`);
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
+  await expect.poll(() => param("x")).not.toBeNull();
+  await expect.poll(() => inOpenMap(30, 30)).toBe(true);
   await otherLand().click();
   await expect.poll(() => location.pathname).toBe("/other-land");
   expect(param("item")).toBe(SWORD);
-});
-
-test("a link without a camera fits the sources", async () => {
-  await openApp(`/fixture-land?item=${SWORD}`);
-  await expect.poll(highlighted).toEqual([CHEST]);
-  await expect.poll(() => param("x")).not.toBeNull();
-  await expect.poll(() => inOpenMap(30, 30)).toBe(true);
 });
 
 test("an item no file knows says so and dims nothing", async () => {
   await openApp("/fixture-land?x=0&y=0&res=1&item=1");
   await expect.element(page.getByText(en.items.unknown)).toBeVisible();
   await expect.element(heading(en.items.unnamed)).toBeVisible();
-  expect(highlight()).toBeUndefined();
+  expect(itemMap.highlight()).toBeUndefined();
 });
 
 test("on a phone the panel sits under the top row and leaves the map open", async () => {
@@ -301,7 +276,7 @@ test("on a phone the panel sits under the top row and leaves the map open", asyn
   const box = panel?.getBoundingClientRect();
   expect(box?.top).toBeLessThan(896 / 2);
   expect(panel?.closest("[data-map-cover]")?.getAttribute("data-map-cover")).toBe("top");
-  await expect.poll(highlighted).toEqual([CHEST]);
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   await expect.poll(() => inOpenMap(30, 30)).toBe(true);
   await closeButton().click();
   await expect.poll(() => param("item")).toBeNull();
@@ -370,11 +345,4 @@ test("Q while an item view hides the tabs clears the view and opens the Quest jo
   await expect.element(tab).toHaveAttribute("aria-selected", "true");
   await expect.element(tab).toHaveAttribute("aria-expanded", "true");
   await expect.element(page.getByRole("region", { name: en.quests.heading })).toBeVisible();
-});
-
-test("Clear moves focus to the selected tab in the panel's place", async () => {
-  await openApp(`/fixture-land?x=0&y=0&res=1&item=${SWORD}`);
-  await closeButton().click();
-  await expect.poll(() => param("item")).toBeNull();
-  await expect.element(page.getByRole("tab", { name: en.filters.heading })).toHaveFocus();
 });
