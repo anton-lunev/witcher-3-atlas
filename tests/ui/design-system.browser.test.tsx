@@ -144,23 +144,14 @@ test("the dialog's backdrop is black at 0.9 with no blur (sections 4.2, 6.2)", a
   ]);
 });
 
-test("a selected row shows the map selection pulsing every 1.25 s, and reduced motion stops it (sections 4.6, 8)", async () => {
+test("a selected row shows the map selection frame steadily, without a pulse (owner, 2026-12-11)", async () => {
   await render(
     <div className="w3-sel-map" aria-selected="true" data-testid="row">
       {LABEL}
     </div>,
   );
-  const after = () => getComputedStyle(page.getByTestId("row").element(), "::after");
-  expect([
-    after().visibility,
-    after().animationName,
-    after().animationDuration,
-    after().animationDirection,
-  ]).toEqual(["visible", "w3-pulse", "0.625s", "alternate"]);
-  await cdp().send("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-  });
-  await expect.poll(() => after().animationDuration).toBe("0s");
+  const after = getComputedStyle(page.getByTestId("row").element(), "::after");
+  expect([after.visibility, after.animationName, after.opacity]).toEqual(["visible", "none", "1"]);
 });
 
 test("forced colors outlines a shown legend row and distinguishes a hidden label", async () => {

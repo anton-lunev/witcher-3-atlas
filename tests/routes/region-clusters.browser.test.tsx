@@ -236,6 +236,8 @@ test("Escape closes only the card, with the focus on the map or in the card", as
   await userEvent.keyboard("{Escape}");
   await expect.element(shown).not.toBeInTheDocument();
   expect(sel()).toBe(west);
+  // A second click on the same spot within 250 ms is the second half of a double click.
+  await wait(300);
   await userEvent.click(map(), at(200, 200, 2));
   await expect.element(shown).toBeVisible();
   shown
@@ -287,6 +289,7 @@ test("Tab moves from the map into the card, Escape takes the focus back, and Ent
   await userEvent.keyboard("{Escape}");
   await expect.element(shown).not.toBeInTheDocument();
   expect(document.activeElement).toBe(map().element());
+  await wait(300);
   await userEvent.click(map(), at(200, 200, 2));
   await expect.element(shown).toBeVisible();
   await userEvent.keyboard("{Tab}");

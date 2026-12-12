@@ -34,9 +34,8 @@ const assertControl = (surface: Element, label = surface) => {
   expect(style.borderTopWidth).toBe("1px");
   expect(colour).toBe(token("control-text"));
   expect(ratio(parse(colour), parse(style.backgroundColor))).toBeGreaterThanOrEqual(4.5);
-  expect(ratio(parse(style.borderTopColor), parse(style.backgroundColor))).toBeGreaterThanOrEqual(
-    3,
-  );
+  // The edge is the panel frame's colour (owner, 2026-12-11); the frame art and label mark the control.
+  expect(style.borderTopColor).toBe(token("frame"));
 };
 
 const box = (element: Element) => element.getBoundingClientRect();

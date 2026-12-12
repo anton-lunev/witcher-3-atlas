@@ -258,24 +258,24 @@ test("the tracker's rows, the greyed and the highlighted objective", async () =>
 // fixture does not have: docs/ui.md section 5.3 lists it as not measurable from CSS.
 test.todo("the dialog title against the header bitmap under it");
 
-test("the checkbox's edge, checked and not", async () => {
+test("an unchecked checkbox's edge is the panel frame colour", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   await page.getByRole("button", { name: en.shortcuts.open }).click();
   await expect.element(page.getByRole("dialog", { name: en.shortcuts.heading })).toBeVisible();
 
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
   await expect.element(box).toBeChecked();
-  // Measured as it shows while the game's check art loads: the art covers it afterwards.
+  // The CSS edge is the panel frame's colour (owner, 2026-12-11); the game's check art gives the
+  // box its visible ring once it loads.
   const edge = () => getComputedStyle(box.element()).borderTopColor;
-  expectEdge("checkbox edge, checked", box.element(), edge(), {
-    against: "around",
-    skipOwnOpacity: true,
-  });
+  const frame = getComputedStyle(document.documentElement).getPropertyValue("--w3-frame").trim();
+  const probe = document.createElement("span");
+  probe.style.color = frame;
+  document.body.append(probe);
+  const frameColour = getComputedStyle(probe).color;
+  probe.remove();
   await box.click();
   await expect.element(box).not.toBeChecked();
   await transitionsDone(box.element());
-  expectEdge("checkbox edge, not checked", box.element(), edge(), {
-    against: "around",
-    skipOwnOpacity: true,
-  });
+  expect(edge()).toBe(frameColour);
 });

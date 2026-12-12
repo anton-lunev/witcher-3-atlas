@@ -232,13 +232,21 @@ const mount = async ({
   };
 };
 
-test("a tap receives feedback before OpenLayers commits a single click", async () => {
+test("a tap on a pin selects it at once, without a press ring or the double-click wait", async () => {
   const { target, tap, log } = await mount();
   tap(100, 100);
-  expect(target.hasAttribute("data-map-press")).toBe(true);
-  expect(log).toEqual([]);
-  await expect.poll(() => log).toEqual([`select:${SIGN}`]);
+  expect(log).toEqual([`select:${SIGN}`]);
   expect(target.hasAttribute("data-map-press")).toBe(false);
+});
+
+test("a double click on a pin chooses it once, and one on empty map keeps the selection", async () => {
+  const { target, log, at } = await mount();
+  await userEvent.dblClick(target, at(100, 100));
+  await wait(400);
+  expect(log).toEqual([`select:${SIGN}`]);
+  await userEvent.dblClick(target, at(0, 60));
+  await wait(400);
+  expect(log).toEqual([`select:${SIGN}`]);
 });
 
 test("a click on a pin selects it, and on an entrance with a floor goes inside with the entrance", async () => {
@@ -341,6 +349,8 @@ test("Escape closes a dialog before closing a pinned card", async () => {
     features: [feature("one", "NoticeBoard", 100, 100), feature("two", "PlayerStash", 100, 100)],
   });
   cards.length = 0;
+  // The first moveend can still be on its way, and a moving map closes the card.
+  await wait(300);
   tap(100, 100);
   await expect.poll(() => cards).toEqual(["pin:onetwo"]);
   const dialog = document.createElement("dialog");
@@ -463,10 +473,14 @@ test("a pinned card closes when the map moves and on Escape", async () => {
     features: [feature("one", "NoticeBoard", 100, 100), feature("two", "PlayerStash", 100, 100)],
   });
   cards.length = 0;
+  // The first moveend can still be on its way, and a moving map closes the card.
+  await wait(300);
   tap(100, 100);
   await expect.poll(() => cards).toEqual(["pin:onetwo"]);
   view.setCenter([5, 5]);
   await expect.poll(() => cards).toEqual(["pin:onetwo", "pin:none"]);
+  // A second tap this close within 250 ms is the second half of a double tap.
+  await wait(300);
   tap(105, 105);
   await expect.poll(() => cards.at(-1)).toBe("pin:onetwo");
   await userEvent.keyboard("{Escape}");
@@ -555,11 +569,11 @@ test("a view change before the render frame cannot publish the old pointer hit",
   expect(tips).toEqual([]);
 });
 
-test("singleclick hits its own pixel synchronously with a hover still queued", async () => {
+test("a click hits its own pixel synchronously with a hover still queued", async () => {
   const { map, move, pointer, log, tips } = await mount();
   map.renderSync();
   move(-100, -100);
-  map.dispatchEvent(new MapBrowserEvent("singleclick", map, pointer(100, 100)));
+  map.dispatchEvent(new MapBrowserEvent("click", map, pointer(100, 100)));
   expect(log).toEqual([`select:${SIGN}`]);
   expect(tips).toEqual([]);
 });

@@ -6,19 +6,6 @@
   contain: layout style paint;
 }
 
-.atlas-map[data-map-press]::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  left: var(--press-x);
-  top: var(--press-y);
-  translate: -50% -50%;
-  width: 2.75rem;
-  aspect-ratio: 1;
-  border: var(--w3-line) solid var(--w3-text-active);
-  border-radius: 50%;
-}
-
 /* A pin or cluster under the pointer takes a click (docs/ui.md section 12). */
 .atlas-map[data-over-pin] {
   cursor: pointer;

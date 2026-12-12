@@ -2,7 +2,6 @@ import type OlMap from "ol/Map";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { canPrefetch } from "../data/prefetch.ts";
 import { firstTile } from "./first-tile.ts";
-import { createOverviewLayer } from "./layers.ts";
 import { baseMap, tileGridFor, tileUrl } from "./region.ts";
 
 export function adjacentTiles(
@@ -27,28 +26,12 @@ export function adjacentTiles(
   });
 }
 
-export function showOverview(map: OlMap, region: LoadedRegion) {
+// No low-resolution stand-in under the first frame (owner, 2026-12-11: the blurry image blinking
+// before the map looked broken). Once the first frame is complete, the next zoom levels warm up.
+export function warmNextTiles(map: OlMap, region: LoadedRegion) {
   const view = map.getView();
-  const base = baseMap(region.manifest)?.base;
-  const resolution = view.getResolution();
-  const zoom =
-    base && resolution !== undefined ? tileGridFor(base).getZForResolution(resolution) : 0;
-  const level = base?.levels.find((each) => each.z === zoom);
-  // A second copy of level zero doubles its opacity. A coarse underlay bleeds through sparse levels.
-  let overview =
-    zoom > 0 && level?.absent.length === 0 && firstTile(region) !== undefined
-      ? createOverviewLayer(region, view.getProjection())
-      : undefined;
-  overview?.setZIndex(-1);
-  overview?.setMap(map);
   let idle: number | undefined;
-  const remove = () => {
-    overview?.setMap(null);
-    overview?.dispose();
-    overview = undefined;
-  };
   map.once("rendercomplete", () => {
-    remove();
     if (typeof requestIdleCallback !== "function" || !canPrefetch()) return;
     idle = requestIdleCallback(() => {
       const center = view.getCenter();
@@ -64,6 +47,5 @@ export function showOverview(map: OlMap, region: LoadedRegion) {
   });
   return () => {
     if (idle !== undefined) cancelIdleCallback(idle);
-    remove();
   };
 }

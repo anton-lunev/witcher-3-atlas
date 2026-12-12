@@ -448,37 +448,50 @@ export function attachMapInteractions(
     hoverFrame ??= requestAnimationFrame(updateHover);
   };
 
-  // OpenLayers waits for a possible double click before it dispatches singleclick.
-  const pressed = ({ pixel }: MapBrowserEvent) => {
-    const [x, y] = pixel;
-    if (x === undefined || y === undefined) return;
-    element.style.setProperty("--press-x", `${x}px`);
-    element.style.setProperty("--press-y", `${y}px`);
-    element.toggleAttribute("data-map-press", true);
-  };
-  const release = () => {
-    element.removeAttribute("data-map-press");
-  };
-  const onSingleClick = (event: MapBrowserEvent): void => {
-    release();
-    const hit = pinAt(map, event.pixel);
-    const start = hit === undefined ? startAt(map, event.pixel) : undefined;
+  // A pin, name or quest start answers the first click; OpenLayers holds singleclick about 250 ms
+  // for a double click. Only an empty click waits, so a double-click zoom keeps the selection.
+  const chosen = (pixel: number[]) => {
+    const hit = pinAt(map, pixel);
+    const start = hit === undefined ? startAt(map, pixel) : undefined;
     const quest = start === undefined ? undefined : startTarget(map, start)?.quest;
+    const pin =
+      quest !== undefined
+        ? undefined
+        : (hit?.pin ??
+          map.forEachFeatureAtPixel(pixel, (name) => name, { layerFilter: isPlaceLabelLayer }));
+    return { hit, quest, pin };
+  };
+  // Pointer events report no click count, so the second click of a double click is told by time
+  // and place, with OpenLayers' own 250 ms and a touch slop.
+  let lastChoice: { readonly time: number; readonly pixel: number[] } | undefined;
+  // OpenLayers sends click and singleclick with the same pointerdown, and a card the click opened
+  // can change what lies under it by then.
+  let answered: Event | undefined;
+  const onClick = (event: MapBrowserEvent): void => {
+    const time = event.originalEvent.timeStamp;
+    const [x = 0, y = 0] = event.pixel;
+    const [lastX = 0, lastY = 0] = lastChoice?.pixel ?? [];
+    const repeated =
+      lastChoice !== undefined &&
+      time - lastChoice.time < 250 &&
+      Math.hypot(x - lastX, y - lastY) < 16;
+    if (repeated) return;
+    const { hit, quest, pin } = chosen(event.pixel);
+    if (quest !== undefined || pin !== undefined) {
+      lastChoice = { time, pixel: event.pixel };
+      answered = event.originalEvent;
+    }
     if (quest !== undefined) {
       closeCard();
       handlers.onSelectStart(quest);
       return;
     }
-    const pin =
-      hit?.pin ??
-      map.forEachFeatureAtPixel(event.pixel, (name) => name, {
-        layerFilter: isPlaceLabelLayer,
-      });
-    const members = pin === undefined ? [] : clusterMembers(pin);
+    if (pin === undefined) return;
+    const members = clusterMembers(pin);
     const [only] = members;
     // A group's card lists its pins; choosing one zooms in only as far as the group needs
     // (docs/ui.md section 12).
-    if (hit !== undefined && pin !== undefined && members.length > 1) {
+    if (hit !== undefined && members.length > 1) {
       pinCard(pin);
       return;
     }
@@ -490,6 +503,13 @@ export function attachMapInteractions(
     const floor = handlers.floorOf(only);
     if (floor === undefined) handlers.onSelect(only);
     else handlers.onGoInside(floor, only);
+  };
+  const onSingleClick = (event: MapBrowserEvent): void => {
+    if (event.originalEvent === answered) return;
+    const { quest, pin } = chosen(event.pixel);
+    if (quest !== undefined || pin !== undefined) return;
+    closeCard();
+    handlers.onSelect(undefined);
   };
 
   const clearHover = (): void => {
@@ -522,8 +542,7 @@ export function attachMapInteractions(
 
   const keys = [
     map.on("pointermove", onPointerMove),
-    map.on("click", pressed),
-    map.on("dblclick", release),
+    map.on("click", onClick),
     map.on("singleclick", onSingleClick),
     map.on("movestart", onMoveStart),
     // OpenLayers emits movestart during rendering, after an already queued hover can run.
@@ -534,7 +553,6 @@ export function attachMapInteractions(
   document.addEventListener("keydown", onDocumentKey);
   element.addEventListener("keydown", onTargetKey);
   return () => {
-    release();
     unByKey(keys);
     viewport.removeEventListener("pointerleave", clearHover);
     viewport.removeEventListener("pointerdown", clearHover);

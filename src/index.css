@@ -252,7 +252,7 @@
   --w3-arrow: #929292;
   --w3-arrow-tab: #9a8a72;
   --w3-control-fill: var(--w3-panel-solid);
-  --w3-control-edge: var(--w3-arrow-tab);
+  --w3-control-edge: var(--w3-frame);
   --w3-control-text: var(--w3-text-select);
   --w3-dialog-line: #423831;
   --w3-scroll-track: rgb(56 75 94 / 0.12);
@@ -329,10 +329,6 @@
   --w3-size-tab: 16px;
   /* The band's ragged edge and top rule stay unstretched (docs/ui.md section 12). */
   --w3-tab-band-slice: 10;
-
-  --w3-pulse-map: 1.25s;
-  --w3-pulse-journal: 1.17s;
-  --w3-pulse-check: 1.46s;
 
   --background: var(--w3-screen);
   --foreground: var(--w3-text);
@@ -707,39 +703,30 @@
     border-image-width: calc(var(--_slice) * var(--w3-line));
     border-image-repeat: stretch;
     visibility: hidden;
-    --_low: 0.4;
-    animation: w3-pulse calc(var(--_period) / 2) ease-in-out infinite alternate;
   }
   .w3-sel-map::after {
     --_src: var(--w3-frame-select-map);
     --_slice: var(--w3-frame-select-map-slice);
-    --_period: var(--w3-pulse-map);
   }
   .w3-sel-tracker::after {
     --_src: var(--w3-frame-select-tracker);
     --_slice: var(--w3-frame-select-tracker-slice);
-    --_period: var(--w3-pulse-map);
   }
   .w3-sel-journal::after {
     --_src: var(--w3-frame-select-journal);
     --_slice: var(--w3-frame-select-journal-slice);
-    --_period: var(--w3-pulse-journal);
   }
   .w3-sel-objective::after {
     --_src: var(--w3-frame-select-objective);
     --_slice: var(--w3-frame-select-objective-slice);
-    --_period: var(--w3-pulse-journal);
   }
   .w3-sel-header::after {
     --_src: var(--w3-frame-header-focus);
     --_slice: var(--w3-frame-header-focus-slice);
-    --_period: var(--w3-pulse-journal);
   }
   .w3-sel-check::after {
     --_src: var(--w3-frame-check-row);
     --_slice: var(--w3-frame-check-row-slice);
-    --_low: 0.41;
-    --_period: var(--w3-pulse-check);
   }
   :is(
       .w3-sel-map,
@@ -758,14 +745,14 @@
     )::after {
     visibility: visible;
   }
-  /* Harness hooks pin the selection pulse to its peak or trough for screenshots. */
+  /* Harness hooks for the design page: the selection frame at full or at its low alpha. */
   :is([data-pulse-frame="first"], [data-pulse-frame="first"] *)::after {
     animation: none;
     opacity: 1;
   }
   :is([data-pulse-frame="lowest"], [data-pulse-frame="lowest"] *)::after {
     animation: none;
-    opacity: var(--_low, 0.4);
+    opacity: 0.4;
   }
 }
 
@@ -784,12 +771,6 @@
     background-repeat: no-repeat;
     /* Keep the stretched vignette bitmap on its own GPU compositor layer over the live canvas. */
     will-change: transform;
-  }
-}
-
-@keyframes w3-pulse {
-  to {
-    opacity: var(--_low);
   }
 }
 

@@ -59,7 +59,7 @@ Lines:
 |---|---|---|---|
 | `--w3-frame` | `#45362d` | game files (map panel frame lines and dividers) | shadcn `border`, the cluster badge's ring |
 | `--w3-edge` | `#5a483b` | game files (check box ring, overlay 403) | Game check box artwork |
-| `--w3-control-edge` | `--w3-arrow-tab` (`#9a8a72`) | game tab label colour | Control outline and shadcn `input` |
+| `--w3-control-edge` | `--w3-frame` (`#45362d`) | game panel frame line (owner, 2026-12-11: a control's edge matches the panel frame) | Control outline and shadcn `input` |
 | `--w3-selection` | `#ffffff` | game files (selection frames 611, 112, 406) | Selection frames (pulsing) |
 | `--w3-arrow` | `#929292` | game files (legend row arrows) | Legend arrows |
 | `--w3-arrow-tab` | `#9a8a72` | game files (tab label colour) | Control outline and selected tab band fallback |
@@ -150,9 +150,6 @@ Type and motion:
 | `--w3-cap` | `0.707` | screenshot (cap height of the game face divided by its size) |
 | `--w3-type-scale` | `1`; `0.8` below 48 rem | atlas: the atlas's own text on phones (section 3.4) |
 | `--w3-tracking` | `0em` | game files (letter spacing 0 in most fields) |
-| `--w3-pulse-map` | `1.25s` | game files (selection pulse 611: 30 frames at 24 fps) |
-| `--w3-pulse-journal` | `1.16667s` | game files (journal selection 112: 35 frames at 30 fps) |
-| `--w3-pulse-check` | `1.45833s` | game files (check box row 406: 35 frames at 24 fps) |
 
 shadcn variables:
 
@@ -182,11 +179,11 @@ The stylesheet is `src/index.css`; read the values there. It replaces the file `
 - the imports (Tailwind CSS, `tw-animate-css`, shadcn's Tailwind layer and the Sofia Sans Condensed variable face) and a `dark` variant that always applies, since the atlas is dark only;
 - `@theme inline`: shadcn's contract with the fonts pointed at the atlas family, the `--color-w3-*` colour utilities of section 2.1, and the atlas's spacing, size and type tokens;
 - `@theme` with `--font-w3`, not inline, so script can read it (the map's canvas does);
-- `:root`: the tokens of section 2.2, rounded as section 2.4 says, the shadcn variables, the type sizes `--w3-size-*` and the pulse periods, and below 48 rem the type scale's step (section 3.4);
+- `:root`: the tokens of section 2.2, rounded as section 2.4 says, the shadcn variables and the type sizes `--w3-size-*`, and below 48 rem the type scale's step (section 3.4);
 - `@layer base`: page defaults and the per-language font stacks of section 3.2;
 - the `w3-type-*` utilities of section 3 and `w3-pin-label` (sections 4.5 and 11.4);
 - `@layer components`: the nine-slice game frames of section 4.1 on pseudo-elements, the row band and the selection frames of sections 4.2 and 4.6, with one eased pulse shared by the three periods;
-- the vignette (section 9.2), the `w3-pulse` keyframes, the forced-colours and focus rules (section 10), the dialog backdrop (section 6.2), reduced motion (section 8) and `w3-focus-held` for the fidelity captures.
+- the vignette (section 9.2), the forced-colours and focus rules (section 10), the dialog backdrop (section 6.2), reduced motion (section 8) and `w3-focus-held` for the fidelity captures.
 
 The English and Russian build uses `@fontsource-variable/sofia-sans-condensed` 5.3.1 in place of `@fontsource-variable/geist`. Its licence is SIL Open Font License 1.1.
 
@@ -325,15 +322,8 @@ worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face 
 
 ### 4.6 Selection
 
-- A selected row shows the game's white double frame, pulsing. The game holds each frame's alpha for one frame; the table gives its values. The atlas draws one eased pulse with the same period and low point, rounded as section 2.4 says (1.25 s, 1.17 s and 1.46 s; low points 0.4 and 0.41):
-
-| Pulse | Frames at fps | Period | Alpha |
-|---|---|---|---|
-| Map (611): legend row, tracker, the atlas's search field | 30 at 24 | 1.25 s | 1 → 0.398 (frame 15) → 1, linear |
-| Journal (112): quest row, objective row | 35 at 30 | 1.16667 s | 1 → 0.398 (frame 17) → 1, linear |
-| Check box row (406) | 35 at 24 | 1.45833 s | 1 → 0.41 → 1 |
-
-- The group header's focus frame is the journal selection sprite 112 and pulses with it.
+- A selected row shows the game's double selection frame, steady. The game pulses it; the atlas does not (owner, 2026-12-11: an open or active control must not flicker). Map frame 611: legend row, tracker, search field and region menu; journal frame 112: quest and objective rows; check box row 406.
+- The group header's focus frame is the journal selection sprite 112.
 - Keyboard focus shows the selection frame of the focused row, and every focusable element also gets the 2 px accent outline (section 10).
 - Selection uses only `aria-selected="true"`, `aria-current="true"`, `aria-pressed="true"`, `data-selected`, or a checked child input. Never a class, so the state is the accessible state.
 
@@ -346,12 +336,12 @@ The states are the game's timeline states of each element; "run time" marks a st
 | Element | Rest | Pointer over | Pressed | Selected or open | Disabled | Other |
 |---|---|---|---|---|---|---|
 | Tab | label `#9a8a72`, icon | as rest | as rest | selected bands bitmap, label `#000000` | disabled icon, label `#000000` | new mark |
-| Legend row | band, icon, count badge, label | hover fill `#211f1d` | hover fill | white frame, map pulse and accent outline | — | hidden pin type: muted label and dimmed icon |
+| Legend row | band, icon, count badge, label | hover fill `#211f1d` | hover fill | white frame, map frame and accent outline | — | hidden pin type: muted label and dimmed icon |
 | Group header | band `#0e0d0c`, frame `#1f1916`, label `#a08968` | band `#211f1d` | band `#000000`, frame `#352a23`, label `#a08968` | band `#000000`, frame `#352a23`, label `#ede0ce`, arrow up | — | focused: the focus frame |
-| Quest row | gradient, crest, title by colour rule | gradient drawn twice | selection frame | journal pulse | — | tracked: tracked background and the track indicator; succeeded, failed markers; new marker never shown on a quest row (run time: `QuestItemRenderer.UpdateIcons` does not call the base method) |
-| Objective row | check frame, text `#a9a598` | hover background | — | white frame, journal pulse, text `#ffffff` | — | tracked ring, done and failed markers |
+| Quest row | gradient, crest, title by colour rule | gradient drawn twice | selection frame | journal frame | — | tracked: tracked background and the track indicator; succeeded, failed markers; new marker never shown on a quest row (run time: `QuestItemRenderer.UpdateIcons` does not call the base method) |
+| Objective row | check frame, text `#a9a598` | hover background | — | white frame, text `#ffffff` | — | tracked ring, done and failed markers |
 | Tracker objective | band, `#dfdede`, whole row at alpha 0.5 | — | — | highlighted: track indicator, `#f0be38`, alpha 1 | — | — |
-| Check box | ring `#5a483b` | — | — | check `#b0aaa4`, with the atlas's tick `#040404` | — | row selection: check box pulse |
+| Check box | ring `#5a483b` | — | — | check `#b0aaa4`, with the atlas's tick `#040404` | — | row selection: check box frame |
 | Key cap | ring and face `#191919` | — | — | — | the game's DISABLED_ALPHA 0.4 | — |
 | Dialog | frame, header bitmap, title, message, input area | — | — | — | — | backdrop 0.898 |
 
@@ -368,7 +358,7 @@ WCAG 2.2 ratios, computed for this revision. Translucent surfaces are composited
 | `#ede0ce` open header | on `#000000` | 16.15 |
 | `#ebe3d9` control text | control fill `#0e0d0c` | 15.28 |
 | `#a08968` field placeholder | control fill | 5.80 |
-| `#9a8a72` control edge | control fill | 5.78 |
+| `#45362d` control edge | control fill | decorative, no contrast requirement |
 | `#ff9900` framed-control focus | dark inner line `#000000` | 9.81 |
 | `#b8aa98` tooltip body | panel over light map | 7.31 |
 | `#a9a598` objectives | panel over light map | 6.74 |
@@ -398,7 +388,6 @@ The atlas draws the game's colours. These fail WCAG 2.2 where they appear:
 | Failed quest title `#9c1509` | Journal list | 2.33 | Drawn as the game; the failed state is also the failed marker and hidden text for screen readers |
 | Done objective `#6b6a69` | Journal objectives | 3.60 | Drawn as the game; the done marker and hidden text carry the state |
 | Second line `#7f7f7f` | Quest rows | 4.15 over the light map, 4.85 on the solid panel | Drawn as the game; the journal's rows sit on dark panels, not over the map |
-| Selection pulse low point 0.398 | Every selection | decorative | The focus indicator is the accent outline, not the pulse |
 | Tracker rows not highlighted `#dfdede`, the whole row at alpha 0.5 | Tracker over the map | 2.94 over the light map | Since the 2026-12-09 critique (M4) the tracker sits on the solid panel and its rows are fully opaque: 15.3 |
 
 `tests/contrast/contrast.browser.test.tsx` composites computed text colours and control edges against the two backgrounds in section 5.2. The warm outline clears 3:1 on the CSS checkbox and the common control fill. A dark inner line lets the orange focus indicator read over the light map. The muted search placeholder and cream input text clear 4.5:1 on the solid fill.
@@ -474,7 +463,7 @@ Atlas element, section 12. The 50 px search field keeps the game's `frameInput` 
 
 The field is a UI SDK `Autocomplete`: MiniSearch ranks the results (`filter={false}`), the first is highlighted (`autoHighlight`), and the arrow keys stop at either end (`loop={false}`). A person's choice arrives with its item. An agent's `setValue` names a result by its option's name, by its own name or pin id when no other result has it, or by its key; the box looks names up only for an agent, so typed text never chooses. An agent may name a result before the index has loaded: the choice waits for it. An agent's query lists every result up to the limit below, so its list has no Show all; an agent that names an item opens its item view (section 6.22), and the field then holds the item's option name, since an agent's value has to change to take. Once typing pauses, the result count is announced through `search.resultCount`: the rows the lists reach, at most 200 a group. The list is the component's popup in the top layer, right under the field and as wide as it, at every width: below 64 rem it lies over the map and the panels on the glass fill (section 4.2), so nothing under it reads through the translucent rows, and it scrolls inside the room the visual viewport leaves below the field (section 9.4). From 64 rem it scrolls inside `--search-results-max-height` when the page sets it. "Nothing found" (`search.noResults`) is the component's empty status, a row right under the field and as wide as it, in `--w3-sub` on the glass fill, at every width. It lies over what follows the field, as the list does (2026-12-10, M3 of the Fable critique: inside the field's frame it was squeezed against the typed text). While the index loads it reads `search.loading`, `search.failed` if the file does not load, and `search.unavailable` for an extract that has no search file at all. It sits outside the popup so it is in the page before its message. Leaving the field hides both suggestions and status messages and keeps the query. Returning to an unmatched query shows its status again. Escape clears a pending, failed or unmatched query just as it clears a visible list. The next Escape reaches the page. An input method keeps its own Escape.
 
-Hover. The field lightens and its placeholder becomes clearer. Results brighten on the legend hover fill, with the map selection pulse on the highlighted option.
+Hover. The field lightens and its placeholder becomes clearer. Results brighten on the legend hover fill, with the map selection frame on the highlighted option.
 
 Search covers every region from every page, the world view included (section 6.16). The extractor writes what it finds into one file (`docs/data-sources.md`, Search index), about 118 KB gzipped on build 5.0.0.1145604; the field asks for it on its first focus or keystroke, never with the page, and builds the MiniSearch index from the page's strings (about 20 ms, then about 2 ms a query on that build). The results come in groups, in this order: places (the regions themselves, which open their map, then pins), quests, merchants and characters (merchants and Gwent players), items, Gwent cards. Within a group MiniSearch ranks them, a short name before a longer one that contains it, and the page's own region first among equals. Each group shows its first five results (`GROUP_PREVIEW`), then an option "Show all N …" that lists the rest in place and keeps the typed text, with the first row it adds highlighted (not the top of the list, which a key press would have left); typing again folds the groups back.
 
