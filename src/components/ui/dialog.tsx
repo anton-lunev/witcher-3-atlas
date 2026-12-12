@@ -5,7 +5,7 @@ import * as DialogPrimitive from "@ui-sdk/react/dialog";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "./button.tsx";
 import { XIcon } from "lucide-react";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Dialog>) {
@@ -71,9 +71,9 @@ function DialogContent({
         {children}
         {showCloseButton && (
           <DialogPrimitive.DialogClose
-            render={<Button variant="ghost" className="absolute top-2 right-2 size-7 p-0" />}
+            className={cn(buttonVariants({ variant: "header" }), "absolute top-2 right-2 size-7")}
           >
-            <XIcon />
+            <XIcon className="size-4" />
             <span className="sr-only">Close</span>
           </DialogPrimitive.DialogClose>
         )}
@@ -107,7 +107,9 @@ function DialogFooter({
     >
       {children}
       {showCloseButton && (
-        <DialogPrimitive.DialogClose render={<Button />}>Close</DialogPrimitive.DialogClose>
+        <DialogPrimitive.DialogClose className={buttonVariants()}>
+          Close
+        </DialogPrimitive.DialogClose>
       )}
     </div>
   );

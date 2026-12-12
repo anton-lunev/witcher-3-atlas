@@ -25,9 +25,6 @@ const buttonVariants = cva(
         tile: "w3-control w3-frame w3-sel-map grid size-12 place-items-center",
         corner:
           "w3-control w3-sel-map grid size-9 place-items-center lg:size-10 pointer-coarse:size-11 aria-pressed:text-w3-bright",
-        // Only the generated dialog's unused close button still draws this.
-        ghost:
-          "group/button bg-clip-padding inline-flex justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium whitespace-nowrap active:not-aria-[haspopup]:translate-y-px hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50 disabled:hover:bg-transparent disabled:hover:text-w3-disabled aria-disabled:hover:bg-transparent aria-disabled:hover:text-w3-disabled [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 h-8 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
       },
       size: {
         default: "",
