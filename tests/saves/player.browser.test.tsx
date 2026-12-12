@@ -15,12 +15,11 @@ import { markerRotation, PLAYER_OVERLAY } from "../../src/saves/player-layer.ts"
 import { openRegion, param, prepare } from "../agent/fixture.ts";
 import { atRest, quiet, serve } from "../browser.ts";
 import { historyIndex, openApp, restoreUrl } from "../open-app.ts";
-import { clearSaves, PLAYER, SAVE_FILES, saveSource, storeSave } from "./save-fixture.ts";
+import { clearSaves, holdFile, PLAYER, SAVE_FILES, saveSource, storeSave } from "./save-fixture.ts";
 
 let added: MockInstance<OlMap["addLayer"]>;
 beforeEach(async () => {
   await prepare();
-  await clearSaves();
   serve(SAVE_FILES);
   added = vi.spyOn(OlMap.prototype, "addLayer");
 });
@@ -46,11 +45,14 @@ const playerLayer = () =>
     | VectorLayer<VectorSource<Feature<Point>>>
     | undefined;
 const marker = () => playerLayer()?.getSource()?.getFeatures()[0];
+const openWithPlayer = async () => {
+  await storeSave();
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+};
 const follow = () => page.getByRole("button", { name: en.save.followPlayer });
 
 test("the marker sits on the player, turned by the save's yaw as the game's map turns it", async () => {
-  await storeSave();
-  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openWithPlayer();
   await expect
     .poll(() => marker()?.getGeometry()?.getCoordinates(), FOLLOWED)
     .toEqual([PLAYER.x, PLAYER.y]);
@@ -58,7 +60,6 @@ test("the marker sits on the player, turned by the save's yaw as the game's map 
   const image = style instanceof Style ? style.getImage() : undefined;
   // A yaw of 90 faces west: the game draws its pin at -yaw, clockwise.
   expect(image?.getRotation()).toBeCloseTo(-Math.PI / 2);
-  expect(markerRotation(90)).toBeCloseTo(-Math.PI / 2);
   expect(markerRotation(-45)).toBeCloseTo(Math.PI / 4);
 });
 
@@ -89,20 +90,11 @@ test("the marker remeasures the label when a pending map font arrives", async ()
 
 test("the marker waits for the game's Player art, so no stand-in shows first", async () => {
   const symbols = "data/pins/symbols.5555555555555555.json";
-  let answer: (response: Response) => void = () => {};
-  const held = new Promise<Response>((resolve) => {
-    answer = resolve;
-  });
   const fetched = serve({
     ...SAVE_FILES,
     "/atlas.json": { ...(SAVE_FILES["/atlas.json"] as object), pinSymbols: symbols },
   });
-  const served = fetched.getMockImplementation();
-  fetched.mockImplementation((input, init) =>
-    String(input instanceof Request ? input.url : input).endsWith(symbols)
-      ? held
-      : (served?.(input, init) ?? Promise.reject(new Error("no fetch"))),
-  );
+  const answer = holdFile(fetched, symbols);
   await storeSave();
   await openApp("/fixture-land?x=0&y=0&res=1");
   await expect.poll(() => playerLayer(), FOLLOWED).toBeDefined();
@@ -127,8 +119,7 @@ test("a world the atlas doesn't map draws no marker and offers no Follow player"
 
 test("Manual marks only hides the marker", async () => {
   localStorage.setItem("atlas.saveChoice", JSON.stringify({ mode: "manual" }));
-  await storeSave();
-  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openWithPlayer();
   await quiet();
   expect(marker()).toBeUndefined();
 });
@@ -193,8 +184,7 @@ test("the first follow from the whole region zooms in to a middle level, never t
 
 test("a new snapshot moves a following map, and a selection stops it", async () => {
   localStorage.setItem("atlas.followPlayer", "true");
-  await storeSave();
-  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openWithPlayer();
   await expect.poll(() => param("x"), FOLLOWED).toBe(String(PLAYER.x));
   await storeSave(saveSource({ syncedAt: 2, player: { ...saveSource().player, x: -60, y: 10 } }));
   await expect.poll(() => [param("x"), param("y")], FOLLOWED).toEqual(["-60", "10"]);
@@ -243,8 +233,7 @@ const overMap = () => regionMap().getTargetElement()?.getBoundingClientRect() ??
 test("on a phone Follow puts the player in the map above the sheet, not under it", async () => {
   localStorage.setItem("atlas.followPlayer", "true");
   await page.viewport(390, 844);
-  await storeSave();
-  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openWithPlayer();
   const handle = page.getByRole("button", { name: en.layout.handle });
   await handle.click();
   await expect.poll(() => handle.element().getAttribute("data-snap-point")).toBe("0.5");
@@ -262,8 +251,7 @@ test("on a phone Follow puts the player in the map above the sheet, not under it
 
 test("in a landscape phone Follow stays on and puts the player clear of the controls over the map", async () => {
   await page.viewport(844, 390);
-  await storeSave();
-  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await openWithPlayer();
   await quiet();
   // Turned on once the page has settled: the side layout resizes the map while it opens.
   const ends = restingMoveEnds();

@@ -10,7 +10,19 @@ import {
 } from "../../src/saves/save-store.ts";
 import { atlasBuildOf } from "../../src/state/progress-model.ts";
 import { CATALOG_FILES } from "../agent/fixture.ts";
-import { layerOf, manifestOf } from "../browser.ts";
+import { layerOf, manifestOf, type serve, urlOf } from "../browser.ts";
+
+export const holdFile = (served: ReturnType<typeof serve>, path: string) => {
+  let resolve: (response: Response) => void = () => {};
+  const promise = new Promise<Response>((answer) => {
+    resolve = answer;
+  });
+  const respond = served.getMockImplementation()!;
+  served.mockImplementation((input, init) =>
+    urlOf(input).endsWith(path) ? promise : respond(input, init),
+  );
+  return resolve;
+};
 
 export const PLAYER = { x: 40, y: -20, z: 3, yaw: 90 };
 export const CATALOG = "data/items/catalog.4444444444444444.json";

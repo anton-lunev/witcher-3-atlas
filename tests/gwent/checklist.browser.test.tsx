@@ -174,6 +174,7 @@ const total = (count: number) =>
   panel().getByText(fill(en.gwent.checklist.total, { owned: count, total: 5 }));
 
 const openChecklist = async () => {
+  await expect.element(page.getByRole("tablist", { name: en.layout.choose })).toBeVisible();
   await act({ ref: en.layout.choose, action: "setValue", args: ["gwent"] });
   await expect.element(panel()).toBeVisible();
 };
