@@ -35,7 +35,7 @@ import {
   CONTROL,
   CONTROL_FRAME,
   CONTROL_GAP,
-  CONTROL_INSET,
+  TOOLBAR_INSET,
   CONTROL_PAD_X,
   CONTROL_SIZE,
 } from "./classes.ts";
@@ -46,7 +46,7 @@ import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { useLayout } from "./layout.ts";
 import { MapKey } from "./MapKey.tsx";
 
-const ACTION = `${CONTROL} w3-sel-map relative cursor-pointer ${CONTROL_INSET} transition-colors ease-out focus-visible:after:visible`;
+const ACTION = `${CONTROL} w3-sel-map relative cursor-pointer ${TOOLBAR_INSET} transition-colors ease-out focus-visible:after:visible`;
 
 const LANGUAGE_BUTTON = `${ACTION} inline-flex w-11 items-center justify-center`;
 const MENU_ITEM = `${CONTROL_SIZE} flex cursor-pointer items-center ${CONTROL_PAD_X} pt-px w3-type-control transition-colors ease-out data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright`;

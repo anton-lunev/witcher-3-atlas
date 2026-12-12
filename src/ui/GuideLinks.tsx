@@ -8,7 +8,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { plainGameText } from "../data/names.ts";
 import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
-import { CONTROL, CONTROL_INSET, CONTROL_PAD_X_COMPACT } from "./classes.ts";
+import { CONTROL, CONTROL_INSET, CONTROL_PAD_X_COMPACT, TOOLBAR_INSET } from "./classes.ts";
 import { toggled } from "./FilterRow.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
@@ -97,7 +97,7 @@ export function GuideLinksSetting(): ReactNode {
         ref={trigger}
         aria-label={t("guides.settings")}
         title={t("guides.settings")}
-        className={`${CONTROL} w3-sel-map relative flex grow cursor-pointer items-center justify-center ${CONTROL_INSET} text-start transition-colors ease-out focus-visible:after:visible`}
+        className={`${CONTROL} w3-sel-map relative flex grow cursor-pointer items-center justify-center ${TOOLBAR_INSET} text-start transition-colors ease-out focus-visible:after:visible`}
       >
         {t("guides.settingsLabel")}
         <ExpanderArrow />
