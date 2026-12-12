@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import {
   Dialog as EntryDialog,
   DialogBackdrop,
@@ -55,15 +54,14 @@ export function GameDialog(props: {
 }
 
 export function GameDialogPanel(props: {
-  readonly size?: keyof typeof PANEL_SIZE;
-  readonly className?: string;
+  readonly size: keyof typeof PANEL_SIZE;
   readonly title: ReactNode;
   readonly children: ReactNode;
 }): ReactNode {
-  const size = props.size === undefined ? undefined : PANEL_SIZE[props.size];
+  const size = PANEL_SIZE[props.size];
   return (
-    <div className={cn(size?.box, props.className)}>
-      <div className={`${size?.fill ?? DIALOG_FILL} w3-frame-dialog relative text-w3-dialog-text`}>
+    <div className={size.box}>
+      <div className={`${size.fill} w3-frame-dialog relative text-w3-dialog-text`}>
         {/* The title has no frame of its own inside the dialog's (docs/ui.md §6.10, Header). */}
         <div className="min-h-21 px-1 pt-6 text-center">{props.title}</div>
         {props.children}

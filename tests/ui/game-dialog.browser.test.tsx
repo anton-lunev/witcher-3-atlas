@@ -4,6 +4,8 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import { DialogTitle } from "../../src/components/ui/dialog.tsx";
+import { i18nReady } from "../../src/i18n/i18n.ts";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import type { CopyLinkState } from "../../src/state/useCopyLink.ts";
 import { DIALOG_MESSAGE, DIALOG_TITLE } from "../../src/ui/classes.ts";
 import { EntryDialogShell, GameDialog, GameDialogPanel } from "../../src/ui/GameDialog.tsx";
@@ -25,7 +27,7 @@ function baseline(element: Element): number {
 test("the dialog draws no frame around its title and puts title and message where overlay 400 puts them, from the frame's top (section 6.10)", async () => {
   await render(
     <GameUiContext value={HEADER}>
-      <GameDialogPanel className="w-[600px]" title={<h2 className={DIALOG_TITLE}>Title</h2>}>
+      <GameDialogPanel size="message" title={<h2 className={DIALOG_TITLE}>Title</h2>}>
         <p className={DIALOG_MESSAGE}>Some text</p>
       </GameDialogPanel>
     </GameUiContext>,
@@ -80,16 +82,19 @@ test("a game dialog's content box adds nothing around its panel and stacks over 
   ]).toEqual(["0px", "0px", "rgba(0, 0, 0, 0)", "none", "50", "none"]);
   expect(document.activeElement).toBe(dialog.element());
   const panel = dialog.element().firstElementChild!.getBoundingClientRect();
+  expect(panel.width).toBe(720);
   expect(dialog.element().getBoundingClientRect().width).toBe(panel.width);
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
 });
 
 test("an entry dialog fills a phone, and Escape first closes a link waiting to be copied by hand", async () => {
+  await i18nReady;
   await page.viewport(390, 844);
-  const closed: Array<true> = [];
   function Entry() {
+    const [open, setOpen] = useState(true);
     const [state, setState] = useState<CopyLinkState>({ _tag: "manual", url: "https://x.test/a" });
+    if (!open) return null;
     return (
       <EntryDialogShell
         label="Entry"
@@ -98,7 +103,7 @@ test("an entry dialog fills a phone, and Escape first closes a link waiting to b
         copy={{ state, dismiss: () => setState({ _tag: "idle" }) }}
         width="xl"
         scroll="content"
-        onClose={() => closed.push(true)}
+        onClose={() => setOpen(false)}
       >
         <p>Body</p>
       </EntryDialogShell>
@@ -110,9 +115,13 @@ test("an entry dialog fills a phone, and Escape first closes a link waiting to b
   const box = dialog.element().getBoundingClientRect();
   expect([box.left, box.top, box.width, box.height]).toEqual([0, 0, 390, 844]);
   expect(getComputedStyle(dialog.element()).overflowY).toBe("auto");
+  const link = dialog.getByRole("textbox", { name: en.share.manual });
+  await expect.element(link).toHaveValue("https://x.test/a");
+  dialog.element().focus();
   await userEvent.keyboard("{Escape}");
-  expect(closed).toEqual([]);
+  await expect.element(link).not.toBeInTheDocument();
+  await expect.element(dialog).toBeVisible();
   await userEvent.keyboard("{Escape}");
-  expect(closed).toEqual([true]);
+  await expect.element(dialog).not.toBeInTheDocument();
   await page.viewport(1440, 900);
 });
