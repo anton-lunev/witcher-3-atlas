@@ -386,13 +386,7 @@ function LevelPicker(props: {
       {choices.toReversed().map(({ id, at }) => {
         const words = levelWords(t, at, i18n.resolvedLanguage);
         return (
-          <Toggle
-            key={id}
-            value={id}
-            aria-label={words}
-            title={words}
-            render={<button type="button" className={LEVEL_BUTTON} />}
-          >
+          <Toggle key={id} value={id} aria-label={words} title={words} className={LEVEL_BUTTON}>
             {at.place === "below" ? <ArrowDown aria-hidden="true" className={ARROW} /> : null}
             {at.place === "ground" ? <Minus aria-hidden="true" className={ARROW} /> : null}
             {at.place === "above" ? <ArrowUp aria-hidden="true" className={ARROW} /> : null}

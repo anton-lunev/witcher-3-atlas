@@ -4,7 +4,7 @@ import { CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button as TextButton, buttonVariants } from "../components/ui/button.tsx";
+import { Button as TextButton } from "../components/ui/button.tsx";
 import { textOf } from "../data/names.ts";
 import type { ObjectiveId, Quest, StringsFile } from "../data/schema.ts";
 import { found, objectiveProgressKey } from "../state/progress-model.ts";
@@ -27,13 +27,12 @@ export function TrackerTitle(props: {
     </>
   );
   if (props.toggle === undefined) return <p className={titleClass}>{content}</p>;
-  const className = `${titleClass} flex cursor-pointer items-start justify-end border-0 bg-clip-border transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright aria-expanded:bg-w3-panel aria-expanded:text-w3-title aria-expanded:hover:bg-w3-row-hover aria-expanded:hover:text-w3-bright active:not-aria-[haspopup]:translate-y-0 dark:hover:bg-w3-row-hover max-lg:w-full`;
-  // Composing two UI SDK parts would register the disclosure twice with the agent bridge.
+  const className = cn(
+    titleClass,
+    "flex cursor-pointer items-start justify-end gap-1.5 border-0 whitespace-nowrap outline-none select-none transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright aria-expanded:bg-w3-panel aria-expanded:text-w3-title aria-expanded:hover:bg-w3-row-hover aria-expanded:hover:text-w3-bright max-lg:w-full",
+  );
   return (
-    <CollapsibleTrigger
-      render={<button className={cn(buttonVariants({ variant: "ghost", className }))} />}
-      aria-keyshortcuts={props.toggle.keys}
-    >
+    <CollapsibleTrigger className={className} aria-keyshortcuts={props.toggle.keys}>
       {content}
     </CollapsibleTrigger>
   );
