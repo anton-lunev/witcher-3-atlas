@@ -3,15 +3,14 @@ import type { TFunction } from "i18next";
 import { useContext, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { bestiaryAtom, successOf, useOptionalDataAtom } from "../data/atlas-data.ts";
-import { plainGameText, textOf } from "../data/names.ts";
+import { textOf } from "../data/names.ts";
 import type { StringsFile } from "../data/schema.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { bestiaryIndex, distinctMonsterNames, entryName } from "../monsters/model.ts";
 import { OpenMonster } from "../monsters/open-monster.ts";
-import { QuestLink } from "../quests/QuestLink.tsx";
 import { DETAIL_LINK, SECTION_HEADING, SUB_COUNTER, SUB_TEXT } from "../ui/classes.ts";
 import type { Creature, LootWays, MonsterDrop } from "./loot-ways.ts";
-import { QUEST_LIST } from "./quest-list.ts";
+import { QuestSources } from "./QuestSources.tsx";
 
 // docs/ui.md section 6.22, Loot: the bestiary entries that drop the item, each placed one a link
 // to its monster view. An entry some of whose kinds may not drop the item says so.
@@ -70,7 +69,7 @@ function MonsterLinks(props: {
 
 // "Drowner · chance 4 · 2–3 drops per kill", "Bandit · always": the game's own number and the
 // table's drops, never a computed percentage (docs/ui.md section 6.22, Loot).
-export function dropLine(creature: Creature, name: string, t: TFunction, language: string): string {
+function dropLine(creature: Creature, name: string, t: TFunction, language: string): string {
   const { odds, rolls } = creature;
   // Several tables of one name: "chance 25 or 35", in the language's own word for "or".
   const either = (items: ReadonlyArray<string>) => formatList(items, language, "disjunction");
@@ -141,42 +140,8 @@ export function LootSources(props: {
           <MonsterLinks monsters={ways.monsters} strings={strings} />
         </div>
       )}
-      {ways.quests.length === 0 ? null : (
-        <div className="grid gap-1">
-          <h3 className={SECTION_HEADING}>{t("items.questLoot")}</h3>
-          <div className={QUEST_LIST}>
-            {ways.quests.map((quest) => {
-              const title = textOf(strings, quest.titleStringId);
-              return (
-                <QuestLink
-                  key={quest.id}
-                  quest={quest.id}
-                  title={title === undefined ? undefined : plainGameText(title)}
-                  owner={t("items.questLoot")}
-                />
-              );
-            })}
-          </div>
-        </div>
-      )}
-      {ways.placed.length === 0 ? null : (
-        <div className="grid gap-1">
-          <h3 className={SECTION_HEADING}>{t("items.placedIn")}</h3>
-          <div className={QUEST_LIST}>
-            {ways.placed.map((quest) => {
-              const title = textOf(strings, quest.titleStringId);
-              return (
-                <QuestLink
-                  key={quest.id}
-                  quest={quest.id}
-                  title={title === undefined ? undefined : plainGameText(title)}
-                  owner={t("items.placedIn")}
-                />
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <QuestSources heading={t("items.questLoot")} quests={ways.quests} strings={strings} />
+      <QuestSources heading={t("items.placedIn")} quests={ways.placed} strings={strings} />
       {lines.map((line) => (
         <p key={line} className={SUB_COUNTER}>
           {line}

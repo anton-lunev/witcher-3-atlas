@@ -1,16 +1,20 @@
-import { Button as TextButton } from "../components/ui/button.tsx";
-import { type ReactNode, type Ref, useId } from "react";
+import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
-import { namedItemText, regionName } from "../data/names.ts";
-import type { AtlasEntry, RegionId, SearchFile, StringId, StringsFile } from "../data/schema.ts";
+import { namedItemText } from "../data/names.ts";
+import type { SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { ListAction } from "../ui/ListRow.tsx";
-import { ActionRow } from "../ui/ActionRow.tsx";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
 import type { GivenThing, SetSources } from "./browse.ts";
-import { sourceSummary } from "./ItemSourcesPanel.tsx";
+import {
+  FitSources,
+  OtherRegions,
+  type SourcePanelProps,
+  sourceRegions,
+  sourceStatus,
+} from "./SourceRegions.tsx";
 import { chooseLabel, distinctionLine, localizedNames } from "./row-label.ts";
 import { rowNames } from "./row-names.ts";
 import { findSources, regionTotals } from "./sources.ts";
@@ -22,22 +26,13 @@ export type ItemSetState =
 
 // docs/ui.md section 6.25: the item view for several items. It sums up the region's places,
 // lists the other regions and the items; the places are the pins.
-export function ItemSetPanel(props: {
-  readonly ref?: Ref<HTMLElement>;
-  readonly besideTabs: boolean;
-  readonly names: ReadonlyArray<StringId>;
-  readonly state: ItemSetState;
-  readonly region: RegionId;
-  readonly regions: AtlasEntry["regions"];
-  readonly strings: StringsFile | undefined;
-  readonly onFit: (() => void) | undefined;
-  readonly onOpenItem: (name: StringId) => void;
-  readonly onRegion: (region: RegionId) => void;
-  readonly onClose: () => void;
-  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
-  readonly embedded?: boolean;
-  readonly className?: string;
-}): ReactNode {
+export function ItemSetPanel(
+  props: SourcePanelProps & {
+    readonly besideTabs: boolean;
+    readonly names: ReadonlyArray<StringId>;
+    readonly state: ItemSetState;
+  },
+): ReactNode {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const { state, strings } = props;
@@ -47,15 +42,11 @@ export function ItemSetPanel(props: {
   });
   const file = state._tag === "ready" ? state.file : undefined;
   const totals = state._tag === "ready" ? regionTotals(state.found) : [];
-  const here = file === undefined ? -1 : file.regions.indexOf(props.region);
-  const hereTotal = totals.find((total) => total.region === here);
-  const others = totals.flatMap((total) => {
-    const id = file?.regions[total.region];
-    const listed = props.regions.find((each) => each.id === id);
-    return id === undefined || total.region === here
-      ? []
-      : [{ id, name: listed === undefined ? id : regionName(listed, strings), total }];
-  });
+  const { current, others } = sourceRegions(file, totals, props.region, props.regions, strings);
+  const status =
+    state._tag === "ready"
+      ? undefined
+      : t(state._tag === "loading" ? "items.loading" : "items.failed");
   const words =
     file === undefined
       ? undefined
@@ -83,49 +74,14 @@ export function ItemSetPanel(props: {
       <ViewHeader
         headingId={headingId}
         heading={heading}
-        {...(state._tag === "ready"
-          ? {
-              status:
-                hereTotal === undefined
-                  ? t("items.noneHere")
-                  : t("items.here", { summary: sourceSummary(hereTotal, t, i18n.language) }),
-            }
-          : {
-              status: state._tag === "loading" ? t("items.loading") : t("items.failed"),
-              statusRole: "status" as const,
-            })}
+        {...sourceStatus(status, current, t, i18n.language)}
         {...(props.onCopyLink === undefined
           ? {}
           : { copy: { name: t("share.items"), onCopy: props.onCopyLink } })}
         close={{ label: t("items.closeLabel", { heading }), onClose: props.onClose }}
       />
-      {props.onFit === undefined ? null : (
-        <ActionRow placement="view">
-          <TextButton onClick={props.onFit}>{t("items.fit")}</TextButton>
-        </ActionRow>
-      )}
-      {others.length === 0 ? null : (
-        <div className="grid gap-w3-heading">
-          <h3 className={SECTION_HEADING}>{t("items.otherRegions")}</h3>
-          <ul>
-            {others.map((other) => {
-              const summary = sourceSummary(other.total, t, i18n.language);
-              return (
-                <li key={other.id} className="odd:bg-w3-list-band">
-                  <ListAction
-                    onClick={() => props.onRegion(other.id)}
-                    aria-label={t("items.regionLabel", { region: other.name, summary })}
-                    layout="stacked"
-                  >
-                    <span className="w3-type-row text-w3-text">{other.name}</span>
-                    <span className={SUB_COUNTER}>{summary}</span>
-                  </ListAction>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+      <FitSources onFit={props.onFit} />
+      <OtherRegions others={others} onRegion={props.onRegion} />
       {items.length === 0 ? null : (
         <div className="grid gap-w3-heading">
           <h3 className={SECTION_HEADING}>{t("items.set.shown")}</h3>

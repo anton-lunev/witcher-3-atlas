@@ -1,14 +1,13 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { namedItemText, plainGameText, textOf } from "../data/names.ts";
+import { namedItemText, textOf } from "../data/names.ts";
 import type { StringId, StringsFile } from "../data/schema.ts";
-import { QuestLink } from "../quests/QuestLink.tsx";
 import { SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
 import { ListAction, listLine } from "../ui/ListRow.tsx";
-import type { CatalogEntry, QuestRef } from "./catalog-browse.ts";
-import type { LootWays } from "./loot-ways.ts";
-import { QUEST_LIST } from "./quest-list.ts";
+import type { CatalogEntry } from "./catalog-browse.ts";
+import { type LootWays, withoutQuestLoot } from "./loot-ways.ts";
+import { QuestSources } from "./QuestSources.tsx";
 
 const ROW = listLine({ kind: "action" });
 
@@ -23,12 +22,6 @@ export function CatalogSources(props: {
 }): ReactNode {
   const { t } = useTranslation();
   const { entry, strings, ways } = props;
-  const notLoot = (quests: ReadonlyArray<QuestRef>) =>
-    quests.filter((quest) => !ways?.quests.some((each) => each.id === quest.id));
-  const groups = [
-    { heading: t("items.givenIn"), quests: notLoot(entry.givenBy) },
-    { heading: t("items.placedIn"), quests: notLoot(entry.placedBy) },
-  ].filter(({ quests }) => quests.length > 0);
   // The loot's own line says so when a quest's loot holds it.
   const unnamed =
     ways === undefined ||
@@ -77,41 +70,17 @@ export function CatalogSources(props: {
           </ul>
         </div>
       )}
-      {entry.rewardOf.length === 0 ? null : (
-        <div className="grid gap-1">
-          <h3 className={SECTION_HEADING}>{t("items.rewards")}</h3>
-          <div className={QUEST_LIST}>
-            {entry.rewardOf.map((quest) => {
-              const title = textOf(strings, quest.titleStringId);
-              return (
-                <QuestLink
-                  key={quest.id}
-                  quest={quest.id}
-                  title={title === undefined ? undefined : plainGameText(title)}
-                />
-              );
-            })}
-          </div>
-        </div>
-      )}
-      {groups.map(({ heading, quests }) => (
-        <div key={heading} className="grid gap-1">
-          <h3 className={SECTION_HEADING}>{heading}</h3>
-          <div className={QUEST_LIST}>
-            {quests.map((quest) => {
-              const title = textOf(strings, quest.titleStringId);
-              return (
-                <QuestLink
-                  key={quest.id}
-                  quest={quest.id}
-                  title={title === undefined ? undefined : plainGameText(title)}
-                  owner={heading}
-                />
-              );
-            })}
-          </div>
-        </div>
-      ))}
+      <QuestSources reward heading={t("items.rewards")} quests={entry.rewardOf} strings={strings} />
+      <QuestSources
+        heading={t("items.givenIn")}
+        quests={withoutQuestLoot(entry.givenBy, ways)}
+        strings={strings}
+      />
+      <QuestSources
+        heading={t("items.placedIn")}
+        quests={withoutQuestLoot(entry.placedBy, ways)}
+        strings={strings}
+      />
       {unnamed === undefined ? null : (
         <p className={SUB_COUNTER}>
           {t(unnamed === "given" ? "items.givenUnknown" : "items.placedUnknown")}
