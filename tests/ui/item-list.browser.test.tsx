@@ -2,7 +2,7 @@
 import { RegistryContext } from "@effect/atom-react";
 import { Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { agent } from "../../src/agent.ts";
@@ -163,6 +163,10 @@ const registry = () =>
     ],
   });
 
+beforeEach(async () => {
+  await i18nReady;
+});
+
 const SECTION = "Always";
 const lines = (
   opener: (quest: QuestId) => (() => void) | undefined = () => undefined,
@@ -203,26 +207,22 @@ const trigger = (name: string) =>
   });
 
 test("an item line shows its icon at a fixed size, lazily, or an empty frame without one", async () => {
-  await i18nReady;
-  const view = await render(lines());
+  await render(lines());
   const icon = document.querySelector(`img[src$="${SWORD_ICON}"]`);
   expect(icon?.getAttribute("alt")).toBe("");
   expect(icon?.getAttribute("loading")).toBe("lazy");
   expect([icon?.getAttribute("width"), icon?.getAttribute("height")]).toEqual(["32", "32"]);
   // The name keeps its quality colour.
-  await expect
-    .element(trigger("Fixture Sword").getByText("Fixture Sword"))
-    .toHaveClass("text-w3-quality-relic");
+  const sword = trigger("Fixture Sword").getByText("Fixture Sword").element();
+  expect(getComputedStyle(sword).color).toBe("rgb(202, 97, 12)");
   const seal = trigger("Fixture Seal").element();
   expect(getComputedStyle(seal).transitionProperty).toContain("background-color");
   expect(seal.querySelector("img")).toBeNull();
   expect(seal.querySelector('span[aria-hidden="true"]')).not.toBeNull();
-  await view.unmount();
 });
 
 test("hovering a line opens its popover beside the list with the item's stats; Escape closes it", async () => {
-  await i18nReady;
-  const view = await render(lines());
+  await render(lines());
   await userEvent.hover(trigger("Fixture Sword"));
   const tip = page.getByRole("dialog", { name: "Fixture Sword" });
   await expect.element(tip.getByText("Steel Sword")).toBeVisible();
@@ -251,12 +251,10 @@ test("hovering a line opens its popover beside the list with the item's stats; E
   ).toBe(true);
   await userEvent.keyboard("{Escape}");
   await expect.element(tip).not.toBeInTheDocument();
-  await view.unmount();
 });
 
 test("a diagram's popover names what it crafts and the ingredients; Enter opens it, focus alone does not", async () => {
-  await i18nReady;
-  const view = await render(lines());
+  await render(lines());
   await pointerAway();
   // Keyboard focus: the sword's line, then the diagram's.
   await userEvent.tab();
@@ -273,13 +271,11 @@ test("a diagram's popover names what it crafts and the ingredients; Enter opens 
   await userEvent.keyboard("{Escape}");
   await expect.element(tip).not.toBeInTheDocument();
   await expect.element(trigger("Diagram: Fixture Sword")).toHaveFocus();
-  await view.unmount();
 });
 
 test("a line's Where to get it and a diagram's craft lines open the item view and close the popover", async () => {
-  await i18nReady;
   const opened: Array<StringId> = [];
-  const view = await render(lines(undefined, false, (name) => opened.push(name)));
+  await render(lines(undefined, false, (name) => opened.push(name)));
   await pointerAway();
   await trigger("Fixture Sword").click();
   const sword = page.getByRole("dialog", { name: "Fixture Sword" });
@@ -301,13 +297,11 @@ test("a line's Where to get it and a diagram's craft lines open the item view an
     .getByRole("button", { name: "Where to get Fixture Sword" })
     .click();
   expect(opened).toEqual(["9000702", "9000707", "9000702"]);
-  await view.unmount();
 });
 
 test("an agent presses a diagram's crafted line by its own name", async () => {
-  await i18nReady;
   const opened: Array<StringId> = [];
-  const view = await render(lines(undefined, false, (name) => opened.push(name)));
+  await render(lines(undefined, false, (name) => opened.push(name)));
   const act = async (ref: string) => {
     const result = await agent.act({ steps: [{ ref, action: "press" }] });
     expect(result.ok, result.error?.message).toBe(true);
@@ -318,13 +312,11 @@ test("an agent presses a diagram's crafted line by its own name", async () => {
   await expect.element(page.getByRole("dialog", { name: "Diagram: Fixture Sword" })).toBeVisible();
   await act(en.items.openLabel.replace("{{name}}", "Fixture Bolt"));
   expect(opened).toEqual(["9000707"]);
-  await view.unmount();
 });
 
 test("in a short window a popover opened by keyboard scrolls with the arrows, Page keys, Home and End", async () => {
-  await i18nReady;
   await page.viewport(414, 260);
-  const view = await render(lines());
+  await render(lines());
   await pointerAway();
   trigger("Fixture Sword").element().focus();
   await userEvent.keyboard("{Enter}");
@@ -348,12 +340,10 @@ test("in a short window a popover opened by keyboard scrolls with the arrows, Pa
   await userEvent.keyboard("{Escape}");
   await expect.element(box).not.toBeInTheDocument();
   await expect.element(trigger("Fixture Sword")).toHaveFocus();
-  await view.unmount();
   await page.viewport(414, 896);
 });
 
 test("a level-drawn item shows its ranges, and in a merchant's stock that it scales with level", async () => {
-  await i18nReady;
   const level = (min: number, max: number) =>
     en.catalog.range.replace("{{min}}", String(min)).replace("{{max}}", String(max));
   const found = await render(lines());
@@ -373,7 +363,7 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   await expect.element(gloves.getByText(en.catalog.scalesWithLevel).nth(1)).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await found.unmount();
-  const stock = await render(lines(undefined, true));
+  await render(lines(undefined, true));
   await pointerAway();
   trigger("Fixture Armor").element().focus();
   await userEvent.keyboard("{Enter}");
@@ -383,13 +373,11 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   expect(sold.getByText(level(150, 170)).query()).toBeNull();
   expect(sold.getByText(level(30, 34)).query()).toBeNull();
   await userEvent.keyboard("{Escape}");
-  await stock.unmount();
 });
 
 test("a quest item's line opens its quest in the journal", async () => {
-  await i18nReady;
   const opened: Array<QuestId> = [];
-  const view = await render(lines((quest) => () => opened.push(quest)));
+  const questList = await render(lines((quest) => () => opened.push(quest)));
   // By keyboard: the pointer the last test left on a line may open a popover over the others.
   // The link names its item, so two items of one quest each keep a link of their own.
   const link = en.catalog.questLinkOf
@@ -398,25 +386,23 @@ test("a quest item's line opens its quest in the journal", async () => {
   page.getByRole("button", { name: link }).element().focus();
   await userEvent.keyboard("{Enter}");
   expect(opened).toEqual([Q1]);
-  await view.unmount();
+  await questList.unmount();
   // Without a journal entry the title stays text.
-  const plain = await render(lines());
+  await render(lines());
   await expect
     .element(page.getByText(en.catalog.questLink.replace("{{name}}", "The Fixture Errand")))
     .toBeVisible();
   expect(page.getByRole("button", { name: link }).query()).toBeNull();
-  await plain.unmount();
 });
 
 test("a long list shows its first ten entries and a +N more button that shows the rest in place", async () => {
-  await i18nReady;
   const entry = Schema.decodeSync(LootEntry)({
     item: "Fixture Seal",
     quantity: { min: 1, max: 1 },
     odds: { _tag: "Pool" },
   });
   const entries = Array.from({ length: 13 }, () => entry);
-  const view = await render(
+  await render(
     <RegistryContext.Provider value={registry()}>
       <ItemTipsProvider>
         <Entries
@@ -441,11 +427,9 @@ test("a long list shows its first ten entries and a +N more button that shows th
   await more.click();
   await expect.element(more).not.toBeInTheDocument();
   expect(rows()).toBe(13);
-  await view.unmount();
 });
 
 test("an item with no name shows the game's word for its kind, numbered when two share it, and a diagram loses its untranslated suffix", async () => {
-  await i18nReady;
   const nameless = Schema.decodeSync(LootFile)({
     files: [],
     tables: [],
@@ -463,7 +447,7 @@ test("an item with no name shows the game's word for its kind, numbered when two
   const ids = nameless.items.map((item) => item.id);
   const byId = new Map(nameless.items.map((item) => [item.id, item]));
   const contexts = lineContexts([{ section: SECTION, ids }], byId, own)[0] ?? [];
-  const view = await render(
+  await render(
     <RegistryContext.Provider value={registry()}>
       <ItemTipsProvider>
         <ul>
@@ -493,5 +477,4 @@ test("an item with no name shows the game's word for its kind, numbered when two
   await expect.element(trigger(en.catalog.itemFallback)).toBeVisible();
   await expect.element(trigger("Trousers diagram")).toBeVisible();
   expect(document.body.textContent).not.toMatch(/Guard Armor|Odd Stamp|untranslated/u);
-  await view.unmount();
 });
