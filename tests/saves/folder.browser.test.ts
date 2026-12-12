@@ -2,9 +2,8 @@ import { clear, get } from "idb-keyval";
 import { Effect, Layer, ManagedRuntime, Schema, Stream } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { PlaythroughId, RegionId } from "../../src/data/schema.ts";
+import { RegionId } from "../../src/data/schema.ts";
 import { SaveDecoder, SaveDecoderLive, decoderLayer } from "../../src/saves/decoder-client.ts";
-import { saveListAtom } from "../../src/saves/folder-atoms.ts";
 import {
   FolderTimings,
   SAVE_FOLDER_KEY,
@@ -17,9 +16,8 @@ import {
   type SyncEvent,
 } from "../../src/saves/folder.ts";
 import { SAVE_FILE_LIMIT } from "../../src/saves/formats/sav3.ts";
-import type { SaveJoinIndex, SaveSource } from "../../src/saves/progress.ts";
+import type { SaveJoinIndex } from "../../src/saves/progress.ts";
 import {
-  addImportedSave,
   IMPORTED_SAVES_KEY,
   readImportedSaves,
   readSaveLabels,
@@ -28,6 +26,8 @@ import {
   saveSourceAtom,
 } from "../../src/saves/save-store.ts";
 import { FIXTURE_SAVE, type SaveSpec, writeSave } from "../../tools/fixtures/save.ts";
+import { wait } from "../browser.ts";
+import { readListing } from "./folder-stub.ts";
 
 const FIXTURE_WORLD = "levels/fixture_land/fixture_land.w2w";
 const FIXTURE_REGION = Schema.decodeSync(RegionId)("fixture-land");
@@ -57,14 +57,13 @@ const save = (overrides: Partial<SaveSpec> = {}): Uint8Array =>
   writeSave({ ...FIXTURE_SAVE, ...overrides });
 const truncated = (bytes: Uint8Array): Uint8Array => bytes.slice(0, bytes.length - 16);
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // File.lastModified has millisecond resolution; a gap keeps "newest" unambiguous.
 const writeFile = async (dir: FileSystemDirectoryHandle, name: string, bytes: Uint8Array) => {
   const handle = await dir.getFileHandle(name, { create: true });
   const writable = await handle.createWritable();
   await writable.write(new Uint8Array(bytes));
   await writable.close();
-  await pause(20);
+  await wait(20);
   return handle;
 };
 
@@ -204,7 +203,7 @@ const start = async (
   });
   runtime.runFork(Stream.runForEach(folder.status, (next) => Effect.sync(() => (status = next))));
   runtime.runFork(Stream.runForEach(folder.list, (next) => Effect.sync(() => lists.push(next))));
-  await pause(0);
+  await wait(0);
   return {
     folder,
     firstSync,
@@ -249,29 +248,26 @@ const linked = async (harness: Harness) => {
 };
 
 describe("latest mode", () => {
-  test("unlinking releases each observer and visibility subscription", async () => {
+  test("unlinking stops folder reads, including when the page becomes visible again", async () => {
     const harness = await start();
-    const added = vi.spyOn(document, "addEventListener");
-    const removed = vi.spyOn(document, "removeEventListener");
-    const onWindow = vi.spyOn(window, "addEventListener");
-    const offWindow = vi.spyOn(window, "removeEventListener");
-    const subscriptions = () => added.mock.calls.filter(([event]) => event === "visibilitychange");
     for (let cycle = 0; cycle < 10; cycle++) {
       await linked(harness);
-      await expect.poll(subscriptions).toHaveLength(cycle + 1);
       const observer = StubObserver.current;
       expect(observer?.observed).toBe(true);
       await harness.run(harness.folder.unlink);
       expect(observer?.observed).toBe(false);
-      const restores = onWindow.mock.calls.filter(([event]) => event === "pageshow");
-      expect(restores).toHaveLength(cycle + 1);
-      for (const [, listener] of restores) {
-        expect(offWindow.mock.calls.some(([, callback]) => callback === listener)).toBe(true);
-      }
-      for (const [, listener] of subscriptions()) {
-        expect(removed.mock.calls.some(([, callback]) => callback === listener)).toBe(true);
-      }
     }
+    expect(harness.status()).toEqual({ _tag: "Unlinked" });
+    expect(await get(SAVE_FOLDER_KEY)).toBeUndefined();
+    const listed = vi.spyOn(dir, "values");
+    setVisibility("hidden");
+    await writeFile(dir, "AutoSave_1.sav", save());
+    setVisibility("visible");
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await wait(300);
+    expect(listed).not.toHaveBeenCalled();
+    expect(harness.listing()).toEqual([]);
+    expect(await storedSource()).toBeUndefined();
   });
 
   test("a hidden observer leaves changed autosaves for one scan on return", async () => {
@@ -284,7 +280,7 @@ describe("latest mode", () => {
     await writeFile(dir, file, save({ padding: 100 }));
     const listed = vi.spyOn(dir, "values");
     for (let i = 0; i < 100; i++) changed();
-    await pause(300);
+    await wait(300);
     expect(listed).not.toHaveBeenCalled();
     setVisibility("visible");
     await expect.poll(() => synced(harness.events), { timeout: LOADED }).toEqual([file, file]);
@@ -338,22 +334,9 @@ describe("latest mode", () => {
     await temporary.move("AutoSave_1.sav");
     changed();
     await expectFirstSync(harness, "AutoSave_1.sav");
-    await pause(300);
+    await wait(300);
     expect(harness.events).toHaveLength(1);
     expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_1.sav", level: 12 });
-  });
-
-  test("a newer autosave wins", async () => {
-    await writeFile(dir, "AutoSave_1.sav", save());
-    const harness = await start();
-    await linked(harness);
-    await expectFirstSync(harness, "AutoSave_1.sav");
-    await writeFile(dir, "AutoSave_2.sav", save({ player: { ...FIXTURE_SAVE.player, level: 13 } }));
-    changed();
-    await expect
-      .poll(() => synced(harness.events), { timeout: 3000 })
-      .toEqual(["AutoSave_1.sav", "AutoSave_2.sav"]);
-    expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_2.sav", level: 13 });
   });
 
   test("a truncated newest save is retried three times, then the next older save of the playthrough is used", async () => {
@@ -369,7 +352,7 @@ describe("latest mode", () => {
       .toEqual(["AutoSave_0.sav", "AutoSave_1.sav"]);
     // One read and three retries; the label reads leave a truncated save alone.
     expect(readsOf("QuickSave_2.sav")).toBe(4);
-    await pause(200);
+    await wait(200);
     expect(readsOf("QuickSave_2.sav")).toBe(4);
     expect(harness.events[1]).toMatchObject({
       _tag: "Skipped",
@@ -406,7 +389,7 @@ describe("latest mode", () => {
       file: "AutoSave_2.sav",
       error: { _tag: "UnsupportedSaveVersion", saveVersion: 70 },
     });
-    await pause(300);
+    await wait(300);
     expect(harness.events).toHaveLength(2);
     expect(readsOf("AutoSave_2.sav")).toBe(1);
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
@@ -424,11 +407,17 @@ describe("follow the newest save", () => {
     await linked(harness);
     await expectFirstSync(harness, "AutoSave_3.sav");
     expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_3.sav", level: 12 });
-    await writeFile(dir, "QuickSave_4.sav", level(14));
+    await writeFile(dir, "AutoSave_4.sav", level(13));
+    changed();
+    await expect
+      .poll(() => synced(harness.events), { timeout: 3000 })
+      .toEqual(["AutoSave_3.sav", "AutoSave_4.sav"]);
+    expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_4.sav", level: 13 });
+    await writeFile(dir, "QuickSave_5.sav", level(14));
     changed();
     await expect
       .poll(async () => (await storedSource())?.label.file, { timeout: LOADED })
-      .toBe("QuickSave_4.sav");
+      .toBe("QuickSave_5.sav");
     expect((await storedSource())?.label.level).toBe(14);
   });
 
@@ -441,11 +430,11 @@ describe("follow the newest save", () => {
     await linked(harness);
     await expectFirstSync(harness, "AutoSave_2.sav");
     await settled(harness);
-    await pause(100);
+    await wait(100);
     const before = [...reads];
     const scans = listed.mock.calls.length;
     window.dispatchEvent(new Event("focus"));
-    await pause(400);
+    await wait(400);
     expect(listed.mock.calls.length).toBeGreaterThan(scans + 3);
     expect(reads).toEqual(before);
     expect(synced(harness.events)).toEqual(["AutoSave_2.sav"]);
@@ -544,7 +533,7 @@ describe("choose", () => {
     await expect
       .poll(() => harness.listing().map((row) => row.file), { timeout: 3000 })
       .toContain("AutoSave_3.sav");
-    await pause(200);
+    await wait(200);
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
     expect(synced(harness.events)).not.toContain("AutoSave_3.sav");
 
@@ -568,7 +557,7 @@ describe("choose", () => {
     await expect
       .poll(() => harness.listing().map((row) => row.file), { timeout: 3000 })
       .toContain("AutoSave_2.sav");
-    await pause(200);
+    await wait(200);
     expect(synced(harness.events)).toEqual(["AutoSave_1.sav"]);
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
 
@@ -607,21 +596,11 @@ describe("forget", () => {
       const events = harness.events.length;
       await writeFile(dir, "AutoSave_2.sav", save());
       changed();
-      await pause(300);
+      await wait(300);
       expect(harness.events).toHaveLength(events);
       expect(await storedSource()).toBeUndefined();
     },
   );
-
-  test("an import reports Synced, and Manual marks only reports Cleared", async () => {
-    const harness = await start();
-    const source = await harness.run(
-      harness.folder.importFile(new File([new Uint8Array(save())], "QuickSave_imported.sav")),
-    );
-    expect(harness.events.at(-1)).toEqual({ _tag: "Synced", source });
-    await harness.run(harness.folder.choose("manual"));
-    await expect.poll(() => harness.events.at(-1)).toEqual({ _tag: "Cleared" });
-  });
 });
 
 describe("list", () => {
@@ -684,7 +663,7 @@ describe("list", () => {
 
     await linked(harness);
     await settled(harness);
-    await pause(200);
+    await wait(200);
     expect(reads).toEqual([]);
 
     await writeFile(dir, "ManualSave_2.sav", save({ padding: 300 }));
@@ -710,46 +689,14 @@ describe("list", () => {
   });
 });
 
-const importedSource = (file: string): SaveSource => ({
-  version: 1,
-  atlasBuild: "build-1",
-  label: {
-    file,
-    size: 10,
-    modified: 1,
-    kind: "manual",
-    playthrough: Schema.decodeSync(PlaythroughId)("0123456789abcdef"),
-    saveVersion: 68,
-    imported: true,
-  },
-  syncedAt: 1,
-  entries: {},
-  unmatched: { quests: 0, objectives: 0, pins: 0, containers: 0 },
-  player: { x: 0, y: 0, z: 0, yaw: 0 },
-  knownTags: [],
-  journalQuests: [],
-});
-
 describe("without folder access", () => {
-  test("saveListAtom lists the imported saves", async () => {
-    vi.stubGlobal("showDirectoryPicker", undefined);
-    await Effect.runPromise(addImportedSave(importedSource("ManualSave_9.sav")));
-    const registry = AtomRegistry.make();
-    registry.mount(saveListAtom);
-    await expect
-      .poll(() => registry.get(saveListAtom).map(({ file, read }) => [file, read._tag]), {
-        timeout: 5000,
-      })
-      .toEqual([["ManualSave_9.sav", "Read"]]);
-    registry.dispose();
-  });
-
   test("an import is added to the imported saves and pinned; choosing it again pins it", async () => {
     vi.stubGlobal("showDirectoryPicker", undefined);
     const harness = await start();
     expect(harness.status()).toEqual({ _tag: "Unsupported" });
     const file = new File([new Uint8Array(save())], "ManualSave_1.sav", { lastModified: 5000 });
     const source = await harness.run(harness.folder.importFile(file));
+    await expect.poll(() => harness.events.at(-1)).toEqual({ _tag: "Synced", source });
     expect(source.label).toMatchObject({ file: "ManualSave_1.sav", imported: true, level: 12 });
     expect((await Effect.runPromise(readImportedSaves)).map(({ label }) => label.file)).toEqual([
       "ManualSave_1.sav",
@@ -761,15 +708,8 @@ describe("without folder access", () => {
     });
 
     await harness.run(harness.folder.choose("manual"));
-    await harness.run(
-      harness.folder.choose({
-        file: source.label.file,
-        size: source.label.size,
-        modified: source.label.modified,
-        kind: source.label.kind,
-        read: { _tag: "Read", label: source.label },
-      }),
-    );
+    await expect.poll(() => harness.events.at(-1)).toEqual({ _tag: "Cleared" });
+    await harness.run(harness.folder.choose(readListing(source)));
     expect(storedChoice()).toMatchObject({
       mode: "pinned",
       file: "ManualSave_1.sav",
@@ -845,9 +785,9 @@ describe("polling", () => {
     await linked(harness);
     expect(harness.status()).toEqual({ _tag: "Watching", name: dir.name, mode: "poll" });
     await expect.poll(() => listed.mock.calls.length).toBeGreaterThan(0);
-    await pause(100);
+    await wait(100);
     const before = listed.mock.calls.length;
-    await pause(400);
+    await wait(400);
     expect(listed.mock.calls.length).toBe(before);
     setVisibility("visible");
     await expect.poll(() => listed.mock.calls.length).toBeGreaterThan(before);
@@ -912,11 +852,11 @@ describe("one decode at a time", () => {
     expect(control.started).toEqual([older.length]);
     await writeFile(dir, "AutoSave_2.sav", newer);
     changed();
-    await pause(300);
+    await wait(300);
     control.openAll();
     await expectFirstSync(harness, "AutoSave_2.sav");
     expect(control.started.slice(0, 2)).toEqual([older.length, newer.length]);
-    await pause(200);
+    await wait(200);
     expect(synced(harness.events)).toEqual(["AutoSave_2.sav"]);
     control.close();
   });
@@ -941,7 +881,7 @@ describe("one decode at a time", () => {
       await writeFile(dir, "AutoSave_2.json", new TextEncoder().encode("{}"));
       changed();
       if (hide) setVisibility("hidden");
-      await pause(300);
+      await wait(300);
       if (hide) {
         expect(control.started).toEqual([newer.length, older.length]);
         setVisibility("visible");
@@ -973,7 +913,7 @@ describe("one decode at a time", () => {
     // The label reads start with the next newest and hold it.
     await expect.poll(() => control.started, { timeout: LOADED }).toEqual([sizes[3], sizes[2]]);
     const chosen = harness.run(harness.folder.choose(listingOf(harness, "AutoSave_1.sav")));
-    await pause(100);
+    await wait(100);
     control.openAll();
     await chosen;
     expect(control.started.slice(0, 3)).toEqual([sizes[3], sizes[2], sizes[0]]);

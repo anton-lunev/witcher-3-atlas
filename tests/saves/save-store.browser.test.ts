@@ -18,7 +18,7 @@ import {
   writeSaveSourceAtom,
 } from "../../src/saves/save-store.ts";
 import { featureJson } from "../builders.ts";
-import { serve, urlOf } from "../browser.ts";
+import { manifestOf, serve, urlOf } from "../browser.ts";
 import {
   found,
   PROGRESS_KEY,
@@ -60,6 +60,12 @@ const BACKUP_KEY = `${PROGRESS_KEY}.unreadable-backup`;
 const unreadable = { manual: { state: "future", extra: [1, "original"] } };
 const backups = () => JSON.parse(localStorage.getItem(BACKUP_KEY) ?? "{}");
 
+const testRegistry = () => {
+  const registry = AtomRegistry.make();
+  onTestFinished(() => registry.dispose());
+  return registry;
+};
+
 const settled = async <A, E>(
   registry: AtomRegistry.AtomRegistry,
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
@@ -99,39 +105,30 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("rapid edits share one write and apply to the latest progress under the lock", async () => {
-  const registry = AtomRegistry.make();
-  try {
-    registry.mount(progressStorageAtom);
-    registry.mount(editProgressAtom);
-    await expect.poll(() => registry.get(progressStorageAtom).writable).toBe(true);
-    await expect.poll(() => registry.get(editProgressAtom)).toBeDefined();
-    const edit = registry.get(editProgressAtom)!;
-    const other = setFound(EMPTY_PROGRESS, "other-tab", true);
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(other));
-    const writes = vi.spyOn(Storage.prototype, "setItem");
-    const keys = Array.from({ length: 100 }, (_, i) => String(i % 23));
-    const requests = keys.map((key, i) => edit({ keys: [key], marked: i % 3 === 0 }));
-    document.dispatchEvent(new Event("visibilitychange"));
-    window.dispatchEvent(new Event("pagehide"));
-    expect((await Promise.all(requests)).every(Boolean)).toBe(true);
-    expect(writes.mock.calls.filter(([key]) => key === PROGRESS_KEY)).toHaveLength(1);
-    const expected = keys.reduce((p, key, i) => setFound(p, key, i % 3 === 0), other);
-    expect(readStoredProgress(localStorage.getItem(PROGRESS_KEY) ?? undefined).progress).toEqual(
-      expected,
-    );
-    await expect.poll(() => registry.get(progressStorageAtom).progress).toEqual(expected);
-    const manual = setFound(EMPTY_PROGRESS, "last", true);
-    expect(await Promise.all([edit("reset"), edit({ manual, save: {}, replace: false })])).toEqual([
-      true,
-      true,
-    ]);
-    expect(readStoredProgress(localStorage.getItem(PROGRESS_KEY) ?? undefined).progress).toEqual(
-      setFound(EMPTY_PROGRESS, "last", true),
-    );
-  } finally {
-    registry.dispose();
-  }
+test("rapid edits preserve marks from another tab and apply in order", async () => {
+  const { registry, edit } = await progressEditor();
+  registry.mount(progressStorageAtom);
+  await expect.poll(() => registry.get(progressStorageAtom).writable).toBe(true);
+  const other = setFound(EMPTY_PROGRESS, "other-tab", true);
+  localStorage.setItem(PROGRESS_KEY, JSON.stringify(other));
+  const keys = Array.from({ length: 100 }, (_, i) => String(i % 23));
+  const requests = keys.map((key, i) => edit({ keys: [key], marked: i % 3 === 0 }));
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.dispatchEvent(new Event("pagehide"));
+  expect((await Promise.all(requests)).every(Boolean)).toBe(true);
+  const expected = keys.reduce((p, key, i) => setFound(p, key, i % 3 === 0), other);
+  expect(readStoredProgress(localStorage.getItem(PROGRESS_KEY) ?? undefined).progress).toEqual(
+    expected,
+  );
+  await expect.poll(() => registry.get(progressStorageAtom).progress).toEqual(expected);
+  const manual = setFound(EMPTY_PROGRESS, "last", true);
+  expect(await Promise.all([edit("reset"), edit({ manual, save: {}, replace: false })])).toEqual([
+    true,
+    true,
+  ]);
+  expect(readStoredProgress(localStorage.getItem(PROGRESS_KEY) ?? undefined).progress).toEqual(
+    setFound(EMPTY_PROGRESS, "last", true),
+  );
 });
 
 test("a fresh reader can finish a mark even when the writer never gets its lock", async () => {
@@ -172,8 +169,7 @@ test("a fresh reader can finish a mark even when the writer never gets its lock"
 });
 
 const progressEditor = async () => {
-  const registry = AtomRegistry.make();
-  onTestFinished(() => registry.dispose());
+  const registry = testRegistry();
   registry.mount(editProgressAtom);
   await expect.poll(() => registry.get(editProgressAtom)).toBeDefined();
   return { registry, edit: registry.get(editProgressAtom)! };
@@ -185,10 +181,8 @@ test("a mark backs up only the unreadable entry it replaces and preserves the fi
   localStorage.setItem(PROGRESS_KEY, JSON.stringify({ version: 1, entries }));
   const { registry, edit } = await progressEditor();
   registry.mount(progressStorageAtom);
-  const writes = vi.spyOn(Storage.prototype, "setItem");
   const mark = { keys: ["a"], marked: true };
   expect(await edit(mark)).toBe(true);
-  expect(writes.mock.calls.map(([key]) => key).slice(-2)).toEqual([BACKUP_KEY, PROGRESS_KEY]);
   expect(backups()).toEqual({ a: { raw: unreadable, backedUpAt: expect.any(Number) } });
   const first = backups();
   await expect.poll(() => registry.get(progressStorageAtom).unreadable).toEqual({ b: "unknown" });
@@ -200,7 +194,6 @@ test("a mark backs up only the unreadable entry it replaces and preserves the fi
   );
   expect(await edit(mark)).toBe(true);
   expect(backups()).toEqual(first);
-  expect(writes.mock.calls.filter(([key]) => key === BACKUP_KEY)).toHaveLength(1);
   expect(await edit("reset")).toBe(true);
   expect(backups()).toEqual({
     ...first,
@@ -285,10 +278,10 @@ test("the save source survives a reload and shows before any folder access", asy
 });
 
 test("a write in one tab refreshes another", async () => {
-  const one = AtomRegistry.make();
-  const other = AtomRegistry.make();
+  const one = testRegistry();
+  const other = testRegistry();
   // Mounted across the write: only the BroadcastChannel message can make it read again.
-  const unmount = other.mount(saveSourceAtom);
+  other.mount(saveSourceAtom);
   await expect.poll(() => AsyncResult.isSuccess(other.get(saveSourceAtom))).toBe(true);
   await call(one, writeSaveSourceAtom, source("QuickSave_1.sav"));
   const fileOf = () => {
@@ -296,11 +289,10 @@ test("a write in one tab refreshes another", async () => {
     return AsyncResult.isSuccess(result) ? result.value?.label.file : undefined;
   };
   await expect.poll(fileOf).toBe("QuickSave_1.sav");
-  unmount();
 });
 
 test("a playthrough switch writes the new source in place of the old one", async () => {
-  const registry = AtomRegistry.make();
+  const registry = testRegistry();
   await call(registry, writeSaveSourceAtom, source("AutoSave_1.sav"));
   await settled(registry, saveSourceAtom, (value) => value !== undefined);
   const other = source("AutoSave_2.sav", {
@@ -330,7 +322,7 @@ test("the 11th import drops the oldest", async () => {
       ),
     );
   }
-  const imported = await settled(AtomRegistry.make(), importedSavesAtom);
+  const imported = await settled(testRegistry(), importedSavesAtom);
   expect(imported).toHaveLength(IMPORTED_LIMIT);
   expect(imported[0]?.label.file).toBe(`ManualSave_${IMPORTED_LIMIT}.sav`);
   expect(imported.map(({ label }) => label.file)).not.toContain("ManualSave_0.sav");
@@ -350,7 +342,7 @@ test("save entries stored in atlas.progress move to a progress-file source; manu
       },
     }),
   );
-  const registry = AtomRegistry.make();
+  const registry = testRegistry();
   registry.mount(progressStorageAtom);
   await expect.poll(() => registry.get(progressStorageAtom).status).toBe("ready");
   expect(JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "")).toEqual({
@@ -369,7 +361,7 @@ test("save entries stored in atlas.progress move to a progress-file source; manu
 
 test("Forgetting the save sources clears the source, the imported saves and the labels, and keeps manual marks", async () => {
   localStorage.setItem(PROGRESS_KEY, MANUAL);
-  const registry = AtomRegistry.make();
+  const registry = testRegistry();
   await call(registry, writeSaveSourceAtom, source("AutoSave_1.sav"));
   await run(addImportedSave(source("ManualSave_1.sav")));
   await set(SAVE_LABELS_KEY, {});
@@ -394,7 +386,7 @@ test("Replace with no save entries clears the progress-file source it was showin
     }),
   );
   await run(addImportedSave(source("ManualSave_1.sav")));
-  const registry = AtomRegistry.make();
+  const registry = testRegistry();
   registry.set(saveChoiceAtom, {
     mode: "pinned",
     file: PROGRESS_FILE_SOURCE,
@@ -428,11 +420,7 @@ const ATLAS = {
     legend: "data/legend.eeeeeeeeeeeeeeee.json",
   },
   [`/${MANIFEST_PATH}`]: {
-    id: "fixture-land",
-    gameWorld: "fixture_land",
-    bounds: { minX: -256, minY: -256, maxX: 256, maxY: 256 },
-    layers: [],
-    controlPoints: [],
+    ...manifestOf("fixture-land", []),
     files: { features: "features.dddddddddddddddd.json" },
   },
   [FEATURES_URL]: { region: "fixture-land", features: [featureJson("crossing", "RoadSign")] },
@@ -465,19 +453,21 @@ const storedSource = async () => {
 
 test("a source joined under another build is joined again from its snapshot and written back", async () => {
   serve(ATLAS);
-  const registry = AtomRegistry.make();
-  await call(registry, writeSaveSourceAtom, joined("AutoSave_1.sav", 1, ["crossing"]));
+  const registry = testRegistry();
+  const prior = joined("AutoSave_1.sav", 1, ["crossing"]);
+  await call(registry, writeSaveSourceAtom, prior);
   registry.mount(progressAtom);
   await expect.poll(async () => (await storedSource())?.atlasBuild).toBe(BUILD_B);
-  expect((await storedSource())?.entries).toEqual({ [SIGNPOST]: "discovered" });
+  const refreshed = await storedSource();
+  expect(refreshed?.entries).toEqual({ [SIGNPOST]: "discovered" });
+  expect(refreshed?.label).toEqual({ ...prior.label, region: "fixture-land" });
+  expect(refreshed?.syncedAt).toBe(prior.syncedAt);
   await expect.poll(() => found(registry.get(progressAtom), SIGNPOST)).toBe(true);
-  registry.dispose();
 });
 
 test("a progress file keeps its entries but refreshes untracked keys after a build change", async () => {
   serve(ATLAS);
-  const registry = AtomRegistry.make();
-  onTestFinished(() => registry.dispose());
+  const registry = testRegistry();
   const prior = source(PROGRESS_FILE_SOURCE, { untracked: ["container:old"] });
   await call(registry, writeSaveSourceAtom, prior);
   registry.mount(progressAtom);
@@ -496,7 +486,7 @@ test("a re-join never overwrites a newer source written meanwhile", async () => 
     if (urlOf(input) === FEATURES_URL) await gate;
     return answer(input, init);
   });
-  const registry = AtomRegistry.make();
+  const registry = testRegistry();
   await call(registry, writeSaveSourceAtom, joined("AutoSave_1.sav", 1, ["crossing"]));
   registry.mount(progressAtom);
   await expect

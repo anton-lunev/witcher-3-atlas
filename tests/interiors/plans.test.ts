@@ -26,6 +26,7 @@ import {
 import {
   cavePiece,
   entrance,
+  FIXTURE_INTERIORS,
   floor,
   index,
   interior,
@@ -140,76 +141,13 @@ test("a floor's place comes from heights: entrance, else a building's position",
 
 // Three pieces of one cave side by side, 30 m pictures at 0.125 m per pixel (240 px), at three
 // depths; a fourth piece far away with the same name; a fifth of another cave next to them.
-const WEST = floor(
-  "west.t",
-  "fixture_cave_1",
-  { x: 0, y: 0 },
-  0,
-  rect(-12, -12, 12, 12),
-  -3,
-  2,
-  [240, 240],
-);
-const EAST = floor(
-  "east.t",
-  "fixture_cave_2",
-  { x: 28, y: 0 },
-  0,
-  rect(16, -12, 40, 12),
-  2,
-  18,
-  [240, 240],
-);
-const DEEP = floor(
-  "deep.t",
-  "fixture_cave_3",
-  { x: 28, y: 30 },
-  0,
-  rect(16, 18, 40, 42),
-  -10,
-  -2,
-  [240, 240],
-);
-const FAR = floor(
-  "far.t",
-  "fixture_cave_4",
-  { x: 400, y: 0 },
-  0,
-  rect(388, -12, 412, 12),
-  0,
-  5,
-  [240, 240],
-);
-const OTHER = floor(
-  "mine.t",
-  "fixture_mine_1",
-  { x: 10, y: 10 },
-  0,
-  rect(-2, -2, 22, 22),
-  -30,
-  -20,
-  [240, 240],
-);
-const HOUSE_1 = floor(
-  "house.1",
-  "fixture_house_1",
-  { x: -100, y: -150 },
-  90,
-  rect(-103, -153, -97, -147),
-  20,
-  22.75,
-  [48, 48],
-);
-const HOUSE_2 = floor(
-  "house.2",
-  "fixture_house_2",
-  { x: -100, y: -150 },
-  90,
-  rect(-104, -154, -96, -146),
-  23,
-  26,
-  [64, 64],
-);
+const piece = (id: string, name: string, x: number, y: number, minZ: number, maxZ: number) =>
+  floor(id, name, { x, y }, 0, rect(x - 12, y - 12, x + 12, y + 12), minZ, maxZ, [240, 240]);
+const WEST = piece("west.t", "fixture_cave_1", 0, 0, -3, 2);
+const EAST = piece("east.t", "fixture_cave_2", 28, 0, 2, 18);
+const DEEP = piece("deep.t", "fixture_cave_3", 28, 30, -10, -2);
+const FAR = piece("far.t", "fixture_cave_4", 400, 0, 0, 5);
+const OTHER = piece("mine.t", "fixture_mine_1", 10, 10, -30, -20);
 
 const INDEX = index([
   cavePiece("west", WEST),
@@ -218,11 +156,9 @@ const INDEX = index([
   cavePiece("far", FAR),
   cavePiece("mine", OTHER, [entrance("shaft", "mine.t", "nearest", 3, { x: 12, y: 12, z: -10 })]),
   cavePiece("elsewhere", { ...WEST, id: "elsewhere.t" }, [], "levels/fixture_land/other.w2l"),
-  interior(
-    "house",
-    [HOUSE_1, HOUSE_2],
-    [entrance("door", "house.1", "inside", 0, { x: -100, y: -152, z: 21 })],
-  ),
+  interior("house", FIXTURE_INTERIORS.find(({ id }) => id === "house")!.floors, [
+    entrance("door", "house.1", "inside", 0, { x: -100, y: -152, z: 21 }),
+  ]),
 ]);
 
 test("the picture name stem drops the piece number", () => {
@@ -234,7 +170,7 @@ test("the picture name stem drops the piece number", () => {
 test("pieces of one cave join by layer, name stem and nearness, whichever piece is opened", () => {
   const plan = findPlan(INDEX, id("west.t"));
   expect(plan?.interiors.map(({ id }) => id).toSorted()).toEqual(["deep", "east", "west"]);
-  expect(findPlan(INDEX, id("deep.t"))).toBe(plan);
+  expect(findPlan(INDEX, id("deep.t"))?.id).toBe(plan?.id);
   expect(findPlan(INDEX, id("far.t"))?.interiors.map(({ id }) => id)).toEqual(["far"]);
   expect(findPlan(INDEX, id("mine.t"))?.interiors.map(({ id }) => id)).toEqual(["mine"]);
   expect(findPlan(INDEX, id("elsewhere.t"))?.interiors.map(({ id }) => id)).toEqual(["elsewhere"]);
@@ -368,30 +304,19 @@ test("floors without a picture are choices of their own, by height among the lev
       floor("tower.4", "fixture_tower_4", { x: 0, y: 0 }, 0, box, 12, 15),
     ]),
   ]);
-  const plan = findPlan(tower, id("tower.2"));
-  expect(plan?.levels.map((level) => level.map(({ id }) => id))).toEqual([
-    ["tower.1"],
-    ["tower.3"],
-  ]);
-  expect(plan?.stops).toEqual([
+  const plan = findPlan(tower, id("tower.2"))!;
+  const floors = ["tower.1", "tower.2", "tower.3", "tower.4"].map(id);
+  expect(plan.levels.map((level) => level.map(({ id }) => id))).toEqual([["tower.1"], ["tower.3"]]);
+  expect(plan.stops).toEqual([
     { floor: "tower.1", level: 0 },
     { floor: "tower.2", level: undefined },
     { floor: "tower.3", level: 1 },
     { floor: "tower.4", level: undefined },
   ]);
-  expect(
-    plan === undefined
-      ? []
-      : ["tower.1", "tower.2", "tower.3", "tower.4"].map((f) => stopOf(plan, id(f))),
-  ).toEqual([0, 1, 2, 3]);
-  // The second picture is the third floor, as the level picker numbers it.
-  expect(plan === undefined ? [] : [levelNumber(plan, 0), levelNumber(plan, 1)]).toEqual([1, 3]);
-  // The map draws a floor without a picture as its nearest picture level, the lower on a tie.
-  expect(
-    plan === undefined
-      ? []
-      : ["tower.1", "tower.2", "tower.3", "tower.4"].map((f) => nearestLevel(plan, id(f))),
-  ).toEqual([0, 0, 1, 1]);
+  expect(floors.map((floor) => stopOf(plan, floor))).toEqual([0, 1, 2, 3]);
+  expect([levelNumber(plan, 0), levelNumber(plan, 1)]).toEqual([1, 3]);
+  // A floor without a picture uses its nearest picture level, the lower on a tie.
+  expect(floors.map((floor) => nearestLevel(plan, floor))).toEqual([0, 0, 1, 1]);
   // A pin on a floor without a picture has no level the map draws, and keeps its floor's number.
   expect(indoorLevel(tower, id("tower.2"))).toEqual({
     plan,

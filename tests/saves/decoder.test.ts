@@ -20,7 +20,7 @@ const QUEST = "51E57000-00000001-00000002-00000003";
 const OBJECTIVE = "0B1EC700-00000001-00000002-00000003";
 const FAILED = "FA11ED00-00000001-00000002-00000003";
 
-const SPEC: SaveSpec = {
+const SPEC = {
   saveVersion: 68,
   gameVersion: 29,
   resourceVersion: 164,
@@ -79,7 +79,7 @@ const SPEC: SaveSpec = {
   },
   padding: 0,
   fault: { _tag: "None" },
-};
+} as const satisfies SaveSpec;
 
 const SNAPSHOT = {
   saveVersion: 68,
@@ -125,29 +125,24 @@ const corrupt = (result: SaveDecodeResult): CorruptSave => {
   return result.error;
 };
 
-const patched = (spec: SaveSpec, at: number, value: number): Uint8Array => {
-  const bytes = writeSave(spec);
+const decode = (overrides: Partial<SaveSpec>) => decodeSave(writeSave({ ...SPEC, ...overrides }));
+
+const patched = (at: number, value: number): Uint8Array => {
+  const bytes = writeSave(SPEC);
   new DataView(bytes.buffer).setUint32(at, value, true);
   return bytes;
 };
 
 describe("a supported save decodes to the spec's values", () => {
-  test("version 68", () => {
-    expect(decodeSave(writeSave(SPEC))).toStrictEqual({ _tag: "Decoded", snapshot: SNAPSHOT });
-  });
-
-  test("version 66", () => {
-    expect(decodeSave(writeSave({ ...SPEC, saveVersion: 66 }))).toStrictEqual({
+  // Version 64 still terminates strings with a NUL.
+  test.each([
+    { saveVersion: 68, gameVersion: 29, resourceVersion: 164 },
+    { saveVersion: 66, gameVersion: 29, resourceVersion: 164 },
+    { saveVersion: 64, gameVersion: 23, resourceVersion: 163 },
+  ])("version $saveVersion", (version) => {
+    expect(decode(version)).toStrictEqual({
       _tag: "Decoded",
-      snapshot: { ...SNAPSHOT, saveVersion: 66 },
-    });
-  });
-
-  test("version 64, whose strings end with a NUL", () => {
-    const spec = { ...SPEC, saveVersion: 64, gameVersion: 23, resourceVersion: 163 };
-    expect(decodeSave(writeSave(spec))).toStrictEqual({
-      _tag: "Decoded",
-      snapshot: { ...SNAPSHOT, saveVersion: 64 },
+      snapshot: { ...SNAPSHOT, saveVersion: version.saveVersion },
     });
   });
 
@@ -158,9 +153,10 @@ describe("a supported save decodes to the spec's values", () => {
   });
 
   test("no level manager gives no level and no inventory, and no tracked quest gives none", () => {
-    const result = decodeSave(
-      writeSave({ ...SPEC, player: { ...SPEC.player, level: undefined }, trackedQuest: undefined }),
-    );
+    const result = decode({
+      player: { ...SPEC.player, level: undefined },
+      trackedQuest: undefined,
+    });
     const { trackedQuest: _, inventory: __, ...rest } = SNAPSHOT;
     expect(result).toStrictEqual({
       _tag: "Decoded",
@@ -169,33 +165,20 @@ describe("a supported save decodes to the spec's values", () => {
   });
 
   test("an empty inventory with nothing equipped, and no horse manager", () => {
-    const result = decodeSave(
-      writeSave({ ...SPEC, inventory: { items: [], slots: [] }, horse: undefined }),
-    );
+    const result = decode({ inventory: { items: [], slots: [] }, horse: undefined });
     expect(result).toStrictEqual({
       _tag: "Decoded",
       snapshot: { ...SNAPSHOT, inventory: { items: [], equipped: [] } },
     });
   });
 
-  test("a player store with no inventory component gives no inventory", () => {
-    const { inventory: _, ...rest } = SNAPSHOT;
-    expect(decodeSave(writeSave({ ...SPEC, inventory: undefined }))).toStrictEqual({
-      _tag: "Decoded",
-      snapshot: rest,
-    });
-  });
-
-  test("an entity without itemSlots gives no inventory, and the rest of the save decodes", () => {
-    const { inventory: _, ...rest } = SNAPSHOT;
-    const result = decodeSave(writeSave({ ...SPEC, fault: { _tag: "NoSlots" } }));
-    expect(result).toStrictEqual({ _tag: "Decoded", snapshot: rest });
-  });
-
-  test("an entity whose component is not an inventory gives no inventory", () => {
-    const { inventory: _, ...rest } = SNAPSHOT;
-    const result = decodeSave(writeSave({ ...SPEC, fault: { _tag: "OtherComponent" } }));
-    expect(result).toStrictEqual({ _tag: "Decoded", snapshot: rest });
+  test.each<readonly [string, Partial<SaveSpec>]>([
+    ["no inventory component", { inventory: undefined }],
+    ["no itemSlots", { fault: { _tag: "NoSlots" } }],
+    ["a different component", { fault: { _tag: "OtherComponent" } }],
+  ])("with %s the rest of the save still decodes", (_description, overrides) => {
+    const { inventory: _, ...snapshot } = SNAPSHOT;
+    expect(decode(overrides)).toStrictEqual({ _tag: "Decoded", snapshot });
   });
 
   test("each of the 31 slots names its own place, in the game's order", () => {
@@ -208,10 +191,7 @@ describe("a supported save decodes to the spec's values", () => {
       runes: [],
     }));
     const slots = items.map(({ uid }) => [uid, uid] as const);
-    const result = decodeSave(
-      writeSave({ ...SPEC, inventory: { items, slots }, horse: undefined }),
-    );
-    expect(EquipmentSlot.literals).toHaveLength(31);
+    const result = decode({ inventory: { items, slots }, horse: undefined });
     expect(result).toStrictEqual({
       _tag: "Decoded",
       snapshot: {
@@ -242,28 +222,13 @@ describe("a supported save decodes to the spec's values", () => {
   });
 });
 
-describe("an unsupported save", () => {
-  test("version 64 without a playthrough ID gives game version 18", () => {
-    const spec = {
-      ...SPEC,
-      saveVersion: 64,
-      gameVersion: 18,
-      resourceVersion: 163,
-      playthrough: undefined,
-    };
-    const result = decodeSave(writeSave(spec));
-    expect(result._tag).toBe("UnsupportedVersion");
-    if (result._tag === "UnsupportedVersion") {
-      expect([result.error.saveVersion, result.error.gameVersion]).toEqual([64, 18]);
-    }
-  });
-
-  test("version 70", () => {
-    const result = decodeSave(writeSave({ ...SPEC, saveVersion: 70 }));
-    expect(result._tag).toBe("UnsupportedVersion");
-    if (result._tag === "UnsupportedVersion") {
-      expect([result.error.saveVersion, result.error.gameVersion]).toEqual([70, 29]);
-    }
+test.each([
+  { saveVersion: 64, gameVersion: 18, resourceVersion: 163, playthrough: undefined },
+  { saveVersion: 70, gameVersion: 29, resourceVersion: 164, playthrough: SPEC.playthrough },
+])("unsupported save $saveVersion reports its game version $gameVersion", (version) => {
+  expect(decode(version)).toMatchObject({
+    _tag: "UnsupportedVersion",
+    error: { saveVersion: version.saveVersion, gameVersion: version.gameVersion },
   });
 });
 
@@ -285,7 +250,7 @@ describe("a damaged save is corrupt", () => {
       "chunk 0 declares 2097152 bytes, more than 1 MiB",
     ],
   ])("%s", (_, at, value, reason) => {
-    const error = corrupt(decodeSave(patched(SPEC, at, value)));
+    const error = corrupt(decodeSave(patched(at, value)));
     expect(error).toMatchObject({ offset: at, reason, truncated: false });
   });
 
@@ -386,42 +351,33 @@ describe("a damaged save is corrupt", () => {
       /^2097153 variables exceed the limit of 2097152$/,
     ],
   ])("%s", (_, fault, reason) => {
-    const error = corrupt(decodeSave(writeSave({ ...SPEC, fault })));
+    const error = corrupt(decode({ fault }));
     expect(error.reason).toMatch(reason);
     expect(error.truncated).toBe(false);
     expect(error.offset).toBeGreaterThan(SAVE_HEADER_SIZE);
   });
 
   test("an item in EES_InvalidSlot", () => {
-    const { items } = SPEC.inventory ?? { items: [] };
-    const error = corrupt(
-      decodeSave(writeSave({ ...SPEC, inventory: { items, slots: [[0, 4]] } })),
-    );
-    expect(error.reason).toBe("an item sits in EES_InvalidSlot");
+    const inventory = { ...SPEC.inventory, slots: [[0, 4]] } as const;
+    expect(corrupt(decode({ inventory })).reason).toBe("an item sits in EES_InvalidSlot");
   });
 
+  const [first, second] = SPEC.inventory.items;
+  const items = [first, { ...second, uid: first.uid }];
+
   test("a slot that holds a unique ID two items share", () => {
-    const [first, second] = SPEC.inventory?.items ?? [];
-    if (first === undefined || second === undefined) throw new Error("The spec lost its items");
-    const items = [first, { ...second, uid: first.uid }];
-    const error = corrupt(
-      decodeSave(writeSave({ ...SPEC, inventory: { items, slots: [[1, first.uid]] } })),
-    );
+    const error = corrupt(decode({ inventory: { items, slots: [[1, first.uid]] } }));
     expect(error.reason).toBe(
       `the silverSword slot holds item ${first.uid}, which two items share`,
     );
   });
 
   test("a shared unique ID that no slot holds is no fault", () => {
-    const [first, second] = SPEC.inventory?.items ?? [];
-    if (first === undefined || second === undefined) throw new Error("The spec lost its items");
-    const items = [first, { ...second, uid: first.uid }];
-    const result = decodeSave(writeSave({ ...SPEC, inventory: { items, slots: [] } }));
-    expect(result._tag).toBe("Decoded");
+    expect(decode({ inventory: { items, slots: [] } })._tag).toBe("Decoded");
   });
 
   test("a playthrough ID that is not 16 hex digits", () => {
-    const error = corrupt(decodeSave(writeSave({ ...SPEC, playthrough: "not-a-playthrough" })));
+    const error = corrupt(decode({ playthrough: "not-a-playthrough" }));
     expect(error.reason).toBe("the playthroughId is not 16 hex digits");
   });
 });

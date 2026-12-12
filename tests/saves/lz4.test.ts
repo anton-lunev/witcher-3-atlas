@@ -38,12 +38,11 @@ describe("each operation round-trips", () => {
     roundTrip([run(8, 5), match(8, 8), match(16, 4)]);
   });
 
-  test("a match at a far offset", () => {
-    roundTrip([run(60_000, 11), run(5, 2), match(60_003, 32)]);
-  });
-
-  test("a long match at an offset of at least its length, the copyWithin path", () => {
-    roundTrip([run(60_000, 11), run(5, 2), match(60_003, 100), run(2, 7)]);
+  test.each([
+    { length: 32, tail: [] },
+    { length: 100, tail: [run(2, 7)] },
+  ])("a $length-byte match at a far offset", ({ length, tail }) => {
+    roundTrip([run(60_000, 11), run(5, 2), match(60_003, length), ...tail]);
   });
 
   test.each([18, 19, 20, 274, 600])("a match of length %i", (length) => {

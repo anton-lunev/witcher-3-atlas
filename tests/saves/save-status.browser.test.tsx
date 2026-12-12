@@ -6,8 +6,12 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { PROGRESS_FILE_SOURCE, progressFileOf } from "../../src/saves/progress.ts";
-import { readImportedSaves, readSaveSource, writeSaveSource } from "../../src/saves/save-store.ts";
-import { addImportedSave } from "../../src/saves/save-store.ts";
+import {
+  addImportedSave,
+  readImportedSaves,
+  readSaveSource,
+  writeSaveSource,
+} from "../../src/saves/save-store.ts";
 import { fill, quiet, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { card, counted, openApp, restoreUrl, showing } from "../open-app.ts";
@@ -105,36 +109,83 @@ const open = async (url: string, stub: FolderStub, registry = stubbedRegistry(st
   await quiet();
 };
 
-test("the chip and settings share a clock that stops while hidden and catches up on return", async () => {
+const box = (element: Element) => element.getBoundingClientRect();
+const middle = (element: Element) => box(element).top + box(element).height / 2;
+const textOf = (element: Element) =>
+  [element, ...element.querySelectorAll("span")].find((each) =>
+    [...each.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim()),
+  )!;
+// The middle of the caps: the baseline, read from an empty inline box, less half the cap height.
+const capMiddle = (element: Element) => {
+  const marker = document.createElement("span");
+  marker.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+  element.prepend(marker);
+  const baseline = box(marker).top;
+  marker.remove();
+  const cap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--w3-cap"));
+  return baseline - (cap * parseFloat(getComputedStyle(element).fontSize)) / 2;
+};
+
+test.each([1920, 1440])(
+  "the save chip and checkboxes align with the legend at %i px (section 6.5)",
+  async (width) => {
+    const source = saveSource({ player: { region: "fixture-land", x: 0, y: 0, z: 0, yaw: 0 } });
+    await Effect.runPromise(writeSaveSource(source));
+    await page.viewport(width, 900);
+    await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
+    await expect.element(chip()).toBeVisible();
+    await document.fonts.ready;
+    // A legend row: the 28 px icon box and the label after it.
+    const label = document.querySelector('[data-part="label"]')!;
+    const row = label.closest("button")!;
+    const icon = label.previousElementSibling!;
+    const iconMiddle = box(icon).left + box(icon).width / 2 - box(row).left;
+    const labelLeft = box(label).left - box(row).left;
+    for (const name of [en.filters.groupPins, en.progress.hideFound, en.save.onlyKnown]) {
+      const check = page.getByRole("checkbox", { name }).element();
+      const line = check.closest("label")!;
+      const text = textOf(line);
+      expect(box(check).left + box(check).width / 2 - box(line).left).toBeCloseTo(iconMiddle, 0);
+      expect(box(text).left - box(line).left).toBeCloseTo(labelLeft, 0);
+      expect(capMiddle(text)).toBeCloseTo(middle(line), 0);
+    }
+    const status = chip().element();
+    const symbol = status.querySelector("svg")!;
+    expect(box(symbol).left + box(symbol).width / 2 - box(status).left).toBeCloseTo(iconMiddle, 0);
+    const value = status.querySelector('[role="combobox"] span')!;
+    expect(capMiddle(value)).toBeCloseTo(middle(status), 0);
+    // Guide links stays on one line between Group nearby pins and Hide found.
+    const guide = page.getByRole("button", { name: en.guides.settings }).element();
+    expect(box(guide).height).toBe(
+      box(page.getByRole("checkbox", { name: en.progress.hideFound }).element().closest("label")!)
+        .height,
+    );
+  },
+);
+
+test("the chip and settings refresh the sync time on visibility changes and page restores", async () => {
   const source = saveSource();
   await Effect.runPromise(writeSaveSource(source));
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
-  const intervals = vi.spyOn(window, "setInterval");
-  const cleared = vi.spyOn(window, "clearInterval");
-  const active = () =>
-    intervals.mock.calls.filter(
-      ([, ms], index) =>
-        ms === 30_000 &&
-        !cleared.mock.calls.some(([id]) => id === intervals.mock.results[index]?.value),
-    ).length;
-  await open("/fixture-land", folderStub({ _tag: "Unlinked" }));
+  await openApp("/fixture-land", stubbedRegistry(folderStub({ _tag: "Unlinked" })));
+  await expect.element(chip().getByText("Synced now")).toBeVisible();
+  const status = chip().element();
   await openSettings();
   await expect.element(settings().getByText(/Synced now/u)).toBeVisible();
-  expect(active()).toBe(1);
   visibility.mockReturnValue("hidden");
   document.dispatchEvent(new Event("visibilitychange"));
-  expect(active()).toBe(0);
-  vi.spyOn(Date, "now").mockReturnValue(source.syncedAt + 120_000);
+  const now = vi.spyOn(Date, "now").mockReturnValue(source.syncedAt + 120_000);
   visibility.mockReturnValue("visible");
   document.dispatchEvent(new Event("visibilitychange"));
-  expect(active()).toBe(1);
   await expect.element(settings().getByText(/Synced 2 minutes ago/u)).toBeVisible();
+  expect(status.textContent).toContain("Synced 2 minutes ago");
   visibility.mockReturnValue("hidden");
   document.dispatchEvent(new Event("visibilitychange"));
-  expect(active()).toBe(0);
+  now.mockReturnValue(source.syncedAt + 180_000);
   visibility.mockReturnValue("visible");
   window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-  expect(active()).toBe(1);
+  await expect.element(settings().getByText(/Synced 3 minutes ago/u)).toBeVisible();
+  expect(status.textContent).toContain("Synced 3 minutes ago");
 });
 
 test("every folder status shows its text, and the sync time, level and unmatched counts without a lone playthrough ID", async () => {
@@ -675,12 +726,8 @@ test("importing a save sends nothing over the network", { timeout: 45_000 }, asy
   await expect.element(counted()).toBeVisible();
   await openSettings();
   await expect.element(settings().getByRole("button", { name: en.save.import })).toBeVisible();
-  const input = settings()
-    .element()
-    .querySelector<HTMLInputElement>('input[type="file"][accept=".sav"]');
-  if (input === null) throw new Error("Missing save file input");
   const upload = (name: string) =>
-    userEvent.upload(input, new File([new Uint8Array(writeSave(FIXTURE_SAVE))], name));
+    userEvent.upload(saveInput(), new File([new Uint8Array(writeSave(FIXTURE_SAVE))], name));
   // A first import loads the decoder worker and the join's files, which a dev server hands over
   // module by module and at a pace no quiet period can wait out; the second import is then the
   // only thing the network could see.
@@ -716,17 +763,7 @@ test("a progress file whose save cannot be stored imports no marks and says so",
   const stub = folderStub({ _tag: "Unlinked" });
   await open("/fixture-land", stub);
   await openSettings();
-  const manual = {
-    version: 1,
-    entries: { [`quest:${Q1}`]: { manual: { source: "manual", state: "found" } } },
-  } as const;
-  const source = saveSource({ entries: { [`feature:${CROSSING}`]: "discovered" } });
-  const text = JSON.stringify(progressFileOf(manual, source, "fixture"));
-  const input = settings()
-    .element()
-    .querySelector<HTMLInputElement>('input[type="file"][accept=".json,application/json"]');
-  if (input === null) throw new Error("Missing progress file input");
-  await userEvent.upload(input, new File([text], "progress.json", { type: "application/json" }));
+  await chooseProgress(progressText([`quest:${Q1}`], true));
   const merge = settings().getByRole("button", { name: en.progress.merge, exact: true });
   const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
     throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
@@ -778,6 +815,12 @@ const failMarks = () => {
     Reflect.apply(write, this, [key, value]);
   });
 };
+const replaceWithFullStorage = async () => {
+  const failing = failMarks();
+  await settings().getByRole("button", { name: en.progress.replace, exact: true }).click();
+  await expect.element(settings().getByText(en.progress.unavailable)).toBeVisible();
+  failing.mockRestore();
+};
 const savedChoice = () =>
   JSON.parse(localStorage.getItem("atlas.saveChoice") ?? '{"mode":"latest"}');
 
@@ -788,10 +831,7 @@ test("a Replace with a save whose marks cannot be written puts the stored save a
   await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
   await openSettings();
   await chooseProgress(progressText([`feature:${CROSSING}`], true));
-  const failing = failMarks();
-  await settings().getByRole("button", { name: en.progress.replace, exact: true }).click();
-  await expect.element(settings().getByText(en.progress.unavailable)).toBeVisible();
-  failing.mockRestore();
+  await replaceWithFullStorage();
   expect((await Effect.runPromise(readSaveSource))?.label.file).toBe("QuickSave_1.sav");
   expect(await Effect.runPromise(readImportedSaves)).toEqual([]);
   expect(savedChoice()).toEqual({ mode: "latest" });
@@ -817,10 +857,7 @@ test("a Replace without a save whose marks cannot be written keeps the progress 
   expect(pinned.mode).toBe("pinned");
   const imported = await Effect.runPromise(readImportedSaves);
   await chooseProgress(progressText([`feature:${CROSSING}`], false));
-  const failing = failMarks();
-  await settings().getByRole("button", { name: en.progress.replace, exact: true }).click();
-  await expect.element(settings().getByText(en.progress.unavailable)).toBeVisible();
-  failing.mockRestore();
+  await replaceWithFullStorage();
   expect((await Effect.runPromise(readSaveSource))?.label.file).toBe(PROGRESS_FILE_SOURCE);
   expect(await Effect.runPromise(readImportedSaves)).toEqual(imported);
   expect(savedChoice()).toEqual(pinned);

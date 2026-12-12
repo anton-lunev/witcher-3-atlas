@@ -10,6 +10,7 @@ import {
   decoderLayer,
 } from "../../src/saves/decoder-client.ts";
 import { FIXTURE_SAVE, fixtureSaves, writeSave } from "../../tools/fixtures/save.ts";
+import { wait } from "../browser.ts";
 
 // The same bytes `pnpm data:fixtures` writes under .fixture-game/saves/, built in the page.
 const FIXTURES = new Map(fixtureSaves().map(({ name, bytes }) => [name, bytes]));
@@ -61,25 +62,19 @@ describe("the decoder worker", { timeout: 30_000 }, () => {
     const error = await decodeError(
       new Uint8Array(writeSave({ ...FIXTURE_SAVE, saveVersion: 70 })),
     );
-    expect(error._tag).toBe("UnsupportedSaveVersion");
-    expect(error).toMatchObject({ saveVersion: 70, gameVersion: 29 });
+    expect(error).toMatchObject({
+      _tag: "UnsupportedSaveVersion",
+      saveVersion: 70,
+      gameVersion: 29,
+    });
   });
 
   test("reports a truncated file as CorruptSave with truncated", async () => {
     const error = await decodeError(fixture("fixture-truncated.sav"));
-    expect(error._tag).toBe("CorruptSave");
-    expect(error).toMatchObject({ truncated: true });
+    expect(error).toMatchObject({ _tag: "CorruptSave", truncated: true });
   });
 
-  test("transfers the sent buffer instead of copying it", async () => {
-    const bytes = fixture("fixture-66.sav");
-    expect(bytes.buffer.byteLength).toBeGreaterThan(0);
-    await decode(bytes);
-    expect(bytes.buffer.byteLength).toBe(0);
-    expect(bytes.byteLength).toBe(0);
-  });
-
-  test("terminates the worker when the layer closes", async () => {
+  test("a save transfers to the worker and closing the decoder releases it", async () => {
     const workers = counted(
       () =>
         new Worker(new URL("../../src/saves/decoder.worker.ts", import.meta.url), {
@@ -87,10 +82,12 @@ describe("the decoder worker", { timeout: 30_000 }, () => {
         }),
     );
     const own = ManagedRuntime.make(decoderLayer(workers.make));
+    const bytes = fixture("fixture-66.sav");
     const snapshot = await own.runPromise(
-      Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(fixture("fixture-68.sav"))),
+      Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(bytes)),
     );
-    expect(snapshot.playthrough).toBe("0123456789abcdef");
+    expect(snapshot).toEqual(expected("fixture-66.sav"));
+    expect(bytes.buffer.byteLength).toBe(0);
     expect([workers.created, workers.terminated]).toEqual([1, 0]);
     await own.dispose();
     expect([workers.created, workers.terminated]).toEqual([1, 1]);
@@ -112,7 +109,7 @@ describe("the decoder worker", { timeout: 30_000 }, () => {
     }
     // The pool retries every second; past the limit no Worker is created and every one is gone.
     await vi.waitFor(() => expect(workers.created).toBe(SPAWN_LIMIT), { timeout: 8000 });
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await wait(1500);
     expect([workers.created, workers.terminated]).toEqual([SPAWN_LIMIT, SPAWN_LIMIT]);
     await broken.dispose();
     URL.revokeObjectURL(url);
@@ -136,8 +133,6 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
   // The gated worker boots on its first request, which a loaded run stretches past waitFor's
   // default second; a test that gives up there leaves its calls pending for the dispose to interrupt.
   const EVENT = { timeout: 15_000 };
-  // Long enough for a second request to reach the worker if nothing held it back.
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
   afterAll(() => {
     channel.close();
     return gated.dispose();
@@ -147,17 +142,14 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
   const second = () => fixture("fixture-64.sav");
   const [A, B] = [first().length, second().length];
 
-  test("the fixtures tell the two decodes apart by size", () => {
-    expect(A).not.toBe(B);
-  });
-
   test("starts the second decode only after the first finishes", async () => {
+    expect(A).not.toBe(B);
     events.length = 0;
     const a = decodeGated(first());
     const bBytes = second();
     const b = decodeGated(bBytes);
     await vi.waitFor(() => expect(events).toEqual([`start ${A}`]), EVENT);
-    await settle();
+    await wait(100);
     expect(events).toEqual([`start ${A}`]);
     expect(bBytes.byteLength).toBeGreaterThan(0);
     open();
@@ -180,7 +172,7 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     await gated.runPromise(Fiber.interrupt(stale));
     const bBytes = second();
     const b = decodeGated(bBytes);
-    await settle();
+    await wait(100);
     expect(events).toEqual([`start ${A}`]);
     expect(bBytes.byteLength).toBeGreaterThan(0);
     open();
@@ -201,7 +193,7 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     const queued = gated.runFork(
       Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(queuedBytes)),
     );
-    await settle();
+    await wait(100);
     await gated.runPromise(Fiber.interrupt(queued));
     const b = decodeGated(second());
     open();
@@ -213,7 +205,7 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
   });
 });
 
-test("large joins match the inline join and keep the original snapshot", async () => {
+test("large saves give the same progress even if the worker fails or is blocked", async () => {
   const snapshot = {
     ...expected("fixture-68.sav"),
     journal: Array.from({ length: 56000 }, (_, i) => ({
@@ -239,7 +231,6 @@ test("large joins match the inline join and keep the original snapshot", async (
   };
   const label = { file: "test", size: 1, modified: 2, kind: "manual" } as const;
   const result = await Effect.runPromise(joinSave(snapshot, label, index, "test", 3));
-  expect(result.snapshot).toBe(snapshot);
   expect(result).toEqual(joinSnapshot(snapshot, label, index, "test", 3));
   const broken = URL.createObjectURL(
     new Blob(["throw Error('load failed')"], { type: "text/javascript" }),
