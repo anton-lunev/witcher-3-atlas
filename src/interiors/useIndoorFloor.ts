@@ -7,7 +7,15 @@ import { useRegionSearch, type RegionHistory, type RegionSearch } from "../state
 import { flyInside } from "./go-inside.ts";
 import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
 import { entranceFloors } from "./model.ts";
-import { findPlan, indoorAt, nearestLevel, plansOf, settlementCaves, type Plan } from "./plans.ts";
+import {
+  findPlan,
+  indoorAt,
+  levelFloors,
+  nearestLevel,
+  plansOf,
+  settlementCaves,
+  type Plan,
+} from "./plans.ts";
 
 // A floor the player chose: the level picker, the level keys and the card's Go inside.
 const PLAYER_FLOOR = { floorBy: undefined, hiddenFloor: undefined } as const;
@@ -40,11 +48,10 @@ export function useIndoorFloor(args: {
       ? undefined
       : plansOf(index).find(({ id }) => id === focusId);
   const asked = search.floor;
-  const askedPlan = asked === undefined || index === undefined ? undefined : findPlan(index, asked);
-  const stops: ReadonlyArray<FloorId> =
-    focus === undefined
-      ? []
-      : focus.levels.flatMap((members) => members.slice(0, 1).map(({ id }) => id));
+  const planFor = (floor: FloorId | undefined) =>
+    index === undefined || floor === undefined ? undefined : findPlan(index, floor);
+  const askedPlan = planFor(asked);
+  const stops = focus === undefined ? [] : levelFloors(focus);
   const at =
     focus === undefined || asked === undefined || askedPlan !== focus
       ? 0
@@ -67,7 +74,7 @@ export function useIndoorFloor(args: {
 
   // What a selection that goes away writes: its plan leaves with it and stays hidden while the
   // view is over it. Nothing when the player chose the plan.
-  const leaving: { patch: Partial<RegionSearch>; state: RegionHistory } = fromSelection
+  const leaving: Choice = fromSelection
     ? { patch: { floor: undefined }, state: { floorBy: undefined, hiddenFloor: asked } }
     : { patch: {}, state: {} };
 
@@ -76,14 +83,13 @@ export function useIndoorFloor(args: {
   // Without indoor maps the interior Go inside drew stays only while the choices are in it.
   const choosing = (feature: Pick<Feature, "id" | "floorId">): Choice => {
     const entered = index === undefined ? undefined : entranceFloors(index).get(feature.id);
-    const enteredPlan =
-      index === undefined || entered === undefined ? undefined : findPlan(index, entered);
+    const enteredPlan = planFor(entered);
     const townCave =
       enteredPlan !== undefined && index !== undefined && settlementCaves(index).has(enteredPlan.id)
         ? entered
         : undefined;
     const own = feature.floorId ?? townCave;
-    const ownPlan = index === undefined || own === undefined ? undefined : findPlan(index, own);
+    const ownPlan = planFor(own);
     const floor =
       indoorMaps || (ownPlan !== undefined && ownPlan.id === askedPlan?.id) ? own : undefined;
     if (floor !== undefined) return { patch: { floor }, state: byChoosing(ownPlan) };
@@ -101,7 +107,7 @@ export function useIndoorFloor(args: {
     // One write for the floor and the place, which stays selected; the flight waits a frame for
     // the place's card, which it keeps clear of.
     goInside: (floor: FloorId, feature?: FeatureId) => {
-      const plan = index === undefined ? undefined : findPlan(index, floor);
+      const plan = planFor(floor);
       void writeSearch(feature === undefined ? { floor } : { floor, sel: feature }, {
         replace: feature === undefined || feature === search.sel,
         state: {

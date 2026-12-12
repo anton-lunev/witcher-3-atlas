@@ -17,7 +17,7 @@ export interface PlanePoint {
   readonly y: number;
 }
 
-export interface FloorPixel {
+interface FloorPixel {
   readonly u: number;
   readonly v: number;
 }
@@ -28,7 +28,7 @@ export const ENTRANCE_NEAREST_METRES = 15;
 
 export const RADIANS_PER_DEGREE = Math.PI / 180;
 
-const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+export const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export function isMapped(floor: InteriorFloor): floor is MappedFloor {
   return floor.image !== undefined;

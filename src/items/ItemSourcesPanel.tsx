@@ -1,55 +1,41 @@
-import { Button as TextButton } from "../components/ui/button.tsx";
 import type { TFunction } from "i18next";
-import { type ReactNode, type Ref, useId } from "react";
+import { type ReactNode, useId } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { namedItemText, plainGameText, regionName, textOf } from "../data/names.ts";
-import type {
-  AtlasEntry,
-  LootFile,
-  RegionId,
-  SearchFile,
-  StringId,
-  StringsFile,
-} from "../data/schema.ts";
-import { formatNumber } from "../i18n/numbers.ts";
-import { QuestLink } from "../quests/QuestLink.tsx";
+import { namedItemText } from "../data/names.ts";
+import type { LootFile, SearchFile, StringId } from "../data/schema.ts";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { ListAction } from "../ui/ListRow.tsx";
-import { ActionRow } from "../ui/ActionRow.tsx";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
 import { CatalogSources } from "./CatalogSources.tsx";
 import { LootSources } from "./LootSources.tsx";
-import { hasLootWays, lootWays } from "./loot-ways.ts";
-import { QUEST_LIST } from "./quest-list.ts";
-import { catalogEntry, withCatalogStrings } from "./catalog-browse.ts";
-import { type ItemSources, type RegionTotal, regionTotals } from "./sources.ts";
+import { hasLootWays, type LootWays, lootWays } from "./loot-ways.ts";
+import { QuestSources } from "./QuestSources.tsx";
+import { type CatalogEntry, catalogEntry, withCatalogStrings } from "./catalog-browse.ts";
+import {
+  FitSources,
+  OtherRegions,
+  type SourcePanelProps,
+  sourceRegions,
+  sourceStatus,
+} from "./SourceRegions.tsx";
+import { type ItemSources, regionTotals } from "./sources.ts";
 import type { ItemCatalogState } from "./useItemCatalog.ts";
 
-// "Picked at 52 spots · Sold by 3 merchants", in the order search sums up an item.
-export function sourceSummary(
-  total: RegionTotal,
-  t: TFunction,
-  language: string | undefined,
-): string {
-  const part = (
-    key:
-      | "search.picked"
-      | "search.soldByCount"
-      | "search.foundInCount"
-      | "items.wonFromCount"
-      | "items.randomFromCount"
-      | "items.mayHoldCount",
-    count: number,
-  ) => (count === 0 ? [] : [t(key, { count, formatted: formatNumber(count, language) })]);
-  return [
-    ...part("search.picked", total.picked),
-    ...part("items.wonFromCount", total.won),
-    ...part("search.soldByCount", total.sold),
-    ...part("search.foundInCount", total.found),
-    ...part("items.randomFromCount", total.random),
-    ...part("items.mayHoldCount", total.may),
-  ].join(" · ");
+function catalogStatus(entry: CatalogEntry, ways: LootWays | undefined, t: TFunction): string {
+  if (
+    entry.craftedBy.length > 0 ||
+    entry.rewardOf.length > 0 ||
+    entry.givenBy.length > 0 ||
+    entry.placedBy.length > 0 ||
+    entry.unnamedQuest !== undefined ||
+    entry.known ||
+    entry.account ||
+    ways === undefined ||
+    hasLootWays(ways)
+  )
+    return t("items.noPlace");
+  return entry.notGiven ? t("items.notGiven") : t("items.noSource");
 }
 
 export type ItemSourcesState =
@@ -59,37 +45,24 @@ export type ItemSourcesState =
 
 // docs/ui.md section 6.22: the panel chooses, the map shows. It names the item, sums up this
 // region's sources and lists the other regions that have any; no place is listed.
-export function ItemSourcesPanel(props: {
-  readonly ref?: Ref<HTMLElement>;
-  readonly name: StringId;
-  readonly state: ItemSourcesState;
-  readonly region: RegionId;
-  readonly regions: AtlasEntry["regions"];
-  readonly strings: StringsFile | undefined;
-  readonly onFit: (() => void) | undefined;
-  readonly onOpenItem: (name: StringId) => void;
-  readonly onRegion: (region: RegionId) => void;
-  readonly onClose: () => void;
-  readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
-  // Asked for once the search file holds no row for the item (docs/ui.md section 6.22).
-  readonly catalog?: ItemCatalogState;
-  // How the loot tables give the item; undefined until the loot file loads.
-  readonly loot?: LootFile | undefined;
-  readonly embedded?: boolean;
-  // 1 where the item is the page's subject: its entry dialog at the item's own address.
-  readonly headingLevel?: 1 | 2;
-  readonly className?: string;
-}): ReactNode {
+export function ItemSourcesPanel(
+  props: SourcePanelProps & {
+    readonly name: StringId;
+    readonly state: ItemSourcesState;
+    // Asked for once the search file holds no row for the item (docs/ui.md section 6.22).
+    readonly catalog?: ItemCatalogState;
+    // How the loot tables give the item; undefined until the loot file loads.
+    readonly loot?: LootFile | undefined;
+    // 1 where the item is the page's subject: its entry dialog at the item's own address.
+    readonly headingLevel?: 1 | 2;
+  },
+): ReactNode {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const { state } = props;
   const catalog = props.catalog ?? { _tag: "off" };
   const strings =
     catalog._tag === "ready" ? withCatalogStrings(props.strings, catalog.strings) : props.strings;
-  const questTitle = (id: StringId) => {
-    const text = textOf(strings, id);
-    return text === undefined ? undefined : plainGameText(text);
-  };
   const name = namedItemText(strings, props.name) ?? t("items.unnamed");
   const heading = t("items.heading", { name });
   const found = state._tag === "ready" ? state.found : undefined;
@@ -99,15 +72,7 @@ export function ItemSourcesPanel(props: {
       ? catalogEntry(catalog.catalog, props.name)
       : undefined;
   const totals = found === undefined ? [] : regionTotals(found);
-  const here = file === undefined ? -1 : file.regions.indexOf(props.region);
-  const hereTotal = totals.find((total) => total.region === here);
-  const others = totals.flatMap((total) => {
-    const id = file?.regions[total.region];
-    const listed = props.regions.find((each) => each.id === id);
-    return id === undefined || total.region === here
-      ? []
-      : [{ id, name: listed === undefined ? id : regionName(listed, strings), total }];
-  });
+  const { current, others } = sourceRegions(file, totals, props.region, props.regions, strings);
   const diagrams = (found?.crafted ?? []).flatMap((at) => {
     const diagram = file?.items[at];
     const diagramName = namedItemText(strings, diagram?.nameStringId);
@@ -126,34 +91,20 @@ export function ItemSourcesPanel(props: {
   const given = (how: "sold" | "found" | "may" | "picked") =>
     totals.some((total) => total[how] > 0);
   const baseName = namedItemText(strings, found?.ngPlusOf);
-  const status =
-    state._tag === "loading"
-      ? t("items.loading")
-      : state._tag === "failed"
-        ? t("items.failed")
-        : found === undefined && catalog._tag === "loading"
-          ? t("items.loading")
-          : found === undefined && catalog._tag === "failed"
-            ? t("items.catalogFailed")
-            : entry !== undefined
-              ? entry.craftedBy.length +
-                  entry.rewardOf.length +
-                  entry.givenBy.length +
-                  entry.placedBy.length >
-                  0 ||
-                entry.unnamedQuest !== undefined ||
-                entry.known ||
-                entry.account ||
-                ways === undefined ||
-                hasLootWays(ways)
-                ? t("items.noPlace")
-                : entry.notGiven
-                  ? t("items.notGiven")
-                  : t("items.noSource")
-              : found === undefined ||
-                  (totals.length === 0 && diagrams.length === 0 && quests.length === 0)
-                ? t("items.unknown")
-                : undefined;
+
+  function status(): string | undefined {
+    if (state._tag === "loading") return t("items.loading");
+    if (state._tag === "failed") return t("items.failed");
+    if (found === undefined) {
+      if (catalog._tag === "loading") return t("items.loading");
+      if (catalog._tag === "failed") return t("items.catalogFailed");
+      return entry === undefined ? t("items.unknown") : catalogStatus(entry, ways, t);
+    }
+    if (totals.length === 0 && diagrams.length === 0 && quests.length === 0)
+      return t("items.unknown");
+    return undefined;
+  }
+
   return (
     <section
       ref={props.ref}
@@ -175,14 +126,7 @@ export function ItemSourcesPanel(props: {
             }}
           />
         }
-        {...(status === undefined
-          ? {
-              status:
-                hereTotal === undefined
-                  ? t("items.noneHere")
-                  : t("items.here", { summary: sourceSummary(hereTotal, t, i18n.language) }),
-            }
-          : { status, statusRole: "status" as const })}
+        {...sourceStatus(status(), current, t, i18n.language)}
         icon={<ItemIcon icon={found?.icon ?? entry?.icon} />}
         {...(props.onCopyLink === undefined
           ? {}
@@ -192,11 +136,7 @@ export function ItemSourcesPanel(props: {
       {baseName === undefined ? null : (
         <p className={SUB_COUNTER}>{t("items.ngPlus", { base: baseName })}</p>
       )}
-      {props.onFit === undefined ? null : (
-        <ActionRow placement="view">
-          <TextButton onClick={props.onFit}>{t("items.fit")}</TextButton>
-        </ActionRow>
-      )}
+      <FitSources onFit={props.onFit} />
       {entry === undefined || catalog._tag !== "ready" ? null : (
         <CatalogSources
           entry={entry}
@@ -234,38 +174,14 @@ export function ItemSourcesPanel(props: {
           </ul>
         </div>
       )}
-      {quests.length === 0 ? null : (
-        <div className="grid gap-w3-heading">
-          <h3 className={SECTION_HEADING}>{t("items.rewards")}</h3>
-          <div className={QUEST_LIST}>
-            {quests.map((quest) => (
-              <QuestLink key={quest.id} quest={quest.id} title={questTitle(quest.titleStringId)} />
-            ))}
-          </div>
-        </div>
-      )}
-      {others.length === 0 ? null : (
-        <div className="grid gap-w3-heading">
-          <h3 className={SECTION_HEADING}>{t("items.otherRegions")}</h3>
-          <ul>
-            {others.map((other) => {
-              const summary = sourceSummary(other.total, t, i18n.language);
-              return (
-                <li key={other.id} className="odd:bg-w3-list-band">
-                  <ListAction
-                    onClick={() => props.onRegion(other.id)}
-                    aria-label={t("items.regionLabel", { region: other.name, summary })}
-                    layout="stacked"
-                  >
-                    <span className="w3-type-row text-w3-text">{other.name}</span>
-                    <span className={SUB_COUNTER}>{summary}</span>
-                  </ListAction>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+      <QuestSources
+        reward
+        heading={t("items.rewards")}
+        quests={quests}
+        strings={strings}
+        className="grid gap-w3-heading"
+      />
+      <OtherRegions others={others} onRegion={props.onRegion} />
     </section>
   );
 }

@@ -1,22 +1,13 @@
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { plainGameText, textOf } from "../data/names.ts";
-import type { GwentCard, GwentFile, StringId, StringsFile } from "../data/schema.ts";
+import type { GwentCard, GwentFile, StringsFile } from "../data/schema.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { SUB_TEXT } from "../ui/classes.ts";
+import { cardName, gameWord, questTitle } from "./checklist.ts";
 
-// The game's range words end in a line break, which its tooltip removes (`GetGwintCardDescription`).
-const gameWord = (
-  strings: StringsFile | undefined,
-  id: StringId | undefined,
-): string | undefined => {
-  const text = textOf(strings, id);
-  return text === undefined ? undefined : plainGameText(text.replaceAll("<br>", " ")).trim();
-};
-
-export interface CardFacts {
+interface CardFacts {
   readonly name: string;
   readonly faction: string | undefined;
   readonly type: string | undefined;
@@ -55,7 +46,7 @@ export function cardFacts(
       ].filter((part) => part !== undefined)
     : [];
   return {
-    name: gameWord(strings, card.nameStringId) ?? card.id,
+    name: cardName(card, strings),
     faction: gameWord(
       strings,
       gwent.factions.find((each) => each.faction === card.faction)?.nameStringId,
@@ -69,7 +60,7 @@ export function cardFacts(
   };
 }
 
-function CardPicture(props: {
+export function CardPicture(props: {
   readonly file: string | undefined;
   readonly large?: boolean;
 }): ReactNode {
@@ -172,10 +163,7 @@ export function GwentCardView(props: {
               key={quest}
               quest={quest}
               owner={facts.name}
-              title={textOf(
-                strings,
-                gwent.quests?.find((each) => each.id === quest)?.titleStringId,
-              )}
+              title={questTitle(gwent, strings, quest)}
             />
           ))}
         </div>

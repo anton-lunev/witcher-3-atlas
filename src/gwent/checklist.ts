@@ -7,12 +7,14 @@ import type {
   GwentCardId,
   GwentFaction,
   GwentFile,
+  QuestId,
+  StringId,
   StringsFile,
 } from "../data/schema.ts";
 import type { ItemSources } from "../items/sources.ts";
 
 // The deck builder's order of the decks, the neutral cards last (docs/ui.md §6.23).
-export const FACTION_ORDER: ReadonlyArray<GwentFaction> = [
+const FACTION_ORDER: ReadonlyArray<GwentFaction> = [
   "NorthernRealms",
   "Nilfgaard",
   "Scoiatael",
@@ -21,7 +23,7 @@ export const FACTION_ORDER: ReadonlyArray<GwentFaction> = [
   "Neutral",
 ];
 
-export interface ChecklistGroup {
+interface ChecklistGroup {
   readonly faction: GwentFaction;
   readonly cards: ReadonlyArray<GwentCard>;
   readonly owned: number;
@@ -41,10 +43,21 @@ export function checklistGroups(
   });
 }
 
-// The game's card names break a leader's title with <br>, which a list shows as a space.
+// Game text breaks leader names with <br> and ends range labels with it. Both read on one line.
+export const gameWord = (
+  strings: StringsFile | undefined,
+  id: StringId | undefined,
+): string | undefined => {
+  const text = textOf(strings, id);
+  return text === undefined ? undefined : plainGameText(text.replaceAll("<br>", " ")).trim();
+};
+
 export function cardName(card: GwentCard, strings: StringsFile | undefined): string {
-  const text = textOf(strings, card.nameStringId);
-  return text === undefined ? card.id : plainGameText(text.replaceAll("<br>", " ")).trim();
+  return gameWord(strings, card.nameStringId) ?? card.id;
+}
+
+export function questTitle(gwent: GwentFile, strings: StringsFile | undefined, quest: QuestId) {
+  return textOf(strings, gwent.quests?.find((each) => each.id === quest)?.titleStringId);
 }
 
 // Two cards of one name, such as the two Ballistae, are numbered in the game's order, so each

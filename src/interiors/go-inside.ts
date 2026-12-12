@@ -3,8 +3,8 @@ import type { Coordinate } from "ol/coordinate";
 import { boundingExtent, getForViewAndSize, type Extent } from "ol/extent";
 import { coverBoxes, coversOver, MAP_COVER } from "../map/covers.ts";
 import { prefersReducedMotion, MOVE_DURATION_MS } from "../map/motion.ts";
-import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "./overlay.ts";
-import { isBuilding, planExtent, type Plan } from "./plans.ts";
+import { drawnAt } from "./overlay.ts";
+import { planExtent, type Plan } from "./plans.ts";
 
 // Top, right, bottom, left in CSS px, as OpenLayers orders padding.
 type Padding = readonly [number, number, number, number];
@@ -195,10 +195,9 @@ export function flyInside(map: OlMap, plan: Plan): void {
   const extent = planExtent(plan);
   if (extent === undefined) return;
   const view = map.getView();
-  const limit = isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
   // The view's zoom levels that draw the plan, coarsest first: the finest that shows it whole, else
   // the coarsest, where a plan too big for the open part shows its middle.
-  const drawn = (view.getResolutions() ?? []).filter((level) => level <= limit);
+  const drawn = (view.getResolutions() ?? []).filter((level) => drawnAt(plan, level));
   fitOpen(
     map,
     [...extent],
@@ -208,7 +207,7 @@ export function flyInside(map: OlMap, plan: Plan): void {
 
 // Where `coordinate` lies: in the part of the map no panel covers, under a panel (or within the
 // gutter of an edge), or off the map.
-export type OpenPlace = "open" | "covered" | "off";
+type OpenPlace = "open" | "covered" | "off";
 
 function openRoom(map: OlMap): {
   readonly size: readonly [number, number];

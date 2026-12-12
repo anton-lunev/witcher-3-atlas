@@ -203,21 +203,20 @@ const STATUS_STATE = {
 
 type SaveFile = Pick<File, "name" | "size" | "lastModified">;
 
+export const baseLabel = (file: SaveFile, imported = false) => ({
+  file: file.name,
+  size: file.size,
+  modified: file.lastModified,
+  kind: saveKindOf(file.name),
+  ...(imported ? { imported: true as const } : {}),
+});
+
 export function labelOf(
   snapshot: SaveSnapshot,
   file: SaveFile,
   index: Pick<SaveJoinIndex, "regionsByWorld">,
 ): SaveLabel {
-  return completeLabel(
-    {
-      file: file.name,
-      size: file.size,
-      modified: file.lastModified,
-      kind: saveKindOf(file.name),
-    },
-    snapshot,
-    index,
-  );
+  return completeLabel(baseLabel(file), snapshot, index);
 }
 
 function completeLabel(
