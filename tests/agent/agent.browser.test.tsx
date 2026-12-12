@@ -1591,6 +1591,12 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
     .poll(() => JSON.parse(localStorage.getItem("atlas.saveChoice") ?? "{}").mode)
     .toBe("latest");
   const myMark = fill(en.save.myMarkFor, { name: "Fixture Crossing" });
+  // The header's box shows the save's state under a name of its own; only My mark writes.
+  const saved = fill(en.progress.savedFor, { name: "Fixture Crossing" });
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([saved, myMark]));
+  expect(duplicates()).toEqual([]);
+  const readOnly = await agent.act({ steps: [{ ref: saved, action: "setChecked", args: [true] }] });
+  expect(readOnly.ok).toBe(false);
   await act({ ref: myMark, action: "setChecked", args: [true] });
   await expect
     .poll(() => JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries)

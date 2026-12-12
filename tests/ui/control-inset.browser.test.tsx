@@ -60,7 +60,7 @@ test.each([
   [1440, 900, false],
   [390, 844, true],
 ])(
-  "the quest start card's three actions share one inset, gap and height at %i × %i",
+  "the quest start card's actions share one inset, gap and height at %i × %i",
   async (width, height, touch) => {
     await page.viewport(width, height);
     if (touch)
@@ -71,26 +71,20 @@ test.each([
     await quiet();
     await document.fonts.ready;
     const open = card.getByRole("button", { name: en.quests.openInJournal }).element();
-    const mark = card.getByRole("checkbox").element().closest("label");
-    if (mark === null) throw new Error("no Mark as done row");
     expectInsets(open, "Open in journal");
-    expectInsets(mark, "Mark as done");
     const guide = card.getByRole("link").element();
     expectInsets(guide, en.guides.fandom);
-    for (const action of [open, mark, guide])
+    for (const action of [open, guide])
       near(action.getBoundingClientRect().height, touch ? 44 : 40, `${action.textContent} height`);
+    // Mark as done moved to the header's top left (owner, 2026-12-12), so the two share a line.
     const first = open.getBoundingClientRect();
-    const second = mark.getBoundingClientRect();
     const last = guide.getBoundingClientRect();
-    near(second.left - first.right, touch ? 4 : 10, "gap before Mark as done");
-    // The guide wraps onto a second line on the phone.
-    if (touch) near(last.top - second.bottom, 4, "gap above guide");
-    else near(last.left - second.right, 10, "gap before guide");
+    near(last.left - first.right, touch ? 4 : 10, "gap before guide");
     near(card.element().getBoundingClientRect().bottom - last.bottom, 16, "room below actions");
   },
 );
 
-test("the journal's check row, its switches and an open quest's actions share one inset", async () => {
+test("the journal's check row, its switches and an open quest's back button share one inset", async () => {
   await page.viewport(1440, 900);
   await openApp(`/fixture-land?quest=${Q1}`);
   await page.getByRole("tab", { name: en.quests.heading }).click();
@@ -99,9 +93,6 @@ test("the journal's check row, its switches and an open quest's actions share on
   await quiet();
   await document.fonts.ready;
   expectInsets(panel.getByRole("button", { name: en.quests.back }).element(), "All quests");
-  const done = panel.getByRole("checkbox").first().element().closest("label");
-  if (done === null) throw new Error("no Mark as done row");
-  expectInsets(done, "Mark as done");
   await panel.getByRole("button", { name: en.quests.back }).click();
   const hide = control(en.quests.hideDone, "checkbox");
   expectInsets(hide, "Hide done");

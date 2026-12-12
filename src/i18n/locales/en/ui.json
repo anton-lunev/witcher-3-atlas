@@ -197,6 +197,14 @@
     "close": "Close",
     "found": "Found",
     "done": "Done",
+    "notFound": "Not found yet",
+    "notDone": "Not done yet",
+    "savedFor": "From your save: {{name}}",
+    "source": {
+      "save": "{{state}} · from your save",
+      "mark": "{{state}} · your mark",
+      "untracked": "Your save doesn't record this one · your mark"
+    },
     "closeLabel": "Close progress settings",
     "chooseFirst": "Choose a progress file first to merge or replace."
   },

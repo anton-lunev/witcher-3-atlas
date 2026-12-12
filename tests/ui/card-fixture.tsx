@@ -125,6 +125,8 @@ export const card = (
     readonly width?: number;
     // The footer's one action; a card with none has no footer (docs/ui.md section 6.8).
     readonly footer?: boolean;
+    // Gives the card its found box in the header's top left.
+    readonly progressKey?: string;
   } = {},
 ) => (
   <RegistryContext.Provider value={options.registry ?? registry()}>
@@ -145,6 +147,7 @@ export const card = (
         onGoInside={options.footer === false ? undefined : () => {}}
         onCopyLink={() => {}}
         onClose={() => {}}
+        progressKey={options.progressKey}
         details={
           options.short === true ? undefined : (
             <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">

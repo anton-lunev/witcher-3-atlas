@@ -50,6 +50,65 @@ for (const [width, height, left, wide, label] of [
   }
 }
 
+// The found box sits in the header's top left, mirroring the × (owner, 2026-12-12).
+for (const [width, height, left, wide, label] of [
+  [1440, 900, 500, 620, "desktop"],
+  [390, 844, 10, 370, "phone"],
+] as const) {
+  test(`the found box lines up with the × and the title at ${width} px`, async () => {
+    await i18nReady;
+    await page.viewport(width, height);
+    const view = await render(
+      card(left, {
+        floating: label === "desktop",
+        maxHeight: 740,
+        width: wide,
+        title: LONG,
+        progressKey: "feature:fixture-land/Cave/cave",
+      }),
+    );
+    const name = en.progress.markFeature.replace("{{name}}", LONG);
+    await expect.element(page.getByRole("checkbox", { name })).toBeVisible();
+    await document.fonts.ready;
+    const box = page.getByRole("checkbox", { name }).element().closest("label")!;
+    const close = control(en.feature.close).element();
+    const titleElement = heading(LONG);
+    const header = rect(titleElement.parentElement!);
+    const own = rect(box);
+    const x = rect(close);
+    expect(Math.abs(own.width - 44), "width").toBeLessThanOrEqual(0.5);
+    expect(Math.abs(own.height - 44), "height").toBeLessThanOrEqual(0.5);
+    expect(Math.abs(own.left - header.left - 4), "4 px inset on the left").toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(header.right - x.right - (own.left - header.left)),
+      "mirrors the ×",
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs((own.top + own.bottom) / 2 - (x.top + x.bottom) / 2),
+      "on the ×'s centre line",
+    ).toBeLessThanOrEqual(0.5);
+    const glyph = rect(box.querySelector("button")!);
+    expect(
+      Math.abs((glyph.left + glyph.right) / 2 - (own.left + own.right) / 2),
+      "box centred in its target",
+    ).toBeLessThanOrEqual(0.5);
+    for (const line of headingLines(titleElement)) {
+      expect(line.left, "title clear of the found box").toBeGreaterThanOrEqual(own.right - 0.5);
+    }
+    expectHeaderRow(
+      titleElement,
+      (label === "desktop"
+        ? [en.share.place, en.feature.expand, en.feature.close]
+        : [en.share.place, en.feature.close]
+      ).map((n) => control(n).element()),
+    );
+    expect(box.getAttribute("title")).toBe(
+      en.progress.source.mark.replace("{{state}}", en.progress.notFound),
+    );
+    await view.unmount();
+  });
+}
+
 test("an unbroken title wraps before the phone header controls", async () => {
   await i18nReady;
   await page.viewport(320, 844);
