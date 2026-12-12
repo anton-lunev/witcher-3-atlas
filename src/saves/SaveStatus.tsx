@@ -7,9 +7,8 @@ import { HardDriveDownloadIcon } from "lucide-react";
 import { use, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { Button } from "../components/ui/button.tsx";
+import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
-import { buttonVariants } from "../components/ui/button.tsx";
 import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { FILTER_CONTROL } from "../ui/FilterRow.tsx";
 import {

@@ -86,7 +86,7 @@ test("a text button: solid panel fill, the 20 px sentence-case control label, sq
   await expect.poll(() => getComputedStyle(active!).color).toBe("rgb(237, 224, 206)");
 });
 
-test.each(["frame", "action", "ghost"] as const)(
+test.each(["frame", "action", "guide", "toolbar", "ghost"] as const)(
   "a disabled %s button stays under the pointer for its title",
   async (variant) => {
     await render(
