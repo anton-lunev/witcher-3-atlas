@@ -237,18 +237,22 @@ function completeLabel(
   };
 }
 
-// Each journal entry's chain from its group down to itself. A broken or looping chain stops.
-function journalChains(journal: SaveSnapshot["journal"]): Map<string, ReadonlyArray<string>> {
-  const parents = new Map(journal.map(({ guid, parent }) => [guid, parent]));
+// Only depths two and four can match. A fifth distinct GUID rules out both, even in a cycle.
+export function journalChains(
+  journal: SaveSnapshot["journal"],
+): Map<string, ReadonlyArray<string>> {
+  const parents = new Map<string, string | undefined>();
+  for (const { guid, parent } of journal) parents.set(guid, parent);
   const chains = new Map<string, ReadonlyArray<string>>();
-  for (const { guid } of journal) {
-    const chain = [guid];
-    let parent = parents.get(guid);
-    while (parent !== undefined && !chain.includes(parent)) {
-      chain.unshift(parent);
-      parent = parents.get(parent);
+  const path: string[] = [];
+  for (const guid of parents.keys()) {
+    path.length = 0;
+    let current: string | undefined = guid;
+    while (current !== undefined && path.length <= 4 && !path.includes(current)) {
+      path.push(current);
+      current = parents.get(current);
     }
-    chains.set(guid, chain);
+    if (path.length === 2 || path.length === 4) chains.set(guid, path.toReversed());
   }
   return chains;
 }

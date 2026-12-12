@@ -13,6 +13,7 @@ import { buildJoinIndex } from "../../src/saves/join-index.ts";
 import {
   failedOf,
   joinSnapshot,
+  journalChains,
   labelOf,
   progressFileOf,
   progressFileSource,
@@ -349,4 +350,40 @@ test("a source joined under another build is joined again from its snapshot", ()
   expect(again.entries[HERB_1]).toBe("completed");
   expect(again.label).toEqual(source.label);
   expect(again.syncedAt).toBe(source.syncedAt);
+});
+
+test("journal matches agree with full ancestor walks, including loops and overwritten parents", () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const journal = Array.from({ length: 80 }, (_, i) => ({
+      guid: String(i % 67),
+      parent: String((i * seed + seed * seed) % 79),
+      status: "active" as const,
+    }));
+    const parents = new Map(journal.map(({ guid, parent }) => [guid, parent]));
+    const expected = new Map<string, string[]>();
+    for (const { guid } of journal) {
+      const chain = [guid];
+      let parent = parents.get(guid);
+      while (parent !== undefined && !chain.includes(parent)) {
+        chain.unshift(parent);
+        parent = parents.get(parent);
+      }
+      if (chain.length === 2 || chain.length === 4) expected.set(guid, chain);
+    }
+    expect(journalChains(journal)).toEqual(expected);
+  }
+});
+
+test("a deep journal retains only the quest and objective paths", () => {
+  const journal = Array.from({ length: 56000 }, (_, i) => ({
+    guid: String(i),
+    ...(i === 0 ? {} : { parent: String(i - 1) }),
+    status: "success" as const,
+  }));
+  expect(journalChains(journal)).toEqual(
+    new Map([
+      ["1", ["0", "1"]],
+      ["3", ["0", "1", "2", "3"]],
+    ]),
+  );
 });

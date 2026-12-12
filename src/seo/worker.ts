@@ -91,7 +91,7 @@ const permanent = (location: string): Response =>
     headers: { location, "cache-control": "public, max-age=3600" },
   });
 
-const html = (body: string, status: number, head: boolean): Response =>
+const html = (body: BodyInit | null, status: number, head: boolean): Response =>
   new Response(head ? null : body, {
     status,
     headers: {
@@ -118,6 +118,7 @@ type Resolved =
   | { readonly kind: "failure"; readonly status: number }
   | { readonly kind: "redirect"; readonly location: string }
   | { readonly kind: "missing"; readonly html: string }
+  | { readonly kind: "cached"; readonly response: Response }
   | { readonly kind: "page"; readonly html: string; readonly key?: Request };
 
 const CACHE = "entity-pages";
@@ -163,7 +164,7 @@ async function resolve(read: Readers, env: Env, url: URL): Promise<Resolved> {
   // The edge keeps a built page per build; a deploy names a new build and misses it.
   const key = new Request(`${url.origin}${trimmed}?build=${encodeURIComponent(site.build)}`);
   const hit = await (await caches.open(CACHE)).match(key);
-  if (hit !== undefined) return { kind: "page", html: await hit.text() };
+  if (hit !== undefined) return { kind: "cached", response: hit };
   const frames = await read.frames(env, new URL(framesUrl("/", address.lang), url));
   if (frames instanceof AssetFailure) return { kind: "failure", status: frames.status };
   if (frames === undefined) return { kind: "assets" };
@@ -203,6 +204,9 @@ export const createWorker = () => {
           return permanent(new URL(resolved.location, url).href);
         case "missing":
           return html(resolved.html, 404, head);
+        case "cached":
+          if (head) void resolved.response.body?.cancel().catch(() => undefined);
+          return html(resolved.response.body, 200, head);
         case "page": {
           const { key } = resolved;
           if (key !== undefined)

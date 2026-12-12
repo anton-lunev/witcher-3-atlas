@@ -55,7 +55,19 @@ export const QUEST_GROUPS: ReadonlyArray<CompletionGroup> = [
 
 // What the legend's badges count, by the key its mark is stored under (docs/ui.md section 6.5);
 // herbs and All containers are opt-in layers and stay out.
+const byFeatures = new WeakMap<
+  CompletionSources["features"],
+  { sources: CompletionSources; groups: ReadonlyArray<GroupKeys> }
+>();
 export function completionKeys(sources: CompletionSources): ReadonlyArray<GroupKeys> {
+  const last = byFeatures.get(sources.features);
+  if (
+    last !== undefined &&
+    last.sources.featured === sources.featured &&
+    last.sources.quests === sources.quests &&
+    last.sources.merchants === sources.merchants
+  )
+    return last.groups;
   const keys = new Map<CompletionGroup, Array<string>>();
   const add = (group: CompletionGroup, key: string): void => {
     const list = keys.get(group);
@@ -72,10 +84,12 @@ export function completionKeys(sources: CompletionSources): ReadonlyArray<GroupK
     if (merchantPosition(merchant.location) !== undefined)
       add("merchants", featureProgressKey(merchant.id));
   }
-  return CompletionGroup.literals.flatMap((group) => {
+  const groups = CompletionGroup.literals.flatMap((group) => {
     const list = keys.get(group);
     return list === undefined ? [] : [{ group, keys: list }];
   });
+  byFeatures.set(sources.features, { sources, groups });
+  return groups;
 }
 
 // A pin of a container is marked under the container's key.
@@ -98,15 +112,19 @@ export function completionTags(
   );
 }
 
-export const tallyGroups = (
-  groups: ReadonlyArray<GroupKeys>,
-  progress: Progress,
-): ReadonlyArray<GroupTally & { readonly found: number }> =>
-  groups.map(({ group, keys }) => ({
+type Counted = ReadonlyArray<GroupTally & { readonly found: number }>;
+const byGroups = new WeakMap<ReadonlyArray<GroupKeys>, { progress: Progress; tallies: Counted }>();
+export const tallyGroups = (groups: ReadonlyArray<GroupKeys>, progress: Progress): Counted => {
+  const last = byGroups.get(groups);
+  if (last?.progress === progress) return last.tallies;
+  const tallies = groups.map(({ group, keys }) => ({
     group,
     total: keys.length,
-    found: keys.filter((key) => found(progress, key)).length,
+    found: keys.reduce((count, key) => count + Number(found(progress, key)), 0),
   }));
+  byGroups.set(groups, { progress, tallies });
+  return tallies;
+};
 
 export function sumTallies(
   tallies: ReadonlyArray<GroupTally>,
@@ -147,5 +165,11 @@ export function regionTallies(
   );
 }
 
-export const hasFound = (progress: Progress): boolean =>
-  Object.keys(progress.entries).some((key) => found(progress, key));
+const anyFound = new WeakMap<Progress, boolean>();
+export const hasFound = (progress: Progress): boolean => {
+  const last = anyFound.get(progress);
+  if (last !== undefined) return last;
+  const result = Object.keys(progress.entries).some((key) => found(progress, key));
+  anyFound.set(progress, result);
+  return result;
+};

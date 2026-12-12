@@ -328,10 +328,33 @@ test("the Worker answers entries, renamed and unknown ones, and keeps a page per
     expect(cache.get(`${origin}/items/sword?build=v1`)?.headers.get("cache-control")).toContain(
       "max-age=86400",
     );
+    const decodeText = vi.spyOn(Response.prototype, "text");
     const hit = await get("/items/sword");
+    expect(decodeText).not.toHaveBeenCalled();
+    decodeText.mockRestore();
     expect(await hit.text()).toBe(html);
-    expect(hit.headers.get("cache-control")).toContain("max-age=0");
-    expect((await get("/items/sword", "HEAD")).body).toBeNull();
+    const head = await get("/items/sword", "HEAD");
+    for (const cached of [hit, head]) {
+      expect(cached.status).toBe(200);
+      expect(cached.headers.get("content-type")).toBe("text/html; charset=utf-8");
+      expect(cached.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+      expect(cached.headers.has("x-robots-tag")).toBe(false);
+    }
+    expect(head.body).toBeNull();
+    let disconnect: () => void = () => {
+      throw new Error("stream not started");
+    };
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("first"));
+        disconnect = () => controller.error(new Error("cache disconnected"));
+      },
+    });
+    cache.set(`${origin}/items/sword?build=v1`, new Response(stream));
+    const reader = (await get("/items/sword")).body!.getReader();
+    expect(await reader.read()).toEqual({ done: false, value: new TextEncoder().encode("first") });
+    disconnect();
+    await expect(reader.read()).rejects.toThrow("cache disconnected");
     expect(put).toHaveBeenCalledOnce();
     // English under /en: an old unprefixed address moves to its English page.
     files.set(siteUrl("/"), { ...site, site: PREFIXED });

@@ -19,8 +19,18 @@ import {
 } from "../../src/saves/save-store.ts";
 import { featureJson } from "../builders.ts";
 import { serve, urlOf } from "../browser.ts";
-import { found, PROGRESS_KEY } from "../../src/state/progress-model.ts";
-import { progressAtom, progressStorageAtom } from "../../src/state/progress-storage.ts";
+import {
+  found,
+  PROGRESS_KEY,
+  readStoredProgress,
+  setFound,
+  EMPTY_PROGRESS,
+} from "../../src/state/progress-model.ts";
+import {
+  editProgressAtom,
+  progressAtom,
+  progressStorageAtom,
+} from "../../src/state/progress-storage.ts";
 
 const playthrough = Schema.decodeSync(PlaythroughId);
 const source = (file: string, overrides: Partial<SaveSource> = {}): SaveSource => ({
@@ -86,6 +96,85 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+test("rapid edits share one write and apply to the latest progress under the lock", async () => {
+  const registry = AtomRegistry.make();
+  try {
+    registry.mount(progressStorageAtom);
+    registry.mount(editProgressAtom);
+    await expect.poll(() => registry.get(progressStorageAtom).writable).toBe(true);
+    await expect.poll(() => registry.get(editProgressAtom)).toBeDefined();
+    const edit = registry.get(editProgressAtom)!;
+    const other = setFound(EMPTY_PROGRESS, "other-tab", true);
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(other));
+    const writes = vi.spyOn(Storage.prototype, "setItem");
+    const keys = Array.from({ length: 100 }, (_, i) => String(i % 23));
+    const requests = keys.map((key, i) => edit({ keys: [key], marked: i % 3 === 0 }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pagehide"));
+    expect((await Promise.all(requests)).every(Boolean)).toBe(true);
+    expect(writes.mock.calls.filter(([key]) => key === PROGRESS_KEY)).toHaveLength(1);
+    const expected = keys.reduce((p, key, i) => setFound(p, key, i % 3 === 0), other);
+    expect(readStoredProgress(localStorage.getItem(PROGRESS_KEY) ?? undefined).progress).toEqual(
+      expected,
+    );
+    await expect.poll(() => registry.get(progressStorageAtom).progress).toEqual(expected);
+    expect(await Promise.all([edit("reset"), edit((p) => setFound(p, "last", true))])).toEqual([
+      true,
+      true,
+    ]);
+    expect(readStoredProgress(localStorage.getItem(PROGRESS_KEY) ?? undefined).progress).toEqual(
+      setFound(EMPTY_PROGRESS, "last", true),
+    );
+  } finally {
+    registry.dispose();
+  }
+});
+
+test("a fresh reader can finish a mark even when the writer never gets its lock", async () => {
+  const writer = AtomRegistry.make();
+  const reader = AtomRegistry.make();
+  try {
+    writer.mount(editProgressAtom);
+    await expect.poll(() => writer.get(editProgressAtom)).toBeDefined();
+    const lock = vi
+      .spyOn(navigator.locks, "request")
+      .mockImplementationOnce(() => new Promise(() => {}));
+    const edit = writer.get(editProgressAtom)!;
+    void edit({ keys: ["a", "b"], marked: "toggle" });
+    void edit({ keys: ["b"], marked: false });
+    lock.mockRestore();
+    writer.dispose();
+    const other = setFound(EMPTY_PROGRESS, "c", true);
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(other));
+    reader.mount(progressStorageAtom);
+    const progress = () => reader.get(progressStorageAtom).progress;
+    await expect.poll(progress).toEqual(setFound(other, "a", true));
+    expect(Object.keys(localStorage).filter((key) => key.startsWith(PROGRESS_KEY))).toEqual([
+      PROGRESS_KEY,
+    ]);
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(other));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await expect.poll(progress).toEqual(other);
+  } finally {
+    reader.dispose();
+  }
+});
+
+test("a mark never overwrites an unreadable stored entry", async () => {
+  const registry = AtomRegistry.make();
+  const raw = JSON.stringify({ version: 1, entries: { a: { manual: { state: "future" } } } });
+  localStorage.setItem(PROGRESS_KEY, raw);
+  try {
+    registry.mount(editProgressAtom);
+    await expect.poll(() => registry.get(editProgressAtom)).toBeDefined();
+    const edit = registry.get(editProgressAtom)!;
+    await edit({ keys: ["a"], marked: true });
+    expect(localStorage.getItem(PROGRESS_KEY)).toBe(raw);
+  } finally {
+    registry.dispose();
+  }
+});
+
 test("the save source survives a reload and shows before any folder access", async () => {
   localStorage.setItem(PROGRESS_KEY, MANUAL);
   const first = AtomRegistry.make();
@@ -99,6 +188,7 @@ test("the save source survives a reload and shows before any folder access", asy
   reloaded.mount(progressAtom);
   await expect.poll(() => found(reloaded.get(progressAtom), "quest:Q")).toBe(true);
   expect(found(reloaded.get(progressAtom), "feature:land/Blacksmith/smith")).toBe(true);
+  reloaded.dispose();
   // Writing the save source leaves the manual marks byte for byte as they were.
   expect(localStorage.getItem(PROGRESS_KEY)).toBe(MANUAL);
 });
@@ -290,6 +380,7 @@ test("a source joined under another build is joined again from its snapshot and 
   await expect.poll(async () => (await storedSource())?.atlasBuild).toBe(BUILD_B);
   expect((await storedSource())?.entries).toEqual({ [SIGNPOST]: "discovered" });
   await expect.poll(() => found(registry.get(progressAtom), SIGNPOST)).toBe(true);
+  registry.dispose();
 });
 
 test("a re-join never overwrites a newer source written meanwhile", async () => {

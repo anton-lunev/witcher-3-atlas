@@ -46,12 +46,7 @@ import {
 import { failedOf } from "../saves/progress.ts";
 import { shownSaveAtom, questActive, saveDecidesAtom } from "../saves/save-view.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
-import {
-  found,
-  objectiveProgressKey,
-  questProgressKey,
-  setFound,
-} from "../state/progress-model.ts";
+import { found, objectiveProgressKey, questProgressKey } from "../state/progress-model.ts";
 import {
   CONTROL_SIZE,
   FIELD_FRAME,
@@ -271,11 +266,7 @@ function ObjectiveCheck(props: {
         keyShortcut={disabled ? undefined : props.keyShortcut}
         checked={checked}
         disabled={disabled}
-        onChange={(next) =>
-          void edit?.((current) =>
-            props.keys.reduce((progress, key) => setFound(progress, key, next), current),
-          )
-        }
+        onChange={(marked) => void edit?.({ keys: props.keys, marked })}
       />
     </label>
   );

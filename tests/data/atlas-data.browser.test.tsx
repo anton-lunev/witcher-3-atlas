@@ -7,6 +7,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import {
   AtlasData,
+  allQuestsAtom,
   failureOf,
   featuresAtom,
   interiorsAtom,
@@ -18,6 +19,7 @@ import {
   type ManifestError,
 } from "../../src/data/atlas-data.ts";
 import { LocaleTag, RegionId, StringId } from "../../src/data/schema.ts";
+import { joinIndexAtom } from "../../src/saves/save-store.ts";
 import { requestedUrls, serve } from "../browser.ts";
 
 const region = (id: string): RegionId => Schema.decodeSync(RegionId)(id);
@@ -168,6 +170,42 @@ function Quests({ id }: { id: RegionId }) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+test("the map, journal and save join share the same active region files", async () => {
+  const quests = "quests.0123456789abcdef.json";
+  const questUrl = "/data/regions/fixture-land/" + quests;
+  const spy = serve({
+    ...ALL,
+    [MANIFEST_URL]: { ...MANIFEST, files: { ...MANIFEST.files, quests } },
+    [questUrl]: { region: "fixture-land", quests: [] },
+  });
+  const registry = AtomRegistry.make();
+  try {
+    const features = featuresAtom(region("fixture-land"));
+    registry.mount(features);
+    await Effect.runPromise(
+      Effect.all(
+        [
+          AtomRegistry.getResult(registry, features),
+          AtomRegistry.getResult(registry, questsAtom(region("fixture-land"))),
+          AtomRegistry.getResult(registry, allQuestsAtom),
+          AtomRegistry.getResult(registry, joinIndexAtom),
+        ],
+        { concurrency: "unbounded" },
+      ),
+    );
+    expect(urls(spy)).toEqual(
+      [
+        "/atlas.json",
+        MANIFEST_URL,
+        questUrl,
+        "/data/regions/fixture-land/features.dddddddddddddddd.json",
+      ].sort(),
+    );
+  } finally {
+    registry.dispose();
+  }
 });
 
 test("two readers of one region cause one request for each file", async () => {

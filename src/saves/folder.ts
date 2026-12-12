@@ -28,8 +28,8 @@ import {
 } from "../data/schema.ts";
 import { SaveDecoder } from "./decoder-client.ts";
 import { SAVE_FILE_LIMIT } from "./formats/sav3.ts";
+import { joinSave } from "./join-worker.ts";
 import {
-  joinSnapshot,
   labelOf,
   PROGRESS_FILE_SOURCE,
   type SaveChoice,
@@ -478,7 +478,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         Effect.gen(function* () {
           const index = yield* join.index;
           const atlasBuild = yield* join.atlasBuild;
-          return joinSnapshot(snapshot, baseLabel(file, imported), index, atlasBuild);
+          return yield* joinSave(snapshot, baseLabel(file, imported), index, atlasBuild);
         });
 
       const fromFolder = (label: SaveLabel): boolean =>

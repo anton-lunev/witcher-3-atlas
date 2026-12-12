@@ -1,5 +1,7 @@
 import { Cause, Effect, Exit, Fiber, ManagedRuntime } from "effect";
 import { afterAll, describe, expect, test, vi } from "vitest";
+import { joinSave } from "../../src/saves/join-worker.ts";
+import { joinSnapshot, type SaveJoinIndex } from "../../src/saves/progress.ts";
 import { decodeSave } from "../../src/saves/decode.ts";
 import {
   SPAWN_LIMIT,
@@ -210,3 +212,75 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     expect(queuedBytes.byteLength).toBeGreaterThan(0);
   });
 });
+
+test("large joins match the inline join and keep the original snapshot", async () => {
+  const snapshot = {
+    ...expected("fixture-68.sav"),
+    journal: Array.from({ length: 56000 }, (_, i) => ({
+      guid: String(i),
+      ...(i % 4 === 0 ? {} : { parent: String(i - 1) }),
+      status: "active" as const,
+    })),
+    opened: ["one", "two", "missing"],
+  };
+  const index: SaveJoinIndex = {
+    featuresByTag: new Map(),
+    containersByTag: new Map([
+      ["one", "container:one"],
+      ["two", "container:two"],
+    ]),
+    herbsByTag: new Map(),
+    quests: new Set(),
+    objectives: new Set(),
+    cardsByIndex: new Map(),
+    regionsByWorld: new Map(),
+    evidence: (key) => key !== "container:two",
+  };
+  const label = { file: "test", size: 1, modified: 2, kind: "manual" } as const;
+  const result = await Effect.runPromise(joinSave(snapshot, label, index, "test", 3));
+  expect(result.snapshot).toBe(snapshot);
+  expect(result).toEqual(joinSnapshot(snapshot, label, index, "test", 3));
+  const broken = URL.createObjectURL(
+    new Blob(["throw Error('load failed')"], { type: "text/javascript" }),
+  );
+  const NativeWorker = Worker;
+  try {
+    vi.stubGlobal(
+      "Worker",
+      class extends NativeWorker {
+        constructor() {
+          super(broken);
+        }
+      },
+    );
+    expect(await Effect.runPromise(joinSave(snapshot, label, index, "test", 3))).toEqual(result);
+    vi.stubGlobal(
+      "Worker",
+      class {
+        constructor() {
+          throw new Error("blocked");
+        }
+      },
+    );
+    expect(await Effect.runPromise(joinSave(snapshot, label, index, "test", 3))).toEqual(result);
+    const defect = new Error("broken evidence");
+    const exit = await Effect.runPromiseExit(
+      joinSave(
+        snapshot,
+        label,
+        {
+          ...index,
+          evidence: () => {
+            throw defect;
+          },
+        },
+        "test",
+        3,
+      ),
+    );
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(defect);
+  } finally {
+    vi.unstubAllGlobals();
+    URL.revokeObjectURL(broken);
+  }
+}, 30000);

@@ -2,7 +2,6 @@
 import { Schema } from "effect";
 import { memoize } from "effect/Function";
 import { Atom } from "effect/reactivity";
-import { namedItemText } from "../data/names.ts";
 import type {
   CatalogItem,
   Expansion,
@@ -14,13 +13,13 @@ import type {
   StringId,
   StringsFile,
 } from "../data/schema.ts";
-import { matchesFilter } from "../quests/model.ts";
 import {
   ALL_CATEGORIES,
   type BrowseFilters,
   type BrowseRow,
   browseCategory,
   collatorOf,
+  filterNames,
   matchesLevel,
   matchesQuality,
 } from "./browse.ts";
@@ -78,7 +77,7 @@ export type ListRow =
   | { readonly _tag: "map"; readonly row: BrowseRow }
   | { readonly _tag: "catalog"; readonly row: CatalogRow };
 
-const entriesOf = memoize((catalog: ItemCatalogFile): ReadonlyMap<StringId, CatalogEntry> => {
+const entriesOf = memoize((catalog: ItemCatalogFile) => {
   const byId = new Map(catalog.items.map((item) => [item.id, item]));
   const quests = new Map(catalog.quests.map((quest) => [quest.id, quest]));
   const groups = new Map<StringId, Array<CatalogItem>>();
@@ -89,41 +88,54 @@ const entriesOf = memoize((catalog: ItemCatalogFile): ReadonlyMap<StringId, Cata
     else list.push(item);
   }
   const entries = new Map<StringId, CatalogEntry>();
-  for (const [nameStringId, items] of groups) {
+  const get = (nameStringId: StringId): CatalogEntry | undefined => {
+    const cached = entries.get(nameStringId);
+    if (cached !== undefined) return cached;
+    const items = groups.get(nameStringId);
+    if (items === undefined) return undefined;
     const first = items[0];
-    if (first === undefined) continue;
-    const levels = items.flatMap(({ level }) => (level === undefined ? [] : [level]));
-    const highs = items.flatMap(({ level, levelMax }) => levelMax ?? level ?? []);
-    const low = levels.length === 0 ? undefined : Math.min(...levels);
-    const high = highs.length === 0 ? undefined : Math.max(...highs);
-    const craftedBy = [...new Set(items.flatMap((item) => item.craftedBy ?? []))].flatMap(
-      (id) => byId.get(id) ?? [],
-    );
-    const questsOf = (ids: ReadonlyArray<QuestId>, except: ReadonlyArray<QuestRef> = []) =>
-      [...new Set(ids)]
-        .filter((id) => !except.some((quest) => quest.id === id))
-        .map((id) => quests.get(id) ?? { id });
-    const rewardOf = questsOf(items.flatMap((item) => item.rewardOf ?? []));
-    // Each definition drops its own repeats; across definitions a quest still names one group.
-    const givenBy = questsOf(
-      items.flatMap((item) => item.givenBy ?? []),
-      rewardOf,
-    );
-    const placedBy = questsOf(
-      items.flatMap((item) => item.placedBy ?? []),
-      [...rewardOf, ...givenBy],
-    );
-    entries.set(nameStringId, {
+    if (first === undefined) return undefined;
+    let low = first.level;
+    let high = first.levelMax ?? low;
+    for (const { level, levelMax } of items) {
+      if (level !== undefined && (low === undefined || level < low)) low = level;
+      const end = levelMax ?? level;
+      if (end !== undefined && (high === undefined || end > high)) high = end;
+    }
+    const single = items.length === 1;
+    const recipes = single ? first.craftedBy : items.flatMap((item) => item.craftedBy ?? []);
+    const craftedBy =
+      recipes === undefined ? [] : [...new Set(recipes)].flatMap((id) => byId.get(id) ?? []);
+    const seen = new Set<QuestId>();
+    const questsOf = (field: "rewardOf" | "givenBy" | "placedBy") => {
+      const rows: QuestRef[] = [];
+      for (const item of items) {
+        const ids = item[field];
+        if (ids === undefined) continue;
+        for (const id of ids) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+          rows.push(quests.get(id) ?? { id });
+        }
+      }
+      return rows;
+    };
+    const rewardOf = questsOf("rewardOf");
+    const givenBy = questsOf("givenBy");
+    const placedBy = questsOf("placedBy");
+    const entry: CatalogEntry = {
       nameStringId,
       category: first.category,
-      categories: [...new Set(items.map(({ category }) => category))],
+      categories: single ? [first.category] : [...new Set(items.map(({ category }) => category))],
       quality: items.find((item) => item.quality !== undefined)?.quality,
       icon: items.find((item) => item.icon !== undefined)?.icon,
       level: low,
       levelMax: high === undefined || high === low ? undefined : high,
       setTag: items.find((item) => item.setTag !== undefined)?.setTag,
       expansion: first.expansion,
-      expansions: [...new Set(items.map(({ expansion }) => expansion))],
+      expansions: single
+        ? [first.expansion]
+        : [...new Set(items.map(({ expansion }) => expansion))],
       quest: items.every((item) => item.quest === true),
       craftedBy,
       rewardOf,
@@ -140,9 +152,11 @@ const entriesOf = memoize((catalog: ItemCatalogFile): ReadonlyMap<StringId, Cata
       known: items.some((item) => item.known === true),
       account: items.some((item) => item.account === true),
       notGiven: items.every((item) => item.notGiven !== undefined),
-    });
-  }
-  return entries;
+    };
+    entries.set(nameStringId, entry);
+    return entry;
+  };
+  return { get, groups };
 });
 
 // What the item view says of a name the search file does not hold.
@@ -154,9 +168,14 @@ export const catalogEntry = (catalog: ItemCatalogFile, name: StringId): CatalogE
 const addedOf = memoize((catalog: ItemCatalogFile) =>
   memoize((search: SearchFile): ReadonlyArray<CatalogEntry> => {
     const listed = new Set(search.items.map(({ nameStringId }) => nameStringId));
-    return [...entriesOf(catalog).values()].filter(
-      (entry) => !listed.has(entry.nameStringId) && !entry.quest,
-    );
+    const index = entriesOf(catalog);
+    const added: CatalogEntry[] = [];
+    for (const name of index.groups.keys()) {
+      if (listed.has(name)) continue;
+      const entry = index.get(name);
+      if (entry !== undefined && !entry.quest) added.push(entry);
+    }
+    return added;
   }),
 );
 
@@ -202,6 +221,7 @@ export function catalogRows(
   const key = JSON.stringify(filters);
   const last = lastRows.get(catalog);
   if (last?.search === search && last.strings === strings && last.key === key) return last.rows;
+  const matchingName = filterNames(strings, filters.text);
   const rows = addedEntries(catalog, search).flatMap((entry): ReadonlyArray<CatalogRow> => {
     if (
       filters.category !== ALL_CATEGORIES &&
@@ -215,8 +235,8 @@ export function catalogRows(
       return [];
     if (!matchesQuality(entry, filters.quality)) return [];
     if (!matchesLevel(entry, filters.levelFrom, filters.levelTo)) return [];
-    const name = namedItemText(strings, entry.nameStringId);
-    if (name === undefined || !matchesFilter(name, filters.text)) return [];
+    const name = matchingName(entry.nameStringId);
+    if (name === undefined) return [];
     return [{ entry, name }];
   });
   lastRows.set(catalog, { search, strings, key, rows });

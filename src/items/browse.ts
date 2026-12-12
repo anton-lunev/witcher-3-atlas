@@ -10,7 +10,7 @@ import {
 } from "../data/schema.ts";
 import { namedItemText } from "../data/names.ts";
 import { baseOf } from "../gwent/checklist.ts";
-import { matchesFilter } from "../quests/model.ts";
+import { fold, tokenize } from "../search/normalize.ts";
 import { type ItemSources, type Source, type SourceHow, findSources } from "./sources.ts";
 
 // docs/ui.md section 6.25: Show on map draws at most this many items' places at once.
@@ -165,14 +165,15 @@ function sortedRows(
   strings: StringsFile | undefined,
   language: string | undefined,
 ): ReadonlyArray<BrowseRow> {
+  const matchingName = filterNames(strings, filters.text);
   const rows = file.items.flatMap((item): ReadonlyArray<BrowseRow> => {
     if (filters.category !== ALL_CATEGORIES && browseCategory(item.category) !== filters.category)
       return [];
     if (filters.expansion !== "all" && (item.expansion ?? "base") !== filters.expansion) return [];
     if (!matchesQuality(item, filters.quality)) return [];
     if (!matchesLevel(item, filters.levelFrom, filters.levelTo)) return [];
-    const name = namedItemText(strings, item.nameStringId);
-    if (name === undefined || !matchesFilter(name, filters.text)) return [];
+    const name = matchingName(item.nameStringId);
+    if (name === undefined) return [];
     return [{ item, name }];
   });
   const collator = collatorOf(language);
@@ -184,6 +185,37 @@ function sortedRows(
     if (a !== b) return a === undefined ? 1 : b === undefined ? -1 : a - b;
     return byName(one, other);
   });
+}
+
+const itemWords = (name: string) =>
+  /\P{ASCII}/u.test(name) ? tokenize(fold(name)) : (name.toLowerCase().match(/[a-z0-9]+/gu) ?? []);
+
+const wordsByLocale = new WeakMap<
+  StringsFile,
+  Map<StringId, { name: string; words?: readonly string[] }>
+>();
+
+// The journal's word-prefix rule. Index a name only once the user starts filtering.
+export function filterNames(strings: StringsFile | undefined, text: string) {
+  if (strings === undefined) return () => undefined;
+  const terms = tokenize(fold(text));
+  const names =
+    wordsByLocale.get(strings) ?? new Map<StringId, { name: string; words?: readonly string[] }>();
+  wordsByLocale.set(strings, names);
+  return (id: StringId) => {
+    let cached = names.get(id);
+    if (cached === undefined) {
+      const name = namedItemText(strings, id);
+      if (name === undefined) return undefined;
+      cached = { name };
+      names.set(id, cached);
+    }
+    if (terms.length === 0) return cached.name;
+    const words = (cached.words ??= itemWords(cached.name));
+    return terms.every((term) => words.some((word) => word.startsWith(term)))
+      ? cached.name
+      : undefined;
+  };
 }
 
 // The categories the file's items hold, in the tab's order, each with its game word if it has one.

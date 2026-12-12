@@ -1,8 +1,9 @@
 import { canPrefetch as allowsPrefetch } from "./prefetch.ts";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Schedule, Schema } from "effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { use, useEffect, useState } from "react";
+import { decodeManifest } from "./manifest.ts";
 import {
   AtlasEntry,
   BestiaryFile,
@@ -90,8 +91,8 @@ export const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
   }).pipe(
     Effect.retry({ times: MANIFEST_RETRIES, schedule: Schedule.spaced(MANIFEST_RETRY_DELAY) }),
     Effect.flatMap((text) =>
-      Schema.decodeEffect(Schema.fromJsonString(schema))(text).pipe(
-        Effect.mapError((issue) => new ManifestDecodeError({ url, issue: String(issue) })),
+      decodeManifest(schema, text).pipe(
+        Effect.mapError((issue) => new ManifestDecodeError({ url, issue })),
       ),
     ),
   );
@@ -349,14 +350,17 @@ export const legendAtom = dataAtom((data) => data.legend);
 export const interiorsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.interiors(id)));
 export const questsAtom = Atom.family((id: RegionId) => dataAtom((data) => data.quests(id)));
 // Every region's quest index, for the journal's All regions view; asked for only when shown.
-export const allQuestsAtom = dataAtom((data) =>
-  Effect.gen(function* () {
-    const { regions } = yield* data.entry;
-    return yield* Effect.forEach(regions, ({ id }) => data.quests(id), {
-      concurrency: "unbounded",
-    });
-  }),
-);
+export const allQuestsAtom = atlasRuntime
+  .atom((get) =>
+    Effect.gen(function* () {
+      const read = readManifest(get.registry);
+      const { regions } = yield* read(entryAtom);
+      return yield* Effect.forEach(regions, ({ id }) => read(questsAtom(id)), {
+        concurrency: "unbounded",
+      });
+    }),
+  )
+  .pipe(Atom.setIdleTTL(MANIFEST_IDLE));
 export const featuredContainersAtom = Atom.family((id: RegionId) =>
   dataAtom((data) => data.featuredContainers(id)),
 );
@@ -382,6 +386,14 @@ export const searchAtom = dataAtom((data) => data.search);
 export const completionAtom = dataAtom((data) => data.completion);
 // Read only once progress holds a found mark (docs/ui.md section 6.16).
 export const completionKeysAtom = dataAtom((data) => data.completionKeys);
+
+// Imports share the map's pending and cached files without keeping the regions mounted.
+export const readManifest =
+  (registry: AtomRegistry.AtomRegistry) =>
+  <A>(atom: Atom.Atom<AsyncResult.AsyncResult<A, ManifestError>>) => {
+    if (registry.has(atom) && isSettledFailure(registry.get(atom))) registry.refresh(atom);
+    return AtomRegistry.getResult(registry, atom, { suspendOnWaiting: true });
+  };
 
 // An effect, not a handler: any link, address or history entry can mount the page.
 // A mount refreshes a settled failure. Strict Mode runs the effect twice and starts one retry.
