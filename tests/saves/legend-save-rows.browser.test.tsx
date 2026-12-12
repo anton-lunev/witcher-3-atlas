@@ -42,6 +42,8 @@ for (const width of [1920, 1440]) {
     await page.viewport(width, 900);
     await openApp("/fixture-land", stubbedRegistry(folderStub({ _tag: "Unsupported" })));
     await expect.element(counted()).toBeVisible();
+    const picker = page.getByRole("combobox", { name: en.save.pickerCompact });
+    await expect.element(picker).toBeVisible();
     await quiet();
     // A legend row: the 28 px icon box and the label after it.
     const label = document.querySelector('[data-part="label"]')!;
@@ -60,7 +62,8 @@ for (const width of [1920, 1440]) {
     const chip = page.getByRole("group", { name: en.save.statusChip }).element();
     const symbol = chip.querySelector("svg")!;
     expect(box(symbol).left + box(symbol).width / 2 - box(chip).left).toBeCloseTo(iconMiddle, 0);
-    const value = chip.querySelector('[role="combobox"] span')!;
+    expect(box(picker.element()).height).toBe(35);
+    const value = picker.element().querySelector("span")!;
     expect(capMiddle(value)).toBeCloseTo(middle(chip), 0);
     // Guide links stays on one line between Group nearby pins and Hide found.
     const guide = page.getByRole("button", { name: en.guides.settings }).element();

@@ -21,6 +21,7 @@ const SAVES = [
   "tests/routes/region-corner.browser.test.tsx",
   "tests/saves/character.browser.test.tsx",
   "tests/saves/folder.browser.test.ts",
+  "tests/saves/legend-save-rows.browser.test.tsx",
   "tests/saves/player.browser.test.tsx",
   "tests/saves/save-status.browser.test.tsx",
   "tests/saves/save-store.browser.test.ts",
