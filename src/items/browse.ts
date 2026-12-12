@@ -115,7 +115,6 @@ export function matchesLevel(
   to?: number,
 ): boolean {
   if (from === undefined && to === undefined) return true;
-  // "From 20, To 10" lists nothing, as the Bestiary's range does (owner ruling, 2026-12-12).
   if (from !== undefined && to !== undefined && from > to) return false;
   if (item.level === undefined) return false;
   const high = item.levelMax ?? item.level;
@@ -148,7 +147,6 @@ interface LastRows {
 }
 const lastRows = new WeakMap<SearchFile, LastRows>();
 
-// Every definition's category and expansion by name, for the any-definition rule.
 const definitionsOf = memoize((catalog: ItemCatalogFile) => {
   const byName = new Map<
     StringId,
@@ -164,9 +162,7 @@ const definitionsOf = memoize((catalog: ItemCatalogFile) => {
   return byName;
 });
 
-// The listed items, sorted (docs/ui.md section 6.25). A nameless item has no row: it has no view.
-// The catalogue, once loaded, adds the other definitions of a row's name to its Category and
-// Expansion. The last result is kept per file, so a render that changes no filter does not refilter.
+// Keep the last result per file so unrelated renders do not refilter the list.
 export function browseRows(
   file: SearchFile,
   filters: BrowseFilters,
@@ -264,10 +260,17 @@ export function browseCategories(
   file: SearchFile,
   wordOf: (id: StringId) => string | undefined,
   extra: ReadonlyArray<string> = [],
+  catalog?: ItemCatalogFile,
 ): ReadonlyArray<{ readonly category: BrowseCategory; readonly name: string | undefined }> {
   const held = new Set(
     [...file.items.map(({ category }) => category), ...extra].map(browseCategory),
   );
+  if (catalog !== undefined) {
+    const definitions = definitionsOf(catalog);
+    for (const { nameStringId } of file.items)
+      for (const category of definitions.get(nameStringId)?.categories ?? [])
+        held.add(browseCategory(category));
+  }
   const order: ReadonlyArray<BrowseCategory> = [...CATEGORY_ORDER, OTHER_CATEGORY];
   return order.flatMap((category) => {
     if (!held.has(category)) return [];

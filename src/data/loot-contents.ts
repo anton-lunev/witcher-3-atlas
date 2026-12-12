@@ -27,9 +27,7 @@ export function entriesAtLevel(
   });
 }
 
-// docs/ui.md 6.8 and 6.22: a draw that can never give anything is listed nowhere, on a card or in
-// an item view (owner ruling, 2026-12-12). A carried inventory's entries are given on their own, so
-// its rolls say nothing.
+// A fixed inventory gives entries individually, so its roll count is irrelevant.
 export function canGive(table: LootTable, entry: LootEntry): boolean {
   if (entry.quantity.max <= 0) return false;
   if (entry.odds._tag === "Stated" && entry.odds.value <= 0) return false;
@@ -65,7 +63,8 @@ export function contentsOf(details: ContainerDetails, tables: ReadonlyMap<LootTa
     const quest = table.giver?._tag === "Quest" ? table.giver.quest : undefined;
     const group = placed.find((each) => each.quest === quest);
     const entries = table.entries.filter((entry) => canGive(table, entry));
-    if (group === undefined) placed.push({ quest, entries: [...entries] });
+    if (entries.length === 0) continue;
+    if (group === undefined) placed.push({ quest, entries });
     else group.entries.push(...entries);
   }
   if (template === undefined) return { guaranteed, possible, pools, placed };
@@ -76,13 +75,12 @@ export function contentsOf(details: ContainerDetails, tables: ReadonlyMap<LootTa
       (allParams || param.alwaysPresent) && takesAll(param.use, param.tables.length);
     for (const [offset, ref] of param.tables.entries()) {
       const table = tables.get(ref.table);
-      if (table === undefined) continue;
+      if (table === undefined || (ref.chance !== undefined && ref.chance <= 0)) continue;
       const certain =
         guaranteedParam &&
         (ref.chance ?? CERTAIN_CHANCE) >= CERTAIN_CHANCE &&
         (table.chance ?? CERTAIN_CHANCE) >= CERTAIN_CHANCE;
       const pool: Array<LootEntry> = [];
-      // The game's Gwent card tables carry one entry of 0 Orens, with 0 rolls.
       for (const entry of entriesAtLevel(
         table,
         table.entries.filter((entry) => canGive(table, entry)),

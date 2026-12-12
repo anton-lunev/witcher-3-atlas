@@ -16,7 +16,7 @@ export const CATS = ["steelsword", "junk", "book", "usable"] as const;
 export const EXPANSIONS: ReadonlyArray<Expansion> = ["base", "hearts-of-stone", "blood-and-wine"];
 export const SETS: ReadonlyArray<ItemSetTag | undefined> = [undefined, "GryphonSet", "BearSet"];
 // Texts shared on purpose: two names often read the same.
-export const TEXTS = ["Axe", "Old letter", "Letter"] as const;
+export const TEXTS = ["Axe", "Old letter", "Letter", "Axe (Base game)"] as const;
 export const FILTER_TEXTS = ["", "a", "let", "old l", "x"] as const;
 export const ICONS = [
   "data/items/axe.0000000000000001.webp",
@@ -96,7 +96,7 @@ export const filtersArb = fc.record({
   source: fc.integer({ min: 0, max: 2 }),
 });
 
-export const worldArb: fc.Arbitrary<World> = fc.record({
+const independent: fc.Arbitrary<World> = fc.record({
   names: fc.array(
     fc.record({
       text: fc.integer({ min: 0, max: TEXTS.length - 1 }),
@@ -110,6 +110,21 @@ export const worldArb: fc.Arbitrary<World> = fc.record({
   filters: filtersArb,
   loot: fc.boolean(),
 });
+
+// Repeat a generated map or catalogue name at a different ID. Keep unrelated rows between
+// the twins so that filtering and sorting can separate their original positions.
+export function withTwin(world: World): World {
+  const first = world.names[0]!;
+  const twin = first.placed
+    ? first
+    : { ...first, defs: [{ ...first.row, quest: false }, ...first.defs.slice(0, 2)] };
+  return { ...world, loot: true, names: [twin, ...world.names.slice(1, 6), twin] };
+}
+
+export const worldArb: fc.Arbitrary<World> = fc.oneof(
+  { weight: 3, arbitrary: independent },
+  { weight: 1, arbitrary: independent.map(withTwin) },
+);
 
 export const NO_FILTER: Filters = {
   text: 0,
@@ -202,19 +217,19 @@ export function fixture(world: World) {
       category: "junk",
       quest: false,
     })),
-    tables: [
-      {
-        id: "wolf",
-        rolls: { min: 1, max: 1 },
-        source: 0,
-        giver: { _tag: "Creature", name: "Wolf" },
-        entries: dropped.map(({ name, at }) => ({
+    tables: world.names.map((_, index) => ({
+      id: "wolf" + index,
+      rolls: { min: 1, max: 1 },
+      source: 0,
+      giver: { _tag: "Creature", name: "Wolf" },
+      entries: dropped
+        .filter(({ name }) => name === index)
+        .map(({ name, at }) => ({
           item: defId(name, at),
           quantity: { min: 1, max: 1 },
           odds: { _tag: "Guaranteed" },
         })),
-      },
-    ],
+    })),
     quests: [],
   });
   const strings = Schema.decodeUnknownSync(StringsFile)({
@@ -327,10 +342,10 @@ export function matches(row: ModelRow, f: Filters): boolean {
 // docs/ui.md 6.25 Level, with the owner's ruling of 2026-12-12: "From 20, To 10" lists nothing.
 export function levelMatches(row: ModelRow, f: Filters): boolean {
   if (f.from === 0 && f.to === 0) return true;
-  if (f.from !== 0 && f.to !== 0 && f.from > f.to) return false;
   if (row.level === undefined) return false;
-  const high = row.levelMax ?? row.level;
-  return (f.from === 0 || high >= f.from) && (f.to === 0 || row.level <= f.to);
+  for (let level = row.level; level <= (row.levelMax ?? row.level); level += 1)
+    if (level >= f.from && (f.to === 0 || level <= f.to)) return true;
+  return false;
 }
 
 const collator = new Intl.Collator("en");
@@ -395,7 +410,11 @@ function viewOf(world: World, row: ModelRow): string {
   return JSON.stringify({
     tag: row.tag,
     placed: name.placed
-      ? { icon: name.row.icon, quality: name.row.quality, places: name.places }
+      ? {
+          icon: name.row.icon,
+          quality: name.row.quality,
+          places: name.places.toSorted((a, b) => a - b),
+        }
       : 0,
     catalog:
       defs.length === 0
@@ -423,65 +442,32 @@ export interface ModelName {
   readonly hidden: boolean;
 }
 
-const keyOf = (value: ModelDistinction | undefined) => JSON.stringify(value ?? null);
-
+// A fact belongs on a row iff it is the first difference with at least one peer.
+// Remaining peers are numbered by the first ID of each distinct view.
 export function modelNames(world: World): ReadonlyMap<string, ModelName> {
   const rows = modelRows(world);
   const result = new Map<string, ModelName>();
-  const groups = new Map<string, Array<ModelRow>>();
   for (const row of rows) {
-    const key = `${row.tag} ${row.text}`;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
-  }
-  for (const group of groups.values()) {
-    const parts = new Map<string, Array<ModelDistinction>>(group.map((row) => [row.id, []]));
-    const settle = (cluster: ReadonlyArray<ModelRow>, step: number) => {
-      if (cluster.length === 1) {
-        const [row] = cluster;
-        if (row !== undefined)
-          result.set(row.id, {
-            distinction: parts.get(row.id) ?? [],
-            names: [row.id],
-            hidden: false,
-          });
-        return;
-      }
-      const ladder = LADDER[step];
-      if (ladder !== undefined) {
-        const values = new Map<string, Array<ModelRow>>();
-        for (const row of cluster) {
-          const key = keyOf(ladder(row));
-          values.set(key, [...(values.get(key) ?? []), row]);
-        }
-        if (values.size > 1)
-          for (const row of cluster) {
-            const value = ladder(row);
-            if (value !== undefined) parts.get(row.id)?.push(value);
-          }
-        for (const sub of values.values()) settle(sub, step + 1);
-        return;
-      }
-      // Nothing on the ladder tells them apart: one row per view, numbered when the views differ.
-      const views = new Map<string, Array<ModelRow>>();
-      for (const row of cluster) {
-        const view = world.loot ? viewOf(world, row) : row.id;
-        views.set(view, [...(views.get(view) ?? []), row]);
-      }
-      let number = 0;
-      for (const same of views.values()) {
-        number += 1;
-        const ids = same.map((row) => row.id);
-        const distinction =
-          views.size > 1
-            ? [...(parts.get(ids[0] ?? "") ?? []), { _tag: "variant" as const, number }]
-            : (parts.get(ids[0] ?? "") ?? []);
-        same.forEach((row, at) => result.set(row.id, { distinction, names: ids, hidden: at > 0 }));
-      }
-    };
-    settle(
-      group.toSorted((a, b) => a.index - b.index),
-      0,
+    const parts = LADDER.map((fact) => fact(row));
+    const used = new Set<number>();
+    const peers = rows.filter((other) => {
+      if (other.tag !== row.tag || other.text !== row.text) return false;
+      const first = LADDER.findIndex(
+        (fact, i) => JSON.stringify(fact(other)) !== JSON.stringify(parts[i]),
+      );
+      if (first < 0) return true;
+      used.add(first);
+      return false;
+    });
+    const distinction = parts.flatMap((part, i) =>
+      used.has(i) && part !== undefined ? [part] : [],
     );
+    const view = (other: ModelRow) => (world.loot ? viewOf(world, other) : other.id);
+    const views = [...new Set(peers.map(view))];
+    const own = view(row);
+    const names = peers.filter((peer) => view(peer) === own).map((peer) => peer.id);
+    if (views.length > 1) distinction.push({ _tag: "variant", number: views.indexOf(own) + 1 });
+    result.set(row.id, { distinction, names, hidden: names[0] !== row.id });
   }
   return result;
 }

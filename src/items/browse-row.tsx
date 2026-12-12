@@ -97,7 +97,6 @@ export function CatalogRowButton(props: {
   // Where the chosen save holds the item, as the map rows say it.
   readonly badges: ReadonlyArray<string>;
   readonly current: boolean;
-  // The button's name and what tells the row apart from others of its name (docs/ui.md 6.25).
   readonly label: string;
   readonly distinction: string;
   readonly onChoose: (name: StringId) => void;

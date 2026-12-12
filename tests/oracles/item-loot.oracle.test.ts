@@ -25,7 +25,7 @@ impossible draw backs (decision by the owner, 2026-12-12, D12: "never lists a dr
 happen ... the same rule the map card already uses"). The card lists a container table's draw
 exactly when the item view would count it. Each creature name is one line (docs/ui.md 6.22, Loot,
 "one line per name"). A line's odds are the distinct stated odds, Guaranteed, then Stated by value,
-Pool and Unstated, with "may drop" for a table holding two definitions, and the widest drops per
+Pool and Unstated, with "may drop" for a conditional guarantee or two definitions, and the widest drops per
 kill, none for a carried inventory. Monsters are the bestiary entries of the creature tables that
 can give it, with those tables.
 
@@ -36,7 +36,7 @@ definitions of the item and one other item, with 0-quantity, 0-chance, 0-roll an
 draws; constructed histories enter the Pirate's 0–0 draw and a table of two definitions.
 
 Limits. The card side covers a container whose one template draws every container table in full
-(alwaysPresent, no pick); partial picks are the card's own concern. Monster cards (`dropsOf`)
+(alwaysPresent, no pick), plus a zero-chance reference. Partial picks are the card's own concern. Monster cards (`dropsOf`)
 are not compared.
 */
 import { oracleProperty, differs, pass } from "@tanstack/oracles";
@@ -221,17 +221,18 @@ function lootOf(history: History): LootFile {
 
 // ---- The model: the draw rule as the ruling words it, and the item view's lines.
 
+// All generated bounds are 1–3. A common level is a witness, including a shared endpoint.
 function possible(t: TableH, e: EntryH): boolean {
-  if (e.high === 0) return false;
-  if (e.odds === 1 && STATED[e.stated] === 0) return false;
-  if (TABLE_CHANCES[t.chance] === 0) return false;
-  if (e.odds === 2 && !(isCreature(t) && t.fixed) && t.rolls === 0) return false;
-  const low = Math.max(e.minLevel, t.minLevel);
-  const high = Math.min(
-    e.maxLevel === 0 ? Infinity : e.maxLevel,
-    t.maxLevel === 0 ? Infinity : t.maxLevel,
+  const admits = (range: TableH | EntryH, level: number) =>
+    level >= range.minLevel && (range.maxLevel === 0 || level <= range.maxLevel);
+  const rolls = e.odds !== 2 || t.rolls > 0 || (isCreature(t) && t.fixed);
+  return (
+    rolls &&
+    e.high > 0 &&
+    (TABLE_CHANCES[t.chance] ?? 100) > 0 &&
+    (e.odds !== 1 || (STATED[e.stated] ?? 0) > 0) &&
+    [1, 2, 3].some((level) => admits(t, level) && admits(e, level))
   );
-  return low <= high;
 }
 
 const held = (t: TableH) => t.entries.filter((e) => e.item < 2 && possible(t, e));
@@ -251,7 +252,9 @@ function lines(history: History): ReadonlyArray<Line> {
     const h = held(t);
     if (!isCreature(t) || h.length === 0) continue;
     const key = t.giver === 0 ? (t.named ? "50" : "Wolf") : "Pirate";
-    const odds = oddsKey(h.length === 1 ? h[0] : undefined);
+    const entry = h.length === 1 ? h[0] : undefined;
+    const certain = (TABLE_CHANCES[t.chance] ?? 100) >= 100 && entry?.low !== 0;
+    const odds = oddsKey(entry?.odds === 0 && !certain ? undefined : entry);
     const rolls = t.fixed ? undefined : ([Math.min(1, t.rolls), t.rolls] as const);
     const known = byKey.get(key);
     if (known === undefined) byKey.set(key, { key, odds: [odds], rolls });
@@ -327,12 +330,14 @@ function observedLines(history: History) {
   }));
 }
 
-// A container whose one template draws every container table in full.
+// The second reference cannot add a draw, even when the same table also has a live reference.
 function cardDraws(history: History): ReadonlyArray<string> {
   const loot = lootOf(history);
   const tables = new Map(loot.tables.map((table) => [table.id, table]));
   const refs = history.flatMap((t, index) =>
-    GIVERS[t.giver] === "container" ? [{ table: tableId(index) }] : [],
+    GIVERS[t.giver] === "container"
+      ? [{ table: tableId(index) }, { table: tableId(index), chance: 0 }]
+      : [],
   );
   const details = {
     container: { template: 0 },
@@ -414,6 +419,14 @@ oracleProperty({
     fixedSeeds: [612],
     states: ["impossible container draw"],
     constructed: [
+      {
+        name: "blocked table and touching windows",
+        enters: ["impossible container draw"],
+        build: () => [
+          T({ giver: 8, chance: 1 }),
+          T({ giver: 8, maxLevel: 2, entries: [E({ minLevel: 2, low: 0 }), E({ minLevel: 3 })] }),
+        ],
+      },
       {
         name: "chance 0 in a chest",
         enters: ["impossible container draw"],
@@ -505,7 +518,7 @@ oracleProperty({
   owns: ["src/items/loot-ways.ts#lootWays"],
   law: {
     statement:
-      "For every creature line, its odds are the distinct odds of its tables' draws as the game states them, Guaranteed, then Stated by value, Pool and Unstated, a table with two definitions of the name reading Unstated; its drops per kill are the widest of its tables', none when a carried inventory is among them.",
+      "For every creature line, its odds are the distinct odds of its tables' draws as the game states them, Guaranteed, then Stated by value, Pool and Unstated, a table with two definitions or a guarantee subject to table chance or zero quantity reading Unstated; its drops per kill are the widest of its tables', none when a carried inventory is among them.",
     authority: "docs/ui.md 6.22, Loot",
     limits: "Stated values 5 and 25.5 (0 is impossible).",
   },
@@ -513,8 +526,18 @@ oracleProperty({
     arbitrary: historyArb,
     runs: 100,
     fixedSeeds: [614],
-    states: ["merged odds", "two definitions in one table"],
+    states: ["merged odds", "two definitions in one table", "conditional guarantee"],
     constructed: [
+      {
+        name: "guaranteed only when the table fires",
+        enters: ["conditional guarantee"],
+        build: () => [T({ chance: 2 }), T({ giver: 1, chance: 3 })],
+      },
+      {
+        name: "zero or more",
+        enters: ["conditional guarantee"],
+        build: () => [T({ entries: [E({ low: 0, high: 2 })] })],
+      },
       {
         name: "werewolf 25 or 35",
         enters: ["merged odds"],
@@ -531,6 +554,14 @@ oracleProperty({
     ],
   },
   reached: (h) => [
+    ...(h.some(
+      (t) =>
+        isCreature(t) &&
+        held(t).length === 1 &&
+        held(t).some((e) => e.odds === 0 && (e.low === 0 || t.chance === 2)),
+    )
+      ? ["conditional guarantee"]
+      : []),
     ...(lines(h).some((line) => line.odds.length > 1) ? ["merged odds"] : []),
     ...(h.some((t) => isCreature(t) && held(t).length > 1) ? ["two definitions in one table"] : []),
   ],

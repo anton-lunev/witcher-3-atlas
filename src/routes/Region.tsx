@@ -1641,6 +1641,7 @@ function RegionPage(): ReactNode {
     ) : itemNames !== undefined ? (
       <Suspense fallback={loadingItem}>
         <LazyItemSetPanel
+          besideTabs={!desktop && shownTab === "items"}
           embedded={layout === "side"}
           ref={setViewPanelBox}
           names={itemNames}

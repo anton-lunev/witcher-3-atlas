@@ -508,6 +508,8 @@
       "more_other": "Show {{formatted}} more ({{left}} left)"
     },
     "set": {
+      "choose": "Open mapped item {{name}}",
+      "chooseDistinct": "Open mapped item {{name}} ({{distinction}})",
       "heading_one": "{{formatted}} item on the map",
       "heading_other": "{{formatted}} items on the map",
       "shown": "Shown items",

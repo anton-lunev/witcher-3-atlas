@@ -1,12 +1,11 @@
-// No browser import: the unit tests run this module in Node.
 import type { TFunction } from "i18next";
 import { regionName, textOf } from "../data/names.ts";
-import type { AtlasEntry, SearchFile, StringsFile } from "../data/schema.ts";
+import type { AtlasEntry, SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import type { ListRow } from "./catalog-browse.ts";
 import { categoryName } from "./category-name.ts";
 import { expansionName, qualityName, schoolName } from "./item-words.ts";
-import type { Distinction, RowName } from "./row-names.ts";
+import { type Distinction, type RowName, type RowNames, rowId } from "./row-names.ts";
 
 export interface RowWords {
   readonly t: TFunction;
@@ -30,7 +29,6 @@ export function levelText(
   });
 }
 
-// Each fact in the words the tab's own Selects use, the game's where the data has them.
 function partText(part: Distinction, words: RowWords): string {
   const { t, file, strings, language } = words;
   switch (part._tag) {
@@ -62,24 +60,74 @@ function partText(part: Distinction, words: RowWords): string {
   }
 }
 
-// The distinction as the row's second line says it, after the level the line already shows.
-export function distinctionLine(parts: ReadonlyArray<Distinction>, words: RowWords): string {
+export function distinctionLine(
+  parts: ReadonlyArray<Distinction>,
+  words: RowWords,
+  includeLevel = false,
+): string {
   return parts
-    .filter(({ _tag }) => _tag !== "level")
+    .filter(({ _tag }) => includeLevel || _tag !== "level")
     .map((part) => partText(part, words))
     .join(" · ");
 }
 
-// The row's button name (docs/ui.md section 6.25, Rows): a shared name adds its distinction, so
-// every name is unique.
-export function chooseLabel(row: ListRow, name: RowName, words: RowWords): string {
+export function chooseLabel(
+  kind: ListRow["_tag"] | "set",
+  name: string,
+  row: RowName,
+  words: RowWords,
+): string {
   const { t } = words;
-  const distinction = name.distinction.map((part) => partText(part, words)).join(", ");
-  if (distinction === "")
-    return row._tag === "map"
-      ? t("items.browse.choose", { name: row.row.name })
-      : t("items.browse.chooseCatalog", { name: row.row.name });
-  return row._tag === "map"
-    ? t("items.browse.chooseDistinct", { name: row.row.name, distinction })
-    : t("items.browse.chooseCatalogDistinct", { name: row.row.name, distinction });
+  const distinction = row.distinction.map((part) => partText(part, words)).join(", ");
+  if (kind === "set")
+    return distinction === ""
+      ? t("items.set.choose", { name })
+      : t("items.set.chooseDistinct", { name, distinction });
+  if (kind === "catalog")
+    return distinction === ""
+      ? t("items.browse.chooseCatalog", { name })
+      : t("items.browse.chooseCatalogDistinct", { name, distinction });
+  return distinction === ""
+    ? t("items.browse.choose", { name })
+    : t("items.browse.chooseDistinct", { name, distinction });
+}
+
+const localized = new WeakMap<
+  RowNames,
+  {
+    language: string;
+    regions: RowWords["regions"];
+    names: RowNames;
+  }
+>();
+
+// A translated fact may repeat another, or the item's own title may already end in that fact.
+export function localizedNames(base: RowNames, words: RowWords): RowNames {
+  const cached = localized.get(base);
+  if (cached?.language === words.language && cached.regions === words.regions) return cached.names;
+  const changed = new Map<StringId, RowName>();
+  const used = new Set<string>();
+  const nextVariant = new Map<string, number>();
+  for (const row of base.candidates.toSorted((a, b) => Number(rowId(a)) - Number(rowId(b)))) {
+    const original = base.of(rowId(row));
+    let name = original;
+    const initial = chooseLabel(row._tag, row.row.name, name, words);
+    let label = initial;
+    let number = nextVariant.get(initial) ?? 1;
+    while (used.has(label) && number <= used.size) {
+      name = { ...original, distinction: [...original.distinction, { _tag: "variant", number }] };
+      label = chooseLabel(row._tag, row.row.name, name, words);
+      if (label === initial) break;
+      number += 1;
+    }
+    used.add(label);
+    if (name !== original) {
+      nextVariant.set(initial, number);
+      for (const id of name.names) changed.set(id, name);
+    }
+  }
+  const names =
+    changed.size === 0 ? base : { ...base, of: (id: StringId) => changed.get(id) ?? base.of(id) };
+  localized.set(base, { language: words.language, regions: words.regions, names });
+  return names;
 }

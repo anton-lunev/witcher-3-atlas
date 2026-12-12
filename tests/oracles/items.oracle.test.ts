@@ -7,7 +7,7 @@ the row names of `src/items/row-label.ts`.
   tabRows(file, catalog, loot, strings, { category: "steelsword" }) // → "Blunt axe", a junk map row whose catalogue also defines it as a steel sword
   tabRows(…, { levelFrom: 20, levelTo: 10 })                        // → no rows
   rowNames(file, catalog, loot, strings).of(id).distinction         // → the first of expansion, category, quality, set, level, region that tells same-name rows apart, else "variant n"
-  chooseLabel(row, …)                                                // → unique and non-empty over the whole list
+  chooseLabel(kind, text, …)                                       // → unique and non-empty over the whole list
   rowNames(…).of(id).names                                           // → the row and every same-name row nothing tells apart, whose views are its view
 
 Why does "Blunt axe" vanish under Category "Steel sword"? The search file holds one row per name
@@ -34,8 +34,8 @@ A row that stands for several names opens a view equal to each of theirs.
 How the oracle knows. The model in `item-world.ts` reads only the history: its own fold of the
 definitions, its own filter rules, its own ladder and view key. The driver decodes the fixture and
 calls production; it records ids, distinctions and labels. Histories hold one to seven names over
-three texts, so same-text rows are common, with up to three definitions each, places in two
-regions and an optional wolf drop table; constructed histories enter each declared state.
+four texts, so same-text rows are common, with up to three definitions each, places in two
+regions and wolf drop tables with distinct internal IDs; generated histories also repeat map and catalogue names as twins.
 
 Limits. Texts are ASCII words: the journal's word rule for other scripts is the search oracle's.
 The views compared are the search file's places, the catalogue entry and the loot lines; the save
@@ -47,7 +47,7 @@ import { NO_FILTERS, type BrowseFilters } from "../../src/items/browse.ts";
 import { catalogEntry } from "../../src/items/catalog-browse.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import { lootWays } from "../../src/items/loot-ways.ts";
-import { chooseLabel } from "../../src/items/row-label.ts";
+import { chooseLabel, distinctionLine, localizedNames } from "../../src/items/row-label.ts";
 import { rowId, rowNames, tabRows } from "../../src/items/row-names.ts";
 import { findSources } from "../../src/items/sources.ts";
 import type { AtlasEntry, StringId } from "../../src/data/schema.ts";
@@ -67,6 +67,7 @@ import {
   modelCompare,
   modelNames,
   modelRows,
+  withTwin,
   worldArb,
 } from "./item-world.ts";
 
@@ -326,10 +327,11 @@ oracleProperty({
   ],
 });
 
-// The rows production lists, with the facts the Sort reads, in its order.
-function listedRows(w: World) {
-  const byId = new Map(modelRows(w).map((row) => [row.id, row]));
-  return listed(w, w.filters).flatMap((id) => byId.get(id) ?? []);
+// Sort only the visible representatives. Expanding interleaved twins before sorting would
+// impose an order on IDs that are not separate rows in the tab.
+function expectedRows(w: World) {
+  const names = modelNames(w);
+  return modelRows(w).filter((row) => matches(row, w.filters) && !names.get(row.id)?.hidden);
 }
 
 oracleProperty({
@@ -345,8 +347,17 @@ oracleProperty({
     arbitrary: worldArb,
     runs: 60,
     fixedSeeds: [604],
-    states: ["level tie"],
+    states: ["level tie", "by name"],
     constructed: [
+      {
+        name: "name before level",
+        enters: ["by name"],
+        build: (w): World => ({
+          ...w,
+          names: [name({ text: 2, placed: true, row: d({ level: 1 }) }), name({ defs: [d()] })],
+          filters: { ...NO_FILTER, byName: true },
+        }),
+      },
       {
         name: "two of level 3",
         enters: ["level tie"],
@@ -363,18 +374,29 @@ oracleProperty({
     ],
   },
   reached: (w) => {
-    const levels = listedRows(w).flatMap((row) => (row.level === undefined ? [] : [row.level]));
+    const levels = expectedRows(w).flatMap((row) => (row.level === undefined ? [] : [row.level]));
+    if (w.filters.byName && expectedRows(w).length > 1) return ["by name"];
     return new Set(levels).size < levels.length ? ["level tie"] : [];
   },
   model: (w) =>
-    listedRows(w)
+    expectedRows(w)
       .toSorted(modelCompare(w.filters.byName))
       .map((row) => row.id),
-  driver: (w, observe) =>
+  driver: (w, observe) => {
+    const { search, catalog, loot, strings } = fixture(w);
     observe(
       "order",
-      listedRows(w).map((row) => row.id),
-    ),
+      tabRows(
+        search,
+        catalog,
+        loot,
+        strings,
+        browseFilters(w.filters),
+        SOURCES[w.filters.source] ?? "all",
+        "en",
+      ).map(rowId),
+    );
+  },
   check: (_, trace, expected) =>
     differs("order", "items-order", trace.find((o) => o.checkpoint === "order")?.value, expected) ??
     pass,
@@ -549,9 +571,18 @@ oracleProperty({
     arbitrary: worldArb,
     runs: 80,
     fixedSeeds: [607],
-    states: ["split by expansion", "variants", "one row for two"],
-    measured: ["split by region"],
+    states: ["split by expansion", "variants", "one row for two", "split by region"],
     constructed: [
+      {
+        name: "two regions and a shared endpoint",
+        enters: ["split by region"],
+        build: (w): World =>
+          twins(w, [
+            { placed: true, places: [0], row: d({ level: 3 }) },
+            { placed: true, places: [2], row: d({ level: 3 }) },
+            { placed: true, places: [0], row: d({ level: 3, span: 1 }) },
+          ]),
+      },
       {
         name: "chest key",
         enters: ["split by expansion"],
@@ -601,11 +632,16 @@ oracleProperty({
     ),
   driver: (w, observe) => {
     const { search, catalog, loot, strings } = fixture(w);
-    const names = rowNames(search, catalog, loot, strings);
+    const reversed = { ...search, items: search.items.toReversed() };
+    const reversedCatalog = {
+      ...catalog,
+      items: catalog.items.toSorted((a, b) => Number(b.nameStringId) - Number(a.nameStringId)),
+    };
+    const names = rowNames(reversed, reversedCatalog, loot, strings);
     observe(
       "names",
       Object.fromEntries(
-        tabRows(search, catalog, loot, strings, NO_FILTERS, "all", "en").map((row) => {
+        tabRows(reversed, reversedCatalog, loot, strings, NO_FILTERS, "all", "en").map((row) => {
           const { distinction, names: of } = names.of(rowId(row));
           return [rowId(row), { distinction, names: of }];
         }),
@@ -637,10 +673,10 @@ oracleProperty({
   ],
 });
 
-function labels(w: World, f: Filters): ReadonlyArray<readonly [StringId, string]> {
+function labels(w: World, f: Filters) {
   const { search, catalog, loot, strings } = fixture(w);
-  const names = rowNames(search, catalog, loot, strings);
   const words = { t: i18next.t, language: "en", file: search, strings, regions: REGIONS };
+  const names = localizedNames(rowNames(search, catalog, loot, strings), words);
   return tabRows(
     search,
     catalog,
@@ -649,15 +685,28 @@ function labels(w: World, f: Filters): ReadonlyArray<readonly [StringId, string]
     browseFilters(f),
     SOURCES[f.source] ?? "all",
     "en",
-  ).map((row) => [rowId(row), chooseLabel(row, names.of(rowId(row)), words)] as const);
+  ).map((row) => {
+    const id = rowId(row);
+    const name = names.of(id);
+    const text = row.row.name;
+    const label = chooseLabel(row._tag, text, name, words);
+    const set = row._tag === "map" ? chooseLabel("set", text, name, words) : undefined;
+    const line = distinctionLine(name.distinction, words);
+    const full = distinctionLine(name.distinction, words, true);
+    return { id, text, label, set, line, full, kind: row._tag };
+  });
 }
 
 oracleProperty({
   id: "items-unique-names",
-  owns: ["src/items/row-label.ts#chooseLabel", "src/items/row-label.ts#distinctionLine"],
+  owns: [
+    "src/items/row-label.ts#chooseLabel",
+    "src/items/row-label.ts#distinctionLine",
+    "src/items/row-label.ts#localizedNames",
+  ],
   law: {
     statement:
-      "For every list, each row's control name is non-empty, no two rows share one, and a row's name under any filters is its name in the whole list.",
+      "For every list, each control names its action, item and visible distinction, no two rows share one, and a row's name under any filters is its name in the whole list.",
     authority: AUTHORITY + "; docs/ui.md 6.25 Agent names",
     limits: "English names; regions are named by their ID in the fixture.",
   },
@@ -667,6 +716,26 @@ oracleProperty({
     fixedSeeds: [608],
     states: ["same text"],
     constructed: [
+      {
+        name: "an item named like a distinguished row",
+        enters: ["same text"],
+        build: (w): World =>
+          twins(w, [
+            { placed: true },
+            { placed: true, row: d({ expansion: 1 }) },
+            { placed: true, text: 3 },
+          ]),
+      },
+      {
+        name: "level and expansion in both labels",
+        enters: ["same text"],
+        build: (w): World =>
+          twins(w, [
+            { placed: true, row: d({ level: 1, expansion: 1 }) },
+            { placed: true, row: d({ level: 2, expansion: 1 }) },
+            { placed: true, row: d({ level: 1, expansion: 2 }) },
+          ]),
+      },
       {
         name: "two breeches",
         enters: ["same text"],
@@ -679,15 +748,28 @@ oracleProperty({
     ],
   },
   reached: (w) => (sameText(w) ? ["same text"] : []),
-  model: () => ({ empty: 0, repeated: 0, changed: 0 }),
+  model: () => ({ empty: 0, repeated: 0, changed: 0, mismatched: 0 }),
   driver: (w, observe) => {
     const whole = labels(w, NO_FILTER);
-    const texts = whole.map(([, label]) => label);
-    const byId = new Map(whole);
+    const texts = whole.flatMap(({ label, set }) => (set === undefined ? [label] : [label, set]));
+    const byId = new Map(whole.map(({ id, label }) => [id, label]));
     observe("names", {
       empty: texts.filter((label) => label.trim() === "").length,
       repeated: texts.length - new Set(texts).size,
-      changed: labels(w, w.filters).filter(([id, label]) => byId.get(id) !== label).length,
+      changed: labels(w, w.filters).filter(({ id, label }) => byId.get(id) !== label).length,
+      mismatched: whole.filter(({ text, label, set, line, full, kind }) => {
+        const title = full === "" ? text : text + " (" + full.replaceAll(" · ", ", ") + ")";
+        const action = kind === "map" ? "Show where to get " : "How to get ";
+        return (
+          label !== action + title ||
+          (kind === "map" && set !== "Open mapped item " + title) ||
+          line !==
+            full
+              .split(" · ")
+              .filter((part) => !part.startsWith("Level "))
+              .join(" · ")
+        );
+      }).length,
     });
   },
   check: (_, trace, expected) =>
@@ -702,7 +784,9 @@ oracleProperty({
       name: "two buttons of one name",
       law: "items-unique-names",
       history: { constructed: "two breeches" },
-      corrupt: () => [{ checkpoint: "names", value: { empty: 0, repeated: 1, changed: 0 } }],
+      corrupt: () => [
+        { checkpoint: "names", value: { empty: 0, repeated: 1, changed: 0, mismatched: 0 } },
+      ],
     },
   ],
 });
@@ -710,12 +794,15 @@ oracleProperty({
 // What the item view shows of a name, by production's own readers, less the name itself.
 function viewOf(w: World, id: StringId): string {
   const { search, catalog, loot } = fixture(w);
-  const { name: _found, ...found } = findSources(search, id) ?? { name: id };
+  const found = findSources(search, id);
   const { nameStringId: _entry, ...entry } = catalogEntry(catalog, id) ?? { nameStringId: id };
+  const drops = loot === undefined ? undefined : lootWays(loot, id, catalog).creatures;
   return JSON.stringify({
-    found,
+    places: found?.sources.map(({ at, how }) => [how, at]).toSorted(),
+    icon: found?.icon,
+    quality: found?.quality,
     entry,
-    ways: loot === undefined ? undefined : lootWays(loot, id, catalog),
+    drops: drops?.map(({ name, rolls, odds }) => [name, rolls, odds]),
   });
 }
 
@@ -734,6 +821,20 @@ oracleProperty({
     fixedSeeds: [609],
     states: ["one row for two"],
     constructed: [
+      {
+        name: "the same places and wolf drops in separate tables",
+        enters: ["one row for two"],
+        build: (w): World =>
+          twins(w, [
+            { placed: true, places: [0, 1], defs: [d({ drops: true })] },
+            { placed: true, places: [1, 0], defs: [d({ drops: true })] },
+          ]),
+      },
+      {
+        name: "generated twins",
+        enters: ["one row for two"],
+        build: withTwin,
+      },
       {
         name: "map fragments",
         enters: ["one row for two"],

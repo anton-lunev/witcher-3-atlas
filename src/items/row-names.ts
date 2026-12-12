@@ -1,4 +1,3 @@
-// No browser import: the unit tests run this module in Node.
 import type {
   Expansion,
   ItemCatalogFile,
@@ -27,7 +26,6 @@ import {
 import { lootWays } from "./loot-ways.ts";
 import { findSources } from "./sources.ts";
 
-// What tells a row apart from the other rows of its name and kind (docs/ui.md section 6.25, Rows).
 export type Distinction =
   | { readonly _tag: "expansion"; readonly expansion: Expansion }
   | { readonly _tag: "category"; readonly category: BrowseCategory }
@@ -39,13 +37,12 @@ export type Distinction =
 
 export interface RowName {
   readonly distinction: ReadonlyArray<Distinction>;
-  // The names the row stands for: its own, then those of the rows nothing tells apart from it.
   readonly names: ReadonlyArray<StringId>;
 }
 
 export interface RowNames {
   readonly of: (name: StringId) => RowName;
-  // The rows another row stands for, left out of the list.
+  readonly candidates: ReadonlyArray<ListRow>;
   readonly hidden: ReadonlySet<StringId>;
 }
 
@@ -91,11 +88,9 @@ const catalogFacts = ({ entry }: CatalogRow): Facts => ({
   regions: undefined,
 });
 
-// The ladder (owner ruling, 2026-12-12): the facts a player can see, in the order they are tried.
 const LADDER: ReadonlyArray<(row: Facts) => Distinction | undefined> = [
   (row) => ({ _tag: "expansion", expansion: row.expansion ?? "base" }),
   (row) => ({ _tag: "category", category: browseCategory(row.category) }),
-  // The game reads an item with no quality as common.
   (row) => ({ _tag: "quality", quality: row.quality ?? 1 }),
   (row) => (row.setTag === undefined ? undefined : { _tag: "set", set: row.setTag }),
   (row) =>
@@ -131,18 +126,19 @@ interface LastNames {
   readonly names: RowNames;
 }
 const lastNames = new WeakMap<SearchFile, LastNames>();
+// The set and the tab can be mounted together on a phone. Each keeps its own result.
+const mapNames = new WeakMap<SearchFile, LastNames>();
 
-// How every row of the tab is named, over the whole list so a row's name never follows the
-// filters: rows of one text and kind are told apart by the ladder's first fact that splits them,
-// else numbered as variants; rows whose item views are equal are one row (owner ruling,
-// 2026-12-12). Without the loot file two views can't be shown equal, so no row stands for another.
+// Name the unfiltered list once so narrowing never renumbers a row.
+// Without loot, two otherwise identical views could still have different drops.
 export function rowNames(
   file: SearchFile,
   catalog: ItemCatalogFile | undefined,
   loot: LootFile | undefined,
   strings: StringsFile | undefined,
 ): RowNames {
-  const last = lastNames.get(file);
+  const cache = catalog === undefined && loot === undefined ? mapNames : lastNames;
+  const last = cache.get(file);
   if (
     last !== undefined &&
     last.catalog === catalog &&
@@ -150,28 +146,31 @@ export function rowNames(
     last.strings === strings
   )
     return last.names;
-  const facts = [
+  const rows: Array<ListRow> = [
     ...browseRows(file, NO_FILTERS, strings, undefined).map((row) => ({
-      kind: "map",
-      text: row.name,
-      facts: mapFacts(file, row),
+      _tag: "map" as const,
+      row,
     })),
     ...(catalog === undefined ? [] : catalogRows(catalog, file, NO_FILTERS, strings)).map(
-      (row) => ({
-        kind: "catalog",
-        text: row.name,
-        facts: catalogFacts(row),
-      }),
+      (row) => ({ _tag: "catalog" as const, row }),
     ),
   ];
   const named = new Map<StringId, RowName>();
   const hidden = new Set<StringId>();
   const viewOf = (name: StringId): string => {
     if (loot === undefined) return name;
-    const { name: _found, ...found } = findSources(file, name) ?? { name };
+    const source = findSources(file, name);
+    const { name: _found, ...found } = source ?? { name };
     const entry = catalog === undefined ? undefined : catalogEntry(catalog, name);
     const { nameStringId: _entry, ...rest } = entry ?? { nameStringId: name };
-    return JSON.stringify({ found, entry: rest, ways: lootWays(loot, name, catalog) });
+    const { creatures, ...ways } = lootWays(loot, name, catalog);
+    // A creature's React key and the order of pins are invisible. Monster uncertainty still needs table IDs.
+    return JSON.stringify({
+      found: { ...found, sources: source?.sources.map(({ at, how }) => `${how} ${at}`).toSorted() },
+      entry: rest,
+      ways,
+      creatures: creatures.map(({ table: _key, ...line }) => line),
+    });
   };
   const settle = (
     cluster: ReadonlyArray<Facts>,
@@ -200,19 +199,26 @@ export function rowNames(
       for (const name of names.slice(1)) hidden.add(name);
     });
   };
-  for (const group of groupBy(facts, (row) => `${row.kind} ${row.text}`)) {
+  for (const group of groupBy(rows, (row) => `${row._tag} ${row.row.name}`)) {
     if (group.length < 2) continue;
+    const facts = group.map((row) =>
+      row._tag === "map" ? mapFacts(file, row.row) : catalogFacts(row.row),
+    );
     settle(
-      group.map((row) => row.facts).toSorted((one, other) => byNumber(one.name, other.name)),
+      facts.toSorted((one, other) => byNumber(one.name, other.name)),
       0,
       SOLE,
     );
   }
   const names: RowNames = {
+    // Only a name ending in ")" can collide with a translated distinction in either locale.
+    candidates: rows.filter(
+      (row) => !hidden.has(rowId(row)) && (named.has(rowId(row)) || row.row.name.endsWith(")")),
+    ),
     of: (name) => named.get(name) ?? { distinction: SOLE, names: [name] },
     hidden,
   };
-  lastNames.set(file, { catalog, loot, strings, names });
+  cache.set(file, { catalog, loot, strings, names });
   return names;
 }
 
@@ -223,8 +229,6 @@ const shownRows = new WeakMap<
   { hidden: ReadonlySet<StringId>; rows: ReadonlyArray<ListRow> }
 >();
 
-// The tab's list (docs/ui.md section 6.25): the rows the filters and Source keep, in the Sort's
-// order, less the rows another row stands for.
 export function tabRows(
   file: SearchFile,
   catalog: ItemCatalogFile | undefined,
@@ -234,7 +238,6 @@ export function tabRows(
   source: ItemSource,
   language: string | undefined,
 ): ReadonlyArray<ListRow> {
-  // First, so its whole-list reads never displace the filtered lists kept below.
   const { hidden } = rowNames(file, catalog, loot, strings);
   const map =
     source === "none" ? NO_MAP_ROWS : browseRows(file, filters, strings, language, catalog);

@@ -1,8 +1,6 @@
-// No browser import: the unit tests run this module in Node.
 import type { TFunction } from "i18next";
 import type { Expansion, ItemSetTag } from "../data/schema.ts";
 
-// The atlas's own word for a rarity whose game word the data lacks.
 export function qualityName(quality: number, t: TFunction): string {
   switch (quality) {
     case 2:

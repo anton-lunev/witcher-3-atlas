@@ -2408,6 +2408,39 @@ test("the bridge's names in an open quest stay the same", async () => {
   expect(bridgeNames()).toMatchSnapshot();
 });
 
+test("the bridge distinguishes same-name items in the phone tab and the map panel", async () => {
+  const strings = "/data/strings/en.cccccccccccccccc.json";
+  serve({
+    ...CATALOG_FILES,
+    [strings]: {
+      locale: "en",
+      strings: {
+        ...(CATALOG_FILES[strings] as { strings: object }).strings,
+        "9000701": "Fixture Root",
+      },
+    },
+  });
+  await page.viewport(414, 896);
+  await openRegion("/fixture-land");
+  await act({ ref: en.layout.choose, action: "setValue", args: ["items"] });
+  await act({ ref: en.items.browse.filter, action: "setValue", args: ["roo"] });
+  await expect
+    .poll(() => onPage().filter((entry) => entry.label?.includes("Fixture Root")))
+    .toHaveLength(2);
+  await act({ ref: en.items.browse.showOnMap, action: "press" });
+  await expect.element(page.getByRole("heading", { name: en.items.set.shown })).toBeVisible();
+  expect(duplicates()).toEqual([]);
+  expect(bridgeNames().filter((name) => name.includes("Fixture Root"))).toMatchSnapshot();
+  await act({
+    ref: fill(en.items.set.chooseDistinct, {
+      name: "Fixture Root",
+      distinction: fill(en.items.browse.variant, { number: 2 }),
+    }),
+    action: "press",
+  });
+  await expect.poll(() => param("item")).toBe("9000701");
+});
+
 test("the bridge's names in an item's view stay the same", async () => {
   serve(CATALOG_FILES);
   await openApp("/fixture-land?item=9000702");
