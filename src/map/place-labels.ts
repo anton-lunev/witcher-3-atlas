@@ -157,6 +157,7 @@ interface Plan {
   readonly sourceRevision: number;
   readonly version: number;
   readonly cover: Cover;
+  readonly covered: Covered;
   readonly ranks: PlaceRanks;
   readonly player: ReadonlyArray<RestingBox>;
   readonly suppressed: ReadonlySet<FeatureId>;
@@ -523,6 +524,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       sourceRevision,
       version,
       cover,
+      covered,
       ranks,
       player,
       suppressed,
@@ -614,7 +616,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
             return;
           }
           if (ownLayer(place) !== kind) return;
-          const { suppressed, sides, underSide, player } = planFor(resolution);
+          const { suppressed, sides, underSide, player, covered } = planFor(resolution);
           if (suppressed.has(place.feature.id)) return;
           if (kind === "under") {
             const side = underSide(place.feature.id);
@@ -625,16 +627,14 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
           const side = sides.get(place.feature.id);
           if (side !== undefined) return placeLabelStyle(pins, feature, place.text, side, true);
           if (kind !== "lit") return;
-          // An active name may cover other pins, but still gives way to the player.
+          // An active name may cover other pins, but still gives way to panels and the player.
           const [x, y] = pixelOf(feature, resolution);
           for (const candidate of SIDES) {
             const style = placeLabelStyle(pins, feature, place.text, candidate, true);
             const box = imageBox(style);
-            if (
-              box !== undefined &&
-              !player.some((spot) => overlaps(textOf(moved(box, x, y)), spot))
-            )
-              return style;
+            if (box === undefined) continue;
+            const text = textOf(moved(box, x, y));
+            if (!covered(text, false) && !player.some((spot) => overlaps(text, spot))) return style;
           }
         },
       },

@@ -725,22 +725,38 @@ export function separatingResolution(
   return Number.isFinite(least) ? least / CLUSTER_DISTANCE : undefined;
 }
 
-// The pins the map draws inside `extent`, each once, whether alone or in a group.
-export function pinsInExtent(map: OlMap, extent: Extent): ReadonlyArray<AtlasFeature> {
+interface PinStop {
+  readonly pin: AtlasFeature;
+  readonly key: FeatureId;
+  readonly position: { readonly x: number; readonly y: number };
+}
+
+function pinStopsInExtent(map: OlMap, extent: Extent): ReadonlyArray<PinStop> {
   const viewState = map.getView().getState();
-  const pins = new Map<FeatureId, AtlasFeature>();
+  const pins = new Map<FeatureId, PinStop>();
   for (const state of map.getLayerGroup().getLayerStatesArray()) {
     if (!inView(state, viewState) || !isPinLayer(state.layer)) continue;
     const { layer } = state;
     const source = layer instanceof VectorLayer ? layer.getSource() : null;
     if (!(source instanceof Cluster)) continue;
     for (const cluster of source.getFeaturesInExtent(extent)) {
-      for (const member of clusterFeatures(cluster)) {
-        if (containsXY(extent, member.position.x, member.position.y)) pins.set(member.id, member);
+      const members = clusterFeatures(cluster);
+      const geometry = cluster.getGeometry();
+      // A spread moves the single pin's point. Keep the atlas feature at its real coordinates.
+      const [x, y] =
+        members.length === 1 && geometry instanceof Point ? geometry.getCoordinates() : [];
+      for (const pin of members) {
+        const position = x === undefined || y === undefined ? pin.position : { x, y };
+        if (containsXY(extent, position.x, position.y))
+          pins.set(pin.id, { pin, key: pin.id, position });
       }
     }
   }
   return [...pins.values()];
+}
+
+export function pinsInExtent(map: OlMap, extent: Extent): ReadonlyArray<AtlasFeature> {
+  return pinStopsInExtent(map, extent).map(({ pin }) => pin);
 }
 
 // The quest starts the map draws inside `extent` and a click on them reaches: a drawn pin over a
@@ -750,12 +766,16 @@ export function startsInExtent(
   extent: Extent,
 ): ReadonlyArray<{ readonly quest: QuestId; readonly position: { x: number; y: number } }> {
   const found: Array<{ quest: QuestId; position: { x: number; y: number } }> = [];
-  for (const { layer } of map.getLayerGroup().getLayerStatesArray()) {
-    if (!isObjectiveLayer(layer) || !(layer instanceof VectorLayer) || !layer.getVisible())
+  const viewState = map.getView().getState();
+  for (const state of map.getLayerGroup().getLayerStatesArray()) {
+    const { layer } = state;
+    if (!isObjectiveLayer(layer) || !(layer instanceof VectorLayer) || !inView(state, viewState))
       continue;
-    for (const start of layer.getSource()?.getFeaturesInExtent(extent) ?? []) {
+    // OpenLayers queries the render buffer before styling can nudge a start across the edge.
+    const drawn = buffer(extent, (layer.getRenderBuffer() ?? 0) * viewState.resolution);
+    for (const start of layer.getSource()?.getFeaturesInExtent(drawn) ?? []) {
       const quest: unknown = start.get("quest");
-      const centre = startCentre(layer, start, map.getView().getResolution() ?? 1);
+      const centre = startCentre(layer, start, viewState.resolution);
       if (!isQuestId(quest) || centre === undefined || startPinStyle(layer, start) === undefined)
         continue;
       const [x = 0, y = 0] = centre;
@@ -765,4 +785,54 @@ export function startsInExtent(
     }
   }
   return found;
+}
+
+type Stop =
+  | PinStop
+  | {
+      readonly key: string;
+      readonly position: { readonly x: number; readonly y: number };
+      readonly start: QuestId;
+    };
+
+// N leaves the open quest's start to its journal, which would take focus away from the map.
+export function stepPin(
+  map: OlMap,
+  boxes: ReadonlyArray<readonly [number, number, number, number]>,
+  openQuest: QuestId | undefined,
+  current: string | undefined,
+  direction: 1 | -1,
+) {
+  const extent = map.getView().calculateExtent(map.getSize());
+  const stops: ReadonlyArray<Stop> = [
+    ...pinStopsInExtent(map, extent),
+    ...startsInExtent(map, extent)
+      .filter(({ quest }) => quest !== openQuest)
+      .map(({ quest, position }): Stop => ({ start: quest, key: `start:${quest}`, position })),
+  ];
+  const seen = new Set<string>();
+  const ordered = stops
+    .filter(({ position }) => {
+      const [x = 0, y = 0] = map.getPixelFromCoordinate([position.x, position.y]) ?? [];
+      return !boxes.some(
+        ([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom,
+      );
+    })
+    .toSorted(
+      (one, other) =>
+        other.position.y - one.position.y ||
+        one.position.x - other.position.x ||
+        one.key.localeCompare(other.key),
+    )
+    // A quest with several drawn starts is one stop, at its topmost.
+    .filter(({ key }) => !seen.has(key) && seen.add(key));
+  const at = ordered.findIndex(({ key }) => key === current);
+  const next =
+    at === -1
+      ? direction === 1
+        ? 0
+        : ordered.length - 1
+      : (at + direction + ordered.length) % ordered.length;
+  const stop = ordered[next];
+  return stop === undefined ? undefined : { stop, index: next, total: ordered.length };
 }

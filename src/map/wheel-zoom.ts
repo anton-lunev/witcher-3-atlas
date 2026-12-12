@@ -32,6 +32,7 @@ const dip = (slope: number): number => (slope >= 0 ? 0 : easeFrom(slope)(slope /
 
 // The wheel zoom under way, in resolution, which OpenLayers' animation moves in a straight line.
 interface Flight {
+  readonly zoom: number;
   readonly from: number;
   readonly to: number;
   readonly start: number;
@@ -45,7 +46,6 @@ export class WheelZoom extends Interaction {
   private mode: "trackpad" | "wheel" | undefined;
   private lastEventTime = 0;
   private trackpadTimer: ReturnType<typeof setTimeout> | undefined;
-  private pendingZoom: number | undefined;
   private lastDelta = 0;
   private lastPixel: Pixel = [0, 0];
   private flight: Flight | undefined;
@@ -64,7 +64,6 @@ export class WheelZoom extends Interaction {
       this.getMap()?.getView().endInteraction();
     }
     this.mode = undefined;
-    this.pendingZoom = undefined;
     this.flight = undefined;
   }
 
@@ -115,14 +114,13 @@ export class WheelZoom extends Interaction {
     this.lastEventTime = now;
 
     if (this.mode === "trackpad") {
-      this.pendingZoom = undefined;
       this.holdInteraction(view);
       const scaled = isPinch ? delta * DELTA_PINCH_MULTIPLIER : delta;
       view.adjustZoom(-scaled / DELTA_PER_ZOOM, anchor);
       return false;
     }
 
-    const base = view.getAnimating() ? (this.pendingZoom ?? view.getZoom()) : view.getZoom();
+    const base = this.flight?.zoom ?? view.getZoom();
     if (base === undefined) return false;
     const step = clamp(-delta / DELTA_PER_ZOOM, -MAX_DELTA, MAX_DELTA);
     const targetZoom = view.getConstrainedZoom(base + step);
@@ -131,11 +129,9 @@ export class WheelZoom extends Interaction {
     if (targetResolution === undefined) return false;
 
     const from = view.getResolution();
-    const speed = view.getAnimating() ? this.speed(Date.now()) : 0;
+    const speed = this.speed(now);
     if (view.getAnimating()) view.cancelAnimations();
-    this.flight = undefined;
     if (prefersReducedMotion()) {
-      this.pendingZoom = undefined;
       // Instant steps in a burst are one gesture, so the URL, React and the names update once at
       // its end rather than at every notch.
       this.holdInteraction(view);
@@ -148,7 +144,6 @@ export class WheelZoom extends Interaction {
       return false;
     }
 
-    this.pendingZoom = targetZoom;
     // A tick mid-zoom carries on at the zoom's speed: the next ease starts at that slope, and
     // shorter where the target is too near to reach at it without overshooting. A reversal's
     // negative slope turns back past the start by its momentum, about 0.15 × speed × duration,
@@ -171,25 +166,30 @@ export class WheelZoom extends Interaction {
       }
     }
     const flight: Flight = {
+      zoom: targetZoom,
       from: from ?? targetResolution,
       to: targetResolution,
       start: Date.now(),
       duration: reach > MAX_SLOPE ? (MAX_SLOPE * distance) / speed : ZOOM_DURATION_MS,
       slope,
     };
-    this.flight = flight;
-    view.animate(
-      {
-        resolution: targetResolution,
-        anchor,
-        duration: flight.duration,
-        easing: easeFrom(flight.slope),
-      },
-      (completed) => {
+    view.animate({
+      resolution: targetResolution,
+      anchor,
+      duration: flight.duration,
+      easing: easeFrom(flight.slope),
+    });
+    // OpenLayers defers the animation callback. The view drops its animating hint synchronously,
+    // before a button can start another zoom in the same turn.
+    if (view.getAnimating()) {
+      this.flight = flight;
+      const stopped = () => {
+        if (view.getAnimating()) return;
+        view.un("change", stopped);
         if (this.flight === flight) this.flight = undefined;
-        if (completed && this.pendingZoom === targetZoom) this.pendingZoom = undefined;
-      },
-    );
+      };
+      view.on("change", stopped);
+    }
     return false;
   }
 

@@ -112,7 +112,7 @@ export default defineConfig({
       },
       browserProject(
         "browser",
-        ["tests/**/*.browser.test.{ts,tsx}"],
+        ["tests/**/*.browser.test.{ts,tsx}", "tests/oracles/**/*.oracle.test.tsx"],
         [SCROLLBARS, REGION_PINS, ...SAVES],
         {},
       ),
