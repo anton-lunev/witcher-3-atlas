@@ -1,5 +1,3 @@
-import { join } from "node:path";
-import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { GwentFile, type GwentCardType } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
@@ -12,7 +10,6 @@ import {
   withCardItems,
 } from "../../tools/extract/gwent.ts";
 import { type LootIndex, readLootIndex } from "../../tools/extract/loot.ts";
-import { runExtract } from "../../tools/extract/run.ts";
 import {
   GWENT_GUARD_TAG,
   GWENT_PHASE,
@@ -21,13 +18,12 @@ import {
   GWENT_SHOP_QUEST,
 } from "../../tools/fixtures/gwent.ts";
 import { INNKEEPER } from "../../tools/fixtures/merchants.ts";
-import { emptyDir, fixtureGame, loadAtlas, readJson, sourceRow } from "./helpers.ts";
+import { extractFixture } from "./fixture-atlas.ts";
+import { sourceRow } from "./helpers.ts";
 
-const gameRoot = fixtureGame();
-const out = emptyDir();
-await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
-const data = loadAtlas(out);
-const gwent = Schema.decodeUnknownSync(GwentFile)(readJson(join(out, data.atlas.gwent ?? "")));
+const { gameRoot, data, read } = await extractFixture();
+const gwent = read(data.atlas.gwent, GwentFile);
+
 const card = (id: string) => gwent.cards.find((each) => each.id === id);
 
 test("the almanac's table counts each copy of an item by area; the header and empty rows are skipped", () => {

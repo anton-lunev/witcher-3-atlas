@@ -2,23 +2,18 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import {
-  ContainersFile,
+  type ContainersFile,
   Feature,
   ItemCatalogFile,
-  RegionId,
   WorldPosition,
 } from "../../src/data/schema.ts";
-import { hiddenLayerGroups } from "../../tools/extract/collectibles.ts";
-import { buildContainers } from "../../tools/extract/containers.ts";
-import { openGame } from "../../tools/extract/game.ts";
 import { buildItemCatalog } from "../../tools/extract/item-catalog.ts";
 import { scanLayers } from "../../tools/extract/layers.ts";
 import {
+  createLootPlacementCollector,
   type LootPlacement,
   type TaggedEntity,
-  createLootPlacementCollector,
 } from "../../tools/extract/loot-placements.ts";
-import { type LootIndex, readLootIndex } from "../../tools/extract/loot.ts";
 import {
   type QuestGivers,
   type TagGive,
@@ -31,12 +26,12 @@ import {
   withPlacedContainers,
   withPlacedTables,
 } from "../../tools/extract/quest-placed.ts";
-import type { RegionSource } from "../../tools/extract/regions.ts";
 import { lootTemplate } from "../../tools/fixtures/loot.ts";
 import { param, scriptBlock } from "../../tools/fixtures/quests.ts";
 import { writeLayer } from "../../tools/fixtures/write-layer.ts";
 import { prop, writeResource } from "../../tools/fixtures/write-resource.ts";
-import { fixtureGame, gameWith, readJson, withStageContext } from "./helpers.ts";
+import { containerFixture } from "./container-fixture.ts";
+import { gameWith, readJson, withStageContext } from "./helpers.ts";
 
 const Q1 = "A0000000-00000000-00000000-00000001";
 const Q2 = "A0000000-00000000-00000000-00000002";
@@ -117,26 +112,10 @@ test("an add block to a tag puts its items there with their quantities, and movi
   expect(scan.gives.find((give) => give.item === "Fixture Sword")?.target).toBeUndefined();
 });
 
-const regionId = Schema.decodeSync(RegionId)("fixture-land");
-const region: RegionSource = {
-  id: regionId,
-  gameWorld: "fixture_land",
-  worldDirs: ["fixture_land"],
-  worlds: ["levels/fixture_land/fixture_land.w2w"],
-  areaNames: [],
-  nameKeys: [],
-  pinFiles: [],
-  questPinFiles: [],
-};
-const game = openGame(fixtureGame());
-const collector = createLootPlacementCollector(
-  game,
-  hiddenLayerGroups(game),
+const { collector, lootIndex, buildWith } = containerFixture(
   undefined,
   new Set(["fq_strongbox", "fq_ferry", "fq_nowhere"]),
 );
-scanLayers(game, ["fixture_land"], [collector.visitor]);
-const lootIndex = readLootIndex(game);
 const sack = collector.containers().find((entry) => entry.guid.endsWith("11"));
 if (sack === undefined) throw new Error("no fixture sack");
 // Placements made up from the sack: one whose template has no loot of its own, at a place.
@@ -331,23 +310,10 @@ test("a quest-placed item makes a container notable outside a quest layer, unles
   ]);
   const joined = joinQuestPlacements(quests, lootIndex, byTag, tagged);
   const { containers } = withPlacedContainers([], tagged.get("fixture-land") ?? new Map(), joined);
-  const file = await withStageContext({}, (context) => {
-    const written = buildContainers(
-      context,
-      region,
-      join(context.dataDir, "regions", "fixture-land"),
-      containers,
-      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
-      [],
-      undefined,
-      withPlacedTables(lootIndex, joined),
-      collector.layerHashes,
-    );
-    expect(written.tables).toEqual(new Set(joined.tables.map(({ name }) => name)));
-    return Schema.decodeUnknownSync(ContainersFile)(
-      readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
-    );
+  const { file, tables } = await buildWith(containers, [], {
+    loot: withPlacedTables(lootIndex, joined),
   });
+  expect(tables).toEqual(new Set(joined.tables.map(({ name }) => name)));
   const row = (n: string) => file.containers.find((each) => each.id.endsWith(n));
   expect(row("05")).toMatchObject({
     placed: ["placed root_box"],
@@ -363,28 +329,6 @@ test("a quest-placed item makes a container notable outside a quest layer, unles
   expect(row("09")).toMatchObject({ placed: ["placed report_b"], badges: ["relic"] });
   expect(file.templates[row("05")?.template ?? -1]?.params).toEqual([]);
 });
-
-// The containers file `buildContainers` writes for `containers`, with `features` as the region's pins.
-const containersFile = (
-  containers: ReadonlyArray<LootPlacement>,
-  loot: LootIndex,
-  features: ReadonlyArray<Feature> = [],
-) =>
-  withStageContext({}, (context) => {
-    const dir = join(context.dataDir, "regions", "fixture-land");
-    const written = buildContainers(
-      context,
-      region,
-      dir,
-      containers,
-      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
-      features,
-      undefined,
-      loot,
-      collector.layerHashes,
-    );
-    return Schema.decodeUnknownSync(ContainersFile)(readJson(join(dir, written.file)));
-  });
 
 // Each tag of `byTag` on its own made-up container, joined, with the tables put on them.
 const placedOn = (
@@ -412,12 +356,13 @@ test("a copy without quest-placed items yields to the filled container at its sp
   );
   for (const x of [199.95, 200.05]) {
     const copy = { ...filled, guid: "F0000000-00000000-00000000-00000022" };
-    const file = await containersFile(
+    const { file } = await buildWith(
       [
         ...containers,
         { ...copy, position: Schema.decodeSync(WorldPosition)({ ...copy.position, x }) },
       ],
-      loot,
+      [],
+      { loot },
     );
     expect(file.containers.map(({ id, placed }) => [id.slice(-2), placed])).toEqual([
       ["21", ["placed shelf"]],
@@ -441,8 +386,8 @@ test("quest-placed containers change nothing about the other containers", async 
     file.containers
       .filter(({ placed }) => placed === undefined)
       .map(({ id, notable, badges, flags }) => ({ id, notable, badges, flags }));
-  const before = await containersFile(own, lootIndex);
-  const after = await containersFile([...own, ...containers], loot);
+  const { file: before } = await buildWith(own);
+  const { file: after } = await buildWith([...own, ...containers], [], { loot });
   expect(facts(after)).toEqual(facts(before));
   expect(facts(before).some(({ notable }) => notable !== undefined)).toBe(true);
   expect(after.containers.length).toBe(before.containers.length + 2);
@@ -483,7 +428,7 @@ test("a placed quest item never takes away what else makes a container notable",
       ["hunt", { ...bare("33", 500), className: "W3treasureHuntContainer" }],
     ]),
   );
-  const file = await containersFile(containers, loot, [pin]);
+  const { file } = await buildWith(containers, [pin], { loot });
   const tags = (n: string) =>
     file.containers.find((each) => each.id.endsWith(n))?.notable?.map(({ _tag }) => _tag);
   expect(tags("31")).toEqual(["GuaranteedTreasure"]);

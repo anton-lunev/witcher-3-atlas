@@ -1,27 +1,17 @@
 import { join } from "node:path";
-import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
-import { ItemDetailsFile, LootFile } from "../../src/data/schema.ts";
 import { addOnIcons, iconEntry } from "../../tools/extract/item-icons.ts";
 import type { ItemDraft } from "../../tools/extract/loot.ts";
 import { mayBelongToQuest } from "../../tools/extract/quest-items.ts";
-import { runExtract } from "../../tools/extract/run.ts";
 import { openTextureCache } from "../../tools/extract/textures.ts";
 import { drawRects } from "../../tools/fixtures/draw.ts";
 import { writeTextureCache } from "../../tools/fixtures/write-texture-cache.ts";
-import { decodeWebp, emptyDir, fixtureGame, loadAtlas, readJson, save } from "./helpers.ts";
+import { extractItems } from "./fixture-atlas.ts";
+import { decodeWebp, save } from "./helpers.ts";
 
-const out = emptyDir();
-await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
-const data = loadAtlas(out);
-const loot = Schema.decodeUnknownSync(LootFile)(readJson(join(out, data.atlas.loot ?? "")));
+const { out, data, loot, detail } = await extractItems();
 const item = (id: string) => loot.items.find((each) => each.id === id);
-const detail = (id: string) => {
-  const path = loot.details?.[itemShard(id, ITEM_DETAIL_SHARDS)] ?? "";
-  const shard = Schema.decodeUnknownSync(ItemDetailsFile)(readJson(join(out, path)));
-  return shard.items.find((each) => each.id === id);
-};
 
 test("an item's icon is its icon_path texture as WebP; two items with one texture share the file", async () => {
   const sword = item("Fixture Sword")?.icon ?? "";

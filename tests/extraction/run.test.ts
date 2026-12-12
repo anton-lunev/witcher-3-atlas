@@ -38,6 +38,7 @@ import {
   WOLF_N,
   paragraphGuid,
 } from "../../tools/fixtures/bestiary.ts";
+import { extractFixture } from "./fixture-atlas.ts";
 import { contentHash } from "../../tools/hash.ts";
 import {
   contentsOf,
@@ -57,11 +58,7 @@ const BASE_PINS = "game/hub_pins/fixture_land.w2em";
 const EXPANSION_PINS = "dlc/ep1/data/game/hub_pins/fixture_land.w2em";
 const HASH = /^[0-9a-f]{16}$/;
 
-// One run that the read-only tests share.
-const gameRoot = fixtureGame();
-const out = emptyDir();
-const entry = await extract(gameRoot, out);
-const data = loadAtlas(out);
+const { gameRoot, out, entry, data, read, readRegion } = await extractFixture();
 const featureById = new Map<string, Feature>(
   data.features.features.map((feature) => [feature.id, feature]),
 );
@@ -212,9 +209,10 @@ test("the output is atlas.json, the marker and hashed files under data", () => {
 test("each shipped locale holds the English string IDs, falling back to English by ID", () => {
   const filesOfLocale = (tag: string) => {
     const locale = entry.locales.find((candidate) => candidate.tag === tag);
-    const read = (file: string | undefined) =>
-      Schema.decodeUnknownSync(StringsFile)(readJson(join(out, file ?? "")));
-    return { strings: read(locale?.strings), items: read(locale?.itemStrings) };
+    return {
+      strings: read(locale?.strings, StringsFile),
+      items: read(locale?.itemStrings, StringsFile),
+    };
   };
   const en = filesOfLocale("en");
   const ru = filesOfLocale("ru");
@@ -262,25 +260,16 @@ test("each shipped locale holds the English string IDs, falling back to English 
 });
 
 test("the completion files hold the region's legend counts, by the region page's own rule", () => {
-  const regionFile = <S extends Schema.ConstraintDecoder<unknown>>(
-    file: string | undefined,
-    schema: S,
-  ): S["Type"] =>
-    Schema.decodeUnknownSync(schema)(readJson(join(out, "data/regions/fixture-land", file ?? "")));
   const sources = {
     features: data.features.features,
-    featured: regionFile(data.manifest.files.featuredContainers, ContainersFile),
-    quests: regionFile(data.manifest.files.quests, QuestIndex),
-    merchants: regionFile(data.manifest.files.merchants, MerchantsFile),
+    featured: readRegion(data.manifest.files.featuredContainers, ContainersFile),
+    quests: readRegion(data.manifest.files.quests, QuestIndex),
+    merchants: readRegion(data.manifest.files.merchants, MerchantsFile),
   };
   const groups = completionKeys(sources);
   const tags = completionTags(sources);
-  const keys = Schema.decodeUnknownSync(CompletionKeysFile)(
-    readJson(join(out, entry.completionKeys ?? "")),
-  );
-  const totals = Schema.decodeUnknownSync(CompletionFile)(
-    readJson(join(out, entry.completion ?? "")),
-  );
+  const keys = read(entry.completionKeys, CompletionKeysFile);
+  const totals = read(entry.completion, CompletionFile);
   expect(keys).toEqual({ regions: [{ region: "fixture-land", groups, tags }] });
   // Every pin a save gives evidence for carries its tag, under the key its mark is stored by.
   expect(tags.length).toBeGreaterThan(0);
@@ -291,7 +280,7 @@ test("the completion files hold the region's legend counts, by the region page's
   // Every pin and quest of the fixture is in one group, and only notable containers count.
   const counted = groups.flatMap(({ keys: members }) => members);
   expect(counted.filter((key) => key.startsWith("quest:"))).toHaveLength(
-    regionFile(data.manifest.files.quests, QuestIndex).quests.length,
+    sources.quests.quests.length,
   );
   expect(groups.map(({ group }) => group)).toEqual(
     expect.arrayContaining(["general", "exploration", "notable", "merchants"]),
@@ -299,9 +288,7 @@ test("the completion files hold the region's legend counts, by the region page's
 });
 
 test("each herb row carries its IdTag, and a herb repeating a place adds its tag to the row it repeats", () => {
-  const herbs = Schema.decodeUnknownSync(HerbsFile)(
-    readJson(join(out, "data/regions/fixture-land", data.manifest.files.herbs ?? "")),
-  );
+  const herbs = readRegion(data.manifest.files.herbs, HerbsFile);
   const rowAt = (x: number, y: number) =>
     herbs.points.x.findIndex((value, row) => value === x && herbs.points.y[row] === y);
   // Fixture herbs 01, 02 and 04 are kept; 03 stands 0.045 m from 01, so it repeats its place.
@@ -343,9 +330,7 @@ test("the region manifest has the map's bounds and both layers", () => {
 });
 
 test("the bestiary ships the entries a family holds, with their links and descriptions", () => {
-  const bestiary = Schema.decodeUnknownSync(BestiaryFile)(
-    readJson(join(out, entry.bestiary ?? "")),
-  );
+  const bestiary = read(entry.bestiary, BestiaryFile);
   expect(bestiary.families).toEqual([{ id: "FixtureBeasts", nameStringId: "9001100" }]);
   expect(bestiary.labels).toEqual({
     effects: [{ effect: "Knockdown", nameStringId: "9001132" }],
@@ -389,9 +374,7 @@ test("the bestiary ships the entries a family holds, with their links and descri
   ]);
   // The fixture's wolf encounter joins through the kill rule; its entry lists the region. The big
   // wolves' level initializer sets level 12, which their abilities lift to 14.
-  const monsters = Schema.decodeUnknownSync(MonstersFile)(
-    readJson(join(out, "data/regions/fixture-land", data.manifest.files.monsters ?? "")),
-  );
+  const monsters = readRegion(data.manifest.files.monsters, MonstersFile);
   expect(monsters.spawns.map(({ id, entries }) => ({ id, entries }))).toEqual([
     {
       id: "fixture-land/Encounter/fixture_wolves",
@@ -460,7 +443,7 @@ test("the bestiary ships the entries a family holds, with their links and descri
   });
   expect(wolf?.immunities).toBeUndefined();
   const [english, russian] = entry.locales.map((locale) =>
-    Schema.decodeUnknownSync(StringsFile)(readJson(join(out, locale.bestiaryStrings ?? ""))),
+    read(locale.bestiaryStrings, StringsFile),
   );
   expect(english?.strings).toEqual({
     "9001110": "The fixture wolf hunts in packs.",
@@ -470,9 +453,7 @@ test("the bestiary ships the entries a family holds, with their links and descri
   });
   expect(Object.keys(russian?.strings ?? {})).toEqual(Object.keys(english?.strings ?? {}));
   // The descriptions ship in the bestiary strings only.
-  const main = Schema.decodeUnknownSync(StringsFile)(
-    readJson(join(out, entry.locales[0]?.strings ?? "")),
-  );
+  const main = data.strings;
   expect(Object.keys(main.strings)).not.toContain("9001110");
   expect(Object.entries(main.strings)).toContainEqual(["9001101", "Fixture Wolf"]);
   const row = (family: string) => data.coverage.sources.find((source) => source.family === family);
@@ -828,6 +809,7 @@ test("the coverage report counts every family", () => {
 });
 
 test("a second run is byte-identical", async () => {
+  expect(data.manifest.files.quests).toMatch(/^quests\.[0-9a-f]{16}\.json$/);
   const again = emptyDir();
   await extract(gameRoot, again);
   expect(contentsOf(again)).toEqual(contentsOf(out));
@@ -1047,12 +1029,13 @@ test("a region without features or map settings has bounds of a metre around the
   expect(empty.features.features).toEqual([]);
 });
 
+const search = read(entry.search, SearchFile);
+
 // The game names the hive by its honeycomb; the base search took "Beehive" as an alias too.
 test("searching beehive finds the honeycomb pins", async () => {
   await i18nReady;
-  const file = Schema.decodeUnknownSync(SearchFile)(readJson(join(out, entry.search ?? "")));
-  const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(out, entry.legend)));
-  const index = buildIndex({ file, strings: data.strings, legend, entry });
+  const legend = read(entry.legend, LegendFile);
+  const index = buildIndex({ file: search, strings: data.strings, legend, entry });
   const hives = (query: string) =>
     (index.search(query).get("places") ?? []).flatMap(({ target }) =>
       target.kind === "spot" && target.spot._tag === "Pin" ? [target.spot.sel] : [],
@@ -1066,7 +1049,6 @@ test("searching beehive finds the honeycomb pins", async () => {
 });
 
 test("the search index places every spot by its nearest signpost and gives each card's givers", () => {
-  const search = Schema.decodeUnknownSync(SearchFile)(readJson(join(out, entry.search ?? "")));
   const spot = (sel: string) => search.spots.findIndex((row) => row.sel === sel);
   expect(search.regions).toEqual(["fixture-land"]);
   expect(search.spots[spot("fixture-land/RoadSign/fixture_crossing")]).toMatchObject({
@@ -1112,7 +1094,7 @@ test("the search index places every spot by its nearest signpost and gives each 
 test("the strings files carry the game's interface texts mapped in game-ui.json; unmatched ones are reported", () => {
   const fileOf = (tag: string) => {
     const locale = entry.locales.find((candidate) => candidate.tag === tag);
-    return Schema.decodeUnknownSync(StringsFile)(readJson(join(out, locale?.strings ?? "")));
+    return read(locale?.strings, StringsFile);
   };
   const textOf = (tag: string, id: number) =>
     fileOf(tag).strings[Schema.decodeSync(StringId)(String(id))];
