@@ -196,6 +196,8 @@ test("on a phone at 390 × 844 the corner column aligns and rides the sheet from
   await expect.element(counted()).toBeVisible();
   const { follow, layers, shortcuts, zoomIn, zoomOut, copyView, overviewToggle } = cornerButtons();
   const handle = page.getByRole("button", { name: en.layout.handle });
+  // The handle shows once the drawer's lazy driver has loaded.
+  await expect.element(handle).toBeVisible();
   const sheet = handle.element().closest('[role="dialog"]')!;
   const corner = overviewToggle.element().closest("[data-map-cover]")!;
   await expect.element(follow).toBeVisible();

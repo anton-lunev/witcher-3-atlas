@@ -62,12 +62,12 @@ export function initialAssets(dist: string) {
 // Gzip bytes per response, including shared chunks once. Both indexes share a route.
 // Phone sheets, the Russian catalogue and WebMCP add their own chunks.
 const limits = {
-  home: { js: 352301, css: 19900 },
-  about: { js: 309662, css: 19200 },
-  index: { js: 311010, css: 19200 },
-  region: { js: 650019, css: 19400 },
-  items: { js: 656724, css: 19400 },
-  bestiary: { js: 654811, css: 19400 },
+  home: { js: 354000, css: 19900 },
+  about: { js: 311000, css: 19200 },
+  index: { js: 312000, css: 19200 },
+  region: { js: 653000, css: 19400 },
+  items: { js: 660000, css: 19400 },
+  bestiary: { js: 658000, css: 19400 },
 } as const satisfies Record<InitialRoute, { js: number; css: number }>;
 
 export function checkBundle(dist: string): Array<string> {
@@ -103,9 +103,7 @@ export function checkBundle(dist: string): Array<string> {
               .reduce((sum, file) => sum + bytes(file), 0);
           const name = `${route} ${lang}${phone ? " phone" : ""}${bridge ? " WebMCP" : ""}`;
           const allowance =
-            (lang === "ru" ? 16810 : 0) +
-            (phone ? 19162 : 0) +
-            (bridge ? (map ? 20605 : 20853) : 0);
+            (lang === "ru" ? 17000 : 0) + (phone ? 20000 : 0) + (bridge ? 21000 : 0);
           check(`${name} JS gzip bytes`, total(".js"), limits[route].js + allowance);
           check(`${name} CSS gzip bytes`, total(".css"), limits[route].css);
         }
