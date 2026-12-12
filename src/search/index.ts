@@ -14,34 +14,23 @@ import type {
 } from "../data/schema.ts";
 import { CJK, fold, tokenize } from "./normalize.ts";
 import {
-  EXPANDED_LIMIT,
-  GROUP_PREVIEW,
   labelOf,
   SEARCH_GROUPS,
-  type ItemTarget,
   type SearchData,
   type SearchGroup,
   type SearchIcon,
   type SearchIndex,
   type SearchResults,
   type SearchRow,
-  type SearchTarget,
 } from "./types.ts";
 
 export {
-  EXPANDED_LIMIT,
   GROUP_PREVIEW,
   labelOf,
-  SEARCH_GROUPS,
-  type ItemTarget,
-  type SearchData,
   type SearchGroup,
-  type SearchIcon,
   type SearchIndex,
-  type SearchResults,
-  type SearchRow,
   type SearchTarget,
-};
+} from "./types.ts";
 
 interface SearchDocument {
   readonly id: string;

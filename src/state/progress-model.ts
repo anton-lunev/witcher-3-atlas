@@ -71,6 +71,9 @@ export interface ProgressSnapshot {
   readonly unreadable: Readonly<Record<string, unknown>>;
 }
 
+const hasObservation = ({ manual, save }: typeof StoredEntry.Type): boolean =>
+  manual?.state === "found" || save !== undefined;
+
 const normaliseEntry = ({ manual, save }: typeof StoredEntry.Type): ProgressEntry => ({
   ...(manual?.state === "found" ? { manual: { source: "manual", state: "found" } } : {}),
   ...(save === undefined ? {} : { save }),
@@ -91,7 +94,7 @@ export function readStoredProgress(raw: string | undefined): ProgressSnapshot {
   for (const [key, value] of Object.entries(entries ?? {})) {
     const entry = Option.getOrUndefined(decodeEntry(value));
     if (entry === undefined) unreadable.push([key, value]);
-    else if (entry.manual?.state === "found" || entry.save !== undefined) {
+    else if (hasObservation(entry)) {
       readable.push([key, normaliseEntry(entry)]);
     }
   }
@@ -139,15 +142,13 @@ export function decodeProgressFile(
   if (file === undefined) return undefined;
   const entries = Object.fromEntries(
     Object.entries(file.entries).flatMap(([id, entry]) =>
-      entry.manual?.state === "found" || entry.save !== undefined
-        ? [[id, normaliseEntry(entry)]]
-        : [],
+      hasObservation(entry) ? [[id, normaliseEntry(entry)]] : [],
     ),
   );
   return { ...file, entries };
 }
 
-export const SKIPPED_ID_LIMIT = 10;
+const SKIPPED_ID_LIMIT = 10;
 
 export function importProgress(incoming: Progress, known: ReadonlySet<string>) {
   const accepted: Array<[string, ProgressEntry]> = [];

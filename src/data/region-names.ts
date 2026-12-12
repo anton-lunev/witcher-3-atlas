@@ -1,4 +1,4 @@
-import { Atom, type AsyncResult } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 import {
   activeLocaleAtom,
   featuresAtom,
@@ -12,14 +12,13 @@ import type { FeatureId, FeaturesFile, LegendFile, RegionId, StringsFile } from 
 // Only a pin with a name of its own is labelled (docs/ui.md section 7.2): a grindstone the game
 // names "Grindstone" carries its kind, not a place's name.
 function labelsOf(
-  stringsResult: AsyncResult.AsyncResult<StringsFile, unknown>,
-  featuresResult: AsyncResult.AsyncResult<FeaturesFile, unknown>,
+  strings: StringsFile | undefined,
+  features: FeaturesFile | undefined,
   legend: LegendFile | undefined,
 ): ReadonlyMap<FeatureId, string> {
-  if (stringsResult._tag !== "Success" || featuresResult._tag !== "Success") return new Map();
-  const strings = stringsResult.value;
+  if (strings === undefined || features === undefined) return new Map();
   return new Map(
-    featuresResult.value.features.flatMap((feature) => {
+    features.features.flatMap((feature) => {
       const text = textOf(strings, feature.nameStringId);
       return text === undefined || text === pinTypeName(feature.pinType, strings, legend)
         ? []
@@ -33,8 +32,8 @@ function labelsOf(
 export const regionNamesAtom = Atom.family((region: RegionId) =>
   Atom.make((get) => ({
     labels: labelsOf(
-      get(stringsAtom(get(activeLocaleAtom))),
-      get(featuresAtom(region)),
+      successOf(get(stringsAtom(get(activeLocaleAtom)))),
+      successOf(get(featuresAtom(region))),
       successOf(get(legendAtom)),
     ),
   })),

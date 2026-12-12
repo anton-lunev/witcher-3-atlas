@@ -95,7 +95,7 @@ export function completionKeys(sources: CompletionSources): ReadonlyArray<GroupK
 }
 
 // A pin of a container is marked under the container's key.
-const pinKey = (featured: ContainersFile | undefined) => {
+export const pinKey = (featured: ContainersFile | undefined) => {
   const containers = containerDetails(featured);
   return (id: Feature["id"]): string => {
     const container = containers.get(id)?.container;

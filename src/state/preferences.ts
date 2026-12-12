@@ -1,9 +1,9 @@
 import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Schema } from "effect";
 import { Atom } from "effect/reactivity";
-import { containerFilters, type ContainerFilter } from "../data/catalog.ts";
+import { containerFilters } from "../data/catalog.ts";
 import { Expansion, ItemId, QuestId, QuestType, type RegionId } from "../data/schema.ts";
-import { browserLocale, type Locale } from "../i18n/locales.ts";
+import { browserLocale } from "../i18n/locales.ts";
 import { locales } from "../i18n/settings.ts";
 import { type BrowseFilters, NO_FILTERS } from "../items/browse.ts";
 
@@ -34,37 +34,28 @@ export type StoredView = typeof StoredView.Type;
 
 const runtime = Atom.runtime(BrowserKeyValueStore.layerLocalStorage);
 
-// Each atom below reads a stored value that is not JSON, or does not decode, as its default.
-export const singleKeyShortcutsAtom = Atom.kvs({
-  runtime,
-  key: "atlas.singleKeyShortcuts",
-  schema: Schema.Boolean,
-  defaultValue: () => true,
-});
+const preference = <S extends Schema.ConstraintCodec<unknown>>(
+  key: string,
+  schema: S,
+  defaultValue: () => S["Type"],
+) => Atom.kvs({ runtime, key, schema, defaultValue });
 
-export const interiorsOnMapAtom = Atom.kvs({
-  runtime,
-  key: "atlas.interiorsOnMap",
-  schema: Schema.Boolean,
-  defaultValue: () => true,
-});
+export const singleKeyShortcutsAtom = preference(
+  "atlas.singleKeyShortcuts",
+  Schema.Boolean,
+  () => true,
+);
 
-export const overviewAtom = Atom.kvs({
-  runtime,
-  key: "atlas.overview",
-  schema: Schema.UndefinedOr(Schema.Boolean),
-  defaultValue: () => undefined,
-});
+export const interiorsOnMapAtom = preference("atlas.interiorsOnMap", Schema.Boolean, () => true);
 
-export const placeNamesAtom = Atom.kvs({
-  runtime,
-  key: "atlas.placeNames",
-  schema: Schema.Boolean,
-  defaultValue: () => true,
-});
+export const overviewAtom = preference(
+  "atlas.overview",
+  Schema.UndefinedOr(Schema.Boolean),
+  () => undefined,
+);
 
-// The left panel's tab, Filters, Quest journal, Gwent cards or Items, on the desktop and in the
-// sheet (docs/ui.md section 9.2).
+export const placeNamesAtom = preference("atlas.placeNames", Schema.Boolean, () => true);
+
 export const LeftTab = Schema.Literals([
   "filters",
   "quests",
@@ -74,21 +65,14 @@ export const LeftTab = Schema.Literals([
   "guide",
 ]);
 export type LeftTab = typeof LeftTab.Type;
-export const leftTabAtom = Atom.kvs({
-  runtime,
-  key: "atlas.leftTab",
-  schema: LeftTab,
-  defaultValue: (): LeftTab => "filters",
-});
+export const leftTabAtom = preference("atlas.leftTab", LeftTab, (): LeftTab => "filters");
 
-// The desktop left panel: until it is first toggled, open only from 90 rem (1440 px), where it
-// leaves room for the map (docs/ui.md section 9.2). The key is the legend's, which it replaced.
-export const panelOpenAtom = Atom.kvs({
-  runtime,
-  key: "atlas.legendOpen",
-  schema: Schema.Boolean,
-  defaultValue: () => typeof matchMedia === "function" && matchMedia("(min-width: 90rem)").matches,
-});
+// The desktop panel keeps the old legend key. Its default follows docs/ui.md section 9.2.
+export const panelOpenAtom = preference(
+  "atlas.legendOpen",
+  Schema.Boolean,
+  () => typeof matchMedia === "function" && matchMedia("(min-width: 90rem)").matches,
+);
 
 // The journal had its own open state before it became a tab of the left panel (2026-12-10): an
 // open journal opens on that tab once, and the old key goes.
@@ -102,82 +86,44 @@ export function migrateJournalKey(storage: Pick<Storage, "getItem" | "setItem" |
   storage.removeItem("atlas.questJournal");
 }
 
-export const filtersAtom = Atom.kvs({
-  runtime,
-  key: "atlas.filters",
-  schema: Filters,
-  defaultValue: () => DEFAULT_FILTERS,
-});
+export const filtersAtom = preference("atlas.filters", Filters, () => DEFAULT_FILTERS);
 
 // The catalogue's legend choices, kept like the other filters (docs/ui.md section 6.5).
-export const allContainersAtom = Atom.kvs({
-  runtime,
-  key: "atlas.allContainers",
-  schema: Schema.Boolean,
-  defaultValue: () => false,
-});
+export const allContainersAtom = preference("atlas.allContainers", Schema.Boolean, () => false);
 
-export const hiddenContainerKindsAtom = Atom.kvs({
-  runtime,
-  key: "atlas.hiddenContainerKinds",
-  schema: Schema.Array(Schema.Literals(containerFilters)),
-  defaultValue: (): ReadonlyArray<ContainerFilter> => [],
-});
-
-export const pickedHerbsAtom = Atom.kvs({
-  runtime,
-  key: "atlas.herbs",
-  schema: Schema.Array(ItemId),
-  defaultValue: (): ReadonlyArray<ItemId> => [],
-});
-
-export const hideLegendCountsAtom = Atom.kvs({
-  runtime,
-  key: "atlas.hideLegendCounts",
-  schema: Schema.Boolean,
-  defaultValue: () => false,
-});
-
-// Written only when the user picks a language; a locale no longer shipped reads as the browser's.
-export const localeAtom = Atom.kvs({
-  runtime,
-  key: "atlas.locale",
-  schema: Schema.Literals(locales),
-  defaultValue: (): Locale => browserLocale(),
-});
-
-export const lastViewAtom = Atom.family((region: RegionId) =>
-  Atom.kvs({
-    runtime,
-    key: `atlas.view.${region}`,
-    schema: Schema.UndefinedOr(StoredView),
-    defaultValue: () => undefined,
-  }),
+export const hiddenContainerKindsAtom = preference(
+  "atlas.hiddenContainerKinds",
+  Schema.Array(Schema.Literals(containerFilters)),
+  () => [],
 );
 
-export const spoilersAtom = Atom.kvs({
-  runtime,
-  key: "atlas.spoilers",
-  schema: Schema.Array(QuestId),
-  defaultValue: (): ReadonlyArray<QuestId> => [],
-});
+export const pickedHerbsAtom = preference("atlas.herbs", Schema.Array(ItemId), () => []);
 
-export const groupPinsAtom = Atom.kvs({
-  runtime,
-  key: "atlas.groupPins",
-  schema: Schema.Boolean,
-  defaultValue: () => true,
-});
+export const hideLegendCountsAtom = preference(
+  "atlas.hideLegendCounts",
+  Schema.Boolean,
+  () => false,
+);
+
+// Written only when the user picks a language; a locale no longer shipped reads as the browser's.
+export const localeAtom = preference("atlas.locale", Schema.Literals(locales), browserLocale);
+
+export const lastViewAtom = Atom.family((region: RegionId) =>
+  preference(`atlas.view.${region}`, Schema.UndefinedOr(StoredView), () => undefined),
+);
+
+export const spoilersAtom = preference("atlas.spoilers", Schema.Array(QuestId), () => []);
+
+export const groupPinsAtom = preference("atlas.groupPins", Schema.Boolean, () => true);
 
 export const GuideSite = Schema.Literals(["fandom", "fextralife"]);
 export type GuideSite = typeof GuideSite.Type;
 
-export const guideSitesAtom = Atom.kvs({
-  runtime,
-  key: "atlas.guideSites",
-  schema: Schema.Array(GuideSite),
-  defaultValue: (): ReadonlyArray<GuideSite> => ["fandom"],
-});
+export const guideSitesAtom = preference(
+  "atlas.guideSites",
+  Schema.Array(GuideSite),
+  (): ReadonlyArray<GuideSite> => ["fandom"],
+);
 
 // The journal's list choices (docs/ui.md §6.13). The filter text is kept for the visit only.
 export const JournalView = Schema.Struct({
@@ -187,12 +133,11 @@ export const JournalView = Schema.Struct({
 });
 export type JournalView = typeof JournalView.Type;
 
-export const journalViewAtom = Atom.kvs({
-  runtime,
-  key: "atlas.journalView",
-  schema: JournalView,
-  defaultValue: (): JournalView => ({ order: "suggested", hideDone: false, allRegions: false }),
-});
+export const journalViewAtom = preference("atlas.journalView", JournalView, (): JournalView => ({
+  order: "suggested",
+  hideDone: false,
+  allRegions: false,
+}));
 
 // Not stored: a new visit opens every place card compact; the choice holds from card to card
 // until the page is reloaded (docs/ui.md section 6.8).
@@ -204,14 +149,7 @@ export const revealedEntriesAtom = Atom.make(NONE_REVEALED).pipe(Atom.keepAlive)
 
 export const journalFilterAtom = Atom.make("").pipe(Atom.keepAlive);
 
-// The Gwent cards tab's Hide owned (docs/ui.md §6.23). The filter text is kept for the visit only,
-// as the journal's.
-export const hideOwnedCardsAtom = Atom.kvs({
-  runtime,
-  key: "atlas.hideOwnedCards",
-  schema: Schema.Boolean,
-  defaultValue: () => false,
-});
+export const hideOwnedCardsAtom = preference("atlas.hideOwnedCards", Schema.Boolean, () => false);
 
 export const cardFilterAtom = Atom.make("").pipe(Atom.keepAlive);
 
