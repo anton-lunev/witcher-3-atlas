@@ -1,15 +1,15 @@
 import { type Cr2wChunk, type Resource, readResource } from "./cr2w.ts";
-import type { Game } from "./game.ts";
+import type { Game, GameResource } from "./game.ts";
 import { chunkFields } from "./stored-fields.ts";
 
 /** One parsed `.w2quest` or `.w2phase` file. */
-export interface GraphFile {
+interface GraphFile {
   readonly bundle: string;
   readonly resource: Resource;
 }
 
 /** A block of a graph file, keyed `<depot path>#<chunk>`. */
-export interface GraphBlock {
+interface GraphBlock {
   readonly key: string;
   readonly file: GraphFile;
   readonly chunk: Cr2wChunk;
@@ -20,7 +20,7 @@ export interface GraphBlock {
  * a graph that several phase blocks play names the phase block it enters by (`enter`), and one out
  * of it the phase block it returns to (`exit`): `nextPlaces` and `previousPlaces` match the two.
  */
-export interface GraphEdge {
+interface GraphEdge {
   readonly from: string;
   readonly to: string;
   readonly socket: string;
@@ -81,8 +81,13 @@ export interface QuestGraphs {
   readonly playedBy: (file: string) => ReadonlyArray<string>;
 }
 
-const QUEST_GRAPH = "CQuestGraph";
-const PHASE_BLOCK = "CQuestPhaseBlock";
+export function questFiles(game: Game): ReadonlyArray<GameResource> {
+  return [...game.list(".w2quest"), ...game.list(".w2phase")];
+}
+
+export const SCRIPT_BLOCK = "CQuestScriptBlock";
+export const QUEST_GRAPH = "CQuestGraph";
+export const PHASE_BLOCK = "CQuestPhaseBlock";
 const INPUT_BLOCK = "CQuestPhaseInputBlock";
 const OUTPUT_BLOCK = "CQuestPhaseOutputBlock";
 
@@ -101,12 +106,10 @@ export function graphOf(resource: Resource, chunk: Cr2wChunk): number {
 }
 
 /** The graph a `.w2quest` or `.w2phase` file holds at its top: the first `CQuestGraph` with no graph above it. */
-function topGraph(resource: Resource): number {
-  return (
-    resource.chunks.find(
-      (chunk) => chunk.className === QUEST_GRAPH && graphOf(resource, chunk) === -1,
-    )?.index ?? -1
-  );
+export function topGraph(resource: Resource): number | undefined {
+  return resource.chunks.find(
+    (chunk) => chunk.className === QUEST_GRAPH && graphOf(resource, chunk) === -1,
+  )?.index;
 }
 
 /** The socket an input or output block of a played graph stands for: its `socketID`, else the default. */
@@ -118,7 +121,7 @@ const socketOf = (file: GraphFile, chunk: Cr2wChunk, fallback: string): string =
  * in the file name (`mq6002_test`, `part1_review`, `th700_red_wolf/test/*`). Such a graph is left
  * out unless a graph that is kept plays it, as the game's own phases play `q102_chicken_test`.
  */
-export const TEST_GRAPH = /(?:^|\/)test(?:ing)?\/|(?:^|[/_])(?:test|review)(?:[_.]|$)/;
+const TEST_GRAPH = /(?:^|\/)test(?:ing)?\/|(?:^|[/_])(?:test|review)(?:[_.]|$)/;
 
 /** `files` without the test and review graphs no kept graph plays (`TEST_GRAPH`). */
 function withoutTestGraphs(files: ReadonlyMap<string, GraphFile>): Map<string, GraphFile> {
@@ -157,7 +160,7 @@ function withoutTestGraphs(files: ReadonlyMap<string, GraphFile>): Map<string, G
  */
 export function readQuestGraphs(game: Game): QuestGraphs {
   const parsed = new Map<string, GraphFile>();
-  for (const { bundle, entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
+  for (const { bundle, entry } of questFiles(game)) {
     parsed.set(entry.path, { bundle, resource: readResource(game, entry.path) });
   }
   const files = withoutTestGraphs(parsed);
@@ -204,7 +207,7 @@ export function readQuestGraphs(game: Game): QuestGraphs {
           ? embedded
           : target === undefined || imported === undefined
             ? -1
-            : topGraph(target.resource);
+            : (topGraph(target.resource) ?? -1);
       if (target === undefined || graph === -1) continue;
       const key = register(path, file, chunk);
       played.set(key, { file: target, graph });

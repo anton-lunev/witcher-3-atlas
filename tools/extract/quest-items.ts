@@ -1,11 +1,11 @@
 // The quest of a quest item (docs/data-sources.md, Quest items): the one quest whose graphs check,
 // count, take or hand out the item, else the one quest whose code the item's name or tags start with.
-import { posix } from "node:path";
 import { readResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import { stringsIn } from "./gwent.ts";
 import type { ItemDraft } from "./loot.ts";
-import { ownQuestAttribution, questCode } from "./quest-starts.ts";
+import { SCRIPT_BLOCK, questFiles } from "./quest-graph.ts";
+import { journalCodes, ownQuestAttribution, questCode } from "./quest-starts.ts";
 import { chunkFields } from "./stored-fields.ts";
 
 /** The condition classes that test an item the player carries, reads or wears. */
@@ -19,7 +19,6 @@ const ITEM_CONDITIONS: ReadonlySet<string> = new Set([
   "W3QuestCond_IsItemEquipped",
   "W3QuestCond_ItemSelected",
 ]);
-const SCRIPT_BLOCK = "CQuestScriptBlock";
 // The block that gives a reward of gameplay/rewards by its `rewardName` (docs/data-sources.md, Item catalogue).
 const REWARD_BLOCK = "CQuestRewardBlock";
 // A script block's function that gives, takes or tests an item: AddItemQuest, RemoveItemQuest, …
@@ -31,7 +30,7 @@ export interface QuestJournal {
   readonly depotPath: string;
 }
 
-export interface QuestItems {
+interface QuestItems {
   /** Item name to quest GUID. */
   readonly quests: ReadonlyMap<string, string>;
   /** How each item found its quest, for the coverage report. */
@@ -47,14 +46,23 @@ export function journalsByCode(
 ): ReadonlyMap<string, ReadonlyArray<string>> {
   const byCode = new Map<string, Array<string>>();
   for (const journal of journals) {
-    const codes = new Set(
-      [journal.baseName, posix.basename(journal.depotPath)].flatMap(
-        (name) => questCode(name) ?? [],
-      ),
-    );
-    for (const code of codes) byCode.set(code, [...(byCode.get(code) ?? []), journal.guid]);
+    for (const code of journalCodes(journal)) {
+      byCode.set(code, [...(byCode.get(code) ?? []), journal.guid]);
+    }
   }
   return byCode;
+}
+
+export function questByPath(
+  byCode: ReadonlyMap<string, ReadonlyArray<string>>,
+  paths: Iterable<string>,
+): ReadonlyArray<string> {
+  const found = new Set(
+    [...paths].flatMap((path) =>
+      path.split("/").flatMap((part) => byCode.get(questCode(part) ?? "") ?? []),
+    ),
+  );
+  return found.size === 1 ? [...found] : [];
 }
 
 /**
@@ -85,7 +93,7 @@ export function readQuestItems(
   const seen = new Map<string, Set<string>>();
   const rewardQuests = new Map<string, Set<string>>();
   const rewardFiles = new Map<string, Set<string>>();
-  for (const { entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
+  for (const { entry } of questFiles(game)) {
     const resource = readResource(game, entry.path);
     let questOf: ReturnType<typeof ownQuestAttribution> | undefined;
     for (const chunk of resource.chunks) {
@@ -144,21 +152,12 @@ export function readQuestItems(
   for (const [reward, found] of rewardQuests) {
     const candidates = byCodeOf.get(questCode(reward) ?? "") ?? [];
     // A block outside every journal quest's graph still sits in its quest's folder or file.
-    const byPath = [
-      ...new Set(
-        [...(rewardFiles.get(reward) ?? [])].flatMap((path) =>
-          path.split("/").flatMap((part) => byCodeOf.get(questCode(part) ?? "") ?? []),
-        ),
-      ),
-    ];
     const given =
       found.size > 0
         ? [...found]
         : candidates.length === 1
           ? candidates
-          : byPath.length === 1
-            ? byPath
-            : [];
+          : questByPath(byCodeOf, rewardFiles.get(reward) ?? []);
     for (const item of rewardItems.get(reward) ?? []) {
       if (given.length === 0) continue;
       const list = rewards.get(item) ?? new Set<string>();

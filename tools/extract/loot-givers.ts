@@ -1,7 +1,7 @@
 // Who gives a loot table's items (docs/data-sources.md, Loot givers), by the file that defines the
 // table and its name: a creature's drop, a quest's loot, a shop's stock or a container's pool.
-import { Schema } from "effect";
-import { type BestiaryId, type LootGiver, QuestId } from "../../src/data/schema.ts";
+import type { BestiaryId, LootGiver } from "../../src/data/schema.ts";
+import { decodeQuestId } from "./ids.ts";
 import type { LootIndex } from "./loot.ts";
 import { journalsByCode, type QuestJournal } from "./quest-items.ts";
 import { questCode } from "./quest-starts.ts";
@@ -20,8 +20,6 @@ const NEST_SUFFIX = /_Nest$/i;
 // A quest or living-world code in front of a creature's name: `q701_Bruxa`, `lw_kenny`.
 const CODE_PREFIX = /^(?:[a-z]+\d+[a-z]?|lw)\s+/i;
 
-const decodeQuestId = Schema.decodeSync(QuestId);
-
 // "blackSpiderBoss" → "black Spider Boss", "Panther_guardian" → "Panther guardian".
 export function readableCreature(table: string): string {
   const bare = table.startsWith(CREATURE_PREFIX) ? table.slice(CREATURE_PREFIX.length) : table;
@@ -35,7 +33,7 @@ export function readableCreature(table: string): string {
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** What the template pass adds to the givers (docs/data-sources.md, Fixed inventories). */
-export interface TemplateNames {
+interface TemplateNames {
   /** The voted `displayName` of each `_monster__` table. */
   readonly votes: ReadonlyMap<string, number>;
   /** A person's table's `displayName`, by table ID. */

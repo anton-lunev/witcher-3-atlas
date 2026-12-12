@@ -18,11 +18,8 @@ import {
   type GwentLabels,
   type GwentPlayer,
   GwentPlayerId,
-  ItemId,
-  LootTableId,
   type Merchant,
   type MerchantId,
-  QuestId,
   type SourceFile,
   type WorldPosition,
 } from "../../src/data/schema.ts";
@@ -30,7 +27,7 @@ import { contentHash, writeHashed } from "../hash.ts";
 import { mentions } from "./bytes.ts";
 import { type Cr2wChunk, type Resource, findResource, parseResource } from "./cr2w.ts";
 import { type Game, cachedByPath, readGameText } from "./game.ts";
-import { encodeTag } from "./ids.ts";
+import { decodeItemId, decodeLootTable, decodeQuestId, encodeTag, questReferences } from "./ids.ts";
 import { stableJson } from "./json.ts";
 import type { ItemDraft, LootIndex } from "./loot.ts";
 import {
@@ -40,6 +37,7 @@ import {
   readCommunityMerchants,
   resolveMerchants,
 } from "./merchants.ts";
+import { PHASE_BLOCK, SCRIPT_BLOCK, questFiles } from "./quest-graph.ts";
 import { ownQuestAttribution } from "./quest-starts.ts";
 import type { RegionSource } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
@@ -49,13 +47,13 @@ import { type XmlElement, parseXml } from "./xml.ts";
 
 /** The pin type of a Gwent player's feature, drawn with the dialogue's Gwent icon (docs/ui.md, 7.4). */
 export const GWENT_PLAYER = "GwentPlayer";
-export const GWENT_PLAYER_KIND = "gwent-player";
+const GWENT_PLAYER_KIND = "gwent-player";
 /** The definition files: cards, leader cards and decks (`gwintManager.ws` loads them by name). */
-export const GWENT_FILES = /^(?:dlc\/[^/]+\/data\/)?gameplay\/items\/def_gwint_[^/]+\.xml$/;
+const GWENT_FILES = /^(?:dlc\/[^/]+\/data\/)?gameplay\/items\/def_gwint_[^/]+\.xml$/;
 /** The almanac's table of where each copy of a card comes from (`inventoryComponent.ws`, `FindCardSources`). */
-export const CARD_SOURCES_FILE = "gameplay/globals/card_sources.csv";
+const CARD_SOURCES_FILE = "gameplay/globals/card_sources.csv";
 /** The item a card without an `item` attribute is given as (`def_item_gwint.xml` names them so). */
-export const CARD_ITEM_PREFIX = "gwint_card_";
+const CARD_ITEM_PREFIX = "gwint_card_";
 
 const FACTIONS: ReadonlyMap<string, GwentFaction> = new Map([
   ["F_NEUTRAL", "Neutral"],
@@ -67,7 +65,7 @@ const FACTIONS: ReadonlyMap<string, GwentFaction> = new Map([
 ]);
 
 /** The string keys of the factions' names (`gwintCardDefinitions.ws`). */
-export const FACTION_KEYS: ReadonlyMap<GwentFaction, string> = new Map([
+const FACTION_KEYS: ReadonlyMap<GwentFaction, string> = new Map([
   ["Neutral", "gwint_faction_name_neutral"],
   ["NorthernRealms", "gwint_faction_name_northern_kingdom"],
   ["Nilfgaard", "gwint_faction_name_nilfgaard"],
@@ -116,9 +114,7 @@ const RANDOM_CARD_FUNCTION = "GiveMerchantRandomGwintCardToPlayerQuest";
 
 const GAME_CLASS = "CGwintMinigame";
 const GAME_BLOCK = "CQuestGraphMinigameBlock";
-const PHASE_BLOCK = "CQuestPhaseBlock";
 const PHASE_OUTPUT = "CQuestPhaseOutputBlock";
-const SCRIPT_BLOCK = "CQuestScriptBlock";
 const ACTOR_CLASS = "CStorySceneActor";
 const LINE_CLASS = "CStorySceneLine";
 // Geralt, under either template, and props: the scene's actors who never deal a game.
@@ -136,14 +132,11 @@ const decodeCardId = Schema.decodeSync(GwentCardId);
 const decodeDeckId = Schema.decodeSync(GwentDeckId);
 const decodePlayerId = Schema.decodeSync(GwentPlayerId);
 const decodeFeatureId = Schema.decodeSync(FeatureId);
-const decodeItemId = Schema.decodeSync(ItemId);
-const decodeTable = Schema.decodeSync(LootTableId);
-const decodeQuestId = Schema.decodeSync(QuestId);
 const encodeGwent = Schema.encodeSync(GwentFile);
 const decodeGwent = Schema.decodeSync(GwentFile);
 
 /** One `<card>` definition. */
-export interface CardDraft {
+interface CardDraft {
   readonly name: string;
   readonly index: number;
   readonly title: string | undefined;
@@ -245,7 +238,7 @@ export function abilityKey(
 }
 
 /** One `<deck_collection>`: the first deck's leader and every card its decks name. */
-export interface DeckDraft {
+interface DeckDraft {
   readonly name: string;
   readonly leader: string | undefined;
   readonly cards: ReadonlyArray<string>;
@@ -403,7 +396,7 @@ const cardName = (name: string): string =>
   name.startsWith(CARD_ITEM_PREFIX) ? name.slice(CARD_ITEM_PREFIX.length) : name;
 
 /** Card names by item name. */
-export function cardsByItem(catalogue: GwentCatalogue): ReadonlyMap<string, ReadonlyArray<string>> {
+function cardsByItem(catalogue: GwentCatalogue): ReadonlyMap<string, ReadonlyArray<string>> {
   const byItem = new Map<string, Array<string>>();
   for (const card of catalogue.cards.values()) {
     byItem.set(card.item, [...(byItem.get(card.item) ?? []), card.name]);
@@ -484,7 +477,7 @@ function sceneCast(resource: Resource | undefined): Cast {
 }
 
 /** One game before its opponent is grouped into a player. */
-export interface GameDraft {
+interface GameDraft {
   readonly deck: string;
   readonly difficulty: GwentDifficulty | undefined;
   readonly playerFaction: GwentFaction | undefined;
@@ -499,20 +492,20 @@ export interface GameDraft {
 }
 
 /** Cards a quest block gives to someone other than the player: an NPC or a container. */
-export interface CarriedDraft {
+interface CarriedDraft {
   readonly cards: ReadonlyArray<string>;
   readonly target: string;
   readonly source: GraphBlockRef;
 }
 
 /** Cards a quest graph gives outside any game's win. */
-export interface QuestRewardDraft {
+interface QuestRewardDraft {
   readonly cards: ReadonlyArray<string>;
   readonly quest: string | undefined;
   readonly source: GraphBlockRef;
 }
 
-export interface GwentGames {
+interface GwentGames {
   readonly games: ReadonlyArray<GameDraft>;
   readonly rewards: ReadonlyArray<QuestRewardDraft>;
   readonly carried: ReadonlyArray<CarriedDraft>;
@@ -583,7 +576,7 @@ export function readGwentGames(
   const carried: Array<CarriedDraft> = [];
   const skipped: Array<GraphBlockRef & { readonly reason: string }> = [];
   let found = 0;
-  for (const { bundle, entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
+  for (const { bundle, entry } of questFiles(game)) {
     const bytes = game.read(entry.path);
     if (!mentions(bytes, needles)) continue;
     const resource = parseResource(bytes, entry.path);
@@ -777,7 +770,7 @@ export function readGwentGames(
 }
 
 /** The games of one opponent: the union of the templates that games share. */
-export interface PlayerDraft {
+interface PlayerDraft {
   readonly id: string;
   readonly templates: ReadonlyArray<string>;
   readonly games: ReadonlyArray<GameDraft>;
@@ -868,7 +861,7 @@ export function readPlayerSources(
 }
 
 /** The players' pins of one region, as features, and the template each stands for. */
-export interface RegionGwentPlayers {
+interface RegionGwentPlayers {
   readonly features: ReadonlyArray<Feature>;
   readonly templates: ReadonlyMap<FeatureId, string>;
 }
@@ -990,7 +983,7 @@ function defaultPosition({ location }: Pick<Merchant, "location">): WorldPositio
 }
 
 /** What the regions add to the Gwent file: the pins, and the merchants and containers per table. */
-export interface GwentRegionsInput {
+interface GwentRegionsInput {
   /** Every region's player pins, by feature, to the template each stands for. */
   readonly pins: ReadonlyMap<FeatureId, string>;
   /** The merchants standing at a player pin's point, by pin. */
@@ -1004,7 +997,7 @@ export interface GwentRegionsInput {
 }
 
 /** The game's names the Gwent file looks up: each template's `displayName` and each journal quest's title. */
-export interface GwentNames {
+interface GwentNames {
   readonly templates: ReadonlyMap<string, Pick<MerchantTemplate, "displayName">>;
   readonly quests: ReadonlyMap<string, number | undefined>;
 }
@@ -1154,11 +1147,11 @@ export function buildGwent(
       if (merchants !== undefined) {
         add(card, {
           _tag: "Stock",
-          table: decodeTable(table.name),
+          table: decodeLootTable(table.name),
           merchants: [...merchants].toSorted(Order.String),
         });
       }
-      if (contained) add(card, { _tag: "Container", table: decodeTable(table.name) });
+      if (contained) add(card, { _tag: "Container", table: decodeLootTable(table.name) });
     }
   }
 
@@ -1316,14 +1309,7 @@ export function buildGwent(
     ...scan.games.flatMap((game) => game.quest ?? []),
     ...scan.rewards.flatMap((reward) => reward.quest ?? []),
   ]);
-  const quests = [...questIds].toSorted(Order.String).map((quest) => {
-    const title = names.quests.get(quest);
-    const titleStringId = title === undefined ? undefined : context.useString(title);
-    return {
-      id: decodeQuestId(quest),
-      ...(titleStringId === undefined ? {} : { titleStringId }),
-    };
-  });
+  const quests = questReferences(context, questIds, names.quests);
 
   const file = decodeGwent({
     files: catalogue.files,

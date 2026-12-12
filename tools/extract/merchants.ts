@@ -15,7 +15,6 @@ import {
   type MerchantSchedule,
   type MerchantSource,
   MerchantsFile,
-  LootTableId,
   type RegionId,
   WorldPosition,
 } from "../../src/data/schema.ts";
@@ -25,9 +24,10 @@ import { asBuffer } from "./bytes.ts";
 import { type Cr2wChunk, type Resource, parseResource, readResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import type { RegionInteriors } from "./interiors.ts";
-import { encodeTag } from "./ids.ts";
+import { decodeLootTable, encodeTag } from "./ids.ts";
 import { stableJson } from "./json.ts";
 import type { LayerVisitor } from "./layers.ts";
+import { questFiles } from "./quest-graph.ts";
 import type { TagIndex, TaggedPlace } from "./quests.ts";
 import { type RegionSource, expansionOf } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
@@ -50,7 +50,7 @@ export const MERCHANT_COMPONENTS: ReadonlyArray<string> = [
 ];
 
 /** `EMerchantMapPinType` to the pin type `GetMapPinType` returns. */
-export const MERCHANT_PIN_TYPES: ReadonlyMap<string, string> = new Map([
+const MERCHANT_PIN_TYPES: ReadonlyMap<string, string> = new Map([
   ["EMMPT_Shopkeeper", "Shopkeeper"],
   ["EMMPT_Blacksmith", "Blacksmith"],
   ["EMMPT_Armorer", "Armorer"],
@@ -66,7 +66,7 @@ export const MERCHANT_PIN_TYPES: ReadonlyMap<string, string> = new Map([
 ]);
 const DEFAULT_PIN_TYPE = "EMMPT_Shopkeeper";
 /** What `W3CraftsmanComponent.GetMapPinType` returns for an arch master. */
-export const ARCHMASTER = "Archmaster";
+const ARCHMASTER = "Archmaster";
 
 const CRAFTSMAN_TYPES: ReadonlyMap<string, CraftsmanType> = new Map([
   ["ECT_Undefined", "Undefined"],
@@ -113,7 +113,6 @@ const ACTION_POINT_CLASS = "CActionPoint";
 
 const decodePosition = Schema.decodeSync(WorldPosition);
 const decodeMerchantId = Schema.decodeSync(MerchantId);
-const decodeLootTable = Schema.decodeSync(LootTableId);
 const encodeMerchants = Schema.encodeSync(MerchantsFile);
 
 /** The merchant parts of one NPC template. */
@@ -154,7 +153,7 @@ export interface EncounterMerchant {
 }
 
 /** One story phase of a community merchant. */
-export interface CommunityPhase {
+interface CommunityPhase {
   readonly names: ReadonlyArray<string>;
   readonly cached: WorldPosition | undefined;
   // `spawnPointTags` and the largest `spawnTimetable[].quantity`, undefined unless every slot stores
@@ -289,7 +288,7 @@ function namedTemplates(
     if (named.length > 0) byScene.set(entry.path.toLowerCase(), named);
   }
   const inQuestGraphs = new Set<string>();
-  for (const { entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
+  for (const { entry } of questFiles(game)) {
     for (const path of pathsIn(game, entry.path, /[\w\\/. -]+\.(?:w2ent|w2scene)/g)) {
       for (const template of templates.has(path) ? [path] : (byScene.get(path) ?? [])) {
         inQuestGraphs.add(template);
@@ -579,7 +578,7 @@ export function medoid(places: ReadonlyArray<TaggedPlace>): TaggedPlace | undefi
 }
 
 /** A phase before the default is picked. */
-export interface RawPhase {
+interface RawPhase {
   readonly location: MerchantLocation;
   readonly conditions: ReadonlyArray<MerchantCondition>;
 }
@@ -620,7 +619,7 @@ export interface MerchantStageInput {
 }
 
 /** The merchants of one region and the counts behind them. */
-export interface RegionMerchants {
+interface RegionMerchants {
   readonly file: MerchantsFile;
   /** NPC sources with a phase in the region. */
   readonly found: number;
@@ -1002,7 +1001,7 @@ export function resolveMerchants(
 }
 
 /** IDs `<region>/<pinType>/<template name>`, with `~n` in source order when several share one; sorted. */
-export function assignMerchantIds(
+function assignMerchantIds(
   region: RegionId,
   records: ReadonlyArray<Omit<Merchant, "id">>,
 ): ReadonlyArray<Merchant> {

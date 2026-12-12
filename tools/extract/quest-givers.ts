@@ -7,15 +7,16 @@ import { Values } from "./cr2w-values.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
 import { stringsIn } from "./gwent.ts";
-import { type QuestJournal, journalsByCode } from "./quest-items.ts";
-import { ownQuestAttribution, questCode } from "./quest-starts.ts";
+import { questFiles } from "./quest-graph.ts";
+import { type QuestJournal, journalsByCode, questByPath } from "./quest-items.ts";
+import { ownQuestAttribution } from "./quest-starts.ts";
 import { chunkFields, isRecord } from "./stored-fields.ts";
 
 /** Geralt's tag in a quest function's or scene function's target. */
 export const PLAYER_TAG = "PLAYER";
 
 /** Given to Geralt, or put on another entity: a container, a person or a notice board. */
-export type Giving = "given" | "placed";
+type Giving = "given" | "placed";
 
 // The quest functions that add an item (`quest_function.ws`), with the parameter naming whom to.
 // The Gwent merchants' card functions are left to Gwent's own card sources.
@@ -54,7 +55,7 @@ const DEBUG_FILE =
 const QUEST_FILE = /(?:^|\/)quests?\/|^dlc\/[^/]+\/data\/[^/]+\.w2(?:quest|phase)$/;
 
 /** The folder a give's file is counted under: two folders deep, or an add-on's data folder and one more. */
-export const giverFolder = (file: string): string => {
+const giverFolder = (file: string): string => {
   const parts = file.split("/").slice(0, -1);
   return (parts[0] === "dlc" ? parts.slice(0, 4) : parts.slice(0, 2)).join("/") || ".";
 };
@@ -70,13 +71,13 @@ interface GiveDraft {
 }
 
 // The tag an add block puts an item on, and how many it puts there.
-export interface GiveTarget {
+interface GiveTarget {
   readonly tag: string;
   readonly quantity: number;
 }
 
 // One give with its quests resolved; `quests` is empty for an unnamed give.
-export interface ResolvedGive {
+interface ResolvedGive {
   readonly item: string;
   readonly giving: Giving | "reward";
   readonly quests: ReadonlyArray<string>;
@@ -326,7 +327,7 @@ export function readQuestGives(
     string,
     Array<{ readonly quests: ReadonlySet<string>; readonly file: string }>
   >();
-  for (const { entry } of [...game.list(".w2quest"), ...game.list(".w2phase")]) {
+  for (const { entry } of questFiles(game)) {
     const bytes = game.read(entry.path);
     if (!mentions(bytes, GRAPH_NEEDLES)) continue;
     readGraph(parseResource(bytes, entry.path), items, questGuids, gives, plays);
@@ -349,14 +350,6 @@ export function readQuestGives(
     gives.push(...found);
   }
   const byCode = journalsByCode(journals);
-  const byPath = (paths: Iterable<string>): ReadonlyArray<string> => {
-    const found = new Set(
-      [...paths].flatMap((path) =>
-        path.split("/").flatMap((part) => byCode.get(questCode(part) ?? "") ?? []),
-      ),
-    );
-    return found.size === 1 ? [...found] : [];
-  };
   // A graph block outside any named graph takes the quests that play its file.
   const own = (quests: ReadonlySet<string>, file: string): ReadonlySet<string> =>
     quests.size > 0 ? quests : (playing.get(file) ?? quests);
@@ -371,7 +364,7 @@ export function readQuestGives(
       ? []
       : fromGraph.size > 0
         ? [...fromGraph]
-        : byPath([give.file, ...played.map(({ file }) => file)]);
+        : questByPath(byCode, [give.file, ...played.map(({ file }) => file)]);
     return {
       item: give.item,
       giving: give.giving,

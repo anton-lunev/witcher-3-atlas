@@ -1,4 +1,3 @@
-import { posix } from "node:path";
 import { Order, Schema } from "effect";
 import {
   type DirectLocation,
@@ -8,7 +7,6 @@ import {
   ObjectiveId,
   type Quest,
   type QuestEvidence,
-  QuestId,
   QuestIndex,
   type QuestLocation,
   type QuestObjective,
@@ -21,6 +19,7 @@ import {
   WorldPosition,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
+import { decodeQuestId } from "./ids.ts";
 import { type Cr2wChunk, type Resource, parseResource, readResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
 import type { Game } from "./game.ts";
@@ -47,7 +46,8 @@ import {
   type StartScan,
   type StoryPhaseRef,
   byFileChunk,
-  questCode,
+  clueNames,
+  journalCodes,
   readPhaseSetters,
   preferBooks,
   playingQuests,
@@ -63,7 +63,7 @@ import type { ExtractContext } from "./run.ts";
 import { type StoredFields, chunkFields, rootFields } from "./stored-fields.ts";
 
 /** One `CJournalQuestMapPin`. */
-export interface JournalPin {
+interface JournalPin {
   /** `mapPinID`. */
   readonly tag: string | undefined;
   /** 0 when not stored. */
@@ -73,7 +73,7 @@ export interface JournalPin {
 }
 
 /** One `CJournalQuestObjective`. */
-export interface JournalObjective {
+interface JournalObjective {
   readonly guid: string;
   readonly titleStringId: number | undefined;
   readonly count: number | undefined;
@@ -118,7 +118,7 @@ export interface TagIndex {
 }
 
 /** One element of a community's `communityTable`. */
-export interface CommunitySpawn {
+interface CommunitySpawn {
   readonly bundle: string;
   readonly depotPath: string;
   /** Index in `communityTable`. */
@@ -170,7 +170,7 @@ export interface QuestSources {
 }
 
 /** What the quest stage of one detail region joins the journals with. */
-export interface QuestStageInput {
+interface QuestStageInput {
   readonly sources: QuestSources;
   readonly places: TagIndex;
   readonly features: ReadonlyArray<Feature>;
@@ -189,7 +189,7 @@ export interface QuestStageInput {
 }
 
 /** The quest index of one region, with its coverage rows and unresolved references. */
-export interface ResolvedQuests {
+interface ResolvedQuests {
   readonly index: QuestIndex;
   readonly rows: ReadonlyArray<SourceCount>;
   readonly unresolved: ReadonlyArray<UnresolvedRow>;
@@ -199,7 +199,7 @@ export interface ResolvedQuests {
 export const QUEST_PINS_CLASS = "CQuestMapPinsResource";
 
 /** The journal's label before a quest's level (`journalQuestMenu.ws` line 622). */
-export const LEVEL_LABEL_KEY = "panel_item_required_level";
+const LEVEL_LABEL_KEY = "panel_item_required_level";
 
 const QUEST_TYPES: ReadonlyMap<string, QuestType> = new Map([
   ["Story", "main"],
@@ -223,7 +223,6 @@ const BOB_AREA_NAME = "AN_Bob";
 
 const decodePosition = Schema.decodeSync(WorldPosition);
 const decodeMetres = Schema.decodeSync(WorldMetres);
-const decodeQuestId = Schema.decodeSync(QuestId);
 const decodeObjectiveId = Schema.decodeSync(ObjectiveId);
 const decodeStringId = Schema.decodeSync(StringId);
 const encodeQuestIndex = Schema.encodeSync(QuestIndex);
@@ -267,7 +266,7 @@ const TRIGGER_AREA = "CTriggerAreaComponent";
  * The circle in X and Y round the stored `worldPoints` of `entity`'s trigger area, centred on
  * their bounding box at the entity's height; `undefined` without an area of three points.
  */
-export function triggerAreaOf(entity: LayerEntity): TaggedPlace["area"] {
+function triggerAreaOf(entity: LayerEntity): TaggedPlace["area"] {
   const area = entity.components.find((chunk) => chunk.className === TRIGGER_AREA);
   const points =
     area === undefined ? [] : chunkFields({ file: entity.layer }, area).vectors("worldPoints");
@@ -556,18 +555,7 @@ export function readQuestSources(game: Game, regions: ReadonlyArray<RegionSource
     return quest === undefined ? [] : [quest];
   });
   const guids = new Set(journals.map((journal) => journal.guid));
-  const codes = new Map(
-    journals.map((journal) => [
-      journal.guid,
-      [
-        ...new Set(
-          [journal.baseName, posix.basename(journal.depotPath)].flatMap(
-            (name) => questCode(name) ?? [],
-          ),
-        ),
-      ],
-    ]),
-  );
+  const codes = new Map(journals.map((journal) => [journal.guid, journalCodes(journal)]));
   const graphs = readQuestGraphs(game);
   const spawns = readSpawns(game);
   const located = new Set(
@@ -788,26 +776,16 @@ interface Located {
   readonly skip: PinSkip;
 }
 
-/**
- * The quest index of `region`: its quests, each with its listed objectives and
- * their locations, joined by the rules of `docs/data-sources.md`, section
- * Quests, part The join to the world, and the starts its start markers give;
- * with the three coverage rows of the region and the references left unresolved.
- */
-export function resolveQuests(
-  region: RegionSource,
-  input: QuestStageInput,
-  english: StringTable,
-): ResolvedQuests {
-  const { sources, places, features, floorAt } = input;
-  const tallies = new QuestTallies();
-  const { quests, objectives, pins } = tallies;
-  const questOrder = new Tally();
-  const objectiveOrder = new Tally();
-  const unresolved: Array<UnresolvedRow> = [];
-  const listed = (id: number | undefined): id is number =>
-    id !== undefined && english.strings.has(id);
+const sourceOf = ({ bundle, depotPath, chunk }: GraphRef) => ({ bundle, depotPath, index: chunk });
 
+const placedStart = (location: QuestLocation): boolean =>
+  location._tag === "Point" ||
+  location._tag === "SearchArea" ||
+  (location._tag === "MobileTarget" && location.knownPositions.length > 0) ||
+  (location._tag === "ConditionalTarget" && placedStart(location.target));
+
+function questLocations(region: RegionSource, input: QuestStageInput) {
+  const { sources, places, features, floorAt } = input;
   const regionPins = new Map<string, Array<CookedQuestPin>>();
   for (const file of region.questPinFiles) {
     for (const record of sources.questPins.get(file) ?? []) {
@@ -862,9 +840,7 @@ export function resolveQuests(
         locations: distinctPositions(found, (place) => place.position).map(([position, place]) =>
           placed(tag, radius, position, {
             join: "layer-entity",
-            bundle: place.bundle,
-            depotPath: place.depotPath,
-            index: place.chunk,
+            ...sourceOf(place),
           }),
         ),
         skip: undefined,
@@ -935,15 +911,21 @@ export function resolveQuests(
     return locateTag(tag, radius);
   };
 
+  return { floorOf, placed, locateTag, locate };
+}
+
+function questStarts(
+  region: RegionSource,
+  input: QuestStageInput,
+  locations: ReturnType<typeof questLocations>,
+  unresolved: Array<UnresolvedRow>,
+) {
+  const { sources, places } = input;
+  const { floorOf, placed, locateTag } = locations;
   const markersOf = new Map<string, Array<StartMarker>>();
   for (const marker of sources.starts.markers) {
     addTo(markersOf, marker.quest, marker);
   }
-  const graphOfRef = (block: GraphRef) => ({
-    bundle: block.bundle,
-    depotPath: block.depotPath,
-    index: block.chunk,
-  });
 
   /**
    * A spawned quest giver placed by the merchants resolver: the community
@@ -1028,7 +1010,7 @@ export function resolveQuests(
         name: phaseName,
         rule: bySetter !== undefined ? "graph-setter" : "community-default",
         ...(bySetter !== undefined && setter !== undefined
-          ? { setter: graphOfRef(setter.setter) }
+          ? { setter: sourceOf(setter.setter) }
           : {}),
       },
     };
@@ -1048,7 +1030,7 @@ export function resolveQuests(
         return [];
       }
       seen.add(key);
-      const graph = graphOfRef(marker);
+      const graph = sourceOf(marker);
       const marked = {
         ...(marker.pin === undefined ? {} : { pin: marker.pin }),
         ...(marker.attribution === undefined ? {} : { attribution: marker.attribution }),
@@ -1070,12 +1052,6 @@ export function resolveQuests(
       }));
     });
   };
-
-  const placedStart = (location: QuestLocation): boolean =>
-    location._tag === "Point" ||
-    location._tag === "SearchArea" ||
-    (location._tag === "MobileTarget" && location.knownPositions.length > 0) ||
-    (location._tag === "ConditionalTarget" && placedStart(location.target));
 
   /** The containers of the region that always hold `item`, as points, each item read once. */
   const holders = new Map<string, ReadonlyArray<DirectLocation>>();
@@ -1118,14 +1094,8 @@ export function resolveQuests(
     const clues = sources.walks.get(journal.guid)?.clues ?? [];
     return preferBooks(clues, (item) => containersWith(item).length > 0).flatMap(
       (clue): ReadonlyArray<QuestStart> => {
-        const graph = graphOfRef(clue.block);
-        const names =
-          clue.kind === "readable"
-            ? [clue.item]
-            : clue.kind === "trigger-area"
-              ? [clue.tag]
-              : clue.tags;
-        return names.flatMap((name): ReadonlyArray<QuestStart> => {
+        const graph = sourceOf(clue.block);
+        return clueNames(clue).flatMap((name): ReadonlyArray<QuestStart> => {
           const key = `${clue.kind}:${name}`;
           if (seen.has(key)) return [];
           seen.add(key);
@@ -1143,9 +1113,7 @@ export function resolveQuests(
               graph,
               location: placed(name, area?.radius ?? 0, area?.centre ?? position, {
                 join: "layer-entity",
-                bundle: place.bundle,
-                depotPath: place.depotPath,
-                index: place.chunk,
+                ...sourceOf(place),
               }),
             };
           });
@@ -1154,25 +1122,29 @@ export function resolveQuests(
     );
   };
 
+  return { startsOf, clueStartsOf };
+}
+
+function questPredecessors(
+  sources: QuestSources,
+  english: StringTable,
+  listed: (id: number | undefined) => id is number,
+) {
+  const textOf = (id: number | undefined) =>
+    id === undefined ? undefined : english.strings.get(id)?.trim();
   const journalsByGuid = new Map(sources.journals.map((journal) => [journal.guid, journal]));
   const followers = new Map<string, number>();
   for (const walk of sources.walks.values()) {
     for (const { quest } of walk.after) followers.set(quest, (followers.get(quest) ?? 0) + 1);
   }
-  /**
-   * The quests whose success the graph shows before this one, with a title
-   * the tables have; a quest that is not a main quest leaves out a content
-   * gate, a predecessor of more than `MAX_FOLLOWERS` quests.
-   */
+  // Outside the main story, a predecessor shared by more than MAX_FOLLOWERS quests is a content gate.
   const afterOf = (journal: JournalQuest) =>
     (sources.walks.get(journal.guid)?.after ?? []).flatMap(({ quest }) => {
       const title = journalsByGuid.get(quest)?.titleStringId;
       const gate = journal.type !== "main" && (followers.get(quest) ?? 0) > MAX_FOLLOWERS;
-      const text = listed(title) ? english.strings.get(title)?.trim() : undefined;
+      const text = textOf(title);
       // Two journals of one title, such as "Wine Wars: Belgaard", are one quest to the reader.
-      const own = listed(journal.titleStringId)
-        ? english.strings.get(journal.titleStringId)?.trim()
-        : undefined;
+      const own = textOf(journal.titleStringId);
       return !gate && listed(title) && text !== "" && text !== own
         ? [{ quest: decodeQuestId(quest), titleStringId: decodeStringId(String(title)) }]
         : [];
@@ -1180,13 +1152,11 @@ export function resolveQuests(
 
   // The journals of its own title whose success the graph shows before this one: its earlier parts.
   const earlierParts = (journal: JournalQuest): ReadonlySet<string> => {
-    const own = listed(journal.titleStringId)
-      ? english.strings.get(journal.titleStringId)?.trim()
-      : undefined;
+    const own = textOf(journal.titleStringId);
     return new Set(
       (sources.walks.get(journal.guid)?.after ?? []).flatMap(({ quest }) => {
         const title = journalsByGuid.get(quest)?.titleStringId;
-        const text = listed(title) ? english.strings.get(title)?.trim() : undefined;
+        const text = textOf(title);
         return own !== undefined && text === own ? [quest] : [];
       }),
     );
@@ -1202,6 +1172,31 @@ export function resolveQuests(
         level: sources.levels.get(journal.baseName),
         after: [...afterOf(journal).map(({ quest }) => String(quest)), ...earlierParts(journal)],
       })),
+  );
+
+  return { afterOf, earlierParts, journalsByGuid, chained };
+}
+
+export function resolveQuests(
+  region: RegionSource,
+  input: QuestStageInput,
+  english: StringTable,
+): ResolvedQuests {
+  const { sources } = input;
+  const tallies = new QuestTallies();
+  const { quests, objectives, pins } = tallies;
+  const questOrder = new Tally();
+  const objectiveOrder = new Tally();
+  const unresolved: Array<UnresolvedRow> = [];
+  const listed = (id: number | undefined): id is number =>
+    id !== undefined && english.strings.has(id);
+
+  const locator = questLocations(region, input);
+  const { startsOf, clueStartsOf } = questStarts(region, input, locator, unresolved);
+  const { afterOf, earlierParts, journalsByGuid, chained } = questPredecessors(
+    sources,
+    english,
+    listed,
   );
 
   const listedQuests: Array<Quest> = [];
@@ -1239,7 +1234,7 @@ export function resolveQuests(
         const locations: Array<QuestLocation> =
           objective.pins.length === 0 ? [{ _tag: "Unresolved", reason: "no-map-pin" }] : [];
         for (const pin of objective.pins) {
-          const { locations: direct, skip } = locate(pin, objective);
+          const { locations: direct, skip } = locator.locate(pin, objective);
           if (skip === undefined) {
             pins.emitted++;
           } else {
@@ -1324,7 +1319,7 @@ export function resolveQuests(
   const byTitle = new Map<string, Array<Quest>>();
   for (const quest of listedQuests) {
     const text = english.strings.get(Number(quest.titleStringId))?.trim() ?? quest.titleStringId;
-    byTitle.set(text, [...(byTitle.get(text) ?? []), quest]);
+    addTo(byTitle, text, quest);
   }
   const parts = new Map<string, number>();
   for (const group of byTitle.values()) {

@@ -8,15 +8,14 @@ import {
   type BestiarySign,
   type BestiaryWeakness,
   type Expansion,
-  ItemId,
-  LootTableId,
+  type ItemId,
   MonstersFile,
   type MonsterSpawn,
-  QuestId,
   type RegionId,
   type StringId,
 } from "../../src/data/schema.ts";
 import { contentHash, writeHashed } from "../hash.ts";
+import { decodeItemId, decodeLootTable, decodeQuestId, questReferences } from "./ids.ts";
 import type { BestiaryArt } from "./bestiary-art.ts";
 import type { KillRules } from "./bestiary-rule.ts";
 import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
@@ -30,19 +29,16 @@ import { chunkFields } from "./stored-fields.ts";
 
 const encodeBestiary = Schema.encodeSync(BestiaryFile);
 const decodeBestiaryId = Schema.decodeSync(BestiaryId);
-const decodeItemId = Schema.decodeSync(ItemId);
-const decodeTable = Schema.decodeSync(LootTableId);
-const decodeQuestId = Schema.decodeSync(QuestId);
 const encodeMonsters = Schema.encodeSync(MonstersFile);
 
-export const BESTIARY_FOLDER = /(?:^|\/)journal\/bestiary\//;
+const BESTIARY_FOLDER = /(?:^|\/)journal\/bestiary\//;
 const CREATURE = "CJournalCreature";
 const FAMILY = "CJournalCreatureGroup";
 const VIRTUAL_FAMILY = "CJournalCreatureVirtualGroup";
 const PARAGRAPH_GROUP = "CJournalCreatureDescriptionGroup";
 const PARAGRAPH = "CJournalCreatureDescriptionEntry";
 
-export interface BestiaryParagraphDraft {
+interface BestiaryParagraphDraft {
   readonly stringId: number;
   readonly guid: string;
 }
@@ -74,14 +70,14 @@ export const shipsCreature = (
   creature.family !== undefined &&
   (creature.nameStringId === undefined || (english.get(creature.nameStringId) ?? "").trim() !== "");
 
-export interface BestiaryFamilyDraft {
+interface BestiaryFamilyDraft {
   readonly tag: string;
   readonly nameStringId: number | undefined;
   // The journal's stored sibling order (an editor key such as 0x7FFFFFFF), which sorts the families.
   readonly order: number;
 }
 
-export interface BestiarySources {
+interface BestiarySources {
   // Every creature, in path order; those without a family are left out of the shipped file.
   readonly creatures: ReadonlyArray<BestiaryCreature>;
   // By script tag; a family two journals hold (the base game's and `dlc3`'s) is one.
@@ -251,7 +247,7 @@ export function readBestiary(game: Game): BestiarySources {
 const SIGNS: ReadonlyArray<BestiarySign> = ["Aard", "Axii", "Igni", "Quen", "Yrden"];
 const isSign = (name: string): name is BestiarySign => SIGNS.some((sign) => sign === name);
 
-export interface BestiaryInputs {
+interface BestiaryInputs {
   readonly sources: BestiarySources;
   readonly english: ReadonlyMap<number, string>;
   readonly rules: KillRules;
@@ -279,7 +275,7 @@ export function buildBestiary(
     [...(names ?? [])]
       .filter((table) => tables.has(table))
       .toSorted(Order.String)
-      .map((table) => decodeTable(table));
+      .map((table) => decodeLootTable(table));
   const { coverage } = context;
   const shipped = sources.creatures.filter((creature) => shipsCreature(creature, inputs.english));
   const familyless = sources.creatures.filter(({ family }) => family === undefined).length;
@@ -448,14 +444,7 @@ export function buildBestiary(
       return { id: tag, ...(id === undefined ? {} : { nameStringId: id }) };
     }),
     entries,
-    quests: [...quests].toSorted(Order.String).map((quest) => {
-      const title = sources.questTitles.get(quest);
-      const titleStringId = title === undefined ? undefined : context.useString(title);
-      return {
-        id: decodeQuestId(quest),
-        ...(titleStringId === undefined ? {} : { titleStringId }),
-      };
-    }),
+    quests: questReferences(context, quests, sources.questTitles),
     labels: traitLabels((key) => context.useKey(key)),
   };
 }

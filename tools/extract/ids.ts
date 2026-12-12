@@ -3,8 +3,28 @@ import {
   type CoverageReport,
   type Feature,
   FeatureId,
+  ItemId,
+  LootTableId,
+  QuestId,
   type RegionId,
 } from "../../src/data/schema.ts";
+import type { ExtractContext } from "./run.ts";
+
+export const decodeItemId = Schema.decodeSync(ItemId);
+export const decodeQuestId = Schema.decodeSync(QuestId);
+export const decodeLootTable = Schema.decodeSync(LootTableId);
+
+export function questReferences(
+  context: Pick<ExtractContext, "useString">,
+  ids: ReadonlySet<string>,
+  titles: ReadonlyMap<string, number | undefined>,
+) {
+  return [...ids].toSorted(Order.String).map((quest) => {
+    const title = titles.get(quest);
+    const titleStringId = title === undefined ? undefined : context.useString(title);
+    return { id: decodeQuestId(quest), ...(titleStringId === undefined ? {} : { titleStringId }) };
+  });
+}
 
 /** A map feature before it has an ID. */
 export type RawFeature = Omit<Feature, "id">;
