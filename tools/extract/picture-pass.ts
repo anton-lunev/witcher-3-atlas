@@ -9,13 +9,14 @@ import {
   applyPictureFixes,
   buildInteriorIndex,
   fitAllPictures,
+  interiorPictureReader,
   interiorScaleOf,
   interiorTextures,
 } from "./interiors.ts";
 import { byKey } from "./json.ts";
 import { readMapSettings } from "./map-settings.ts";
 import type { FitVerdict, PictureFix } from "./picture-fit.ts";
-import { type Picture, alphaOf } from "./plan-levels.ts";
+import type { Picture } from "./plan-levels.ts";
 import type { RegionSource } from "./regions.ts";
 import { minimapRoofs } from "./roofs.ts";
 import {
@@ -260,14 +261,7 @@ export function picturePass(
     fitRegions.push({ region: region.id, index, scale, ...(roofs === undefined ? {} : { roofs }) });
   }
   const fitted = fitAllPictures(textures, fitRegions, scales);
-  const pictures = new Map<string, Picture | undefined>();
-  const pictureOf = (name: string): Picture | undefined => {
-    if (!pictures.has(name)) {
-      const entry = known.get(name);
-      pictures.set(name, entry === undefined ? undefined : alphaOf(textures.decode(entry)));
-    }
-    return pictures.get(name);
-  };
+  const pictureOf = interiorPictureReader(textures, known);
   const skipFloors = new Map<RegionId, ReadonlySet<string>>();
   let twinned = 0;
   for (const { region, index } of fitRegions) {

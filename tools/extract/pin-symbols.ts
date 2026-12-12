@@ -2,11 +2,10 @@ import { Array as Arr, Order, Schema } from "effect";
 import { type PinArt, PinSymbolId, PinSymbolsFile, type SourceRef } from "../../src/data/schema.ts";
 import { LEGEND_SCALE, MAP_SCALE } from "../../src/map/pin-symbols.ts";
 import { contentHash, writeHashed } from "../hash.ts";
-import { utf8Text } from "./bytes.ts";
 import { PinFilteredLayer, PinLayer, type PinPaintLayer, PinSymbol } from "./model.ts";
 import { parseResource } from "./cr2w.ts";
 import { MissingResource } from "./errors.ts";
-import type { Game } from "./game.ts";
+import { type Game, readGameText } from "./game.ts";
 import { stableJson } from "./json.ts";
 import { ArtWriter } from "./art.ts";
 import { collectibleSymbols } from "./collectible-symbols.ts";
@@ -1132,7 +1131,7 @@ export function readFonts(game: Game): PinSources["fonts"] {
   if (game.find(FONTS_XML) === undefined) {
     return undefined;
   }
-  const xml = utf8Text(game.read(FONTS_XML), FONTS_XML);
+  const xml = readGameText(game, FONTS_XML);
   const language = [...xml.matchAll(/<lang\b([^>]*?)(\/?)>/g)].find(
     ([, text = "", empty]) => empty === "" && attributes(text).get("name") === FONT_LANGUAGE,
   );

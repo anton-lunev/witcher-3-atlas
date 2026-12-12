@@ -7,12 +7,15 @@ import type { Game } from "./game.ts";
 import {
   type GraphPlace,
   type QuestGraphs,
+  QUEST_GRAPH,
+  SCRIPT_BLOCK,
   blockKey,
   graphOf,
   nextPlaces,
   placeId,
   previousPlaces,
   readQuestGraphs,
+  topGraph,
 } from "./quest-graph.ts";
 import { type StoredFields, chunkFields, chunkOf } from "./stored-fields.ts";
 
@@ -33,7 +36,7 @@ export interface StartMarker {
 }
 
 /** A marker the attribution rule gives no quest. */
-export interface UnattributedMarker {
+interface UnattributedMarker {
   readonly depotPath: string;
   readonly chunk: number;
   readonly tag: string;
@@ -47,8 +50,6 @@ export interface StartScan {
   readonly unattributed: ReadonlyArray<UnattributedMarker>;
 }
 
-const QUEST_GRAPH = "CQuestGraph";
-const SCRIPT_BLOCK = "CQuestScriptBlock";
 const JOURNAL_PATH = "CJournalPath";
 
 /** The properties through which a graph block or condition names a journal entry. */
@@ -313,6 +314,16 @@ const QUEST_CODE = /^(?:q|sq|mq|mh|cg|th|hr|br|ff)\d{3,4}(?=[^0-9]|$)/i;
 export const questCode = (name: string): string | undefined =>
   QUEST_CODE.exec(name.trim())?.[0].toLowerCase();
 
+export function journalCodes(journal: { readonly baseName: string; readonly depotPath: string }) {
+  return [
+    ...new Set(
+      [journal.baseName, posix.basename(journal.depotPath)].flatMap(
+        (name) => questCode(name) ?? [],
+      ),
+    ),
+  ];
+}
+
 /**
  * The start markers of every `.w2quest` and `.w2phase` file of `game`, each
  * given to the quest of `questGuids` that its innermost referring graph names,
@@ -411,7 +422,7 @@ export interface GraphRef {
 }
 
 /** A block upstream of a quest's first activation that tells where the player starts it. */
-export type StartClue =
+type StartClue =
   | {
       readonly kind: "readable";
       readonly item: string;
@@ -425,6 +436,12 @@ export type StartClue =
       readonly tags: ReadonlyArray<string>;
       readonly block: GraphRef;
     };
+
+export function clueNames(clue: StartClue): ReadonlyArray<string> {
+  if (clue.kind === "readable") return [clue.item];
+  if (clue.kind === "trigger-area") return [clue.tag];
+  return clue.tags;
+}
 
 /** What the nearest blocks upstream of a quest's first activation say. */
 export interface QuestWalk {
@@ -616,13 +633,7 @@ export function readStartWalks(
   const allCodes = new Set([...codes.values()].flat());
   const foreign = (quest: string, clue: StartClue): boolean => {
     const own = codes.get(quest) ?? [];
-    const names =
-      clue.kind === "readable"
-        ? [clue.item]
-        : clue.kind === "trigger-area"
-          ? [clue.tag]
-          : clue.tags;
-    return names.every((name) => {
+    return clueNames(clue).every((name) => {
       const code = questCode(name);
       return code !== undefined && allCodes.has(code) && !own.includes(code);
     });
@@ -855,9 +866,7 @@ export function readObjectiveSteps(
       frontier = next;
     }
     const { resource } = file;
-    const top = resource.chunks.find(
-      (chunk) => chunk.className === QUEST_GRAPH && graphOf(resource, chunk) === -1,
-    )?.index;
+    const top = topGraph(resource);
     const seeds = resource.chunks
       .filter(
         (chunk) =>

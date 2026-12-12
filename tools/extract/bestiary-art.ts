@@ -7,6 +7,7 @@ import { BestiaryArtFile } from "../../src/data/schema.ts";
 import { contentHash, writeHashed } from "../hash.ts";
 import { TILE_QUALITY } from "../tiles/build.ts";
 import type { BestiaryCreature } from "./bestiary.ts";
+import { normalizeDepotPath } from "./game.ts";
 import type { ExtractContext } from "./run.ts";
 import type { DecodedTexture, TextureCache, TextureEntry } from "./textures.ts";
 
@@ -67,7 +68,7 @@ export function artEntry(
   creature: Pick<BestiaryCreature, "image" | "expansion">,
 ): TextureEntry | undefined {
   if (creature.image === undefined) return undefined;
-  const path = `${folder}${creature.image.replaceAll("\\", "/").toLowerCase()}`;
+  const path = `${folder}${normalizeDepotPath(creature.image)}`;
   const prefixes = [ADD_ON_DATA[creature.expansion], ...Object.values(ADD_ON_DATA)];
   for (const prefix of prefixes) {
     const entry = textures.find(`${prefix}${path}`);

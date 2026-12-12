@@ -1,8 +1,8 @@
 import { Order } from "effect";
 import type { MerchantCondition } from "../../src/data/schema.ts";
 import { hiddenAtStart } from "./collectibles.ts";
-import { type Cr2wChunk, type Resource, parseResource } from "./cr2w.ts";
-import type { Game } from "./game.ts";
+import { type Cr2wChunk, type Resource, findResource, readResource } from "./cr2w.ts";
+import { type Game, cachedByPath } from "./game.ts";
 import type { LayerEntity } from "./layers.ts";
 import {
   type StoredFields,
@@ -196,7 +196,7 @@ export function spawnTreesFor(
   const includes = new Map<string, ReadonlyArray<string>>();
   const trees = new Set<string>();
   for (const { entry } of game.list(SPAWN_TREE_SUFFIX)) {
-    const resource = parseResource(game.read(entry.path), entry.path);
+    const resource = readResource(game, entry.path);
     const definitions = definitionsOf(resource, resource.chunks, entry.path);
     if ([...definitions.values()].some((definition) => wanted(definition.template))) {
       trees.add(entry.path);
@@ -443,16 +443,7 @@ export function createEncounterWalker(
   trees: ReadonlySet<string>,
   hidden: ReadonlyArray<string>,
 ): (entity: LayerEntity, resource: Resource) => WalkedEncounter | undefined {
-  const loaded = new Map<string, Resource | undefined>();
-  const loadTree = (path: string): Resource | undefined => {
-    if (!loaded.has(path)) {
-      loaded.set(
-        path,
-        game.find(path) === undefined ? undefined : parseResource(game.read(path), path),
-      );
-    }
-    return loaded.get(path);
-  };
+  const loadTree = cachedByPath((path) => findResource(game, path));
   return (entity, resource) => {
     if (entity.className !== ENCOUNTER_CLASS) return undefined;
     const own = definitionsOf(resource, entity.components, undefined);

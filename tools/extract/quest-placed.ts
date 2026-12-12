@@ -1,9 +1,10 @@
 // Items a quest block puts on a tagged entity, joined to the one positioned container that carries
 // the tag (docs/data-sources.md, Quest-placed items).
-import { Order, Schema } from "effect";
-import { type LootGiver, QuestId, type SourceFile } from "../../src/data/schema.ts";
+import { Order } from "effect";
+import type { LootGiver, SourceFile } from "../../src/data/schema.ts";
 import { contentHash } from "../hash.ts";
-import type { Game } from "./game.ts";
+import { decodeQuestId } from "./ids.ts";
+import { type Game, cachedByPath } from "./game.ts";
 import { FIXED_CONTAINER_CLASSES } from "./inventories.ts";
 import {
   CONTAINER_LIKE,
@@ -15,19 +16,18 @@ import type { LootIndex, LootTableDraft } from "./loot.ts";
 import type { TagGive } from "./quest-givers.ts";
 import type { SourceCount } from "./report.ts";
 
-export const PLACED_PREFIX = "placed ";
+const PLACED_PREFIX = "placed ";
 const NO_LEVEL = { min: 0, max: 0 };
-const decodeQuestId = Schema.decodeSync(QuestId);
 
 // Why a tag a quest puts items on draws no pin.
-export type TagMiss =
+type TagMiss =
   | "no-entity"
   | "several-entities"
   | "not-a-container"
   | "no-template-reference"
   | "no-template";
 
-export interface QuestPlacements {
+interface QuestPlacements {
   readonly tables: ReadonlyArray<LootTableDraft>;
   readonly files: ReadonlyArray<SourceFile>;
   readonly givers: ReadonlyMap<string, LootGiver>;
@@ -94,18 +94,14 @@ export function joinQuestPlacements(
   tagged: ReadonlyMap<string, ReadonlyMap<string, ReadonlyArray<TaggedEntity>>>,
 ): QuestPlacements {
   const files: Array<SourceFile> = [];
-  const fileIndex = new Map<string, number>();
-  const fileOf = (path: string): number => {
-    const known = fileIndex.get(path);
-    if (known !== undefined) return known;
+  const fileOf = cachedByPath((path) => {
     files.push({
       bundle: game.find(path)?.bundle ?? "",
       depotPath: path,
       contentHash: contentHash(game.read(path)),
     });
-    fileIndex.set(path, loot.files.length + files.length - 1);
     return loot.files.length + files.length - 1;
-  };
+  });
   const tables: Array<LootTableDraft> = [];
   const givers = new Map<string, LootGiver>();
   const placed = new Map<LootPlacement, Array<string>>();

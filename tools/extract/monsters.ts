@@ -20,7 +20,7 @@ import { writeMonsters } from "./bestiary.ts";
 import type { SpawnFacts } from "./bestiary-rule.ts";
 import { type MonsterTraits, RESISTANCE_ORDER, isLiveTemplate } from "./monster-traits.ts";
 import { NEST_CLASS, NEST_METRES, NEST_PIN_TYPES } from "./containers.ts";
-import { type Resource, parseResource } from "./cr2w.ts";
+import { type Resource, readResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
 import { hiddenAtStart } from "./collectibles.ts";
 import { encodeTag } from "./ids.ts";
@@ -289,7 +289,7 @@ export function createMonsterCollector(
       }
       if (entity.className !== ENCOUNTER_CLASS) continue;
       found++;
-      resource ??= parseResource(game.read(layer.entry.path), layer.entry.path);
+      resource ??= readResource(game, layer.entry.path);
       const walked = walk(entity, resource);
       if (walked === undefined) continue;
       if (walked.creatures.length === 0 && walked.unnamed.length === 0) continue;

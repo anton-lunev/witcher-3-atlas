@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Order } from "effect";
 import { type Bundle, type BundleEntry, openBundle } from "./bundles.ts";
+import { utf8Text } from "./bytes.ts";
 import { MissingResource } from "./errors.ts";
 
 /** Where a depot path is stored: a bundle file name and its index record. */
@@ -21,6 +22,23 @@ export interface Game extends Pick<GamePaths, "textureCache" | "stringTable"> {
   read(depotPath: string): Uint8Array;
   list(suffix: string): ReadonlyArray<GameResource>;
   close(): void;
+}
+
+export const normalizeDepotPath = (path: string): string =>
+  path.replaceAll("\\", "/").toLowerCase();
+
+export function readGameText(game: Game, path: string): string {
+  return utf8Text(game.read(path), path);
+}
+
+export function cachedByPath<T>(read: (path: string) => T): (path: string) => T {
+  const cache = new Map<string, T>();
+  return (path) => {
+    if (cache.has(path)) return cache.get(path)!;
+    const value = read(path);
+    cache.set(path, value);
+    return value;
+  };
 }
 
 /** Where an installed game keeps the files the extractor reads; the fixture writer uses it too. */

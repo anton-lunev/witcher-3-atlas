@@ -9,7 +9,6 @@ import {
   type FloorId,
   type Feature,
   type LootGiver,
-  LootTableId,
   type MerchantId,
   type MerchantSource,
   RegionManifest,
@@ -20,6 +19,7 @@ import {
   type WorldHub,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
+import { decodeLootTable } from "./ids.ts";
 import { overlaps } from "../paths.ts";
 import { buildRegionTiles } from "../tiles/stage.ts";
 import {
@@ -56,7 +56,7 @@ import {
 } from "./interiors.ts";
 import { type RegionHerbs, buildHerbs } from "./herbs.ts";
 import { scanLayers } from "./layers.ts";
-import { picturePass } from "./picture-pass.ts";
+import { type PicturePass, picturePass } from "./picture-pass.ts";
 import { buildLegend, sharedDisplayNames } from "./legend.ts";
 import { CONTAINER_LIKE, createLootPlacementCollector } from "./loot-placements.ts";
 import { buildItemDetails, craftedItems } from "./item-details.ts";
@@ -85,6 +85,7 @@ import { type StringTable, keyHash } from "./locales.ts";
 import {
   ENGLISH_TABLE,
   SHIPPED_TABLES,
+  type TableDiscovery,
   discoverTables,
   localeStrings,
   readLocaleTable,
@@ -420,7 +421,200 @@ function reportTemplates(
   });
 }
 
-/** `runExtract` from the English table on, with the game and the texture cache open. */
+function reportPictureFits(coverage: CoverageCollector, pictures: PicturePass): void {
+  const report = <V extends string>(
+    kind: "interior-picture-fit" | "interior-room-fit",
+    verdicts: ReadonlyMap<string, V>,
+    refusals: { readonly [K in V]?: string },
+    emitted: number,
+  ) => {
+    if (verdicts.size === 0) return;
+    const outcomes = [...verdicts.values()];
+    coverage.source({
+      family: `${kind}s`,
+      found: outcomes.length,
+      emitted,
+      skipped: ["fits", ...Object.keys(refusals)].map((reason) => ({
+        reason,
+        count: outcomes.filter((value) => value === reason).length,
+      })),
+    });
+    for (const [name, verdict] of [...verdicts].toSorted(byKey)) {
+      const reason = refusals[verdict];
+      if (reason !== undefined) coverage.unresolved({ kind, reference: name, reason });
+    }
+  };
+  const corrected = [...pictures.verdicts.values()].filter(
+    (verdict) => verdict === "fitted" || verdict === "building-scale",
+  ).length;
+  if (corrected !== pictures.fixes.size) {
+    throw new Error(`${pictures.fixes.size} picture fixes for ${corrected} corrected verdicts`);
+  }
+
+  report("interior-picture-fit", pictures.verdicts, PICTURE_REFUSALS, corrected);
+  const leftOut = [...pictures.skipFloors.values()].reduce((sum, floors) => sum + floors.size, 0);
+  if (pictures.twinned > 0) {
+    coverage.source({
+      family: "interior-variant-twins",
+      found: pictures.twinned,
+      emitted: pictures.twinned - leftOut,
+      skipped: [{ reason: "another-variant-draws-the-room", count: leftOut }],
+    });
+  }
+
+  const fitted = [...pictures.roomVerdicts.values()].filter(
+    (verdict) => verdict === "fitted",
+  ).length;
+  report("interior-room-fit", pictures.roomVerdicts, ROOM_REFUSALS, fitted);
+  if (pictures.furnitureCollisions > 0) {
+    coverage.unresolved({
+      kind: "interior-furniture-guid",
+      reference: "templates",
+      reason: `${pictures.furnitureCollisions} area GUIDs are defined by two templates with different furniture; the first by depot path is used`,
+    });
+  }
+}
+
+function collectStrings(english: StringTable, coverage: CoverageCollector) {
+  // Report a missing ID once across all three files.
+  const reported = new Set<number>();
+  const group = () => {
+    const marked = new Map<StringId, string>();
+    const missing = new Set<number>();
+    const markString = (id: number): StringId | undefined => {
+      const text = english.strings.get(id);
+      if (text !== undefined) {
+        const stringId = decodeStringId(String(id));
+        marked.set(stringId, text);
+        return stringId;
+      }
+      missing.add(id);
+      if (!reported.has(id)) {
+        reported.add(id);
+        coverage.unresolved({ kind: "string", reference: String(id), reason: NOT_IN_TABLE });
+      }
+      return undefined;
+    };
+
+    const markKey = (key: string) => {
+      const id = english.keys.get(keyHash(key));
+      return id === undefined ? undefined : markString(id);
+    };
+    return { marked, missing, lookup: { useString: markString, useKey: markKey } };
+  };
+  return { main: group(), items: group(), bestiary: group() };
+}
+
+function writeLocales(
+  context: ExtractContext,
+  tables: TableDiscovery,
+  strings: ReturnType<typeof collectStrings>,
+  includeItems: boolean,
+): AtlasEntry["locales"] {
+  const { game, english, coverage, dataDir } = context;
+  const { marked, missing } = strings.main;
+  const { marked: itemMarked, missing: itemMissing } = strings.items;
+  // The game's own interface texts the app lays over a catalogue (locales plan, D8).
+  const gameUiMap = readGameUiMap();
+  const gameUi = gameUiIds(
+    english.strings,
+    new Map(catalogueLeaves(readJson(catalogueFile(ENGLISH_TABLE)))),
+    gameUiMap,
+  );
+  for (const [, id] of gameUi.shipped) context.useString(id);
+  for (const { key, id, reason } of gameUi.drift) {
+    coverage.unresolved({ kind: "game-ui", reference: `${key} ${id}`, reason });
+  }
+  coverage.source({
+    family: "game-ui",
+    found: Object.keys(gameUiMap).length,
+    emitted: gameUi.shipped.length,
+    skipped: Object.entries(Arr.groupBy(gameUi.drift, ({ reason }) => reason)).map(
+      ([reason, rows]) => ({ reason, count: rows.length }),
+    ),
+  });
+
+  const englishItems = new Map([...itemMarked].filter(([id]) => !marked.has(id)));
+  const stringsDir = join(dataDir, "strings");
+  const writtenLocales = new Map<string, AtlasEntry["locales"][number]>();
+  for (const found of tables.tables) {
+    const table = found.table === ENGLISH_TABLE ? english : readLocaleTable(found.files, "");
+    const main = localeStrings(marked, table);
+    const items = localeStrings(englishItems, table);
+    const descriptions = localeStrings(strings.bestiary.marked, table);
+    const shipped = SHIPPED_TABLES.includes(found.table);
+    coverage.locale({
+      table: found.table,
+      tag: found.tag,
+      files: found.files.map((file) => relative(game.root, file).split(sep).join("/")),
+      shipped,
+      fallbacks: {
+        strings: main.fallbacks,
+        itemStrings: includeItems ? items.fallbacks : 0,
+      },
+    });
+    if (!shipped) continue;
+    const locale = found.tag;
+    const write = (
+      stem: string,
+      values: ReadonlyMap<StringId, string>,
+      gameUi?: StringsFile["gameUi"],
+    ) => {
+      const bytes = stableJson(
+        encodeStrings({
+          locale,
+          strings: Record.fromEntries(values),
+          ...(gameUi === undefined ? {} : { gameUi }),
+        }),
+      );
+      return `${DATA}/strings/${writeHashed(stringsDir, stem, "json", bytes)}`;
+    };
+    // A key whose ID falls back to English here keeps the catalogue's drafted line.
+    const keys = Object.fromEntries(
+      gameUi.shipped.flatMap(([key, id]) =>
+        found.table === ENGLISH_TABLE || (table.strings.get(id) ?? "") !== ""
+          ? [[key, decodeStringId(String(id))]]
+          : [],
+      ),
+    );
+    writtenLocales.set(found.table, {
+      tag: locale,
+      table: found.table,
+      strings: write(locale, main.strings, keys),
+      ...(includeItems ? { itemStrings: write(`items-${locale}`, items.strings) } : {}),
+      bestiaryStrings: write(`bestiary-${locale}`, descriptions.strings),
+    });
+  }
+  for (const file of tables.unknown) {
+    coverage.unresolved({ kind: "text-table", reference: file, reason: NO_LOCALE_TAG });
+  }
+  const locales = SHIPPED_TABLES.flatMap((table) => {
+    const written = writtenLocales.get(table);
+    if (written === undefined) {
+      coverage.unresolved({ kind: "text-table", reference: table, reason: SHIPPED_NOT_FOUND });
+      return [];
+    }
+    return [written];
+  });
+  coverage.source({
+    family: "item-strings",
+    found: itemMarked.size + itemMissing.size,
+    emitted: englishItems.size,
+    skipped: [
+      { reason: "in the strings file", count: itemMarked.size - englishItems.size },
+      { reason: NOT_IN_TABLE, count: itemMissing.size },
+    ],
+  });
+  coverage.source({
+    family: "strings",
+    found: marked.size + missing.size,
+    emitted: marked.size,
+    skipped: [{ reason: NOT_IN_TABLE, count: missing.size }],
+  });
+
+  return locales;
+}
+
 async function extractOpened(
   game: Game,
   textures: TextureCache,
@@ -433,53 +627,16 @@ async function extractOpened(
   const english = readLocaleTable(englishFiles, game.stringTable(ENGLISH_TABLE));
   const coverage = createCoverage();
   const dataDir = join(out, DATA);
-  const marked = new Map<StringId, string>();
-  // The texts the item catalogue marks; those the strings file also holds are left out at the end.
-  const itemMarked = new Map<StringId, string>();
-  const missing = new Set<number>();
-  const itemMissing = new Set<number>();
-  // An ID absent from the table is one unresolved line, even when both markers ask for it.
-  const reported = new Set<number>();
-  const marker =
-    (into: Map<StringId, string>, absent: Set<number>) =>
-    (id: number): StringId | undefined => {
-      const text = english.strings.get(id);
-      if (text !== undefined) {
-        const stringId = decodeStringId(String(id));
-        into.set(stringId, text);
-        return stringId;
-      }
-      absent.add(id);
-      if (!reported.has(id)) {
-        reported.add(id);
-        coverage.unresolved({ kind: "string", reference: String(id), reason: NOT_IN_TABLE });
-      }
-      return undefined;
-    };
-  // The bestiary's descriptions, which ship only in the locale's bestiary strings file.
-  const bestiaryMarked = new Map<StringId, string>();
-  const markString = marker(marked, missing);
-  const markItemString = marker(itemMarked, itemMissing);
+  const strings = collectStrings(english, coverage);
   const context: ExtractContext = {
     game,
     textures,
     english,
     dataDir,
     coverage,
-    useString: markString,
-    useKey: (key) => {
-      const id = english.keys.get(keyHash(key));
-      return id === undefined ? undefined : markString(id);
-    },
+    ...strings.main.lookup,
   };
-  const itemContext: ExtractContext = {
-    ...context,
-    useString: markItemString,
-    useKey: (key) => {
-      const id = english.keys.get(keyHash(key));
-      return id === undefined ? undefined : markItemString(id);
-    },
-  };
+  const itemContext: ExtractContext = { ...context, ...strings.items.lookup };
 
   const regions = discoverRegions(game);
   const known: ReadonlyArray<string> = regions.map((region) => region.id);
@@ -603,83 +760,7 @@ async function extractOpened(
     new Map([...scans].map(([id, scan]) => [id, scan.interiors.sources()])),
     roomFit,
   );
-  const verdicts = [...pictures.verdicts.values()];
-  const verdictCount = (verdict: string) => verdicts.filter((each) => each === verdict).length;
-  // Corrected pictures are those fitted or given their building's scale; found = emitted + skipped.
-  const corrected = verdictCount("fitted") + verdictCount("building-scale");
-  if (corrected !== pictures.fixes.size) {
-    throw new Error(`${pictures.fixes.size} picture fixes for ${corrected} corrected verdicts`);
-  }
-  if (verdicts.length > 0) {
-    context.coverage.source({
-      family: "interior-picture-fits",
-      found: verdicts.length,
-      emitted: corrected,
-      skipped: [
-        "fits",
-        "small-gain",
-        "no-roofs",
-        "roofs-worse",
-        "roofs-flat",
-        "building-refused",
-      ].map((reason) => ({
-        reason,
-        count: verdictCount(reason),
-      })),
-    });
-  }
-
-  for (const [name, verdict] of [...pictures.verdicts].toSorted(byKey)) {
-    const reason = PICTURE_REFUSALS[verdict];
-    if (reason !== undefined) {
-      coverage.unresolved({ kind: "interior-picture-fit", reference: name, reason });
-    }
-  }
-
-  const leftOut = [...pictures.skipFloors.values()].reduce((sum, floors) => sum + floors.size, 0);
-  if (pictures.twinned > 0) {
-    context.coverage.source({
-      family: "interior-variant-twins",
-      found: pictures.twinned,
-      emitted: pictures.twinned - leftOut,
-      skipped: [{ reason: "another-variant-draws-the-room", count: leftOut }],
-    });
-  }
-
-  const rooms = [...pictures.roomVerdicts.values()];
-  if (rooms.length > 0) {
-    context.coverage.source({
-      family: "interior-room-fits",
-      found: rooms.length,
-      emitted: rooms.filter((verdict) => verdict === "fitted").length,
-      skipped: [
-        "fits",
-        "disagree",
-        "low-overlap",
-        "small-gain",
-        "no-roofs",
-        "roofs-worse",
-        "roofs-flat",
-        "building-refused",
-      ].map((reason) => ({
-        reason,
-        count: rooms.filter((verdict) => verdict === reason).length,
-      })),
-    });
-  }
-  for (const [name, verdict] of [...pictures.roomVerdicts].toSorted(byKey)) {
-    const reason = ROOM_REFUSALS[verdict];
-    if (reason !== undefined) {
-      coverage.unresolved({ kind: "interior-room-fit", reference: name, reason });
-    }
-  }
-  if (pictures.furnitureCollisions > 0) {
-    context.coverage.unresolved({
-      kind: "interior-furniture-guid",
-      reference: "templates",
-      reason: `${pictures.furnitureCollisions} area GUIDs are defined by two templates with different furniture; the first by depot path is used`,
-    });
-  }
+  reportPictureFits(coverage, pictures);
 
   // Nothing has been deleted or written up to here.
   rmSync(join(out, ATLAS_FILE), { force: true });
@@ -718,13 +799,12 @@ async function extractOpened(
   // (docs/data-sources.md, Monster traits).
   const monsterPlacements: Array<Placement> = [];
   const carried = carriedItems(loot);
-  const decodeTable = Schema.decodeSync(LootTableId);
   // A spawn's own tables, kept as the bestiary keeps an entry's: only those the loot file holds.
   const spawnDrops = (template: string) => {
     const own = monsterTemplates.loot.get(template);
     if (own === undefined) return undefined;
     const shipped = (tables: ReadonlySet<string>) =>
-      [...tables].filter((table) => loot.tables.has(table)).map((table) => decodeTable(table));
+      [...tables].filter((table) => loot.tables.has(table)).map((table) => decodeLootTable(table));
     return { tables: shipped(own.tables), certain: new Set(shipped(own.certain)) };
   };
   for (const region of regions) {
@@ -954,7 +1034,7 @@ async function extractOpened(
   const legend = buildLegend(
     context,
     [...pinTypes],
-    [...marked.keys()].filter((id) => shared.has(Number(id))),
+    [...strings.main.marked.keys()].filter((id) => shared.has(Number(id))),
   );
   const pinSymbols = await buildPinSymbols(context, [...pinTypes]);
   const uiElements = await buildUiElements(context);
@@ -998,7 +1078,6 @@ async function extractOpened(
           bestiaryByTable,
         );
   const bestiaryArt = await writeBestiaryArt(context, shippedCreatures);
-  const markDescription = marker(bestiaryMarked, new Set());
   const bestiary = writeBestiary(
     dataDir,
     buildBestiary(
@@ -1017,124 +1096,17 @@ async function extractOpened(
         oil: baseOils(loot),
       },
       // A blank paragraph counts as missing; buildBestiary lists it.
-      (id) => ((english.strings.get(id) ?? "").trim() === "" ? undefined : markDescription(id)),
+      (id) =>
+        (english.strings.get(id) ?? "").trim() === ""
+          ? undefined
+          : strings.bestiary.lookup.useString(id),
     ),
   );
   const worldView = await buildWorldView(context, areas, regions, totals);
   const search = buildSearch(context, written, lootFile?.file, gwentFile, bestiary);
   const completion = buildCompletion(context, written);
 
-  // The game's own interface texts the app lays over a catalogue (locales plan, D8).
-  const gameUiMap = readGameUiMap();
-  const gameUi = gameUiIds(
-    english.strings,
-    new Map(catalogueLeaves(readJson(catalogueFile(ENGLISH_TABLE)))),
-    gameUiMap,
-  );
-  for (const [, id] of gameUi.shipped) markString(id);
-  for (const { key, id, reason } of gameUi.drift) {
-    coverage.unresolved({ kind: "game-ui", reference: `${key} ${id}`, reason });
-  }
-  coverage.source({
-    family: "game-ui",
-    found: Object.keys(gameUiMap).length,
-    emitted: gameUi.shipped.length,
-    skipped: Object.entries(Arr.groupBy(gameUi.drift, ({ reason }) => reason)).map(
-      ([reason, rows]) => ({ reason, count: rows.length }),
-    ),
-  });
-
-  const englishItems = new Map([...itemMarked].filter(([id]) => !marked.has(id)));
-  const stringsDir = join(dataDir, "strings");
-  const writtenLocales = new Map<string, AtlasEntry["locales"][number]>();
-  for (const found of tables.tables) {
-    const table = found.table === ENGLISH_TABLE ? english : readLocaleTable(found.files, "");
-    const main = localeStrings(marked, table);
-    const items = localeStrings(englishItems, table);
-    const descriptions = localeStrings(bestiaryMarked, table);
-    const shipped = SHIPPED_TABLES.includes(found.table);
-    coverage.locale({
-      table: found.table,
-      tag: found.tag,
-      files: found.files.map((file) => relative(game.root, file).split(sep).join("/")),
-      shipped,
-      fallbacks: {
-        strings: main.fallbacks,
-        itemStrings: lootFile === undefined ? 0 : items.fallbacks,
-      },
-    });
-    if (!shipped) continue;
-    const locale = found.tag;
-    const stringsFile = writeHashed(
-      stringsDir,
-      locale,
-      "json",
-      stableJson(
-        encodeStrings({
-          locale,
-          strings: Record.fromEntries(main.strings),
-          // A key whose ID falls back to English here keeps the catalogue's drafted line.
-          gameUi: Object.fromEntries(
-            gameUi.shipped.flatMap(([key, id]) =>
-              found.table === ENGLISH_TABLE || (table.strings.get(id) ?? "") !== ""
-                ? [[key, decodeStringId(String(id))]]
-                : [],
-            ),
-          ),
-        }),
-      ),
-    );
-    const itemStringsFile =
-      lootFile === undefined
-        ? undefined
-        : writeHashed(
-            stringsDir,
-            `items-${locale}`,
-            "json",
-            stableJson(encodeStrings({ locale, strings: Record.fromEntries(items.strings) })),
-          );
-    const bestiaryStringsFile = writeHashed(
-      stringsDir,
-      `bestiary-${locale}`,
-      "json",
-      stableJson(encodeStrings({ locale, strings: Record.fromEntries(descriptions.strings) })),
-    );
-    writtenLocales.set(found.table, {
-      tag: locale,
-      table: found.table,
-      strings: `${DATA}/strings/${stringsFile}`,
-      ...(itemStringsFile === undefined
-        ? {}
-        : { itemStrings: `${DATA}/strings/${itemStringsFile}` }),
-      bestiaryStrings: `${DATA}/strings/${bestiaryStringsFile}`,
-    });
-  }
-  for (const file of tables.unknown) {
-    coverage.unresolved({ kind: "text-table", reference: file, reason: NO_LOCALE_TAG });
-  }
-  const locales = SHIPPED_TABLES.flatMap((table) => {
-    const written = writtenLocales.get(table);
-    if (written === undefined) {
-      coverage.unresolved({ kind: "text-table", reference: table, reason: SHIPPED_NOT_FOUND });
-      return [];
-    }
-    return [written];
-  });
-  coverage.source({
-    family: "item-strings",
-    found: itemMarked.size + itemMissing.size,
-    emitted: englishItems.size,
-    skipped: [
-      { reason: "in the strings file", count: itemMarked.size - englishItems.size },
-      { reason: NOT_IN_TABLE, count: itemMissing.size },
-    ],
-  });
-  coverage.source({
-    family: "strings",
-    found: marked.size + missing.size,
-    emitted: marked.size,
-    skipped: [{ reason: NOT_IN_TABLE, count: missing.size }],
-  });
+  const locales = writeLocales(context, tables, strings, lootFile !== undefined);
 
   const coverageFile = writeHashed(
     dataDir,

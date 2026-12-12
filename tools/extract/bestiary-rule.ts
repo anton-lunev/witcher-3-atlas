@@ -4,9 +4,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Order } from "effect";
-import { type Resource, parseResource } from "./cr2w.ts";
+import { type Resource, findResource, parseResource } from "./cr2w.ts";
 import { CorruptInput } from "./errors.ts";
-import type { Game } from "./game.ts";
+import { type Game, cachedByPath, normalizeDepotPath } from "./game.ts";
 import { functionBody, readScript } from "./script-lists.ts";
 import { type LevelChange, handlesIn } from "./spawn-tree.ts";
 import { chunkFields, isRecord } from "./stored-fields.ts";
@@ -19,7 +19,7 @@ import {
   createTraits,
   readTraitRules,
 } from "./monster-traits.ts";
-import { elementsUnder, parseXml } from "./xml.ts";
+import { elementsUnder, readXml } from "./xml.ts";
 
 export const NPC_SCRIPT = "game/npc/npc.ws";
 export const BASE_FUNCTION = "AddBestiaryKnowledge";
@@ -68,12 +68,12 @@ const fail = (file: string, reason: string): never => {
 export function readAliases(game: Game): ReadonlyMap<string, string> {
   const aliases = new Map<string, string>();
   for (const { entry } of game.list(".xml").filter(({ entry }) => RESOURCE_LIST.test(entry.path))) {
-    const root = parseXml(game.read(entry.path), entry.path);
+    const root = readXml(game, entry.path);
     for (const res of elementsUnder(root, "resources", "res")) {
       const alias = res.attributes.get("alias");
       const path = res.attributes.get("path");
       if (alias === undefined || path === undefined || aliases.has(alias)) continue;
-      aliases.set(alias, path.replaceAll("\\", "/").toLowerCase());
+      aliases.set(alias, normalizeDepotPath(path));
     }
   }
   return aliases;
@@ -314,8 +314,8 @@ const GROUP_REDEFINITION = "CAINPCGroupTypeRedefinition";
 const GUARD = "ENGT_Guard";
 
 export function readTemplateFacts(game: Game, path: string): TemplateFacts | undefined {
-  if (game.find(path) === undefined) return undefined;
-  const resource = parseResource(game.read(path), path);
+  const resource = findResource(game, path);
+  if (resource === undefined) return undefined;
   const root = resource.chunks[0];
   if (root?.className !== ROOT_CLASS) return undefined;
   const objectAt = chunkFields(resource, root).chunk("entityObject");
@@ -611,7 +611,7 @@ export function readPlayerAttitudes(game: Game): PlayerAttitudes {
       (a, b) => Number(a.startsWith("dlc/")) - Number(b.startsWith("dlc/")) || Order.String(a, b),
     );
   for (const path of files) {
-    for (const element of parseXml(game.read(path), path).children) {
+    for (const element of readXml(game, path).children) {
       const at = (name: string) => element.attributes.get(name);
       if (element.name === "Attitude") {
         const [one, two, value] = [at("GroupName1"), at("GroupName2"), at("AttitudeValue")];
@@ -730,25 +730,13 @@ export function createMonsterJoin(
   const attitudes = readPlayerAttitudes(game);
   const hostility = readQuestHostility(game, attitudes);
   const known = new Map<string, MonsterJoin | undefined>();
-  const trees = new Map<string, ReadonlyArray<TreeSpawn>>();
-  const spawnsOf = (tree: string): ReadonlyArray<TreeSpawn> => {
-    const cached = trees.get(tree);
-    if (cached !== undefined) return cached;
-    const read =
-      game.find(tree) === undefined ? [] : treeSpawns(parseResource(game.read(tree), tree));
-    trees.set(tree, read);
-    return read;
-  };
-  const includes = new Map<string, ReadonlyArray<string>>();
-  const includesAt = (path: string): ReadonlyArray<string> => {
-    const cached = includes.get(path);
-    if (cached !== undefined) return cached;
-    const resource =
-      game.find(path) === undefined ? undefined : parseResource(game.read(path), path);
-    const read = includesOf(resource?.chunks[0]?.properties["includes"]);
-    includes.set(path, read);
-    return read;
-  };
+  const spawnsOf = cachedByPath((path) => {
+    const resource = findResource(game, path);
+    return resource === undefined ? [] : treeSpawns(resource);
+  });
+  const includesAt = cachedByPath((path) =>
+    includesOf(findResource(game, path)?.chunks[0]?.properties["includes"]),
+  );
   // Depth first in stored order, as the includes are built in.
   const includedEntry = (path: string, seen: Set<string>): string | undefined => {
     for (const included of includesAt(path)) {

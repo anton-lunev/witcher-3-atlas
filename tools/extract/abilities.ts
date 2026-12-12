@@ -1,5 +1,5 @@
 import type { Game } from "./game.ts";
-import { elementsUnder, parseXml } from "./xml.ts";
+import { elementsUnder, readXml } from "./xml.ts";
 
 export const ABILITY_FILE = /(?:^|\/)gameplay\/abilities\/[^/]+\.xml$/;
 
@@ -37,7 +37,7 @@ const plus = (one: AttributeSum, two: AttributeSum, times = 1): AttributeSum => 
 export function readAbilities(game: Game): Abilities {
   const own = new Map<string, OwnAbility>();
   for (const { entry } of game.list(".xml").filter(({ entry }) => ABILITY_FILE.test(entry.path))) {
-    const root = parseXml(game.read(entry.path), entry.path);
+    const root = readXml(game, entry.path);
     for (const ability of elementsUnder(root, "abilities", "ability")) {
       const name = ability.attributes.get("name");
       if (name === undefined || own.has(name)) continue;

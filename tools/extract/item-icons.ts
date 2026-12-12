@@ -8,6 +8,7 @@ import { ItemIconFile } from "../../src/data/schema.ts";
 import { contentHash, writeHashed } from "../hash.ts";
 import { TILE_QUALITY } from "../tiles/build.ts";
 import type { ItemDraft } from "./loot.ts";
+import { normalizeDepotPath } from "./game.ts";
 import type { ExtractContext } from "./run.ts";
 import type { TextureCache, TextureEntry } from "./textures.ts";
 
@@ -30,7 +31,7 @@ export function iconEntry(
   addOnPaths: ReadonlyMap<string, TextureEntry>,
 ): TextureEntry | undefined {
   if (definition.icon === undefined) return undefined;
-  const path = `${ITEM_ICON_ROOT}${definition.icon.replaceAll("\\", "/").toLowerCase()}`;
+  const path = `${ITEM_ICON_ROOT}${normalizeDepotPath(definition.icon)}`;
   return (
     textures.find(path) ??
     (definition.folder === "" ? undefined : textures.find(`${definition.folder}${path}`)) ??

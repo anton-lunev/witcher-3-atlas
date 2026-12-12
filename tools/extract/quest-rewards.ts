@@ -1,7 +1,7 @@
 // The quest rewards' items (docs/data-sources.md, Item catalogue): the `<reward>` definitions of
 // `gameplay/rewards/*.xml`, whose names a quest graph's `CQuestRewardBlock` gives.
 import type { Game } from "./game.ts";
-import { type XmlElement, parseXml } from "./xml.ts";
+import { type XmlElement, readXml } from "./xml.ts";
 
 /** The reward definition files: the base game's and each add-on's. */
 export const REWARDS_FOLDER = /^(?:dlc\/[^/]+\/data\/)?gameplay\/rewards\/[^/]+\.xml$/;
@@ -26,7 +26,7 @@ export function readRewardItems(game: Game): ReadonlyMap<string, ReadonlyArray<s
     });
   const rewards = new Map<string, ReadonlyArray<string>>();
   for (const path of files) {
-    for (const reward of rewardsIn(parseXml(game.read(path), path))) {
+    for (const reward of rewardsIn(readXml(game, path))) {
       const name = reward.attributes.get("name") ?? "";
       if (name === "") continue;
       const items = reward.children

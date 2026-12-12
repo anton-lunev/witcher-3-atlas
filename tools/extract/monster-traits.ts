@@ -3,12 +3,13 @@ import {
   type BestiaryEntry,
   EffectKind,
   HealthType,
-  ItemId,
+  type ItemId,
   type ResistanceType,
   type SpawnResistance,
   type StringId,
   type TraitLabels,
 } from "../../src/data/schema.ts";
+import { decodeItemId } from "./ids.ts";
 import type { Abilities } from "./abilities.ts";
 import type { Game } from "./game.ts";
 import { lootableItem } from "./inventories.ts";
@@ -53,7 +54,7 @@ export function traitLabels(useKey: (key: string) => StringId | undefined): Trai
 }
 
 // `GetResistForDamage` (damageManagerTypes.ws) reads `<stem>_resistance_perc`.
-export const RESISTANCE_ATTRIBUTES: ReadonlyArray<readonly [ResistanceType, string]> = [
+const RESISTANCE_ATTRIBUTES: ReadonlyArray<readonly [ResistanceType, string]> = [
   ["Physical", "physical_resistance_perc"],
   ["Slashing", "slashing_resistance_perc"],
   ["Piercing", "piercing_resistance_perc"],
@@ -71,8 +72,8 @@ export const RESISTANCE_ATTRIBUTES: ReadonlyArray<readonly [ResistanceType, stri
 ];
 
 // `AddLevelBonuses` (npc.ws) and their names in gameParams.ws.
-export const NPC_LEVEL_BONUS = "NPCLevelBonus";
-export const MONSTER_LEVEL_BONUS = "MonsterLevelBonus";
+const NPC_LEVEL_BONUS = "NPCLevelBonus";
+const MONSTER_LEVEL_BONUS = "MonsterLevelBonus";
 // The `CAIProfile` tree node a flying monster fights with; `CAIMonsterSpawnFlying` only lands.
 export const FLYING_COMBAT = "CAIFlyingMonsterCombat";
 // The regeneration of each health type; `FilterAutoBuff` (effectManager.ws) starts the matching
@@ -89,10 +90,9 @@ const ROUND = 1000;
 
 const isEffectKind = Schema.is(EffectKind);
 const HEALTH_TYPES: ReadonlyArray<HealthType> = HealthType.literals;
-const decodeItemId = Schema.decodeSync(ItemId);
 
 // What a template stores for the traits, read with its other facts (`readTemplateFacts`).
-export interface TraitInputs {
+interface TraitInputs {
   readonly abilities: ReadonlySet<string>;
   readonly immunities: ReadonlyArray<number>;
   readonly flies: boolean;
@@ -128,7 +128,7 @@ const BASE_TEMPLATE = /_base\.w2ent$/;
 export const isLiveTemplate = (path: string, traits: Pick<MonsterTraits, "health">): boolean =>
   !BASE_TEMPLATE.test(path) && traits.health > 1;
 
-export interface TraitRules {
+interface TraitRules {
   // `EEffectType` names without `EET_`, by stored index.
   readonly effects: ReadonlyArray<string>;
   // `MonsterCategoryToAttackPowerBonus`, by `EMonsterCategory` index.

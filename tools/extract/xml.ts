@@ -1,3 +1,4 @@
+import type { Game } from "./game.ts";
 import { utf8Text } from "./bytes.ts";
 import { CorruptInput } from "./errors.ts";
 
@@ -179,4 +180,8 @@ export function elementsUnder(
   };
   visit(root);
   return found;
+}
+
+export function readXml(game: Game, path: string): XmlElement {
+  return parseXml(game.read(path), path);
 }

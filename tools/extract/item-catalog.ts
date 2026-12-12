@@ -2,14 +2,9 @@
 // name, and every item a map source gives, in one file the views that list items load on demand.
 import { join } from "node:path";
 import { Order, Schema } from "effect";
-import {
-  type CatalogItem,
-  ItemCatalogFile,
-  type ItemIconFile,
-  ItemId,
-  QuestId,
-} from "../../src/data/schema.ts";
+import { type CatalogItem, ItemCatalogFile, type ItemIconFile } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
+import { decodeItemId, decodeQuestId, questReferences } from "./ids.ts";
 import type { BrowseFacts } from "./item-details.ts";
 import { NPC_WEAPONS_FILE } from "./inventories.ts";
 import type { QuestGivers } from "./quest-givers.ts";
@@ -23,7 +18,7 @@ import type { ExtractContext } from "./run.ts";
 export const TEST_ITEM = /(?:^|[\s_])test(?:$|[\s_])/i;
 
 /** Why an item the game defines is left out of the catalogue. */
-export type CatalogSkip = "no-name" | "test";
+type CatalogSkip = "no-name" | "test";
 
 /**
  * The items of the catalogue: every item of `index` with a name text in the English table, less
@@ -84,8 +79,6 @@ export interface CatalogSources {
   readonly placedOnly?: ReadonlySet<string>;
 }
 
-const decodeQuestId = Schema.decodeSync(QuestId);
-const decodeItemId = Schema.decodeSync(ItemId);
 const encodeCatalog = Schema.encodeSync(ItemCatalogFile);
 const decodeCatalog = Schema.decodeSync(ItemCatalogFile);
 const ascending = (values: Iterable<string>): ReadonlyArray<string> =>
@@ -195,14 +188,7 @@ export function buildItemCatalog(
       },
     ];
   });
-  const quests = ascending(questIds).map((quest) => {
-    const raw = sources.titles.get(quest);
-    const titleStringId = raw === undefined ? undefined : itemContext.useString(raw);
-    return {
-      id: decodeQuestId(quest),
-      ...(titleStringId === undefined ? {} : { titleStringId }),
-    };
-  });
+  const quests = questReferences(itemContext, questIds, sources.titles);
   context.coverage.source({
     family: "item-catalog",
     found: index.items.size,

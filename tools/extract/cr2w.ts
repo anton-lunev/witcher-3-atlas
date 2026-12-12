@@ -1,3 +1,4 @@
+import type { Game } from "./game.ts";
 import { ByteReader } from "./bytes.ts";
 import { Values, nameAt, singleByteText } from "./cr2w-values.ts";
 import { CorruptInput, UnsupportedVersion } from "./errors.ts";
@@ -26,6 +27,14 @@ export interface Resource {
   readonly names: ReadonlyArray<string>;
   readonly imports: ReadonlyArray<Cr2wImport>;
   readonly chunks: ReadonlyArray<Cr2wChunk>;
+}
+
+export function readResource(game: Game, path: string): Resource {
+  return parseResource(game.read(path), path);
+}
+
+export function findResource(game: Game, path: string): Resource | undefined {
+  return game.find(path) === undefined ? undefined : readResource(game, path);
 }
 
 /** The layout values of `docs/data-sources.md`, section Pin resources, part Container layout; the fixture writer uses them too. */
