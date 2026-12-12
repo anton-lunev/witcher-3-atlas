@@ -64,6 +64,7 @@ const browserProject = (
       "ol/style/Fill",
       "ol/style/Icon",
       "ol/style/Stroke",
+      "ol/style/Text",
       "ol/transform",
       "ol/util",
       "react-dom/client",

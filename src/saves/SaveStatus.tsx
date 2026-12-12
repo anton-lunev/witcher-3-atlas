@@ -17,6 +17,7 @@ import {
   folderStatusAtom,
   forgetSaveProgressAtom,
   importSaveAtom,
+  importedApartAtom,
   lastSyncAtom,
   linkFolderAtom,
   reconnectFolderAtom,
@@ -187,6 +188,16 @@ export function SaveSection(): ReactNode {
   const now = useNow();
   // A new source of another playthrough replaced the stored one (save-sync plan, section 3).
   const playthrough = source?.label.playthrough;
+  const apart = useAtomValue(importedApartAtom);
+  const [order, setOrder] = useState<ReadonlyArray<string>>([]);
+  const ids = new Set<string>();
+  for (const listing of [...listings, ...apart]) {
+    if (listing.read._tag === "Read" && listing.read.label.playthrough)
+      ids.add(listing.read.label.playthrough);
+  }
+  if (playthrough) ids.add(playthrough);
+  const added = [...ids].filter((id) => !order.includes(id));
+  if (added.length > 0) setOrder([...order, ...added]);
   const [seen, setSeen] = useState(playthrough);
   const [switched, setSwitched] = useState(false);
   if (playthrough !== seen) {
@@ -257,9 +268,11 @@ export function SaveSection(): ReactNode {
             source.label.level === undefined
               ? undefined
               : t("save.level", { level: number(source.label.level) }),
-            source.label.playthrough === ""
+            ids.size < 2 || source.label.playthrough === ""
               ? undefined
-              : t("save.playthrough", { id: source.label.playthrough }),
+              : t("save.playthrough", {
+                  number: number(order.indexOf(source.label.playthrough) + 1),
+                }),
           ]
             .filter((part) => part !== undefined)
             .join(" · ")}

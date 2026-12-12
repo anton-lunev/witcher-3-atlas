@@ -117,11 +117,21 @@ test("Follow player centres the map, the zoom buttons keep it, and a pan turns i
   expect(localStorage.getItem("atlas.followPlayer")).toBe("true");
   // Zoomed in already: Follow only centres.
   expect(param("res")).toBe("0.25");
+  const label = () => {
+    const style = marker()?.getStyle();
+    return style instanceof Style ? style.getText() : undefined;
+  };
+  expect(label()?.getText()).toBe(en.save.playerMarker);
+  expect(label()?.getDeclutterMode()).toBe("none");
+  expect(label()?.getOffsetX()).toBe(0);
+  expect(label()?.getOffsetY()).toBe(28);
   // A zoom about the centre leaves the player in the middle.
   zoomBy(lastMap().getView(), 1);
   await expect.poll(() => param("res"), FOLLOWED).not.toBe("0.25");
   await quiet();
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
+  expect(label()?.getOffsetX()).toBe(0);
+  expect(label()?.getOffsetY()).toBe(28);
   // A drag moves the centre off the player.
   lastMap()
     .getView()

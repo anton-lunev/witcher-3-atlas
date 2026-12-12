@@ -104,7 +104,7 @@ const open = async (url: string, stub: FolderStub, registry = stubbedRegistry(st
   await quiet();
 };
 
-test("every folder status shows its text, and the sync time, level, playthrough and unmatched counts", async () => {
+test("every folder status shows its text, and the sync time, level and unmatched counts without a lone playthrough ID", async () => {
   const source = saveSource();
   await Effect.runPromise(writeSaveSource(source));
   const stub = folderStub({ _tag: "Unlinked" });
@@ -117,10 +117,11 @@ test("every folder status shows its text, and the sync time, level, playthrough 
   await expect
     .element(
       dialog.getByText(
-        `${fill(en.save.synced, { when: "now" })} · ${fill(en.save.level, { level: 20 })} · ${fill(en.save.playthrough, { id: source.label.playthrough })}`,
+        `${fill(en.save.synced, { when: "now" })} · ${fill(en.save.level, { level: 20 })}`,
       ),
     )
     .toBeVisible();
+  expect(dialog.element().textContent).not.toContain(source.label.playthrough);
   const unmatched = fill(en.save.unmatched_other, { number: 6 });
   await dialog.getByRole("button", { name: unmatched }).click();
   await expect.element(dialog.getByText(en.save.unmatchedContainers)).toBeVisible();
@@ -179,6 +180,7 @@ test("the picker lists the modes, then the saves by playthrough with their reaso
   ]);
   await open("/fixture-land", stub);
   await openSettings();
+  await expect.element(settings().getByText(/Playthrough 1$/u)).toBeVisible();
   await picker().click();
   await expect.poll(() => options().length).toBe(7);
   expect(options()).toEqual([
@@ -213,6 +215,7 @@ test("the picker lists the modes, then the saves by playthrough with their reaso
   await expect
     .poll(() => JSON.parse(localStorage.getItem("atlas.saveChoice") ?? "null"))
     .toMatchObject({ mode: "pinned", file: earlier.label.file });
+  await expect.element(settings().getByText(/Playthrough 2$/u)).toBeVisible();
   // The compact picker in the status chip shows the same choice in its short form.
   await userEvent.keyboard("{Escape}");
   await expect.element(settings()).not.toBeInTheDocument();
@@ -424,7 +427,7 @@ test("the journal puts the save's active quests first, marks the tracked one and
   await expect.poll(contracts).toEqual(["The Fixture Contract", "The Second Contract"]);
 });
 
-test("Show only what my save knows hides the activity pins the save has no tag for", async () => {
+test("the save filter hides the activity pins the save has no tag for", async () => {
   serve({
     ...FILES,
     [FEATURES]: {

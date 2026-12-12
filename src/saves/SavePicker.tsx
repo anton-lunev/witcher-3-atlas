@@ -87,13 +87,14 @@ export function useSaveOptions(): {
     minute: "2-digit",
   });
   const day = new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" });
-  const kindOf = (kind: SaveKind) => t(KIND_WORDS[kind]);
+  const kindOf = (kind: SaveKind, imported?: boolean) =>
+    kind === "other" && imported ? t("save.kindImported") : t(KIND_WORDS[kind]);
   const labelOf = (listing: SaveListing): Option => {
     if (listing.file === PROGRESS_FILE_SOURCE) {
       return { value: valueOf(listing), label: t("save.fromFile") };
     }
     const base = t("save.optionPending", {
-      kind: kindOf(listing.kind),
+      kind: kindOf(listing.kind, listing.read._tag === "Read" && listing.read.label.imported),
       time: time.format(listing.modified),
     });
     const { read } = listing;
@@ -182,11 +183,10 @@ export function useSaveOptions(): {
         : choice.file === PROGRESS_FILE_SOURCE
           ? t("save.fromFile")
           : t("save.optionShort", {
-              kind: kindOf(
-                source !== undefined && source.label.file === choice.file
-                  ? source.label.kind
-                  : "other",
-              ),
+              kind:
+                source?.label.file === choice.file
+                  ? kindOf(source.label.kind, source.label.imported)
+                  : kindOf("other"),
               time: day.format(choice.modified),
             });
   return { value, fixed, groups, short };

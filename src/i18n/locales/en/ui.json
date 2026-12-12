@@ -784,7 +784,7 @@
     "synced": "Synced {{when}}",
     "syncing": "Reading the save…",
     "level": "Level {{level}}",
-    "playthrough": "Playthrough {{id}}",
+    "playthrough": "Playthrough {{number}}",
     "unmatched_one": "{{number}} thing in your save is not on this atlas",
     "unmatched_other": "{{number}} things in your save are not on this atlas",
     "unmatchedDetails": "Not on this atlas, by kind",
@@ -827,7 +827,7 @@
     "myMarkHint": "Kept for when your save doesn't track this; your save decides while it's chosen",
     "decides": "From your save",
     "markedByHand": "Marked by hand; your save still decides here",
-    "onlyKnown": "Show only what my save knows",
+    "onlyKnown": "Hide activities and quest starts missing from my save",
     "failed": "Failed",
     "tracked": "Tracked in your game",
     "reconnectOpen": "Reconnect save folder in Progress settings",
@@ -859,7 +859,9 @@
     "slotSaddlebags": "Saddlebags",
     "slotBlinders": "Blinders",
     "slotTrophy": "Trophy",
-    "followPlayer": "Follow player"
+    "followPlayer": "Follow player",
+    "kindImported": "Imported save",
+    "playerMarker": "Player"
   },
   "language": {
     "heading": "Language",

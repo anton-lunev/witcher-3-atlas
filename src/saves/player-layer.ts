@@ -6,15 +6,18 @@ import Fill from "ol/style/Fill";
 import RegularShape from "ol/style/RegularShape";
 import Stroke from "ol/style/Stroke";
 import Style from "ol/style/Style";
+import Text from "ol/style/Text";
 import type { PinPicture } from "../data/schema.ts";
 import { PLAYER_LAYER_Z } from "../map/layer-order.ts";
 import { pictureIcon } from "../map/symbols.ts";
-import { readMapTokens } from "../map/tokens.ts";
+import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 
 // The tag tests and the map's pointer handling find this layer by.
 export const PLAYER_OVERLAY = "player";
 const FALLBACK_RADIUS = 9;
 const FALLBACK_LINE = 2;
+// docs/ui.md §6.26
+const LABEL_OFFSET = 28;
 
 export interface PlayerArt {
   readonly picture: PinPicture;
@@ -43,17 +46,12 @@ export function createPlayerLayer(): VectorLayer<VectorSource<Feature<Point>>> {
 }
 
 // Without the extract's Player symbol the marker is a plain arrow in the map's label colours.
-function fallbackStyle(rotation: number): Style {
-  const tokens = readMapTokens(document.documentElement);
-  return new Style({
-    image: new RegularShape({
-      points: 3,
-      radius: FALLBACK_RADIUS,
-      rotation,
-      rotateWithView: true,
-      fill: new Fill({ color: tokens.label }),
-      stroke: new Stroke({ color: tokens.outline, width: FALLBACK_LINE }),
-    }),
+function fallbackArrow(tokens: MapTokens): RegularShape {
+  return new RegularShape({
+    points: 3,
+    radius: FALLBACK_RADIUS,
+    fill: new Fill({ color: tokens.label }),
+    stroke: new Stroke({ color: tokens.outline, width: FALLBACK_LINE }),
   });
 }
 
@@ -61,18 +59,28 @@ export function setPlayer(
   layer: VectorLayer<VectorSource<Feature<Point>>>,
   spot: PlayerSpot | undefined,
   art: PlayerArt | undefined,
+  label: string,
 ): void {
   const source = layer.getSource();
   source?.clear();
   if (spot === undefined || source === null) return;
-  const rotation = markerRotation(spot.yaw);
+  const tokens = readMapTokens(document.documentElement);
+  const image = art === undefined ? fallbackArrow(tokens) : pictureIcon(art.image, art.picture);
+  image.setRotation(markerRotation(spot.yaw));
+  image.setRotateWithView(true);
   const feature = new Feature(new Point([spot.x, spot.y]));
-  if (art === undefined) feature.setStyle(fallbackStyle(rotation));
-  else {
-    const icon = pictureIcon(art.image, art.picture);
-    icon.setRotation(rotation);
-    icon.setRotateWithView(true);
-    feature.setStyle(new Style({ image: icon }));
-  }
+  feature.setStyle(
+    new Style({
+      image,
+      text: new Text({
+        text: label,
+        offsetY: LABEL_OFFSET,
+        declutterMode: "none",
+        font: `400 ${20 * tokens.fontScale}px ${tokens.font}`,
+        fill: new Fill({ color: tokens.label }),
+        stroke: new Stroke({ color: tokens.shadow, width: 3 }),
+      }),
+    }),
+  );
   source.addFeature(feature);
 }
