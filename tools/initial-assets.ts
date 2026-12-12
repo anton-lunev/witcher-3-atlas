@@ -8,6 +8,7 @@ const asset = Schema.String.check(Schema.isPattern(/^assets\/[^/\\]+$/u));
 const Chunk = Schema.Struct({
   file: asset,
   imports: Schema.optionalKey(Schema.Array(Schema.String)),
+  dynamicImports: Schema.optionalKey(Schema.Array(Schema.String)),
   css: Schema.optionalKey(Schema.Array(asset)),
 });
 const decodeManifest = Schema.decodeSync(
@@ -15,6 +16,7 @@ const decodeManifest = Schema.decodeSync(
 );
 
 const mapChunk = "src/routes/Region.tsx";
+const sheetChunk = "src/ui/PanelSheet.tsx";
 const region = ["src/routes/RegionRoute.tsx", mapChunk];
 const routes = {
   home: ["src/routes/Home.tsx"],
@@ -50,7 +52,8 @@ export function initialAssets(dist: string) {
       ...(lang === "en" ? [] : [`src/i18n/locales/${lang}/ui.json`]),
       ...routes[route],
       ...(webMcp ? ["src/agent.ts"] : []),
-      ...(phone && map ? ["src/ui/PanelSheet.tsx"] : []),
+      // An initially open Drawer requests its lazy driver as soon as it mounts.
+      ...(phone && map ? [sheetChunk, ...(manifest[sheetChunk]?.dynamicImports ?? [])] : []),
     ]);
     return { shell, extra: [...files].filter((file) => !shell.has(file)) };
   };
@@ -59,12 +62,12 @@ export function initialAssets(dist: string) {
 // Gzip bytes per response, including shared chunks once. Both indexes share a route.
 // Phone sheets, the Russian catalogue and WebMCP add their own chunks.
 const limits = {
-  home: { js: 355000, css: 19900 },
-  about: { js: 316000, css: 19200 },
-  index: { js: 318000, css: 19200 },
-  region: { js: 653000, css: 19400 },
-  items: { js: 661000, css: 19400 },
-  bestiary: { js: 658000, css: 19400 },
+  home: { js: 352301, css: 19900 },
+  about: { js: 309662, css: 19200 },
+  index: { js: 311010, css: 19200 },
+  region: { js: 650019, css: 19400 },
+  items: { js: 656724, css: 19400 },
+  bestiary: { js: 654811, css: 19400 },
 } as const satisfies Record<InitialRoute, { js: number; css: number }>;
 
 export function checkBundle(dist: string): Array<string> {
@@ -100,7 +103,9 @@ export function checkBundle(dist: string): Array<string> {
               .reduce((sum, file) => sum + bytes(file), 0);
           const name = `${route} ${lang}${phone ? " phone" : ""}${bridge ? " WebMCP" : ""}`;
           const allowance =
-            (lang === "ru" ? 17000 : 0) + (phone ? 18000 : 0) + (bridge ? 21000 : 0);
+            (lang === "ru" ? 16810 : 0) +
+            (phone ? 19162 : 0) +
+            (bridge ? (map ? 20605 : 20853) : 0);
           check(`${name} JS gzip bytes`, total(".js"), limits[route].js + allowance);
           check(`${name} CSS gzip bytes`, total(".css"), limits[route].css);
         }
