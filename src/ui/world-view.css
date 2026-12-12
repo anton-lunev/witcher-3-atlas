@@ -41,9 +41,7 @@
 
 /* The game's active frame is the resting icon without its 179/256 colour multiply, so 256/179 = 1.43. */
 .w3-world-icon {
-  transition:
-    filter 150ms ease-out,
-    scale 150ms ease-out;
+  transition: filter 150ms ease-out;
 }
 
 /* The label hangs outside the link's box, so the ring is drawn round both on a pseudo-element. */
@@ -62,8 +60,7 @@
 
 .w3-world-hub:is(:hover, :focus-visible, [data-open]) {
   .w3-world-icon {
-    filter: brightness(1.43) drop-shadow(0 0 calc(10 * var(--u)) var(--w3-accent));
-    scale: 1.05;
+    filter: brightness(1.43);
   }
   .w3-world-label {
     color: var(--w3-text-title);

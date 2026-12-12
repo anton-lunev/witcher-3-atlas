@@ -143,8 +143,8 @@ const look = (name: string) => {
 };
 const LIFTED = {
   icons: 1,
-  filter: expect.stringMatching(/^brightness\(1\.43\) drop-shadow\(/),
-  scale: "1.05",
+  filter: "brightness(1.43)",
+  scale: "none",
   label: "rgb(255, 255, 255)",
 };
 const RESTING = { icons: 1, filter: "none", scale: "none", label: "rgb(243, 231, 214)" };
