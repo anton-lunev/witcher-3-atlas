@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { AsyncResult } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,9 +16,8 @@ import type { CompletionGroup, LegendFile, RegionId, StringsFile } from "../data
 import { formatNumber } from "../i18n/numbers.ts";
 import { hideLegendCountsAtom } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { buttonVariants } from "../components/ui/button.tsx";
 import { CompletionMeter } from "./CompletionMeter.tsx";
-import { ExpanderArrow } from "./ExpanderArrow.tsx";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 
 // The region's figure over the files its legend counts, so it always agrees with the row badges
 // (docs/ui.md section 6.21). The atoms are the page's own, so this makes no request of its own.
@@ -81,12 +79,9 @@ export function RegionCompletion(props: {
         total={overall.total}
         className="px-2"
       />
-      <Collapsible>
-        <CollapsibleTrigger className={buttonVariants({ variant: "action" })}>
-          {t("completion.details")}
-          <ExpanderArrow />
-        </CollapsibleTrigger>
-        <CollapsiblePanel>
+      <Disclosure>
+        <DisclosureTrigger>{t("completion.details")}</DisclosureTrigger>
+        <DisclosurePanel>
           <dl className="mt-1 grid grid-cols-1 gap-x-4 gap-y-0.5 px-2 lg:grid-cols-2">
             {tallies.map(({ group, total, found }) => (
               <div key={group} className="flex items-baseline gap-2 w3-type-counter">
@@ -100,8 +95,8 @@ export function RegionCompletion(props: {
               </div>
             ))}
           </dl>
-        </CollapsiblePanel>
-      </Collapsible>
+        </DisclosurePanel>
+      </Disclosure>
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Button, buttonVariants } from "../components/ui/button.tsx";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Button } from "../components/ui/button.tsx";
 import { AsyncResult } from "effect/reactivity";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,7 +14,7 @@ import { plainGameText, textOf } from "../data/names.ts";
 import type { BestiaryEntry } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { revealedEntriesAtom } from "../state/preferences.ts";
-import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { shownParagraphs } from "./model.ts";
 import { MonsterPicture } from "./MonsterPicture.tsx";
 
@@ -34,15 +33,11 @@ export function BestiaryText(props: {
   const { entry, name } = props;
   if (entry.descriptions.length === 0 && entry.picture === undefined) return null;
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger
-        className={buttonVariants({ variant: "action" })}
-        aria-label={t("monster.entryOf", { name })}
-      >
+    <Disclosure open={open} onOpenChange={setOpen}>
+      <DisclosureTrigger aria-label={t("monster.entryOf", { name })}>
         {t("monster.entry")}
-        <ExpanderArrow />
-      </CollapsibleTrigger>
-      <CollapsiblePanel className="grid gap-w3-block pt-w3-heading">
+      </DisclosureTrigger>
+      <DisclosurePanel className="grid gap-w3-block pt-w3-heading">
         {open ? (
           <>
             {entry.picture === undefined ? null : (
@@ -55,8 +50,8 @@ export function BestiaryText(props: {
             <Paragraphs entry={entry} name={name} unlocked={props.unlocked} />
           </>
         ) : null}
-      </CollapsiblePanel>
-    </Collapsible>
+      </DisclosurePanel>
+    </Disclosure>
   );
 }
 

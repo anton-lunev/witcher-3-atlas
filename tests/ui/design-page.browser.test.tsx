@@ -44,6 +44,7 @@ const NAMES = [
   "quests/tracker/row",
   "quests/tracker/highlighted",
   "card/feature/rest",
+  "disclosure/action/open",
   "search/field/rest",
   "search/field/focus",
   "search/field/placeholder",
@@ -97,6 +98,20 @@ test("every element and state is on the page once, under its fidelity name", asy
   await openApp("/design");
   await expect.element(heading()).toBeVisible();
   expect(NAMES.filter((name) => box(name).length !== 1)).toEqual([]);
+});
+
+test("the disclosure sample opens by default and stays out of the agent's controls", async () => {
+  await openApp("/design");
+  const trigger = page.getByRole("button", { name: en.mapKey.heading });
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect.element(page.getByText(en.mapKey.group)).toBeVisible();
+  expect(
+    createAgent()
+      .snapshot()
+      .map((entry) => entry.label),
+  ).not.toContain(en.mapKey.heading);
+  await trigger.click();
+  await expect.element(page.getByText(en.mapKey.group)).not.toBeInTheDocument();
 });
 
 test("Task 8's frames are sampled at their size rounded to whole px, as the references are drawn (section 11.6)", async () => {

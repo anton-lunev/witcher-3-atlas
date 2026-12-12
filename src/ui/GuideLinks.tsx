@@ -1,7 +1,6 @@
 import { isDismissKey } from "../shortcuts/escape.ts";
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Button, buttonVariants } from "../components/ui/button.tsx";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Button } from "../components/ui/button.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { ExternalLinkIcon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -9,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { plainGameText } from "../data/names.ts";
 import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
 import { toggled } from "./FilterRow.tsx";
-import { ExpanderArrow } from "./ExpanderArrow.tsx";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 
@@ -80,7 +79,7 @@ export function GuideLinksSetting(): ReactNode {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
-    <Collapsible
+    <Disclosure
       className="contents"
       open={open}
       onOpenChange={setOpen}
@@ -93,16 +92,15 @@ export function GuideLinksSetting(): ReactNode {
         trigger.current?.focus();
       }}
     >
-      <CollapsibleTrigger
+      <DisclosureTrigger
         ref={trigger}
         aria-label={t("guides.settings")}
         title={t("guides.settings")}
-        className={buttonVariants({ variant: "toolbar", className: "grow text-start" })}
+        variant="toolbar"
       >
         {t("guides.settingsLabel")}
-        <ExpanderArrow />
-      </CollapsibleTrigger>
-      <CollapsiblePanel className="order-last flex basis-full flex-wrap gap-w3-tools">
+      </DisclosureTrigger>
+      <DisclosurePanel className="order-last flex basis-full flex-wrap gap-w3-tools">
         {GuideSite.literals.map((site) => (
           <label key={site} className={LEGEND_CHECK_ROW}>
             <GameCheckbox
@@ -117,7 +115,7 @@ export function GuideLinksSetting(): ReactNode {
             <span className={LEGEND_CHECK_LABEL}>{names[site]}</span>
           </label>
         ))}
-      </CollapsiblePanel>
-    </Collapsible>
+      </DisclosurePanel>
+    </Disclosure>
   );
 }

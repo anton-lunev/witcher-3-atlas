@@ -27,6 +27,7 @@ import { QuestTypeRow } from "../quests/QuestTypeFilter.tsx";
 import { shortcuts } from "../shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelpPanel } from "../shortcuts/ShortcutHelp.tsx";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, QUIET_LINK } from "../ui/classes.ts";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { artFile, GameSymbol, usePixelRatio } from "../ui/gameUi.tsx";
 import { FilterRow, LegendIcon } from "../ui/FilterRow.tsx";
@@ -126,6 +127,14 @@ export function Design(): ReactNode {
       <section className="flex flex-wrap items-start gap-4">
         <Box name="card/feature/rest">
           <FeatureCard title={t("design.sampleLabel")} onGoInside={ignore} onClose={ignore} />
+        </Box>
+        <Box name="disclosure/action/open" className="w-80">
+          <Disclosure defaultOpen>
+            <DisclosureTrigger>{t("mapKey.heading")}</DisclosureTrigger>
+            <DisclosurePanel className="pt-w3-heading text-w3-body w3-type-counter">
+              {t("mapKey.group")}
+            </DisclosurePanel>
+          </Disclosure>
         </Box>
       </section>
 

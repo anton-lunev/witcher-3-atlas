@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { AsyncResult } from "effect/reactivity";
 import { type ReactNode, use, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,7 +15,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { categoryName } from "../items/category-name.ts";
 import { OpenItem } from "../items/open-item.ts";
 import { CutLine } from "../ui/CutLine.tsx";
-import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import {
   ItemIcon,
   ItemLine,
@@ -35,8 +34,6 @@ const NO_ITEMS: ReadonlyMap<ItemId, TipItem> = new Map();
 type Quests = Pick<ItemCatalogFile, "quests"> | undefined;
 const HEADING = "text-w3-title w3-type-counter";
 const SUB = "text-w3-sub";
-const TRIGGER =
-  "w3-sel-map flex min-h-10 w-full cursor-pointer items-center gap-2 pe-1 py-0.5 text-start transition-colors ease-out hover:bg-w3-row-hover pointer-coarse:min-h-11";
 
 // The Character disclosure of Progress settings (docs/ui.md 6.26): the chosen save's equipped gear
 // in its slots, then the inventory and the stash by category. The item catalogue loads on opening.
@@ -48,12 +45,9 @@ export function CharacterPanel(props: { readonly onLeave: () => void }): ReactNo
   const openItem = use(OpenItem);
   if (inventory === undefined) return null;
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="w3-frame-input-area grid gap-2 p-1">
-      <CollapsibleTrigger className={`${TRIGGER} ps-1 text-w3-text w3-type-row`}>
-        {t("save.character")}
-        <ExpanderArrow />
-      </CollapsibleTrigger>
-      <CollapsiblePanel className="grid gap-3 px-1 pb-1">
+    <Disclosure open={open} onOpenChange={setOpen} className="w3-frame-input-area grid gap-2 p-1">
+      <DisclosureTrigger variant="row">{t("save.character")}</DisclosureTrigger>
+      <DisclosurePanel className="grid gap-3 px-1 pb-1">
         {open ? (
           <OpenItem
             value={
@@ -68,8 +62,8 @@ export function CharacterPanel(props: { readonly onLeave: () => void }): ReactNo
             <Contents inventory={inventory} />
           </OpenItem>
         ) : null}
-      </CollapsiblePanel>
-    </Collapsible>
+      </DisclosurePanel>
+    </Disclosure>
   );
 }
 
@@ -250,21 +244,20 @@ function Group(props: {
     : [];
   return (
     <li className="contents">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger
+      <Disclosure open={open} onOpenChange={setOpen}>
+        <DisclosureTrigger
           aria-label={t("save.groupLabel", {
             group: name,
             where: props.where,
             count: group.rows.length,
             formatted: formatNumber(group.rows.length, i18n.language),
           })}
-          className={`${TRIGGER} w3-list-icon-heading text-w3-text w3-type-counter`}
+          variant="group"
         >
           <CutLine className="min-w-0 flex-1" text={name} />
           <span className={SUB}>{formatNumber(group.rows.length, i18n.language)}</span>
-          <ExpanderArrow />
-        </CollapsibleTrigger>
-        <CollapsiblePanel>
+        </DisclosureTrigger>
+        <DisclosurePanel>
           {open ? (
             <ul className="grid">
               {group.rows.map((row, at) => (
@@ -279,8 +272,8 @@ function Group(props: {
               ))}
             </ul>
           ) : null}
-        </CollapsiblePanel>
-      </Collapsible>
+        </DisclosurePanel>
+      </Disclosure>
     </li>
   );
 }

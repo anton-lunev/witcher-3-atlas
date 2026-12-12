@@ -1,6 +1,5 @@
 import type { TFunction } from "i18next";
-import { Button, buttonVariants } from "../components/ui/button.tsx";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Button } from "../components/ui/button.tsx";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { FilterInput } from "./FilterInput.tsx";
@@ -23,7 +22,7 @@ import { itemName, pinTypeLookup, plainGameText, textOf } from "../data/names.ts
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
-import { ExpanderArrow } from "./ExpanderArrow.tsx";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 import {
   ItemLine,
   ItemTipsProvider,
@@ -385,12 +384,9 @@ export function MerchantDetails(props: {
           }
         />
         {merchant.alternatives.length === 0 ? null : (
-          <Collapsible>
-            <CollapsibleTrigger className={buttonVariants({ variant: "action" })}>
-              {t("catalog.alternatives")}
-              <ExpanderArrow />
-            </CollapsibleTrigger>
-            <CollapsiblePanel className="grid gap-w3-block pt-w3-heading">
+          <Disclosure>
+            <DisclosureTrigger>{t("catalog.alternatives")}</DisclosureTrigger>
+            <DisclosurePanel className="grid gap-w3-block pt-w3-heading">
               {merchant.alternatives.map((phase, index) => (
                 <MerchantPosition
                   key={index}
@@ -403,8 +399,8 @@ export function MerchantDetails(props: {
                   }
                 />
               ))}
-            </CollapsiblePanel>
-          </Collapsible>
+            </DisclosurePanel>
+          </Disclosure>
         )}
       </div>
       <section aria-label={t("catalog.stock")} className={SECTION}>
@@ -505,12 +501,11 @@ function MerchantStock(props: {
         {groups.length === 0 ? <p>{t("catalog.stockNone")}</p> : null}
         {groups.map(({ group, ids, section }, index) => (
           // A filter opens every group it finds something in; otherwise the groups start closed.
-          <Collapsible key={`${group}/${wanted === "" ? "" : "found"}`} defaultOpen={wanted !== ""}>
+          <Disclosure key={`${group}/${wanted === "" ? "" : "found"}`} defaultOpen={wanted !== ""}>
             {/* The name stays the group's while a filter changes the count (docs/ui.md §6.8). */}
             {/* An open group's row stays under the card's title while its rows scroll; the solid fill stops them showing through. */}
             <div className="sticky top-0 z-1 bg-w3-panel-solid">
-              <CollapsibleTrigger
-                className={buttonVariants({ variant: "action" })}
+              <DisclosureTrigger
                 aria-description={t("catalog.stockGroupItems", {
                   count: ids.length,
                   number: formatNumber(ids.length, i18n.language),
@@ -524,10 +519,9 @@ function MerchantStock(props: {
                     })}
                   </span>
                 </span>
-                <ExpanderArrow />
-              </CollapsibleTrigger>
+              </DisclosureTrigger>
             </div>
-            <CollapsiblePanel className="pt-1">
+            <DisclosurePanel className="pt-1">
               <ul className="grid">
                 {ids.map((item, row) => (
                   <ItemLine
@@ -541,8 +535,8 @@ function MerchantStock(props: {
                   />
                 ))}
               </ul>
-            </CollapsiblePanel>
-          </Collapsible>
+            </DisclosurePanel>
+          </Disclosure>
         ))}
       </div>
     </ItemTipsProvider>

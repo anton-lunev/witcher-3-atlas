@@ -1,5 +1,4 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { memoize } from "effect/Function";
 import { useEffect, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,8 +37,7 @@ import {
   FilterRow,
   LegendIcon,
 } from "./FilterRow.tsx";
-import { buttonVariants } from "../components/ui/button.tsx";
-import { ExpanderArrow } from "./ExpanderArrow.tsx";
+import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 
 type Count = { total: number; marked: number };
 const noCounts: ReadonlyMap<never, Count> = new Map<never, Count>();
@@ -203,16 +201,13 @@ export function CatalogFilters(props: {
         </div>
       ) : null}
       {!catalog.hasHerbs ? null : (
-        <Collapsible
+        <Disclosure
           onOpenChange={(open) => {
             if (open) catalog.openHerbs();
           }}
         >
-          <CollapsibleTrigger className={buttonVariants({ variant: "action" })}>
-            {t("catalog.herbs")}
-            <ExpanderArrow />
-          </CollapsibleTrigger>
-          <CollapsiblePanel className="mt-1">
+          <DisclosureTrigger>{t("catalog.herbs")}</DisclosureTrigger>
+          <DisclosurePanel className="mt-1">
             {catalog.herbs === undefined ? (
               <p role="status" className="text-w3-body w3-type-counter">
                 {catalog.herbsFailed ? t("catalog.detailsUnavailable") : t("catalog.loading")}
@@ -247,8 +242,8 @@ export function CatalogFilters(props: {
                 </FilterGrid>
               </FilterGroup>
             )}
-          </CollapsiblePanel>
-        </Collapsible>
+          </DisclosurePanel>
+        </Disclosure>
       )}
       {counts.size === 0 ? null : (
         <FilterGroup labelledBy={merchantsId}>
