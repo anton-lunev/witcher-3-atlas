@@ -88,7 +88,7 @@ const failure = (status: number): Response =>
 const permanent = (location: string): Response =>
   new Response(null, {
     status: 301,
-    headers: { location, "cache-control": "public, max-age=3600" },
+    headers: { location, "cache-control": REVALIDATE },
   });
 
 const html = (body: BodyInit | null, status: number, head: boolean): Response =>
@@ -107,9 +107,11 @@ export function entityHtml(frames: FramesFile, origin: string, record: EntryReco
     record.page.map !== undefined && Object.hasOwn(frames.regions, record.page.map)
       ? frames.regions[record.page.map]
       : undefined;
+  // React puts the dialog's image hints at the front of its markup, after the map scripts.
+  const hints = record.entry.match(/^(?:<link rel="preload" as="image"[^>]*>)+/u)?.[0] ?? "";
   return fillFrame(frame ?? frames.fallback, {
-    head: headTags(record.page, origin),
-    entry: record.entry,
+    head: headTags(record.page, origin) + hints,
+    entry: record.entry.slice(hints.length),
   });
 }
 
@@ -165,10 +167,12 @@ async function resolve(read: Readers, env: Env, url: URL): Promise<Resolved> {
   const key = new Request(`${url.origin}${trimmed}?build=${encodeURIComponent(site.build)}`);
   const hit = await (await caches.open(CACHE)).match(key);
   if (hit !== undefined) return { kind: "cached", response: hit };
-  const frames = await read.frames(env, new URL(framesUrl("/", address.lang), url));
+  const [frames, shard] = await Promise.all([
+    read.frames(env, new URL(framesUrl("/", address.lang), url)),
+    read.shard(env, new URL(entryShardUrl("/", address), url)),
+  ]);
   if (frames instanceof AssetFailure) return { kind: "failure", status: frames.status };
   if (frames === undefined) return { kind: "assets" };
-  const shard = await read.shard(env, new URL(entryShardUrl("/", address), url));
   if (shard instanceof AssetFailure) return { kind: "failure", status: shard.status };
   const record =
     shard !== undefined && Object.hasOwn(shard, address.slug) ? shard[address.slug] : undefined;

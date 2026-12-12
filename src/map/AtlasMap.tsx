@@ -3,7 +3,14 @@ import View from "ol/View";
 import { getCenter } from "ol/extent";
 import { defaults as defaultInteractions } from "ol/interaction/defaults";
 import { shared as iconCache } from "ol/style/IconImageCache";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+  startTransition,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import "./atlas-map.css";
@@ -120,8 +127,11 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     created.once("postrender", () => created.render());
     const releaseSprites = retainSprites();
     markMapMilestones(created);
-    setMap(created);
-    mapReady(created);
+    // Let the base tiles start while React mounts the vector layers and filters.
+    startTransition(() => {
+      setMap(created);
+      mapReady(created);
+    });
     return () => {
       setMap(null);
       stopOverview();

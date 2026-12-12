@@ -75,7 +75,7 @@ export type HomeSeed = typeof HomeSeed.Type;
 // Handed from the prerender to the browser's first render through TanStack's dehydration.
 export const PageSeed = Schema.Struct({
   page: Schema.optional(SeoPage),
-  // The region a Worker frame was rendered with: the map behind whichever entry fills it.
+  // The map to prepare while the region or entry route loads.
   region: Schema.optional(Schema.String),
   // Data a hub's first render reads before the app's own files load.
   home: Schema.optional(HomeSeed),

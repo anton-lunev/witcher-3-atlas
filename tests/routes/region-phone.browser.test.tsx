@@ -346,11 +346,8 @@ describe.each([
       search: (prev) => ({ ...prev, x: 2100 }),
       replace: true,
     });
-    // The view stops where its centre meets the region's edge, with the crossing off the map.
-    await expect
-      .poll(() => Number(new URLSearchParams(location.search).get("x")))
-      .toBeGreaterThan(200);
-    await quiet();
+    // Wait for moveend to replace the requested 2100 with the fixture's eastern edge.
+    await expect.poll(() => new URLSearchParams(location.search).get("x")).toBe("256");
     const panned = location.search;
     expect(inOpenMap(100, 50)).toBe(false);
     await filtersTab().click();

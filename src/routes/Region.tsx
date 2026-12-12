@@ -1523,6 +1523,7 @@ function RegionPage(): ReactNode {
     </div>
   ) : null;
   const saveChip = <SaveStatusChip onOpenSettings={() => setProgressOpen(true)} />;
+  // Mount the legend rows in the map-ready transition, after OpenLayers sizes its target.
   const filterPanel = (
     <MapFilters
       legend={legend}
@@ -1897,7 +1898,7 @@ function RegionPage(): ReactNode {
                     "pb-6",
                 )}
               >
-                {filterPanel}
+                {map === undefined ? null : filterPanel}
               </div>
             </LeftBox>
           }
@@ -2025,7 +2026,7 @@ function RegionPage(): ReactNode {
       }
       filters={
         <div className="flex flex-col items-start gap-2.5">
-          <div className="w-full">{filterPanel}</div>
+          <div className="w-full">{map === undefined ? null : filterPanel}</div>
           <Attribution className="px-1" language={false} />
         </div>
       }
@@ -2295,7 +2296,7 @@ function RegionPage(): ReactNode {
     <FeatureProgressAliases value={catalog.progressAliases}>
       <OpenItem value={openItem}>
         <OpenMonster value={openMonster}>{screen}</OpenMonster>
-        {search.entity === undefined ? null : (
+        {search.entity === undefined || map === undefined ? null : (
           <Suspense fallback={null}>
             <OpenQuest value={questOpener}>
               <EntryDialog

@@ -42,13 +42,16 @@ const openTab = async (name: string): Promise<HTMLElement> => {
   await expect.element(tab).toBeVisible();
   if (tab.element().getAttribute("aria-selected") !== "true") await tab.click();
   await expect.element(tab).toHaveAttribute("aria-selected", "true");
-  await quiet();
-  await document.fonts.ready;
-  const panel = document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])');
-  if (panel === null) throw new Error(`the ${name} panel is not open`);
-  // The Items and Bestiary tabs load their lists after the tab opens.
+  const active = page.getByRole("tabpanel", { name });
+  await expect.element(active).toBeVisible();
+  // The lazy browsers select their tabs before the tools and lists replace the fallback.
+  if (name === i18n.t("items.browse.tab") || name === i18n.t("monster.browse.tab"))
+    await expect.element(active.getByRole("searchbox")).toBeVisible();
+  const panel = active.element();
+  if (!(panel instanceof HTMLElement)) throw new Error(`the ${name} panel is not open`);
   await expect.poll(() => tops(panel, -Infinity).length).toBeGreaterThan(0);
   await expect.poll(() => toolsOf(panel).length).toBeGreaterThan(1);
+  await document.fonts.ready;
   return panel;
 };
 

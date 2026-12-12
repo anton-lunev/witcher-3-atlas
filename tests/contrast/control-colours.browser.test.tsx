@@ -20,6 +20,12 @@ const token = (name: string) => {
   return value;
 };
 
+// Chromium keeps the pointer position when Vitest replaces the test iframe.
+const restControls = async () => {
+  await userEvent.hover(document.documentElement, { position: { x: 2, y: 2 } });
+  await Promise.all([...document.querySelectorAll(".w3-control")].map(transitionsDone));
+};
+
 const assertControl = (surface: Element, label = surface) => {
   const style = getComputedStyle(surface);
   const colour = getComputedStyle(label).color;
@@ -56,6 +62,7 @@ afterEach(() => {
 
 test("map controls and both browsers use the shared fill, edge and label colour", async () => {
   await openRegion("/fixture-land");
+  await restControls();
   assertControl(field().element());
   assertControl(page.getByRole("link", { name: en.nav.worldMap }).element());
   assertControl(page.getByRole("button", { name: /choose another region/ }).element());
@@ -88,7 +95,7 @@ test("map controls and both browsers use the shared fill, edge and label colour"
 
   const items = page.getByRole("tab", { name: en.items.browse.heading });
   await items.click();
-  await userEvent.unhover(items);
+  await restControls();
   await checkFields(en.items.browse.filter, en.items.browse.levelFrom, [
     en.items.browse.category,
     en.items.browse.quality,
@@ -103,7 +110,7 @@ test("map controls and both browsers use the shared fill, edge and label colour"
 
   const bestiary = page.getByRole("tab", { name: en.monster.browse.tab });
   await bestiary.click();
-  await userEvent.unhover(bestiary);
+  await restControls();
   await checkFields(en.monster.browse.nameFilter, en.monster.browse.levelFrom, [
     en.monster.browse.family,
     en.monster.browse.weakness,
@@ -116,7 +123,7 @@ test("progress file actions, the save picker and an unchecked checkbox use the c
   await page.getByRole("button", { name: en.progress.settings }).click();
   const dialog = page.getByRole("dialog", { name: en.progress.title });
   await expect.element(dialog).toBeVisible();
-  await userEvent.unhover(page.getByRole("button", { name: en.progress.settings }));
+  await restControls();
   for (const name of [en.progress.chooseFile, en.save.import]) {
     const button = dialog.getByRole("button", { name });
     await expect.element(button).toBeVisible();

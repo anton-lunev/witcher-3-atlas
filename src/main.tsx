@@ -4,6 +4,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { RegionId } from "./data/schema.ts";
 import { i18nReady } from "./i18n/i18n.ts";
 import { applyLocale } from "./i18n/switch-locale.ts";
 import { createAppRouter } from "./router.tsx";
@@ -20,6 +21,7 @@ import {
   splitLocale,
   type SiteConfig,
 } from "./seo/site.ts";
+import { prepareRegion } from "./ui/prepare.ts";
 import { localeAtom, migrateJournalKey } from "./state/preferences.ts";
 
 const SiteJson = Schema.fromJsonString(
@@ -60,9 +62,10 @@ const router = createAppRouter({
   hydrate: (data) => {
     const seed = Option.getOrElse(decodeSeed(data.seed), (): PageSeed => ({}));
     registry.set(seedAtom, seed);
-    // An entry's page opens over the map its frame was rendered with.
+    if (seed.region === undefined) return;
     const address = parseEntityPath(location.pathname, site);
-    if (address !== undefined && seed.region !== undefined)
+    prepareRegion(registry, Schema.decodeSync(RegionId)(seed.region), address?.type ?? "region");
+    if (address !== undefined)
       rememberEntityRegion(entityKey(address.type, address.slug), seed.region);
   },
 });
@@ -90,6 +93,17 @@ const app = (
 if (hydrating) hydrateRoot(root, app);
 else createRoot(root).render(app);
 
-// After the first render: the bridge finds the components already on the page, stays out of the
-// first download, and a failure to register its tools cannot stop the app from rendering.
-void import("./agent.ts");
+// The bridge can discover mounted controls. Browsers without WebMCP cannot register its tools.
+const context = "modelContext" in document ? document.modelContext : undefined;
+if (
+  typeof context === "object" &&
+  context !== null &&
+  "registerTool" in context &&
+  typeof context.registerTool === "function"
+) {
+  const register = () => {
+    void import("./agent.ts");
+  };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(register, { timeout: 2000 });
+  else setTimeout(register, 0);
+}

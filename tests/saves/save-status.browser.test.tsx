@@ -711,6 +711,7 @@ test("a Replace without a save whose marks cannot be written keeps the progress 
   await openSettings();
   await chooseProgress(progressText([`quest:${Q1}`], true));
   await settings().getByRole("button", { name: en.progress.merge, exact: true }).click();
+  // The save reaches IndexedDB before the import writes the manual marks.
   await expect
     .poll(() => Effect.runPromise(readSaveSource).then((source) => source?.label.file))
     .toBe(PROGRESS_FILE_SOURCE);
@@ -719,6 +720,7 @@ test("a Replace without a save whose marks cannot be written keeps the progress 
     .poll(() => JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries)
     .toEqual({ [`quest:${Q1}`]: FOUND });
   const marks = localStorage.getItem("atlas.progress");
+  expect(JSON.parse(marks ?? "null")).toEqual({ version: 1, entries: { [`quest:${Q1}`]: FOUND } });
   const pinned = savedChoice();
   expect(pinned.mode).toBe("pinned");
   const imported = await Effect.runPromise(readImportedSaves);

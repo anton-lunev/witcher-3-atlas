@@ -12,6 +12,7 @@ import { defaultLocale } from "./i18n/settings.ts";
 import { NotFound, Pending, Root } from "./routes/Root.tsx";
 import { DEFAULT_SITE, FALLBACK_REGION, type SiteConfig } from "./seo/site.ts";
 import { siteRewrite } from "./seo/site-rewrite.ts";
+import { RegionPending } from "./ui/RegionPending.tsx";
 import { parseRegionSearch, type RegionSearch } from "./state/url.ts";
 
 export interface DehydratedSeed {
@@ -63,6 +64,9 @@ const designRoutes =
 export const regionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "$region",
+  pendingComponent: RegionPending,
+  pendingMs: 0,
+  pendingMinMs: 0,
   remountDeps: ({ params }) => params.region,
   validateSearch: (input: Partial<RegionSearch> & SearchSchemaInput): RegionSearch =>
     parseRegionSearch(input),

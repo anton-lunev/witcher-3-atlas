@@ -52,6 +52,10 @@ Pin every dependency to an exact version.
 
 ### Entry bundle size
 
+CI runs `tools/validate-dist.ts` after the fixture build. The limits in `tools/initial-assets.ts` count the gzip size of each built JavaScript and CSS response once per page, following the Vite manifest's static imports. The home, about, index, region, item and bestiary graphs include their own route chunks. The last three also include the map, with separate allowances for the phone sheet, Russian catalogue and WebMCP bridge where applicable. The font count and bytes cover the entire build.
+
+The prerender links the route styles and preloads its modules and first data files. Item and bestiary entries share a region frame, so hydration starts the matching dialog chunk and its data once the address identifies the entry type. The route waits for the map module while TanStack shows `RegionPending` during navigation. Direct visits keep the prerendered frame or entry visible during that wait.
+
 Measured on 2026-12-09 with `rollup-plugin-visualizer` 7.3.0. Run `ATLAS_BUNDLE_REPORT=1 pnpm run build` to write `reference/bundle/stats.yml`. The table sums module sizes in bytes, using the last `node_modules/` path segment to identify the package. The static graph includes the entry and all of its static JavaScript imports. The visualizer reports rendered module sizes before final minification and compresses each module separately.
 
 | Package or source | Entry rendered | Entry gzip | Static graph rendered | Static graph gzip |
@@ -332,11 +336,8 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
   | `tw-animate-css` | 1.4.0 | Imported by the stylesheet |
   | `@fontsource-variable/sofia-sans-condensed` | 5.3.1 | The atlas family, OFL-1.1 |
   | `@fontsource/barlow-condensed` | 5.3.1 | The alternative family, on the components page only, OFL-1.1 |
-  | `@fontsource-variable/noto-sans-arabic` | 5.3.1 | `ar`, OFL-1.1 |
-  | `@fontsource-variable/noto-serif-jp` | 5.3.2 | `ja`, OFL-1.1 |
-  | `@fontsource/nanum-myeongjo` | 5.3.1 | `ko`, OFL-1.1 |
-  | `@fontsource-variable/noto-sans-sc` | 5.3.2 | `zh-Hans`, OFL-1.1 |
-  | `@fontsource-variable/noto-sans-tc` | 5.3.2 | `zh-Hant`, OFL-1.1 |
+
+  English and Russian use the Latin, Latin Extended and Cyrillic WOFF2 files. The other script families in `docs/ui.md` section 3.2 are candidates for future locales.
 
   The CLI also added `@fontsource-variable/geist`, which the fonts replace and which was removed. `lucide-react` 1.89.0 (published 2026-12-08) was younger than `minimumReleaseAge`, so 1.88.0, the version the CLI installed, is pinned. `@ui-sdk/core` ships agent skills, which pnpm reported as awaiting approval; pnpm's linking is denied with a `skills: false` entry, as the Package manager section rules, and the `ui-sdk` skill is copied instead (see Agent skills).
 - The generated `Button` and `Dialog` work compiled by React Compiler in Browser Mode (`tests/ui/shadcn.browser.test.tsx`): a real click, Escape closing the dialog, and focus returning to the opener.
@@ -345,7 +346,7 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
 
 ### Agent bridge
 
-`@ui-sdk/react/agent` 0.1.0-beta.24 exposes named UI SDK controls through WebMCP. The bridge registers `snapshot`, `query` and `act` after the first render, and its registry includes controls already mounted at that point. The tests verify late registration, the WebMCP tools, and named controls and actions across the region, phone and dialog views.
+`@ui-sdk/react/agent` 0.1.0-beta.24 exposes named UI SDK controls through WebMCP. When the browser provides `document.modelContext.registerTool`, the app loads the bridge at idle and registers `snapshot`, `query` and `act`. Its registry includes controls already mounted at that point. The tests verify late registration, the WebMCP tools, and named controls and actions across the region, phone and dialog views.
 
 Vitest Browser Mode loads `tests/setup/ui-sdk-strict.ts` to turn UI SDK accessibility diagnostics into test failures. Tests use the same React components and keyboard, focus and dialog behavior as the app.
 

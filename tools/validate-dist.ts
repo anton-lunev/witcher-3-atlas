@@ -30,6 +30,7 @@ import {
   WorldViewFile,
 } from "../src/data/schema.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
+import { checkBundle } from "./initial-assets.ts";
 import { contentHash } from "./hash.ts";
 import { type PageOptions, routePages } from "./route-pages.ts";
 import { checkPublished, checkWorkerRoutes } from "./validate-seo.ts";
@@ -793,6 +794,7 @@ if (import.meta.main) {
   if (lstatSync(join(dist, "pages/site.json"), { throwIfNoEntry: false }) === undefined)
     problems.push("not prerendered: run pnpm run build");
   else {
+    problems.push(...checkBundle(dist));
     const routes = checkWorkerRoutes(dist, "wrangler.json");
     if (routes !== undefined) problems.push(routes);
   }

@@ -5,12 +5,22 @@ import {
   activeLocaleAtom,
   bestiaryAtom,
   bestiaryStringsAtom,
+  featuredContainersAtom,
+  featuresAtom,
+  interiorsAtom,
+  legendAtom,
   lootAtom,
+  merchantsAtom,
+  monstersAtom,
+  pinSymbolsAtom,
+  questsAtom,
   regionAtom,
   searchAtom,
+  stringsAtom,
 } from "../data/atlas-data.ts";
 import { onIntent } from "../data/prefetch.ts";
 import type { RegionId } from "../data/schema.ts";
+import type { EntityType } from "../seo/site.ts";
 import { loadPanelSheet } from "./panel-sheet-loader.ts";
 
 export const loadItemPanels = () => import("../items/lazy-panels.ts");
@@ -34,10 +44,35 @@ export function warm(chunk: Promise<unknown>): void {
   void chunk.catch(() => undefined);
 }
 
-export function prepareRegion(registry: Registry, id: RegionId): void {
+export function prepareRegion(
+  registry: Registry,
+  id: RegionId,
+  page: "region" | EntityType | "intent" = "intent",
+): void {
   warm(import("../routes/RegionRoute.tsx"));
   warm(loadMap());
   registry.get(regionAtom(id));
+  // Limit speculative reads to the manifest. A direct visit also needs the map's initial layers.
+  if (page === "intent") return;
+  registry.get(stringsAtom(registry.get(activeLocaleAtom)));
+  registry.get(featuresAtom(id));
+  registry.get(legendAtom);
+  registry.get(pinSymbolsAtom);
+  registry.get(interiorsAtom(id));
+  registry.get(questsAtom(id));
+  registry.get(featuredContainersAtom(id));
+  registry.get(merchantsAtom(id));
+  registry.get(bestiaryAtom);
+  registry.get(monstersAtom(id));
+  if (page === "region") return;
+  registry.get(lootAtom);
+  if (page === "bestiary") {
+    warm(loadEntry());
+    registry.get(bestiaryStringsAtom(registry.get(activeLocaleAtom)));
+  } else {
+    warm(loadItemDialog());
+    registry.get(searchAtom);
+  }
 }
 
 export function useRegionIntent() {

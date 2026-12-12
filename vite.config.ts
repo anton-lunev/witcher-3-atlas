@@ -6,10 +6,30 @@ import { defineConfig } from "vite";
 
 export default defineConfig(({ isSsrBuild }) => ({
   // The prerender bundle needs no copy of the game data.
-  ...(isSsrBuild === true
-    ? { build: { copyPublicDir: false } }
-    : // The performance harness maps profile hotspots back to source files (docs/performance.md).
-      { build: { sourcemap: process.env["ATLAS_SOURCEMAP"] === "1" } }),
+  build:
+    isSsrBuild === true
+      ? { copyPublicDir: false }
+      : {
+          // The performance harness maps profile hotspots back to source files (docs/performance.md).
+          sourcemap: process.env["ATLAS_SOURCEMAP"] === "1",
+          manifest: true,
+          rolldownOptions: {
+            output: {
+              codeSplitting: {
+                // Consolidate only shared static imports. Lazy routes keep their own dependencies.
+                groups: [
+                  {
+                    name: "effect",
+                    test: /node_modules\/effect\//u,
+                    tags: ["$initial"],
+                    priority: 2,
+                  },
+                  { name: "startup", tags: ["$initial"], minShareCount: 2, priority: 1 },
+                ],
+              },
+            },
+          },
+        },
   plugins: [
     react({ compiler: true }),
     tailwindcss(),

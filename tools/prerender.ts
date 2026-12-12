@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Schema } from "effect";
+import { RegionManifest, type WorldViewFile } from "../src/data/schema.ts";
 import type { Locale } from "../src/i18n/locales.ts";
 import type { EntryRecord, EntryShard, HeadShard, SeoPage } from "../src/seo/page-data.ts";
 import {
@@ -29,6 +30,7 @@ import {
 } from "../src/seo/site.ts";
 import { aliasesOf, EMPTY_BOOK, SlugBook } from "../src/seo/slugs.ts";
 import { entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
+import { initialAssets, type InitialRoute } from "./initial-assets.ts";
 import { writeRoutePages } from "./route-pages.ts";
 
 // The server bundle's API (src/seo/entry-server.tsx), as built by `vite build --ssr`.
@@ -113,6 +115,57 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const shell = readFileSync(kept, "utf8");
   checkTemplate(shell);
   const template = shell.replace("</head>", () => `  ${siteMeta(site, origin)}\n  </head>`);
+  // Separate module scripts let the browser yield between evaluating shared chunks and hydration.
+  const startup = [...template.matchAll(/<link rel="modulepreload" crossorigin href="([^"]+)">/gu)]
+    .map(([, src]) => `<script type="module" crossorigin src="${src}"></script>`)
+    .join("\n    ");
+  const main = template.match(/<script type="module"[^>]*><\/script>/u)?.[0];
+  if (main === undefined) throw new Error("Missing app module");
+  const appTemplate = template
+    .replace(/<link rel="modulepreload" crossorigin href="[^"]+">\s*/gu, "")
+    .replace(main, "");
+
+  const assetsFor = initialAssets(dist);
+  const routeTemplate = (
+    route: InitialRoute,
+    lang: Locale,
+    region?: string,
+    world?: WorldViewFile,
+  ) => {
+    const styles: Array<string> = [];
+    const tags: Array<string> = [];
+    for (const file of assetsFor(route, lang, false).extra) {
+      if (file.endsWith(".css"))
+        styles.push(`<link rel="stylesheet" crossorigin href="/${escapeHtml(file)}">`);
+      else tags.push(`<link rel="modulepreload" crossorigin href="/${escapeHtml(file)}">`);
+    }
+    const { entry } = inputs;
+    const data = ["atlas.json", entry.uiElements];
+    if (lang !== "en" || region !== undefined || route === "home")
+      data.push(entry.locales.find((locale) => locale.tag === lang)?.strings);
+    if (region !== undefined) {
+      const path = entry.regions.find((item) => item.id === region)?.manifest;
+      if (path === undefined) throw new Error(`Missing region ${region}`);
+      const manifest = Schema.decodeUnknownSync(RegionManifest)(read(path));
+      data.push(
+        path,
+        posix.join(posix.dirname(path), manifest.files.features),
+        entry.legend,
+        entry.pinSymbols,
+      );
+    }
+    if (world !== undefined) data.push(entry.worldView);
+    if (world?.hubs.some((hub) => entry.regions.some((item) => item.id === hub.region))) {
+      data.push(entry.completion);
+    }
+    for (const path of data)
+      if (path !== undefined)
+        tags.push(`<link rel="preload" as="fetch" crossorigin href="/${escapeHtml(path)}">`);
+    // Both stylesheets block paint. Queue them before the scripts and module preloads.
+    const links = [...styles, startup, main, ...tags].join("\n    ");
+    return appTemplate.replace("</head>", () => links + "\n  </head>");
+  };
+
   // Every page of the app is a file; English under /en leaves no unprefixed one.
   writeRoutePages(dist, { design: false });
   if (site.englishPrefix)
@@ -131,7 +184,14 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const hubs = server.hubPages(inputs, read);
   for (const hub of hubs) {
     const { root, scripts } = await server.renderHub(hub, site);
-    const html = documentHtml(template, {
+    const route = hub.page.body?.kind ?? (hub.seed.home === undefined ? "about" : "home");
+    const hubTemplate = routeTemplate(
+      route,
+      hub.page.head.lang,
+      hub.seed.region,
+      hub.seed.home?.world,
+    );
+    const html = documentHtml(hubTemplate, {
       lang: hub.page.head.lang,
       head: `${headTags(hub.page, origin)}\n    ${fontsOf(hub.page.head.lang)}`,
       root,
@@ -150,7 +210,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     for (const region of inputs.entry.regions) {
       const { root, scripts } = await server.renderFrame(lang, region.id, site);
       if (h1Count(root) !== 0) throw new Error(`The ${lang} frame of ${region.id} has a heading`);
-      regions[region.id] = documentHtml(template, {
+      regions[region.id] = documentHtml(routeTemplate("region", lang, region.id), {
         lang,
         head: `${FRAME_SLOTS.head}\n    ${fontsOf(lang)}`,
         root,
@@ -160,12 +220,18 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     }
     const missing = await server.renderNotFound(lang, site);
     // A missing address must not boot the map, which would replace the error with a region.
-    const page = documentHtml(template.replace(/<script type="module"[^>]*><\/script>\s*/gu, ""), {
-      lang,
-      head: `<title>${escapeHtml(server.notFoundTitle(lang))}</title>\n    <meta name="robots" content="noindex" />\n    ${fontsOf(lang)}`,
-      root: missing.root,
-      scripts: "",
-    });
+    const page = documentHtml(
+      template.replace(
+        /(?:<script type="module"[^>]*><\/script>|<link rel="modulepreload"[^>]*>)\s*/gu,
+        "",
+      ),
+      {
+        lang,
+        head: `<title>${escapeHtml(server.notFoundTitle(lang))}</title>\n    <meta name="robots" content="noindex" />\n    ${fontsOf(lang)}`,
+        root: missing.root,
+        scripts: "",
+      },
+    );
     notFound.set(lang, page);
     const fallback = inputs.entry.regions[0]?.id;
     frames.set(lang, {

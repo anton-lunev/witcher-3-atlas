@@ -14,6 +14,28 @@ import { fill, wait } from "./browser.ts";
 // history.length can stay the same or shrink even as this frame moves forward one step.
 export const historyIndex = (): number => window.navigation.currentEntry!.index;
 
+// An objective pushes its coordinates, then moveend replaces them with the panel-adjusted centre.
+// The browser can deliver the click result after both writes.
+export const expectObjectivePush = async (choose: () => Promise<unknown>, x: string, y: string) => {
+  const controller = new AbortController();
+  try {
+    const pushed = new Promise<URLSearchParams>((resolve) => {
+      window.navigation.addEventListener(
+        "currententrychange",
+        (event) => {
+          if (event.navigationType === "push") resolve(new URLSearchParams(location.search));
+        },
+        { signal: controller.signal },
+      );
+    });
+    await choose();
+    const search = await pushed;
+    expect([search.get("x"), search.get("y")]).toEqual([x, y]);
+  } finally {
+    controller.abort();
+  }
+};
+
 let savedUrl = "";
 /** Remembers the page's URL; call from `beforeEach`. */
 export const saveUrl = (): void => {

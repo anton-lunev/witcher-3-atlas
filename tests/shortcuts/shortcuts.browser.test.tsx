@@ -211,6 +211,10 @@ test("the help lists every shortcut with its key, and its checkbox stores the ch
   ]);
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
   await expect.element(box).toBeChecked();
+  // On narrow screens the checkbox starts below the dialog's scrollport.
+  await expect.element(help).toHaveFocus();
+  await document.fonts.ready;
+  box.element().scrollIntoView({ block: "center" });
   await box.click();
   await expect.element(box).not.toBeChecked();
   expect(localStorage.getItem("atlas.singleKeyShortcuts")).toBe("false");
