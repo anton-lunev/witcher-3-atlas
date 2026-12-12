@@ -42,6 +42,12 @@ jobs:
         env:
           # The step above built dist/, so the test server only previews it.
           ATLAS_PREBUILT: "1"
+      # The SEO suite needs the Worker in front of the same build: Playwright starts
+      # `wrangler dev`, which runs locally with no Cloudflare login and no Worker name.
+      - run: pnpm exec playwright test e2e/seo.spec.ts
+        env:
+          ATLAS_PREBUILT: "1"
+          ATLAS_SEO: "1"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -384,6 +384,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         { depotPath: "game/hub_pins/novigrad.w2em", expansion: "base" },
       ],
       questPinFiles: ["dlc/ep1/data/game/hub_pins/novigrad.w2qm", "game/hub_pins/novigrad.w2qm"],
+      worlds: ["levels/novigrad/novigrad.w2w"],
     });
     expect(byId.get("white-orchard")).toMatchObject({
       gameWorld: "prolog_village",
@@ -587,11 +588,12 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 5268, emitted: 5268, skipped: [] },
+      { family: "strings", found: 5950, emitted: 5950, skipped: [] },
     ]);
     const art = ["bestiary-art", "gwent-art", "item-icons", "quest-items"];
     // With Velen and Novigrad in detail; every picture a card or a shown item names decodes.
     // One bestiary texture is blank: Pixies' black icon (docs/data-sources.md, Bestiary, Art).
+    // Every catalogue item's icon is read; 75 name a texture the cache lacks (Item icons, Gaps).
     expect(coverage.sources.filter((source) => art.includes(source.family))).toEqual([
       {
         family: "bestiary-art",
@@ -600,12 +602,17 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         skipped: [{ reason: "blank", count: 1 }],
       },
       { family: "gwent-art", found: 228, emitted: 228, skipped: [] },
-      { family: "item-icons", found: 1790, emitted: 1790, skipped: [] },
+      {
+        family: "item-icons",
+        found: 4035,
+        emitted: 3960,
+        skipped: [{ reason: "not in the texture cache", count: 75 }],
+      },
       {
         family: "quest-items",
-        found: 232,
-        emitted: 174,
-        skipped: [{ reason: "no one quest checks, takes or is coded in the item", count: 58 }],
+        found: 250,
+        emitted: 181,
+        skipped: [{ reason: "no one quest checks, takes or is coded in the item", count: 69 }],
       },
     ]);
     expect(
@@ -613,9 +620,16 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ).toEqual([
       "dlc/bob/data/gameplay/gui_new/icons/monsters/bestiary_dark_pixie.png: blank: its brightest 1 % reaches 13 over black",
     ]);
-    // 7 of pins and 7 of Gwent players, whose `~n` the merchants resolver numbers.
-    expect(coverage.collisions).toHaveLength(14);
-    expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(32);
+    // 7 of pins, 7 of Gwent players, whose `~n` the merchants resolver numbers, and 84 of
+    // Velen's community monster spawns, numbered by file (docs/data-sources.md, Communities).
+    const collisionKinds = coverage.collisions.map((collision) => collision.kind);
+    expect(collisionKinds).toHaveLength(98);
+    expect(
+      ["Community", "GwentPlayer", "TreasureHuntMappin", "Whetstone", "NoticeBoard"].map(
+        (kind) => collisionKinds.filter((each) => each === kind).length,
+      ),
+    ).toEqual([84, 7, 4, 2, 1]);
+    expect(coverage.collisions.flatMap((collision) => collision.ids)).toHaveLength(308);
     expect(coverage.unresolved.filter((row) => row.kind === "pin-custom-name")).toEqual([
       {
         kind: "pin-custom-name",
@@ -635,8 +649,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ]);
 
     // 4 are the titles of quests that only another quest's `after` names; 757 are the item
-    // tooltips' and the Gwent cards' words.
-    expect(Object.keys(strings.strings)).toHaveLength(5268);
+    // tooltips' and the Gwent cards' words. Since 2026-12-10 also 375 names of the creatures and
+    // people whose drops the loot file lists, 171 of the bestiary's entries, families, signs,
+    // traits and contracts, 68 of the game's interface texts, and 68 more item and quest names.
+    expect(Object.keys(strings.strings)).toHaveLength(5950);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
@@ -764,7 +780,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ["Won", "Stock", "Container", "Quest"].map(
         (tag) => sourceTags.filter((each) => each === tag).length,
       ),
-    ).toEqual([47, 72, 5, 7]);
+    ).toEqual([47, 72, 7, 7]);
     const prodigy = gwent.players.find((player) => player.id === "cg100_01_card_prodigy");
     expect(prodigy?.features).toEqual(["velen-novigrad/GwentPlayer/cg100_01_card_prodigy"]);
     expect(prodigy?.games.map((game) => [game.deck, game.rewards])).toEqual([
@@ -850,8 +866,33 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       ["isengrim", "zoltan"].map((id) => gwent.cards.find((c) => c.id === id)?.sources),
     ).toEqual([[], []]);
-    // A Gwent player's first template names a string the English table lacks; only the name used is marked.
-    expect(coverage.unresolved.filter((row) => row.kind === "string")).toEqual([]);
+    // A Gwent player's first template names a string the English table lacks; only the name used is
+    // marked. Four Blood and Wine readables' description keys name strings the table lacks
+    // (`ff701_notice`, `mq7015_contract`, `sq701_registration_note`, `sq701_vivienne_note`).
+    expect(
+      coverage.unresolved.filter((row) => row.kind === "string").map(({ reference }) => reference),
+    ).toEqual(["1126960", "1137949", "1206860", "1206863"]);
+    // Two debug journals hunt Katakans and Werewolves under titles no table holds (Bestiary, Contracts).
+    expect(coverage.unresolved.filter((row) => row.kind === "bestiary-quest")).toEqual([
+      {
+        kind: "bestiary-quest",
+        reference: "gameplay/journal/quests/biddebugquest.journal",
+        reason: "its title, string 362517, has no English text",
+      },
+      {
+        kind: "bestiary-quest",
+        reference: "gameplay/journal/quests/biddebugquest2.journal",
+        reason: "its title, string 390062, has no English text",
+      },
+    ]);
+    expect(
+      coverage.unresolved
+        .filter((row) => row.kind === "bestiary-weakness")
+        .map(({ reason }) => reason),
+    ).toEqual(Array(3).fill("Chain Proto is no item the loot file defines"));
+    // The templates whose own entry wins over the kill rule's (Bestiary, The join).
+    expect(coverage.unresolved.filter((row) => row.kind === "monster-template")).toHaveLength(27);
+    expect(coverage.unresolved.filter((row) => row.kind === "item-icon")).toHaveLength(75);
 
     const legend = Schema.decodeUnknownSync(LegendFile)(readJson(join(first, entry.legend)));
     expect(legend.pinTypes).toHaveLength(35);
@@ -918,10 +959,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     ).toEqual([
       {
         family: "containers",
-        found: 10698,
-        emitted: 10104,
+        found: 10699,
+        emitted: 10192,
         skipped: [
-          { reason: "no-loot-param", count: 200 },
+          { reason: "no-loot-param", count: 113 },
           { reason: "repeats a container of the same class and GUID", count: 1 },
           { reason: "repeats its template within 0.1 m", count: 375 },
           { reason: "unknown-loot-name", count: 18 },
@@ -930,10 +971,10 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       {
         family: "containers",
         region: "velen-novigrad",
-        found: 10698,
-        emitted: 10104,
+        found: 10699,
+        emitted: 10192,
         skipped: [
-          { reason: "no-loot-param", count: 200 },
+          { reason: "no-loot-param", count: 113 },
           { reason: "repeats a container of the same class and GUID", count: 1 },
           { reason: "repeats its template within 0.1 m", count: 375 },
           { reason: "unknown-loot-name", count: 18 },
@@ -963,16 +1004,16 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       {
         family: "items",
         found: 4949,
-        emitted: 2620,
+        emitted: 2738,
         skipped: [
           { reason: "defined again in a later file", count: 16 },
-          { reason: "in no loot table", count: 2313 },
+          { reason: "in no loot table", count: 2195 },
         ],
       },
       {
         family: "loot-tables",
-        found: 1977,
-        emitted: 1963,
+        found: 2341,
+        emitted: 2327,
         skipped: [{ reason: "defined again in a later file", count: 14 }],
       },
     ]);
@@ -997,11 +1038,11 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect(
       count(containers.containers.flatMap((row) => row.notable?.map((rule) => rule._tag) ?? [])),
     ).toEqual({
-      GuaranteedTreasure: 110,
-      PinnedByGame: 117,
+      GuaranteedTreasure: 194,
+      PinnedByGame: 144,
       TreasureHunt: 34,
     });
-    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(181);
+    expect(containers.containers.filter((row) => row.notable !== undefined)).toHaveLength(292);
     // One-entry unique tables without a chance always give their item (Container loot, Randomness).
     // The item ID Aerondight is named Maugrim (`item_name_maugrim`): two Velen chests hold it here and
     // a third in Skellige. Blood and Wine's sword, `Aerondight EP2`, is in no loot table.
@@ -1040,7 +1081,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "ep1_poi_09_cont.w2ent",
       "ep1_poi_09_cont.w2ent",
     ]);
-    // Every hollow tree and beehive pin gets the loot of its container, and no container makes a second pin.
+    // Every hollow tree and beehive pin gets the loot of its container, a nest pin its nest's, and no
+    // container makes a second pin.
     const pinned = containers.containers.flatMap((row) => row.pins ?? []);
     expect(new Set(pinned).size).toBe(pinned.length);
     expect(count(pinned.map((id) => id.split("/")[1] ?? ""))).toEqual({
@@ -1049,6 +1091,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       BossAndTreasure: 33,
       Contraband: 4,
       HollowTree: 215,
+      MonsterNest: 27,
       PlayerStash: 2,
       RescuingTown: 3,
       SpoilsOfWar: 3,
@@ -1057,14 +1100,16 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     expect([herbs.kinds.length, herbs.points.x.length, herbs.inside.length]).toEqual([
       31, 16606, 661,
     ]);
-    expect([loot.tables.length, loot.items.length]).toEqual([1963, 2620]);
+    // Since 2026-12-11 also 331 people's drops, 23 fixed container inventories and 10 tables of
+    // quest-placed items, every entry of which is given on its own.
+    expect([loot.tables.length, loot.items.length]).toEqual([2327, 2738]);
     expect(
       count(loot.tables.flatMap((table) => table.entries.map((entry) => entry.odds._tag))),
     ).toEqual({
-      Guaranteed: 1638,
+      Guaranteed: 1942,
       Pool: 6780,
-      Stated: 5432,
-      Unstated: 588,
+      Stated: 5438,
+      Unstated: 1087,
     });
     expect(
       [
@@ -1353,6 +1398,8 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     // The kinds are checked one at a time; this catches a kind no check expects.
     expect([...new Set(unresolvedKinds)].toSorted()).toEqual([
       "bestiary-art",
+      "bestiary-quest",
+      "bestiary-weakness",
       "container-loot-table",
       "gwent-deck",
       "gwent-game",
@@ -1362,15 +1409,18 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       "interior-picture-fit",
       "interior-scale",
       "interior-texture",
+      "item-icon",
       "item-name",
       "items-plus",
       "loot-item",
       "merchant",
+      "monster-template",
       "pin-custom-name",
       "quest",
       "quest-outside-map",
       "quest-pin",
       "quest-start",
+      "string",
     ]);
     expect(
       [

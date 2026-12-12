@@ -144,3 +144,73 @@ test("a missing paragraph and weakness are listed, and a missing name string exc
     "bestiary-weakness",
   ]);
 });
+
+test("a contract without an English title is omitted and reported once per affected entry", () => {
+  const build = (english: ReadonlyMap<number, string>, contracts = sources.contracts) => {
+    const coverage = createCoverage();
+    const file = buildBestiary(
+      { coverage, useString: (id) => decodeStringId(String(id)), useKey: () => undefined },
+      {
+        sources: { ...sources, contracts },
+        english,
+        rules: { rules: [], aliases: new Map() },
+        templates: {
+          joins: new Map(),
+          drops: new Map(),
+          uncertain: new Map(),
+          droppers: new Map(),
+          loot: new Map(),
+          read: 0,
+        },
+        art: new Map(),
+        tables: new Set(),
+        items: new Set(),
+      },
+      (id) => decodeStringId(String(id)),
+    );
+    const hound = file.entries.find(({ id }) => id === HOUND_GUID);
+    const rows = coverage
+      .build("fixture")
+      .unresolved.filter(({ kind }) => kind === "bestiary-quest");
+    return { hound, entries: file.entries, quests: file.quests, rows };
+  };
+  const quest = "A0000000-00000000-00000000-00000002";
+  const titled = build(
+    new Map([
+      [9001102, "Hound"],
+      [9000413, "Contract: Hound"],
+    ]),
+  );
+  expect(titled.hound?.quests).toEqual([quest]);
+  expect(titled.quests).toEqual([{ id: quest, titleStringId: "9000413" }]);
+  expect(titled.rows).toEqual([]);
+  // Two of the game's debug journals hunt Katakans and Werewolves under a title no table holds.
+  for (const english of [
+    new Map([[9001102, "Hound"]]),
+    new Map([
+      [9001102, "Hound"],
+      [9000413, " "],
+    ]),
+  ]) {
+    const untitled = build(english);
+    expect(untitled.hound?.quests).toEqual([]);
+    expect(untitled.quests).toEqual([]);
+    expect(untitled.rows).toEqual([
+      {
+        kind: "bestiary-quest",
+        reference: "dlc/ep1/journal/quests/fixture_contract.journal",
+        reason: "its title, string 9000413, has no English text",
+      },
+    ]);
+  }
+  const shared = build(
+    new Map([
+      [9001101, "Wolf"],
+      [9001102, "Hound"],
+    ]),
+    new Map(sources.contracts).set(WOLF_GUID, new Set([quest])),
+  );
+  expect(shared.entries.map(({ quests }) => quests)).toEqual([[], []]);
+  expect(shared.quests).toEqual([]);
+  expect(shared.rows).toHaveLength(2);
+});
