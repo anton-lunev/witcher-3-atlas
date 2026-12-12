@@ -1,8 +1,9 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { memoize } from "effect/Function";
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { markMilestone } from "../lib/milestones.ts";
 import {
   CONTAINER_PIN,
   containerFilters,
@@ -118,6 +119,7 @@ export function CatalogFilters(props: {
   const hideCounts = useAtomValue(hideLegendCountsAtom);
   const progress = useAtomValue(progressAtom);
   const { catalog, art, strings } = props;
+  useEffect(() => markMilestone("atlas:panel-interactive"), []);
   const iconOf = (id: string) => {
     const symbol = art?.symbols.get(id);
     return symbol === undefined ? undefined : <LegendIcon symbol={symbol} />;

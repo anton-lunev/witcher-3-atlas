@@ -18,7 +18,10 @@
     "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm test",
     "extract": "node tools/extract/cli.ts",
     "fidelity": "node tools/fidelity/run.ts",
-    "data:fixtures": "node tools/fixtures/build.ts --out .fixture-game && node tools/extract/cli.ts --game-root .fixture-game --detail-regions fixture-land"
+    "perf": "node tools/perf/run.ts",
+    "perf:shape": "node tools/perf/shape.ts",
+    "data:fixtures": "node tools/fixtures/build.ts --out .fixture-game && node tools/extract/cli.ts --game-root .fixture-game --detail-regions fixture-land",
+    "data:fixtures:real-scale": "pnpm run data:fixtures && node tools/fixtures/scale.ts --scale real --data public"
   },
   "dependencies": {
     "@effect/atom-react": "4.2.1",

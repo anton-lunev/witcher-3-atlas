@@ -219,7 +219,12 @@ const loadJoinSources = (registry: AtomRegistry.AtomRegistry) =>
 
 // Read only while a save is joined or a stored source needs a re-join.
 export const joinIndexAtom = atlasRuntime.atom((get) =>
-  Effect.map(loadJoinSources(get.registry), buildJoinIndex),
+  Effect.map(loadJoinSources(get.registry), (sources) => {
+    const start = performance.now();
+    const index = buildJoinIndex(sources);
+    performance.measure("atlas:save-join-index", { start });
+    return index;
+  }),
 );
 
 export const atlasBuildAtom = atlasRuntime.atom(

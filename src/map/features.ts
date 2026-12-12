@@ -11,6 +11,7 @@ import VectorSource from "ol/source/Vector";
 import type RBush from "ol/structs/RBush";
 import type Style from "ol/style/Style";
 import { plainGameText } from "../data/names.ts";
+import { markMilestone } from "../lib/milestones.ts";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
 import { type IndoorAt, levelShown } from "../interiors/plans.ts";
 import type { Filters } from "../state/preferences.ts";
@@ -621,6 +622,12 @@ export function createFeatureLayer(
     renderBuffer: PIN_RENDER_BUFFER,
     style: (feature) => (cluster.motion?.hidden.has(feature) ? undefined : styleOf(state, feature)),
   });
+  const pinsDrawn = () => {
+    if ((cluster.getSource()?.getFeatures().length ?? 0) === 0) return;
+    layer.un("postrender", pinsDrawn);
+    markMilestone("atlas:pins-drawn");
+  };
+  layer.on("postrender", pinsDrawn);
   layer.on("postrender", (event) => {
     const { frameState } = event;
     if (cluster.motion === undefined || frameState === undefined) return;

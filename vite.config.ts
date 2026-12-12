@@ -6,7 +6,10 @@ import { defineConfig } from "vite";
 
 export default defineConfig(({ isSsrBuild }) => ({
   // The prerender bundle needs no copy of the game data.
-  ...(isSsrBuild === true ? { build: { copyPublicDir: false } } : {}),
+  ...(isSsrBuild === true
+    ? { build: { copyPublicDir: false } }
+    : // The performance harness maps profile hotspots back to source files (docs/performance.md).
+      { build: { sourcemap: process.env["ATLAS_SOURCEMAP"] === "1" } }),
   plugins: [
     react({ compiler: true }),
     tailwindcss(),

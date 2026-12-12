@@ -1,6 +1,6 @@
 import { Array as Arr, Schema } from "effect";
-import { Projection } from "ol/proj";
-import TileGrid from "ol/tilegrid/TileGrid";
+import { Projection } from "ol/proj.js";
+import TileGrid from "ol/tilegrid/TileGrid.js";
 import {
   ControlPoint,
   TileLayer,
