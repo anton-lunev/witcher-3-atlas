@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Input } from "@ui-sdk/react/input";
+import { FilterInput } from "../ui/FilterInput.tsx";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -76,8 +76,7 @@ export function BestiaryBrowser(props: {
         <>
           <div className={PANEL_TOOLS}>
             <div className={FIELD_FRAME}>
-              <Input
-                type="search"
+              <FilterInput
                 aria-label={t("monster.browse.nameFilter")}
                 placeholder={t("monster.browse.nameFilter")}
                 value={query}

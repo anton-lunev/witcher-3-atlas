@@ -1,3 +1,4 @@
+import { isDismissKey } from "../shortcuts/escape.ts";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
@@ -85,7 +86,7 @@ export function GuideLinksSetting(): ReactNode {
       onOpenChange={setOpen}
       // Escape folds the open list first, as it closes the other panels, before it reaches the map.
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || !open) return;
+        if (!isDismissKey(event.nativeEvent) || !open) return;
         event.preventDefault();
         event.stopPropagation();
         setOpen(false);

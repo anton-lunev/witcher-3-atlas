@@ -7,7 +7,9 @@ export function MapShortcuts(props: {
   useHotkeys(
     shortcuts.map((shortcut) => ({
       hotkey: shortcut.hotkey,
-      callback: () => props.handlers[shortcut.id]?.(),
+      callback: (event) => {
+        if (shortcut.id !== "close" || !event.repeat) props.handlers[shortcut.id]?.();
+      },
       options: { enabled: props.handlers[shortcut.id] !== undefined, meta: { name: shortcut.id } },
     })),
   );

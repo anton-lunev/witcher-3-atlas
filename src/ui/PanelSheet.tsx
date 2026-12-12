@@ -5,8 +5,9 @@ import {
   DrawerTitle,
   type SnapPoint,
 } from "@ui-sdk/react/drawer";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { isDismissKey } from "../shortcuts/escape.ts";
 import { HALF, PEEK } from "./MapPanels.tsx";
 
 const SNAP_POINTS: Array<SnapPoint> = [PEEK, HALF, 1];
@@ -21,6 +22,15 @@ export interface PanelSheetProps {
 
 export function PanelSheet(props: PanelSheetProps): ReactNode {
   const { t } = useTranslation();
+  const sheet = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (props.snap !== PEEK) return;
+    const panel = document.activeElement?.closest('[role="tabpanel"]');
+    if (panel && sheet.current?.contains(panel))
+      sheet.current
+        .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+        ?.focus({ preventScroll: true });
+  }, [props.snap]);
   return (
     // Always open and never modal: the map stays usable beside it, and it rests at its peek.
     <Drawer
@@ -34,15 +44,15 @@ export function PanelSheet(props: PanelSheetProps): ReactNode {
       onSnapPointChange={props.onSnapChange}
     >
       <DrawerContent
+        ref={sheet}
         initialFocus="none"
-        onKeyDownCapture={(event) => {
+        onKeyDown={(event) => {
           const target = event.target;
           if (!(target instanceof Element)) return;
           const own = target.closest('[role="dialog"]');
           if (
-            event.key !== "Escape" ||
+            !isDismissKey(event.nativeEvent) ||
             event.currentTarget.querySelector('[role="tooltip"][data-open]') !== null ||
-            event.nativeEvent.isComposing ||
             props.onEscape === undefined ||
             own !== event.currentTarget ||
             target.closest(

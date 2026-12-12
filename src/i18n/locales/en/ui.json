@@ -45,6 +45,8 @@
     "notFound": "There is no such region.",
     "loadFailed": "The region could not be loaded.",
     "switch": "{{name}}, choose another region",
+    "currentMap": "Current map",
+    "viewHere": "Go to this area on the current map",
     "skipToMap": "Skip to map"
   },
   "map": {
@@ -255,8 +257,8 @@
     "singleKeys": "Single-key shortcuts",
     "search": "Go to the search field",
     "searchPalette": "Go to the search field, even from another field",
-    "close": "Close the card or the filter panel, or clear the selection",
-    "filters": "Open or close the filter panel",
+    "close": "Clear a search, close a card or view, or lower the panels",
+    "filters": "Toggle filters on phones and small tablets",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "nextPin": "Next pin or quest start in view, while the map has focus",

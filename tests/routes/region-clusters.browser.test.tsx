@@ -227,6 +227,12 @@ test("Escape closes only the card, with the focus on the map or in the card", as
   await userEvent.click(map(), at(200, 200, 2));
   await expect.element(shown).toBeVisible();
   expect(document.activeElement).toBe(map().element());
+  map()
+    .element()
+    .dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }),
+    );
+  await expect.element(shown).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(shown).not.toBeInTheDocument();
   expect(sel()).toBe(west);

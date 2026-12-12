@@ -317,9 +317,10 @@ test("in a list that does not scroll, Down moves the active option without scrol
   }
 });
 
-test("after a choice, Escape clears the field and reaches the page", async () => {
+test("after a choice, Escape clears the field before reaching the page", async () => {
   await mount();
   await field().fill("quay");
+  await expect.element(option("Old Quay")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.element(field()).toHaveValue("Old Quay");
   const onPageKeyDown = vi.fn();
@@ -327,6 +328,8 @@ test("after a choice, Escape clears the field and reaches the page", async () =>
   try {
     await userEvent.keyboard("{Escape}");
     await expect.element(field()).toHaveValue("");
+    expect(onPageKeyDown).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
     expect(onPageKeyDown).toHaveBeenCalledOnce();
   } finally {
     document.removeEventListener("keydown", onPageKeyDown);
@@ -748,6 +751,10 @@ test("Escape that ends an input method's composition leaves the field alone", as
     .dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }),
     );
+  await expect.element(field()).toHaveValue("fixture");
+  field()
+    .element()
+    .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 229, bubbles: true }));
   await expect.element(field()).toHaveValue("fixture");
 });
 

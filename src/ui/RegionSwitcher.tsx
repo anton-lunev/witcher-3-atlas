@@ -1,8 +1,8 @@
 import { useRegionIntent } from "./prepare.ts";
-import { Link } from "@tanstack/react-router";
+import { createLink } from "@tanstack/react-router";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { successOf, useOptionalDataAtom, worldViewAtom } from "../data/atlas-data.ts";
 import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
@@ -13,6 +13,14 @@ import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { useTruncatedTitle } from "./truncated-title.ts";
 
 type Region = AtlasEntry["regions"][number];
+
+// Router matches every link to the same map, including links to a specific camera.
+const Destination = createLink(function Destination({
+  currentMap,
+  ...props
+}: ComponentProps<"a"> & { readonly currentMap: boolean }) {
+  return <a {...props} aria-current={currentMap ? "page" : undefined} />;
+});
 
 export function RegionSwitcher(props: {
   readonly current: RegionId;
@@ -29,6 +37,8 @@ export function RegionSwitcher(props: {
   const world = successOf(useOptionalDataAtom(opened, worldViewAtom));
   // As the world view lists them: Velen's two hubs are two entries, each with its own camera.
   const places = opened ? worldPlaces(world?.hubs ?? [], props.regions, props.strings) : [];
+  const here = places.filter((place) => place.region === props.current);
+  const map = here.find((place) => place.hub?.camera === undefined) ?? here[0];
   return (
     <div className="min-w-0 lg:flex-1">
       <h2 className="sr-only">{props.name}</h2>
@@ -54,7 +64,7 @@ export function RegionSwitcher(props: {
           className={`${CONTROL_FRAME} max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`}
         >
           {places.map(({ key, region, hub, name }) => {
-            const current = region === props.current;
+            const current = key === map?.key;
             // The first hub reuses its region's row so loading the hub data keeps menu focus.
             const value =
               places.find((place) => place.region === region)?.key === key
@@ -69,12 +79,12 @@ export function RegionSwitcher(props: {
                 key={value}
                 value={value}
                 render={
-                  <Link
+                  <Destination
                     to="/$region"
                     {...intent(region)}
                     params={{ region }}
                     search={hub?.camera ?? {}}
-                    aria-current={current ? "page" : undefined}
+                    currentMap={current}
                   />
                 }
                 className="w3-sel-map flex min-h-12 cursor-pointer items-center gap-2.5 bg-w3-list-band px-2.5 py-1 transition-colors ease-out w3-type-row hover:bg-w3-row-hover hover:text-w3-bright aria-[current=page]:text-w3-bright data-[highlighted]:after:visible"
@@ -93,7 +103,11 @@ export function RegionSwitcher(props: {
                   <span>{name}</span>
                   {sharing.length === 0 ? null : (
                     <span className="text-w3-sub w3-type-counter">
-                      {t("home.card.shared", { names: formatList(sharing, i18n.language) })}
+                      {region !== props.current
+                        ? t("home.card.shared", { names: formatList(sharing, i18n.language) })
+                        : current
+                          ? t("region.currentMap")
+                          : t("region.viewHere")}
                     </span>
                   )}
                 </span>

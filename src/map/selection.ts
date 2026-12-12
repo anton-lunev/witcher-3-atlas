@@ -1,3 +1,4 @@
+import { isDismissKey } from "../shortcuts/escape.ts";
 import Feature, { type FeatureLike } from "ol/Feature";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
 import type OlMap from "ol/Map";
@@ -502,7 +503,7 @@ export function attachMapInteractions(
     clearHover();
   };
   const onDocumentKey = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (!isDismissKey(event) || event.defaultPrevented) return;
     // The dialog may close during the keydown before the event reaches this listener.
     const fromDialog = event
       .composedPath()

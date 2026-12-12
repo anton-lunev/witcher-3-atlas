@@ -1,3 +1,4 @@
+import { isDismissKey } from "../shortcuts/escape.ts";
 // The entry dialog an entry's page carries outside the app's root (src/seo/page-html.ts): the same
 // component's markup, shown until the app's own dialog renders over it.
 export const SERVER_ENTRY_ID = "atlas-entry";
@@ -16,7 +17,7 @@ export function bindServerEntry(close: () => void): void {
     close();
   };
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && node.isConnected) done();
+    if (isDismissKey(event) && node.isConnected) done();
   };
   node.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;

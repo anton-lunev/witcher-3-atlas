@@ -160,6 +160,7 @@ export function ItemSourcesPanel(props: {
   return (
     <section
       ref={props.ref}
+      tabIndex={-1}
       aria-labelledby={headingId}
       className={`${props.embedded ? "" : PANEL_GLASS} grid gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className ?? ""}`}
     >

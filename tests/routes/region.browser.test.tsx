@@ -260,6 +260,21 @@ test("the region name opens a menu of every region, the current one marked, that
   }
 });
 
+test("the visible Filters fallback closes on the first press when a saved tab is unavailable", async () => {
+  await page.viewport(1280, 800);
+  try {
+    localStorage.setItem("atlas.leftTab", '"gwent"');
+    localStorage.setItem("atlas.legendOpen", "true");
+    await openApp("/fixture-land");
+    const filters = page.getByRole("tab", { name: en.filters.heading });
+    await expect.element(filters).toHaveAttribute("aria-selected", "true");
+    await filters.click();
+    await expect.element(filters).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    await page.viewport(414, 896);
+  }
+});
+
 test("the left panel starts on Filters and keeps the visitor's tab", async () => {
   await page.viewport(1280, 800);
   try {

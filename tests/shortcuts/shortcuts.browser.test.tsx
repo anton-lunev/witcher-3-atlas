@@ -9,6 +9,7 @@ import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { bindServerEntry, SERVER_ENTRY_ID } from "../../src/seo/server-entry.ts";
 import { MapShortcuts } from "../../src/shortcuts/MapShortcuts.tsx";
 import type { ShortcutId } from "../../src/shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelp } from "../../src/shortcuts/ShortcutHelp.tsx";
@@ -68,6 +69,37 @@ test("MapShortcuts registers each entry once, and an entry without a handler as 
   expect(calls).toEqual([]);
 });
 
+test("the prerendered entry leaves Escape to the input method", () => {
+  const entry = document.createElement("div");
+  entry.id = SERVER_ENTRY_ID;
+  document.body.append(entry);
+  const close = vi.fn();
+  bindServerEntry(close);
+  entry.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true, isComposing: true }),
+  );
+  const stayed = entry.isConnected;
+  entry.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(stayed).toBe(true);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test("Escape during composition or key repeat does not dismiss anything", async () => {
+  await withKeys(<MapShortcuts handlers={ALL} />);
+  for (const options of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+        ...options,
+      }),
+    );
+    expect(calls, JSON.stringify(options)).toEqual([]);
+  }
+});
+
 test("each key calls its handler", async () => {
   await withKeys(<MapShortcuts handlers={ALL} />);
   await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf+-n{Shift>}n{/Shift}[[]?m");
@@ -121,7 +153,7 @@ test("the shortcuts fire while the map's element has focus", async () => {
   await expect.element(map).toHaveFocus();
 });
 
-test("in the search field a single key is text, Mod+K and Escape still fire, and Escape yields to an open result list", async () => {
+test("in search a single key is text, Mod+K still fires, and Escape clears a query before reaching the page", async () => {
   serveSearch(PLACES);
   await withKeys(
     <>
@@ -140,8 +172,10 @@ test("in the search field a single key is text, Mod+K and Escape still fire, and
   await userEvent.keyboard("{Control>}k{/Control}");
   expect(calls).toEqual(["searchPalette"]);
   await userEvent.keyboard("{Escape}");
-  expect(calls).toEqual(["searchPalette", "close"]);
+  expect(calls).toEqual(["searchPalette"]);
   await expect.element(field()).toHaveValue("");
+  await userEvent.keyboard("{Escape}");
+  expect(calls).toEqual(["searchPalette", "close"]);
   await field().fill("fixture");
   await expect.element(page.getByRole("listbox")).toBeVisible();
   await userEvent.keyboard("{Escape}");

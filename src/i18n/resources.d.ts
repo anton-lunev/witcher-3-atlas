@@ -870,11 +870,13 @@ export default interface Resources {
       "unknown": "This quest is not in this region's data."
     },
     "region": {
+      "currentMap": "Current map",
       "loadFailed": "The region could not be loaded.",
       "loading": "Loading the region…",
       "notFound": "There is no such region.",
       "skipToMap": "Skip to map",
-      "switch": "{{name}}, choose another region"
+      "switch": "{{name}}, choose another region",
+      "viewHere": "Go to this area on the current map"
     },
     "save": {
       "character": "Character",
@@ -1097,11 +1099,11 @@ export default interface Resources {
       "view": "Copy link to this view"
     },
     "shortcuts": {
-      "close": "Close the card or the filter panel, or clear the selection",
+      "close": "Clear a search, close a card or view, or lower the panels",
       "closeDialog": "Close",
       "closeLabel": "Close shortcuts",
       "description": "Single-key shortcuts do nothing while you type in a field.",
-      "filters": "Open or close the filter panel",
+      "filters": "Toggle filters on phones and small tablets",
       "floorDown": "Floor below",
       "floorUp": "Floor above",
       "goInside": "Go inside the selected place (map focused)",

@@ -7,7 +7,7 @@ import {
   AccordionTrigger,
 } from "@ui-sdk/react/accordion";
 import { Button } from "@ui-sdk/react/button";
-import { Input } from "@ui-sdk/react/input";
+import { FilterInput } from "../ui/FilterInput.tsx";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -621,8 +621,7 @@ function JournalTools(): ReactNode {
   return (
     <div className="grid gap-w3-tools">
       <div className={FIELD_FRAME}>
-        <Input
-          type="search"
+        <FilterInput
           aria-label={t("quests.filter")}
           placeholder={t("quests.filterPlaceholder")}
           value={filter}

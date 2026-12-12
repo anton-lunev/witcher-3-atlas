@@ -164,6 +164,23 @@ afterEach(async () => {
 
 const COAST = "/fixture-land?x=1263.4&y=-421.1&res=0.49";
 
+test("the region menu marks a shared map once and keeps both destinations", async () => {
+  serve(FILES);
+  await openApp(COAST);
+  await page
+    .getByRole("button", { name: fill(en.region.switch, { name: "Fixture Land" }) })
+    .click();
+  const menu = page.getByRole("menu");
+  await expect
+    .element(menu.getByRole("menuitem", { name: /Fixture Coast/ }).last())
+    .toHaveAttribute("href", COAST);
+  expect(menu.element().querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  expect(menu.element().querySelectorAll("svg:not(.invisible)")).toHaveLength(1);
+  await expect
+    .element(menu.getByRole("menuitem", { name: /^Fixture Land/ }))
+    .toHaveAttribute("href", "/fixture-land");
+});
+
 test("the home page is the world view: a link per hub of a region in the build, named by its area", async () => {
   serve(FILES);
   await openApp("/");
