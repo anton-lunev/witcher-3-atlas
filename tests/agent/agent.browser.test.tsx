@@ -2367,3 +2367,75 @@ test("an agent shows an item's sources on the map from its entry", async () => {
   await expect.poll(() => param("item")).toBe("9000702");
   await expect.poll(() => location.pathname).toBe("/fixture-land");
 });
+
+// Every view with a framed text button, as the bridge lists it: a restyle must not rename,
+// add or drop a control.
+const bridgeNames = () =>
+  onPage()
+    .map((entry) => `${entry.component} ${entry.label ?? ""}`)
+    .toSorted();
+
+test("the bridge's names on the quest start card stay the same", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
+  await expect.element(page.getByRole("region", { name: en.quests.startCard })).toBeVisible();
+  expect(bridgeNames()).toMatchSnapshot();
+});
+
+test("the bridge's names on the place card, the Filters tab and the two dialogs stay the same", async () => {
+  await resetSaves();
+  vi.stubGlobal("showDirectoryPicker", () => Promise.reject(new Error("not picked")));
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  await openRegion(`/fixture-land?x=100&y=50&res=0.5&sel=${CROSSING}`);
+  await expect.element(card()).toBeVisible();
+  expect(bridgeNames()).toMatchSnapshot("place card");
+  await act({ ref: en.progress.settings, action: "press" });
+  const settings = page.getByRole("dialog", { name: en.progress.title });
+  await expect.element(settings.getByRole("button", { name: en.save.link })).toBeVisible();
+  expect(bridgeNames()).toMatchSnapshot("progress settings");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await act({ ref: en.shortcuts.open, action: "press" });
+  await expect.element(helpDialog()).toBeVisible();
+  expect(bridgeNames()).toMatchSnapshot("shortcut list");
+});
+
+test("the bridge's names in an open quest stay the same", async () => {
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}`);
+  await showTab("quests");
+  await expect.element(questPanel().getByRole("button", { name: en.quests.back })).toBeVisible();
+  expect(bridgeNames()).toMatchSnapshot();
+});
+
+test("the bridge's names in an item's view stay the same", async () => {
+  serve(CATALOG_FILES);
+  await openApp("/fixture-land?item=9000702");
+  await expect.element(page.getByRole("button", { name: en.items.fit })).toBeVisible();
+  expect(bridgeNames()).toMatchSnapshot();
+});
+
+test("the bridge's names in an item's entry stay the same", async () => {
+  serve(CATALOG_FILES);
+  await openApp("/fixture-land?entity=items/fixture-sword");
+  await expect.element(page.getByRole("button", { name: en.items.fit })).toBeVisible();
+  expect(bridgeNames()).toMatchSnapshot();
+});
+
+test("the bridge's names in a bestiary preview stay the same", async () => {
+  serve(FULL_ENTRY_FILES);
+  await openApp("/fixture-land");
+  await act({ ref: en.layout.choose, action: "setValue", args: ["bestiary"] });
+  const name = "Fixture Wolf";
+  await act({ ref: fill(en.monster.full.preview, { name }), action: "press" });
+  const open = fill(en.monster.full.openPreview, { name });
+  await expect.element(page.getByRole("button", { name: open })).toBeVisible();
+  expect(bridgeNames()).toMatchSnapshot();
+});
+
+test("the bridge's names in a monster's view stay the same", async () => {
+  serve(BESTIARY_BROWSER_FILES);
+  await openApp(`/fixture-land?x=120&y=-40&res=0.5&monster=${WOLF}`);
+  await expect.element(page.getByRole("button", { name: en.monster.view.fit })).toBeVisible();
+  expect(bridgeNames()).toMatchSnapshot();
+});
