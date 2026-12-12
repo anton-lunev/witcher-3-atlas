@@ -51,10 +51,16 @@ const changed = (change: (view: DataView, bytes: Uint8Array) => void): Uint8Arra
   return bytes;
 };
 
-test("an index that passes the end of the file is corrupt input at the index size", () => {
-  const bytes = changed((view) => view.setUint32(0x10, 100 * RECORD, true));
-  expect(caught(() => openBundle(save(bytes)))).toMatchObject({ _tag: "CorruptInput", offset: 16 });
-});
+test.each([100 * RECORD, 2 * RECORD - 1])(
+  "rejects a truncated or misaligned index of %i bytes",
+  (size) => {
+    const bytes = changed((view) => view.setUint32(0x10, size, true));
+    expect(caught(() => openBundle(save(bytes)))).toMatchObject({
+      _tag: "CorruptInput",
+      offset: 16,
+    });
+  },
+);
 
 test("a record whose data passes the end, or whose offset is above 2^53, is corrupt input at the record", () => {
   const pastEnd = changed((view, bytes) =>
@@ -85,7 +91,7 @@ const bigAt = (bytes: Uint8Array): number =>
   Number(new DataView(bytes.buffer).getBigUint64(recordAt(1) + 0x110, true));
 
 test("a stream that does not inflate is corrupt input at the entry's data", () => {
-  const bytes = changed(() => undefined);
+  const bytes = Uint8Array.from(writeBundle(entries));
   const at = bigAt(bytes);
   // The first byte of a zlib header; 0 names no compression method.
   bytes[at] = 0;
@@ -96,20 +102,12 @@ test("a stream that does not inflate is corrupt input at the entry's data", () =
   });
 });
 
-test("a stream that inflates to more or fewer bytes than the recorded size is corrupt input", () => {
-  // The stream holds 5000 bytes; inflating stops at the recorded size.
-  const smaller = changed((view) => view.setUint32(recordAt(1) + 0x118, 4999, true));
-  expect(readBig(smaller)).toMatchObject({
-    _tag: "CorruptInput",
-    offset: bigAt(smaller),
-    reason: expect.stringContaining("inflate failed"),
-  });
-  const larger = changed((view) => view.setUint32(recordAt(1) + 0x118, 5001, true));
-  expect(readBig(larger)).toMatchObject({
-    _tag: "CorruptInput",
-    offset: bigAt(larger),
-    reason: "dlc/ep1/data/big.bin: 5000 bytes where the index records 5001",
-  });
+test.each([
+  [4999, expect.stringContaining("inflate failed")],
+  [5001, "dlc/ep1/data/big.bin: 5000 bytes where the index records 5001"],
+] as const)("rejects a 5000-byte stream recorded as %i bytes", (size, reason) => {
+  const bytes = changed((view) => view.setUint32(recordAt(1) + 0x118, size, true));
+  expect(readBig(bytes)).toMatchObject({ _tag: "CorruptInput", offset: bigAt(bytes), reason });
 });
 
 test("a short file, a wrong magic and a wrong recorded size are corrupt input", () => {
@@ -147,12 +145,6 @@ test("another layout marker is an unsupported version", () => {
   });
 });
 
-test("an index size that is not a multiple of 304 is corrupt input", () => {
-  const bytes = Uint8Array.from(writeBundle(entries));
-  new DataView(bytes.buffer).setUint32(0x10, 2 * RECORD - 1, true);
-  expect(caught(() => openBundle(save(bytes)))).toMatchObject({ _tag: "CorruptInput", offset: 16 });
-});
-
 test("a changed data byte fails the CRC check on read, not on open", () => {
   const bytes = Uint8Array.from(writeBundle(entries));
   const dataAt = Number(new DataView(bytes.buffer).getBigUint64(recordAt(0) + 0x110, true));
@@ -164,8 +156,7 @@ test("a changed data byte fails the CRC check on read, not on open", () => {
 });
 
 test("an unknown compression code is refused on read", () => {
-  const bytes = Uint8Array.from(writeBundle(entries));
-  new DataView(bytes.buffer).setUint32(recordAt(1) + 0x124, 4, true);
+  const bytes = changed((view) => view.setUint32(recordAt(1) + 0x124, 4, true));
   const bundle = openBundle(save(bytes));
   expect(caught(() => bundle.read(bundle.entries[1]!))).toMatchObject({
     _tag: "UnsupportedVersion",

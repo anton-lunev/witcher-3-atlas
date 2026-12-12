@@ -1,23 +1,14 @@
-import { join } from "node:path";
-import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { ItemCatalogFile, LootFile, SearchFile, StringsFile } from "../../src/data/schema.ts";
+import { SearchFile } from "../../src/data/schema.ts";
 import { hasLootWays, lootWays } from "../../src/items/loot-ways.ts";
 import { readableCreature } from "../../tools/extract/loot-givers.ts";
 import { HOUND_GUID, WOLF_GUID } from "../../tools/fixtures/bestiary.ts";
-import { runExtract } from "../../tools/extract/run.ts";
-import { emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
+import { extractItems } from "./fixture-atlas.ts";
 
-const out = emptyDir();
-await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
-const data = loadAtlas(out);
-const read = <S extends Schema.ConstraintDecoder<unknown>>(path: string | undefined, schema: S) =>
-  Schema.decodeUnknownSync(schema)(readJson(join(out, path ?? "")));
-const loot = read(data.atlas.loot, LootFile);
+const { data, read, loot, catalog, row } = await extractItems();
 const search = read(data.atlas.search, SearchFile);
-const strings = read(data.atlas.locales[0]?.strings, StringsFile);
-const catalog = read(data.atlas.itemCatalog, ItemCatalogFile);
-const catalogName = (id: string) => catalog.items.find((item) => item.id === id)?.nameStringId;
+const catalogName = (id: string) => row(id)?.nameStringId;
+
 const giver = (id: string) => loot.tables.find((table) => table.id === id)?.giver;
 const nameOf = (id: string) => loot.items.find((item) => item.id === id)?.nameStringId;
 
@@ -35,7 +26,7 @@ test("each table names its giver: a creature by its templates' name, a nest's po
     name: "Werewolf",
     nameStringId: "9000751",
   });
-  expect(Object.entries(strings.strings)).toContainEqual(["9000751", "Werewolf"]);
+  expect(Object.entries(data.strings.strings)).toContainEqual(["9000751", "Werewolf"]);
   // No template names the panther's table: the readable table name stands in.
   expect(giver("_monster__Panther_guardian")).toEqual({
     _tag: "Creature",

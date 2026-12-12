@@ -1,12 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { PinSymbolsFile } from "../../src/data/schema.ts";
 import { parseResource } from "../../tools/extract/cr2w.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import { PIN_MOVIE, buildPinSymbols } from "../../tools/extract/pin-symbols.ts";
-import { runExtract } from "../../tools/extract/run.ts";
 import { swfTexturesOf } from "../../tools/extract/swf.ts";
 import { contentHash } from "../../tools/hash.ts";
 import {
@@ -14,23 +12,17 @@ import {
   FIXTURE_TEXTURE,
   pinMovieResource,
 } from "../../tools/fixtures/pin-symbols.ts";
-import {
-  emptyDir,
-  filesOf,
-  fixtureGame,
-  loadAtlas,
-  readJson,
-  sourceRow,
-  withStageContext,
-} from "./helpers.ts";
+import { extractFixture } from "./fixture-atlas.ts";
+import { filesOf, sourceRow, withStageContext } from "./helpers.ts";
 
 // One run that the read-only tests share.
-const gameRoot = fixtureGame();
-const out = emptyDir();
-await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
-const { atlas, coverage } = loadAtlas(out);
-const symbolsFile = () =>
-  Schema.decodeUnknownSync(PinSymbolsFile)(readJson(join(out, atlas.pinSymbols!)));
+const {
+  gameRoot,
+  out,
+  data: { atlas, coverage },
+  read,
+} = await extractFixture();
+const symbolsFile = read(atlas.pinSymbols, PinSymbolsFile);
 
 test("the movie is the first chunk's tail, and the texture chunk decodes", () => {
   const game = openGame(gameRoot);
@@ -56,7 +48,7 @@ test("the movie is the first chunk's tail, and the texture chunk decodes", () =>
 
 test("the run writes the pin symbols and names them in atlas.json", () => {
   expect(atlas.pinSymbols).toMatch(/^data\/pin-symbols\.[0-9a-f]{16}\.json$/);
-  const file = symbolsFile();
+  const file = symbolsFile;
   expect(file.source).toMatchObject({
     bundle: "startup.bundle",
     depotPath: PIN_MOVIE,
@@ -89,7 +81,7 @@ test("the run writes the pin symbols and names them in atlas.json", () => {
 });
 
 test("each pin's pictures are content-hashed files, one per pixel ratio, written once", () => {
-  const symbols = symbolsFile().symbols;
+  const symbols = symbolsFile.symbols;
   const named = symbols.flatMap((symbol) => [...symbol.map.files, ...symbol.legend.files]);
   for (const file of named) {
     const match = /^data\/pins\/[A-Za-z]+-(?:map|legend)\.([0-9a-f]{16})\.(?:svg|webp)$/.exec(file);
@@ -104,7 +96,7 @@ test("each pin's pictures are content-hashed files, one per pixel ratio, written
 });
 
 test("a pin that is one bitmap is a lossless raster at every ratio, enlarged or not", () => {
-  const entrance = symbolsFile().symbols.find((symbol) => symbol.id === "Entrance");
+  const entrance = symbolsFile.symbols.find((symbol) => symbol.id === "Entrance");
   expect(entrance?.map.files.map((file) => file.split(".").at(-1))).toEqual([
     expect.stringMatching(/^(?:webp|png)$/),
     expect.stringMatching(/^(?:webp|png)$/),
@@ -113,7 +105,7 @@ test("a pin that is one bitmap is a lossless raster at every ratio, enlarged or 
 });
 
 test("the pictures sit in JPEXS's pin box with the anchor where the old canvas drew it", () => {
-  const roadSign = symbolsFile().symbols.find((symbol) => symbol.id === "RoadSign");
+  const roadSign = symbolsFile.symbols.find((symbol) => symbol.id === "RoadSign");
   expect(roadSign?.map).toMatchObject({ width: 83, height: 92 });
   expect(roadSign?.map.anchor.map((value) => Math.round(value * 1000) / 1000)).toEqual([
     39.797, 41.781,

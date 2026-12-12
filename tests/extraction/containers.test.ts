@@ -6,73 +6,39 @@ import {
   Feature,
   HerbsFile,
   LootFile,
-  RegionId,
-  StringId,
   WorldPosition,
 } from "../../src/data/schema.ts";
-import { hiddenLayerGroups } from "../../tools/extract/collectibles.ts";
 import {
-  buildContainers,
   guaranteedEntries,
   kindOf,
   pinCodes,
   TREASURE_TEMPLATE,
 } from "../../tools/extract/containers.ts";
-import { openGame } from "../../tools/extract/game.ts";
 import { buildHerbs, herbId } from "../../tools/extract/herbs.ts";
-import { scanLayers } from "../../tools/extract/layers.ts";
 import {
-  createLootPlacementCollector,
   createNearIndex,
   createTemplateLootReader,
   kindByName,
   kindWord,
 } from "../../tools/extract/loot-placements.ts";
-import { readLootIndex } from "../../tools/extract/loot.ts";
-import type { RegionSource } from "../../tools/extract/regions.ts";
-import { runExtract } from "../../tools/extract/run.ts";
 import { lootTemplate } from "../../tools/fixtures/loot.ts";
-import {
-  emptyDir,
-  fixtureGame,
-  gameWith,
-  loadAtlas,
-  readJson,
-  sourceRow,
-  withStageContext,
-} from "./helpers.ts";
+import { containerFixture } from "./container-fixture.ts";
+import { extractFixture } from "./fixture-atlas.ts";
+import { fixtureRegion, gameWith, readJson, sourceRow, withStageContext } from "./helpers.ts";
 
-const regionId = Schema.decodeSync(RegionId)("fixture-land");
-const region: RegionSource = {
-  id: regionId,
-  gameWorld: "fixture_land",
-  worldDirs: ["fixture_land"],
-  worlds: ["levels/fixture_land/fixture_land.w2w"],
-  areaNames: [],
-  nameKeys: [],
-  pinFiles: [],
-  questPinFiles: [],
-};
+const {
+  gameRoot,
+  data: { manifest, coverage },
+  entry,
+  read,
+  readRegion,
+} = await extractFixture();
+const containers = readRegion(manifest.files.containers, ContainersFile);
+const featured = readRegion(manifest.files.featuredContainers, ContainersFile);
+const herbs = readRegion(manifest.files.herbs, HerbsFile);
+const loot = read(entry.loot, LootFile);
 
-const gameRoot = fixtureGame();
-const out = emptyDir();
-const atlas = await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
-const { manifest, regionDir } = loadAtlas(out);
-const containers = Schema.decodeUnknownSync(ContainersFile)(
-  readJson(join(regionDir, manifest.files.containers ?? "")),
-);
-const featured = Schema.decodeUnknownSync(ContainersFile)(
-  readJson(join(regionDir, manifest.files.featuredContainers ?? "")),
-);
-const herbs = Schema.decodeUnknownSync(HerbsFile)(
-  readJson(join(regionDir, manifest.files.herbs ?? "")),
-);
-const loot = Schema.decodeUnknownSync(LootFile)(readJson(join(out, atlas.loot ?? "")));
-
-const game = openGame(gameRoot);
-const collector = createLootPlacementCollector(game, hiddenLayerGroups(game));
-scanLayers(game, ["fixture_land"], [collector.visitor]);
-const lootIndex = readLootIndex(game);
+const { collector, lootIndex, buildWith } = containerFixture(gameRoot);
 const placement = (guid: string) => {
   const found = collector.containers().find((entry) => entry.guid.endsWith(guid));
   if (found === undefined) throw new Error(`no fixture container ${guid}`);
@@ -341,7 +307,7 @@ test("the herbs file holds one row per herb, grouped by kind, without the repeat
       floor: "C0000000-00000000-00000000-00000001.F0000000-00000000-00000000-000000FF",
     },
   ]);
-  expect(herbId(regionId, "Fixture root", 10, 10, 1)).toBe(
+  expect(herbId(fixtureRegion.id, "Fixture root", 10, 10, 1)).toBe(
     "fixture-land/W3Herb/Fixture%20root/10/10/1",
   );
 });
@@ -375,29 +341,14 @@ test("a treasure pin owns the nearest container within 15 m (N3), repeats are dr
       ],
     },
   };
-  const result = await withStageContext({}, (context) => {
-    const written = buildContainers(
-      context,
-      region,
-      join(context.dataDir, "regions", "fixture-land"),
-      [chest, chest, { ...sack, guid: "E0000000-00000000-00000000-00000002" }, sack, unknown],
-      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
-      [
-        // 1 m from the chest and 3 m from the sack; the contraband pin is out of reach.
-        feature("TreasureHuntMappin", "fixture_loot_treasure", 61, -40),
-        feature("Contraband", "contraband_far", 200, 200),
-      ],
-      undefined,
-      lootIndex,
-      collector.layerHashes,
-    );
-    return {
-      file: Schema.decodeUnknownSync(ContainersFile)(
-        readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
-      ),
-      coverage: context.coverage.build("0.0.0.1"),
-    };
-  });
+  const result = await buildWith(
+    [chest, chest, { ...sack, guid: "E0000000-00000000-00000000-00000002" }, sack, unknown],
+    [
+      // 1 m from the chest and 3 m from the sack; the contraband pin is out of reach.
+      feature("TreasureHuntMappin", "fixture_loot_treasure", 61, -40),
+      feature("Contraband", "contraband_far", 200, 200),
+    ],
+  );
   expect(result.file.containers.map((entry) => [entry.id.slice(-2), entry.notable])).toEqual([
     [
       "10",
@@ -440,22 +391,10 @@ test("a treasure pin owns the nearest container within 15 m (N3), repeats are dr
 });
 
 test("a Bandit Camp pin owns the camp's chest it stands on, so the chest is not drawn a second time", async () => {
-  const file = await withStageContext({}, (context) => {
-    const written = buildContainers(
-      context,
-      region,
-      join(context.dataDir, "regions", "fixture-land"),
-      [placement("10")],
-      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
-      [feature("BanditCampfire", "fixture_camp", 60.2, -40)],
-      undefined,
-      lootIndex,
-      collector.layerHashes,
-    );
-    return Schema.decodeUnknownSync(ContainersFile)(
-      readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
-    );
-  });
+  const { file } = await buildWith(
+    [placement("10")],
+    [feature("BanditCampfire", "fixture_camp", 60.2, -40)],
+  );
   const [chest] = file.containers;
   expect(chest?.pins).toEqual(["fixture-land/BanditCampfire/fixture_camp"]);
   expect(chest?.notable).toContainEqual({
@@ -467,22 +406,10 @@ test("a Bandit Camp pin owns the camp's chest it stands on, so the chest is not 
 
 test("a treasure pin owns the container with treasure evidence before a nearer junk one", async () => {
   // The camp pin stands 1 m from the supply sack and 3 m from the relic chest.
-  const file = await withStageContext({}, (context) => {
-    const written = buildContainers(
-      context,
-      region,
-      join(context.dataDir, "regions", "fixture-land"),
-      [placement("10"), placement("11")],
-      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
-      [feature("BanditCampfire", "fixture_camp", 63, -40)],
-      undefined,
-      lootIndex,
-      collector.layerHashes,
-    );
-    return Schema.decodeUnknownSync(ContainersFile)(
-      readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
-    );
-  });
+  const { file } = await buildWith(
+    [placement("10"), placement("11")],
+    [feature("BanditCampfire", "fixture_camp", 63, -40)],
+  );
   const pinsOf = (guid: string) => file.containers.find((entry) => entry.id.endsWith(guid))?.pins;
   expect(pinsOf("10")).toEqual(["fixture-land/BanditCampfire/fixture_camp"]);
   expect(pinsOf("11")).toBeUndefined();
@@ -529,7 +456,7 @@ test("a herb without an IdTag keeps an empty tag, and a repeat without one adds 
     const dir = join(context.dataDir, "regions", "fixture-land");
     const written = buildHerbs(
       context,
-      region,
+      fixtureRegion,
       dir,
       [herb("E1", "", 0), herb("E2", "", 0.04), herb("E3", "TAG-3", 0.05), herb("E4", "", 50)],
       0,
@@ -561,30 +488,6 @@ test("a near index answers the first position within reach, and a strict one exc
 });
 
 const HIVE = "C0000000-00000000-00000000-00000002";
-const buildWith = (
-  placements: ReadonlyArray<ReturnType<typeof placement>>,
-  pins: ReadonlyArray<Feature>,
-) =>
-  withStageContext({}, (context) => {
-    const written = buildContainers(
-      context,
-      region,
-      join(context.dataDir, "regions", "fixture-land"),
-      placements,
-      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
-      pins,
-      undefined,
-      lootIndex,
-      collector.layerHashes,
-    );
-    return {
-      file: Schema.decodeUnknownSync(ContainersFile)(
-        readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
-      ),
-      coverage: context.coverage.build("0.0.0.1"),
-    };
-  });
-
 test("a hidden hive copy that sorts first by layer still yields to its visible twin, which keeps the pin", async () => {
   const hive = placement(HIVE);
   const hidden = {
@@ -629,10 +532,6 @@ test("a template names its containers by its displayName when the text table has
   const sack = row("11");
   expect(containers.templates[sack.template]?.path).toBe("fixtures/containers/supply_sack.w2ent");
   expect(containers.templates[sack.template]?.nameStringId).toBeUndefined();
-  expect(atlas.coverage).toBeDefined();
-  const coverage = readJson(join(out, atlas.coverage)) as {
-    readonly unresolved: ReadonlyArray<{ readonly reference: string }>;
-  };
   expect(coverage.unresolved.map(({ reference }) => reference)).not.toContain("9000799");
 });
 
@@ -671,29 +570,17 @@ test("a name that names another kind of container is left out; one that names no
   const boxId = 9000902;
   const chest = placement("10");
   const sack = placement("11");
-  const file = await withStageContext(
-    { useString: (id) => Schema.decodeSync(StringId)(String(id)) },
-    (context) => {
-      const strings = new Map(context.english.strings);
-      strings.set(strongboxId, "Strongbox");
-      strings.set(boxId, "Wooden Box");
-      const written = buildContainers(
-        { ...context, english: { ...context.english, strings } },
-        region,
-        join(context.dataDir, "regions", "fixture-land"),
-        [
-          { ...chest, template: { ...chest.template, displayName: strongboxId } },
-          { ...sack, template: { ...sack.template, displayName: boxId } },
-        ],
-        { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
-        [],
-        undefined,
-        lootIndex,
-        collector.layerHashes,
-      );
-      return Schema.decodeUnknownSync(ContainersFile)(
-        readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
-      );
+  const { file } = await buildWith(
+    [
+      { ...chest, template: { ...chest.template, displayName: strongboxId } },
+      { ...sack, template: { ...sack.template, displayName: boxId } },
+    ],
+    [],
+    {
+      names: new Map([
+        [strongboxId, "Strongbox"],
+        [boxId, "Wooden Box"],
+      ]),
     },
   );
   expect(file.templates.map(({ path, nameStringId }) => [path, nameStringId])).toEqual([
@@ -710,29 +597,13 @@ test("a template of kind other keeps a name that names another kind; the other k
     template: { ...chest.template, path: "fixtures/containers/casino_casket.w2ent" },
   };
   expect(kindByName(casket.template.path)).toBe("other");
-  const named = await withStageContext(
-    { useString: (id) => Schema.decodeSync(StringId)(String(id)) },
-    (context) => {
-      const strings = new Map(context.english.strings);
-      strings.set(9000903, "Treasure Chest");
-      const written = buildContainers(
-        { ...context, english: { ...context.english, strings } },
-        region,
-        join(context.dataDir, "regions", "fixture-land"),
-        [
-          { ...casket, template: { ...casket.template, displayName: 9000903 } },
-          { ...sack, template: { ...sack.template, displayName: 9000903 } },
-        ],
-        { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
-        [],
-        undefined,
-        lootIndex,
-        collector.layerHashes,
-      );
-      return Schema.decodeUnknownSync(ContainersFile)(
-        readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
-      );
-    },
+  const { file: named } = await buildWith(
+    [
+      { ...casket, template: { ...casket.template, displayName: 9000903 } },
+      { ...sack, template: { ...sack.template, displayName: 9000903 } },
+    ],
+    [],
+    { names: new Map([[9000903, "Treasure Chest"]]) },
   );
   expect(named.templates.map(({ path, nameStringId }) => [path, nameStringId])).toEqual([
     ["fixtures/containers/casino_casket.w2ent", "9000903"],
@@ -745,10 +616,9 @@ test("the featured file counts the full file's containers, and a container in an
   expect(containers.total).toBeUndefined();
   expect(containers.containers.every((entry) => entry.expansion === undefined)).toBe(true);
   const sack = placement("11");
-  const { file } = await buildWith(
-    [{ ...sack, layer: "dlc/bob/data/levels/bob/fixture/loot.w2l" }],
-    [],
-  );
+  const { file } = await buildWith([
+    { ...sack, layer: "dlc/bob/data/levels/bob/fixture/loot.w2l" },
+  ]);
   expect(file.containers.map((entry) => entry.expansion)).toEqual(["blood-and-wine"]);
 });
 
@@ -768,22 +638,7 @@ const ownersOf = async (
   pins: ReadonlyArray<Feature>,
   placements: ReadonlyArray<ReturnType<typeof placement>>,
 ) => {
-  const file = await withStageContext({}, (context) => {
-    const written = buildContainers(
-      context,
-      region,
-      join(context.dataDir, "regions", "fixture-land"),
-      placements,
-      { noLootParam: 0, missingTemplate: 0, noPosition: 0, herbNoPosition: 0 },
-      pins,
-      undefined,
-      lootIndex,
-      collector.layerHashes,
-    );
-    return Schema.decodeUnknownSync(ContainersFile)(
-      readJson(join(context.dataDir, "regions", "fixture-land", written.file)),
-    );
-  });
+  const { file } = await buildWith(placements, pins);
   return new Map(file.containers.map((entry) => [entry.id.slice(-2), entry]));
 };
 

@@ -1,36 +1,13 @@
-import { join } from "node:path";
-import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
-import {
-  ItemCatalogFile,
-  ItemDetailsFile,
-  LootFile,
-  SearchFile,
-  StringsFile,
-} from "../../src/data/schema.ts";
+import { SearchFile, StringsFile } from "../../src/data/schema.ts";
 import { TEST_ITEM } from "../../tools/extract/item-catalog.ts";
 import { keyHash } from "../../tools/extract/locales.ts";
 import { useNameKey } from "../../tools/extract/loot.ts";
-import { runExtract } from "../../tools/extract/run.ts";
-import { emptyDir, fixtureGame, loadAtlas, readJson } from "./helpers.ts";
+import { extractItems } from "./fixture-atlas.ts";
 
-const out = emptyDir();
-await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
-const data = loadAtlas(out);
-const read = <S extends Schema.ConstraintDecoder<unknown>>(path: string | undefined, schema: S) =>
-  Schema.decodeUnknownSync(schema)(readJson(join(out, path ?? "")));
-const catalog = read(data.atlas.itemCatalog, ItemCatalogFile);
-const loot = read(data.atlas.loot, LootFile);
-const [locale] = data.atlas.locales;
-const strings = read(locale?.strings, StringsFile);
-const itemStrings = read(locale?.itemStrings, StringsFile);
-const shipped = new Map<string, string>(Object.entries(strings.strings));
-const row = (id: string) => catalog.items.find((each) => each.id === id);
-const detail = (id: string) =>
-  read(loot.details?.[itemShard(id, ITEM_DETAIL_SHARDS)], ItemDetailsFile).items.find(
-    (each) => each.id === id,
-  );
+const { data, read, catalog, loot, row, detail } = await extractItems();
+const itemStrings = read(data.atlas.locales[0]?.itemStrings, StringsFile);
+const shipped = new Map<string, string>(Object.entries(data.strings.strings));
 
 test("the catalogue lists every named item and every item a map source gives, sorted by ID", () => {
   const ids = catalog.items.map((each) => each.id);

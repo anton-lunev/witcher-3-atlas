@@ -1,5 +1,3 @@
-import { join } from "node:path";
-import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { type Merchant, MerchantsFile } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
@@ -12,7 +10,6 @@ import {
   resolveMerchants,
 } from "../../tools/extract/merchants.ts";
 import { createTagIndex } from "../../tools/extract/quests.ts";
-import { runExtract } from "../../tools/extract/run.ts";
 import {
   CELLAR,
   HERBALIST,
@@ -25,17 +22,14 @@ import {
   STALL_ARMORER,
   UNUSED_VENDOR,
 } from "../../tools/fixtures/merchants.ts";
-import { emptyDir, fixtureGame, loadAtlas, readJson, sourceRow } from "./helpers.ts";
+import { extractFixture } from "./fixture-atlas.ts";
+import { sourceRow } from "./helpers.ts";
 
 const ACTION_POINTS = "levels/fixture_land/living_world/fixture_market/actionpoints.w2l";
 
-const gameRoot = fixtureGame();
-const out = emptyDir();
-await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
-const data = loadAtlas(out);
-const file = Schema.decodeUnknownSync(MerchantsFile)(
-  readJson(join(data.regionDir, data.manifest.files.merchants ?? "")),
-);
+const { gameRoot, data, readRegion } = await extractFixture();
+const file = readRegion(data.manifest.files.merchants, MerchantsFile);
+
 const merchantById = new Map<string, Merchant>(
   file.merchants.map((merchant) => [merchant.id, merchant]),
 );

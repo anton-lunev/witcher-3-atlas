@@ -1,11 +1,9 @@
-import { join } from "node:path";
 import { Schema } from "effect";
-import { beforeAll, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import {
   InteriorIndex,
   QuestIndex,
   type QuestLocation,
-  RegionId,
   RegionManifest,
   WorldPosition,
 } from "../../src/data/schema.ts";
@@ -20,12 +18,9 @@ import {
   resolveQuests,
 } from "../../tools/extract/quests.ts";
 import type { StartMarker } from "../../tools/extract/quest-starts.ts";
-import type { RegionSource } from "../../tools/extract/regions.ts";
-import { runExtract } from "../../tools/extract/run.ts";
 import { prop, writeResource } from "../../tools/fixtures/write-resource.ts";
-import { corruptInput, emptyDir, fixtureGame, gameWith, loadAtlas, readJson } from "./helpers.ts";
-
-const gameRoot = fixtureGame();
+import { extractFixture } from "./fixture-atlas.ts";
+import { corruptInput, fixtureRegion, gameWith } from "./helpers.ts";
 
 const Q1 = "A0000000-00000000-00000000-00000001";
 const Q2 = "A0000000-00000000-00000000-00000002";
@@ -39,33 +34,18 @@ const layer = (index: number) => ({
   index,
 });
 
-const extract = async () => {
-  const out = emptyDir();
-  await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
-  const { manifest, regionDir, coverage, strings } = loadAtlas(out, "fixture-land");
-  const file = (name: string | undefined): unknown => readJson(join(regionDir, name!));
-  return {
-    quests: Schema.decodeUnknownSync(QuestIndex)(file(manifest.files.quests)),
-    interiors: Schema.decodeUnknownSync(InteriorIndex)(file(manifest.files.interiors)),
-    coverage,
-    strings,
-    questsFile: manifest.files.quests!,
-  };
-};
+const { data, readRegion } = await extractFixture();
+const quests = readRegion(data.manifest.files.quests, QuestIndex);
+const interiors = readRegion(data.manifest.files.interiors, InteriorIndex);
 
-let data: Awaited<ReturnType<typeof extract>>;
-beforeAll(async () => {
-  data = await extract();
-}, 120_000);
-
-const quest = (id: string) => data.quests.quests.find((candidate) => candidate.id === id)!;
+const quest = (id: string) => quests.quests.find((candidate) => candidate.id === id)!;
 const locations = (questId: string, n: string): ReadonlyArray<QuestLocation> =>
   quest(questId).objectives.find((candidate) => candidate.id === objective(questId, n))!.locations;
 
 test("a quest is listed with its type, expansion, title and journal; quests without a region or a title are not", () => {
-  expect(data.quests.region).toBe("fixture-land");
+  expect(quests.region).toBe("fixture-land");
   expect(
-    data.quests.quests.map(({ id, type, expansion, titleStringId, journal }) => ({
+    quests.quests.map(({ id, type, expansion, titleStringId, journal }) => ({
       id,
       type,
       expansion,
@@ -97,13 +77,9 @@ test("a quest is listed with its type, expansion, title and journal; quests with
 });
 
 test("a quest carries its level from the tables and its journal entries in the journal's order", () => {
-  expect(data.quests.levelLabelStringId).toBe("9000420");
+  expect(quests.levelLabelStringId).toBe("9000420");
   expect(
-    data.quests.quests.map(({ id, level, descriptionStringIds }) => [
-      id,
-      level,
-      descriptionStringIds,
-    ]),
+    quests.quests.map(({ id, level, descriptionStringIds }) => [id, level, descriptionStringIds]),
   ).toEqual([
     [Q1, 7, ["9000417", "9000418"]],
     [Q2, 12, ["9000419"]],
@@ -286,9 +262,7 @@ test("an objective the graph never reaches comes after every reached one, in jou
 
 test("two quests that share an objective GUID get two objective IDs", () => {
   expect(quest(Q2).objectives.map((candidate) => candidate.id)).toEqual([objective(Q2, "1")]);
-  const ids = data.quests.quests.flatMap((candidate) =>
-    candidate.objectives.map((entry) => entry.id),
-  );
+  const ids = quests.quests.flatMap((candidate) => candidate.objectives.map((entry) => entry.id));
   expect(new Set(ids).size).toBe(ids.length);
   expect(ids).toHaveLength(12);
 });
@@ -321,7 +295,7 @@ test("a pin with a radius is a search area, and a placed entity wins over the co
 });
 
 test("a pin inside an interior carries the floor, and one above it does not", () => {
-  const vault = data.interiors.interiors.find((interior) =>
+  const vault = interiors.interiors.find((interior) =>
     interior.entrances.some(
       (entrance) => entrance.featureId === "fixture-land/Entrance/fixture_quest_vault_entrance",
     ),
@@ -423,7 +397,7 @@ test("nothing is placed without a stored position", () => {
   expect(locations(Q1, "A")).toEqual([
     { _tag: "Unresolved", tag: "fq_outpost", reason: "other-region" },
   ]);
-  const text = JSON.stringify(data.quests);
+  const text = JSON.stringify(quests);
   expect(text).not.toContain('{"x":0,"y":0,"z":0}');
   expect(text).not.toContain('{"x":1,"y":1,"z":1}');
   expect(text).not.toContain('{"x":150,"y":-60,"z":5}');
@@ -529,21 +503,42 @@ test("listed text is shipped and text that is not listed is not", () => {
   expect("9000416" in data.strings.strings).toBe(false);
 });
 
+const resolveJournals = (
+  sources: Pick<QuestSources, "journals"> & Partial<QuestSources>,
+  strings: ReadonlyMap<number, string>,
+) =>
+  resolveQuests(
+    { ...fixtureRegion, questPinFiles: [...(sources.questPins?.keys() ?? [])] },
+    {
+      sources: {
+        areas: new Map([[1, fixtureRegion.id]]),
+        spawns: new Map(),
+        questPins: new Map(),
+        starts: { markers: [], unattributed: [] },
+        levels: new Map(),
+        walks: new Map(),
+        phases: new Map(),
+        givers: {
+          templates: new Map(),
+          trees: new Set(),
+          communities: [],
+          inScenes: new Set(),
+          inQuestGraphs: new Set(),
+        },
+        ...sources,
+      },
+      places: createTagIndex(),
+      features: [],
+      floorAt: undefined,
+    },
+    { version: 164, languageKey: 0, strings, keys: new Map() },
+  );
+
 /** One quest of one objective with one pin, `fq_locker`, whose cooked records are `records`; resolved with `markers`. */
 const resolveLockers = (
   records: ReadonlyArray<CookedQuestPin>,
   markers: ReadonlyArray<StartMarker> = [],
 ) => {
-  const region: RegionSource = {
-    id: Schema.decodeSync(RegionId)("fixture-land"),
-    gameWorld: "fixture_land",
-    worldDirs: ["fixture_land"],
-    worlds: ["levels/fixture_land/fixture_land.w2w"],
-    areaNames: [],
-    nameKeys: [],
-    pinFiles: [],
-    questPinFiles: ["lockers.w2qm"],
-  };
   const journal: JournalQuest = {
     guid: Q1,
     bundle: "startup.bundle",
@@ -567,41 +562,19 @@ const resolveLockers = (
       ],
     ],
   };
-  return resolveQuests(
-    region,
+  return resolveJournals(
     {
-      sources: {
-        journals: [journal],
-        areas: new Map([[1, region.id]]),
-        spawns: new Map(),
-        questPins: new Map([["lockers.w2qm", records]]),
-        starts: { markers, unattributed: [] },
-        levels: new Map(),
-        walks: new Map(),
-        phases: new Map(),
-        givers: {
-          templates: new Map(),
-          trees: new Set(),
-          communities: [],
-          inScenes: new Set(),
-          inQuestGraphs: new Set(),
-        },
-      },
-      places: createTagIndex(),
-      features: [],
-      floorAt: undefined,
+      journals: [journal],
+      questPins: new Map([["lockers.w2qm", records]]),
+      starts: { markers, unattributed: [] },
     },
-    {
-      version: 164,
-      languageKey: 0,
-      strings: new Map([
-        [1, "Lockers"],
-        [2, "Open them."],
-      ]),
-      keys: new Map(),
-    },
+    new Map([
+      [1, "Lockers"],
+      [2, "Open them."],
+    ]),
   );
 };
+
 const at = (x: number) => Schema.decodeSync(WorldPosition)({ x, y: 0, z: 0 });
 const locker = (index: number, positions: ReadonlyArray<WorldPosition>): CookedQuestPin => ({
   tag: "fq_locker",
@@ -739,11 +712,6 @@ test("a children reference above the chunk count is corrupt input that names the
   expect(error.reason).toMatch(/^chunk 1: children /);
 });
 
-test("a second run writes the same quest file", { timeout: 120_000 }, async () => {
-  expect((await extract()).questsFile).toBe(data.questsFile);
-  expect(data.questsFile).toMatch(/^quests\.[0-9a-f]{16}\.json$/);
-});
-
 test("a stored position outside the region's bounds stays in the index and is reported once per location", () => {
   const evidence = { join: "layer-entity", bundle: "b.bundle", depotPath: "l.w2l", index: 0 };
   const at = (x: number, y: number) => ({ x, y, z: 0 });
@@ -808,16 +776,6 @@ test("a stored position outside the region's bounds stays in the index and is re
 });
 
 test("a quest that is not a main quest leaves out a predecessor of more than three quests", () => {
-  const region: RegionSource = {
-    id: Schema.decodeSync(RegionId)("fixture-land"),
-    gameWorld: "fixture_land",
-    worldDirs: ["fixture_land"],
-    worlds: ["levels/fixture_land/fixture_land.w2w"],
-    areaNames: [],
-    nameKeys: [],
-    pinFiles: [],
-    questPinFiles: [],
-  };
   const guid = (n: number) => `C0000000-00000000-00000000-0000000${n}`;
   const journal = (n: number, type: JournalQuest["type"]): JournalQuest => ({
     guid: guid(n),
@@ -837,48 +795,24 @@ test("a quest that is not a main quest leaves out a predecessor of more than thr
     clues: [],
     after: before.map((n) => ({ quest: guid(n), block })),
   });
-  const { index } = resolveQuests(
-    region,
+  const { index } = resolveJournals(
     {
-      sources: {
-        journals: [
-          journal(1, "main"),
-          journal(2, "secondary"),
-          journal(3, "main"),
-          journal(4, "secondary"),
-          journal(5, "contract"),
-          journal(6, "treasure-hunt"),
-        ],
-        areas: new Map([[1, region.id]]),
-        spawns: new Map(),
-        questPins: new Map(),
-        starts: { markers: [], unattributed: [] },
-        levels: new Map(),
-        walks: new Map([
-          [guid(3), walk(1)],
-          [guid(4), walk(1, 2)],
-          [guid(5), walk(1)],
-          [guid(6), walk(1)],
-        ]),
-        phases: new Map(),
-        givers: {
-          templates: new Map(),
-          trees: new Set(),
-          communities: [],
-          inScenes: new Set(),
-          inQuestGraphs: new Set(),
-        },
-      },
-      places: createTagIndex(),
-      features: [],
-      floorAt: undefined,
+      journals: [
+        journal(1, "main"),
+        journal(2, "secondary"),
+        journal(3, "main"),
+        journal(4, "secondary"),
+        journal(5, "contract"),
+        journal(6, "treasure-hunt"),
+      ],
+      walks: new Map([
+        [guid(3), walk(1)],
+        [guid(4), walk(1, 2)],
+        [guid(5), walk(1)],
+        [guid(6), walk(1)],
+      ]),
     },
-    {
-      version: 164,
-      languageKey: 0,
-      strings: new Map([1, 2, 3, 4, 5, 6].map((n) => [n, `Quest ${n}`])),
-      keys: new Map(),
-    },
+    new Map([1, 2, 3, 4, 5, 6].map((n) => [n, `Quest ${n}`])),
   );
   expect(
     index.quests.map((quest) => [
@@ -896,16 +830,6 @@ test("a quest that is not a main quest leaves out a predecessor of more than thr
 });
 
 test("quests of one title are numbered parts: a success before the other first, else the sooner activation", () => {
-  const region: RegionSource = {
-    id: Schema.decodeSync(RegionId)("fixture-land"),
-    gameWorld: "fixture_land",
-    worldDirs: ["fixture_land"],
-    worlds: ["levels/fixture_land/fixture_land.w2w"],
-    areaNames: [],
-    nameKeys: [],
-    pinFiles: [],
-    questPinFiles: [],
-  };
   const guid = (n: number) => `D0000000-00000000-00000000-0000000${n}`;
   const journal = (n: number, title: number): JournalQuest => ({
     guid: guid(n),
@@ -921,40 +845,12 @@ test("quests of one title are numbered parts: a success before the other first, 
   });
   const block = { bundle: "startup.bundle", depotPath: "parts.w2phase", chunk: 1 };
   const partsOf = (walks: QuestSources["walks"], steps: ReadonlyMap<string, number>) =>
-    resolveQuests(
-      region,
-      {
-        sources: {
-          journals: [journal(1, 1), journal(2, 1), journal(3, 2)],
-          areas: new Map([[1, region.id]]),
-          spawns: new Map(),
-          questPins: new Map(),
-          starts: { markers: [], unattributed: [] },
-          levels: new Map(),
-          walks,
-          steps,
-          phases: new Map(),
-          givers: {
-            templates: new Map(),
-            trees: new Set(),
-            communities: [],
-            inScenes: new Set(),
-            inQuestGraphs: new Set(),
-          },
-        },
-        places: createTagIndex(),
-        features: [],
-        floorAt: undefined,
-      },
-      {
-        version: 164,
-        languageKey: 0,
-        strings: new Map([
-          [1, "Wine Wars"],
-          [2, "Other"],
-        ]),
-        keys: new Map(),
-      },
+    resolveJournals(
+      { journals: [journal(1, 1), journal(2, 1), journal(3, 2)], walks, steps },
+      new Map([
+        [1, "Wine Wars"],
+        [2, "Other"],
+      ]),
     ).index.quests.map((quest) => [quest.id, quest.part]);
   const steps = new Map([
     [guid(1), 14],

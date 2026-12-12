@@ -1,11 +1,8 @@
-import { join } from "node:path";
-import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { ItemCatalogFile, LootFile, SearchFile } from "../../src/data/schema.ts";
+import { SearchFile } from "../../src/data/schema.ts";
 import { lootWays } from "../../src/items/loot-ways.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import { createTemplateLootReader, fixedTableId } from "../../tools/extract/loot-placements.ts";
-import { runExtract } from "../../tools/extract/run.ts";
 import {
   calledWith,
   functionBody,
@@ -16,18 +13,12 @@ import {
 } from "../../tools/extract/script-lists.ts";
 import { mergeRepeats, personTable, votedName } from "../../tools/extract/template-scan.ts";
 import { inventoryTemplate } from "../../tools/fixtures/inventories.ts";
-import { emptyDir, fixtureGame, gameWith, loadAtlas, readJson } from "./helpers.ts";
+import { extractItems } from "./fixture-atlas.ts";
+import { gameWith } from "./helpers.ts";
 
-const gameRoot = fixtureGame();
-const out = emptyDir();
-await runExtract({ gameRoot, out, detailRegions: ["fixture-land"] });
-const data = loadAtlas(out);
-const read = <S extends Schema.ConstraintDecoder<unknown>>(path: string | undefined, schema: S) =>
-  Schema.decodeUnknownSync(schema)(readJson(join(out, path ?? "")));
-const loot = read(data.atlas.loot, LootFile);
+const { gameRoot, data, read, loot, catalog, row } = await extractItems();
 const search = read(data.atlas.search, SearchFile);
-const catalog = read(data.atlas.itemCatalog, ItemCatalogFile);
-const row = (id: string) => catalog.items.find((item) => item.id === id);
+
 const searchRow = (id: string) =>
   search.items.find((item) => item.nameStringId === row(id)?.nameStringId);
 const table = (id: string) => loot.tables.find((each) => each.id === id);
