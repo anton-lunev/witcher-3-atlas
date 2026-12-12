@@ -647,7 +647,7 @@ Rows of the legend (section 6.5), one per quest type, with the type's accent bar
 
 | State | Plan | Look |
 |---|---|---|
-| Region loading (`region.loading`) | Plan 03 | The region frame with its name and available overview, then a centred status after 300 ms. No spinner |
+| Region loading (`region.loading`) | Plan 03 | The region frame with its name, then a centred status after 300 ms. No cover image or spinner |
 | Region not found (`region.notFound`) | Plan 03 | The message dialog's body without backdrop, title and message; the home link (`nav.home`) as the atlas's button |
 | Region failed to load (`region.loadFailed`) | Plan 03 | The same without the link |
 | No route (`notFound.message`) | Plan 01 | The same, with the home link |
@@ -1152,7 +1152,7 @@ Below 64 rem names draw at 0.8 of their size (`--w3-map-label-scale`, 18.4 px fo
 
 **Presses and loading.** A press lights the control immediately. On the map a 44 px ring marks the release point while OpenLayers distinguishes a tap from a double click. The latter still zooms. The panel stays on the previous tab during the first request for Items, Bestiary or Gwent. A busy tab gains an underline after 300 ms, the same delay as the region and lazy entry loading messages. The delay keeps a cache hit from flashing a message. A 150 ms opacity transition on incoming content and artwork matches the short control transitions. Reduced motion skips the fades. The sheet uses the drawer's own gesture driver.
 
-The map starts with the region name and a single-tile regional overview where available. Its first complete render releases the overview. A missing tile stays transparent even during a crossfade. The journal remembers the row and scroll offset when opening a quest in this region. Back restores focus if it would otherwise fall to the page.
+The region frame shows the region name while the map loads. The map tiles fade in without a low-resolution image behind the wait or under the first frame. A missing tile stays transparent even during a crossfade. The journal remembers the row and scroll offset when opening a quest in this region. Back restores focus if it would otherwise fall to the page.
 
 **Speculative requests.** Hover and keyboard focus wait for a 100 ms pause. Only the latest destination waits, at most one starts per 500 ms, and leaving or scrolling cancels the wait. A tap starts the requests on activation, so scrolling through links warms none. The browser must be online. Where it exposes network hints, Save-Data, a network rank below 4G or at most 2 Mbps disables speculation. That cutoff excludes the 1.6 Mbps Slow 4G profile. Idle data requests cover herbs and Gwent. After the first complete map frame an idle callback can request at most two listed tiles, one under the centre at each neighbouring zoom. No whole viewport of speculative tiles is fetched.
 
