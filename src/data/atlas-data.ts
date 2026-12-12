@@ -57,6 +57,8 @@ export class ManifestNotListedError extends Schema.TaggedError<
 
 export type ManifestError = ManifestRequestError | ManifestDecodeError | ManifestNotListedError;
 
+type ManifestLoad<A> = Effect.Effect<A, ManifestError>;
+
 export interface LoadedRegion {
   readonly manifest: RegionManifest;
   readonly baseUrl: string;
@@ -66,8 +68,8 @@ export const DEFAULT_LOCALE = Schema.decodeSync(LocaleTag)("en");
 // The locale whose strings file names places, quests and items. `applyLocale` writes it once that
 // file has loaded, so game text changes with the interface; English when the extract lacks the file.
 export const activeLocaleAtom = Atom.make(DEFAULT_LOCALE).pipe(Atom.keepAlive);
-export const MANIFEST_RETRIES = 1;
-export const MANIFEST_RETRY_DELAY = "300 millis";
+const MANIFEST_RETRIES = 1;
+const MANIFEST_RETRY_DELAY = "300 millis";
 export const MANIFEST_IDLE = "5 minutes";
 
 // More than the game has regions. An evicted manifest is requested again.
@@ -79,7 +81,7 @@ const entryUrl = `${base}atlas.json`;
 export const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
   url: string,
   schema: S,
-): Effect.Effect<S["Type"], ManifestError> =>
+): ManifestLoad<S["Type"]> =>
   Effect.tryPromise({
     try: async (signal) => {
       const response = await fetch(url, { signal });
@@ -102,44 +104,36 @@ const notListed = (id: string) => new ManifestNotListedError({ url: entryUrl, id
 export class AtlasData extends Context.Service<
   AtlasData,
   {
-    readonly entry: Effect.Effect<AtlasEntry, ManifestError>;
-    region(id: RegionId): Effect.Effect<LoadedRegion, ManifestError>;
-    features(id: RegionId): Effect.Effect<FeaturesFile, ManifestError>;
-    strings(locale: LocaleTag): Effect.Effect<StringsFile, ManifestError>;
+    readonly entry: ManifestLoad<AtlasEntry>;
+    region(id: RegionId): ManifestLoad<LoadedRegion>;
+    features(id: RegionId): ManifestLoad<FeaturesFile>;
+    strings(locale: LocaleTag): ManifestLoad<StringsFile>;
     // The strings file with the item catalogue's own texts added; just the strings file when the
     // locale lists no item strings.
-    catalogStrings(locale: LocaleTag): Effect.Effect<StringsFile, ManifestError>;
-    readonly legend: Effect.Effect<LegendFile, ManifestError>;
+    catalogStrings(locale: LocaleTag): ManifestLoad<StringsFile>;
+    readonly legend: ManifestLoad<LegendFile>;
     // No request: an empty index when the manifest names no interiors file.
-    interiors(id: RegionId): Effect.Effect<InteriorIndex, ManifestError>;
+    interiors(id: RegionId): ManifestLoad<InteriorIndex>;
     // No request: an empty index when the manifest names no quests file.
-    quests(id: RegionId): Effect.Effect<QuestIndex, ManifestError>;
-    featuredContainers(id: RegionId): Effect.Effect<ContainersFile | undefined, ManifestError>;
-    containers(id: RegionId): Effect.Effect<ContainersFile | undefined, ManifestError>;
-    floorContainers(id: RegionId): Effect.Effect<FloorContainers | undefined, ManifestError>;
-    herbs(id: RegionId): Effect.Effect<HerbsFile | undefined, ManifestError>;
-    merchants(id: RegionId): Effect.Effect<MerchantsFile | undefined, ManifestError>;
-    monsters(id: RegionId): Effect.Effect<MonstersFile | undefined, ManifestError>;
-    // No request, and undefined, when the entry names no bestiary.
-    readonly bestiary: Effect.Effect<BestiaryFile | undefined, ManifestError>;
+    quests(id: RegionId): ManifestLoad<QuestIndex>;
+    featuredContainers(id: RegionId): ManifestLoad<ContainersFile | undefined>;
+    containers(id: RegionId): ManifestLoad<ContainersFile | undefined>;
+    floorContainers(id: RegionId): ManifestLoad<FloorContainers | undefined>;
+    herbs(id: RegionId): ManifestLoad<HerbsFile | undefined>;
+    merchants(id: RegionId): ManifestLoad<MerchantsFile | undefined>;
+    monsters(id: RegionId): ManifestLoad<MonstersFile | undefined>;
+    // Optional files resolve to undefined without a request when the entry omits them.
+    readonly bestiary: ManifestLoad<BestiaryFile | undefined>;
     // The locale's description texts; undefined when the locale lists none.
-    bestiaryStrings(
-      locale: LocaleTag,
-    ): Effect.Effect<BestiaryStringsFile | undefined, ManifestError>;
-    readonly loot: Effect.Effect<LootFile | undefined, ManifestError>;
-    // No request, and undefined, when the entry names no interface elements file.
-    readonly uiElements: Effect.Effect<UiElementsFile | undefined, ManifestError>;
-    // No request, and undefined, when the entry names no pin symbols file.
-    readonly pinSymbols: Effect.Effect<PinSymbolsFile | undefined, ManifestError>;
-    // No request, and undefined, when the entry names no world view file.
-    readonly worldView: Effect.Effect<WorldViewFile | undefined, ManifestError>;
-    // No request, and undefined, when the entry names no search index.
-    readonly search: Effect.Effect<SearchFile | undefined, ManifestError>;
-    // No request, and undefined, when the entry names no completion file.
-    readonly completion: Effect.Effect<CompletionFile | undefined, ManifestError>;
-    readonly completionKeys: Effect.Effect<CompletionKeysFile | undefined, ManifestError>;
-    // No request, and undefined, when the entry names no item catalogue.
-    readonly itemCatalog: Effect.Effect<ItemCatalogFile | undefined, ManifestError>;
+    bestiaryStrings(locale: LocaleTag): ManifestLoad<BestiaryStringsFile | undefined>;
+    readonly loot: ManifestLoad<LootFile | undefined>;
+    readonly uiElements: ManifestLoad<UiElementsFile | undefined>;
+    readonly pinSymbols: ManifestLoad<PinSymbolsFile | undefined>;
+    readonly worldView: ManifestLoad<WorldViewFile | undefined>;
+    readonly search: ManifestLoad<SearchFile | undefined>;
+    readonly completion: ManifestLoad<CompletionFile | undefined>;
+    readonly completionKeys: ManifestLoad<CompletionKeysFile | undefined>;
+    readonly itemCatalog: ManifestLoad<ItemCatalogFile | undefined>;
   }
 >()("atlas/data/AtlasData") {
   static readonly layer: Layer.Layer<AtlasData> = Layer.effect(
@@ -179,19 +173,23 @@ export class AtlasData extends Context.Service<
         return yield* fetchJson(`${baseUrl}${manifest.files.features}`, FeaturesFile);
       });
 
+      const localeFiles = Effect.fnUntraced(function* (locale: LocaleTag) {
+        const listed = (yield* entry).locales.find((candidate) => candidate.tag === locale);
+        if (listed === undefined) return yield* notListed(locale);
+        return listed;
+      });
+
       const strings = Effect.fn("AtlasData.strings")(function* (
         locale: LocaleTag,
       ): Effect.fn.Return<StringsFile, ManifestError> {
-        const listed = (yield* entry).locales.find((candidate) => candidate.tag === locale);
-        if (listed === undefined) return yield* notListed(locale);
+        const listed = yield* localeFiles(locale);
         return yield* Cache.get(stringFiles, `${base}${listed.strings}`);
       });
 
       const catalogStrings = Effect.fn("AtlasData.catalogStrings")(function* (
         locale: LocaleTag,
       ): Effect.fn.Return<StringsFile, ManifestError> {
-        const listed = (yield* entry).locales.find((candidate) => candidate.tag === locale);
-        if (listed === undefined) return yield* notListed(locale);
+        const listed = yield* localeFiles(locale);
         const file = listed.itemStrings;
         const [main, items] = yield* Effect.all(
           [
@@ -238,61 +236,24 @@ export class AtlasData extends Context.Service<
           return yield* fetchJson(baseUrl + file, schema);
         });
 
-      const loot = Effect.gen(function* () {
-        const file = (yield* entry).loot;
-        return file === undefined ? undefined : yield* fetchJson(base + file, LootFile);
-      });
-
-      const bestiary = Effect.gen(function* () {
-        const file = (yield* entry).bestiary;
-        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, BestiaryFile);
-      }).pipe(Effect.withSpan("AtlasData.bestiary"));
+      const entryFile = <S extends Schema.ConstraintDecoder<unknown>>(
+        key: keyof AtlasEntry & keyof AtlasData["Service"],
+        schema: S,
+      ) => {
+        const load = Effect.gen(function* () {
+          const file = (yield* entry)[key];
+          return file === undefined ? undefined : yield* fetchJson(base + file, schema);
+        });
+        return key === "loot" ? load : load.pipe(Effect.withSpan(`AtlasData.${key}`));
+      };
 
       const bestiaryStrings = Effect.fn("AtlasData.bestiaryStrings")(function* (locale: LocaleTag) {
-        const listed = (yield* entry).locales.find((candidate) => candidate.tag === locale);
-        if (listed === undefined) return yield* notListed(locale);
+        const listed = yield* localeFiles(locale);
         const file = listed.bestiaryStrings;
         return file === undefined
           ? undefined
           : yield* fetchJson(`${base}${file}`, BestiaryStringsFile);
       });
-
-      const uiElements = Effect.gen(function* () {
-        const file = (yield* entry).uiElements;
-        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, UiElementsFile);
-      }).pipe(Effect.withSpan("AtlasData.uiElements"));
-
-      const pinSymbols = Effect.gen(function* () {
-        const file = (yield* entry).pinSymbols;
-        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, PinSymbolsFile);
-      }).pipe(Effect.withSpan("AtlasData.pinSymbols"));
-
-      const worldView = Effect.gen(function* () {
-        const file = (yield* entry).worldView;
-        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, WorldViewFile);
-      }).pipe(Effect.withSpan("AtlasData.worldView"));
-
-      const search = Effect.gen(function* () {
-        const file = (yield* entry).search;
-        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, SearchFile);
-      }).pipe(Effect.withSpan("AtlasData.search"));
-
-      const completion = Effect.gen(function* () {
-        const file = (yield* entry).completion;
-        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, CompletionFile);
-      }).pipe(Effect.withSpan("AtlasData.completion"));
-
-      const completionKeys = Effect.gen(function* () {
-        const file = (yield* entry).completionKeys;
-        return file === undefined
-          ? undefined
-          : yield* fetchJson(`${base}${file}`, CompletionKeysFile);
-      }).pipe(Effect.withSpan("AtlasData.completionKeys"));
-
-      const itemCatalog = Effect.gen(function* () {
-        const file = (yield* entry).itemCatalog;
-        return file === undefined ? undefined : yield* fetchJson(`${base}${file}`, ItemCatalogFile);
-      }).pipe(Effect.withSpan("AtlasData.itemCatalog"));
 
       return AtlasData.of({
         entry,
@@ -309,16 +270,16 @@ export class AtlasData extends Context.Service<
         herbs: regionalFile("herbs", HerbsFile),
         merchants: regionalFile("merchants", MerchantsFile),
         monsters: regionalFile("monsters", MonstersFile),
-        bestiary,
+        bestiary: entryFile("bestiary", BestiaryFile),
         bestiaryStrings,
-        loot,
-        uiElements,
-        pinSymbols,
-        worldView,
-        search,
-        completion,
-        completionKeys,
-        itemCatalog,
+        loot: entryFile("loot", LootFile),
+        uiElements: entryFile("uiElements", UiElementsFile),
+        pinSymbols: entryFile("pinSymbols", PinSymbolsFile),
+        worldView: entryFile("worldView", WorldViewFile),
+        search: entryFile("search", SearchFile),
+        completion: entryFile("completion", CompletionFile),
+        completionKeys: entryFile("completionKeys", CompletionKeysFile),
+        itemCatalog: entryFile("itemCatalog", ItemCatalogFile),
       });
     }),
   );
@@ -326,7 +287,7 @@ export class AtlasData extends Context.Service<
 
 export const atlasRuntime = Atom.runtime(AtlasData.layer);
 
-const dataAtom = <A>(read: (data: AtlasData["Service"]) => Effect.Effect<A, ManifestError>) =>
+const dataAtom = <A>(read: (data: AtlasData["Service"]) => ManifestLoad<A>) =>
   atlasRuntime
     .atom(
       Effect.gen(function* () {

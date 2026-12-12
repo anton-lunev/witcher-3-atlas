@@ -7,10 +7,8 @@ export function useShortcutAria(): (ids: ReadonlyArray<ShortcutId>) => string | 
   return (ids) => {
     const values = shortcuts
       .filter((shortcut) => ids.includes(shortcut.id))
-      .flatMap((shortcut) => {
-        const value = formatForAria(shortcut.hotkey);
-        return value === undefined ? [] : [value];
-      });
+      .map((shortcut) => formatForAria(shortcut.hotkey))
+      .filter((value) => value !== undefined);
     return values.length === 0 ? undefined : values.join(" ");
   };
 }

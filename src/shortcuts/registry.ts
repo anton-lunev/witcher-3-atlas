@@ -2,71 +2,19 @@ import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import type { TFunction } from "i18next";
 
 export const shortcuts = [
-  {
-    id: "search",
-    hotkey: "/",
-    label: (t) => t("shortcuts.search"),
-  },
-  {
-    id: "searchPalette",
-    hotkey: "Mod+K",
-    label: (t) => t("shortcuts.searchPalette"),
-  },
-  {
-    id: "close",
-    hotkey: "Escape",
-    label: (t) => t("shortcuts.close"),
-  },
-  {
-    id: "filters",
-    hotkey: "F",
-    label: (t) => t("shortcuts.filters"),
-  },
-  {
-    id: "zoomIn",
-    hotkey: "+",
-    label: (t) => t("shortcuts.zoomIn"),
-  },
-  {
-    id: "zoomOut",
-    hotkey: "-",
-    label: (t) => t("shortcuts.zoomOut"),
-  },
-  {
-    id: "nextPin",
-    hotkey: "N",
-    label: (t) => t("shortcuts.nextPin"),
-  },
-  {
-    id: "previousPin",
-    hotkey: "Shift+N",
-    label: (t) => t("shortcuts.previousPin"),
-  },
-  {
-    id: "floorDown",
-    hotkey: "[",
-    label: (t) => t("shortcuts.floorDown"),
-  },
-  {
-    id: "floorUp",
-    hotkey: "]",
-    label: (t) => t("shortcuts.floorUp"),
-  },
-  {
-    id: "help",
-    hotkey: "?",
-    label: (t) => t("shortcuts.help"),
-  },
-  {
-    id: "quests",
-    hotkey: "Q",
-    label: (t) => t("shortcuts.quests"),
-  },
-  {
-    id: "markFound",
-    hotkey: "M",
-    label: (t) => t("progress.shortcut"),
-  },
+  { id: "search", hotkey: "/", label: (t) => t("shortcuts.search") },
+  { id: "searchPalette", hotkey: "Mod+K", label: (t) => t("shortcuts.searchPalette") },
+  { id: "close", hotkey: "Escape", label: (t) => t("shortcuts.close") },
+  { id: "filters", hotkey: "F", label: (t) => t("shortcuts.filters") },
+  { id: "zoomIn", hotkey: "+", label: (t) => t("shortcuts.zoomIn") },
+  { id: "zoomOut", hotkey: "-", label: (t) => t("shortcuts.zoomOut") },
+  { id: "nextPin", hotkey: "N", label: (t) => t("shortcuts.nextPin") },
+  { id: "previousPin", hotkey: "Shift+N", label: (t) => t("shortcuts.previousPin") },
+  { id: "floorDown", hotkey: "[", label: (t) => t("shortcuts.floorDown") },
+  { id: "floorUp", hotkey: "]", label: (t) => t("shortcuts.floorUp") },
+  { id: "help", hotkey: "?", label: (t) => t("shortcuts.help") },
+  { id: "quests", hotkey: "Q", label: (t) => t("shortcuts.quests") },
+  { id: "markFound", hotkey: "M", label: (t) => t("progress.shortcut") },
 ] as const satisfies ReadonlyArray<{
   readonly id: string;
   readonly hotkey: HotkeyChord;
