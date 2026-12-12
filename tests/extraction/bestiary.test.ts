@@ -145,13 +145,13 @@ test("a missing paragraph and weakness are listed, and a missing name string exc
   ]);
 });
 
-test("a contract whose quest title has no English text is not linked, and is listed", () => {
-  const build = (english: ReadonlyMap<number, string>) => {
+test("a contract without an English title is omitted and reported once per affected entry", () => {
+  const build = (english: ReadonlyMap<number, string>, contracts = sources.contracts) => {
     const coverage = createCoverage();
     const file = buildBestiary(
       { coverage, useString: (id) => decodeStringId(String(id)), useKey: () => undefined },
       {
-        sources,
+        sources: { ...sources, contracts },
         english,
         rules: { rules: [], aliases: new Map() },
         templates: {
@@ -172,7 +172,7 @@ test("a contract whose quest title has no English text is not linked, and is lis
     const rows = coverage
       .build("fixture")
       .unresolved.filter(({ kind }) => kind === "bestiary-quest");
-    return { hound, quests: file.quests, rows };
+    return { hound, entries: file.entries, quests: file.quests, rows };
   };
   const quest = "A0000000-00000000-00000000-00000002";
   const titled = build(
@@ -203,4 +203,14 @@ test("a contract whose quest title has no English text is not linked, and is lis
       },
     ]);
   }
+  const shared = build(
+    new Map([
+      [9001101, "Wolf"],
+      [9001102, "Hound"],
+    ]),
+    new Map(sources.contracts).set(WOLF_GUID, new Set([quest])),
+  );
+  expect(shared.entries.map(({ quests }) => quests)).toEqual([[], []]);
+  expect(shared.quests).toEqual([]);
+  expect(shared.rows).toHaveLength(2);
 });

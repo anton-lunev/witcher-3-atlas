@@ -308,23 +308,18 @@ export function buildBestiary(
       inputs.oil ?? (() => undefined),
     );
   const quests = new Set<string>();
-  // A contract links only a quest the journal can name: the game's debug journals
-  // `biddebugquest` and `biddebugquest2` hunt Katakans and Werewolves under titles no table holds.
-  const untitled = new Set<string>();
+  // Each creature's contract set already merges repeated paths to the same quest.
   const titled = (quest: string): boolean => {
     const title = sources.questTitles.get(quest);
     if (title !== undefined && (inputs.english.get(title) ?? "").trim() !== "") return true;
-    if (!untitled.has(quest)) {
-      untitled.add(quest);
-      coverage.unresolved({
-        kind: "bestiary-quest",
-        reference: sources.questJournals.get(quest) ?? quest,
-        reason:
-          title === undefined
-            ? "the journal stores no title"
-            : `its title, string ${title}, has no English text`,
-      });
-    }
+    coverage.unresolved({
+      kind: "bestiary-quest",
+      reference: sources.questJournals.get(quest) ?? quest,
+      reason:
+        title === undefined
+          ? "the journal stores no title"
+          : `its title, string ${title}, has no English text`,
+    });
     return false;
   };
   const entries = shipped.map((creature): BestiaryEntry => {
