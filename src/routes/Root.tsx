@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type PointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePage } from "../seo/page-atoms.ts";
 import type { SeoPage } from "../seo/page-data.ts";
@@ -42,6 +42,20 @@ function usePageHead(page: SeoPage | undefined, ownTitle: boolean): void {
   }, [page, app, ownTitle]);
 }
 
+// A quick tap can start and end between paints, before :active has drawn a single frame.
+function showTouchPress(event: PointerEvent): void {
+  if (event.pointerType !== "touch" || !event.isPrimary || !(event.target instanceof Element))
+    return;
+  const control = event.target.closest(
+    'button:enabled, a[href], [role="option"], [role="menuitemradio"]',
+  );
+  if (control === null) return;
+  control.setAttribute("data-touch-press", "");
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => control.removeAttribute("data-touch-press")),
+  );
+}
+
 export function Root(): ReactNode {
   const { t } = useTranslation();
   // An open entry names the page in its own top heading.
@@ -60,7 +74,10 @@ export function Root(): ReactNode {
       {/* Below 64 rem the map's panels carry the attribution, and the phone's world view ends its
           list with it (docs/ui.md section 6.3). Over a region map it is fixed; any other page ends
           with it, so it never lies over content. */}
-      <div className="group/root flex min-h-dvh flex-col has-[.atlas-map]:pb-8 max-[26rem]:has-[.atlas-map]:pb-12">
+      <div
+        onPointerDownCapture={showTouchPress}
+        className="group/root flex min-h-dvh flex-col has-[.atlas-map]:pb-8 max-[26rem]:has-[.atlas-map]:pb-12"
+      >
         <AppTitle className="sr-only">{t("app.title")}</AppTitle>
         <main className="flex-1">
           <Outlet />

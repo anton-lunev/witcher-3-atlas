@@ -97,6 +97,24 @@ describe("deferred herbs.json and gwent.json loading", () => {
     await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
   });
 
+  test("a short touch keeps its pressed state through the next paint without selecting the tab", async () => {
+    serve(DEFERRED_FILES);
+    await openApp("/fixture-land");
+    const tab = page.getByRole("tab", { name: en.items.browse.heading, exact: true });
+    await expect.element(tab).toBeVisible();
+    const element = tab.element();
+    const target = element.firstElementChild ?? element;
+    const touch = { bubbles: true, isPrimary: true, pointerType: "touch" };
+    target.dispatchEvent(new PointerEvent("pointerdown", touch));
+    target.dispatchEvent(new PointerEvent("pointerup", touch));
+    expect(element.hasAttribute("data-touch-press")).toBe(true);
+    await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    expect(element.hasAttribute("data-touch-press")).toBe(true);
+    expect(element.getAttribute("aria-selected")).toBe("false");
+    await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    expect(element.hasAttribute("data-touch-press")).toBe(false);
+  });
+
   test("intent on the Items tab starts search once without changing the panel", async () => {
     holdIdleCallbacks();
     const spy = serve(DEFERRED_FILES);
