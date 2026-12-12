@@ -22,7 +22,16 @@ import {
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
 import { CATALOG_FILES } from "../agent/fixture.ts";
-import { card, field, inOpenMap, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import {
+  card,
+  expectObjectivePush,
+  field,
+  inOpenMap,
+  map,
+  openApp,
+  restoreUrl,
+  saveUrl,
+} from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { Q1, Q2, errand, index, strings, vaultFloor } from "../quests/data.ts";
 
@@ -229,6 +238,7 @@ test.each([[1920, 1080]])(
     await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
     const last = panel().getByRole("button", { name: "Read notice 29." });
     await expect.element(last).toBeInTheDocument();
+    await document.fonts.ready;
     const frame = panel().element();
     if (!(frame instanceof HTMLElement)) throw new Error("Expected the journal frame");
     // Supply the frame tokens locally because the browser fixture has no extracted frame art.
@@ -244,9 +254,7 @@ test.each([[1920, 1080]])(
     const scrollArea = questScrollArea();
     expect(scrollArea.scrollTop).toBe(0);
 
-    await last.click();
-
-    await expect.poll(() => param("x")).toBe("60");
+    await expectObjectivePush(() => last.click(), "60", "-60");
     expect(scrollArea.scrollTop).toBeGreaterThan(0);
     expect(onPage()).toEqual(before);
     expect(frame.scrollTop).toBe(0);
@@ -449,8 +457,8 @@ test("quest search and objective focus each push a URL that Back can restore", a
   await expect.poll(() => [param("x"), param("y")]).not.toEqual(["0", "0"]);
   await quiet();
   const fitted = [param("x"), param("y")];
-  await panel().getByRole("button", { name: "Search the old orchard." }).click();
-  await expect.poll(() => [param("x"), param("y")]).toEqual(["120", "-80"]);
+  const orchard = panel().getByRole("button", { name: "Search the old orchard." });
+  await expectObjectivePush(() => orchard.click(), "120", "-80");
   router.history.back();
   await expect.poll(() => [param("quest"), param("x"), param("y")]).toEqual([Q1, ...fitted]);
   router.history.back();
@@ -468,8 +476,8 @@ test("an objective's move lands in the open map when the URL takes its camera la
     await wait(150);
     return commit(next);
   };
-  await panel().getByRole("button", { name: "Search the old orchard." }).click();
-  await expect.poll(() => [param("x"), param("y")]).toEqual(["120", "-80"]);
+  const orchard = panel().getByRole("button", { name: "Search the old orchard." });
+  await expectObjectivePush(() => orchard.click(), "120", "-80");
   router.commitLocation = commit;
   await expect.poll(() => [param("x"), param("y")], { timeout: 3000 }).not.toEqual(["120", "-80"]);
   await quiet();
@@ -483,15 +491,13 @@ test("a tracker click focuses the map and shows the selection frame on only the 
   const notice = tracker.getByRole("button", { name: "Read the notice at the crossing." });
   const orchard = tracker.getByRole("button", { name: "Search the old orchard." });
   const frame = (element: Element) => getComputedStyle(element, "::after").visibility;
-  await orchard.click();
-  await expect.poll(() => [param("x"), param("y")]).toEqual(["120", "-80"]);
+  await expectObjectivePush(() => orchard.click(), "120", "-80");
   await expect.element(orchard).toHaveAttribute("aria-current", "true");
   expect(frame(orchard.element())).toBe("visible");
   await expect.element(notice).not.toHaveAttribute("aria-current");
   expect(frame(notice.element())).toBe("hidden");
   await expectHover(notice);
-  await notice.click();
-  await expect.poll(() => [param("x"), param("y")]).toEqual(["60", "-60"]);
+  await expectObjectivePush(() => notice.click(), "60", "-60");
   await expect.element(notice).toHaveAttribute("aria-current", "true");
   await expect.element(orchard).not.toHaveAttribute("aria-current");
   history.back();

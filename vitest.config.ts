@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -91,6 +92,8 @@ const browserProject = (
 
 export default defineConfig({
   test: {
+    // Concurrent cold transforms and Chromium pages can starve even a single hover for seconds.
+    ...(availableParallelism() > 8 ? { maxWorkers: 8 } : {}),
     projects: [
       {
         resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },

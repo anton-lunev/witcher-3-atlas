@@ -12,6 +12,7 @@ import {
   card,
   categoryFilter,
   categoryFilterName,
+  expectObjectivePush,
   field,
   levelButton,
   HIDDEN,
@@ -1338,8 +1339,11 @@ test("an agent opens a quest from the journal and goes back to all quests", asyn
   const back = questPanel().getByRole("button", { name: en.quests.back });
   await expect.element(back).toBeVisible();
 
-  await act({ ref: "Read the notice at the crossing.", action: "press" });
-  await expect.poll(() => [param("x"), param("y")]).toEqual(["60", "-60"]);
+  await expectObjectivePush(
+    () => act({ ref: "Read the notice at the crossing.", action: "press" }),
+    "60",
+    "-60",
+  );
   await act({ ref: en.quests.reveal, action: "press" });
   for (const [name, x, y] of [
     ["Search the old orchard.", "120", "-80"],
@@ -1348,8 +1352,7 @@ test("an agent opens a quest from the journal and goes back to all quests", asyn
     ["Open the sealed door.", "180", "-160"],
   ] as const) {
     await expect.element(questPanel().getByRole("button", { name })).toBeVisible();
-    await act({ ref: name, action: "press" });
-    await expect.poll(() => [param("x"), param("y")]).toEqual([x, y]);
+    await expectObjectivePush(() => act({ ref: name, action: "press" }), x, y);
   }
 
   await act({ ref: en.quests.back, action: "press" });
@@ -1370,8 +1373,7 @@ test("an agent expands a journal group and focuses a contract objective", async 
   await expect.element(group).toHaveAttribute("aria-expanded", "true");
   await act({ ref: "The Fixture Contract", action: "press" });
   await expect.poll(() => param("quest")).toBe(Q2);
-  await act({ ref: "Track the beast.", action: "press" });
-  await expect.poll(() => [param("x"), param("y")]).toEqual(["130", "-140"]);
+  await expectObjectivePush(() => act({ ref: "Track the beast.", action: "press" }), "130", "-140");
 });
 
 test("an agent turns Group nearby pins off and on", async () => {
