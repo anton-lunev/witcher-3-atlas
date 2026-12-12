@@ -92,6 +92,8 @@ export interface BestiarySources {
   readonly contracts: ReadonlyMap<string, ReadonlySet<string>>;
   // The quest journals' GUIDs a contract names, to their title string IDs.
   readonly questTitles: ReadonlyMap<string, number | undefined>;
+  // The same GUIDs to their journals' depot paths.
+  readonly questJournals: ReadonlyMap<string, string>;
 }
 
 // The add-on a journal's folder belongs to; `dlc3` and the other free add-ons are the base game.
@@ -148,6 +150,7 @@ export function readBestiary(game: Game): BestiarySources {
   const familyByJournal = new Map<string, string>();
   const contracts = new Map<string, Set<string>>();
   const questTitles = new Map<string, number | undefined>();
+  const questJournals = new Map<string, string>();
   for (const { bundle, entry } of game.list(".journal")) {
     const path = entry.path;
     const bytes = game.read(path);
@@ -164,6 +167,7 @@ export function readBestiary(game: Game): BestiarySources {
           if (target === undefined) continue;
           contracts.set(target, (contracts.get(target) ?? new Set()).add(quest));
           questTitles.set(quest, stringIdOf(resource, root, "title"));
+          questJournals.set(quest, path);
         }
       }
       continue;
@@ -239,6 +243,7 @@ export function readBestiary(game: Game): BestiarySources {
     byJournal: new Map(creatures.map((creature) => [creature.depotPath, creature.guid])),
     contracts,
     questTitles,
+    questJournals,
   };
 }
 
@@ -303,6 +308,25 @@ export function buildBestiary(
       inputs.oil ?? (() => undefined),
     );
   const quests = new Set<string>();
+  // A contract links only a quest the journal can name: the game's debug journals
+  // `biddebugquest` and `biddebugquest2` hunt Katakans and Werewolves under titles no table holds.
+  const untitled = new Set<string>();
+  const titled = (quest: string): boolean => {
+    const title = sources.questTitles.get(quest);
+    if (title !== undefined && (inputs.english.get(title) ?? "").trim() !== "") return true;
+    if (!untitled.has(quest)) {
+      untitled.add(quest);
+      coverage.unresolved({
+        kind: "bestiary-quest",
+        reference: sources.questJournals.get(quest) ?? quest,
+        reason:
+          title === undefined
+            ? "the journal stores no title"
+            : `its title, string ${title}, has no English text`,
+      });
+    }
+    return false;
+  };
   const entries = shipped.map((creature): BestiaryEntry => {
     const nameStringId =
       creature.nameStringId === undefined ? undefined : context.useString(creature.nameStringId);
@@ -343,7 +367,9 @@ export function buildBestiary(
             : `string ${creature.nameStringId} has no English text`,
       });
     }
-    const contracts = [...(sources.contracts.get(creature.guid) ?? [])].toSorted(Order.String);
+    const contracts = [...(sources.contracts.get(creature.guid) ?? [])]
+      .filter(titled)
+      .toSorted(Order.String);
     for (const quest of contracts) quests.add(quest);
     const { icon, picture } = art.get(creature.guid) ?? { icon: undefined, picture: undefined };
     const family = creature.family === undefined ? undefined : familyIndex.get(creature.family);
