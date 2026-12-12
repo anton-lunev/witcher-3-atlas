@@ -49,14 +49,31 @@ test("Russian plural forms resolve through i18next as Intl.PluralRules does", as
     resources: { en: { [defaultNS]: en }, ru: { [defaultNS]: ru } },
     interpolation: { escapeValue: false },
   });
-  const merchants = (count: number) =>
-    i18n.t("items.browse.kind.sold", { count, formatted: String(count) });
-  expect([1, 4, 7, 21].map(merchants)).toEqual([
-    "1 торговец",
-    "4 торговца",
-    "7 торговцев",
-    "21 торговец",
-  ]);
+  for (const [kind, one, few, many] of [
+    ["sold", "торговец", "торговца", "торговцев"],
+    ["found", "место", "места", "мест"],
+    ["picked", "растение", "растения", "растений"],
+    ["may", "возможное место", "возможных места", "возможных мест"],
+    ["crafted", "рецепт", "рецепта", "рецептов"],
+    ["dropped", "существо", "существа", "существ"],
+    ["won", "игрок в Гвинт", "игрока в Гвинт", "игроков в Гвинт"],
+  ] as const) {
+    const source = (count: number) =>
+      i18n.t(`items.browse.kind.${kind}`, { count, formatted: String(count) });
+    expect([1, 4, 11, 21].map(source)).toEqual([`1 ${one}`, `4 ${few}`, `11 ${many}`, `21 ${one}`]);
+  }
+  expect(
+    [1, 3, 11].map((count) => i18n.t("monster.full.places", { count, number: String(count) })),
+  ).toEqual(["1 место появления", "3 места появления", "11 мест появления"]);
+  for (const [count, noun] of [
+    [101, "предмет"],
+    [102, "предмета"],
+    [111, "предметов"],
+  ] as const) {
+    expect(
+      i18n.t("items.browse.tooMany", { count, max: "100", formatted: String(count) }),
+    ).toContain(`В списке ${count} ${noun} с местом на карте.`);
+  }
   const say = (count: number) => i18n.t("map.cluster.label", { count, formatted: String(count) });
   expect([1, 21, 101].map(say)).toEqual(["1 место здесь", "21 место здесь", "101 место здесь"]);
   expect([2, 4, 22].map(say)).toEqual(["2 места здесь", "4 места здесь", "22 места здесь"]);

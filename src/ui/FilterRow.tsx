@@ -65,9 +65,9 @@ export function FilterGroup(
 
 export function FilterHeader(props: { readonly id: string; readonly name: string }): ReactNode {
   return (
-    <p id={props.id} className={`${FILTER_HEADING} mb-1`}>
+    <h3 id={props.id} className={`${FILTER_HEADING} mb-1`}>
       <span className={CAP_TRIM}>{props.name}</span>
-    </p>
+    </h3>
   );
 }
 

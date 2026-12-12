@@ -1,6 +1,7 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { ExternalLinkIcon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,19 +44,30 @@ export function GuideLinks(props: {
     <nav aria-label={t("guides.links")} className="flex flex-wrap justify-center gap-2.5">
       {GuideSite.literals
         .filter((site) => sites.includes(site))
-        .map((site) => (
-          <Button
-            key={site}
-            aria-label={t("guides.open", { wiki: names[site], name: props.title })}
-            render={
-              <a href={guideUrl(site, props.title)} target="_blank" rel="noopener noreferrer" />
-            }
-            title={compact ? names[site] : undefined}
-            className={`${CONTROL} ${compact ? "w-11 justify-center" : ""} w3-sel-map relative inline-flex cursor-pointer items-center px-2 pt-px transition-colors ease-out focus-visible:after:visible`}
-          >
-            {compact ? <ExternalLinkIcon aria-hidden="true" className="size-5" /> : names[site]}
-          </Button>
-        ))}
+        .map((site) => {
+          const link = (
+            <Button
+              key={site}
+              aria-label={t("guides.open", { wiki: names[site], name: props.title })}
+              render={
+                <a href={guideUrl(site, props.title)} target="_blank" rel="noopener noreferrer" />
+              }
+              className={`${CONTROL} ${compact ? "min-h-11" : ""} w3-sel-map relative inline-flex cursor-pointer items-center px-2 pt-px transition-colors ease-out focus-visible:after:visible`}
+            >
+              {compact ? <ExternalLinkIcon aria-hidden="true" className="size-6.5" /> : names[site]}
+            </Button>
+          );
+          return compact ? (
+            <Tooltip key={site}>
+              <TooltipTrigger render={link} />
+              <TooltipContent className="w3-frame bg-w3-panel px-2 py-1 text-w3-body w3-type-counter">
+                {names[site]}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            link
+          );
+        })}
     </nav>
   );
 }

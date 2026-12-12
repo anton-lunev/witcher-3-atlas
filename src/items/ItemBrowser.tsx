@@ -294,6 +294,7 @@ function ShowOnMap(props: {
       {props.tooMany ? (
         <p id={why} className={SUB}>
           {t("items.browse.tooMany", {
+            count: props.count,
             formatted: formatNumber(props.count, i18n.language),
             max: formatNumber(MAP_ITEMS_MAX, i18n.language),
           })}

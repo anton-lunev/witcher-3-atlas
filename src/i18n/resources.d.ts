@@ -421,7 +421,8 @@ export default interface Resources {
         "sourceMap": "Has a place on the map",
         "sourceNone": "No place on the map",
         "tab": "Items",
-        "tooMany": "Show on map can display up to {{max}} items. Of the items listed, {{formatted}} have a place on the map."
+        "tooMany_one": "Show on map can display up to {{max}} items. Of the items listed, {{formatted}} has a place on the map.",
+        "tooMany_other": "Show on map can display up to {{max}} items. Of the items listed, {{formatted}} have a place on the map."
       },
       "catalogFailed": "How to get this could not load. Try again later.",
       "closeLabel": "Clear {{heading}}",

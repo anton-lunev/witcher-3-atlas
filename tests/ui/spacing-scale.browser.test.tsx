@@ -329,28 +329,53 @@ test.each(sizes)(
   },
 );
 
-test.each(sizes)(
+const panelSizes = [
+  [360, 800],
+  [390, 844],
+  [1024, 768],
+  [1440, 900],
+  [1920, 1080],
+] as const;
+
+test.each(panelSizes)(
   "deck and family bands share one height, colour and type at %i × %i",
   async (width, height) => {
     await page.viewport(width, height);
+    if (width < 1024)
+      await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     await openApp("/fixture-land");
-    const panel = await openTab(
-      width === 390 ? en.gwent.checklist.tab : en.gwent.checklist.heading,
-    );
-    const deck = panel.querySelector<HTMLElement>("h3 button")!;
-    near(box(deck).height, 44, "deck height");
-    const [name, count, arrow] = deck.children;
-    for (const label of [name!, count!]) near(capsOffset(deck, label)!, 0, label.textContent);
-    expect(arrow).toHaveAttribute("aria-hidden", "true");
-    expect(box(arrow!).height).toBeGreaterThan(0);
-    expect(deck).toHaveAttribute("aria-expanded", "true");
-    const band = getComputedStyle(deck).backgroundColor;
-    const library = await openTab(en.monster.browse.tab);
-    const family = library.querySelector("h3")!;
-    near(box(family).height, 44, "family height");
-    expect(getComputedStyle(family).backgroundColor).toBe(band);
-    expect(getComputedStyle(family).textTransform).toBe("uppercase");
-    near(capsOffset(family, family.firstElementChild!)!, 0, "family name");
+    for (const [language, labels] of [
+      ["en", en],
+      ["ru", ru],
+    ] as const) {
+      await i18n.changeLanguage(language);
+      const panel = await openTab(
+        width < 1024 ? labels.gwent.checklist.tab : labels.gwent.checklist.heading,
+      );
+      const deck = panel.querySelector<HTMLElement>("h3 button")!;
+      near(box(deck).height, 44, "deck height");
+      const [name, count, arrow] = deck.children;
+      for (const label of [name!, count!]) near(capsOffset(deck, label)!, 0, label.textContent);
+      expect(arrow).toHaveAttribute("aria-hidden", "true");
+      expect(box(arrow!).height).toBeGreaterThan(0);
+      expect(deck).toHaveAttribute("aria-expanded", "true");
+      const band = getComputedStyle(deck).backgroundColor;
+      const chevron = arrow!.querySelector("svg")!;
+      expect(getComputedStyle(chevron).rotate).toBe("90deg");
+      deck.focus();
+      await userEvent.keyboard("{Enter}");
+      await expect.element(deck).toHaveAttribute("aria-expanded", "false");
+      expect(getComputedStyle(chevron).rotate).toBe("none");
+      await userEvent.keyboard("{Enter}");
+      await expect.element(deck).toHaveAttribute("aria-expanded", "true");
+      const library = await openTab(labels.monster.browse.tab);
+      const family = library.querySelector("h3")!;
+      near(box(family).height, 44, "family height");
+      expect(getComputedStyle(family).backgroundColor).toBe(band);
+      expect(getComputedStyle(family).textTransform).toBe("uppercase");
+      near(capsOffset(family, family.firstElementChild!)!, 0, "family name");
+      near(capsOffset(family, family.lastElementChild!)!, 0, "family count");
+    }
   },
 );
 
@@ -363,9 +388,16 @@ test.each([1024, 1440, 1920])(
     const menu = page
       .getByRole("button", { name: fill(en.region.switch, { name: "Fixture Land" }) })
       .element();
-    near(box(menu).right, box(panel).right, "region to panel");
-    near(box(menu).right, box(field().element().parentElement!).right, "region to search");
-    near(box(menu).right - box(menu.querySelector("svg")!).right, 11, "chevron inset");
+    const search = field().element().parentElement!;
+    for (const language of ["en", "ru"]) {
+      await i18n.changeLanguage(language);
+      await quiet();
+      await document.fonts.ready;
+      near(box(menu).right, box(panel).right, "region to panel");
+      near(box(menu).right, box(search).right, "region to search");
+      near(box(menu).right, box(page.getByRole("tablist").element()).right, "region to tabs");
+      near(box(menu).right - box(menu.querySelector("svg")!).right, 11, "chevron inset");
+    }
   },
 );
 
@@ -391,22 +423,41 @@ test.each([
     });
     await page.viewport(1440, 900);
     await openApp("/fixture-land");
+    await i18n.changeLanguage(locale);
+    const labels = locale === "ru" ? ru : en;
     for (const [tab, title] of [
-      [en.quests.heading, quest],
-      [en.gwent.checklist.heading, cardName],
+      [labels.quests.heading, quest],
+      [labels.gwent.checklist.heading, cardName],
     ] as const) {
-      const panel = await openTab(tab);
-      const row = page.getByText(title, { exact: true });
-      await expect.element(row).toBeVisible();
-      const line = row.element();
-      expect(panel.contains(line)).toBe(true);
-      expect(line.closest("[title]")).toHaveAttribute("title", title);
-      near(box(line).height, 2 * parseFloat(getComputedStyle(line).lineHeight), locale);
-      expect(line.scrollHeight).toBeLessThanOrEqual(line.clientHeight + 1);
-      expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
-      expect(getComputedStyle(line).webkitLineClamp).toBe("2");
-      if (line.nextElementSibling)
-        near(box(line.nextElementSibling).top, box(line).bottom, "metadata follows title");
+      await openTab(tab);
+      for (const [width, height] of panelSizes) {
+        await page.viewport(width, height);
+        await quiet();
+        const visible = page.getByText(title, { exact: true });
+        await expect.element(visible).toBeVisible();
+        const text = visible.element();
+        const style = getComputedStyle(text);
+        expect(text.closest("[title]")).toHaveAttribute("title", title);
+        expect(style.webkitLineClamp).toBe("2");
+        const lineHeight = parseFloat(style.lineHeight);
+        const lines = Math.round(box(text).height / lineHeight);
+        expect(lines).toBeGreaterThanOrEqual(1);
+        expect(lines).toBeLessThanOrEqual(2);
+        near(box(text).height, lines * lineHeight, `${locale} at ${width}`);
+        expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+        if (width === 1440) {
+          expect(lines).toBe(2);
+          expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight + 1);
+        }
+        if (width === 360) {
+          text.style.maxWidth = "6rem";
+          expect(text.scrollHeight).toBeGreaterThan(text.clientHeight);
+          near(box(text).height, 2 * lineHeight, "clamped title");
+          text.style.removeProperty("max-width");
+        }
+        if (text.nextElementSibling)
+          near(box(text.nextElementSibling).top, box(text).bottom, "metadata follows title");
+      }
     }
   },
 );

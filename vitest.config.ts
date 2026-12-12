@@ -51,6 +51,7 @@ const browserProject = (
       "@ui-sdk/react/tabs",
       "@ui-sdk/react/toggle",
       "@ui-sdk/react/toolbar",
+      "@ui-sdk/react/tooltip",
       "effect/Function",
       "effect/persistence/KeyValueStore",
       "idb-keyval",

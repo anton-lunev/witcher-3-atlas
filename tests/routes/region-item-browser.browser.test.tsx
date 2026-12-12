@@ -10,7 +10,9 @@ import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vite
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import { AtlasEntry, SearchFile, StringsFile } from "../../src/data/schema.ts";
+import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { MAP_ITEMS_MAX, ROWS_PER_PAGE } from "../../src/items/browse.ts";
 import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
@@ -139,6 +141,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   restoreUrl();
+  if (i18n.language !== "en") await i18n.changeLanguage("en");
   await page.viewport(1920, 1080);
 });
 
@@ -287,6 +290,24 @@ test("above the bound Show on map is disabled and says why", async () => {
   // Narrowed to the bound, it draws.
   await panel().getByRole("searchbox", { name: en.items.browse.filter }).fill("coin 1");
   await expect.element(button).not.toHaveAttribute("aria-disabled");
+});
+
+test("the map limit describes 101 filtered items in Russian and stays keyboard accessible", async () => {
+  serve(MANY_FILES);
+  await openRegion("/fixture-land");
+  await openTab();
+  await panel().getByRole("searchbox", { name: en.items.browse.filter }).fill("coin");
+  await i18n.changeLanguage("ru");
+  const show = page.getByRole("button", { name: ru.items.browse.showOnMap });
+  await expect
+    .element(show)
+    .toHaveAccessibleDescription(
+      "«Показать на карте» отображает до 100 предметов. В списке 101 предмет с местом на карте.",
+    );
+  show.element().focus();
+  await expect.element(show).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  expect(param("items")).toBeNull();
 });
 
 test("an agent reaches every control of the tab and of the set view, each named once", async () => {

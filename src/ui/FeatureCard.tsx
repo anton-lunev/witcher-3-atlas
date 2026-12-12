@@ -197,14 +197,17 @@ export function FeatureCard({
           className="flex shrink-0 flex-wrap justify-center gap-1 px-1 py-4 lg:gap-2.5 lg:px-2.5"
         >
           {props.onGoInside === undefined ? null : (
-            <Button className={`${TEXT_BUTTON} max-lg:px-1`} onClick={props.onGoInside}>
+            <Button
+              className={`${TEXT_BUTTON} ${compactActions ? "px-2" : ""}`}
+              onClick={props.onGoInside}
+            >
               {t("feature.goInside")}
             </Button>
           )}
           {props.progressKey === undefined ? null : (
             <FoundToggle
               progressKey={props.progressKey}
-              {...(compactActions ? { text: t("progress.found") } : {})}
+              {...(compactActions ? { text: t("progress.found"), className: "ps-2!" } : {})}
               label={t("progress.markFeature", { name: props.title })}
               name={props.title}
               keyShortcut={props.progressShortcut}

@@ -120,6 +120,8 @@ test("regional pin rows show localized names and counts, even when a type is hid
     en.filters.category.exploration,
     "Workshops",
     en.filters.category.hidden,
+    en.filters.expansions,
+    en.quests.typeFilter,
   ]);
 
   const label = (element: Element) =>

@@ -4,7 +4,7 @@ import type BaseLayer from "ol/layer/Base";
 import type VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { MONSTER_PIN_SIZE } from "../../src/map/monsters.ts";
 import { fill, quiet, recordImages } from "../browser.ts";
@@ -47,6 +47,9 @@ test("monster pins stay off until the Monsters row is on, and a family row hides
   await openRegion("/fixture-land?x=40&y=40&res=0.5");
   await expect.element(layerRow()).toHaveAttribute(...HIDDEN);
   const row = layerRow().element();
+  await expect
+    .element(page.getByRole("heading", { level: 3, name: en.monster.legend }))
+    .toBeVisible();
   expect(row.closest('[role="toolbar"]')).toHaveAccessibleName(en.monster.legend);
   expect(getComputedStyle(row.firstElementChild!).opacity).toBe("1");
   const count = row.lastElementChild!;
@@ -57,8 +60,10 @@ test("monster pins stay off until the Monsters row is on, and a family row hides
   // Off: no family rows and the summary counts no monster.
   expect(familyRow("Beasts", "fixturebeasts").query()).toBeNull();
   expect(drawn()).toStrictEqual([]);
-  await layerRow().click();
+  row.focus();
+  await userEvent.keyboard(" ");
   await expect.element(layerRow()).toHaveAttribute(...SHOWN);
+  await expect.element(layerRow()).toHaveFocus();
   expect(getComputedStyle(count).color).toBe(badge);
   expect(getComputedStyle(row.querySelector('[data-part="label"]')!).color).not.toBe(label);
   await expect.poll(summary).toStrictEqual([visible + 2, total + 2]);

@@ -476,10 +476,12 @@ test("a status line says how each place is shown, in the reader's words", async 
 });
 
 // The panel's headings and objective lines in document order.
-const journalLines = (): ReadonlyArray<string> =>
-  [...document.querySelectorAll("h3, li")].map((element) =>
+const journalLines = (): ReadonlyArray<string> => {
+  const journal = page.getByRole("region", { name: en.quests.heading }).element();
+  return [...journal.querySelectorAll("h3, li")].map((element) =>
     element.matches("h3") ? "#heading" : (element.textContent ?? ""),
   );
+};
 
 test("objectives the graph never reached are listed after the ordered ones, under their own heading", async () => {
   await show(q1, vi.fn(), vi.fn(), strings, withUnorderedErrand([0, 3]));
