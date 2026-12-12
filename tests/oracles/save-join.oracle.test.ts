@@ -1,5 +1,5 @@
 // Oracle: joining a save against the atlas, and the completion figures it feeds (save-sync plan,
-// docs/superpowers/plans/2026-12-10-save-sync.md, sections 4 and 8; docs/ui.md 6.18, 6.19, 6.24).
+// docs/superpowers/plans/2026-12-10-save-sync.md, sections 4 and 8; docs/ui.md 6.18, 6.21, 6.24).
 //
 // Laws, against a model that reads the save the way section 4's table states it:
 // - L1 entries: each key gets the highest-ranked state any evidence gives it (known < discovered <
@@ -12,13 +12,15 @@
 //   shown its manual mark shows and counts (owner, 2026-12-12).
 // - L7 tallies: each group's found count is the number of its keys that show found.
 // - D5 things: each key counts once in a group, though two pins stand for it (owner, 2026-12-12).
-// - L8 badges = completion: a pin group's completion counts the distinct keys of the legend's pins.
+// - L8 badges = completion: legend rows and Hide found count both pins of a marked container.
 // - L9 no throw on any journal shape; L5 cost: a deep journal chain joins in linear time
 //   (fixed by 71966b8f; this guards it with a cheap bound).
 //
 // Limits: one region with a fixed set of pins, containers, herbs, quests and one Gwent card, each
 // standing for its kind; the save varies. Merchants, the start page's totals file and the worker
 // copy of the join are not judged here.
+import { runInNewContext } from "node:vm";
+import { vi } from "vitest";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { Schema } from "effect";
@@ -31,10 +33,12 @@ import {
   type QuestIndex,
   SaveSnapshot,
 } from "../../src/data/schema.ts";
+import { containerDetails } from "../../src/data/catalog.ts";
 import { categoryOf } from "../../src/map/categories.ts";
 import { countFeatures } from "../../src/map/filters.ts";
 import { buildJoinIndex } from "../../src/saves/join-index.ts";
 import {
+  journalChains,
   joinSnapshot,
   saveEvidence,
   showProgress,
@@ -44,7 +48,7 @@ import { EMPTY_PROGRESS, found, setFound } from "../../src/state/progress-model.
 import { feature } from "../builders.ts";
 
 const AUTHORITY =
-  "save-sync plan sections 4 and 8; docs/ui.md 6.18, 6.19 and 6.24; owner rulings D1 and D5, 2026-12-12";
+  "save-sync plan sections 4 and 8; docs/ui.md 6.18, 6.21 and 6.24; owner rulings D1 and D5, 2026-12-12";
 const REGION = "fixture-land";
 
 // ---------------------------------------------------------------- the fixed atlas
@@ -79,13 +83,7 @@ const QUESTS = { Q1: "main", Q2: "secondary" } as const;
 const OBJECTIVE = "Q1/O1";
 const CARD = { index: 7, id: "gwent_card_7" };
 
-const RANK: Readonly<Record<SaveState, number>> = {
-  known: 0,
-  discovered: 1,
-  active: 2,
-  completed: 3,
-  failed: 4,
-};
+const STRONGEST_FIRST: SaveState[] = ["failed", "completed", "active", "discovered", "known"];
 const STATUS = {
   inactive: undefined,
   active: "active",
@@ -109,6 +107,7 @@ const JOURNAL = [
 ] as const;
 
 interface World {
+  readonly nestTag: boolean;
   readonly herbTags: boolean;
   readonly tagged: Readonly<Record<(typeof CHESTS)[number], boolean>>;
 }
@@ -141,6 +140,7 @@ const ALL_KEYS = [
 ];
 const history: fc.Arbitrary<History> = fc.record({
   world: fc.record({
+    nestTag: fc.boolean(),
     herbTags: fc.boolean(),
     tagged: fc.record({ c1: fc.boolean(), c2: fc.boolean(), c3: fc.boolean() }),
   }),
@@ -200,7 +200,12 @@ const containersOf = (world: World): ContainersFile =>
     templates: [],
     floors: [],
     containers: [
-      { id: NEST, sourceTag: "NEST", pins: [NEST_A.id, NEST_B.id], notable: ["x"] },
+      {
+        id: NEST,
+        ...(world.nestTag ? { sourceTag: "NEST" } : {}),
+        pins: [NEST_A.id, NEST_B.id],
+        notable: ["x"],
+      },
       ...CHESTS.map((c) => ({
         id: chestId(c),
         ...(world.tagged[c] ? { sourceTag: chestTag(c) } : {}),
@@ -229,14 +234,14 @@ interface Joined {
   readonly untracked: ReadonlyArray<string>;
   readonly shown: Readonly<Record<string, boolean>>;
   readonly tallies: Readonly<Record<string, { total: number; found: number }>>;
-  readonly badges: Readonly<Record<string, { pins: number; keys: number; found: number }>>;
+  readonly badges: Readonly<Record<string, { pins: number; found: number }>>;
+  readonly visible: number;
 }
 function model(h: History): Joined {
-  const entries: Record<string, SaveState> = {};
+  // Collect all testimony first so the answer is independent of arrival order.
+  const evidence = new Map<string, Set<SaveState>>();
   const put = (key: string, state: SaveState | undefined) => {
-    if (state === undefined) return;
-    const had = entries[key];
-    if (had === undefined || RANK[state] > RANK[had]) entries[key] = state;
+    if (state !== undefined) evidence.set(key, (evidence.get(key) ?? new Set()).add(state));
   };
   // Journal: which template entries the save holds, by GUID.
   const present = new Map<string, Array<Status>>();
@@ -283,13 +288,16 @@ function model(h: History): Joined {
     const chest = CHESTS.find((c) => h.world.tagged[c] && chestTag(c) === tag);
     const herb = h.world.herbTags ? HERBS.find((x) => x.tag === tag) : undefined;
     if (chest !== undefined) put(`container:${chestId(chest)}`, "completed");
-    else if (tag === "NEST") put(`container:${NEST}`, "completed");
+    else if (tag === "NEST" && h.world.nestTag) put(`container:${NEST}`, "completed");
     else if (herb !== undefined) put(herb.key, "completed");
     else if (h.world.herbTags) unmatched.containers += 1;
   }
   if (h.save.gwent.some(([i, n]) => i === CARD.index && n > 0))
     put(`gwent:${CARD.id}`, "completed");
 
+  const entries = Object.fromEntries(
+    [...evidence].map(([key, states]) => [key, STRONGEST_FIRST.find((s) => states.has(s))!]),
+  );
   // What shows (D1): the save decides a key it can record; herbs only where flagged.
   const untracked = CHESTS.filter((c) => !h.world.tagged[c]).map((c) => `container:${chestId(c)}`);
   const recorded = (key: string) =>
@@ -319,16 +327,14 @@ function model(h: History): Joined {
     ]),
   );
   // L8: the legend's badge counts pins; completion counts the distinct keys of those pins.
-  const badges: Record<string, { pins: number; keys: number; found: number }> = {};
+  const badges: Record<string, { pins: number; found: number }> = {};
   for (const f of FEATURES) {
-    const g = categoryOf(f.pinType);
-    badges[g] = {
-      pins: (badges[g]?.pins ?? 0) + 1,
-      keys: tallies[g]!.total,
-      found: tallies[g]!.found,
-    };
+    const row = (badges[f.pinType] ??= { pins: 0, found: 0 });
+    row.pins += 1;
+    if (shown[PIN_KEY.get(f.id)!]) row.found += 1;
   }
   return {
+    visible: FEATURES.filter((f) => !shown[PIN_KEY.get(f.id)!]).length,
     entries: Object.fromEntries(Object.entries(entries).filter(([k]) => recorded(k))),
     unmatched,
     untracked,
@@ -342,7 +348,7 @@ oracleProperty<History, Joined>({
   id: "save-join",
   law: {
     statement:
-      "Joining a save gives each key the highest state its evidence names, only for tracked keys, through every pin sharing a tag, with each unmatched journal entry, tag and opened tag counted once and herbs only in a flagged region; containers without a save tag are listed untracked and show the manual mark; each completion group counts each key once and finds exactly the keys that show found; the legend's pins agree with those keys.",
+      "Joining a save gives each key the highest state its evidence names, only for tracked keys, through every pin sharing a tag, with each unmatched journal entry, tag and opened tag counted once and herbs only in a flagged region; containers without a save tag are listed untracked and show the manual mark; each completion group counts each key once and finds exactly the keys that show found; legend badges and Hide found count all pins of those same keys.",
     authority: AUTHORITY,
     limits:
       "One fixed region and journal template; the save's contents vary. categoryOf is a trusted base shared with production (the legend's own table). Merchants and the start page's totals file are not judged.",
@@ -352,6 +358,7 @@ oracleProperty<History, Joined>({
     "src/saves/progress.ts#journalChains",
     "src/saves/progress.ts#showProgress",
     "src/saves/join-index.ts#buildJoinIndex",
+    "src/map/filters.ts#countFeatures",
     "src/data/completion.ts#completionKeys",
     "src/data/completion.ts#tallyGroups",
   ],
@@ -375,7 +382,11 @@ oracleProperty<History, Joined>({
       {
         name: "a nest with two pins counted",
         enters: ["two nest pins"],
-        build: (h) => h,
+        build: (h) => ({
+          ...h,
+          world: { ...h.world, nestTag: false },
+          save: { ...h.save, disabled: ["nestA"] },
+        }),
       },
       {
         name: "a quest entry repeated in the save",
@@ -434,21 +445,25 @@ oracleProperty<History, Joined>({
       merchants: undefined,
     });
     const tallies = tallyGroups(groups, shown);
-    const keyOf = (id: string) => PIN_KEY.get(id)!;
+    const details = containerDetails(containers);
     const counts = countFeatures(
       FEATURES,
-      { hiddenCategories: [], hiddenExpansions: [] } as never,
-      (id) => found(shown, keyOf(id)),
+      { hiddenCategories: [], hiddenExpansions: [], hideFound: true },
+      (id) => {
+        const chest = details.get(id)?.container;
+        return found(shown, chest === undefined ? `feature:${id}` : `container:${chest.id}`);
+      },
     );
-    const badges: Record<string, { pins: number; keys: number; found: number }> = {};
-    for (const [pinType, n] of counts.pinTypes) {
-      const g = categoryOf(pinType);
-      const t = tallies.find((x) => x.group === g);
-      badges[g] = { pins: (badges[g]?.pins ?? 0) + n, keys: t?.total ?? -1, found: t?.found ?? -1 };
-    }
+    const badges = Object.fromEntries(
+      [...counts.pinTypes].map(([type, pins]) => [
+        type,
+        { pins, found: counts.found?.pinTypes.get(type) ?? 0 },
+      ]),
+    );
     if (h.marks.includes(`container:${chestId("c1")}`) && !h.world.tagged.c1)
       observe("reach", "untagged chest marked");
-    if (groups.some((g) => g.group === "exploration")) observe("reach", "two nest pins");
+    if (counts.pinTypes.get("MonsterNest") === 2 && h.save.disabled.includes("nestA"))
+      observe("reach", "two nest pins");
     const guids = h.save.journal.map(({ at }) => JOURNAL[at]!.guid);
     if (new Set(guids).size < guids.length) observe("reach", "duplicate journal entry");
     if (h.save.discovered.includes("crossing")) observe("reach", "shared tag discovered");
@@ -462,6 +477,7 @@ oracleProperty<History, Joined>({
         tallies.map((t) => [t.group, { total: t.total, found: t.found }]),
       ),
       badges,
+      visible: counts.visible,
       evidenced: Object.keys(source.entries).every(evidence),
       duplicates: groups.flatMap((g) => g.keys.filter((k, i) => g.keys.indexOf(k) !== i)),
     });
@@ -480,6 +496,7 @@ oracleProperty<History, Joined>({
       differs("joined", "D5 things", o.duplicates, []) ??
       differs("joined", "L7 tallies", o.tallies, expected.tallies) ??
       differs("joined", "L8 badges = completion", o.badges, expected.badges) ??
+      differs("joined", "L8 Hide found", o.visible, expected.visible) ??
       pass
     );
   },
@@ -494,6 +511,20 @@ oracleProperty<History, Joined>({
             ? { ...x, value: { ...(x.value as Joined), untracked: [] } }
             : x,
         ),
+    },
+    {
+      name: "a badge counts a found nest only once",
+      law: "L8 badges = completion",
+      history: { constructed: "a nest with two pins counted" },
+      corrupt: (trace) =>
+        trace.map((x) => {
+          if (x.checkpoint !== "joined") return x;
+          const v = x.value as Joined;
+          return {
+            ...x,
+            value: { ...v, badges: { ...v.badges, MonsterNest: { pins: 2, found: 1 } } },
+          };
+        }),
     },
     {
       name: "a nest counted twice",
@@ -611,39 +642,66 @@ oracleProperty<Junk, { threw: boolean; outside: ReadonlyArray<string> }>({
   ],
 });
 
-// L5: 71966b8f bounded the chain walk; a 20,000-deep chain took 45 s at 4,000 before. The bound is
-// generous (1 s) so a loaded CI machine passes, and still 40 times under the old cost at 4,000.
+// L5: a fifth distinct ancestor rules out both possible matches. Count parent lookups and
+// stop at the budget, before an unbounded walk could reach the full depth of every chain.
 const chainOf = (depth: number): Junk["journal"] =>
   Array.from({ length: depth }, (_, i) => ({
     guid: `n${i}`,
     parent: i === 0 ? null : `n${i - 1}`,
   }));
-oracleProperty<number, { fast: boolean }>({
+oracleProperty<number, { bounded: boolean; paths: string[][] }>({
   id: "save-join-linear-cost",
   law: {
-    statement: "A journal chain of up to 20,000 entries joins within one second.",
+    statement:
+      "A deep chain retains only the paths of length two and four with at most five parent lookups per entry.",
     authority: "REPORT.md D4 (2026-12-11): linear join cost; fixed by 71966b8f",
     limits:
-      "A wall-clock bound, not a work count; it catches the cubic walk, not a constant factor.",
+      "Counts Map lookups during journalChains at two depths. The VM timeout only guards against a non-returning walk.",
   },
   owns: ["src/saves/progress.ts#journalChains"],
   histories: [4000, 20000],
   label: (depth) => `chain of ${depth}`,
-  model: () => ({ fast: true }),
+  model: () => ({
+    bounded: true,
+    paths: [
+      ["n0", "n1"],
+      ["n0", "n1", "n2", "n3"],
+    ],
+  }),
   driver: (depth, observe) => {
-    const snapshot = junkSnapshot(chainOf(depth));
-    const start = performance.now();
-    joinSnapshot(snapshot, { file: "a", size: 1, modified: 1, kind: "other" }, smallIndex, "b", 1);
-    observe("timed", { fast: performance.now() - start < 1000 });
+    const { journal } = junkSnapshot(chainOf(depth));
+    let remaining = 5 * depth;
+    class CountedMap<K, V> extends Map<K, V> {
+      override get(key: K) {
+        if (--remaining < 0) throw new Error("Parent lookup budget exceeded");
+        return super.get(key);
+      }
+    }
+    let paths: string[][] = [];
+    try {
+      vi.stubGlobal("Map", CountedMap);
+      const chains: ReturnType<typeof journalChains> = runInNewContext(
+        "walk(journal)",
+        { walk: journalChains, journal },
+        { timeout: 2000 },
+      );
+      paths = [...chains.values()].map((path) => [...path]);
+    } catch {
+      remaining = -1;
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    observe("walk", { bounded: remaining >= 0, paths });
   },
   check: (_d, observations, expected) =>
-    differs("timed", "L5 linear cost", observations[0]?.value, expected) ?? pass,
+    differs("walk", "L5 linear cost", observations[0]?.value, expected) ?? pass,
   calibrations: [
     {
-      name: "a slow join",
+      name: "a full walk for every entry",
       law: "L5 linear cost",
       history: { enumerated: 0 },
-      corrupt: (trace) => trace.map((x) => ({ ...x, value: { fast: false } })),
+      corrupt: (trace) =>
+        trace.map((x) => ({ ...x, value: { ...(x.value as object), bounded: false } })),
     },
   ],
 });

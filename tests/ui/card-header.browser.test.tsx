@@ -102,9 +102,27 @@ for (const [width, height, left, wide, label] of [
         : [en.share.place, en.feature.close]
       ).map((n) => control(n).element()),
     );
-    expect(box.getAttribute("title")).toBe(
-      en.progress.source.mark.replace("{{state}}", en.progress.notFound),
-    );
+    const check = page.getByRole("checkbox", { name });
+    await expect.element(check).toBeEnabled();
+    control(en.share.place).element().focus();
+    await userEvent.tab({ shift: true });
+    await expect.element(check).toHaveFocus();
+    const tip = page.getByRole("tooltip", {
+      name: en.progress.source.mark.replace("{{state}}", en.progress.notFound),
+    });
+    await expect.element(tip).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(tip).not.toBeInTheDocument();
+    await expect.element(check).toHaveFocus();
+    await userEvent.keyboard(" ");
+    await expect.element(check).toBeChecked();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(check).not.toBeChecked();
+    await userEvent.tab();
+    await expect.element(control(en.share.place)).toHaveFocus();
+    await check.hover();
+    await expect.element(tip).toBeVisible();
+    await userEvent.unhover(check);
     await view.unmount();
   });
 }

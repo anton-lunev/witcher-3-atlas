@@ -10,6 +10,7 @@
 // Limits: one tab; the Web Lock is a FIFO stand-in and localStorage an in-memory map, so the
 // oracle judges the edit logic, not cross-tab timing. The save half of an import goes to IndexedDB
 // through another path and is not judged here.
+import { setImmediate } from "node:timers/promises";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { AtomRegistry } from "effect/reactivity";
@@ -160,7 +161,8 @@ function model(h: History): ReadonlyArray<State> {
 }
 
 const settle = async (done: () => boolean) => {
-  for (let i = 0; i < 200 && !done(); i += 1) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 200 && !done(); i += 1) await setImmediate();
+  if (!done()) throw new Error("Progress atom did not settle in 200 turns");
 };
 
 oracleProperty<History, ReadonlyArray<State>>({
@@ -235,7 +237,7 @@ oracleProperty<History, ReadonlyArray<State>>({
           version: 1 as const,
           entries: Object.fromEntries(list.map((k) => [k, MARK])),
         });
-        await edit(
+        const pending = edit(
           e.t === "reset"
             ? "reset"
             : e.t === "mark"
@@ -246,6 +248,12 @@ oracleProperty<History, ReadonlyArray<State>>({
                   replace: e.replace,
                 },
         );
+        let written: boolean | undefined;
+        void pending.then((result) => {
+          written = result;
+        });
+        await settle(() => written !== undefined);
+        if (!written) throw new Error("Progress edit refused");
         const after: Record<string, unknown> =
           JSON.parse(data.get(PROGRESS_KEY) ?? "{}").entries ?? {};
         const backups: Record<string, { raw: unknown }> = JSON.parse(data.get(BACKUP_KEY) ?? "{}");

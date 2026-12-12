@@ -201,10 +201,9 @@ export function QuestDetailHeader(props: {
   readonly crest: UiSymbolName;
   readonly title: string;
   readonly level?: string | undefined;
-  // The header's one control, Copy link, at its top right.
   readonly onCopyLink?: ((opener: HTMLElement) => void) | undefined;
   readonly copyName?: string | undefined;
-  // The quest's found box, beside Copy link: the crest holds the top left (owner, 2026-12-12).
+  // A 44 px target on the left would overlap the quest crest (docs/ui.md §6.18).
   readonly check?: ReactNode;
 }): ReactNode {
   const copy = props.onCopyLink !== undefined;

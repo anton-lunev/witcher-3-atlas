@@ -1,7 +1,8 @@
+/// <reference types="@vitest/browser-playwright" />
 import { Effect, Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { PROGRESS_FILE_SOURCE, progressFileOf } from "../../src/saves/progress.ts";
@@ -386,6 +387,54 @@ test("Manual marks only and Forget clear Save not read", async () => {
   expect(stub.calls.forget).toBe(1);
 });
 
+test("a save-decided entrance keeps the compact guide reachable on the phone sheet", async () => {
+  await page.viewport(390, 844);
+  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  onTestFinished(async () => {
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await page.viewport(1440, 900);
+  });
+  const door = featureJson("fixture_cave_mouth", "Entrance", -108, -100, {
+    nameStringId: "9000001",
+  });
+  serve({ ...FILES, [FEATURES]: { region: "fixture-land", features: [door] } });
+  await Effect.runPromise(writeSaveSource(saveSource()));
+  await openApp(
+    "/fixture-land?x=-108&y=-100&res=2&sel=" + door.id,
+    stubbedRegistry(folderStub({ _tag: "Unsupported" })),
+  );
+  const inside = card().getByRole("button", { name: en.feature.goInside });
+  const mark = card().getByRole("checkbox", {
+    name: fill(en.save.myMarkFor, { name: "Fixture Crossing" }),
+  });
+  const link = card().getByRole("link", {
+    name: fill(en.guides.open, { name: "Fixture Crossing", wiki: en.guides.fandom }),
+  });
+  const tip = page.getByRole("tooltip", { name: en.guides.fandom });
+  await expect.element(mark).toBeVisible();
+  await document.fonts.ready;
+  await quiet();
+  const first = inside.element().getBoundingClientRect();
+  for (const target of [mark.element().closest("label")!, link.element()]) {
+    expect(Math.abs(target.getBoundingClientRect().top - first.top)).toBeLessThanOrEqual(0.5);
+  }
+  inside.element().focus();
+  await userEvent.tab();
+  await expect.element(mark).toHaveFocus();
+  await userEvent.tab();
+  await expect.element(link).toHaveFocus();
+  await expect.element(tip).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(tip).not.toBeInTheDocument();
+  await expect.element(link).toHaveFocus();
+  await userEvent.tab({ shift: true });
+  await link.hover();
+  await expect.element(tip).toBeVisible();
+  expect(tip.element().getBoundingClientRect().right).toBeLessThanOrEqual(390);
+  await userEvent.unhover(link);
+  await expect.element(tip).not.toBeInTheDocument();
+});
+
 test("the card shows the save's state and a separate My mark; Manual marks only shows the mark alone", async () => {
   await Effect.runPromise(
     writeSaveSource(saveSource({ entries: { [`feature:${CROSSING}`]: "discovered" } })),
@@ -432,10 +481,31 @@ test("a row's box shows the save's state, disabled with its reason, and M writes
   await expect.element(row).toBeChecked();
   await expect.element(row).toBeDisabled();
   await expect.element(row).toHaveAttribute("aria-description", en.save.decides);
-  expect(row.element().closest("label")?.title).toBe(
-    fill(en.progress.source.save, { state: en.save.stateFound }),
-  );
+  const tip = page.getByRole("tooltip", {
+    name: fill(en.progress.source.save, { state: en.progress.done }),
+  });
+  await row.hover();
+  await expect.element(tip).toBeVisible();
+  await userEvent.unhover(row);
   await page.getByRole("button", { name: "The Fixture Errand" }).click();
+  const header = page.getByRole("checkbox", {
+    name: fill(en.progress.savedFor, { name: "The Fixture Errand" }),
+  });
+  await expect.element(header).toBeChecked();
+  await expect.element(header).toHaveAttribute("aria-readonly", "true");
+  page.getByRole("button", { name: en.share.quest }).element().focus();
+  await userEvent.tab({ shift: true });
+  await expect.element(header).toHaveFocus();
+  await expect.element(tip).toBeVisible();
+  await userEvent.keyboard(" {Enter}");
+  await expect.element(header).toBeChecked();
+  await expect
+    .element(
+      page.getByRole("checkbox", {
+        name: fill(en.save.myMarkFor, { name: "The Fixture Errand" }),
+      }),
+    )
+    .not.toBeChecked();
   await userEvent.keyboard("m");
   await expect
     .element(page.getByRole("status").filter({ hasText: en.save.markedByHand }))

@@ -90,9 +90,14 @@ test("marking a quest commits only that row's progress control", async () => {
   const check = page.getByRole("checkbox", { name });
   await expect.element(check).toBeEnabled();
   // The row's tooltip names the source of its state (owner, 2026-12-12).
-  expect(check.element().closest("label")?.title).toBe(
-    fill(en.progress.source.mark, { state: en.progress.notDone }),
-  );
+  await check.hover();
+  await expect
+    .element(
+      page.getByRole("tooltip", {
+        name: fill(en.progress.source.mark, { state: en.progress.notDone }),
+      }),
+    )
+    .toBeVisible();
   const committedKeys = () => new Set(commits.mock.calls.map(([key]) => key));
   expect(committedKeys()).toContain(`quest:${Q2}`);
   commits.mockClear();

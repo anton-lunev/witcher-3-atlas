@@ -535,9 +535,6 @@ export function progressFileSource(options: {
     player: { x: 0, y: 0, z: 0, yaw: 0 },
     knownTags: [],
     journalQuests: journalQuests.sort(),
-    ...(options.replace || previous?.untracked === undefined
-      ? {}
-      : { untracked: previous.untracked }),
   };
 }
 

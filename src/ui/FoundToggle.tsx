@@ -12,7 +12,7 @@ import { found } from "../state/progress-model.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { ActionDensityContext } from "./action-density.ts";
 import { buttonVariants } from "../components/ui/button.tsx";
-import { CheckControl } from "./CheckControl.tsx";
+import { CheckControl, CheckLabel } from "./CheckControl.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 
 function useFoundState(key: string) {
@@ -32,13 +32,16 @@ function useFoundState(key: string) {
 
 // The tooltip names where the box's state comes from (owner, 2026-12-12: "in tooltip it can show
 // the source"): the save, your mark, or your mark where a shown save can't record the key.
-function useSourceText(key: string, done: boolean): string {
+function useSourceText(
+  key: string,
+  done: boolean,
+  { decides, skips, manual }: ReturnType<typeof useFoundState>,
+): string {
   const { t } = useTranslation();
-  const { decides, skips, manual } = useFoundState(key);
   const saved = useAtomValue(shownSaveAtom, (source) =>
     decides ? savedStateOf(source, key) : undefined,
   );
-  if (decides) return t("progress.source.save", { state: t(saveStateWord(saved)) });
+  if (decides) return t("progress.source.save", { state: t(saveStateWord(saved, done)) });
   if (skips) return t("progress.source.untracked");
   const state = manual
     ? t(done ? "progress.done" : "progress.found")
@@ -46,9 +49,6 @@ function useSourceText(key: string, done: boolean): string {
   return t("progress.source.mark", { state });
 }
 
-// The card header's found box, top left (owner, 2026-12-12: "checkmark can be moved to the header,
-// e.g. top left corner"). It shows what shows; where the save decides it is read-only, and the
-// footer keeps "My mark" as before (docs/ui.md 6.24, Card and rows).
 export function FoundHeaderCheck(props: {
   readonly progressKey: string;
   readonly label: string;
@@ -60,28 +60,31 @@ export function FoundHeaderCheck(props: {
 }): ReactNode {
   const { t } = useTranslation();
   const key = props.progressKey;
-  const { editable, decides, manual, mark } = useFoundState(key);
+  const state = useFoundState(key);
+  const { editable, decides, manual, mark } = state;
   const shown = useAtomValue(progressAtom, (progress) => found(progress, key));
-  const source = useSourceText(key, props.done === true);
-  const disabled = decides || !editable;
+  const source = useSourceText(key, props.done === true, state);
+  const readOnly = decides || !editable;
   return (
-    <label
-      title={source}
+    <CheckLabel
+      tooltip={source}
       className={buttonVariants({
         variant: "header",
         className:
-          "has-disabled:cursor-default has-disabled:hover:bg-transparent has-focus-visible:outline-2 has-focus-visible:outline-w3-accent",
+          "has-disabled:cursor-default has-disabled:hover:bg-transparent has-aria-readonly:cursor-default has-aria-readonly:hover:bg-transparent has-aria-checked:text-w3-bright has-focus-visible:outline-2 has-focus-visible:outline-w3-accent",
       })}
     >
       <GameCheckbox
         label={decides ? t("progress.savedFor", { name: props.name }) : props.label}
         description={source}
-        keyShortcut={disabled ? undefined : props.keyShortcut}
+        keyShortcut={readOnly ? undefined : props.keyShortcut}
         checked={decides ? shown : manual}
-        disabled={disabled}
+        disabled={!decides && !editable}
+        readOnly={decides}
+        toggleOnEnter={!readOnly}
         onChange={mark}
       />
-    </label>
+    </CheckLabel>
   );
 }
 
@@ -129,8 +132,8 @@ export function FoundToggle(props: {
   if (!decides) return toggle;
   return (
     <>
-      <p className="basis-full text-center text-w3-text w3-type-counter">
-        {t("save.fromSave", { state: t(saveStateWord(saved)) })}
+      <p className="order-first basis-full text-center text-w3-text w3-type-counter">
+        {t("save.fromSave", { state: t(saveStateWord(saved, key.startsWith("quest:"))) })}
       </p>
       {toggle}
     </>
@@ -144,13 +147,14 @@ export function FoundCheck(props: {
 }): ReactNode {
   const { t } = useTranslation();
   const key = props.progressKey;
-  const { editable, decides, manual, mark } = useFoundState(key);
+  const state = useFoundState(key);
+  const { editable, decides, manual, mark } = state;
   const shown = useAtomValue(progressAtom, (progress) => decides && found(progress, key));
-  const source = useSourceText(key, props.done === true);
+  const source = useSourceText(key, props.done === true, state);
   return (
     <CheckControl
       variant="dense"
-      title={source}
+      tooltip={source}
       label={props.label}
       description={decides ? t("save.decides") : undefined}
       checked={decides ? shown : manual}

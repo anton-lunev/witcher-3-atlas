@@ -9,6 +9,8 @@ export function GameCheckbox(props: {
   readonly label?: string | undefined;
   readonly checked: boolean;
   readonly disabled?: boolean | undefined;
+  readonly readOnly?: boolean | undefined;
+  readonly toggleOnEnter?: boolean;
   readonly keyShortcut?: string | undefined;
   readonly description?: string | undefined;
   readonly describedBy?: string | undefined;
@@ -26,9 +28,16 @@ export function GameCheckbox(props: {
         aria-describedby={props.describedBy}
         checked={props.checked}
         disabled={props.disabled === true}
+        readOnly={props.readOnly === true}
+        onKeyDown={(event) => {
+          if (props.toggleOnEnter && event.key === "Enter" && !event.repeat) {
+            event.preventDefault();
+            event.currentTarget.click();
+          }
+        }}
         onCheckedChange={(checked) => props.onChange(checked === true)}
         className={cn(
-          "cursor-pointer transition-[filter] ease-out group-hover/shortcut-check:brightness-125 disabled:cursor-default",
+          "cursor-pointer transition-[filter] ease-out group-hover/shortcut-check:brightness-125 disabled:cursor-default aria-readonly:cursor-default",
           hasArt &&
             "group/game-check border-transparent! bg-transparent! focus-visible:ring-0! focus-visible:outline-none! forced-colors:focus-visible:outline-solid!",
         )}

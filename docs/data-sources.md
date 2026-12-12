@@ -2745,11 +2745,11 @@ console.log(search.items.filter((item) => item.crafted).length, search.items.fil
 
 | File | What it holds |
 |---|---|
-| `data/completion.<hash>.json` (`CompletionFile`) | Per region, per group, the total: the number the region's legend badges add up to |
+| `data/completion.<hash>.json` (`CompletionFile`) | Per region, per group, the total: the number of distinct progress keys |
 | `data/completion-keys.<hash>.json` (`CompletionKeysFile`) | The same groups with the progress keys they count (`feature:…` for pins and merchants, `container:…`, `quest:…`), so found counts need only the player's progress |
 
-- **Groups** are the legend's badges summed, by the badge rules of `docs/ui.md` section 6.5: a pin type's features under its category (`categoryOf`), a pin standing for a notable container under the container's key, every quest of the region's index under its journal type, the notable containers no pin stands for, and the merchants with a position. Herbs and All containers have no badge and are left out.
-- **Two pins, one container** count twice, as their two badges do.
+- **Groups** count distinct keys from the rows described in `docs/ui.md` section 6.5: a pin type's features under its category (`categoryOf`), a pin standing for a notable container under the container's key, every quest of the region's index under its journal type, the notable containers no pin stands for, and the merchants with a position. Herbs and All containers have no badge and are left out.
+- **Two pins, one container** count once per completion group. Legend badges count both pins (owner, 2026-12-12, D5).
 - **Pin tags** (`tags`, from 2026-12-11): per region, `[progress key, sourceTag, pin type]` for every pin of a type a save gives evidence for (save-sync plan, section 4), under the key the pin's mark is stored by, so a pin that owns a nest's loot carries the nest's `container:` key. A save joins against the pins with them and loads no features file. Container tags are not written: the join needs every container, so it reads the full containers files anyway.
 - **Checked at build**: `tools/validate-dist.ts` recomputes both files from the shipped region files with the same rule and reports a region whose groups or pin tags differ, a region listed twice, and one file without the other.
 

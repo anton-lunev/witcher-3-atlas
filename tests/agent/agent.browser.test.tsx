@@ -1525,7 +1525,7 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}`);
   await act({ ref: en.progress.settings, action: "press" });
   const settings = page.getByRole("dialog", { name: en.progress.title });
-  await expect.element(settings).toBeVisible();
+  await expect.element(settings.getByRole("button", { name: en.save.link })).toBeVisible();
   expect(expectEveryoneNamed()).toEqual(
     expect.arrayContaining([en.save.link, en.save.import, en.progress.reset]),
   );
@@ -1594,6 +1594,11 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
   // The header's box shows the save's state under a name of its own; only My mark writes.
   const saved = fill(en.progress.savedFor, { name: "Fixture Crossing" });
   expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([saved, myMark]));
+  expect(
+    bridgeNames().filter(
+      (name) => name.startsWith("checkbox ") && name.endsWith("Fixture Crossing"),
+    ),
+  ).toMatchSnapshot("save-controlled place");
   expect(duplicates()).toEqual([]);
   const readOnly = await agent.act({ steps: [{ ref: saved, action: "setChecked", args: [true] }] });
   expect(readOnly.ok).toBe(false);

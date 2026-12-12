@@ -5,10 +5,9 @@
 //   A key the save can record (a tracked kind, not in the source's `untracked`) shows the save's
 //   state; every other key shows the manual mark (owner, 2026-12-12, D1).
 // - L1 loading: while the source is still read, no key shows a mark the loaded source would hide.
-// - L2 round trip: Export, then Replace into a clean browser, shows the same; failed reads completed.
+// - L2 round trip: Export, then Replace keeps hidden marks and shows failed as completed.
 // - L4 merge keeps the rest: Merge leaves every key the file does not name as it was.
-// - D2 merge keeps the higher state: a merged save state is never below either side (owner,
-//   2026-12-12, D2), so merging an old backup loses nothing.
+// - D2 merge keeps the higher state. D1 leaves a different build's untracked keys behind.
 // - L6 any stored string reads without a throw, and no key is both readable and unreadable.
 // The storage laws (L3 unreadable entries, L5 Reset) live in progress-storage.oracle.test.ts.
 //
@@ -65,13 +64,7 @@ const trackedKind = (key: string): boolean => {
   return kind === "quest" || kind === "objective" || kind === "container" || kind === "gwent";
 };
 const STATES: ReadonlyArray<SaveState> = ["known", "discovered", "active", "completed", "failed"];
-const RANK: Readonly<Record<SaveState, number>> = {
-  known: 0,
-  discovered: 1,
-  active: 2,
-  completed: 3,
-  failed: 4,
-};
+
 // 6.18: discovered and completed count as found; failed reads as completed.
 const countsFound = (state: SaveState | undefined): boolean =>
   state === "discovered" || state === "completed" || state === "failed";
@@ -169,7 +162,7 @@ oracleProperty<ShownHistory, ReadonlyArray<Shown>>({
         build: (h) => ({
           untracked: ["container:velen/W3Container/untagged"],
           actions: [
-            ...h.actions,
+            ...h.actions.slice(0, 17),
             { t: "choose", mode: "latest" },
             { t: "mark", k: "container:velen/W3Container/untagged", v: true },
             { t: "save", entries: {} },
@@ -182,7 +175,7 @@ oracleProperty<ShownHistory, ReadonlyArray<Shown>>({
         build: (h) => ({
           untracked: h.untracked.filter((k) => k !== "container:velen/W3Container/tagged"),
           actions: [
-            ...h.actions,
+            ...h.actions.slice(0, 17),
             { t: "choose", mode: "latest" },
             { t: "mark", k: "container:velen/W3Container/tagged", v: true },
             { t: "save", entries: {} },
@@ -329,12 +322,14 @@ const roundTrip: fc.Arbitrary<RoundTrip> = fc.record({
 const marksOf = (marks: ReadonlyArray<string>): Progress =>
   marks.reduce((progress, k) => setFound(progress, k, true), EMPTY_PROGRESS);
 interface Read {
+  readonly manual: ReadonlyArray<string>;
   readonly found: Readonly<Record<string, boolean>>;
   readonly saved: Readonly<Record<string, SaveState | null>>;
 }
 const readOf = (manual: Progress, source: ReturnType<typeof sourceOf>): Read => {
   const shown = showProgress(manual, source, { mode: "latest" }, evidence);
   return {
+    manual: KEYS.filter((k) => found(manual, k)),
     found: Object.fromEntries(KEYS.map((k) => [k, found(shown, k)])),
     saved: Object.fromEntries(KEYS.map((k) => [k, savedStateOf(source, k) ?? null])),
   };
@@ -343,7 +338,7 @@ oracleProperty<RoundTrip, Read>({
   id: "progress-export-replace",
   law: {
     statement:
-      "Export, then Replace into a browser with no progress, shows every key found exactly as before, and each save state as before with failed read as completed.",
+      "Export, then Replace into a browser with no progress, keeps even hidden manual marks, shows every key found exactly as before, and each save state as before with failed read as completed.",
     authority: AUTHORITY,
     limits:
       "The import's ID check against the atlas is not run (every pool key is known). The untracked list returns through fillUntracked, as the re-join step does for a progress-file source.",
@@ -374,6 +369,7 @@ oracleProperty<RoundTrip, Read>({
   },
   // Before and after are the same marks and states, except that a failed state travels as completed.
   model: (h) => ({
+    manual: h.marks,
     found: Object.fromEntries(
       KEYS.map((k) => [
         k,
@@ -440,18 +436,21 @@ oracleProperty<RoundTrip, Read>({
 
 // ---------------------------------------------------------------- L4 and D2: Merge
 interface MergeHistory {
+  readonly otherBuild: boolean;
   readonly before: Readonly<Record<string, SaveState>>;
   readonly file: Readonly<Record<string, SaveState>>;
   readonly marks: ReadonlyArray<Key>;
   readonly fileMarks: ReadonlyArray<Key>;
 }
 const mergeHistory: fc.Arbitrary<MergeHistory> = fc.record({
+  otherBuild: fc.boolean(),
   before: saveEntries,
   file: saveEntries,
   marks: fc.subarray([...KEYS]),
   fileMarks: fc.subarray([...KEYS]),
 });
 interface Merged {
+  readonly stale: boolean;
   readonly save: Readonly<Record<string, SaveState>>;
   readonly marks: ReadonlyArray<string>;
 }
@@ -459,24 +458,25 @@ oracleProperty<MergeHistory, Merged>({
   id: "progress-merge",
   law: {
     statement:
-      "Merge keeps every manual mark and save state the file does not name (L4), adds the file's marks, and gives a key both sides hold the higher save state, failed above completed (D2), so merging an old backup never lowers progress.",
+      "Merge keeps the other marks and save states (L4), takes the higher overlapping state (D2) and never carries untracked keys from another build (D1).",
     authority: AUTHORITY,
     limits:
-      "The order of the states is docs/ui.md 6.18's (known, discovered, active, completed) with failed above completed, as D21 rules. Labels and the untracked list are not judged here.",
+      "The order is known, discovered, active, completed, failed. Labels and whether a same-build list is reused are not judged.",
   },
   owns: ["src/saves/progress.ts#progressFileSource", "src/state/progress-model.ts#mergeProgress"],
   histories: {
     arbitrary: mergeHistory,
     runs: 300,
     fixedSeeds: [3],
-    states: ["file holds a lower state"],
+    states: ["file holds a lower state", "different build"],
     constructed: [
       {
         // REPORT.md D2: an old backup that still says active for a quest the browser has completed.
         name: "an old backup merged over newer progress",
-        enters: ["file holds a lower state"],
+        enters: ["file holds a lower state", "different build"],
         build: (h) => ({
           ...h,
+          otherBuild: true,
           before: { ...h.before, "quest:q1": "completed" },
           file: { ...h.file, "quest:q1": "active" },
         }),
@@ -485,17 +485,18 @@ oracleProperty<MergeHistory, Merged>({
   },
   // A key's merged state is the higher of the two sides; marks are the union.
   model: (h) => {
-    const save: Record<string, SaveState> = { ...h.before };
-    for (const [k, state] of Object.entries(h.file)) {
-      const had = save[k];
-      if (had === undefined || RANK[state] > RANK[had]) save[k] = state;
-    }
-    return { save, marks: [...new Set([...h.marks, ...h.fileMarks])].sort() };
+    const save = Object.fromEntries(
+      KEYS.flatMap((k) => {
+        const best = STATES.findLast((state) => state === h.before[k] || state === h.file[k]);
+        return best === undefined ? [] : [[k, best]];
+      }),
+    );
+    return { stale: false, save, marks: [...new Set([...h.marks, ...h.fileMarks])].sort() };
   },
   driver: (h, observe) => {
     if (
       Object.entries(h.file).some(
-        ([k, s]) => h.before[k] !== undefined && RANK[s] < RANK[h.before[k]!],
+        ([k, s]) => h.before[k] !== undefined && STATES.indexOf(s) < STATES.indexOf(h.before[k]!),
       )
     )
       observe("reach", "file holds a lower state");
@@ -504,19 +505,21 @@ oracleProperty<MergeHistory, Merged>({
       label: undefined,
       previous: undefined,
       replace: true,
-      atlasBuild: "b",
+      atlasBuild: h.otherBuild ? "old" : "b",
       now: 1,
     });
+    if (h.otherBuild) observe("reach", "different build");
     const merged = progressFileSource({
       save: h.file,
       label: undefined,
-      previous,
+      previous: { ...previous, untracked: ["container:old"] },
       replace: false,
       atlasBuild: "b",
       now: 2,
     });
     const manual = mergeProgress(marksOf(h.marks), marksOf(h.fileMarks));
     observe("merged", {
+      stale: h.otherBuild && merged.untracked?.includes("container:old") === true,
       save: merged.entries,
       marks: Object.keys(manual.entries)
         .filter((k) => found(manual, k))
@@ -527,11 +530,7 @@ oracleProperty<MergeHistory, Merged>({
     const merged = observations.find((o) => o.checkpoint === "merged")?.value as Merged;
     const untouched = (save: Readonly<Record<string, SaveState>>) =>
       Object.fromEntries(Object.entries(save).filter(([k]) => !(k in h.file)));
-    const lowered = Object.keys(merged.save).filter((k) => {
-      const now = merged.save[k];
-      const was = h.before[k];
-      return now !== undefined && was !== undefined && RANK[now] < RANK[was];
-    });
+
     return (
       differs(
         "merged",
@@ -540,12 +539,21 @@ oracleProperty<MergeHistory, Merged>({
         untouched(expected.save),
       ) ??
       differs("merged", "L4 merge keeps the rest", merged.marks, expected.marks) ??
-      differs("merged", "D2 merge keeps the higher state", lowered, []) ??
       differs("merged", "D2 merge keeps the higher state", merged.save, expected.save) ??
+      differs("merged", "D1 stale tracking", merged.stale, expected.stale) ??
       pass
     );
   },
   calibrations: [
+    {
+      name: "another build's tags carried over",
+      law: "D1 stale tracking",
+      history: { constructed: "an old backup merged over newer progress" },
+      corrupt: (trace) =>
+        trace.map((o) =>
+          o.checkpoint === "merged" ? { ...o, value: { ...(o.value as Merged), stale: true } } : o,
+        ),
+    },
     {
       name: "the file's state wins",
       law: "D2 merge keeps the higher state",

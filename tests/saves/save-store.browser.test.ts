@@ -474,6 +474,18 @@ test("a source joined under another build is joined again from its snapshot and 
   registry.dispose();
 });
 
+test("a progress file keeps its entries but refreshes untracked keys after a build change", async () => {
+  serve(ATLAS);
+  const registry = AtomRegistry.make();
+  onTestFinished(() => registry.dispose());
+  const prior = source(PROGRESS_FILE_SOURCE, { untracked: ["container:old"] });
+  await call(registry, writeSaveSourceAtom, prior);
+  registry.mount(progressAtom);
+  await expect.poll(async () => (await storedSource())?.untracked).toEqual([]);
+  expect((await storedSource())?.entries).toEqual(prior.entries);
+  expect((await storedSource())?.atlasBuild).toEqual(BUILD_B);
+});
+
 test("a re-join never overwrites a newer source written meanwhile", async () => {
   let release = (): void => undefined;
   const gate = new Promise<void>((resolve) => {

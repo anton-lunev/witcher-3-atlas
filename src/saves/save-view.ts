@@ -60,20 +60,26 @@ export const saveSkipsAtom: Atom.Atom<(key: string) => boolean> = Atom.make((get
 });
 
 export type SaveStateWord =
+  | "progress.done"
+  | "progress.notDone"
   | "save.stateFound"
   | "save.stateNotFound"
   | "save.stateActive"
   | "save.stateFailed";
 
 // Of the save states, discovered and completed count as found (docs/ui.md 6.18).
-export const saveStateWord = (state: SaveState | undefined): SaveStateWord =>
+export const saveStateWord = (state: SaveState | undefined, quest = false): SaveStateWord =>
   state === "discovered" || state === "completed"
-    ? "save.stateFound"
+    ? quest
+      ? "progress.done"
+      : "save.stateFound"
     : state === "active"
       ? "save.stateActive"
       : state === "failed"
         ? "save.stateFailed"
-        : "save.stateNotFound";
+        : quest
+          ? "progress.notDone"
+          : "save.stateNotFound";
 
 export const questActive = (source: SaveSource | undefined, quest: QuestId): boolean =>
   source?.entries[questProgressKey(quest)] === "active";

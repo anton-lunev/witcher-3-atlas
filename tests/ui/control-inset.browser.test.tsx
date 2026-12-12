@@ -71,6 +71,12 @@ test.each([
     await quiet();
     await document.fonts.ready;
     const open = card.getByRole("button", { name: en.quests.openInJournal }).element();
+    const check = card.getByRole("checkbox").element().closest("label")!.getBoundingClientRect();
+    const close = control(en.feature.close).getBoundingClientRect();
+    near(check.left - card.element().getBoundingClientRect().left, 4, "quest start check inset");
+    near(check.top, close.top, "quest start check top");
+    near(check.height, 44, "quest start check height");
+    near(check.width, 44, "quest start check width");
     expectInsets(open, "Open in journal");
     const guide = card.getByRole("link").element();
     expectInsets(guide, en.guides.fandom);
@@ -93,6 +99,17 @@ test("the journal's check row, its switches and an open quest's back button shar
   await quiet();
   await document.fonts.ready;
   expectInsets(panel.getByRole("button", { name: en.quests.back }).element(), "All quests");
+  const check = panel
+    .getByRole("checkbox")
+    .first()
+    .element()
+    .closest("label")!
+    .getBoundingClientRect();
+  const copy = control(en.share.quest).getBoundingClientRect();
+  near(check.top, copy.top, "quest check top");
+  near(check.right, copy.left, "quest check beside Copy link");
+  near(check.height, 44, "quest check height");
+  near(check.width, 44, "quest check width");
   await panel.getByRole("button", { name: en.quests.back }).click();
   const hide = control(en.quests.hideDone, "checkbox");
   expectInsets(hide, "Hide done");

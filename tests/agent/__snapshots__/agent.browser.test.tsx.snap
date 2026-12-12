@@ -1,5 +1,12 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`an agent links the save folder, chooses saves, imports one and reaches every save control > save-controlled place 1`] = `
+[
+  "checkbox From your save: Fixture Crossing",
+  "checkbox My mark: Fixture Crossing",
+]
+`;
+
 exports[`the bridge's names in a bestiary preview stay the same 1`] = `
 [
   "autocomplete Search the atlas",

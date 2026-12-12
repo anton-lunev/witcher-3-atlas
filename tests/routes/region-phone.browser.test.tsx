@@ -552,7 +552,9 @@ test.each([
     await expect
       .element(page.getByRole("link", { name: guideName }))
       .toHaveTextContent(ru.guides.fandom);
-    expect(document.querySelector("[role=tooltip]")).toBeNull();
+    await expect
+      .element(page.getByRole("tooltip", { name: ru.guides.fandom }))
+      .not.toBeInTheDocument();
   },
 );
 
