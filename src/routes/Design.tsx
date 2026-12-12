@@ -26,6 +26,7 @@ import { TrackerRow, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { QuestTypeRow } from "../quests/QuestTypeFilter.tsx";
 import { shortcuts } from "../shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelpPanel } from "../shortcuts/ShortcutHelp.tsx";
+import { CheckControl } from "../ui/CheckControl.tsx";
 import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, QUIET_LINK } from "../ui/classes.ts";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
@@ -121,6 +122,7 @@ export function Design(): ReactNode {
         </Box>
       </section>
 
+      <CheckBoxes />
       <LegendBoxes />
       <QuestBoxes />
 
@@ -452,6 +454,40 @@ function PinBoxes(): ReactNode {
           <span className="block w3-pin-label">{t("design.sampleLabel")}</span>
         )}
       </Box>
+    </section>
+  );
+}
+
+function CheckBoxes(): ReactNode {
+  const { t } = useTranslation();
+  const label = t("design.sampleLabel");
+  const variants = [
+    "tool",
+    "legend",
+    "layer",
+    "dialog",
+    "action",
+    "action-compact",
+    "dense",
+  ] as const;
+  return (
+    <section className="flex flex-wrap items-start gap-4">
+      {variants.map((variant) => (
+        <div key={variant}>
+          {["off", "on"].map((state) => (
+            <Box key={state} name={`check/${variant}/${state}`} inert>
+              <CheckControl
+                variant={variant === "action-compact" ? "action" : variant}
+                size={variant === "action-compact" ? "compact" : "default"}
+                label={label}
+                text={variant === "dense" ? undefined : label}
+                checked={state === "on"}
+                onChange={ignore}
+              />
+            </Box>
+          ))}
+        </div>
+      ))}
     </section>
   );
 }

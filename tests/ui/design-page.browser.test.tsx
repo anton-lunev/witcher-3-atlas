@@ -100,6 +100,33 @@ test("every element and state is on the page once, under its fidelity name", asy
   expect(NAMES.filter((name) => box(name).length !== 1)).toEqual([]);
 });
 
+test("each check control has an off and on sample outside the agent's controls", async () => {
+  await openApp("/design");
+  await expect.element(heading()).toBeVisible();
+  for (const variant of [
+    "tool",
+    "legend",
+    "layer",
+    "dialog",
+    "action",
+    "action-compact",
+    "dense",
+  ]) {
+    for (const state of ["off", "on"]) {
+      const name = `check/${variant}/${state}`;
+      const sample = box(name);
+      expect(sample, name).toHaveLength(1);
+      const check = sample[0]?.querySelector('[role="checkbox"]');
+      expect(check?.getAttribute("aria-checked"), name).toBe(String(state === "on"));
+    }
+  }
+  expect(
+    createAgent()
+      .snapshot()
+      .filter((entry) => entry.component === "checkbox"),
+  ).toEqual([]);
+});
+
 test("the disclosure sample opens by default and stays out of the agent's controls", async () => {
   await openApp("/design");
   const trigger = page.getByRole("button", { name: en.mapKey.heading });
