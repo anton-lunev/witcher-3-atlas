@@ -40,6 +40,7 @@ import {
 import type { ArtFiles, PinSymbolsFile, RegionId, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { busiestRegion, findSources, itemHome, regionTotals } from "../items/sources.ts";
+import { browserIndex, useMatches, type BrowserIndex } from "../search/client.ts";
 import {
   EXPANDED_LIMIT,
   GROUP_PREVIEW,
@@ -310,28 +311,25 @@ export function SearchBox({
   const index =
     file === undefined || typeof buildSearchIndex !== "function"
       ? undefined
-      : buildSearchIndex({ file, strings, legend, entry, language: i18n.language });
+      : browserIndex({ file, strings, legend, entry, language: i18n.language }, buildSearchIndex);
   const typed = query.trim() !== "";
-  const results: ReadonlyArray<readonly [SearchGroup, string, ReadonlyArray<SearchRow>]> =
-    typed && index !== undefined
-      ? [...index.search(query, region)].map(
-          ([group, rows]: readonly [SearchGroup, ReadonlyArray<SearchRow>]) =>
-            [group, t(GROUP_NAMES[group]), rows] as const,
-        )
-      : [];
+  const matched = useMatches(index, query, region);
+  const results = (matched ?? []).map(
+    ([group, rows, total]) => [group, t(GROUP_NAMES[group]), rows, total] as const,
+  );
   const moreLabel = (group: SearchGroup, total: number) =>
     t(MORE_LABELS[group], { formatted: formatNumber(total, i18n.resolvedLanguage) });
-  const groups = results.map(([group, label, rows]) => {
+  const groups = results.map(([group, label, rows, total]) => {
     const all = expanded.includes(group) || rows.length <= GROUP_PREVIEW;
     const shownCount = all ? Math.min(rows.length, EXPANDED_LIMIT) : GROUP_PREVIEW;
     const more = !all
-      ? { value: `${MORE}${group}`, label: moreLabel(group, rows.length), disabled: false }
-      : rows.length > EXPANDED_LIMIT
+      ? { value: `${MORE}${group}`, label: moreLabel(group, total), disabled: false }
+      : total > EXPANDED_LIMIT
         ? {
             value: `${LIMIT}${group}`,
             label: t("search.limited", {
               shown: formatNumber(EXPANDED_LIMIT, i18n.resolvedLanguage),
-              total: formatNumber(rows.length, i18n.resolvedLanguage),
+              total: formatNumber(total, i18n.resolvedLanguage),
             }),
             disabled: true,
           }
@@ -358,7 +356,7 @@ export function SearchBox({
   // A settled file with no search entry is an old extract: say so, not "Nothing found".
   const status = !typed
     ? null
-    : index !== undefined
+    : matched !== undefined
       ? t("search.noResults")
       : fileResult._tag === "Success" && file === undefined
         ? t("search.unavailable")
@@ -406,7 +404,7 @@ export function SearchBox({
   // The page's region when it has a source of the item, else the region with the most; an item
   // only a craft gives stays on the page, and from the world view goes where its diagrams are, else
   // to the first region (docs/ui.md section 6.22).
-  function openItem(target: ItemTarget, loaded: SearchIndex): void {
+  function openItem(target: ItemTarget, loaded: BrowserIndex): void {
     const { file: searched } = loaded;
     const found = findSources(searched, target.name);
     const totals = found === undefined ? [] : regionTotals(found);
@@ -430,7 +428,7 @@ export function SearchBox({
     });
   }
 
-  function choose(row: SearchRow, loaded: SearchIndex | undefined = index): void {
+  function choose(row: SearchRow, loaded: BrowserIndex | undefined = index): void {
     setQuery(row.name);
     setOpen(false);
     onChosen?.();
@@ -474,7 +472,7 @@ export function SearchBox({
 
   // An agent names a shown row by its option's name, or by its own name when no other shown row
   // has it; the index finds the rest.
-  const rowOf = (value: string, loaded: SearchIndex | undefined) => {
+  const rowOf = (value: string, loaded: BrowserIndex | undefined) => {
     const named = shownRows.filter((row) => row.name === value);
     return (
       shownRows.find((row) => row.key === value || labelOf(row) === value) ??
@@ -483,7 +481,7 @@ export function SearchBox({
     );
   };
 
-  async function loadIndex(): Promise<SearchIndex | undefined> {
+  async function loadIndex(): Promise<BrowserIndex | undefined> {
     const read = Effect.all([
       AtomRegistry.getResult(registry, searchAtom),
       Effect.orElseSucceed(AtomRegistry.getResult(registry, legendAtom), () => undefined),
@@ -493,12 +491,16 @@ export function SearchBox({
     const [loaded, loadedLegend] = exit.value;
     return loaded === undefined
       ? undefined
-      : build({ file: loaded, strings, legend: loadedLegend, entry });
+      : browserIndex(
+          { file: loaded, strings, legend: loadedLegend, entry, language: i18n.language },
+          build,
+        );
   }
 
   // An agent's query lists every result up to the limit: its list has no Show all to choose.
-  function agentChoice(text: string, loaded: SearchIndex | undefined): void {
-    const row = rowOf(text, loaded);
+  async function agentChoice(text: string, loaded: BrowserIndex | undefined): Promise<void> {
+    const choice = rowOf(text, loaded);
+    const row = choice instanceof Promise ? await choice : choice;
     if (row !== undefined) {
       choose(row, loaded);
       return;
@@ -540,7 +542,7 @@ export function SearchBox({
           return;
         }
         if (details.source === "agent") {
-          if (index !== undefined) agentChoice(text, index);
+          if (index !== undefined) void agentChoice(text, index);
           // An agent may name a result before the index has loaded, so its choice waits for it.
           else void loadIndex().then((loaded) => agentChoice(text, loaded));
           return;

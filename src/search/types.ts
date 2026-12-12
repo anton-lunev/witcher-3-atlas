@@ -58,6 +58,13 @@ export interface SearchRow {
 
 export type SearchResults = ReadonlyMap<SearchGroup, ReadonlyArray<SearchRow>>;
 
+export type Matches = ReadonlyArray<readonly [SearchGroup, ReadonlyArray<SearchRow>, number]>;
+export function matches(index: SearchIndex, text: string, region?: RegionId): Matches {
+  return [...index.search(text, region)].map(
+    ([group, rows]) => [group, rows.slice(0, EXPANDED_LIMIT), rows.length] as const,
+  );
+}
+
 export interface SearchIndex {
   readonly size: number;
   readonly file: SearchFile;

@@ -1,5 +1,7 @@
 import { Cause, Effect, Exit, Fiber, ManagedRuntime } from "effect";
 import { afterAll, describe, expect, test, vi } from "vitest";
+import { joinSave } from "../../src/saves/join-worker.ts";
+import { joinSnapshot, type SaveJoinIndex } from "../../src/saves/progress.ts";
 import { decodeSave } from "../../src/saves/decode.ts";
 import {
   SPAWN_LIMIT,
@@ -210,3 +212,32 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     expect(queuedBytes.byteLength).toBeGreaterThan(0);
   });
 });
+
+test("large joins match the inline join and keep the original snapshot", async () => {
+  const snapshot = {
+    ...expected("fixture-68.sav"),
+    journal: Array.from({ length: 56000 }, (_, i) => ({
+      guid: String(i),
+      ...(i % 4 === 0 ? {} : { parent: String(i - 1) }),
+      status: "active" as const,
+    })),
+    opened: ["one", "two", "missing"],
+  };
+  const index: SaveJoinIndex = {
+    featuresByTag: new Map(),
+    containersByTag: new Map([
+      ["one", "container:one"],
+      ["two", "container:two"],
+    ]),
+    herbsByTag: new Map(),
+    quests: new Set(),
+    objectives: new Set(),
+    cardsByIndex: new Map(),
+    regionsByWorld: new Map(),
+    evidence: (key) => key !== "container:two",
+  };
+  const label = { file: "test", size: 1, modified: 2, kind: "manual" } as const;
+  const result = await Effect.runPromise(joinSave(snapshot, label, index, "test", 3));
+  expect(result.snapshot).toBe(snapshot);
+  expect(result).toEqual(joinSnapshot(snapshot, label, index, "test", 3));
+}, 30000);

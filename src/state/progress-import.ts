@@ -1,6 +1,16 @@
 import { Effect } from "effect";
-import { AtlasData, atlasRuntime, fetchJson } from "../data/atlas-data.ts";
-import { GwentFile } from "../data/schema.ts";
+import {
+  AtlasData,
+  atlasRuntime,
+  readManifest,
+  questsAtom,
+  containersAtom,
+  herbsAtom,
+  featuresAtom,
+  featuredContainersAtom,
+  merchantsAtom,
+} from "../data/atlas-data.ts";
+import { gwentAtom } from "../gwent/gwent-data.ts";
 import { herbRows } from "../data/catalog.ts";
 import {
   containerProgressKey,
@@ -13,7 +23,8 @@ import {
 } from "./progress-model.ts";
 
 export const validateImportAtom = atlasRuntime.fn<Progress>()(
-  Effect.fnUntraced(function* (file) {
+  Effect.fnUntraced(function* (file, get) {
+    const read = readManifest(get.registry);
     const data = yield* AtlasData;
     const entry = yield* data.entry;
     const requested = new Set(Object.keys(file.entries));
@@ -41,8 +52,8 @@ export const validateImportAtom = atlasRuntime.fn<Progress>()(
       if (requested.has(key)) known.add(key);
     };
     if (hasCards && entry.gwent !== undefined) {
-      const gwent = yield* fetchJson(`${import.meta.env.BASE_URL}${entry.gwent}`, GwentFile);
-      for (const card of gwent.cards) accept(gwentProgressKey(card.id));
+      const gwent = yield* read(gwentAtom);
+      for (const card of gwent?.cards ?? []) accept(gwentProgressKey(card.id));
     }
     if (requested.size > 0) {
       yield* Effect.forEach(
@@ -51,12 +62,12 @@ export const validateImportAtom = atlasRuntime.fn<Progress>()(
           Effect.gen(function* () {
             const [features, quests, featured, containers, herbs, merchants] = yield* Effect.all(
               [
-                regionsWithFeatures.has(id) ? data.features(id) : Effect.undefined,
-                hasQuests ? data.quests(id) : Effect.undefined,
-                regionsWithContainers.has(id) ? data.featuredContainers(id) : Effect.undefined,
-                regionsWithContainers.has(id) ? data.containers(id) : Effect.undefined,
-                regionsWithHerbs.has(id) ? data.herbs(id) : Effect.undefined,
-                regionsWithFeatures.has(id) ? data.merchants(id) : Effect.undefined,
+                regionsWithFeatures.has(id) ? read(featuresAtom(id)) : Effect.undefined,
+                hasQuests ? read(questsAtom(id)) : Effect.undefined,
+                regionsWithContainers.has(id) ? read(featuredContainersAtom(id)) : Effect.undefined,
+                regionsWithContainers.has(id) ? read(containersAtom(id)) : Effect.undefined,
+                regionsWithHerbs.has(id) ? read(herbsAtom(id)) : Effect.undefined,
+                regionsWithFeatures.has(id) ? read(merchantsAtom(id)) : Effect.undefined,
               ],
               { concurrency: "unbounded" },
             );

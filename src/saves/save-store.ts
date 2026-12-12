@@ -1,14 +1,24 @@
 import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { del, get as idbGet, set as idbSet } from "idb-keyval";
 import { Effect, Option, Schema } from "effect";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { AtlasData, atlasRuntime, fetchJson } from "../data/atlas-data.ts";
-import { GwentFile } from "../data/schema.ts";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import {
+  AtlasData,
+  atlasRuntime,
+  completionKeysAtom,
+  questsAtom,
+  containersAtom,
+  herbsAtom,
+  featuresAtom,
+  featuredContainersAtom,
+  readManifest,
+} from "../data/atlas-data.ts";
+import { gwentAtom } from "../gwent/gwent-data.ts";
 import { atlasBuildOf } from "../state/progress-model.ts";
 import { buildJoinIndex, type JoinSources } from "./join-index.ts";
+import { joinSave } from "./join-worker.ts";
 import {
   isProgressFileSource,
-  joinSnapshot,
   PROGRESS_FILE_SOURCE,
   progressFileSource,
   SaveChoice,
@@ -155,42 +165,44 @@ export const writeSaveSourceAtom = Atom.fn((source: SaveSource) => writeSaveSour
 // Keeps manual marks: only the save source and the imported saves go.
 // Every region's quests, containers and herbs: a save's opened containers and journal reach
 // across the whole game. Pin tags come from the completion-keys file where it has them.
-export const loadJoinSources = Effect.gen(function* () {
-  const data = yield* AtlasData;
-  const entry = yield* data.entry;
-  const completionKeys = yield* data.completionKeys;
-  const gwent =
-    entry.gwent === undefined
-      ? undefined
-      : yield* fetchJson(`${import.meta.env.BASE_URL}${entry.gwent}`, GwentFile);
-  const tagged = new Set(
-    (completionKeys?.regions ?? []).flatMap(({ region, tags }) =>
-      tags === undefined ? [] : [region],
-    ),
-  );
-  const regions = yield* Effect.forEach(
-    entry.regions,
-    ({ id }) =>
-      Effect.gen(function* () {
-        const [quests, containers, herbs, features, featured] = yield* Effect.all(
-          [
-            data.quests(id),
-            data.containers(id),
-            data.herbs(id),
-            tagged.has(id) ? Effect.undefined : data.features(id),
-            tagged.has(id) ? Effect.undefined : data.featuredContainers(id),
-          ],
-          { concurrency: "unbounded" },
-        );
-        return { id, quests, containers, herbs, features, featured };
-      }),
-    { concurrency: 2 },
-  );
-  return { entry, completionKeys, gwent, regions } satisfies JoinSources;
-});
+const loadJoinSources = (registry: AtomRegistry.AtomRegistry) =>
+  Effect.gen(function* () {
+    const data = yield* AtlasData;
+    const entry = yield* data.entry;
+    const read = readManifest(registry);
+    const [completionKeys, gwent] = yield* Effect.all([read(completionKeysAtom), read(gwentAtom)], {
+      concurrency: "unbounded",
+    });
+    const tagged = new Set(
+      (completionKeys?.regions ?? []).flatMap(({ region, tags }) =>
+        tags === undefined ? [] : [region],
+      ),
+    );
+    const regions = yield* Effect.forEach(
+      entry.regions,
+      ({ id }) =>
+        Effect.gen(function* () {
+          const [quests, containers, herbs, features, featured] = yield* Effect.all(
+            [
+              read(questsAtom(id)),
+              read(containersAtom(id)),
+              read(herbsAtom(id)),
+              tagged.has(id) ? Effect.undefined : read(featuresAtom(id)),
+              tagged.has(id) ? Effect.undefined : read(featuredContainersAtom(id)),
+            ],
+            { concurrency: "unbounded" },
+          );
+          return { id, quests, containers, herbs, features, featured };
+        }),
+      { concurrency: 2 },
+    );
+    return { entry, completionKeys, gwent, regions } satisfies JoinSources;
+  });
 
 // Read only while a save is joined or a stored source needs a re-join.
-export const joinIndexAtom = atlasRuntime.atom(Effect.map(loadJoinSources, buildJoinIndex));
+export const joinIndexAtom = atlasRuntime.atom((get) =>
+  Effect.map(loadJoinSources(get.registry), buildJoinIndex),
+);
 
 export const atlasBuildAtom = atlasRuntime.atom(
   Effect.gen(function* () {
@@ -208,7 +220,7 @@ export const rejoinAtom = atlasRuntime.atom((get) =>
     const atlasBuild = yield* get.result(atlasBuildAtom);
     if (source.atlasBuild === atlasBuild) return;
     const index = yield* get.result(joinIndexAtom);
-    const next = joinSnapshot(source.snapshot, source.label, index, atlasBuild, source.syncedAt);
+    const next = yield* joinSave(source.snapshot, source.label, index, atlasBuild, source.syncedAt);
     yield* locked(
       Effect.flatMap(readSource, (stored) =>
         // Another tab or a sync may have written a newer source meanwhile.
