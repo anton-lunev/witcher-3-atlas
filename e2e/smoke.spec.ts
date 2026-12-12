@@ -3,6 +3,64 @@ import { Schema } from "effect";
 import { AtlasEntry, RegionManifest } from "../src/data/schema.ts";
 import { en } from "./catalog.ts";
 
+for (const visit of ["direct", "from home"]) {
+  test(`a slow map chunk leaves the region frame visible and starts the data (${visit})`, async ({
+    page,
+  }) => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/assets\/Region-[^/]+\.js$/u, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    try {
+      if (visit === "direct") {
+        // Quests have no HTML preload. Their request proves the atoms started before the map.
+        const quests = page.waitForResponse(/\/fixture-land\/quests\.[^/]+\.json$/u);
+        await page.goto("/fixture-land", { waitUntil: "commit" });
+        expect((await quests).ok()).toBe(true);
+      } else {
+        await page.goto("/");
+        await page.getByRole("link", { name: "Fixture Land" }).click();
+        await expect(page.locator(".w3-map-pending img")).toBeVisible();
+      }
+      await expect(page.getByText(en.region.loading)).toBeVisible();
+    } finally {
+      release();
+    }
+    await expect(page.locator(".atlas-map canvas").first()).toBeVisible();
+    await expect(page.getByText(en.region.loading)).toBeHidden();
+  });
+}
+
+test("the built app loads the agent only when the SDK can register tools", async ({ page }) => {
+  const bridge: string[] = [];
+  page.on("request", (request) => {
+    if (/\/assets\/agent-[^/]+\.js$/u.test(request.url())) bridge.push(request.url());
+  });
+  await page.addInitScript(() => {
+    const context = {
+      async registerTool(tool: { name: string }) {
+        document.documentElement.setAttribute(`data-tool-${tool.name}`, "");
+      },
+    };
+    Object.defineProperty(navigator, "modelContext", { value: context });
+    Object.defineProperty(document, "modelContext", {
+      value: location.search === "?webmcp" ? context : undefined,
+    });
+  });
+  await page.goto("/fixture-land");
+  await expect(page.locator(".atlas-map canvas").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(bridge).toHaveLength(0);
+  await page.goto("/fixture-land?webmcp");
+  for (const tool of ["act", "query", "snapshot"])
+    await expect(page.locator("html")).toHaveAttribute(`data-tool-${tool}`, "");
+  expect(bridge).toHaveLength(1);
+});
+
 test("the built app opens on the home page", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: en.app.title })).toBeVisible();

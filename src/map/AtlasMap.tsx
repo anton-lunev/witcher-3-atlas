@@ -2,7 +2,14 @@ import OlMap from "ol/Map";
 import View from "ol/View";
 import { getCenter } from "ol/extent";
 import { defaults as defaultInteractions } from "ol/interaction/defaults";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+  startTransition,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import "./atlas-map.css";
@@ -106,8 +113,11 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     // OpenLayers sends the first `moveend` from the second frame. A map with no
     // tiles to load renders only one, so the default view would never be reported.
     created.once("postrender", () => created.render());
-    setMap(created);
-    mapReady(created);
+    // Let the base tiles start while React mounts the vector layers and filters.
+    startTransition(() => {
+      setMap(created);
+      mapReady(created);
+    });
     return () => {
       setMap(null);
       stopOverview();

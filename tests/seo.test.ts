@@ -425,6 +425,7 @@ test("fixture hubs, frames and entries render as the app renders them", async ()
       expect(scripts).toContain("$_TSR");
     }
     const guide = hubs.find((hub) => hub.page.path === "/fixture-land");
+    expect(guide?.seed.region).toBe("fixture-land");
     expect(guide?.page.body?.sections.flatMap((section) => section.links)).toContainEqual({
       href: "/bestiary/fixture-wolf",
       text: "Fixture Wolf",

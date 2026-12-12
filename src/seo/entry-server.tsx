@@ -185,7 +185,9 @@ export function hubPages(inputs: SeoInputs, read: ReadJson): ReadonlyArray<Hub> 
       build: inputs.entry.gameBuild,
     }),
     hub(aboutPage(inputs, lang), { build: inputs.entry.gameBuild }),
-    ...inputs.entry.regions.map((region) => hub(regionPage(inputs, region.id, lang))),
+    ...inputs.entry.regions.map((region) =>
+      hub(regionPage(inputs, region.id, lang), { region: region.id }),
+    ),
     ...publishedTypes(inputs.site).map((type) => hub(indexPage(inputs, type, lang))),
   ]);
 }

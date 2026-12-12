@@ -342,7 +342,7 @@ The owner chose TanStack Hotkeys on 2026-12-08. A throwaway prototype with React
 
 ### Agent bridge
 
-`@ui-sdk/react/agent` 0.1.0-beta.24 exposes named UI SDK controls through WebMCP. The bridge registers `snapshot`, `query` and `act` after the first render, and its registry includes controls already mounted at that point. The tests verify late registration, the WebMCP tools, and named controls and actions across the region, phone and dialog views.
+`@ui-sdk/react/agent` 0.1.0-beta.24 exposes named UI SDK controls through WebMCP. When the browser provides `document.modelContext.registerTool`, the app loads the bridge at idle and registers `snapshot`, `query` and `act`. Its registry includes controls already mounted at that point. The tests verify late registration, the WebMCP tools, and named controls and actions across the region, phone and dialog views.
 
 Vitest Browser Mode loads `tests/setup/ui-sdk-strict.ts` to turn UI SDK accessibility diagnostics into test failures. Tests use the same React components and keyboard, focus and dialog behavior as the app.
 
