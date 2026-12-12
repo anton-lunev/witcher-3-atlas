@@ -1,5 +1,5 @@
 import { isDismissKey } from "../shortcuts/escape.ts";
-import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Autocomplete,
@@ -18,6 +18,7 @@ import {
   type ReactNode,
   type Ref,
   use,
+  useDeferredValue,
   useEffect,
   useRef,
   useState,
@@ -280,10 +281,11 @@ export function SearchBox({
 }): ReactNode {
   const { i18n, t } = useTranslation();
   const navigate = useNavigate();
-  const [, setLeftTab] = useAtom(leftTabAtom);
-  const [, setPanelOpen] = useAtom(panelOpenAtom);
-  const [, setPickedHerbs] = useAtom(pickedHerbsAtom);
+  const setLeftTab = useAtomSet(leftTabAtom);
+  const setPanelOpen = useAtomSet(panelOpenAtom);
+  const setPickedHerbs = useAtomSet(pickedHerbsAtom);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [statusDismissed, setStatusDismissed] = useState(false);
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlyArray<SearchGroup>>([]);
@@ -319,7 +321,7 @@ export function SearchBox({
       ? undefined
       : browserIndex({ file, strings, legend, entry, language: i18n.language }, buildSearchIndex);
   const typed = query.trim() !== "";
-  const matched = useMatches(index, query, region);
+  const matched = useMatches(index, deferredQuery, region);
   const results = (matched ?? []).map(
     ([group, rows, total]) => [group, t(GROUP_NAMES[group]), rows, total] as const,
   );
@@ -358,10 +360,10 @@ export function SearchBox({
   const shownRows = groups.flatMap(({ rows }) => rows.map(({ row }) => row));
   // What the lists reach: a group's rows past the limit are only counted in its note.
   const count = results.reduce((sum, [, , rows]) => sum + Math.min(rows.length, EXPANDED_LIMIT), 0);
-  const shown = open && groups.length > 0;
+  const shown = open && groups.length > 0 && typed;
   // A settled file with no search entry is an old extract: say so, not "Nothing found".
   const status =
-    !typed || statusDismissed
+    !typed || statusDismissed || query !== deferredQuery
       ? null
       : matched !== undefined
         ? t("search.noResults")
@@ -563,6 +565,10 @@ export function SearchBox({
       }
       onValueChange={(text, details) => {
         setWanted(true);
+        if (details.reason === "item-press" && query !== deferredQuery) {
+          details.cancel();
+          return;
+        }
         selectedItem.current = details.item?.value;
         // Show all keeps the typed text.
         if (expand(details.item?.value ?? "")) {
@@ -601,6 +607,11 @@ export function SearchBox({
           setOpen(next);
           // The list opens once there are results to show.
           if (next && groups.length === 0) details.cancel();
+          return;
+        }
+        // A quick Enter must never pick the previous query's highlighted result.
+        if (query !== deferredQuery) {
+          details.cancel();
           return;
         }
         // UI SDK only emits a value change when the suggestion changes the field's text.
