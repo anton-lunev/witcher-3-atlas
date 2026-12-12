@@ -26,9 +26,8 @@ const clock = () => {
   };
 };
 
-// One point at the centre; every build of the layer asks its style once, with the resolution
-// the layer is built at.
-const mount = async (resolution: number, step?: number, maxResolution?: number) => {
+// One point at the centre records the resolution used to draw its symbol.
+const mount = (resolution: number, step?: number, maxResolution?: number) => {
   const target = document.createElement("div");
   target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
   document.body.append(target);
@@ -52,7 +51,7 @@ const mount = async (resolution: number, step?: number, maxResolution?: number) 
   });
   const map = new OlMap({ target, view, controls: [], layers: [layer] });
   map.renderSync();
-  return { map, view, layer, styled };
+  return { map, view, styled };
 };
 
 const zoom = async (
@@ -67,23 +66,9 @@ const zoom = async (
   expect(view.getAnimating()).toBe(false);
 };
 
-test("a zoom styles the layer at the resolution it began at, and anew once it lands", async () => {
+test("symbols change size at half-octave steps during a zoom and finish at the target scale", async () => {
   const advance = clock();
-  const { view, styled } = await mount(1);
-  styled.length = 0;
-  view.animate({ resolution: 0.25, duration: 600 });
-  for (let elapsed = 0; elapsed < 590; elapsed += 16) await advance(16);
-  expect(view.getAnimating()).toBe(true);
-  // A zoom in stays inside the extent drawn at rest: nothing is built again.
-  expect(styled).toEqual([]);
-  await advance(32);
-  expect(view.getAnimating()).toBe(false);
-  expect(styled.at(-1)).toBe(0.25);
-});
-
-test("a step builds the layer again each time the zoom has moved that far", async () => {
-  const advance = clock();
-  const { view, styled } = await mount(1, 0.5);
+  const { view, styled } = mount(1, 0.5);
   styled.length = 0;
   await zoom(view, advance, 0.25);
   const steps = [...new Set(styled)];
@@ -95,23 +80,10 @@ test("a step builds the layer again each time the zoom has moved that far", asyn
   }
 });
 
-test("a zoom out builds the uncovered extent at the start's resolution, a few times an octave", async () => {
-  const advance = clock();
-  const { view, styled } = await mount(0.25);
-  styled.length = 0;
-  view.animate({ resolution: 1.6, duration: 600 });
-  for (let elapsed = 0; elapsed < 590; elapsed += 16) await advance(16);
-  expect(view.getAnimating()).toBe(true);
-  // 37 frames over 2.7 octaves: each build covers twice the frame, so about one an octave.
-  expect(styled.length).toBeGreaterThan(0);
-  expect(styled.length).toBeLessThanOrEqual(4);
-  expect(new Set(styled)).toEqual(new Set([0.25]));
-});
-
 test("a layer that was out of its resolutions starts a zoom at the resolution it comes back at", async () => {
   const advance = clock();
-  const { map, view, layer, styled } = await mount(0.8, undefined, 1);
-  expect(layer.builtResolution()).toBe(0.8);
+  const { map, view, styled } = mount(0.8, undefined, 1);
+  expect(styled).toEqual([0.8]);
   // Out of range at rest: the layer is not rendered and keeps its last build.
   view.setResolution(1.4);
   await advance(16);

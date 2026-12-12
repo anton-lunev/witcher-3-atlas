@@ -42,6 +42,7 @@ afterEach(async () => {
   await clearSaves();
 });
 
+const openWolfCard = () => openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
 const entry = () => card().getByRole("region", { name: "Fixture Wolf" });
 const openText = () =>
   card()
@@ -64,7 +65,7 @@ const savedWith = (journal: ReadonlyArray<object>, level: number) =>
   });
 
 test("without a save the card shows the base level and the first paragraph only", async () => {
-  await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
+  await openWolfCard();
   await expect.element(entry().getByText(fill(en.monster.level, { level: "5–7" }))).toBeVisible();
   expect(
     entry()
@@ -90,7 +91,7 @@ test("with a save the card shows the paragraphs it unlocked, its known line and 
       6,
     ),
   );
-  await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
+  await openWolfCard();
   // Level 5 to 7 against a level 6 player: upscaling raises the weakest to 6.
   await expect
     .element(
@@ -164,7 +165,7 @@ test("the monster view and the Bestiary tab read the same save as the card", asy
 
 test("a save whose player is above the monster raises it to the player's level", async () => {
   await storeSave(savedWith([{ guid: PARAGRAPH_GUIDS[0], parent: WOLF, status: "active" }], 30));
-  await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
+  await openWolfCard();
   await expect
     .element(
       entry().getByText(fill(en.monster.levelUpscaled, { level: "5–7", upscaled: 30 })),
@@ -177,12 +178,19 @@ test("a save whose player is above the monster raises it to the player's level",
 
 test("a save whose player is below the monster shows the base level alone, and one that unlocked no paragraph shows none", async () => {
   await storeSave(savedWith([], 4));
-  await openRegion(`/fixture-land?x=120&y=-40&res=0.5&sel=${WOLVES}`);
+  await openWolfCard();
   await expect
     .element(entry().getByText(fill(en.monster.level, { level: "5–7" })), SAVED)
     .toBeVisible();
   await openText();
   await expect.element(hidden(3)).toBeVisible();
+  for (const paragraph of [
+    "Wolves hunt in packs.",
+    "They fear fire.",
+    "The pack's leader is the fixture's secret.",
+  ]) {
+    await expect.element(card().getByText(paragraph)).not.toBeInTheDocument();
+  }
 });
 
 test("an item's Dropped by links each placed monster to its view, and Back returns to the item", async () => {

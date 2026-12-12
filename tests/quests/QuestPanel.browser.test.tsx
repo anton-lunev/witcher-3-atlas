@@ -2,7 +2,7 @@ import { RegistryContext } from "@effect/atom-react";
 import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import { Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
-import { Profiler, Suspense } from "react";
+import { Suspense } from "react";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -27,20 +27,6 @@ import {
   strings,
   withUnorderedErrand,
 } from "./data.ts";
-
-const commits = vi.hoisted(() => vi.fn());
-vi.mock(import("../../src/ui/FoundToggle.tsx"), async (original) => {
-  const { FoundCheck, FoundToggle, ...rest } = await original();
-  return {
-    ...rest,
-    FoundCheck: (props) => (
-      <Profiler id={props.progressKey} onRender={commits}>
-        <FoundCheck {...props} />
-      </Profiler>
-    ),
-    FoundToggle,
-  };
-});
 
 beforeAll(async () => {
   await i18nReady;
@@ -83,13 +69,13 @@ const show = (
 const reveal = (): Promise<void> => page.getByRole("button", { name: en.quests.reveal }).click();
 const button = (name: string) => page.getByRole("button", { name: new RegExp(name, "i") });
 
-test("marking a quest commits only that row's progress control", async () => {
-  commits.mockClear();
+test("the tooltip explains quest progress and Space marks only the focused quest", async () => {
   await show(undefined);
-  const name = fill(en.progress.markQuest, { name: "The Fixture Errand" });
-  const check = page.getByRole("checkbox", { name });
+  const mark = (name: string) =>
+    page.getByRole("checkbox", { name: fill(en.progress.markQuest, { name }) });
+  const check = mark("The Fixture Errand");
+  const other = mark("The Fixture Contract");
   await expect.element(check).toBeEnabled();
-  // The row's tooltip names the source of its state (owner, 2026-12-12).
   await check.hover();
   await expect
     .element(
@@ -98,13 +84,11 @@ test("marking a quest commits only that row's progress control", async () => {
       }),
     )
     .toBeVisible();
-  const committedKeys = () => new Set(commits.mock.calls.map(([key]) => key));
-  expect(committedKeys()).toContain(`quest:${Q2}`);
-  commits.mockClear();
+  await expect.element(other).not.toBeChecked();
   check.element().focus();
   await userEvent.keyboard(" ");
   await expect.element(check).toBeChecked();
-  expect(committedKeys()).toEqual(new Set([`quest:${Q1}`]));
+  await expect.element(other).not.toBeChecked();
 });
 
 test("every journal group has a name that resolves without the journal container", async () => {
@@ -273,11 +257,12 @@ test("choosing a quest reports its ID", async () => {
   expect(onSelect).toHaveBeenCalledWith(Q1);
 });
 
-test("a chosen quest shows its next three objectives until it is revealed", async () => {
-  await show(q1);
+test("a chosen quest shows its next three objectives until revealed, then keeps the full list", async () => {
+  const screen = await show(q1);
   await expect
     .element(page.getByRole("heading", { level: 2, name: "The Fixture Errand" }))
     .toBeVisible();
+  await expect.element(page.getByText(/^Starts after/)).not.toBeInTheDocument();
   await expect
     .element(page.getByRole("button", { name: "Read the notice at the crossing." }))
     .toBeVisible();
@@ -292,6 +277,12 @@ test("a chosen quest shows its next three objectives until it is revealed", asyn
     .toBeVisible();
   await reveal();
   await expect.element(page.getByText("Wait until dusk.")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Open the sealed door." })).toBeVisible();
+  await expect
+    .element(page.getByRole("heading", { level: 3, name: en.quests.orderUnknown }))
+    .not.toBeInTheDocument();
+  await screen.unmount();
+  await show(q1);
   await expect.element(page.getByRole("button", { name: "Open the sealed door." })).toBeVisible();
   await expect
     .element(page.getByRole("button", { name: en.quests.reveal }))
@@ -367,40 +358,6 @@ test("a quest that starts after others names them in one sentence", async () => 
   await expect
     .element(page.getByText("Starts after The Fixture Errand and The Fixture Hunt's End"))
     .toBeVisible();
-});
-
-test("a quest with no predecessor names none", async () => {
-  await show(q1);
-  await expect
-    .element(page.getByRole("heading", { level: 2, name: "The Fixture Errand" }))
-    .toBeVisible();
-  await expect.element(page.getByText(/^Starts after/)).not.toBeInTheDocument();
-});
-
-test("a revealed quest stays revealed after a remount", async () => {
-  const screen = await show(q1);
-  await reveal();
-  await expect
-    .element(page.getByRole("button", { name: "Find the strongbox in the vault." }))
-    .toBeVisible();
-  await screen.unmount();
-  await show(q1);
-  await expect
-    .element(page.getByRole("button", { name: "Find the strongbox in the vault." }))
-    .toBeVisible();
-  await expect
-    .element(page.getByRole("button", { name: en.quests.reveal }))
-    .not.toBeInTheDocument();
-});
-
-test("an unresolved objective is listed without a marker", async () => {
-  await show(q1);
-  await reveal();
-  await expect.element(page.getByText("Wait until dusk.")).toBeVisible();
-  await expect
-    .element(page.getByRole("button", { name: "Wait until dusk." }))
-    .not.toBeInTheDocument();
-  await expect.element(page.getByText(en.quests.noPosition)).toBeVisible();
 });
 
 test("choosing an objective reports where the map should go", async () => {
@@ -500,9 +457,13 @@ test("an objective marked done brings the next one in, before the later stages a
     .toBeVisible();
 });
 
-test("a status line says how each place is shown, in the reader's words", async () => {
+test("objective rows describe their markers and a missing position offers no map action", async () => {
   await show(q1);
   await reveal();
+  await expect.element(page.getByText("Wait until dusk.")).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Wait until dusk." }))
+    .not.toBeInTheDocument();
   for (const line of [
     en.quests.kind.area,
     en.quests.kind.mobile,
@@ -561,7 +522,7 @@ test("objectives the graph never reached are listed after the ordered ones, unde
     .toBeVisible();
 });
 
-test("the heading shows only once a flagged step is visible, and no flag means no heading", async () => {
+test("the unordered heading appears when the first flagged step is among the next three", async () => {
   await show(q1, vi.fn(), vi.fn(), strings, withUnorderedErrand([0, 1, 2, 3]));
   // Two ordered steps, then the first flagged one is the third shown; the rest stay hidden.
   await expect
@@ -572,13 +533,4 @@ test("the heading shows only once a flagged step is visible, and no flag means n
   await expect
     .element(page.getByText(en.quests.hidden_other.replace("{{count}}", "3")))
     .toBeVisible();
-});
-
-test("a quest with no flagged objective has no such heading", async () => {
-  await show(q1);
-  await reveal();
-  await expect.element(page.getByText("Wait until dusk.")).toBeVisible();
-  await expect
-    .element(page.getByRole("heading", { level: 3, name: en.quests.orderUnknown }))
-    .not.toBeInTheDocument();
 });

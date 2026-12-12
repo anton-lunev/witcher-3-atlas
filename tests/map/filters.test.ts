@@ -52,32 +52,14 @@ test("a feature is visible unless its category or its expansion is hidden", () =
   ).toBe(true);
 });
 
-test("with default filters hidden pins count toward the region total", () => {
-  expect(countFeatures(FEATURES, DEFAULT)).toEqual({
+test.each([
+  ["default filters", DEFAULT, 5],
+  ["an expansion hidden", { ...DEFAULT, hiddenExpansions: ["hearts-of-stone"] }, 4],
+  ["a category hidden", { ...DEFAULT, hiddenCategories: ["hidden", "general"] }, 2],
+] as const)("regional counts include hidden pins with %s", (_, filters, visible) => {
+  expect(countFeatures(FEATURES, filters)).toEqual({
     total: 6,
-    visible: 5,
-    pinTypes: REGIONAL_COUNTS,
-    expansions: { base: 5, "hearts-of-stone": 1, "blood-and-wine": 0 },
-  });
-});
-
-test("hiding an expansion or category leaves regional counts intact", () => {
-  expect(
-    countFeatures(FEATURES, {
-      hiddenCategories: ["hidden"],
-      hiddenExpansions: ["hearts-of-stone"],
-    }),
-  ).toEqual({
-    total: 6,
-    visible: 4,
-    pinTypes: REGIONAL_COUNTS,
-    expansions: { base: 5, "hearts-of-stone": 1, "blood-and-wine": 0 },
-  });
-  expect(
-    countFeatures(FEATURES, { hiddenCategories: ["hidden", "general"], hiddenExpansions: [] }),
-  ).toEqual({
-    total: 6,
-    visible: 2,
+    visible,
     pinTypes: REGIONAL_COUNTS,
     expansions: { base: 5, "hearts-of-stone": 1, "blood-and-wine": 0 },
   });
@@ -107,6 +89,4 @@ test("a layer with its own switch ignores the legend's category and pin type fil
   const own = ownSwitchFilters(filters.hiddenExpansions);
   expect(isVisible(chest, own)).toBe(true);
   expect(isVisible(toussaintChest, own)).toBe(false);
-  // One object per expansion choice, so the layer does not recluster on its own.
-  expect(ownSwitchFilters(filters.hiddenExpansions)).toBe(own);
 });

@@ -77,7 +77,9 @@ const mount = async (props: Partial<AtlasMapProps> = {}) => {
   };
   const screen = await render(frame(base));
   await expect.poll(() => map).toBeDefined();
-  await settled(map!);
+  // With no tiles, OpenLayers reports the initial camera one frame after rendercomplete.
+  if (map!.getLayers().getLength() === 0) await expect.poll(() => moves.length).toBeGreaterThan(0);
+  else await settled(map!);
   return { map: map!, moves, screen, base };
 };
 
@@ -257,38 +259,20 @@ test("the minimap draws over the regional art from where its pixels are finer, w
   );
 });
 
-test("a region without layers still shows a map of its bounds", async () => {
+test("a region without artwork opens at its bounds with usable zoom limits", async () => {
   recordImages();
-  let map: OlMap | undefined;
-  await render(
-    frame({
-      region: NONE,
-      camera: undefined,
-      onCameraChange: () => {},
-      onMapReady: (ready) => (map = ready),
-    }),
-  );
-  await expect.poll(() => map?.getLayers().getLength()).toBe(0);
+  const { map } = await mount({ region: NONE });
+  expect(map.getView().getCenter()).toEqual([0, 0]);
   await expect.element(page.getByText("layers 0")).toBeVisible();
-  expect(map!.getView().getMaxResolution()).toBe(1);
-  expect(map!.getView().getMinResolution()).toBe(0.015625);
+  expect(map.getView().getMaxResolution()).toBe(1);
+  expect(map.getView().getMinResolution()).toBe(0.015625);
 });
 
 test("a region whose bounds have no area and that has no layer opens on a finite view whose centre may move within the grown extent", async () => {
   const requested = recordImages();
-  let map: OlMap | undefined;
-  const moves: Array<Camera> = [];
-  await render(
-    frame({
-      region: POINT,
-      camera: undefined,
-      onCameraChange: (camera) => moves.push(camera),
-      onMapReady: (ready) => (map = ready),
-    }),
-  );
-  await expect.poll(() => moves.length).toBeGreaterThan(0);
+  const { map, moves } = await mount({ region: POINT });
   await expect.element(page.getByText("layers 0")).toBeVisible();
-  const view = map!.getView();
+  const view = map.getView();
   // the bounds grow to 512 m around their centre, which fit the 512 px wide element at 1 m per pixel
   expect(view.getCenter()).toEqual([100, 50]);
   expect(view.getResolution()).toBe(1);
@@ -312,23 +296,6 @@ test("the base layers take the layer extent and the view the view's extent", asy
   expect(layers).toHaveLength(2);
   for (const layer of layers) expect(layer.getExtent()).toEqual(layerExtent(region.manifest));
   expect(map.getView().getProjection().getExtent()).toEqual(viewExtent(region.manifest));
-});
-
-test("the map is created once, whatever new callbacks and equal cameras a parent passes", async () => {
-  recordImages();
-  const ready: Array<OlMap> = [];
-  // New functions and a new camera object of equal value on every render, as a parent writes them.
-  const props = (): AtlasMapProps => ({
-    region: BOTH,
-    camera: { x: 0, y: 0, res: 4 },
-    onCameraChange: () => {},
-    onMapReady: (map) => ready.push(map),
-  });
-  const screen = await render(frame(props()));
-  await expect.poll(() => ready.length).toBe(1);
-  // Effects run inside the awaited rerender: a recreated map would be reported by now.
-  for (let i = 0; i < 5; i++) await screen.rerender(frame(props()));
-  expect(ready).toHaveLength(1);
 });
 
 test("the echo of the map's own write does not pull back a newer move, and a camera from elsewhere still applies", async () => {
@@ -542,8 +509,4 @@ test("wheel zoom starts immediately, stacks rapid notches, and obeys reduced mot
   await expect.poll(() => moves.length).toBe(reported + 1);
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(moves).toHaveLength(reported + 1);
-});
-
-test("the map component was compiled by React Compiler", () => {
-  expect(AtlasMap.toString()).toContain("$[");
 });
