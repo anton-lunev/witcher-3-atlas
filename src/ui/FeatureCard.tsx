@@ -80,6 +80,11 @@ export function FeatureCard({
   const compact = props.floating === true && !expanded;
   const expandable = props.floating === true && tall;
   const guideSites = useGuideSites(props.guideTitle);
+  const compactActions =
+    props.floating !== true &&
+    props.onGoInside !== undefined &&
+    props.progressKey !== undefined &&
+    guideSites.length === 1;
   const hasActions =
     props.onGoInside !== undefined || props.progressKey !== undefined || guideSites.length > 0;
   const baseControls = props.onCopyLink === undefined ? 1 : 2;
@@ -189,22 +194,25 @@ export function FeatureCard({
       {hasActions ? (
         <div
           data-card-actions=""
-          className="flex shrink-0 flex-wrap justify-center gap-2.5 px-2.5 py-4"
+          className="flex shrink-0 flex-wrap justify-center gap-1 px-1 py-4 lg:gap-2.5 lg:px-2.5"
         >
           {props.onGoInside === undefined ? null : (
-            <Button className={TEXT_BUTTON} onClick={props.onGoInside}>
+            <Button className={`${TEXT_BUTTON} max-lg:px-1`} onClick={props.onGoInside}>
               {t("feature.goInside")}
             </Button>
           )}
           {props.progressKey === undefined ? null : (
             <FoundToggle
               progressKey={props.progressKey}
+              {...(compactActions ? { text: t("progress.found") } : {})}
               label={t("progress.markFeature", { name: props.title })}
               name={props.title}
               keyShortcut={props.progressShortcut}
             />
           )}
-          {props.guideTitle === undefined ? null : <GuideLinks title={props.guideTitle} />}
+          {props.guideTitle === undefined ? null : (
+            <GuideLinks title={props.guideTitle} compact={compactActions} />
+          )}
         </div>
       ) : null}
     </section>
