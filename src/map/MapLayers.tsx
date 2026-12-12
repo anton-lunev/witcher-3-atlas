@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import { InteriorsToggle } from "../interiors/InteriorsToggle.tsx";
 import { placeNamesAtom } from "../state/preferences.ts";
 import { buttonVariants } from "../components/ui/button.tsx";
-import { LAYER_CHECK, PANEL_GLASS, PANEL_TOOLS } from "../ui/classes.ts";
-import { GameCheckbox } from "../ui/GameCheckbox.tsx";
+import { CheckControl } from "../ui/CheckControl.tsx";
+import { PANEL_GLASS, PANEL_TOOLS } from "../ui/classes.ts";
 
 export function MapLayers(): ReactNode {
   const { t } = useTranslation();
@@ -31,10 +31,12 @@ export function MapLayers(): ReactNode {
       >
         <PopoverTitle className="sr-only">{t("filters.layers")}</PopoverTitle>
         <InteriorsToggle />
-        <label className={LAYER_CHECK}>
-          <GameCheckbox checked={names} onChange={setNames} />
-          <span>{t("filters.placeNames")}</span>
-        </label>
+        <CheckControl
+          variant="layer"
+          text={t("filters.placeNames")}
+          checked={names}
+          onChange={setNames}
+        />
       </PopoverContent>
     </Popover>
   );

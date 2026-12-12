@@ -30,13 +30,14 @@ import {
 
 const commits = vi.hoisted(() => vi.fn());
 vi.mock(import("../../src/ui/FoundToggle.tsx"), async (original) => {
-  const { FoundToggle } = await original();
+  const { FoundCheck, FoundToggle } = await original();
   return {
-    FoundToggle: (props) => (
+    FoundCheck: (props) => (
       <Profiler id={props.progressKey} onRender={commits}>
-        <FoundToggle {...props} />
+        <FoundCheck {...props} />
       </Profiler>
     ),
+    FoundToggle,
   };
 });
 

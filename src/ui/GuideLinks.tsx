@@ -9,8 +9,7 @@ import { plainGameText } from "../data/names.ts";
 import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
 import { toggled } from "./FilterRow.tsx";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
-import { GameCheckbox } from "./GameCheckbox.tsx";
-import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
+import { CheckControl } from "./CheckControl.tsx";
 
 const WIKIS = {
   fandom: { base: "https://witcher.fandom.com/wiki/", separator: "_" },
@@ -102,18 +101,18 @@ export function GuideLinksSetting(): ReactNode {
       </DisclosureTrigger>
       <DisclosurePanel className="order-last flex basis-full flex-wrap gap-w3-tools">
         {GuideSite.literals.map((site) => (
-          <label key={site} className={LEGEND_CHECK_ROW}>
-            <GameCheckbox
-              label={t("guides.toggle", { wiki: names[site] })}
-              checked={sites.includes(site)}
-              onChange={(checked) =>
-                setSites((current) =>
-                  checked === current.includes(site) ? current : toggled(current, site),
-                )
-              }
-            />
-            <span className={LEGEND_CHECK_LABEL}>{names[site]}</span>
-          </label>
+          <CheckControl
+            key={site}
+            variant="legend"
+            label={t("guides.toggle", { wiki: names[site] })}
+            text={names[site]}
+            checked={sites.includes(site)}
+            onChange={(checked) =>
+              setSites((current) =>
+                checked === current.includes(site) ? current : toggled(current, site),
+              )
+            }
+          />
         ))}
       </DisclosurePanel>
     </Disclosure>

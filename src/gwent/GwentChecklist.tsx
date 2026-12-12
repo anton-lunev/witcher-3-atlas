@@ -30,11 +30,10 @@ import {
   GROUP_BAND,
   ROW_TITLE,
   FIELD_FRAME,
-  FILTER_CHECK,
   FILTER_INPUT,
   PANEL_STACK,
 } from "../ui/classes.ts";
-import { GameCheckbox } from "../ui/GameCheckbox.tsx";
+import { CheckControl } from "../ui/CheckControl.tsx";
 import { DisclosureArrow } from "../ui/Disclosure.tsx";
 import { CutLine } from "../ui/CutLine.tsx";
 import {
@@ -341,14 +340,13 @@ function ChecklistTools(): ReactNode {
           className={FILTER_INPUT}
         />
       </div>
-      <label className={FILTER_CHECK}>
-        <GameCheckbox
-          label={t("gwent.checklist.hideOwned")}
-          checked={hideOwned}
-          onChange={setHideOwned}
-        />
-        <span className="pt-px">{t("gwent.checklist.hideOwned")}</span>
-      </label>
+      <CheckControl
+        variant="tool"
+        label={t("gwent.checklist.hideOwned")}
+        text={t("gwent.checklist.hideOwned")}
+        checked={hideOwned}
+        onChange={setHideOwned}
+      />
     </div>
   );
 }

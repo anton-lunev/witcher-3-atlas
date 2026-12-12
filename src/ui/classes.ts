@@ -50,13 +50,6 @@ export const FIELD_FRAME =
   "flex min-w-0 w3-control w3-frame-input items-center w3-sel-map transition-colors ease-out";
 export const FILTER_INPUT =
   "h-w3-control pointer-coarse:h-w3-control-coarse min-w-0 flex-1 cursor-text px-w3-inset w3-type-control placeholder:text-w3-muted";
-export const FILTER_CHECK = `${CONTROL} group/shortcut-check w3-sel-check flex cursor-pointer items-center ${CONTROL_GAP} ${CONTROL_PAD_X} transition-colors ease-out has-focus-visible:after:visible`;
-
-export const LAYER_CHECK = `${CONTROL_SIZE} group/shortcut-check w3-sel-check flex cursor-pointer items-center ${CONTROL_GAP} ${CONTROL_PAD_X} w3-type-control text-w3-control-text transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright has-focus-visible:after:visible [&>span:last-child]:pt-px`;
-
-// The shortcut dialog's check box row keeps the game's label offset, 24.9 px from the box's centre (docs/ui.md §6.11).
-export const CHECK_CONTROL = `${CONTROL} group/shortcut-check w3-sel-check flex max-w-full cursor-pointer items-center gap-2.75 ${CONTROL_PAD_X} [&>span:last-child]:pt-px transition-colors ease-out has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible`;
-
 // A panel's tools (fields, selects, check rows) stand one gap apart both ways, and the list under
 // them one block gap below (docs/ui.md §9.6).
 export const PANEL_TOOLS = "grid min-w-0 gap-w3-tools";

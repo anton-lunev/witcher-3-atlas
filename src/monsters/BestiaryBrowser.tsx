@@ -24,8 +24,7 @@ import {
 } from "../ui/classes.ts";
 import { usePanelAction } from "../ui/usePanelAction.ts";
 import { useLayout } from "../ui/layout.ts";
-import { GameCheckbox } from "../ui/GameCheckbox.tsx";
-import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
+import { CheckControl } from "../ui/CheckControl.tsx";
 import {
   distinctMonsterNames,
   entryName,
@@ -136,16 +135,16 @@ export function BestiaryBrowser(props: {
                 onChange={setTo}
               />
             </div>
-            <label className={`${LEGEND_CHECK_ROW} has-aria-disabled:text-w3-sub`}>
-              <GameCheckbox
-                label={t("monster.browse.known")}
-                disabled={known === undefined}
-                checked={known !== undefined && knownOnly}
-                describedBy={known === undefined ? knownWhy : undefined}
-                onChange={setKnownOnly}
-              />
-              <span className={LEGEND_CHECK_LABEL}>{t("monster.browse.known")}</span>
-            </label>
+            <CheckControl
+              variant="legend"
+              className="has-aria-disabled:text-w3-sub"
+              label={t("monster.browse.known")}
+              text={t("monster.browse.known")}
+              disabled={known === undefined}
+              checked={known !== undefined && knownOnly}
+              describedBy={known === undefined ? knownWhy : undefined}
+              onChange={setKnownOnly}
+            />
             {known === undefined ? (
               <p className="text-w3-sub" id={knownWhy}>
                 {t("monster.browse.knownUnavailable")}

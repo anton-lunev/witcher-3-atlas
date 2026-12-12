@@ -33,8 +33,8 @@ import {
   toggled,
 } from "./FilterRow.tsx";
 import { CONTROL_FRAME, CONTROL_GAP, CONTROL_PAD_X, CONTROL_SIZE } from "./classes.ts";
-import { GameCheckbox } from "./GameCheckbox.tsx";
-import { GroupPinsSetting, LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
+import { CheckControl } from "./CheckControl.tsx";
+import { GroupPinsSetting } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { useLayout } from "./layout.ts";
@@ -116,21 +116,19 @@ export function MapFilters(props: {
       <div className="grid gap-w3-tools border-b border-w3-frame pb-1">
         <div className="flex flex-wrap gap-w3-tools *:grow">
           <GroupPinsSetting />
-          <label className={LEGEND_CHECK_ROW}>
-            <GameCheckbox
-              checked={filters.hideFound === true}
-              onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
-            />
-            <span className={LEGEND_CHECK_LABEL}>{t("progress.hideFound")}</span>
-          </label>
+          <CheckControl
+            variant="legend"
+            text={t("progress.hideFound")}
+            checked={filters.hideFound === true}
+            onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
+          />
           {saveActive ? (
-            <label className={LEGEND_CHECK_ROW}>
-              <GameCheckbox
-                checked={filters.onlyKnown === true}
-                onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
-              />
-              <span className={LEGEND_CHECK_LABEL}>{t("save.onlyKnown")}</span>
-            </label>
+            <CheckControl
+              variant="legend"
+              text={t("save.onlyKnown")}
+              checked={filters.onlyKnown === true}
+              onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
+            />
           ) : null}
         </div>
         <div className="flex flex-wrap items-start gap-w3-tools">

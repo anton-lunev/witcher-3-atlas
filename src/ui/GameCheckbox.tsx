@@ -6,7 +6,7 @@ import { cn } from "../lib/utils.ts";
 import { GameSymbol, GameUiContext } from "./gameUi.tsx";
 
 export function GameCheckbox(props: {
-  readonly label?: string;
+  readonly label?: string | undefined;
   readonly checked: boolean;
   readonly disabled?: boolean | undefined;
   readonly keyShortcut?: string | undefined;

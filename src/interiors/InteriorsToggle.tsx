@@ -3,8 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
-import { LAYER_CHECK } from "../ui/classes.ts";
-import { GameCheckbox } from "../ui/GameCheckbox.tsx";
+import { CheckControl } from "../ui/CheckControl.tsx";
 
 export function InteriorsToggle(): ReactNode {
   const { t } = useTranslation();
@@ -19,9 +18,6 @@ export function InteriorsToggle(): ReactNode {
     setShown(next);
   };
   return (
-    <label className={LAYER_CHECK}>
-      <GameCheckbox checked={shown} onChange={change} />
-      <span>{t("interior.onMap")}</span>
-    </label>
+    <CheckControl variant="layer" text={t("interior.onMap")} checked={shown} onChange={change} />
   );
 }

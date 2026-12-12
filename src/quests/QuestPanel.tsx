@@ -52,7 +52,6 @@ import {
   CONTROL_INSET,
   CONTROL_SIZE,
   FIELD_FRAME,
-  FILTER_CHECK,
   FILTER_INPUT,
   PANEL,
   ROW_TITLE,
@@ -60,7 +59,8 @@ import {
 import { usePanelAction } from "../ui/usePanelAction.ts";
 import { CutLine } from "../ui/CutLine.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
-import { FoundToggle } from "../ui/FoundToggle.tsx";
+import { CheckControl } from "../ui/CheckControl.tsx";
+import { FoundCheck, FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { GuideLinks } from "../ui/GuideLinks.tsx";
@@ -552,10 +552,9 @@ function Journal(
             onSelect={(button) => onSelect(row, button)}
           />
           <div className="absolute inset-y-0 end-1 flex items-center">
-            <FoundToggle
+            <FoundCheck
               progressKey={questProgressKey(row.quest.id)}
               label={t("progress.markQuest", { name })}
-              compact
             />
           </div>
         </li>
@@ -698,14 +697,13 @@ function JournalTools(): ReactNode {
             {t("quests.scopeAll")}
           </SegmentedControlItem>
         </SegmentedControl>
-        <label className={FILTER_CHECK}>
-          <GameCheckbox
-            label={t("quests.hideDone")}
-            checked={view.hideDone}
-            onChange={(hideDone) => setView({ ...view, hideDone })}
-          />
-          <span className="pt-px">{t("quests.hideDone")}</span>
-        </label>
+        <CheckControl
+          variant="tool"
+          label={t("quests.hideDone")}
+          text={t("quests.hideDone")}
+          checked={view.hideDone}
+          onChange={(hideDone) => setView({ ...view, hideDone })}
+        />
       </div>
     </div>
   );

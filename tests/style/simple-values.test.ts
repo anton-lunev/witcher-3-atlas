@@ -34,6 +34,7 @@ const CHECKED_FILES: readonly string[] = [
   "src/shortcuts/useShortcutAria.ts",
   "src/ui/classes.ts",
   "src/ui/FeatureCard.tsx",
+  "src/ui/CheckControl.tsx",
   "src/ui/GameCheckbox.tsx",
   "src/ui/GameDialog.tsx",
   "src/ui/FilterRow.tsx",

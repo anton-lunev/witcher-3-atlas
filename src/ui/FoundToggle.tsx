@@ -5,9 +5,20 @@ import { savedStateOf } from "../saves/progress.ts";
 import { shownSaveAtom, saveDecidesAtom, saveStateWord } from "../saves/save-view.ts";
 import { found } from "../state/progress-model.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
-import { CONTROL, CONTROL_GAP, CONTROL_PAD_X } from "./classes.ts";
-import { FILTER_CONTROL } from "./FilterRow.tsx";
-import { GameCheckbox } from "./GameCheckbox.tsx";
+import { CheckControl } from "./CheckControl.tsx";
+
+function useFoundState(key: string) {
+  const writable = useAtomValue(progressStorageAtom, (storage) => storage.writable);
+  const edit = useAtomValue(editProgressAtom);
+  const decides = useAtomValue(saveDecidesAtom, (decide) => decide(key));
+  const manual = useAtomValue(progressStorageAtom, (storage) => found(storage.progress, key));
+  return {
+    editable: writable && edit !== undefined,
+    decides,
+    manual,
+    mark: (marked: boolean) => void edit?.({ keys: [key], marked }),
+  };
+}
 
 export function FoundToggle(props: {
   readonly progressKey: string;
@@ -16,55 +27,37 @@ export function FoundToggle(props: {
   readonly text?: string;
   // The words once checked: "Found", or "Done" for a quest (docs/ui.md §6.18).
   readonly checkedText?: string;
-  // A dense row: while the save decides, the box shows the save's state and is disabled.
-  readonly compact?: boolean;
-  readonly className?: string;
+  readonly size?: "default" | "compact";
   readonly keyShortcut?: string | undefined;
   // Names the "My mark" box apart from another card's while the save decides.
   readonly name?: string | undefined;
 }): ReactNode {
   const { t } = useTranslation();
   const key = props.progressKey;
-  const writable = useAtomValue(progressStorageAtom, (storage) => storage.writable);
-  const edit = useAtomValue(editProgressAtom);
-  const decides = useAtomValue(saveDecidesAtom, (decide) => decide(key));
-  const dense = props.compact === true;
-  const disabled = !writable || edit === undefined || (dense && decides);
-  const shown = useAtomValue(progressAtom, (progress) => dense && decides && found(progress, key));
-  const manual = useAtomValue(progressStorageAtom, (storage) => found(storage.progress, key));
-  const checked = dense && decides ? shown : manual;
-  const colour = disabled ? "text-w3-disabled" : checked ? "text-w3-bright" : "text-w3-muted";
-  const myMark = decides && !dense;
+  const { editable, decides, manual, mark } = useFoundState(key);
   const saved = useAtomValue(shownSaveAtom, (source) =>
-    myMark ? savedStateOf(source, key) : undefined,
+    decides ? savedStateOf(source, key) : undefined,
   );
   const toggle = (
-    <label
-      title={dense ? (decides ? t("save.decides") : props.label) : undefined}
-      className={`${dense ? `${FILTER_CONTROL} min-h-8.75 border border-w3-frame w3-type-counter px-1.25` : `${CONTROL} ${CONTROL_PAD_X} ${CONTROL_GAP} cursor-pointer transition-colors ease-out`} w3-sel-check relative inline-flex shrink-0 items-center has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent has-disabled:cursor-default ${colour} ${props.className ?? ""}`}
-    >
-      <GameCheckbox
-        label={myMark ? t("save.myMarkFor", { name: props.name ?? props.label }) : props.label}
-        description={
-          myMark ? t("save.myMarkHint") : dense && decides ? t("save.decides") : undefined
-        }
-        keyShortcut={disabled ? undefined : props.keyShortcut}
-        checked={checked}
-        disabled={disabled}
-        onChange={(marked) => void edit?.({ keys: [props.progressKey], marked })}
-      />
-      {dense ? null : (
-        <span className="pt-px">
-          {myMark
-            ? t("save.myMark")
-            : checked
-              ? (props.checkedText ?? (props.text === undefined ? t("progress.found") : props.text))
-              : (props.text ?? t("progress.mark"))}
-        </span>
-      )}
-    </label>
+    <CheckControl
+      variant="action"
+      size={props.size ?? "default"}
+      label={decides ? t("save.myMarkFor", { name: props.name ?? props.label }) : props.label}
+      description={decides ? t("save.myMarkHint") : undefined}
+      text={
+        decides
+          ? t("save.myMark")
+          : manual
+            ? (props.checkedText ?? (props.text === undefined ? t("progress.found") : props.text))
+            : (props.text ?? t("progress.mark"))
+      }
+      keyShortcut={editable ? props.keyShortcut : undefined}
+      checked={manual}
+      disabled={!editable}
+      onChange={mark}
+    />
   );
-  if (!myMark) return toggle;
+  if (!decides) return toggle;
   return (
     <>
       <p className="basis-full text-center text-w3-text w3-type-counter">
@@ -72,5 +65,26 @@ export function FoundToggle(props: {
       </p>
       {toggle}
     </>
+  );
+}
+
+export function FoundCheck(props: {
+  readonly progressKey: string;
+  readonly label: string;
+}): ReactNode {
+  const { t } = useTranslation();
+  const key = props.progressKey;
+  const { editable, decides, manual, mark } = useFoundState(key);
+  const shown = useAtomValue(progressAtom, (progress) => decides && found(progress, key));
+  return (
+    <CheckControl
+      variant="dense"
+      title={decides ? t("save.decides") : props.label}
+      label={props.label}
+      description={decides ? t("save.decides") : undefined}
+      checked={decides ? shown : manual}
+      disabled={!editable || decides}
+      onChange={mark}
+    />
   );
 }

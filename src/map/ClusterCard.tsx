@@ -23,7 +23,7 @@ import { progressAtom } from "../state/progress-storage.ts";
 import { PANEL_GLASS } from "../ui/classes.ts";
 import { CutLine } from "../ui/CutLine.tsx";
 import { LegendIcon } from "../ui/FilterRow.tsx";
-import { FoundToggle } from "../ui/FoundToggle.tsx";
+import { FoundCheck } from "../ui/FoundToggle.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { useMap } from "./MapContext.ts";
 import { usePinArt } from "./pin-art.ts";
@@ -175,8 +175,7 @@ export function ClusterCard(props: {
                 {symbol === undefined ? null : <LegendIcon symbol={symbol} />}
                 <CutLine text={row.label} />
               </Button>
-              <FoundToggle
-                compact
+              <FoundCheck
                 progressKey={progressKeyOf(aliases, row.id)}
                 label={t("progress.markCluster", { name: row.label })}
               />

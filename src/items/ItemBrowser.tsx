@@ -30,8 +30,7 @@ import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
-import { GameCheckbox } from "../ui/GameCheckbox.tsx";
-import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
+import { CheckControl } from "../ui/CheckControl.tsx";
 import { COUNT_LINE, FIELD_FRAME, FILTER_INPUT, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
@@ -592,15 +591,14 @@ function Tools(props: {
       <Levels filters={filters} onReplace={props.onReplace} />
       {props.ownedFilter === "hidden" ? null : (
         <div className="grid">
-          <label className={LEGEND_CHECK_ROW}>
-            <GameCheckbox
-              checked={filters.owned === true && props.ownedFilter !== "failed"}
-              disabled={props.ownedFilter === "failed"}
-              describedBy={props.ownedFilter === "failed" ? ownedWhy : undefined}
-              onChange={(owned) => onChange({ owned })}
-            />
-            <span className={LEGEND_CHECK_LABEL}>{t("items.owned")}</span>
-          </label>
+          <CheckControl
+            variant="legend"
+            text={t("items.owned")}
+            checked={filters.owned === true && props.ownedFilter !== "failed"}
+            disabled={props.ownedFilter === "failed"}
+            describedBy={props.ownedFilter === "failed" ? ownedWhy : undefined}
+            onChange={(owned) => onChange({ owned })}
+          />
           {props.ownedFilter === "failed" ? (
             <p id={ownedWhy} className={SUB}>
               {t("items.ownedFailed")}

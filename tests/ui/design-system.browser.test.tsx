@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "../../src/components/ui/dialog.tsx";
+import { CheckControl } from "../../src/ui/CheckControl.tsx";
 import { RegionName } from "../../src/ui/RegionName.tsx";
 import { FilterRow } from "../../src/ui/FilterRow.tsx";
 import { transitionsDone } from "../contrast/paint.ts";
@@ -120,6 +121,61 @@ test.each([
     expect([icon.left - box.left, icon.top - box.top]).toEqual([(size - 20) / 2, (size - 20) / 2]);
     expect(getComputedStyle(button).backgroundColor).toBe(fill);
     expect(getComputedStyle(button, "::before").content).toBe(frame);
+  },
+);
+
+// Box start and box-to-label gap from the label's outer edge; legend, dialog and dense keep their own (docs/ui.md §9.6).
+test.each([
+  ["tool", "default", 11, 8, 40],
+  ["legend", "default", 8, 2, 40],
+  ["layer", "default", 10, 8, 40],
+  ["dialog", "default", 11, 11, 40],
+  ["action", "default", 11, 8, 40],
+  ["action", "compact", 9, 8, 40],
+  ["dense", "default", 6, null, 35],
+] as const)(
+  "a %s %s check control puts its box %i px in and its label %s px after it, %i px tall",
+  async (variant, size, start, gap, height) => {
+    await render(
+      <CheckControl
+        variant={variant}
+        size={size}
+        label={LABEL}
+        {...(gap === null ? {} : { text: LABEL })}
+        checked={false}
+        onChange={() => undefined}
+      />,
+    );
+    const control = page.getByRole("checkbox").element().closest("label");
+    const box = control?.querySelector("span:has(> [role=checkbox])");
+    if (control === null || control === undefined || box === null || box === undefined)
+      throw new Error("no check control");
+    const outer = control.getBoundingClientRect();
+    const inner = box.getBoundingClientRect();
+    expect(Math.abs(inner.left - outer.left - start)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(outer.height - height)).toBeLessThanOrEqual(0.5);
+    if (gap === null) return;
+    const range = document.createRange();
+    range.selectNodeContents(page.getByText(LABEL).element());
+    expect(Math.abs(range.getBoundingClientRect().left - inner.right - gap)).toBeLessThanOrEqual(
+      0.5,
+    );
+  },
+);
+
+test.each(["tool", "legend", "dialog", "action", "dense"] as const)(
+  "forced colours hide a focused %s check control's frame for the box's own outline",
+  async (variant) => {
+    await cdp().send("Emulation.setEmulatedMedia", {
+      features: [{ name: "forced-colors", value: "active" }],
+    });
+    await render(
+      <CheckControl variant={variant} label={LABEL} checked={false} onChange={() => undefined} />,
+    );
+    await userEvent.tab();
+    const control = page.getByRole("checkbox").element().closest("label");
+    if (control === null) throw new Error("no check control");
+    expect(getComputedStyle(control, "::after").visibility).toBe("hidden");
   },
 );
 

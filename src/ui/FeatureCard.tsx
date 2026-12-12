@@ -31,7 +31,7 @@ import type {
 import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
 import { cardExpandedAtom } from "../state/preferences.ts";
-import { CARD_COMPACT_PERCENT, cardPanel, CONTROL_PAD_X_COMPACT } from "./classes.ts";
+import { CARD_COMPACT_PERCENT, cardPanel } from "./classes.ts";
 import { CardHeader, CARD_TITLE, TITLE_ROOM } from "./CardHeader.tsx";
 import { CloseButton } from "./CloseButton.tsx";
 import { CopyLinkButton } from "./CopyLinkButton.tsx";
@@ -204,9 +204,7 @@ export function FeatureCard({
           {props.progressKey === undefined ? null : (
             <FoundToggle
               progressKey={props.progressKey}
-              {...(compactActions
-                ? { text: t("progress.found"), className: CONTROL_PAD_X_COMPACT }
-                : {})}
+              {...(compactActions ? { text: t("progress.found"), size: "compact" } : {})}
               label={t("progress.markFeature", { name: props.title })}
               name={props.title}
               keyShortcut={props.progressShortcut}

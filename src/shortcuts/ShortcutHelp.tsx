@@ -5,15 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { DialogClose, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx";
 import { singleKeyShortcutsAtom } from "../state/preferences.ts";
-import {
-  CHECK_CONTROL,
-  DIALOG_MESSAGE,
-  DIALOG_TITLE,
-  HINT_LABEL,
-  KEY_CAP,
-  KEY_CAP_TEXT,
-} from "../ui/classes.ts";
-import { GameCheckbox } from "../ui/GameCheckbox.tsx";
+import { DIALOG_MESSAGE, DIALOG_TITLE, HINT_LABEL, KEY_CAP, KEY_CAP_TEXT } from "../ui/classes.ts";
+import { CheckControl } from "../ui/CheckControl.tsx";
 import { DialogFooter, GameDialog, GameDialogPanel } from "../ui/GameDialog.tsx";
 import { otherKeys, shortcuts } from "./registry.ts";
 
@@ -55,10 +48,12 @@ export function ShortcutCheckRow(props: {
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <label className={CHECK_CONTROL}>
-      <GameCheckbox checked={props.checked} onChange={props.onChange} />
-      <span>{t("shortcuts.singleKeys")}</span>
-    </label>
+    <CheckControl
+      variant="dialog"
+      text={t("shortcuts.singleKeys")}
+      checked={props.checked}
+      onChange={props.onChange}
+    />
   );
 }
 
