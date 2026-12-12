@@ -440,6 +440,7 @@ The owner asked on 2026-12-08 for agent skills for the stack's libraries. They l
 
 | Skill | Source, pinned | Notes |
 |---|---|---|
+| `design-taste-frontend` | `Leonxlnx/taste-skill` at tag `v2.5.1` (`f6b7657`), MIT. The tag's skill folder is identical to `main` at `952435f` | Added on 2026-12-12 at the owner's request; `SKILL.md` was read in full, the scripts were searched for network and process use. 38 MB in 1,631 files, mostly sample photographs and renders. Its frontmatter adds a Stop hook that runs `scripts/gate.mjs --hook claude`, which exits 0 and writes nothing in a folder without an armed build (`.taste-skill/`, ignored by git). Its scripts need Node 22+ and Chrome; when run, `photos.mjs` searches Wikimedia Commons and downloads from it and Picsum, `icons.mjs` downloads icon sets from jsDelivr, and `consistency.mjs` fetches the page's links and Overpass. `AGENTS.md` lists what this project overrides |
 | `effect-ts` | `Effect-TS/skills` at `155c50c` | A setup skill. Its step 1 (`pnpm add effect@latest`) is not followed: versions are pinned |
 | `react-best-practices` | Merged by hand from `vercel-labs/agent-skills` at `5a37a63` and an archive the owner supplied. Not in `skills-lock.json` | See the skill's `README.md` for what was kept, adapted and dropped |
 | `vercel-composition-patterns`, `web-design-guidelines` | `vercel-labs/agent-skills` at `5a37a63` | The second runs only when a UI review is asked for and uses its bundled copy of the rules |
