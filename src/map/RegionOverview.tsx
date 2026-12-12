@@ -22,7 +22,7 @@ import { followPlayerAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { useShortcutTooltip } from "../shortcuts/useShortcutAria.ts";
 import { overviewAtom } from "../state/preferences.ts";
 import { CORNER_BUTTON, PANEL_GLASS } from "../ui/classes.ts";
-import { createOverviewLayer } from "./layers.ts";
+import { createOverviewLayer, disposeMap } from "./layers.ts";
 import { MapLayers } from "./MapLayers.tsx";
 import { useMap } from "./MapContext.ts";
 import { zoomBy } from "./motion.ts";
@@ -283,7 +283,7 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
       drag.current = null;
       main.un("postrender", update);
       inset.current = null;
-      overview.dispose();
+      disposeMap(overview);
     };
   }, [main, region]);
 

@@ -97,42 +97,6 @@ function sameSpot(one: Feature, other: Feature): boolean {
   );
 }
 
-const nameKeyCache = new Map<string, string>();
-
-function nameKey(name: string): string {
-  const cached = nameKeyCache.get(name);
-  if (cached !== undefined) return cached;
-  const key = plainGameText(name)
-    .normalize("NFKC")
-    .toLowerCase()
-    .replaceAll(/\p{P}/gu, " ")
-    .trim()
-    .replace(/^the(?:\s+|$)/u, "")
-    .replaceAll(/\s+/gu, "");
-  nameKeyCache.set(name, key);
-  return key;
-}
-
-function duplicateNames(places: Array<Place>): ReadonlySet<FeatureId> {
-  const retained = new Map<string, Array<Feature>>();
-  const suppressed = new Set<FeatureId>();
-  places.sort(
-    (a, b) =>
-      priority(a) - priority(b) ||
-      Number(b.active) - Number(a.active) ||
-      a.feature.id.localeCompare(b.feature.id),
-  );
-  for (const { text, feature } of places) {
-    const key = nameKey(text);
-    if (key === "") continue;
-    const kept = retained.get(key);
-    if (kept === undefined) retained.set(key, [feature]);
-    else if (kept.some((other) => sameSpot(feature, other))) suppressed.add(feature.id);
-    else kept.push(feature);
-  }
-  return suppressed;
-}
-
 const moved = ([left, top, right, bottom]: RestingBox, x: number, y: number): RestingBox => [
   left + x,
   top + y,
@@ -211,6 +175,42 @@ export interface PlaceLabels {
 // Ordinary names sit under the pins, fast-travel names between the pins and the quest marks, and a
 // hovered or selected name over the marks (docs/ui.md section 7.6).
 export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
+  const nameKeyCache = new Map<string, string>();
+
+  function nameKey(name: string): string {
+    const cached = nameKeyCache.get(name);
+    if (cached !== undefined) return cached;
+    const key = plainGameText(name)
+      .normalize("NFKC")
+      .toLowerCase()
+      .replaceAll(/\p{P}/gu, " ")
+      .trim()
+      .replace(/^the(?:\s+|$)/u, "")
+      .replaceAll(/\s+/gu, "");
+    nameKeyCache.set(name, key);
+    return key;
+  }
+
+  function duplicateNames(places: Array<Place>): ReadonlySet<FeatureId> {
+    const retained = new Map<string, Array<Feature>>();
+    const suppressed = new Set<FeatureId>();
+    places.sort(
+      (a, b) =>
+        priority(a) - priority(b) ||
+        Number(b.active) - Number(a.active) ||
+        a.feature.id.localeCompare(b.feature.id),
+    );
+    for (const { text, feature } of places) {
+      const key = nameKey(text);
+      if (key === "") continue;
+      const kept = retained.get(key);
+      if (kept === undefined) retained.set(key, [feature]);
+      else if (kept.some((other) => sameSpot(feature, other))) suppressed.add(feature.id);
+      else kept.push(feature);
+    }
+    return suppressed;
+  }
+
   const source = pins.getSource();
   if (source === null) throw new Error("a pin layer without a source");
   let version = 0;
@@ -843,5 +843,12 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   group.on("change:visible", () => {
     if (!group.getVisible()) watched?.stop();
   });
-  return { group, restyle, dispose: () => watched?.stop() };
+  return {
+    group,
+    restyle,
+    dispose: () => {
+      watched?.stop();
+      nameKeyCache.clear();
+    },
+  };
 }

@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
+import { cdp } from "vitest/browser";
 import { renderHook } from "vitest-browser-react";
 import { RegionId } from "../../src/data/schema.ts";
 import { pinArtAtom, usePinArt, type PinArtSet } from "../../src/map/pin-art.ts";
@@ -90,6 +91,20 @@ const loaded = async (ratio: number): Promise<PinArtSet | undefined> => {
   await expect.poll(() => AsyncResult.isSuccess(registry.get(atom)), DECODED).toBe(true);
   return AsyncResult.getOrThrow(registry.get(atom));
 };
+
+test("a live art atom survives collections between visits to its region", async () => {
+  serve(FILES);
+  const requested = answerImages(() => false);
+  const art = await loaded(1);
+  const first = pinArtAtom(REGION, 1);
+  for (let i = 0; i < 3; i++) {
+    await cdp().send("HeapProfiler.collectGarbage");
+    expect(pinArtAtom(REGION, 1.5)).toBe(first);
+    expect(AsyncResult.getOrThrow(registry.get(pinArtAtom(REGION, 1.5)))).toBe(art);
+  }
+  expect(requested).toHaveLength(3);
+  expect(pinArtAtom(REGION, 2)).not.toBe(first);
+});
 
 test("only the pictures of the region's pin types are decoded, at the ratio asked for", async () => {
   serve(FILES);

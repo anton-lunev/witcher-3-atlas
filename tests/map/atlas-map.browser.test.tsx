@@ -3,6 +3,9 @@ import TileLayer from "ol/layer/Tile";
 import { unByKey } from "ol/Observable";
 import type OlMap from "ol/Map";
 import ImageTile from "ol/source/ImageTile";
+import Icon from "ol/style/Icon";
+import { shared as iconCache } from "ol/style/IconImageCache";
+import { getUid } from "ol/util";
 import { Suspense } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { cdp, page } from "vitest/browser";
@@ -81,6 +84,42 @@ const mount = async (props: Partial<AtlasMapProps> = {}) => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+});
+
+test("closing each region releases its viewport, document listeners and cached sprites", async () => {
+  recordImages();
+  const added = vi.spyOn(document, "addEventListener");
+  const removed = vi.spyOn(document, "removeEventListener");
+  for (let i = 0; i < 5; i++) {
+    const { map, screen } = await mount();
+    const viewport = map.getViewport();
+    const canvas = viewport?.querySelector("canvas");
+    expect(canvas?.width).toBeGreaterThan(0);
+    const sprite = document.createElement("canvas");
+    const icon = new Icon({ img: sprite });
+    expect(iconCache.get(getUid(sprite), null)?.getImage(1)).toBe(icon.getImage(1));
+    await screen.unmount();
+    expect(viewport?.isConnected).toBe(false);
+    expect(canvas?.width).toBe(0);
+    expect(iconCache.get(getUid(sprite), null)).toBeNull();
+    for (const [type, listener, capture] of added.mock.calls) {
+      if (type === "keydown" || type === "keyup")
+        expect(removed).toHaveBeenCalledWith(type, listener, capture);
+    }
+  }
+});
+
+test("closing one region keeps a second map's sprites and viewport live", async () => {
+  recordImages();
+  const first = await mount();
+  const second = await mount();
+  const sprite = document.createElement("canvas");
+  const icon = new Icon({ img: sprite });
+  await first.screen.unmount();
+  expect(iconCache.get(getUid(sprite), null)?.getImage(1)).toBe(icon.getImage(1));
+  expect(second.map.getViewport()?.querySelector("canvas")?.width).toBeGreaterThan(0);
+  await second.screen.unmount();
+  expect(iconCache.get(getUid(sprite), null)).toBeNull();
 });
 
 test("without a camera the map fits the bounds, and children get the map", async () => {

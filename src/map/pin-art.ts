@@ -124,12 +124,11 @@ const pinArt = (id: RegionId, scale: number) =>
     )
     .pipe(Atom.setIdleTTL(MANIFEST_IDLE));
 
-const pinArtFamily = Atom.family((id: RegionId) =>
-  Atom.family((scale: number) => pinArt(id, scale)),
-);
+// A nested family's weakly held lookup can disappear while its art atoms are still live.
+const pinArtFamily = Atom.family(([id, scale]: readonly [RegionId, number]) => pinArt(id, scale));
 
 // Keyed by the files the device pixel ratio picks, so a zoom step that keeps them loads nothing.
-export const pinArtAtom = (id: RegionId, ratio: number) => pinArtFamily(id)(artScale(ratio));
+export const pinArtAtom = (id: RegionId, ratio: number) => pinArtFamily([id, artScale(ratio)]);
 
 // While a zoom step's new files load, the pins keep the old ones instead of turning into badges.
 export function usePinArt(id: RegionId, ratio: number): PinArtSet | undefined {
