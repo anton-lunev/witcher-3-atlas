@@ -1,20 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectGroupLabel,
-  SelectItem,
-  SelectTrigger,
-} from "@ui-sdk/react/select";
 import { AsyncResult } from "effect/reactivity";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { activeLocaleAtom, entryAtom, stringsAtom, successOf } from "../data/atlas-data.ts";
 import { regionName } from "../data/names.ts";
 import type { AtlasEntry, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { SelectField, type SelectOption, type SelectOptionGroup } from "../ui/SelectField.tsx";
 import { useTruncatedTitle } from "../ui/truncated-title.ts";
 import { chooseSaveAtom, importedApartAtom, saveListAtom } from "./folder-atoms.ts";
 import type { SaveListing } from "./folder.ts";
@@ -25,11 +17,6 @@ import {
   type SaveSource,
 } from "./progress.ts";
 import { saveChoiceAtom, saveSourceAtom } from "./save-store.ts";
-
-import { FIELD_FRAME, SELECT_OPTION, CONTROL_FRAME } from "../ui/classes.ts";
-
-const POPUP = `${CONTROL_FRAME} max-h-(--available-height) min-w-(--anchor-width) max-w-w3-viewport-inner overflow-y-auto overscroll-y-contain p-1`;
-const OPTION = `${SELECT_OPTION} data-disabled:cursor-default data-disabled:text-w3-disabled`;
 
 const KIND_WORDS = {
   auto: "save.kindAuto",
@@ -49,16 +36,8 @@ const valueOf = (save: {
 const choiceValue = (choice: SaveChoice): string =>
   choice.mode === "pinned" ? valueOf(choice) : choice.mode;
 
-interface Option {
-  readonly value: string;
-  readonly label: string;
-  readonly disabled?: boolean;
-}
-interface Group {
-  readonly key: string;
-  readonly label: string;
-  readonly options: ReadonlyArray<Option>;
-}
+type Option = SelectOption;
+type Group = SelectOptionGroup;
 
 const formats = new Map<
   string,
@@ -251,25 +230,6 @@ export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
   const listings = [...useAtomValue(saveListAtom), ...useAtomValue(importedApartAtom)];
   const choose = useAtomSet(chooseSaveAtom, { mode: "promise" });
   const setChoice = useAtomSet(saveChoiceAtom);
-  const items = [
-    ...fixed,
-    ...groups.map((group) => ({
-      type: "group" as const,
-      label: group.label,
-      items: [...group.options],
-    })),
-  ];
-  const option = (each: Option) => (
-    <SelectItem
-      key={each.value}
-      value={each.value}
-      disabled={each.disabled === true}
-      className={OPTION}
-    >
-      <span className="flex-1">{each.label}</span>
-      <CheckIcon aria-hidden="true" className="size-4 shrink-0 not-data-selected:invisible" />
-    </SelectItem>
-  );
   const onChange = (next: string): void => {
     if (next === value) return;
     if (next === LATEST || next === MANUAL) {
@@ -283,47 +243,28 @@ export function SavePicker(props: { readonly compact?: boolean }): ReactNode {
     if (listing !== undefined) void choose(listing).catch(() => undefined);
   };
   return (
-    <Select
-      items={items}
+    <SelectField
+      label={props.compact ? t("save.pickerCompact") : t("save.picker")}
       value={value}
-      onValueChange={(next) => {
-        if (typeof next === "string") onChange(next);
-      }}
+      options={fixed}
+      groups={groups}
+      onValueChange={onChange}
+      size={props.compact ? "chip" : "default"}
+      popupClassName="max-w-w3-viewport-inner"
     >
-      {/* A name on the trigger itself: a SelectLabel first mounted in a hidden <Activity> (the
-          Filters tab, docs/ui.md 9.2) never links, as its effects wait for the tab. */}
-      <SelectTrigger
-        aria-label={props.compact ? t("save.pickerCompact") : t("save.picker")}
-        className={`${FIELD_FRAME} cursor-pointer justify-between gap-2 text-start data-open:after:visible ${props.compact ? "h-8.75 max-w-full px-1.5 w3-type-counter" : "w3-control-size w-full px-w3-inset py-1 w3-type-control"}`}
+      {/* The compact chip truncates beside the status, its list showing each save whole; the full
+          picker wraps a longer label. */}
+      <span
+        ref={chipRef}
+        className={`min-w-0 pt-px ${props.compact ? "truncate" : "text-pretty"}`}
+        title={chipTitle}
       >
-        {/* The compact chip truncates beside the status, its list showing each save whole; the full
-            picker wraps a longer label. */}
-        <span
-          ref={chipRef}
-          className={`min-w-0 pt-px ${props.compact ? "truncate" : "text-pretty"}`}
-          title={chipTitle}
-        >
-          {props.compact
-            ? short
-            : (items.flatMap(flat).find((each) => each.value === value)?.label ?? short)}
-        </span>
-        <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
-      </SelectTrigger>
-      <SelectContent align="start" sideOffset={4} className={POPUP}>
-        {fixed.map(option)}
-        {groups.map((group) => (
-          <SelectGroup key={group.key}>
-            <SelectGroupLabel className="px-2.5 pt-2 pb-1 text-w3-title uppercase w3-type-counter">
-              {group.label}
-            </SelectGroupLabel>
-            {group.options.map(option)}
-          </SelectGroup>
-        ))}
-      </SelectContent>
-    </Select>
+        {props.compact
+          ? short
+          : ([...fixed, ...groups.flatMap((group) => group.options)].find(
+              (each) => each.value === value,
+            )?.label ?? short)}
+      </span>
+    </SelectField>
   );
 }
-
-const flat = (
-  item: Option | { readonly type: "group"; readonly items: ReadonlyArray<Option> },
-): ReadonlyArray<Option> => ("type" in item ? item.items : [item]);

@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { Button } from "../components/ui/button.tsx";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { FilterInput } from "./FilterInput.tsx";
+import { FilterField } from "./FilterField.tsx";
 import { isSettledFailure, lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import { fold } from "../search/normalize.ts";
 import type { ContainerDetails } from "../data/catalog.ts";
@@ -21,7 +21,6 @@ import type {
 import { itemName, pinTypeLookup, plainGameText, textOf } from "../data/names.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
-import { FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 import {
   ItemLine,
@@ -489,15 +488,12 @@ function MerchantStock(props: {
   return (
     <ItemTipsProvider stock>
       <div className="grid gap-1">
-        <div className={FIELD_FRAME}>
-          <FilterInput
-            value={query}
-            onValueChange={(value) => setQuery(value)}
-            aria-label={t("catalog.stockFilter")}
-            placeholder={t("catalog.stockFilterPlaceholder")}
-            className={FILTER_INPUT}
-          />
-        </div>
+        <FilterField
+          value={query}
+          onValueChange={(value) => setQuery(value)}
+          label={t("catalog.stockFilter")}
+          placeholder={t("catalog.stockFilterPlaceholder")}
+        />
         {groups.length === 0 ? <p>{t("catalog.stockNone")}</p> : null}
         {groups.map(({ group, ids, section }, index) => (
           // A filter opens every group it finds something in; otherwise the groups start closed.

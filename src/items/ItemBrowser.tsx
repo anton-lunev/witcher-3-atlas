@@ -1,8 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Button as TextButton } from "../components/ui/button.tsx";
-import { FilterInput } from "../ui/FilterInput.tsx";
-import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { Schema } from "effect";
 import { type ReactNode, useDeferredValue, useId, useState } from "react";
 import type { TFunction } from "i18next";
@@ -31,7 +29,8 @@ import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { CheckControl } from "../ui/CheckControl.tsx";
-import { COUNT_LINE, FIELD_FRAME, FILTER_INPUT, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
+import { COUNT_LINE, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
+import { FilterField, NumberField } from "../ui/FilterField.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
   ALL_CATEGORIES,
@@ -529,15 +528,13 @@ function Tools(props: {
   ];
   return (
     <div className={`${PANEL_TOOLS} grid-cols-1`}>
-      <div className={`${FIELD_FRAME} w-full`}>
-        <FilterInput
-          aria-label={t("items.browse.filter")}
-          placeholder={t("items.browse.filterPlaceholder")}
-          value={filters.text}
-          onValueChange={(text) => onChange({ text })}
-          className={FILTER_INPUT}
-        />
-      </div>
+      <FilterField
+        label={t("items.browse.filter")}
+        placeholder={t("items.browse.filterPlaceholder")}
+        value={filters.text}
+        onValueChange={(text) => onChange({ text })}
+        className="w-full"
+      />
       {props.source === undefined ? null : (
         <BrowseChoice
           label={t("items.browse.source")}
@@ -626,17 +623,15 @@ function Levels(props: {
   const { t } = useTranslation();
   const { filters } = props;
   const bound = (key: "levelFrom" | "levelTo", label: string): ReactNode => (
-    <NumberInput
+    <NumberField
+      label={label}
+      placeholder={label}
       value={filters[key] ?? null}
       min={LEVEL_MIN}
       max={LEVEL_MAX}
       className="min-w-0 flex-1"
       onValueChange={(value) => props.onReplace(withBound(filters, key, value))}
-    >
-      <NumberInputGroup className={FIELD_FRAME}>
-        <NumberInputControl aria-label={label} placeholder={label} className={FILTER_INPUT} />
-      </NumberInputGroup>
-    </NumberInput>
+    />
   );
   return (
     <div className="flex items-center gap-w3-tools">

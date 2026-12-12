@@ -6,7 +6,7 @@ import {
   AccordionPanel,
   AccordionTrigger,
 } from "@ui-sdk/react/accordion";
-import { FilterInput } from "../ui/FilterInput.tsx";
+import { FilterField } from "../ui/FilterField.tsx";
 import { MapPinIcon } from "lucide-react";
 import { useDeferredValue, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,14 +25,7 @@ import { matchesFilter } from "../quests/model.ts";
 import { cardFilterAtom, hideOwnedCardsAtom } from "../state/preferences.ts";
 import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import {
-  COUNT_LINE,
-  GROUP_BAND,
-  ROW_TITLE,
-  FIELD_FRAME,
-  FILTER_INPUT,
-  PANEL_STACK,
-} from "../ui/classes.ts";
+import { COUNT_LINE, GROUP_BAND, ROW_TITLE, PANEL_STACK } from "../ui/classes.ts";
 import { CheckControl } from "../ui/CheckControl.tsx";
 import { DisclosureArrow } from "../ui/Disclosure.tsx";
 import { CutLine } from "../ui/CutLine.tsx";
@@ -331,15 +324,13 @@ function ChecklistTools(): ReactNode {
   const [hideOwned, setHideOwned] = useAtom(hideOwnedCardsAtom);
   return (
     <div className="flex flex-wrap gap-w3-tools">
-      <div className={`${FIELD_FRAME} min-w-0 flex-1 basis-48`}>
-        <FilterInput
-          aria-label={t("gwent.checklist.filter")}
-          placeholder={t("gwent.checklist.filterPlaceholder")}
-          value={filter}
-          onValueChange={setFilter}
-          className={FILTER_INPUT}
-        />
-      </div>
+      <FilterField
+        label={t("gwent.checklist.filter")}
+        placeholder={t("gwent.checklist.filterPlaceholder")}
+        value={filter}
+        onValueChange={setFilter}
+        className="min-w-0 flex-1 basis-48"
+      />
       <CheckControl
         variant="tool"
         label={t("gwent.checklist.hideOwned")}

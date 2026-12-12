@@ -8,7 +8,8 @@ import { successOf, useOptionalDataAtom, worldViewAtom } from "../data/atlas-dat
 import type { AtlasEntry, RegionId, StringsFile } from "../data/schema.ts";
 import { worldPlaces } from "../data/world-places.ts";
 import { formatList } from "../i18n/numbers.ts";
-import { CONTROL_FRAME, CONTROL_GAP, CONTROL_PAD_X, HEADER_LINE } from "./classes.ts";
+import { CONTROL_GAP, HEADER_LINE } from "./classes.ts";
+import { menuItem, popupSurface } from "./menu-classes.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { useTruncatedTitle } from "./truncated-title.ts";
 
@@ -61,7 +62,7 @@ export function RegionSwitcher(props: {
           aria-label={t("home.regions")}
           align="start"
           sideOffset={4}
-          className={`${CONTROL_FRAME} max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto overscroll-y-contain p-1`}
+          className={popupSurface({ className: "max-w-(--available-width)" })}
         >
           {places.map(({ key, region, hub, name }) => {
             const current = key === map?.key;
@@ -87,7 +88,7 @@ export function RegionSwitcher(props: {
                     currentMap={current}
                   />
                 }
-                className={`w3-sel-map flex min-h-12 cursor-pointer items-center ${CONTROL_GAP} bg-w3-list-band ${CONTROL_PAD_X} py-1 transition-colors ease-out w3-type-row hover:bg-w3-row-hover hover:text-w3-bright aria-[current=page]:text-w3-bright data-[highlighted]:after:visible`}
+                className={menuItem({ kind: "place", size: "region" })}
               >
                 {hub === undefined ? (
                   <span aria-hidden="true" className="h-10 w-11 shrink-0" />

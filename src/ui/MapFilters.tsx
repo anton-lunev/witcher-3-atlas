@@ -32,7 +32,8 @@ import {
   LegendIcon,
   toggled,
 } from "./FilterRow.tsx";
-import { CONTROL_FRAME, CONTROL_GAP, CONTROL_PAD_X, CONTROL_SIZE } from "./classes.ts";
+import { CONTROL_GAP } from "./classes.ts";
+import { menuItem, popupSurface } from "./menu-classes.ts";
 import { CheckControl } from "./CheckControl.tsx";
 import { GroupPinsSetting } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
@@ -41,7 +42,7 @@ import { useLayout } from "./layout.ts";
 import { MapKey } from "./MapKey.tsx";
 
 const LANGUAGE_BUTTON = buttonVariants({ variant: "toolbar", className: "w-11" });
-const MENU_ITEM = `${CONTROL_SIZE} flex cursor-pointer items-center ${CONTROL_PAD_X} pt-px w3-type-control transition-colors ease-out data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright`;
+const MENU_ITEM = menuItem({ kind: "command", size: "control" });
 
 export function MapFilters(props: {
   readonly legend: LegendFile | undefined;
@@ -148,7 +149,7 @@ export function MapFilters(props: {
               aria-label={t("filters.actions")}
               align="end"
               sideOffset={4}
-              className={`${CONTROL_FRAME} pointer-events-auto max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-contain p-1`}
+              className={popupSurface({ className: "pointer-events-auto" })}
             >
               <MenuItem value="showAll" className={MENU_ITEM} onSelect={() => setAllPins(true)}>
                 {t("filters.showAll")}

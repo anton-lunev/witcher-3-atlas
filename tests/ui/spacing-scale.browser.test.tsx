@@ -685,3 +685,47 @@ test.each([
   expect(section.closest(".w3-frame, .w3-glass")).toBe(aside);
   near(box(section).left - box(aside).left, BLOCK, "side panel inset");
 });
+
+// One popup frame for every list; row heights stay per list until the owner picks one (S4 plan).
+test.each([
+  ["desktop", { region: 48, language: 32, actions: CONTROL, option: CONTROL }],
+  ["touch", { region: 48, language: 44, actions: 44, option: 44 }],
+] as const)("every list opens in one frame with its own row height on %s", async (mode, rows) => {
+  if (mode === "touch") await touch();
+  else await page.viewport(1440, 900);
+  await openApp("/fixture-land");
+  const check = async (
+    trigger: ReturnType<typeof page.getByRole>,
+    role: string,
+    expected: number,
+    name: string,
+  ) => {
+    await expect.element(trigger).toBeVisible();
+    (trigger.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    const popup = page.getByRole(role === "option" ? "listbox" : "menu").last();
+    await expect.element(popup).toBeVisible();
+    await quiet();
+    const style = getComputedStyle(popup.element());
+    near(parseFloat(style.paddingTop), 4, `${name} popup padding`);
+    const items = [...popup.element().querySelectorAll(`[role="${role}"]`)];
+    expect(items.length, name).toBeGreaterThan(0);
+    for (const item of items) near(box(item).height, expected, `${name}: ${item.textContent}`);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  };
+  const region = page.getByRole("button", {
+    name: fill(en.region.switch, { name: "Fixture Land" }),
+  });
+  await check(region, "menuitem", rows.region, "region");
+  await openTab(en.filters.heading);
+  const actions = page.getByRole("button", { name: en.filters.actions, exact: true });
+  await check(actions, "menuitem", rows.actions, "actions");
+  const language = page.getByRole("button", {
+    name: fill(en.language.choose, { name: "English" }),
+  });
+  await check(language, "menuitemradio", rows.language, "language");
+  await openTab(en.items.browse.tab);
+  const category = page.getByRole("combobox", { name: en.items.browse.category });
+  await check(category, "option", rows.option, "select");
+});

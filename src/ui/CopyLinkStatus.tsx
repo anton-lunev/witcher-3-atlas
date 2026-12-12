@@ -1,11 +1,11 @@
 import { isDismissKey } from "../shortcuts/escape.ts";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
-import { Input } from "@ui-sdk/react/input";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import type { CopyLinkState } from "../state/useCopyLink.ts";
-import { FIELD_FRAME, FILTER_INPUT, PANEL_GLASS } from "./classes.ts";
+import { PANEL_GLASS } from "./classes.ts";
+import { TextField } from "./FilterField.tsx";
 
 // At the top, which the place card, the hint bar and the phone's sheet leave open (docs/ui.md 6.27).
 const PLACE =
@@ -67,15 +67,13 @@ function ManualLink(props: { readonly url: string; readonly onDismiss: () => voi
     >
       <FieldLabel className="text-w3-title w3-type-counter">{t("share.manual")}</FieldLabel>
       <div className="flex items-stretch gap-2.5">
-        <div className={`${FIELD_FRAME} min-w-0 flex-1`}>
-          <Input
-            ref={field}
-            readOnly
-            value={props.url}
-            onFocus={(event) => event.currentTarget.select()}
-            className={FILTER_INPUT}
-          />
-        </div>
+        <TextField
+          ref={field}
+          readOnly
+          value={props.url}
+          onFocus={(event) => event.currentTarget.select()}
+          className="min-w-0 flex-1"
+        />
         <Button onClick={props.onDismiss}>{t("share.hide")}</Button>
       </div>
     </Field>

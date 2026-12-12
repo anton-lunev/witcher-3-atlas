@@ -16,6 +16,7 @@ import { defaultLocale, locales } from "../i18n/settings.ts";
 import { applyLocale } from "../i18n/switch-locale.ts";
 import { localeAtom } from "../state/preferences.ts";
 import { QUIET_LINK } from "./classes.ts";
+import { menuItem, popupSurface } from "./menu-classes.ts";
 
 const NOTICE_TRIGGER = `${QUIET_LINK} ml-1 inline-flex min-h-6 items-center justify-center gap-0.5 no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-11`;
 
@@ -78,7 +79,11 @@ export function LanguageSwitch(props: {
           align="start"
           side="top"
           sideOffset={4}
-          className="pointer-events-auto z-30 w3-frame w3-glass p-1"
+          className={popupSurface({
+            fill: "glass",
+            fit: "content",
+            className: "pointer-events-auto z-30",
+          })}
         >
           <MenuRadioGroup name="language" value={shown} onValueChange={(tag) => void choose(tag)}>
             {locales.map((tag) => (
@@ -87,7 +92,7 @@ export function LanguageSwitch(props: {
                 value={tag}
                 lang={tag}
                 closeOnSelect
-                className="flex min-h-8 cursor-pointer items-center gap-2.5 px-2.5 text-w3-text transition-colors ease-out w3-type-row hover:text-w3-bright data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright pointer-coarse:min-h-11"
+                className={menuItem({ kind: "locale", size: "row" })}
               >
                 <span className="flex-1">{localeName(tag)}</span>
                 <MenuItemIndicator>

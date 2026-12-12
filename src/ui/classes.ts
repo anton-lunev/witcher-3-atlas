@@ -44,12 +44,10 @@ export const PAGE_HEADING = "text-w3-title w3-type-title";
 export const PANEL_SCROLL =
   "max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-w3-inset w3-scroll";
 
-// The game's text input frame (§6.4); the filter fields of the journal, the Gwent list and a
-// merchant's stock share one height with the controls beside them (§9.6).
+// The game's text input frame (§6.4): fields and select triggers share one height with the
+// controls beside them (§9.6).
 export const FIELD_FRAME =
   "flex min-w-0 w3-control w3-frame-input items-center w3-sel-map transition-colors ease-out";
-export const FILTER_INPUT =
-  "h-w3-control pointer-coarse:h-w3-control-coarse min-w-0 flex-1 cursor-text px-w3-inset w3-type-control placeholder:text-w3-muted";
 // A panel's tools (fields, selects, check rows) stand one gap apart both ways, and the list under
 // them one block gap below (docs/ui.md §9.6).
 export const PANEL_TOOLS = "grid min-w-0 gap-w3-tools";
@@ -61,7 +59,6 @@ export const COUNT_LINE = "text-w3-title w3-type-counter";
 
 export const CONTROL_FRAME =
   "w3-frame border border-w3-control-edge bg-w3-control text-w3-control-text";
-export const SELECT_OPTION = `w3-sel-map flex min-h-10 cursor-pointer items-center ${CONTROL_GAP} ${CONTROL_PAD_X} py-1 w3-type-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright data-[selected]:text-w3-bright pointer-coarse:min-h-11`;
 
 export const LIST_ACTION =
   "flex w-full cursor-pointer items-center gap-2 w3-list-inset py-1 text-start transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";

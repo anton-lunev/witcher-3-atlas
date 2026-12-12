@@ -1,6 +1,4 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { FilterInput } from "../ui/FilterInput.tsx";
-import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { useDeferredValue, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootAtom, successOf, useOptionalDataAtom } from "../data/atlas-data.ts";
@@ -13,15 +11,9 @@ import { knownBestiaryAtom } from "../saves/save-view.ts";
 import { fold } from "../search/normalize.ts";
 import { bestiaryBrowseAtom, type BestiaryFilters } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
+import { FilterField, NumberField } from "../ui/FilterField.tsx";
 import { CutLine } from "../ui/CutLine.tsx";
-import {
-  GROUP_BAND,
-  COUNT_LINE,
-  FIELD_FRAME,
-  FILTER_INPUT,
-  PANEL_STACK,
-  PANEL_TOOLS,
-} from "../ui/classes.ts";
+import { GROUP_BAND, COUNT_LINE, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
 import { usePanelAction } from "../ui/usePanelAction.ts";
 import { useLayout } from "../ui/layout.ts";
 import { CheckControl } from "../ui/CheckControl.tsx";
@@ -79,15 +71,12 @@ export function BestiaryBrowser(props: {
       ) : (
         <>
           <div className={PANEL_TOOLS}>
-            <div className={FIELD_FRAME}>
-              <FilterInput
-                aria-label={t("monster.browse.nameFilter")}
-                placeholder={t("monster.browse.nameFilter")}
-                value={query}
-                onValueChange={setQuery}
-                className={FILTER_INPUT}
-              />
-            </div>
+            <FilterField
+              label={t("monster.browse.nameFilter")}
+              placeholder={t("monster.browse.nameFilter")}
+              value={query}
+              onValueChange={setQuery}
+            />
             <div className="grid min-w-0 grid-cols-2 gap-w3-tools">
               <BrowseChoice
                 label={t("monster.browse.family")}
@@ -171,20 +160,14 @@ function LevelBound(props: {
   readonly onChange: (value: number | null) => void;
 }): ReactNode {
   return (
-    <NumberInput
+    <NumberField
+      label={props.label}
+      placeholder={props.placeholder}
       value={props.value}
       min={0}
       className="min-w-0"
       onValueChange={(value) => props.onChange(value === null ? null : Math.round(value))}
-    >
-      <NumberInputGroup className={FIELD_FRAME}>
-        <NumberInputControl
-          aria-label={props.label}
-          placeholder={props.placeholder}
-          className={FILTER_INPUT}
-        />
-      </NumberInputGroup>
-    </NumberInput>
+    />
   );
 }
 

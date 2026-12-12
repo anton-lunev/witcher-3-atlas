@@ -7,7 +7,7 @@ import {
   AccordionTrigger,
 } from "@ui-sdk/react/accordion";
 import { Button } from "@ui-sdk/react/button";
-import { FilterInput } from "../ui/FilterInput.tsx";
+import { FilterField } from "../ui/FilterField.tsx";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { useDeferredValue, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -48,14 +48,7 @@ import { failedOf } from "../saves/progress.ts";
 import { shownSaveAtom, questActive, saveDecidesAtom } from "../saves/save-view.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import { found, objectiveProgressKey, questProgressKey } from "../state/progress-model.ts";
-import {
-  CONTROL_INSET,
-  CONTROL_SIZE,
-  FIELD_FRAME,
-  FILTER_INPUT,
-  PANEL,
-  ROW_TITLE,
-} from "../ui/classes.ts";
+import { CONTROL_INSET, CONTROL_SIZE, PANEL, ROW_TITLE } from "../ui/classes.ts";
 import { usePanelAction } from "../ui/usePanelAction.ts";
 import { CutLine } from "../ui/CutLine.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
@@ -658,15 +651,12 @@ function JournalTools(): ReactNode {
   const [filter, setFilter] = useAtom(journalFilterAtom);
   return (
     <div className="grid gap-w3-tools">
-      <div className={FIELD_FRAME}>
-        <FilterInput
-          aria-label={t("quests.filter")}
-          placeholder={t("quests.filterPlaceholder")}
-          value={filter}
-          onValueChange={setFilter}
-          className={FILTER_INPUT}
-        />
-      </div>
+      <FilterField
+        label={t("quests.filter")}
+        placeholder={t("quests.filterPlaceholder")}
+        value={filter}
+        onValueChange={setFilter}
+      />
       {/* On a desktop a switch is never narrower than its labels, so a longer language wraps the second. */}
       <div className="flex flex-wrap gap-w3-tools">
         <SegmentedControl
