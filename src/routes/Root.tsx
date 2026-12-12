@@ -1,12 +1,12 @@
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
-import { Button } from "@ui-sdk/react/button";
+import { Button } from "../components/ui/button.tsx";
 import { useEffect, type PointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePage } from "../seo/page-atoms.ts";
 import type { SeoPage } from "../seo/page-data.ts";
 import { headTags } from "../seo/page-html.ts";
 import { Attribution } from "../ui/Attribution.tsx";
-import { QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
+import { QUIET_TEXT } from "../ui/classes.ts";
 import { GameUiProvider } from "../ui/gameUi.tsx";
 import { useHydrated } from "../ui/hydrated.ts";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
@@ -106,9 +106,7 @@ export function NotFound(): ReactNode {
     <div className="p-2.5">
       <MessagePanel>
         <p>{t("notFound.message")}</p>
-        <Button render={<Link to="/" />} className={TEXT_BUTTON}>
-          {t("nav.home")}
-        </Button>
+        <Button render={<Link to="/" />}>{t("nav.home")}</Button>
       </MessagePanel>
     </div>
   );

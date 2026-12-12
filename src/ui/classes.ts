@@ -30,17 +30,6 @@ export const CONTROL_PAD_X_COMPACT = "px-2!";
 export const TOOLBAR_INSET = "px-1.5 pt-px";
 export const HEADER_LINE = `inline-flex min-h-12 items-center ${CONTROL_INSET}`;
 
-// Override the generated button's text-sm and press offset (docs/ui.md §12).
-export const TEXT_BUTTON = [
-  "w3-control w3-frame w3-sel-map w3-type-control!",
-  CONTROL_SIZE,
-  `inline-flex items-center ${CONTROL_INSET}`,
-  "h-auto max-w-full justify-center whitespace-normal wrap-anywhere font-normal",
-  "cursor-pointer transition-colors ease-out",
-  "active:after:visible active:not-aria-[haspopup]:translate-y-0 data-pressed:after:visible aria-pressed:after:visible",
-  "disabled:cursor-default disabled:text-w3-disabled disabled:opacity-100",
-].join(" ");
-
 export const CORNER_BUTTON =
   "w3-control w3-sel-map relative grid size-9 cursor-pointer place-items-center transition-colors ease-out disabled:cursor-default lg:size-10 pointer-coarse:size-11";
 

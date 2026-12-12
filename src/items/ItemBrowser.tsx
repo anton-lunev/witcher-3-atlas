@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
+import { Button as TextButton } from "../components/ui/button.tsx";
 import { FilterInput } from "../ui/FilterInput.tsx";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { Schema } from "effect";
@@ -31,14 +32,7 @@ import { itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 import { LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "../ui/GroupPinsSetting.tsx";
-import {
-  COUNT_LINE,
-  FIELD_FRAME,
-  FILTER_INPUT,
-  PANEL_STACK,
-  PANEL_TOOLS,
-  TEXT_BUTTON,
-} from "../ui/classes.ts";
+import { COUNT_LINE, FIELD_FRAME, FILTER_INPUT, PANEL_STACK, PANEL_TOOLS } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
   ALL_CATEGORIES,
@@ -281,13 +275,13 @@ function ItemResults(
         </ul>
       )}
       {left <= 0 ? null : (
-        <Button onClick={() => setPages(pages + 1)} className={`${TEXT_BUTTON} justify-self-start`}>
+        <TextButton onClick={() => setPages(pages + 1)} className="justify-self-start">
           {t("items.browse.more", {
             count: Math.min(left, ROWS_PER_PAGE),
             formatted: formatNumber(Math.min(left, ROWS_PER_PAGE), i18n.language),
             left: formatNumber(left, i18n.language),
           })}
-        </Button>
+        </TextButton>
       )}
     </>
   );
@@ -314,15 +308,15 @@ function ShowOnMap(props: {
   const why = useId();
   return (
     <>
-      <Button
+      <TextButton
         onClick={props.onPress}
         disabled={props.tooMany}
         focusableWhenDisabled
         aria-describedby={props.tooMany ? why : undefined}
-        className={`${TEXT_BUTTON} justify-self-start aria-disabled:cursor-default aria-disabled:text-w3-disabled aria-disabled:hover:bg-w3-panel aria-disabled:hover:text-w3-disabled`}
+        className="justify-self-start"
       >
         {t("items.browse.showOnMap")}
-      </Button>
+      </TextButton>
       {props.tooMany ? (
         <p id={why} className={SUB}>
           {t("items.browse.tooMany", {

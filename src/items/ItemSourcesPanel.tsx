@@ -1,4 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
+import { Button as TextButton } from "../components/ui/button.tsx";
 import type { TFunction } from "i18next";
 import { type ReactNode, type Ref, useId } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -13,7 +14,7 @@ import type {
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
-import { LIST_ACTION, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { LIST_ACTION, PANEL_GLASS } from "../ui/classes.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
@@ -202,9 +203,7 @@ export function ItemSourcesPanel(props: {
       )}
       {props.onFit === undefined ? null : (
         <div className="flex flex-wrap items-stretch gap-2.5">
-          <Button onClick={props.onFit} className={TEXT_BUTTON}>
-            {t("items.fit")}
-          </Button>
+          <TextButton onClick={props.onFit}>{t("items.fit")}</TextButton>
         </div>
       )}
       {entry === undefined || catalog._tag !== "ready" ? null : (

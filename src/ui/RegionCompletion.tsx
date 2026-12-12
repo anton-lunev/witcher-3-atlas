@@ -17,7 +17,7 @@ import type { CompletionGroup, LegendFile, RegionId, StringsFile } from "../data
 import { formatNumber } from "../i18n/numbers.ts";
 import { hideLegendCountsAtom } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { CATALOG_ACTION } from "./CatalogDetails.tsx";
+import { buttonVariants } from "../components/ui/button.tsx";
 import { CompletionMeter } from "./CompletionMeter.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 
@@ -82,7 +82,7 @@ export function RegionCompletion(props: {
         className="px-2"
       />
       <Collapsible>
-        <CollapsibleTrigger className={CATALOG_ACTION}>
+        <CollapsibleTrigger className={buttonVariants({ variant: "action" })}>
           {t("completion.details")}
           <ExpanderArrow />
         </CollapsibleTrigger>

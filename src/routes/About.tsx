@@ -1,19 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import { Button } from "@ui-sdk/react/button";
+import { Button } from "../components/ui/button.tsx";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { entryAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import { seedAtom } from "../seo/page-atoms.ts";
 import { otherKeys, shortcuts } from "../shortcuts/registry.ts";
-import {
-  HINT_LABEL,
-  KEY_CAP,
-  KEY_CAP_TEXT,
-  PAGE_GUTTER,
-  PAGE_HEADING,
-  TEXT_BUTTON,
-} from "../ui/classes.ts";
+import { HINT_LABEL, KEY_CAP, KEY_CAP_TEXT, PAGE_GUTTER, PAGE_HEADING } from "../ui/classes.ts";
 import { useHydrated } from "../ui/hydrated.ts";
 
 const SECTION_HEADING = "text-w3-title w3-type-header";
@@ -42,9 +35,7 @@ export function About(): ReactNode {
   const build = successOf(useDataAtom(entryAtom))?.gameBuild ?? seeded;
   return (
     <div className={`${PAGE_GUTTER} flex flex-col items-start gap-5 pb-12`}>
-      <Button render={<Link to="/" />} className={TEXT_BUTTON}>
-        {t("nav.home")}
-      </Button>
+      <Button render={<Link to="/" />}>{t("nav.home")}</Button>
       <h2 className={PAGE_HEADING}>{t("about.heading")}</h2>
       <section aria-labelledby="about-data" className="grid gap-2">
         <h3 id="about-data" className={SECTION_HEADING}>

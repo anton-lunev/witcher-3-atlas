@@ -9,7 +9,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
-import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
+import { buttonVariants } from "../components/ui/button.tsx";
 import { ExpanderArrow } from "../ui/ExpanderArrow.tsx";
 import { FILTER_CONTROL } from "../ui/FilterRow.tsx";
 import {
@@ -308,7 +308,7 @@ export function SaveSection(): ReactNode {
       )}
       {unmatched === undefined || unmatchedTotal === 0 ? null : (
         <Collapsible>
-          <CollapsibleTrigger className={CATALOG_ACTION}>
+          <CollapsibleTrigger className={buttonVariants({ variant: "action" })}>
             {t("save.unmatched", { count: unmatchedTotal, number: number(unmatchedTotal) })}
             <ExpanderArrow />
           </CollapsibleTrigger>

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Button } from "@ui-sdk/react/button";
+import { Button } from "../../components/ui/button.tsx";
 import { useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootAtom, successOf, useDataAtom } from "../../data/atlas-data.ts";
@@ -8,7 +8,7 @@ import { regionName } from "../../data/names.ts";
 import type { AtlasEntry, BestiaryEntry, StringsFile } from "../../data/schema.ts";
 import { formatNumber } from "../../i18n/numbers.ts";
 import { saveBestiaryAtom } from "../../saves/save-view.ts";
-import { PANEL_STACK, TEXT_BUTTON } from "../../ui/classes.ts";
+import { PANEL_STACK } from "../../ui/classes.ts";
 import { ItemTipsProvider } from "../../ui/ItemList.tsx";
 import { Paragraphs } from "../BestiaryText.tsx";
 import { Contracts } from "../Contracts.tsx";
@@ -113,7 +113,7 @@ export function MonsterEntry(props: {
                 })}
               </ul>
               <Button
-                className={`${TEXT_BUTTON} mt-w3-tools justify-self-start`}
+                className="mt-w3-tools justify-self-start"
                 aria-label={t("monster.full.mapOf", { name })}
                 onClick={props.onMap}
               >

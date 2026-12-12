@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { Button } from "@ui-sdk/react/button";
+import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +22,7 @@ import type {
 import { itemName, pinTypeLookup, plainGameText, textOf } from "../data/names.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
-import { CONTROL, CONTROL_INSET, FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
+import { FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import {
   ItemLine,
@@ -36,7 +36,6 @@ import {
 const merchantPinType = pinTypeLookup<MerchantsFile["pinTypes"][number]>();
 const ENTRY_LIMIT = 10;
 
-export const CATALOG_ACTION = `${CONTROL} w3-sel-map relative flex w-full cursor-pointer items-center ${CONTROL_INSET} text-start transition-colors ease-out focus-visible:after:visible`;
 const HEADING = "text-w3-title w3-type-counter";
 // A divided block: one block gap above its line and below it, its heading 4 px over its content (§9.6).
 const SECTION = "grid gap-w3-heading border-t border-w3-frame pt-w3-block";
@@ -92,7 +91,7 @@ export function Entries(props: {
       {rest === 0 ? null : (
         <li className="pt-1">
           <Button
-            className={CATALOG_ACTION}
+            variant="action"
             aria-label={t("catalog.moreEntriesIn", {
               count: rest,
               formatted: formatNumber(rest, i18n.language),
@@ -306,7 +305,7 @@ function MerchantPosition(props: {
       {at === undefined ? <p>{t("catalog.unplaced")}</p> : null}
       {at === undefined ? null : <p>{WHEN[phase.availability][scheduleOf(phase)](t)}</p>}
       {props.show === undefined ? null : (
-        <Button className={CATALOG_ACTION} onClick={props.show}>
+        <Button variant="action" onClick={props.show}>
           {t("catalog.onMap", { name: label })}
         </Button>
       )}
@@ -387,7 +386,7 @@ export function MerchantDetails(props: {
         />
         {merchant.alternatives.length === 0 ? null : (
           <Collapsible>
-            <CollapsibleTrigger className={CATALOG_ACTION}>
+            <CollapsibleTrigger className={buttonVariants({ variant: "action" })}>
               {t("catalog.alternatives")}
               <ExpanderArrow />
             </CollapsibleTrigger>
@@ -511,7 +510,7 @@ function MerchantStock(props: {
             {/* An open group's row stays under the card's title while its rows scroll; the solid fill stops them showing through. */}
             <div className="sticky top-0 z-1 bg-w3-panel-solid">
               <CollapsibleTrigger
-                className={CATALOG_ACTION}
+                className={buttonVariants({ variant: "action" })}
                 aria-description={t("catalog.stockGroupItems", {
                   count: ids.length,
                   number: formatNumber(ids.length, i18n.language),

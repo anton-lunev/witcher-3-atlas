@@ -1,9 +1,8 @@
-import { Button } from "@ui-sdk/react/button";
+import { Button } from "../components/ui/button.tsx";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MonsterSpawn, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { CATALOG_ACTION } from "../ui/CatalogDetails.tsx";
 import { distinctMonsterNames, type BestiaryIndex } from "./model.ts";
 import { spawnTitle } from "./useMonsters.ts";
 
@@ -30,7 +29,7 @@ export function NestMonsters(props: {
       {props.spawns.map((spawn, row) => (
         <Button
           key={spawn.id}
-          className={CATALOG_ACTION}
+          variant="action"
           aria-label={t("monster.nestLink", { name: names[row] ?? spawn.id })}
           onClick={() => props.onSelect(spawn)}
         >

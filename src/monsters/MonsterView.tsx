@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { entryIntent, useRegionIntent } from "../ui/prepare.ts";
 import { Button } from "@ui-sdk/react/button";
+import { Button as TextButton } from "../components/ui/button.tsx";
 import { Link } from "@tanstack/react-router";
 import { useId, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,7 +14,7 @@ import { knownBestiaryAtom, saveBestiaryAtom } from "../saves/save-view.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { ItemTipsProvider } from "../ui/ItemList.tsx";
-import { LIST_ACTION, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
+import { LIST_ACTION, PANEL_GLASS } from "../ui/classes.ts";
 import { entryLevel, entryName, type BestiaryIndex, type LevelRange } from "./model.ts";
 import { MonsterDetails } from "./MonsterDetails.tsx";
 
@@ -88,19 +89,16 @@ export function MonsterView(props: {
       </div>
       {name === undefined ? null : (
         <div className="flex flex-wrap items-stretch gap-w3-block">
-          <Button
-            className={TEXT_BUTTON}
+          <TextButton
             aria-label={t("monster.full.openOf", { name })}
             {...entryIntent}
             disabled={props.onEntry === undefined}
             onClick={(event) => props.onEntry?.(props.id, event.currentTarget)}
           >
             {t("monster.full.open")}
-          </Button>
+          </TextButton>
           {props.onFit === undefined ? null : (
-            <Button className={TEXT_BUTTON} onClick={props.onFit}>
-              {t("monster.view.fit")}
-            </Button>
+            <TextButton onClick={props.onFit}>{t("monster.view.fit")}</TextButton>
           )}
         </div>
       )}

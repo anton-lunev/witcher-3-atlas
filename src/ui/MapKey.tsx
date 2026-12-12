@@ -12,7 +12,7 @@ import {
   LEVEL_TEXT,
   levelArrowPoints,
 } from "../map/pin-symbols.ts";
-import { CATALOG_ACTION } from "./CatalogDetails.tsx";
+import { buttonVariants } from "../components/ui/button.tsx";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import { LegendIcon } from "./FilterRow.tsx";
 
@@ -95,7 +95,7 @@ export function MapKey(props: { readonly art: PinArtSet | undefined }): ReactNod
   ];
   return (
     <Collapsible>
-      <CollapsibleTrigger className={CATALOG_ACTION}>
+      <CollapsibleTrigger className={buttonVariants({ variant: "action" })}>
         {t("mapKey.heading")}
         <ExpanderArrow />
       </CollapsibleTrigger>

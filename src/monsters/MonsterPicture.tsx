@@ -9,7 +9,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../components/ui/dialog.tsx";
-import { DIALOG_TITLE, TEXT_BUTTON } from "../ui/classes.ts";
+import { buttonVariants } from "../components/ui/button.tsx";
+import { DIALOG_TITLE } from "../ui/classes.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { DialogFooter, GameDialogPanel } from "../ui/GameDialog.tsx";
 
@@ -71,7 +72,7 @@ export function MonsterPicture(props: {
                 <DialogFooter
                   close={
                     <DialogClose
-                      className={TEXT_BUTTON}
+                      className={buttonVariants()}
                       aria-label={t("monster.pictureDone", { name })}
                     >
                       {t("monster.pictureClose")}

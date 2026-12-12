@@ -1,5 +1,6 @@
 import { entryIntent } from "../ui/prepare.ts";
 import { Button } from "@ui-sdk/react/button";
+import { Button as TextButton } from "../components/ui/button.tsx";
 import { Popover, PopoverTrigger, PopoverContent } from "@ui-sdk/react/popover";
 import { Info } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -10,7 +11,7 @@ import { itemName } from "../data/names.ts";
 import type { BestiaryEntry, BestiaryId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ROW_BUTTON } from "../items/browse-row.tsx";
-import { PANEL_GLASS, PANEL_STACK, TEXT_BUTTON } from "../ui/classes.ts";
+import { PANEL_GLASS, PANEL_STACK } from "../ui/classes.ts";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import { entryLevel, levelLabel, signName } from "./model.ts";
 import { MonsterIcon } from "./MonsterIcon.tsx";
@@ -128,23 +129,18 @@ export function BestiaryRow(props: {
               </div>
               <PreviewTraits entry={entry} strings={props.strings} />
               <div className="flex flex-wrap gap-w3-block">
-                <Button
-                  className={TEXT_BUTTON}
+                <TextButton
                   {...entryIntent}
                   disabled={props.onEntry === undefined}
                   aria-label={t("monster.full.openPreview", { name })}
                   onClick={(event) => show(info.current ?? event.currentTarget)}
                 >
                   {t("monster.full.open")}
-                </Button>
+                </TextButton>
                 {places(entry) === 0 ? null : (
-                  <Button
-                    className={TEXT_BUTTON}
-                    aria-label={t("monster.full.mapPreview", { name })}
-                    onClick={choose}
-                  >
+                  <TextButton aria-label={t("monster.full.mapPreview", { name })} onClick={choose}>
                     {t("monster.full.map")}
-                  </Button>
+                  </TextButton>
                 )}
               </div>
             </>
