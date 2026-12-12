@@ -71,6 +71,11 @@ function holdsView(map: OlMap, plan: Plan): boolean {
   return containsXY([...extent], x, y) || (middle !== undefined && intersects([...extent], middle));
 }
 
+export function planInView(map: OlMap, plan: Plan): boolean {
+  const limit = isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
+  return (map.getView().getResolution() ?? Infinity) <= limit && holdsView(map, plan);
+}
+
 // The level drawn of a plan: the chosen floor's, even out of focus, so a selected pin's level stays
 // drawn; a floor without a picture draws its nearest pictured level.
 function levelIn(plan: Plan, chosen: Plan | undefined, floor: FloorId | undefined): number {
@@ -118,6 +123,7 @@ function parseSnapshot(snapshot: string): {
 export function IndoorMaps(props: {
   readonly index: InteriorIndex;
   readonly baseUrl: string;
+  readonly fitOnArrival: boolean;
   // The selected pin's floor: choosing an indoor pin moves to the pin, not to its whole plan.
   readonly selectedFloor: FloorId | undefined;
   // The name of the signpost or harbour nearest a plan, if one is near.
@@ -204,9 +210,11 @@ export function IndoorMaps(props: {
     [setShownLevels, setFocused],
   );
 
-  // A floor asked for elsewhere (a link, turning indoor maps on) brings its plan into view; "Go
-  // inside" flies there itself, and a selected pin's floor keeps the view on the pin.
+  // Only a bare floor link needs a fit. Go inside and card links place the camera themselves.
+  const pendingFit = useRef(props.fitOnArrival);
   const bringIntoView = useEffectEvent((plan: Plan | undefined) => {
+    if (!pendingFit.current) return;
+    pendingFit.current = false;
     if (plan === undefined || plan === focus) return;
     if (props.selectedFloor !== undefined && findPlan(index, props.selectedFloor) === plan) return;
     flying.current = true;
@@ -214,7 +222,7 @@ export function IndoorMaps(props: {
   });
   useEffect(() => {
     bringIntoView(asked);
-  }, [asked, on]);
+  }, [asked]);
 
   // Moving off a plan leaves its level behind, so the URL never names a plan the map does not show.
   // A view animation ends in one moveend, which is the fly's landing whether or not it changed plan.
@@ -235,9 +243,7 @@ export function IndoorMaps(props: {
   // zoom that draws it, so the next visit shows it as any plan.
   const forgetHidden = useEffectEvent(() => {
     if (hidden === undefined) return;
-    const resolution = map.getView().getResolution() ?? Infinity;
-    const limit = isBuilding(hidden) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION;
-    if (resolution <= limit && holdsView(map, hidden)) return;
+    if (planInView(map, hidden)) return;
     setSearch({}, { replace: true, state: { hiddenFloor: undefined } });
   });
   useEffect(() => {

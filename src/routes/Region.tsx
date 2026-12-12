@@ -78,7 +78,7 @@ import { givenAt, setSources } from "../items/browse.ts";
 import type { ItemSetState } from "../items/ItemSetPanel.tsx";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources, regionSourcePins } from "../items/sources.ts";
-import { IndoorMaps } from "../interiors/IndoorMaps.tsx";
+import { IndoorMaps, planInView } from "../interiors/IndoorMaps.tsx";
 import { shownLevelsAtom } from "../interiors/indoor-state.ts";
 import { levelWords } from "../interiors/level-words.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "../interiors/overlay.ts";
@@ -124,6 +124,7 @@ import {
   markersOnLevels,
   objectiveRows,
   questPoints,
+  startMarkers,
   type Focus,
 } from "../quests/model.ts";
 import { fitQuest, QUEST_CLOSEST_RESOLUTION } from "../quests/quest-camera.ts";
@@ -165,6 +166,7 @@ import {
   itemOf,
   itemsOf,
   itemParam,
+  itemsParam,
   parseRegionSearch,
   useHasCamera,
   useReadCamera,
@@ -423,6 +425,26 @@ function RegionPage(): ReactNode {
     setCardBoxAtom(node);
   };
   const { search, setSearch, writeSearch, historyState } = useRegionSearch();
+  // Region remounts on a region change. Capture the link before the map writes its first camera.
+  const [arrival] = useState(() => ({
+    region: id,
+    camera: hasCamera,
+    sel: search.sel,
+    start: search.start,
+    floor: search.floor,
+    quest:
+      hasCamera || search.sel !== undefined || search.start !== undefined
+        ? undefined
+        : search.quest,
+  }));
+  const linkedPin = arrival.sel !== undefined || arrival.start !== undefined;
+  const claimFloor = useEffectEvent(() => {
+    if (!arrival.camera && linkedPin && arrival.floor !== undefined)
+      setSearch({}, { replace: true, state: { floorBy: "selection" } });
+  });
+  useEffect(() => {
+    claimFloor();
+  }, []);
   const copyLink = useCopyLink(id);
   const navigate = useNavigate();
   const { labels } = useAtomValue(regionNamesAtom(id));
@@ -589,10 +611,14 @@ function RegionPage(): ReactNode {
       ? featureKey(search.sel)
       : undefined;
   // The open quest's own start shows no second card: the journal already holds it.
+  const selectedStart =
+    search.start === undefined ? undefined : quests?.quests.find(({ id }) => id === search.start);
   const startQuest =
-    selectedLabel === undefined && search.start !== search.quest
-      ? quests?.quests.find(({ id }) => id === search.start)
-      : undefined;
+    selectedLabel === undefined && search.start !== search.quest ? selectedStart : undefined;
+  const starts = selectedStart === undefined ? [] : startMarkers(selectedStart);
+  const startFloor =
+    historyState?.startFloor === undefined ? arrival.floor : (historyState.startFloor ?? undefined);
+  const startMarker = starts.find((marker) => marker.floorId === startFloor) ?? starts[0];
   // A new card comes to the front and raises a resting sheet, which its closing lowers again.
   const pinPending = search.sel !== undefined && featuresResult._tag === "Initial";
   const cardKey =
@@ -760,18 +786,28 @@ function RegionPage(): ReactNode {
     else if (layout === "sheet") moveSheet(PEEK);
     else showPanel(tab === "quests" ? "filters" : "quests");
   };
-  const selectStart = (start: QuestId) => {
+  const selectStart = (start: QuestId, floor?: FloorId) => {
     if (start !== search.quest) {
+      const choice =
+        floor === undefined
+          ? indoor.leaving
+          : {
+              patch: { floor },
+              state: indoor.byChoosing(index === undefined ? undefined : findPlan(index, floor)),
+            };
       setSearch(
-        { start, ...indoor.leaving.patch },
+        { start, ...choice.patch },
         {
           replace: start === search.start,
-          state: { focusedObjective: undefined, ...indoor.leaving.state },
+          state: { focusedObjective: undefined, startFloor: floor ?? null, ...choice.state },
         },
       );
       return;
     }
-    setSearch({ sel: undefined, start: undefined, ...CLOSED_VIEW }, { replace: true });
+    setSearch(
+      { sel: undefined, start: undefined, ...CLOSED_VIEW, ...indoor.leaving.patch },
+      { replace: true, state: { focusedObjective: undefined, ...indoor.leaving.state } },
+    );
     showJournal();
     // After the journal has opened and laid out its detail.
     requestAnimationFrame(() =>
@@ -780,14 +816,6 @@ function RegionPage(): ReactNode {
       ),
     );
   };
-  // A page that opens on a quest with no camera, as a quest chosen in another region's journal
-  // does, fits it once. Read on arrival: the map writes its first camera before the quests load.
-  const arrivalOf = () => ({
-    region: id,
-    quest: hasCamera ? undefined : search.quest,
-  });
-  const [arrival, setArrival] = useState(arrivalOf);
-  if (arrival.region !== id) setArrival(arrivalOf());
   const fitted = useRef<typeof arrival>(undefined);
 
   useEffect(() => {
@@ -817,27 +845,31 @@ function RegionPage(): ReactNode {
     guide?.head.title,
     search.entity === undefined,
   );
-  // The place-name zoom, or for an indoor pin the zoom its plan draws at; undefined for an indoor
-  // pin without a plan.
-  const pinZoom = (feature: Feature): number | undefined => {
-    const floor =
-      feature.floorId ?? (index === undefined ? undefined : entranceFloors(index).get(feature.id));
+  // The closer building zoom also draws caves while the interiors index is still loading.
+  const floorZoom = (floor: FloorId | undefined): number => {
     if (floor === undefined) return PIN_ZOOM;
     const plan = index === undefined ? undefined : findPlan(index, floor);
-    if (plan === undefined) return undefined;
-    return Math.min(PIN_ZOOM, isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION);
+    return Math.min(
+      PIN_ZOOM,
+      plan === undefined || isBuilding(plan) ? BUILDING_MAX_RESOLUTION : CAVE_MAX_RESOLUTION,
+    );
   };
   // A link without a camera opens on its pin; with no stored view either, a region whose pins
   // gather in a small part of it opens on them (docs/ui.md section 6.20).
   const opening = useRef<
     | {
         readonly sel: string | undefined;
+        readonly start: QuestId | undefined;
         readonly pins: boolean;
         view?: string;
         moved?: boolean;
       }
     | undefined
-  >(hasCamera ? undefined : { sel: search.sel, pins: search.sel === undefined && !viewStored });
+  >(
+    hasCamera
+      ? undefined
+      : { sel: search.sel, start: search.start, pins: !viewStored && search.floor === undefined },
+  );
   // Set once the view moved before the link's pin resolved: the pin then pulls the view no more.
   const openingLeft = useRef(false);
   // Only a gesture or a fly leaves the link's pin. A resize's constraints move the view as well,
@@ -870,8 +902,8 @@ function RegionPage(): ReactNode {
   }, [map]);
   const openView = useEffectEvent((ready: OlMap) => {
     const wanted = opening.current;
-    if (wanted === undefined || region === undefined || features === undefined) return;
-    if (wanted.sel !== undefined) {
+    if (wanted === undefined || region === undefined) return;
+    if (wanted.sel !== undefined || wanted.start !== undefined) {
       // A pin that resolves late (a container file) moves the view only while nothing else has:
       // once the player pans or another fly lands, the link's pin no longer pulls it.
       if (wanted.view === undefined) {
@@ -881,17 +913,24 @@ function RegionPage(): ReactNode {
         if (view.getAnimating() || view.getInteracting()) wanted.moved = true;
       }
       // Another choice since, even one that moved nothing, replaces the link's pin.
-      if (wanted.moved === true || wanted.sel !== search.sel) {
+      if (wanted.moved === true || wanted.sel !== search.sel || wanted.start !== search.start) {
         opening.current = undefined;
         openingLeft.current = true;
         return;
       }
       const pin = pinById(wanted.sel);
-      if (pin === undefined) return;
+      const target = pin ?? startMarker;
+      if (target === undefined) return;
       opening.current = undefined;
-      showOpen(ready, pin.position, pinZoom(pin) ?? PIN_ZOOM, false);
+      const entrance =
+        pin === undefined || index === undefined ? undefined : entranceFloors(index).get(pin.id);
+      showOpen(ready, target.position, floorZoom(target.floorId ?? entrance), false);
+      if (target.floorId !== undefined && search.floor === undefined) {
+        setSearch({ floor: target.floorId }, { replace: true, state: { floorBy: "selection" } });
+      }
       return;
     }
+    if (features === undefined) return;
     opening.current = undefined;
     if (!wanted.pins || features.length === 0) return;
     const pins = boundingExtent(features.map(({ position }) => [position.x, position.y]));
@@ -907,17 +946,18 @@ function RegionPage(): ReactNode {
     region,
     features,
     search.sel,
+    search.start,
+    startMarker,
     catalog.pins,
     catalog.extraContainers,
     catalog.herbPins,
     catalog.selectionPins,
+    monsters.pins,
+    monsters.selectionPins,
     sourcePins,
   ]);
 
-  // The selected place stays in the map's open part (docs/ui.md section 9.5). A link puts it there
-  // unless it names a floor, whose fly places the view, or the view moved before its pin resolved;
-  // a new selection, when a card covers it; a panel change, only when it covers a place that lay
-  // open, never one the user panned away.
+  // Later panel changes move only pins that were in the open map (docs/ui.md section 9.5).
   const kept = pinById(search.sel)?.position;
   const keptX = kept?.x;
   const keptY = kept?.y;
@@ -983,7 +1023,7 @@ function RegionPage(): ReactNode {
   };
   const viewKey = monsterId ?? itemName ?? (itemNames && `set:${itemNames.join(",")}`);
   // Back and Forward already carry the camera. Only a fresh choice or a camera-less link asks to fit.
-  const pendingFit = useRef(hasCamera ? undefined : viewKey);
+  const pendingFit = useRef(hasCamera || linkedPin ? undefined : viewKey);
   useEffect(() => {
     if (viewKey === undefined || focusView.current !== viewKey || !viewPanelBox?.isConnected)
       return;
@@ -1124,7 +1164,10 @@ function RegionPage(): ReactNode {
         entity: undefined,
         ...CLOSED_VIEW,
       },
-      { replace: search.entity !== undefined, state: { focusedObjective: undefined } },
+      {
+        replace: search.entity !== undefined,
+        state: { focusedObjective: undefined, ...indoor.leaving.state },
+      },
     );
     if (quest !== undefined) fitToQuest(quest);
   };
@@ -1153,7 +1196,7 @@ function RegionPage(): ReactNode {
         sel,
         floor: undefined,
       },
-      { state: { focusedObjective } },
+      { state: { focusedObjective, ...indoor.leaving.state } },
     ).then(() => {
       if (map !== undefined) afterLayout(() => showInOpen(map, [x, y]));
     });
@@ -1168,14 +1211,15 @@ function RegionPage(): ReactNode {
     return place === undefined ? undefined : featureLabel(place, strings, legend);
   };
   const containerFloor = catalog.container?.container.floor;
-  const selectedFloor =
-    (selected === undefined ? undefined : (floors.get(selected.id) ?? selected.floorId)) ??
+  const pinFloor =
+    selected?.floorId ??
     plant?.floorId ??
     spawn?.floorId ??
     catalog.vendor?.phase.interior?.floorId ??
     (containerFloor === undefined
       ? containerFloorRow?.floorId
       : catalog.container?.file.floors[containerFloor]?.floor);
+  const selectedFloor = (selected === undefined ? undefined : floors.get(selected.id)) ?? pinFloor;
   // An indoor place's floor in words; an entrance stands outdoors and has none.
   const selectedAt =
     selectedFloor === undefined || (selected !== undefined && floors.has(selected.id))
@@ -1292,7 +1336,7 @@ function RegionPage(): ReactNode {
       },
       {
         replace: search.entity !== undefined || name === itemName,
-        state: { focusedObjective: undefined },
+        state: { focusedObjective: undefined, ...(fromSearch ? indoor.leaving.state : {}) },
       },
     );
   };
@@ -1303,7 +1347,7 @@ function RegionPage(): ReactNode {
       focusView.current = pendingFit.current;
     }
     setSearch(
-      { item: undefined, items: names.map(itemParam), monster: undefined },
+      { item: undefined, items: itemsParam(names), monster: undefined },
       { replace: names.join(",") === itemNames?.join(","), state: { focusedObjective: undefined } },
     );
   };
@@ -1326,7 +1370,7 @@ function RegionPage(): ReactNode {
       },
       {
         replace: search.entity !== undefined || entry === monsterId,
-        state: { focusedObjective: undefined },
+        state: { focusedObjective: undefined, ...(clearPlace ? indoor.leaving.state : {}) },
       },
     );
   };
@@ -1359,7 +1403,7 @@ function RegionPage(): ReactNode {
       total: formatNumber(total, i18n.language),
     };
     if ("start" in stop) {
-      selectStart(stop.start);
+      selectStart(stop.start, stop.floor);
       const title = questTitle(quests?.quests.find(({ id }) => id === stop.start));
       setPinStatus(t("map.startStatus", { name: title ?? stop.start, ...counts }));
       return;
@@ -1761,16 +1805,7 @@ function RegionPage(): ReactNode {
               ? undefined
               : () => goInsideSelected(selectedFloor)
           }
-          // The selection and the floor shown with it; the receiver's map frames it (docs/ui.md 6.27).
-          onCopyLink={(opener) =>
-            copyLink.copy(
-              {
-                sel: search.sel,
-                floor: search.floor ?? selected?.floorId,
-              },
-              opener,
-            )
-          }
+          onCopyLink={(opener) => copyLink.copy({ sel: search.sel, floor: pinFloor }, opener)}
           onClose={clearSelection}
         />
       </OpenQuest>
@@ -1785,7 +1820,9 @@ function RegionPage(): ReactNode {
         progressShortcut={shortcutKey === startKey ? progressShortcut : undefined}
         onOpen={() => openQuest(startQuest.id)}
         onClose={clearSelection}
-        onCopyLink={(opener) => copyLink.copy({ start: search.start }, opener)}
+        onCopyLink={(opener) =>
+          copyLink.copy({ start: search.start, floor: startMarker?.floorId }, opener)
+        }
       />
     );
 
@@ -2104,7 +2141,13 @@ function RegionPage(): ReactNode {
             <IndoorMaps
               index={index}
               baseUrl={region.baseUrl}
-              selectedFloor={selected?.floorId ?? selectedFloor}
+              fitOnArrival={
+                !arrival.camera &&
+                !linkedPin &&
+                arrival.floor !== undefined &&
+                arrival.floor === search.floor
+              }
+              selectedFloor={selected?.floorId ?? selectedFloor ?? startMarker?.floorId}
               placeName={planPlaceName}
               panels={panelState}
             />
@@ -2198,6 +2241,10 @@ function RegionPage(): ReactNode {
           <MapInteractions
             floorOf={(feature) => floors.get(feature)}
             onSelect={(id) => {
+              if (id === undefined) {
+                clearSelection();
+                return;
+              }
               const feature = pinById(id);
               if (feature === undefined)
                 setSearch(
@@ -2228,7 +2275,10 @@ function RegionPage(): ReactNode {
               copyLink.copy(
                 {
                   ...(map === undefined ? readCamera() : cameraOfView(map.getView())),
-                  floor: search.floor,
+                  floor:
+                    map !== undefined && chosenPlan !== undefined && planInView(map, chosenPlan)
+                      ? search.floor
+                      : undefined,
                   quest: search.quest,
                   item: search.item,
                   items: search.items,

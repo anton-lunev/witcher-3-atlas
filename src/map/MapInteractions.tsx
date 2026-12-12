@@ -91,7 +91,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
       {
         floorOf: (feature) => floorOf(feature),
         onSelect: (feature) => onSelect(feature),
-        onSelectStart: (quest) => onSelectStart(quest),
+        onSelectStart: (quest, floor) => onSelectStart(quest, floor),
         onGoInside: (floor, feature) => onGoInside(floor, feature),
         onEnter: () => onEnter(),
       },
