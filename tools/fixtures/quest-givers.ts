@@ -2,9 +2,9 @@
 // the items, a reward, and the thank-you scene quest 1's graph plays. The graph blocks that give
 // are in tools/fixtures/quests.ts, beside the graphs they belong to.
 import type { FixturePart } from "./build.ts";
+import { xml } from "./encode.ts";
+import { resource } from "./write-bundle.ts";
 import { prop, writeResource } from "./write-resource.ts";
-
-const BUNDLE = "startup.bundle";
 
 /** The scene quest 1's errand graph plays. */
 export const THANKS_SCENE = "gameplay/quests/scenes/fixture_errand_thanks.w2scene";
@@ -12,9 +12,6 @@ export const THANKS_SCENE = "gameplay/quests/scenes/fixture_errand_thanks.w2scen
 export const SHARED_SCENE = "gameplay/quests/scenes/fixture_shared_thanks.w2scene";
 /** The reward the scene's script gives: a medal quest 1's graph also hands over. */
 export const THANKS_REWARD = "fixture_thanks_reward";
-
-const xml = (lines: ReadonlyArray<string>): Uint8Array =>
-  new TextEncoder().encode(`﻿${lines.join("\r\n")}\r\n`);
 
 const item = (name: string, category: string, key: string) =>
   `\t<item name="${name}" category="${category}" localisation_key_name="${key}" />`;
@@ -98,26 +95,11 @@ const sharedScene = writeResource({
 
 export const questGiversPart: FixturePart = {
   resources: [
-    {
-      bundle: BUNDLE,
-      path: "gameplay/items/def_item_fixture_givers.xml",
-      compression: 1,
-      bytes: ITEMS_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: "dlc/fixturegivers/data/gameplay/items/def_item_npcweapons.xml",
-      compression: 1,
-      bytes: NPC_WEAPONS_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: "dlc/fixturegivers/data/gameplay/rewards/rewards.xml",
-      compression: 1,
-      bytes: REWARDS_XML,
-    },
-    { bundle: BUNDLE, path: THANKS_SCENE, compression: 1, bytes: thanksScene },
-    { bundle: BUNDLE, path: SHARED_SCENE, compression: 1, bytes: sharedScene },
+    resource("gameplay/items/def_item_fixture_givers.xml", ITEMS_XML),
+    resource("dlc/fixturegivers/data/gameplay/items/def_item_npcweapons.xml", NPC_WEAPONS_XML),
+    resource("dlc/fixturegivers/data/gameplay/rewards/rewards.xml", REWARDS_XML),
+    resource(THANKS_SCENE, thanksScene),
+    resource(SHARED_SCENE, sharedScene),
   ],
   textures: [],
   strings: [

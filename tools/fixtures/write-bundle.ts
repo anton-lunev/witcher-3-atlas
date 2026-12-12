@@ -14,6 +14,21 @@ export interface BundleFixtureEntry {
   readonly compression: 0 | 1;
 }
 
+export interface FixtureResource extends BundleFixtureEntry {
+  readonly bundle: string;
+}
+
+export function resource(
+  path: string,
+  bytes: Uint8Array,
+  {
+    bundle = "startup.bundle",
+    compression = 1,
+  }: { readonly bundle?: string; readonly compression?: 0 | 1 } = {},
+): FixtureResource {
+  return { bundle, path, compression, bytes };
+}
+
 const DATA_ALIGNMENT = 16;
 
 /**

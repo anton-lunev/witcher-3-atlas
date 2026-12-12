@@ -7,12 +7,8 @@ import { round } from "./stats.ts";
 // A served path with no content hash and no name from the game: regions become R1..Rn and the
 // files of a media folder one `*.ext` entry, so a report can leave the machine.
 export function safePath(url: string, regions: ReadonlyMap<string, string>): string {
-  let path: string;
-  try {
-    path = new URL(url).pathname;
-  } catch {
-    return url.slice(0, 40);
-  }
+  let path = URL.parse(url)?.pathname;
+  if (path === undefined) return url.slice(0, 40);
   path = path
     .replace(/[.-][0-9a-f]{16}(?=[./]|$)/g, "")
     .replace(/-[A-Za-z0-9_-]{8}\.(js|css)$/, ".$1")
@@ -52,13 +48,7 @@ export class SourceMaps {
   }
 
   #map(url: string): SourceMap | undefined {
-    const path = (() => {
-      try {
-        return new URL(url).pathname;
-      } catch {
-        return undefined;
-      }
-    })();
+    const path = URL.parse(url)?.pathname;
     if (path === undefined || !path.endsWith(".js")) return undefined;
     if (!this.#maps.has(path)) {
       const file = join(this.#dist, `${path}.map`);
@@ -125,11 +115,10 @@ export function shortFile(source: string): string {
   if (modules !== -1) return path.slice(modules + "node_modules/".length);
   const src = path.indexOf("src/");
   if (src !== -1) return path.slice(src);
-  try {
-    return new URL(path).pathname.replace(/-[A-Za-z0-9_-]{8}\.js$/, ".js");
-  } catch {
-    return path.replace(/^(\.\.\/)+/, "");
-  }
+  const url = URL.parse(path);
+  return url === null
+    ? path.replace(/^(\.\.\/)+/, "")
+    : url.pathname.replace(/-[A-Za-z0-9_-]{8}\.js$/, ".js");
 }
 
 export interface Hotspot {

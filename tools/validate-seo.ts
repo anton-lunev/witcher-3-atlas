@@ -8,11 +8,8 @@ import { FRAME_SLOTS } from "../src/seo/page-html.ts";
 import { framesUrl, headShardUrl, siteUrl, slugsUrl } from "../src/seo/shards.ts";
 import { localePath, parseEntityPath, publishedTypes, workerRoutes } from "../src/seo/site.ts";
 import { FramesFile, SiteFile } from "../src/seo/worker.ts";
-
-// A hub's or a static entry's file, as tools/prerender.ts writes it.
-const pageFile = (path: string): string => (path === "/" ? "index.html" : `${path.slice(1)}.html`);
-
-const count = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;
+import { readJson } from "./read-json.ts";
+import { h1Count, pageFile } from "./route-pages.ts";
 
 // What tools/prerender.ts publishes: every hub and static entry a page of its own with one top
 // heading and its canonical address, the Worker's files, the sitemaps and the host's 404.
@@ -42,6 +39,7 @@ export function checkPublished(
   const published = decode(siteUrl(""), SiteFile);
   if (published === undefined) return problems;
   const { site, origin } = published;
+  const types = publishedTypes(site);
   const languages = locales.filter((lang) => atlas.locales.some((each) => each.tag === lang));
   const hubUrls = new Set<string>();
   const scopes = new Map([["sitemap-hubs.xml", hubUrls]]);
@@ -49,7 +47,7 @@ export function checkPublished(
     const name = pageFile(path);
     const html = read(name);
     if (html === undefined) return;
-    if (count(html, /<h1\b/gu) !== 1) problems.push(`not one top heading: ${name}`);
+    if (h1Count(html) !== 1) problems.push(`not one top heading: ${name}`);
     if (!html.includes(`<link rel="canonical" href="${origin}${path}" />`))
       problems.push(`no canonical address: ${name}`);
     if (!html.includes('<meta name="atlas-site"')) problems.push(`no site meta: ${name}`);
@@ -61,14 +59,14 @@ export function checkPublished(
       "/",
       "/about",
       ...atlas.regions.map((region) => `/${region.id}`),
-      ...publishedTypes(site).map((type) => `/${type}`),
+      ...types.map((type) => `/${type}`),
     ];
     for (const hub of hubs) {
       const path = localePath(lang, hub, site);
       checkPage(path, false);
       hubUrls.add(origin + path);
     }
-    for (const type of publishedTypes(site)) scopes.set(`sitemap-${lang}-${type}.xml`, new Set());
+    for (const type of types) scopes.set(`sitemap-${lang}-${type}.xml`, new Set());
     const frames = decode(framesUrl("", lang), FramesFile);
     for (const [region, frame] of Object.entries(frames?.regions ?? {}))
       if (!frame.includes(FRAME_SLOTS.head) || !frame.includes(FRAME_SLOTS.entry))
@@ -78,21 +76,22 @@ export function checkPublished(
   const shards = [...files.keys()].filter((name) =>
     /^pages\/[a-z]{2}\/[a-z]+\/\d+\.json$/u.test(name),
   );
-  if (shards.length === 0 && publishedTypes(site).length > 0) problems.push("no entry shards");
+  if (shards.length === 0 && types.length > 0) problems.push("no entry shards");
   for (const name of shards) {
     const shard = decode(name, HeadShard);
     const entries = decode(name.replace(/\.json$/u, ".entries.json"), EntryShard);
     for (const [slug, page] of Object.entries(shard ?? {})) {
       const record = entries?.[slug];
-      if (typeof page === "string" && record !== page)
-        problems.push(`missing alias: ${name} ${slug}`);
-      if (typeof page === "string") continue;
+      if (typeof page === "string") {
+        if (record !== page) problems.push(`missing alias: ${name} ${slug}`);
+        continue;
+      }
       const address = parseEntityPath(page.path, site);
       if (
         address === undefined ||
         address.slug !== slug ||
         headShardUrl("", address) !== name ||
-        !publishedTypes(site).includes(address.type)
+        !types.includes(address.type)
       ) {
         problems.push(`entry in wrong shard: ${name} ${page.path}`);
         continue;
@@ -102,7 +101,7 @@ export function checkPublished(
       if (
         typeof record !== "object" ||
         record.page.path !== page.path ||
-        count(record.entry, /<h1\b/gu) !== 1
+        h1Count(record.entry) !== 1
       )
         problems.push(`missing or invalid entry: ${page.path}`);
     }
@@ -128,14 +127,12 @@ export function checkPublished(
 
 // The Wrangler configuration must run the Worker first for exactly the build's Worker types.
 export function checkWorkerRoutes(distDir: string, configFile: string): string | undefined {
-  const published = Schema.decodeUnknownOption(SiteFile)(
-    JSON.parse(readFileSync(join(distDir, siteUrl("")), "utf8")),
-  );
+  const published = Schema.decodeUnknownOption(SiteFile)(readJson(join(distDir, siteUrl(""))));
   if (Option.isNone(published)) return `unreadable: ${siteUrl("")}`;
   const { site } = published.value;
   const languages = locales.filter((lang) => existsSync(join(distDir, framesUrl("", lang))));
   const expected = workerRoutes(site, languages);
-  const config: unknown = JSON.parse(readFileSync(configFile, "utf8"));
+  const config = readJson(configFile);
   const assets = Predicate.isObject(config) ? config["assets"] : undefined;
   const actual = Predicate.isObject(assets) ? assets["run_worker_first"] : undefined;
   const same =

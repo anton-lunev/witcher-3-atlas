@@ -66,6 +66,8 @@ export interface Result {
   readonly profile?: Profiled;
 }
 
+type Measurement = Pick<Result, "values" | "frames">;
+
 interface Session {
   readonly context: BrowserContext;
   readonly page: Page;
@@ -265,6 +267,8 @@ async function startMetrics(session: Session): Promise<Omit<Result, "name" | "gr
   return { values, bytes: bytesByType(session) };
 }
 
+const selected = (settings: Settings, name: string) => settings.only?.test(name) ?? true;
+
 async function startScenario(
   settings: Settings,
   page: string,
@@ -277,8 +281,8 @@ async function startScenario(
   const warmName = `start-${page}-${size}-warm`;
   const cold: Array<Result> = [];
   const warm: Array<Result> = [];
-  const wantCold = settings.only?.test(coldName) ?? true;
-  const wantWarm = settings.only?.test(warmName) ?? true;
+  const wantCold = selected(settings, coldName);
+  const wantWarm = selected(settings, warmName);
   for (let run = 0; run < settings.runs; run += 1) {
     const session = await open(settings, viewport);
     const navigate = async () => {
@@ -349,11 +353,19 @@ async function startScenario(
   return [summarise(cold), summarise(warm)].filter((result) => result !== undefined);
 }
 
-const failure = (name: string, group: string, error: unknown): Result => ({
+function success(
+  name: string,
+  group: string,
+  { value, profile }: { readonly value: Measurement; readonly profile?: Profiled },
+): Result {
+  return { name, group, status: "ok", ...value, ...(profile === undefined ? {} : { profile }) };
+}
+
+const failure = (name: string, group: string, error: unknown, limit = 240): Result => ({
   name,
   group,
   status: "failed",
-  note: String(error).slice(0, 240),
+  note: String(error).slice(0, limit),
   values: {},
 });
 
@@ -556,7 +568,7 @@ async function mapScenarios(settings: Settings): Promise<ReadonlyArray<Result>> 
         ["flyto", undefined],
       ] as const) {
         const name = `map-${action}-${zoom}-${mode}`;
-        if (settings.only !== undefined && !settings.only.test(name)) continue;
+        if (!selected(settings, name)) continue;
         const attempts: Array<Result> = [];
         for (let attempt = 0; attempt < settings.runs; attempt += 1) {
           const session = await open(settings, DESKTOP);
@@ -568,19 +580,13 @@ async function mapScenarios(settings: Settings): Promise<ReadonlyArray<Result>> 
               await settle(session, false);
             }
             const gesture = run ?? (await prepareFlight(session.page, settings.targets));
-            const { value, profile } = await profiled(
+            const result = await profiled(
               settings,
               session,
               attempts.some((r) => r.status === "ok") ? "" : name,
               () => framesOf(session.page, session.cdp, gesture),
             );
-            attempts.push({
-              name,
-              group: "map",
-              status: "ok",
-              ...value,
-              ...(profile === undefined ? {} : { profile }),
-            });
+            attempts.push(success(name, "map", result));
           } catch (error) {
             attempts.push(failure(name, "map", error));
           } finally {
@@ -679,7 +685,7 @@ async function typeQuery(page: Page, query: string) {
   return { values };
 }
 
-type Measure = () => Promise<{ values: Record<string, number>; frames?: FrameStats }>;
+type Measure = () => Promise<Measurement>;
 type Prepare = (session: Session) => Promise<Measure | string>;
 
 async function interactionScenarios(settings: Settings): Promise<ReadonlyArray<Result>> {
@@ -690,7 +696,7 @@ async function interactionScenarios(settings: Settings): Promise<ReadonlyArray<R
     prepare: Prepare,
     camera?: { x: number; y: number; res: number; floor?: string },
   ) => {
-    if (settings.only !== undefined && !settings.only.test(name)) return;
+    if (!selected(settings, name)) return;
     settings.log(name);
     const session = await open(settings, DESKTOP);
     try {
@@ -701,14 +707,8 @@ async function interactionScenarios(settings: Settings): Promise<ReadonlyArray<R
         results.push({ name, group: "interaction", status: "skipped", note: measure, values: {} });
         return;
       }
-      const { value, profile } = await profiled(settings, session, name, measure);
-      results.push({
-        name,
-        group: "interaction",
-        status: "ok",
-        ...value,
-        ...(profile === undefined ? {} : { profile }),
-      });
+      const result = await profiled(settings, session, name, measure);
+      results.push(success(name, "interaction", result));
     } catch (error) {
       results.push(failure(name, "interaction", error));
     } finally {
@@ -911,7 +911,7 @@ async function listScenarios(settings: Settings): Promise<ReadonlyArray<Result>>
     ["gwent", en.gwent.checklist.heading],
   ] as const) {
     const name = `scroll-${id}`;
-    if (settings.only !== undefined && !settings.only.test(name)) continue;
+    if (!selected(settings, name)) continue;
     const attempts: Array<Result> = [];
     for (let attempt = 0; attempt < settings.runs; attempt += 1) {
       attempts.push(
@@ -957,13 +957,7 @@ async function scrollOnce(
       ...(profile === undefined ? {} : { profile }),
     };
   } catch (error) {
-    return {
-      name,
-      group: "list",
-      status: "failed",
-      note: String(error).slice(0, 200),
-      values: {},
-    };
+    return failure(name, "list", error, 200);
   } finally {
     await session.context.close();
   }
@@ -975,7 +969,7 @@ async function saveScenarios(settings: Settings): Promise<ReadonlyArray<Result>>
   const results: Array<Result> = [];
   for (const [index, file] of settings.saves.entries()) {
     const name = `save-load-${index + 1}`;
-    if (settings.only !== undefined && !settings.only.test(name)) continue;
+    if (!selected(settings, name)) continue;
     const session = await open(settings, DESKTOP);
     const { page } = session;
     try {
@@ -987,7 +981,7 @@ async function saveScenarios(settings: Settings): Promise<ReadonlyArray<Result>>
       const dialog = page.getByRole("dialog", { name: en.progress.title });
       await dialog.getByRole("button", { name: en.save.import }).waitFor();
       await afterPaint(page);
-      const { value, profile } = await profiled(settings, session, name, async () => {
+      const result = await profiled(settings, session, name, async () => {
         const start = await pageNow(page);
         const measured = await interact(
           session,
@@ -1011,21 +1005,9 @@ async function saveScenarios(settings: Settings): Promise<ReadonlyArray<Result>>
           },
         };
       });
-      results.push({
-        name,
-        group: "save",
-        status: "ok",
-        ...value,
-        ...(profile === undefined ? {} : { profile }),
-      });
+      results.push(success(name, "save", result));
     } catch (error) {
-      results.push({
-        name,
-        group: "save",
-        status: "failed",
-        note: String(error).slice(0, 200),
-        values: {},
-      });
+      results.push(failure(name, "save", error, 200));
     } finally {
       await session.context.close();
     }
@@ -1063,13 +1045,13 @@ async function heap(session: Session): Promise<Record<string, number>> {
 }
 
 async function memoryScenario(settings: Settings): Promise<ReadonlyArray<Result>> {
-  if (settings.only !== undefined && !settings.only.test("memory")) return [];
+  if (!selected(settings, "memory")) return [];
   const session = await open(settings, DESKTOP, false);
   const { page } = session;
   try {
     await page.goto(regionUrl(settings), { waitUntil: "load", timeout: 120_000 });
     await settle(session, true);
-    const { value, profile } = await profiled(settings, session, "memory", async () => {
+    const result = await profiled(settings, session, "memory", async () => {
       const loaded = await heap(session);
       const end = Date.now() + settings.useSeconds * 1000;
       const labels = [
@@ -1101,25 +1083,9 @@ async function memoryScenario(settings: Settings): Promise<ReadonlyArray<Result>
       }
       return { values };
     });
-    return [
-      {
-        name: "memory",
-        group: "memory",
-        status: "ok",
-        ...value,
-        ...(profile === undefined ? {} : { profile }),
-      },
-    ];
+    return [success("memory", "memory", result)];
   } catch (error) {
-    return [
-      {
-        name: "memory",
-        group: "memory",
-        status: "failed",
-        note: String(error).slice(0, 200),
-        values: {},
-      },
-    ];
+    return [failure("memory", "memory", error, 200)];
   } finally {
     await session.context.close();
   }
@@ -1129,7 +1095,6 @@ async function memoryScenario(settings: Settings): Promise<ReadonlyArray<Result>
 
 export async function runAll(settings: Settings): Promise<ReadonlyArray<Result>> {
   const results: Array<Result> = [];
-  const take = (name: string) => settings.only === undefined || settings.only.test(name);
   const pages: ReadonlyArray<readonly [string, string | undefined]> = [
     ["home", "/"],
     ["region", `/${settings.targets.largest.id}`],
@@ -1139,11 +1104,15 @@ export async function runAll(settings: Settings): Promise<ReadonlyArray<Result>>
   for (const [page, path] of pages) {
     for (const viewport of [DESKTOP, PHONE]) {
       const size = viewport.width < 600 ? "390" : "1440";
-      if (!take(`start-${page}-${size}-cold`) && !take(`start-${page}-${size}-warm`)) continue;
+      if (
+        !selected(settings, `start-${page}-${size}-cold`) &&
+        !selected(settings, `start-${page}-${size}-warm`)
+      )
+        continue;
       if (path === undefined) {
         for (const state of ["cold", "warm"]) {
           const name = `start-${page}-${size}-${state}`;
-          if (take(name))
+          if (selected(settings, name))
             results.push({
               name,
               group: "start",

@@ -1,7 +1,7 @@
 // Fits a plan's drawn floor to a reference: the shift, turn and scale about the floor's centre that
 // score best, searched on a coarse grid and refined by a pattern search. Two references are used:
 // the roofs painted on the tiles, and the game's trigger outline.
-import type { PlanePoint } from "../../src/interiors/model.ts";
+import { type PlanePoint, pointInPolygon } from "../../src/interiors/model.ts";
 import { RING_METRES } from "../extract/picture-fit.ts";
 
 // A point of a drawn outline with its outward normal, both in world metres.
@@ -173,8 +173,10 @@ export function sampleField(field: Field, point: PlanePoint): number {
   );
 }
 
-// Shared with the picture fit's roof check: one ring just outside the walls, so the score peaks
-// where the drawn edge meets the roof edge instead of anywhere inside a wide band.
+export const thin = <A>(points: ReadonlyArray<A>, most: number) => {
+  const step = Math.max(1, Math.ceil(points.length / most));
+  return points.filter((_, at) => at % step === 0);
+};
 
 // Roof agreement: the roof share under the drawn floor less the roof share on a ring just outside
 // its walls. A floor too small leaves roof on the ring; one too large or off covers ground.
@@ -183,10 +185,6 @@ export function roofScorer(
   inside: ReadonlyArray<PlanePoint>,
   outline: ReadonlyArray<OutlinePoint>,
 ): Scorer {
-  const thin = <A>(points: ReadonlyArray<A>, most: number) => {
-    const step = Math.max(1, Math.ceil(points.length / most));
-    return points.filter((_, at) => at % step === 0);
-  };
   const coarseInside = thin(inside, 150);
   const coarseOutline = thin(outline, 150);
   const fineInside = thin(inside, 1200);
@@ -225,30 +223,14 @@ export function footprintScorer(
     return Math.abs(twice / 2);
   };
   const total = polygons.reduce((sum, polygon) => sum + polygonArea(polygon), 0);
-  const contains = (polygon: ReadonlyArray<PlanePoint>, point: PlanePoint) => {
-    let hit = false;
-    polygon.forEach((corner, at) => {
-      const previous = polygon.at(at - 1) ?? corner;
-      if (
-        corner.y > point.y !== previous.y > point.y &&
-        point.x <
-          ((previous.x - corner.x) * (point.y - corner.y)) / (previous.y - corner.y) + corner.x
-      ) {
-        hit = !hit;
-      }
-    });
-    return hit;
-  };
-  const step = Math.max(1, Math.ceil(inside.length / 150));
-  const coarseInside = inside.filter((_, at) => at % step === 0);
-  const fineStep = Math.max(1, Math.ceil(inside.length / 1200));
-  const fineInside = inside.filter((_, at) => at % fineStep === 0);
+  const coarseInside = thin(inside, 150);
+  const fineInside = thin(inside, 1200);
   return (move, coarse) => {
     const points = coarse ? coarseInside : fineInside;
     let hits = 0;
     for (const point of points) {
       const at = move.point(point);
-      if (polygons.some((polygon) => contains(polygon, at))) hits += 1;
+      if (polygons.some((polygon) => pointInPolygon(polygon, at))) hits += 1;
     }
     const probe = move.point({ x: 1, y: 0 });
     const origin = move.point({ x: 0, y: 0 });

@@ -1,9 +1,9 @@
 import type { FixturePart } from "./build.ts";
 import { HIVE_LOOT_TABLE, TREE_LOOT_TABLE, includesProp, lootTemplate } from "./loot.ts";
-import { type FixtureEntity, writeLayer } from "./write-layer.ts";
-import { writeResource } from "./write-resource.ts";
+import { resource } from "./write-bundle.ts";
+import { type FixtureEntity, at, writeLayer } from "./write-layer.ts";
+import { templateImport, writeResource } from "./write-resource.ts";
 
-const BUNDLE = "startup.bundle";
 const TEMPLATE_CLASS = "CEntityTemplate";
 // One of the meshes of HOLLOW_TREE_MESHES.
 const TREE_MESH = "gameplay/containers/_container_definitions/_mesh_entities/cont_tree_log.w2ent";
@@ -19,11 +19,10 @@ const HIDDEN_LAYER = "levels/fixture_land/quest_states/fixture_after/hives.w2l";
 /** A template that includes each of `includes`, as the game's templates import the ones they include. */
 const template = (includes: ReadonlyArray<string>): Uint8Array =>
   writeResource({
-    imports: includes.map((path) => ({ path, className: TEMPLATE_CLASS, flags: 0 })),
+    imports: includes.map(templateImport),
     chunks: [{ className: TEMPLATE_CLASS, properties: includesProp(includes.length) }],
   });
 
-const at = (x: number, y: number, z: number) => ({ position: { x, y, z } });
 const guid = (n: string) => `C0000000-00000000-00000000-0000000${n}`;
 
 const hollowTree: FixtureEntity = {
@@ -49,34 +48,26 @@ const hangingHive: FixtureEntity = {
  */
 export const collectiblesPart: FixturePart = {
   resources: [
-    { bundle: BUNDLE, path: TREE_MESH, compression: 1, bytes: template([]) },
-    {
-      bundle: BUNDLE,
-      path: TREE_BASE,
-      compression: 1,
-      bytes: lootTemplate("W3Container", [{ name: "tree", tables: [TREE_LOOT_TABLE] }], {
+    resource(TREE_MESH, template([])),
+    resource(
+      TREE_BASE,
+      lootTemplate("W3Container", [{ name: "tree", tables: [TREE_LOOT_TABLE] }], {
         includes: [TREE_MESH],
       }),
-    },
-    { bundle: BUNDLE, path: TREE_WITH_GOLD, compression: 1, bytes: template([TREE_BASE]) },
-    { bundle: BUNDLE, path: CHEST, compression: 1, bytes: template([]) },
-    {
-      bundle: BUNDLE,
-      path: HANGING_HIVE,
-      compression: 1,
-      bytes: lootTemplate("CBeehiveEntity", [{ name: "hive", tables: [HIVE_LOOT_TABLE] }]),
-    },
-    {
-      bundle: BUNDLE,
-      path: STANDING_HIVE,
-      compression: 1,
-      bytes: lootTemplate("W3BeehiveStandingEntity", [{ name: "hive", tables: [HIVE_LOOT_TABLE] }]),
-    },
-    {
-      bundle: BUNDLE,
-      path: LOOT_LAYER,
-      compression: 1,
-      bytes: writeLayer([
+    ),
+    resource(TREE_WITH_GOLD, template([TREE_BASE])),
+    resource(CHEST, template([])),
+    resource(
+      HANGING_HIVE,
+      lootTemplate("CBeehiveEntity", [{ name: "hive", tables: [HIVE_LOOT_TABLE] }]),
+    ),
+    resource(
+      STANDING_HIVE,
+      lootTemplate("W3BeehiveStandingEntity", [{ name: "hive", tables: [HIVE_LOOT_TABLE] }]),
+    ),
+    resource(
+      LOOT_LAYER,
+      writeLayer([
         hollowTree,
         {
           className: "W3AnimatedContainer",
@@ -92,12 +83,10 @@ export const collectiblesPart: FixturePart = {
           template: STANDING_HIVE,
         },
       ]),
-    },
-    {
-      bundle: BUNDLE,
-      path: WINTER_LAYER,
-      compression: 1,
-      bytes: writeLayer([
+    ),
+    resource(
+      WINTER_LAYER,
+      writeLayer([
         { ...hangingHive, transform: at(-30, 60, 5) },
         {
           className: "W3BeehiveStandingEntity",
@@ -106,12 +95,10 @@ export const collectiblesPart: FixturePart = {
           template: STANDING_HIVE,
         },
       ]),
-    },
-    {
-      bundle: BUNDLE,
-      path: HIDDEN_LAYER,
-      compression: 1,
-      bytes: writeLayer([
+    ),
+    resource(
+      HIDDEN_LAYER,
+      writeLayer([
         {
           className: "CBeehiveEntity",
           guid: guid("5"),
@@ -119,13 +106,12 @@ export const collectiblesPart: FixturePart = {
           template: HANGING_HIVE,
         },
       ]),
-    },
-    {
-      bundle: BUNDLE,
-      path: "levels/fixture_land/fixture_land_lg.csv",
-      compression: 0,
-      bytes: new TextEncoder().encode("LayerGroupPath\r\nworld\\quest_states\\fixture_after\r\n"),
-    },
+    ),
+    resource(
+      "levels/fixture_land/fixture_land_lg.csv",
+      new TextEncoder().encode("LayerGroupPath\r\nworld\\quest_states\\fixture_after\r\n"),
+      { compression: 0 },
+    ),
   ],
   textures: [],
   strings: [

@@ -4,6 +4,7 @@ import { Schema } from "effect";
 import { isBuilding, plansOf } from "../../src/interiors/plans.ts";
 import { InteriorIndex, RegionManifest } from "../../src/data/schema.ts";
 import { viewLimits, zoomOutLimit } from "../../src/map/region.ts";
+import { readJson } from "../read-json.ts";
 
 // What a dataset's build offers the scenarios: its regions by size, an entry of each published
 // type, and the largest region's camera limits and pins.
@@ -40,8 +41,6 @@ export interface Targets {
   };
 }
 
-const json = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
-
 const field = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
 
@@ -56,15 +55,15 @@ export function readTargets(
   viewport: { width: number; height: number },
   staticOnly = false,
 ): Targets {
-  const atlas = json(join(dist, "atlas.json"));
+  const atlas = readJson(join(dist, "atlas.json"));
   const regions = list(field(atlas, "regions")).map((region) => {
     const id = text(field(region, "id"));
     const manifestPath = text(field(region, "manifest"));
-    const manifest = json(join(dist, manifestPath));
+    const manifest = readJson(join(dist, manifestPath));
     const base = manifestPath.replace(/[^/]*$/, "");
     const files = field(manifest, "files");
     const features = list(
-      field(json(join(dist, base, text(field(files, "features")))), "features"),
+      field(readJson(join(dist, base, text(field(files, "features")))), "features"),
     );
     return { id, base, manifest, files, features };
   });
@@ -74,13 +73,13 @@ export function readTargets(
   const bounds = field(largest.manifest, "bounds");
   const manifest = Schema.decodeUnknownSync(RegionManifest)(largest.manifest);
   const search = text(field(atlas, "search"));
-  const index = search === "" ? undefined : json(join(dist, search));
+  const index = search === "" ? undefined : readJson(join(dist, search));
   const region = list(field(index, "regions")).indexOf(largest.id);
   const english = list(field(atlas, "locales")).find((locale) => field(locale, "tag") === "en");
   const strings =
     english === undefined
       ? undefined
-      : field(json(join(dist, text(field(english, "strings")))), "strings");
+      : field(readJson(join(dist, text(field(english, "strings")))), "strings");
   const destination = list(field(index, "spots")).flatMap((spot, i) => {
     const query = text(field(strings, text(field(spot, "name"))));
     return region >= 0 &&
@@ -104,7 +103,9 @@ export function readTargets(
     interiorsFile === ""
       ? []
       : plansOf(
-          Schema.decodeUnknownSync(InteriorIndex)(json(join(dist, largest.base, interiorsFile))),
+          Schema.decodeUnknownSync(InteriorIndex)(
+            readJson(join(dist, largest.base, interiorsFile)),
+          ),
         );
   const storeyed = plans
     .flatMap((plan) => {

@@ -1,9 +1,10 @@
-import { TEXTURE_FORMAT_DXT5, TEXTURE_FORMAT_RGBA } from "../extract/textures.ts";
 import { ICON_FOLDER, PICTURE_FOLDER } from "../extract/bestiary-art.ts";
+import { TEXTURE_FORMAT_DXT5, TEXTURE_FORMAT_RGBA } from "../extract/textures.ts";
 import type { FixturePart } from "./build.ts";
 import { drawRects } from "./draw.ts";
 import { paramProperties } from "./loot.ts";
-import type { TextureFixture } from "./write-texture-cache.ts";
+import { resource } from "./write-bundle.ts";
+import { type JournalEntry, writeJournal } from "./write-journal.ts";
 import {
   type FixtureChunk,
   type FixtureProperty,
@@ -12,10 +13,10 @@ import {
   prop,
   writeResource,
 } from "./write-resource.ts";
+import type { TextureFixture } from "./write-texture-cache.ts";
 
 // Invented stand-ins for the bestiary journals, their aliases, the kill rule of `npc.ws` and the
 // monster templates (docs/superpowers/plans/2026-12-11-monsters.md, sections 2 and 10).
-const BUNDLE = "startup.bundle";
 
 export const WOLF_LVL1 = "characters/npc_entities/monsters/fixture_wolf_lvl1.w2ent";
 export const WOLF_LVL2 = "characters/npc_entities/monsters/fixture_wolf_lvl2.w2ent";
@@ -56,7 +57,6 @@ export const HOUND_N = 0x20;
 export const BAT_N = 0x30;
 const ORPHAN_N = 0x40;
 export const CUT_N = 0x50;
-export const CUT_GUID = guidOf(CUT_N);
 export const WOLF_GUID = guidOf(WOLF_N);
 export const HOUND_GUID = guidOf(HOUND_N);
 export const BAT_GUID = guidOf(BAT_N);
@@ -68,43 +68,6 @@ export const WOLF_JOURNAL = `${BESTIARY}/fixture_wolf.journal`;
 export const HOUND_JOURNAL = `${BESTIARY}/fixture_hound.journal`;
 export const BAT_JOURNAL = `${BOB_BESTIARY}/fixture_bat.journal`;
 const FAMILY_JOURNAL = `${BESTIARY}/fixturebeasts.journal`;
-
-interface JournalEntry {
-  readonly className: string;
-  readonly properties: ReadonlyArray<FixtureProperty>;
-  readonly children?: ReadonlyArray<JournalEntry>;
-}
-
-// As `writeJournal` in quests.ts: chunk 0 the resource, then the entries in tree order.
-function writeJournal(root: JournalEntry, imports: ReadonlyArray<string> = []): Uint8Array {
-  const chunks: Array<FixtureChunk> = [
-    {
-      className: "CJournalResource",
-      properties: [prop("entry", "ptr:CJournalBase", { chunk: 1 })],
-    },
-  ];
-  const add = ({ className, properties, children = [] }: JournalEntry, parent: number): number => {
-    const index = chunks.length;
-    chunks.push({ className, parent, properties: [] });
-    const pointers = children.map((child) => ({ chunk: add(child, index) }));
-    chunks[index] = {
-      className,
-      parent,
-      properties: [
-        ...properties,
-        ...(pointers.length === 0
-          ? []
-          : [prop("children", "array:2,0,ptr:CJournalContainerEntry", pointers)]),
-      ],
-    };
-    return index;
-  };
-  add(root, 0);
-  return writeResource({
-    chunks,
-    imports: imports.map((path) => ({ path, className: "CEntityTemplate", flags: 0 })),
-  });
-}
 
 const base = (guid: string, tag: string, parent?: string): ReadonlyArray<FixtureProperty> => [
   prop("guid", "CGUID", guid),
@@ -139,6 +102,7 @@ const creature = (spec: CreatureFixture): Uint8Array => {
     ],
   });
   return writeJournal(
+    "ptr:CJournalBase",
     {
       className: "CJournalCreature",
       properties: [
@@ -180,13 +144,13 @@ const creature = (spec: CreatureFixture): Uint8Array => {
 export const paragraphGuid = (n: number, index: number): string => guidOf(n + 8 + index);
 
 const family = (guid: string, tag: string, name: number): Uint8Array =>
-  writeJournal({
+  writeJournal("ptr:CJournalBase", {
     className: "CJournalCreatureGroup",
     properties: [...base(guid, tag), prop("name", "LocalizedString", { stringId: name })],
   });
 
 // An add-on's link to a base family, as `ep2virt*.journal` stores it.
-const virtualFamily = writeJournal({
+const virtualFamily = writeJournal("ptr:CJournalBase", {
   className: "CJournalCreatureVirtualGroup",
   properties: [
     ...base(VIRTUAL_FAMILY_GUID, "FixtureVirtBeasts"),
@@ -793,13 +757,6 @@ export const BESTIARY_TEXTURES: ReadonlyArray<TextureFixture> = [
     WHITE,
   ),
 ];
-
-const resource = (path: string, bytes: Uint8Array) => ({
-  bundle: BUNDLE,
-  path,
-  compression: 1 as const,
-  bytes,
-});
 
 export const bestiaryPart: FixturePart = {
   resources: [
