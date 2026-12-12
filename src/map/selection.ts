@@ -24,6 +24,7 @@ import {
 } from "ol/transform";
 import { Schema } from "effect";
 import { QuestId, type Feature as AtlasFeature, type FeatureId, FloorId } from "../data/schema.ts";
+import type { PlanePoint } from "../interiors/model.ts";
 import {
   nudgeStart,
   OBJECTIVE_OVERLAY,
@@ -704,16 +705,16 @@ export function attachMapInteractions(
 // The resolution under which no two of the pins share a group: the least distance between two of
 // them on either axis, over the grouping distance; undefined when they all lie at one spot.
 export function separatingResolution(
-  members: ReadonlyArray<{ readonly position: { readonly x: number; readonly y: number } }>,
+  members: ReadonlyArray<{ readonly position: PlanePoint }>,
 ): number | undefined {
   let least = Number.POSITIVE_INFINITY;
-  for (const [index, { position: a }] of members.entries()) {
-    for (let next = index + 1; next < members.length; next++) {
-      const b = members[next]?.position;
-      if (b === undefined) continue;
+  const previous: PlanePoint[] = [];
+  for (const { position: a } of members) {
+    for (const b of previous) {
       const apart = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
       if (apart > 0) least = Math.min(least, apart);
     }
+    previous.push(a);
   }
   return Number.isFinite(least) ? least / CLUSTER_DISTANCE : undefined;
 }
@@ -721,7 +722,7 @@ export function separatingResolution(
 interface PinStop {
   readonly pin: AtlasFeature;
   readonly key: FeatureId;
-  readonly position: { readonly x: number; readonly y: number };
+  readonly position: PlanePoint;
 }
 
 function pinStopsInExtent(map: OlMap, extent: Extent): ReadonlyArray<PinStop> {
@@ -786,7 +787,7 @@ type Stop =
   | PinStop
   | {
       readonly key: string;
-      readonly position: { readonly x: number; readonly y: number };
+      readonly position: PlanePoint;
       readonly start: QuestId;
       readonly floor: FloorId | undefined;
     };
