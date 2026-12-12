@@ -476,6 +476,58 @@ test("a name takes a side inside the map's edges", async () => {
   expect(right).toBeLessThan(-40);
 });
 
+test("an ordinary name is measured once when it enters the render buffer", async () => {
+  const near = feature("near", "RescuingTown", 0, 0);
+  const far = feature("far", "RescuingTown", 200, 0);
+  const { map, layer, redraw } = await mount(DEFAULT, [near, far], true);
+  await redraw(() => map.getView().setResolution(0.25));
+  const measure = vi.spyOn(CanvasRenderingContext2D.prototype, "measureText");
+  try {
+    const { drawn } = drawPlaceNames(
+      map,
+      layer,
+      new Map([
+        [near.id, "Nearby Town"],
+        [far.id, "Distant Town"],
+      ]),
+    );
+    await drawn();
+    expect(await drawn()).toContain(near.id);
+    expect(measure).not.toHaveBeenCalledWith("Distant Town");
+    map.getView().beginInteraction();
+    map.getView().setResolution(0.125);
+    map.getView().setCenter([200, 0]);
+    expect(await drawn()).toContain(far.id);
+    map.getView().endInteraction();
+    await drawn();
+    expect(await drawn()).toContain(far.id);
+    expect(measure.mock.calls.filter(([text]) => text === "Distant Town")).toHaveLength(1);
+  } finally {
+    measure.mockRestore();
+  }
+});
+
+test("an empty view at a new zoom stops invalidating the last name placement", async () => {
+  const town = feature("town", "RescuingTown", 0, 0);
+  const { map, layer } = await mount(DEFAULT, [town], true);
+  const { drawn, names } = drawPlaceNames(map, layer, new Map([[town.id, "Town"]]));
+  await drawn();
+  expect(await drawn()).toContain(town.id);
+  map.getView().setResolution(0.125);
+  map.getView().setCenter([200, 0]);
+  await drawn();
+  expect(await drawn()).toEqual([]);
+  const revisions = () =>
+    names.group
+      .getLayers()
+      .getArray()
+      .map((layer) => layer.getRevision());
+  const settled = revisions();
+  map.renderSync();
+  map.renderSync();
+  expect(revisions()).toEqual(settled);
+});
+
 test("a name beyond the map's edge is placed too, so a pan brings it in before the view rests", async () => {
   const near = feature("near", "RoadSign", 0, 0);
   // 130 px past the right edge: every side of its name lies wholly outside the map.
@@ -1278,6 +1330,42 @@ test("new features keep the pins whose ids stay, in the new order, and drop the 
     true,
   ]);
   expect(groups(layer)).toEqual(["h"]);
+});
+
+test("moving the selection between clusters publishes only the completed groups", async () => {
+  const { layer } = await mount();
+  const source = layer.getSource()!;
+  const changes: Array<Array<string>> = [];
+  source.on("change", () => changes.push(groups(layer)));
+  setLayerSelection(layer, FEATURES[0]!.id);
+  setLayerSelection(layer, FEATURES[2]!.id);
+  setLayerSelection(layer, undefined);
+  expect(changes).toEqual([
+    ["a", "b", "cd", "f"],
+    ["ab", "c", "d", "f"],
+    ["ab", "cd", "f"],
+  ]);
+});
+
+test("a drag reuses the buffered replay and never reclusters or allocates new pin styles", async () => {
+  const { layer, map } = await mount(DEFAULT, [feature("a", "NoticeBoard", 0, 0)], true);
+  const source = layer.getSource()!;
+  const refresh = vi.spyOn(source, "refresh");
+  const style = vi.fn(layer.getStyleFunction()!);
+  layer.setStyle(style);
+  const view = map.getView();
+  view.beginInteraction();
+  for (let x = 1; x <= 32; x++) {
+    view.setCenter([x, 0]);
+    map.renderSync();
+  }
+  view.endInteraction();
+  map.renderSync();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(style).toHaveBeenCalledTimes(1);
+  layer.changed();
+  map.renderSync();
+  expect(style.mock.results[1]?.value).toBe(style.mock.results[0]?.value);
 });
 
 test("the grouped layer keeps its clusters within an eighth of an octave of a step, and clusters each level at its own resolution", async () => {

@@ -8,6 +8,7 @@ import VectorLayer from "ol/layer/Vector";
 import type Projection from "ol/proj/Projection";
 import Cluster, { type Options as ClusterOptions } from "ol/source/Cluster";
 import VectorSource from "ol/source/Vector";
+import type RBush from "ol/structs/RBush";
 import type Style from "ol/style/Style";
 import { plainGameText } from "../data/names.ts";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
@@ -283,17 +284,21 @@ class PinCluster extends Cluster<PinFeature> {
     this.motion = undefined;
     if (this.resolution === undefined) return;
     const old = this.selection;
-    if (old !== undefined) {
-      this.removeFeature(old.selected);
-      if (old.rest !== undefined) this.removeFeature(old.rest);
-      if (old.original !== undefined) this.addFeature(old.original);
-    }
     const next = this.selectedParts();
+    if (old === undefined && next === undefined) return;
+    // Notify the name layers once, with the complete selection and its remaining cluster.
+    if (old !== undefined) {
+      this.removeFeatureInternal(old.selected);
+      if (old.rest !== undefined) this.removeFeatureInternal(old.rest);
+      if (old.original !== undefined) this.addFeatureInternal(old.original);
+    }
     this.selection = next;
-    if (next === undefined) return;
-    if (next.original !== undefined) this.removeFeature(next.original);
-    if (next.rest !== undefined) this.addFeature(next.rest);
-    this.addFeature(next.selected);
+    if (next !== undefined) {
+      if (next.original !== undefined) this.removeFeatureInternal(next.original);
+      if (next.rest !== undefined) this.addFeatureInternal(next.rest);
+      this.addFeatureInternal(next.selected);
+    }
+    this.changed();
   }
 
   // Fast-clear drops old cluster features in O(1) instead of removing them one by one from the R-tree.
@@ -997,18 +1002,21 @@ export function pinsNear(
   resolution: number,
   rotation: number,
   tolerance: number,
+  snapshot?: RBush<Feature>,
 ): Array<FeatureLike> {
   const source = layer instanceof VectorLayer ? layer.getSource() : null;
   if (!(source instanceof Cluster)) return [];
+  const near = (extent: Extent) =>
+    snapshot?.getInExtent(extent) ?? source.getFeaturesInExtent(extent);
   const [left, top, right, bottom] = stateOf(layer).styles.reach();
   const [x = 0, y = 0] = coordinate;
   if (rotation !== 0) {
     // Sprites stay upright on a turned map, so their box reaches its farthest corner any way.
     const radius =
       (Math.hypot(Math.max(-left, right), Math.max(-top, bottom)) + tolerance) * resolution;
-    return source.getFeaturesInExtent([x - radius, y - radius, x + radius, y + radius]);
+    return near([x - radius, y - radius, x + radius, y + radius]);
   }
-  return source.getFeaturesInExtent([
+  return near([
     x - (right + tolerance) * resolution,
     y + (top - tolerance) * resolution,
     x + (tolerance - left) * resolution,
