@@ -271,7 +271,9 @@ test("pausing on a hub opens a card with its map's counts and found progress, be
   expect(card.element().contains(middle)).toBe(false);
 });
 
-test("with nothing found the card shows the world view's totals and fetches no region file", async () => {
+const HOVER_MANIFEST = "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json";
+
+test("the world view uses its totals and warms just one manifest for hubs sharing a region", async () => {
   const spy = serve(FILES);
   await openApp("/");
   const land = regions().getByRole("link", { name: "Fixture Land" });
@@ -287,7 +289,7 @@ test("with nothing found the card shows the world view's totals and fetches no r
   await expect.element(cardOf("Fixture Coast")).toBeVisible();
   // Opening the next hub's card closes the last one at once.
   expect(cardOf("Fixture Land").query()).toBeNull();
-  expect(requestedUrls(spy).filter((url) => url.includes("/regions/"))).toEqual([]);
+  expect(requestedUrls(spy).filter((url) => url.includes("/regions/"))).toEqual([HOVER_MANIFEST]);
 });
 
 test("a world view without totals counts from the region's files", async () => {
@@ -512,7 +514,7 @@ const markInAnotherTab = (key: string) => {
   dispatchEvent(new StorageEvent("storage", { key: "atlas.progress", newValue: value }));
 };
 
-test("the start page shows the game's completion and each region's in its card, with no region file or keys", async () => {
+test("the start page shows the game's completion and each region's in its card, with no pin file or keys", async () => {
   const spy = serve(COMPLETED);
   await openApp("/");
   const game = meter(en.completion.gameMeter);
@@ -543,7 +545,7 @@ test("the start page shows the game's completion and each region's in its card, 
   // A region the totals do not name shows no figure in the Other regions list.
   expect(meter(fill(en.completion.regionMeter, { name: "outdoor-only" })).query()).toBeNull();
   expect(requestedUrls(spy).filter((url) => url.includes("/regions/") || url === KEYS_URL)).toEqual(
-    [],
+    [HOVER_MANIFEST],
   );
 });
 
@@ -564,7 +566,7 @@ test("a place marked found raises the world view's figures, from the keys file a
     .toBe(figure(1));
   const urls = requestedUrls(spy);
   expect(urls.filter((url) => url === KEYS_URL)).toHaveLength(1);
-  expect(urls.filter((url) => url.includes("/regions/"))).toEqual([]);
+  expect(urls.filter((url) => url.includes("/regions/"))).toEqual([HOVER_MANIFEST]);
 });
 
 test("on a phone each region in the list shows its completion, which a mark raises", async () => {
@@ -611,7 +613,7 @@ test("when the keys file fails, a player with marks sees the totals alone, never
       completion: totalOnly,
     }),
   );
-  expect(requestedUrls(spy).filter((url) => url.includes("/regions/"))).toEqual([]);
+  expect(requestedUrls(spy).filter((url) => url.includes("/regions/"))).toEqual([HOVER_MANIFEST]);
 });
 
 test("when the totals file fails, the start page counts from the world view as without the files", async () => {

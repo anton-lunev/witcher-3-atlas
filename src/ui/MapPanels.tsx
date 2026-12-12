@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { LeftTab } from "../state/preferences.ts";
+import { useTabIntent } from "./prepare.ts";
 import { CONTROL_FRAME } from "./classes.ts";
 
 // The panels below 64 rem: one top row over the map, and the card, filters, journal and Gwent cards
@@ -109,6 +110,7 @@ export function PanelTabs(props: {
   readonly guide?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
+  const intent = useTabIntent();
   // The negative margin and padding leave room for a focused row's outline inside the scroller.
   const scroll =
     "-m-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain p-1 w3-scroll not-[[data-selected]]:hidden";
@@ -143,17 +145,32 @@ export function PanelTabs(props: {
           <span className={TAB_LABEL}>{t("layout.quests")}</span>
         </TabsTab>
         {props.gwent === undefined ? null : (
-          <TabsTab value="gwent" className={TAB} onClick={() => props.onValueChange("gwent")}>
+          <TabsTab
+            {...intent("gwent")}
+            value="gwent"
+            className={TAB}
+            onClick={() => props.onValueChange("gwent")}
+          >
             <span className={TAB_LABEL}>{t("gwent.checklist.tab")}</span>
           </TabsTab>
         )}
         {props.items === undefined ? null : (
-          <TabsTab value="items" className={TAB} onClick={() => props.onValueChange("items")}>
+          <TabsTab
+            {...intent("items")}
+            value="items"
+            className={TAB}
+            onClick={() => props.onValueChange("items")}
+          >
             <span className={TAB_LABEL}>{t("items.browse.tab")}</span>
           </TabsTab>
         )}
         {props.bestiary === undefined ? null : (
-          <TabsTab value="bestiary" className={TAB} onClick={() => props.onValueChange("bestiary")}>
+          <TabsTab
+            {...intent("bestiary")}
+            value="bestiary"
+            className={TAB}
+            onClick={() => props.onValueChange("bestiary")}
+          >
             <span className={TAB_LABEL}>{t("monster.browse.tab")}</span>
           </TabsTab>
         )}
@@ -256,8 +273,10 @@ export function LeftPanel(props: {
     (props.guide === undefined && props.value === "guide")
       ? "filters"
       : props.value;
+  const intent = useTabIntent();
   const tab = (id: LeftTab, label: string, keys?: string) => (
     <TabsTab
+      {...intent(id)}
       value={id}
       aria-keyshortcuts={keys}
       aria-expanded={id === value ? props.open : undefined}

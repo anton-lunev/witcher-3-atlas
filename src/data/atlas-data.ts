@@ -1,3 +1,4 @@
+import { canPrefetch as allowsPrefetch } from "./prefetch.ts";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Schedule, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -433,8 +434,10 @@ export function useDeferredDataAtom<A, E>(
   const [prefetched, setPrefetched] = useState<Atom.Atom<unknown>>();
   const active = immediate || prefetched === atom;
   useEffect(() => {
-    if (active || !canPrefetch) return;
-    const load = () => setPrefetched(atom);
+    if (active || !canPrefetch || !allowsPrefetch()) return;
+    const load = () => {
+      if (allowsPrefetch()) setPrefetched(atom);
+    };
     if (typeof requestIdleCallback !== "function") {
       const timer = setTimeout(load, IDLE_FALLBACK_MS);
       return () => clearTimeout(timer);

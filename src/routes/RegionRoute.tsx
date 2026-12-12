@@ -4,17 +4,12 @@ import { useGuide } from "../seo/page-atoms.ts";
 import { SeoArticle } from "../seo/SeoArticle.tsx";
 import { PAGE_GUTTER } from "../ui/classes.ts";
 import { useHydrated } from "../ui/hydrated.ts";
-import { loadPanelSheet } from "../ui/panel-sheet-loader.ts";
+import { loadMap } from "../ui/prepare.ts";
 
 const regionApi = getRouteApi("/$region");
 
 const LazyRegion = lazy(async () => {
-  const [region] = await Promise.all([
-    import("./Region.tsx"),
-    typeof matchMedia === "function" && matchMedia("(width < 64rem)").matches
-      ? loadPanelSheet()
-      : undefined,
-  ]);
+  const [region] = await loadMap();
   return { default: region.Region };
 });
 

@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useRegionIntent } from "../ui/prepare.ts";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
@@ -20,6 +21,7 @@ import { WorldView } from "../ui/WorldView.tsx";
 
 export function Home(): ReactNode {
   const { t } = useTranslation();
+  const intent = useRegionIntent();
   const entry = useDataAtom(entryAtom);
   const strings = useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom)));
   const worldView = useDataAtom(worldViewAtom);
@@ -59,7 +61,9 @@ export function Home(): ReactNode {
             {regions.map((region) => (
               <li key={region.id}>
                 <Button
-                  render={<Link to="/$region" params={{ region: region.id }} />}
+                  render={
+                    <Link to="/$region" {...intent(region.id)} params={{ region: region.id }} />
+                  }
                   className={TEXT_BUTTON}
                 >
                   {regionName(region, loadedStrings)}

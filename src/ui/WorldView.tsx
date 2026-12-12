@@ -1,3 +1,4 @@
+import { useRegionIntent } from "./prepare.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
@@ -693,6 +694,7 @@ function RegionList(props: {
   readonly items: ReadonlyArray<WorldPlace>;
   readonly completion: WorldCompletion;
 }): ReactNode {
+  const intent = useRegionIntent();
   const heading = useId();
   const tallies = props.completion.status === "ready" ? props.completion.tallies : undefined;
   return (
@@ -711,6 +713,7 @@ function RegionList(props: {
               render={
                 <Link
                   to="/$region"
+                  {...intent(item.region)}
                   params={{ region: item.region }}
                   search={item.hub?.camera ?? {}}
                 />
@@ -763,6 +766,7 @@ function HubLink(props: {
   readonly onOpenChange: (open: boolean) => void;
 }): ReactNode {
   const { t } = useTranslation();
+  const intent = useRegionIntent();
   const { shown, hit, origin, src } = props;
   const { hub } = shown;
   const [x, y, width, height] = hub.rest.box;
@@ -814,6 +818,7 @@ function HubLink(props: {
     return (
       <Link
         to="/$region"
+        {...intent(hub.region)}
         params={{ region: hub.region }}
         search={hub.camera ?? {}}
         aria-hidden="true"
@@ -834,7 +839,14 @@ function HubLink(props: {
       onOpenChange={(open) => props.onOpenChange(open)}
     >
       <HoverCardTrigger
-        render={<Link to="/$region" params={{ region: hub.region }} search={hub.camera ?? {}} />}
+        render={
+          <Link
+            to="/$region"
+            {...intent(hub.region)}
+            params={{ region: hub.region }}
+            search={hub.camera ?? {}}
+          />
+        }
         data-hub={hub.hub}
         className={className}
         style={style}

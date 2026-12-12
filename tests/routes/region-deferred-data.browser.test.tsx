@@ -97,6 +97,23 @@ describe("deferred herbs.json and gwent.json loading", () => {
     await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
   });
 
+  test("intent on the Items tab starts search once without changing the panel", async () => {
+    holdIdleCallbacks();
+    const spy = serve(DEFERRED_FILES);
+    await openApp("/fixture-land");
+    const tab = page.getByRole("tab", { name: en.items.browse.heading, exact: true });
+    await expect.element(tab).toBeVisible();
+    const searches = () => requestedUrls(spy).filter((url) => url === `/${atlas.search}`);
+    expect(searches()).toHaveLength(0);
+    tab.element().dispatchEvent(new Event("touchstart", { bubbles: true }));
+    await expect.poll(searches).toHaveLength(1);
+    await expect.element(tab).toHaveAttribute("aria-selected", "false");
+    await tab.hover();
+    await tab.click();
+    await expect.element(tab).toHaveAttribute("aria-selected", "true");
+    expect(searches()).toHaveLength(1);
+  });
+
   test("herbs.json loads immediately when the Herbs section is opened", async () => {
     holdIdleCallbacks();
     const spy = serve(DEFERRED_FILES);

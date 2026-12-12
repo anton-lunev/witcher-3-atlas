@@ -6,7 +6,7 @@ export type SaveUi = typeof import("./lazy-save-ui.ts");
 let loaded: SaveUi | undefined;
 let loading: Promise<SaveUi> | undefined;
 
-const loadSaveUi = (): Promise<SaveUi> => {
+export const loadSaveUi = (): Promise<SaveUi> => {
   loading ??= import("./lazy-save-ui.ts").then((mod) => {
     loaded = mod;
     return mod;

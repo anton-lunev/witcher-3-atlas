@@ -318,6 +318,8 @@ test("only identical resistance ranges share a row and a range ending at 100% is
 });
 
 test("without a save the bestiary text shows its first paragraph until spoilers are shown", async () => {
+  await page.viewport(1280, 1440);
+  onTestFinished(() => page.viewport(414, 896));
   await i18nReady;
   const value = registry();
   const view = await render(

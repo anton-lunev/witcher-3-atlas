@@ -16,7 +16,9 @@ import type { AtlasEntry } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { progressFileOf, splitProgress } from "../saves/progress.ts";
 import { SaveImportContext, type ImportState } from "../saves/save-import-context.ts";
-import { useSaveUi } from "../saves/use-save-ui.ts";
+import { onIntent } from "../data/prefetch.ts";
+import { warm } from "./prepare.ts";
+import { loadSaveUi, useSaveUi } from "../saves/use-save-ui.ts";
 import {
   clearProgressFileAtom,
   restoreSavesAtom,
@@ -51,6 +53,7 @@ export function ProgressSettings(props: {
       }}
     >
       <DialogTrigger
+        {...onIntent(() => warm(loadSaveUi()))}
         aria-label={t("progress.settings")}
         className={`${CONTROL} w3-sel-map relative w-full cursor-pointer px-1.5 pt-px transition-colors ease-out`}
       >

@@ -203,6 +203,7 @@ import { Attribution } from "../ui/Attribution.tsx";
 import { useLayout } from "../ui/layout.ts";
 import { HALF, LeftPanel, MapTopRow, PanelTabs, PEEK, type PanelTab } from "../ui/MapPanels.tsx";
 import type { PanelSheetProps } from "../ui/PanelSheet.tsx";
+import { loadItemPanels, loadBestiary, loadEntry } from "../ui/prepare.ts";
 import { getLoadedPanelSheet, loadPanelSheet } from "../ui/panel-sheet-loader.ts";
 import { FollowPlayer } from "../saves/FollowPlayer.tsx";
 import { useCopyLink } from "../state/useCopyLink.ts";
@@ -210,13 +211,10 @@ import { CopyLinkStatus } from "../ui/CopyLinkStatus.tsx";
 import { PlayerMarker } from "../saves/PlayerMarker.tsx";
 
 // One lazy chunk for item browsing, item sources and merchant/container details.
-const loadItemPanels = () => import("../items/lazy-panels.ts");
 const LazyItemBrowser = lazy(() => loadItemPanels().then((mod) => ({ default: mod.ItemBrowser })));
-const LazyEntryDialog = lazy(() =>
-  import("../seo/EntryDialog.tsx").then((mod) => ({ default: mod.EntryDialog })),
-);
+const LazyEntryDialog = lazy(() => loadEntry().then((mod) => ({ default: mod.EntryDialog })));
 const LazyBestiaryBrowser = lazy(() =>
-  import("../monsters/BestiaryBrowser.tsx").then((mod) => ({ default: mod.BestiaryBrowser })),
+  loadBestiary().then((mod) => ({ default: mod.BestiaryBrowser })),
 );
 const LazyItemSourcesPanel = lazy(() =>
   loadItemPanels().then((mod) => ({ default: mod.ItemSourcesPanel })),

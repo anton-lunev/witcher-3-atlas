@@ -1,3 +1,4 @@
+import { useRegionIntent } from "./prepare.ts";
 import { Link } from "@tanstack/react-router";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
@@ -20,6 +21,7 @@ export function RegionSwitcher(props: {
   readonly strings: StringsFile | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
+  const intent = useRegionIntent();
   const [opened, setOpened] = useState(false);
   const ratio = usePixelRatio();
   const nameTitle = useTruncatedTitle(props.name);
@@ -69,6 +71,7 @@ export function RegionSwitcher(props: {
                 render={
                   <Link
                     to="/$region"
+                    {...intent(region)}
                     params={{ region }}
                     search={hub?.camera ?? {}}
                     aria-current={current ? "page" : undefined}

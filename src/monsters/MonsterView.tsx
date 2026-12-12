@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { entryIntent, useRegionIntent } from "../ui/prepare.ts";
 import { Button } from "@ui-sdk/react/button";
 import { Link } from "@tanstack/react-router";
 import { useId, type ReactNode, type Ref } from "react";
@@ -36,6 +37,7 @@ export function MonsterView(props: {
   const loot = successOf(useDataAtom(lootAtom));
   const save = useAtomValue(saveBestiaryAtom);
   const known = useAtomValue(knownBestiaryAtom);
+  const intent = useRegionIntent();
   const headingId = useId();
   const { index, region, strings } = props;
   const entry = index?.entries.get(props.id);
@@ -89,6 +91,7 @@ export function MonsterView(props: {
           <Button
             className={TEXT_BUTTON}
             aria-label={t("monster.full.openOf", { name })}
+            {...entryIntent}
             disabled={props.onEntry === undefined}
             onClick={(event) => props.onEntry?.(props.id, event.currentTarget)}
           >
@@ -119,6 +122,7 @@ export function MonsterView(props: {
                     render={
                       <Link
                         to="/$region"
+                        {...intent(listed.id)}
                         params={{ region: listed.id }}
                         search={parseRegionSearch({ monster: props.id })}
                       />
