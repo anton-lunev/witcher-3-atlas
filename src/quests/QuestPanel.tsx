@@ -223,7 +223,7 @@ export function QuestDetailHeader(props: {
       </h2>
       {/* The difficulty field, white as the journal draws it without a player level. */}
       {props.level === undefined ? null : (
-        <p className="relative text-w3-title w3-type-counter">{props.level}</p>
+        <p className="relative mt-w3-heading text-w3-title w3-type-counter">{props.level}</p>
       )}
       <div className="absolute top-1 right-1 flex">
         {props.check}

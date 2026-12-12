@@ -34,6 +34,8 @@ export const DETAIL_LINK = `${LINK_TARGET} text-start text-w3-quest underline un
 export const QUIET_LINK =
   "cursor-pointer text-w3-quiet underline transition-colors ease-out hover:text-w3-bright";
 
+export const NAV_LINK = `${QUIET_LINK} pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center`;
+
 export const QUIET_TEXT = "w3-type-body text-w3-sub";
 export const SECTION_HEADING = "text-w3-title w3-type-counter";
 export const SUB_TEXT = "text-w3-sub";

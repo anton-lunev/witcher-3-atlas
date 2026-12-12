@@ -23,7 +23,7 @@ const EASE = "transition-colors ease-out";
 const CHOICE = {
   browse: `w3-sel-map ${CHOOSE} ${EASE} aria-[current=true]:bg-w3-row-hover`,
   action: `${CHOOSE} ${EASE} text-start hover:text-w3-bright pointer-coarse:min-h-11`,
-  item: `${CHOOSE} ${EASE} text-start`,
+  item: `${CHOOSE} ${EASE} text-start pointer-coarse:min-h-11`,
   disclosure: `w3-sel-map ${CHOOSE} ${EASE} pointer-coarse:min-h-11`,
   cluster: `w3-sel-map ${CHOOSE} focus-visible:after:visible`,
   result: `w3-sel-map ${CHOOSE} ${EASE} min-h-8.75 wrap-anywhere hover:text-w3-bright data-[highlighted]:after:visible pointer-coarse:min-h-11`,

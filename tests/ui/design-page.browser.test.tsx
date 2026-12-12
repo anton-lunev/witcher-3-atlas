@@ -100,6 +100,31 @@ afterEach(() => {
   restoreUrl();
 });
 
+test("Home, dense checks and the compact picker have 44 px touch targets", async () => {
+  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  try {
+    await openApp("/design");
+    await expect.element(heading()).toBeVisible();
+    const home = page.getByRole("link", { name: en.nav.home }).element();
+    const check = box("check/dense/off")[0]!.querySelector('[role="checkbox"]')!;
+    const label = check.closest("label")!;
+    const picker = page.getByRole("combobox", { name: en.save.pickerCompact }).element();
+    for (const control of [home, label, picker]) {
+      const { width, height } = control.getBoundingClientRect();
+      expect.soft(width, control.tagName).toBeGreaterThanOrEqual(43.5);
+      expect.soft(Math.abs(height - 44), control.tagName).toBeLessThanOrEqual(0.5);
+    }
+    const centre = (element: Element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.left + rect.width / 2;
+    };
+    expect(Math.abs(centre(check) - centre(label))).toBeLessThanOrEqual(0.5);
+    expect(getComputedStyle(home).textDecorationLine).toBe("underline");
+  } finally {
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  }
+});
+
 test("the components page shows its heading", async () => {
   await openApp("/design");
   await expect.element(heading()).toBeVisible();

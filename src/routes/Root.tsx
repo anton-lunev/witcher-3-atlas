@@ -42,13 +42,24 @@ function usePageHead(page: SeoPage | undefined, ownTitle: boolean): void {
   }, [page, app, ownTitle]);
 }
 
+function pressTarget(target: Element): Element | null {
+  const direct = target.closest(
+    'button:enabled, a[href], [role="option"], [role="menuitem"], [role="menuitemradio"]',
+  );
+  if (direct !== null) return direct;
+  const control = target.closest("label")?.control;
+  return control?.matches(
+    'button:enabled[role="checkbox"]:not([aria-disabled="true"], [aria-readonly="true"])',
+  )
+    ? control
+    : null;
+}
+
 // A quick tap can start and end between paints, before :active has drawn a single frame.
 function showTouchPress(event: PointerEvent): void {
   if (event.pointerType !== "touch" || !event.isPrimary || !(event.target instanceof Element))
     return;
-  const control = event.target.closest(
-    'button:enabled, a[href], [role="option"], [role="menuitemradio"]',
-  );
+  const control = pressTarget(event.target);
   if (control === null) return;
   control.setAttribute("data-touch-press", "");
   requestAnimationFrame(() =>
@@ -77,8 +88,7 @@ export function Root(): ReactNode {
       <div
         onPointerDownCapture={showTouchPress}
         onPointerCancelCapture={({ target }) => {
-          if (target instanceof Element)
-            target.closest("[data-touch-press]")?.removeAttribute("data-touch-press");
+          if (target instanceof Element) pressTarget(target)?.removeAttribute("data-touch-press");
         }}
         className="group/root flex min-h-dvh flex-col has-[.atlas-map]:pb-8 max-[26rem]:has-[.atlas-map]:pb-12"
       >

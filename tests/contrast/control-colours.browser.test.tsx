@@ -71,7 +71,7 @@ test("map controls and both browsers use the shared fill, edge and label colour"
   const overview = page.getByRole("button", { name: en.overview.show }).element();
   expect(getComputedStyle(overview).backgroundColor).toBe(token("control-fill"));
   assertControl(
-    page.getByRole("tablist", { name: en.layout.choose }).element(),
+    page.getByRole("tablist", { name: en.layout.choose }).element().closest(".w3-frame")!,
     page.getByRole("tab", { name: en.items.browse.heading }).element(),
   );
 

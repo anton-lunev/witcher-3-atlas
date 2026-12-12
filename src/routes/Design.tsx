@@ -30,7 +30,7 @@ import { shortcuts } from "../shortcuts/registry.ts";
 import { KeyHint, ShortcutCheckRow, ShortcutHelpPanel } from "../shortcuts/ShortcutHelp.tsx";
 import { ActionRow } from "../ui/ActionRow.tsx";
 import { CheckControl } from "../ui/CheckControl.tsx";
-import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, QUIET_LINK } from "../ui/classes.ts";
+import { NOTICE, PAGE_GUTTER, PAGE_HEADING, PANEL, NAV_LINK } from "../ui/classes.ts";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { FeatureCard } from "../ui/FeatureCard.tsx";
 import { FilterField, TextField } from "../ui/FilterField.tsx";
@@ -93,7 +93,7 @@ export function Design(): ReactNode {
   return (
     <div className={`${PAGE_GUTTER} flex flex-col gap-6`}>
       <div>
-        <ButtonPrimitive render={<Link to="/" />} className={QUIET_LINK}>
+        <ButtonPrimitive render={<Link to="/" />} className={NAV_LINK}>
           {t("nav.home")}
         </ButtonPrimitive>
         <h2 className={PAGE_HEADING}>{t("design.title")}</h2>

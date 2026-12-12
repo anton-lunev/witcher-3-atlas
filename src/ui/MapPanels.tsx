@@ -41,11 +41,30 @@ export const HALF: SnapPoint = 0.5;
 // The game menu's tab: its label colour at rest, its band and a black label when selected, no pulse
 // and widths from the labels, not the selection, so a change of tab moves nothing (docs/ui.md section 12).
 const TAB =
-  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 pointer-coarse:min-w-11 flex-auto portrait:basis-[min-content] cursor-pointer items-center justify-center px-1 lg:min-w-min pt-px text-center text-w3-control-text w3-type-panel-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
+  "w3-tab flex h-10 pointer-coarse:h-11 min-w-0 pointer-coarse:min-w-11 flex-auto portrait:shrink-0 portrait:basis-[min-content] cursor-pointer items-center justify-center px-1 lg:min-w-min pt-px text-center text-w3-control-text w3-type-panel-tab transition-colors ease-out not-aria-selected:hover:bg-w3-row-hover not-aria-selected:hover:text-w3-bright aria-selected:text-black";
 const TAB_LABEL = "min-w-0 wrap-break-word leading-none lg:wrap-normal";
 // In the side panel, labels too long for one row wrap to a second; elsewhere a panel or the sheet's
 // peek sits one tab row below.
-const TAB_LIST = `${CONTROL_FRAME} flex shrink-0 side:flex-wrap gap-1 p-[calc(--spacing(1)-var(--w3-line))]`;
+const TAB_LIST =
+  "-m-px flex gap-1 overflow-x-auto overscroll-x-contain scroll-px-1 p-1 [scrollbar-width:none] side:flex-wrap";
+
+// Focus can move before a deferred panel is selected. Keep the sheet itself still.
+const TAB_SCROLL = { block: "nearest", inline: "nearest", container: "nearest" } as const;
+
+function TabStrip({
+  frameClassName = "",
+  ...props
+}: ComponentProps<typeof TabsList> & { readonly frameClassName?: string }): ReactNode {
+  return (
+    <div className={`${CONTROL_FRAME} min-w-0 shrink-0 ${frameClassName}`}>
+      <TabsList
+        {...props}
+        className={TAB_LIST}
+        onFocus={({ target }) => target.scrollIntoView(TAB_SCROLL)}
+      />
+    </div>
+  );
+}
 
 export function MapTopRow(props: {
   readonly start: ReactNode;
@@ -153,9 +172,9 @@ export function PanelTabs(props: {
         if (tab === "items" || tab === "bestiary" || tab === "gwent") details.cancel();
         if (tab !== null) props.onValueChange(tab);
       }}
-      className="flex min-h-0 flex-1 flex-col gap-2.5"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5"
     >
-      <TabsList ref={props.listRef} aria-label={t("layout.choose")} className={TAB_LIST}>
+      <TabStrip ref={props.listRef} aria-label={t("layout.choose")}>
         {props.card === undefined ? null : (
           <TabsTab value="card" className={TAB} onClick={() => props.onValueChange("card")}>
             <span className={TAB_LABEL}>{t("layout.card")}</span>
@@ -215,7 +234,7 @@ export function PanelTabs(props: {
             <span className={TAB_LABEL}>{t("seo.guide.tab")}</span>
           </TabsTab>
         )}
-      </TabsList>
+      </TabStrip>
       {props.card === undefined ? null : (
         <TabsPanel value="card" keepMounted className={scroll} onFocus={props.onPanelFocus}>
           {props.card}
@@ -358,11 +377,11 @@ export function LeftPanel({
       }}
       className="contents"
     >
-      <TabsList
+      <TabStrip
         ref={listRef}
         data-map-cover="left"
         aria-label={t("layout.choose")}
-        className={`${TAB_LIST} ${props.listClassName}`}
+        frameClassName={props.listClassName}
       >
         {tab("filters", t("filters.heading"))}
         {tab("quests", t("quests.heading"), props.questKeys)}
@@ -370,7 +389,7 @@ export function LeftPanel({
         {props.items === undefined ? null : tab("items", t("items.browse.heading"))}
         {props.bestiary === undefined ? null : tab("bestiary", t("monster.browse.tab"))}
         {props.guide === undefined ? null : tab("guide", t("seo.guide.tab"))}
-      </TabsList>
+      </TabStrip>
       {panel("filters", props.filters)}
       {panel("quests", props.quests)}
       {props.gwent === undefined ? null : panel("gwent", props.gwent)}

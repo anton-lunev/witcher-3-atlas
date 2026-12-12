@@ -316,7 +316,7 @@ function Overview({ region }: { readonly region: LoadedRegion }): ReactNode {
       />
       <Button
         aria-label={t("overview.centre")}
-        className="absolute inset-0 touch-none cursor-crosshair active:cursor-grabbing focus-visible:-outline-offset-4"
+        className="absolute inset-0 touch-none cursor-crosshair border border-transparent transition-colors ease-out hover:border-w3-bright active:cursor-grabbing focus-visible:-outline-offset-4"
         onClick={(event) => {
           if (event.detail === 0) view.setCenter(getCenter(extent));
         }}

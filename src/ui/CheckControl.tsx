@@ -30,7 +30,7 @@ const checkControl = cva(ROW, {
       dialog: `${CONTROL} ${HOVER_BOX} flex max-w-full gap-2.75 ${CONTROL_PAD_X} ${ART_FOCUS} ${FRAMED_FOCUS}`,
       action: `${CONTROL} ${CONTROL_GAP} ${CONTROL_PAD_X} ${FOUND}`,
       // A dense row's lone box sits in the middle of its frame (docs/ui.md §9.6).
-      dense: `${FILTER_CONTROL} min-h-8.75 border border-w3-frame w3-type-counter px-1.25 ${FOUND}`,
+      dense: `${FILTER_CONTROL} min-h-8.75 pointer-coarse:min-w-11 justify-center border border-w3-frame w3-type-counter px-1.25 ${FOUND}`,
     },
     size: {
       default: "",
