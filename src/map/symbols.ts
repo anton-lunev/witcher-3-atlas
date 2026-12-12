@@ -323,6 +323,7 @@ export const pictureIcon = (
   image: HTMLImageElement | HTMLCanvasElement,
   picture: Pick<PinPicture, "width" | "anchor">,
   opacity = 1,
+  declutterMode?: DeclutterMode,
 ): Icon => {
   const width = image instanceof HTMLCanvasElement ? image.width : image.naturalWidth;
   const height = image instanceof HTMLCanvasElement ? image.height : image.naturalHeight;
@@ -335,6 +336,7 @@ export const pictureIcon = (
     anchorYUnits: "pixels",
     scale: 1 / perCss,
     opacity,
+    declutterMode,
   });
 };
 

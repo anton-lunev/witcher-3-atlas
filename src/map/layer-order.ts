@@ -11,5 +11,7 @@ export const HIGHLIGHT_LABEL_LAYER_Z = OBJECTIVE_LAYER_Z + 1;
 export const PLACE_LABEL_LAYER_Z = PIN_LAYER_Z - 1;
 // Pins a view asks for (an item's sources) over the other pins, under the fast-travel names.
 export const HIGHLIGHT_PIN_LAYER_Z = PIN_LAYER_Z + 0.5;
-// The save's player marker over every pin, under the names and quest marks (docs/ui.md 6.26).
+// The save's player marker over every pin; in the names' overlap group, so drawn after them (docs/ui.md 6.26).
 export const PLAYER_LAYER_Z = HIGHLIGHT_PIN_LAYER_Z + 0.25;
+// The overlap group of the place names and the player marker, which names give way to.
+export const NAME_DECLUTTER = "place-names";

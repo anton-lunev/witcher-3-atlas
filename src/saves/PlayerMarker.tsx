@@ -13,8 +13,9 @@ import {
 import { useTranslation } from "react-i18next";
 import type { RegionId } from "../data/schema.ts";
 import { useMap } from "../map/MapContext.ts";
+import { refreshWhenMapTokensReady } from "../map/tokens.ts";
 import { artFile, artScale, usePixelRatio } from "../ui/gameUi.tsx";
-import { createPlayerLayer, type PlayerArt, setPlayer } from "./player-layer.ts";
+import { createPlayerLayer, playerArt, setPlayer } from "./player-layer.ts";
 import { shownSaveAtom } from "./save-view.ts";
 
 const PLAYER_SYMBOL = "Player";
@@ -29,8 +30,7 @@ const playerArtAtom = Atom.family((scale: number) =>
         const image = new Image();
         image.src = `${import.meta.env.BASE_URL}${artFile(symbol.map.files, scale)}`;
         yield* Effect.tryPromise(() => image.decode());
-        const art: PlayerArt = { picture: symbol.map, image };
-        return art;
+        return playerArt(image, symbol.map);
       }).pipe(Effect.orElseSucceed(() => undefined)),
     )
     .pipe(Atom.setIdleTTL(MANIFEST_IDLE)),
@@ -59,12 +59,12 @@ export function PlayerMarker(props: { readonly region: RegionId }): null {
   const y = drawn ? player.y : undefined;
   const yaw = drawn ? player.yaw : undefined;
   useEffect(() => {
-    setPlayer(
-      layer,
-      x === undefined || y === undefined || yaw === undefined ? undefined : { x, y, yaw },
-      art,
-      label,
-    );
+    const spot =
+      x === undefined || y === undefined || yaw === undefined ? undefined : { x, y, yaw };
+    const draw = () => setPlayer(layer, spot, art, label);
+    draw();
+    if (spot !== undefined && document.fonts.status === "loading")
+      return refreshWhenMapTokensReady(draw);
   }, [layer, x, y, yaw, art, label]);
   return null;
 }
