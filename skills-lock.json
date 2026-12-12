@@ -36,10 +36,10 @@
       "sourceType": "github"
     },
     "playwright-trace": {
-      "commit": "be480cb5adbb37990e8c7042025ae2dedfdc330a",
-      "computedHash": "5c338e0835a331bfaddda23f465574293aa9beca56f45e8deed49d53fcd35581",
+      "commit": "3c14ce782706e0a5c474a7034e5eafbd4fe0b7a4",
+      "computedHash": "210d363420d7215e7e54bfdd236fbac85e0945d40176c06c8ba32a42b9e4c1d6",
       "installMode": "copy",
-      "ref": "v1.65.2",
+      "ref": "v1.66.0",
       "skillPath": "packages/playwright-core/src/tools/skills/playwright-trace/SKILL.md",
       "source": "microsoft/playwright",
       "sourceType": "github"

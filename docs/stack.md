@@ -6,7 +6,7 @@ Decided 2026-12-07, except where a section gives another date. Versions are the 
 
 | Area | Choice | Version checked |
 |---|---|---|
-| App shell | Vite single-page app with React | `vite` 8.4.1, `react` 19.3.1 |
+| App shell | Vite single-page app with React | `vite` 8.4.2, `react` 19.3.1 |
 | Language | TypeScript for the app, the extractor and the tile builder | `typescript` 7.0.2 |
 | Automatic memoization | React Compiler, Rust port. Experimental | `oxc-transform-react` 0.156.0 through `@vitejs/plugin-react` 6.3.1 |
 | Routing and URL state | TanStack Router | `@tanstack/react-router` 1.171.0 |
@@ -14,11 +14,11 @@ Decided 2026-12-07, except where a section gives another date. Versions are the 
 | Loading data | Browser `fetch` inside one Effect service, decoded with the manifest schemas, read in React through atoms | `effect` 4.2.1, `@effect/atom-react` 4.2.1 |
 | Storing data | URL for view state, `localStorage` for preferences, IndexedDB for the save-folder handle | `@effect/platform-browser` 4.2.1, `idb-keyval` 6.3.0 |
 | Map | OpenLayers | `ol` 10.11.0 |
-| Atlas UI translations | i18next, native JSON format | `i18next` 27.2.11, `react-i18next` 18.0.3, `i18next-resources-to-backend` 1.3.0, `i18next-cli` 1.97.0 |
+| Atlas UI translations | i18next, native JSON format | `i18next` 27.2.12, `react-i18next` 18.0.3, `i18next-resources-to-backend` 1.3.1, `i18next-cli` 1.98.0 |
 | Lint and format | oxlint and oxfmt. No ESLint | `oxlint` 1.97.0, `oxfmt` 0.82.0 |
 | Logic tests | Vitest in Node, with `@effect/vitest` | `vitest` 5.1.2 |
-| Component, map and storage tests | Vitest Browser Mode in headless Chromium | `@vitest/browser-playwright` 5.1.2, `vitest-browser-react` 2.3.0, `playwright` 1.65.2 |
-| End-to-end and performance tests | Playwright Test against the built app | `@playwright/test` 1.65.2 |
+| Component, map and storage tests | Vitest Browser Mode in headless Chromium | `@vitest/browser-playwright` 5.1.2, `vitest-browser-react` 2.3.0, `playwright` 1.66.0 |
+| End-to-end and performance tests | Playwright Test against the built app | `@playwright/test` 1.66.0 |
 | Search | MiniSearch with the atlas's own text normalisation, index built in the browser | `minisearch` 7.2.0 |
 | Keyboard shortcuts | TanStack Hotkeys. Beta. See Keyboard shortcuts | `@tanstack/react-hotkeys` 0.35.0, which pins `@tanstack/hotkeys` 0.47.0 |
 | Package manager | pnpm, settings in `pnpm-workspace.yaml`. See Package manager | `pnpm` 12.26.0 |
@@ -446,7 +446,7 @@ The owner asked on 2026-12-08 for agent skills for the stack's libraries. They l
 | `i18n-best-practices` | `i18next/i18n-best-practices` at `b37816a` | One file |
 | `react-hotkeys`, `hotkeys-core`, `app-hotkeys` | `TanStack/hotkeys` at `5c8f92f`, identical to the skills inside npm 0.35.0 and 0.47.0 | Its line that runs `npx @tanstack/intent@latest load` is not followed |
 | `vitest` | `antfu/skills` at `891e327`, written from Vitest 5.1 documentation | One example uses the old browser-provider form |
-| `playwright-trace` | `microsoft/playwright` at tag `v1.65.2` | Its commands were rewritten from `npx playwright trace` to `pnpm exec playwright trace` |
+| `playwright-trace` | `microsoft/playwright` at tag `v1.66.0` | Its commands were rewritten from `npx playwright trace` to `pnpm exec playwright trace` |
 | `shadcn` | `shadcn-ui/ui` at `c666d3c` | Changed locally, see below |
 | `ui-sdk` | Copied unchanged from `node_modules/@ui-sdk/core/skills/ui-sdk` of `@ui-sdk/core` 0.1.0-beta.24, the pinned version, whose files the lockfile's integrity hash covers. Not in `skills-lock.json` | Added on 2026-12-09 at the owner's request. `AGENTS.md` lists what this project overrides. To update it, copy the folder again after the package is updated and read the diff |
 
