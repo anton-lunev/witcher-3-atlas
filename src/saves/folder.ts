@@ -453,18 +453,11 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           : once;
       };
 
-      const keyFile = (file: File) => ({
-        file: file.name,
-        size: file.size,
-        modified: file.lastModified,
-      });
       const recordRead = (file: File, snapshot: SaveSnapshot) =>
-        Effect.flatMap(join.regions, (regions) =>
-          record(keyFile(file), {
-            _tag: "Read",
-            label: labelOf(snapshot, file, { regionsByWorld: regions }),
-          }),
-        );
+        Effect.flatMap(join.regions, (regions) => {
+          const label = labelOf(snapshot, file, { regionsByWorld: regions });
+          return record(label, { _tag: "Read", label });
+        });
 
       const sourceOf = (file: File, snapshot: SaveSnapshot, imported: boolean) =>
         Effect.gen(function* () {
