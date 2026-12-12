@@ -10,7 +10,6 @@ import {
   allQuestsAtom,
   failureOf,
   featuresAtom,
-  interiorsAtom,
   legendAtom,
   questsAtom,
   regionAtom,
@@ -20,7 +19,9 @@ import {
 } from "../../src/data/atlas-data.ts";
 import { LocaleTag, RegionId, StringId } from "../../src/data/schema.ts";
 import { joinIndexAtom } from "../../src/saves/save-store.ts";
-import { requestedUrls, serve } from "../browser.ts";
+import { manifestOf, requestedUrls, serve } from "../browser.ts";
+import { FIXTURE_INTERIORS } from "../builders.ts";
+import { index as quests } from "../quests/data.ts";
 
 const region = (id: string): RegionId => Schema.decodeSync(RegionId)(id);
 const locale = (tag: string): LocaleTag => Schema.decodeSync(LocaleTag)(tag);
@@ -44,21 +45,14 @@ const ENTRY = {
   coverage: "data/coverage.cccccccccccccccc.json",
   legend: "data/legend.eeeeeeeeeeeeeeee.json",
 };
-const MANIFEST = {
-  id: "fixture-land",
-  gameWorld: "fixture_land",
-  bounds: { minX: -256, minY: -256, maxX: 256, maxY: 256 },
-  layers: [],
-  controlPoints: [],
-  files: { features: "features.dddddddddddddddd.json" },
-};
+const MANIFEST = manifestOf("fixture-land", []);
 const FEATURES = { region: "fixture-land", features: [] };
 const STRINGS = { locale: "en", strings: { "9000000": "Fixture Land" } };
 
 const ALL = {
   "/atlas.json": ENTRY,
   [MANIFEST_URL]: MANIFEST,
-  "/data/regions/fixture-land/features.dddddddddddddddd.json": FEATURES,
+  "/data/regions/fixture-land/features.0000000000000000.json": FEATURES,
   "/data/strings/en.bbbbbbbbbbbbbbbb.json": STRINGS,
 };
 const urls = (spy: ReturnType<typeof serve>): Array<string> => requestedUrls(spy).toSorted();
@@ -72,42 +66,20 @@ const withData = <A, E>(read: (data: AtlasData["Service"]) => Effect.Effect<A, E
   );
 const show = (node: ReactNode) =>
   render(<RegistryContext.Provider value={AtomRegistry.make()}>{node}</RegistryContext.Provider>);
-const FIRST = "first";
-const SECOND = "second";
 const LEGEND_URL = "/data/legend.eeeeeeeeeeeeeeee.json";
 const INTERIORS_URL = "/data/regions/fixture-land/interiors.ffffffffffffffff.json";
 const LEGEND = {
   pinTypes: [{ pinType: "RoadSign", nameStringId: "9000201" }, { pinType: "Whetstone" }],
   categories: [{ id: "general" }],
 };
-const INTERIORS = {
-  region: "fixture-land",
-  interiors: [
-    {
-      id: "C0000000-00000000-00000000-00000001",
-      kind: "entity",
-      tags: [],
-      position: { x: -80, y: -100, z: -5 },
-      expansion: "base",
-      floors: [],
-      entrances: [],
-      source: {
-        bundle: "startup.bundle",
-        depotPath: "levels/fixture_land/caves/cave.w2l",
-        recordIndex: 1,
-        contentHash: "0123456789abcdef",
-      },
-      evidence: { placement: "entity-position", footprint: "stored", entrances: "position" },
-    },
-  ],
-};
-const WITH_INTERIORS = {
+const QUESTS_URL = "/data/regions/fixture-land/quests.0123456789abcdef.json";
+const WITH_QUESTS = {
   ...ALL,
   [MANIFEST_URL]: {
     ...MANIFEST,
-    files: { ...MANIFEST.files, interiors: "interiors.ffffffffffffffff.json" },
+    files: { ...MANIFEST.files, quests: "quests.0123456789abcdef.json" },
   },
-  [INTERIORS_URL]: INTERIORS,
+  [QUESTS_URL]: quests,
 };
 
 function Region({ id, label }: { id: RegionId; label: string }) {
@@ -152,39 +124,17 @@ function Legend({ label }: { label: string }) {
     : `${label}: waiting`;
   return <p>{text}</p>;
 }
-function Interiors({ id }: { id: RegionId }) {
-  const result = useDataAtom(interiorsAtom(id));
-  const text = AsyncResult.isSuccess(result)
-    ? `interiors: ${result.value.interiors.length} in ${result.value.region}`
-    : "interiors: waiting";
-  return <p>{text}</p>;
-}
-
-function Quests({ id }: { id: RegionId }) {
-  const result = useDataAtom(questsAtom(id));
-  const text = AsyncResult.isSuccess(result)
-    ? `quests: ${result.value.region} ${result.value.quests.length}`
-    : "quests: waiting";
-  return <p>{text}</p>;
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("the map, journal and save join share the same active region files", async () => {
-  const quests = "quests.0123456789abcdef.json";
-  const questUrl = "/data/regions/fixture-land/" + quests;
-  const spy = serve({
-    ...ALL,
-    [MANIFEST_URL]: { ...MANIFEST, files: { ...MANIFEST.files, quests } },
-    [questUrl]: { region: "fixture-land", quests: [] },
-  });
+test("the map, journal and save join load quests beside the manifest and share region files", async () => {
+  const spy = serve(WITH_QUESTS);
   const registry = AtomRegistry.make();
   try {
     const features = featuresAtom(region("fixture-land"));
     registry.mount(features);
-    await Effect.runPromise(
+    const [, activeQuests] = await Effect.runPromise(
       Effect.all(
         [
           AtomRegistry.getResult(registry, features),
@@ -195,12 +145,13 @@ test("the map, journal and save join share the same active region files", async 
         { concurrency: "unbounded" },
       ),
     );
+    expect(activeQuests).toEqual(quests);
     expect(urls(spy)).toEqual(
       [
         "/atlas.json",
         MANIFEST_URL,
-        questUrl,
-        "/data/regions/fixture-land/features.dddddddddddddddd.json",
+        QUESTS_URL,
+        "/data/regions/fixture-land/features.0000000000000000.json",
       ].sort(),
     );
   } finally {
@@ -349,9 +300,12 @@ test("any listed locale's strings and catalogue strings load, and an unlisted on
   expect(urls(spy)).toEqual(["/atlas.json", `/${RU_ITEMS}`, `/${RU}`]);
 });
 
-test("the interface elements are undefined, with no request, when the entry names none", async () => {
+test("an atlas without artwork makes no requests for interface elements or pin symbols", async () => {
   const spy = serve(ALL);
-  expect(await withData((data) => data.uiElements)).toBeUndefined();
+  expect(await withData((data) => Effect.all([data.uiElements, data.pinSymbols]))).toEqual([
+    undefined,
+    undefined,
+  ]);
   expect(urls(spy)).toEqual(["/atlas.json"]);
 });
 
@@ -375,12 +329,6 @@ test("a body that is not an interface elements file is a decode error", async ()
     _tag: "ManifestDecodeError",
     url: UI_URL,
   });
-});
-
-test("the pin symbols are undefined, with no request, when the entry names none", async () => {
-  const spy = serve(ALL);
-  expect(await withData((data) => data.pinSymbols)).toBeUndefined();
-  expect(urls(spy)).toEqual(["/atlas.json"]);
 });
 
 test("the pin symbols the entry names are requested once and decoded", async () => {
@@ -416,8 +364,8 @@ test("two readers of the legend cause one request", async () => {
   const spy = serve({ ...ALL, [LEGEND_URL]: LEGEND });
   await show(
     <>
-      <Legend label={FIRST} />
-      <Legend label={SECOND} />
+      <Legend label="first" />
+      <Legend label="second" />
     </>,
   );
   await expect.element(page.getByText("first: 2 types")).toBeVisible();
@@ -425,47 +373,26 @@ test("two readers of the legend cause one request", async () => {
   expect(urls(spy)).toEqual(["/atlas.json", LEGEND_URL]);
 });
 
-test("the interiors of a region come from the file its manifest names", async () => {
-  const spy = serve(WITH_INTERIORS);
-  await show(<Interiors id={region("fixture-land")} />);
-  await expect.element(page.getByText("interiors: 1 in fixture-land")).toBeVisible();
-  expect(urls(spy)).toEqual(["/atlas.json", INTERIORS_URL, MANIFEST_URL]);
-});
-
-test("a region without an interiors file has an empty index and causes no request for one", async () => {
-  const spy = serve(ALL);
-  await show(<Interiors id={region("fixture-land")} />);
-  await expect.element(page.getByText("interiors: 0 in fixture-land")).toBeVisible();
-  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
-});
-
-test("a region with a quest file loads it from beside its manifest", async () => {
+test("a region loads its interiors beside its manifest", async () => {
+  const interiors = { region: "fixture-land", interiors: FIXTURE_INTERIORS };
   const spy = serve({
     ...ALL,
     [MANIFEST_URL]: {
       ...MANIFEST,
-      files: { ...MANIFEST.files, quests: "quests.0123456789abcdef.json" },
+      files: { ...MANIFEST.files, interiors: "interiors.ffffffffffffffff.json" },
     },
-    "/data/regions/fixture-land/quests.0123456789abcdef.json": {
-      region: "fixture-land",
-      quests: [],
-    },
+    [INTERIORS_URL]: interiors,
   });
-  await show(<Quests id={region("fixture-land")} />);
-  await expect.element(page.getByText("quests: fixture-land 0")).toBeVisible();
-  expect(urls(spy)).toEqual([
-    "/atlas.json",
-    "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
-    "/data/regions/fixture-land/quests.0123456789abcdef.json",
-  ]);
+  expect(await withData((data) => data.interiors(region("fixture-land")))).toEqual(interiors);
+  expect(urls(spy)).toEqual(["/atlas.json", INTERIORS_URL, MANIFEST_URL]);
 });
 
-test("a region without a quest file has no quests and asks for nothing more", async () => {
+test("a region with no interior or quest files returns empty lists without extra requests", async () => {
   const spy = serve(ALL);
-  await show(<Quests id={region("fixture-land")} />);
-  await expect.element(page.getByText("quests: fixture-land 0")).toBeVisible();
-  expect(urls(spy)).toEqual([
-    "/atlas.json",
-    "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json",
+  const id = region("fixture-land");
+  expect(await withData((data) => Effect.all([data.interiors(id), data.quests(id)]))).toEqual([
+    { region: id, interiors: [] },
+    { region: id, quests: [] },
   ]);
+  expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
 });

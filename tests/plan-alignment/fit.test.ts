@@ -7,6 +7,7 @@ import {
   footprintScorer,
   roofScorer,
 } from "../../tools/plan-alignment/fit.ts";
+import { rect } from "../builders.ts";
 import { RING_METRES } from "../../tools/extract/picture-fit.ts";
 
 // A drawn floor of 8 m × 4 m centred on the origin: its inside on a 0.25 m grid, and its walls
@@ -75,12 +76,7 @@ test("a truth outside the search limits is flagged at the limit", () => {
 });
 
 test("the footprint fit lays the floor onto a trigger outline by overlap", () => {
-  const trigger = [
-    { x: -4, y: -2 },
-    { x: 4, y: -2 },
-    { x: 4, y: 2 },
-    { x: -4, y: 2 },
-  ].map(({ x, y }) => ({ x: x + 1, y: y + 0.5 }));
+  const trigger = rect(-3, -1.5, 5, 2.5);
   const fit = fitSimilarity({ x: 0, y: 0 }, footprintScorer(inside, 32, [trigger]));
   expect(Math.abs(fit.dx - 1)).toBeLessThan(0.3);
   expect(Math.abs(fit.dy - 0.5)).toBeLessThan(0.3);

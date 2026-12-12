@@ -94,32 +94,7 @@ const index = { region: "fixture-land", quests: [quest] };
 test("a quest index round-trips with all five location variants", () => {
   const decoded = Schema.decodeUnknownSync(QuestIndex)(index);
   expect(Schema.encodeSync(QuestIndex)(decoded)).toEqual(index);
-  const tags = decoded.quests[0]!.objectives.flatMap((objective) =>
-    objective.locations.map((location) => location._tag),
-  );
-  expect(tags).toEqual([
-    "SearchArea",
-    "ConditionalTarget",
-    "MobileTarget",
-    "Unresolved",
-    "Unresolved",
-  ]);
-  expect(decoded.quests[0]!.starts[0]!.location._tag).toBe("Point");
-});
-
-test("optional keys stay absent", () => {
-  const decoded = Schema.decodeUnknownSync(Quest)(quest);
-  const first = decoded.objectives[0]!;
-  const second = decoded.objectives[1]!;
-  const area = first.locations[0]!;
-  const conditional = second.locations[0]!;
-  const unresolved = second.locations[3]!;
-  expect(first).not.toHaveProperty("branch");
-  expect(second).not.toHaveProperty("count");
-  expect(decoded.starts[0]!.location).not.toHaveProperty("floorId");
-  expect(area).not.toHaveProperty("floorId");
-  expect(conditional).not.toHaveProperty("target.featureId");
-  expect(unresolved).not.toHaveProperty("tag");
+  expect(decoded.quests[0]).toStrictEqual(quest);
 });
 
 test.each([1.5, -1])("a quest start rejects graph index %s", (graphIndex) => {
@@ -177,33 +152,6 @@ test("an unknown reason, quest type, join or a missing coordinate fails", () => 
       evidence: layer,
     }),
   ).toThrow(/radius/);
-});
-
-test("locations are matched exhaustively", () => {
-  const describe = (location: QuestLocation): string => {
-    switch (location._tag) {
-      case "Point":
-        return `point ${location.position.x}`;
-      case "SearchArea":
-        return `area ${location.radius}`;
-      case "MobileTarget":
-        return `mobile ${location.knownPositions.length}`;
-      case "Unresolved":
-        return `unresolved ${location.reason}`;
-      case "ConditionalTarget":
-        return `conditional ${describe(location.target)}`;
-    }
-  };
-  const locations = Schema.decodeUnknownSync(QuestIndex)(index).quests[0]!.objectives.flatMap(
-    (objective) => objective.locations,
-  );
-  expect(locations.map(describe)).toEqual([
-    "area 25",
-    "conditional point 180",
-    "mobile 1",
-    "unresolved not-found",
-    "unresolved no-map-pin",
-  ]);
 });
 
 test.each([

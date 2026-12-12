@@ -88,9 +88,8 @@ const firstTile = (dist: string): string => {
 
 test("the fixture build is clean and within the hosting limits", () => {
   expect(HOSTING_LIMITS).toEqual({ maxFiles: 20000, maxFileBytes: 26214400 });
-  const dist = goodDist();
-  expect(existsSync(join(dist, "data", EXPORT_MARKER))).toBe(true);
-  expect(validateDist(dist)).toEqual([]);
+  expect(existsSync(join(built, "data", EXPORT_MARKER))).toBe(true);
+  expect(validateDist(built)).toEqual([]);
 });
 
 test("a missing data file, tile, page and headers file are each reported", () => {
@@ -102,27 +101,16 @@ test("a missing data file, tile, page and headers file are each reported", () =>
   rmSync(join(dist, "about.html"));
   rmSync(join(dist, "fixture-land.html"));
   rmSync(join(dist, "_headers"));
-  const problems = validateDist(dist);
-  expect(
-    problems.filter((problem) =>
-      problem.startsWith("missing tile: data/regions/fixture-land/tiles/"),
+  expect(validateDist(dist)).toEqual([
+    "missing file: _headers",
+    expect.stringMatching(/^missing file: data\/coverage\.[0-9a-f]{16}\.json$/),
+    expect.stringMatching(
+      /^missing file: data\/regions\/fixture-land\/interiors\.[0-9a-f]{16}\.json$/,
     ),
-  ).toHaveLength(1);
-  expect(
-    problems.filter((problem) =>
-      /^missing file: data\/coverage\.[0-9a-f]{16}\.json$/.test(problem),
-    ),
-  ).toHaveLength(1);
-  expect(
-    problems.filter((problem) =>
-      /^missing file: data\/regions\/fixture-land\/interiors\.[0-9a-f]{16}\.json$/.test(problem),
-    ),
-  ).toHaveLength(1);
-  expect(problems).toContain("missing page: about.html");
-  expect(problems).toContain("missing page: fixture-land.html");
-  expect(problems).toContain("missing file: _headers");
-  expect(problems).toHaveLength(6);
-  expect([...problems].sort()).toEqual(problems);
+    "missing page: about.html",
+    "missing page: fixture-land.html",
+    expect.stringMatching(/^missing tile: data\/regions\/fixture-land\/tiles\//),
+  ]);
 });
 
 test("a deployed build needs no Design page and must not carry one", () => {
@@ -314,16 +302,9 @@ test("a broken atlas.json is one problem and ends the check", () => {
   ]);
 });
 
-test("a missing build directory is reported by name", () => {
-  const dist = join(tempDir("atlas-validate-missing-"), "not-built");
-  expect(validateDist(dist)).toEqual([
-    `build directory: could not read ${dist.replaceAll("\\", "/")}`,
-  ]);
-});
-
-test("a build path that is a file is reported as a build directory problem", () => {
-  const path = join(tempDir("atlas-validate-file-"), "dist");
-  writeFileSync(path, "x");
+test.each(["missing", "a file"])("the validator names a build directory that is %s", (kind) => {
+  const path = join(tempDir("atlas-validate-"), "dist");
+  if (kind === "a file") writeFileSync(path, "x");
   expect(validateDist(path)).toEqual([
     `build directory: could not read ${path.replaceAll("\\", "/")}`,
   ]);

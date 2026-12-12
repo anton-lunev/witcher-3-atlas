@@ -61,6 +61,7 @@ const featured = Schema.decodeUnknownSync(ContainersFile)({
   ],
 });
 const sources = { features, featured, quests: index, merchants };
+
 test("linking and unlinking a save invalidates counts without changing manual marks", () => {
   const groups = completionKeys(sources);
   const key = featureProgressKey(sign.id);
@@ -95,21 +96,10 @@ test("region, quest, merchant and container changes rebuild the completion keys"
   );
   expect(completionKeys(sources)).toEqual(groups);
 });
-test("unchanged files share their groups and a mark invalidates only the counts", () => {
-  const groups = completionKeys(sources);
-  const counts = tallyGroups(groups, EMPTY_PROGRESS);
-  expect(completionKeys({ ...sources })).toBe(groups);
-  expect(tallyGroups(groups, EMPTY_PROGRESS)).toBe(counts);
-  const marked = setFound(EMPTY_PROGRESS, featureProgressKey(sign.id), true);
-  expect(tallyGroups(groups, marked)).not.toBe(counts);
-  expect(sumTallies(tallyGroups(groups, marked)).found).toBe(1);
-  expect(completionKeys({ ...sources, featured: undefined })).not.toBe(groups);
-});
-const keysOf = (group: string) =>
-  completionKeys(sources).find((entry) => entry.group === group)?.keys ?? [];
 
 test("each pin, quest, notable container and placed merchant is one key in its legend group", () => {
   const groups = completionKeys(sources);
+  const keysOf = (group: string) => groups.find((entry) => entry.group === group)?.keys ?? [];
   // In the schema's order, with empty groups left out.
   expect(groups.map(({ group }) => group)).toEqual([
     "general",

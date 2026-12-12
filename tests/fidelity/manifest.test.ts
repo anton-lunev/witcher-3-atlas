@@ -5,12 +5,11 @@ import { expect, test } from "vitest";
 import { loadManifest } from "../../tools/fidelity/manifest.ts";
 import { tempDir } from "../extraction/helpers.ts";
 
-const png = () =>
-  sharp({
-    create: { width: 2, height: 2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
-  })
-    .png()
-    .toBuffer();
+const png = sharp({
+  create: { width: 2, height: 2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+})
+  .png()
+  .toBuffer();
 const ENTRY = {
   id: "pins/Whetstone/map",
   group: "app pins map",
@@ -30,14 +29,13 @@ const folderWith = async (
   files: ReadonlyArray<string>,
   exemptions?: ReadonlyArray<unknown>,
 ): Promise<string> => {
-  // removed when the test file ends (Global Constraints: never mkdtempSync)
   const folder = tempDir("fidelity-");
   const manifest = { version: 1, entries, ...(exemptions === undefined ? {} : { exemptions }) };
   writeFileSync(join(folder, "manifest.json"), JSON.stringify(manifest));
   for (const file of files) {
     const path = join(folder, file);
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, await png());
+    writeFileSync(path, await png);
   }
   return folder;
 };
@@ -74,11 +72,7 @@ test("an entry's exclusions, background and crop of the app's side, and the exem
     targetCrop: { x: 12, y: 12, width: 40, height: 40 },
   };
   const manifest = await loadManifest(await folderWith([entry], BOTH, [BADGE]));
-  expect(manifest.entries[0]).toMatchObject({
-    exclude: [{ x: 10, y: 4, width: 30, height: 12 }],
-    background: [0, 0, 0],
-    targetCrop: { x: 12, y: 12, width: 40, height: 40 },
-  });
+  expect(manifest.entries[0]).toMatchObject(entry);
   expect(manifest.exemptions).toEqual([BADGE]);
   const outOfRange = { ...entry, background: [0, 0, 256] };
   await expect(loadManifest(await folderWith([outOfRange], BOTH))).rejects.toThrow("background");

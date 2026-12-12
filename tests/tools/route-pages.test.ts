@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { RESERVED_PAGES, writeRoutePages } from "../../tools/route-pages.ts";
+import { writeRoutePages } from "../../tools/route-pages.ts";
 import { tempDir } from "../extraction/helpers.ts";
 
 const INDEX = "<!doctype html><title>The Witcher 3 Atlas</title><div id=root></div>";
@@ -25,14 +25,9 @@ const dist = (regions: ReadonlyArray<string>, withIndex = true): string => {
 
 test("each route becomes a copy of index.html", () => {
   const dir = dist(["skellige", "fixture-land"]);
-  expect(writeRoutePages(dir)).toEqual([
-    "about.html",
-    "design.html",
-    "fixture-land.html",
-    "skellige.html",
-  ]);
-  for (const name of ["about.html", "design.html", "fixture-land.html", "skellige.html"])
-    expect(readFileSync(join(dir, name), "utf8")).toBe(INDEX);
+  const pages = writeRoutePages(dir);
+  expect(pages).toEqual(["about.html", "design.html", "fixture-land.html", "skellige.html"]);
+  for (const name of pages) expect(readFileSync(join(dir, name), "utf8")).toBe(INDEX);
 });
 
 test("the deployed build has no Design page, so /design is the host's 404", () => {
@@ -53,7 +48,6 @@ test("a region that would shadow another route or file is refused, and nothing i
     "index",
     "404",
   ]) {
-    expect(RESERVED_PAGES.has(id)).toBe(true);
     const dir = dist(["fixture-land", id]);
     expect(() => writeRoutePages(dir)).toThrow(`Reserved route page for region ID "${id}"`);
     expect(readdirSync(dir).sort()).toEqual(["atlas.json", "index.html"]);

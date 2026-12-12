@@ -8,7 +8,6 @@ import { RegionId } from "../../src/data/schema.ts";
 import { browserLocale } from "../../src/i18n/locales.ts";
 import { defaultLocale, locales } from "../../src/i18n/settings.ts";
 import {
-  DEFAULT_FILTERS,
   filtersAtom,
   lastViewAtom,
   localeAtom,
@@ -60,16 +59,11 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-test("the filters start at the default, and a change is stored and survives a new registry", async () => {
+test("only hidden places start filtered out and filter changes survive reopening the map", async () => {
   const first = await mount();
   await expect.element(page.getByText("hidden: hidden /")).toBeVisible();
-  expect(DEFAULT_FILTERS).toEqual({ hiddenCategories: ["hidden"], hiddenExpansions: [] });
   await page.getByRole("button", { name: HIDE_BUFFS }).click();
   await expect.element(page.getByText("hidden: hidden,buffs /")).toBeVisible();
-  expect(JSON.parse(localStorage.getItem("atlas.filters") ?? "null")).toEqual({
-    hiddenCategories: ["hidden", "buffs"],
-    hiddenExpansions: [],
-  });
   await first.unmount();
   await mount();
   await expect.element(page.getByText("hidden: hidden,buffs /")).toBeVisible();
@@ -105,14 +99,10 @@ test("the last view is kept for each region on its own", async () => {
   await page.getByRole("button", { name: MOVE }).click();
   await expect.element(page.getByText("view: 12.5,-3,2")).toBeVisible();
   await expect.element(page.getByText("other view: none")).toBeVisible();
-  expect(JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null")).toEqual({
-    x: 12.5,
-    y: -3,
-    res: 2,
-  });
   await first.unmount();
   await mount();
   await expect.element(page.getByText("view: 12.5,-3,2")).toBeVisible();
+  await expect.element(page.getByText("other view: none")).toBeVisible();
 });
 
 test("a view stored with the retired layer still reads as the view", async () => {

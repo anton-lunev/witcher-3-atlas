@@ -70,7 +70,14 @@ test("a place's row names its region in the interface's language", () => {
   expect(row?.detail).toContain("Велен");
 });
 
-test("the index is built again when the interface's language changes", () => {
-  expect(buildIndex({ file, strings, legend: undefined, entry, language: "ru" })).toBe(index);
-  expect(buildIndex({ file, strings, legend: undefined, entry, language: "en" })).not.toBe(index);
+test("switching interface language changes which pin types find a place", async () => {
+  expect(first("указатель")).toBeDefined();
+  try {
+    await i18n.changeLanguage("en");
+    const english = buildIndex({ file, strings, legend: undefined, entry });
+    expect(english.search("road sign").get("places")).toHaveLength(3);
+    expect(english.search("указатель").size).toBe(0);
+  } finally {
+    await i18n.changeLanguage("ru");
+  }
 });

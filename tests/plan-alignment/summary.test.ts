@@ -12,7 +12,7 @@ const HEAD =
   "region\tplan\tlevel\tbuilding\troofed\troof_dx_m\troof_dy_m\troof_offset_m\troof_rot_deg\troof_scale\troof_score\troof_baseline\troof_at_limit\tfp_offset_m\tfp_rot_deg\tfp_scale";
 
 // A region's roof fits: `n` buildings whose roofs stand `east`, `north` off, give or take 0.4 m.
-const fits = (region: string, n: number, east: number, north: number, extra = "") =>
+const fits = (region: string, n: number, east: number, north: number) =>
   Array.from({ length: n }, (_, at) => {
     const dx = east + ((at % 5) - 2) * 0.2;
     const dy = north + ((at % 3) - 1) * 0.4;
@@ -33,9 +33,7 @@ const fits = (region: string, n: number, east: number, north: number, extra = ""
       0.1,
       0,
       1.03,
-    ]
-      .join("\t")
-      .concat(extra);
+    ].join("\t");
   });
 
 test("the confident roof fits of a region give its artwork offset, added to the one already applied", () => {

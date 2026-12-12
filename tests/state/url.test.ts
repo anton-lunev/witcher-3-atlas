@@ -27,23 +27,8 @@ const EMPTY = {
 
 test("valid fields are kept, every key is always present, and the retired layer is dropped", () => {
   const parsed = parseRegionSearch({ x: 100, y: -50.5, res: 0.5, layer: "outdoor" });
-  expect(parsed).toEqual({ x: 100, y: -50.5, res: 0.5 });
-  expect(parsed.layer).toBeUndefined();
-  expect(parseRegionSearch({})).toEqual(EMPTY);
-  expect(Object.keys(parseRegionSearch({})).sort()).toEqual([
-    "entity",
-    "floor",
-    "item",
-    "items",
-    "layer",
-    "monster",
-    "quest",
-    "res",
-    "sel",
-    "start",
-    "x",
-    "y",
-  ]);
+  expect(parsed).toStrictEqual({ ...EMPTY, x: 100, y: -50.5, res: 0.5 });
+  expect(parseRegionSearch({})).toStrictEqual(EMPTY);
 });
 
 test("a monster view keeps its entry GUID in the URL", () => {
@@ -78,8 +63,8 @@ test("each invalid field is dropped on its own", () => {
 test("a pin and a quest start are never selected together", () => {
   const sel = Schema.decodeSync(FeatureId)("fixture-land/Harbor/h");
   const start = Schema.decodeSync(QuestId)("q1");
-  expect(oneSelection({ sel })).toEqual({ sel, start: undefined });
-  expect(oneSelection({ start })).toEqual({ start, sel: undefined });
+  expect(oneSelection({ sel })).toStrictEqual({ sel, start: undefined });
+  expect(oneSelection({ start })).toStrictEqual({ start, sel: undefined });
   expect(oneSelection({ quest: start })).toEqual({ quest: start });
 });
 

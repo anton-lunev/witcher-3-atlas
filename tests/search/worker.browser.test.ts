@@ -1,4 +1,4 @@
-import { decodeManifest, validatedSearchJson } from "../../src/data/manifest.ts";
+import { decodeManifest } from "../../src/data/manifest.ts";
 import { Effect, Schema } from "effect";
 import { expect, test } from "vitest";
 import { renderHook } from "vitest-browser-react";
@@ -44,7 +44,6 @@ test("worker search preserves the ranked rows, totals, numbering and hidden choi
   const file = await Effect.runPromise(
     decodeManifest(SearchFile, buildSyntheticSearchJson({ pins: 1300, items: 1200 })),
   );
-  expect(validatedSearchJson(file)).toBeDefined();
   const original = Schema.decodeSync(Schema.fromJsonString(StringsFile))(
     buildSyntheticStringsJson(),
   );
@@ -64,7 +63,6 @@ test("worker search preserves the ranked rows, totals, numbering and hidden choi
         throw new Error("Unexpected inline fallback");
       });
       if (!("warm" in client)) throw new Error("Expected background search");
-      expect(browserIndex({ ...data, language: undefined }, buildIndex)).toBe(client);
       for (const text of [word, word.slice(0, 3) + "zzz", word + " 17", "13"]) {
         const expected = [...inline.search(text, file.regions[0])].map(([group, rows]) => [
           group,

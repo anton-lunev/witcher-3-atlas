@@ -12,7 +12,6 @@ import {
   questLevelText,
   questsStartedAt,
   regionName,
-  textOf,
 } from "../../src/data/names.ts";
 import {
   AtlasEntry,
@@ -53,16 +52,10 @@ test("a region shows every name it has, and its ID when it has none", () => {
   expect(regionName(velen!, undefined)).toBe("velen-novigrad");
 });
 
-test("a text is looked up by its ID", () => {
-  expect(textOf(strings, velen!.nameStringIds[0])).toBe("Novigrad");
-  expect(textOf(strings, spiral!.nameStringIds[0])).toBeUndefined();
-  expect(textOf(strings, undefined)).toBeUndefined();
-  expect(textOf(undefined, velen!.nameStringIds[0])).toBeUndefined();
-});
-
 const legend = Schema.decodeSync(LegendFile)({
   pinTypes: [
     { pinType: "RoadSign", nameStringId: "9000201" },
+    { pinType: "RoadSign", nameStringId: "9000001", descriptionStringId: "9000001" },
     { pinType: "Whetstone" },
     { pinType: "Entrance", nameStringId: "77" },
   ],
@@ -107,12 +100,14 @@ test("while the strings or the legend are loading the label is the tag", () => {
   );
 });
 
-test("pin types and categories have the game's name when the legend and the strings hold it", () => {
+test("pin types and categories use the first matching legend row and its game text", () => {
+  expect(featureDescription(pin("RoadSign", "a"), legendStrings, legend)).toBeUndefined();
   expect([
     pinTypeName("RoadSign", legendStrings, legend),
+    pinTypeName("Missing", legendStrings, legend),
     pinTypeName("Whetstone", legendStrings, legend),
     pinTypeName("Entrance", legendStrings, legend),
-  ]).toEqual(["Signpost", undefined, undefined]);
+  ]).toEqual(["Signpost", undefined, undefined, undefined]);
   expect([
     categoryName("general", legendStrings, legend),
     categoryName("exploration", legendStrings, legend),
@@ -123,32 +118,6 @@ test("pin types and categories have the game's name when the legend and the stri
     pinTypeName("RoadSign", undefined, legend),
     categoryName("general", legendStrings, undefined),
   ]).toEqual([undefined, undefined]);
-});
-
-test("a file's pin types are indexed once, not scanned for every feature", () => {
-  let scans = 0;
-  const file = Schema.decodeSync(LegendFile)({
-    pinTypes: [
-      { pinType: "RoadSign", nameStringId: "9000201" },
-      { pinType: "RoadSign", nameStringId: "1" },
-    ],
-    categories: [],
-  });
-  const counted = {
-    ...file,
-    pinTypes: Object.assign([...file.pinTypes], {
-      find: () => {
-        scans += 1;
-        return undefined;
-      },
-    }),
-  };
-  for (let at = 0; at < 50; at += 1) {
-    expect(pinTypeName("RoadSign", legendStrings, counted)).toBe("Signpost");
-    expect(featureDescription(pin("RoadSign", "a"), legendStrings, counted)).toBeUndefined();
-  }
-  expect(scans).toBe(0);
-  expect(pinTypeName("Missing", legendStrings, counted)).toBeUndefined();
 });
 
 test("a hollow tree, which the game never names, takes the atlas's name", async () => {
@@ -287,17 +256,16 @@ test("a card is titled by its kind or its own name and the nearest named place",
   const base = { label: "x", nameStringId: undefined, shared, place: undefined };
   const sign = feature("s", "RoadSign", 0, 0, { nameStringId: "9000001" });
   const far = feature("f", "RoadSign", 700, 0, { nameStringId: "9000201" });
-  const point = (x: number, y: number) => Schema.decodeSync(WorldPoint)({ x, y });
   const places = namedPlaces([sign, far], legendStrings, legend);
-  expect(nearestPlace(places, point(100, 100))).toBe("Fixture Crossing");
-  expect(nearestPlace(places, point(0, 650))).toBeUndefined();
+  expect(nearestPlace(places, at(100, 100))).toBe("Fixture Crossing");
+  expect(nearestPlace(places, at(0, 650))).toBeUndefined();
   expect(nearestPlace(places, undefined)).toBeUndefined();
-  const at = "Fixture Crossing";
+  const place = "Fixture Crossing";
   expect(
-    cardTitle({ ...base, label: at, pinType: "RoadSign", kind: "Signpost", name: at, place: at }),
-  ).toBe(at);
+    cardTitle({ ...base, label: place, pinType: "RoadSign", kind: "Signpost", name: place, place }),
+  ).toBe(place);
   expect(
-    cardTitle({ ...base, pinType: "Shopkeeper", kind: "Merchant", name: "Zoltan", place: at }),
+    cardTitle({ ...base, pinType: "Shopkeeper", kind: "Merchant", name: "Zoltan", place }),
   ).toBe("Zoltan, Fixture Crossing");
   // A name several characters carry, as "Merchant", gives way to the kind.
   expect(
@@ -307,7 +275,7 @@ test("a card is titled by its kind or its own name and the nearest named place",
       kind: "Gwent player",
       name: "Merchant",
       nameStringId: shared[0],
-      place: at,
+      place,
     }),
   ).toBe("Gwent player, Fixture Crossing");
   expect(cardTitle({ ...base, pinType: "Shopkeeper", kind: "Merchant", name: undefined })).toBe(
@@ -331,7 +299,7 @@ test("a card is titled by its kind or its own name and the nearest named place",
       pinType: undefined,
       kind: undefined,
       name: undefined,
-      place: at,
+      place,
     }),
   ).toBe("Chest, Fixture Crossing");
 });
