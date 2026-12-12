@@ -113,7 +113,7 @@ export function FilterRow(props: {
       {props.icon === undefined ? null : (
         <span
           aria-hidden="true"
-          className="relative grid h-8.75 w-7 shrink-0 place-items-center opacity-50 group-aria-pressed/filter:opacity-100 lg:h-7.5"
+          className="relative grid h-8.75 w-7 shrink-0 place-items-center lg:h-7.5"
         >
           {props.icon}
         </span>
@@ -127,7 +127,7 @@ export function FilterRow(props: {
       {number === undefined ? null : (
         <span
           aria-hidden="true"
-          className="ms-0.5 grid h-5.5 min-w-13 shrink-0 place-items-center rounded-sm border border-w3-frame bg-w3-panel px-0.25 text-base text-w3-sub tabular-nums group-aria-pressed/filter:text-w3-body"
+          className="ms-0.5 grid h-5.5 min-w-13 shrink-0 place-items-center rounded-sm border border-w3-frame bg-w3-panel px-0.25 text-base text-w3-body tabular-nums"
         >
           <span className={`${CAP_TRIM} col-start-1 row-start-1`}>{badge(found, number)}</span>
           {fit === undefined ? null : (

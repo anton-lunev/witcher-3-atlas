@@ -46,13 +46,21 @@ const summary = (): [number, number] => {
 test("monster pins stay off until the Monsters row is on, and a family row hides its spawns", async () => {
   await openRegion("/fixture-land?x=40&y=40&res=0.5");
   await expect.element(layerRow()).toHaveAttribute(...HIDDEN);
-  expect(layerRow().element().textContent?.replaceAll(/\s/gu, "")).toBe("Monsters2");
+  const row = layerRow().element();
+  expect(row.closest('[role="toolbar"]')).toHaveAccessibleName(en.monster.legend);
+  expect(getComputedStyle(row.firstElementChild!).opacity).toBe("1");
+  const count = row.lastElementChild!;
+  expect(count.textContent).toBe("2");
+  const badge = getComputedStyle(count).color;
+  const label = getComputedStyle(row.querySelector('[data-part="label"]')!).color;
   const [visible, total] = summary();
   // Off: no family rows and the summary counts no monster.
   expect(familyRow("Beasts", "fixturebeasts").query()).toBeNull();
   expect(drawn()).toStrictEqual([]);
   await layerRow().click();
   await expect.element(layerRow()).toHaveAttribute(...SHOWN);
+  expect(getComputedStyle(count).color).toBe(badge);
+  expect(getComputedStyle(row.querySelector('[data-part="label"]')!).color).not.toBe(label);
   await expect.poll(summary).toStrictEqual([visible + 2, total + 2]);
   await expect.poll(drawn).toStrictEqual([DROWNERS, WOLVES]);
   await expect.element(familyRow("Beasts", "fixturebeasts")).toHaveAttribute(...SHOWN);

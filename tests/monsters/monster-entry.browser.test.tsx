@@ -363,7 +363,21 @@ test.each([
     await expect.element(card.getByText("Vitality (2 kinds) and Essence (1 kind)")).toBeVisible();
     await expect.element(card.getByText("2 places")).toBeVisible();
     await expect.element(card.getByText("-20%")).toBeVisible();
-    await expect.element(card.getByText("Beast Oil")).toBeInTheDocument();
+    await expect.element(card.getByText("Beast Oil")).toBeVisible();
+    const weaknesses = card.element().querySelectorAll("ul li");
+    expect([...weaknesses].map((row) => row.textContent)).toEqual([
+      "Beast Oil",
+      "Igni Sign",
+      "Aard",
+    ]);
+    for (const weakness of weaknesses) {
+      const text = document.createRange();
+      text.selectNodeContents(weakness.lastChild!);
+      const label = text.getBoundingClientRect();
+      expect(label.width).toBeGreaterThan(1);
+      expect(label.left).toBeGreaterThanOrEqual(weakness.getBoundingClientRect().left);
+      expect(getComputedStyle(weakness.lastElementChild ?? weakness).clip).toBe("auto");
+    }
     await quiet();
     expect(getComputedStyle(card.element()).backdropFilter).toBe("blur(8px)");
     expect(card.element().parentElement?.closest(".w3-glass")).toBeNull();

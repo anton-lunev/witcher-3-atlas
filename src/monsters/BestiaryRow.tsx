@@ -177,15 +177,12 @@ function PreviewTraits(props: {
               const item = items.get(w.item);
               const name = itemName(strings, item);
               return (
-                <li key={w.item} title={name} className={QUALITY.get(item?.quality ?? 1)}>
-                  {item?.icon === undefined ? (
-                    name
-                  ) : (
-                    <>
-                      <ItemIcon icon={item.icon} />
-                      <span className="sr-only">{name}</span>
-                    </>
-                  )}
+                <li
+                  key={w.item}
+                  className={`flex items-center gap-1 ${QUALITY.get(item?.quality ?? 1) ?? ""}`}
+                >
+                  {item?.icon === undefined ? null : <ItemIcon icon={item.icon} />}
+                  <span>{name}</span>
                 </li>
               );
             })}
