@@ -572,6 +572,11 @@ export class PinStyles {
     return this.inks.get(style) ?? imageBox(style);
   }
 
+  // A spread's leader lines: the label's colour on the pins' outline (docs/ui.md section 7.2).
+  leaderColours(): { readonly outline: string; readonly label: string } {
+    return { outline: this.tokens.outline, label: this.tokens.label };
+  }
+
   // How far every box made so far reaches round its anchor.
   reach(): RestingBox {
     return this.extent;

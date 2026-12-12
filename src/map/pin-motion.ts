@@ -114,6 +114,24 @@ export function planGlides<Pin>(
 
 const UNSTARTED = Number.POSITIVE_INFINITY;
 
+// Clusters that move from one spot to another without a zoom, as a spread opens or closes.
+export function moveGlides(
+  glides: ReadonlyArray<{
+    readonly feature: Feature;
+    readonly from: Coordinate;
+    readonly to: Coordinate;
+  }>,
+  planned: number,
+): PinMotion | undefined {
+  if (glides.length === 0) return undefined;
+  return {
+    planned,
+    start: UNSTARTED,
+    glides,
+    hidden: new Set(glides.map(({ feature }) => feature)),
+  };
+}
+
 // The clock starts with the first frame begun after the clusters were made: the task that made
 // them, names and React included, can outlast a glide on real data (docs/ui.md section 8).
 export const startedAt = (motion: PinMotion, frameTime: number): PinMotion =>
