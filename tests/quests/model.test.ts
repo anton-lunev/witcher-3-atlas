@@ -141,20 +141,19 @@ test("duplicate starts keep their floor and linked pin, and different heights st
   const locations = [original, duplicate, { ...original, position: otherPosition }];
   const starts = locations.map((location) => ({ ...start, location }));
   const markers = mapMarkers([{ ...errand!, starts }], undefined, [], []);
-  expect(markersOf(q1, "start", locations).map(({ position }) => position)).toEqual([
-    location.position,
-    otherPosition,
-  ]);
-  expect(markers.map(({ position }) => position)).toEqual([location.position, otherPosition]);
-  expect(markers[0]).toMatchObject({
+  const point = {
     quest: q1,
     source: "start",
     kind: "point",
+    position: location.position,
     radius: 0,
     conditional: false,
     floorId: vaultFloor,
     featureId: original.featureId,
-  });
+  };
+  const expected = [point, { ...point, position: otherPosition }];
+  expect(markersOf(q1, "start", locations)).toEqual(expected);
+  expect(markers).toMatchObject(expected);
 });
 
 test("a point and a search area at the same position both remain on the map", () => {

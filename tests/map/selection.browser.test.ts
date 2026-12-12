@@ -15,7 +15,7 @@ import type Cluster from "ol/source/Cluster";
 import { Style } from "ol/style";
 import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
 import "../../src/map/atlas-map.css";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import {
   FeatureId,
@@ -482,9 +482,12 @@ test("the pointer over a cluster asks for its card at once and leaving it takes 
   await expect.poll(() => cards).toEqual(["hover:ab"]);
   await userEvent.hover(target, at(100, 100));
   await expect.poll(() => cards).toEqual(["hover:ab", "hover:none"]);
+  const reads = vi.spyOn(CanvasRenderingContext2D.prototype, "getImageData");
+  onTestFinished(() => reads.mockRestore());
   await userEvent.hover(target, at(12, 0));
   await userEvent.hover(outside);
   await expect.poll(() => cards).toEqual(["hover:ab", "hover:none", "hover:ab", "hover:none"]);
+  expect(reads).not.toHaveBeenCalled();
   expect(log).toEqual([]);
 });
 
@@ -505,18 +508,21 @@ test("the pointer over a pin or a cluster shows the pointer cursor and the hover
   expect(opacities(pins, hovered)).toEqual([1]);
 });
 
-test("a pointer burst shows only its last tip, and detaching cancels the next hover", async () => {
+test("a pointer burst checks only its last position per frame, and detach cancels the next hover", async () => {
   const { map, tips, cards, detach, move } = await mount();
   // The initial cluster load queues another frame and OpenLayers' first movestart.
   map.renderSync();
+  const query = vi.spyOn(map, "getCoordinateFromPixel");
   for (let x = 0; x < 100; x++) move(x, 0);
   move(100, 100);
   await new Promise(requestAnimationFrame);
+  expect(query).toHaveBeenCalledTimes(1);
   expect(tips).toEqual(["tip:sign"]);
   expect(cards).toEqual([]);
   move(12, 0);
   detach();
   await new Promise(requestAnimationFrame);
+  expect(query).toHaveBeenCalledTimes(1);
   expect(tips).toEqual(["tip:sign", "tip:none"]);
   expect(cards).toEqual([]);
 });
@@ -822,12 +828,16 @@ const offRing = async (tag = "") => {
     art: { ...art, images: new Map([["NoticeBoard", image]]) },
   });
   const [x = 0, y = 0] = map.getPixelFromCoordinate([0, 0]);
-  return () => pinAt(map, [x + 17, y])?.pin;
+  return (right = 17) => pinAt(map, [x + right, y])?.pin;
 };
 
-test("a point past a pin's ink but inside its box misses", async () => {
+test("moving across a pin reads its pixels once and misses beyond the ink inside its box", async () => {
   const at = await offRing();
+  const reads = vi.spyOn(CanvasRenderingContext2D.prototype, "getImageData");
+  onTestFinished(() => reads.mockRestore());
   expect(at()).toBeUndefined();
+  for (const right of [7, 8, 9]) expect(at(right)).toBeDefined();
+  expect(reads).toHaveBeenCalledTimes(1);
 });
 
 test("a pin image that cannot be read back counts its whole box, with one warning", async () => {

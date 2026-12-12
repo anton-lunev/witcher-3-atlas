@@ -306,6 +306,17 @@ test("the echo of the map's own write does not pull back a newer move, and a cam
   expect(moves.at(-1)).toEqual({ x: 50, y: 20, res: 4 });
   // a new gesture moves the view before the page's update for the first move arrives
   view.setCenter([-60, 10]);
+  const viewport = map.getViewport()!;
+  await screen.rerender(
+    frame({
+      ...base,
+      camera: { x: 0, y: 0, res: 4 },
+      onCameraChange: vi.fn(),
+      onMapReady: vi.fn(),
+    }),
+  );
+  expect(viewport.isConnected).toBe(true);
+  expect(view.getCenter()).toEqual([-60, 10]);
   await screen.rerender(frame({ ...base, camera: { x: 50, y: 20, res: 4 } }));
   expect(view.getCenter()).toEqual([-60, 10]);
   // a link or a typed URL still moves the map

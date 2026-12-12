@@ -66,6 +66,20 @@ const zoom = async (
   expect(view.getAnimating()).toBe(false);
 };
 
+test("a zoom reuses pin styles until it lands or uncovers more of the map", async () => {
+  const advance = clock();
+  const { view, styled } = mount(1);
+  styled.length = 0;
+  await zoom(view, advance, 0.25, 192);
+  expect(styled).toEqual([0.25]);
+  styled.length = 0;
+  await zoom(view, advance, 1.6, 192);
+  expect(styled.pop()).toBe(view.getResolution());
+  // Each build covers twice the frame, so zooming out 2.7 octaves needs at most four.
+  expect(new Set(styled)).toEqual(new Set([0.25]));
+  expect(styled.length).toBeLessThanOrEqual(4);
+});
+
 test("symbols change size at half-octave steps during a zoom and finish at the target scale", async () => {
   const advance = clock();
   const { view, styled } = mount(1, 0.5);

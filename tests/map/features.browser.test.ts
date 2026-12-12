@@ -7,7 +7,7 @@ import Point from "ol/geom/Point";
 import { Projection } from "ol/proj";
 import { Style } from "ol/style";
 import type Cluster from "ol/source/Cluster";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { FeatureId, FloorId, QuestId, WorldPosition } from "../../src/data/schema.ts";
 import { indoorAt } from "../../src/interiors/plans.ts";
@@ -419,10 +419,12 @@ test("a hovered name is drawn over the quest marks, the other fast-travel names 
       );
   const [resting = Infinity] = drawing();
   expect(resting).toBeLessThan(marks);
+  const scan = vi.spyOn(layer.getSource()!, "getFeatures");
   setLayerHover(layer, cluster);
   names.restyle();
   const [hovered = -Infinity] = drawing();
   expect(hovered).toBeGreaterThan(marks);
+  expect(scan).not.toHaveBeenCalled();
 });
 
 test("a fast-travel name keeps clear of the save's player arrow and its name (docs/ui.md 6.26)", async () => {
@@ -474,6 +476,8 @@ test("panning to another town replaces the old name before the gesture ends", as
   const far = feature("far", "RescuingTown", 200, 0);
   const { map, layer, redraw } = await mount(DEFAULT, [near, far], true);
   await redraw(() => map.getView().setResolution(0.25));
+  const measure = vi.spyOn(CanvasRenderingContext2D.prototype, "measureText");
+  onTestFinished(() => measure.mockRestore());
   const { drawn } = drawPlaceNames(
     map,
     layer,
@@ -484,6 +488,7 @@ test("panning to another town replaces the old name before the gesture ends", as
   );
   await drawn();
   expect(await drawn()).toContain(near.id);
+  expect(measure).not.toHaveBeenCalledWith("Distant Town");
   map.getView().beginInteraction();
   map.getView().setResolution(0.125);
   map.getView().setCenter([200, 0]);
@@ -491,9 +496,16 @@ test("panning to another town replaces the old name before the gesture ends", as
   map.getView().endInteraction();
   await drawn();
   expect(await drawn()).toEqual([far.id]);
+  expect(measure.mock.calls.filter(([text]) => text === "Distant Town")).toHaveLength(1);
+  map.getView().setResolution(0.25);
   map.getView().setCenter([0, 200]);
   await drawn();
   expect(await drawn()).toEqual([]);
+  // A stale placement in an empty view used to keep requesting frames indefinitely.
+  const frame = vi.fn();
+  map.once("postrender", frame);
+  await new Promise(requestAnimationFrame);
+  expect(frame).not.toHaveBeenCalled();
 });
 
 test("a pinch shows ordinary names on the first eligible frame even with a fast-travel plan", async () => {
@@ -678,10 +690,10 @@ test("names respect a panel that opened while they were hidden", async () => {
   }
 });
 
-test("a nested panel hides a name on opening and reveals it when moved aside without resizing", async () => {
+test("a name follows a panel that moves without resizing and reuses its bounds on hover", async () => {
   const east = feature("east", "RoadSign", 100, 0);
   const { map, layer } = await mount(DEFAULT, [east], true);
-  const { drawn } = drawPlaceNames(map, layer, new Map([[east.id, "Fixture Crossing"]]));
+  const { drawn, names } = drawPlaceNames(map, layer, new Map([[east.id, "Fixture Crossing"]]));
   const wrapper = document.createElement("div");
   const panel = coverPanel();
   wrapper.append(panel);
@@ -695,6 +707,11 @@ test("a nested panel hides a name on opening and reveals it when moved aside wit
     await pause();
     await drawn();
     expect(await drawn()).toEqual([east.id]);
+    const bounds = vi.spyOn(panel, "getBoundingClientRect");
+    setLayerHover(layer, layer.getSource()!.getFeatures()[0]);
+    names.restyle();
+    expect(await drawn()).toEqual([east.id]);
+    expect(bounds).not.toHaveBeenCalled();
   } finally {
     wrapper.remove();
   }
@@ -1196,6 +1213,29 @@ test("changing the pin list updates group membership and order", async () => {
   expect(groups(layer)).toEqual(["h"]);
 });
 
+test("a drag styles pins ahead once and skips pins behind until the direction reverses", async () => {
+  const behind = feature("behind", "NoticeBoard", -500, 0);
+  const ahead = feature("ahead", "NoticeBoard", 500, 0);
+  const centre = feature("centre", "NoticeBoard", 0, 0);
+  const { layer, map } = await mount(DEFAULT, [behind, centre, ahead], true);
+  const style = vi.fn(layer.getStyleFunction()!);
+  layer.setStyle(style);
+  const styled = () => style.mock.calls.flatMap(([pin]) => clusterMembers(pin)).sort();
+  const view = map.getView();
+  view.beginInteraction();
+  for (let x = 1; x <= 32; x++) {
+    view.setCenter([x, 0]);
+    map.renderSync();
+  }
+  expect(styled()).toEqual([ahead.id, centre.id]);
+  view.setCenter([-100, 0]);
+  map.renderSync();
+  expect(styled()).toContain(behind.id);
+  // All three notice boards can share one style, even when the pan buffer changes.
+  expect(new Set(style.mock.results.map(({ value }) => value)).size).toBe(1);
+  view.endInteraction();
+});
+
 test.each(["filters", "data", "language", "floor", "selection", "hover", "found", "hide found"])(
   "a warm pan replay draws the new pins and names immediately after a change to %s",
   async (change) => {
@@ -1290,8 +1330,12 @@ test("moving between groups and rapidly selecting pins leaves only the last sele
   setLayerSelection(layer, FEATURES[0]!.id);
   map.renderSync();
   expect(groups(layer)).toEqual(["a", "b", "cd", "f"]);
+  // Each change makes the name layers walk the entire pin list.
+  const changes = vi.fn();
+  layer.getSource()!.on("change", changes);
   setLayerSelection(layer, FEATURES[2]!.id);
   map.renderSync();
+  expect(changes).toHaveBeenCalledTimes(1);
   expect(groups(layer)).toEqual(["ab", "c", "d", "f"]);
   for (const index of [0, 1, 2, 0, 1]) setLayerSelection(layer, FEATURES[index]!.id);
   map.renderSync();
@@ -1320,7 +1364,9 @@ test("the grouped layer keeps its clusters within an eighth of an octave of a st
   // 32 / 1.2 = 26.7 px apart, within CLUSTER_DISTANCE; 35 / 1.2 = 29.2 px, not
   expect(groups(layer)).toEqual(["pq", "r", "s"]);
   // within an eighth of an octave the clusters stay, though 35 / 1.3 = 26.9 px
+  const revision = layer.getSource()!.getRevision();
   await redraw(() => view.setResolution(1.3));
+  expect(layer.getSource()!.getRevision()).toBe(revision);
   expect(groups(layer)).toEqual(["pq", "r", "s"]);
   // past it they are made at the next quarter-octave step, 1.2 × 2^¼, where 35 m is 24.5 px
   await redraw(() => view.setResolution(1.4));

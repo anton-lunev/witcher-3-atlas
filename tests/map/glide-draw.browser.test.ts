@@ -10,7 +10,7 @@ import VectorSource from "ol/source/Vector";
 import CircleStyle from "ol/style/Circle";
 import Fill from "ol/style/Fill";
 import Style from "ol/style/Style";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { drawGlides, type PinMotion } from "../../src/map/pin-motion.ts";
 
 const targets: Array<HTMLElement> = [];
@@ -21,7 +21,7 @@ afterEach(() => {
 const dot = (color: string, zIndex: number) =>
   new Style({ zIndex, image: new CircleStyle({ radius: 6, fill: new Fill({ color }) }) });
 
-test("a gliding pin draws the higher symbol on top even when its styles are reversed", async () => {
+test("gliding pins reuse their styles across frames and draw the higher symbol on top", async () => {
   const target = document.createElement("div");
   target.style.cssText = "width:200px;height:200px;position:absolute;left:0;top:0";
   document.body.append(target);
@@ -52,7 +52,7 @@ test("a gliding pin draws the higher symbol on top even when its styles are reve
   // A red dot over a blue one: drawn in z order, the red one shows.
   const under = dot("blue", 1);
   const over = dot("red", 2);
-  const styleOf = () => [over, under];
+  const styleOf = vi.fn(() => [over, under]);
   let frames = 0;
   const done = new Promise<RenderEvent>((resolve) => {
     layer.on("postrender", (event) => {
@@ -64,6 +64,7 @@ test("a gliding pin draws the higher symbol on top even when its styles are reve
   map.render();
   const last = await done;
   expect(frames).toBeGreaterThan(2);
+  expect(styleOf).toHaveBeenCalledTimes(pins.length);
   const context = last.context as CanvasRenderingContext2D;
   const ratio = context.canvas.width / 200;
   const [red, green, blue] = context.getImageData(100 * ratio, 100 * ratio, 1, 1).data;
