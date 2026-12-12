@@ -12,6 +12,8 @@ import { RegionManifest } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
 import type { Camera } from "../../src/map/camera.ts";
+import { adjacentTiles } from "../../src/map/first-frame.ts";
+import { firstTile } from "../../src/map/first-tile.ts";
 import { useMap } from "../../src/map/MapContext.ts";
 import { layerExtent, viewExtent } from "../../src/map/region.ts";
 import {
@@ -93,6 +95,35 @@ test("without a camera the map fits the bounds, and children get the map", async
   expect(map.getView().getProjection().getCode()).toBe("atlas:fixture-land");
   expect(visibleKinds(map)).toEqual(["regional"]);
   expect(moves.at(-1)).toEqual({ x: 0, y: 0, res: 1 });
+});
+
+test("the overview and adjacent zooms respect the manifest and the two-tile idle limit", () => {
+  expect(firstTile(NONE)).toBeUndefined();
+  expect(firstTile(BOTH)).toBe(
+    "/data/regions/fixture-land/tiles/regional-0000000000000000/0/0/0.webp",
+  );
+  expect(adjacentTiles(NONE, [0, 0], 8)).toEqual([]);
+  expect(adjacentTiles(BOTH, [128, 128], 8)).toEqual([]);
+  expect(adjacentTiles(BOTH, [-128, 128], 8)).toEqual([
+    "/data/regions/fixture-land/tiles/regional-0000000000000000/1/0/0.webp",
+  ]);
+  expect(adjacentTiles(FINER, [0, 0], 2)).toHaveLength(1);
+});
+
+test("the coarsest view draws its tile once and live reduced motion disables new fades", async () => {
+  const requested = recordImages();
+  const { map } = await mount({ camera: { x: 0, y: 0, res: 8 } });
+  expect(requested.filter((url) => url === firstTile(BOTH))).toHaveLength(1);
+  const layer = map.getLayers().item(0);
+  const source: unknown = layer instanceof TileLayer ? layer.getSource() : undefined;
+  if (!(source instanceof ImageTile)) throw new Error("Expected a tile source");
+  const tile = source.getTile(1, 0, 0, 1, map.getView().getProjection());
+  expect(tile?.getAlpha("test", 1)).toBeLessThan(1);
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  expect(tile?.getAlpha("test", 2)).toBe(1);
+  expect(source.getTile(1, 0, 1, 1, map.getView().getProjection())?.getAlpha("test", 1)).toBe(1);
 });
 
 test("only tiles the manifest lists are requested", async () => {

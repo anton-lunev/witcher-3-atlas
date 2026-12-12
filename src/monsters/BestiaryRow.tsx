@@ -1,3 +1,4 @@
+import { entryIntent } from "../ui/prepare.ts";
 import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@ui-sdk/react/popover";
 import { Info } from "lucide-react";
@@ -129,6 +130,7 @@ export function BestiaryRow(props: {
               <div className="flex flex-wrap gap-w3-block">
                 <Button
                   className={TEXT_BUTTON}
+                  {...entryIntent}
                   disabled={props.onEntry === undefined}
                   aria-label={t("monster.full.openPreview", { name })}
                   onClick={(event) => show(info.current ?? event.currentTarget)}

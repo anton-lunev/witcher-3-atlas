@@ -447,7 +447,19 @@ export function attachMapInteractions(
     hoverFrame ??= requestAnimationFrame(updateHover);
   };
 
+  // OpenLayers waits for a possible double click before it dispatches singleclick.
+  const pressed = ({ pixel }: MapBrowserEvent) => {
+    const [x, y] = pixel;
+    if (x === undefined || y === undefined) return;
+    element.style.setProperty("--press-x", `${x}px`);
+    element.style.setProperty("--press-y", `${y}px`);
+    element.toggleAttribute("data-map-press", true);
+  };
+  const release = () => {
+    element.removeAttribute("data-map-press");
+  };
   const onSingleClick = (event: MapBrowserEvent): void => {
+    release();
     const hit = pinAt(map, event.pixel);
     const start = hit === undefined ? startAt(map, event.pixel) : undefined;
     const quest = start === undefined ? undefined : startTarget(map, start)?.quest;
@@ -509,6 +521,8 @@ export function attachMapInteractions(
 
   const keys = [
     map.on("pointermove", onPointerMove),
+    map.on("click", pressed),
+    map.on("dblclick", release),
     map.on("singleclick", onSingleClick),
     map.on("movestart", onMoveStart),
     // OpenLayers emits movestart during rendering, after an already queued hover can run.
@@ -519,6 +533,7 @@ export function attachMapInteractions(
   document.addEventListener("keydown", onDocumentKey);
   element.addEventListener("keydown", onTargetKey);
   return () => {
+    release();
     unByKey(keys);
     viewport.removeEventListener("pointerleave", clearHover);
     viewport.removeEventListener("pointerdown", clearHover);

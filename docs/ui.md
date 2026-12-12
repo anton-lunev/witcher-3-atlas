@@ -678,7 +678,7 @@ Rows of the legend (section 6.5), one per quest type, with the type's accent bar
 
 | State | Plan | Look |
 |---|---|---|
-| Region loading (`region.loading`) | Plan 03 | A paragraph 23 px `#b8aa98`, centred in the map area on `--w3-screen`. No spinner |
+| Region loading (`region.loading`) | Plan 03 | The region frame with its name and available overview, then a centred status after 300 ms. No spinner |
 | Region not found (`region.notFound`) | Plan 03 | The message dialog's body without backdrop, title and message; the home link (`nav.home`) as the atlas's button |
 | Region failed to load (`region.loadFailed`) | Plan 03 | The same without the link |
 | No route (`notFound.message`) | Plan 01 | The same, with the home link |
@@ -905,7 +905,7 @@ The Items tab lets the player browse the game's items, such as armour and swords
 
 **The items.** Every named row of the search file's `items` is a row of the tab: each item name that a merchant sells, a notable container always holds, a herb gives, or a diagram or formula with a place crafts, 1,602 on build 5.0.0.1145604, 317 of them weapons and armour (138 only crafted, such as every school set piece). Crafted gear is a row through its diagram: its level, set and category are the craft's (docs/data-sources.md, Search index), its row says "Crafted from 1", and its view lists the diagram, whose places are the pins. Every other named item of the item catalogue (docs/data-sources.md, Item catalogue) is a row too, marked as having no place: a piece whose diagram has no place, a quest's reward, a creature's drop, an item nothing is known to give. One row per name, as the search file folds a name: its lowest level, its highest `levelMax`, the first quality, icon and set its definitions carry, and the diagrams and quest rewards of all of them. The Category and Expansion filters match a name when any of its definitions matches. A name stays out only when every definition of it is a quest's item, as such a name is out of the search file: the journal shows it. Names and words the page's own strings hold win; the catalogue's texts only fill the IDs they lack, so a locale's names are never replaced by another's. A nameless item stays out, as everywhere. A Gwent card is not an item here; it has its own tab (section 6.23).
 
-The catalogue and its strings load when the tab is first shown, never at page load, and the loot file with them for the rows' facts. While the catalogue loads the map's rows list and a status line under the count says "Loading the items with no place on the map…" (`items.browse.catalogLoading`); if it fails, "The items with no place on the map could not load. Try again later." (`items.browse.catalogFailed`), and the map's rows stay.
+The catalogue, its strings and the loot file for the rows' facts load on intent where allowed (section 8), otherwise when the tab is first shown. While the catalogue loads the map's rows list and a status line under the count says "Loading the items with no place on the map…" (`items.browse.catalogLoading`); if it fails, "The items with no place on the map could not load. Try again later." (`items.browse.catalogFailed`), and the map's rows stay.
 
 **Tools.** In this order, each a UI SDK part with its own name:
 
@@ -1178,6 +1178,12 @@ The label layer draws one name for equal names that denote one place. It compare
 Below 64 rem names draw at 0.8 of their size (`--w3-map-label-scale`, 18.4 px for the 23 px sprite) (2026-12-09 follow-up critique, M1), a CSS custom property the canvas reads with the other map tokens and reads again when the width crosses 64 rem. Pins group at the same 28 px as on a desktop: the symbols are drawn at the same size, and the owner's rule of 2026-12-10 (section 12) groups pins when they almost touch. The critique's wider phone groups (60 px, `--w3-map-group-scale` 1.5) were dropped with it.
 
 ## 8. Motion
+
+**Presses and loading.** A press lights the control immediately. On the map a 44 px ring marks the release point while OpenLayers distinguishes a tap from a double click. The latter still zooms. The panel stays on the previous tab during the first request for Items, Bestiary or Gwent. A busy tab gains an underline after 300 ms, the same delay as the region and lazy entry loading messages. The delay keeps a cache hit from flashing a message. A 150 ms opacity transition on incoming content and artwork matches the short control transitions. Reduced motion skips the fades. The sheet uses the drawer's own gesture driver.
+
+The map starts with the region name and a single-tile regional overview where available. Its first complete render releases the overview. A missing tile stays transparent even during a crossfade. The journal remembers the row and scroll offset when opening a quest in this region. Back restores focus if it would otherwise fall to the page.
+
+**Speculative requests.** Hover and keyboard focus wait for a 100 ms pause. Only the latest destination waits, at most one starts per 500 ms, and leaving or scrolling cancels the wait. A tap starts the requests on activation, so scrolling through links warms none. The browser must be online. Where it exposes network hints, Save-Data, a network rank below 4G or at most 2 Mbps disables speculation. That cutoff excludes the 1.6 Mbps Slow 4G profile. Idle data requests cover herbs and Gwent. After the first complete map frame an idle callback can request at most two listed tiles, one under the centre at each neighbouring zoom. No whole viewport of speculative tiles is fetched.
 
 | What | Duration | Source | Reduced motion |
 |---|---|---|---|

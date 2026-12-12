@@ -27,6 +27,8 @@ import { AtomRegistry } from "effect/reactivity";
 import { useTranslation } from "react-i18next";
 import {
   activeLocaleAtom,
+  featuresAtom,
+  questsAtom,
   entryAtom,
   isSettledFailure,
   legendAtom,
@@ -58,6 +60,8 @@ import { itemParam, parseRegionSearch } from "../state/url.ts";
 import { leftTabAtom, panelOpenAtom, pickedHerbsAtom } from "../state/preferences.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { MONSTER_SYMBOL } from "../monsters/model.ts";
+import { cancelIntent, onIntent, queueIntent } from "../data/prefetch.ts";
+import { prepareItem, prepareMonster, prepareRegion } from "./prepare.ts";
 import { QUALITY } from "./item-quality.ts";
 
 type BuildIndex = (data: SearchData) => SearchIndex;
@@ -406,18 +410,48 @@ export function SearchBox({
   // The page's region when it has a source of the item, else the region with the most; an item
   // only a craft gives stays on the page, and from the world view goes where its diagrams are, else
   // to the first region (docs/ui.md section 6.22).
-  function openItem(target: ItemTarget, loaded: SearchIndex): void {
+  function itemRegion(target: ItemTarget, loaded: SearchIndex): RegionId | undefined {
     const { file: searched } = loaded;
     const found = findSources(searched, target.name);
     const totals = found === undefined ? [] : regionTotals(found);
     const here = region === undefined ? -1 : searched.regions.indexOf(region);
     const busiest = busiestRegion(totals);
     const home = found === undefined ? undefined : itemHome(searched, found);
-    const goal = totals.some((total) => total.region === here)
+    return totals.some((total) => total.region === here)
       ? region
       : busiest !== undefined
         ? searched.regions[busiest]
         : (region ?? searched.regions[home ?? 0]);
+  }
+
+  function monsterRegion({ monster }: MonsterTarget, { file }: SearchIndex): RegionId | undefined {
+    const spawns = monster.spawns.filter(({ count }) => count > 0);
+    const here = spawns.some((each) => file.regions[each.region] === region);
+    const busiest = spawns.toSorted((a, b) => b.count - a.count)[0];
+    return here || busiest === undefined
+      ? (region ?? file.regions[0])
+      : file.regions[busiest.region];
+  }
+
+  function prepare({ target }: SearchRow): void {
+    if (index === undefined) return;
+    let goal: RegionId | undefined;
+    if (target.kind === "item") {
+      prepareItem(registry);
+      goal = itemRegion(target, index);
+    } else if (target.kind === "monster") {
+      prepareMonster(registry);
+      goal = monsterRegion(target, index);
+    } else {
+      goal = target.region;
+      if (target.kind === "quest") registry.get(questsAtom(goal));
+      if (target.kind === "spot") registry.get(featuresAtom(goal));
+    }
+    if (goal !== undefined && goal !== region) prepareRegion(registry, goal);
+  }
+
+  function openItem(target: ItemTarget, loaded: SearchIndex): void {
+    const goal = itemRegion(target, loaded);
     if (goal === undefined) return;
     if (goal === region && onItem !== undefined) {
       onItem(target.name);
@@ -441,11 +475,7 @@ export function SearchBox({
     if (row.target.kind === "monster") {
       if (loaded === undefined) return;
       const { monster } = row.target;
-      const { regions } = loaded.file;
-      const spawns = monster.spawns.filter(({ count }) => count > 0);
-      const here = spawns.some((each) => regions[each.region] === region);
-      const busiest = spawns.toSorted((a, b) => b.count - a.count)[0];
-      const goal = here || busiest === undefined ? (region ?? regions[0]) : regions[busiest.region];
+      const goal = monsterRegion(row.target, loaded);
       if (goal === undefined) return;
       if (goal === region && onMonster !== undefined) onMonster(monster.entry);
       else
@@ -548,10 +578,19 @@ export function SearchBox({
         setQuery(text);
         setExpanded([]);
       }}
-      onHighlight={(id) => {
+      onHighlight={(id, details) => {
         highlighted.current = id;
+        if (details.event instanceof KeyboardEvent && details.event.target instanceof Element) {
+          cancelIntent();
+          const row = shownRows.find((each) => each.key === id);
+          if (row !== undefined)
+            queueIntent(details.event.target, () => {
+              if (highlighted.current === id) prepare(row);
+            });
+        }
       }}
       onOpenChange={(next, details) => {
+        if (!next) cancelIntent();
         if (details.reason !== "item-press") {
           setOpen(next);
           // The list opens once there are results to show.
@@ -620,6 +659,7 @@ export function SearchBox({
                     key={row.key}
                     value={row.key}
                     data-result-id={row.key}
+                    {...onIntent(() => prepare(row))}
                     label={optionLabel}
                     // The name and the detail are two lines, which the content would run together.
                     aria-label={optionLabel}

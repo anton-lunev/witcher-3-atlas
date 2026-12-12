@@ -4,17 +4,13 @@ import { useGuide } from "../seo/page-atoms.ts";
 import { SeoArticle } from "../seo/SeoArticle.tsx";
 import { PAGE_GUTTER } from "../ui/classes.ts";
 import { useHydrated } from "../ui/hydrated.ts";
-import { loadPanelSheet } from "../ui/panel-sheet-loader.ts";
+import { RegionPending, RegionFrame } from "../ui/RegionPending.tsx";
+import { loadMap } from "../ui/prepare.ts";
 
 const regionApi = getRouteApi("/$region");
 
 const LazyRegion = lazy(async () => {
-  const [region] = await Promise.all([
-    import("./Region.tsx"),
-    typeof matchMedia === "function" && matchMedia("(width < 64rem)").matches
-      ? loadPanelSheet()
-      : undefined,
-  ]);
+  const [region] = await loadMap();
   return { default: region.Region };
 });
 
@@ -29,10 +25,12 @@ export function RegionRoute(): ReactNode {
   return (
     <>
       {hydrated ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<RegionPending />}>
           <LazyRegion />
         </Suspense>
-      ) : null}
+      ) : guide?.body === undefined ? null : (
+        <RegionFrame name={guide.body.heading} />
+      )}
       {hydrated || guide?.body === undefined ? null : (
         <div
           className={`${PAGE_GUTTER} flex justify-center pb-12 [@media(scripting:enabled)]:hidden`}

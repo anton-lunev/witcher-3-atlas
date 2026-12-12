@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lootAtom, successOf, useDataAtom } from "../../data/atlas-data.ts";
 import { lootIndex } from "../../data/loot-contents.ts";
@@ -36,9 +36,13 @@ export function MonsterEntry(props: {
   readonly regions: AtlasEntry["regions"];
   readonly onMap: () => void;
   readonly titled?: boolean;
+  readonly onShown?: (() => void) | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const { entry, index, strings } = props;
+  const { entry, index, strings, onShown } = props;
+  useLayoutEffect(() => {
+    onShown?.();
+  }, [onShown]);
   const save = useAtomValue(saveBestiaryAtom);
   const loot = successOf(useDataAtom(lootAtom));
   const { items, tables } = lootIndex(loot);
@@ -76,7 +80,6 @@ export function MonsterEntry(props: {
               src={`${import.meta.env.BASE_URL}${entry.picture}`}
               name={owner}
               title={name}
-              sized
             />
           )}
           {props.titled && kind === undefined && level === undefined ? null : (

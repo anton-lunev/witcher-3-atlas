@@ -234,9 +234,11 @@ test("an entry without an icon shows the game's monster symbol in its row, view 
   const { legend } = (art[`/${entry.pinSymbols}`] as PinSymbolsFile).symbols[0]!;
   answerArtImages();
   const symbol = "/data/pins/MonsterNest.0000000000000000.svg";
+  // React can set the src attribute directly, bypassing the test's image property setter.
+  const artwork = 'img[data-art-file], img[src^="/data/pins/"]';
   const artIn = (element: Element) =>
-    [...element.querySelectorAll<HTMLImageElement>("img[data-art-file]")].map(
-      (image) => image.dataset["artFile"],
+    [...element.querySelectorAll<HTMLImageElement>(artwork)].map(
+      (image) => image.dataset["artFile"] ?? image.getAttribute("src"),
     );
   await openApp("/fixture-land");
   await tab().click();
@@ -257,7 +259,7 @@ test("an entry without an icon shows the game's monster symbol in its row, view 
     0,
   );
   const checkSymbol = (container: Element, circle: DOMRect) => {
-    const image = container.querySelector<HTMLImageElement>("img[data-art-file]")!;
+    const image = container.querySelector<HTMLImageElement>(artwork)!;
     const box = image.getBoundingClientRect();
     expect(image.alt).toBe("");
     expect(image.closest('[aria-hidden="true"]')).not.toBeNull();

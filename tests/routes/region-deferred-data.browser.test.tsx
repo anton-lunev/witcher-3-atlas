@@ -8,7 +8,7 @@ import { AtlasEntry } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, PLACES, prepare } from "../agent/fixture.ts";
 import { featureJson } from "../builders.ts";
-import { requestedUrls, serve } from "../browser.ts";
+import { requestedUrls, serve, urlOf } from "../browser.ts";
 import { card, openApp, restoreUrl, showing } from "../open-app.ts";
 
 const atlas = Schema.decodeUnknownSync(AtlasEntry)(CATALOG_FILES["/atlas.json"]);
@@ -95,6 +95,80 @@ describe("deferred herbs.json and gwent.json loading", () => {
     idle.flush();
     await expect.poll(() => requestedUrls(spy)).toContain(HERBS_URL);
     await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
+  });
+
+  test("a short touch keeps its pressed state through the next paint without selecting the tab", async () => {
+    serve(DEFERRED_FILES);
+    await openApp("/fixture-land");
+    const tab = page.getByRole("tab", { name: en.items.browse.heading, exact: true });
+    await expect.element(tab).toBeVisible();
+    const element = tab.element();
+    const target = element.firstElementChild ?? element;
+    const touch = { bubbles: true, isPrimary: true, pointerType: "touch" };
+    target.dispatchEvent(new PointerEvent("pointerdown", touch));
+    target.dispatchEvent(new PointerEvent("pointercancel", touch));
+    expect(element.hasAttribute("data-touch-press")).toBe(false);
+    target.dispatchEvent(new PointerEvent("pointerdown", touch));
+    target.dispatchEvent(new PointerEvent("pointerup", touch));
+    expect(element.hasAttribute("data-touch-press")).toBe(true);
+    await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    expect(element.hasAttribute("data-touch-press")).toBe(true);
+    expect(element.getAttribute("aria-selected")).toBe("false");
+    await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    expect(element.hasAttribute("data-touch-press")).toBe(false);
+  });
+
+  test("intent on the Items tab starts search once without changing the panel", async () => {
+    holdIdleCallbacks();
+    const spy = serve(DEFERRED_FILES);
+    await openApp("/fixture-land");
+    const tab = page.getByRole("tab", { name: en.items.browse.heading, exact: true });
+    await expect.element(tab).toBeVisible();
+    const searches = () => requestedUrls(spy).filter((url) => url === `/${atlas.search}`);
+    expect(searches()).toHaveLength(0);
+    for (const type of ["touchstart", "touchmove", "touchend", "scroll"])
+      tab.element().dispatchEvent(new Event(type, { bubbles: true }));
+    expect(searches()).toHaveLength(0);
+    await tab.hover();
+    await expect.poll(searches).toHaveLength(1);
+    await expect.element(tab).toHaveAttribute("aria-selected", "false");
+    await tab.click();
+    await expect.element(tab).toHaveAttribute("aria-selected", "true");
+    expect(searches()).toHaveLength(1);
+  });
+
+  test("Items keeps the current panel until the first rows arrive", async () => {
+    const spy = serve(DEFERRED_FILES);
+    const fetchFile = spy.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    spy.mockImplementation(async (input, init) => {
+      const response = await fetchFile(input, init);
+      if (urlOf(input) === "/" + atlas.search) await gate;
+      return response;
+    });
+    try {
+      await openApp("/fixture-land");
+      const tab = page.getByRole("tab", { name: en.items.browse.heading, exact: true });
+      await expect.element(tab).toBeVisible();
+      const herbs = page.getByRole("button", { name: en.catalog.herbs });
+      await expect.element(herbs).toBeVisible();
+      const retained = herbs.element().closest('[role="tabpanel"]')!;
+      await tab.click();
+      await expect.element(tab).toHaveAttribute("aria-busy", "true");
+      expect(retained.checkVisibility()).toBe(true);
+      expect(retained.hasAttribute("inert")).toBe(true);
+      expect(retained.getAttribute("aria-busy")).toBe("true");
+      release();
+      await expect.element(tab).toHaveAttribute("aria-selected", "true");
+      await expect.element(tab).not.toHaveAttribute("aria-busy");
+      expect(retained.hasAttribute("inert")).toBe(false);
+      expect(retained.hasAttribute("aria-busy")).toBe(false);
+    } finally {
+      release();
+    }
   });
 
   test("herbs.json loads immediately when the Herbs section is opened", async () => {

@@ -13,7 +13,8 @@ import {
   type RegionId,
   type StringsFile,
 } from "../data/schema.ts";
-import { ItemDialog } from "../items/ItemDialog.tsx";
+import type { ItemDialog } from "../items/ItemDialog.tsx";
+import type { MonsterEntry } from "../monsters/full/MonsterEntry.tsx";
 import { MonsterDialog } from "../monsters/full/MonsterDialog.tsx";
 import { bestiaryIndex } from "../monsters/model.ts";
 import { useEntityKeys } from "./entity-keys.ts";
@@ -31,6 +32,8 @@ export interface EntryActions {
 // The entry an address names (`entity=bestiary/griffins`), in the map's own entry dialog. The
 // prerender renders the same component for the entry's page (src/seo/entry-server.tsx).
 export function EntryDialog(props: {
+  readonly Item: typeof ItemDialog;
+  readonly Entry: typeof MonsterEntry;
   readonly entity: string;
   readonly region: RegionId;
   readonly regions: AtlasEntry["regions"];
@@ -47,7 +50,7 @@ export function EntryDialog(props: {
   const { actions } = props;
   if (type === "items")
     return (
-      <ItemDialog
+      <props.Item
         entity={props.entity}
         name={Option.getOrUndefined(Schema.decodeUnknownOption(StringId)(id))}
         loading={keys === undefined}
@@ -64,6 +67,7 @@ export function EntryDialog(props: {
     );
   return (
     <MonsterDialog
+      Entry={props.Entry}
       entity={props.entity}
       id={Option.getOrUndefined(Schema.decodeUnknownOption(BestiaryId)(id))}
       region={props.region}

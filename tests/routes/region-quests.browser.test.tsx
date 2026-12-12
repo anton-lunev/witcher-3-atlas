@@ -3,6 +3,8 @@ import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
+import i18n from "../../src/i18n/i18n.ts";
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import {
   answerArtImages,
@@ -147,6 +149,64 @@ const questScrollArea = () => {
   if (area === null) throw new Error("Expected the quest scroll area");
   return area;
 };
+
+test("returning from a quest restores the journal row and scroll", async () => {
+  await page.viewport(1280, 440);
+  await open("/fixture-land");
+  const row = panel().getByRole("button", { name: "The Fixture Errand" });
+  await expect.element(row).toBeVisible();
+  row.element().scrollIntoView({ block: "center" });
+  (row.element() as HTMLElement).focus();
+  const top = questScrollArea().scrollTop;
+  expect(top).toBeGreaterThan(0);
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => param("quest")).toBe(Q1);
+  history.back();
+  await expect.poll(() => param("quest")).toBeNull();
+  await expect.element(row).toHaveFocus();
+  expect(questScrollArea().scrollTop).toBe(top);
+  history.forward();
+  await expect.poll(() => param("quest")).toBe(Q1);
+  await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
+  history.back();
+  await expect.element(row).toHaveFocus();
+  expect(questScrollArea().scrollTop).toBe(top);
+});
+
+test("a translated journal returns to the chosen row and Forward restores a long detail", async () => {
+  await page.viewport(1280, 440);
+  serveLongQuest();
+  await open("/fixture-land");
+  const row = panel().getByRole("button", { name: LONG_TITLE, exact: true });
+  await expect.element(row).toBeVisible();
+  await row.click();
+  const last = panel().getByRole("button", { name: "Read notice 29." });
+  await expect.element(last).toBeInTheDocument();
+  last.element().scrollIntoView({ block: "center" });
+  await quiet();
+  expect(questScrollArea().scrollTop).toBeGreaterThan(0);
+  try {
+    await i18n.changeLanguage("ru");
+    const journal = page.getByRole("region", { name: ru.quests.heading });
+    const scroll = () => journal.element().querySelector("[data-part=quest-scroll]")!;
+    await expect.element(journal).toBeVisible();
+    await quiet();
+    const detail = scroll().scrollTop;
+    expect(detail).toBeGreaterThan(0);
+    history.back();
+    const restored = journal.getByRole("button", { name: LONG_TITLE, exact: true });
+    await expect.element(restored).toHaveFocus();
+    expect(bounds(restored.element()).top).toBeLessThan(bounds(scroll()).bottom);
+    expect(bounds(restored.element()).bottom).toBeGreaterThan(bounds(scroll()).top);
+    history.forward();
+    await expect
+      .element(journal.getByRole("button", { name: "Read notice 29." }))
+      .toBeInTheDocument();
+    expect(scroll().scrollTop).toBe(detail);
+  } finally {
+    await i18n.changeLanguage("en");
+  }
+});
 
 test("the desktop journal keeps the stage width and inset of the group header", async () => {
   await page.viewport(1920, 1080);

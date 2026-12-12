@@ -1,5 +1,5 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { Suspense, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AtlasEntry, BestiaryId, RegionId, StringsFile } from "../../data/schema.ts";
 import { useCopyLink } from "../../state/useCopyLink.ts";
@@ -9,9 +9,10 @@ import { CloseButton } from "../../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../../ui/CopyLinkButton.tsx";
 import { CopyLinkStatus } from "../../ui/CopyLinkStatus.tsx";
 import { entryName, type BestiaryIndex } from "../model.ts";
-import { MonsterEntry } from "./MonsterEntry.tsx";
+import type { MonsterEntry } from "./MonsterEntry.tsx";
 
 export function MonsterDialog(props: {
+  readonly Entry: typeof MonsterEntry;
   readonly entity: string;
   readonly id: BestiaryId | undefined;
   readonly region: RegionId;
@@ -34,11 +35,6 @@ export function MonsterDialog(props: {
       ? t("monster.entry")
       : entryName(entry, strings, t("monster.browse.unnamed"));
   const copy = useCopyLink(props.region);
-  const shown = entry !== undefined && index !== undefined;
-  const { onShown } = props;
-  useLayoutEffect(() => {
-    if (shown) onShown?.();
-  }, [shown, onShown]);
   return (
     <Dialog
       defaultOpen
@@ -84,14 +80,23 @@ export function MonsterDialog(props: {
                   : t("monster.view.unknown")}
             </p>
           ) : (
-            <MonsterEntry
-              entry={entry}
-              index={index}
-              strings={strings}
-              regions={props.regions}
-              onMap={() => props.onMap(entry.id)}
-              titled
-            />
+            <Suspense
+              fallback={
+                <p className="w3-wait text-w3-body w3-type-body" role="status">
+                  {t("monster.browse.loading")}
+                </p>
+              }
+            >
+              <props.Entry
+                onShown={props.onShown}
+                entry={entry}
+                index={index}
+                strings={strings}
+                regions={props.regions}
+                onMap={() => props.onMap(entry.id)}
+                titled
+              />
+            </Suspense>
           )}
         </div>
         <CopyLinkStatus state={copy.state} onDismiss={copy.dismiss} />

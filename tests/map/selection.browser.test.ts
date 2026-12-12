@@ -232,6 +232,15 @@ const mount = async ({
   };
 };
 
+test("a tap receives feedback before OpenLayers commits a single click", async () => {
+  const { target, tap, log } = await mount();
+  tap(100, 100);
+  expect(target.hasAttribute("data-map-press")).toBe(true);
+  expect(log).toEqual([]);
+  await expect.poll(() => log).toEqual([`select:${SIGN}`]);
+  expect(target.hasAttribute("data-map-press")).toBe(false);
+});
+
 test("a click on a pin selects it, and on an entrance with a floor goes inside with the entrance", async () => {
   const { target, log, at } = await mount();
   await userEvent.click(target, at(100, 100));
