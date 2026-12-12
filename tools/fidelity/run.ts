@@ -519,11 +519,14 @@ async function runFidelity(options: RunOptions): Promise<boolean> {
         }
         const pages: RatioPages = { design, screens: new Map() };
         const pictures = new Map<string, Array<Uint8Array>>();
-        for (const entry of entries.filter((candidate) => candidate.ratios.includes(ratio))) {
+        for (const entry of entries) {
+          if (!entry.ratios.includes(ratio)) continue;
           const { result, picture } = await measure(pages, context, options, entry, ratio);
           results.push(result);
           if (picture !== undefined) {
-            pictures.set(entry.group, [...(pictures.get(entry.group) ?? []), picture]);
+            const group = pictures.get(entry.group);
+            if (group === undefined) pictures.set(entry.group, [picture]);
+            else group.push(picture);
           }
         }
         const sheets = join(options.out, "sheets");

@@ -6,13 +6,12 @@ import {
   RegionManifest,
   type TileLayer,
 } from "../../src/data/schema.ts";
-import { type MapSettings, readMapSettings } from "../extract/map-settings.ts";
+import { readMapSettings } from "../extract/map-settings.ts";
 import type { RegionSource } from "../extract/regions.ts";
 import type { SourceCount } from "../extract/report.ts";
 import type { ExtractContext } from "../extract/run.ts";
 import { buildTileLayer } from "./build.ts";
 import {
-  type GameTile,
   type LayerPlan,
   boundsOf,
   parseTilePath,
@@ -33,16 +32,7 @@ export interface RegionTiles {
 
 const decodeBounds = Schema.decodeSync(RegionManifest.fields.bounds);
 
-const FAMILY: Readonly<Record<LayerKind, string>> = {
-  regional: "regional-tiles",
-  outdoor: "outdoor-tiles",
-};
-const PLANNERS: Readonly<
-  Record<
-    LayerKind,
-    (settings: MapSettings, tiles: ReadonlyArray<GameTile>) => LayerPlan | undefined
-  >
-> = {
+const planners = {
   regional: planRegional,
   outdoor: planOutdoor,
 };
@@ -104,12 +94,12 @@ export async function buildRegionTiles(
   const layerOf = async (
     kind: LayerKind,
   ): Promise<{ readonly layer: TileLayer; readonly plan?: LayerPlan }> => {
-    const family = FAMILY[kind];
+    const family = `${kind}-tiles`;
     const found = tiles.filter((tile) => tile.kind === kind).length;
     const report = (emitted: number, skipped: SourceCount["skipped"] = []): void => {
       coverage.source({ family, region: region.id, found, emitted, skipped });
     };
-    const planned = settings === undefined ? undefined : PLANNERS[kind](settings, tiles);
+    const planned = settings === undefined ? undefined : planners[kind](settings, tiles);
     const plan =
       planned === undefined ? undefined : onWorld(planned, artworkOffsetOf(region.id, kind));
     if (plan === undefined) {

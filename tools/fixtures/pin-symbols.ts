@@ -3,9 +3,10 @@ import type { SwfTexture } from "../extract/swf.ts";
 import { BACKDROP_CLASS, HUB_CLASS_PREFIX, UNIVERSE_CLASS } from "../extract/world-view.ts";
 import type { FixturePart } from "./build.ts";
 import { u32 } from "./encode.ts";
-import { encodeSolidBlocks } from "./write-texture-cache.ts";
-import { type MovieFixture, writeMovie, writeSwfTail } from "./write-swf.ts";
+import { resource } from "./write-bundle.ts";
 import { prop, writeResource } from "./write-resource.ts";
+import { type MovieFixture, movieChunk } from "./write-swf.ts";
+import { encodeSolidBlocks } from "./write-texture-cache.ts";
 
 const FONT_MOVIE = "gameplay/gui_new/swf/witcher3/fonts_en.redswf";
 const TEXTURE = "panel-worldmap{fixture}_i1.dds";
@@ -402,11 +403,7 @@ const textureTail = Uint8Array.from([
 export const pinMovieResource = (movie = FIXTURE_MOVIE, texture = true): Uint8Array =>
   writeResource({
     chunks: [
-      {
-        className: "CSwfResource",
-        properties: [prop("linkageName", "String", "panel-worldmap{fixture}.gfx")],
-        tail: writeSwfTail(writeMovie(movie)),
-      },
+      movieChunk("panel-worldmap{fixture}.gfx", movie),
       ...(texture
         ? [
             {
@@ -439,33 +436,14 @@ const FONTS = [
  */
 export const pinSymbolsPart: FixturePart = {
   resources: [
-    {
-      bundle: "startup.bundle",
-      path: PIN_MOVIE,
-      compression: 1,
-      bytes: pinMovieResource(FIXTURE_WORLD_MOVIE),
-    },
-    {
-      bundle: "startup.bundle",
-      path: FONTS_XML,
-      compression: 1,
-      bytes: new TextEncoder().encode(FONTS),
-    },
-    {
-      bundle: "startup.bundle",
-      path: FONT_MOVIE,
-      compression: 1,
-      bytes: writeResource({
-        chunks: [
-          {
-            className: "CSwfResource",
-            properties: [prop("linkageName", "String", "fonts_en{fixture}.gfx")],
-            // SWF 15, as the game's font movie is.
-            tail: writeSwfTail(writeMovie(FIXTURE_FONT_MOVIE), { version: 15 }),
-          },
-        ],
+    resource(PIN_MOVIE, pinMovieResource(FIXTURE_WORLD_MOVIE)),
+    resource(FONTS_XML, new TextEncoder().encode(FONTS)),
+    resource(
+      FONT_MOVIE,
+      writeResource({
+        chunks: [movieChunk("fonts_en{fixture}.gfx", FIXTURE_FONT_MOVIE, { version: 15 })],
       }),
-    },
+    ),
   ],
   textures: [],
   strings: [],

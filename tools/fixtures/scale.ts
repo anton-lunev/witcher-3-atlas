@@ -278,11 +278,10 @@ class Strings {
 }
 
 interface CloneRules {
-  readonly suffix: string;
-  readonly ids: ReadonlySet<string>;
+  readonly rename?: { readonly key: string; readonly suffix: string };
   readonly strings: Strings;
   readonly shift?: { readonly dx: number; readonly dy: number };
-  readonly drop?: ReadonlySet<string>;
+  readonly drop?: ReadonlyArray<string>;
 }
 
 const STRING_ID = /(?:^s|S)tringId$/;
@@ -291,7 +290,7 @@ const STRING_IDS = /StringIds$/;
 // A deep copy with new IDs, new strings and every point moved by `shift`.
 function clone(value: unknown, rules: CloneRules, key = ""): unknown {
   if (typeof value === "string") {
-    if (rules.ids.has(key)) return `${value}${rules.suffix}`;
+    if (rules.rename?.key === key) return value + rules.rename.suffix;
     if (STRING_ID.test(key)) return rules.strings.reuse(value);
     return value;
   }
@@ -302,7 +301,7 @@ function clone(value: unknown, rules: CloneRules, key = ""): unknown {
   if (isRec(value)) {
     const copy: Rec = {};
     for (const [name, item] of Object.entries(value)) {
-      if (rules.drop?.has(name) === true) continue;
+      if (rules.drop?.includes(name) === true) continue;
       copy[name] = clone(item, rules, name);
     }
     if (
@@ -317,6 +316,8 @@ function clone(value: unknown, rules: CloneRules, key = ""): unknown {
   }
   return value;
 }
+
+const scaledPath = (path: unknown, index: number) => str(path).replace(/(\.\w+)?$/, `_s${index}$1`);
 
 function firstPoint(value: unknown): { x: number; y: number } | undefined {
   if (Array.isArray(value)) {
@@ -559,7 +560,13 @@ async function scaleRegion(
 ): Promise<Grown> {
   const half = scale.side / 2;
   const bounds: Bounds = { minX: -half, minY: -half, maxX: half, maxY: half };
-  const ids = (list: ReadonlyArray<string>) => new Set(list);
+  const cloneAt = (base: unknown, index: number, drop: ReadonlyArray<string> = []) =>
+    clone(base, {
+      strings,
+      rename: { key: "id", suffix: `~s${index}` },
+      shift: scatter(base, bounds, rng),
+      drop,
+    });
   const take = (name: (typeof REGION_FILES)[number]) => region.files.get(name);
 
   // The fixture's tiles and floor pictures make way for generated ones.
@@ -573,15 +580,7 @@ async function scaleRegion(
   const featuresFile = rec(take("features"), "features");
   const features = field(featuresFile, "features");
   grow(features, scale.features, (base, index) => {
-    const copy = rec(
-      clone(base, {
-        suffix: `~s${index}`,
-        ids: ids(["id"]),
-        strings,
-        shift: scatter(base, bounds, rng),
-        drop: ids(["pairedMerchants", "floorId"]),
-      }),
-    );
+    const copy = rec(cloneAt(base, index, ["pairedMerchants", "floorId"]));
     const original = str(rec(base)["id"]);
     featureClones.set(original, [...(featureClones.get(original) ?? []), str(copy["id"])]);
     return copy;
@@ -596,14 +595,14 @@ async function scaleRegion(
       field(containers, "templates"),
       Math.round(scale.containerTemplates * share),
       (base, index) => {
-        const copy = rec(clone(base, { suffix: "", ids: ids([]), strings }));
-        copy["path"] = str(copy["path"]).replace(/(\.\w+)?$/, `_s${index}$1`);
+        const copy = rec(clone(base, { strings }));
+        copy["path"] = scaledPath(copy["path"], index);
         return copy;
       },
     );
     grow(field(containers, "layers"), Math.round(scale.containerLayers * share), (base, index) => {
-      const copy = rec(clone(base, { suffix: "", ids: ids([]), strings }));
-      copy["depotPath"] = str(copy["depotPath"]).replace(/(\.\w+)?$/, `_s${index}$1`);
+      const copy = rec(clone(base, { strings }));
+      copy["depotPath"] = scaledPath(copy["depotPath"], index);
       copy["contentHash"] = rng.hex(16);
       return copy;
     });
@@ -611,15 +610,7 @@ async function scaleRegion(
     const layers = field(containers, "layers").length;
     const target = name === "containers" ? scale.containers : scale.featuredContainers;
     grow(field(containers, "containers"), target, (base, index) => {
-      const copy = rec(
-        clone(base, {
-          suffix: `~s${index}`,
-          ids: ids(["id"]),
-          strings,
-          shift: scatter(base, bounds, rng),
-          drop: ids(["pins", "floor"]),
-        }),
-      );
+      const copy = rec(cloneAt(base, index, ["pins", "floor"]));
       copy["template"] = rng.int(templates);
       copy["source"] = { layer: rng.int(layers), chunk: rng.int(8) };
       // The fixture's containers are mostly notable ones; in the game few are.
@@ -633,21 +624,14 @@ async function scaleRegion(
 
   const floorsFile = take("containerFloors");
   if (floorsFile !== undefined) {
-    grow(arr(floorsFile), scale.containerFloors, (base, index) =>
-      clone(base, {
-        suffix: `~s${index}`,
-        ids: ids(["id"]),
-        strings,
-        shift: scatter(base, bounds, rng),
-      }),
-    );
+    grow(arr(floorsFile), scale.containerFloors, cloneAt);
   }
 
   const herbsFile = take("herbs");
   if (herbsFile !== undefined) {
     const herbs = rec(herbsFile, "herbs");
     const kinds = field(herbs, "kinds");
-    grow(kinds, scale.herbKinds, (base) => clone(base, { suffix: "", ids: ids([]), strings }));
+    grow(kinds, scale.herbKinds, (base) => clone(base, { strings }));
     let left = scale.herbPoints;
     kinds.forEach((kind, index) => {
       const share =
@@ -685,14 +669,7 @@ async function scaleRegion(
     const interiors = rec(interiorsFile, "interiors");
     const list = field(interiors, "interiors");
     grow(list, scale.interiors, (base, index) => {
-      const copy = rec(
-        clone(base, {
-          suffix: `~s${index}`,
-          ids: ids(["id"]),
-          strings,
-          shift: scatter(base, bounds, rng),
-        }),
-      );
+      const copy = rec(cloneAt(base, index));
       copy["entrances"] = [];
       const interior = str(copy["id"]);
       for (const floor of field(copy, "floors")) {
@@ -727,27 +704,13 @@ async function scaleRegion(
 
   const merchantsFile = take("merchants");
   if (merchantsFile !== undefined) {
-    grow(field(rec(merchantsFile), "merchants"), scale.merchants, (base, index) =>
-      clone(base, {
-        suffix: `~s${index}`,
-        ids: ids(["id"]),
-        strings,
-        shift: scatter(base, bounds, rng),
-      }),
-    );
+    grow(field(rec(merchantsFile), "merchants"), scale.merchants, cloneAt);
   }
 
   const monstersFile = take("monsters");
   if (monstersFile !== undefined) {
     grow(field(rec(monstersFile), "spawns"), scale.spawns, (base, index) => {
-      const copy = rec(
-        clone(base, {
-          suffix: `~s${index}`,
-          ids: ids(["id"]),
-          strings,
-          shift: scatter(base, bounds, rng),
-        }),
-      );
+      const copy = rec(cloneAt(base, index));
       for (const entry of field(copy, "entries")) {
         if (rng.next() > 0.1) delete rec(entry)["carries"];
         if (rng.next() > 0.25) delete rec(entry)["uncertainDrops"];
@@ -761,9 +724,7 @@ async function scaleRegion(
   const questOriginals = quests.length;
   grow(quests, scale.quests, (base) => {
     const id = guid(rng, "A1");
-    const copy = rec(
-      clone(base, { suffix: "", ids: ids([]), strings, shift: scatter(base, bounds, rng) }),
-    );
+    const copy = rec(clone(base, { strings, shift: scatter(base, bounds, rng) }));
     const old = str(copy["id"]);
     copy["id"] = id;
     for (const objective of field(copy, "objectives")) {
@@ -995,7 +956,7 @@ export async function scaleFixture(
     readonly base: Rec;
   }> = [];
   grow(catalogItems, scale.items, (base, index) => {
-    const copy = rec(clone(base, { suffix: "", ids: new Set(), strings }));
+    const copy = rec(clone(base, { strings }));
     const id = `${str(copy["id"])} s${index}`;
     copy["id"] = id;
     const name = strings.fresh("", 22, "main");
@@ -1014,7 +975,7 @@ export async function scaleFixture(
     const baseDetail =
       detailOf.get(str(item.base["id"])) ??
       rec(details.flat()[0] ?? { id: "", category: "misc", stats: [] });
-    const detail = rec(clone(baseDetail, { suffix: "", ids: new Set(), strings }));
+    const detail = rec(clone(baseDetail, { strings }));
     detail["id"] = item.id;
     // Most game tooltips list stats, few of the fixture's do.
     const stats = withStats.length === 0 ? [] : statsOf(rng.pick(withStats));
@@ -1026,7 +987,7 @@ export async function scaleFixture(
   const lootOriginals = lootItems.length;
   grow(lootItems, scale.lootItems, (base, index) => {
     const item = newItems[index];
-    const copy = rec(clone(base, { suffix: "", ids: new Set(), strings }));
+    const copy = rec(clone(base, { strings }));
     if (item !== undefined) {
       copy["id"] = item.id;
       copy["nameStringId"] = item.name;
@@ -1044,14 +1005,14 @@ export async function scaleFixture(
     if (entry !== undefined) rec(entry)["onMap"] = true;
   }
   grow(field(loot, "files"), scale.lootFiles, (base, index) => {
-    const copy = rec(clone(base, { suffix: "", ids: new Set(), strings }));
-    copy["depotPath"] = str(copy["depotPath"]).replace(/(\.\w+)?$/, `_s${index}$1`);
+    const copy = rec(clone(base, { strings }));
+    copy["depotPath"] = scaledPath(copy["depotPath"], index);
     copy["contentHash"] = rng.hex(16);
     return copy;
   });
   const lootFiles = field(loot, "files").length;
   grow(field(loot, "tables"), scale.lootTables, (base, index) => {
-    const copy = rec(clone(base, { suffix: `~s${index}`, ids: new Set(["id"]), strings }));
+    const copy = rec(clone(base, { strings, rename: { key: "id", suffix: `~s${index}` } }));
     copy["source"] = rng.int(lootFiles);
     // A game table lists about six entries, the fixture's one or two.
     const entries = field(copy, "entries");
@@ -1089,7 +1050,7 @@ export async function scaleFixture(
   );
   const newMonsters: Array<Rec> = [];
   grow(entries, scale.bestiary, (base, index) => {
-    const copy = rec(clone(base, { suffix: `S${index}`, ids: new Set(["tag"]), strings }));
+    const copy = rec(clone(base, { strings, rename: { key: "tag", suffix: `S${index}` } }));
     copy["id"] = guid(rng, "BE5");
     copy["nameStringId"] = strings.fresh("", 18, "main");
     for (const description of field(copy, "descriptions")) {
@@ -1117,10 +1078,12 @@ export async function scaleFixture(
     scale.gwentPictureBytes,
     seed + 13,
   );
+  const cloneGwent = (base: unknown, index: number) =>
+    clone(base, { strings, rename: { key: "id", suffix: `_s${index}` } });
   let cardIndex = Math.max(...cards.map((card) => Number(rec(card)["index"]) || 0)) + 1;
   const newCards: Array<Rec> = [];
   grow(cards, scale.gwentCards, (base, index) => {
-    const copy = rec(clone(base, { suffix: `_s${index}`, ids: new Set(["id"]), strings }));
+    const copy = rec(cloneGwent(base, index));
     copy["index"] = cardIndex++;
     const small = gwentArt[(index * 2) % Math.max(1, gwentArt.length)];
     const large = gwentArt[(index * 2 + 1) % Math.max(1, gwentArt.length)];
@@ -1128,11 +1091,9 @@ export async function scaleFixture(
     newCards.push(copy);
     return copy;
   });
-  grow(field(gwent, "decks"), scale.gwentDecks, (base, index) =>
-    clone(base, { suffix: `_s${index}`, ids: new Set(["id"]), strings }),
-  );
+  grow(field(gwent, "decks"), scale.gwentDecks, cloneGwent);
   grow(field(gwent, "players"), scale.gwentPlayers, (base, index) => {
-    const copy = rec(clone(base, { suffix: `_s${index}`, ids: new Set(["id"]), strings }));
+    const copy = rec(cloneGwent(base, index));
     copy["features"] = [];
     copy["merchants"] = [];
     return copy;
@@ -1193,7 +1154,7 @@ export async function scaleFixture(
   const itemOriginals = searchItems.length;
   grow(searchItems, scale.searchItems, (base, index) => {
     const item = newItems[index];
-    const copy = rec(clone(base, { suffix: "", ids: new Set(), strings }));
+    const copy = rec(clone(base, { strings }));
     if (item !== undefined) {
       copy["nameStringId"] = item.name;
       if (item.icon !== "") copy["icon"] = item.icon;

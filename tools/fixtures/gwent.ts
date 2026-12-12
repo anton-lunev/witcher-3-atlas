@@ -1,17 +1,12 @@
 import { TEXTURE_FORMAT_DXT5 } from "../extract/textures.ts";
 import type { FixturePart } from "./build.ts";
 import { drawRects } from "./draw.ts";
+import { xml } from "./encode.ts";
 import { INNKEEPER } from "./merchants.ts";
 import { param, scriptBlock } from "./quests.ts";
-import {
-  type FixtureChunk,
-  type FixtureProperty,
-  type FixtureValue,
-  prop,
-  writeResource,
-} from "./write-resource.ts";
+import { resource } from "./write-bundle.ts";
+import { type FixtureChunk, prop, struct, writeResource } from "./write-resource.ts";
 
-const BUNDLE = "startup.bundle";
 export const GWENT_SCENE = "fixtures/scenes/fixture_gwent.w2scene";
 export const GWENT_PHASE = "fixtures/quests/fixture_gwent.w2phase";
 export const GWENT_SHOP_PHASE = "fixtures/quests/fixture_gwent_shops.w2phase";
@@ -22,10 +17,6 @@ export const GWENT_GUARD_TAG = "fixture_guard";
 // Quests 1 and 2 of tools/fixtures/quests.ts.
 export const GWENT_QUEST = "A0000000-00000000-00000000-00000001";
 export const GWENT_SHOP_QUEST = "A0000000-00000000-00000000-00000002";
-
-/** An XML file as the game stores it: a byte order mark, CRLF line ends. */
-const xml = (lines: ReadonlyArray<string>): Uint8Array =>
-  new TextEncoder().encode(`﻿${lines.join("\r\n")}\r\n`);
 
 const card = (
   index: number,
@@ -138,10 +129,6 @@ const CARD_SOURCES_CSV = new TextEncoder().encode(
     "",
   ].join("\r\n"),
 );
-
-const struct = (properties: ReadonlyArray<FixtureProperty>): FixtureValue => ({
-  struct: properties,
-});
 
 /** A block's `cachedConnections`: each output socket and the blocks it leads to. */
 const connections = (sockets: ReadonlyArray<readonly [string, ReadonlyArray<number>]>) =>
@@ -329,13 +316,6 @@ const shopPhase = writeResource({
     /* 9 */ { className: "CQuestGraph", parent: 8, properties: [] },
     /* 10, 11 */ ...looseGame(9, 10),
   ],
-});
-
-const resource = (path: string, bytes: Uint8Array) => ({
-  bundle: BUNDLE,
-  path,
-  compression: 1 as const,
-  bytes,
 });
 
 // Stand-ins for docs/data-sources.md, Gwent: cards with every source, a leader, a deck, the

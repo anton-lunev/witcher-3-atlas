@@ -1,11 +1,17 @@
 import { TEXTURE_FORMAT_DXT3, TEXTURE_FORMAT_DXT5 } from "../extract/textures.ts";
 import type { FixturePart } from "./build.ts";
 import { drawRects } from "./draw.ts";
-import { u32 } from "./encode.ts";
-import { type FixtureEntity, writeLayer } from "./write-layer.ts";
-import { type FixtureProperty, optionalProp, prop, writeResource } from "./write-resource.ts";
+import { u32, xml } from "./encode.ts";
+import { resource } from "./write-bundle.ts";
+import { type FixtureEntity, at, writeLayer } from "./write-layer.ts";
+import {
+  type FixtureProperty,
+  optionalProp,
+  prop,
+  templateImport,
+  writeResource,
+} from "./write-resource.ts";
 
-const BUNDLE = "startup.bundle";
 const TEMPLATE_CLASS = "CEntityTemplate";
 const LOOT_PARAM_CLASS = "CR4LootParam";
 
@@ -99,11 +105,7 @@ export function lootTemplate(
   const includes = options.includes ?? [];
   const refers = options.refers ?? {};
   return writeResource({
-    imports: [...includes, ...Object.values(refers)].map((path) => ({
-      path,
-      className: TEMPLATE_CLASS,
-      flags: 0,
-    })),
+    imports: [...includes, ...Object.values(refers)].map(templateImport),
     chunks: [
       {
         className: TEMPLATE_CLASS,
@@ -141,12 +143,7 @@ function idTag(guid: string): FixtureProperty {
   return prop("idTag", "IdTag", { raw: Uint8Array.from([0, ...parts]) });
 }
 
-const at = (x: number, y: number, z: number) => ({ position: { x, y, z } });
 const guid = (n: string) => `D1000000-00000000-00000000-000000${n}`;
-
-/** An XML file as the game stores it: a byte order mark, CRLF line ends. */
-const xml = (lines: ReadonlyArray<string>): Uint8Array =>
-  new TextEncoder().encode(`﻿${lines.join("\r\n")}\r\n`);
 
 const entry = (name: string, chance: number | undefined, extra = "") =>
   `\t\t\t\t<loot_entry name="${name}" quantity_min="1" quantity_max="1"${chance === undefined ? "" : ` chance="${chance}"`}${extra} />`;
@@ -514,95 +511,48 @@ const treasureChest: FixtureEntity = {
  */
 export const lootPart: FixturePart = {
   resources: [
-    {
-      bundle: BUNDLE,
-      path: "gameplay/items/def_loot_fixture.xml",
-      compression: 1,
-      bytes: LOOT_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: "gameplay/items/def_loot_fixture_shop.xml",
-      compression: 1,
-      bytes: SHOP_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: "gameplay/items/def_loot_monsters.xml",
-      compression: 1,
-      bytes: MONSTERS_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: "gameplay/items/def_loot_quests.xml",
-      compression: 1,
-      bytes: QUESTS_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: "gameplay/items/def_item_fixture.xml",
-      compression: 1,
-      bytes: ITEMS_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: "gameplay/rewards/rewards.xml",
-      compression: 1,
-      bytes: REWARDS_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: "dlc/bob/data/gameplay/abilities/fixture_skills.xml",
-      compression: 1,
-      bytes: ABILITIES_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: HERB_ROOT,
-      compression: 1,
-      bytes: lootTemplate("W3Herb", [{ name: "herb", tables: ["_herb__Fixture root"] }]),
-    },
-    {
-      bundle: BUNDLE,
-      path: HERB_MOSS,
-      compression: 1,
-      bytes: lootTemplate("W3Herb", [{ name: "herb", tables: ["_herb__Fixture moss"] }]),
-    },
-    {
-      bundle: BUNDLE,
-      path: TREASURE_CHEST,
-      compression: 1,
-      bytes: lootTemplate(
+    resource("gameplay/items/def_loot_fixture.xml", LOOT_XML),
+    resource("gameplay/items/def_loot_fixture_shop.xml", SHOP_XML),
+    resource("gameplay/items/def_loot_monsters.xml", MONSTERS_XML),
+    resource("gameplay/items/def_loot_quests.xml", QUESTS_XML),
+    resource("gameplay/items/def_item_fixture.xml", ITEMS_XML),
+    resource("gameplay/rewards/rewards.xml", REWARDS_XML),
+    resource("dlc/bob/data/gameplay/abilities/fixture_skills.xml", ABILITIES_XML),
+    resource(
+      HERB_ROOT,
+      lootTemplate("W3Herb", [{ name: "herb", tables: ["_herb__Fixture root"] }]),
+    ),
+    resource(
+      HERB_MOSS,
+      lootTemplate("W3Herb", [{ name: "herb", tables: ["_herb__Fixture moss"] }]),
+    ),
+    resource(
+      TREASURE_CHEST,
+      lootTemplate(
         "W3AnimatedContainer",
         [{ name: "treasure", tables: ["fixture_treasure", "fixture_coins"] }],
         { displayName: FIXTURE_CHEST_NAME },
       ),
-    },
-    {
-      bundle: BUNDLE,
-      path: SUPPLY_SACK,
-      compression: 1,
-      // A name whose ID the text table lacks, as most of the game's container names.
-      bytes: lootTemplate("W3AnimatedContainer", [{ name: "supplies", tables: ["fixture_odds"] }], {
+    ),
+    // A name whose ID the text table lacks, as most of the game's container names.
+    resource(
+      SUPPLY_SACK,
+      lootTemplate("W3AnimatedContainer", [{ name: "supplies", tables: ["fixture_odds"] }], {
         displayName: 9000799,
       }),
-    },
-    {
-      bundle: BUNDLE,
-      path: DIAGRAM_CHEST,
-      compression: 1,
-      bytes: lootTemplate("W3treasureHuntContainer", [
+    ),
+    resource(
+      DIAGRAM_CHEST,
+      lootTemplate("W3treasureHuntContainer", [
         {
           name: "diagram",
           tables: ["fixture_quest_reward", { table: "fixture_coins", chance: 50 }],
         },
       ]),
-    },
-    {
-      bundle: BUNDLE,
-      path: CAVE_BARREL,
-      compression: 1,
-      bytes: lootTemplate(
+    ),
+    resource(
+      CAVE_BARREL,
+      lootTemplate(
         "W3AnimatedContainer",
         [
           { name: "coins", tables: ["fixture_coins", "fixture_mixed"], alwaysPresent: true },
@@ -610,45 +560,31 @@ export const lootPart: FixturePart = {
         ],
         { pick: [1, 1] },
       ),
-    },
-    {
-      bundle: BUNDLE,
-      path: RELIC_CHEST,
-      compression: 1,
-      bytes: lootTemplate("W3AnimatedContainer", [{ name: "relic", tables: ["fixture_relic"] }]),
-    },
-    {
-      bundle: BUNDLE,
-      path: QUEST_BAG,
-      compression: 1,
-      // A chest's name on a bag, as the game's "Treasure Chest" on some corpses and sacks.
-      bytes: lootTemplate(
-        "W3AnimatedContainer",
-        [{ name: "letter", tables: ["fixture_quest_reward"] }],
-        { displayName: FIXTURE_CHEST_NAME },
-      ),
-    },
-    {
-      bundle: BUNDLE,
-      path: QUALITY_CHEST,
-      compression: 1,
-      bytes: lootTemplate("W3AnimatedContainer", [
-        { name: "quality", tables: ["fixture_quality"] },
-      ]),
-    },
-    {
-      bundle: BUNDLE,
-      path: MONSTER_NEST,
-      compression: 1,
-      bytes: lootTemplate("CMonsterNestEntity", [
+    ),
+    resource(
+      RELIC_CHEST,
+      lootTemplate("W3AnimatedContainer", [{ name: "relic", tables: ["fixture_relic"] }]),
+    ),
+    // A chest's name on a bag, as the game's "Treasure Chest" on some corpses and sacks.
+    resource(
+      QUEST_BAG,
+      lootTemplate("W3AnimatedContainer", [{ name: "letter", tables: ["fixture_quest_reward"] }], {
+        displayName: FIXTURE_CHEST_NAME,
+      }),
+    ),
+    resource(
+      QUALITY_CHEST,
+      lootTemplate("W3AnimatedContainer", [{ name: "quality", tables: ["fixture_quality"] }]),
+    ),
+    resource(
+      MONSTER_NEST,
+      lootTemplate("CMonsterNestEntity", [
         { name: "nest", tables: ["fixture_odds", "Fixture Nest"] },
       ]),
-    },
-    {
-      bundle: BUNDLE,
-      path: LOOT_LAYER,
-      compression: 1,
-      bytes: writeLayer([
+    ),
+    resource(
+      LOOT_LAYER,
+      writeLayer([
         herb("01", HERB_ROOT, 10, 10, 1),
         herb("02", HERB_ROOT, 12, 10, 1),
         herb("03", HERB_ROOT, 10.04, 10.02, 1),
@@ -685,12 +621,10 @@ export const lootPart: FixturePart = {
           template: MONSTER_NEST,
         },
       ]),
-    },
-    {
-      bundle: BUNDLE,
-      path: QUEST_LAYER,
-      compression: 1,
-      bytes: writeLayer([
+    ),
+    resource(
+      QUEST_LAYER,
+      writeLayer([
         {
           className: "W3AnimatedContainer",
           guid: guid("14"),
@@ -704,12 +638,10 @@ export const lootPart: FixturePart = {
           template: QUEST_BAG,
         },
       ]),
-    },
-    {
-      bundle: BUNDLE,
-      path: "levels/fixture_land/quest_states/fixture_after/relic.w2l",
-      compression: 1,
-      bytes: writeLayer([
+    ),
+    resource(
+      "levels/fixture_land/quest_states/fixture_after/relic.w2l",
+      writeLayer([
         {
           className: "W3AnimatedContainer",
           guid: guid("17"),
@@ -717,7 +649,7 @@ export const lootPart: FixturePart = {
           template: QUALITY_CHEST,
         },
       ]),
-    },
+    ),
   ],
   textures: ITEM_ICONS,
   strings: [

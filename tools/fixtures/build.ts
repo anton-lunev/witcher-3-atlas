@@ -21,20 +21,14 @@ import { questGiversPart } from "./quest-givers.ts";
 import { questsPart } from "./quests.ts";
 import { fixtureSaves } from "./save.ts";
 import { denseTilesPart, tilesPart } from "./tiles.ts";
-import { writeBundle } from "./write-bundle.ts";
+import { type FixtureResource, writeBundle } from "./write-bundle.ts";
 import { writeExecutable } from "./write-executable.ts";
 import { writeStringTable } from "./write-string-table.ts";
 import { type TextureFixture, writeTextureCache } from "./write-texture-cache.ts";
 
 /** What one topic of the fixture set adds to the fixture game root. */
 export interface FixturePart {
-  readonly resources: ReadonlyArray<{
-    readonly bundle: string;
-    /** A depot path in forward slashes. */
-    readonly path: string;
-    readonly bytes: Uint8Array;
-    readonly compression: 0 | 1;
-  }>;
+  readonly resources: ReadonlyArray<FixtureResource>;
   readonly textures: ReadonlyArray<TextureFixture>;
   readonly strings: ReadonlyArray<{
     readonly id: number;

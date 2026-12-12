@@ -8,6 +8,7 @@ import {
   pinFile,
   pinsMounter,
 } from "./regions.ts";
+import { resource } from "./write-bundle.ts";
 import { type FixtureProperty, type FixtureValue, prop, vector } from "./write-resource.ts";
 
 const WORLD = "levels/fixture_land/fixture_land.w2w";
@@ -82,11 +83,9 @@ const expansionPins = pinFile([pinRecord("Whetstone", "Whetstone", ["Whetstone"]
  */
 export const pinsPart: FixturePart = {
   resources: [
-    {
-      bundle: "startup.bundle",
-      path: AREAS_FILE,
-      compression: 0,
-      bytes: areaFile([
+    resource(
+      AREAS_FILE,
+      areaFile([
         areaRecord(
           1,
           "AN_FixtureLand",
@@ -95,28 +94,20 @@ export const pinsPart: FixturePart = {
           "fixture_land",
         ),
       ]),
-    },
-    { bundle: "startup.bundle", path: WORLD, compression: 0, bytes: emptyResource(WORLD_CLASS) },
-    { bundle: "startup.bundle", path: BASE_PINS, compression: 1, bytes: basePins },
-    {
+      { compression: 0 },
+    ),
+    resource(WORLD, emptyResource(WORLD_CLASS), { compression: 0 }),
+    resource(BASE_PINS, basePins),
+    resource("dlc/ep1/ep1.reddlc", pinsMounter(WORLD, EXPANSION_PINS), {
       bundle: "ep1.bundle",
-      path: "dlc/ep1/ep1.reddlc",
       compression: 0,
-      bytes: pinsMounter(WORLD, EXPANSION_PINS),
-    },
-    { bundle: "ep1.bundle", path: EXPANSION_PINS, compression: 1, bytes: expansionPins },
-    {
-      bundle: "startup.bundle",
-      path: WINTER_WORLD,
-      compression: 0,
-      bytes: emptyResource(WORLD_CLASS),
-    },
-    {
+    }),
+    resource(EXPANSION_PINS, expansionPins, { bundle: "ep1.bundle" }),
+    resource(WINTER_WORLD, emptyResource(WORLD_CLASS), { compression: 0 }),
+    resource("dlc/ep1/ep1_winter.reddlc", pinsMounter(WINTER_WORLD, EXPANSION_PINS), {
       bundle: "ep1.bundle",
-      path: "dlc/ep1/ep1_winter.reddlc",
       compression: 0,
-      bytes: pinsMounter(WINTER_WORLD, EXPANSION_PINS),
-    },
+    }),
   ],
   textures: [],
   strings: [

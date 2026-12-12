@@ -25,15 +25,16 @@ import {
   RegionManifest,
   SearchFile,
   StringsFile,
-  type TileLayer,
   UiElementsFile,
   WorldViewFile,
 } from "../src/data/schema.ts";
+import type { AvailableLayer } from "../src/map/region.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
 import { checkBundle } from "./initial-assets.ts";
 import { contentHash } from "./hash.ts";
 import { type PageOptions, routePages } from "./route-pages.ts";
 import { checkPublished, checkWorkerRoutes } from "./validate-seo.ts";
+import { readJson } from "./read-json.ts";
 
 export interface DistLimits {
   readonly maxFiles: number;
@@ -86,8 +87,6 @@ const HASHED_NAME = /\.([0-9a-f]{16})\.[a-z]+$/;
 // The pin type of a Gwent player (docs/data-sources.md, Gwent).
 const GWENT_PLAYER = "GwentPlayer";
 
-const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
-
 function listFiles(distDir: string): ReadonlyMap<string, number> {
   const files = new Map<string, number>();
   for (const entry of readdirSync(distDir, { recursive: true, withFileTypes: true })) {
@@ -103,7 +102,7 @@ function checkTiles(
   files: ReadonlyMap<string, number>,
   problems: Set<string>,
   manifestDir: string,
-  layer: Extract<TileLayer, { readonly _tag: "Available" }>,
+  layer: AvailableLayer,
 ): void {
   const listed = new Set<string>();
   for (const level of layer.levels) {
@@ -171,7 +170,11 @@ export function validateDist(
     problems.add(`missing file: ${name}`);
     return false;
   };
-  const readManifest = <A>(raw: string, decode: (json: unknown) => A): A | undefined => {
+  const readManifest = <A>(
+    raw: string | undefined,
+    decode: (json: unknown) => A,
+  ): A | undefined => {
+    if (raw === undefined) return undefined;
     const name = posix.normalize(raw);
     if (!requireFile(name)) return undefined;
     try {
@@ -192,10 +195,7 @@ export function validateDist(
   const localeFiles = atlas.locales.map((locale) => ({
     locale,
     table: readManifest(locale.strings, decodeStrings),
-    items:
-      locale.itemStrings === undefined
-        ? undefined
-        : readManifest(locale.itemStrings, decodeStrings),
+    items: readManifest(locale.itemStrings, decodeStrings),
   }));
   const english = localeFiles.find(({ locale }) => locale.tag === "en");
   const listedTags = new Set<string>();
@@ -253,8 +253,7 @@ export function validateDist(
     }
   }
 
-  const world =
-    atlas.worldView === undefined ? undefined : readManifest(atlas.worldView, decodeWorldView);
+  const world = readManifest(atlas.worldView, decodeWorldView);
   if (world !== undefined) {
     for (const art of [world.backdrop, world.edge, ...world.hubs.map((hub) => hub.rest)]) {
       for (const file of art.files) requireFile(file);
@@ -274,7 +273,7 @@ export function validateDist(
     if (hash !== contentHash(readFileSync(join(distDir, name))))
       problems.add(`content hash does not match: ${name}`);
   };
-  const loot = atlas.loot === undefined ? undefined : readManifest(atlas.loot, decodeLoot);
+  const loot = readManifest(atlas.loot, decodeLoot);
   for (const item of loot?.items ?? []) if (item.icon !== undefined) requireHashed(item.icon);
   for (const shard of loot?.details ?? []) {
     named.add(posix.normalize(shard));
@@ -296,10 +295,7 @@ export function validateDist(
       }
     }
   }
-  const catalog =
-    atlas.itemCatalog === undefined
-      ? undefined
-      : readManifest(atlas.itemCatalog, decodeItemCatalog);
+  const catalog = readManifest(atlas.itemCatalog, decodeItemCatalog);
   if (atlas.itemCatalog !== undefined) named.add(posix.normalize(atlas.itemCatalog));
   for (const item of catalog?.items ?? []) {
     if (item.icon !== undefined) requireHashed(item.icon);
@@ -308,7 +304,7 @@ export function validateDist(
         problems.add(`unknown string: ${id} in ${atlas.itemCatalog ?? ""}`);
     }
   }
-  const search = atlas.search === undefined ? undefined : readManifest(atlas.search, decodeSearch);
+  const search = readManifest(atlas.search, decodeSearch);
   for (const item of search?.items ?? []) if (item.icon !== undefined) requireHashed(item.icon);
   for (const card of search?.cards ?? []) {
     if (card.picture !== undefined) requireHashed(card.picture);
@@ -324,8 +320,7 @@ export function validateDist(
     else if (!tableIds.has(table)) problems.add(`unknown loot table: ${table} in ${file}`);
   };
   // Every bestiary entry a spawn, search row or creature giver names, and every table an entry drops.
-  const bestiary =
-    atlas.bestiary === undefined ? undefined : readManifest(atlas.bestiary, decodeBestiary);
+  const bestiary = readManifest(atlas.bestiary, decodeBestiary);
   const bestiaryIds = new Set<string>(bestiary?.entries.map(({ id }) => id) ?? []);
   const requireEntry = (file: string, id: string): void => {
     if (atlas.bestiary === undefined) problems.add(`no bestiary file for ${file}`);
@@ -404,14 +399,11 @@ export function validateDist(
   const lootTables = new Map(loot?.tables.map((table) => [table.id, table]) ?? []);
   const placedNamed = new Set<string>();
 
-  const completion =
-    atlas.completion === undefined
-      ? undefined
-      : readManifest(atlas.completion, Schema.decodeUnknownSync(CompletionFile));
-  const completionKeysFile =
-    atlas.completionKeys === undefined
-      ? undefined
-      : readManifest(atlas.completionKeys, Schema.decodeUnknownSync(CompletionKeysFile));
+  const completion = readManifest(atlas.completion, Schema.decodeUnknownSync(CompletionFile));
+  const completionKeysFile = readManifest(
+    atlas.completionKeys,
+    Schema.decodeUnknownSync(CompletionKeysFile),
+  );
   if ((atlas.completion === undefined) !== (atlas.completionKeys === undefined))
     problems.add("completion totals and keys must ship together");
   const expectedCompletion = new Map<string, ReadonlyArray<GroupKeys>>();
@@ -723,7 +715,7 @@ export function validateDist(
     }
   };
 
-  const gwentFile = atlas.gwent === undefined ? undefined : readManifest(atlas.gwent, decodeGwent);
+  const gwentFile = readManifest(atlas.gwent, decodeGwent);
   if (atlas.gwent === undefined && playerPins.size > 0)
     problems.add("Gwent player pins without a Gwent file");
   checkGwent(gwentFile);

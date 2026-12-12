@@ -1,4 +1,3 @@
-import { deflateSync } from "node:zlib";
 import {
   EDIT_TEXT,
   FILTER,
@@ -12,6 +11,8 @@ import {
   TAG,
 } from "../extract/swf.ts";
 import { append, u16, u32 } from "./encode.ts";
+import { type FixtureChunk, prop } from "./write-resource.ts";
+import { deflateSync } from "node:zlib";
 
 export type FixtureRect = readonly [xMin: number, yMin: number, xMax: number, yMax: number];
 export type FixtureRgba = readonly [number, number, number, number];
@@ -594,4 +595,16 @@ export function writeSwfTail(body: Uint8Array, options: TailOptions = {}): Uint8
   writer.raw(stream);
   writer.u32(0);
   return writer.bytes();
+}
+
+export function movieChunk(
+  linkageName: string,
+  movie: MovieFixture,
+  options?: TailOptions,
+): FixtureChunk {
+  return {
+    className: "CSwfResource",
+    properties: [prop("linkageName", "String", linkageName)],
+    tail: writeSwfTail(writeMovie(movie), options),
+  };
 }

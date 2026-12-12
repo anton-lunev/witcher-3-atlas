@@ -1,5 +1,6 @@
 import { TEXTURE_FORMAT_DXT5 } from "../extract/textures.ts";
 import type { FixturePart } from "./build.ts";
+import { resource } from "./write-bundle.ts";
 import {
   type FixtureArea,
   type FixtureEntity,
@@ -28,7 +29,6 @@ const ENTITY_KIND_CLASS = "CR4InteriorAreaEntity";
 const TRIGGER_NAME = "InteriorTrigger";
 const TRIGGER_GUID = "F0000000-00000000-00000000-000000FF";
 const TEMPLATE = "fixtures/buildings/hut_interior.w2ent";
-const BUNDLE = "startup.bundle";
 
 /** The unit square in component space. */
 const SQUARE: ReadonlyArray<Triple> = [
@@ -213,10 +213,10 @@ const cave = writeLayer([
  */
 export const interiorsPart: FixturePart = {
   resources: [
-    { bundle: BUNDLE, path: TEMPLATE, compression: 1, bytes: writeTemplate([HUT_FLOOR]) },
-    { bundle: BUNDLE, path: "levels/fixture_land/town/huts.w2l", compression: 1, bytes: huts },
-    { bundle: BUNDLE, path: "levels/fixture_land/town/house.w2l", compression: 1, bytes: house },
-    { bundle: BUNDLE, path: "levels/fixture_land/caves/cave.w2l", compression: 1, bytes: cave },
+    resource(TEMPLATE, writeTemplate([HUT_FLOOR])),
+    resource("levels/fixture_land/town/huts.w2l", huts),
+    resource("levels/fixture_land/town/house.w2l", house),
+    resource("levels/fixture_land/caves/cave.w2l", cave),
   ],
   textures: [
     flatPicture("fixture_hut", 64, 48, [255, 0, 0]),

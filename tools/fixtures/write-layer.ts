@@ -5,6 +5,7 @@ import {
   type FixtureTransform,
   optionalProp,
   prop,
+  templateImport,
   vector,
   writeResource,
 } from "./write-resource.ts";
@@ -46,6 +47,8 @@ export interface FixtureEntity {
 
 const AREA_CLASS = "CR4InteriorAreaComponent";
 const TEMPLATE_CLASS = "CEntityTemplate";
+
+export const at = (x: number, y: number, z: number) => ({ position: { x, y, z } });
 
 const point = ([x, y, z]: Triple) => vector(x, y, z);
 const points = (name: string, list: ReadonlyArray<Triple>): FixtureProperty =>
@@ -95,7 +98,7 @@ export function writeLayer(entities: ReadonlyArray<FixtureEntity>): Uint8Array {
     if (found !== -1) {
       return found;
     }
-    imports.push({ path, className: TEMPLATE_CLASS, flags: 0 });
+    imports.push(templateImport(path));
     return imports.length - 1;
   };
   const chunks: Array<FixtureChunk> = [{ className: "CLayer", properties: [] }];

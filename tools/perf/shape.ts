@@ -1,6 +1,7 @@
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
+import { readJson } from "../read-json.ts";
 
 export interface FileShape {
   readonly bytes: number;
@@ -54,8 +55,8 @@ function measure(
   }
 }
 
-const sorted = (map: Map<string, number>): Record<string, number> =>
-  Object.fromEntries([...map].toSorted(([a], [b]) => (a < b ? -1 : 1)));
+const sorted = <T>(map: Iterable<readonly [string, T]>): Record<string, T> =>
+  Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
 
 /** The shape of the extraction in `out` (its `atlas.json` and `data/`): counts and sizes only. */
 export function dataShape(out: string): DataShape {
@@ -95,7 +96,7 @@ export function dataShape(out: string): DataShape {
     if (file.endsWith(".json") && !file.includes("/.")) {
       const arrays = new Map<string, number>();
       const maps = new Map<string, number>();
-      measure(JSON.parse(readFileSync(join(out, file), "utf8")), "", arrays, maps);
+      measure(readJson(join(out, file)), "", arrays, maps);
       // Item details come in numbered parts; one entry sums them.
       const key = name.replace(/details-\d+\.json$/, "details-N.json");
       const before = json[key];
@@ -121,8 +122,8 @@ export function dataShape(out: string): DataShape {
   }
   return {
     regions: ranked.map((region) => alias.get(region) ?? region),
-    json: Object.fromEntries(Object.entries(json).toSorted(([a], [b]) => (a < b ? -1 : 1))),
-    media: Object.fromEntries([...media].toSorted(([a], [b]) => (a < b ? -1 : 1))),
+    json: sorted(Object.entries(json)),
+    media: sorted(media),
     tiles,
     totalBytes,
   };

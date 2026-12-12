@@ -1,8 +1,9 @@
 import { UI_MOVIES } from "../extract/ui-elements.ts";
 import type { FixturePart } from "./build.ts";
 import { FIXTURE_MOVIE } from "./pin-symbols.ts";
-import { type FixtureCharacter, type MovieFixture, writeMovie, writeSwfTail } from "./write-swf.ts";
-import { prop, writeResource } from "./write-resource.ts";
+import { resource } from "./write-bundle.ts";
+import { writeResource } from "./write-resource.ts";
+import { type FixtureCharacter, type MovieFixture, movieChunk } from "./write-swf.ts";
 
 /** The character of `FIXTURE_MOVIE` with this id. */
 function pinCharacter(id: number): FixtureCharacter {
@@ -89,20 +90,12 @@ export const FIXTURE_UI_MOVIE: MovieFixture = {
  */
 export const uiElementsPart: FixturePart = {
   resources: [
-    {
-      bundle: "startup.bundle",
-      path: UI_MOVIES.overlay,
-      compression: 1,
-      bytes: writeResource({
-        chunks: [
-          {
-            className: "CSwfResource",
-            properties: [prop("linkageName", "String", "panel-overlay{fixture}.gfx")],
-            tail: writeSwfTail(writeMovie(FIXTURE_UI_MOVIE), { version: 15 }),
-          },
-        ],
+    resource(
+      UI_MOVIES.overlay,
+      writeResource({
+        chunks: [movieChunk("panel-overlay{fixture}.gfx", FIXTURE_UI_MOVIE, { version: 15 })],
       }),
-    },
+    ),
   ],
   textures: [],
   strings: [],

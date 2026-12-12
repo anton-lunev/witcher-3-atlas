@@ -17,36 +17,30 @@ export interface Meta {
 const cell = (value: number | undefined): string =>
   value === undefined || Number.isNaN(value) ? "–" : String(value);
 
+const frameKeys = ["frames", "p50", "p95", "p99", "longest", "dropped"] as const;
+
+function statusOf({ status, note, values }: Result): string {
+  if (status !== "ok") {
+    if (note === undefined) return status;
+    return `${status}: ${note.replaceAll("|", "/").replaceAll("\n", " ").slice(0, 80)}`;
+  }
+  const contended =
+    (values["contendedRuns"] ?? 0) > 0 || (values["machineCpuPct"] ?? 0) > CONTENDED_PCT;
+  return contended ? "ok, contended" : "ok";
+}
+
 function table(
   results: ReadonlyArray<Result>,
   keys: ReadonlyArray<string>,
   frames = false,
 ): string {
-  const head = [
-    "scenario",
-    "status",
-    ...keys,
-    ...(frames ? ["frames", "p50", "p95", "p99", "longest", "dropped"] : []),
-  ];
+  const columns = frames ? frameKeys : [];
+  const head = ["scenario", "status", ...keys, ...columns];
   const rows = results.map((result) => [
     result.name,
-    result.status === "ok"
-      ? (result.values["contendedRuns"] ?? 0) > 0 ||
-        (result.values["machineCpuPct"] ?? 0) > CONTENDED_PCT
-        ? "ok, contended"
-        : "ok"
-      : `${result.status}${result.note === undefined ? "" : `: ${result.note.replaceAll("|", "/").replaceAll("\n", " ").slice(0, 80)}`}`,
+    statusOf(result),
     ...keys.map((key) => cell(result.values[key])),
-    ...(frames
-      ? [
-          result.frames?.frames,
-          result.frames?.p50,
-          result.frames?.p95,
-          result.frames?.p99,
-          result.frames?.longest,
-          result.frames?.dropped,
-        ].map(cell)
-      : []),
+    ...columns.map((key) => cell(result.frames?.[key])),
   ]);
   return [
     `| ${head.join(" | ")} |`,
@@ -61,6 +55,9 @@ const keysOf = (results: ReadonlyArray<Result>): ReadonlyArray<string> => [
 
 export function markdown(meta: Meta, results: ReadonlyArray<Result>): string {
   const group = (name: string) => results.filter((result) => result.group === name);
+  const interactions = group("interaction");
+  const typing = interactions.filter((result) => result.name === "search-typing");
+  const memory = group("memory");
   const out: Array<string> = [
     `# Performance run: ${meta.dataset}`,
     "",
@@ -123,17 +120,14 @@ export function markdown(meta: Meta, results: ReadonlyArray<Result>): string {
     "## Interactions",
     "",
     table(
-      group("interaction").filter((result) => result.name !== "search-typing"),
+      interactions.filter((result) => result.name !== "search-typing"),
       ["inp", "inputDelay", "readyMs", "longTasks", "longestTask"],
       true,
     ),
     "",
     "Search typing, per keystroke (paintN: key press to paint with results or an empty state; inpN: event-timing duration):",
     "",
-    table(
-      group("interaction").filter((result) => result.name === "search-typing"),
-      keysOf(group("interaction").filter((result) => result.name === "search-typing")),
-    ),
+    table(typing, keysOf(typing)),
     "",
     "## Lists",
     "",
@@ -158,7 +152,7 @@ export function markdown(meta: Meta, results: ReadonlyArray<Result>): string {
     "",
     "## Memory",
     "",
-    table(group("memory"), keysOf(group("memory"))),
+    table(memory, keysOf(memory)),
     "",
   ];
   const paths = results.filter((result) => result.criticalPath !== undefined);

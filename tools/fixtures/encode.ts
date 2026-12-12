@@ -43,3 +43,7 @@ export function encodeVarInt(value: number, sign = false): Array<number> {
   bytes.push(signFlag | group);
   return bytes;
 }
+
+// Game XML uses a UTF-8 BOM and CRLF, including after the last line.
+export const xml = (lines: ReadonlyArray<string>): Uint8Array =>
+  new TextEncoder().encode(`\uFEFF${lines.join("\r\n")}\r\n`);

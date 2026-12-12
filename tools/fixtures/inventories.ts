@@ -1,9 +1,10 @@
 import type { FixturePart } from "./build.ts";
+import { xml } from "./encode.ts";
 import { includesProp, lootTemplate, refersProps } from "./loot.ts";
+import { resource } from "./write-bundle.ts";
 import { writeLayer } from "./write-layer.ts";
-import { type FixtureProperty, optionalProp, prop, writeResource } from "./write-resource.ts";
+import { optionalProp, prop, templateImport, writeResource } from "./write-resource.ts";
 
-const BUNDLE = "startup.bundle";
 const TEMPLATE_CLASS = "CEntityTemplate";
 
 /** A container whose template's own inventory holds a letter and a diagram (Fixed inventories). */
@@ -51,11 +52,7 @@ export function inventoryTemplate(
 ): Uint8Array {
   const entryAt = (index: number) => 3 + index * 2;
   return writeResource({
-    imports: [...includes, ...Object.values(refers)].map((path) => ({
-      path,
-      className: TEMPLATE_CLASS,
-      flags: 0,
-    })),
+    imports: [...includes, ...Object.values(refers)].map(templateImport),
     chunks: [
       {
         className: TEMPLATE_CLASS,
@@ -97,7 +94,7 @@ export function inventoryTemplate(
             prop("initializer", "handle:IInventoryInitializer", { chunk: entryAt(index) + 1 }),
             ...optionalProp("isLootable", "Bool", entry.lootable),
             ...optionalProp("probability", "Uint32", entry.probability),
-          ] satisfies ReadonlyArray<FixtureProperty>,
+          ],
         },
         {
           className: "CInventoryInitializerUniform",
@@ -128,9 +125,6 @@ const playerTemplate = writeResource({
     },
   ],
 });
-
-const xml = (lines: ReadonlyArray<string>): Uint8Array =>
-  new TextEncoder().encode(`﻿${lines.join("\r\n")}\r\n`);
 
 const ITEMS_XML = xml([
   '<?xml version="1.0" encoding="UTF-8"?>',
@@ -234,39 +228,20 @@ const CONTAINER_SCRIPT = [
  */
 export const inventoriesPart: FixturePart = {
   resources: [
-    {
-      bundle: BUNDLE,
-      path: "gameplay/items/def_item_fixture_inventories.xml",
-      compression: 1,
-      bytes: ITEMS_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: "gameplay/items/def_item_npcweapons.xml",
-      compression: 1,
-      bytes: NPC_WEAPONS_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: "dlc/bob/data/gameplay/items/def_loot_herbs.xml",
-      compression: 1,
-      bytes: HERBS_XML,
-    },
-    { bundle: BUNDLE, path: "gameplay/rewards/rewardsmap.csv", compression: 1, bytes: ACCOUNT_CSV },
-    {
-      bundle: BUNDLE,
-      path: LETTER_BOX,
-      compression: 1,
-      bytes: inventoryTemplate("W3AnimatedContainer", [
+    resource("gameplay/items/def_item_fixture_inventories.xml", ITEMS_XML),
+    resource("gameplay/items/def_item_npcweapons.xml", NPC_WEAPONS_XML),
+    resource("dlc/bob/data/gameplay/items/def_loot_herbs.xml", HERBS_XML),
+    resource("gameplay/rewards/rewardsmap.csv", ACCOUNT_CSV),
+    resource(
+      LETTER_BOX,
+      inventoryTemplate("W3AnimatedContainer", [
         { item: "Fixture Letter" },
         { item: "Fixture Sword schematic" },
       ]),
-    },
-    {
-      bundle: BUNDLE,
-      path: FIXTURE_BANDIT,
-      compression: 1,
-      bytes: inventoryTemplate(
+    ),
+    resource(
+      FIXTURE_BANDIT,
+      inventoryTemplate(
         "CNewNPC",
         [
           { item: "Fixture Cudgel" },
@@ -275,71 +250,38 @@ export const inventoriesPart: FixturePart = {
         ],
         BANDIT_NAME,
       ),
-    },
-    {
-      bundle: BUNDLE,
-      path: BANDIT_TWO,
-      compression: 1,
-      bytes: inventoryTemplate("CNewNPC", [{ item: "Fixture Badge" }], BANDIT_NAME),
-    },
-    {
-      bundle: BUNDLE,
-      path: BANDIT_THREE,
-      compression: 1,
-      bytes: inventoryTemplate("CNewNPC", [{ item: "Fixture Badge" }], BANDIT_NAME),
-    },
-    {
-      bundle: BUNDLE,
-      path: FIXTURE_HORSE,
-      compression: 1,
-      bytes: inventoryTemplate(
-        "CNewNPC",
-        [{ item: "Fixture Blinders", lootable: false }],
-        undefined,
-        ["W3HorseComponent"],
-      ),
-    },
-    {
-      bundle: BUNDLE,
-      path: "gameplay/items/def_loot_animals.xml",
-      compression: 1,
-      bytes: ANIMALS_XML,
-    },
-    {
-      bundle: BUNDLE,
-      path: HOUND,
-      compression: 1,
-      bytes: lootTemplate("CNewNPC", [{ name: "loot", tables: ["_monster__Fixture_hound"] }], {
+    ),
+    resource(BANDIT_TWO, inventoryTemplate("CNewNPC", [{ item: "Fixture Badge" }], BANDIT_NAME)),
+    resource(BANDIT_THREE, inventoryTemplate("CNewNPC", [{ item: "Fixture Badge" }], BANDIT_NAME)),
+    resource(
+      FIXTURE_HORSE,
+      inventoryTemplate("CNewNPC", [{ item: "Fixture Blinders", lootable: false }], undefined, [
+        "W3HorseComponent",
+      ]),
+    ),
+    resource("gameplay/items/def_loot_animals.xml", ANIMALS_XML),
+    resource(
+      HOUND,
+      lootTemplate("CNewNPC", [{ name: "loot", tables: ["_monster__Fixture_hound"] }], {
         displayName: WARG_NAME,
       }),
-    },
-    {
-      bundle: BUNDLE,
-      path: QUEST_HOUND,
-      compression: 1,
-      bytes: lootTemplate("CNewNPC", [{ name: "loot", tables: ["_monster__Fixture_hound"] }], {
+    ),
+    resource(
+      QUEST_HOUND,
+      lootTemplate("CNewNPC", [{ name: "loot", tables: ["_monster__Fixture_hound"] }], {
         displayName: MONGREL_NAME,
       }),
-    },
-    {
-      bundle: BUNDLE,
-      path: FIXTURE_WEREWOLF,
-      compression: 1,
-      bytes: lootTemplate("CNewNPC", [{ name: "loot", tables: ["_monster__Werewolf"] }], {
+    ),
+    resource(
+      FIXTURE_WEREWOLF,
+      lootTemplate("CNewNPC", [{ name: "loot", tables: ["_monster__Werewolf"] }], {
         displayName: WEREWOLF_NAME,
       }),
-    },
-    {
-      bundle: BUNDLE,
-      path: "characters/player_entities/geralt/geralt_player.w2ent",
-      compression: 1,
-      bytes: playerTemplate,
-    },
-    {
-      bundle: BUNDLE,
-      path: "levels/fixture_land/gameplay/loot/loot_fixture_inventory.w2l",
-      compression: 1,
-      bytes: writeLayer([
+    ),
+    resource("characters/player_entities/geralt/geralt_player.w2ent", playerTemplate),
+    resource(
+      "levels/fixture_land/gameplay/loot/loot_fixture_inventory.w2l",
+      writeLayer([
         {
           className: "W3AnimatedContainer",
           guid: "D1000000-00000000-00000000-00000030",
@@ -347,7 +289,7 @@ export const inventoriesPart: FixturePart = {
           template: LETTER_BOX,
         },
       ]),
-    },
+    ),
   ],
   textures: [],
   strings: [
