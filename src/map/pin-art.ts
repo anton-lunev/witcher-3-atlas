@@ -38,12 +38,12 @@ export interface PinArtSet extends MapArt {
   readonly images: ReadonlyMap<string, HTMLImageElement>;
 }
 
-const decodedImage = async (url: string): Promise<HTMLImageElement> => {
+export async function decodePinImage(path: string): Promise<HTMLImageElement> {
   const image = new Image();
-  image.src = url;
+  image.src = `${import.meta.env.BASE_URL}${path}`;
   await image.decode();
   return image;
-};
+}
 
 const pinArt = (id: RegionId, scale: number) =>
   atlasRuntime
@@ -73,9 +73,7 @@ const pinArt = (id: RegionId, scale: number) =>
               ),
             );
           const load = (picture: PinPicture) =>
-            Effect.tryPromise(() =>
-              decodedImage(`${import.meta.env.BASE_URL}${artFile(picture.files, scale)}`),
-            );
+            Effect.tryPromise(() => decodePinImage(artFile(picture.files, scale)));
           const used = new Set(features.map((feature) => feature.pinType));
           if (
             manifest.files.featuredContainers !== undefined ||

@@ -116,15 +116,16 @@ export function baseMap(manifest: RegionManifest): BaseMap | undefined {
 // region (docs/ui.md section 9.5).
 export const ENLARGEMENT = 4;
 
-const finestArtwork = (manifest: RegionManifest): number =>
-  Math.min(...availableLayers(manifest).map((layer) => Arr.lastNonEmpty(layer.resolutions)));
+const finestArtwork = (layers: ReadonlyArray<AvailableLayer>): number =>
+  Math.min(...layers.map((layer) => Arr.lastNonEmpty(layer.resolutions)));
 
 // Cover unless that enlarges the finest artwork past its own pixels; without artwork there is
 // nothing to cover (docs/ui.md section 9.5).
 export function fitFor(manifest: RegionManifest, size: ReadonlyArray<number>): "cover" | "contain" {
-  if (availableLayers(manifest).length === 0) return "contain";
+  const layers = availableLayers(manifest);
+  if (layers.length === 0) return "contain";
   const cover = coverResolution(viewExtent(manifest), size);
-  return cover >= finestArtwork(manifest) ? "cover" : "contain";
+  return cover >= finestArtwork(layers) ? "cover" : "contain";
 }
 
 // The coarsest resolution the view may zoom out to: cover where the region covers the map, else
@@ -160,7 +161,7 @@ export function viewLimits(manifest: RegionManifest): {
     return { minResolution: maxResolution / 64, maxResolution };
   }
   return {
-    minResolution: finestArtwork(manifest) / ENLARGEMENT,
+    minResolution: finestArtwork(layers) / ENLARGEMENT,
     maxResolution: Math.max(...layers.map((layer) => Arr.headNonEmpty(layer.resolutions))),
   };
 }

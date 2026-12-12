@@ -1,7 +1,7 @@
 import { memoize } from "effect/Function";
 import type { BestiaryArtFile, BestiaryFile, BestiaryId } from "../data/schema.ts";
 import { artScale } from "../ui/gameUi.tsx";
-import type { MapArt, MapSymbol, PinArtSet } from "./pin-art.ts";
+import { decodePinImage, type MapArt, type MapSymbol, type PinArtSet } from "./pin-art.ts";
 import { MAP_SCALE, TWIPS_PER_PIXEL } from "./pin-symbols.ts";
 
 // docs/ui.md section 6.28: the plate's size in CSS px, the white pins' largest side of 320 twips
@@ -17,13 +17,6 @@ const RING_COLOUR = "#ffffff";
 const PLATE_FILL = "#0e0d0c";
 
 export const monsterPinType = (entry: BestiaryId): string => `Monster:${entry}`;
-
-const decodedImage = async (url: string): Promise<HTMLImageElement> => {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  return image;
-};
 
 function plateImage(icon: BestiaryArtFile | undefined, ratio: number, redraw: () => void) {
   const size = MONSTER_PIN_SIZE * ratio;
@@ -51,7 +44,7 @@ function plateImage(icon: BestiaryArtFile | undefined, ratio: number, redraw: ()
   context.fill();
   if (icon !== undefined) {
     // OpenLayers keeps the canvas in its styles, so a failed decode can leave the plate as is.
-    void decodedImage(`${import.meta.env.BASE_URL}${icon}`).then(
+    void decodePinImage(icon).then(
       (image) => {
         context.save();
         context.clip();

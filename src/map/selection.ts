@@ -114,13 +114,18 @@ const startFloor = (start: FeatureLike): FloorId | undefined => {
 };
 const isPlaceLabelLayer = overlayIs(PLACE_LABEL_OVERLAY);
 
-const fromDialog = (event: Event): boolean =>
-  event
-    .composedPath()
-    .some(
-      (node) =>
-        node instanceof Element && node.matches('dialog, [role="dialog"], [role="alertdialog"]'),
-    );
+const DIALOG = 'dialog, [role="dialog"], [role="alertdialog"]';
+
+// A card or spread gets Escape before the page, but dialogs and text fields keep their own.
+export function takeMapEscape(event: KeyboardEvent): EventTarget[] | undefined {
+  if (!isDismissKey(event) || event.defaultPrevented) return;
+  const path = event.composedPath();
+  const selector = `${DIALOG}, input, textarea, select, [contenteditable]`;
+  if (path.some((node) => node instanceof Element && node.matches(selector))) return;
+  event.preventDefault();
+  event.stopPropagation();
+  return path;
+}
 
 const isTouch = (event: MapBrowserEvent): boolean =>
   event.originalEvent instanceof PointerEvent && event.originalEvent.pointerType === "touch";
@@ -185,7 +190,8 @@ function maskOf(
   scaleY: number,
 ): Mask {
   const key = `${originX},${originY},${width},${height},${scaleX},${scaleY}`;
-  const known = masks.get(source)?.get(key);
+  const sizes = masks.get(source);
+  const known = sizes?.get(key);
   if (known !== undefined) return known;
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.ceil(width * scaleX));
@@ -198,8 +204,20 @@ function maskOf(
     width: canvas.width,
     height: canvas.height,
   };
-  masks.set(source, (masks.get(source) ?? new Map<string, Mask>()).set(key, mask));
+  if (sizes === undefined) masks.set(source, new Map([[key, mask]]));
+  else sizes.set(key, mask);
   return mask;
+}
+
+function hitsMask(mask: Mask, left: number, top: number): boolean {
+  for (const index of getPixelIndexArray(HIT_TOLERANCE)) {
+    const pixel = (index - 3) / 4;
+    const x = (pixel % HIT_SIZE) - left;
+    const y = Math.floor(pixel / HIT_SIZE) - top;
+    if (x < 0 || y < 0 || x >= mask.width || y >= mask.height) continue;
+    if ((mask.alpha[y * mask.width + x] ?? 0) > 0) return true;
+  }
+  return false;
 }
 
 // OpenLayers' pixel test for one pin (ol 10.11.0 Executor): any pixel its images draw within
@@ -222,13 +240,14 @@ function drawnNear(
     -x,
     -y,
   );
-  const placed = styles.flatMap((style) => {
+  let hit = false;
+  for (const style of styles) {
     const geometry = style.getGeometryFunction()(pin);
     const image = style.getImage();
     const anchor = image?.getAnchor();
     const origin = image?.getOrigin();
     const size = image?.getSize();
-    if (!(geometry instanceof Point) || !image || !anchor || !origin || !size) return [];
+    if (!(geometry instanceof Point) || !image || !anchor || !origin || !size) continue;
     const source = image.getHitDetectionImage();
     const [scaleX = 1, scaleY = 1] = image.getScaleArray();
     const [anchorX = 0, anchorY = 0] = anchor;
@@ -236,30 +255,13 @@ function drawnNear(
     const [centreX = 0, centreY = 0] = applyTransform(transform, geometry.getCoordinates().slice());
     const width = Math.min(size[0] ?? 0, source.width - originX);
     const height = Math.min(size[1] ?? 0, source.height - originY);
-    return [
-      {
-        mask: maskOf(source, [originX, originY, width, height], scaleX, scaleY),
-        left: Math.round(centreX - anchorX * scaleX),
-        top: Math.round(centreY - anchorY * scaleY),
-      },
-    ];
-  });
-  return getPixelIndexArray(HIT_TOLERANCE).some((index) => {
-    const at = (index - 3) / 4;
-    const column = at % HIT_SIZE;
-    const row = Math.floor(at / HIT_SIZE);
-    return placed.some(({ mask, left, top }) => {
-      const maskX = column - left;
-      const maskY = row - top;
-      return (
-        maskX >= 0 &&
-        maskY >= 0 &&
-        maskX < mask.width &&
-        maskY < mask.height &&
-        (mask.alpha[maskY * mask.width + maskX] ?? 0) > 0
-      );
-    });
-  });
+    // Warm every mask even after a hit, including the cross-origin fallback.
+    const mask = maskOf(source, [originX, originY, width, height], scaleX, scaleY);
+    const left = Math.round(centreX - anchorX * scaleX);
+    const top = Math.round(centreY - anchorY * scaleY);
+    hit ||= hitsMask(mask, left, top);
+  }
+  return hit;
 }
 
 const zIndexOf = (styles: ReadonlyArray<Style>): number =>
@@ -471,19 +473,8 @@ export function attachMapInteractions(
     const [px = 0, py = 0] = pixel;
     return Math.hypot(px - x, py - y) <= open.reach;
   };
-  // While a spread is open, Escape closes only the spread; a dialog or a text field takes it first.
   const onSpreadKey = (event: KeyboardEvent): void => {
-    if (!isDismissKey(event) || event.defaultPrevented || fromDialog(event)) return;
-    const field = event
-      .composedPath()
-      .some(
-        (node) =>
-          node instanceof Element && node.matches("input, textarea, select, [contenteditable]"),
-      );
-    if (field) return;
-    event.preventDefault();
-    event.stopPropagation();
-    closeSpread(true);
+    if (takeMapEscape(event)) closeSpread(true);
   };
   const closeSpread = (collapse: boolean): void => {
     const open = spread;
@@ -652,22 +643,24 @@ export function attachMapInteractions(
     hover(undefined);
   };
   // A moving map carries the pin away from its name, and a spread made for one zoom away from it.
-  const onMoveStart = (): void => {
-    closeCard();
+  const resetHover = (collapse: boolean): void => {
     clearHover();
     cancelSpreadWait();
-    closeSpread(true);
+    closeSpread(collapse);
+  };
+  const onMoveStart = (): void => {
+    closeCard();
+    resetHover(true);
   };
   const onLeave = (): void => {
     lastPixel = undefined;
-    clearHover();
-    cancelSpreadWait();
-    closeSpread(true);
+    resetHover(true);
   };
   const onDocumentKey = (event: KeyboardEvent): void => {
     if (!isDismissKey(event) || event.defaultPrevented) return;
     // The dialog may close during the keydown before the event reaches this listener.
-    if (fromDialog(event)) return;
+    if (event.composedPath().some((node) => node instanceof Element && node.matches(DIALOG)))
+      return;
     closeCard();
   };
   const onTargetKey = (event: KeyboardEvent): void => {
@@ -704,9 +697,7 @@ export function attachMapInteractions(
     viewport.removeEventListener("pointerdown", onPointerDown);
     document.removeEventListener("keydown", onDocumentKey);
     element.removeEventListener("keydown", onTargetKey);
-    clearHover();
-    cancelSpreadWait();
-    closeSpread(false);
+    resetHover(false);
   };
 }
 
@@ -717,7 +708,9 @@ export function separatingResolution(
 ): number | undefined {
   let least = Number.POSITIVE_INFINITY;
   for (const [index, { position: a }] of members.entries()) {
-    for (const { position: b } of members.slice(index + 1)) {
+    for (let next = index + 1; next < members.length; next++) {
+      const b = members[next]?.position;
+      if (b === undefined) continue;
       const apart = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
       if (apart > 0) least = Math.min(least, apart);
     }
@@ -759,21 +752,15 @@ export function pinsInExtent(map: OlMap, extent: Extent): ReadonlyArray<AtlasFea
   return pinStopsInExtent(map, extent).map(({ pin }) => pin);
 }
 
-// The quest starts the map draws inside `extent` and a click on them reaches: a drawn pin over a
-// start wins the click, so that start is left to the pin's card (docs/ui.md section 6.20).
-export function startsInExtent(
-  map: OlMap,
-  extent: Extent,
-): ReadonlyArray<{
+interface VisibleStart {
   readonly quest: QuestId;
   readonly floor: FloorId | undefined;
   readonly position: { x: number; y: number };
-}> {
-  const found: Array<{
-    quest: QuestId;
-    floor: FloorId | undefined;
-    position: { x: number; y: number };
-  }> = [];
+}
+
+// A drawn pin over a start wins the click, so that start is left to the pin's card (docs/ui.md section 6.20).
+export function startsInExtent(map: OlMap, extent: Extent): ReadonlyArray<VisibleStart> {
+  const found: VisibleStart[] = [];
   const viewState = map.getView().getState();
   for (const state of map.getLayerGroup().getLayerStatesArray()) {
     const { layer } = state;
@@ -841,12 +828,8 @@ export function stepPin(
     // A quest with several drawn starts is one stop, at its topmost.
     .filter(({ key }) => !seen.has(key) && seen.add(key));
   const at = ordered.findIndex(({ key }) => key === current);
-  const next =
-    at === -1
-      ? direction === 1
-        ? 0
-        : ordered.length - 1
-      : (at + direction + ordered.length) % ordered.length;
+  const first = direction === 1 ? 0 : ordered.length - 1;
+  const next = at === -1 ? first : (at + direction + ordered.length) % ordered.length;
   const stop = ordered[next];
   return stop === undefined ? undefined : { stop, index: next, total: ordered.length };
 }
