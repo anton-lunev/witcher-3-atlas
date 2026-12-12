@@ -50,6 +50,8 @@ test("the progress dialog's actions start its footer and Close ends it", async (
   const close = dialog.getByRole("button", { name: en.progress.closeLabel });
   const { row } = expectFooter(dialog.element() as HTMLElement, close.element() as HTMLElement);
   const reset = dialog.getByRole("button", { name: en.progress.reset }).element();
+  expect(getComputedStyle(close.element()).backgroundClip).toBe("border-box");
+  expect(getComputedStyle(reset).backgroundClip).toBe("padding-box");
   expect(Math.abs(reset.getBoundingClientRect().left - row.left)).toBeLessThanOrEqual(0.5);
   // The reset question takes its own line above the buttons; Close still ends the row.
   await dialog.getByRole("button", { name: en.progress.reset }).click();
