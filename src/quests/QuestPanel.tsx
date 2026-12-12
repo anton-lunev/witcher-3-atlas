@@ -61,6 +61,7 @@ import { GuideLinks } from "../ui/GuideLinks.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
 import {
   focusOf,
+  groupJournal,
   hiddenCount,
   markersOf,
   matchesFilter,
@@ -311,7 +312,7 @@ export function QuestObjectiveRow(props: {
 }
 
 // The objective's status in the player's words (docs/ui.md §6.13).
-export function useObjectiveLabels(): (
+function useObjectiveLabels(): (
   quest: QuestId,
   row: Pick<ObjectiveRow, "id" | "locations">,
 ) => ReadonlyArray<string> {
@@ -386,7 +387,6 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   const { t } = useTranslation();
   const quest = props.quests.quests.find(({ id }) => id === props.selected);
   const title = textOf(props.strings, quest?.titleStringId);
-  const crest = crestOf(props.quests.region);
   const { nameOf } = useJournalNames(quest === undefined ? [] : [props.quests], props.strings);
   const onBack = () => props.onSelect(undefined);
   const content =
@@ -411,7 +411,6 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
         markLabel={t("progress.markQuest", {
           name: nameOf({ quest, title, region: props.quests.region }),
         })}
-        crest={crest}
         strings={props.strings}
         interiors={props.interiors}
         onFocus={props.onFocus}
@@ -458,12 +457,7 @@ function useJournalNames(
       return name === undefined ? [] : [{ quest: each, title: name, region: index.region }];
     }),
   );
-  const titles = new Map<string, Array<Listed>>();
-  for (const each of listed) {
-    const group = titles.get(each.title);
-    if (group === undefined) titles.set(each.title, [each]);
-    else group.push(each);
-  }
+  const titles = groupJournal(listed, ({ title }) => title);
   const regionLabel = (region: RegionId): string | undefined => {
     const listedRegion = regions?.find(({ id }) => id === region);
     return listedRegion === undefined ? undefined : regionName(listedRegion, strings);
@@ -513,10 +507,10 @@ function Journal(
   const { listed, nameOf, regionLabel } = useJournalNames(indexes, props.strings, entry?.regions);
   const levelLabels = new Map(indexes.map((index) => [index.region, index]));
   // The second line: the level, the part of a shared title and, across regions, the region.
-  const rowDetails = ({ quest: each, region }: Listed): string | undefined => {
+  const rowDetails = ({ quest: each, region }: Listed, failed: boolean): string | undefined => {
     const index = levelLabels.get(region);
     const parts = [
-      failedOf(source, questProgressKey(each.id)) ? t("save.failed") : undefined,
+      failed ? t("save.failed") : undefined,
       index === undefined ? undefined : questLevelText(each, index, props.strings, i18n.language),
       each.part === undefined
         ? undefined
@@ -527,6 +521,8 @@ function Journal(
   };
   const rows = listed.map((row) => {
     const name = nameOf(row);
+    const progressKey = questProgressKey(row.quest.id);
+    const failed = failedOf(source, progressKey);
     return {
       ...row,
       content: (
@@ -539,19 +535,15 @@ function Journal(
             type={row.quest.type}
             crest={crestOf(row.region)}
             title={row.title}
-            label={name === row.title ? undefined : name}
-            details={rowDetails(row)}
+            label={name}
+            details={rowDetails(row, failed)}
             expansion={row.quest.expansion}
             tracked={source?.trackedQuest === row.quest.id}
-            failed={failedOf(source, questProgressKey(row.quest.id))}
+            failed={failed}
             onSelect={(button) => onSelect(row, button)}
           />
           <div className="absolute inset-y-0 end-1 flex items-center">
-            <FoundCheck
-              progressKey={questProgressKey(row.quest.id)}
-              label={t("progress.markQuest", { name })}
-              done
-            />
+            <FoundCheck progressKey={progressKey} label={t("progress.markQuest", { name })} done />
           </div>
         </li>
       ),
@@ -707,7 +699,6 @@ function QuestDetail({
   index,
   title,
   markLabel,
-  crest,
   strings,
   interiors,
   onFocus,
@@ -723,7 +714,6 @@ function QuestDetail({
   readonly index: QuestIndex;
   readonly title: string;
   readonly markLabel: string;
-  readonly crest: UiSymbolName;
   readonly onBack: () => void;
   readonly progressShortcut: string | undefined;
 }): ReactNode {
@@ -732,34 +722,41 @@ function QuestDetail({
   const progress = useAtomValue(progressAtom);
   const source = useAtomValue(shownSaveAtom);
   const labelsOf = useObjectiveLabels();
-  const footerToggle = useFooterToggle(questProgressKey(quest.id));
+  const progressKey = questProgressKey(quest.id);
+  const footerToggle = useFooterToggle(progressKey);
   const revealed = spoilers.includes(quest.id);
   const done = (id: ObjectiveId) => found(progress, objectiveProgressKey(id));
   const hidden = hiddenCount(quest, revealed, done);
   const shown = visibleDescriptions(quest, revealed);
   const hiddenEntries = (quest.descriptionStringIds?.length ?? 0) - shown.length;
-  const questShortcut = focusedObjective === undefined ? progressShortcut : undefined;
+  const mark = {
+    progressKey,
+    name: title,
+    label: markLabel,
+    keyShortcut: focusedObjective === undefined ? progressShortcut : undefined,
+  };
   const descriptions = shown.flatMap((id) => {
     const text = textOf(strings, id);
     return text === undefined ? [] : [{ id, text: plainGameText(text) }];
   });
   const after = questAfterText(quest, strings, i18n.language);
   const rows = objectiveRows(quest, revealed, strings, done);
-  const ordered = rows.filter((row) => !row.orderUnknown);
-  const unordered = rows.filter((row) => row.orderUnknown);
+  const ordered: Array<ReactNode> = [];
+  const unordered: Array<ReactNode> = [];
   const unorderedHeading = useId();
   // Numbers run on across both lists, so each check box keeps its own name.
-  const renderRow = (row: ObjectiveRow): ReactNode => {
-    const number = rows.indexOf(row);
+  for (const [number, row] of rows.entries()) {
     const focus = focusOf(row, quest.id, interiors);
     const keys = row.ids.map(objectiveProgressKey);
     const current = focusedObjective !== undefined && row.ids.includes(focusedObjective);
     const failed = keys.some((key) => failedOf(source, key));
-    return (
+    const labels = labelsOf(quest.id, row);
+    const list = row.orderUnknown ? unordered : ordered;
+    list.push(
       <QuestObjectiveRow
         key={row.id}
         text={row.text}
-        labels={failed ? [t("save.failed"), ...labelsOf(quest.id, row)] : labelsOf(quest.id, row)}
+        labels={failed ? [t("save.failed"), ...labels] : labels}
         done={keys.every((key) => found(progress, key))}
         failed={failed}
         current={current}
@@ -774,40 +771,24 @@ function QuestDetail({
             keyShortcut={current ? progressShortcut : undefined}
           />
         }
-      />
+      />,
     );
-  };
+  }
   return (
     <div className="flex flex-col items-start gap-2.5">
       <QuestDetailHeader
         type={quest.type}
-        crest={crest}
+        crest={crestOf(index.region)}
         title={title}
         level={questLevelText(quest, index, strings, i18n.language)}
         onCopyLink={onCopyLink}
         copyName={t("share.quest")}
-        check={
-          <FoundHeaderCheck
-            progressKey={questProgressKey(quest.id)}
-            label={markLabel}
-            name={title}
-            done
-            keyShortcut={questShortcut}
-          />
-        }
+        check={<FoundHeaderCheck {...mark} done />}
       />
       {/* One wrapping row of actions, as the place card has (docs/ui.md §6.15). */}
       <ActionRow placement="view">
         <TextButton onClick={onBack}>{t("quests.back")}</TextButton>
-        {footerToggle ? (
-          <FoundToggle
-            progressKey={questProgressKey(quest.id)}
-            label={markLabel}
-            name={title}
-            text={t("progress.markDone")}
-            keyShortcut={questShortcut}
-          />
-        ) : null}
+        {footerToggle ? <FoundToggle {...mark} text={t("progress.markDone")} /> : null}
         <GuideLinks title={title} />
       </ActionRow>
       {after === undefined ? null : (
@@ -823,7 +804,7 @@ function QuestDetail({
           {text}
         </p>
       ))}
-      <ol className="w-full space-y-1.5">{ordered.map(renderRow)}</ol>
+      <ol className="w-full space-y-1.5">{ordered}</ol>
       {unordered.length === 0 ? null : (
         <>
           {/* The quest graph never reaches these steps, so their place among the others is a guess. */}
@@ -831,7 +812,7 @@ function QuestDetail({
             {t("quests.orderUnknown")}
           </h3>
           <ol aria-labelledby={unorderedHeading} className="w-full space-y-1.5">
-            {unordered.map(renderRow)}
+            {unordered}
           </ol>
         </>
       )}

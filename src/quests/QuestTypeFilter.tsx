@@ -67,7 +67,7 @@ export function QuestTypeRow(props: {
         </span>
       }
       onToggle={props.onToggle}
-      {...(props.found === undefined ? {} : { found: props.found })}
+      found={props.found}
       {...(props.total === undefined ? {} : { number: props.total })}
       {...(props.hideCount === undefined ? {} : { hideCount: props.hideCount })}
     />
@@ -81,39 +81,33 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
   const hideCounts = useAtomValue(hideLegendCountsAtom);
   const id = useId();
   const hidden = filters.hiddenQuestTypes ?? [];
-  // A region without quests of a type, such as the Isle of Mists, shows no row for it.
-  const types = QuestType.literals.filter((type) =>
-    props.quests?.quests.some((quest) => quest.type === type),
-  );
-  if (types.length === 0) return null;
-  const rows = types.map((type) => {
+  const rows = QuestType.literals.flatMap((type) => {
     const quests = props.quests?.quests.filter((quest) => quest.type === type) ?? [];
+    if (quests.length === 0) return [];
     const marked = quests.filter((quest) => found(progress, questProgressKey(quest.id))).length;
-    return { type, found: marked, total: quests.length };
+    return [{ type, found: marked, total: quests.length }];
   });
+  if (rows.length === 0) return null;
   return (
     <FilterGroup labelledBy={id}>
       <FilterHeader id={id} name={t("quests.typeFilter")} />
       <FilterGrid fit={badgeFit(rows)}>
-        {rows.map(({ type, found: marked, total }) => {
-          const shown = !hidden.includes(type);
-          return (
-            <QuestTypeRow
-              key={type}
-              type={type}
-              shown={shown}
-              found={marked}
-              total={total}
-              hideCount={hideCounts}
-              onToggle={() =>
-                setFilters((current) => ({
-                  ...current,
-                  hiddenQuestTypes: toggled(current.hiddenQuestTypes ?? [], type),
-                }))
-              }
-            />
-          );
-        })}
+        {rows.map(({ type, found: marked, total }) => (
+          <QuestTypeRow
+            key={type}
+            type={type}
+            shown={!hidden.includes(type)}
+            found={marked}
+            total={total}
+            hideCount={hideCounts}
+            onToggle={() =>
+              setFilters((current) => ({
+                ...current,
+                hiddenQuestTypes: toggled(current.hiddenQuestTypes ?? [], type),
+              }))
+            }
+          />
+        ))}
       </FilterGrid>
     </FilterGroup>
   );
