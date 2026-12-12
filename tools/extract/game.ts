@@ -34,7 +34,8 @@ export function readGameText(game: Game, path: string): string {
 export function cachedByPath<T>(read: (path: string) => T): (path: string) => T {
   const cache = new Map<string, T>();
   return (path) => {
-    if (cache.has(path)) return cache.get(path)!;
+    const cached = cache.get(path);
+    if (cached !== undefined || cache.has(path)) return cached as T;
     const value = read(path);
     cache.set(path, value);
     return value;
