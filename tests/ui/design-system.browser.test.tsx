@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "../../src/components/ui/dialog.tsx";
+import { ActionRow } from "../../src/ui/ActionRow.tsx";
 import { CheckControl } from "../../src/ui/CheckControl.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { RegionName } from "../../src/ui/RegionName.tsx";
@@ -236,6 +237,31 @@ test("a focusable disabled button keeps its disabled colours on hover", async ()
     "default",
   ]);
 });
+
+test.each(["card", "view", "dialog"] as const)(
+  "a %s row stretches a single-line action beside a two-line action (section 9.6)",
+  async (placement) => {
+    await render(
+      <ActionRow placement={placement}>
+        <Button>{LABEL}</Button>
+        <Button>
+          <span>
+            {LABEL}
+            <br />
+            {LABEL}
+          </span>
+        </Button>
+      </ActionRow>,
+    );
+    const [short, tall] = page
+      .getByRole("button")
+      .elements()
+      .map((button) => button.getBoundingClientRect());
+    expect(tall!.height).toBeGreaterThan(40);
+    expect(short!.height).toBeCloseTo(tall!.height, 0);
+    expect(tall!.left - short!.right).toBeCloseTo(10, 0);
+  },
+);
 
 test("an action fills its column with its label at the start (section 9.6)", async () => {
   await render(
