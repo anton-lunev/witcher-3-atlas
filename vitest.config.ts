@@ -103,6 +103,8 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
+          // Oracles draw a second campaign alongside fixedSeeds. Keep it replayable by default.
+          env: { ORACLE_SEED: process.env["ORACLE_SEED"] ?? "20261212" },
           // The extractor and validator tests take 0.1 to 0.8 s alone, but run beside Chromium
           // projects on the same cores; a loaded run stretches them past the default 5 s.
           testTimeout: 30_000,

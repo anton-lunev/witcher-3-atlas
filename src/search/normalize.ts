@@ -12,6 +12,7 @@ const SPECIAL: Readonly<Record<string, string>> = {
 };
 const KEPT_MARKS = new Set(["゙", "゚"]); // Japanese voicing marks: ガ must not become カ
 export const CJK = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}]/u;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 export function fold(text: string): string {
   return text
@@ -26,7 +27,7 @@ export function tokenize(text: string): ReadonlyArray<string> {
   for (const word of text.normalize("NFKC").split(/[^\p{L}\p{N}\p{M}]+/u)) {
     if (word === "") continue;
     if (CJK.test(word)) {
-      for (const character of word) tokens.push(character);
+      for (const { segment } of graphemes.segment(word)) tokens.push(segment);
     } else tokens.push(word);
   }
   return tokens;

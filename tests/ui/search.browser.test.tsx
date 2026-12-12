@@ -449,6 +449,25 @@ test("the list is on the glass fill at every width, with no other fill under it 
   await page.viewport(414, 896);
 });
 
+test("an agent cannot choose an ambiguous name just because a type query hides the other pin", async () => {
+  serveSearch(
+    [
+      featureJson("camp_north", "Bandits", 100, 60, { nameStringId: "9100003" }),
+      featureJson("camp_south", "RoadSign", 100, 40, { nameStringId: "9100003" }),
+    ],
+    { "9100003": "Camp" },
+  );
+  await mount();
+  await field().fill("signpost");
+  await expect.poll(names).toEqual(["Camp"]);
+  const choice = await agent.act({
+    steps: [{ ref: en.search.label, action: "setValue", args: ["Camp"] }],
+  });
+  expect(choice.ok, choice.error?.message).toBe(true);
+  expect(picked()).toEqual([]);
+  await expect.poll(names).toEqual(["Camp", "Camp"]);
+});
+
 test("an agent chooses one of two places with the same name by its option's name or its id", async () => {
   serveSearch(
     [

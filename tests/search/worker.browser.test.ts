@@ -6,7 +6,7 @@ import { SearchFile, StringsFile } from "../../src/data/schema.ts";
 import i18next, { i18nReady } from "../../src/i18n/i18n.ts";
 import { browserIndex, useMatches, type BackgroundIndex } from "../../src/search/client.ts";
 import { buildIndex } from "../../src/search/index.ts";
-import { EXPANDED_LIMIT, type Matches } from "../../src/search/types.ts";
+import { EXPANDED_LIMIT, labelOf, type Matches } from "../../src/search/types.ts";
 import {
   buildSyntheticSearchJson,
   buildSyntheticStringsJson,
@@ -76,6 +76,9 @@ test("worker search preserves the ranked rows, totals, numbering and hidden choi
       for (const key of ["spot:520", "item:399", file.spots[520]!.sel]) {
         expect(await client.find(key)).toEqual(inline.find(key));
       }
+      const hidden = inline.search(word).get("places")?.[EXPANDED_LIMIT];
+      if (hidden === undefined) throw new Error("Missing result beyond the display limit");
+      expect(await client.find(labelOf(hidden))).toEqual(hidden);
     }
   } finally {
     await i18next.changeLanguage("en");

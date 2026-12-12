@@ -25,7 +25,11 @@ const icons = ["pin", "pin", "pin", "item", "card", "monster"];
 const keys = ["spot:0", "quest:0", "spot:1", "item:0", "card:0", "monster:0"];
 const pin = (i: number, region: number) => `${regions[region]}/RoadSign/pin_${i}`;
 
-function index(names: readonly string[], alternate = false, mixed = false) {
+function index(
+  names: readonly string[],
+  alternate = false,
+  mixed: boolean | "same detail" = false,
+) {
   const spots = names.map((_, i) => {
     const region = alternate ? i % 2 : 0;
     return {
@@ -68,7 +72,17 @@ function index(names: readonly string[], alternate = false, mixed = false) {
         ? [{ id: "q_test", expansion: "base", region: 0, titleStringId: "10", type: "main" }]
         : [],
       items: mixed ? [{ nameStringId: "10", sold: [], picked: [], found: [0] }] : [],
-      cards: mixed ? [{ nameStringId: "3", won: [1], sold: [], found: [0], quests: [] }] : [],
+      cards: mixed
+        ? [
+            {
+              nameStringId: "3",
+              won: mixed === "same detail" ? [] : [1],
+              sold: [],
+              found: [0],
+              quests: [],
+            },
+          ]
+        : [],
       monsters: mixed
         ? [{ entry: "00000001-00000002-00000003-00000004", nameStringId: "10", spawns: [] }]
         : [],
@@ -164,6 +178,10 @@ const pairs = [
   "がか",
   "ぱは",
   "だた",
+  "カ゚カ",
+  "ㇷ゚ㇷ",
+  "セ゚セ",
+  "각ᆨ각",
   "한하",
   "각가",
   "강가",
@@ -190,8 +208,9 @@ oracleProperty({
       [["spot:1"], []],
     ],
     (pair: string) => {
-      const names = Array.from(pair, (c) => "山" + c);
-      return Array.from(pair, (c, i) => [places(names, c), places([names[1 - i] ?? ""], c)]);
+      const characters = [pair.slice(0, -1), pair.slice(-1)];
+      const names = characters.map((c) => "山" + c);
+      return characters.map((c, i) => [places(names, c), places([names[1 - i] ?? ""], c)]);
     },
     [
       [["spot:0"], []],
@@ -387,7 +406,7 @@ oracleProperty({
     statement:
       "An agent can name an unseen row by full option label, key or unique name. Ambiguous bare names choose nothing.",
     authority: "src/search/types.ts SearchIndex.find, docs/ui.md §6.4",
-    limits: "English labels, including commas, numbered pins and all six groups.",
+    limits: "English labels, including commas, alias-only hits, numbered pins and all six groups.",
   },
   ...cases(labels, (word) => word),
   ...compare(
@@ -402,10 +421,15 @@ oracleProperty({
       "card:0",
       ...keys.flatMap((key) => [key, key]),
       word,
+      "spot:1",
+      "item:0",
+      "card:0",
     ],
     (word: string) => {
       const search = index([word, word]);
       const mixed = index([word], false, true);
+      const shared = index([word], false, "same detail");
+      const alias = index(["???", "???"]);
       return [
         search.find("Velen, Map")?.key,
         search.find(word + " (2), Road Sign · in Velen")?.key,
@@ -418,6 +442,9 @@ oracleProperty({
           .flat()
           .flatMap((row) => [mixed.find(row.key)?.key, mixed.find(labelOf(row))?.key]),
         index([word]).find(word)?.name,
+        alias.find("??? (2), Road Sign · in Velen")?.key,
+        shared.find(word + " (1), Found in 1 place")?.key,
+        shared.find(word + " (2), Found in 1 place")?.key,
       ];
     },
     [undefined],
