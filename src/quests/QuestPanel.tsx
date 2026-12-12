@@ -60,6 +60,7 @@ import {
   PANEL,
   TEXT_BUTTON,
 } from "../ui/classes.ts";
+import { CutLine } from "../ui/CutLine.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
@@ -134,9 +135,10 @@ function QuestGroupTrigger({ type }: { readonly type: QuestType }): ReactNode {
         <span className="w3-frame-header absolute top-1 left-0 h-14.5 w-141.5 max-w-[calc(100%+--spacing(0.25))] group-active/header:invisible group-data-open/header:invisible" />
         <span className="w3-frame-header-down invisible absolute top-1 left-0 h-14.5 w-141.5 max-w-[calc(100%+--spacing(0.25))] group-active/header:visible group-data-open/header:visible" />
         <GameSymbol name={QUEST_BARS[type]} className="absolute top-1 left-0 h-14.5 w-2" />
-        <span className="absolute top-5.5 right-11 left-6.5 truncate text-2xl/[1.1] text-w3-muted uppercase group-data-open/header:text-w3-header-open">
-          {t(QUEST_TYPE_KEYS[type])}
-        </span>
+        <CutLine
+          text={t(QUEST_TYPE_KEYS[type])}
+          className="absolute top-5.25 right-11 left-6.5 text-2xl/[1.1] text-w3-muted uppercase group-data-open/header:text-w3-header-open"
+        />
         <GameSymbol
           name="groupArrowOpen"
           className="absolute top-6 right-5 hidden group-data-open/header:block"
@@ -181,15 +183,15 @@ export function QuestRow(props: {
       <GameSymbol name={QUEST_BARS[props.type]} scale={42 / 77} className="absolute top-1 left-4" />
       {/* The crest, the title and the second line centre on the row by their ink (docs/ui.md §6.13). */}
       <GameSymbol name={props.crest} scale={0.6} className="absolute top-1.5 left-6.5" />
-      <span
-        className={`absolute right-12 left-17.5 truncate text-xl/[1.2] ${props.details === undefined ? "top-3.5" : "top-0.75"} ${props.failed ? "text-w3-title-failed" : TITLE_COLOURS[props.expansion]}`}
-      >
-        {props.title}
-      </span>
+      <CutLine
+        text={props.title}
+        className={`absolute right-12 left-17.5 text-xl/[1.2] ${props.details === undefined ? "top-3.5" : "top-0.75"} ${props.failed ? "text-w3-title-failed" : TITLE_COLOURS[props.expansion]}`}
+      />
       {props.details === undefined ? null : (
-        <span className="absolute top-6.75 right-12 left-17.5 truncate text-base/[1.2] text-w3-quiet">
-          {props.details}
-        </span>
+        <CutLine
+          text={props.details}
+          className="absolute top-6.75 right-12 left-17.5 text-base/[1.2] text-w3-quiet"
+        />
       )}
     </Button>
   );
@@ -288,7 +290,7 @@ export function QuestObjectiveRow(props: {
     </span>
   );
   const row =
-    "relative block min-h-8 pointer-coarse:min-h-11 w-full pt-0.5 ps-13 text-start text-2xl/[1.1] text-w3-quiet";
+    "relative block min-h-8 pointer-coarse:min-h-11 w-full pt-0.75 ps-13 text-start text-2xl/[1.1] text-w3-quiet";
   return (
     <li className="relative w-137.5 max-w-full">
       {props.check ?? <GameSymbol name="objectiveCheck" className="absolute start-2 top-0" />}
@@ -498,7 +500,7 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
                           : props.onSelect(row.quest.id, row.region)
                       }
                     />
-                    <div className="absolute end-1 top-2">
+                    <div className="absolute inset-y-0 end-1 flex items-center">
                       <FoundToggle
                         progressKey={questProgressKey(row.quest.id)}
                         label={markLabel(row)}

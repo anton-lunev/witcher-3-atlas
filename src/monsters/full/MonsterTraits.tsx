@@ -5,6 +5,7 @@ import { namedItemText } from "../../data/names.ts";
 import type { BestiaryEntry } from "../../data/schema.ts";
 import { formatNumber } from "../../i18n/numbers.ts";
 import { OpenItem } from "../../items/open-item.ts";
+import { LINK_TARGET } from "../../ui/classes.ts";
 import { ITEM_LINK, QUALITY, type TipCatalog } from "../../ui/ItemList.tsx";
 import { distinctMonsterNames } from "../model.ts";
 import type { TraitNames } from "../trait-names.ts";
@@ -54,7 +55,7 @@ export function MonsterTraits(props: {
                       oil: oilNames[at] ?? name,
                       name: props.name,
                     })}
-                    className={`${color ?? ""} ${ITEM_LINK} cursor-pointer pointer-coarse:min-h-11`}
+                    className={`${color ?? ""} ${ITEM_LINK} ${LINK_TARGET} pt-px`}
                     onClick={() => open(key)}
                   />
                 ),

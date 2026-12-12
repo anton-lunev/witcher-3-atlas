@@ -16,6 +16,7 @@ import {
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
+import { MapTip } from "../../src/map/PinTooltip.tsx";
 import { FeatureCard } from "../../src/ui/FeatureCard.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { gameSymbols } from "../browser.ts";
@@ -23,6 +24,23 @@ import { feature } from "../builders.ts";
 import { Q1, index } from "../quests/data.ts";
 
 const id = Schema.decodeSync(StringId);
+
+test("a long map tooltip wraps inside the map at its lower right corner", async () => {
+  await page.viewport(390, 844);
+  const name = "Вход в пещеру у переправы через реку около разрушенной крепости";
+  await render(
+    <div className="relative h-dvh w-full">
+      <MapTip name={name} x={385} y={840} lines={["Уровень 2"]} />
+    </div>,
+  );
+  await document.fonts.ready;
+  const tip = page.getByRole("tooltip").element();
+  const bounds = tip.getBoundingClientRect();
+  expect(bounds.left).toBeGreaterThanOrEqual(0);
+  expect(bounds.right).toBeLessThanOrEqual(innerWidth);
+  expect(bounds.bottom).toBeLessThanOrEqual(innerHeight + 0.5);
+  expect(tip.scrollWidth).toBe(tip.clientWidth);
+});
 
 test("the header draws no frame of its own inside the card's (section 6.8)", async () => {
   await i18nReady;

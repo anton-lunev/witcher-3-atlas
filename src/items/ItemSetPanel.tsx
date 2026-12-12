@@ -7,7 +7,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { LIST_ACTION, PANEL_GLASS, TEXT_BUTTON } from "../ui/classes.ts";
 import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopyLinkButton } from "../ui/CopyLinkButton.tsx";
-import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
 import type { GivenThing, SetSources } from "./browse.ts";
 import { sourceSummary } from "./ItemSourcesPanel.tsx";
 import { findSources, regionTotals } from "./sources.ts";
@@ -132,7 +132,9 @@ export function ItemSetPanel(props: {
                   className={LIST_ACTION}
                 >
                   <ItemIcon icon={found?.icon} />
-                  <span className={QUALITY.get(found?.quality ?? 1)}>{text}</span>
+                  <span className={`${LINE_TEXT} ${QUALITY.get(found?.quality ?? 1) ?? ""}`}>
+                    {text}
+                  </span>
                 </Button>
               </li>
             ))}

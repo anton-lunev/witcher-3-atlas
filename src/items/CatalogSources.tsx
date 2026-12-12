@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type { StringId, StringsFile } from "../data/schema.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
-import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
 import { LIST_ACTION } from "../ui/classes.ts";
 import type { CatalogEntry, QuestRef } from "./catalog-browse.ts";
 import type { LootWays } from "./loot-ways.ts";
@@ -55,7 +55,7 @@ export function CatalogSources(props: {
               const label = (
                 <>
                   <ItemIcon icon={diagram.icon} />
-                  <span className={QUALITY.get(diagram.quality ?? 1)}>
+                  <span className={`${LINE_TEXT} ${QUALITY.get(diagram.quality ?? 1) ?? ""}`}>
                     {name ?? t("items.unnamed")}
                   </span>
                 </>

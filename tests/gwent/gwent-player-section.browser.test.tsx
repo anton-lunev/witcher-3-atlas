@@ -176,6 +176,10 @@ test("a Gwent player's card names the deck, what a win gives, the cards sold, th
   const quest = en.catalog.questLinkOf
     .replace("{{label}}", "The Fixture Errand")
     .replace("{{owner}}", en.gwent.section);
+  for (const name of [quest, "Innkeeper"]) {
+    const target = section.getByRole("button", { name }).element().getBoundingClientRect();
+    expect(Math.min(target.width, target.height), name).toBeGreaterThanOrEqual(24);
+  }
   await section.getByRole("button", { name: quest }).click();
   expect(opened).toEqual([Q1]);
   await expect.element(section.getByText(en.gwent.likely)).toBeVisible();

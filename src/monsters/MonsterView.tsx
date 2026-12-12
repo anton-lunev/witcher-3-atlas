@@ -69,7 +69,7 @@ export function MonsterView(props: {
       aria-labelledby={headingId}
       className={`${props.embedded ? "" : PANEL_GLASS} grid min-w-0 gap-w3-block p-w3-inset text-w3-body w3-type-counter ${props.className}`}
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-w3-block">
         <div className="grid min-w-0 flex-1">
           <h2 id={headingId} className="text-w3-title w3-type-row">
             {heading}

@@ -8,6 +8,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import type { SearchTarget } from "../../src/search/index.ts";
 import { SearchBox, SearchListSample } from "../../src/ui/SearchBox.tsx";
 import { expectHover, fill, requestedUrls, serve } from "../browser.ts";
+import { capsOffset } from "./caps.ts";
 import { FILES } from "../agent/fixture.ts";
 import { featureJson } from "../builders.ts";
 import { field } from "../open-app.ts";
@@ -452,6 +453,8 @@ test("a group shows its first results and a Show all option, and an agent sees e
   const more = option(fill(en.search.more.places, { formatted: 7 }));
   await expect.element(more).toBeVisible();
   expect(names()).toHaveLength(6);
+  await document.fonts.ready;
+  expect(Math.abs(capsOffset(more.element())!)).toBeLessThanOrEqual(0.5);
   await more.click();
   await expect.poll(names).toHaveLength(7);
   await expect.element(more).not.toBeInTheDocument();

@@ -52,18 +52,25 @@ export function MapTip(props: {
     const tip = box.current;
     const area = tip?.offsetParent;
     if (tip === null || !(area instanceof HTMLElement)) return;
-    const { offsetWidth: width, offsetHeight: height } = tip;
-    const right = x + TIP_OFFSET;
-    const left = right + width > area.clientWidth ? x - TIP_OFFSET - width : right;
-    const top = Math.min(y - height / 2, area.clientHeight - height);
-    tip.style.left = `${Math.round(Math.max(left, 0))}px`;
-    tip.style.top = `${Math.round(Math.max(top, 0))}px`;
+    const place = () => {
+      const { width, height } = tip.getBoundingClientRect();
+      const right = x + TIP_OFFSET;
+      const left = right + width > area.clientWidth ? x - TIP_OFFSET - width : right;
+      const top = Math.min(y - height / 2, area.clientHeight - height);
+      tip.style.left = `${Math.round(Math.max(left, 0))}px`;
+      tip.style.top = `${Math.round(Math.max(top, 0))}px`;
+    };
+    place();
+    const resized = new ResizeObserver(place);
+    resized.observe(tip);
+    resized.observe(area);
+    return () => resized.disconnect();
   }, [x, y, name, text]);
   return (
     <div
       ref={box}
       role="tooltip"
-      className={`${PANEL_GLASS} pointer-events-none absolute z-20 px-2.5 py-1 whitespace-nowrap w3-pin-label`}
+      className={`${PANEL_GLASS} pointer-events-none absolute z-20 w-max max-w-full px-2.5 py-1 wrap-anywhere w3-pin-label`}
     >
       {name}
       {lines.map((line) => (

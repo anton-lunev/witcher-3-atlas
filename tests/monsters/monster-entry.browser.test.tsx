@@ -5,6 +5,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { prepare, param } from "../agent/fixture.ts";
 import { atRest, fill, quiet, serve } from "../browser.ts";
 import { openApp, restoreUrl } from "../open-app.ts";
+import { capsOffset } from "../ui/caps.ts";
 import { FULL_ENTRY_FILES } from "./browser-fixture.ts";
 import { Q1 } from "../quests/data.ts";
 import { BESTIARY, BESTIARY_STRINGS, bestiaryStringsJson, WOLF } from "./data.ts";
@@ -69,6 +70,9 @@ test("a cold entry shows the whole journal, with only unlocked paragraphs, and r
     name: "Oil bonus from Beast Oil against Fixture Wolf",
   });
   await expect.element(oil).toBeVisible();
+  expect(oil.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+  await document.fonts.ready;
+  expect(Math.abs(capsOffset(oil.element())!)).toBeLessThanOrEqual(0.5);
   expect(getComputedStyle(oil.element()).color).toBe("rgb(43, 123, 255)");
   for (const link of [
     oil.element(),

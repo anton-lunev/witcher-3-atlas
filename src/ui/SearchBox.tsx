@@ -635,7 +635,7 @@ export function SearchBox({
                     className={
                       more.disabled
                         ? `${RESULT_ROW} w3-type-counter cursor-default text-w3-sub`
-                        : `${RESULT_OPTION} text-w3-title`
+                        : `${RESULT_OPTION} flex items-center pt-1.5 text-w3-title`
                     }
                   >
                     {more.label}

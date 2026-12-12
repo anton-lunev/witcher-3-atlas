@@ -289,6 +289,14 @@ for (const [width, height] of [
       const control = within().getByRole("button", { name: en.share.place });
       await expect.element(control).toBeVisible();
       const close = within().getByRole("button", { name: en.feature.close });
+      const panel = within().element();
+      expect(panel.matches(".w3-frame, .w3-glass")).toBe(width >= 1024);
+      expect(panel.closest(".w3-frame.w3-glass")).not.toBeNull();
+      expect(
+        Math.abs(
+          close.element().getBoundingClientRect().top - panel.getBoundingClientRect().top - 4,
+        ),
+      ).toBeLessThanOrEqual(0.5);
       expectHeaderRow(within().getByRole("heading").element(), [
         control.element(),
         close.element(),

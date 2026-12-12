@@ -3,6 +3,7 @@ import { type ReactNode, use } from "react";
 import { useTranslation } from "react-i18next";
 import { plainGameText } from "../data/names.ts";
 import type { QuestId } from "../data/schema.ts";
+import { DETAIL_LINK } from "../ui/classes.ts";
 import { OpenQuest } from "./open-quest.ts";
 
 // A quest a card names: a button that opens it in the journal, or its title as text when this
@@ -28,7 +29,7 @@ export function QuestLink(props: {
           ? undefined
           : t("catalog.questLinkOf", { label, owner: props.owner })
       }
-      className="justify-self-start text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright pointer-coarse:min-h-11"
+      className={`${DETAIL_LINK} justify-self-start`}
     >
       {label}
     </Button>

@@ -4,7 +4,9 @@ import { cdp, page, userEvent } from "vitest/browser";
 import i18n from "../../src/i18n/i18n.ts";
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { prepare, SMITH } from "../agent/fixture.ts";
+import { capsOffset } from "./caps.ts";
+import { CROSSING, prepare, SMITH } from "../agent/fixture.ts";
+import { SAVE_FILES } from "../saves/save-fixture.ts";
 import { atRest, fill, quiet, serve } from "../browser.ts";
 import { FULL_ENTRY_FILES } from "../monsters/browser-fixture.ts";
 import { WOLF } from "../monsters/data.ts";
@@ -16,7 +18,6 @@ const INSET = 8;
 const TOOLS = 6;
 const BLOCK = 10;
 const RULE = 4;
-const CAP_HEIGHT = 0.707;
 const CONTENT = "h2, h3, p.w3-type-counter, ul";
 
 beforeEach(async () => {
@@ -76,29 +77,6 @@ const rowsOf = (controls: ReadonlyArray<HTMLElement>) => {
   return [...rows.entries()]
     .toSorted(([a], [b]) => a - b)
     .map(([, row]) => row.toSorted((a, b) => box(a).left - box(b).left));
-};
-
-// How far a label's caps sit from its control's middle; a zero-size inline block marks the
-// baseline, and the wrapper keeps it in the text's line box when the control is a flex container.
-const capsOffset = (control: HTMLElement): number | undefined => {
-  const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) =>
-      (node.textContent ?? "").trim() === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT,
-  });
-  const text = walker.nextNode();
-  const parent = text?.parentElement;
-  if (text === null || parent === null || parent === undefined) return undefined;
-  const wrapper = document.createElement("span");
-  const probe = document.createElement("span");
-  probe.style.cssText = "display:inline-block;width:0;height:0";
-  parent.insertBefore(wrapper, text);
-  wrapper.append(probe, text);
-  const baseline = box(probe).bottom;
-  parent.insertBefore(text, wrapper);
-  wrapper.remove();
-  const size = Number.parseFloat(getComputedStyle(parent).fontSize);
-  const bounds = box(control);
-  return baseline - (CAP_HEIGHT * size) / 2 - (bounds.top + bounds.height / 2);
 };
 
 // A rule in the Filters tab stands 4 px from the blocks on either side, the room around a header.
@@ -248,6 +226,121 @@ const sizes = [
   [390, 844],
 ] as const;
 
+const touch = async () => {
+  await page.viewport(390, 844);
+  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+};
+
+test.each(["en", "ru"])("the item filters stay inside the phone sheet in %s", async (locale) => {
+  serve(SAVE_FILES);
+  await touch();
+  await openApp("/fixture-land");
+  const panel = await openTab(en.items.browse.tab);
+  await i18n.changeLanguage(locale);
+  const labels = locale === "ru" ? ru : en;
+  await expect
+    .element(page.getByRole("combobox", { name: labels.items.browse.source }))
+    .toBeVisible();
+  await quiet();
+  await document.fonts.ready;
+  const tools = toolsOf(panel);
+  expect(tools.length).toBeGreaterThanOrEqual(8);
+  for (const choice of panel.querySelectorAll("button[role=combobox]")) {
+    const arrow = choice.querySelector("svg")!;
+    const ink = arrow.getBBox();
+    const centre = new DOMPoint(ink.x + ink.width / 2, ink.y + ink.height / 2).matrixTransform(
+      arrow.getScreenCTM()!,
+    );
+    near(centre.y, box(choice).top + box(choice).height / 2, "choice arrow");
+  }
+  for (const row of rowsOf(tools)) {
+    near(box(row[0]!).left, BLOCK, "left sheet gutter");
+    near(innerWidth - box(row.at(-1)!).right, BLOCK, "right sheet gutter");
+  }
+  expect(panel.scrollWidth).toBe(panel.clientWidth);
+  const category = page.getByRole("combobox", { name: labels.items.browse.category });
+  category.element().focus();
+  await userEvent.keyboard("{Enter}");
+  const options = page.getByRole("listbox");
+  await expect.element(options).toBeVisible();
+  await quiet();
+  expect(box(options.element()).right).toBeLessThanOrEqual(innerWidth);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(category).toHaveFocus();
+});
+
+test("all six Russian phone tabs fit whole words and take a full touch target", async ({
+  onTestFinished,
+}) => {
+  await touch();
+  await openApp(`/fixture-land?sel=${CROSSING}`);
+  await expect.element(page.getByRole("tab", { name: en.layout.card })).toBeVisible();
+  await i18n.loadLanguages("ru");
+  const heading = i18n.getResource("ru", "ui", "filters.heading");
+  i18n.addResource("ru", "ui", "filters.heading", "Фильтры фикстуры");
+  onTestFinished(() => {
+    i18n.addResource("ru", "ui", "filters.heading", heading, { silent: true });
+  });
+  await i18n.changeLanguage("ru");
+  await quiet();
+  await expect.element(page.getByRole("tab", { name: "Фильтры фикстуры" })).toBeVisible();
+  await document.fonts.ready;
+  const tabs = page.getByRole("tab").elements();
+  expect(tabs).toHaveLength(6);
+  for (const tab of tabs) {
+    const range = document.createRange();
+    range.selectNodeContents(tab.querySelector("span")!);
+    expect(range.getClientRects().length, tab.textContent).toBeLessThanOrEqual(
+      tab.textContent.split(" ").length,
+    );
+    expect(box(tab).width, tab.textContent).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test.each(sizes)(
+  "journal headings, marks and objectives are centred at %i × %i",
+  async (width, height) => {
+    if (width === 390) await touch();
+    else await page.viewport(width, height);
+    await openApp("/fixture-land");
+    const panel = await openTab(width === 390 ? en.layout.quests : en.quests.heading);
+    const row = page.getByRole("button", { name: "The Fixture Errand", exact: true });
+    await expect.element(row).toBeVisible();
+    const heading = panel.querySelector<HTMLElement>("h2 button")!;
+    near(capsOffset(heading)!, 0, "journal heading");
+    const mark = row.element().closest("li")!.querySelector("label")!;
+    const middle = (e: Element) => box(e).top + box(e).height / 2;
+    near(middle(mark), middle(row.element()), "quest mark");
+    await row.click();
+    const objective = page.getByRole("button", { name: "Search the old orchard." });
+    await expect.element(objective).toBeVisible();
+    near(capsOffset(objective.element())!, 0, "objective");
+  },
+);
+
+test.each(sizes)("Gwent deck name and count are centred at %i × %i", async (width, height) => {
+  await page.viewport(width, height);
+  await openApp("/fixture-land");
+  const panel = await openTab(width === 390 ? en.gwent.checklist.tab : en.gwent.checklist.heading);
+  const deck = panel.querySelector<HTMLElement>("h3 button")!;
+  expect(deck.children).toHaveLength(2);
+  for (const label of deck.children) near(capsOffset(deck, label)!, 0, label.textContent);
+});
+
+test.each(sizes)(
+  "item set labels are centred beside their icons at %i × %i",
+  async (width, height) => {
+    await page.viewport(width, height);
+    await openApp("/fixture-land?items=%5B9000702%2C9000704%5D");
+    const coin = page.getByRole("button", {
+      name: fill(en.items.browse.choose, { name: "Fixture Coin" }),
+    });
+    await expect.element(coin).toBeVisible();
+    await document.fonts.ready;
+    near(capsOffset(coin.element())!, 0, "set item");
+  },
+);
+
 test.each(sizes)("monster headings share one text edge at %i × %i", async (width, height) => {
   await page.viewport(width, height);
   await openApp(`/fixture-land?monster=${WOLF}`);
@@ -257,6 +350,8 @@ test.each(sizes)("monster headings share one text edge at %i × %i", async (widt
   await expect.element(view.getByRole("heading", { name: en.monster.drops })).toBeVisible();
   await document.fonts.ready;
   const headings = view.element().querySelectorAll("h2,h3,h4,h5,h6");
+  const title = view.element().querySelector("h2")!;
+  near(box(title.parentElement!.nextElementSibling!).left - box(title).right, BLOCK, "header gap");
   expect(headings.length).toBeGreaterThanOrEqual(7);
   for (const heading of headings) {
     near(textLeft(heading), box(view.element()).left + INSET, heading.textContent);

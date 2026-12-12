@@ -9,13 +9,12 @@ import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { bestiaryIndex, distinctMonsterNames, entryName } from "../monsters/model.ts";
 import { OpenMonster } from "../monsters/open-monster.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
+import { DETAIL_LINK } from "../ui/classes.ts";
 import type { Creature, LootWays, MonsterDrop } from "./loot-ways.ts";
 import { QUEST_LIST } from "./quest-list.ts";
 
 const HEADING = "w3-type-counter text-w3-title";
 const SUB = "w3-type-counter text-w3-sub";
-const LINK =
-  "justify-self-start text-start text-w3-quest underline underline-offset-2 hover:text-w3-bright pointer-coarse:min-h-11";
 
 // docs/ui.md section 6.22, Loot: the bestiary entries that drop the item, each placed one a link
 // to its monster view. An entry some of whose kinds may not drop the item says so.
@@ -58,7 +57,7 @@ function MonsterLinks(props: {
                 <Button
                   onClick={() => openMonster(id)}
                   aria-label={t("items.monsterShow", { name })}
-                  className={LINK}
+                  className={`${DETAIL_LINK} justify-self-start`}
                 >
                   {name}
                 </Button>

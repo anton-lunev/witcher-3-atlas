@@ -504,7 +504,7 @@ function Tools(props: {
     { value: "name", label: t("items.browse.sortName") },
   ];
   return (
-    <div className={PANEL_TOOLS}>
+    <div className={`${PANEL_TOOLS} grid-cols-1`}>
       <div className={`${FIELD_FRAME} w-full`}>
         <Input
           type="search"

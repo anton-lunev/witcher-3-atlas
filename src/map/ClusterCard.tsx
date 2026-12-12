@@ -21,6 +21,7 @@ import { filtersAtom } from "../state/preferences.ts";
 import { found } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { PANEL_GLASS } from "../ui/classes.ts";
+import { CutLine } from "../ui/CutLine.tsx";
 import { LegendIcon } from "../ui/FilterRow.tsx";
 import { FoundToggle } from "../ui/FoundToggle.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
@@ -172,7 +173,7 @@ export function ClusterCard(props: {
                 }}
               >
                 {symbol === undefined ? null : <LegendIcon symbol={symbol} />}
-                <span className="truncate">{row.label}</span>
+                <CutLine text={row.label} />
               </Button>
               <FoundToggle
                 compact

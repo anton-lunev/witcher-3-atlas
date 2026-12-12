@@ -27,7 +27,7 @@ import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { COUNT_LINE, FIELD_FRAME, FILTER_CHECK, FILTER_INPUT, PANEL_STACK } from "../ui/classes.ts";
 import { GameCheckbox } from "../ui/GameCheckbox.tsx";
-import { useTruncatedTitle } from "../ui/truncated-title.ts";
+import { CutLine } from "../ui/CutLine.tsx";
 import {
   cardLabels,
   cardName,
@@ -151,10 +151,11 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
           {shown.map((group) => (
             <AccordionItem key={group.faction} value={factionName(group.faction)}>
               <AccordionHeader render={<h3 />}>
-                <AccordionTrigger className="group/deck w3-sel-map flex min-h-11 w-full cursor-pointer items-center gap-2 bg-w3-row ps-21 pe-2 text-start text-w3-muted uppercase transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-open:text-w3-header-open">
-                  <span className="min-w-0 flex-1 truncate text-xl/[1.1]">
-                    {factionName(group.faction)}
-                  </span>
+                <AccordionTrigger className="group/deck w3-sel-map flex min-h-11 w-full cursor-pointer items-center gap-2 bg-w3-row pt-0.5 ps-21 pe-2 text-start text-w3-muted uppercase transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-open:text-w3-header-open">
+                  <CutLine
+                    text={factionName(group.faction)}
+                    className="min-w-0 flex-1 text-xl/[1.1]"
+                  />
                   <span className="text-w3-title normal-case w3-type-counter">
                     {t("gwent.checklist.groupCount", {
                       owned: formatNumber(group.owned, i18n.language),
@@ -252,16 +253,6 @@ function CardFace(props: {
         <CutLine text={props.kinds} className={SUB} />
       </span>
     </>
-  );
-}
-
-// The row's pin leaves a long line less room; its tooltip completes it.
-function CutLine(props: { readonly text: string; readonly className: string }): ReactNode {
-  const cut = useTruncatedTitle(props.text);
-  return (
-    <span ref={cut.ref} title={cut.title} className={`truncate ${props.className}`}>
-      {props.text}
-    </span>
   );
 }
 
