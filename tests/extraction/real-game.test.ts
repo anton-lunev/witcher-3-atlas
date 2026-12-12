@@ -1352,6 +1352,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     const unresolvedKinds = coverage.unresolved.map((row) => row.kind);
     // The kinds are checked one at a time; this catches a kind no check expects.
     expect([...new Set(unresolvedKinds)].toSorted()).toEqual([
+      "bestiary-art",
       "container-loot-table",
       "gwent-deck",
       "gwent-game",

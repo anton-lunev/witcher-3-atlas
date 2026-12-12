@@ -4,7 +4,10 @@ import type VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import type { PinSymbolsFile } from "../../src/data/schema.ts";
+import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
 import { param, prepare } from "../agent/fixture.ts";
@@ -221,6 +224,7 @@ test("an entry without an icon shows the game's monster symbol in its row, view 
     [`/${BESTIARY}`]: { ...bestiaryFile, entries: bestiaryFile.entries.map(strip) },
     [`/${atlas.search}`]: { ...searchFile, monsters: searchFile.monsters.map(strip) },
   });
+  const { legend } = (art[`/${entry.pinSymbols}`] as PinSymbolsFile).symbols[0]!;
   answerArtImages();
   const symbol = "/data/pins/MonsterNest.0000000000000000.svg";
   const artIn = (element: Element) =>
@@ -231,17 +235,60 @@ test("an entry without an icon shows the game's monster symbol in its row, view 
   await tab().click();
   await expect.element(row(wolf)).toBeVisible();
   await expect.poll(() => artIn(row(wolf).element())).toEqual([symbol]);
-  await row(wolf).click();
-  const view = page.getByRole("region", { name: heading(wolf) });
+  await document.fonts.ready;
+  const button = row(wolf).element();
+  const neighbour = row(en.monster.browse.unnamed).element();
+  const slot = button.firstElementChild!.getBoundingClientRect();
+  const icon = neighbour.querySelector("img")!.getBoundingClientRect();
+  const middle = (box: DOMRect) => box.top + box.height / 2;
+  expect(icon.width).toBe(40);
+  expect(slot.width).toBeCloseTo(icon.width, 0);
+  expect(slot.height).toBeCloseTo(icon.height, 0);
+  expect(slot.left).toBeCloseTo(icon.left, 0);
+  expect(middle(slot) - button.getBoundingClientRect().top).toBeCloseTo(
+    middle(icon) - neighbour.getBoundingClientRect().top,
+    0,
+  );
+  const checkSymbol = (container: Element, circle: DOMRect) => {
+    const image = container.querySelector<HTMLImageElement>("img[data-art-file]")!;
+    const box = image.getBoundingClientRect();
+    expect(image.alt).toBe("");
+    expect(image.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(box.width).toBeCloseTo(legend.width, 0);
+    expect(box.height).toBeCloseTo(legend.height, 0);
+    // The fixture's view box is symmetric about the pin anchor, unlike the padded picture.
+    expect(box.left + legend.anchor[0]).toBeCloseTo(circle.left + circle.width / 2, 0);
+    expect(box.top + legend.anchor[1]).toBeCloseTo(middle(circle), 0);
+  };
+  checkSymbol(button, slot);
+  onTestFinished(async () => {
+    await i18n.changeLanguage("en");
+  });
+  await i18n.changeLanguage("ru");
+  await page
+    .getByRole("button", { name: fill(ru.monster.browse.choose, { name: wolf }), exact: true })
+    .click();
+  const view = page.getByRole("region", {
+    name: fill(ru.monster.view.heading, { name: wolf }),
+    exact: true,
+  });
   await expect.element(view).toBeVisible();
   const details = view.getByRole("region", {
-    name: fill(en.monster.view.detailsOf, { name: wolf }),
+    name: fill(ru.monster.view.detailsOf, { name: wolf }),
+    exact: true,
   });
   await expect.poll(() => artIn(details.element())).toContain(symbol);
-  await page.getByRole("combobox", { name: en.search.label }).fill(wolf);
-  const result = page.getByRole("option", { name: "Fixture Wolf, 2 spawn sites" });
+  const headerSlot = details.element().querySelector(".rounded-full")!.getBoundingClientRect();
+  expect(headerSlot.width).toBe(48);
+  expect(headerSlot.height).toBe(48);
+  checkSymbol(details.element(), headerSlot);
+  await page.getByRole("combobox", { name: ru.search.label }).fill(wolf);
+  const result = page.getByRole("option", { name: "Fixture Wolf, 2 места появления", exact: true });
   await expect.element(result).toBeVisible();
   await expect.poll(() => artIn(result.element())).toEqual([symbol]);
+  const searchIcon = result.element().querySelector("img")!;
+  expect(searchIcon.getBoundingClientRect().width).toBe(32);
+  expect(searchIcon.alt).toBe("");
 });
 
 test("the filters stay through a visit to another region's view", async () => {

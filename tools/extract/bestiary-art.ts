@@ -83,12 +83,13 @@ export async function writeBestiaryArt(
   creatures: ReadonlyArray<BestiaryCreature>,
 ): Promise<ReadonlyMap<string, BestiaryArt>> {
   const { textures, coverage } = context;
-  const byTexture = new Map<string, BestiaryArtFile | undefined>();
+  type TextureResult =
+    | BestiaryArtFile
+    | { readonly skip: "blank" | "not decodable"; readonly reason: string };
+  const byTexture = new Map<string, TextureResult>();
   const byContent = new Map<string, BestiaryArtFile>();
-  const blankTextures = new Map<string, string>();
+  const skipped = { "not in the texture cache": 0, blank: 0, "not decodable": 0 };
   let named = 0;
-  let missing = 0;
-  let blank = 0;
   let written = 0;
   const encode = async (
     bitmap: DecodedTexture,
@@ -122,7 +123,7 @@ export async function writeBestiaryArt(
     named++;
     const entry = artEntry(textures, folder, creature);
     if (entry === undefined) {
-      missing++;
+      skipped["not in the texture cache"]++;
       coverage.unresolved({
         kind: "bestiary-art",
         reference: creature.tag,
@@ -130,35 +131,34 @@ export async function writeBestiaryArt(
       });
       return undefined;
     }
-    if (!byTexture.has(entry.path)) {
-      let file: BestiaryArtFile | undefined;
+    let result = byTexture.get(entry.path);
+    if (result === undefined) {
       try {
         const bitmap = textures.decode(entry);
         const empty = blankArt(bitmap.rgba);
-        if (empty === undefined) file = await encode(bitmap, folder, entry.path);
-        else blankTextures.set(entry.path, empty);
+        result =
+          empty === undefined
+            ? await encode(bitmap, folder, entry.path)
+            : { skip: "blank", reason: empty };
       } catch (error) {
-        coverage.unresolved({
-          kind: "bestiary-art",
-          reference: creature.tag,
-          reason: `${entry.path}: ${error instanceof Error ? error.message : String(error)}`,
-        });
+        result = {
+          skip: "not decodable",
+          reason: error instanceof Error ? error.message : String(error),
+        };
       }
-      byTexture.set(entry.path, file);
+      byTexture.set(entry.path, result);
     }
-    const empty = blankTextures.get(entry.path);
-    if (empty !== undefined) {
-      blank++;
+    if (typeof result !== "string") {
+      skipped[result.skip]++;
       coverage.unresolved({
         kind: "bestiary-art",
         reference: creature.tag,
-        reason: `${entry.path}: ${empty}`,
+        reason: `${entry.path}: ${result.reason}`,
       });
       return undefined;
     }
-    const file = byTexture.get(entry.path);
-    if (file !== undefined) written++;
-    return file;
+    written++;
+    return result;
   };
   const art = new Map<string, BestiaryArt>();
   for (const creature of creatures) {
@@ -170,11 +170,7 @@ export async function writeBestiaryArt(
     family: "bestiary-art",
     found: named,
     emitted: written,
-    skipped: [
-      { reason: "not in the texture cache", count: missing },
-      { reason: "blank", count: blank },
-      { reason: "not decodable", count: named - missing - blank - written },
-    ],
+    skipped: Object.entries(skipped).map(([reason, count]) => ({ reason, count })),
   });
   return art;
 }
