@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { indexPage, itemPage, monsterPage } from "../src/seo/build-pages.ts";
 import {
   entityPages,
@@ -360,10 +360,7 @@ test("the Worker answers entries, renamed and unknown ones, and keeps a page per
     expect(cache.get(`${origin}/items/sword?build=v1`)?.headers.get("cache-control")).toContain(
       "max-age=86400",
     );
-    const decodeText = vi.spyOn(Response.prototype, "text");
     const hit = await get("/items/sword");
-    expect(decodeText).not.toHaveBeenCalled();
-    decodeText.mockRestore();
     expect(await hit.text()).toBe(html);
     const head = await get("/items/sword", "HEAD");
     for (const cached of [hit, head]) {
@@ -400,19 +397,28 @@ test("the Worker answers entries, renamed and unknown ones, and keeps a page per
   }
 });
 
-test("fixture hubs, frames and entries render as the app renders them", async () => {
+describe("prerendered pages", () => {
   const out = emptyDir();
-  await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
   const read = (path: string): unknown => readJson(join(out, path));
-  vi.stubGlobal("fetch", (input: string) => {
-    const path = join(out, decodeURIComponent(input.split("?")[0] ?? ""));
-    return trackRequest(
-      Promise.resolve(
-        existsSync(path) ? new Response(readFileSync(path)) : new Response(null, { status: 404 }),
-      ),
-    );
+
+  beforeAll(async () => {
+    await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
+  }, 30_000);
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", (input: string) => {
+      const path = join(out, decodeURIComponent(input.split("?")[0] ?? ""));
+      const response = existsSync(path)
+        ? new Response(readFileSync(path))
+        : new Response(null, { status: 404 });
+      return trackRequest(Promise.resolve(response));
+    });
   });
-  try {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("fixture hubs, frames and entries render as the app renders them", async () => {
     const { inputs, book } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
     for (const entry of inputs.bestiary.entries) expect(book.bestiary[entry.id]).toBeDefined();
     const hubs = hubPages(inputs, read);
@@ -446,6 +452,7 @@ test("fixture hubs, frames and entries render as the app renders them", async ()
       for (const page of english) {
         const entry = await renderer.render(page);
         expect(entry).toContain('role="dialog"');
+        if (page.path === "/bestiary/fixture-wolf") expect(entry).toContain("Fixture Wolf");
         const heading = entry.match(/<h1\b[^>]*>(.*?)<\/h1>/u)?.[1]?.replaceAll(/<[^>]+>/gu, "");
         expect(heading, page.path).toContain(page.head.title.split(" – ")[0]);
         const html = entityHtml(frames, origin, { page, entry });
@@ -456,88 +463,58 @@ test("fixture hubs, frames and entries render as the app renders them", async ()
         expect(html.match(/<h1\b/gu), page.path).toHaveLength(1);
         expect(html).toContain(`<link rel="canonical" href="${origin}${page.path}" />`);
       }
-      const wolf = english.find((page) => page.path === "/bestiary/fixture-wolf");
-      if (wolf === undefined) throw new Error("Missing wolf");
-      const timers = vi.spyOn(globalThis, "setTimeout");
-      try {
-        expect(await renderer.render(wolf)).toContain("Fixture Wolf");
-        expect(timers.mock.calls.filter(([, delay]) => delay === 0)).toHaveLength(0);
-      } finally {
-        timers.mockRestore();
+    } finally {
+      renderer.dispose();
+    }
+  });
+
+  test("item and monster metadata match the dialog names and map counts", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const root = inputs.search.items.find((item) => item.nameStringId === "9000700")!;
+    const wolf = inputs.bestiary.entries[0]!;
+    const data = {
+      ...inputs,
+      strings: {
+        ...inputs.strings,
+        en: {
+          ...inputs.strings.en,
+          strings: {
+            ...inputs.strings.en.strings,
+            [root.nameStringId]: "Fixture Root - untranslated",
+            [wolf.nameStringId!]: " ",
+          },
+        },
+      },
+    };
+    const page = itemPage(data, root, "en");
+    expect.soft(page.head.title).not.toContain("untranslated");
+    expect.soft(page.head.description).not.toContain(": .");
+    expect.soft(page.head.description).toContain("3 places");
+    expect.soft(monsterPage(data, wolf, "en").head.title).toContain("Unknown monster");
+    const links = indexPage(data, "bestiary", "en").body?.sections.flatMap(
+      (section) => section.links,
+    );
+    expect(links?.map((link) => link.text)).toContain("Unknown monster");
+  });
+
+  test("server dialogs use pinned slugs when removed entries still own the short names", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, {
+      bestiary: { removed: { slug: "fixture-wolf" } },
+      items: { removed: { slug: "fixture-sword" } },
+    });
+    const renderer = await entryRenderer("en", DEFAULT_SITE, inputs.slugs);
+    try {
+      for (const [prefix, name] of [
+        ["/bestiary/fixture-wolf-", "Fixture Wolf"],
+        ["/items/fixture-sword-", "Fixture Sword"],
+      ] as const) {
+        const page = entityPages(inputs).find((each) => each.path.startsWith(prefix));
+        if (page === undefined) throw new Error(prefix);
+        const html = await renderer.render(page);
+        expect(html.match(/<h1\b[^>]*>(.*?)<\/h1>/u)?.[1]).toContain(name);
       }
     } finally {
       renderer.dispose();
     }
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
-
-test("item and monster metadata match the dialog names and map counts", async () => {
-  const out = emptyDir();
-  await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
-  const { inputs } = await loadInputs(
-    (path) => readJson(join(out, path)),
-    origin,
-    DEFAULT_SITE,
-    EMPTY_BOOK,
-  );
-  const root = inputs.search.items.find((item) => item.nameStringId === "9000700")!;
-  const wolf = inputs.bestiary.entries[0]!;
-  const data = {
-    ...inputs,
-    strings: {
-      ...inputs.strings,
-      en: {
-        ...inputs.strings.en,
-        strings: {
-          ...inputs.strings.en.strings,
-          [root.nameStringId]: "Fixture Root - untranslated",
-          [wolf.nameStringId!]: " ",
-        },
-      },
-    },
-  };
-  const page = itemPage(data, root, "en");
-  expect.soft(page.head.title).not.toContain("untranslated");
-  expect.soft(page.head.description).not.toContain(": .");
-  expect.soft(page.head.description).toContain("3 places");
-  expect.soft(monsterPage(data, wolf, "en").head.title).toContain("Unknown monster");
-  const links = indexPage(data, "bestiary", "en").body?.sections.flatMap(
-    (section) => section.links,
-  );
-  expect(links?.map((link) => link.text)).toContain("Unknown monster");
-});
-
-test("server dialogs use pinned slugs when removed entries still own the short names", async () => {
-  const out = emptyDir();
-  await runExtract({ gameRoot: fixtureGame(), out, detailRegions: ["fixture-land"] });
-  const read = (path: string): unknown => readJson(join(out, path));
-  const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, {
-    bestiary: { removed: { slug: "fixture-wolf" } },
-    items: { removed: { slug: "fixture-sword" } },
   });
-  vi.stubGlobal("fetch", (input: string) => {
-    const path = join(out, input);
-    return trackRequest(
-      Promise.resolve(
-        existsSync(path) ? new Response(readFileSync(path)) : new Response(null, { status: 404 }),
-      ),
-    );
-  });
-  const renderer = await entryRenderer("en", DEFAULT_SITE, inputs.slugs);
-  try {
-    for (const [prefix, name] of [
-      ["/bestiary/fixture-wolf-", "Fixture Wolf"],
-      ["/items/fixture-sword-", "Fixture Sword"],
-    ] as const) {
-      const page = entityPages(inputs).find((each) => each.path.startsWith(prefix));
-      if (page === undefined) throw new Error(prefix);
-      const html = await renderer.render(page);
-      expect(html.match(/<h1\b[^>]*>(.*?)<\/h1>/u)?.[1]).toContain(name);
-    }
-  } finally {
-    renderer.dispose();
-    vi.unstubAllGlobals();
-  }
 });

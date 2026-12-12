@@ -34,10 +34,13 @@ const source = (plan: LayerPlan = PLAN): TileSource => ({
   decode: (path) => ({ width: SIZE, height: SIZE, rgba: PIXELS[path] ?? image(CLEAR) }),
 });
 
-const pixelAt = async (file: string, x: number, y: number): Promise<Array<number>> => {
+const readTile = async (file: string) => {
   const { width, height, rgba } = await decodeWebp(file);
   expect([width, height]).toEqual([SIZE, SIZE]);
-  return [...rgba.subarray((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 4)];
+  return (x: number, y: number) => {
+    const start = (y * width + x) * 4;
+    return [...rgba.subarray(start, start + 4)];
+  };
 };
 const near = (actual: ReadonlyArray<number>, expected: Colour): void => {
   expect(actual[3]).toBe(expected[3]);
@@ -76,15 +79,17 @@ test("the transparent tile has no file and is listed as absent; the coarser leve
     filesOf(root).reduce((sum, file) => sum + readFileSync(join(root, file)).length, 0),
   );
 
+  const half = await readTile(join(root, "1/1/1.webp"));
+  const overview = await readTile(join(root, "0/0/0.webp"));
   // the half tile: opaque magenta on the west, alpha 0 on the east
-  near(await pixelAt(join(root, "1/1/1.webp"), 16, 32), MAGENTA);
-  expect((await pixelAt(join(root, "1/1/1.webp"), 48, 32))[3]).toBe(0);
+  near(half(16, 32), MAGENTA);
+  expect(half(48, 32)[3]).toBe(0);
   // the level built by halving: each quarter is one tile of the level below
-  near(await pixelAt(join(root, "0/0/0.webp"), 16, 16), CYAN);
-  expect((await pixelAt(join(root, "0/0/0.webp"), 48, 16))[3]).toBe(0);
-  near(await pixelAt(join(root, "0/0/0.webp"), 16, 48), YELLOW);
-  near(await pixelAt(join(root, "0/0/0.webp"), 40, 48), MAGENTA);
-  expect((await pixelAt(join(root, "0/0/0.webp"), 56, 48))[3]).toBe(0);
+  near(overview(16, 16), CYAN);
+  expect(overview(48, 16)[3]).toBe(0);
+  near(overview(16, 48), YELLOW);
+  near(overview(40, 48), MAGENTA);
+  expect(overview(56, 48)[3]).toBe(0);
 });
 
 test("two runs write the same bytes under the same directory name", async () => {
@@ -147,14 +152,15 @@ test("a level built by halving is itself halved for the next coarser level", asy
   ]);
   // two tiles at z = 1 and one at z = 0
   expect(built).toMatchObject({ sourceTiles: 2, transparentTiles: 0, overviewTiles: 3 });
+  const overview = await readTile(join(root, "0/0/0.webp"));
   // The first halving gives red and blue S = 2 × 255 × 255 and A = 4 × 255, so
   // floor((2S + A) / 2A) = floor(261120 / 2040) = 128: the mean 127.5 rounded up.
   // The second halving of that flat colour gives floor(262140 / 2040) = 128 again,
   // and alpha stays (4 × 255 + 2) >> 2 = 255.
-  near(await pixelAt(join(root, "0/0/0.webp"), 8, 8), [128, 255, 128, 255]);
+  near(overview(8, 8), [128, 255, 128, 255]);
   // the yellow tile is the south-west quarter of z = 1 tile (1, 0), which is the north-east quarter here
-  near(await pixelAt(join(root, "0/0/0.webp"), 40, 24), YELLOW);
-  expect((await pixelAt(join(root, "0/0/0.webp"), 56, 8))[3]).toBe(0);
+  near(overview(40, 24), YELLOW);
+  expect(overview(56, 8)[3]).toBe(0);
 });
 
 test("a level the plan supplies is written from its own tile, not by halving", async () => {
@@ -166,8 +172,9 @@ test("a level the plan supplies is written from its own tile, not by halving", a
   const dir = tempDir();
   const built = await buildTileLayer(source(plan), dir);
   const root = rootOf(dir, built.layer!.urlTemplate);
-  near(await pixelAt(join(root, "0/0/0.webp"), 16, 16), YELLOW);
-  near(await pixelAt(join(root, "0/0/0.webp"), 48, 16), YELLOW);
+  const overview = await readTile(join(root, "0/0/0.webp"));
+  near(overview(16, 16), YELLOW);
+  near(overview(48, 16), YELLOW);
   expect(built).toMatchObject({ sourceTiles: 4, overviewTiles: 0 });
 });
 
@@ -184,7 +191,8 @@ test("a layer with one resolution writes its one level and builds nothing by hal
   expect(built.layer).toMatchObject({ resolutions: [4] });
   expect(built.layer!.levels).toEqual([{ z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] }]);
   expect(built).toMatchObject({ sourceTiles: 1, transparentTiles: 0, overviewTiles: 0 });
-  near(await pixelAt(join(root, "0/0/0.webp"), 16, 16), YELLOW);
+  const overview = await readTile(join(root, "0/0/0.webp"));
+  near(overview(16, 16), YELLOW);
 });
 
 test("lossless returns every pixel and is recorded in the setting and the directory name", async () => {

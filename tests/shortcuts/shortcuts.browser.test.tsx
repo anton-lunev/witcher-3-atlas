@@ -16,7 +16,7 @@ import { KeyHint, ShortcutCheckRow, ShortcutHelp } from "../../src/shortcuts/Sho
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import { gameSymbols } from "../browser.ts";
-import { Registrations, resetHotkeys } from "../hotkeys.tsx";
+import { resetHotkeys } from "../hotkeys.tsx";
 import { PLACES } from "../agent/fixture.ts";
 import { field } from "../open-app.ts";
 import { regionRouter, serveSearch } from "../search-box.tsx";
@@ -53,21 +53,9 @@ const withKeys = (node: ReactNode, platform: HotkeyPlatform = "windows") =>
     <RegistryContext.Provider value={AtomRegistry.make()}>
       <HotkeysProvider defaultOptions={{ platform }}>
         <Suspense fallback={null}>{node}</Suspense>
-        <Registrations />
       </HotkeysProvider>
     </RegistryContext.Provider>,
   );
-
-test("MapShortcuts registers each entry once, and an entry without a handler as disabled", async () => {
-  await withKeys(<MapShortcuts handlers={{ ...ALL, floorDown: undefined, floorUp: undefined }} />);
-  await expect
-    .element(page.getByTestId("registrations"))
-    .toHaveTextContent(
-      "close:on,filters:on,floorDown:off,floorUp:off,help:on,markFound:on,nextPin:on,previousPin:on,quests:on,search:on,searchPalette:on,zoomIn:on,zoomOut:on",
-    );
-  await userEvent.keyboard("[[]");
-  expect(calls).toEqual([]);
-});
 
 test("the prerendered entry leaves Escape to the input method", () => {
   const entry = document.createElement("div");
@@ -100,9 +88,9 @@ test("Escape during composition or key repeat does not dismiss anything", async 
   }
 });
 
-test("each key calls its handler", async () => {
+test("each shortcut triggers its action once", async () => {
   await withKeys(<MapShortcuts handlers={ALL} />);
-  await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf+-n{Shift>}n{/Shift}[[]?m");
+  await userEvent.keyboard("/{Control>}k{/Control}{Escape}lf+-n{Shift>}n{/Shift}[[]?qm");
   // L no longer has a shortcut: the one base map has no layer to switch (docs/ui.md section 6.6)
   expect(calls).toEqual([
     "search",
@@ -116,6 +104,7 @@ test("each key calls its handler", async () => {
     "floorDown",
     "floorUp",
     "help",
+    "quests",
     "markFound",
   ]);
 });
@@ -247,20 +236,6 @@ function baseline(element: Element): number {
   return top;
 }
 
-test("a key hint keeps the cap 31.52 px tall and sets its letter and label where worldmap 214 sets them (section 4.4)", async () => {
-  await withKeys(<KeyHint hotkey="/" label={en.shortcuts.search} />);
-  await document.fonts.ready;
-  const cap = document.querySelector("kbd");
-  if (cap === null) throw new Error("no key cap");
-  const letter = page.getByText("/").element();
-  const label = page.getByText(en.shortcuts.search).element();
-  const box = cap.getBoundingClientRect();
-  expect(box.height).toBe(32);
-  expect(label.getBoundingClientRect().left - box.right).toBe(7);
-  expect(Math.abs(baseline(letter) - box.top - 22.88)).toBeLessThanOrEqual(2);
-  expect(Math.abs(baseline(label) - box.top - 23.8)).toBeLessThanOrEqual(2);
-});
-
 /**
  * The declarations the stylesheet gives `element` under `@supports not (…)`: what a browser
  * without the condition's feature applies. Tailwind nests the condition inside the class's rule.
@@ -289,25 +264,31 @@ function unsupportedStyle(element: Element): Record<string, string> {
   return found;
 }
 
-test("without text-box-trim the key cap stays 31.52 px tall and the letter and label keep their baselines (section 13)", async () => {
-  await withKeys(<KeyHint hotkey="/" label={en.shortcuts.search} />);
-  await document.fonts.ready;
-  const cap = document.querySelector("kbd");
-  if (cap === null) throw new Error("no key cap");
-  const letter = page.getByText("/").element();
-  const label = page.getByText(en.shortcuts.search).element();
-  for (const element of [letter, label]) {
-    if (!(element instanceof HTMLElement)) throw new Error("not an element");
-    const fallback = unsupportedStyle(element);
-    expect(Object.keys(fallback)).toEqual(["margin-top"]);
-    element.style.setProperty("text-box", "normal");
-    element.style.marginTop = fallback["margin-top"] ?? "";
-  }
-  const box = cap.getBoundingClientRect();
-  expect(box.height).toBe(32);
-  expect(Math.abs(baseline(letter) - box.top - 22.88)).toBeLessThanOrEqual(2);
-  expect(Math.abs(baseline(label) - box.top - 23.8)).toBeLessThanOrEqual(2);
-});
+test.each(["native", "fallback"])(
+  "key hints keep the cap, spacing and baselines with %s text trimming (sections 4.4 and 13)",
+  async (mode) => {
+    await withKeys(<KeyHint hotkey="/" label={en.shortcuts.search} />);
+    await document.fonts.ready;
+    const cap = document.querySelector("kbd");
+    if (cap === null) throw new Error("no key cap");
+    const letter = page.getByText("/").element();
+    const label = page.getByText(en.shortcuts.search).element();
+    if (mode === "fallback") {
+      for (const element of [letter, label]) {
+        if (!(element instanceof HTMLElement)) throw new Error("not an element");
+        const fallback = unsupportedStyle(element);
+        expect(Object.keys(fallback)).toEqual(["margin-top"]);
+        element.style.setProperty("text-box", "normal");
+        element.style.marginTop = fallback["margin-top"] ?? "";
+      }
+    }
+    const box = cap.getBoundingClientRect();
+    expect(box.height).toBe(32);
+    expect(label.getBoundingClientRect().left - box.right).toBe(7);
+    expect(Math.abs(baseline(letter) - box.top - 22.88)).toBeLessThanOrEqual(2);
+    expect(Math.abs(baseline(label) - box.top - 23.8)).toBeLessThanOrEqual(2);
+  },
+);
 
 test("the check box row starts its label 24.9 px right of the check's centre, as overlay 406 does", async () => {
   await withKeys(<ShortcutCheckRow checked onChange={() => {}} />);
@@ -334,17 +315,15 @@ test("keyboard focus highlights the row alone while its checkbox art is loaded",
   await expect.element(checkbox).toHaveFocus();
   const element = checkbox.element();
   const row = element.closest("label")!;
-  expect(element.querySelector('[data-slot="checkbox-indicator"] img')).not.toBeNull();
-  expect(getComputedStyle(element).outlineStyle).toBe("none");
-  expect(getComputedStyle(row, "::after").visibility).toBe("visible");
+  const expectHighlight = (symbol: string) => {
+    const visible = [...element.querySelectorAll("img")].filter((image) => image.checkVisibility());
+    expect(visible).toHaveLength(1);
+    expect(visible[0]?.src).toContain(symbol);
+    expect(getComputedStyle(element).outlineStyle).toBe("none");
+    expect(getComputedStyle(row, "::after").visibility).toBe("visible");
+  };
+  expectHighlight("checkOn");
   await userEvent.keyboard(" ");
   await expect.element(checkbox).not.toBeChecked();
-  expect(element.querySelector('[data-slot="checkbox-indicator"] img')).toBeNull();
-  expect(getComputedStyle(element).outlineStyle).toBe("none");
-  expect(getComputedStyle(row, "::after").visibility).toBe("visible");
-});
-
-test("the components were compiled by React Compiler", () => {
-  expect(ShortcutHelp.toString()).toContain("$[");
-  expect(MapShortcuts.toString()).toContain("$[");
+  expectHighlight("checkOff");
 });

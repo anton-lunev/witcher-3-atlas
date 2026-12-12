@@ -9,7 +9,7 @@ import { AtlasEntry } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, prepare } from "../agent/fixture.ts";
 import { serve } from "../browser.ts";
-import { openApp, restoreUrl } from "../open-app.ts";
+import { field, openApp, restoreUrl } from "../open-app.ts";
 import { buildSyntheticDataset } from "./synthetic-manifests.ts";
 
 // Wall-clock budgets are sensitive to noisy shared CI VMs; the functional tests still run there.
@@ -23,18 +23,21 @@ const BLOCK_BUDGET_MS = 300;
 async function longestBlock(run: () => Promise<void>): Promise<number> {
   let longest = 0;
   let last = performance.now();
-  let running = true;
   const channel = new MessageChannel();
   channel.port1.onmessage = () => {
     const now = performance.now();
     longest = Math.max(longest, now - last);
     last = now;
-    if (running) channel.port2.postMessage(0);
+    channel.port2.postMessage(0);
   };
   channel.port2.postMessage(0);
-  await run();
-  running = false;
-  return longest;
+  try {
+    await run();
+    return Math.max(longest, performance.now() - last);
+  } finally {
+    channel.port1.close();
+    channel.port2.close();
+  }
 }
 
 function fullScaleFiles() {
@@ -50,38 +53,30 @@ function fullScaleFiles() {
   const synthStrings = (JSON.parse(dataset.stringsJson) as { strings: Record<string, string> })
     .strings;
 
-  const fullAtlas = {
-    ...(CATALOG_FILES["/atlas.json"] as object),
-    itemCatalog: itemCatalogPath,
-    locales: [
-      {
-        ...(CATALOG_FILES["/atlas.json"] as { locales: Array<object> }).locales[0]!,
-        itemStrings: itemStringsPath,
-      },
-    ],
-  };
-
   return {
-    dataset,
-    files: {
-      ...CATALOG_FILES,
-      "/atlas.json": fullAtlas,
-      [stringsUrl]: { locale: "en", strings: { ...synthStrings, ...baseStrings } },
-      [searchUrl]: JSON.parse(dataset.searchJson),
-      [lootUrl]: JSON.parse(dataset.lootJson),
-      [`/${itemCatalogPath}`]: JSON.parse(dataset.itemCatalogJson),
-      [`/${itemStringsPath}`]: JSON.parse(dataset.itemStringsJson),
-    } as Readonly<Record<string, unknown>>,
+    ...CATALOG_FILES,
+    "/atlas.json": {
+      ...atlas,
+      itemCatalog: itemCatalogPath,
+      locales: [{ ...atlas.locales[0]!, itemStrings: itemStringsPath }],
+    },
+    [stringsUrl]: { locale: "en", strings: { ...synthStrings, ...baseStrings } },
+    [searchUrl]: JSON.parse(dataset.searchJson),
+    [lootUrl]: JSON.parse(dataset.lootJson),
+    [`/${itemCatalogPath}`]: JSON.parse(dataset.itemCatalogJson),
+    [`/${itemStringsPath}`]: JSON.parse(dataset.itemStringsJson),
   };
 }
 
 describe("full-game-sized manifests", () => {
-  const { files } = fullScaleFiles();
+  const files = fullScaleFiles();
 
   beforeEach(async () => {
     await prepare();
     vi.restoreAllMocks();
     serve(files);
+    await openApp("/fixture-land");
+    await expect.element(page.getByRole("tab", { name: en.items.browse.tab })).toBeVisible();
   });
 
   afterEach(() => {
@@ -90,10 +85,14 @@ describe("full-game-sized manifests", () => {
   });
 
   const openSearch = async () => {
-    const box = page.getByRole("combobox", { name: en.search.label });
+    const box = field();
     await userEvent.click(box);
     await userEvent.fill(box, "Synthetic steelsword");
-    await expect.element(page.getByRole("option").first(), { timeout: 5000 }).toBeVisible();
+    const item = page
+      .getByRole("group", { name: en.search.groups.items })
+      .getByRole("option", { name: /^Synthetic steelsword /u })
+      .first();
+    await expect.element(item, { timeout: 5000 }).toBeVisible();
   };
 
   const openItems = async () => {
@@ -101,27 +100,11 @@ describe("full-game-sized manifests", () => {
     await expect.element(page.getByText("4,900 items"), { timeout: 5000 }).toBeVisible();
   };
 
-  test("Search finds an item in a full-size search file", async () => {
-    await openApp("/fixture-land");
-    await expect.element(page.getByRole("tab", { name: en.items.browse.tab })).toBeVisible();
-    await openSearch();
-  });
-
-  test("Items lists a full-size catalogue", async () => {
-    await openApp("/fixture-land");
-    await expect.element(page.getByRole("tab", { name: en.items.browse.tab })).toBeVisible();
-    await openItems();
-  });
-
-  test.skipIf(IS_CI)("opening Search keeps the longest main-thread block in budget", async () => {
-    await openApp("/fixture-land");
-    await expect.element(page.getByRole("tab", { name: en.items.browse.tab })).toBeVisible();
-    expect(await longestBlock(openSearch)).toBeLessThan(BLOCK_BUDGET_MS);
-  });
-
-  test.skipIf(IS_CI)("opening Items keeps the longest main-thread block in budget", async () => {
-    await openApp("/fixture-land");
-    await expect.element(page.getByRole("tab", { name: en.items.browse.tab })).toBeVisible();
-    expect(await longestBlock(openItems)).toBeLessThan(BLOCK_BUDGET_MS);
+  test.each([
+    ["Search finds an item", openSearch],
+    ["Items lists the full catalogue", openItems],
+  ])("%s without blocking the main thread", async (_, open) => {
+    if (IS_CI) await open();
+    else expect(await longestBlock(open)).toBeLessThan(BLOCK_BUDGET_MS);
   });
 });

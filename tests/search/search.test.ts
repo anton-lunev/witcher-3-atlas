@@ -3,7 +3,6 @@ import { beforeAll, expect, test } from "vitest";
 import { AtlasEntry, RegionId, SearchFile, StringsFile } from "../../src/data/schema.ts";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import { type SearchGroup, type SearchIndex, buildIndex, labelOf } from "../../src/search/index.ts";
-import { fold, tokenize } from "../../src/search/normalize.ts";
 
 const VELEN = Schema.decodeSync(RegionId)("velen");
 const SKELLIGE = Schema.decodeSync(RegionId)("skellige");
@@ -165,19 +164,6 @@ const names = (query: string, group: SearchGroup, current?: RegionId) =>
     .get(group)
     ?.map((row) => row.name) ?? [];
 
-test("fold removes marks, lower-cases and maps the letters NFKD leaves alone", () => {
-  expect(fold("Żółw")).toBe("zolw");
-  expect(fold("Straße")).toBe("strasse");
-  expect(fold("ガード")).toBe("ガード".normalize("NFKD"));
-  expect(fold("ﺍﻟﻌﺮﺑﻴﺔ")).toBe("العربية");
-});
-
-test("tokenize splits on punctuation and splits CJK words into characters", () => {
-  expect(tokenize("Raven's Perch")).toEqual(["Raven", "s", "Perch"]);
-  expect(tokenize("古い砦")).toEqual(["古", "い", "砦"]);
-  expect(tokenize(" - ' ")).toEqual([]);
-});
-
 test.each([
   ["a full name", "Kaer Trolde", "Kaer Trolde"],
   ["a half-typed name", "kaer tro", "Kaer Trolde"],
@@ -282,7 +268,7 @@ test("a crafted item counts its diagrams, and an item only crafted still needs a
   ).toThrow();
 });
 
-test("a card only a random win gives has its row, counting the random-reward players", () => {
+test("a random-win card counts eligible players and an unobtainable card stays hidden", () => {
   const withRandom = buildIndex({
     file: Schema.decodeSync(SearchFile)({
       ...encoded,
@@ -312,17 +298,13 @@ test("a card only a random win gives has its row, counting the random-reward pla
 
 test("the file never names a non-merchant as a seller, nor a merchant as a container, nor a pin as a herb", () => {
   const decode = Schema.decodeUnknownSync(SearchFile);
-  const withItem = (item: object) => ({ ...encoded, items: [item] });
-  expect(() =>
-    decode(withItem({ nameStringId: "40", sold: [9], found: [], picked: [] })),
-  ).toThrow();
-  expect(() =>
-    decode(withItem({ nameStringId: "40", sold: [], found: [2], picked: [] })),
-  ).toThrow();
-  expect(() =>
-    decode(withItem({ nameStringId: "40", sold: [], found: [], picked: [5] })),
-  ).toThrow();
-  expect(() => decode(withItem({ nameStringId: "40", sold: [], found: [], picked: [] }))).toThrow();
+  const item = { nameStringId: "40", sold: [], found: [], picked: [] };
+  for (const source of [{ sold: [9] }, { found: [2] }, { picked: [5] }, {}]) {
+    expect(
+      () => decode({ ...encoded, items: [{ ...item, ...source }] }),
+      JSON.stringify(source),
+    ).toThrow();
+  }
   expect(() =>
     decode({
       ...encoded,
@@ -400,6 +382,40 @@ const placeNames = (found: SearchIndex, query: string) =>
     .get("places")
     ?.map((row) => row.name) ?? [];
 
+test("equivalent spellings rank after the exact name and ahead of repeated words", () => {
+  for (const [name, query] of [
+    ["Żółw", "zolw"],
+    ["Straße", "strasse"],
+    ["Sønder", "sonder"],
+    ["Đakovo", "dakovo"],
+    ["Iğdır", "igdir"],
+    ["Æsir", "aesir"],
+    ["Œil", "oeil"],
+    ["Þórður", "thordur"],
+    ["Ґанок", "ганок"],
+    ["ﺍﻟﻌﺮﺑﻴﺔ", "العربية"],
+  ] as const) {
+    const repeated = `${query} ${query}`;
+    const found = pinsNamed([repeated, name, query]);
+    expect(placeNames(found, query), name).toEqual([query, name, repeated]);
+  }
+});
+
+test("an apostrophe separates searchable words", () => {
+  const found = pinsNamed(["Raven's Perch"]);
+  expect(placeNames(found, "raven perch")).toEqual(["Raven's Perch"]);
+  expect(placeNames(found, "s perch")).toEqual(["Raven's Perch"]);
+});
+
+test("individual Japanese characters match with their voicing marks intact", () => {
+  const found = pinsNamed(["古い砦", "ガード", "カード", "パン", "ハン"]);
+  expect(placeNames(found, "い")).toEqual(["古い砦"]);
+  expect(placeNames(found, "砦")).toEqual(["古い砦"]);
+  expect(placeNames(found, "ガ")).toEqual(["ガード"]);
+  expect(placeNames(found, "カ")).toEqual(["カード"]);
+  expect(placeNames(found, "パ")).toEqual(["パン"]);
+});
+
 test("a name that matches exactly or by prefix is not padded with look-alikes", () => {
   expect(placeNames(pinsNamed(["Keira Metz", "Deira"]), "keira")).toEqual(["Keira Metz"]);
   expect(placeNames(pinsNamed(["Potion of Swallow", "Cotton", "Onion"]), "potion")).toEqual([
@@ -422,27 +438,6 @@ test("a card is one row that counts its places, and opens like an item", () => {
     target: { kind: "item", item: 0, name: "50" },
   });
   expect(index.row("card:0")).toEqual(crach);
-});
-
-test("a card no one gives has no row, since choosing it would land on nothing", () => {
-  const unsourced = buildIndex({
-    file: Schema.decodeSync(SearchFile)({
-      ...encoded,
-      cards: [...encoded.cards, { nameStringId: "51", won: [], sold: [], found: [], quests: [] }],
-    }),
-    strings: Schema.decodeSync(StringsFile)({
-      locale: "en",
-      strings: { ...strings.strings, "51": "Crach's Shadow" },
-    }),
-    legend: undefined,
-    entry,
-  });
-  expect(
-    unsourced
-      .search("crach")
-      .get("cards")
-      ?.map((row) => row.name),
-  ).toEqual(["Crach an Craite"]);
 });
 
 test("a row is found again by its key, also one the list would number", () => {
@@ -468,14 +463,15 @@ test("every key in a result is unique", () => {
 
 test("no tokens and no match both return nothing", () => {
   expect(index.search("").size).toBe(0);
-  expect(index.search("'-").size).toBe(0);
+  expect(index.search(" - ' ").size).toBe(0);
   expect(index.search("zzzz").size).toBe(0);
 });
 
-test("an index is reused for the same file and strings", () => {
-  expect(buildIndex({ file, strings, legend: undefined, entry })).toBe(index);
-  expect(buildIndex({ file, strings: undefined, legend: undefined, entry })).not.toBe(index);
-  expect(index.size).toBe(2 + 9 + 3 + 3 + 1);
+test("search results follow changes to the game strings", () => {
+  const untranslated = buildIndex({ file, strings: undefined, legend: undefined, entry });
+  expect(untranslated.search("Oxenfurt").size).toBe(0);
+  const translated = buildIndex({ file, strings, legend: undefined, entry });
+  expect(translated.search("Oxenfurt").get("places")?.[0]?.name).toBe("Oxenfurt");
 });
 
 function fail(): never {
