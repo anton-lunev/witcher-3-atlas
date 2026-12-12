@@ -1963,7 +1963,7 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
   for (const [title, section] of [
     ["Beast Oil", fill(en.monster.weaknessesOf, { name: owner })],
     ["Wolf Trophy", fill(en.monster.dropGroup, { group: full.carries, name: owner })],
-    ["Fixture Sword", fill(en.monster.dropGroup, { group: en.catalog.may, name: owner })],
+    ["Fixture Sword", fill(en.monster.dropGroup, { group: en.monster.mayDrop, name: owner })],
   ] as const) {
     const ref = fill(en.catalog.itemIn, { name: title, section });
     expect(expectEveryoneNamed()).toContain(ref);

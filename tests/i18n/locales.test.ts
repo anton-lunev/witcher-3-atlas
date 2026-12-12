@@ -49,6 +49,14 @@ test("Russian plural forms resolve through i18next as Intl.PluralRules does", as
     resources: { en: { [defaultNS]: en }, ru: { [defaultNS]: ru } },
     interpolation: { escapeValue: false },
   });
+  const merchants = (count: number) =>
+    i18n.t("items.browse.kind.sold", { count, formatted: String(count) });
+  expect([1, 4, 7, 21].map(merchants)).toEqual([
+    "1 торговец",
+    "4 торговца",
+    "7 торговцев",
+    "21 торговец",
+  ]);
   const say = (count: number) => i18n.t("map.cluster.label", { count, formatted: String(count) });
   expect([1, 21, 101].map(say)).toEqual(["1 место здесь", "21 место здесь", "101 место здесь"]);
   expect([2, 4, 22].map(say)).toEqual(["2 места здесь", "4 места здесь", "22 места здесь"]);

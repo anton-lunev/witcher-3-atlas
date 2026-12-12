@@ -217,7 +217,7 @@ test("each row says how an item with no place is had, or that the files show not
   await expect
     .element(
       catalogRow("Fixture Cudgel").getByText(
-        noPlace(fill(en.items.browse.kind.dropped, { formatted: "1" })),
+        noPlace(fill(en.items.browse.kind.dropped_one, { formatted: "1" })),
       ),
     )
     .toBeVisible();
@@ -261,7 +261,7 @@ test("one name's tables are one line, with each chance, and the row counts the n
   await expect
     .element(
       catalogRow("Fixture Pelt").getByText(
-        noPlace(fill(en.items.browse.kind.dropped, { formatted: "1" })),
+        noPlace(fill(en.items.browse.kind.dropped_one, { formatted: "1" })),
       ),
     )
     .toBeVisible();

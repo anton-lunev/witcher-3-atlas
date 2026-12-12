@@ -41,7 +41,7 @@ export function MonsterDrops(props: {
   const groups = [
     { key: "always", heading: t("catalog.always"), entries: guaranteed },
     ...pools.map((pool) => ({ key: pool.id, heading: rolls(pool.rolls), entries: pool.entries })),
-    { key: "may", heading: t("catalog.may"), entries: possible },
+    { key: "may", heading: t("monster.mayDrop"), entries: possible },
   ]
     .filter(({ entries }) => entries.length > 0)
     .map((group) => ({

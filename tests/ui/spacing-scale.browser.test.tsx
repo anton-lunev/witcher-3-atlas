@@ -249,6 +249,11 @@ test.each(["en", "ru"])("the item filters stay inside the phone sheet in %s", as
   await quiet();
   await document.fonts.ready;
   const tools = toolsOf(panel);
+  near(
+    box(page.getByRole("combobox", { name: labels.items.browse.sort }).element()).height,
+    44,
+    "sort height",
+  );
   expect(tools.length).toBeGreaterThanOrEqual(8);
   for (const choice of panel.querySelectorAll("button[role=combobox]")) {
     const arrow = choice.querySelector("svg")!;

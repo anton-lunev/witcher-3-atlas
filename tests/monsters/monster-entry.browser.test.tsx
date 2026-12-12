@@ -44,7 +44,7 @@ test("a cold entry shows the whole journal, with only unlocked paragraphs, and r
     "Level 5–7 in the open world",
     "Vitality (2 kinds) and Essence (1 kind)",
     "Regenerates",
-    "2 places",
+    "2 spawn sites",
     "Other Land",
     "Fixture Land",
     "Igni Sign",
@@ -59,7 +59,7 @@ test("a cold entry shows the whole journal, with only unlocked paragraphs, and r
     "Knock-down and Burning",
     full.carries,
     "Wolf Trophy",
-    en.catalog.may,
+    en.monster.mayDrop,
     "Fixture Sword",
     "Contract: The Fixture Pack",
   ]) {
@@ -361,7 +361,7 @@ test.each([
     }
     const card = page.getByRole("dialog", { name: preview });
     await expect.element(card.getByText("Vitality (2 kinds) and Essence (1 kind)")).toBeVisible();
-    await expect.element(card.getByText("2 places")).toBeVisible();
+    await expect.element(card.getByText("2 spawn sites")).toBeVisible();
     await expect.element(card.getByText("-20%")).toBeVisible();
     await expect.element(card.getByText("Beast Oil")).toBeVisible();
     const weaknesses = card.element().querySelectorAll("ul li");

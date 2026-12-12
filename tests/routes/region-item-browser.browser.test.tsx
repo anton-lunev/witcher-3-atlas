@@ -203,7 +203,7 @@ test("the tab filters by category, level, quality and name, and sorts by level, 
   await choose(en.items.browse.sort, en.items.browse.sortName);
   await expect.poll(() => rowNames()[0]).toBe("Fixture Coin");
   // A row says its level and its sources by kind.
-  await expect.element(panel().getByText(/^Level 12 · Found in 1$/u)).toBeVisible();
+  await expect.element(panel().getByText(/^Level 12 · 1 place$/u)).toBeVisible();
 });
 
 test("choosing a row opens the item view with its pins, and Clear brings the tab back as it was", async () => {
@@ -273,7 +273,7 @@ test("above the bound Show on map is disabled and says why", async () => {
   const total = 5 + MAP_ITEMS_MAX;
   await expect.element(panel().getByText(count(total))).toBeVisible();
   const button = panel().getByRole("button", { name: en.items.browse.showOnMap });
-  const why = fill(en.items.browse.tooMany, { formatted: total, max: MAP_ITEMS_MAX });
+  const why = `Show on map can display up to ${MAP_ITEMS_MAX} items. Of the items listed, ${total} have a place on the map.`;
   await expect.element(button).toHaveAttribute("aria-disabled", "true");
   await expect.element(button).toHaveAccessibleDescription(why);
   await button.click({ force: true });

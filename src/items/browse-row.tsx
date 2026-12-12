@@ -33,7 +33,7 @@ export function levelText(
 // A Gwent card's places summed over the regions, for a catalogue row of its name.
 export type CardTotal = Pick<RegionTotal, "won" | "sold" | "found" | "random">;
 
-// "No place on the map · Dropped by 9 · Crafted from 2", "No known source": a catalogue row says
+// "No place on the map · 9 creatures · 2 recipes", "No known source": a catalogue row says
 // first that it has no place, so it never reads as a row with pins (docs/ui.md section 6.25). A
 // Gwent card of the name has its places, so its row says those instead.
 function catalogFacts(
@@ -48,11 +48,13 @@ function catalogFacts(
     key:
       | "items.browse.kind.crafted"
       | "items.browse.kind.dropped"
+      | "items.browse.kind.given"
+      | "items.browse.kind.placed"
       | "items.browse.kind.won"
       | "items.browse.kind.sold"
       | "items.browse.kind.found",
     value: number,
-  ) => (value === 0 ? [] : [t(key, { formatted: formatNumber(value, language) })]);
+  ) => (value === 0 ? [] : [t(key, { count: value, formatted: formatNumber(value, language) })]);
   if (card !== undefined && card.won + card.sold + card.found + card.random > 0)
     return [
       ...count("items.browse.kind.won", card.won),
@@ -68,8 +70,6 @@ function catalogFacts(
   // A quest that puts it in a container counts as placing it, as the catalogue's do; an item on
   // the map has no `placedBy`.
   const placed = notLoot(entry.placedBy) + (ways?.placed.length ?? 0);
-  const plural = (key: "items.browse.kind.given" | "items.browse.kind.placed", value: number) =>
-    value === 0 ? [] : [t(key, { count: value, formatted: formatNumber(value, language) })];
   const how = [
     ...(entry.known ? [t("items.browse.kind.known")] : []),
     ...count("items.browse.kind.dropped", ways === undefined ? 0 : creatureCount(ways)),
@@ -93,8 +93,8 @@ function catalogFacts(
             formatted: formatNumber(rewards, language),
           }),
         ]),
-    ...plural("items.browse.kind.given", given),
-    ...plural("items.browse.kind.placed", placed),
+    ...count("items.browse.kind.given", given),
+    ...count("items.browse.kind.placed", placed),
     ...(entry.account ? [t("items.browse.kind.account")] : []),
   ];
   if (how.length > 0) return [t("items.browse.kind.noPlace"), ...how];
