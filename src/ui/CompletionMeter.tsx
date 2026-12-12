@@ -16,15 +16,17 @@ export function CompletionMeter(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const total = formatNumber(props.total, i18n.language);
+  const caption =
+    props.caption === undefined ? null : (
+      <span aria-hidden="true" className="text-w3-body">
+        {props.caption}
+      </span>
+    );
   if (props.found === undefined) {
     return (
       <p className={`flex items-baseline gap-2 w3-type-counter ${props.className ?? ""}`}>
         <span className="sr-only">{props.label}</span>
-        {props.caption === undefined ? null : (
-          <span aria-hidden="true" className="text-w3-body">
-            {props.caption}
-          </span>
-        )}
+        {caption}
         <span className="ms-auto text-w3-title tabular-nums">
           {t("completion.totalOnly", { count: props.total, total })}
         </span>
@@ -42,11 +44,7 @@ export function CompletionMeter(props: {
       className={`grid gap-1 ${props.className ?? ""}`}
     >
       <span className="flex items-baseline gap-2 w3-type-counter">
-        {props.caption === undefined ? null : (
-          <span aria-hidden="true" className="text-w3-body">
-            {props.caption}
-          </span>
-        )}
+        {caption}
         <MeterValue className="ms-auto text-w3-title tabular-nums">
           {t("completion.figure", { found, total, percent })}
         </MeterValue>

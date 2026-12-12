@@ -21,7 +21,11 @@ function useFoundState(key: string) {
   const decides = useAtomValue(saveDecidesAtom, (decide) => decide(key));
   const skips = useAtomValue(saveSkipsAtom, (skip) => skip(key));
   const manual = useAtomValue(progressStorageAtom, (storage) => found(storage.progress, key));
+  const saved = useAtomValue(shownSaveAtom, (source) =>
+    decides ? savedStateOf(source, key) : undefined,
+  );
   return {
+    saved,
     editable: writable && edit !== undefined,
     decides,
     skips,
@@ -33,14 +37,10 @@ function useFoundState(key: string) {
 // The tooltip names where the box's state comes from (owner, 2026-12-12: "in tooltip it can show
 // the source"): the save, your mark, or your mark where a shown save can't record the key.
 function useSourceText(
-  key: string,
   done: boolean,
-  { decides, skips, manual }: ReturnType<typeof useFoundState>,
+  { decides, skips, manual, saved }: ReturnType<typeof useFoundState>,
 ): string {
   const { t } = useTranslation();
-  const saved = useAtomValue(shownSaveAtom, (source) =>
-    decides ? savedStateOf(source, key) : undefined,
-  );
   if (decides) return t("progress.source.save", { state: t(saveStateWord(saved, done)) });
   if (skips) return t("progress.source.untracked");
   const state = manual
@@ -63,7 +63,7 @@ export function FoundHeaderCheck(props: {
   const state = useFoundState(key);
   const { editable, decides, manual, mark } = state;
   const shown = useAtomValue(progressAtom, (progress) => found(progress, key));
-  const source = useSourceText(key, props.done === true, state);
+  const source = useSourceText(props.done === true, state);
   const readOnly = decides || !editable;
   return (
     <CheckLabel
@@ -105,11 +105,8 @@ export function FoundToggle(props: {
 }): ReactNode {
   const { t } = useTranslation();
   const key = props.progressKey;
-  const { editable, decides, manual, mark } = useFoundState(key);
+  const { editable, decides, manual, mark, saved } = useFoundState(key);
   const density = use(ActionDensityContext);
-  const saved = useAtomValue(shownSaveAtom, (source) =>
-    decides ? savedStateOf(source, key) : undefined,
-  );
   const toggle = (
     <CheckControl
       variant="action"
@@ -120,7 +117,7 @@ export function FoundToggle(props: {
         decides
           ? t("save.myMark")
           : manual
-            ? (props.checkedText ?? (props.text === undefined ? t("progress.found") : props.text))
+            ? (props.checkedText ?? props.text ?? t("progress.found"))
             : (props.text ?? t("progress.mark"))
       }
       keyShortcut={editable ? props.keyShortcut : undefined}
@@ -150,7 +147,7 @@ export function FoundCheck(props: {
   const state = useFoundState(key);
   const { editable, decides, manual, mark } = state;
   const shown = useAtomValue(progressAtom, (progress) => decides && found(progress, key));
-  const source = useSourceText(key, props.done === true, state);
+  const source = useSourceText(props.done === true, state);
   return (
     <CheckControl
       variant="dense"
