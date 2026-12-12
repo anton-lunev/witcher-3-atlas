@@ -29,7 +29,7 @@ import {
 import { validateImportAtom } from "../state/progress-import.ts";
 import { atlasBuildOf, decodeProgressFile } from "../state/progress-model.ts";
 import { editProgressAtom, progressStorageAtom } from "../state/progress-storage.ts";
-import { CONTROL, DIALOG_MESSAGE, DIALOG_TITLE, TEXT_BUTTON } from "./classes.ts";
+import { CONTROL, DIALOG_MESSAGE, TOOLBAR_INSET, DIALOG_TITLE, TEXT_BUTTON } from "./classes.ts";
 import { DialogFooter, GameDialogPanel } from "./GameDialog.tsx";
 import { ProgressNotice } from "./ProgressNotice.tsx";
 
@@ -55,7 +55,7 @@ export function ProgressSettings(props: {
       <DialogTrigger
         {...onIntent(() => warm(loadSaveUi()))}
         aria-label={t("progress.settings")}
-        className={`${CONTROL} w3-sel-map relative w-full cursor-pointer px-1.5 pt-px transition-colors ease-out`}
+        className={`${CONTROL} w3-sel-map relative w-full cursor-pointer ${TOOLBAR_INSET} transition-colors ease-out`}
       >
         <span className="max-lg:hidden">{t("progress.settings")}</span>
         <span className="lg:hidden">{t("progress.settingsLabel")}</span>

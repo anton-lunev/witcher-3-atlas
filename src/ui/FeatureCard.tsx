@@ -31,7 +31,7 @@ import type {
 import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
 import { cardExpandedAtom } from "../state/preferences.ts";
-import { CARD_COMPACT_PERCENT, cardPanel, TEXT_BUTTON } from "./classes.ts";
+import { CARD_COMPACT_PERCENT, cardPanel, CONTROL_PAD_X_COMPACT, TEXT_BUTTON } from "./classes.ts";
 import { CardHeader, CARD_TITLE, TITLE_ROOM } from "./CardHeader.tsx";
 import { CloseButton } from "./CloseButton.tsx";
 import { CopyLinkButton } from "./CopyLinkButton.tsx";
@@ -198,7 +198,7 @@ export function FeatureCard({
         >
           {props.onGoInside === undefined ? null : (
             <Button
-              className={`${TEXT_BUTTON} ${compactActions ? "px-2" : ""}`}
+              className={`${TEXT_BUTTON} ${compactActions ? CONTROL_PAD_X_COMPACT : ""}`}
               onClick={props.onGoInside}
             >
               {t("feature.goInside")}
@@ -207,7 +207,9 @@ export function FeatureCard({
           {props.progressKey === undefined ? null : (
             <FoundToggle
               progressKey={props.progressKey}
-              {...(compactActions ? { text: t("progress.found"), className: "px-2!" } : {})}
+              {...(compactActions
+                ? { text: t("progress.found"), className: CONTROL_PAD_X_COMPACT }
+                : {})}
               label={t("progress.markFeature", { name: props.title })}
               name={props.title}
               keyShortcut={props.progressShortcut}

@@ -11,7 +11,6 @@ export const DIALOG_MESSAGE =
   "text-2xl! leading-7! text-center text-w3-dialog-text [text-box:trim-start_cap_alphabetic]";
 
 export const HINT_LABEL = "text-w3-hint-size text-w3-hint w3-glow";
-export const HEADER_LINE = "inline-flex min-h-12 items-center px-2.5 pt-px";
 
 // Every control in a panel, card or dialog is one height (docs/ui.md §9.6); only the top row's
 // region box and its neighbours keep the game's 48 px.
@@ -23,6 +22,13 @@ export const CONTROL = `w3-control w3-frame ${CONTROL_SIZE} w3-type-control`;
 export const CONTROL_PAD_X = "px-2.5";
 // 1 px down puts the caps, not the line box, on the middle (docs/ui.md §9.6, Control labels).
 export const CONTROL_INSET = `${CONTROL_PAD_X} pt-px`;
+// The room between a control's check box or icon and its label.
+export const CONTROL_GAP = "gap-2";
+// Below 64 rem the place card's three actions fit one row at 360 px (docs/ui.md §6.8, Actions).
+export const CONTROL_PAD_X_COMPACT = "px-2!";
+// The Filters toolbar's actions keep both rows on one line at 390 px in English and Russian (docs/ui.md §9.6).
+export const TOOLBAR_INSET = "px-1.5 pt-px";
+export const HEADER_LINE = `inline-flex min-h-12 items-center ${CONTROL_INSET}`;
 
 // Override the generated button's text-sm and press offset (docs/ui.md §12).
 export const TEXT_BUTTON = [
@@ -60,11 +66,12 @@ export const FIELD_FRAME =
   "flex min-w-0 w3-control w3-frame-input items-center w3-sel-map transition-colors ease-out";
 export const FILTER_INPUT =
   "h-w3-control pointer-coarse:h-w3-control-coarse min-w-0 flex-1 cursor-text px-w3-inset w3-type-control placeholder:text-w3-muted";
-export const FILTER_CHECK = `${CONTROL} group/shortcut-check w3-sel-check flex cursor-pointer items-center gap-1.5 pe-2 ps-0.5 transition-colors ease-out has-focus-visible:after:visible`;
+export const FILTER_CHECK = `${CONTROL} group/shortcut-check w3-sel-check flex cursor-pointer items-center ${CONTROL_GAP} ${CONTROL_PAD_X} transition-colors ease-out has-focus-visible:after:visible`;
 
-export const LAYER_CHECK = `${CONTROL_SIZE} group/shortcut-check w3-sel-check flex cursor-pointer items-center gap-1.5 px-1 w3-type-control text-w3-control-text transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright has-focus-visible:after:visible [&>span:last-child]:pt-px`;
+export const LAYER_CHECK = `${CONTROL_SIZE} group/shortcut-check w3-sel-check flex cursor-pointer items-center ${CONTROL_GAP} ${CONTROL_PAD_X} w3-type-control text-w3-control-text transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright has-focus-visible:after:visible [&>span:last-child]:pt-px`;
 
-export const CHECK_CONTROL = `${CONTROL} group/shortcut-check w3-sel-check flex max-w-full cursor-pointer items-center gap-2.75 px-2 [&>span:last-child]:pt-px transition-colors ease-out has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible`;
+// The shortcut dialog's check box row keeps the game's label offset, 24.9 px from the box's centre (docs/ui.md §6.11).
+export const CHECK_CONTROL = `${CONTROL} group/shortcut-check w3-sel-check flex max-w-full cursor-pointer items-center gap-2.75 ${CONTROL_PAD_X} [&>span:last-child]:pt-px transition-colors ease-out has-focus-visible:after:visible has-[img]:has-focus-visible:after:border-w3-accent forced-colors:has-focus-visible:after:invisible`;
 
 // A panel's tools (fields, selects, check rows) stand one gap apart both ways, and the list under
 // them one block gap below (docs/ui.md §9.6).
@@ -77,8 +84,7 @@ export const COUNT_LINE = "text-w3-title w3-type-counter";
 
 export const CONTROL_FRAME =
   "w3-frame border border-w3-control-edge bg-w3-control text-w3-control-text";
-export const SELECT_OPTION =
-  "w3-sel-map flex min-h-10 cursor-pointer items-center gap-2 px-2.5 py-1 w3-type-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright data-[selected]:text-w3-bright pointer-coarse:min-h-11";
+export const SELECT_OPTION = `w3-sel-map flex min-h-10 cursor-pointer items-center ${CONTROL_GAP} ${CONTROL_PAD_X} py-1 w3-type-row transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright data-[selected]:text-w3-bright pointer-coarse:min-h-11`;
 
 export const LIST_ACTION =
   "flex w-full cursor-pointer items-center gap-2 w3-list-inset py-1 text-start transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright pointer-coarse:min-h-11";

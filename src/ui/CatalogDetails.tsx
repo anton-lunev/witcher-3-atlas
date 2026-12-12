@@ -22,7 +22,7 @@ import type {
 import { itemName, pinTypeLookup, plainGameText, textOf } from "../data/names.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
-import { CONTROL, FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
+import { CONTROL, CONTROL_INSET, FIELD_FRAME, FILTER_INPUT } from "./classes.ts";
 import { ExpanderArrow } from "./ExpanderArrow.tsx";
 import {
   ItemLine,
@@ -36,7 +36,7 @@ import {
 const merchantPinType = pinTypeLookup<MerchantsFile["pinTypes"][number]>();
 const ENTRY_LIMIT = 10;
 
-export const CATALOG_ACTION = `${CONTROL} w3-sel-map relative flex w-full cursor-pointer items-center px-2 pt-px text-start transition-colors ease-out focus-visible:after:visible`;
+export const CATALOG_ACTION = `${CONTROL} w3-sel-map relative flex w-full cursor-pointer items-center ${CONTROL_INSET} text-start transition-colors ease-out focus-visible:after:visible`;
 const HEADING = "text-w3-title w3-type-counter";
 // A divided block: one block gap above its line and below it, its heading 4 px over its content (§9.6).
 const SECTION = "grid gap-w3-heading border-t border-w3-frame pt-w3-block";

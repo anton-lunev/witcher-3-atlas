@@ -31,7 +31,14 @@ import {
   LegendIcon,
   toggled,
 } from "./FilterRow.tsx";
-import { CONTROL, CONTROL_FRAME, CONTROL_SIZE } from "./classes.ts";
+import {
+  CONTROL,
+  CONTROL_FRAME,
+  CONTROL_GAP,
+  TOOLBAR_INSET,
+  CONTROL_PAD_X,
+  CONTROL_SIZE,
+} from "./classes.ts";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 import { GroupPinsSetting, LEGEND_CHECK_LABEL, LEGEND_CHECK_ROW } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
@@ -39,10 +46,10 @@ import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { useLayout } from "./layout.ts";
 import { MapKey } from "./MapKey.tsx";
 
-const ACTION = `${CONTROL} w3-sel-map relative cursor-pointer px-1.5 pt-px transition-colors ease-out focus-visible:after:visible`;
+const ACTION = `${CONTROL} w3-sel-map relative cursor-pointer ${TOOLBAR_INSET} transition-colors ease-out focus-visible:after:visible`;
 
 const LANGUAGE_BUTTON = `${ACTION} inline-flex w-11 items-center justify-center`;
-const MENU_ITEM = `${CONTROL_SIZE} flex cursor-pointer items-center px-w3-inset pt-px w3-type-control transition-colors ease-out data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright`;
+const MENU_ITEM = `${CONTROL_SIZE} flex cursor-pointer items-center ${CONTROL_PAD_X} pt-px w3-type-control transition-colors ease-out data-[highlighted]:bg-w3-row-hover data-[highlighted]:text-w3-bright`;
 
 export function MapFilters(props: {
   readonly legend: LegendFile | undefined;
@@ -139,7 +146,7 @@ export function MapFilters(props: {
           {props.settings ? <div className="grid grow">{props.settings}</div> : null}
           <Menu>
             <MenuTrigger
-              className={`${ACTION} inline-flex grow items-center justify-center gap-1 aria-expanded:after:visible`}
+              className={`${ACTION} inline-flex grow items-center justify-center ${CONTROL_GAP} aria-expanded:after:visible`}
             >
               {t("filters.actions")}
               <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
