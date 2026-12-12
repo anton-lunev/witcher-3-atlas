@@ -342,6 +342,8 @@ export default interface Resources {
         },
         "choose": "Show where to get {{name}}",
         "chooseCatalog": "How to get {{name}}",
+        "chooseCatalogDistinct": "How to get {{name}} ({{distinction}})",
+        "chooseDistinct": "Show where to get {{name}} ({{distinction}})",
         "count_one": "{{formatted}} item",
         "count_other": "{{formatted}} items",
         "expansion": "Expansion",
@@ -422,7 +424,8 @@ export default interface Resources {
         "sourceNone": "No place on the map",
         "tab": "Items",
         "tooMany_one": "Show on map can display up to {{max}} items. Of the items listed, {{formatted}} has a place on the map.",
-        "tooMany_other": "Show on map can display up to {{max}} items. Of the items listed, {{formatted}} have a place on the map."
+        "tooMany_other": "Show on map can display up to {{max}} items. Of the items listed, {{formatted}} have a place on the map.",
+        "variant": "Variant {{number}}"
       },
       "catalogFailed": "How to get this could not load. Try again later.",
       "closeLabel": "Clear {{heading}}",

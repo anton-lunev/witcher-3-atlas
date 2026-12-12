@@ -14,6 +14,7 @@ import {
 } from "../data/atlas-data.ts";
 import { textOf } from "../data/names.ts";
 import type {
+  AtlasEntry,
   Expansion,
   ItemId,
   ItemSetTag,
@@ -44,21 +45,20 @@ import {
   QualityChoice,
   ROWS_PER_PAGE,
   browseCategories,
-  browseRows,
   heldSets,
 } from "./browse.ts";
 import { categoryName } from "./category-name.ts";
-import { type CardTotal, CatalogRowButton, levelText } from "./browse-row.tsx";
+import { type CardTotal, CatalogRowButton } from "./browse-row.tsx";
+import { expansionName, qualityName, schoolName } from "./item-words.ts";
+import { type RowWords, chooseLabel, distinctionLine, levelText } from "./row-label.ts";
+import { type RowName, rowId, rowNames, tabRows } from "./row-names.ts";
 import {
   type CatalogEntry,
-  type CatalogRow,
   ItemSource,
   addedCategories,
   addedEntries,
   addedSets,
-  catalogRows,
   itemSourceAtom,
-  listRows,
   withCatalogStrings,
 } from "./catalog-browse.ts";
 import { lootWays } from "./loot-ways.ts";
@@ -79,15 +79,14 @@ export interface ItemBrowserProps {
   // Whether the tab is in view: the search file is asked for the first time it is.
   readonly shown: boolean;
   readonly strings: StringsFile | undefined;
+  // Names the regions a row's distinction may cite.
+  readonly regions: AtlasEntry["regions"];
   // The item view's item: its row shows as chosen.
   readonly chosen: StringId | undefined;
   readonly onChoose: (name: StringId) => void;
   readonly onShowOnMap: (names: ReadonlyArray<StringId>) => void;
 }
 
-// One list for every render, so the merged list stays cached.
-const NO_ROWS: ReadonlyArray<BrowseRow> = [];
-const NO_CATALOG_ROWS: ReadonlyArray<CatalogRow> = [];
 const NO_ENTRIES: ReadonlyArray<CatalogEntry> = [];
 
 // The Items tab (docs/ui.md section 6.25): the player narrows the items down, then a row opens its
@@ -155,6 +154,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         file={file}
         catalog={catalog}
         strings={strings}
+        regions={props.regions}
         filters={deferred}
         ownedFilter={ownedFilter}
         source={source}
@@ -170,7 +170,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
 }
 
 function ItemResults(
-  props: Pick<ItemBrowserProps, "strings" | "chosen" | "onChoose" | "onShowOnMap"> & {
+  props: Pick<ItemBrowserProps, "strings" | "regions" | "chosen" | "onChoose" | "onShowOnMap"> & {
     readonly file: SearchFile;
     readonly catalog: ItemCatalogState;
     readonly filters: BrowseFilters;
@@ -191,18 +191,12 @@ function ItemResults(
       ? undefined
       : ownedNamesOf(owned, (id) => index.get(id) ?? catalogIndex?.get(id));
   const ownedOnly = filters.owned === true && names !== undefined;
-  const listedMap = source === "none" ? NO_ROWS : browseRows(file, filters, strings, i18n.language);
-  const mapRows = ownedOnly
-    ? listedMap.filter(({ item }) => isOwned(names.get(item.nameStringId)))
-    : listedMap;
-  const listedAdded =
-    source === "map" || catalog._tag !== "ready"
-      ? NO_CATALOG_ROWS
-      : catalogRows(catalog.catalog, file, filters, strings);
-  const added = ownedOnly
-    ? listedAdded.filter(({ entry }) => isOwned(names.get(entry.nameStringId)))
-    : listedAdded;
-  const rows = listRows(mapRows, added, source, filters.sort, i18n.language);
+  const ready = catalog._tag === "ready" ? catalog.catalog : undefined;
+  const listed = tabRows(file, ready, loot, strings, filters, source, i18n.language);
+  const rows = ownedOnly ? listed.filter((row) => isOwned(names.get(rowId(row)))) : listed;
+  const mapRows = rows.flatMap((row) => (row._tag === "map" ? [row.row] : []));
+  const named = rowNames(file, ready, loot, strings);
+  const words: RowWords = { t, language: i18n.language, file, strings, regions: props.regions };
   // The full list under a checked Owned would read as the save holding everything.
   const waiting = filters.owned === true && ownedFilter === "loading";
   const shown = rows.slice(0, pages * ROWS_PER_PAGE);
@@ -249,6 +243,8 @@ function ItemResults(
               <li key={row.row.item.nameStringId} className="contents">
                 <Row
                   row={row.row}
+                  name={named.of(row.row.item.nameStringId)}
+                  words={words}
                   file={file}
                   current={row.row.item.nameStringId === props.chosen}
                   owned={names?.get(row.row.item.nameStringId)}
@@ -265,6 +261,11 @@ function ItemResults(
                       : lootWays(loot, row.row.entry.nameStringId, catalog.catalog)
                   }
                   card={cardTotal(file, row.row.entry.nameStringId)}
+                  label={chooseLabel(row, named.of(row.row.entry.nameStringId), words)}
+                  distinction={distinctionLine(
+                    named.of(row.row.entry.nameStringId).distinction,
+                    words,
+                  )}
                   badges={ownedBadges(names?.get(row.row.entry.nameStringId), t, i18n.language)}
                   current={row.row.entry.nameStringId === props.chosen}
                   onChoose={props.onChoose}
@@ -332,6 +333,8 @@ function ShowOnMap(props: {
 
 function Row(props: {
   readonly row: BrowseRow;
+  readonly name: RowName;
+  readonly words: RowWords;
   readonly file: SearchFile;
   readonly current: boolean;
   readonly owned: Owned | undefined;
@@ -343,11 +346,12 @@ function Row(props: {
   const badges = ownedBadges(props.owned, t, i18n.language);
   const facts = [
     levelText(item, t, i18n.language),
+    distinctionLine(props.name.distinction, props.words),
     ...kindCounts(props.file, item, t, i18n.language),
   ];
   return (
     <Button
-      aria-label={t("items.browse.choose", { name })}
+      aria-label={chooseLabel({ _tag: "map", row: props.row }, props.name, props.words)}
       aria-current={props.current ? "true" : undefined}
       aria-describedby={badges.length === 0 ? undefined : badgesId}
       onClick={() => props.onChoose(item.nameStringId)}
@@ -434,54 +438,6 @@ function kindCounts(file: SearchFile, item: SearchItem, t: T, language: string):
     ...part("items.browse.kind.may", sum("may")),
     ...part("items.browse.kind.crafted", item.crafted?.length ?? 0),
   ];
-}
-
-// The atlas's own word for a rarity whose game word the data lacks.
-function qualityName(quality: number, t: T): string {
-  switch (quality) {
-    case 2:
-      return t("items.browse.qualityName.2");
-    case 3:
-      return t("items.browse.qualityName.3");
-    case 4:
-      return t("items.browse.qualityName.4");
-    case 5:
-      return t("items.browse.qualityName.5");
-    default:
-      return t("items.browse.qualityName.1");
-  }
-}
-
-function schoolName(tag: ItemSetTag, t: T): string {
-  switch (tag) {
-    case "GryphonSet":
-      return t("items.browse.school.GryphonSet");
-    case "LynxSet":
-      return t("items.browse.school.LynxSet");
-    case "BearSet":
-      return t("items.browse.school.BearSet");
-    case "WolfSet":
-      return t("items.browse.school.WolfSet");
-    case "RedWolfSet":
-      return t("items.browse.school.RedWolfSet");
-    case "ViperSet":
-      return t("items.browse.school.ViperSet");
-    case "VampireSet":
-      return t("items.browse.school.VampireSet");
-    case "NetflixSet":
-      return t("items.browse.school.NetflixSet");
-  }
-}
-
-function expansionName(expansion: Expansion, t: T): string {
-  switch (expansion) {
-    case "base":
-      return t("filters.expansion.base");
-    case "hearts-of-stone":
-      return t("filters.expansion.heartsOfStone");
-    case "blood-and-wine":
-      return t("filters.expansion.bloodAndWine");
-  }
 }
 
 function Tools(props: {

@@ -258,6 +258,39 @@ test("the tab filters by category, level, quality and name, and sorts by level, 
   await expect.element(panel().getByText(/^Level 12 · 1 place$/u)).toBeVisible();
 });
 
+test("two items of one name say what tells them apart, and From above To lists nothing", async () => {
+  // A Blood and Wine root of the same name, sold where the root grows (owner ruling, 2026-12-12).
+  const root = encoded.items.find((item) => item.nameStringId === ROOT);
+  serve({
+    ...BROWSE_FILES,
+    [STRINGS]: {
+      ...(BROWSE_FILES[STRINGS] as object),
+      strings: {
+        ...(BROWSE_FILES[STRINGS] as { strings: object }).strings,
+        "9000799": "Fixture Root",
+      },
+    },
+    [SEARCH]: {
+      ...(BROWSE_FILES[SEARCH] as object),
+      items: [
+        ...withFacts(encoded.items),
+        { ...root, ...facts[ROOT], nameStringId: "9000799", expansion: "blood-and-wine" },
+      ],
+    },
+  });
+  await openRegion("/fixture-land");
+  await openTab();
+  await panel().getByRole("searchbox", { name: en.items.browse.filter }).fill("roo");
+  await expect
+    .poll(rowNames)
+    .toEqual(["Fixture Root (Base game)", "Fixture Root (Blood and Wine)"]);
+  await expect.element(panel().getByText(/^Blood and Wine · /u)).toBeVisible();
+  await panel().getByRole("searchbox", { name: en.items.browse.filter }).fill("");
+  await panel().getByRole("textbox", { name: en.items.browse.levelFrom }).fill("20");
+  await panel().getByRole("textbox", { name: en.items.browse.levelTo }).fill("10");
+  await expect.element(panel().getByText(en.items.browse.none)).toBeVisible();
+});
+
 test("choosing a row opens the item view with its pins, and Clear brings the tab back as it was", async () => {
   await openRegion("/fixture-land");
   await openTab();

@@ -463,6 +463,9 @@
       "none": "No item matches these filters.",
       "choose": "Show where to get {{name}}",
       "chooseCatalog": "How to get {{name}}",
+      "chooseDistinct": "Show where to get {{name}} ({{distinction}})",
+      "chooseCatalogDistinct": "How to get {{name}} ({{distinction}})",
+      "variant": "Variant {{number}}",
       "level": "Level {{level}}",
       "levelRange": "Level {{from}}–{{to}}",
       "kind": {

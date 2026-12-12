@@ -503,6 +503,9 @@
       "none": "Нет предметов, подходящих под фильтры.",
       "choose": "Показать, где добыть: {{name}}",
       "chooseCatalog": "Как добыть: {{name}}",
+      "chooseDistinct": "Показать, где добыть: {{name}} ({{distinction}})",
+      "chooseCatalogDistinct": "Как добыть: {{name}} ({{distinction}})",
+      "variant": "Вариант {{number}}",
       "level": "Уровень {{level}}",
       "levelRange": "Уровень {{from}}–{{to}}",
       "kind": {
