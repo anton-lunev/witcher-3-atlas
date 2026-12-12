@@ -16,12 +16,13 @@ export const COPY_TIMING = { shownMs: 2500 };
 export function useShareUrl(region: RegionId): (search: Partial<RegionSearch>) => string {
   const router = useRouter();
   return (search) => {
-    const { href } = router.buildLocation({
+    // The public address: the language's and an open entry's own (src/seo/site-rewrite.ts).
+    const { publicHref } = router.buildLocation({
       to: "/$region",
       params: { region },
       search: parseRegionSearch(search),
     });
-    return `${location.origin}${router.history.createHref(href)}`;
+    return `${location.origin}${router.history.createHref(publicHref)}`;
   };
 }
 

@@ -78,11 +78,14 @@ export function ItemSourcesPanel(props: {
   // How the loot tables give the item; undefined until the loot file loads.
   readonly loot?: LootFile | undefined;
   readonly embedded?: boolean;
+  // 1 where the item is the page's subject: its entry dialog at the item's own address.
+  readonly headingLevel?: 1 | 2;
   readonly className?: string;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const { state } = props;
+  const Heading = props.headingLevel === 1 ? "h1" : "h2";
   const catalog = props.catalog ?? { _tag: "off" };
   const strings =
     catalog._tag === "ready" ? withCatalogStrings(props.strings, catalog.strings) : props.strings;
@@ -163,7 +166,7 @@ export function ItemSourcesPanel(props: {
       <div className="flex items-start gap-2.5">
         <div className="grid min-w-0 flex-1">
           {/* One sentence, so a language may put the name anywhere in it. */}
-          <h2 id={headingId} className="w3-type-row text-w3-sub">
+          <Heading id={headingId} className="w3-type-row text-w3-sub">
             <Trans
               i18nKey="items.headingRich"
               values={{ name }}
@@ -171,7 +174,7 @@ export function ItemSourcesPanel(props: {
                 name: <span className={QUALITY.get(found?.quality ?? entry?.quality ?? 1)} />,
               }}
             />
-          </h2>
+          </Heading>
           {status === undefined ? (
             <p className={SUB}>
               {hereTotal === undefined

@@ -421,6 +421,7 @@ export default interface Resources {
       "containerLoot": "May turn up as random loot in containers.",
       "craftedFrom": "Crafted from",
       "craftedFromItem": "Crafted from {{name}}",
+      "dialog": "Item details: {{name}}",
       "dropAlways": "always",
       "dropMay": "may drop",
       "dropRollsRange": "{{from}}–{{to}} drops per kill",
@@ -1004,6 +1005,73 @@ export default interface Resources {
       "words": {
         "beehive": "Beehive, hive, bee hive"
       }
+    },
+    "seo": {
+      "about": {
+        "description": "How The Witcher 3 Atlas is made: what it reads from the game's files, which game build it shows and how to use its map."
+      },
+      "breadcrumb": {
+        "bestiary": "Bestiary",
+        "home": "Witcher 3 Map",
+        "items": "Items"
+      },
+      "count": {
+        "monsters_one": "{{number}} monster type",
+        "monsters_other": "{{number}} monster types",
+        "places_one": "{{number}} place",
+        "places_other": "{{number}} places",
+        "quests_one": "{{number}} quest",
+        "quests_other": "{{number}} quests",
+        "spots_one": "{{number}} place",
+        "spots_other": "{{number}} places"
+      },
+      "follow": "Go to {{text}} from {{scope}}",
+      "followSection": "Go to {{text}} from {{scope}} — {{section}}",
+      "guide": {
+        "tab": "Guide"
+      },
+      "home": {
+        "description": "An interactive map of The Witcher 3: Wild Hunt and its expansions, read from the game's own files: every signpost, treasure, merchant, monster, Gwent player and quest, with a bestiary and item sources.",
+        "title": "Interactive map of The Witcher 3"
+      },
+      "index": {
+        "bestiary": {
+          "description_one": "The {{number}} bestiary entry of The Witcher 3: Wild Hunt with its weaknesses and every spawn point on the interactive map.",
+          "description_other": "All {{number}} bestiary entries of The Witcher 3: Wild Hunt with their weaknesses and every spawn point on the interactive map.",
+          "heading": "Bestiary",
+          "intro": "Every monster in the game's bestiary, by family. Each entry opens over the map with its weaknesses, contracts and spawn points."
+        },
+        "items": {
+          "description_one": "The {{number}} item of The Witcher 3: Wild Hunt with every place to find, buy or craft it on the interactive map.",
+          "description_other": "All {{number}} items of The Witcher 3: Wild Hunt with every place to find, buy or craft them on the interactive map.",
+          "heading": "Items",
+          "intro": "Every item the atlas knows a source for, by type. Each item opens over the map with where to find, buy or craft it."
+        },
+        "other": "Other"
+      },
+      "item": {
+        "description": "Where to find {{name}} in The Witcher 3: {{category}}{{level}}. {{where}}, with every place on the interactive map.",
+        "level_part": ", level {{level}}",
+        "noMap": "{{name}} in The Witcher 3: Wild Hunt. The atlas has no mapped sources for this item.",
+        "noMapTitle": "{{name}} – item",
+        "title": "{{name}} – where to find"
+      },
+      "monster": {
+        "description": "{{name}} in The Witcher 3: {{family}}, weak to {{weaknesses}}. Found in {{regions}}, with every spawn point on the interactive map.",
+        "descriptionNoWeakness": "{{name}} in The Witcher 3: {{family}}. Found in {{regions}}, with every spawn point on the interactive map.",
+        "noMap": "{{name}} in The Witcher 3: Wild Hunt. The atlas has no mapped spawn points for this entry.",
+        "noMapTitle": "{{name}} – bestiary entry",
+        "title": "{{name}} – weaknesses and locations"
+      },
+      "region": {
+        "description": "Interactive map of {{region}} in The Witcher 3: Wild Hunt with {{places}}, {{quests}} and {{monsters}}. Signposts, treasure, merchants and Gwent players, all read from the game files.",
+        "heading": "{{region}} map",
+        "intro": "Every signpost, treasure, merchant, monster and quest start in {{region}}, read from The Witcher 3: Wild Hunt's own game files. Open the map to filter pins, follow quests and mark what you have found.",
+        "monsters": "Monsters of {{region}}",
+        "places": "Places in {{region}}",
+        "quests": "Quests that start in {{region}}"
+      },
+      "regionSpawns": "{{region}}: {{spawns}}"
     },
     "share": {
       "copied": "Link copied",

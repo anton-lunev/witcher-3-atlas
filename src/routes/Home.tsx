@@ -13,6 +13,7 @@ import {
   worldViewAtom,
 } from "../data/atlas-data.ts";
 import { regionName } from "../data/names.ts";
+import { seedAtom } from "../seo/page-atoms.ts";
 import { PAGE_GUTTER, PAGE_HEADING, QUIET_TEXT, TEXT_BUTTON } from "../ui/classes.ts";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { WorldView } from "../ui/WorldView.tsx";
@@ -22,10 +23,12 @@ export function Home(): ReactNode {
   const entry = useDataAtom(entryAtom);
   const strings = useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom)));
   const worldView = useDataAtom(worldViewAtom);
-  const loadedEntry = successOf(entry);
+  // The prerendered page's data, until the app's own files load (src/seo/entry-server.tsx).
+  const seed = useAtomValue(seedAtom).home;
+  const loadedEntry = successOf(entry) ?? seed?.entry;
   const regions = loadedEntry?.regions;
-  const loadedStrings = successOf(strings);
-  const world = successOf(worldView);
+  const loadedStrings = successOf(strings) ?? seed?.strings;
+  const world = successOf(worldView) ?? seed?.world;
   const failed = isSettledFailure(entry);
   if (
     regions !== undefined &&

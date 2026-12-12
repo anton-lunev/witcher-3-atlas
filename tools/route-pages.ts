@@ -13,6 +13,14 @@ export const RESERVED_PAGES: ReadonlySet<string> = new Set([
   "data",
   "assets",
   "404",
+  // Published pages (tools/prerender.ts): the type indexes, the language prefixes, the page data.
+  "bestiary",
+  "items",
+  "en",
+  "ru",
+  "pages",
+  "sitemap",
+  "robots",
 ]);
 
 export interface PageOptions {

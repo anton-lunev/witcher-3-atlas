@@ -12,6 +12,9 @@ import { restoreUrl } from "../open-app.ts";
 vi.mock(import("../../src/ui/page-title.ts"), { spy: true });
 
 let added: MockInstance<OlMap["addLayer"]>;
+// The overview minimap adds layers too, and under load it can mount after the region map.
+const regionMap = (): OlMap =>
+  (added.mock.contexts as OlMap[]).findLast((map) => map.getInteractions().getLength() > 0)!;
 beforeEach(async () => {
   await prepare();
   added = vi.spyOn(OlMap.prototype, "addLayer");
@@ -24,7 +27,7 @@ afterEach(async () => {
 
 test("panning and zooming write the camera without rendering the region page", async () => {
   await openRegion("/fixture-land?x=30&y=30&res=0.5");
-  const map = added.mock.contexts.at(-1) as OlMap;
+  const map = regionMap();
   const view = map.getView();
   const renders = vi.mocked(usePageTitle).mock.calls.length;
   expect(renders).toBeGreaterThan(0);
@@ -45,7 +48,7 @@ test("panning and zooming write the camera without rendering the region page", a
 
 test("a camera from Back still moves the map", async () => {
   await openRegion("/fixture-land?x=30&y=30&res=0.5");
-  const map = added.mock.contexts.at(-1) as OlMap;
+  const map = regionMap();
   history.pushState(history.state, "", "/fixture-land?x=-40&y=10&res=0.25");
   dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
   await expect.poll(() => map.getView().getCenter()).toEqual([-40, 10]);

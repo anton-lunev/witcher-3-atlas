@@ -35,9 +35,11 @@ afterEach(async () => {
 // which a loaded run stretches past the poll's default second.
 const FOLLOWED = { timeout: 10_000 };
 
-const lastMap = () => added.mock.contexts.at(-1) as OlMap;
+// The noninteractive overview can add its layer after the player map.
+const regionMap = (): OlMap =>
+  (added.mock.contexts as OlMap[]).findLast((map) => map.getInteractions().getLength() > 0)!;
 const playerLayer = () =>
-  lastMap()
+  regionMap()
     .getLayers()
     .getArray()
     .find((layer) => layer.get("overlay") === PLAYER_OVERLAY) as
@@ -118,12 +120,12 @@ test("Follow player centres the map, the zoom buttons keep it, and a pan turns i
   // Zoomed in already: Follow only centres.
   expect(param("res")).toBe("0.25");
   // A zoom about the centre leaves the player in the middle.
-  zoomBy(lastMap().getView(), 1);
+  zoomBy(regionMap().getView(), 1);
   await expect.poll(() => param("res"), FOLLOWED).not.toBe("0.25");
   await quiet();
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
   // A drag moves the centre off the player.
-  lastMap()
+  regionMap()
     .getView()
     .setCenter([PLAYER.x + 60, PLAYER.y]);
   await expect.element(follow()).toHaveAttribute("aria-pressed", "false");
@@ -133,7 +135,7 @@ test("Follow player centres the map, the zoom buttons keep it, and a pan turns i
 test("the first follow from the whole region zooms in to a middle level, never to the closest", async () => {
   await storeSave();
   await openRegion("/fixture-land");
-  const view = lastMap().getView();
+  const view = regionMap().getView();
   expect(view.getZoom()).toBe(0);
   await follow().click();
   await expect
@@ -189,7 +191,7 @@ test("a following map switches to the region the player is in", async () => {
 
 // Counts the moveend events that arrive with no animation running: where Follow checks the centre.
 const restingMoveEnds = () => {
-  const map = lastMap();
+  const map = regionMap();
   const count = { value: 0 };
   map.on("moveend", () => {
     if (!map.getView().getAnimating()) count.value += 1;
@@ -197,8 +199,8 @@ const restingMoveEnds = () => {
   return count;
 };
 const playerPixel = (x = PLAYER.x, y = PLAYER.y) =>
-  lastMap().getPixelFromCoordinate([x, y]) ?? [Infinity, 0];
-const overMap = () => lastMap().getTargetElement()?.getBoundingClientRect() ?? new DOMRect();
+  regionMap().getPixelFromCoordinate([x, y]) ?? [Infinity, 0];
+const overMap = () => regionMap().getTargetElement()?.getBoundingClientRect() ?? new DOMRect();
 
 test("on a phone Follow puts the player in the map above the sheet, not under it", async () => {
   localStorage.setItem("atlas.followPlayer", "true");

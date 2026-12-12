@@ -1,4 +1,5 @@
 import { RegistryContext, useAtomSet } from "@effect/atom-react";
+import { useRouter } from "@tanstack/react-router";
 import {
   Menu,
   MenuContent,
@@ -25,6 +26,7 @@ export function LanguageSwitch(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const registry = use(RegistryContext);
+  const router = useRouter();
   const storeLocale = useAtomSet(localeAtom);
   const current = isLocale(i18n.language) ? i18n.language : defaultLocale;
   // The last pick shows at once, while its strings load; a pick back to the current language still
@@ -39,6 +41,14 @@ export function LanguageSwitch(props: {
     try {
       if (!(await applyLocale(registry, tag))) return;
       storeLocale(tag);
+      // The address names the language: the same view moves to the other language's page.
+      await router.navigate({
+        to: ".",
+        search: true,
+        params: true,
+        replace: true,
+        state: (prev) => prev,
+      });
     } catch {
       setFailed(true);
     }

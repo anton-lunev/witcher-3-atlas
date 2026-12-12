@@ -1948,6 +1948,8 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
   await visible(fromPreview);
   expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([fromPreview, mapPreview]));
   expect(duplicates()).toEqual([]);
+  // The entry's address waits for the published slugs, or for the names they fall back to.
+  await expect.element(page.getByRole("button", { name: fromPreview, exact: true })).toBeEnabled();
   await act({ ref: fromPreview, action: "press" });
   await visible(spoilers);
   await visible(oil);
@@ -1978,8 +1980,8 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
   await act({ ref: done, action: "press" });
   await act({ ref: full.copy, action: "press" });
   await expect
-    .poll(() => new URL(write.mock.lastCall?.[0] ?? location.origin).searchParams.get("entity"))
-    .toBe("bestiary/fixture-wolf");
+    .poll(() => new URL(write.mock.lastCall?.[0] ?? location.origin).pathname)
+    .toBe("/bestiary/fixture-wolf");
   await act({ ref: close, action: "press" });
   await expect.poll(() => param("entity")).toBeNull();
   await act({ ref: preview, action: "setOpen", args: [true] });
@@ -2002,6 +2004,7 @@ test("an agent previews and reads a full entry, then follows the map and oil lin
   await act({ ref: mapPreview, action: "press" });
   await expect.poll(() => param("monster")).toBe(WOLF);
   await visible(open);
+  await expect.element(page.getByRole("button", { name: open, exact: true })).toBeEnabled();
   await act({ ref: open, action: "press" });
   await visible(oil);
   await act({ ref: oil, action: "press" });
@@ -2151,4 +2154,77 @@ test("an agent opens a monster that drops an item from the item's view, each nam
     )
     .toBeVisible();
   expect(duplicates()).toEqual([]);
+});
+
+const seoPage = (path: string, kind: "region" | "index", heading: string) => ({
+  path,
+  head: { title: heading, description: heading, lang: "en", alternates: [], jsonLd: [] },
+  body: {
+    kind,
+    heading,
+    intro: [`${heading} intro.`],
+    facts: [],
+    sections: [
+      { heading: "Monsters", links: [{ href: "/bestiary/fixture-wolf", text: "Fixture Wolf" }] },
+    ],
+    breadcrumbs: [
+      { href: "/", text: "The Witcher 3 Atlas" },
+      { href: path, text: heading },
+    ],
+  },
+});
+
+test("an agent opens a region's guide tab and reads its links, each name once", async () => {
+  serve({
+    ...FILES,
+    "/pages/fixture-land.json": seoPage("/fixture-land", "region", "Fixture Land map"),
+  });
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(page.getByRole("tab", { name: en.seo.guide.tab })).toBeVisible();
+  await act({ ref: en.layout.choose, action: "setValue", args: ["guide"] });
+  const link = fill(en.seo.followSection, {
+    text: "Fixture Wolf",
+    section: "Monsters",
+    scope: "Fixture Land map",
+  });
+  await expect.element(page.getByRole("link", { name: link })).toBeVisible();
+  expect(expectEveryoneNamed()).toContain(link);
+  expect(duplicates()).toEqual([]);
+  await showTab("filters");
+  await expect.element(legend()).toBeVisible();
+});
+
+test("an agent reads the bestiary index and goes home from it", async () => {
+  serve({ ...FILES, "/pages/bestiary.json": seoPage("/bestiary", "index", "Bestiary") });
+  await openApp("/bestiary");
+  await expect.element(page.getByRole("heading", { level: 1, name: "Bestiary" })).toBeVisible();
+  const home = fill(en.seo.follow, { text: "The Witcher 3 Atlas", scope: "Bestiary" });
+  const wolf = fill(en.seo.followSection, {
+    text: "Fixture Wolf",
+    section: "Monsters",
+    scope: "Bestiary",
+  });
+  expect(expectEveryoneNamed()).toEqual(expect.arrayContaining([en.nav.home, home, wolf]));
+  expect(duplicates()).toEqual([]);
+  await act({ ref: en.nav.home, action: "press" });
+  await expect.poll(() => location.pathname).toBe("/");
+});
+
+test("an agent reads an item's entry over the map and closes it, each name once", async () => {
+  serve(CATALOG_FILES);
+  await openApp("/fixture-land?entity=items/fixture-sword");
+  const dialog = page.getByRole("dialog", {
+    name: fill(en.items.dialog, { name: "Fixture Sword" }),
+  });
+  await expect.element(dialog).toBeVisible();
+  await expect.poll(() => location.pathname).toBe("/items/fixture-sword");
+  const close = fill(en.items.closeLabel, {
+    heading: fill(en.items.heading, { name: "Fixture Sword" }),
+  });
+  await expect.element(page.getByRole("button", { name: close })).toBeVisible();
+  expect(expectEveryoneNamed()).toContain(close);
+  expect(duplicates()).toEqual([]);
+  await act({ ref: close, action: "press" });
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
 });

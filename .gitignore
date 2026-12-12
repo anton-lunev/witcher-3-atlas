@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-ssr/
 public/atlas.json
 public/data/
 .fixture-game/
@@ -7,3 +8,4 @@ reference/
 test-results/
 playwright-report/
 .wrangler/
+seo-slugs.json

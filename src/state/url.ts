@@ -36,7 +36,9 @@ export const SEARCH_FIELDS = {
     Schema.isMaxLength(MAP_ITEMS_MAX),
   ),
   monster: BestiaryId,
-  entity: Schema.String.check(Schema.isPattern(/^bestiary\/[a-z0-9]+(?:-[a-z0-9]+)*$/)),
+  // The entity whose full entry lies open over the map, as `bestiary/griffins`. The address bar
+  // shows its own path instead (src/seo/site-rewrite.ts).
+  entity: Schema.String.check(Schema.isPattern(/^(?:bestiary|items)\/[a-z0-9]+(?:-[a-z0-9]+)*$/u)),
 } as const;
 
 export type RegionSearch = {

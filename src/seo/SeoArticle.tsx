@@ -1,0 +1,97 @@
+import { Button } from "@ui-sdk/react/button";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { PAGE_HEADING, PANEL_GLASS, QUIET_LINK } from "../ui/classes.ts";
+import type { PageBody } from "./page-data.ts";
+
+const ARTICLE = `${PANEL_GLASS} grid max-w-3xl gap-4 p-4`;
+const SECTION_HEADING = "text-w3-title w3-type-header";
+const TEXT = "max-w-prose text-w3-body w3-type-body";
+const CRUMB = "flex gap-1 before:content-['›'] before:text-w3-sub";
+const FACTS = `${TEXT} grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1`;
+const LINKS = `${TEXT} flex flex-wrap gap-x-4 gap-y-1`;
+
+// A hub's text: a region's guide or a type's index, prerendered and rendered again by the app.
+export function SeoArticle(props: {
+  readonly body: PageBody;
+  readonly headingLevel?: 1 | 2;
+  // In a panel of the map, which frames it and is the way back: no frame, no breadcrumbs.
+  readonly plain?: boolean;
+  readonly children?: ReactNode;
+}): ReactNode {
+  const { t } = useTranslation();
+  const { body } = props;
+  const Heading = props.headingLevel === 2 ? "h2" : "h1";
+  const Sub = props.headingLevel === 2 ? "h3" : "h2";
+  const scope = body.heading;
+  return (
+    <article className={props.plain === true ? "grid gap-4" : ARTICLE} data-seo-article={body.kind}>
+      {props.plain === true ? null : (
+        <nav aria-label={t("seo.breadcrumb.home")}>
+          <ol className="flex flex-wrap gap-1 text-w3-sub">
+            {body.breadcrumbs.map((crumb, at) => (
+              <li key={crumb.href} className={at === 0 ? "flex" : CRUMB}>
+                {at === body.breadcrumbs.length - 1 ? (
+                  <span aria-current="page">{crumb.text}</span>
+                ) : (
+                  <Button
+                    className={QUIET_LINK}
+                    render={<a href={crumb.href} />}
+                    aria-label={t("seo.follow", { text: crumb.text, scope })}
+                  >
+                    {crumb.text}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
+      <Heading className={PAGE_HEADING}>{body.heading}</Heading>
+      {body.intro.map((line) => (
+        <p key={line} className={TEXT}>
+          {line}
+        </p>
+      ))}
+      {props.children}
+      {body.facts.length === 0 ? null : (
+        <dl className={FACTS}>
+          {body.facts.map((fact) => (
+            <div key={fact.label} className="contents">
+              <dt className="text-w3-sub">{fact.label}</dt>
+              <dd>{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {body.sections.map((section) =>
+        section.links.length === 0 && (section.names?.length ?? 0) === 0 ? null : (
+          <section key={section.heading} className="grid gap-2">
+            <Sub className={SECTION_HEADING}>{section.heading}</Sub>
+            {section.text === undefined ? null : <p className={TEXT}>{section.text}</p>}
+            <ul className={LINKS}>
+              {section.links.map((link) => (
+                <li key={link.href}>
+                  <Button
+                    className={QUIET_LINK}
+                    render={<a href={link.href} />}
+                    aria-label={t("seo.followSection", {
+                      text: link.text,
+                      section: section.heading,
+                      scope,
+                    })}
+                  >
+                    {link.text}
+                  </Button>
+                </li>
+              ))}
+              {[...new Set(section.names)].map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </section>
+        ),
+      )}
+    </article>
+  );
+}

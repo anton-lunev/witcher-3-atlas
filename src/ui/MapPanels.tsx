@@ -105,6 +105,8 @@ export function PanelTabs(props: {
   // Absent when the atlas has no search file.
   readonly items?: ReactNode;
   readonly bestiary?: ReactNode;
+  // Absent until the region's guide loads.
+  readonly guide?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   // The negative margin and padding leave room for a focused row's outline inside the scroller.
@@ -153,6 +155,11 @@ export function PanelTabs(props: {
         {props.bestiary === undefined ? null : (
           <TabsTab value="bestiary" className={TAB} onClick={() => props.onValueChange("bestiary")}>
             <span className={TAB_LABEL}>{t("monster.browse.tab")}</span>
+          </TabsTab>
+        )}
+        {props.guide === undefined ? null : (
+          <TabsTab value="guide" className={TAB} onClick={() => props.onValueChange("guide")}>
+            <span className={TAB_LABEL}>{t("seo.guide.tab")}</span>
           </TabsTab>
         )}
       </TabsList>
@@ -208,6 +215,16 @@ export function PanelTabs(props: {
           {props.bestiary}
         </KeptPanel>
       )}
+      {props.guide === undefined ? null : (
+        <KeptPanel
+          value="guide"
+          shown={props.value === "guide"}
+          className={scroll}
+          onFocus={props.onPanelFocus}
+        >
+          {props.guide}
+        </KeptPanel>
+      )}
     </Tabs>
   );
 }
@@ -226,6 +243,7 @@ export function LeftPanel(props: {
   // Absent when the atlas has no search file.
   readonly items?: ReactNode;
   readonly bestiary?: ReactNode;
+  readonly guide?: ReactNode;
   readonly listRef?: Ref<HTMLDivElement>;
   readonly listClassName: string;
   readonly panelClassName: string;
@@ -234,7 +252,8 @@ export function LeftPanel(props: {
   const value =
     (props.gwent === undefined && props.value === "gwent") ||
     (props.items === undefined && props.value === "items") ||
-    (props.bestiary === undefined && props.value === "bestiary")
+    (props.bestiary === undefined && props.value === "bestiary") ||
+    (props.guide === undefined && props.value === "guide")
       ? "filters"
       : props.value;
   const tab = (id: LeftTab, label: string, keys?: string) => (
@@ -282,12 +301,14 @@ export function LeftPanel(props: {
         {props.gwent === undefined ? null : tab("gwent", t("gwent.checklist.heading"))}
         {props.items === undefined ? null : tab("items", t("items.browse.heading"))}
         {props.bestiary === undefined ? null : tab("bestiary", t("monster.browse.tab"))}
+        {props.guide === undefined ? null : tab("guide", t("seo.guide.tab"))}
       </TabsList>
       {panel("filters", props.filters)}
       {panel("quests", props.quests)}
       {props.gwent === undefined ? null : panel("gwent", props.gwent)}
       {props.items === undefined ? null : panel("items", props.items)}
       {props.bestiary === undefined ? null : panel("bestiary", props.bestiary)}
+      {props.guide === undefined ? null : panel("guide", props.guide)}
     </Tabs>
   );
 }

@@ -1,5 +1,5 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AtlasEntry, BestiaryId, RegionId, StringsFile } from "../../data/schema.ts";
 import { useCopyLink } from "../../state/useCopyLink.ts";
@@ -22,6 +22,8 @@ export function MonsterDialog(props: {
   readonly opener: HTMLElement | undefined;
   readonly onMap: (id: BestiaryId) => void;
   readonly onClose: () => void;
+  // Once the entry shows, in the commit that shows it: the server's copy of it may go.
+  readonly onShown?: (() => void) | undefined;
 }): ReactNode {
   const { t } = useTranslation();
   const title = useRef<HTMLHeadingElement>(null);
@@ -32,6 +34,11 @@ export function MonsterDialog(props: {
       ? t("monster.entry")
       : entryName(entry, strings, t("monster.browse.unnamed"));
   const copy = useCopyLink(props.region);
+  const shown = entry !== undefined && index !== undefined;
+  const { onShown } = props;
+  useLayoutEffect(() => {
+    if (shown) onShown?.();
+  }, [shown, onShown]);
   return (
     <Dialog
       defaultOpen
@@ -52,6 +59,7 @@ export function MonsterDialog(props: {
       >
         <div className="shrink-0 bg-w3-panel-solid pt-1">
           <CardHeader
+            level={1}
             room={2}
             title={name}
             titleRef={title}

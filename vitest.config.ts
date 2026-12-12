@@ -90,6 +90,7 @@ export default defineConfig({
   test: {
     projects: [
       {
+        resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
         test: {
           name: "unit",
           environment: "node",

@@ -2,8 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 
 /** When set, the tests run against this origin (no path) and no local server is started. */
 const external = process.env["ATLAS_BASE_URL"];
-/** The origin of `pnpm run preview`. */
-const local = "http://localhost:4173";
+/** The origin of `pnpm run preview`, or with ATLAS_SEO=1 of the Worker over the same build. */
+const seo = process.env["ATLAS_SEO"] === "1";
+const local = seo ? "http://127.0.0.1:4950" : "http://localhost:4173";
+const serve = seo ? "pnpm exec wrangler dev --ip 127.0.0.1 --port 4950" : "pnpm run preview";
 /**
  * Set by a caller that has just built `dist/`, as the CI workflow does. Otherwise the server
  * command builds first, so a run never tests a stale build.
@@ -18,7 +20,7 @@ export default defineConfig({
   webServer:
     external === undefined
       ? {
-          command: prebuilt ? "pnpm run preview" : "pnpm run build && pnpm run preview",
+          command: prebuilt ? serve : `pnpm run build && ${serve}`,
           url: local,
           reuseExistingServer: false,
         }

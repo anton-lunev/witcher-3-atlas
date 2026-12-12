@@ -1,0 +1,333 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { Schema } from "effect";
+import type { Locale } from "../src/i18n/locales.ts";
+import type { EntryRecord, EntryShard, HeadShard, SeoPage } from "../src/seo/page-data.ts";
+import {
+  checkTemplate,
+  documentHtml,
+  escapeHtml,
+  FRAME_SLOTS,
+  fontLinks,
+  headTags,
+  siteMeta,
+  siteOrigin,
+} from "../src/seo/page-html.ts";
+import { shardOf } from "../src/seo/shards.ts";
+import {
+  ENTITY_TYPES,
+  entityPath,
+  localePath,
+  parseEntityPath,
+  publishedTypes,
+  siteConfig,
+  type EntityType,
+  type SiteConfig,
+} from "../src/seo/site.ts";
+import { EMPTY_BOOK, SlugBook } from "../src/seo/slugs.ts";
+import { entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
+import { writeRoutePages } from "./route-pages.ts";
+
+// The server bundle's API (src/seo/entry-server.tsx), as built by `vite build --ssr`.
+type ServerEntry = typeof import("../src/seo/entry-server.tsx");
+
+function write(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+// A relative fetch reads the built files, as the browser would ask the host for them; the server
+// bundle counts each, so a render knows when its data has arrived.
+function serveFrom(dist: string, track: <T>(request: Promise<T>) => Promise<T>): void {
+  globalThis.fetch = (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.startsWith("/")) return Promise.reject(new Error("Prerender only reads local assets"));
+    const path = join(dist, decodeURIComponent(url.split("?")[0] ?? ""));
+    return track(
+      Promise.resolve(
+        existsSync(path) ? new Response(readFileSync(path)) : new Response(null, { status: 404 }),
+      ),
+    );
+  };
+}
+
+// A hub's file: `/` is index.html, `/ru` is ru.html (a folder's index would answer `/ru/` instead).
+const pageFile = (path: string): string => (path === "/" ? "index.html" : `${path.slice(1)}.html`);
+
+const urlset = (origin: string, pages: ReadonlyArray<SeoPage>): string =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${pages
+    .map((page) => {
+      const alternates = page.head.alternates
+        .map(
+          (alt) =>
+            `    <xhtml:link rel="alternate" hreflang="${alt.lang}" href="${escapeHtml(origin + alt.path)}" />`,
+        )
+        .join("\n");
+      return `  <url>\n    <loc>${escapeHtml(origin + page.path)}</loc>\n${alternates === "" ? "" : `${alternates}\n`}  </url>`;
+    })
+    .join("\n")}\n</urlset>\n`;
+
+const h1Count = (html: string): number => html.match(/<h1\b/gu)?.length ?? 0;
+
+// The slug book: read, then written back with this extract's entries (src/seo/slugs.ts).
+function readBook(path: string): SlugBook {
+  if (!existsSync(path)) return EMPTY_BOOK;
+  return Schema.decodeSync(Schema.fromJsonString(SlugBook))(readFileSync(path, "utf8"));
+}
+
+export interface PrerenderOptions {
+  readonly dist: string;
+  readonly ssr: string;
+  readonly origin: string;
+  readonly slugs: string;
+  readonly site: SiteConfig;
+}
+
+export async function prerender(options: PrerenderOptions): Promise<void> {
+  const { dist, site } = options;
+  const origin = siteOrigin(options.origin);
+  const started = performance.now();
+  process.env["NODE_ENV"] = "production";
+  const server: ServerEntry = await import(pathToFileURL(resolve(options.ssr)).href);
+  serveFrom(dist, server.trackRequest);
+  const read = (path: string): unknown => JSON.parse(readFileSync(join(dist, path), "utf8"));
+  const { inputs, book } = await server.loadInputs(read, origin, site, readBook(options.slugs));
+  write(options.slugs, `${JSON.stringify(book, null, 2)}\n`);
+
+  const assets = readdirSync(join(dist, "assets")).toSorted();
+  const faces = (script: string) =>
+    assets.filter((file) =>
+      new RegExp(`^sofia-sans-condensed-${script}-wght-normal-.*\\.woff2$`, "u").test(file),
+    );
+  // A language's own script arrives with its page too, or its text reflows when the face swaps in.
+  const fontsOf = (lang: Locale) =>
+    fontLinks(lang === "ru" ? [...faces("latin"), ...faces("cyrillic")] : faces("latin"));
+
+  // Vite's page, kept outside both builds: a second run finds index.html prerendered.
+  const kept = resolve("node_modules/.cache/atlas-prerender/shell.html");
+  const built = readFileSync(join(dist, "index.html"), "utf8");
+  if (built.includes('<div id="root"></div>')) write(kept, built);
+  const shell = readFileSync(kept, "utf8");
+  checkTemplate(shell);
+  const template = shell.replace("</head>", () => `  ${siteMeta(site, origin)}\n  </head>`);
+  // Every page of the app is a file; English under /en leaves no unprefixed one.
+  writeRoutePages(dist, { design: false });
+  if (site.englishPrefix)
+    for (const file of readdirSync(dist))
+      if (file.endsWith(".html")) rmSync(join(dist, file), { force: true });
+  for (const stale of ["pages", "404.html", "_redirects", ...ENTITY_TYPES, "ru", "en"])
+    rmSync(join(dist, stale), { recursive: true, force: true });
+  // The build's id, for the Worker's edge copies: any change to what it serves retires them.
+  const hash = createHash("sha256").update(origin).update(JSON.stringify(site));
+  const emit = (path: string, text: string) => {
+    hash.update(path).update(text);
+    write(join(dist, path), text);
+  };
+
+  // Hubs: React's prerender, hydrated by the app, with their data beside them for in-app visits.
+  const hubs = server.hubPages(inputs, read);
+  for (const hub of hubs) {
+    const { root, scripts } = await server.renderHub(hub, site);
+    const html = documentHtml(template, {
+      lang: hub.page.head.lang,
+      head: `${headTags(hub.page, origin)}\n    ${fontsOf(hub.page.head.lang)}`,
+      root,
+      scripts,
+    });
+    if (h1Count(html) !== 1) throw new Error(`${hub.page.path} has ${h1Count(html)} top headings`);
+    emit(pageFile(hub.page.path), html);
+    emit(`pages${hub.page.path === "/" ? "/index" : hub.page.path}.json`, JSON.stringify(hub.page));
+  }
+
+  // Each language's frames: the app behind an open entry, over each region's map.
+  const notFound = new Map<Locale, string>();
+  const frames = new Map<Locale, FramesFile>();
+  for (const lang of inputs.languages) {
+    const regions: Record<string, string> = {};
+    for (const region of inputs.entry.regions) {
+      const { root, scripts } = await server.renderFrame(lang, region.id, site);
+      if (h1Count(root) !== 0) throw new Error(`The ${lang} frame of ${region.id} has a heading`);
+      regions[region.id] = documentHtml(template, {
+        lang,
+        head: `${FRAME_SLOTS.head}\n    ${fontsOf(lang)}`,
+        root,
+        scripts,
+        entry: FRAME_SLOTS.entry,
+      });
+    }
+    const missing = await server.renderNotFound(lang, site);
+    // A missing address must not boot the map, which would replace the error with a region.
+    const page = documentHtml(template.replace(/<script type="module"[^>]*><\/script>\s*/gu, ""), {
+      lang,
+      head: `<title>${escapeHtml(server.notFoundTitle(lang))}</title>\n    <meta name="robots" content="noindex" />\n    ${fontsOf(lang)}`,
+      root: missing.root,
+      scripts: "",
+    });
+    notFound.set(lang, page);
+    const fallback = inputs.entry.regions[0]?.id;
+    frames.set(lang, {
+      lang,
+      regions,
+      fallback: (fallback === undefined ? undefined : regions[fallback]) ?? "",
+      notFound: page,
+    });
+  }
+
+  // Entries: the app's own dialog, rendered per language once its data loads, by shard.
+  const entities = server.entityPages(inputs);
+  const heads = new Map<string, Record<string, SeoPage | string>>();
+  const entries = new Map<string, Record<string, EntryRecord | string>>();
+  const put = <T>(
+    shards: Map<string, Record<string, T | string>>,
+    file: string,
+    slug: string,
+    value: T | string,
+  ) => {
+    const shard = shards.get(file) ?? {};
+    if (Object.hasOwn(shard, slug)) throw new Error(`Duplicate entry ${file} ${slug}`);
+    shard[slug] = value;
+    shards.set(file, shard);
+  };
+  const shardFile = (lang: Locale, type: EntityType, slug: string) =>
+    `pages/${lang}/${type}/${shardOf(slug, type)}`;
+  const statics: Array<{ readonly path: string; readonly record: EntryRecord }> = [];
+  const renderStarted = performance.now();
+  for (const lang of inputs.languages) {
+    const renderer = await server.entryRenderer(lang, site);
+    try {
+      for (const page of entities) {
+        const address = parseEntityPath(page.path, site);
+        if (address === undefined) throw new Error(`Invalid entity path ${page.path}`);
+        if (address.lang !== lang) continue;
+        const record: EntryRecord = { page, entry: await renderer.render(page) };
+        const file = shardFile(lang, address.type, address.slug);
+        put(heads, file, address.slug, page);
+        put(entries, file, address.slug, record);
+        if (site.staticTypes.includes(address.type)) statics.push({ path: page.path, record });
+      }
+    } finally {
+      renderer.dispose();
+    }
+    // A renamed entry's old slug answers with a redirect to its current one.
+    for (const type of publishedTypes(site))
+      for (const each of Object.values(book[type]))
+        for (const alias of each.aliases ?? []) {
+          const file = shardFile(lang, type, alias);
+          put(heads, file, alias, each.slug);
+          put(entries, file, alias, each.slug);
+        }
+  }
+  const renderMs = performance.now() - renderStarted;
+  for (const [file, shard] of heads)
+    emit(`${file}.json`, JSON.stringify(shard satisfies HeadShard));
+  for (const [file, shard] of entries)
+    emit(`${file}.entries.json`, JSON.stringify(shard satisfies EntryShard));
+  for (const [lang, file] of frames) emit(`pages/${lang}/frames.json`, JSON.stringify(file));
+  // The app's links to entries, by type and ID.
+  emit(
+    "pages/slugs.json",
+    JSON.stringify(
+      Object.fromEntries(
+        ENTITY_TYPES.map((type) => [
+          type,
+          publishedTypes(site).includes(type) ? Object.fromEntries(inputs.slugs[type]) : {},
+        ]),
+      ),
+    ),
+  );
+  const build = hash.digest("hex").slice(0, 12);
+  write(join(dist, "pages/site.json"), JSON.stringify({ build, origin, site } satisfies SiteFile));
+
+  // The static types' entries, as the Worker would write them.
+  for (const { path, record } of statics) {
+    const address = parseEntityPath(path, site);
+    const lang = address?.lang;
+    const file = lang === undefined ? undefined : frames.get(lang);
+    if (file === undefined) throw new Error(`No frames for ${path}`);
+    write(join(dist, pageFile(path)), entityHtml(file, origin, record));
+  }
+  // Redirects the host answers itself: a static type's renamed entries, and with English under
+  // /en, its old unprefixed addresses. The Worker answers its own types'.
+  const redirects: Array<string> = [];
+  for (const type of site.staticTypes)
+    for (const lang of inputs.languages)
+      for (const each of Object.values(book[type]))
+        for (const alias of each.aliases ?? [])
+          redirects.push(
+            `${entityPath({ lang, type, slug: alias }, site)} ${entityPath({ lang, type, slug: each.slug }, site)} 301`,
+          );
+  if (site.englishPrefix) {
+    for (const hub of hubs)
+      if (hub.page.head.lang === "en") {
+        const old = hub.page.path.replace(/^\/en/u, "") || "/";
+        redirects.push(`${old} ${hub.page.path} 301`);
+      }
+    for (const type of publishedTypes(site)) redirects.push(`/${type}/* /en/${type}/:splat 301`);
+  }
+  if (redirects.length > 0) write(join(dist, "_redirects"), `${redirects.join("\n")}\n`);
+  // The host's answer to an address without a file or a Worker page.
+  write(join(dist, "404.html"), notFound.get("en") ?? notFound.values().next().value ?? "");
+
+  // A sitemap per scope: hubs, then each published type per language.
+  const scopes: Array<readonly [string, ReadonlyArray<SeoPage>]> = [
+    ["hubs", hubs.map((hub) => hub.page)],
+  ];
+  for (const lang of inputs.languages)
+    for (const type of publishedTypes(site))
+      scopes.push([
+        `${lang}-${type}`,
+        entities.filter(
+          (page) =>
+            parseEntityPath(page.path, site)?.lang === lang &&
+            parseEntityPath(page.path, site)?.type === type,
+        ),
+      ]);
+  for (const [name, pages] of scopes)
+    write(join(dist, `sitemap-${name}.xml`), urlset(origin, pages));
+  write(
+    join(dist, "sitemap.xml"),
+    `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${scopes
+      .map(
+        ([name]) =>
+          `  <sitemap><loc>${escapeHtml(`${origin}/sitemap-${name}.xml`)}</loc></sitemap>`,
+      )
+      .join("\n")}\n</sitemapindex>\n`,
+  );
+  write(
+    join(dist, "robots.txt"),
+    // Nothing is blocked: a crawler renders pages with the same images and data a reader loads.
+    `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
+  );
+  console.log(
+    `${hubs.length} hubs, ${entities.length} entries (${statics.length} as files) in ${heads.size} shards, rendered in ${Math.round(renderMs / 1000)} s; build ${build}; ${Math.round((performance.now() - started) / 1000)} s in all`,
+  );
+  console.log(
+    `Published: ${localePath("en", "/", site)} English, ${publishedTypes(site).join(", ") || "no"} entries`,
+  );
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    args: process.argv.slice(2),
+    options: {
+      dist: { type: "string", default: "dist" },
+      ssr: { type: "string", default: "dist-ssr/entry-server.js" },
+      origin: {
+        type: "string",
+        default: process.env["ATLAS_SITE_ORIGIN"] ?? "https://atlas.example",
+      },
+      // Git-ignored: slugs come from game names (SEO plan section 5).
+      slugs: { type: "string", default: "seo-slugs.json" },
+    },
+  });
+  await prerender({
+    dist: resolve(values.dist),
+    ssr: values.ssr,
+    origin: values.origin,
+    slugs: resolve(values.slugs),
+    site: siteConfig(process.env),
+  });
+}

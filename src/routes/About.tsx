@@ -1,8 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { entryAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
+import { seedAtom } from "../seo/page-atoms.ts";
 import { otherKeys, shortcuts } from "../shortcuts/registry.ts";
 import {
   HINT_LABEL,
@@ -12,13 +14,15 @@ import {
   PAGE_HEADING,
   TEXT_BUTTON,
 } from "../ui/classes.ts";
+import { useHydrated } from "../ui/hydrated.ts";
 
 const SECTION_HEADING = "text-w3-title w3-type-header";
 const TEXT = "max-w-prose text-w3-body w3-type-body";
 
-// The page loads without the hotkeys library, so it spells a chord itself: Mod is ⌘ on Apple.
-function keyText(hotkey: string): string {
-  const apple = /Mac|iPhone|iPad/u.test(navigator.userAgent);
+// The page loads without the hotkeys library, so it spells a chord itself: Mod is ⌘ on Apple. The
+// prerender cannot know the reader's system, so the first render spells it Ctrl+.
+function keyText(hotkey: string, hydrated: boolean): string {
+  const apple = hydrated && /Mac|iPhone|iPad/u.test(navigator.userAgent);
   // As the shortcut list writes them: "Esc", as the library's display does.
   return hotkey.replace("Mod+", apple ? "⌘ " : "Ctrl+").replace(/^Escape$/u, "Esc");
 }
@@ -33,7 +37,9 @@ function Cap(props: { readonly children: string }): ReactNode {
 
 export function About(): ReactNode {
   const { t } = useTranslation();
-  const build = successOf(useDataAtom(entryAtom))?.gameBuild;
+  const hydrated = useHydrated();
+  const seeded = useAtomValue(seedAtom).build;
+  const build = successOf(useDataAtom(entryAtom))?.gameBuild ?? seeded;
   return (
     <div className={`${PAGE_GUTTER} flex flex-col items-start gap-5 pb-12`}>
       <Button render={<Link to="/" />} className={TEXT_BUTTON}>
@@ -75,7 +81,7 @@ export function About(): ReactNode {
             <div key={shortcut.id} className="contents">
               <dt className={HINT_LABEL}>{shortcut.label(t)}</dt>
               <dd className="justify-self-end">
-                <Cap>{keyText(shortcut.hotkey)}</Cap>
+                <Cap>{keyText(shortcut.hotkey, hydrated)}</Cap>
               </dd>
             </div>
           ))}

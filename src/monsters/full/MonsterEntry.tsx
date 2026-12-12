@@ -76,6 +76,7 @@ export function MonsterEntry(props: {
               src={`${import.meta.env.BASE_URL}${entry.picture}`}
               name={owner}
               title={name}
+              sized
             />
           )}
           {props.titled && kind === undefined && level === undefined ? null : (
