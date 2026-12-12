@@ -2,7 +2,7 @@
 import { RegistryContext } from "@effect/atom-react";
 import { Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { DEFAULT_LOCALE, lootAtom, stringsAtom } from "../../src/data/atlas-data.ts";
@@ -21,9 +21,19 @@ import { LootSources } from "../../src/items/LootSources.tsx";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
 import { ContainerContents } from "../../src/ui/CatalogDetails.tsx";
 
+import { fill } from "../browser.ts";
+
+beforeEach(async () => {
+  await i18nReady;
+});
+
+const questLink = (name: string, owner: string) =>
+  page.getByRole("button", {
+    name: fill(en.catalog.questLinkOf, { label: fill(en.catalog.questLink, { name }), owner }),
+    exact: true,
+  });
+
 const QUEST = "A0000000-00000000-00000000-00000001";
-const fill = (text: string, values: Record<string, string>) =>
-  Object.entries(values).reduce((out, [key, value]) => out.replace(`{{${key}}}`, value), text);
 const layer = { bundle: "fixture", depotPath: "fixture.w2l", contentHash: "0000000000000000" };
 const guaranteed = (item: string) => ({
   item,
@@ -80,7 +90,6 @@ const file = Schema.decodeSync(ContainersFile)({
 });
 
 test("a container shows what each quest puts in it, under the quest's link when the atlas names it", async () => {
-  await i18nReady;
   const opened: Array<QuestId> = [];
   const registry = AtomRegistry.make({
     initialValues: [
@@ -88,7 +97,7 @@ test("a container shows what each quest puts in it, under the quest's link when 
       [lootAtom, AsyncResult.success(loot), { skipInitialRun: true }],
     ],
   });
-  const view = await render(
+  await render(
     <RegistryContext.Provider value={registry}>
       <OpenQuest value={(quest) => () => opened.push(quest)}>
         <ContainerContents
@@ -105,12 +114,10 @@ test("a container shows what each quest puts in it, under the quest's link when 
   expect(page.getByText(en.catalog.empty).query()).toBeNull();
   expect(page.getByRole("heading", { name: en.catalog.always }).query()).toBeNull();
   // The named quest's group links its quest, named after the group.
-  const link = page.getByRole("button", {
-    name: fill(en.catalog.questLinkOf, {
-      label: fill(en.catalog.questLink, { name: "The Fixture Errand" }),
-      owner: fill(en.catalog.placedDuring, { quest: "The Fixture Errand" }),
-    }),
-  });
+  const link = questLink(
+    "The Fixture Errand",
+    fill(en.catalog.placedDuring, { quest: "The Fixture Errand" }),
+  );
   // A pointer left over the first item opens its popover over the next group's quest link.
   await headings.first().hover();
   await link.click();
@@ -125,35 +132,22 @@ test("a container shows what each quest puts in it, under the quest's link when 
     .element(line(fill(en.catalog.placedDuring, { quest: "The Fixture Errand" })))
     .toBeVisible();
   await expect.element(page.getByText("Fixture Bread")).toBeVisible();
-  await view.unmount();
 });
 
 test("the item view names the quests that put the item in a container, and says when one is unnamed", async () => {
-  await i18nReady;
   const ways = lootWays(loot, Schema.decodeSync(StringId)("9301"));
-  const view = await render(
+  await render(
     <OpenQuest value={(quest) => () => quest}>
       <LootSources ways={ways} strings={strings} soldOnMap={false} heldOnMap />
     </OpenQuest>,
   );
   await expect.element(page.getByRole("heading", { name: en.items.placedIn })).toBeVisible();
-  await expect
-    .element(
-      page.getByRole("button", {
-        name: fill(en.catalog.questLinkOf, {
-          label: fill(en.catalog.questLink, { name: "The Fixture Errand" }),
-          owner: en.items.placedIn,
-        }),
-      }),
-    )
-    .toBeVisible();
+  await expect.element(questLink("The Fixture Errand", en.items.placedIn)).toBeVisible();
   await expect.element(page.getByText(en.items.placedUnknown)).toBeVisible();
   expect(page.getByRole("heading", { name: en.items.questLoot }).query()).toBeNull();
-  await view.unmount();
 });
 
 test("two quests without a journal title each get a numbered group, so no name repeats", async () => {
-  await i18nReady;
   const other = "A0000000-00000000-00000000-00000002";
   const third = "A0000000-00000000-00000000-00000003";
   const untitled = Schema.decodeSync(LootFile)({
@@ -164,7 +158,7 @@ test("two quests without a journal title each get a numbered group, so no name r
     ],
     quests: [{ id: other }, { id: third }],
   });
-  const view = await render(
+  await render(
     <OpenQuest value={(quest) => () => quest}>
       <ContainerContents
         details={{ file, container: file.containers[0]! }}
@@ -180,17 +174,7 @@ test("two quests without a journal title each get a numbered group, so no name r
       number,
     });
   for (const number of ["1", "2"]) {
-    await expect
-      .element(
-        page.getByRole("button", {
-          name: fill(en.catalog.questLinkOf, {
-            label: fill(en.catalog.questLink, { name: en.gwent.unnamedQuest }),
-            owner: section(number),
-          }),
-          exact: true,
-        }),
-      )
-      .toBeVisible();
+    await expect.element(questLink(en.gwent.unnamedQuest, section(number))).toBeVisible();
     await expect
       .element(
         page.getByRole("button", {
@@ -200,5 +184,4 @@ test("two quests without a journal title each get a numbered group, so no name r
       )
       .toBeVisible();
   }
-  await view.unmount();
 });

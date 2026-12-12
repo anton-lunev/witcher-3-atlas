@@ -113,7 +113,9 @@ test.each(TABS)(
     const panel = await openTab(name);
     const outer = box(panel);
     const tools = toolsOf(panel);
-    expect(tools.length).toBeGreaterThan(1);
+    const first = name === en.filters.heading ? panel.querySelector('[role="meter"]') : tools[0];
+    expect(first, name).toBeTruthy();
+    near(box(first!).top - outer.top, INSET, `${name} top inset`);
     for (const tool of tools) {
       near(box(tool).height, CONTROL, `${tool.textContent} height`);
       const label = tool.querySelector("input, [role=radio]") ?? tool;
@@ -143,23 +145,20 @@ test.each(TABS)(
     }
     const last = toolsBottom(panel);
     const next = Math.min(...tops(panel, last));
-    near(next - last, ruledBetween(panel, last, next) ? 2 * RULE + 1 : BLOCK, "tools to content");
+    if (
+      name === en.gwent.checklist.heading ||
+      name === en.items.browse.tab ||
+      name === en.monster.browse.tab
+    ) {
+      expect(box(panel.querySelector("p.w3-type-counter")!).top).toBe(next);
+      near(next - last, BLOCK, `${name} tools to count`);
+    } else {
+      near(next - last, ruledBetween(panel, last, next) ? 2 * RULE + 1 : BLOCK, "tools to content");
+    }
   },
 );
 
-test("every tab starts one inset below the panel top, including the Filters completion meter", async () => {
-  await page.viewport(1440, 900);
-  await openApp("/fixture-land");
-  for (const name of TABS) {
-    const panel = await openTab(name);
-    const first =
-      name === en.filters.heading ? panel.querySelector('[role="meter"]') : toolsOf(panel)[0];
-    expect(first, name).toBeTruthy();
-    near(box(first ?? panel).top - box(panel).top, INSET, `${name} top inset`);
-  }
-});
-
-test("a count line stands one block gap under its tools, at one size and colour in every tab", async () => {
+test("count lines share the same inset, type and colour across tabs", async () => {
   await page.viewport(1440, 900);
   await openApp("/fixture-land");
   const looks = new Set<string>();
@@ -173,8 +172,6 @@ test("a count line stands one block gap under its tools, at one size and colour 
     near(box(count).left, box(panel).left + INSET, name);
     expect(style.fontSize).toBe("20px");
     expect(style.fontWeight).toBe("400");
-    const top = box(count).top;
-    near(top - toolsBottom(panel), BLOCK, `${name} tools to count`);
   }
   expect([...looks]).toHaveLength(1);
 });
@@ -575,8 +572,7 @@ test.each(sizes)(
 );
 
 test("touch fields, selects and check rows in every tab have room for their labels", async () => {
-  await page.viewport(390, 844);
-  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await touch();
   await openApp("/fixture-land");
   for (const name of [
     en.filters.heading,

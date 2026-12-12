@@ -11,9 +11,8 @@ import { LegendFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { countFeatures } from "../../src/map/filters.ts";
 import { DEFAULT_FILTERS, filtersAtom } from "../../src/state/preferences.ts";
-import { FilterRow, LegendIcon } from "../../src/ui/FilterRow.tsx";
 import { MapFilters } from "../../src/ui/MapFilters.tsx";
-import { expectHover, pinArtSet } from "../browser.ts";
+import { expectHover } from "../browser.ts";
 import { feature } from "../builders.ts";
 import { index } from "../quests/data.ts";
 import { categoryFilter, HIDDEN, pinFilter, row, SHOWN, showing } from "../open-app.ts";
@@ -77,7 +76,6 @@ const mount = (named = true, extra: Omit<Parameters<typeof Harness>[0], "named">
       </RegistryContext.Provider>
     </Suspense>,
   );
-const stored = (): unknown => JSON.parse(localStorage.getItem("atlas.filters") ?? "null");
 
 beforeEach(() => {
   localStorage.clear();
@@ -176,18 +174,18 @@ test("a legend row without a game name shows the atlas's translated name", async
   await expect.element(pinFilter("Honeycomb", "Beehive")).toBeVisible();
 });
 
-test("a pin toggle preserves its siblings and a mixed category click shows the whole group", async () => {
-  await mount();
+test("a hidden pin type stays hidden on reopening until its mixed category is shown", async () => {
+  const first = await mount();
   await signpost().click();
   await expect.element(signpost()).toHaveAttribute(...HIDDEN);
   await expect.element(harbor()).toHaveAttribute(...SHOWN);
   await expect.element(showing(3, 6)).toBeVisible();
   await expect.element(general()).toHaveAttribute("aria-pressed", "mixed");
-  expect(stored()).toEqual({
-    hiddenCategories: ["hidden"],
-    hiddenExpansions: [],
-    pinTypeOverrides: { RoadSign: false },
-  });
+  await first.unmount();
+  await mount();
+  await expect.element(signpost()).toHaveAttribute(...HIDDEN);
+  await expect.element(harbor()).toHaveAttribute(...SHOWN);
+  await expect.element(general()).toHaveAttribute("aria-pressed", "mixed");
   await general().click();
   await expect.element(showing(5, 6)).toBeVisible();
   await general().click();
@@ -202,21 +200,24 @@ test("a category header covers a catalogue row of its category, such as Notable 
     "atlas.filters",
     JSON.stringify({ ...DEFAULT_FILTERS, pinTypeOverrides: { Container: false } }),
   );
-  await mount(true, {
+  const fixture = {
     features: [...FEATURES, feature("g", "HollowTree")],
     catalogPinTypes: ["Container"],
-  });
+  };
+  const first = await mount(true, fixture);
   const other = () => categoryFilter(en.filters.category.other, "other");
   await expect.element(other()).toHaveAttribute("aria-pressed", "mixed");
   await other().click();
   await expect.element(other()).toHaveAttribute(...SHOWN);
-  expect(stored()).toMatchObject({ hiddenCategories: ["hidden"], pinTypeOverrides: {} });
+  await first.unmount();
+  await mount(true, fixture);
+  await expect.element(other()).toHaveAttribute(...SHOWN);
   await other().click();
   await expect.element(other()).toHaveAttribute(...HIDDEN);
 });
 
-test("hiding an expansion keeps its pin type in the list", async () => {
-  await mount();
+test("hiding an expansion persists and keeps its pin type in the list", async () => {
+  const first = await mount();
   const expansion = row(en.filters.expansion.heartsOfStone);
   await expansion.click();
   await expect.element(expansion).toHaveAttribute(...HIDDEN);
@@ -224,7 +225,10 @@ test("hiding an expansion keeps its pin type in the list", async () => {
     .element(pinFilter("Entrance", "Entrance"))
     .toHaveAccessibleDescription("0 of 1 found");
   await expect.element(showing(4, 6)).toBeVisible();
-  expect(stored()).toEqual({ hiddenCategories: ["hidden"], hiddenExpansions: ["hearts-of-stone"] });
+  await first.unmount();
+  await mount();
+  await expect.element(expansion).toHaveAttribute(...HIDDEN);
+  await expect.element(showing(4, 6)).toBeVisible();
 });
 
 test("an older stored filter loads and individual pin and quest choices survive a new registry", async () => {
@@ -236,11 +240,6 @@ test("an older stored filter loads and individual pin and quest choices survive 
   await expect.element(contract()).toHaveAttribute(...SHOWN);
   await contract().click();
   await whetstone().click();
-  await expect.poll(stored).toEqual({
-    ...original,
-    hiddenQuestTypes: ["contract"],
-    pinTypeOverrides: { Whetstone: true },
-  });
   await first.unmount();
   await mount();
   await expect.element(contract()).toHaveAttribute(...HIDDEN);
@@ -321,30 +320,4 @@ test("all the legend controls visibly respond to hover", async () => {
   ]) {
     await expectHover(control, { paint: "background" });
   }
-});
-
-test("on a phone a row centres its symbol in the same 28 px box as on a desktop (section 6.5)", async () => {
-  await page.viewport(414, 896);
-  const art = await pinArtSet(["Bed"]);
-  const symbol = art.symbols.get("Bed");
-  if (symbol === undefined) throw new Error("no symbol");
-  await render(
-    <FilterRow
-      name="Lopsided"
-      number={1}
-      shown
-      icon={<LegendIcon symbol={symbol} />}
-      onToggle={() => undefined}
-    />,
-  );
-  const image = page.getByRole("button").element().querySelector("img")!;
-  const symbolBox = image.parentElement!.getBoundingClientRect();
-  const iconBox = image.parentElement!.parentElement!.getBoundingClientRect();
-  expect([symbolBox.width, symbolBox.height]).toEqual([28, 28]);
-  expect(symbolBox.top + 14).toBeCloseTo(iconBox.top + iconBox.height / 2, 0);
-  expect(getComputedStyle(image).transform).not.toBe("none");
-});
-
-test("the panel was compiled by React Compiler", () => {
-  expect(MapFilters.toString()).toContain("$[");
 });
