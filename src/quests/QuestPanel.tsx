@@ -167,7 +167,7 @@ export function QuestRow(props: {
   // The quest the game tracks carries the journal's selection mark (docs/ui.md 6.24, Journal).
   readonly tracked?: boolean | undefined;
   readonly failed?: boolean | undefined;
-  readonly onSelect: () => void;
+  readonly onSelect: (button: HTMLElement) => void;
 }): ReactNode {
   const { t } = useTranslation();
   const description = [props.details, props.tracked ? t("save.tracked") : undefined]
@@ -175,7 +175,7 @@ export function QuestRow(props: {
     .join(" · ");
   return (
     <Button
-      onClick={props.onSelect}
+      onClick={(event) => props.onSelect(event.currentTarget)}
       title={props.title}
       aria-label={props.label ?? props.title}
       aria-description={description === "" ? undefined : description}
@@ -373,19 +373,25 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
   const filter = useAtomValue(journalFilterAtom);
   const listing = props.selected === undefined;
   const scroller = useRef<HTMLDivElement>(null);
-  const returnTo = useRef<{ quest: QuestId; top: number }>(undefined);
+  const returnTo = useRef<{ quest: QuestId; offset: number; detail: number }>(undefined);
   useLayoutEffect(() => {
     const saved = returnTo.current;
     const box = scroller.current;
-    if (!listing || saved === undefined || box === null) return;
+    if (saved === undefined || box === null) return;
+    if (props.selected !== undefined) {
+      if (props.selected === saved.quest) box.scrollTop = saved.detail;
+      else returnTo.current = undefined;
+      return;
+    }
     const button = box.querySelector<HTMLButtonElement>(
       `[data-quest-row="${CSS.escape(saved.quest)}"] button`,
     );
     if (button === null) return;
-    box.scrollTop = saved.top;
+    // A translation can reorder the list and wrap the tools above it.
+    box.scrollTop +=
+      button.getBoundingClientRect().top - box.getBoundingClientRect().top - saved.offset;
     if (document.activeElement === document.body) button.focus({ preventScroll: true });
-    returnTo.current = undefined;
-  }, [listing]);
+  }, [props.selected]);
   const everyResult = useOptionalDataAtom(listing && view.allRegions, allQuestsAtom);
   const everyRegion = successOf(everyResult);
   const everyFailed = view.allRegions && isSettledFailure(everyResult);
@@ -516,13 +522,16 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
                       expansion={row.quest.expansion}
                       tracked={source?.trackedQuest === row.quest.id}
                       failed={failedOf(source, questProgressKey(row.quest.id))}
-                      onSelect={() => {
+                      onSelect={(button) => {
                         if (row.region !== props.quests.region)
                           props.onSelect(row.quest.id, row.region);
                         else {
                           returnTo.current = {
                             quest: row.quest.id,
-                            top: scroller.current?.scrollTop ?? 0,
+                            offset:
+                              button.getBoundingClientRect().top -
+                              (scroller.current?.getBoundingClientRect().top ?? 0),
+                            detail: 0,
                           };
                           props.onSelect(row.quest.id);
                         }
@@ -586,6 +595,11 @@ export function QuestPanel(props: QuestPanelProps): ReactNode {
     >
       <div
         ref={scroller}
+        onScroll={(event) => {
+          const saved = returnTo.current;
+          if (saved !== undefined && saved.quest === props.selected)
+            saved.detail = event.currentTarget.scrollTop;
+        }}
         data-part="quest-scroll"
         className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto w3-scroll"
       >

@@ -206,7 +206,7 @@ import { useLayout } from "../ui/layout.ts";
 import { HALF, LeftPanel, MapTopRow, PanelTabs, PEEK, type PanelTab } from "../ui/MapPanels.tsx";
 import type { PanelSheetProps } from "../ui/PanelSheet.tsx";
 import { EntryDialog } from "../seo/EntryDialog.tsx";
-import { loadItemDialog, loadItemPanels, loadBestiary, loadEntry } from "../ui/prepare.ts";
+import { loadItemDialog, loadItemPanels, loadEntry } from "../ui/prepare.ts";
 import { getLoadedPanelSheet, loadPanelSheet } from "../ui/panel-sheet-loader.ts";
 import { FollowPlayer } from "../saves/FollowPlayer.tsx";
 import { useCopyLink } from "../state/useCopyLink.ts";
@@ -214,12 +214,8 @@ import { CopyLinkStatus } from "../ui/CopyLinkStatus.tsx";
 import { PlayerMarker } from "../saves/PlayerMarker.tsx";
 
 // One lazy chunk for item browsing, item sources and merchant/container details.
-const LazyItemBrowser = lazy(() => loadItemPanels().then((mod) => ({ default: mod.ItemBrowser })));
 const LazyMonsterEntry = lazy(() => loadEntry().then((mod) => ({ default: mod.MonsterEntry })));
 const LazyItemDialog = lazy(() => loadItemDialog().then((mod) => ({ default: mod.ItemDialog })));
-const LazyBestiaryBrowser = lazy(() =>
-  loadBestiary().then((mod) => ({ default: mod.BestiaryBrowser })),
-);
 const LazyItemSourcesPanel = lazy(() =>
   loadItemPanels().then((mod) => ({ default: mod.ItemSourcesPanel })),
 );
@@ -416,8 +412,6 @@ function RegionPage(): ReactNode {
   const [lowerOnClose, setLowerOnClose] = useState(false);
   const [shownCard, setShownCard] = useState<string>();
   const [panelOpen, setPanelOpen] = useAtom(panelOpenAtom);
-  const [itemsSeen, setItemsSeen] = useState(false);
-  const [bestiarySeen, setBestiarySeen] = useState(false);
   const leftTabs = useRef<HTMLDivElement>(null);
   const leftPanelBox = useRef<HTMLDivElement>(null);
   const journalPanel = useRef<HTMLDivElement>(null);
@@ -675,7 +669,11 @@ function RegionPage(): ReactNode {
   const gwent = successOf(gwentResult);
   const tabsOpen = desktop ? desktopPanelOpen : shownTab !== "card";
   const rows = useOptionalDataAtom(tabsOpen && leftTab === "items", searchAtom);
-  const displayedTab = usePanelSwap(
+  const {
+    current: displayedTab,
+    ItemBrowser,
+    BestiaryBrowser,
+  } = usePanelSwap(
     leftTab,
     tabsOpen,
     (leftTab === "items" && rows._tag === "Initial") ||
@@ -1050,9 +1048,7 @@ function RegionPage(): ReactNode {
         });
   // Hidden tabs stay mounted (docs/ui.md 9.2), but the Items code loads on the tab's first visit.
   const itemsShown = desktop ? desktopPanelOpen && leftTab === "items" : shownTab === "items";
-  if (itemsShown && !itemsSeen) setItemsSeen(true);
-  if (bestiaryShown && !bestiarySeen) setBestiarySeen(true);
-  const filtersShown = desktop ? desktopPanelOpen && leftTab === "filters" : shownTab === "filters";
+  const filtersShown = tabsOpen && displayedTab === "filters";
   // The legend's summary counts everything drawn: pins, catalogue layers and quest marks.
   const shownPin = (pin: Feature, pinFilters: Filters) =>
     isVisible(pin, pinFilters) &&
@@ -1524,29 +1520,27 @@ function RegionPage(): ReactNode {
   const cardKinds = placeKinds(itemFound, search.sel, gwent);
   const setGiven = givenAt(shownSet, search.sel);
   const browser = (shown: boolean) =>
-    !itemsSeen ? null : (
-      <Suspense
-        fallback={
-          <p role="status" className="w3-wait p-2.5 text-w3-body w3-type-body">
-            {t("items.browse.loading")}
-          </p>
-        }
-      >
-        <LazyItemBrowser
-          shown={shown}
-          strings={strings}
-          chosen={itemFound?.kind === "card" ? undefined : itemName}
-          onChoose={(name) => {
-            // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
-            if (layout === "sheet") moveSheet(PEEK);
-            openItem(name);
-          }}
-          onShowOnMap={(names) => {
-            if (layout === "sheet") moveSheet(PEEK);
-            openItems(names);
-          }}
-        />
-      </Suspense>
+    ItemBrowser === undefined ? (
+      shown ? (
+        <p role="status" className="w3-wait p-2.5 text-w3-body w3-type-body">
+          {t("items.browse.loading")}
+        </p>
+      ) : null
+    ) : (
+      <ItemBrowser
+        shown={shown}
+        strings={strings}
+        chosen={itemFound?.kind === "card" ? undefined : itemName}
+        onChoose={(name) => {
+          // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
+          if (layout === "sheet") moveSheet(PEEK);
+          openItem(name);
+        }}
+        onShowOnMap={(names) => {
+          if (layout === "sheet") moveSheet(PEEK);
+          openItems(names);
+        }}
+      />
     );
   const loadingItem = (
     <p
@@ -1556,15 +1550,15 @@ function RegionPage(): ReactNode {
       {t("items.loading")}
     </p>
   );
-  const bestiary = !bestiarySeen ? null : (
-    <Suspense
-      fallback={
+  const bestiary =
+    BestiaryBrowser === undefined ? (
+      bestiaryShown ? (
         <p role="status" className="w3-wait p-2.5 text-w3-body">
           {t("monster.browse.loading")}
         </p>
-      }
-    >
-      <LazyBestiaryBrowser
+      ) : null
+    ) : (
+      <BestiaryBrowser
         shown={bestiaryShown}
         index={monsters.index}
         failed={monsters.failed}
@@ -1573,8 +1567,7 @@ function RegionPage(): ReactNode {
         onEntry={openEntry}
         onChoose={(entry) => openMonster(entry, true)}
       />
-    </Suspense>
-  );
+    );
   const sourcePanel = (className: string) =>
     monsterId !== undefined ? (
       <OpenQuest value={questOpener}>

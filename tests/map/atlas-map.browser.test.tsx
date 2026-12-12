@@ -110,11 +110,26 @@ test("the overview and adjacent zooms respect the manifest and the two-tile idle
   expect(adjacentTiles(FINER, [0, 0], 2)).toHaveLength(1);
 });
 
+test("the coarsest view draws its tile once and live reduced motion disables new fades", async () => {
+  const requested = recordImages();
+  const { map } = await mount({ camera: { x: 0, y: 0, res: 8 } });
+  expect(requested.filter((url) => url === firstTile(BOTH))).toHaveLength(1);
+  const layer = map.getLayers().item(0);
+  const source: unknown = layer instanceof TileLayer ? layer.getSource() : undefined;
+  if (!(source instanceof ImageTile)) throw new Error("Expected a tile source");
+  const tile = source.getTile(1, 0, 0, 1, map.getView().getProjection());
+  expect(tile?.getAlpha("test", 1)).toBeLessThan(1);
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  expect(tile?.getAlpha("test", 2)).toBe(1);
+  expect(source.getTile(1, 0, 1, 1, map.getView().getProjection())?.getAlpha("test", 1)).toBe(1);
+});
+
 test("only tiles the manifest lists are requested", async () => {
   const requested = recordImages();
   await mount({ camera: { x: 0, y: 0, res: 4 } });
   expect([...new Set(requested)].sort()).toEqual([
-    "/data/regions/fixture-land/tiles/regional-0000000000000000/0/0/0.webp",
     "/data/regions/fixture-land/tiles/regional-0000000000000000/1/0/0.webp",
     "/data/regions/fixture-land/tiles/regional-0000000000000000/1/0/1.webp",
     "/data/regions/fixture-land/tiles/regional-0000000000000000/1/1/1.webp",

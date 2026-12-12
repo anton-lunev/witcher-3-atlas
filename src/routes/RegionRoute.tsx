@@ -4,7 +4,7 @@ import { useGuide } from "../seo/page-atoms.ts";
 import { SeoArticle } from "../seo/SeoArticle.tsx";
 import { PAGE_GUTTER } from "../ui/classes.ts";
 import { useHydrated } from "../ui/hydrated.ts";
-import { RegionPending } from "../ui/RegionPending.tsx";
+import { RegionPending, RegionFrame } from "../ui/RegionPending.tsx";
 import { loadMap } from "../ui/prepare.ts";
 
 const regionApi = getRouteApi("/$region");
@@ -28,7 +28,9 @@ export function RegionRoute(): ReactNode {
         <Suspense fallback={<RegionPending />}>
           <LazyRegion />
         </Suspense>
-      ) : null}
+      ) : guide?.body === undefined ? null : (
+        <RegionFrame name={guide.body.heading} />
+      )}
       {hydrated || guide?.body === undefined ? null : (
         <div
           className={`${PAGE_GUTTER} flex justify-center pb-12 [@media(scripting:enabled)]:hidden`}

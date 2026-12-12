@@ -2,10 +2,10 @@ import { load } from "ol/Image";
 import TileLayer from "ol/layer/Tile";
 import type { Projection } from "ol/proj";
 import ImageTile from "ol/source/ImageTile";
+import Tile from "ol/Tile";
 import TileState from "ol/TileState";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { baseMap, layerExtent, tileGridFor, tileUrl, type AvailableLayer } from "./region.ts";
-import { prefersReducedMotion } from "./motion.ts";
 import { isListedTile } from "./tile-path.ts";
 
 // Decode off the main thread without creating an ImageBitmap copy, so newly loaded tiles do not stall drawImage.
@@ -29,12 +29,13 @@ const KIND = "kind";
 // Returning null would show the coarser stand-in tile there. `getTile` is an override, not @api: recheck on an ol upgrade past 10.11.0.
 class ListedTiles extends ImageTile {
   readonly #layer: AvailableLayer;
+  readonly #alpha: Tile["getAlpha"];
 
   constructor(layer: AvailableLayer, baseUrl: string, projection: Projection, overview = false) {
     super({
       projection,
       tileGrid: tileGridFor(layer, overview),
-      transition: overview || prefersReducedMotion() ? 0 : 150,
+      transition: overview ? 0 : 150,
       wrapX: false,
       // Its own `Image`, without `crossOrigin`: the `url` option would set it to
       // "anonymous", and the tiles are same-origin.
@@ -46,6 +47,10 @@ class ListedTiles extends ImageTile {
       },
     });
     this.#layer = layer;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    this.#alpha = function (this: Tile, id, time) {
+      return reduced.matches ? 1 : Tile.prototype.getAlpha.call(this, id, time);
+    };
   }
 
   override getTile(...args: Parameters<ImageTile["getTile"]>): ReturnType<ImageTile["getTile"]> {
@@ -54,7 +59,7 @@ class ListedTiles extends ImageTile {
     if (tile !== null && !isListedTile(this.#layer, z, x, y)) {
       tile.setState(TileState.LOADED);
       tile.getAlpha = () => 1;
-    }
+    } else if (tile !== null) tile.getAlpha = this.#alpha;
     return tile;
   }
 }

@@ -4,6 +4,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { SearchIcon, XIcon } from "lucide-react";
 import {
   Activity,
+  use,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -14,7 +15,18 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { LeftTab } from "../state/preferences.ts";
-import { useTabIntent } from "./prepare.ts";
+import { RegistryContext } from "@effect/atom-react";
+import {
+  activeLocaleAtom,
+  catalogStringsAtom,
+  itemCatalogAtom,
+  pinSymbolsAtom,
+  bestiaryAtom,
+  lootAtom,
+} from "../data/atlas-data.ts";
+import { onIntent } from "../data/prefetch.ts";
+import { gwentAtom } from "../gwent/gwent-data.ts";
+import { loadBestiary, prepareItem, warm } from "./prepare.ts";
 import { CONTROL_FRAME } from "./classes.ts";
 
 // The panels below 64 rem: one top row over the map, and the card, filters, journal and Gwent cards
@@ -90,6 +102,24 @@ export function MapTopRow(props: {
   );
 }
 
+function useTabIntent() {
+  const registry = use(RegistryContext);
+  return (id: LeftTab) =>
+    onIntent(() => {
+      if (id === "gwent") registry.get(gwentAtom);
+      else if (id === "items") {
+        prepareItem(registry);
+        registry.get(itemCatalogAtom);
+        registry.get(catalogStringsAtom(registry.get(activeLocaleAtom)));
+      } else if (id === "bestiary") {
+        warm(loadBestiary());
+        registry.get(pinSymbolsAtom);
+        registry.get(bestiaryAtom);
+        registry.get(lootAtom);
+      }
+    });
+}
+
 export function PanelTabs(props: {
   readonly value: PanelTab;
   readonly pending?: LeftTab | undefined;
@@ -118,7 +148,9 @@ export function PanelTabs(props: {
   return (
     <Tabs
       value={props.value}
-      onValueChange={(tab) => {
+      onValueChange={(tab, details) => {
+        // The controlled selection waits for the requested panel to be readable.
+        if (tab === "items" || tab === "bestiary" || tab === "gwent") details.cancel();
         if (tab !== null) props.onValueChange(tab);
       }}
       className="flex min-h-0 flex-1 flex-col gap-2.5"
@@ -190,6 +222,7 @@ export function PanelTabs(props: {
         </TabsPanel>
       )}
       <KeptPanel
+        pending={props.pending !== undefined}
         value="quests"
         shown={props.value === "quests"}
         onFocus={props.onPanelFocus}
@@ -199,6 +232,7 @@ export function PanelTabs(props: {
         {props.quests}
       </KeptPanel>
       <KeptPanel
+        pending={props.pending !== undefined}
         value="filters"
         shown={props.value === "filters"}
         className={scroll}
@@ -208,6 +242,7 @@ export function PanelTabs(props: {
       </KeptPanel>
       {props.gwent === undefined ? null : (
         <KeptPanel
+          pending={props.pending !== undefined}
           value="gwent"
           shown={props.value === "gwent"}
           className={scroll}
@@ -218,6 +253,7 @@ export function PanelTabs(props: {
       )}
       {props.items === undefined ? null : (
         <KeptPanel
+          pending={props.pending !== undefined}
           value="items"
           shown={props.value === "items"}
           className={scroll}
@@ -228,6 +264,7 @@ export function PanelTabs(props: {
       )}
       {props.bestiary === undefined ? null : (
         <KeptPanel
+          pending={props.pending !== undefined}
           value="bestiary"
           shown={props.value === "bestiary"}
           className={scroll}
@@ -238,6 +275,7 @@ export function PanelTabs(props: {
       )}
       {props.guide === undefined ? null : (
         <KeptPanel
+          pending={props.pending !== undefined}
           value="guide"
           shown={props.value === "guide"}
           className={scroll}
@@ -294,6 +332,7 @@ export function LeftPanel(props: {
   );
   const panel = (id: LeftTab, content: ReactNode) => (
     <KeptPanel
+      pending={props.pending !== undefined}
       value={id}
       shown={props.open && id === value}
       data-map-cover="left"
@@ -307,7 +346,8 @@ export function LeftPanel(props: {
     // agent's choice of the closed panel's tab has to be a change to reopen it.
     <Tabs
       value={props.open ? value : null}
-      onValueChange={(next) => {
+      onValueChange={(next, details) => {
+        if (next === "items" || next === "bestiary" || next === "gwent") details.cancel();
         // The bridge puts a closed panel back to no tab after it looked behind one.
         if (next === null) {
           if (props.open) props.onChoose(value);
@@ -342,15 +382,23 @@ export function LeftPanel(props: {
 // it renders at idle priority (docs/ui.md 9.2, Hidden tabs).
 function KeptPanel({
   shown,
+  pending,
   children,
   ...rest
 }: Omit<ComponentProps<typeof TabsPanel>, "children"> & {
   readonly shown: boolean;
+  readonly pending: boolean;
   readonly children: ReactNode;
 }): ReactNode {
   const panel = useRef<HTMLDivElement>(null);
   return (
-    <TabsPanel ref={panel} keepMounted {...rest}>
+    <TabsPanel
+      ref={panel}
+      keepMounted
+      {...rest}
+      inert={shown && pending}
+      aria-busy={(shown && pending) || undefined}
+    >
       <Activity mode={shown ? "visible" : "hidden"}>
         <KeptScroll panel={panel}>{children}</KeptScroll>
       </Activity>

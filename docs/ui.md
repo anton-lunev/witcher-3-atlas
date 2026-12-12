@@ -1183,7 +1183,7 @@ Below 64 rem names draw at 0.8 of their size (`--w3-map-label-scale`, 18.4 px fo
 
 The map starts with the region name and a single-tile regional overview where available. Its first complete render releases the overview. A missing tile stays transparent even during a crossfade. The journal remembers the row and scroll offset when opening a quest in this region. Back restores focus if it would otherwise fall to the page.
 
-**Speculative requests.** Hover, keyboard focus and touch can start the same requests the destination will read. The browser must be online. Where it exposes network hints, Save-Data, a network rank below 4G or at most 2 Mbps disables speculation. That cutoff excludes the 1.6 Mbps Slow 4G profile. Idle data requests cover herbs and Gwent. After the first complete map frame an idle callback can request at most two listed tiles, one under the centre at each neighbouring zoom. No whole viewport of speculative tiles is fetched.
+**Speculative requests.** Hover and keyboard focus wait for a 100 ms pause. Only the latest destination waits, at most one starts per 500 ms, and leaving or scrolling cancels the wait. A tap starts the requests on activation, so scrolling through links warms none. The browser must be online. Where it exposes network hints, Save-Data, a network rank below 4G or at most 2 Mbps disables speculation. That cutoff excludes the 1.6 Mbps Slow 4G profile. Idle data requests cover herbs and Gwent. After the first complete map frame an idle callback can request at most two listed tiles, one under the centre at each neighbouring zoom. No whole viewport of speculative tiles is fetched.
 
 | What | Duration | Source | Reduced motion |
 |---|---|---|---|

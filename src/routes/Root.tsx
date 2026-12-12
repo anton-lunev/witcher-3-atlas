@@ -76,6 +76,10 @@ export function Root(): ReactNode {
           with it, so it never lies over content. */}
       <div
         onPointerDownCapture={showTouchPress}
+        onPointerCancelCapture={({ target }) => {
+          if (target instanceof Element)
+            target.closest("[data-touch-press]")?.removeAttribute("data-touch-press");
+        }}
         className="group/root flex min-h-dvh flex-col has-[.atlas-map]:pb-8 max-[26rem]:has-[.atlas-map]:pb-12"
       >
         <AppTitle className="sr-only">{t("app.title")}</AppTitle>

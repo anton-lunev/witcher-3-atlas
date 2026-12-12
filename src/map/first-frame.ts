@@ -29,8 +29,16 @@ export function adjacentTiles(
 
 export function showOverview(map: OlMap, region: LoadedRegion) {
   const view = map.getView();
+  const base = baseMap(region.manifest)?.base;
+  const resolution = view.getResolution();
+  const zoom =
+    base && resolution !== undefined ? tileGridFor(base).getZForResolution(resolution) : 0;
+  const level = base?.levels.find((each) => each.z === zoom);
+  // A second copy of level zero doubles its opacity. A coarse underlay bleeds through sparse levels.
   let overview =
-    firstTile(region) === undefined ? undefined : createOverviewLayer(region, view.getProjection());
+    zoom > 0 && level?.absent.length === 0 && firstTile(region) !== undefined
+      ? createOverviewLayer(region, view.getProjection())
+      : undefined;
   overview?.setZIndex(-1);
   overview?.setMap(map);
   let idle: number | undefined;

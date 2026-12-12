@@ -23,7 +23,23 @@ export function RegionPending(): ReactNode {
   const strings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const cover = region === undefined ? undefined : firstTile(region);
   return (
-    <div className="w3-map-pending fixed inset-0 grid place-items-center overflow-hidden">
+    <RegionFrame
+      cover={cover}
+      name={listed === undefined ? t("map.label") : regionName(listed, strings)}
+    />
+  );
+}
+
+export function RegionFrame({
+  cover,
+  name,
+}: {
+  readonly cover?: string | undefined;
+  readonly name: string;
+}): ReactNode {
+  const { t } = useTranslation();
+  return (
+    <div className="w3-map-pending [@media(scripting:none)]:hidden fixed inset-0 grid place-items-center overflow-hidden">
       {cover === undefined ? null : (
         <img
           ref={revealImage}
@@ -38,7 +54,7 @@ export function RegionPending(): ReactNode {
       <div
         className={`${CONTROL_FRAME} ${HEADER_LINE} absolute start-2.5 top-2.5 w-fit max-w-w3-viewport-inner text-w3-control-text w3-type-header lg:start-15`}
       >
-        {listed === undefined ? t("map.label") : regionName(listed, strings)}
+        {name}
       </div>
       <p role="status" className="w3-wait relative w3-glass p-2.5 text-w3-body w3-type-body">
         {t("region.loading")}

@@ -5,17 +5,12 @@ import {
   activeLocaleAtom,
   bestiaryAtom,
   bestiaryStringsAtom,
-  catalogStringsAtom,
-  itemCatalogAtom,
   lootAtom,
-  pinSymbolsAtom,
   regionAtom,
   searchAtom,
 } from "../data/atlas-data.ts";
 import { onIntent } from "../data/prefetch.ts";
 import type { RegionId } from "../data/schema.ts";
-import { gwentAtom } from "../gwent/gwent-data.ts";
-import type { LeftTab } from "../state/preferences.ts";
 import { loadPanelSheet } from "./panel-sheet-loader.ts";
 
 export const loadItemPanels = () => import("../items/lazy-panels.ts");
@@ -51,32 +46,14 @@ export function useRegionIntent() {
 }
 
 export function prepareItem(registry: Registry): void {
-  warm(loadItemPanels());
   registry.get(searchAtom);
+  warm(loadItemPanels());
   registry.get(lootAtom);
 }
 
 export function prepareMonster(registry: Registry): void {
   registry.get(bestiaryAtom);
   registry.get(bestiaryStringsAtom(registry.get(activeLocaleAtom)));
-}
-
-export function useTabIntent() {
-  const registry = use(RegistryContext);
-  return (id: LeftTab) =>
-    onIntent(() => {
-      if (id === "gwent") registry.get(gwentAtom);
-      else if (id === "items") {
-        prepareItem(registry);
-        registry.get(itemCatalogAtom);
-        registry.get(catalogStringsAtom(registry.get(activeLocaleAtom)));
-      } else if (id === "bestiary") {
-        warm(loadBestiary());
-        registry.get(pinSymbolsAtom);
-        registry.get(bestiaryAtom);
-        registry.get(lootAtom);
-      }
-    });
 }
 
 export const entryIntent = onIntent(() => warm(loadEntry()));

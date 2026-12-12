@@ -60,7 +60,7 @@ import { itemParam, parseRegionSearch } from "../state/url.ts";
 import { leftTabAtom, panelOpenAtom, pickedHerbsAtom } from "../state/preferences.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
 import { MONSTER_SYMBOL } from "../monsters/model.ts";
-import { canPrefetch, onIntent } from "../data/prefetch.ts";
+import { cancelIntent, onIntent, queueIntent } from "../data/prefetch.ts";
 import { prepareItem, prepareMonster, prepareRegion } from "./prepare.ts";
 import { QUALITY } from "./item-quality.ts";
 
@@ -580,12 +580,17 @@ export function SearchBox({
       }}
       onHighlight={(id, details) => {
         highlighted.current = id;
-        if (id !== null && details.event instanceof KeyboardEvent && canPrefetch()) {
+        if (details.event instanceof KeyboardEvent && details.event.target instanceof Element) {
+          cancelIntent();
           const row = shownRows.find((each) => each.key === id);
-          if (row !== undefined) prepare(row);
+          if (row !== undefined)
+            queueIntent(details.event.target, () => {
+              if (highlighted.current === id) prepare(row);
+            });
         }
       }}
       onOpenChange={(next, details) => {
+        if (!next) cancelIntent();
         if (details.reason !== "item-press") {
           setOpen(next);
           // The list opens once there are results to show.

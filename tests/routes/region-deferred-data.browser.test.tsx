@@ -106,6 +106,9 @@ describe("deferred herbs.json and gwent.json loading", () => {
     const target = element.firstElementChild ?? element;
     const touch = { bubbles: true, isPrimary: true, pointerType: "touch" };
     target.dispatchEvent(new PointerEvent("pointerdown", touch));
+    target.dispatchEvent(new PointerEvent("pointercancel", touch));
+    expect(element.hasAttribute("data-touch-press")).toBe(false);
+    target.dispatchEvent(new PointerEvent("pointerdown", touch));
     target.dispatchEvent(new PointerEvent("pointerup", touch));
     expect(element.hasAttribute("data-touch-press")).toBe(true);
     await new Promise<number>((resolve) => requestAnimationFrame(resolve));
@@ -123,10 +126,12 @@ describe("deferred herbs.json and gwent.json loading", () => {
     await expect.element(tab).toBeVisible();
     const searches = () => requestedUrls(spy).filter((url) => url === `/${atlas.search}`);
     expect(searches()).toHaveLength(0);
-    tab.element().dispatchEvent(new Event("touchstart", { bubbles: true }));
+    for (const type of ["touchstart", "touchmove", "touchend", "scroll"])
+      tab.element().dispatchEvent(new Event(type, { bubbles: true }));
+    expect(searches()).toHaveLength(0);
+    await tab.hover();
     await expect.poll(searches).toHaveLength(1);
     await expect.element(tab).toHaveAttribute("aria-selected", "false");
-    await tab.hover();
     await tab.click();
     await expect.element(tab).toHaveAttribute("aria-selected", "true");
     expect(searches()).toHaveLength(1);
@@ -148,12 +153,19 @@ describe("deferred herbs.json and gwent.json loading", () => {
       await openApp("/fixture-land");
       const tab = page.getByRole("tab", { name: en.items.browse.heading, exact: true });
       await expect.element(tab).toBeVisible();
+      const herbs = page.getByRole("button", { name: en.catalog.herbs });
+      await expect.element(herbs).toBeVisible();
+      const retained = herbs.element().closest('[role="tabpanel"]')!;
       await tab.click();
       await expect.element(tab).toHaveAttribute("aria-busy", "true");
-      await expect.element(page.getByRole("button", { name: en.catalog.herbs })).toBeVisible();
+      expect(retained.checkVisibility()).toBe(true);
+      expect(retained.hasAttribute("inert")).toBe(true);
+      expect(retained.getAttribute("aria-busy")).toBe("true");
       release();
       await expect.element(tab).toHaveAttribute("aria-selected", "true");
       await expect.element(tab).not.toHaveAttribute("aria-busy");
+      expect(retained.hasAttribute("inert")).toBe(false);
+      expect(retained.hasAttribute("aria-busy")).toBe(false);
     } finally {
       release();
     }
