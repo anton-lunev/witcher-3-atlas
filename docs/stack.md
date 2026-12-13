@@ -21,7 +21,7 @@ Decided 2026-12-07, except where a section gives another date. Versions are the 
 | End-to-end and performance tests | Playwright Test against the built app | `@playwright/test` 1.66.0 |
 | Search | MiniSearch with the atlas's own text normalisation, index built in the browser | `minisearch` 7.2.0 |
 | Keyboard shortcuts | TanStack Hotkeys. Beta. See Keyboard shortcuts | `@tanstack/react-hotkeys` 0.37.0, which pins `@tanstack/hotkeys` 0.49.0 |
-| Package manager | pnpm, settings in `pnpm-workspace.yaml`. See Package manager | `pnpm` 12.26.0 |
+| Package manager | pnpm, settings in `pnpm-workspace.yaml`. See Package manager | `pnpm` 12.29.0 |
 | Extractor and tools | TypeScript files run directly by Node, with `effect/cli` | `@effect/platform-node` 4.2.1, `@effect/vitest` 4.2.1 |
 | Type check with Effect diagnostics | `effect-tsgo tsc` | `@effect/tsgo` 0.76.2 |
 | Type-aware lint | `oxlint --type-aware` | `oxlint-tsgolint` 7.0.2009 |
@@ -406,10 +406,10 @@ Cloudflare Workers Static Assets through Wrangler. `wrangler.json` sets `main` t
 
 ## Package manager
 
-pnpm 12.26.0, the owner's choice on 2026-12-08. It replaced npm 10.8.1, which installed everything up to then. Read from pnpm's 12.x documentation on pnpm.io on 2026-12-08.
+pnpm 12.26.0, the owner's choice on 2026-12-08, updated to 12.29.0 on 2026-12-12. It replaced npm 10.8.1, which installed everything up to then. Read from pnpm's 12.x documentation on pnpm.io on 2026-12-08.
 
-- Version: 12.26.0 was the `latest` tag on 2026-12-08, published 2026-12-02. `next-12` (12.28.0) is not used. The package accepts Node 18 or newer. Everything below was run on Node 26.14.0.
-- Installing pnpm: Node 26 ships no Corepack, and pnpm's CI page says not to use it. pnpm 12 is a native executable. Its installation page recommends installing it through npm on Windows, because Windows Defender can block the standalone script. This machine used `npm install -g pnpm@12.26.0`; this is the only npm command left in the project. On Linux and macOS the standalone script takes the version: `curl -fsSL https://get.pnpm.io/install.sh | env PNPM_VERSION=12.26.0 sh -`. CI uses `pnpm/action-setup` v6.1.1 (2026-11-03).
+- Version: 12.26.0 was the `latest` tag on 2026-12-08, published 2026-12-02; `next-12` (12.28.0) was not used. 12.29.0, published 2026-12-10, carried both the `latest` and `next-12` tags on 2026-12-12. The package accepts Node 18 or newer. Everything below was run on Node 26.14.0.
+- Installing pnpm: Node 26 ships no Corepack, and pnpm's CI page says not to use it. pnpm 12 is a native executable. Its installation page recommends installing it through npm on Windows, because Windows Defender can block the standalone script. This machine used `npm install -g pnpm@12.26.0` (and needs the same with 12.29.0 after the update); this is the only npm command left in the project. On Linux and macOS the standalone script takes the version: `curl -fsSL https://get.pnpm.io/install.sh | env PNPM_VERSION=12.29.0 sh -`. CI uses `pnpm/action-setup` v6.1.1 (2026-11-03).
 - The version is pinned in `package.json` as `devEngines.packageManager`, with `"onFail": "error"`. pnpm's documentation calls the `packageManager` field the legacy form, and its default reaction to a different pnpm is to download the pinned one. With `onFail: "error"`, a different pnpm stops with `ERR_PNPM_BAD_PM_VERSION` and names both versions; checked by pinning 12.25.0 under 12.26.0. pnpm records the pin in a first document of `pnpm-lock.yaml`, under `packageManagerDependencies`.
 - Settings live in `pnpm-workspace.yaml`. pnpm 12 reads only authentication, registry, TLS and proxy settings from `.npmrc`, and nothing from a `pnpm` field in `package.json`, so the old `.npmrc` was removed. The settings:
   - `saveExact: true`, which replaces npm's `save-exact`. Checked: `pnpm add -D ms@2.1.3` and a bare `pnpm add sisteransi` both saved exact versions. A range in the request is kept, so `pnpm add kleur@4` saved `^4.1.5`: always name the exact version;
