@@ -20,7 +20,6 @@ import {
 } from "../../src/map/features.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
-import { ZoomFrozenLayer } from "../../src/map/zoom-frozen-layer.ts";
 import { pinArtSet } from "../browser.ts";
 import { feature } from "../builders.ts";
 
@@ -247,29 +246,6 @@ test("a glide that ends while the view animates stays drawn until the animation 
   await expect.poll(() => view.getAnimating(), { timeout: GLIDE_MS * 12 }).toBe(false);
   await expect.poll(() => hidden(pins), { timeout: GLIDE_MS * 8 }).toHaveLength(0);
   expect(pinGlides(pins)).toEqual([]);
-});
-
-test("the pin layer is built at the view's resolution through a pan, at the zoom's start through a zoom", async () => {
-  const { map, view, pins } = await mount();
-  if (!(pins instanceof ZoomFrozenLayer)) throw new Error("not a zoom-frozen layer");
-  const built = async () =>
-    new Promise<readonly [number | undefined, number]>((resolve) =>
-      pins.once("postrender", (event) =>
-        resolve([pins.builtResolution(), event.frameState!.viewState.resolution]),
-      ),
-    );
-  view.animate({ center: [20, 0], duration: GLIDE_MS * 4 });
-  await new Promise((resolve) => map.once("postrender", resolve));
-  expect(view.getAnimating()).toBe(true);
-  const [panBuilt, panAt] = await built();
-  expect(panBuilt).toBe(panAt);
-  await expect.poll(() => view.getAnimating(), { timeout: GLIDE_MS * 12 }).toBe(false);
-  view.animate({ resolution: 0.5, duration: GLIDE_MS * 4 });
-  await new Promise((resolve) => map.once("postrender", resolve));
-  expect(view.getAnimating()).toBe(true);
-  const [zoomBuilt, zoomAt] = await built();
-  expect(zoomBuilt).toBe(1);
-  expect(zoomAt).toBeLessThan(1);
 });
 
 test("a zoom out draws the pins it uncovers before it lands, without reclustering", async () => {

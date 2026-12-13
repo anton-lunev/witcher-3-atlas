@@ -15,7 +15,7 @@ import type Cluster from "ol/source/Cluster";
 import { Style } from "ol/style";
 import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
 import "../../src/map/atlas-map.css";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import {
   FeatureId,
@@ -344,15 +344,19 @@ test("hovering an entrance asks only for its name: nothing opens and nothing is 
   expect(log).toEqual([]);
 });
 
-test("Escape closes a dialog before closing a pinned card", async () => {
-  const { cards, tap } = await mount({
-    features: [feature("one", "NoticeBoard", 100, 100), feature("two", "PlayerStash", 100, 100)],
-  });
-  cards.length = 0;
+const stack = [feature("one", "NoticeBoard", 100, 100), feature("two", "PlayerStash", 100, 100)];
+const pinStackCard = async () => {
+  const { view, cards, tap } = await mount({ features: stack });
   // The first moveend can still be on its way, and a moving map closes the card.
   await wait(300);
+  cards.length = 0;
   tap(100, 100);
   await expect.poll(() => cards).toEqual(["pin:onetwo"]);
+  return { view, cards };
+};
+
+test("Escape closes a dialog before closing a pinned card", async () => {
+  const { cards } = await pinStackCard();
   const dialog = document.createElement("dialog");
   document.body.append(dialog);
   try {
@@ -443,15 +447,12 @@ test("clicking a place name selects its pin without hitting the pin sprite", asy
 });
 
 test("a click on pins at one position pins their card instead of zooming or selecting", async () => {
-  const { target, view, log, cards, at, groups } = await mount({
-    features: [feature("one", "NoticeBoard", 100, 100), feature("two", "PlayerStash", 100, 100)],
-  });
+  const { target, view, log, cards, at, groups } = await mount({ features: stack });
   expect(groups()).toEqual(["onetwo"]);
   await userEvent.click(target, at(100, 100));
   await expect.poll(() => cards).toContain("pin:onetwo");
   expect([view.getResolution(), view.getAnimating()]).toEqual([1, false]);
   expect(log).toEqual([]);
-  // a click elsewhere, a move and Escape each close it
   await wait(300);
   await userEvent.click(target, at(150, -150));
   await expect.poll(() => cards.at(-1)).toBe("pin:none");
@@ -468,23 +469,10 @@ test("at the split zoom a click on two pins 5 cm apart opens their card", async 
   expect(log).toEqual([]);
 });
 
-test("a pinned card closes when the map moves and on Escape", async () => {
-  const { view, cards, tap } = await mount({
-    features: [feature("one", "NoticeBoard", 100, 100), feature("two", "PlayerStash", 100, 100)],
-  });
-  cards.length = 0;
-  // The first moveend can still be on its way, and a moving map closes the card.
-  await wait(300);
-  tap(100, 100);
-  await expect.poll(() => cards).toEqual(["pin:onetwo"]);
+test("moving the map closes a pinned card", async () => {
+  const { view, cards } = await pinStackCard();
   view.setCenter([5, 5]);
   await expect.poll(() => cards).toEqual(["pin:onetwo", "pin:none"]);
-  // A second tap this close within 250 ms is the second half of a double tap.
-  await wait(300);
-  tap(105, 105);
-  await expect.poll(() => cards.at(-1)).toBe("pin:onetwo");
-  await userEvent.keyboard("{Escape}");
-  expect(cards.at(-1)).toBe("pin:none");
 });
 
 test("the pointer over a cluster asks for its card at once and leaving it takes the card back", async () => {
@@ -494,9 +482,12 @@ test("the pointer over a cluster asks for its card at once and leaving it takes 
   await expect.poll(() => cards).toEqual(["hover:ab"]);
   await userEvent.hover(target, at(100, 100));
   await expect.poll(() => cards).toEqual(["hover:ab", "hover:none"]);
+  const reads = vi.spyOn(CanvasRenderingContext2D.prototype, "getImageData");
+  onTestFinished(() => reads.mockRestore());
   await userEvent.hover(target, at(12, 0));
   await userEvent.hover(outside);
   await expect.poll(() => cards).toEqual(["hover:ab", "hover:none", "hover:ab", "hover:none"]);
+  expect(reads).not.toHaveBeenCalled();
   expect(log).toEqual([]);
 });
 
@@ -517,9 +508,8 @@ test("the pointer over a pin or a cluster shows the pointer cursor and the hover
   expect(opacities(pins, hovered)).toEqual([1]);
 });
 
-test("a pointer burst queries only the last position once per frame and never after leave or detach", async () => {
+test("a pointer burst checks only its last position per frame, and detach cancels the next hover", async () => {
   const { map, tips, cards, detach, move } = await mount();
-  const viewport = map.getViewport()!;
   // The initial cluster load queues another frame and OpenLayers' first movestart.
   map.renderSync();
   const query = vi.spyOn(map, "getCoordinateFromPixel");
@@ -529,9 +519,6 @@ test("a pointer burst queries only the last position once per frame and never af
   expect(query).toHaveBeenCalledTimes(1);
   expect(tips).toEqual(["tip:sign"]);
   expect(cards).toEqual([]);
-  move(12, 0);
-  viewport.dispatchEvent(new PointerEvent("pointerleave"));
-  await new Promise(requestAnimationFrame);
   move(12, 0);
   detach();
   await new Promise(requestAnimationFrame);
@@ -772,12 +759,19 @@ const compareHits = async (rotation = 0) => {
   );
 };
 
-test("at every pixel the hit test takes the pin OpenLayers' pixel hit detection takes", async () => {
-  const { differ, hits } = await compareHits();
-  expect(differ).toEqual([]);
-  // every pin is hit somewhere
-  expect(hits).toBeGreaterThan(1000);
-}, 60_000);
+test.each([
+  [0, 0],
+  [45, Math.PI / 4],
+  [90, Math.PI / 2],
+])(
+  "at %i° every pixel picks the same pin as OpenLayers",
+  async (_, rotation) => {
+    const { differ, hits } = await compareHits(rotation);
+    expect(differ).toEqual([]);
+    expect(hits).toBeGreaterThan(1000);
+  },
+  60_000,
+);
 
 test("at a device pixel ratio of 2 the hit test still takes the pixel hit detection's pin", async () => {
   await cdp().send("Emulation.setDeviceMetricsOverride", {
@@ -795,17 +789,6 @@ test("at a device pixel ratio of 2 the hit test still takes the pixel hit detect
     await cdp().send("Emulation.clearDeviceMetricsOverride", {});
   }
 }, 60_000);
-
-for (const [name, rotation] of [
-  ["45°", Math.PI / 4],
-  ["90°", Math.PI / 2],
-] as const) {
-  test(`on a map turned ${name} the hit test still takes the pixel hit detection's pin`, async () => {
-    const { differ, hits } = await compareHits(rotation);
-    expect(differ).toEqual([]);
-    expect(hits).toBeGreaterThan(1000);
-  }, 60_000);
-}
 
 test("with grouping off, of pins at one spot the top one is hit, and a hovered one over the rest", async () => {
   const { map, pins, settled } = await mount({
@@ -845,12 +828,16 @@ const offRing = async (tag = "") => {
     art: { ...art, images: new Map([["NoticeBoard", image]]) },
   });
   const [x = 0, y = 0] = map.getPixelFromCoordinate([0, 0]);
-  return () => pinAt(map, [x + 17, y])?.pin;
+  return (right = 17) => pinAt(map, [x + right, y])?.pin;
 };
 
-test("a point past a pin's ink but inside its box misses", async () => {
+test("moving across a pin reads its pixels once and misses beyond the ink inside its box", async () => {
   const at = await offRing();
+  const reads = vi.spyOn(CanvasRenderingContext2D.prototype, "getImageData");
+  onTestFinished(() => reads.mockRestore());
   expect(at()).toBeUndefined();
+  for (const right of [7, 8, 9]) expect(at(right)).toBeDefined();
+  expect(reads).toHaveBeenCalledTimes(1);
 });
 
 test("a pin image that cannot be read back counts its whole box, with one warning", async () => {

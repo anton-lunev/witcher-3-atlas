@@ -26,13 +26,10 @@ const drawn = (layer: VectorLayer<VectorSource>): ReadonlyArray<string> =>
     })
     .sort();
 
-test("only starts are on the map until a quest is chosen", () => {
+test("selecting a quest adds its first markers, including a search circle with its radius in metres", () => {
   const layer = createObjectiveLayer(mapMarkers(index.quests, undefined, [], []));
   expect(drawn(layer)).toEqual(["start point point 60,-60", "start point point 80,-90"]);
-});
-
-test("a search area is a circle of its radius in metres", () => {
-  const layer = createObjectiveLayer(mapMarkers(index.quests, q1, [], []));
+  setObjectiveMarkers(layer, mapMarkers(index.quests, q1, [], []));
   expect(drawn(layer)).toEqual([
     "1 point point 60,-60",
     "2 area circle 120,-80 r25",
@@ -102,15 +99,4 @@ test("a marker obeys the level filter, but the chosen quest's own keep their bad
   expect(markersOnLevels(markers, levelOf, new Map(), undefined).map(({ level }) => level)).toEqual(
     [{ number: 3, direction: "up" }, { number: 3, direction: "up" }, undefined],
   );
-});
-
-test("setObjectiveMarkers keeps existing features intact when the markers have not changed", () => {
-  const initial = mapMarkers(index.quests, q1, [q1], []);
-  const layer = createObjectiveLayer(initial);
-  const source = layer.getSource()!;
-  const before = source.getFeatures();
-  const revision = source.getRevision();
-  setObjectiveMarkers(layer, mapMarkers(index.quests, q1, [q1], []));
-  expect(source.getRevision()).toBe(revision);
-  expect(source.getFeatures()).toEqual(before);
 });

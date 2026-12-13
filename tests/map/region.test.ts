@@ -129,6 +129,15 @@ test("a tile URL exists only inside a level's range and outside its absent list"
   expect(tileUrl(painted, BASE, 4, 0, 0)).toBeUndefined(); // no such level
   expect(tileUrl(minimap, BASE, 5, 9, 2)).toBeUndefined(); // a level this manifest does not list
   expect(tileUrl(painted, BASE, 0, -1, 0)).toBeUndefined();
+  expect(tileUrl(minimap, BASE, 6, 18, 4)).toBe(
+    "/data/regions/velen-novigrad/tiles/outdoor-fedcba9876543210/6/18/4.webp",
+  );
+  expect(tileUrl(minimap, BASE, 6, 43, 30)).toBeDefined();
+  const empty = {
+    ...PAINTED,
+    levels: [{ z: 0, minX: 0, maxX: -1, minY: 0, maxY: -1, absent: [] }],
+  };
+  expect(tileUrl(availableLayers(manifestOf([empty]))[0]!, BASE, 0, 0, 0)).toBeUndefined();
 });
 
 test("a layer with one resolution has a one-level grid, zoom limits from that resolution and tiles only at z = 0", () => {

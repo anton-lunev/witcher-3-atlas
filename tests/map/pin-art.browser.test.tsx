@@ -92,20 +92,6 @@ const loaded = async (ratio: number): Promise<PinArtSet | undefined> => {
   return AsyncResult.getOrThrow(registry.get(atom));
 };
 
-test("a live art atom survives collections between visits to its region", async () => {
-  serve(FILES);
-  const requested = answerImages(() => false);
-  const art = await loaded(1);
-  const first = pinArtAtom(REGION, 1);
-  for (let i = 0; i < 3; i++) {
-    await cdp().send("HeapProfiler.collectGarbage");
-    expect(pinArtAtom(REGION, 1.5)).toBe(first);
-    expect(AsyncResult.getOrThrow(registry.get(pinArtAtom(REGION, 1.5)))).toBe(art);
-  }
-  expect(requested).toHaveLength(3);
-  expect(pinArtAtom(REGION, 2)).not.toBe(first);
-});
-
 test("only the pictures of the region's pin types are decoded, at the ratio asked for", async () => {
   serve(FILES);
   const requested = answerImages(() => false);
@@ -145,8 +131,11 @@ test("container, herb and merchant map pictures decode before any full loot requ
 test("a ratio change gives a set of that ratio's files, and one that picks the same files loads nothing", async () => {
   serve(FILES);
   const requested = answerImages(() => false);
-  const first = await loaded(1);
-  expect(await loaded(1.1)).toBe(first);
+  await loaded(1);
+  await loaded(1.1);
+  await cdp().send("HeapProfiler.collectGarbage");
+  await loaded(1.5);
+  expect(requested).toHaveLength(3);
   await loaded(3);
   expect(requested.filter((url) => url.includes("RoadSign"))).toEqual([
     "/data/pins/RoadSign-map-1.0000000000000000.svg",

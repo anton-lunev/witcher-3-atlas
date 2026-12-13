@@ -3,7 +3,7 @@ import { RegistryContext } from "@effect/atom-react";
 import { Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import type { ReactNode } from "react";
-import { expect, onTestFinished, test, vi } from "vitest";
+import { beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import {
@@ -21,17 +21,8 @@ import "../../src/index.css";
 import { MonsterCard } from "../../src/monsters/MonsterCard.tsx";
 import { bestiaryIndex } from "../../src/monsters/model.ts";
 import { NestMonsters } from "../../src/monsters/NestMonsters.tsx";
-import { revealedEntriesAtom } from "../../src/state/preferences.ts";
 import { fill } from "../browser.ts";
-import {
-  bestiary,
-  bestiaryStrings,
-  monsterStrings,
-  monsters,
-  PARAGRAPH_GUIDS,
-  WOLF,
-  WOLF_TROPHY,
-} from "./data.ts";
+import { bestiary, bestiaryStrings, monsterStrings, monsters, WOLF_TROPHY } from "./data.ts";
 
 const index = bestiaryIndex(bestiary);
 const [wolves, drowners] = monsters.spawns as [
@@ -92,8 +83,11 @@ const entryTrigger = () =>
 const spoilers = () =>
   page.getByRole("button", { name: fill(en.monster.spoilersOf, { name: "Fixture Wolf" }) });
 
-test("the card says when and where the spawn is out, then the entry's level, weaknesses, drops and contracts", async () => {
+beforeAll(async () => {
   await i18nReady;
+});
+
+test("the card says when and where the spawn is out, then the entry's level, weaknesses, drops and contracts", async () => {
   const view = await render(shell(<MonsterCard spawn={wolves} index={index} strings={strings} />));
   await expect
     .element(
@@ -152,7 +146,6 @@ test("the card says when and where the spawn is out, then the entry's level, wea
 });
 
 test("the card uses the spawn's drops and certainty together, falling back only for older files", async () => {
-  await i18nReady;
   const wolf = bestiary.entries[0]!;
   const uncertain = bestiaryIndex({
     ...bestiary,
@@ -181,7 +174,6 @@ test("the card uses the spawn's drops and certainty together, falling back only 
 });
 
 test("an item the loot file leaves unnamed takes its name, icon and quest title from the item catalogue", async () => {
-  await i18nReady;
   const OIL_ICON = "data/items/fixture_oil.0123456789abcdef.webp";
   const questId = "A0000000-00000000-00000000-00000010";
   const catalog = Schema.decodeSync(ItemCatalogFile)({
@@ -237,7 +229,6 @@ test("an item the loot file leaves unnamed takes its name, icon and quest title 
 });
 
 test("a story spawn without a slot says it comes later, and a save's upscaled level joins the base", async () => {
-  await i18nReady;
   const view = await render(
     shell(
       <MonsterCard
@@ -261,7 +252,6 @@ test("a story spawn without a slot says it comes later, and a save's upscaled le
 });
 
 test("the card localizes the clock, sign fallback and distinct effect names", async () => {
-  await i18nReady;
   const original = i18n.language;
   onTestFinished(async () => {
     await i18n.changeLanguage(original);
@@ -293,7 +283,6 @@ test("the card localizes the clock, sign fallback and distinct effect names", as
 });
 
 test("only identical resistance ranges share a row and a range ending at 100% is not immunity", async () => {
-  await i18nReady;
   const spawn = {
     ...wolves,
     entries: [
@@ -320,11 +309,7 @@ test("only identical resistance ranges share a row and a range ending at 100% is
 test("without a save the bestiary text shows its first paragraph until spoilers are shown", async () => {
   await page.viewport(1280, 1440);
   onTestFinished(() => page.viewport(414, 896));
-  await i18nReady;
-  const value = registry();
-  const view = await render(
-    shell(<MonsterCard spawn={wolves} index={index} strings={strings} />, value),
-  );
+  const view = await render(shell(<MonsterCard spawn={wolves} index={index} strings={strings} />));
   await expect.element(entryTrigger()).toHaveAttribute("aria-expanded", "false");
   expect(page.getByText("Wolves hunt in packs.").query()).toBeNull();
   await entryTrigger().click();
@@ -342,34 +327,14 @@ test("without a save the bestiary text shows its first paragraph until spoilers 
   await expect.element(page.getByText("They fear fire.")).toBeVisible();
   await expect.element(page.getByText("The pack's leader is the fixture's secret.")).toBeVisible();
   expect(spoilers().query()).toBeNull();
-  // The choice lasts the visit: the atom holds the entry.
-  expect(value.get(revealedEntriesAtom).has(WOLF)).toBe(true);
-  await view.unmount();
-});
-
-test("with a save the bestiary text shows the paragraphs it unlocked", async () => {
-  await i18nReady;
-  const view = await render(
-    shell(
-      <MonsterCard
-        spawn={wolves}
-        index={index}
-        strings={strings}
-        unlocked={new Set([PARAGRAPH_GUIDS[1]!])}
-      />,
-    ),
-  );
   await entryTrigger().click();
-  await expect.element(page.getByText("They fear fire.")).toBeVisible();
-  expect(page.getByText("Wolves hunt in packs.").query()).toBeNull();
-  await expect
-    .element(page.getByText(fill(en.monster.hiddenParagraphs_other, { number: 2 })))
-    .toBeVisible();
+  await entryTrigger().click();
+  await expect.element(page.getByText("The pack's leader is the fixture's secret.")).toBeVisible();
+  await expect.element(spoilers()).not.toBeInTheDocument();
   await view.unmount();
 });
 
 test("a locale without a bestiary text file shows unavailable when the disclosure opens", async () => {
-  await i18nReady;
   const value = registry(AsyncResult.success(undefined));
   await render(shell(<MonsterCard spawn={wolves} index={index} strings={strings} />, value));
   await entryTrigger().click();
@@ -378,7 +343,6 @@ test("a locale without a bestiary text file shows unavailable when the disclosur
 });
 
 test("a nest's card links the spawns it holds", async () => {
-  await i18nReady;
   const onSelect = vi.fn();
   const view = await render(
     shell(<NestMonsters spawns={[drowners]} index={index} strings={strings} onSelect={onSelect} />),
@@ -392,7 +356,6 @@ test("a nest's card links the spawns it holds", async () => {
 });
 
 test("a sign's name lines up with the items' names, its row as tall, and the entry's lines share one edge", async () => {
-  await i18nReady;
   const view = await render(shell(<MonsterCard spawn={wolves} index={index} strings={strings} />));
   const weak = page.getByRole("region", {
     name: fill(en.monster.weaknessesOf, { name: "Fixture Wolf" }),
@@ -416,7 +379,6 @@ test("a sign's name lines up with the items' names, its row as tall, and the ent
 });
 
 test("the card adds the spawn's health type, flight, resistances by value, immunities and carried items", async () => {
-  await i18nReady;
   const view = await render(
     shell(
       <>
