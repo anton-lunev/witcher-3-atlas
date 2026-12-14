@@ -25,7 +25,7 @@ export const CAP_TRIM = "[text-box:trim-both_cap_alphabetic]";
 
 // 44 px tall on a touch screen, the touch target of docs/ui.md section 10.
 export const FILTER_CONTROL =
-  "cursor-pointer bg-w3-list-band transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:after:visible pointer-coarse:min-h-11";
+  "cursor-pointer bg-w3-list-band transition-colors ease-out not-data-disabled:hover:bg-w3-row-hover not-data-disabled:hover:text-w3-bright focus-visible:after:visible pointer-coarse:min-h-11";
 
 // A heading inside a group, such as Container kinds under Containers.
 export function FilterHeader(props: { readonly name: string }): ReactNode {

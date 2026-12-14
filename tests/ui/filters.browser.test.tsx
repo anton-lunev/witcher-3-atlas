@@ -15,6 +15,7 @@ import { FilterSection } from "../../src/ui/FilterSection.tsx";
 import { MapFilters } from "../../src/ui/MapFilters.tsx";
 import { expectHover, fill } from "../browser.ts";
 import { feature } from "../builders.ts";
+import { transitionsDone } from "../contrast/paint.ts";
 import { index } from "../quests/data.ts";
 import { categoryFilter, HIDDEN, pinFilter, row, SHOWN, showing } from "../open-app.ts";
 
@@ -363,24 +364,31 @@ test("Other leaves merchant filters in other regions and Wild loot unchanged", a
   });
 });
 
-// Inside a UI SDK toolbar a disabled toggle stays focusable, so it carries aria-disabled, not the
-// native attribute: a `disabled:` variant never matched it.
-test("a disabled group eye inside its toolbar is drawn in the disabled colour", async () => {
-  await render(
-    <RegistryContext.Provider value={AtomRegistry.make()}>
-      <FilterSection id="probe" name="Probe" shown={false} onShownChange={() => {}} disabled>
-        <p>row</p>
-      </FilterSection>
-      <span data-testid="disabled-ink" className="text-w3-disabled">
-        ink
-      </span>
-    </RegistryContext.Provider>,
-  );
-  const eye = page.getByRole("button", {
-    name: en.filters.groupToggle.replace("{{name}}", "Probe").replace("{{id}}", "probe"),
-  });
-  await expect.element(eye).toHaveAttribute("aria-disabled", "true");
-  const ink = getComputedStyle(page.getByTestId("disabled-ink").element()).color;
-  expect(getComputedStyle(eye.element()).color).toBe(ink);
-  expect(getComputedStyle(eye.element()).cursor).toBe("default");
-});
+// Toolbar toggles stay focusable when disabled, so :disabled never matches them.
+test.each([false, "mixed", true] as const)(
+  "a disabled group eye keeps its disabled colour (shown %s)",
+  async (shown) => {
+    await render(
+      <RegistryContext.Provider value={AtomRegistry.make()}>
+        <FilterSection id="probe" name="Probe" shown={shown} onShownChange={() => {}} disabled>
+          <p>row</p>
+        </FilterSection>
+        <span data-testid="disabled-ink" className="text-w3-disabled">
+          ink
+        </span>
+      </RegistryContext.Provider>,
+    );
+    const eye = categoryFilter("Probe", "probe");
+    await expect.element(eye).toHaveAttribute("aria-disabled", "true");
+    const ink = getComputedStyle(page.getByTestId("disabled-ink").element()).color;
+    const button = eye.element();
+    const icon = button.querySelector("svg")!;
+    expect(getComputedStyle(icon).color).toBe(ink);
+    expect(getComputedStyle(button).cursor).toBe("default");
+    const background = getComputedStyle(button).backgroundColor;
+    await eye.hover();
+    await transitionsDone(button);
+    expect(getComputedStyle(icon).color).toBe(ink);
+    expect(getComputedStyle(button).backgroundColor).toBe(background);
+  },
+);
