@@ -1939,7 +1939,7 @@ function RegionPage(): ReactNode {
           data-map-cover="left"
           className={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
         >
-          {sourcePanel("max-h-w3-source-desktop overflow-y-auto overscroll-y-contain")}
+          {sourcePanel("max-h-w3-source-desktop overflow-y-auto overscroll-y-contain w3-scroll")}
         </div>
       )}
       {/* While a view shows, its panel takes the tabs' place (docs/ui.md 6.22); hidden
@@ -2111,7 +2111,7 @@ function RegionPage(): ReactNode {
       >
         {topRow}
         <ProgressNotice />
-        {sourcePanel("max-h-[45svh] shrink-0 overflow-y-auto")}
+        {sourcePanel("max-h-[45svh] shrink-0 overflow-y-auto w3-scroll")}
         {panels}
       </aside>
     ) : (
@@ -2121,7 +2121,7 @@ function RegionPage(): ReactNode {
       >
         {topRow}
         <ProgressNotice className="w3-glass p-1 text-center" />
-        {sourcePanel(cn("max-h-[35svh] overflow-y-auto", snap === HALF && "mr-13.5"))}
+        {sourcePanel(cn("max-h-[35svh] overflow-y-auto w3-scroll", snap === HALF && "mr-13.5"))}
       </div>
     );
   const phoneAfter = (

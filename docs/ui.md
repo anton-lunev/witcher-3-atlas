@@ -1055,6 +1055,8 @@ The highlight layer draws the entry's local spawn pins and each linked nest once
 
 Bestiary uses the Items tab's select and row styling with one glass frame around the panel. The browser tests measure the filter controls, row edges and the icon and text centres to within 0.5 px at 1440 × 900 and 390 × 844. The agent test sets each browser filter and exercises entry choice, map fit, share, region links, spoiler controls and close.
 
+The monster view, like the item views that take the same place, scrolls with the panels' thin themed scrollbar (`w3-scroll`) instead of the 15 px system one (owner, 2026-12-14, design review B6).
+
 ### 6.30 Bestiary preview and full entry
 
 The row opens the map view. Its only secondary control is the information button. Full entry lives in the preview and in the map view. Hovering the row, focusing it with the keyboard, or tapping the 44 px information button opens a UI SDK popover. The button also gives a keyboard or bridge user a way to open it explicitly. The preview aligns to the row's right on desktop and goes above or below it in the phone sheet. Its 22 rem width leaves room for both actions in English, and they wrap in a longer translation. The popover mounts on the document body with the panel glass of section 4.2, outside the browser’s glass. Its edge touches the row so the pointer can cross into it. The portrait, family, level, health, weaknesses and total spawn site count identify the entry. Every weakness shows its name, with the item icon beside it when available. The three largest resistances by absolute endpoint include vulnerabilities. Full entry opens the journal and Show on map opens the row’s map view. Unplaced monsters have no preview map action.

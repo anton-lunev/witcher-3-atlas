@@ -340,6 +340,17 @@ test("the filters stay through a visit to another region's view", async () => {
   expect(row(en.monster.browse.unnamed).query()).toBeNull();
 });
 
+test("the monster view scrolls with the panels' thin themed scrollbar", async () => {
+  await page.viewport(1440, 400);
+  await openApp(`/fixture-land?monster=${WOLF}`);
+  const view = page.getByRole("region", { name: heading(wolf) });
+  await expect.element(view).toBeVisible();
+  const box = view.element();
+  await expect.poll(() => box.scrollHeight > box.clientHeight).toBe(true);
+  expect(getComputedStyle(box).scrollbarWidth).toBe("thin");
+  expect(getComputedStyle(box).scrollbarColor).not.toBe("auto");
+});
+
 test("a region link in the view stacks its name over its count on one left edge, as the item view's do", async () => {
   await openApp(`/fixture-land?monster=${WOLF}`);
   const view = page.getByRole("region", { name: heading(wolf) });
