@@ -51,6 +51,7 @@ export interface FrameStats {
   readonly p95: number;
   readonly p99: number;
   readonly longest: number;
+  readonly longFrames: number;
   readonly dropped: number;
 }
 
@@ -61,6 +62,7 @@ export function frameStats(deltas: ReadonlyArray<number>): FrameStats {
     p95: round(percentile(deltas, 95)),
     p99: round(percentile(deltas, 99)),
     longest: round(Math.max(0, ...deltas)),
+    longFrames: deltas.filter((delta) => delta > FRAME_MS * 2).length,
     dropped: sum(
       deltas.map((delta) => (delta > FRAME_MS * 1.5 ? Math.round(delta / FRAME_MS) - 1 : 0)),
     ),
