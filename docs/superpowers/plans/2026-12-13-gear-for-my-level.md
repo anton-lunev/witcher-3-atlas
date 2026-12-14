@@ -100,3 +100,41 @@
 ### After the lane (controller, not the implementer)
 
 - Astra review of the branch; then a real-data extract and check by the controller: counts per group at levels 10, 24 and 40; three items checked against the tooltip rule by hand; screenshot at the owner's save level.
+
+## Part 2 (2026-12-13): compare with my gear
+
+Spec: the design's "Addendum, 2026-12-13: compare with my gear". Same Global Constraints. Extra Review Focus:
+
+6. An equipped item whose saved abilities include one the shipped table lacks: its stats are unknown, so its slot shows no differences and dims nothing (never a wrong number). Test in Task 4.
+7. A save in version 64 and one in 68 (attribute and tag layouts differ): both keep the equipped items' abilities. Test in Task 4.
+8. Two equipped items of one name with different saved abilities (an inventory holds both): the one in the slot (by unique ID) is compared. Test in Task 4.
+
+### Task 4: The equipped items' stats
+
+**Files:**
+- Modify: `src/saves/formats/sav3.ts` (keep each equipped item's saved abilities: names with counts), `src/saves/decode.ts`, the save snapshot schema in `src/data/schema.ts` (`equipped[*].abilities`, optional so old snapshots decode), the extractor (a small ability table file listed in `atlas.json`, or a field of an existing file the panel already loads; the implementer picks and documents bytes), `docs/data-sources.md` (Save files, Inventory; the ability table)
+- Create: `src/saves/equipped-stats.ts`
+- Test: `tests/saves/equipped-stats.test.ts`, extend the save reader tests (`tests/saves/*`) with fixture saves
+
+**Interfaces:**
+- Produces: `equippedStats(definition: ItemFacts, saved: ReadonlyMap<string, number>, table: AbilityTable): ReadonlyArray<ItemStat> | undefined` — undefined when a saved ability is missing from the table (Review Focus 6); `type AbilityTable = ReadonlyMap<string, ReadonlyArray<{ attribute: string; base?: { min: number; max: number }; mult?: { min: number; max: number } }>>`.
+
+- [ ] Step 1: failing tests: a fixture save (v64 and v68, Review Focus 7) with an equipped armour carrying `autogen_armor_base` ×1 and `autogen_armor_armor` ×14 keeps those counts; two same-name items, the slot's by unique ID wins (Review Focus 8); `equippedStats` sums definition and saved abilities as the tooltip sums them (base and none types add; mult scales) and gives the armour the game shows at that level; an unknown ability gives undefined.
+- [ ] Step 2: run — FAIL. Step 3: implement. Step 4: `pnpm check` — PASS. Step 5: commit "Read equipped items' stats from the save".
+
+### Task 5: The comparison in the panel and the tooltip
+
+**Files:**
+- Modify: `src/items/GearForLevel.tsx`, the item tooltip and item view stat lines (find with `grep -rn "stats" src/ui src/items --include=*.tsx`), en/ru strings, agent snapshot, `docs/ui.md` (the panel's section and the tooltip section)
+- Test: extend `tests/items/gear-for-level.browser.test.tsx`; a tooltip comparison test beside the existing tooltip tests
+
+**Interfaces:**
+- Consumes: `equippedStats` (Task 4), `gearGroups` rows (Task 2).
+- Produces: `statDifference(row: GearRow, equipped: number | undefined): { min: number; max: number } | undefined`.
+
+- [ ] Step 1: failing tests with a fixture save: rows show "+48" in the gain colour and "−12" in the loss colour, a range "+20 to +48"; the top line lists the equipped items; the tooltip shows per-stat differences and a stat only the equipped item has as a loss; dimming for every known equipped item; no differences and no top line without a save or in "Manual marks only"; an unknown equipped item (Review Focus 6) shows no difference in its slot.
+- [ ] Step 2: run — FAIL. Step 3: implement (colours from docs/ui.md tokens; the game's tooltip comparison colours if the design system has them, else the quest and warning tokens; never new hex values). Step 4: agent test and snapshot, `pnpm check`, e2e once. Step 5: commit "Compare gear with what the save has equipped".
+
+### After part 2 (controller)
+
+- Astra review; a Claude check of `equippedStats` on the owner's saves (counts only: equipped items whose stats compute, and three compared by hand with the game's rule); screenshot.
