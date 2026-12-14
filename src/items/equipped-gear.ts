@@ -12,7 +12,7 @@ import type {
   LootFile,
   SearchItem,
 } from "../data/schema.ts";
-import { equippedStats, type AbilityTable } from "../saves/equipped-stats.ts";
+import { equippedStats, rollOf, type AbilityTable } from "../saves/equipped-stats.ts";
 import { saveLabelKey } from "../saves/save-store.ts";
 import { shownSaveAtom } from "../saves/save-view.ts";
 
@@ -117,7 +117,12 @@ export const equippedAtom = Atom.family((category: string) =>
     const table = get(tableAtom);
     const stats =
       definition && worn.abilities
-        ? equippedStats(definition, new Map(worn.abilities), table)
+        ? equippedStats(
+            definition,
+            new Map(worn.abilities),
+            table,
+            worn.seed === undefined ? undefined : rollOf(worn.seed),
+          )
         : undefined;
     const main = stats?.find((s) => s.attribute === primaryStat(category));
     return { item: worn.item, stats, main, table, level: get(levelAtom).value };

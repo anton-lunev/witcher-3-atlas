@@ -1,12 +1,26 @@
-import { OTHER_METAL, itemStat } from "../data/item-details.ts";
+import { OTHER_METAL, itemStat, rounded, shownStat } from "../data/item-details.ts";
 import type { AbilityStat, ItemFacts, ItemStat } from "../data/schema.ts";
 
 export type AbilityTable = ReadonlyMap<string, ReadonlyArray<AbilityStat>>;
 
+type Range = { readonly min: number; readonly max: number };
+
+// docs/data-sources.md, Rolled values: Hugo Elias's integer noise of the copy's seed.
+export function rollOf(seed: number): number {
+  const n = (seed << 13) ^ seed;
+  const cubic = (Math.imul(Math.imul(n, n), 15731) + 789221) | 0;
+  return ((Math.imul(n, cubic) + 1376312589) & 0x7fffffff) / 2 ** 31;
+}
+
+const at = (range: Range, end: "min" | "max" | number) =>
+  typeof end === "number" ? range.min + end * (range.max - range.min) : range[end];
+
+// With `roll` (from `rollOf`) every rolled attribute takes the copy's value as the game shows it.
 export function equippedStats(
   definition: ItemFacts,
   saved: ReadonlyMap<string, number>,
   table: AbilityTable,
+  roll?: number,
 ): ReadonlyArray<ItemStat> | undefined {
   const { scaling, statParts } = definition;
   const stats = new Map(definition.stats.map((stat) => [stat.attribute, stat]));
@@ -68,16 +82,29 @@ export function equippedStats(
       });
     }
   }
+  const attackPower = (attribute: string) =>
+    definition.category === "crossbow" && attribute === "attack_power";
+  const rolled = new Map<string, number>();
   for (const { attribute, nameStringId, base, mult, add } of totals.values()) {
     const stat = stats.get(attribute);
-    const value = (end: "min" | "max") =>
-      definition.category === "crossbow" && attribute === "attack_power"
-        ? mult[end]
-        : ((stat?.[end] ?? 0) + base[end]) * (1 + mult[end]) + add[end];
+    const value = (end: "min" | "max" | number) =>
+      attackPower(attribute)
+        ? at(mult, end)
+        : ((stat === undefined ? 0 : at(stat, end)) + at(base, end)) * (1 + at(mult, end)) +
+          at(add, end);
     const min = value("min");
     const max = value("max");
     if (min === 0 && max === 0) stats.delete(attribute);
-    else stats.set(attribute, itemStat(attribute, nameStringId, min, max));
+    else {
+      stats.set(attribute, itemStat(attribute, nameStringId, min, max));
+      if (roll !== undefined) rolled.set(attribute, value(roll));
+    }
   }
-  return [...stats.values()];
+  if (roll === undefined) return [...stats.values()];
+  return [...stats.values()].map((stat) => {
+    const value = rolled.get(stat.attribute) ?? at(stat, roll);
+    // The atlas compares crossbows by their fractional multiplier instead of bolt damage.
+    const one = attackPower(stat.attribute) ? rounded(value) : shownStat(value, stat.percent);
+    return { ...stat, min: one, max: one };
+  });
 }

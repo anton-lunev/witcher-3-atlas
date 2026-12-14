@@ -43,6 +43,7 @@ export interface SaveRow {
 interface EquippedItem {
   readonly slot: EquipmentSlot;
   readonly item: string;
+  readonly seed: number;
   readonly abilities: ReadonlyArray<readonly [string, number]>;
 }
 
@@ -542,6 +543,7 @@ function readLevel(tree: SaveTree, at: number, end: number): number | undefined 
 }
 
 interface StoredItem extends SaveRow {
+  readonly seed: number;
   readonly uid: number;
   readonly abilitiesAt: number;
 }
@@ -604,6 +606,7 @@ function readItems(
   for (let index = 0; index < count; index++) {
     need(at, 24);
     const item = tree.nameAt(at);
+    const seed = reader.u16(at + 2);
     const flags = reader.u8(at + 4);
     const quantity = reader.u16(at + 17);
     // Attributes: u16 name, u32 value, u8 type each.
@@ -630,7 +633,7 @@ function readItems(
       next += 2;
     }
     need(next, 0);
-    items.push({ item, quantity, uid, abilitiesAt });
+    items.push({ item, quantity, seed, uid, abilitiesAt });
     at = next;
   }
   if (end - at !== 6) {
@@ -689,7 +692,7 @@ function readSlots(
     if (!byUid.has(uid)) {
       reader.fail(`the ${slot} slot holds item ${uid}, which the inventory lacks`, property);
     }
-    const { item, abilitiesAt } =
+    const { item, seed, abilitiesAt } =
       byUid.get(uid) ??
       reader.fail(`the ${slot} slot holds item ${uid}, which two items share`, property);
     const abilities = new Map<string, number>();
@@ -698,7 +701,7 @@ function readSlots(
       const name = tree.nameAt(abilitiesAt + 1 + index * 2);
       abilities.set(name, (abilities.get(name) ?? 0) + 1);
     }
-    equipped.push({ slot, item, uid, abilities: [...abilities] });
+    equipped.push({ slot, item, uid, seed, abilities: [...abilities] });
   }
   if (property !== stop) reader.fail("itemSlots has bytes after its slots", property);
   return equipped;
@@ -761,11 +764,9 @@ function readInventory(
   const worn = new Set(horse?.equipped.map(({ uid }) => uid));
   return {
     items: player.items.map(row),
-    equipped: [...player.equipped, ...(horse?.equipped ?? [])].map(({ slot, item, abilities }) => ({
-      slot,
-      item,
-      abilities,
-    })),
+    equipped: [...player.equipped, ...(horse?.equipped ?? [])].map(
+      ({ slot, item, seed, abilities }) => ({ slot, item, seed, abilities }),
+    ),
     stash: horse?.items.filter(({ uid }) => !worn.has(uid)).map(row),
   };
 }

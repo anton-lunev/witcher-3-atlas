@@ -1,4 +1,5 @@
 import type { Definition, GearFacts, Growth, Scale, StatRange } from "./gear-schema.ts";
+import { shownStat } from "./item-details.ts";
 
 export const MAX_PLAYER_LEVEL = 100;
 export type SourceKind = "found" | "sold" | "crafted";
@@ -159,7 +160,7 @@ export function mainStat(category: string | undefined) {
 
 // The game shows and compares its main stat rounded (`RoundMath`, guiTooltipComponent.ws).
 export const shownMainValue = (category: string | undefined, value: number) =>
-  mainStat(category) ? Math.round(value) : value;
+  mainStat(category) ? shownStat(value) : value;
 
 export const shownMain = (category: string | undefined, range: StatRange): StatRange => ({
   min: shownMainValue(category, range.min),

@@ -50,6 +50,8 @@ export interface SaveFixtureItem {
   readonly name: string;
   readonly quantity: number;
   readonly uid: number;
+  // The u16 that picks the copy's rolled stats; 0x1234 when absent.
+  readonly seed?: number;
   // Version 64 writes at most one tag.
   readonly tags: ReadonlyArray<string>;
   readonly abilities: ReadonlyArray<string>;
@@ -318,7 +320,12 @@ function writeItem(
     throw new Error(`version 64 writes one tag, and ${item.name} has ${item.tags.length}`);
   }
   const flags = spec.saveVersion === 64 && item.tags.length === 1 ? 0x20 : 0;
-  writer.u16(names.id(item.name)).u16(0x1234).u8(flags).u8(0).u8(1);
+  writer
+    .u16(names.id(item.name))
+    .u16(item.seed ?? 0x1234)
+    .u8(flags)
+    .u8(0)
+    .u8(1);
   writer.bytes(new Uint8Array(6));
   writer.u16(names.id("Dye Default")).u16(names.id("dye_default"));
   writer.u16(item.quantity).f32(-1);

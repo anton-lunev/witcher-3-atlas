@@ -31,7 +31,7 @@ export interface GearGroup {
   readonly rows: ReadonlyArray<GearRow>;
 }
 
-// Against an equipped range (a roll the save does not keep) the difference spans both ends.
+// Against an equipped range (a rolled copy in a snapshot without a seed) the difference spans both ends.
 export function statDifference(
   row: GearRow,
   equipped: StatRange | undefined,
