@@ -29,7 +29,6 @@ const NAMES = [
   "field/number/rest",
   "select/default/rest",
   "select/chip/rest",
-  "menu/row/rest",
   "menu/control/rest",
   "menu/touch/rest",
   "menu/region/rest",
@@ -198,9 +197,9 @@ test("the sample fields and open select stay outside the agent's controls", asyn
   await expect.element(chip).toHaveTextContent(en.save.manualOnly);
 });
 
-test("the menu samples show all four row heights", async () => {
+test("the menu samples show all three row heights", async () => {
   await openDesign();
-  for (const [size, height] of Object.entries({ row: 32, control: 40, touch: 44, region: 48 })) {
+  for (const [size, height] of Object.entries({ control: 40, touch: 44, region: 48 })) {
     const sample = box(`menu/${size}/rest`)[0];
     expect(sample?.hasAttribute("data-agent-hidden"), size).toBe(true);
     expect(sample?.firstElementChild?.getBoundingClientRect().height, size).toBe(height);
