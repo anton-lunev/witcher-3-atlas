@@ -55,7 +55,7 @@ export function CardHeader(props: {
       {props.check === undefined ? null : (
         <div className="absolute top-0 left-1 flex">{props.check}</div>
       )}
-      <div className="absolute top-0 right-1 flex">
+      <div data-card-header-actions="" className="absolute top-0 right-1 flex">
         {copy === undefined ? null : <CopyLinkButton name={copy.name} onCopy={copy.onCopy} />}
         {expand === undefined ? null : (
           <HeaderButton label={expand.label} onClick={expand.onToggle}>
