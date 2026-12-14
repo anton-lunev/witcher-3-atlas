@@ -15,6 +15,9 @@ const BAKED_SIDE = 512;
 // The art comes from the coarsest level at least this long on its longest side: a smaller one
 // carries too little of it (Vizima's coarsest level, 128 px across, is blank).
 const LEAST_SIDE = 256;
+// CSS px per mirror canvas px: the blurred mirrors lose nothing drawn coarser, and a full-size fill
+// took 12 ms a frame over a 2560 × 1440 map (docs/ui.md section 6.6, Mirrors).
+const COARSENESS = 4;
 
 type Extent = readonly [number, number, number, number];
 
@@ -140,23 +143,25 @@ class MirrorLayer extends Layer {
     if (pattern === undefined || frameState === null) return null;
     const [west, south, east, north] = this.#extent;
     const [width = 0, height = 0] = frameState.size;
-    const ratio = frameState.pixelRatio;
     // The view never turns (docs/ui.md section 9.5), so the transform is a scale and a shift.
     const [a = 1, , , d = 1, tx = 0, ty = 0] = frameState.coordinateToPixelTransform;
-    const left = (a * west + tx) * ratio;
-    const right = (a * east + tx) * ratio;
-    const top = (d * north + ty) * ratio;
-    const bottom = (d * south + ty) * ratio;
-    const deviceWidth = Math.round(width * ratio);
-    const deviceHeight = Math.round(height * ratio);
-    if (left <= 0 && top <= 0 && right >= deviceWidth && bottom >= deviceHeight) return null;
+    const left = (a * west + tx) / COARSENESS;
+    const right = (a * east + tx) / COARSENESS;
+    const top = (d * north + ty) / COARSENESS;
+    const bottom = (d * south + ty) / COARSENESS;
+    const canvasWidth = Math.ceil(width / COARSENESS);
+    const canvasHeight = Math.ceil(height / COARSENESS);
+    if (left <= 0 && top <= 0 && right * COARSENESS >= width && bottom * COARSENESS >= height)
+      return null;
     const canvas = this.#canvas;
-    if (canvas.width !== deviceWidth || canvas.height !== deviceHeight) {
-      canvas.width = deviceWidth;
-      canvas.height = deviceHeight;
+    if (canvas.width !== canvasWidth || canvas.height !== canvasHeight) {
+      canvas.width = canvasWidth;
+      canvas.height = canvasHeight;
+      canvas.style.width = `${canvasWidth * COARSENESS}px`;
+      canvas.style.height = `${canvasHeight * COARSENESS}px`;
     }
     const drawing = context(canvas);
-    drawing.clearRect(0, 0, deviceWidth, deviceHeight);
+    drawing.clearRect(0, 0, canvasWidth, canvasHeight);
     pattern.setTransform(
       new DOMMatrix([
         (right - left) / this.#art.width,
@@ -169,8 +174,8 @@ class MirrorLayer extends Layer {
     );
     drawing.fillStyle = pattern;
     drawing.beginPath();
-    drawing.rect(0, 0, deviceWidth, deviceHeight);
-    // The hole stops on whole device pixels inside the extent, so the art's soft edge lies over its
+    drawing.rect(0, 0, canvasWidth, canvasHeight);
+    // The hole stops on whole canvas pixels inside the extent, so the art's edge lies over its
     // mirror, never over the map's background.
     const holeLeft = Math.ceil(left);
     const holeTop = Math.ceil(top);
