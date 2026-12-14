@@ -139,6 +139,7 @@ export function zoomOutLimit(manifest: RegionManifest, size: ReadonlyArray<numbe
   if (availableLayers(manifest).length === 0) return maxResolution;
   const [west, south, east, north] = extent;
   const [width = 1, height = 1] = size;
+  if (width <= 0 || height <= 0) return maxResolution;
   return Math.max(maxResolution, (east - west) / width, (north - south) / height);
 }
 

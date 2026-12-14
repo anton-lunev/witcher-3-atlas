@@ -246,6 +246,12 @@ test("the zoom-out limit is cover where the region covers, capped at the coarses
   expect(zoomOutLimit(MANIFEST, [16_300, 16_300])).toBe(maxResolution);
 });
 
+test("a collapsed map keeps a finite zoom limit until both dimensions return", () => {
+  const { maxResolution } = viewLimits(MANIFEST);
+  expect(zoomOutLimit(MANIFEST, [16_300, 0])).toBe(maxResolution);
+  expect(zoomOutLimit(MANIFEST, [0, 16_300])).toBe(maxResolution);
+});
+
 test("a contained region zooms out until it fits whole, even past its coarsest artwork", () => {
   // Vizima's 450 m square with only its 0.2197 m per pixel level
   const vizima = manifestOf(
