@@ -723,6 +723,14 @@ export const ItemFacts = Schema.Struct({
   scaling: Schema.optionalKey(ItemScaling),
   weight: Schema.optionalKey(Schema.Finite),
   price: Schema.optionalKey(Schema.Int),
+  // Where the definition's quality is rolled per copy (docs/data-sources.md, Item tooltip). Absent
+  // before 2026-12-14.
+  rolledQuality: Schema.optionalKey(Schema.Struct({ min: ItemQuality, max: ItemQuality })),
+  // The definition tags the required level reads. Absent before 2026-12-14.
+  levelTags: Schema.optionalKey(Schema.Array(Schema.Literals(["EP1", "OlgierdSabre"]))),
+  // A steel sword's `SilverDamage`, which the tooltip hides and the required level counts. Absent
+  // before 2026-12-14.
+  otherMetal: Schema.optionalKey(Schema.Struct({ min: Schema.Finite, max: Schema.Finite })),
   stats: Schema.Array(ItemStat),
   // Definition contributions before the tooltip folds in a generated range or combines types.
   statParts: Schema.optionalKey(Schema.Array(AbilityStat)),

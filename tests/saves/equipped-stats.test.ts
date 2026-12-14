@@ -1,7 +1,13 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { StringId, type ItemFacts } from "../../src/data/schema.ts";
-import { type AbilityTable, equippedStats, rollOf } from "../../src/saves/equipped-stats.ts";
+import {
+  type AbilityTable,
+  copyLevel,
+  copyQuality,
+  equippedStats,
+  rollOf,
+} from "../../src/saves/equipped-stats.ts";
 import { extractItems } from "../extraction/fixture-atlas.ts";
 
 const { loot, detail } = await extractItems();
@@ -178,4 +184,82 @@ test("the same roll applies before multiplication and repeated steps round only 
   expect(equippedStats(definition, counts, abilities, 0.25)).toEqual([
     { ...part, min: 26, max: 26 },
   ]);
+});
+
+test("the extractor ships a rolled quality, the level tags and a steel sword's hidden silver", () => {
+  expect(detail("Fixture Blade")).toMatchObject({
+    rolledQuality: { min: 1, max: 3 },
+    levelTags: ["EP1"],
+    otherMetal: { min: 1, max: 1 },
+  });
+  const armour = detail("Fixture Armor")!;
+  expect(armour.rolledQuality).toBeUndefined();
+  expect(armour.otherMetal).toBeUndefined();
+});
+
+test("a copy's quality rolls with its stats, or follows the ability the game added", () => {
+  const blade = detail("Fixture Blade")!;
+  const none = new Map<string, number>();
+  // 1 + t × 2, rounded: below a quarter is common, from three quarters magic.
+  expect(copyQuality(blade, none, 0.2)).toBe(1);
+  expect(copyQuality(blade, none, 0.25)).toBe(2);
+  expect(copyQuality(blade, none, 0.74)).toBe(2);
+  expect(copyQuality(blade, none, 0.75)).toBe(3);
+  expect(copyQuality(blade, new Map([["quality_magical_steelsword", 1]]), undefined)).toBe(3);
+  expect(copyQuality(blade, new Map([["quality_masterwork_steelsword", 1]]), undefined)).toBe(2);
+  expect(copyQuality(blade, none, undefined)).toBeUndefined();
+  expect(copyQuality(detail("Fixture Sword")!, none, 0.9)).toBeUndefined();
+});
+
+test("a copy's required level reads its rolled damage, the hidden silver included", () => {
+  const blade = detail("Fixture Blade")!;
+  const none = new Map<string, number>();
+  // Slashing 200 + 40 t and silver 1: ceil(1 + (1 + 201 + 40 t − 7 − 25) / 8) − 1.
+  expect(copyLevel(blade, none, table, 0, 1)).toBe(22);
+  // At t = 0.1625 the sum is 207.5, a half over a step; without the silver it would be 22.
+  expect(copyLevel(blade, none, table, 0.1625, 1)).toBe(23);
+  expect(copyLevel(blade, none, table, 0.5, 3)).toBe(24);
+});
+
+test("a copy's generated damage, quality and tags set its level", () => {
+  const silver = { attribute: "SilverDamage", nameStringId: armor };
+  const definition: ItemFacts = {
+    category: "silversword",
+    scaling: { where: "everywhere", ...silver },
+    statParts: [],
+    stats: [],
+  };
+  const abilities: AbilityTable = new Map([
+    ["autogen_silver_base", [{ ...silver, base: { min: 80, max: 90 } }]],
+    ["autogen_silver_dmg", [{ ...silver, base: { min: 8, max: 10 } }]],
+  ]);
+  const copy = new Map([
+    ["autogen_silver_base", 1],
+    ["autogen_silver_dmg", 22],
+  ]);
+  // 85 + 22 × 9 = 283: ceil(1 + (1 + 283 − 6 − 90) / 10) − 1 = 19; a relic 1 less, from EP1 2.
+  expect(copyLevel(definition, copy, abilities, 0.5, 3)).toBe(19);
+  expect(copyLevel(definition, copy, abilities, 0.5, 4)).toBe(18);
+  expect(copyLevel({ ...definition, levelTags: ["EP1"] }, copy, abilities, 0.5, 4)).toBe(17);
+  expect(copyLevel({ ...definition, levelTags: ["EP1"] }, copy, abilities, 0.5, 3)).toBe(19);
+});
+
+test("armour reads its base armour and a crossbow its attack power multiplier", () => {
+  const part = { attribute: "armor", nameStringId: armor };
+  expect(
+    copyLevel(
+      { category: "armor", stats: [{ ...part, min: 90, max: 100 }] },
+      new Map(),
+      table,
+      0.5,
+      1,
+    ),
+  ).toBe(14);
+  const crossbow: ItemFacts = {
+    category: "crossbow",
+    stats: [],
+    statParts: [{ attribute: "attack_power", nameStringId: armor, mult: { min: 1.35, max: 1.35 } }],
+  };
+  expect(copyLevel(crossbow, new Map(), table, 0, 1)).toBe(10);
+  expect(copyLevel({ category: "trophy", stats: [] }, new Map(), table, 0, 1)).toBeUndefined();
 });

@@ -16,6 +16,7 @@ import {
   type ItemFacts,
   type ItemIconFile,
   type ItemLabels,
+  ItemQuality,
   type ItemRef,
   ItemSetTag,
   type ItemStat,
@@ -84,6 +85,21 @@ function statParts(
     const part = type === "" ? "base" : type;
     return [{ attribute, nameStringId, [part]: { min, max: Math.max(min, max) } }];
   });
+}
+
+const LEVEL_TAGS = ["EP1", "OlgierdSabre"] as const;
+const isQuality = Schema.is(ItemQuality);
+
+// `GetItemQuality` (inventoryComponent.ws) reads the additive part, which a copy rolls once.
+function qualityRange(attributes: ReadonlyArray<AbilityAttribute>) {
+  let min = 0;
+  let max = 0;
+  for (const attribute of attributes) {
+    if (attribute.name !== "quality" || attribute.type !== "add") continue;
+    min += attribute.min;
+    max += Math.max(attribute.min, attribute.max);
+  }
+  return min !== max && isQuality(min) && isQuality(max) ? { min, max } : undefined;
 }
 
 function savedAbilities(
@@ -185,6 +201,11 @@ function itemFacts(
       : context.useKey(definition.descriptionKey);
   const setTag = definition.tags.find(isSetTag);
   const expansion = expansionOf(definition.folder);
+  const rolledQuality = qualityRange(attributes);
+  const levelTags = LEVEL_TAGS.filter(
+    (tag) => levels !== undefined && definition.tags.includes(tag),
+  );
+  const otherMetal = item.category === "steelsword" ? sums.get("SilverDamage") : undefined;
   return {
     category,
     ...(setTag === undefined ? {} : { setTag }),
@@ -198,6 +219,9 @@ function itemFacts(
     ...(definition.price === undefined || definition.price <= 0
       ? {}
       : { price: Math.round(definition.price) }),
+    ...(rolledQuality === undefined ? {} : { rolledQuality }),
+    ...(levelTags.length === 0 ? {} : { levelTags }),
+    ...(otherMetal === undefined ? {} : { otherMetal }),
     stats,
     ...(parts.length === 0 && scaling === undefined ? {} : { statParts: parts }),
     ...(set === undefined ? {} : { set }),

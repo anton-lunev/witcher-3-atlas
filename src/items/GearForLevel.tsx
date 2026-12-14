@@ -100,8 +100,14 @@ export function GearForLevel(props: {
   const name = (id: StringId) => namedItemText(strings, id) ?? "";
   const gear = new Map(
     [...worn].flatMap(([category, piece]) => {
-      const item = props.itemOf(piece.item);
-      if (!item?.nameStringId) return [];
+      const definition = props.itemOf(piece.item);
+      const nameStringId = definition?.nameStringId;
+      if (!nameStringId) return [];
+      const item = {
+        ...definition,
+        nameStringId,
+        quality: piece.copy.quality ?? definition.quality,
+      };
       return [
         [
           category,

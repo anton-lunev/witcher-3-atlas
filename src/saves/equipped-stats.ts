@@ -1,3 +1,4 @@
+import { damageTypes, isSword, mainStat, requiredLevel } from "../data/gear.ts";
 import { OTHER_METAL, itemStat, rounded, shownStat } from "../data/item-details.ts";
 import type { AbilityStat, ItemFacts, ItemStat } from "../data/schema.ts";
 
@@ -107,4 +108,61 @@ export function equippedStats(
     const one = attackPower(stat.attribute) ? rounded(value) : shownStat(value, stat.percent);
     return { ...stat, min: one, max: one };
   });
+}
+
+// docs/data-sources.md, Copy quality and level: the copy's quality rolls with its other attributes;
+// without a seed, the ability the game adds at quality 2 or 3 tells it.
+export function copyQuality(
+  definition: ItemFacts,
+  saved: ReadonlyMap<string, number>,
+  roll: number | undefined,
+): number | undefined {
+  const range = definition.rolledQuality;
+  if (range === undefined) return undefined;
+  if (roll !== undefined) return Math.max(1, shownStat(at(range, roll)));
+  const names = [...saved.keys()];
+  if (names.some((name) => name.startsWith("quality_magical_"))) return 3;
+  if (names.some((name) => name.startsWith("quality_masterwork_"))) return 2;
+  return undefined;
+}
+
+// `GetItemLevel` reads the base values of the copy's damage or armour; a crossbow, its multiplier.
+export function copyLevel(
+  definition: ItemFacts,
+  saved: ReadonlyMap<string, number>,
+  table: AbilityTable,
+  roll: number,
+  quality: number,
+): number | undefined {
+  const { category } = definition;
+  if (category === undefined) return undefined;
+  const part = category === "crossbow" ? "mult" : "base";
+  const attributes =
+    category === "crossbow"
+      ? ["attack_power"]
+      : isSword(category)
+        ? damageTypes(category)
+        : mainStat(category) === undefined
+          ? []
+          : ["armor"];
+  if (attributes.length === 0) return undefined;
+  let stat = 0;
+  for (const attribute of attributes) {
+    const parts = definition.statParts?.filter((each) => each.attribute === attribute) ?? [];
+    for (const each of parts) stat += each[part] === undefined ? 0 : at(each[part], roll);
+    if (parts.length === 0 && part === "base") {
+      const line =
+        OTHER_METAL.get(category) === attribute
+          ? definition.otherMetal
+          : definition.stats.find((each) => each.attribute === attribute);
+      if (line !== undefined) stat += at(line, roll);
+    }
+    for (const [name, count] of saved) {
+      for (const each of table.get(name) ?? []) {
+        const range = each.attribute === attribute ? each[part] : undefined;
+        if (range !== undefined) stat += count * at(range, roll);
+      }
+    }
+  }
+  return requiredLevel(category, "", quality, definition.levelTags ?? [], stat);
 }
