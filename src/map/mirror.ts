@@ -21,7 +21,7 @@ const LEAST_SIDE = 256;
 // took 12 ms a frame over a 2560 × 1440 map (docs/ui.md section 6.6, Mirrors).
 const COARSENESS = 4;
 // The painting's 5% fade, capped on zoomed-in maps (docs/ui.md section 6.6, Mirrors).
-const MAX_FADE = 32 / COARSENESS;
+const MAX_FADE = 64 / COARSENESS;
 const fadeWidth = (gap: number, span: number) => Math.max(0, Math.min(gap, span * 0.05, MAX_FADE));
 
 type Extent = readonly [number, number, number, number];
@@ -76,13 +76,26 @@ async function coarseArt(region: LoadedRegion, extent: Extent): Promise<HTMLCanv
 
 // The art and its mirror images in a 2 × 2 block, blurred with its neighbours round it, so the block
 // repeats into an endless mirrored plane without a seam.
-function mirroredBlock(art: HTMLCanvasElement, blur: number): HTMLCanvasElement {
+function mirroredBlock(art: HTMLCanvasElement): HTMLCanvasElement {
   const { width, height } = art;
-  const pad = Math.min(Math.ceil(3 * blur), width, height);
+  const blur = BLUR_SHARE * Math.max(width, height);
+  const pad = "filter" in CanvasRenderingContext2D.prototype ? Math.ceil(3 * blur) : 0;
+  let source = art;
+  if (pad === 0) {
+    // Without canvas filters, halve in stages. One large reduction samples isolated pixels.
+    while (Math.max(source.width, source.height) > 1 / (2 * BLUR_SHARE)) {
+      const smaller = canvasOf(source.width / 2, source.height / 2);
+      context(smaller).drawImage(source, 0, 0, smaller.width, smaller.height);
+      if (source !== art) source.width = 0;
+      source = smaller;
+    }
+  }
+  const columns = Math.ceil(pad / width);
+  const rows = Math.ceil(pad / height);
   const plane = canvasOf(2 * width + 2 * pad, 2 * height + 2 * pad);
   const drawing = context(plane);
-  for (let column = -1; column <= 2; column++) {
-    for (let row = -1; row <= 2; row++) {
+  for (let column = -columns; column < 2 + columns; column++) {
+    for (let row = -rows; row < 2 + rows; row++) {
       const flipX = column % 2 !== 0;
       const flipY = row % 2 !== 0;
       drawing.setTransform(
@@ -93,22 +106,14 @@ function mirroredBlock(art: HTMLCanvasElement, blur: number): HTMLCanvasElement 
         pad + (column + (flipX ? 1 : 0)) * width,
         pad + (row + (flipY ? 1 : 0)) * height,
       );
-      drawing.drawImage(art, 0, 0);
+      drawing.drawImage(source, 0, 0, width, height);
     }
   }
+  if (pad === 0) return plane;
   const block = canvasOf(2 * width, 2 * height);
   const blurred = context(block);
-  if ("filter" in CanvasRenderingContext2D.prototype) {
-    blurred.filter = `blur(${blur}px)`;
-    blurred.drawImage(plane, -pad, -pad);
-  } else {
-    // A canvas without `filter`: shrinking and enlarging again smooths about as much.
-    const step = Math.max(1, blur);
-    const small = canvasOf(plane.width / step, plane.height / step);
-    context(small).drawImage(plane, 0, 0, small.width, small.height);
-    blurred.drawImage(small, -pad, -pad, plane.width, plane.height);
-    small.width = 0;
-  }
+  blurred.filter = `blur(${blur}px)`;
+  blurred.drawImage(plane, -pad, -pad);
   plane.width = 0;
   return block;
 }
@@ -261,7 +266,7 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
     coarseArt(region, extent).then(
       (art) => {
         if (removed) return;
-        const block = mirroredBlock(art, BLUR_SHARE * Math.max(art.width, art.height));
+        const block = mirroredBlock(art);
         layer.show(block, { width: art.width, height: art.height });
         art.width = 0;
         block.width = 0;
