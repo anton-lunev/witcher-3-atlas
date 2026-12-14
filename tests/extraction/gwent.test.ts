@@ -301,6 +301,7 @@ test("a card carries its art, its quote and the ability the game's card view nam
   expect(card("fixture_bolt_card")?.abilityStringId).toBeUndefined();
   expect(card("fixture_king")?.abilityStringId).toBeUndefined();
   expect(gwent.labels).toEqual({
+    agile: "9000917",
     faction: "9000913",
     hero: "9000909",
     ranged: "9000915",

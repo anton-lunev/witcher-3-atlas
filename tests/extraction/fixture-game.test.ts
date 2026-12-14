@@ -74,7 +74,8 @@ test("the fixture has an obfuscated English table and a plain second table", () 
   expect([...ar.strings]).toEqual([...en.strings]);
   expect(en.keys.get(keyHash("map_location_fixture_land"))).toBe(9000000);
   expect(en.keys.get(keyHash("map_location_fixture_crossing"))).toBe(9000001);
-  expect(en.keys.size).toBe(106);
+  expect(en.keys.get(keyHash("gwint_card_tooltip_agile_title"))).toBe(9000917);
+  expect(en.keys.size).toBe(107);
 });
 
 test("the fixture's obfuscated ru table translates a few texts and lacks the missing ones", () => {
