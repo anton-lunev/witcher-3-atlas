@@ -284,6 +284,45 @@ test("the left panel starts on Filters and keeps the visitor's tab", async () =>
   }
 });
 
+for (const [width, height] of [
+  [1280, 720],
+  [1280, 600],
+] as const) {
+  test(`at ${width} × ${height} the opened Filters tab shows its top controls without scrolling`, async () => {
+    await page.viewport(width, height);
+    try {
+      await openApp("/fixture-land");
+      const filters = page.getByRole("tab", { name: en.filters.heading });
+      const progress = page.getByRole("button", { name: en.progress.settings });
+      // Below 90 rem a first visit starts closed, so Progress settings waits behind Filters.
+      await expect.element(filters).toHaveAttribute("aria-expanded", "false");
+      await expect.element(progress).not.toBeInTheDocument();
+      await filters.click();
+      await expect.element(filters).toHaveAttribute("aria-expanded", "true");
+      const controls = [
+        page.getByRole("checkbox", { name: en.filters.groupPins }),
+        page.getByRole("checkbox", { name: en.progress.hideFound }),
+        page.getByRole("button", { name: en.guides.settings }),
+        progress,
+        page.getByRole("button", { name: en.filters.actions }),
+      ];
+      for (const control of controls) await expect.element(control).toBeVisible();
+      await document.fonts.ready;
+      const panel = progress.element().closest(".overflow-y-auto")!.getBoundingClientRect();
+      for (const control of controls) {
+        const { top, right, bottom, left } = control.element().getBoundingClientRect();
+        const name = control.element().getAttribute("aria-label") ?? control.element().textContent;
+        expect(left, `${name} left`).toBeGreaterThanOrEqual(Math.max(panel.left, 0));
+        expect(right, `${name} right`).toBeLessThanOrEqual(Math.min(panel.right, innerWidth));
+        expect(top, `${name} top`).toBeGreaterThanOrEqual(Math.max(panel.top, 0));
+        expect(bottom, `${name} bottom`).toBeLessThanOrEqual(Math.min(panel.bottom, innerHeight));
+      }
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+}
+
 test("the page reads region heading, map, Map layers", async () => {
   await openApp("/fixture-land");
   const heading = page.getByRole("heading", { level: 2, name: "Fixture Land" });
