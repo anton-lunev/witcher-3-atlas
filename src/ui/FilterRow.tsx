@@ -1,6 +1,6 @@
 import { Toggle } from "@ui-sdk/react/toggle";
-import { Toolbar } from "@ui-sdk/react/toolbar";
-import { createContext, use, type CSSProperties, type ReactNode } from "react";
+import { CheckIcon, EyeOffIcon } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PinArt } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -10,34 +10,12 @@ import { artFile, usePixelRatio } from "./gameUi.tsx";
 export const toggled = <A extends string>(hidden: ReadonlyArray<A>, id: A): ReadonlyArray<A> =>
   hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id];
 
-// An odd last row gets an empty band beside it, so the grid reads as whole tiles (docs/ui.md §6.5).
+// A word wider than one column gives its row both columns (docs/ui.md §6.5).
 const FILTER_GRID =
-  "grid grid-cols-1 gap-1 lg:grid-cols-2 lg:gap-0.5 lg:[&:has(>:last-child:nth-child(odd))]:after:bg-w3-list-band";
+  "grid grid-cols-1 gap-1 lg:flex lg:flex-wrap lg:gap-0.5 lg:[--column:calc(50%_-_--spacing(0.25))] lg:*:min-w-min lg:*:grow lg:*:basis-(--column) lg:[&::after]:basis-(--column) lg:[&:has(>:last-child:nth-child(odd))]:after:bg-w3-list-band";
 
-// The largest found and total among a grid's rows. With tabular figures "largest found / largest
-// total" is the widest badge any row can show, so every badge takes its width (docs/ui.md §6.5).
-interface BadgeFit {
-  readonly found: number;
-  readonly total: number;
-}
-const BadgeFitContext = createContext<BadgeFit | undefined>(undefined);
-
-export const badgeFit = (rows: Iterable<BadgeFit>) => {
-  let fit: BadgeFit = { found: 0, total: 0 };
-  for (const row of rows)
-    fit = { found: Math.max(fit.found, row.found), total: Math.max(fit.total, row.total) };
-  return fit;
-};
-
-export function FilterGrid(props: {
-  readonly fit: BadgeFit;
-  readonly children: ReactNode;
-}): ReactNode {
-  return (
-    <BadgeFitContext value={props.fit}>
-      <div className={FILTER_GRID}>{props.children}</div>
-    </BadgeFitContext>
-  );
+export function FilterGrid(props: { readonly children: ReactNode }): ReactNode {
+  return <div className={FILTER_GRID}>{props.children}</div>;
 }
 
 // A whole-pixel band with its text trimmed to the caps and centred in it (docs/ui.md §6.5).
@@ -49,25 +27,28 @@ export const CAP_TRIM = "[text-box:trim-both_cap_alphabetic]";
 export const FILTER_CONTROL =
   "cursor-pointer bg-w3-list-band transition-colors ease-out hover:bg-w3-row-hover hover:text-w3-bright focus-visible:after:visible pointer-coarse:min-h-11";
 
-// One Tab stop per legend group, the arrow keys moving inside it (docs/ui.md section 6.5).
-export function FilterGroup(
-  props: { readonly children: ReactNode } & (
-    | { readonly labelledBy: string; readonly label?: never }
-    | { readonly label: string; readonly labelledBy?: never }
-  ),
-): ReactNode {
+// A heading inside a group, such as Container kinds under Containers.
+export function FilterHeader(props: { readonly name: string }): ReactNode {
   return (
-    <Toolbar orientation="vertical" aria-labelledby={props.labelledBy} aria-label={props.label}>
-      {props.children}
-    </Toolbar>
+    <h4 className={`${FILTER_HEADING} my-1`}>
+      <span className={CAP_TRIM}>{props.name}</span>
+    </h4>
   );
 }
 
-export function FilterHeader(props: { readonly id: string; readonly name: string }): ReactNode {
+// The row's on/off mark and a group header's eye share one end column, so every count of a
+// grid, and the group's own, ends on one line (docs/ui.md §6.5).
+export const STATE_COLUMN = "grid w-6 shrink-0 place-items-center pointer-coarse:w-11";
+
+export function FilterCount(props: { readonly text: string }): ReactNode {
   return (
-    <h3 id={props.id} className={`${FILTER_HEADING} mb-1`}>
-      <span className={CAP_TRIM}>{props.name}</span>
-    </h3>
+    <span
+      aria-hidden="true"
+      data-part="count"
+      className={`${CAP_TRIM} shrink-0 text-base whitespace-nowrap text-w3-body tabular-nums`}
+    >
+      {props.text}
+    </span>
   );
 }
 
@@ -87,9 +68,6 @@ export function FilterRow(props: {
   const number = count === undefined ? undefined : formatNumber(count, i18n.language);
   // Every row that tracks progress reads found / total, none marked too (docs/ui.md §6.5).
   const found = props.found === undefined ? undefined : formatNumber(props.found, i18n.language);
-  const fit = use(BadgeFitContext);
-  const badge = (shownFound: string | undefined, total: string) =>
-    shownFound === undefined ? total : t("progress.foundCount", { found: shownFound, total });
   return (
     <Toggle
       pressed={props.shown}
@@ -109,7 +87,7 @@ export function FilterRow(props: {
               : t("filters.pinCount", { count, number })
       }
       onPressedChange={props.onToggle}
-      className={`${FILTER_CONTROL} group/filter w3-sel-map relative flex w-full min-h-8.75 min-w-0 max-w-full items-center gap-1 ps-2 pe-1 text-start text-w3-text lg:min-h-7.5 lg:gap-0.5`}
+      className={`${FILTER_CONTROL} group/filter w3-sel-map relative flex w-full min-h-8.75 min-w-0 max-w-full items-center gap-1 ps-2 text-start text-w3-text lg:min-h-7.5 lg:gap-0.5`}
     >
       {props.icon === undefined ? null : (
         <span
@@ -121,27 +99,23 @@ export function FilterRow(props: {
       )}
       <span
         data-part="label"
-        className="min-w-0 grow pt-1.5 pb-1 leading-4.5 wrap-break-word whitespace-normal text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit"
+        className="min-w-0 grow pt-1.5 pb-1 leading-4.5 wrap-normal hyphens-auto whitespace-normal text-w3-sub w3-type-counter lg:tracking-tight group-aria-pressed/filter:text-inherit"
       >
         {props.name}
         {props.note && <span className="block text-w3-quest">{props.note}</span>}
       </span>
       {number === undefined ? null : (
-        <span
-          aria-hidden="true"
-          className="ms-0.5 grid h-5.5 min-w-13 shrink-0 place-items-center rounded-sm border border-w3-frame bg-w3-panel px-0.25 text-base text-w3-body tabular-nums"
-        >
-          <span className={`${CAP_TRIM} col-start-1 row-start-1`}>{badge(found, number)}</span>
-          {fit === undefined ? null : (
-            <span className={`${CAP_TRIM} invisible col-start-1 row-start-1`}>
-              {badge(
-                found === undefined ? undefined : formatNumber(fit.found, i18n.language),
-                formatNumber(fit.total, i18n.language),
-              )}
-            </span>
-          )}
-        </span>
+        <FilterCount
+          text={found === undefined ? number : t("progress.foundCount", { found, total: number })}
+        />
       )}
+      <span aria-hidden="true" data-part="state" className={STATE_COLUMN}>
+        {props.shown ? (
+          <CheckIcon className="size-4 text-w3-hint" />
+        ) : (
+          <EyeOffIcon className="size-4 text-w3-sub" />
+        )}
+      </span>
     </Toggle>
   );
 }

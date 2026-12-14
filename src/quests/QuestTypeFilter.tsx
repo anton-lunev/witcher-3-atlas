@@ -1,18 +1,12 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestType, type QuestIndex } from "../data/schema.ts";
 import { filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { found, questProgressKey } from "../state/progress-model.ts";
-import {
-  badgeFit,
-  FilterGrid,
-  FilterGroup,
-  FilterHeader,
-  FilterRow,
-  toggled,
-} from "../ui/FilterRow.tsx";
+import { FilterGrid, FilterRow, toggled } from "../ui/FilterRow.tsx";
+import { FilterSection, groupShown } from "../ui/FilterSection.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { TypeMark } from "../ui/TypeMark.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
@@ -79,7 +73,6 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
   const [filters, setFilters] = useAtom(filtersAtom);
   const progress = useAtomValue(progressAtom);
   const hideCounts = useAtomValue(hideLegendCountsAtom);
-  const id = useId();
   const hidden = filters.hiddenQuestTypes ?? [];
   const rows = QuestType.literals.flatMap((type) => {
     const quests = props.quests?.quests.filter((quest) => quest.type === type) ?? [];
@@ -88,10 +81,27 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
     return [{ type, found: marked, total: quests.length }];
   });
   if (rows.length === 0) return null;
+  const types = rows.map(({ type }) => type);
   return (
-    <FilterGroup labelledBy={id}>
-      <FilterHeader id={id} name={t("quests.typeFilter")} />
-      <FilterGrid fit={badgeFit(rows)}>
+    <FilterSection
+      id="quests"
+      name={t("quests.typeFilter")}
+      count={{
+        found: rows.reduce((sum, row) => sum + row.found, 0),
+        total: rows.reduce((sum, row) => sum + row.total, 0),
+      }}
+      shown={groupShown(types.map((type) => !hidden.includes(type)))}
+      onShownChange={(shown) =>
+        setFilters((current) => ({
+          ...current,
+          hiddenQuestTypes: [
+            ...(current.hiddenQuestTypes ?? []).filter((type) => !types.includes(type)),
+            ...(shown ? [] : types),
+          ],
+        }))
+      }
+    >
+      <FilterGrid>
         {rows.map(({ type, found: marked, total }) => (
           <QuestTypeRow
             key={type}
@@ -109,6 +119,6 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
           />
         ))}
       </FilterGrid>
-    </FilterGroup>
+    </FilterSection>
   );
 }

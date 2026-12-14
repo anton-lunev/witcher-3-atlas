@@ -50,7 +50,10 @@ const openTab = async (name: string): Promise<HTMLElement> => {
   const panel = active.element();
   if (!(panel instanceof HTMLElement)) throw new Error(`the ${name} panel is not open`);
   await expect.poll(() => tops(panel, -Infinity).length).toBeGreaterThan(0);
-  await expect.poll(() => toolsOf(panel).length).toBeGreaterThan(1);
+  // Filters keeps one tool, View, above its first group.
+  await expect
+    .poll(() => toolsOf(panel).length)
+    .toBeGreaterThan(name === i18n.t("filters.heading") ? 0 : 1);
   await document.fonts.ready;
   return panel;
 };
@@ -113,7 +116,7 @@ test.each(TABS)(
     const panel = await openTab(name);
     const outer = box(panel);
     const tools = toolsOf(panel);
-    const first = name === en.filters.heading ? panel.querySelector('[role="meter"]') : tools[0];
+    const first = tools[0];
     expect(first, name).toBeTruthy();
     near(box(first!).top - outer.top, INSET, `${name} top inset`);
     for (const tool of tools) {
@@ -124,7 +127,9 @@ test.each(TABS)(
       if (tool.matches(".w3-frame-input"))
         near(parseFloat(getComputedStyle(label).paddingInlineStart), INSET, "field padding");
     }
-    near(Math.min(...tools.map((tool) => box(tool).left)) - outer.left, INSET, "left inset");
+    // In Filters the completion figure, not a tool, starts the top row.
+    const starts = name === en.filters.heading ? [tools[0]!.parentElement!, ...tools] : tools;
+    near(Math.min(...starts.map((tool) => box(tool).left)) - outer.left, INSET, "left inset");
     near(outer.right - Math.max(...tools.map((tool) => box(tool).right)), INSET, "right inset");
     const rows = rowsOf(tools);
     rows.slice(1).forEach((row, index) => {
@@ -593,12 +598,12 @@ test("touch fields, selects and check rows in every tab have room for their labe
   }
 });
 
-for (const [width, height, size, budget] of [
-  [1440, 900, 40, 94],
-  [390, 844, 44, 102],
+for (const [width, height, size] of [
+  [1440, 900, 40],
+  [390, 844, 44],
 ] as const) {
   test.each(["en", "ru"] as const)(
-    `Filters fits between its rules in two rows at ${width} px in %s`,
+    `Filters keeps one row of tools over its rule and one row in its footer at ${width} px in %s`,
     async (locale) => {
       await page.viewport(width, height);
       if (size === 44)
@@ -607,7 +612,7 @@ for (const [width, height, size, budget] of [
           maxTouchPoints: 1,
         });
       await openApp("/fixture-land");
-      await openTab(en.filters.heading);
+      const panel = await openTab(en.filters.heading);
       if (size === 44) {
         page.getByRole("button", { name: en.layout.handle }).element().focus();
         await userEvent.keyboard("{End}");
@@ -615,8 +620,9 @@ for (const [width, height, size, budget] of [
       }
       const labels = locale === "ru" ? ru : en;
       await i18n.changeLanguage(locale);
+      const view = page.getByRole("button", { name: labels.filters.viewOptions, exact: true });
       const actions = page.getByRole("button", { name: labels.filters.actions, exact: true });
-      await expect.element(actions).toBeVisible();
+      await expect.element(view).toBeVisible();
       await quiet();
       await document.fonts.ready;
       if (width === 1440) {
@@ -629,46 +635,52 @@ for (const [width, height, size, budget] of [
           );
         }
       }
-      const row = actions.element().parentElement!;
-      const toolbar = row.parentElement!;
-      const first = toolbar.firstElementChild!;
-      const top = box(toolbar.previousElementSibling!).bottom;
-      const bottom = box(toolbar).bottom - parseFloat(getComputedStyle(toolbar).borderBottomWidth);
-      near(box(first).top - top, RULE, "completion rule to first row");
-      near(box(first).height, size, "check row");
-      near(box(row).top - box(first).bottom, TOOLS, "tool gap");
-      near(box(row).height, size, "settings row");
-      for (const button of row.querySelectorAll("button")) {
-        const style = getComputedStyle(button);
-        near(parseFloat(style.paddingInlineStart), 6, button.textContent);
-        near(parseFloat(style.paddingInlineEnd), 6, button.textContent);
-      }
-      near(bottom - box(row).bottom, RULE, "settings to rule");
-      near(bottom - top, budget, "toolbar height");
-      const controls = [...toolbar.querySelectorAll("button, label")].filter(
-        (e) => box(e).height > 0 && !e.matches("[role=checkbox]"),
+      // The top block: completion and View on one row, then the rule, 4 px from either side.
+      const top = view.element().parentElement!;
+      const block = top.closest(".border-b")!;
+      const rule = box(block).bottom - parseFloat(getComputedStyle(block).borderBottomWidth);
+      near(box(top).height, size, "top row");
+      near(rule - box(top).bottom, RULE, "top row to rule");
+      near(
+        box(panel.querySelector("[data-group] h3")!).top - box(block).bottom,
+        RULE,
+        "rule to group",
       );
-      expect(controls).toHaveLength(size === 44 ? 6 : 5);
-      for (const control of controls) {
+      const topControls = [...top.querySelectorAll("button")].filter((e) => box(e).height > 0);
+      expect(topControls).toHaveLength(size === 44 ? 2 : 1);
+      // The footer: Progress settings, Actions and Guide links share a row 4 px under its rule.
+      const row = actions.element().parentElement!;
+      const footer = row.parentElement!;
+      near(box(row).top - box(footer).top, RULE + 1, "footer rule to row");
+      near(box(row).height, size, "footer row");
+      const controls = [...row.querySelectorAll("button, label")].filter(
+        (e) =>
+          box(e).height > 0 &&
+          !e.matches("[role=checkbox]") &&
+          e.parentElement?.closest("label") == null,
+      );
+      expect(controls).toHaveLength(3);
+      for (const control of [...topControls, ...controls]) {
         near(box(control).height, size, control.textContent);
         expect(control.scrollWidth).toBeLessThanOrEqual(control.clientWidth);
+        if (control.matches("button")) {
+          const style = getComputedStyle(control);
+          near(parseFloat(style.paddingInlineStart), 6, control.textContent);
+          near(parseFloat(style.paddingInlineEnd), 6, control.textContent);
+        }
       }
       await actions.click();
-      for (const name of [
-        labels.filters.showAll,
-        labels.filters.hideAll,
-        labels.filters.reset,
-        labels.filters.hideCounts,
-      ]) {
+      for (const name of [labels.filters.showAll, labels.filters.hideAll, labels.filters.reset]) {
         const item = page.getByRole("menuitem", { name, exact: true });
         await expect.element(item).toBeVisible();
         near(box(item.element()).height, size, name);
       }
+      const shownAt = box(actions.element()).top;
       await userEvent.keyboard("{Escape}");
       await expect.element(actions).toHaveAttribute("aria-expanded", "false");
       await expect.element(actions).toHaveFocus();
       await quiet();
-      near(box(actions.element()).top, bottom - RULE - size, "Escape keeps the sheet open");
+      near(box(actions.element()).top, shownAt, "Escape keeps the sheet where it was");
     },
   );
 }

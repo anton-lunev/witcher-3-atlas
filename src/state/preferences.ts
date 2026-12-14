@@ -99,6 +99,14 @@ export const hiddenContainerKindsAtom = preference(
 
 export const pickedHerbsAtom = preference("atlas.herbs", Schema.Array(ItemId), () => []);
 
+// The Filters tab's folded groups (docs/ui.md section 6.5). Herbs starts folded: its rows need a
+// file of their own, loaded when the group opens.
+export const collapsedFilterGroupsAtom = preference(
+  "atlas.collapsedFilterGroups",
+  Schema.Array(Schema.String),
+  (): ReadonlyArray<string> => ["herbs"],
+);
+
 export const hideLegendCountsAtom = preference(
   "atlas.hideLegendCounts",
   Schema.Boolean,

@@ -8,7 +8,7 @@ import { CLUSTER_CARD_GRACE_MS } from "../../src/map/MapInteractions.tsx";
 import { HOVER_DELAY_MS } from "../../src/map/selection.ts";
 import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
-import { card, map, openApp, restoreUrl, saveUrl, showing } from "../open-app.ts";
+import { card, map, openApp, openView, restoreUrl, saveUrl, showing } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { ATLAS } from "./atlas.ts";
 
@@ -174,6 +174,7 @@ test("at the deepest zoom pins near each other are drawn alone: hovering one sho
 
 test("Group nearby pins, on by default, turns grouping off and is remembered", async () => {
   await open(8);
+  await openView();
   await expect.element(groupPins()).toBeChecked();
   await groupPins().click();
   await expect.element(groupPins()).not.toBeChecked();

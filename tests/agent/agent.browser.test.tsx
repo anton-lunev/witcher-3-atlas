@@ -15,6 +15,7 @@ import {
   HIDDEN,
   map,
   openApp,
+  openGroup,
   pinFilter,
   pinFilterName,
   repeatUntil,
@@ -96,6 +97,9 @@ const expectNames = (...expected: string[]) => {
 const filterAction = (name: string) =>
   act({ ref: en.filters.actions, action: "press" }, { ref: name, action: "press" });
 
+const setHideCounts = (checked: boolean) =>
+  act({ ref: en.filters.hideCounts, action: "setChecked", args: [checked] });
+
 const act = async (...steps: Array<{ ref: string; action: string; args?: Array<unknown> }>) => {
   const result = await agent.act({ steps });
   expect(result.ok, result.error?.message).toBe(true);
@@ -103,6 +107,16 @@ const act = async (...steps: Array<{ ref: string; action: string; args?: Array<u
 };
 
 const press = (ref: string) => act({ ref, action: "press" });
+
+// The Filters tab's View options stand behind its button (docs/ui.md section 6.5).
+const viewTrigger = () => page.getByRole("button", { name: en.filters.viewOptions, exact: true });
+const showView = async () => {
+  await expect.element(viewTrigger()).toBeVisible();
+  if (viewTrigger().element().getAttribute("aria-expanded") !== "true")
+    await press(en.filters.viewOptions);
+  await expect.element(viewTrigger()).toHaveAttribute("aria-expanded", "true");
+};
+const groupRows = (name: string) => fill(en.filters.groupRows, { name });
 
 const helpDialog = () => page.getByRole("dialog", { name: en.shortcuts.heading });
 const singleKeys = () => page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
@@ -273,6 +287,7 @@ test("an agent marks places, quests and objectives and hides found pins without 
     number: 1,
   });
   const mark = (name: string) => page.getByRole("checkbox", { name, exact: true });
+  await showView();
   expectNames(feature, en.progress.hideFound);
   await act({ ref: feature, action: "setChecked", args: [true] });
   await expect.element(mark(feature)).toBeChecked();
@@ -281,7 +296,7 @@ test("an agent marks places, quests and objectives and hides found pins without 
     .toHaveAttribute("aria-description", "1 of 1 found");
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
   await expect.element(showing(8, 9)).toBeVisible();
-  await filterAction(en.filters.hideCounts);
+  await setHideCounts(true);
   await expect.element(pinFilter("Signpost", "RoadSign")).not.toHaveAttribute("aria-description");
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
   await showTab("quests");
@@ -313,12 +328,13 @@ test("an agent reads the region's completion and its categories, and a found mar
   await expect.element(regionMeter()).toBeVisible();
   const [found, total] = reading();
   expect(found).toBe(0);
+  await showView();
   expectNames(en.completion.region, en.completion.details);
   await press(en.completion.details);
   await expect
     .poll(categoryRows)
     .toContainEqual([
-      en.filters.category.general,
+      en.filters.group.travel,
       fill(en.progress.foundCount, { found: 0, total: 1 }),
     ]);
   // The categories add up to the region's figure.
@@ -337,7 +353,7 @@ test("an agent reads the region's completion and its categories, and a found mar
   await expect
     .poll(categoryRows)
     .toContainEqual([
-      en.filters.category.general,
+      en.filters.group.travel,
       fill(en.progress.foundCount, { found: 1, total: 1 }),
     ]);
   // Hide found and the filters leave the totals as they are, as they leave the badges.
@@ -347,9 +363,9 @@ test("an agent reads the region's completion and its categories, and a found mar
   await filterAction(en.filters.showAll);
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
   // Hide counts takes the figure away with the badges.
-  await filterAction(en.filters.hideCounts);
+  await setHideCounts(true);
   await expect.element(regionMeter()).not.toBeInTheDocument();
-  await filterAction(en.filters.showCounts);
+  await setHideCounts(false);
   await expect.element(regionMeter()).toBeVisible();
 });
 
@@ -369,6 +385,7 @@ test("on a phone the Filters tab starts with the region's completion, which a fo
   localStorage.setItem("atlas.progress", value);
   dispatchEvent(new StorageEvent("storage", { key: "atlas.progress", newValue: value }));
   await expect.poll(reading).toEqual([1, total]);
+  await showView();
   await press(en.completion.details);
   await expect.poll(() => categoryRows().length).toBeGreaterThan(1);
 });
@@ -391,12 +408,13 @@ test("panning keeps container and herb filters active with found places hidden",
   await expect.element(page.getByRole("button", { name: en.catalog.allContainers })).toBeVisible();
   await act({ ref: en.catalog.allContainers, action: "setPressed", args: [true] });
   await expect.poll(() => requestedUrls(requests)).toContain(FULL_REQUEST);
-  await press(en.catalog.herbs);
+  await press(groupRows(en.catalog.herbs));
   await act({
     ref: fill(en.catalog.herbFilter, { name: "Fixture Moss" }),
     action: "setPressed",
     args: [true],
   });
+  await showView();
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
   await quiet();
   map().element().focus();
@@ -619,7 +637,7 @@ const LEGEND_ROWS = [
 ];
 
 const CATEGORY_HEADERS = [
-  [en.filters.category.general, "general"],
+  [en.filters.group.travel, "general"],
   [en.filters.category.exploration, "exploration"],
 ] as const;
 
@@ -627,17 +645,25 @@ test("the bridge lists every legend control, the journal sections and Map layers
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   expectNames(
     ...LEGEND_ROWS,
-    // A category's header button is a part of its group's toolbar, pressed by its name.
-    ...CATEGORY_HEADERS.map(([name]) => name),
+    // A group's eye and fold are parts of its toolbar, pressed by their names.
+    ...CATEGORY_HEADERS.map(([name, id]) => categoryFilterName(name, id)),
+    ...CATEGORY_HEADERS.map(([name]) => groupRows(name)),
+    en.filters.viewOptions,
     en.filters.actions,
     en.completion.region,
-    en.completion.details,
     en.filters.layers,
+  );
+  await showView();
+  expectNames(
+    en.completion.details,
+    en.filters.groupPins,
+    en.progress.hideFound,
+    en.filters.hideCounts,
   );
   await press(en.filters.actions);
   await expect
     .poll(() => onPage().find((entry) => entry.label === en.filters.actions)?.buttons)
-    .toEqual([en.filters.showAll, en.filters.hideAll, en.filters.reset, en.filters.hideCounts]);
+    .toEqual([en.filters.showAll, en.filters.hideAll, en.filters.reset]);
   await act({ ref: en.filters.actions, action: "setOpen", args: [false] });
   await showTab("quests");
   expectNames(en.quests.journalGroups);
@@ -1077,7 +1103,7 @@ test("the catalogue's container and herb choices survive a reload", async () => 
     name: fill(en.catalog.containerFilter, { name: "Barrel" }),
   });
   await barrel.click();
-  await page.getByRole("button", { name: en.catalog.herbs }).click();
+  await openGroup(en.catalog.herbs);
   const moss = page.getByRole("button", {
     name: fill(en.catalog.herbFilter, { name: "Fixture Moss" }),
   });
@@ -1088,7 +1114,7 @@ test("the catalogue's container and herb choices survive a reload", async () => 
   await openApp("/fixture-land");
   await expect.element(all).toHaveAttribute(...SHOWN);
   await expect.element(barrel).toHaveAttribute(...HIDDEN);
-  await page.getByRole("button", { name: en.catalog.herbs }).click();
+  // The open Herbs group is remembered with the other filters.
   await expect.element(moss).toHaveAttribute(...SHOWN);
 });
 
@@ -1112,7 +1138,7 @@ test("an agent changes catalogue filters and guide links", async () => {
     await act({ ref, action: "setPressed", args: [false] });
     await expect.element(page.getByRole("button", { name: ref })).toHaveAttribute(...HIDDEN);
   }
-  await press(en.catalog.herbs);
+  await press(groupRows(en.catalog.herbs));
   for (const name of ["Fixture Moss", "Fixture Root"]) {
     const ref = fill(en.catalog.herbFilter, { name });
     await act({ ref, action: "setPressed", args: [true] });
@@ -1245,15 +1271,76 @@ test("an agent can toggle every category header", async () => {
   const url = location.search;
   for (const [name, id] of CATEGORY_HEADERS) {
     const ref = categoryFilterName(name, id);
-    await press(ref);
+    await act({ ref, action: "setPressed", args: [false] });
     await expect.element(categoryFilter(name, id)).toHaveAttribute(...HIDDEN);
     await expect.element(showing(id === "general" ? 8 : 7, 9)).toBeVisible();
 
-    await press(ref);
+    await act({ ref, action: "setPressed", args: [true] });
     await expect.element(categoryFilter(name, id)).toHaveAttribute(...SHOWN);
     await expect.element(showing(9, 9)).toBeVisible();
   }
   expect(location.search).toBe(url);
+});
+
+test("an agent folds and unfolds every Filters group, shows and hides each, and opens View", async () => {
+  serve({
+    ...CATALOG_FILES,
+    [FEATURES]: {
+      region: "fixture-land",
+      features: [
+        ...PLACES,
+        featureJson("tree", "HollowTree", 20, 30),
+        featureJson("player", "GwentPlayer", 25, 35),
+        featureJson("stone", "Whetstone", 30, 40),
+        featureJson("bed", "Bed", 35, 45),
+        featureJson("rift", "Rift", 40, 50),
+      ],
+    },
+  });
+  await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await expect.element(page.getByRole("button", { name: en.catalog.allContainers })).toBeVisible();
+  const groups = [...document.querySelectorAll<HTMLElement>("[data-group]")].map((group) => ({
+    id: group.dataset["group"]!,
+    name: group.getAttribute("aria-label")!,
+  }));
+  expect(groups.map(({ id }) => id)).toEqual([
+    "general",
+    "exploration",
+    "quests",
+    "expansions",
+    "loot",
+    "containers",
+    "herbs",
+    "merchants",
+    "buffs",
+    "monsters",
+    "other",
+    "hidden",
+  ]);
+  for (const { id, name } of groups) {
+    const fold = page.getByRole("button", { name: groupRows(name), exact: true });
+    const eye = categoryFilter(name, id);
+    const open = fold.element().getAttribute("aria-expanded");
+    await press(groupRows(name));
+    await expect.element(fold).not.toHaveAttribute("aria-expanded", open);
+    await press(groupRows(name));
+    await expect.element(fold).toHaveAttribute("aria-expanded", open);
+    await expect.element(eye).toBeEnabled();
+    const shown = eye.element().getAttribute("aria-pressed");
+    const ref = categoryFilterName(name, id);
+    await act({ ref, action: "setPressed", args: [shown !== "true"] });
+    await expect.element(eye).toHaveAttribute("aria-pressed", String(shown !== "true"));
+    if (shown === "mixed") continue;
+    await act({ ref, action: "setPressed", args: [shown === "true"] });
+    await expect.element(eye).toHaveAttribute("aria-pressed", shown);
+  }
+  await press(en.filters.viewOptions);
+  await expect.element(page.getByRole("checkbox", { name: en.filters.groupPins })).toBeVisible();
+  await press(en.filters.viewOptions);
+  await expect
+    .element(page.getByRole("checkbox", { name: en.filters.groupPins }))
+    .not.toBeInTheDocument();
+  expectNames();
 });
 
 test("an agent can hide all pins, show them again, hide counts and reset", async () => {
@@ -1263,11 +1350,11 @@ test("an agent can hide all pins, show them again, hide counts and reset", async
   await expect.element(showing(0, 9)).toBeVisible();
   await filterAction(en.filters.showAll);
   await expect.element(showing(9, 9)).toBeVisible();
-  await filterAction(en.filters.hideCounts);
+  await setHideCounts(true);
   await expect.element(entrance).not.toHaveAttribute("aria-description");
-  await filterAction(en.filters.showCounts);
+  await setHideCounts(false);
   await expect.element(entrance).toHaveAccessibleDescription("0 of 2 found");
-  await filterAction(en.filters.hideCounts);
+  await setHideCounts(true);
   await filterAction(en.filters.reset);
   await expect.element(entrance).toHaveAccessibleDescription("0 of 2 found");
 });
@@ -1318,6 +1405,7 @@ test("an agent expands a journal group and focuses a contract objective", async 
 
 test("an agent turns Group nearby pins off and on", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
+  await showView();
   const groupPins = page.getByRole("checkbox", { name: en.filters.groupPins });
   await expect.element(groupPins).toBeChecked();
   await act({ ref: en.filters.groupPins, action: "setChecked", args: [false] });
@@ -1496,6 +1584,7 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
   await act({ ref: en.progress.title, action: "press", args: [en.progress.close] });
   await expect.element(settings).not.toBeInTheDocument();
 
+  await showView();
   expectNames(en.save.pickerCompact, en.save.onlyKnown);
   await act({ ref: en.save.pickerCompact, action: "setValue", args: ["latest"] });
   await expect
