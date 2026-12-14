@@ -28,6 +28,7 @@ export function StatDifference(props: {
     <>
       {gap}
       <span
+        dir="ltr"
         className={
           min >= 0 && max > 0
             ? "text-w3-quality-set"

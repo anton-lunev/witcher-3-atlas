@@ -1,9 +1,16 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { MAX_PLAYER_LEVEL, type StatRange } from "../data/gear.ts";
+import {
+  isSword,
+  MAX_PLAYER_LEVEL,
+  shownMain,
+  shownMainValue,
+  type StatRange,
+  weaponHit,
+} from "../data/gear.ts";
 import { namedItemText } from "../data/names.ts";
 import type { ItemId, LootItem, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -87,6 +94,7 @@ export function GearForLevel(props: {
   const rarity = useAtomValue(rarityAtom);
   const [expanded, setExpanded] = useAtom(expandedAtom);
   const worn = useAtomValue(equippedGearAtom);
+  const equippedId = useId();
   const format = (n: number) => formatNumber(n, i18n.language);
   const name = (id: StringId) => namedItemText(strings, id) ?? "";
   const gear = new Map(
@@ -157,10 +165,14 @@ export function GearForLevel(props: {
       : !ids.includes(props.chosen));
   const statText = (stat: StatRange | undefined, category: string | undefined) => {
     if (!stat) return "";
-    const value =
-      stat.min === stat.max
-        ? format(stat.min)
-        : t("items.gear.range", { min: format(stat.min), max: format(stat.max) });
+    const range = ({ min, max }: StatRange) =>
+      min === max ? format(min) : t("items.gear.range", { min: format(min), max: format(max) });
+    const shown = shownMain(category, stat);
+    const value = !isSword(category)
+      ? range(shown)
+      : shown.min === shown.max
+        ? range(weaponHit(shown.min))
+        : t("catalog.valueSpan", { min: format(shown.min), max: format(shown.max) });
     if (category === "crossbow") return t("items.gear.power", { value });
     return category !== "steelsword" && category !== "silversword"
       ? t("items.gear.armor", { value })
@@ -185,7 +197,7 @@ export function GearForLevel(props: {
                   label={t("items.dialog", { name: piece.label })}
                   selection={{
                     label: piece.label,
-                    description: undefined,
+                    description: piece.main ? `${equippedId}-${category}` : undefined,
                     current: props.equippedSelected && props.chosen === piece.id,
                     choose: () => props.onChoose(piece.id, true),
                   }}
@@ -195,7 +207,7 @@ export function GearForLevel(props: {
                 >
                   <ItemIcon icon={piece.item.icon} />
                   <span className={QUALITY.get(piece.item.quality ?? 1)}>{piece.name}</span>
-                  <span className={`ms-auto text-end ${SUB_TEXT}`}>
+                  <span id={`${equippedId}-${category}`} className={`ms-auto text-end ${SUB_TEXT}`}>
                     {statText(piece.main, category)}
                   </span>
                 </ItemPopover>
@@ -218,7 +230,10 @@ export function GearForLevel(props: {
                     name(row.item.nameStringId),
                     statText(row.stat, row.item.category),
                     statDifference(row, equipped?.value),
-                    equipped?.value !== undefined && row.stat && row.key <= equipped.value.min
+                    equipped?.value !== undefined &&
+                      row.stat &&
+                      shownMainValue(row.item.category, row.key) <=
+                        shownMainValue(row.item.category, equipped.value.min)
                       ? t("items.gear.equipped", { item: equipped.name })
                       : undefined,
                   )}
