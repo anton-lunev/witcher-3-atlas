@@ -310,41 +310,47 @@ export function createObjectiveLayer(
   markers: ReadonlyArray<Marker>,
   art?: PinArtSet,
 ): VectorLayer<VectorSource> {
-  const layer: VectorLayer<VectorSource> = new ZoomFrozenLayer({
-    source: new VectorSource({ features: markers.map(featureOf) }),
-    zIndex: OBJECTIVE_LAYER_Z,
-    properties: { overlay: OBJECTIVE_OVERLAY },
-    // Drawn on every frame of a drag or zoom, as the pins are.
-    updateWhileInteracting: true,
-    style: (feature: FeatureLike, resolution: number): Style | Array<Style> | undefined => {
-      const kind: unknown = feature.get("kind");
-      if (!isKind(kind)) return undefined;
-      nudgeStart(layer, feature, resolution);
-      // An area start draws its shape under its pin.
-      const lit = litOf(layer, feature);
-      const pin = pinStyle(layer, feature, lit);
-      const glow = pin === undefined ? undefined : glowStyle(layer, feature, lit);
-      const pinned = pin === undefined ? [] : glow === undefined ? [pin] : [glow, pin];
-      // A chosen objective takes the pins' selection glow over its shape (docs/ui.md §6.13).
-      const objectiveGlow = pin === undefined ? glowStyle(layer, feature, lit) : undefined;
-      const shapes =
-        pin === undefined
-          ? objectiveGlow === undefined
-            ? [shapeStyle(layer, feature, kind)]
-            : [objectiveGlow, shapeStyle(layer, feature, kind)]
-          : kind === "area"
-            ? [shapeStyle(layer, feature, kind), ...pinned]
-            : pinned;
-      const whole = layer.getMapInternal()?.getView().getMaxResolution() ?? Infinity;
-      const mark =
-        pin === undefined || resolution * MARK_STEP > whole ? undefined : markStyle(layer, feature);
-      const marked = mark === undefined ? shapes : [...shapes, mark];
-      const level: unknown = feature.get("level");
-      if (isLevel(level)) return [...marked, badgeStyle(layer, level)];
-      if (marked.length !== shapes.length) return marked;
-      return shapes.length === 1 ? shapes[0] : shapes;
+  const layer: VectorLayer<VectorSource> = new ZoomFrozenLayer(
+    {
+      source: new VectorSource({ features: markers.map(featureOf) }),
+      zIndex: OBJECTIVE_LAYER_Z,
+      properties: { overlay: OBJECTIVE_OVERLAY },
+      // Drawn on every frame of a drag or zoom, as the pins are.
+      updateWhileInteracting: true,
+      style: (feature: FeatureLike, resolution: number): Style | Array<Style> | undefined => {
+        const kind: unknown = feature.get("kind");
+        if (!isKind(kind)) return undefined;
+        nudgeStart(layer, feature, resolution);
+        // An area start draws its shape under its pin.
+        const lit = litOf(layer, feature);
+        const pin = pinStyle(layer, feature, lit);
+        const glow = pin === undefined ? undefined : glowStyle(layer, feature, lit);
+        const pinned = pin === undefined ? [] : glow === undefined ? [pin] : [glow, pin];
+        // A chosen objective takes the pins' selection glow over its shape (docs/ui.md §6.13).
+        const objectiveGlow = pin === undefined ? glowStyle(layer, feature, lit) : undefined;
+        const shapes =
+          pin === undefined
+            ? objectiveGlow === undefined
+              ? [shapeStyle(layer, feature, kind)]
+              : [objectiveGlow, shapeStyle(layer, feature, kind)]
+            : kind === "area"
+              ? [shapeStyle(layer, feature, kind), ...pinned]
+              : pinned;
+        const whole = layer.getMapInternal()?.getView().getMaxResolution() ?? Infinity;
+        const mark =
+          pin === undefined || resolution * MARK_STEP > whole
+            ? undefined
+            : markStyle(layer, feature);
+        const marked = mark === undefined ? shapes : [...shapes, mark];
+        const level: unknown = feature.get("level");
+        if (isLevel(level)) return [...marked, badgeStyle(layer, level)];
+        if (marked.length !== shapes.length) return marked;
+        return shapes.length === 1 ? shapes[0] : shapes;
+      },
     },
-  });
+    // Step 0: styled at each frame's resolution, as the nudge needs; a pan reuses its build.
+    0,
+  );
   if (art !== undefined) layerArt.set(layer, art);
   watchNudgeFrames(layer);
   markerKeys.set(layer, markers.map(markerKey).join(";"));

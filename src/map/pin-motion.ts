@@ -208,13 +208,14 @@ const extractBlits = (
     const imgRatio = imageStyle.getPixelRatio(pixelRatio);
     const sx = (scaleX * pixelRatio) / imgRatio;
     const sy = (scaleY * pixelRatio) / imgRatio;
-    const w = Math.ceil((size[0] ?? 0) * imgRatio);
-    const h = Math.ceil((size[1] ?? 0) * imgRatio);
+    // As OpenLayers' immediate renderer draws an image style, origin unscaled included.
+    const w = (size[0] ?? 0) * imgRatio;
+    const h = (size[1] ?? 0) * imgRatio;
     if (w <= 0 || h <= 0) return null;
     blits.push({
       img,
-      ox: (origin[0] ?? 0) * imgRatio,
-      oy: (origin[1] ?? 0) * imgRatio,
+      ox: origin[0] ?? 0,
+      oy: origin[1] ?? 0,
       w,
       h,
       ax: (anchor[0] ?? 0) * imgRatio * sx,

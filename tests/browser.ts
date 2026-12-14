@@ -77,9 +77,7 @@ const square = (half: number, halfHeight = half): string =>
 export const pinArtSet = async (
   ids: ReadonlyArray<string>,
   glow?: readonly [number, number],
-): Promise<
-  Omit<PinArtSet, "images"> & { readonly images: ReadonlyMap<string, HTMLImageElement> }
-> => {
+): Promise<PinArtSet> => {
   const picture = (id: string, scale: number) => {
     const file = `data/pins/${id}.0000000000000000.svg`;
     return Schema.decodeSync(PinPicture)({ files: [file, file, file], ...pinBox(scale) });

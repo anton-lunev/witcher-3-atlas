@@ -14,6 +14,7 @@ import type RBush from "ol/structs/RBush";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
 import Style from "ol/style/Style";
+import { getUid } from "ol/util";
 import { plainGameText } from "../data/names.ts";
 import { markMilestone } from "../lib/milestones.ts";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
@@ -159,6 +160,22 @@ const NO_FACTS: ClusterFacts = { members: [], pins: [], shared: undefined };
 
 const factsOf = (cluster: FeatureLike): ClusterFacts => clusterFacts.get(cluster) ?? NO_FACTS;
 
+// OpenLayers draws by creation, its uid; a kept singleton is stamped again each time a clustering
+// would have made it, so the clusters draw and answer clicks in the order they always did.
+const births = new WeakMap<FeatureLike, number>();
+let born = 0;
+const stamped = <F extends FeatureLike>(cluster: F): F => {
+  born += 1;
+  births.set(cluster, born);
+  return cluster;
+};
+
+export const drawOrder = (feature: FeatureLike): number =>
+  births.get(feature) ?? Number(getUid(feature));
+
+const byDrawOrder = (one: FeatureLike, other: FeatureLike): number =>
+  drawOrder(one) - drawOrder(other);
+
 function styleOf(
   state: PinLayerState,
   cluster: FeatureLike,
@@ -281,20 +298,29 @@ class PinCluster extends Cluster<PinFeature> {
 
   // Clusters are reused across the frames of a zoom, in steps of a half or a quarter octave
   // (docs/ui.md section 7.2).
+  stepAt(resolution: number): number {
+    const { grouped, split } = this.mode();
+    if (this.dense) {
+      return resolution <= split * SPLIT_TOLERANCE
+        ? split
+        : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
+    }
+    if (!grouped || split <= 0) return resolution;
+    // From the split, so every zoom level but the farthest clusters at its own resolution; above
+    // the split never at the split itself, whose stacks only the split zoom shows.
+    const near = split * 2 ** (Math.round(4 * Math.log2(resolution / split)) / 4);
+    return resolution <= split * SPLIT_TOLERANCE ? near : Math.max(split * 2 ** 0.25, near);
+  }
+
+  // Ungrouped pins stand at their own spots at every resolution, so any two draw the same.
+  sameDrawKey(resolution: number): number {
+    const { grouped } = this.mode();
+    return this.dense || grouped ? this.stepAt(resolution) : 0;
+  }
+
   override loadFeatures(extent: Extent, resolution: number, projection: Projection): void {
     const { grouped, split } = this.mode();
-    let step = resolution;
-    if (this.dense) {
-      step =
-        resolution <= split * SPLIT_TOLERANCE
-          ? split
-          : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
-    } else if (grouped && split > 0) {
-      // From the split, so every zoom level but the farthest clusters at its own resolution; above
-      // the split never at the split itself, whose stacks only the split zoom shows.
-      const near = split * 2 ** (Math.round(4 * Math.log2(resolution / split)) / 4);
-      step = resolution <= split * SPLIT_TOLERANCE ? near : Math.max(split * 2 ** 0.25, near);
-    }
+    const step = this.stepAt(resolution);
     // Only a zoom step glides; ungrouped pins recluster on every frame and never change members.
     const glides =
       step !== this.resolution &&
@@ -700,7 +726,7 @@ export function createFeatureLayer(
   const makeCluster = (point: Point, members: Array<PinFeature>): Feature => {
     if (members.length === 1) {
       const only = members[0];
-      const feature = silentCluster(point);
+      const feature = stamped(silentCluster(point));
       const entry = only === undefined ? undefined : state.features.get(only);
       clusterFacts.set(
         feature,
@@ -711,7 +737,7 @@ export function createFeatureLayer(
       return feature;
     }
     const ordered = members.toSorted((one, other) => orderOf(one) - orderOf(other));
-    const feature = silentCluster(point);
+    const feature = stamped(silentCluster(point));
     const atlas: Array<AtlasFeature> = [];
     let shared: string | undefined;
     let mixed = false;
@@ -740,9 +766,9 @@ export function createFeatureLayer(
       entry !== undefined &&
       cached.feature === entry.feature
     ) {
-      return cached.cluster;
+      return stamped(cached.cluster);
     }
-    const feature = silentCluster(new Point([x, y]));
+    const feature = stamped(silentCluster(new Point([x, y])));
     clusterFacts.set(
       feature,
       entry === undefined
@@ -784,23 +810,28 @@ export function createFeatureLayer(
       return entry !== undefined && isFastTravel(entry.feature.pinType);
     },
   );
-  const layer = new ZoomFrozenLayer({
-    source: cluster,
-    zIndex: PIN_LAYER_Z,
-    properties: { overlay: PIN_OVERLAY },
-    // Drawn on every frame of a drag or a pan; an animated zoom keeps its start's clusters, drawn
-    // for the frame's extent, and the pins recluster once it lands (docs/ui.md section 7.2).
-    updateWhileInteracting: true,
-    renderBuffer: PIN_RENDER_BUFFER,
-    style: (feature) => {
-      if (cluster.motion?.hidden.has(feature) === true) return undefined;
-      const leader = cluster.spread?.leaders.get(feature);
-      const styles = styleOf(state, feature);
-      return leader === undefined
-        ? styles
-        : [...leader, ...(Array.isArray(styles) ? styles : [styles])];
+  const layer = new ZoomFrozenLayer(
+    {
+      source: cluster,
+      zIndex: PIN_LAYER_Z,
+      properties: { overlay: PIN_OVERLAY },
+      // Drawn on every frame of a drag or a pan; an animated zoom keeps its start's clusters, drawn
+      // for the frame's extent, and the pins recluster once it lands (docs/ui.md section 7.2).
+      updateWhileInteracting: true,
+      renderBuffer: PIN_RENDER_BUFFER,
+      renderOrder: byDrawOrder,
+      style: (feature) => {
+        if (cluster.motion?.hidden.has(feature) === true) return undefined;
+        const leader = cluster.spread?.leaders.get(feature);
+        const styles = styleOf(state, feature);
+        return leader === undefined
+          ? styles
+          : [...leader, ...(Array.isArray(styles) ? styles : [styles])];
+      },
     },
-  });
+    Number.POSITIVE_INFINITY,
+    (resolution) => cluster.sameDrawKey(resolution),
+  );
   const pinsDrawn = () => {
     if ((cluster.getSource()?.getFeatures().length ?? 0) === 0) return;
     layer.un("postrender", pinsDrawn);
