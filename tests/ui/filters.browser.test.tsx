@@ -345,3 +345,19 @@ test("all the legend controls visibly respond to hover", async () => {
     await expectHover(control, { paint: "background" });
   }
 });
+
+test("Other leaves merchant filters in other regions and Wild loot unchanged", async () => {
+  localStorage.setItem(
+    "atlas.filters",
+    JSON.stringify({ ...DEFAULT_FILTERS, pinTypeOverrides: { Blacksmith: false } }),
+  );
+  await mount(true, { features: [...FEATURES, feature("g", "Bed"), feature("h", "Corpse")] });
+  await categoryFilter(en.filters.category.other, "other").click();
+  const saved = JSON.parse(localStorage.getItem("atlas.filters")!);
+  expect(saved.hiddenCategories).toContain("other");
+  expect(saved.pinTypeOverrides).toMatchObject({
+    Blacksmith: false,
+    Archmaster: true,
+    Corpse: true,
+  });
+});

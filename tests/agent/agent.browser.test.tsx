@@ -1283,16 +1283,40 @@ test("an agent can toggle every category header", async () => {
 });
 
 test("an agent folds and unfolds every Filters group, shows and hides each, and opens View", async () => {
-  serve(CATALOG_FILES);
+  serve({
+    ...CATALOG_FILES,
+    [FEATURES]: {
+      region: "fixture-land",
+      features: [
+        ...PLACES,
+        featureJson("tree", "HollowTree", 20, 30),
+        featureJson("player", "GwentPlayer", 25, 35),
+        featureJson("stone", "Whetstone", 30, 40),
+        featureJson("bed", "Bed", 35, 45),
+        featureJson("rift", "Rift", 40, 50),
+      ],
+    },
+  });
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(page.getByRole("button", { name: en.catalog.allContainers })).toBeVisible();
   const groups = [...document.querySelectorAll<HTMLElement>("[data-group]")].map((group) => ({
     id: group.dataset["group"]!,
     name: group.getAttribute("aria-label")!,
   }));
-  expect(groups.map(({ id }) => id)).toEqual(
-    expect.arrayContaining(["general", "exploration", "quests", "containers", "herbs"]),
-  );
+  expect(groups.map(({ id }) => id)).toEqual([
+    "general",
+    "exploration",
+    "quests",
+    "expansions",
+    "loot",
+    "containers",
+    "herbs",
+    "merchants",
+    "buffs",
+    "monsters",
+    "other",
+    "hidden",
+  ]);
   for (const { id, name } of groups) {
     const fold = page.getByRole("button", { name: groupRows(name), exact: true });
     const eye = categoryFilter(name, id);
@@ -1301,11 +1325,11 @@ test("an agent folds and unfolds every Filters group, shows and hides each, and 
     await expect.element(fold).not.toHaveAttribute("aria-expanded", open);
     await press(groupRows(name));
     await expect.element(fold).toHaveAttribute("aria-expanded", open);
-    if (eye.element().hasAttribute("disabled")) continue;
+    await expect.element(eye).toBeEnabled();
     const shown = eye.element().getAttribute("aria-pressed");
     const ref = categoryFilterName(name, id);
     await act({ ref, action: "setPressed", args: [shown !== "true"] });
-    await expect.element(eye).not.toHaveAttribute("aria-pressed", shown);
+    await expect.element(eye).toHaveAttribute("aria-pressed", String(shown !== "true"));
     if (shown === "mixed") continue;
     await act({ ref, action: "setPressed", args: [shown === "true"] });
     await expect.element(eye).toHaveAttribute("aria-pressed", shown);

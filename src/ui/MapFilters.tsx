@@ -17,7 +17,13 @@ import {
 import type { CatalogFilterState } from "../data/useCatalog.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { markMilestone } from "../lib/milestones.ts";
-import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
+import {
+  ARCHMASTER,
+  CATEGORIES,
+  categoryOf,
+  MERCHANT_PIN_TYPES,
+  type CategoryId,
+} from "../map/categories.ts";
 import { pinTypeShown, type FeatureCounts } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
@@ -52,6 +58,8 @@ const MOVED: ReadonlyMap<string, PinGroup> = new Map<string, PinGroup>([
   ["Corpse", "loot"],
   ["Beehive", "loot"],
   ["GwentPlayer", "merchants"],
+  // Other applies across regions, including merchant kinds absent from this region.
+  ...[...MERCHANT_PIN_TYPES.values(), ARCHMASTER].map((type) => [type, "merchants"] as const),
   [CONTAINER_PIN, "containers"],
 ]);
 
@@ -230,7 +238,7 @@ export function MapFilters(props: {
     }),
     ...pinRows("merchants").filter(({ pinType }) => merchants?.has(pinType) !== true),
   ];
-  const gwent = merchantRows.some(({ pinType }) => MOVED.get(pinType) === "merchants");
+  const gwent = merchantRows.some(({ pinType }) => pinType === "GwentPlayer");
   const drawn = props.drawn ?? counts;
 
   return (
