@@ -70,6 +70,7 @@ function spec(h: Valid): SaveSpec {
             name: "Gear " + i,
             quantity,
             uid: i + 1,
+            seed: (quantity * 7919 + i) & 0xffff,
             tags: [],
             abilities: [],
             runes: [],
@@ -109,7 +110,14 @@ function expected(h: Valid) {
             inventory: {
               items: s.inventory.items.map(({ name, quantity }) => ({ item: name, quantity })),
               equipped: h.quantities.length
-                ? [{ slot: "silverSword", item: "Gear 0", abilities: [] }]
+                ? [
+                    {
+                      slot: "silverSword",
+                      item: "Gear 0",
+                      seed: (h.quantities[0]! * 7919) & 0xffff,
+                      abilities: [],
+                    },
+                  ]
                 : [],
             },
           }),

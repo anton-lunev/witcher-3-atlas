@@ -3,10 +3,36 @@ import type { AbilityStat, ItemFacts, ItemStat } from "../data/schema.ts";
 
 export type AbilityTable = ReadonlyMap<string, ReadonlyArray<AbilityStat>>;
 
+type Range = { readonly min: number; readonly max: number };
+
+// docs/data-sources.md, Rolled values: Hugo Elias's integer noise of the copy's seed.
+export function rollOf(seed: number): number {
+  const n = (seed << 13) ^ seed;
+  const cubic = (Math.imul(Math.imul(n, n), 15731) + 789221) | 0;
+  return ((Math.imul(n, cubic) + 1376312589) & 0x7fffffff) / 2 ** 31;
+}
+
+// The game's RoundMath on the float32 value its tooltip shows, a percentage in hundredths.
+function shown(value: number, percent: boolean): number {
+  const scaled = Math.fround(value * (percent ? 100 : 1));
+  const whole = Math.sign(scaled) * Math.floor(Math.abs(scaled) + 0.5);
+  return percent ? whole / 100 : whole;
+}
+
+const at = (range: Range, end: "min" | "max" | number) =>
+  typeof end === "number" ? range.min + end * (range.max - range.min) : range[end];
+
+function exact(stat: ItemStat, roll: number): ItemStat {
+  const value = shown(at(stat, roll), stat.percent === true);
+  return { ...stat, min: value, max: value };
+}
+
+// With `roll` (from `rollOf`) every rolled attribute takes the copy's value as the game shows it.
 export function equippedStats(
   definition: ItemFacts,
   saved: ReadonlyMap<string, number>,
   table: AbilityTable,
+  roll?: number,
 ): ReadonlyArray<ItemStat> | undefined {
   const { scaling, statParts } = definition;
   const stats = new Map(definition.stats.map((stat) => [stat.attribute, stat]));
@@ -68,16 +94,26 @@ export function equippedStats(
       });
     }
   }
+  const rolled = new Map<string, ItemStat>();
   for (const { attribute, nameStringId, base, mult, add } of totals.values()) {
     const stat = stats.get(attribute);
-    const value = (end: "min" | "max") =>
+    const value = (end: "min" | "max" | number) =>
       definition.category === "crossbow" && attribute === "attack_power"
-        ? mult[end]
-        : ((stat?.[end] ?? 0) + base[end]) * (1 + mult[end]) + add[end];
+        ? at(mult, end)
+        : ((stat === undefined ? 0 : at(stat, end)) + at(base, end)) * (1 + at(mult, end)) +
+          at(add, end);
     const min = value("min");
     const max = value("max");
     if (min === 0 && max === 0) stats.delete(attribute);
-    else stats.set(attribute, itemStat(attribute, nameStringId, min, max));
+    else {
+      const line = itemStat(attribute, nameStringId, min, max);
+      stats.set(attribute, line);
+      if (roll !== undefined) {
+        const one = shown(value(roll), line.percent === true);
+        rolled.set(attribute, { ...line, min: one, max: one });
+      }
+    }
   }
-  return [...stats.values()];
+  if (roll === undefined) return [...stats.values()];
+  return [...stats.values()].map((stat) => rolled.get(stat.attribute) ?? exact(stat, roll));
 }

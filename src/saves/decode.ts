@@ -33,9 +33,10 @@ const inventory = ({
   stash,
 }: NonNullable<SaveBody["inventory"]>): SaveInventory => ({
   items: items(rows),
-  equipped: equipped.map(({ slot, item, abilities }) => ({
+  equipped: equipped.map(({ slot, item, seed, abilities }) => ({
     slot,
     item: decodeItem(item),
+    seed,
     abilities,
   })),
   ...(stash === undefined ? {} : { stash: items(stash) }),

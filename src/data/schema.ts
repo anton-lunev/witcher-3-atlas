@@ -2161,6 +2161,9 @@ export const SaveInventory = Schema.Struct({
     Schema.Struct({
       slot: EquipmentSlot,
       item: ItemId,
+      // The copy's u16 that picks its rolled stats (docs/data-sources.md, Rolled values). Absent on
+      // older snapshots.
+      seed: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 65535 }))),
       // Absent on older snapshots. An empty list means this copy has no added abilities.
       abilities: Schema.optionalKey(
         Schema.Array(

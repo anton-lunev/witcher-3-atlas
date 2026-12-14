@@ -120,14 +120,15 @@ const SNAPSHOT = {
       {
         slot: "silverSword",
         item: "Viper silver sword",
+        seed: 0x1234,
         abilities: [
           ["edge_1", 1],
           ["edge_2", 1],
         ],
       },
-      { slot: "potion1", item: "Swallow 2", abilities: [] },
-      { slot: "bolt", item: "Crossbow bolts", abilities: [] },
-      { slot: "horseBlinders", item: "Horse blinders", abilities: [] },
+      { slot: "potion1", item: "Swallow 2", seed: 0x1234, abilities: [] },
+      { slot: "bolt", item: "Crossbow bolts", seed: 0x1234, abilities: [] },
+      { slot: "horseBlinders", item: "Horse blinders", seed: 0x1234, abilities: [] },
     ],
     stash: [{ item: "Beast oil", quantity: 1 }],
   },
@@ -196,7 +197,7 @@ describe("a supported save decodes to the spec's values", () => {
   });
 
   test.each([64, 66, 68])(
-    "version %i counts only the slotted copy's abilities by unique ID",
+    "version %i keeps only the slotted copy's seed and abilities, by unique ID",
     (saveVersion) => {
       const armor = {
         name: "Fixture Armor",
@@ -210,7 +211,7 @@ describe("a supported save decodes to the spec's values", () => {
         inventory: {
           items: [
             { ...armor, uid: 9, abilities: ["other"] },
-            { ...armor, uid: 4 },
+            { ...armor, uid: 4, seed: 0xbeef },
             { ...armor, uid: 7, abilities: ["last"] },
           ],
           slots: [[3, 4]],
@@ -225,6 +226,7 @@ describe("a supported save decodes to the spec's values", () => {
               {
                 slot: "armor",
                 item: "Fixture Armor",
+                seed: 0xbeef,
                 abilities: [
                   ["autogen_armor_base", 1],
                   ["autogen_armor_armor", 14],
@@ -292,6 +294,7 @@ describe("a supported save decodes to the spec's values", () => {
           equipped: EquipmentSlot.literals.map((slot, index) => ({
             slot,
             item: `Gear ${index + 1}`,
+            seed: 0x1234,
             abilities: [],
           })),
         },
