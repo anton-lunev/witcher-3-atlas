@@ -2,8 +2,10 @@ import { buffer, containsExtent, type Extent, getCenter, getHeight, getWidth } f
 import type { FeatureLike } from "ol/Feature";
 import type { FrameState } from "ol/Map";
 import VectorLayer, { type Options } from "ol/layer/Vector";
+import type CanvasVectorLayerRenderer from "ol/renderer/canvas/VectorLayer";
 import type VectorSource from "ol/source/Vector";
 import ViewHint from "ol/ViewHint";
+import { FastPinRenderer } from "./fast-pin-renderer.ts";
 
 // Built ahead on a pan's exposed edges, in CSS px (docs/ui.md section 7.2).
 const PAN_LOOKAHEAD = 512;
@@ -41,6 +43,10 @@ export class ZoomFrozenLayer<
 
   override getUpdateWhileAnimating(): boolean {
     return true;
+  }
+
+  override createRenderer(): CanvasVectorLayerRenderer {
+    return this.getDeclutter() ? super.createRenderer() : new FastPinRenderer(this);
   }
 
   // OpenLayers 10.11's Layer.render with a frozen resolution for prepareFrame: recheck on upgrade.
