@@ -985,6 +985,9 @@
     "nest": "Monsters from this nest",
     "guardedBy": "Guarded by",
     "guardianLink": "Open guardian {{name}} ({{level}})",
+    "guardianLinkWhen": "Open guardian {{name}} ({{level}}, {{when}})",
+    "guardianDuring": "Only during {{quest}}",
+    "guardianAfter": "After {{quest}}",
     "numbered": "{{name}} ({{number}})",
     "nestLink": "Open {{name}}",
     "browse": {

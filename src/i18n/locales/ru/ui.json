@@ -1073,6 +1073,9 @@
     "nest": "Чудовища из этого логова",
     "guardedBy": "Охрана",
     "guardianLink": "Открыть стража {{name}} ({{level}})",
+    "guardianLinkWhen": "Открыть стража {{name}} ({{level}}, {{when}})",
+    "guardianDuring": "Только во время задания «{{quest}}»",
+    "guardianAfter": "После задания «{{quest}}»",
     "numbered": "{{name}} ({{number}})",
     "nestLink": "Открыть: {{name}}",
     "browse": {

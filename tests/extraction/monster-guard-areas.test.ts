@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { FloorId } from "../../src/data/schema.ts";
+import { FloorId, type MonsterCondition } from "../../src/data/schema.ts";
 import { feature } from "../builders.ts";
 import { readLayer } from "../../tools/extract/layers.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
@@ -10,6 +10,8 @@ import {
   buildMonsters,
   createMonsterCollector,
   encounterDrafts,
+  guardQuestOf,
+  type QuestOfClaim,
   resolveSpawns,
 } from "../../tools/extract/monsters.ts";
 import { spawnTreesFor } from "../../tools/extract/spawn-tree.ts";
@@ -324,4 +326,100 @@ test("an overriding branch's area wins over its template's; otherwise the deeper
     ["hag", "fixture_ga_hag"],
     ["wolf", "fixture_ga_wolves_inner"],
   ]);
+});
+
+// Invented quest codes: `sq900` and `mq901` have one journal each; `sq902` has none.
+const questOf: QuestOfClaim = ({ code }) =>
+  code === "sq900" || code === "mq901"
+    ? {
+        quest: `${code}-guid` as never,
+        titleStringId: (code === "sq900" ? "900" : "901") as never,
+      }
+    : undefined;
+const questLayer = (code: string): MonsterCondition => ({
+  _tag: "HiddenLayer",
+  layer: `levels/fixture_land/quests/${code}_errand/nest/encounter/${code}_beast.w2l`,
+});
+const fact = (name: string, operator: "=" | ">" | ">=" | "<", value: number): MonsterCondition => ({
+  _tag: "Fact",
+  fact: name,
+  operator,
+  value,
+});
+
+test("a guardian shown by a quest's layer is there during that quest; one gated by its done fact after it", () => {
+  const conditions: ReadonlyMap<string, ReadonlyArray<MonsterCondition>> = new Map([
+    ["fixture_ga_hag", [questLayer("sq900"), { _tag: "DisabledEncounter" }]],
+    ["fixture_ga_wolves_inner", [fact("mq901_finished_smith", ">=", 1)]],
+    // A quest code no journal has stays unsaid.
+    ["fixture_poe", [questLayer("sq902")]],
+  ]);
+  const gated = drafts.drafts.map((draft) => ({
+    ...draft,
+    phases: [{ conditions: (conditions.get(draft.tag) ?? []) as never, slot: undefined }],
+  }));
+  const treasures = [
+    feature("shared", "BossAndTreasure", 40, 30),
+    feature("far_centre", "BossAndTreasure", 5, 5),
+    feature("nearest", "BossAndTreasure", 0, 35),
+  ];
+  const linked = resolveSpawns(
+    "fixture-land" as never,
+    gated,
+    join,
+    undefined,
+    undefined,
+    undefined,
+    treasures,
+    questOf,
+  );
+  expect(linked.spawns.map(({ id, guardQuest }) => [id, guardQuest])).toEqual([
+    [
+      "fixture-land/Encounter/fixture_ga_hag",
+      { quest: "sq900-guid", titleStringId: "900", when: "during" },
+    ],
+    [
+      "fixture-land/Encounter/fixture_ga_wolves_inner",
+      { quest: "mq901-guid", titleStringId: "901", when: "after" },
+    ],
+    ["fixture-land/Encounter/fixture_poe", undefined],
+  ]);
+  // A spawn that guards nothing gets no line, whatever its conditions.
+  const unguarded = resolveSpawns(
+    "fixture-land" as never,
+    gated,
+    join,
+    undefined,
+    undefined,
+    undefined,
+    treasures.slice(0, 1),
+    questOf,
+  );
+  expect(unguarded.spawns.map(({ guardQuest }) => guardQuest?.when)).toEqual([
+    "during",
+    undefined,
+    undefined,
+  ]);
+});
+
+test("a guardian without a quest condition, or with an unclear one, gets no quest", () => {
+  const none = (conditions: ReadonlyArray<MonsterCondition>) => guardQuestOf(conditions, questOf);
+  expect(none([])).toBeUndefined();
+  expect(
+    none([{ _tag: "DisabledEncounter" }, { _tag: "TimeSlot", begin: 0, end: 3600 }]),
+  ).toBeUndefined();
+  // A layer outside a quests folder, a fact not yet set, a fact of a step rather than a deed done.
+  expect(
+    none([{ _tag: "HiddenLayer", layer: "levels/fixture_land/living_world/sq900_nest.w2l" }]),
+  ).toBeUndefined();
+  expect(none([fact("sq900_beast_completed", "<", 1)])).toBeUndefined();
+  expect(none([fact("sq900_talked_to_smith", ">=", 1)])).toBeUndefined();
+  // Two quests, or both timings of one, say nothing.
+  expect(none([questLayer("sq900"), fact("mq901_beast_done", ">", 0)])).toBeUndefined();
+  expect(none([questLayer("sq900"), fact("sq900_beast_completed", "=", 1)])).toBeUndefined();
+  expect(none([fact("sq900_beast_completed", ">", 0)])).toEqual({
+    quest: "sq900-guid",
+    titleStringId: "900",
+    when: "after",
+  });
 });

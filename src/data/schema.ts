@@ -1426,6 +1426,15 @@ export const MonsterSpawn = Schema.Struct({
   // The nest pin that links the encounter.
   nest: Schema.optionalKey(FeatureId),
   guards: Schema.optionalKey(Schema.NonEmptyArray(FeatureId)),
+  // On a guardian whose conditions tie it to one quest: there only during it, or only after it
+  // (since 2026-12-14; docs/data-sources.md, Monsters, Guarded Treasure).
+  guardQuest: Schema.optionalKey(
+    Schema.Struct({
+      quest: QuestId,
+      titleStringId: StringId,
+      when: Schema.Literals(["during", "after"]),
+    }),
+  ),
   expansion: Expansion,
   source: MonsterSource,
 });

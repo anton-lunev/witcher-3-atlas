@@ -2002,7 +2002,7 @@ test("an agent opens a spawn's shared view and chooses one monster search result
   expect(param("sel")).toBeNull();
 });
 
-test("a Guarded Treasure shows its guardians above Contents and an agent opens the spawn", async () => {
+test("a Guarded Treasure shows its guardians above Contents, each quest-bound one's quest, and an agent opens the spawn", async () => {
   const pin = featureJson("fixture_treasure", "BossAndTreasure", 30, 30);
   const images = recordImages();
   const featured = CATALOG_FILES[FEATURED_REQUEST] as { containers: object[] };
@@ -2019,7 +2019,12 @@ test("a Guarded Treasure shows its guardians above Contents and an agent opens t
       ...monstersJson,
       spawns: [
         { ...wolf, guards: [pin.id], entries: pack },
-        { ...drowner, guards: [pin.id], entries: [drowner!.entries[0], { entry: WOLF, level: 9 }] },
+        {
+          ...drowner,
+          guards: [pin.id],
+          entries: [drowner!.entries[0], { entry: WOLF, level: 9 }],
+          guardQuest: { quest: Q1, titleStringId: "9000400", when: "after" },
+        },
       ],
     },
   });
@@ -2035,10 +2040,19 @@ test("a Guarded Treasure shows its guardians above Contents and an agent opens t
       guardians.element().getBoundingClientRect().bottom,
   ).toBeCloseTo(10);
   const rows = guardians.getByRole("button");
-  expect(rows.elements()).toHaveLength(3);
+  // The drowner of both spawns keeps two rows: only the second spawn comes after the quest.
+  expect(rows.elements().map((row) => row.textContent)).toEqual([
+    "Fixture WolfLevel 5–7",
+    "FixtureDrownerLevel 3",
+    "FixtureDrownerLevel 3After The Fixture Errand",
+    "Fixture WolfLevel 9After The Fixture Errand",
+  ]);
   const first = rows.first();
   await expect.element(first.getByText("Fixture Wolf")).toBeVisible();
   await expect.element(first.getByText("Level 5–7")).toBeVisible();
+  const after = rows.nth(2).getByText("After The Fixture Errand");
+  await expect.element(after).toBeVisible();
+  expect(after.element().className).toBe(rows.nth(2).getByText("Level 3").element().className);
   expect(first.element().querySelector("img")).toBeVisible();
   expect(images).toContain(`/${WOLF_ICON}`);
   expectNames();

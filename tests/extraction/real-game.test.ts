@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { Order, Schema } from "effect";
 import { describe, expect, test } from "vitest";
+import { guardianQuestReader } from "../../tools/extract/guardian-quests.ts";
 import { pinTypeName, textOf } from "../../src/data/names.ts";
 import {
   ContainersFile,
@@ -283,7 +284,11 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     const communities = readCommunityMerchants(game, (template) => join(template) !== undefined);
     const areas = readAreas(game);
     const hidden = hiddenLayerGroups(game);
-    const perRegion = discoverRegions(game).map((region) => {
+    const regions = discoverRegions(game);
+    const questOf = guardianQuestReader(game, readQuestSources(game, regions).journals, (id) =>
+      Schema.decodeSync(StringId)(String(id)),
+    );
+    const perRegion = regions.map((region) => {
       const collector = createMonsterCollector(
         game,
         join,
@@ -297,13 +302,24 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       const raw = region.pinFiles.flatMap((file) =>
         readPinFile(game, file.depotPath).map((pin) => pinFeature(pin, file.expansion, undefined)),
       );
+      const { features } = assignFeatureIds(region.id, raw);
       const { drafts, nests } = encounterDrafts(
         collector.encounters(),
         collector.nests(),
-        assignFeatureIds(region.id, raw).features,
+        features,
         collector.guardAreas(),
       );
-      const { spawns } = resolveSpawns(region.id, drafts, join, undefined);
+      const treasures = features.filter(({ pinType }) => pinType === "BossAndTreasure");
+      const { spawns } = resolveSpawns(
+        region.id,
+        drafts,
+        join,
+        undefined,
+        undefined,
+        undefined,
+        treasures,
+        questOf,
+      );
       const fromCommunities = communityDrafts(
         communities,
         { places, layerPoints: collector.actionPoints(), hidden },
@@ -341,6 +357,19 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       across: 30,
       source: { depotPath: "levels/novigrad/living_world/poe/_gustfields/gf_poe_02/encounter.w2l" },
     });
+    // Five guardians of four treasures name a quest: cp11's griffon is there during the griffin
+    // contract, its cyclopses after it (docs/data-sources.md, Guarded Treasure).
+    expect(
+      spawns.flatMap(({ id, guardQuest }) =>
+        guardQuest === undefined ? [] : [[id, guardQuest.when, guardQuest.titleStringId]],
+      ),
+    ).toEqual([
+      ["skellige/Encounter/mh203_trigger_guard_beach", "during", "368919"],
+      ["toussaint/Encounter/poi_gor_a_08_ga", "after", "1187564"],
+      ["velen-novigrad/Encounter/lw_cp11_common_ga", "after", "1038351"],
+      ["velen-novigrad/Encounter/lw_hs22_ga", "after", "1028150"],
+      ["velen-novigrad/Encounter/sq108_enc_griffon", "during", "1038351"],
+    ]);
     const entriesOf = (each: typeof spawns) =>
       new Set(each.flatMap(({ entries }) => entries.map(({ entry }) => entry)));
     expect(entriesOf(spawns).size).toBe(70);
