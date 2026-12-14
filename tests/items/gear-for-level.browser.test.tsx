@@ -1,13 +1,21 @@
 import { AtomRegistry } from "effect/reactivity";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
 import i18n from "../../src/i18n/i18n.ts";
 import { saveChoiceAtom } from "../../src/saves/save-store.ts";
-import { param, prepare } from "../agent/fixture.ts";
+import { LOOT_REQUEST, param, prepare } from "../agent/fixture.ts";
 import { requestedUrls, serve } from "../browser.ts";
 import { counted, openApp, restoreUrl } from "../open-app.ts";
 import { choose, openTab, panel, watchItemMap } from "../routes/item-map.ts";
-import { CATALOG, clearSaves, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
+import {
+  CATALOG,
+  clearSaves,
+  holdFile,
+  saveSource,
+  snapshot,
+  storeSave,
+} from "../saves/save-fixture.ts";
 import { compareSave, gearFiles, generated } from "./gear-fixture.ts";
 
 let itemMap: ReturnType<typeof watchItemMap>;
@@ -390,11 +398,30 @@ test("the equipped card lists shared stats in the candidate's order, its own aft
   const items = files[details].items.map((item) =>
     item.id === "sentinel" ? { ...item, stats: [item.stats[0]!, focusGain, item.stats[2]!] } : item,
   );
-  await open({ ...files, [details]: { items } });
+  const shards = Array.from(
+    { length: ITEM_DETAIL_SHARDS },
+    (_, i) => `data/items/details-${i}.0000000000000000.json`,
+  );
+  const shard = (i: number) => ({
+    items: items.filter((item) => itemShard(item.id, shards.length) === i),
+  });
+  await open({
+    ...files,
+    [LOOT_REQUEST]: { ...files[LOOT_REQUEST], details: shards },
+    ...Object.fromEntries(shards.map((path, i) => [`/${path}`, shard(i)])),
+  });
+  const candidate = itemShard("sentinel", shards.length);
+  const requests = vi.mocked(fetch);
+  const answer = holdFile(requests, shards[candidate]!);
   await page.viewport(1280, 900);
+  await expect.element(row("Sentinel").getByText("+48")).toBeVisible();
   await row("Sentinel").hover();
   const tip = card("Sentinel");
   const equipped = tip.getByRole("region", { name: "Equipped" });
+  await expect.element(equipped.getByText("Fixture Sword")).toBeVisible();
+  expect(requestedUrls(requests).filter((url) => url === `/${shards[candidate]}`)).toHaveLength(1);
+  expect(equipped.element().querySelector("dt")).toBeNull();
+  answer(Response.json(shard(candidate)));
   await expect.element(equipped.getByText("Critical hit chance")).toBeVisible();
   const terms = (region: Element) =>
     Array.from(region.querySelectorAll("dt"), (el) => el.textContent);

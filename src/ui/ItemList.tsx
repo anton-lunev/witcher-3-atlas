@@ -851,9 +851,11 @@ export function ItemTip(props: {
   );
   const rival = props.against?.id;
   const rivalPath = rival === undefined ? undefined : detailPath(loot, rival);
-  const rivalDetail = successOf(
-    useOptionalDataAtom(rivalPath !== undefined, itemDetailsAtom(rivalPath ?? "")),
-  )?.items.find((each) => each.id === rival);
+  const rivalResult = useOptionalDataAtom(
+    rivalPath !== undefined,
+    itemDetailsAtom(rivalPath ?? ""),
+  );
+  const rivalDetail = successOf(rivalResult)?.items.find((each) => each.id === rival);
   // A diagram compares through the item it crafts (its card's second Facts).
   const crafted = rivalDetail?.craft?.crafted.facts;
   const rivalFacts = crafted ?? rivalDetail;
@@ -903,6 +905,8 @@ export function ItemTip(props: {
         props.saved && (!path || details || isSettledFailure(detailsResult)) ? (
           <p>{t("items.gear.unknownStats")}</p>
         ) : null
+      ) : rivalResult.waiting && (props.saved?.stats?.length ?? 0) > 1 ? (
+        <p role="status">{t("catalog.loading")}</p>
       ) : (
         <Facts
           gear={props.gear}
