@@ -779,6 +779,7 @@ test("the desktop stage stays put when the hint font loads in either language", 
 }, 30_000);
 
 test.each([
+  [768, 1024],
   [740, 360],
   [1280, 600],
   [1280, 720],
@@ -840,18 +841,20 @@ test.each([
       expect(copy.width).toBeCloseTo(painted.width, 1);
       expect(copy.height).toBeCloseTo(painted.height, 1);
     }
-    const header = [
-      field().element(),
-      page.getByText(en.home.intro).element().parentElement!,
-      game.element(),
-    ].map((element) => element.getBoundingClientRect());
+    const search = field().element();
+    const hint = page.getByText(en.home.intro).element();
+    const intro = hint.parentElement!;
+    const header = [search, intro, game.element()].map((element) =>
+      element.getBoundingClientRect(),
+    );
     const footer = page.getByRole("contentinfo").element().getBoundingClientRect();
     expect(footer.height).toBeGreaterThan(0);
     const others = page.getByRole("list", { name: en.home.otherRegions });
     await expect.element(others).toBeVisible();
     const hubs = document.querySelectorAll("[data-hub], [data-hub] img, [data-label]");
     expect(hubs).toHaveLength(6);
-    const parts = [...hubs, others.element().parentElement!];
+    const panel = others.element().parentElement!;
+    const parts = [...hubs, panel];
     for (const part of parts) {
       const box = part.getBoundingClientRect();
       for (const overlay of header) {
@@ -864,8 +867,19 @@ test.each([
         expect(overlap, part.textContent ?? part.tagName).toBeLessThanOrEqual(0.5);
       }
     }
+    // The glass uses the existing gutters so the tablet hint still fits on two lines.
+    if (width === 768) {
+      const line = Number.parseFloat(getComputedStyle(hint).lineHeight);
+      expect(hint.getBoundingClientRect().height).toBeLessThanOrEqual(2 * line);
+    }
+    // The top-right hub rules out mirroring the search and list with the text.
+    const list = panel.getBoundingClientRect();
+    world.setAttribute("dir", "rtl");
+    expect(intersects(intro.getBoundingClientRect(), panel.getBoundingClientRect())).toBe(false);
+    expect(panel.getBoundingClientRect().x).toBe(list.x);
+    expect(search.getBoundingClientRect().x).toBe(header[0]!.x);
+    world.removeAttribute("dir");
     // Every hub is in the window, and neither the "Other regions" list nor another hub covers it.
-    const list = others.element().parentElement!.getBoundingClientRect();
     const links = [...document.querySelectorAll("[data-hub]")];
     for (const link of links) {
       const name = link.getAttribute("data-hub") ?? "";

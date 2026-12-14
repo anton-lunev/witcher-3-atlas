@@ -359,8 +359,8 @@ export function WorldView(props: {
           className="absolute inset-0 size-full object-cover brightness-50 blur-xl max-sm:hidden"
         />
         {/* The header sizes the space above the hubs. The painting reaches behind both rows. */}
-        <div className="max-sm:contents sm:flex sm:shrink-0 sm:items-start sm:pb-2">
-          <div className="relative z-30 shrink-0 px-2.5 pt-2.5 sm:w-82.5 sm:pe-0 lg:ms-12.5">
+        <div className="max-sm:contents sm:flex sm:shrink-0 sm:items-start sm:pb-2 sm:rtl:flex-row-reverse">
+          <div className="relative z-30 shrink-0 px-2.5 pt-2.5 sm:w-82.5 sm:pr-0 lg:ml-12.5">
             <SearchBox />
           </div>
           {/* Next in the tab order, as it is next at the top left. */}
@@ -373,9 +373,9 @@ export function WorldView(props: {
               completion={completion}
             />
           )}
-          <div className="pointer-events-none px-2.5 pt-2.5 text-center sm:z-10 sm:min-w-0 sm:flex-1">
+          <div className="pointer-events-none pt-2.5 text-center max-sm:px-2.5 sm:z-10 sm:min-w-0 sm:flex-1">
             {/* Glass keeps the intro readable over bright art (docs/ui.md section 6.16, Intro glass). */}
-            <div className="sm:mx-auto sm:-mb-2 sm:w-fit sm:max-w-full sm:px-4 sm:pb-2 sm:w3-glass">
+            <div className="sm:mx-auto sm:-mb-2 sm:w-fit sm:max-w-full sm:px-2.5 sm:pb-2 sm:w3-glass">
               <p className="text-w3-title uppercase w3-type-header w3-glow">{t("app.title")}</p>
               <p className={`w3-world-hint ${HINT_LABEL}`}>{t("home.intro")}</p>
               {completion.status === "loading" ? (
