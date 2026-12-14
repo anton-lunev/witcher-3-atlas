@@ -209,6 +209,11 @@ export const levelOf = (entry: MonsterSpawn["entries"][number]): LevelRange | un
 export const entryLevel = ({ levels }: BestiaryEntry): LevelRange | undefined =>
   levels === undefined ? undefined : { level: levels.min, levelMax: levels.max };
 
+export const monsterLevelText = (level: LevelRange | undefined, t: TFunction, language: string) =>
+  level === undefined
+    ? t("monster.browse.levelUnknown")
+    : t("monster.level", { level: levelLabel(level, t, language) });
+
 export function levelLabel(
   { level, levelMax }: LevelRange,
   t: TFunction,

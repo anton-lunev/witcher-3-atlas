@@ -4,7 +4,7 @@ import { agent } from "../../src/agent.ts";
 import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
-import { fill, quiet, requestedUrls, serve, urlOf } from "../browser.ts";
+import { fill, quiet, recordImages, requestedUrls, serve, urlOf } from "../browser.ts";
 import {
   card,
   categoryFilter,
@@ -38,6 +38,7 @@ import {
   CROSSING,
   DOOR,
   FILES,
+  FEATURED_REQUEST,
   FULL_REQUEST,
   LOOT_REQUEST,
   openRegion,
@@ -57,6 +58,7 @@ import {
   MONSTERS,
   monstersJson,
   NEST,
+  WOLF_ICON,
   WOLVES,
 } from "../monsters/data.ts";
 import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
@@ -1997,6 +1999,51 @@ test("an agent opens a spawn's shared view and chooses one monster search result
   await act({ ref: en.search.label, action: "setValue", args: ["monster:0"] });
   await expect.poll(() => param("monster")).toBe(WOLF);
   expect(param("sel")).toBeNull();
+});
+
+test("a Guarded Treasure shows its guardians above Contents and an agent opens the spawn", async () => {
+  const pin = featureJson("fixture_treasure", "BossAndTreasure", 30, 30);
+  const images = recordImages();
+  const featured = CATALOG_FILES[FEATURED_REQUEST] as { containers: object[] };
+  const [wolf, drowner] = monstersJson.spawns;
+  const pack = [wolf!.entries[0], drowner!.entries[0]];
+  serve({
+    ...CATALOG_FILES,
+    [FEATURES]: { region: "fixture-land", features: [...PLACES, pin] },
+    [FEATURED_REQUEST]: {
+      ...featured,
+      containers: [{ ...featured.containers[0], pins: [pin.id] }],
+    },
+    [`/data/regions/fixture-land/${MONSTERS}`]: {
+      ...monstersJson,
+      spawns: [
+        { ...wolf, guards: [pin.id], entries: pack },
+        { ...drowner, guards: [pin.id], entries: [drowner!.entries[0], { entry: WOLF, level: 9 }] },
+      ],
+    },
+  });
+  await openRegion(`/fixture-land?x=30&y=30&res=0.5&sel=${pin.id}`);
+  const guardians = card().getByRole("region", { name: en.monster.guardedBy });
+  const contents = card().getByRole("heading", { name: en.catalog.contents });
+  await expect
+    .element(guardians.getByRole("heading", { name: en.monster.guardedBy }))
+    .toBeVisible();
+  await expect.element(contents).toBeVisible();
+  expect(guardians.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    contents.element().getBoundingClientRect().top,
+  );
+  const rows = guardians.getByRole("button");
+  expect(rows.elements()).toHaveLength(3);
+  const first = rows.first();
+  await expect.element(first.getByText("Fixture Wolf")).toBeVisible();
+  await expect.element(first.getByText("Level 5–7")).toBeVisible();
+  expect(first.element().querySelector("img")).toBeVisible();
+  expect(images).toContain(`/${WOLF_ICON}`);
+  expectNames();
+  expect(bridgeNames().filter((name) => name.startsWith("button Open guardian"))).toMatchSnapshot();
+  await press("Open guardian Fixture Wolf (Level 5–7)");
+  await expect.poll(() => param("sel")).toBe(WOLVES);
+  await expect.element(card().getByText(/^Out at night, /u)).toBeVisible();
 });
 
 test("an agent can open same-named nest spawns, monster entries, items and contracts", async () => {

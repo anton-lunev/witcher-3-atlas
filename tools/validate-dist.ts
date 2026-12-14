@@ -559,6 +559,9 @@ export function validateDist(
         }
         if (spawn.nest !== undefined && featuresFile !== undefined && !featureIds.has(spawn.nest))
           problems.add(`unknown nest pin: ${spawn.nest} in ${file}`);
+        for (const pin of spawn.guards ?? [])
+          if (featuresFile !== undefined && !featureIds.has(pin))
+            problems.add(`unknown guarded treasure pin: ${pin} in ${file}`);
       }
     }
     let merchantsFile: MerchantsFile | undefined;
