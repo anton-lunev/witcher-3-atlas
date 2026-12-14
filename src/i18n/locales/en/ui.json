@@ -254,6 +254,17 @@
         "sold": "Sells {{card}}.",
         "found": "{{card}} can be found here.",
         "random": "May give {{card}} for a win, as a random card."
+      },
+      "details": "Card details: {{name}}",
+      "hero": "Hero",
+      "row": {
+        "leader": "Leader",
+        "close": "Close Combat",
+        "ranged": "Ranged Combat",
+        "siege": "Siege Combat",
+        "agile": "Agile",
+        "special": "Special card",
+        "weather": "Weather card"
       }
     }
   },

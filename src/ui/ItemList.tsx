@@ -49,7 +49,7 @@ import type {
   StringId,
   StringsFile,
 } from "../data/schema.ts";
-import { CardFactList, cardFacts } from "../gwent/GwentCardView.tsx";
+import { GwentCardTip } from "../gwent/GwentCardView.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { OpenItem } from "../items/open-item.ts";
@@ -194,7 +194,7 @@ export function ItemPopover(props: {
   readonly name: string;
   readonly nameStringId: StringId | undefined;
   readonly tips?: Tips;
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
   readonly tip: ReactNode;
   readonly comparison?: ReactNode;
   readonly selection?: {
@@ -204,11 +204,16 @@ export function ItemPopover(props: {
     readonly dim?: boolean;
     readonly choose: () => void;
   };
+  // A row of the caller's own in place of the selection button, such as a checklist row's label;
+  // it previews on hover and keyboard focus the same way.
+  readonly row?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   const openItem = use(OpenItem);
   const { nameStringId, selection, comparison } = props;
+  const listed = selection !== undefined || props.row !== undefined;
   const rowButton = useRef<HTMLButtonElement>(null);
+  const rowBox = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const crossing = useRef<AbortController | undefined>(undefined);
@@ -272,7 +277,7 @@ export function ItemPopover(props: {
   // Side by side, each card scrolls on its own, so the candidate stays in view (docs/ui.md 6.25.1).
   const card = `${SCROLL_CARD} relative min-w-0 flex-1 basis-0 w3-frame w3-glass p-3`;
   // A catalogue page has 100 triggers. Mount only the hovered or pressed card’s content.
-  const content = (!selection || open) && (
+  const content = (!listed || open) && (
     <PopoverContent
       ref={popup}
       {...(props.tips || !open ? {} : { container: document.body })}
@@ -281,7 +286,7 @@ export function ItemPopover(props: {
       sideOffset={4}
       align="start"
       collisionPadding={8}
-      {...(selection && open === "hover"
+      {...(listed && open === "hover"
         ? { initialFocus: "none", finalFocus: "none" }
         : { initialFocus: SCROLL_BOX })}
       className={`z-50 flex max-h-[calc(100dvh-1rem)] max-w-[min(var(--available-width),calc(100vw-2rem))] flex-col text-w3-body w3-type-counter ${layout} ${paired ? "" : "w3-frame w3-glass p-3"} ${props.tips ? "" : "data-[side=top]:max-h-(--available-height) data-[side=bottom]:max-h-(--available-height)"}`}
@@ -342,20 +347,20 @@ export function ItemPopover(props: {
   return (
     <Popover
       open={!!open}
-      openOnHover={!selection}
+      openOnHover={!listed}
       delay={0}
       closeDelay={0}
       onOpenChange={(next, details) => {
         if (
-          selection &&
+          listed &&
           open === "hover" &&
           details.reason === "focus-out" &&
-          document.activeElement === rowButton.current
+          (rowButton.current ?? rowBox.current)?.contains(document.activeElement)
         ) {
           details.cancel();
           return;
         }
-        if (selection && open === "hover" && details.reason === "trigger-press") {
+        if (listed && open === "hover" && details.reason === "trigger-press") {
           details.cancel();
           setOpen("press");
           scroll.current?.focus();
@@ -365,9 +370,9 @@ export function ItemPopover(props: {
         else setOpen(false);
       }}
     >
-      {selection ? (
+      {listed ? (
         <div
-          className="relative min-w-0"
+          className={selection ? "relative min-w-0" : "relative flex min-w-0 flex-1 items-stretch"}
           onPointerEnter={() => crossing.current?.abort()}
           onPointerMove={(event) => {
             // Filtering can move a row under a stationary pointer and cover the filters.
@@ -394,23 +399,41 @@ export function ItemPopover(props: {
             );
           }}
         >
-          <Button
-            ref={rowButton}
-            onFocus={(event) => {
-              if (!open && event.currentTarget.matches(":focus-visible")) show("hover");
-            }}
-            aria-label={selection.label}
-            aria-current={selection.current ? "true" : undefined}
-            aria-describedby={selection.description}
-            className={`${BROWSE_ROW} ${selection.dim ? "opacity-80 hover:opacity-100 focus-visible:opacity-100" : ""}`}
-            onClick={() => {
-              setOpen(false);
-              selection.choose();
-            }}
+          {selection ? (
+            <Button
+              ref={rowButton}
+              onFocus={(event) => {
+                if (!open && event.currentTarget.matches(":focus-visible")) show("hover");
+              }}
+              aria-label={selection.label}
+              aria-current={selection.current ? "true" : undefined}
+              aria-describedby={selection.description}
+              className={`${BROWSE_ROW} ${selection.dim ? "opacity-80 hover:opacity-100 focus-visible:opacity-100" : ""}`}
+              onClick={() => {
+                setOpen(false);
+                selection.choose();
+              }}
+            >
+              {props.children}
+            </Button>
+          ) : (
+            <div
+              ref={rowBox}
+              className="flex min-w-0 flex-1"
+              onFocus={(event) => {
+                if (!open && event.target.matches(":focus-visible")) show("hover");
+              }}
+            >
+              {props.row}
+            </div>
+          )}
+          <div
+            className={
+              selection
+                ? "absolute inset-y-0 end-0 flex items-center"
+                : "flex shrink-0 items-center"
+            }
           >
-            {props.children}
-          </Button>
-          <div className="absolute inset-y-0 end-0 flex items-center">
             <PopoverTrigger
               ref={trigger}
               aria-label={props.label}
@@ -950,7 +973,7 @@ function CardTip(props: {
   readonly item: ItemId;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const result = useDataAtom(gwentAtom);
   const gwent = successOf(result);
   const card = gwent?.cards.find((each) => each.item === props.item);
@@ -963,23 +986,5 @@ function CardTip(props: {
       </p>
     );
   }
-  const facts = cardFacts(card, gwent, props.strings, i18n.language);
-  return (
-    <div className="grid gap-2">
-      <PopoverTitle render={<span className="text-w3-title" />}>{facts.name}</PopoverTitle>
-      {card.picture === undefined ? null : (
-        <img
-          src={`${import.meta.env.BASE_URL}${card.picture.large}`}
-          alt=""
-          decoding="async"
-          width={152}
-          height={220}
-          className="h-55 w-38 object-contain"
-        />
-      )}
-      <CardFactList facts={facts} gwent={gwent} strings={props.strings} />
-      {facts.ability === undefined ? null : <p>{facts.ability}</p>}
-      {facts.quote === undefined ? null : <p className={SUB_TEXT}>{facts.quote}</p>}
-    </div>
-  );
+  return <GwentCardTip card={card} gwent={gwent} strings={props.strings} />;
 }

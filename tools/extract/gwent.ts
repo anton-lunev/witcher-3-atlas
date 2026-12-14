@@ -1017,6 +1017,8 @@ const LABEL_KEYS: ReadonlyMap<keyof GwentLabels, string> = new Map([
   ["close", "gwint_tutorial_unit_range_close"],
   ["ranged", "gwint_tutorial_unit_range_long"],
   ["siege", "gwint_tutorial_unit_range_siege"],
+  // The agile ability's title, which the checklist heads its agile units with.
+  ["agile", "gwint_card_tooltip_agile_title"],
 ]);
 
 const sourceKey = (source: GwentCardSource): string => JSON.stringify(source);

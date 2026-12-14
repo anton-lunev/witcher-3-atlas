@@ -1603,12 +1603,9 @@ function RegionPage(): ReactNode {
       gwent={gwent}
       failed={isSettledFailure(gwentResult)}
       strings={strings}
-      chosen={itemFound?.kind === "card" ? itemName : undefined}
-      onChoose={(name) => {
-        // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.23).
-        if (layout === "sheet") moveSheet(PEEK);
-        openItem(name);
-      }}
+      chosen={listSelected && itemFound?.kind === "card" ? itemName : undefined}
+      // Selected in place, as an Items row is: the tab stays and the map shows its places (6.23).
+      onChoose={(name) => openItem(name, "list")}
     />
   );
   const cardKinds = placeKinds(itemFound, search.sel, gwent);

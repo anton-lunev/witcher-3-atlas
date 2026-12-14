@@ -1004,22 +1004,33 @@ test("an agent uses the left panel's tabs, ticks and chooses a Gwent card, and e
   const choose = fill(en.gwent.checklist.choose, { name: lute });
   await act({ ref: owned, action: "setChecked", args: [true] });
   await expect.element(page.getByRole("checkbox", { name: owned })).toBeChecked();
+  const details = fill(en.gwent.checklist.details, { name: lute });
   expectNames(
     en.layout.choose,
     en.gwent.checklist.filter,
     en.gwent.checklist.hideOwned,
     en.gwent.checklist.groups,
     owned,
+    details,
     choose,
   );
-  // The card opens its item view in the tabs' place; Clear brings the tab back.
+  // The card's info button opens the whole card, named by its title, and closes it again.
+  await press(details);
+  await expect.element(page.getByRole("dialog", { name: lute, exact: true })).toBeVisible();
+  expectNames();
+  await act({ ref: lute, action: "setOpen", args: [false] });
+  await expect
+    .element(page.getByRole("dialog", { name: lute, exact: true }))
+    .not.toBeInTheDocument();
+  // The card is selected in place: the tab stays and a second press clears it.
   await press(choose);
   await expect.poll(() => param("item")).toBe("9000901");
-  const heading = fill(en.items.heading, { name: lute });
-  await expect.element(page.getByRole("region", { name: heading })).toBeVisible();
-  expect(onPage().map((entry) => entry.label)).not.toContain(choose);
+  await expect.element(gwentTab).toHaveAttribute("aria-selected", "true");
+  await expect
+    .element(page.getByRole("button", { name: choose }))
+    .toHaveAttribute("aria-current", "true");
   expectNames();
-  await press(fill(en.items.closeLabel, { heading }));
+  await press(choose);
   await expect.poll(() => param("item")).toBeNull();
   await expect.element(gwentTab).toHaveAttribute("aria-selected", "true");
   await showTab("quests");

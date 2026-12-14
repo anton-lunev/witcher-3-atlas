@@ -1,12 +1,15 @@
 /// <reference types="@vitest/browser-playwright" />
+import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
+import { SaveSnapshot } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, layerOf, manifestOf, quiet, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { FILES, PLACES, param, prepare } from "../agent/fixture.ts";
 import { card, inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
+import { clearSaves, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
 
 const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
 const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
@@ -21,13 +24,14 @@ const cardJson = (
   faction: string,
   sources: ReadonlyArray<object>,
   origins: ReadonlyArray<object> = [],
+  { power = 5, types = ["Creature", "Melee"] }: { power?: number; types?: Array<string> } = {},
 ) => ({
   id,
   index,
   ...(nameStringId === undefined ? {} : { nameStringId }),
   faction,
-  power: 5,
-  types: ["Melee"],
+  power,
+  types,
   origins,
   sources,
   source: 0,
@@ -81,17 +85,39 @@ const files: Readonly<Record<string, unknown>> = {
       { faction: "NorthernRealms", nameStringId: "9000951" },
     ],
     cards: [
-      cardJson("fixture_hero", 1, "9000952", "Nilfgaard", [
-        { _tag: "Won", player: "fixture_guard", deck: "FixtureDeck" },
-        { _tag: "Stock", table: "_store__fixture_inn", merchants: [MERCHANT] },
-      ]),
+      // In the game's order the hero, the far card, the archer, then the brute; by row and power
+      // the close-combat hero, brute and far card, then the ranged archer.
+      cardJson(
+        "fixture_hero",
+        1,
+        "9000952",
+        "Nilfgaard",
+        [
+          { _tag: "Won", player: "fixture_guard", deck: "FixtureDeck" },
+          { _tag: "Stock", table: "_store__fixture_inn", merchants: [MERCHANT] },
+        ],
+        [],
+        { power: 10, types: ["Creature", "Hero", "Melee"] },
+      ),
       cardJson("fixture_far", 2, "9000953", "Nilfgaard", [
         { _tag: "Won", player: "fixture_guard", deck: "FixtureDeck" },
       ]),
-      cardJson("fixture_ballista", 1, "9000954", "NorthernRealms", []),
-      cardJson("fixture_fog", 1, "9000955", "Neutral", [], [{ area: "Random", copies: 1 }]),
-      cardJson("fixture_nameless", 2, undefined, "Neutral", []),
+      cardJson("fixture_archer", 3, "9000956", "Nilfgaard", [], [], {
+        power: 7,
+        types: ["Creature", "Ranged"],
+      }),
+      cardJson("fixture_brute", 4, "9000957", "Nilfgaard", [], [], { power: 8 }),
+      cardJson("fixture_ballista", 10, "9000954", "NorthernRealms", [], [], {
+        power: 6,
+        types: ["Creature", "Siege"],
+      }),
+      cardJson("fixture_fog", 20, "9000955", "Neutral", [], [{ area: "Random", copies: 1 }], {
+        power: 0,
+        types: ["Weather"],
+      }),
+      cardJson("fixture_nameless", 30, undefined, "Neutral", []),
     ],
+    labels: { close: "9000958", hero: "9000959", faction: "9000962" },
     decks: [{ id: "FixtureDeck", faction: "Nilfgaard", source: 0 }],
     players: [
       {
@@ -127,6 +153,11 @@ const files: Readonly<Record<string, unknown>> = {
       "9000953": "Fixture Far Card",
       "9000954": "Fixture Ballista",
       "9000955": "Fixture Fog",
+      "9000956": "Fixture Archer",
+      "9000957": "Fixture Brute",
+      "9000958": "Fixture Close<br>",
+      "9000959": "Fixture Hero Word",
+      "9000962": "Fixture Faction",
       "9000960": "Other Land",
       "9000961": "Fixture Guard",
     },
@@ -165,13 +196,17 @@ const itemView = (name: string) =>
   page.getByRole("region", { name: fill(en.items.heading, { name }) });
 const owned = (name: string) => fill(en.gwent.checklist.owned, { name });
 const choose = (name: string) => fill(en.gwent.checklist.choose, { name });
+const details = (name: string) => fill(en.gwent.checklist.details, { name });
+const info = (name: string) => page.getByRole("button", { name: details(name), exact: true });
+// The hover card, titled by the card's name.
+const hoverCard = (name: string) => page.getByRole("dialog", { name, exact: true });
 // A card's row: the label that ticks Owned, and the pin that opens where to get it.
 const row = (name: string) =>
   panel()
     .getByRole("listitem")
     .filter({ has: page.getByRole("button", { name: choose(name), exact: true }) });
 const total = (count: number) =>
-  panel().getByText(fill(en.gwent.checklist.total, { owned: count, total: 5 }));
+  panel().getByText(fill(en.gwent.checklist.total, { owned: count, total: 7 }));
 
 const openChecklist = async () => {
   await expect.element(page.getByRole("tablist", { name: en.layout.choose })).toBeVisible();
@@ -232,17 +267,30 @@ test("a press anywhere on a card's row ticks Owned, and the row's pin is its own
   await check.click();
   await expect.element(check).not.toBeChecked();
   await check.click();
+  // The pointer leaves the row, so its hover card closes.
+  await tab(en.gwent.checklist.heading).hover();
+  await expect.element(hoverCard("Fixture Hero")).not.toBeInTheDocument();
+  // Then the card's info button, the touch way to its card, then the pin.
+  await userEvent.tab();
+  await expect.element(info("Fixture Hero")).toHaveFocus();
   await userEvent.tab();
   await expect.element(where).toHaveFocus();
   await userEvent.tab({ shift: true });
+  await userEvent.tab({ shift: true });
   await expect.element(check).toHaveFocus();
-  // Both are bridge controls of their own name, and the pin keeps the row's full height, 44 px wide.
+  // The keyboard focus shows the card, whose title then names the bridge's popover; Escape hides it.
+  await expect.element(hoverCard("Fixture Hero")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(hoverCard("Fixture Hero")).not.toBeInTheDocument();
+  // All three are bridge controls of their own name, and the pin keeps the row's full height,
+  // 44 px wide.
   const names = agent
     .snapshot()
     .filter((entry) => entry.offPage !== true)
     .map((entry) => entry.label);
   expect(names.filter((name) => name === owned("Fixture Hero"))).toHaveLength(1);
   expect(names.filter((name) => name === choose("Fixture Hero"))).toHaveLength(1);
+  expect(names.filter((name) => name === details("Fixture Hero"))).toHaveLength(1);
   const pin = where.element().getBoundingClientRect();
   const line = row("Fixture Hero").element().getBoundingClientRect();
   expect(pin.width).toBe(44);
@@ -260,16 +308,29 @@ test("a nameless card offers Owned without appearing to be the current card", as
   expect(page.getByRole("button", { name: choose("fixture_nameless") }).query()).toBeNull();
 });
 
-test("a card's Show where to get opens its item view, Clear returns to the tab, and a place's card says how", async () => {
+test("a card's Show where to get selects it in place, and its item view and a place's card say how", async () => {
   await openCards();
   await act({ ref: choose("Fixture Hero"), action: "press" });
   await expect.poll(() => param("item")).toBe(HERO);
+  // Selected as an Items row is: the tab stays, the row shows as current and the map fits its places
+  // (owner, 2026-12-13: "should not switch panel, just highlight it as selected").
+  await expect.element(panel()).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: choose("Fixture Hero"), exact: true }))
+    .toHaveAttribute("aria-current", "true");
+  expect(row("Fixture Hero").element().hasAttribute("data-current")).toBe(true);
+  await expect.poll(() => [param("x"), param("y")]).not.toEqual(["0", "0"]);
+  // A second press clears it.
+  await act({ ref: choose("Fixture Hero"), action: "press" });
+  await expect.poll(() => param("item")).toBeNull();
+  await expect.element(panel()).toBeVisible();
+
+  // The item view, as search opens it.
+  await openRegion(`/fixture-land?x=0&y=0&res=1&item=${HERO}`);
   const view = itemView("Fixture Hero");
   await expect
     .element(view.getByText(fill(en.items.here, { summary: "Sold by 1 merchant" })))
     .toBeVisible();
-  // The view takes the tabs' place while it is open.
-  await expect.element(panel()).not.toBeInTheDocument();
   // It closes with the place card's frameless 44 px ×, 4 px inside the frame's top right.
   const clear = view.getByRole("button", {
     name: fill(en.items.closeLabel, { heading: fill(en.items.heading, { name: "Fixture Hero" }) }),
@@ -280,14 +341,11 @@ test("a card's Show where to get opens its item view, Clear returns to the tab, 
   expect(frame.right - x.right).toBe(4);
   expect(x.top - frame.top).toBe(4);
   expect(clear.element().textContent).toBe("");
-  await expect.poll(() => [param("x"), param("y")]).not.toEqual(["0", "0"]);
   await act({
     ref: fill(en.items.closeLabel, { heading: fill(en.items.heading, { name: "Fixture Hero" }) }),
     action: "press",
   });
   await expect.poll(() => param("item")).toBeNull();
-  await expect.element(panel()).toBeVisible();
-  await expect.element(tab(en.gwent.checklist.heading)).toHaveFocus();
 
   // The innkeeper's own card names the card in view.
   await openRegion(`/fixture-land?x=60&y=-40&res=0.5&item=${HERO}&sel=${MERCHANT}`);
@@ -306,9 +364,7 @@ test("a card's Show where to get opens its item view, Clear returns to the tab, 
 });
 
 test("a card only a random win gives has the random players as its sources", async () => {
-  await openCards();
-  await act({ ref: choose("Fixture Fog"), action: "press" });
-  await expect.poll(() => param("item")).toBe(FOG);
+  await openRegion(`/fixture-land?x=0&y=0&res=1&item=${FOG}`);
   const summary = fill(en.items.randomFromCount_one, { formatted: 1 });
   await expect
     .element(itemView("Fixture Fog").getByText(fill(en.items.here, { summary })))
@@ -319,7 +375,7 @@ test("a card only a random win gives has the random players as its sources", asy
     .toBeVisible();
 });
 
-test("on a phone the Gwent tab ticks a card, and choosing one lowers the sheet before the fit", async () => {
+test("on a phone the Gwent tab ticks a card, and choosing one keeps the sheet and the tab", async () => {
   await page.viewport(414, 896);
   await openCards();
   await expect.element(tab(en.gwent.checklist.tab)).toHaveAttribute("aria-selected", "true");
@@ -329,10 +385,15 @@ test("on a phone the Gwent tab ticks a card, and choosing one lowers the sheet b
   await expect.element(total(1)).toBeVisible();
   await act({ ref: choose("Fixture Hero"), action: "press" });
   await expect.poll(() => param("item")).toBe(HERO);
-  await expect.element(handle).toHaveAttribute("data-snap-point", "6.5rem");
-  await expect.element(itemView("Fixture Hero")).toBeVisible();
-  // Fitted into the map between the item panel and the sheet's peek: no panel covers the innkeeper.
+  await expect.element(handle).toHaveAttribute("data-snap-point", "0.5");
+  await expect.element(panel()).toBeVisible();
+  // Fitted into the map the sheet leaves open: the sheet does not cover the innkeeper.
   await expect.poll(() => inOpenMap(60, -40)).toBe(true);
+  // The info button opens the card on a press, and closes it again.
+  await info("Fixture Hero").click();
+  await expect.element(hoverCard("Fixture Hero")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(hoverCard("Fixture Hero")).not.toBeInTheDocument();
 });
 
 test("an owned mark is exported, and an import keeps the atlas's cards and skips unknown ones", async () => {
@@ -393,4 +454,141 @@ test("an owned mark is exported, and an import keeps the atlas's cards and skips
   await expect.element(total(0)).toBeVisible();
   await expect.element(hero).not.toBeChecked();
   await expect.element(far).not.toBeChecked();
+});
+
+const rowNames = () =>
+  panel()
+    .getByRole("listitem")
+    .elements()
+    .map((item) => item.querySelector("label")?.getAttribute("title"));
+
+test("each deck lists its cards by row in the deck builder's order, strongest first, with the strength in one column", async () => {
+  await openCards();
+  // Close combat (the game's word, without its <br>), then ranged; the weather card has a row of
+  // its own; by strength, not by name or the game's numbering.
+  await expect
+    .poll(rowNames)
+    .toEqual([
+      "Fixture Ballista",
+      "Fixture Hero",
+      "Fixture Brute",
+      "Fixture Far Card",
+      "Fixture Archer",
+      "fixture_nameless",
+      "Fixture Fog",
+    ]);
+  const headings = panel()
+    .getByRole("heading", { level: 4 })
+    .elements()
+    .map((heading) => heading.textContent);
+  expect(headings).toEqual([
+    en.gwent.checklist.row.siege,
+    "Fixture Close",
+    en.gwent.checklist.row.ranged,
+    "Fixture Close",
+    en.gwent.checklist.row.weather,
+  ]);
+  // The hero's strength stands on its disc, named by the game's word; a weather card has none.
+  const strength = (name: string) =>
+    row(name).element().querySelector<HTMLElement>("[data-strength]") ??
+    panel()
+      .getByRole("listitem")
+      .elements()
+      .find((item) => item.querySelector("label")?.getAttribute("title") === name)
+      ?.querySelector<HTMLElement>("[data-strength]");
+  expect(strength("Fixture Hero")?.textContent).toBe("10");
+  expect(strength("Fixture Hero")?.querySelector("[title]")?.getAttribute("title")).toBe(
+    "Fixture Hero Word",
+  );
+  expect(strength("Fixture Far Card")?.querySelector("[title]")).toBeNull();
+  expect(strength("Fixture Fog")?.textContent).toBe("");
+  // One column: every row's strength box has one width and one right edge, to 0.5 px.
+  const boxes = panel()
+    .getByRole("listitem")
+    .elements()
+    .map((item) => item.querySelector<HTMLElement>("[data-strength]")?.getBoundingClientRect());
+  expect(boxes).toHaveLength(7);
+  for (const box of boxes) {
+    expect(Math.abs((box?.right ?? 0) - (boxes[0]?.right ?? 0))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((box?.width ?? 0) - (boxes[0]?.width ?? 0))).toBeLessThanOrEqual(0.5);
+  }
+  // The numbers end at one edge too.
+  const numbers = ["Fixture Hero", "Fixture Brute", "Fixture Ballista"].map((name) =>
+    strength(name)?.firstElementChild?.getBoundingClientRect(),
+  );
+  for (const number of numbers) {
+    expect(Math.abs((number?.right ?? 0) - (numbers[0]?.right ?? 0))).toBeLessThanOrEqual(0.5);
+  }
+});
+
+test("hovering or keyboard-focusing a card's row shows the whole card, and leaving it closes", async () => {
+  await openCards();
+  await row("Fixture Hero").getByText("Fixture Hero", { exact: true }).hover();
+  const tip = hoverCard("Fixture Hero");
+  await expect.element(tip).toBeVisible();
+  await expect.element(tip.getByText("Nilfgaardian Empire")).toBeVisible();
+  await expect.element(tip.getByText("10", { exact: true })).toBeVisible();
+  // The hover never ticks the box or moves the focus.
+  await expect
+    .element(page.getByRole("checkbox", { name: owned("Fixture Hero") }))
+    .not.toBeChecked();
+  await tab(en.gwent.checklist.heading).hover();
+  await expect.element(tip).not.toBeInTheDocument();
+
+  // From the keyboard: the box's focus shows the card, Tab away hides it.
+  await tab(en.gwent.checklist.heading).hover();
+  const check = page.getByRole("checkbox", { name: owned("Fixture Brute") });
+  check.element().focus();
+  await userEvent.tab();
+  await userEvent.tab({ shift: true });
+  await expect.element(check).toHaveFocus();
+  await expect.element(hoverCard("Fixture Brute")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(hoverCard("Fixture Brute")).not.toBeInTheDocument();
+  await expect.element(check).toHaveFocus();
+});
+
+test("while a save is shown, the cards it holds are checked and counted, and manual marks come back in manual mode", async () => {
+  // A manual mark on the hero, and a save that holds the far card (index 2).
+  localStorage.setItem(
+    "atlas.progress",
+    JSON.stringify({
+      version: 1,
+      entries: { "gwent:fixture_hero": { manual: { source: "manual", state: "found" } } },
+    }),
+  );
+  await clearSaves();
+  await storeSave(
+    saveSource({
+      snapshot: Schema.decodeSync(SaveSnapshot)({
+        ...Schema.encodeSync(SaveSnapshot)(snapshot),
+        gwent: [[2, 1]],
+      }),
+      entries: { "gwent:fixture_far": "completed" },
+    }),
+  );
+  try {
+    await openCards();
+    const far = page.getByRole("checkbox", { name: owned("Fixture Far Card") });
+    const hero = page.getByRole("checkbox", { name: owned("Fixture Hero") });
+    await expect.element(far, { timeout: 10_000 }).toBeChecked();
+    // The box says the count's truth: the save's card, not the manual mark the save overrides.
+    await expect.element(total(1)).toBeVisible();
+    await expect.element(hero).not.toBeChecked();
+    await expect.element(far).toHaveAttribute("aria-readonly", "true");
+    await expect.element(far).toHaveAccessibleDescription(en.save.decides);
+    await row("Fixture Far Card").getByText("Fixture Far Card", { exact: true }).click();
+    await expect.element(far).toBeChecked();
+
+    // Manual marks only: the save steps aside and the marks are editable again.
+    localStorage.setItem("atlas.saveChoice", JSON.stringify({ mode: "manual" }));
+    await openRegion("/fixture-land?x=0&y=0&res=1");
+    await expect.element(hero).toBeChecked();
+    await expect.element(far).not.toBeChecked();
+    await expect.element(total(1)).toBeVisible();
+    await act({ ref: owned("Fixture Far Card"), action: "setChecked", args: [true] });
+    await expect.element(total(2)).toBeVisible();
+  } finally {
+    await clearSaves();
+  }
 });

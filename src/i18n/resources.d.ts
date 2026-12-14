@@ -231,6 +231,7 @@ export default interface Resources {
       "cardIn": "{{name}}, {{section}}",
       "checklist": {
         "choose": "Show where to get {{name}}",
+        "details": "Card details: {{name}}",
         "empty": "This atlas has no Gwent cards.",
         "failed": "The Gwent cards did not load.",
         "filter": "Filter cards",
@@ -238,6 +239,7 @@ export default interface Resources {
         "groupCount": "{{owned}} / {{total}}",
         "groups": "Gwent decks",
         "heading": "Gwent cards",
+        "hero": "Hero",
         "hideOwned": "Hide owned",
         "kind": {
           "found": "Found",
@@ -257,6 +259,15 @@ export default interface Resources {
         },
         "numbered": "{{name}} ({{number}})",
         "owned": "Owned: {{name}}",
+        "row": {
+          "agile": "Agile",
+          "close": "Close Combat",
+          "leader": "Leader",
+          "ranged": "Ranged Combat",
+          "siege": "Siege Combat",
+          "special": "Special card",
+          "weather": "Weather card"
+        },
         "tab": "Gwent",
         "total": "{{owned}} of {{total}} cards owned"
       },

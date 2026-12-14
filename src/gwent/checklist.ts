@@ -43,6 +43,53 @@ export function checklistGroups(
   });
 }
 
+export type CardRow = "leader" | "close" | "ranged" | "siege" | "agile" | "special" | "weather";
+
+// The deck builder's sorting of a deck: leaders, the three combat rows, agile units, then specials and
+// weather (docs/ui.md §6.23). A hero or spy stays in its row.
+export const CARD_ROWS: ReadonlyArray<CardRow> = [
+  "leader",
+  "close",
+  "ranged",
+  "siege",
+  "agile",
+  "special",
+  "weather",
+];
+
+export function cardRow(card: GwentCard): CardRow {
+  const is = (type: GwentCard["types"][number]) => card.types.includes(type);
+  if (is("Leader")) return "leader";
+  if (is("Weather")) return "weather";
+  if (!is("Creature")) return "special";
+  if (is("Melee") && is("Ranged")) return "agile";
+  if (is("Melee")) return "close";
+  return is("Ranged") ? "ranged" : "siege";
+}
+
+// Only a unit has strength; a leader, special or weather card's `power` is 0 and shows nothing.
+export const cardStrength = (card: GwentCard): number | undefined =>
+  card.types.includes("Creature") ? card.power : undefined;
+
+// A deck's cards by row, strongest first, then by name, then in the game's order.
+export function cardsByRow(
+  cards: ReadonlyArray<GwentCard>,
+  nameOf: (card: GwentCard) => string,
+  language: string,
+): ReadonlyArray<{ readonly row: CardRow; readonly cards: ReadonlyArray<GwentCard> }> {
+  const collator = new Intl.Collator(language);
+  const sorted = cards.toSorted(
+    (one, other) =>
+      (cardStrength(other) ?? -1) - (cardStrength(one) ?? -1) ||
+      collator.compare(nameOf(one), nameOf(other)) ||
+      one.index - other.index,
+  );
+  return CARD_ROWS.flatMap((row) => {
+    const inRow = sorted.filter((card) => cardRow(card) === row);
+    return inRow.length === 0 ? [] : [{ row, cards: inRow }];
+  });
+}
+
 // Game text breaks leader names with <br> and ends range labels with it. Both read on one line.
 export const gameWord = (
   strings: StringsFile | undefined,

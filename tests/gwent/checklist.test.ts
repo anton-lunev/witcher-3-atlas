@@ -11,6 +11,9 @@ import {
 import {
   cardLabels,
   cardName,
+  cardRow,
+  cardsByRow,
+  cardStrength,
   checklistGroups,
   placeKinds,
   sourceKinds,
@@ -224,5 +227,55 @@ test("the search index marks a random card, keeps one only a random win gives, a
   expect(index.cards.map(({ nameStringId, won, random }) => [nameStringId, won, random])).toEqual([
     ["9001", [], true],
     ["9002", [at(GUARD)], undefined],
+  ]);
+});
+
+const typed = (
+  id: string,
+  index: number,
+  power: number,
+  types: (typeof GwentCard.Encoded)["types"],
+): GwentCard =>
+  Schema.decodeSync(GwentCard)({
+    id,
+    index,
+    faction: "Nilfgaard",
+    power,
+    types,
+    origins: [],
+    sources: [],
+    source: 0,
+  });
+
+test("cards fall in the deck builder's rows: a hero or spy in its combat row, both rows agile", () => {
+  expect(cardRow(typed("leader", 1, 0, ["Leader"]))).toBe("leader");
+  expect(cardRow(typed("hero", 2, 10, ["Creature", "Hero", "Melee"]))).toBe("close");
+  expect(cardRow(typed("spy", 3, 4, ["Creature", "Spy", "Siege"]))).toBe("siege");
+  expect(cardRow(typed("archer", 4, 4, ["Creature", "Ranged"]))).toBe("ranged");
+  expect(cardRow(typed("agile", 5, 4, ["Creature", "Melee", "Ranged"]))).toBe("agile");
+  expect(cardRow(typed("horn", 6, 0, ["RowModifier", "Melee", "Ranged", "Siege"]))).toBe("special");
+  expect(cardRow(typed("scorch", 7, 0, ["GlobalEffect"]))).toBe("special");
+  expect(cardRow(typed("frost", 8, 0, ["Weather"]))).toBe("weather");
+  expect(cardStrength(typed("frost", 8, 0, ["Weather"]))).toBeUndefined();
+  expect(cardStrength(typed("hero", 2, 10, ["Creature", "Hero", "Melee"]))).toBe(10);
+});
+
+test("a deck's rows come in the deck builder's order, strongest first, then by name and number", () => {
+  const cards = [
+    typed("b", 1, 5, ["Creature", "Melee"]),
+    typed("a2", 2, 5, ["Creature", "Melee"]),
+    typed("frost", 3, 0, ["Weather"]),
+    typed("c", 4, 8, ["Creature", "Melee"]),
+    typed("a1", 5, 5, ["Creature", "Melee"]),
+    typed("leader", 6, 0, ["Leader"]),
+    typed("agile", 7, 9, ["Creature", "Melee", "Ranged"]),
+  ];
+  const names: Readonly<Record<string, string>> = { a1: "A", a2: "A", b: "B", c: "C" };
+  const rows = cardsByRow(cards, (each) => names[each.id] ?? each.id, "en");
+  expect(rows.map(({ row, cards: inRow }) => [row, inRow.map((each) => each.id)])).toEqual([
+    ["leader", ["leader"]],
+    ["close", ["c", "a2", "a1", "b"]],
+    ["agile", ["agile"]],
+    ["weather", ["frost"]],
   ]);
 });
