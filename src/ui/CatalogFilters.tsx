@@ -1,8 +1,7 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { memoize } from "effect/Function";
-import { useEffect, useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { markMilestone } from "../lib/milestones.ts";
 import {
   CONTAINER_PIN,
   containerFilters,
@@ -11,7 +10,6 @@ import {
   filterKind,
   herbName,
   isFeatured,
-  merchantKindName,
   merchantPosition,
   type ContainerFilter,
   type HerbRows,
@@ -20,7 +18,12 @@ import type { CatalogFilterState } from "../data/useCatalog.ts";
 import type { ContainersFile, MerchantsFile, ItemId, StringsFile } from "../data/schema.ts";
 import { pinTypeShown } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
-import { filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
+import {
+  filtersAtom,
+  hiddenContainerKindsAtom,
+  hideLegendCountsAtom,
+  pickedHerbsAtom,
+} from "../state/preferences.ts";
 import {
   containerProgressKey,
   featureProgressKey,
@@ -31,18 +34,10 @@ import {
 import { progressAtom } from "../state/progress-storage.ts";
 import { ownedItemsAtom } from "../saves/save-view.ts";
 import { ownedLine } from "../saves/owned-words.ts";
-import {
-  badgeFit,
-  FilterGrid,
-  FilterGroup,
-  FilterHeader,
-  FilterRow,
-  LegendIcon,
-} from "./FilterRow.tsx";
-import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
+import { FilterGrid, FilterHeader, FilterRow, LegendIcon } from "./FilterRow.tsx";
+import { FilterSection, groupShown } from "./FilterSection.tsx";
 
 type Count = { total: number; marked: number };
-const noCounts: ReadonlyMap<never, Count> = new Map<never, Count>();
 function tally<K>(counts: Map<K, Count>, kind: K, marked: boolean): void {
   const count = counts.get(kind) ?? { total: 0, marked: 0 };
   count.total += 1;
@@ -50,7 +45,7 @@ function tally<K>(counts: Map<K, Count>, kind: K, marked: boolean): void {
   counts.set(kind, count);
 }
 
-const merchantCounts = memoize((file: MerchantsFile) =>
+export const merchantCounts = memoize((file: MerchantsFile) =>
   memoize((progress: Progress) => {
     const counts = new Map<string, Count>();
     // Only merchants the map can place, so the badge counts the pins the map draws.
@@ -107,26 +102,24 @@ const herbCounts = memoize((rows: HerbRows) =>
   }),
 );
 
-export function CatalogFilters(props: {
+const iconFor = (art: PinArtSet | undefined) => (id: string) => {
+  const symbol = art?.symbols.get(id);
+  return symbol === undefined ? undefined : <LegendIcon symbol={symbol} />;
+};
+
+// Notable containers and All containers, with its kinds while it is on (docs/ui.md section 6.5).
+export function ContainerFilters(props: {
   readonly catalog: CatalogFilterState;
-  readonly strings: StringsFile | undefined;
   readonly art: PinArtSet | undefined;
 }): ReactNode {
-  const { t, i18n } = useTranslation();
-  const owned = useAtomValue(ownedItemsAtom);
-  const merchantsId = useId();
-  const kindsId = useId();
+  const { t } = useTranslation();
   const [filters, setFilters] = useAtom(filtersAtom);
+  const setHiddenKinds = useAtomSet(hiddenContainerKindsAtom);
   const hideCounts = useAtomValue(hideLegendCountsAtom);
   const progress = useAtomValue(progressAtom);
-  const { catalog, art, strings } = props;
-  useEffect(() => markMilestone("atlas:panel-interactive"), []);
-  const iconOf = (id: string) => {
-    const symbol = art?.symbols.get(id);
-    return symbol === undefined ? undefined : <LegendIcon symbol={symbol} />;
-  };
-  const counts =
-    catalog.merchants === undefined ? noCounts : merchantCounts(catalog.merchants)(progress);
+  const { catalog } = props;
+  const iconOf = iconFor(props.art);
+  if (!catalog.hasContainers) return null;
   const containers =
     catalog.containers === undefined ? undefined : containerProgress(catalog.containers)(progress);
   const containersFound =
@@ -135,154 +128,163 @@ export function CatalogFilters(props: {
       : catalog.allContainersLoaded
         ? (containers?.markedTotal ?? 0)
         : regionContainerMarks(progress)(catalog.containers);
-  const herbs = herbCounts(catalog.herbRows)(progress);
-
+  const notable = catalog.notableContainers > 0;
+  const notableShown = pinTypeShown(CONTAINER_PIN, filters);
   return (
-    <>
-      {catalog.hasContainers ? (
-        <div className="grid gap-1">
-          {catalog.notableContainers === 0 ? null : (
-            <FilterRow
-              name={t("catalog.notableContainers")}
-              ariaLabel={t("catalog.notableFilter")}
-              number={catalog.notableContainers}
-              found={
-                catalog.containers === undefined ? 0 : notableMarks(catalog.containers)(progress)
-              }
-              hideCount={hideCounts}
-              shown={pinTypeShown(CONTAINER_PIN, filters)}
-              onToggle={(shown) =>
-                setFilters((current) => ({
-                  ...current,
-                  pinTypeOverrides: { ...current.pinTypeOverrides, [CONTAINER_PIN]: shown },
-                }))
-              }
-              icon={iconOf(CONTAINER_PIN)}
-            />
-          )}
+    <FilterSection
+      id="containers"
+      name={t("filters.group.containers")}
+      {...(catalog.containerTotal === undefined
+        ? {}
+        : { count: { found: containersFound, total: catalog.containerTotal } })}
+      shown={groupShown([
+        ...(notable ? [notableShown] : []),
+        catalog.allContainers,
+        ...(catalog.allContainers
+          ? containerFilters.map((kind) => !catalog.hiddenKinds.includes(kind))
+          : []),
+      ])}
+      onShownChange={(shown) => {
+        if (notable)
+          setFilters((current) => ({
+            ...current,
+            pinTypeOverrides: { ...current.pinTypeOverrides, [CONTAINER_PIN]: shown },
+          }));
+        catalog.setAllContainers(shown);
+        if (shown) setHiddenKinds([]);
+      }}
+    >
+      <FilterGrid>
+        {notable ? (
           <FilterRow
-            name={t("catalog.allContainers")}
-            shown={catalog.allContainers}
-            onToggle={catalog.setAllContainers}
-            icon={iconOf(CONTAINER_PIN)}
-            {...(catalog.containerTotal !== undefined
-              ? { number: catalog.containerTotal, found: containersFound }
-              : {})}
+            name={t("catalog.notableContainers")}
+            ariaLabel={t("catalog.notableFilter")}
+            number={catalog.notableContainers}
+            found={
+              catalog.containers === undefined ? 0 : notableMarks(catalog.containers)(progress)
+            }
             hideCount={hideCounts}
+            shown={notableShown}
+            onToggle={(shown) =>
+              setFilters((current) => ({
+                ...current,
+                pinTypeOverrides: { ...current.pinTypeOverrides, [CONTAINER_PIN]: shown },
+              }))
+            }
+            icon={iconOf(CONTAINER_PIN)}
           />
-          {catalog.allContainers ? (
-            <FilterGroup labelledBy={kindsId}>
-              <FilterHeader id={kindsId} name={t("catalog.containerKinds")} />
-              <FilterGrid
-                fit={badgeFit(
-                  containerFilters.flatMap((kind) => {
-                    const count = containers?.counts.get(kind);
-                    return count === undefined ? [] : [{ found: count.marked, total: count.total }];
-                  }),
-                )}
-              >
-                {containerFilters.map((kind) => {
-                  const count = containers?.counts.get(kind);
-                  return (
-                    <FilterRow
-                      key={kind}
-                      name={containerName(kind)}
-                      ariaLabel={t("catalog.containerFilter", { name: containerName(kind) })}
-                      shown={!catalog.hiddenKinds.includes(kind)}
-                      onToggle={() => catalog.toggleKind(kind)}
-                      icon={iconOf(containerSymbol(kind))}
-                      {...(count === undefined || !catalog.allContainersLoaded
-                        ? {}
-                        : { number: count.total, found: count.marked })}
-                      hideCount={hideCounts}
-                    />
-                  );
-                })}
-              </FilterGrid>
-            </FilterGroup>
-          ) : null}
-        </div>
-      ) : null}
-      {!catalog.hasHerbs ? null : (
-        <Disclosure
-          onOpenChange={(open) => {
-            if (open) catalog.openHerbs();
-          }}
-        >
-          <DisclosureTrigger>{t("catalog.herbs")}</DisclosureTrigger>
-          <DisclosurePanel className="mt-1">
-            {catalog.herbs === undefined ? (
-              <p role="status" className="text-w3-body w3-type-counter">
-                {catalog.herbsFailed ? t("catalog.detailsUnavailable") : t("catalog.loading")}
-              </p>
-            ) : (
-              <FilterGroup label={t("catalog.herbKinds")}>
-                <FilterGrid
-                  fit={badgeFit(
-                    catalog.herbs.map((kind) => ({
-                      found: herbs.get(kind.item) ?? 0,
-                      total: kind.count,
-                    })),
-                  )}
-                >
-                  {catalog.herbs.map((kind) => {
-                    const name = herbName(kind, strings);
-                    const marked = herbs.get(kind.item);
-                    const mark = ownedLine(owned.get(kind.item), t, i18n.language);
-                    const label = t("catalog.herbFilter", { name });
-                    return (
-                      <FilterRow
-                        key={kind.item}
-                        name={name}
-                        ariaLabel={mark ? t("items.withOwned", { label, owned: mark }) : label}
-                        note={mark}
-                        number={kind.count}
-                        found={marked ?? 0}
-                        hideCount={hideCounts}
-                        icon={iconOf("Herb")}
-                        shown={catalog.pickedHerbs.includes(kind.item)}
-                        onToggle={() => catalog.toggleHerb(kind.item)}
-                      />
-                    );
-                  })}
-                </FilterGrid>
-              </FilterGroup>
-            )}
-          </DisclosurePanel>
-        </Disclosure>
-      )}
-      {counts.size === 0 ? null : (
-        <FilterGroup labelledBy={merchantsId}>
-          <FilterHeader id={merchantsId} name={t("catalog.merchants")} />
-          <FilterGrid
-            fit={badgeFit(
-              Array.from(counts.values(), (count) => ({ found: count.marked, total: count.total })),
-            )}
-          >
-            {Array.from(counts, ([id, count]) => {
-              const name = merchantKindName(id, catalog.merchants, strings);
+        ) : null}
+        <FilterRow
+          name={t("catalog.allContainers")}
+          shown={catalog.allContainers}
+          onToggle={catalog.setAllContainers}
+          icon={iconOf(CONTAINER_PIN)}
+          {...(catalog.containerTotal !== undefined
+            ? { number: catalog.containerTotal, found: containersFound }
+            : {})}
+          hideCount={hideCounts}
+        />
+      </FilterGrid>
+      {catalog.allContainers ? (
+        <>
+          <FilterHeader name={t("catalog.containerKinds")} />
+          <FilterGrid>
+            {containerFilters.map((kind) => {
+              const count = containers?.counts.get(kind);
               return (
                 <FilterRow
-                  key={id}
-                  name={name}
-                  ariaLabel={t("catalog.merchantFilter", { name, id })}
-                  number={count.total}
-                  found={count.marked}
+                  key={kind}
+                  name={containerName(kind)}
+                  ariaLabel={t("catalog.containerFilter", { name: containerName(kind) })}
+                  shown={!catalog.hiddenKinds.includes(kind)}
+                  onToggle={() => catalog.toggleKind(kind)}
+                  icon={iconOf(containerSymbol(kind))}
+                  {...(count === undefined || !catalog.allContainersLoaded
+                    ? {}
+                    : { number: count.total, found: count.marked })}
                   hideCount={hideCounts}
-                  icon={iconOf(id)}
-                  shown={pinTypeShown(id, filters)}
-                  onToggle={(shown) =>
-                    setFilters((current) => ({
-                      ...current,
-                      pinTypeOverrides: { ...current.pinTypeOverrides, [id]: shown },
-                    }))
-                  }
                 />
               );
             })}
           </FilterGrid>
-        </FilterGroup>
+        </>
+      ) : null}
+    </FilterSection>
+  );
+}
+
+// The herb kinds of the region, folded by default: the rows need the herbs file, which opening the
+// group loads (docs/ui.md section 6.5).
+export function HerbFilters(props: {
+  readonly catalog: CatalogFilterState;
+  readonly strings: StringsFile | undefined;
+  readonly art: PinArtSet | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const owned = useAtomValue(ownedItemsAtom);
+  const setPicked = useAtomSet(pickedHerbsAtom);
+  const hideCounts = useAtomValue(hideLegendCountsAtom);
+  const progress = useAtomValue(progressAtom);
+  const { catalog, strings } = props;
+  const iconOf = iconFor(props.art);
+  if (!catalog.hasHerbs) return null;
+  const herbs = herbCounts(catalog.herbRows)(progress);
+  const kinds = catalog.herbs;
+  const items = kinds?.map((kind) => kind.item) ?? [];
+  return (
+    <FilterSection
+      id="herbs"
+      name={t("catalog.herbs")}
+      {...(kinds === undefined
+        ? {}
+        : {
+            count: {
+              found: kinds.reduce((sum, kind) => sum + (herbs.get(kind.item) ?? 0), 0),
+              total: kinds.reduce((sum, kind) => sum + kind.count, 0),
+            },
+          })}
+      shown={
+        kinds === undefined
+          ? catalog.pickedHerbs.length > 0
+            ? "mixed"
+            : false
+          : groupShown(items.map((item) => catalog.pickedHerbs.includes(item)))
+      }
+      disabled={kinds === undefined}
+      onShownChange={(shown) =>
+        setPicked((current) => [
+          ...current.filter((item) => !items.includes(item)),
+          ...(shown ? items : []),
+        ])
+      }
+    >
+      {kinds === undefined ? (
+        <p role="status" className="px-2 text-w3-body w3-type-counter">
+          {catalog.herbsFailed ? t("catalog.detailsUnavailable") : t("catalog.loading")}
+        </p>
+      ) : (
+        <FilterGrid>
+          {kinds.map((kind) => {
+            const name = herbName(kind, strings);
+            const mark = ownedLine(owned.get(kind.item), t, i18n.language);
+            const label = t("catalog.herbFilter", { name });
+            return (
+              <FilterRow
+                key={kind.item}
+                name={name}
+                ariaLabel={mark ? t("items.withOwned", { label, owned: mark }) : label}
+                note={mark}
+                number={kind.count}
+                found={herbs.get(kind.item) ?? 0}
+                hideCount={hideCounts}
+                icon={iconOf("Herb")}
+                shown={catalog.pickedHerbs.includes(kind.item)}
+                onToggle={() => catalog.toggleHerb(kind.item)}
+              />
+            );
+          })}
+        </FilterGrid>
       )}
-    </>
+    </FilterSection>
   );
 }

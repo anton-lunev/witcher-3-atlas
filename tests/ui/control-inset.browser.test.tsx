@@ -4,7 +4,7 @@ import { cdp, page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { prepare } from "../agent/fixture.ts";
 import { quiet } from "../browser.ts";
-import { openApp, restoreUrl } from "../open-app.ts";
+import { openApp, openView, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 
 // Every framed control with a label shares one side inset and one box-to-label gap
@@ -136,6 +136,7 @@ test("the Filters tab's disclosures share the controls' inset", async () => {
   await openApp("/fixture-land");
   await quiet();
   await document.fonts.ready;
+  await openView();
   const disclosure = page.getByRole("button", { name: en.completion.details, exact: true });
   await expect.element(disclosure).toBeVisible();
   const outer = disclosure.element().getBoundingClientRect();

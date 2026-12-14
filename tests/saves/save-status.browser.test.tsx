@@ -14,7 +14,7 @@ import {
 } from "../../src/saves/save-store.ts";
 import { fill, quiet, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
-import { card, counted, openApp, restoreUrl, showing } from "../open-app.ts";
+import { card, counted, openApp, openView, restoreUrl, showing } from "../open-app.ts";
 import { FILES, CROSSING, prepare, PLACES } from "../agent/fixture.ts";
 import { Q1, index, strings } from "../quests/data.ts";
 import { FIXTURE_SAVE, writeSave } from "../../tools/fixtures/save.ts";
@@ -136,6 +136,7 @@ test.each([1920, 1440])(
     await expect.element(chip()).toBeVisible();
     const picker = page.getByRole("combobox", { name: en.save.pickerCompact });
     await expect.element(picker).toBeVisible();
+    await openView();
     await document.fonts.ready;
     // A legend row: the 28 px icon box and the label after it.
     const label = document.querySelector('[data-part="label"]')!;
@@ -157,7 +158,7 @@ test.each([1920, 1440])(
     expect(box(picker.element()).height).toBe(35);
     const value = picker.element().querySelector("span")!;
     expect(capMiddle(value)).toBeCloseTo(middle(status), 0);
-    // Guide links stays on one line between Group nearby pins and Hide found.
+    // Guide links, in the footer, stays on one line as tall as a check row.
     const guide = page.getByRole("button", { name: en.guides.settings }).element();
     expect(box(guide).height).toBe(
       box(page.getByRole("checkbox", { name: en.progress.hideFound }).element().closest("label")!)
@@ -629,19 +630,8 @@ test("the save filter hides the activity pins the save has no tag for", async ()
   const stub = folderStub({ _tag: "Unsupported" });
   await page.viewport(1440, 900);
   await open("/fixture-land", stub);
+  await openView();
   await expect.element(page.getByRole("checkbox", { name: en.save.onlyKnown })).toBeVisible();
-  // Its longer label once widened the first column and laid Guide links over Hide found.
-  const guide = page
-    .getByRole("button", { name: en.guides.settings })
-    .element()
-    .getBoundingClientRect();
-  const hide = page
-    .getByRole("checkbox", { name: en.progress.hideFound })
-    .element()
-    .closest("label");
-  if (hide === null) throw new Error("No Hide found row");
-  expect(guide.right).toBeLessThanOrEqual(hide.getBoundingClientRect().left + 0.5);
-  expect(guide.width).toBeGreaterThan(60);
   // The save filter sits on its own row below Hide found.
   const row = (name: string) => {
     const label = page.getByRole("checkbox", { name }).element().closest("label");

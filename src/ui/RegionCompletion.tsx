@@ -19,21 +19,22 @@ import { progressAtom } from "../state/progress-storage.ts";
 import { CompletionMeter } from "./CompletionMeter.tsx";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 
-// The region's figure over the files its legend counts, so it always agrees with the row badges
-// (docs/ui.md section 6.21). The atoms are the page's own, so this makes no request of its own.
-export function RegionCompletion(props: {
+interface RegionProps {
   readonly region: RegionId;
   readonly legend: LegendFile | undefined;
   readonly strings: StringsFile | undefined;
-}): ReactNode {
-  const { t, i18n } = useTranslation();
+}
+
+// The region's figure over the files its legend counts, so it always agrees with the row counts
+// (docs/ui.md section 6.21). The atoms are the page's own, so this makes no request of its own.
+function useRegionTallies(props: RegionProps) {
   const progress = useAtomValue(progressAtom);
   const hideCounts = useAtomValue(hideLegendCountsAtom);
   const featuresFile = successOf(useDataAtom(featuresAtom(props.region)));
   const featured = useDataAtom(featuredContainersAtom(props.region));
   const quests = useDataAtom(questsAtom(props.region));
   const merchants = useDataAtom(merchantsAtom(props.region));
-  // Only every counted file loaded gives the badges' sum: one still loading would make the figure
+  // Only every counted file loaded gives the rows' sum: one still loading would make the figure
   // grow, one failed would drop its groups and disagree with the world view.
   if (
     hideCounts ||
@@ -42,7 +43,7 @@ export function RegionCompletion(props: {
     !AsyncResult.isSuccess(quests) ||
     !AsyncResult.isSuccess(merchants)
   ) {
-    return null;
+    return undefined;
   }
   const tallies = tallyGroups(
     completionKeys({
@@ -54,9 +55,31 @@ export function RegionCompletion(props: {
     progress,
   );
   const overall = sumTallies(tallies);
-  if (overall.total === 0) return null;
+  return overall.total === 0 ? undefined : { tallies, overall };
+}
+
+export function RegionCompletion(props: RegionProps): ReactNode {
+  const { t } = useTranslation();
+  const completion = useRegionTallies(props);
+  if (completion === undefined) return null;
+  return (
+    <CompletionMeter
+      label={t("completion.region")}
+      caption={t("completion.heading")}
+      found={completion.overall.found}
+      total={completion.overall.total}
+      className="px-2"
+    />
+  );
+}
+
+// Completion by category, in the Filters tab's View options.
+export function CompletionDetails(props: RegionProps): ReactNode {
+  const { t, i18n } = useTranslation();
+  const completion = useRegionTallies(props);
+  if (completion === undefined) return null;
   const names: Readonly<Record<CompletionGroup, string>> = {
-    general: categoryName("general", props.strings, props.legend) ?? t("filters.category.general"),
+    general: t("filters.group.travel"),
     exploration:
       categoryName("exploration", props.strings, props.legend) ?? t("filters.category.exploration"),
     buffs: categoryName("buffs", props.strings, props.legend) ?? t("filters.category.buffs"),
@@ -70,32 +93,23 @@ export function RegionCompletion(props: {
     merchants: t("catalog.merchants"),
   };
   return (
-    <div className="grid gap-w3-tools border-b border-w3-frame pb-1">
-      <CompletionMeter
-        label={t("completion.region")}
-        caption={t("completion.heading")}
-        found={overall.found}
-        total={overall.total}
-        className="px-2"
-      />
-      <Disclosure>
-        <DisclosureTrigger>{t("completion.details")}</DisclosureTrigger>
-        <DisclosurePanel>
-          <dl className="mt-1 grid grid-cols-1 gap-x-4 gap-y-0.5 px-2 lg:grid-cols-2">
-            {tallies.map(({ group, total, found }) => (
-              <div key={group} className="flex items-baseline gap-2 w3-type-counter">
-                <dt className="min-w-0 text-w3-body">{names[group]}</dt>
-                <dd className="ms-auto text-w3-title tabular-nums">
-                  {t("progress.foundCount", {
-                    found: formatNumber(found, i18n.language),
-                    total: formatNumber(total, i18n.language),
-                  })}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </DisclosurePanel>
-      </Disclosure>
-    </div>
+    <Disclosure>
+      <DisclosureTrigger>{t("completion.details")}</DisclosureTrigger>
+      <DisclosurePanel>
+        <dl className="mt-1 grid grid-cols-1 gap-x-4 gap-y-0.5 px-2 lg:grid-cols-2">
+          {completion.tallies.map(({ group, total, found }) => (
+            <div key={group} className="flex items-baseline gap-2 w3-type-counter">
+              <dt className="min-w-0 text-w3-body">{names[group]}</dt>
+              <dd className="ms-auto text-w3-title tabular-nums">
+                {t("progress.foundCount", {
+                  found: formatNumber(found, i18n.language),
+                  total: formatNumber(total, i18n.language),
+                })}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </DisclosurePanel>
+    </Disclosure>
   );
 }

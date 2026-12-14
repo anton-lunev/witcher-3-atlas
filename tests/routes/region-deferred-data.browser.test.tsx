@@ -20,6 +20,12 @@ const SMITH_SEL = "fixture-land/Blacksmith/fixture_smith";
 const PAIRED_PLAYER_SEL = "fixture-land/GwentPlayer/fixture_smith";
 // Fixture Root (herb item) and Fixture Lute Card (Gwent card) in CATALOG_FILES.
 const HERB_ITEM = 9000700;
+// The Herbs group's header, which starts folded (docs/ui.md section 6.5).
+const herbsFold = () =>
+  page.getByRole("button", {
+    name: fill(en.filters.groupRows, { name: en.catalog.herbs }),
+    exact: true,
+  });
 const GWENT_CARD_ITEM = 9000901;
 
 // Adds a GwentPlayer pin paired with fixture_smith via `pairedMerchants` so pairing dedup can be
@@ -79,8 +85,8 @@ describe("deferred herbs.json and gwent.json loading", () => {
     const spy = serve(DEFERRED_FILES);
     await openApp("/fixture-land");
 
-    // Herbs button renders immediately from manifest.hasHerbs before herbs.json loads.
-    await expect.element(page.getByRole("button", { name: en.catalog.herbs })).toBeVisible();
+    // The Herbs header renders immediately from manifest.hasHerbs before herbs.json loads.
+    await expect.element(herbsFold()).toBeVisible();
     // Paired GwentPlayer pin is already deduplicated before gwent.json loads (10 pins, not 11).
     await expect.element(showing(10, 10)).toBeVisible();
 
@@ -153,7 +159,7 @@ describe("deferred herbs.json and gwent.json loading", () => {
       await openApp("/fixture-land");
       const tab = page.getByRole("tab", { name: en.items.browse.heading, exact: true });
       await expect.element(tab).toBeVisible();
-      const herbs = page.getByRole("button", { name: en.catalog.herbs });
+      const herbs = herbsFold();
       await expect.element(herbs).toBeVisible();
       const retained = herbs.element().closest('[role="tabpanel"]')!;
       await tab.click();
@@ -175,7 +181,7 @@ describe("deferred herbs.json and gwent.json loading", () => {
     holdIdleCallbacks();
     const spy = serve(DEFERRED_FILES);
     await openApp("/fixture-land");
-    const herbsButton = page.getByRole("button", { name: en.catalog.herbs });
+    const herbsButton = herbsFold();
     await expect.element(herbsButton).toBeVisible();
     expect(requestedUrls(spy)).not.toContain(HERBS_URL);
 

@@ -26,6 +26,8 @@ import { featureJson as pin } from "../builders.ts";
 import {
   card,
   categoryFilter,
+  openView,
+  viewButton,
   clickMapUntil,
   field as searchField,
   HIDDEN,
@@ -252,7 +254,9 @@ test("the filter panel shows game names and regional counts for individual pin t
   await open("/fixture-land?x=100&y=50&res=2");
   await expect.element(page.getByRole("tabpanel", { name: en.filters.heading })).toBeVisible();
   await expect.element(showing(5, 6)).toBeVisible();
-  await expect.element(categoryFilter("Common places", "general")).toHaveAttribute(...SHOWN);
+  await expect
+    .element(categoryFilter(en.filters.group.travel, "general"))
+    .toHaveAttribute(...SHOWN);
   await expect.element(categoryFilter("Workshops", "buffs")).toHaveAttribute(...SHOWN);
   await expect
     .element(pinFilter("Signpost", "RoadSign"))
@@ -313,6 +317,7 @@ test("a 26-type legend shows every label at 1920 × 1080 and clears the attribut
   expect
     .soft(footer.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
     .toBeGreaterThanOrEqual(10);
+  await openView();
   const groupingLabel = legend.getByText(en.filters.groupPins, { exact: true }).element();
   // docs/ui.md §9.6: the legend's toolbar takes the one control height.
   expect.soft(groupingLabel.parentElement!.getBoundingClientRect().height).toBe(40);
@@ -412,7 +417,7 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   await open("/fixture-land?x=100&y=50&res=2");
   const actions = page.getByRole("button", { name: en.filters.actions, exact: true });
   await expect.element(actions).toBeVisible();
-  const grouping = page.getByText(en.filters.groupPins, { exact: true }).element().parentElement!;
+  const grouping = viewButton().element();
   await searchField().fill("fixture");
   const results = page.getByRole("listbox", { name: en.search.results });
   await expect.element(results).toBeVisible();

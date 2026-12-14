@@ -8,7 +8,7 @@ import { SeoArticle } from "../../src/seo/SeoArticle.tsx";
 import { prepare } from "../agent/fixture.ts";
 import { serve } from "../browser.ts";
 import { FULL_ENTRY_FILES } from "../monsters/browser-fixture.ts";
-import { openApp, restoreUrl } from "../open-app.ts";
+import { openApp, openView, restoreUrl } from "../open-app.ts";
 
 beforeEach(async () => {
   await prepare();
@@ -89,6 +89,7 @@ const touch = (target: Element, type: string) =>
 
 test("tapping the words presses the checkbox and cancelling releases it", async () => {
   await openApp("/fixture-land");
+  await openView();
   const label = page.getByText(en.filters.groupPinsLabel, { exact: true });
   await expect.element(label).toBeVisible();
   const checkbox = page.getByRole("checkbox", { name: en.filters.groupPins }).element();
@@ -120,7 +121,7 @@ test("command items brighten on touch and on mouse down after hover", async () =
   await page.getByRole("button", { name: en.filters.actions }).click();
   await expect.element(reset).toBeVisible();
   const items = page.getByRole("menuitem").elements();
-  expect(items).toHaveLength(4);
+  expect(items).toHaveLength(3);
   for (const command of items) {
     touch(command, "pointerdown");
     expect(getComputedStyle(command).filter).toBe("brightness(1.25)");
