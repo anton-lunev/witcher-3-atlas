@@ -9,6 +9,8 @@ import { AtlasEntry, SaveSnapshot, SearchFile } from "../../src/data/schema.ts";
 import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
+import { clusterMembers } from "../../src/map/features.ts";
+import { DEFAULT_FILTERS } from "../../src/state/preferences.ts";
 import { openRegion, param, prepare, SMITH } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
 import { historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
@@ -233,6 +235,21 @@ test("a narrow RTL phone fits Russian source text and returns to the Items tab a
   await expect.poll(() => param("res")).not.toBeNull();
   expect(param("item")).toBe(BLADE);
   expect(document.querySelector('[data-map-cover="bottom"]')!.clientHeight).toBeLessThan(150);
+});
+
+test("Hide found does not hide a requested diagram from the rendered clusters", async () => {
+  localStorage.setItem("atlas.filters", JSON.stringify({ ...DEFAULT_FILTERS, hideFound: true }));
+  localStorage.setItem(
+    "atlas.progress",
+    JSON.stringify({
+      version: 1,
+      entries: { [`feature:${SMITH}`]: { manual: { source: "manual", state: "found" } } },
+    }),
+  );
+  await select("Fixture Blade");
+  await expect
+    .poll(() => itemMap.highlight()?.getSource()?.getFeatures().flatMap(clusterMembers))
+    .toEqual([SMITH]);
 });
 
 test("a learned diagram says so and draws no diagram pins", async () => {

@@ -94,6 +94,7 @@ export interface IndoorPins {
   readonly levelOf: (feature: AtlasFeature) => IndoorAt | undefined;
   // The level drawn of each plan; a plan missing from it is not drawn.
   readonly shown: ReadonlyMap<string, number>;
+  readonly allLevels?: boolean;
 }
 
 export const NO_INDOOR: IndoorPins = { levelOf: () => undefined, shown: new Map() };
@@ -643,7 +644,8 @@ export function createFeatureLayer(
         // Before clustering, so a pin on a level not drawn neither counts nor answers a click.
         if (!isVisible(entry.feature, state.filters)) return null;
         if (state.hideFound && isFound(state, entry.feature.id)) return null;
-        return indoorShown(state.indoor, entry.feature).hidden ? null : (pin.getGeometry() ?? null);
+        if (!state.indoor.allLevels && indoorShown(state.indoor, entry.feature).hidden) return null;
+        return pin.getGeometry() ?? null;
       },
       createCluster: makeCluster,
     },
@@ -904,6 +906,7 @@ export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins):
   const oldLevels = state.indoor.shown;
   if (
     state.indoor.levelOf === indoor.levelOf &&
+    state.indoor.allLevels === indoor.allLevels &&
     (oldLevels === indoor.shown ||
       (oldLevels.size === indoor.shown.size &&
         Array.from(oldLevels).every(([plan, level]) => indoor.shown.get(plan) === level)))

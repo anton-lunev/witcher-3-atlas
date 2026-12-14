@@ -124,10 +124,10 @@ export function FeatureLayer(props: {
     };
   }, [layer, labels]);
   useEffect(() => {
-    setLayerProgress(layer, progress, aliases, hideFound);
-  }, [layer, progress, aliases, hideFound]);
+    setLayerProgress(layer, progress, aliases, hideFound && !highlight);
+  }, [layer, progress, aliases, hideFound, highlight]);
   useEffect(() => {
-    setLayerIndoor(layer, props.indoor);
-  }, [layer, props.indoor]);
+    setLayerIndoor(layer, highlight ? { ...props.indoor, allLevels: true } : props.indoor);
+  }, [layer, props.indoor, highlight]);
   return null;
 }

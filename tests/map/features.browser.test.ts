@@ -1027,6 +1027,10 @@ test("catalogue pins follow the drawn floor, with a selection visible on another
     setLayerIndoor(layer, { levelOf: at, shown: new Map([[plan, 1]]) });
   });
   expect(groups(layer)).toEqual(["a", "b"]);
+  await redraw(() =>
+    setLayerIndoor(layer, { levelOf: at, shown: new Map([[plan, 1]]), allLevels: true }),
+  );
+  expect(groups(layer)).toEqual(["a", "b", "c"]);
 });
 
 test("after a token change the layer redraws its badges with the new colour; pictures keep the game's", async () => {
