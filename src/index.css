@@ -396,6 +396,8 @@
 @media (pointer: coarse) {
   :root {
     --w3-attribution-height: --spacing(11);
+    /* On touch the About link lifts the entire notice into the world map (section 6.16). */
+    --w3-touch-attribution-room: calc(var(--w3-attribution-height) + --spacing(2));
     --w3-corner-button: --spacing(11);
     --w3-corner-count: 5;
   }

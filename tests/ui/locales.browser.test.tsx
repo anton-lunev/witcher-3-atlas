@@ -404,6 +404,11 @@ test("each language in the menu has its own flag, and the trigger takes the chos
   const items = page.getByRole("menuitemradio");
   await expect.element(items.first()).toBeVisible();
   expect(items.elements().map(flagOf)).toEqual([UK, RUSSIA]);
+  for (const control of [trigger("English", en.language.choose).element(), ...items.elements()]) {
+    const flag = control.querySelector("svg")!;
+    expect(flag.getAttribute("aria-hidden")).toBe("true");
+    expect(flag.getBoundingClientRect()).toMatchObject({ width: 24, height: 16 });
+  }
   // Two UK flags on the page each clip with their own paths.
   const ids = [...document.querySelectorAll("clipPath")].map((path) => path.id);
   expect(ids.length).toBeGreaterThanOrEqual(4);
@@ -422,5 +427,27 @@ test("below 64 rem the Filters tab's switch is the flag alone, 44 px square", as
   expect(button.textContent).toBe("");
   const box = button.getBoundingClientRect();
   expect(box.width).toBeCloseTo(44, 0);
-  expect(box.height).toBeGreaterThanOrEqual(40);
+  expect(box.height).toBeCloseTo(44, 0);
+});
+
+test("the Russian flag has three solid stripes at both pixel densities", async () => {
+  await open();
+  await trigger("English", en.language.choose).click();
+  const item = page.getByRole("menuitemradio", { name: "Русский", exact: true });
+  await expect.element(item).toBeVisible();
+  const flag = item.element().querySelector("svg")!;
+  const image = new Image();
+  const svg = new XMLSerializer().serializeToString(flag);
+  image.setAttribute("src", `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+  await image.decode();
+  for (const scale of [1, 2]) {
+    const canvas = new OffscreenCanvas(24 * scale, 16 * scale);
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const column = context.getImageData(canvas.width / 2, 0, 1, canvas.height).data;
+    const colours = Array.from({ length: canvas.height }, (_, y) =>
+      column.slice(y * 4, y * 4 + 4).join(","),
+    );
+    expect([...new Set(colours)]).toEqual(["255,255,255,255", "0,57,166,255", "213,43,30,255"]);
+  }
 });

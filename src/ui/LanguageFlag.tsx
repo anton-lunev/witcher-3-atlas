@@ -39,7 +39,13 @@ function UnitedKingdom(): ReactNode {
 
 function Russia(): ReactNode {
   return (
-    <svg aria-hidden="true" viewBox="0 0 9 6" preserveAspectRatio="none" className={FLAG}>
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 9 6"
+      preserveAspectRatio="none"
+      shapeRendering="crispEdges"
+      className={FLAG}
+    >
       <path d="M0 0h9v2H0z" fill="#fff" />
       <path d="M0 2h9v2H0z" fill="#0039a6" />
       <path d="M0 4h9v2H0z" fill="#d52b1e" />

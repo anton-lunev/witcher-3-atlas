@@ -1,7 +1,8 @@
+/// <reference types="@vitest/browser-playwright" />
 import { createAgent } from "@ui-sdk/react/agent";
 import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { completionKeys } from "../../src/data/completion.ts";
 import { FeaturesFile, QuestIndex } from "../../src/data/schema.ts";
 import i18n from "../../src/i18n/i18n.ts";
@@ -781,6 +782,7 @@ test("the desktop stage stays put when the hint font loads in either language", 
 test.each([
   [768, 1024],
   [740, 360],
+  [844, 390],
   [1280, 600],
   [1280, 720],
   [1366, 768],
@@ -847,7 +849,12 @@ test.each([
     const header = [search, intro, game.element()].map((element) =>
       element.getBoundingClientRect(),
     );
-    const footer = page.getByRole("contentinfo").element().getBoundingClientRect();
+    const notice = page.getByRole("contentinfo").element();
+    const footer = notice.getBoundingClientRect();
+    const language = page
+      .getByRole("button", { name: fill(en.language.choose, { name: "English" }) })
+      .element()
+      .getBoundingClientRect();
     expect(footer.height).toBeGreaterThan(0);
     const others = page.getByRole("list", { name: en.home.otherRegions });
     await expect.element(others).toBeVisible();
@@ -904,14 +911,34 @@ test.each([
         expect(overlap, name).toBeLessThanOrEqual(0.5);
       }
     }
-    if (height === 360) {
+    const coast = linkOf("Fixture Coast") as HTMLElement;
+    if (height <= 390) {
       expect(world.scrollHeight).toBeGreaterThan(world.clientHeight);
-      world.scrollTop = world.scrollHeight;
+      coast.focus();
     }
     for (const part of parts) {
       const box = part.getBoundingClientRect();
       expect(box.bottom, part.textContent ?? part.tagName).toBeLessThanOrEqual(footer.top + 0.5);
       expect(intersects(box, footer), part.textContent ?? part.tagName).toBe(false);
+      expect(intersects(box, language), part.textContent ?? part.tagName).toBe(false);
+    }
+    if (height <= 390) {
+      await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
+      try {
+        coast.blur();
+        world.scrollTop = 0;
+        coast.focus();
+        const row = notice.parentElement!.getBoundingClientRect();
+        expect(row.height).toBe(44);
+        for (const part of parts) {
+          expect(
+            part.getBoundingClientRect().bottom,
+            part.textContent ?? part.tagName,
+          ).toBeLessThanOrEqual(row.top);
+        }
+      } finally {
+        await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      }
     }
   },
 );

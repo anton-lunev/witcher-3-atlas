@@ -42,7 +42,7 @@ import { useLayout } from "./layout.ts";
 import { MapKey } from "./MapKey.tsx";
 import { menuItem, popupSurface } from "./menu-classes.ts";
 
-const LANGUAGE_BUTTON = buttonVariants({ variant: "toolbar", className: "w-11" });
+const LANGUAGE_BUTTON = buttonVariants({ variant: "toolbar", className: "size-11" });
 const MENU_ITEM = menuItem({ kind: "command", size: "control" });
 const TOOL_BUTTON = buttonVariants({
   variant: "toolbar",
