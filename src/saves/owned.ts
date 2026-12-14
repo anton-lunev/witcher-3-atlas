@@ -51,6 +51,13 @@ export function ownedItemsOf(snapshot: SaveSnapshot | undefined): ReadonlyMap<It
   return owned;
 }
 
+const added = (current: Owned, each: Owned): Owned => ({
+  carried: current.carried + each.carried,
+  stash: current.stash + each.stash,
+  equipped: current.equipped || each.equipped,
+  ...(current.known || each.known ? { known: true } : {}),
+});
+
 // The same, per name string: the Items tab lists one row per name, and many items share one.
 export function ownedNamesOf(
   owned: ReadonlyMap<ItemId, Owned>,
@@ -60,15 +67,22 @@ export function ownedNamesOf(
   for (const [id, each] of owned) {
     const name = nameOf(id);
     if (name === undefined) continue;
-    const current = names.get(name) ?? NONE;
-    names.set(name, {
-      carried: current.carried + each.carried,
-      stash: current.stash + each.stash,
-      equipped: current.equipped || each.equipped,
-      ...(current.known || each.known ? { known: true } : {}),
-    });
+    names.set(name, added(names.get(name) ?? NONE, each));
   }
   return names;
+}
+
+// The items of these IDs added up; undefined when the save holds none of them.
+export function ownedOfIds(
+  owned: ReadonlyMap<ItemId, Owned>,
+  ids: Iterable<ItemId>,
+): Owned | undefined {
+  let total: Owned | undefined;
+  for (const id of ids) {
+    const each = owned.get(id);
+    if (each !== undefined) total = added(total ?? NONE, each);
+  }
+  return total;
 }
 
 export const isOwned = (owned: Owned | undefined): boolean =>

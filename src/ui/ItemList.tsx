@@ -49,6 +49,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
+import { useOwnedLine } from "../saves/use-owned.ts";
 import { DETAIL_LINK, LINK_TARGET, SECTION_HEADING, SUB_TEXT } from "./classes.ts";
 import { QUALITY } from "./item-quality.ts";
 import { listLine, listRow } from "./ListRow.tsx";
@@ -56,6 +57,8 @@ import { listLine, listRow } from "./ListRow.tsx";
 // 1 px on top centres a line's text on its 32 px icon by the caps, as in every row (docs/ui.md §6.8).
 export const LINE_TEXT = "pt-px";
 export { QUALITY };
+// Where the save holds an item, in the quest colour as the Items tab's rows (docs/ui.md 6.25).
+export const OWNED_MARK = "text-w3-quest";
 export const ITEM_LINK =
   "text-start underline decoration-w3-sub underline-offset-2 hover:text-w3-bright";
 const CARD_ITEM = "gwint";
@@ -110,6 +113,8 @@ interface Tips {
   readonly stock: boolean;
   readonly linkNames: boolean;
   readonly catalog: TipCatalog | undefined;
+  // False in the save's own inventory, where every line is the save's.
+  readonly owned: boolean;
 }
 
 const ItemTips = createContext<Tips | undefined>(undefined);
@@ -147,6 +152,7 @@ export function ItemTipsProvider(props: {
   readonly stock?: boolean;
   readonly linkNames?: boolean;
   readonly catalog?: TipCatalog | undefined;
+  readonly owned?: boolean;
 }): ReactNode {
   const list = useRef<HTMLDivElement>(null);
   return (
@@ -156,6 +162,7 @@ export function ItemTipsProvider(props: {
         stock: props.stock === true,
         linkNames: props.linkNames === true,
         catalog: props.catalog,
+        owned: props.owned !== false,
       }}
     >
       <div ref={list}>{props.children}</div>
@@ -508,7 +515,8 @@ export function ItemLine(props: {
   const name = itemName(strings, item);
   const quest = item?.questId;
   const ordinal = props.context?.ordinal;
-  const label =
+  const owned = useOwnedLine(props.id, item?.nameStringId, tips?.owned !== false);
+  const place =
     ordinal === undefined
       ? t("catalog.itemIn", { name, section: props.section })
       : t("catalog.itemInNumbered", {
@@ -517,6 +525,7 @@ export function ItemLine(props: {
           number: formatNumber(ordinal[0], i18n.language),
           total: formatNumber(ordinal[1], i18n.language),
         });
+  const label = owned === undefined ? place : t("items.withOwned", { label: place, owned });
   // The button spans the row up to the quest link, so its hover, focus and click cover the count
   // and the empty space too.
   const content = (
@@ -530,6 +539,7 @@ export function ItemLine(props: {
         </span>
       </span>
       {props.children}
+      {owned === undefined ? null : <span className={`${LINE_TEXT} ${OWNED_MARK}`}>{owned}</span>}
     </>
   );
   return (
@@ -749,8 +759,10 @@ function RefLine(props: {
   const name = itemName(strings, item);
   const viewableName = viewable(strings, item.nameStringId);
   const nameStringId = useKnownToSearch(viewableName) ? viewableName : undefined;
+  const tips = use(ItemTips);
+  const owned = useOwnedLine(item.item, item.nameStringId, tips?.owned !== false);
   return (
-    <li className="flex items-center gap-2">
+    <li className="flex flex-wrap items-center gap-x-2">
       <ItemIcon icon={item.icon} />
       {openItem === undefined || nameStringId === undefined ? (
         <span className={QUALITY.get(item.quality ?? 1)}>{name}</span>
@@ -766,6 +778,7 @@ function RefLine(props: {
       <span className={`${SUB_TEXT} tabular-nums`}>
         {t("catalog.quantity", { number: formatNumber(item.quantity, i18n.language) })}
       </span>
+      {owned === undefined ? null : <span className={OWNED_MARK}>{owned}</span>}
     </li>
   );
 }
@@ -801,6 +814,12 @@ export function ItemTip(props: {
     props.item ??
     (props.id === undefined ? undefined : catalog?.items.get(props.id)) ??
     loot?.items.find((each) => each.id === props.id);
+  // The equipped card beside a candidate is the save's own copy.
+  const owned = useOwnedLine(
+    props.id,
+    item?.nameStringId,
+    tips?.owned !== false && props.saved === undefined,
+  );
   const path = props.id === undefined ? undefined : detailPath(loot, props.id);
   const detailsResult = useOptionalDataAtom(
     path !== undefined && item?.category !== CARD_ITEM,
@@ -827,6 +846,7 @@ export function ItemTip(props: {
           {props.secondary ? title : <PopoverTitle render={title} />}
           {kind && <span className={SUB_TEXT}>{plainGameText(kind)}</span>}
           {grade && <span className={SUB_TEXT}>{plainGameText(grade)}</span>}
+          {owned && <span className={OWNED_MARK}>{t("items.inYourSave", { owned })}</span>}
         </div>
         {/* Beside the name, so the two cards' stat rows start at one height. */}
         {props.saved ? (

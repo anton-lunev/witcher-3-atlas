@@ -27,6 +27,7 @@ import type {
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
+import { ownedWords } from "../saves/owned-words.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { GearForLevel, GearTools, MissingItem } from "./GearForLevel.tsx";
 import { StatDifference } from "./StatDifference.tsx";
@@ -111,7 +112,12 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const [filters, setFilters] = useAtom(itemBrowseAtom);
   // Badges and the Owned filter follow the chosen save and need the loot file to name its items;
   // the loot file also says how an item with no place is had.
-  const holds = useAtomValue(shownSaveAtom, (source) => source?.snapshot?.inventory !== undefined);
+  const holds = useAtomValue(
+    shownSaveAtom,
+    (source) =>
+      source?.snapshot?.inventory !== undefined ||
+      (source?.snapshot?.knownRecipes?.length ?? 0) > 0,
+  );
   const lootResult = useOptionalDataAtom(wanted, lootAtom);
   const loot = useDeferredValue(successOf(lootResult));
   const ownedFilter: OwnedFilter = !holds
@@ -346,7 +352,7 @@ function ItemResults(
                   name={row.row.name}
                   rowName={named.of(row.row.entry.nameStringId)}
                   words={words}
-                  badges={ownedBadges(names?.get(row.row.entry.nameStringId), t, i18n.language)}
+                  badges={ownedWords(names?.get(row.row.entry.nameStringId), t, i18n.language)}
                   current={row.row.entry.nameStringId === chosen}
                   onChoose={props.onChoose}
                 >
@@ -441,7 +447,7 @@ function Row(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { item, name } = props.row;
-  const badges = ownedBadges(props.owned, t, i18n.language);
+  const badges = ownedWords(props.owned, t, i18n.language);
   const required = props.gear?.required;
   const facts = [
     levelText(
@@ -504,23 +510,6 @@ function nameIndex(
   );
   nameIndexes.set(items, index);
   return index;
-}
-
-// "Equipped · In inventory (3) · In stash": where the chosen save holds the item (docs/ui.md 6.25).
-function ownedBadges(owned: Owned | undefined, t: T, language: string): Array<string> {
-  if (owned === undefined) return [];
-  return [
-    ...(owned.equipped ? [t("items.equipped")] : []),
-    ...(owned.carried > 0
-      ? [
-          t("items.inInventory", {
-            count: owned.carried,
-            formatted: formatNumber(owned.carried, language),
-          }),
-        ]
-      : []),
-    ...(owned.stash > 0 ? [t("items.inStash")] : []),
-  ];
 }
 
 // The places of the Gwent card of that name, summed over the regions; undefined for no card.

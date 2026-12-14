@@ -103,7 +103,7 @@ function Contents(props: { readonly inventory: SaveInventory }): ReactNode {
       ? undefined
       : characterGroups(props.inventory.stash, items, strings, compare);
   return (
-    <ItemTipsProvider catalog={tips}>
+    <ItemTipsProvider catalog={tips} owned={false}>
       <div className="grid gap-3 w3-type-counter">
         <Slots inventory={props.inventory} catalog={tips} />
         <section aria-label={t("save.inventory")} className="grid gap-1">

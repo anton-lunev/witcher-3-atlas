@@ -15,6 +15,7 @@ import {
   LootEntry,
   LootFile,
   type QuestId,
+  SaveSnapshot,
   type StringId,
   StringsFile,
 } from "../../src/data/schema.ts";
@@ -22,8 +23,9 @@ import i18n, { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { OpenItem } from "../../src/items/open-item.ts";
-import { saveSourceAtom } from "../../src/saves/save-store.ts";
-import { saveSource } from "../saves/save-fixture.ts";
+import type { SaveSource } from "../../src/saves/progress.ts";
+import { saveChoiceAtom, saveSourceAtom } from "../../src/saves/save-store.ts";
+import { saveSource, snapshot } from "../saves/save-fixture.ts";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
 import { Entries } from "../../src/ui/LootEntries.tsx";
 import { ItemLine, ItemTip, ItemTipsProvider, lineContexts } from "../../src/ui/ItemList.tsx";
@@ -177,14 +179,14 @@ for (const id of [
   const path = shards[itemShard(id, ITEM_DETAIL_SHARDS)]!;
   shardValues.set(path, [...(shardValues.get(path) ?? []), id]);
 }
-const registry = (compare = false, labels = strings) =>
+const registry = (
+  compare = false,
+  labels = strings,
+  source: SaveSource | undefined = compare ? saveSource() : undefined,
+) =>
   AtomRegistry.make({
     initialValues: [
-      [
-        saveSourceAtom,
-        AsyncResult.success(compare ? saveSource() : undefined),
-        { skipInitialRun: true },
-      ],
+      [saveSourceAtom, AsyncResult.success(source), { skipInitialRun: true }],
       [stringsAtom(DEFAULT_LOCALE), AsyncResult.success(labels), { skipInitialRun: true }],
       [lootAtom, AsyncResult.success(loot), { skipInitialRun: true }],
       ...[...shardValues].map(
@@ -602,4 +604,98 @@ test("an item with no name shows the game's word for its kind, numbered when two
   await expect.element(trigger(en.catalog.itemFallback)).toBeVisible();
   await expect.element(trigger("Trousers diagram")).toBeVisible();
   expect(document.body.textContent).not.toMatch(/Guard Armor|Odd Stamp|untranslated/u);
+});
+
+// The sword equipped and a spare, twelve bolts, and the diagram learned (docs/ui.md 6.25).
+const holding = saveSource({
+  snapshot: Schema.decodeSync(SaveSnapshot)({
+    ...Schema.encodeSync(SaveSnapshot)(snapshot),
+    inventory: {
+      items: [
+        { item: "Fixture Sword", quantity: 2 },
+        { item: "Fixture Bolt", quantity: 12 },
+      ],
+      equipped: [{ slot: "steelSword", item: "Fixture Sword", abilities: [] }],
+      stash: [],
+    },
+    knownRecipes: ["Fixture Sword schematic"],
+  }),
+});
+const withOwned = (label: string, owned: string) =>
+  en.items.withOwned.replace("{{label}}", label).replace("{{owned}}", owned);
+const lineName = (name: string) =>
+  en.catalog.itemIn.replace("{{name}}", name).replace("{{section}}", SECTION);
+const inInventory = (count: number) =>
+  en.items.inInventory_other.replace("{{formatted}}", String(count));
+
+test("a line marks what the save holds or has learned, in its text and its name", async () => {
+  const store = registry(false, strings, holding);
+  const unmount = store.mount(saveSourceAtom);
+  await render(lines(undefined, false, undefined, store));
+  const sword = page.getByRole("button", {
+    name: withOwned(lineName("Fixture Sword"), `${en.items.equipped} · ${inInventory(2)}`),
+    exact: true,
+  });
+  await expect.element(sword).toBeVisible();
+  // In the quest colour, as the Items tab's rows.
+  await expect
+    .element(sword.getByText(`${en.items.equipped} · ${inInventory(2)}`))
+    .toHaveClass("text-w3-quest");
+  const diagram = page.getByRole("button", {
+    name: withOwned(lineName("Diagram: Fixture Sword"), en.items.learned),
+    exact: true,
+  });
+  await expect.element(diagram).toBeVisible();
+  // An item the save lacks keeps its plain name.
+  await expect
+    .element(page.getByRole("button", { name: lineName("Fixture Seal"), exact: true }))
+    .toBeVisible();
+  // The diagram's card: learned under its name, and the bolts it needs counted in the inventory.
+  await pointerAway();
+  await diagram.click();
+  const tip = page.getByRole("dialog", { name: "Diagram: Fixture Sword" });
+  await expect
+    .element(tip.getByText(en.items.inYourSave.replace("{{owned}}", en.items.learned)))
+    .toBeVisible();
+  await expect.element(tip.getByText(inInventory(12))).toBeVisible();
+  await expect
+    .element(tip.getByText(`${en.items.equipped} · ${inInventory(2)}`, { exact: true }))
+    .toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  unmount();
+});
+
+test("Manual marks only and the save's own inventory show no marks", async () => {
+  const store = registry(false, strings, holding);
+  store.set(saveChoiceAtom, { mode: "manual" });
+  const unmount = store.mount(saveSourceAtom);
+  const manual = await render(lines(undefined, false, undefined, store));
+  await expect.element(trigger("Fixture Sword")).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: lineName("Fixture Sword"), exact: true }))
+    .toBeVisible();
+  expect(page.getByText(en.items.learned).query()).toBeNull();
+  await manual.unmount();
+  store.set(saveChoiceAtom, { mode: "latest" });
+  await render(
+    <RegistryContext.Provider value={store}>
+      <ItemTipsProvider owned={false}>
+        <ul>
+          <ItemLine
+            id={loot.items[0]!.id}
+            item={loot.items[0]}
+            loot={loot}
+            strings={strings}
+            section={SECTION}
+          />
+        </ul>
+      </ItemTipsProvider>
+    </RegistryContext.Provider>,
+  );
+  await expect
+    .element(page.getByRole("button", { name: lineName("Fixture Sword"), exact: true }))
+    .toBeVisible();
+  expect(page.getByText(en.items.equipped).query()).toBeNull();
+  unmount();
+  localStorage.removeItem("atlas.saveChoice");
 });

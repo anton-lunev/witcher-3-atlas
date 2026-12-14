@@ -1,8 +1,11 @@
+import { useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { namedItemText } from "../data/names.ts";
 import type { SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { ownedWords } from "../saves/owned-words.ts";
+import { ownedNamesAtom } from "../saves/save-view.ts";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { BrowseRowButton } from "./browse-row.tsx";
 import { OpenItem } from "./open-item.ts";
@@ -37,6 +40,7 @@ export function ItemSetPanel(
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const { state, strings } = props;
+  const owned = useAtomValue(ownedNamesAtom);
   const heading = t("items.set.heading", {
     count: props.names.length,
     formatted: formatNumber(props.names.length, i18n.language),
@@ -102,7 +106,7 @@ export function ItemSetPanel(
                     words={words}
                     current={props.chosen === name}
                     onChoose={props.onChoose}
-                    badges={[]}
+                    badges={ownedWords(owned.get(name), t, i18n.language)}
                   >
                     {distinction ? <span className={SUB_COUNTER}>{distinction}</span> : null}
                   </BrowseRowButton>
