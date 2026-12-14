@@ -288,22 +288,30 @@ test("a fixed equipped sword dims equal and weaker swords only, and keeps badges
   expect(Number(getComputedStyle(row("River Guard").element()).opacity)).toBeLessThan(1);
 });
 
-test.each(["rolled", "scaling"])("a %s equipped sword dims nothing", async (kind) => {
+test("a rolled equipped sword compares at both ends and dims only rows surely not better", async () => {
+  await save(24);
+  await open(gearFiles({ stat: "SlashingDamage", fixed: { min: 231, max: 240 } }));
+  await button(more).click();
+  await expect.element(row("Fixture Sword").getByText("Equipped · In inventory")).toBeVisible();
+  await expect.element(row("North Wind")).toHaveAccessibleDescription(/−1 to \+8/);
+  expect(row("North Wind").getByText(note).query()).toBeNull();
+  expect(getComputedStyle(row("North Wind").element()).opacity).toBe("1");
+  await expect.element(row("Falcon").getByText(note)).toBeVisible();
+  expect(row("Falcon").element()).toHaveClass("opacity-80");
+});
+
+test("a scaling equipped sword dims nothing", async () => {
   await save(24);
   await open(
-    gearFiles(
-      kind === "rolled"
-        ? { stat: "SlashingDamage", fixed: { min: 231, max: 240 } }
-        : {
-            stat: "SlashingDamage",
-            autogen: {
-              where: "everywhere",
-              base: { min: 39, max: 39 },
-              perLevel: { min: 8, max: 8 },
-              levelBonus: 0,
-            },
-          },
-    ),
+    gearFiles({
+      stat: "SlashingDamage",
+      autogen: {
+        where: "everywhere",
+        base: { min: 39, max: 39 },
+        perLevel: { min: 8, max: 8 },
+        levelBonus: 0,
+      },
+    }),
   );
   await button(more).click();
   await expect.element(row("Fixture Sword").getByText("Equipped · In inventory")).toBeVisible();

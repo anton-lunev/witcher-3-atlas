@@ -19,7 +19,7 @@ import {
   useDataAtom,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
-import { comparisonStats, detailPath, equippedAtom, exact } from "../items/equipped-gear.ts";
+import { comparisonStats, detailPath, equippedAtom } from "../items/equipped-gear.ts";
 import { StatDifference } from "../items/StatDifference.tsx";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import { itemName, namedItemText, plainGameText, textOf } from "../data/names.ts";
@@ -570,13 +570,11 @@ export function Facts(props: {
     if (stat.attribute === unknown) continue;
     const current = previous.get(stat.attribute);
     previous.delete(stat.attribute);
-    const value = exact(current);
-    const difference =
-      value !== undefined
-        ? { min: stat.min - value, max: stat.max - value }
-        : equipped && !current
-          ? stat
-          : undefined;
+    const difference = current
+      ? { min: stat.min - current.max, max: stat.max - current.min }
+      : equipped
+        ? stat
+        : undefined;
     rows.push([
       label(stat.nameStringId, stat.attribute),
       statText(stat),

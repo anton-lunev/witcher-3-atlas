@@ -8,7 +8,7 @@ import { namedItemText } from "../data/names.ts";
 import type { ItemId, LootItem, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { ItemIcon, ItemPopover, ItemTip, QUALITY } from "../ui/ItemList.tsx";
-import { equippedGearAtom, exact, levelAtom } from "./equipped-gear.ts";
+import { equippedGearAtom, levelAtom, statRange } from "./equipped-gear.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { NumberField } from "../ui/NumberField.tsx";
 import { COUNT_LINE, GROUP_BAND, PANEL_TOOLS, SUB_TEXT } from "../ui/classes.ts";
@@ -111,7 +111,7 @@ export function GearForLevel(props: {
             }),
             name: name(item.nameStringId),
             main: piece.main,
-            value: exact(piece.main),
+            value: statRange(piece.main),
             tip: <ItemTip id={piece.item} item={item} strings={strings} saved={piece} />,
           },
         ] as const,
@@ -224,7 +224,7 @@ export function GearForLevel(props: {
                     name(row.item.nameStringId),
                     statText(row.stat, row.item.category),
                     statDifference(row, equipped?.value),
-                    equipped?.value !== undefined && row.stat && row.key <= equipped.value
+                    equipped?.value !== undefined && row.stat && row.key <= equipped.value.min
                       ? t("items.gear.equipped", { item: equipped.name })
                       : undefined,
                   )}

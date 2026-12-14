@@ -30,9 +30,13 @@ export interface GearGroup {
   readonly rows: ReadonlyArray<GearRow>;
 }
 
-export function statDifference(row: GearRow, equipped: number | undefined): StatRange | undefined {
+// Against an equipped range (a roll the save does not keep) the difference spans both ends.
+export function statDifference(
+  row: GearRow,
+  equipped: StatRange | undefined,
+): StatRange | undefined {
   if (!row.stat || equipped === undefined) return undefined;
-  return { min: row.stat.min - equipped, max: row.stat.max - equipped };
+  return { min: row.stat.min - equipped.max, max: row.stat.max - equipped.min };
 }
 
 export const gearWindow = (level: number) => ({

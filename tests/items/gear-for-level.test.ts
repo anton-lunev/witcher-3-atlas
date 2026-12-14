@@ -190,9 +190,10 @@ test("stat differences use both ends and never compare missing values or level k
   const row = rows([
     sword(1, { gear: { stat: "SlashingDamage", fixed: { min: 223, max: 251 } } }),
   ])[0]!;
-  expect(statDifference(row, 203)).toEqual({ min: 20, max: 48 });
+  expect(statDifference(row, { min: 203, max: 203 })).toEqual({ min: 20, max: 48 });
+  expect(statDifference(row, { min: 201, max: 206 })).toEqual({ min: 17, max: 50 });
   expect(statDifference(row, undefined)).toBeUndefined();
-  expect(statDifference({ ...row, stat: undefined }, 203)).toBeUndefined();
+  expect(statDifference({ ...row, stat: undefined }, { min: 203, max: 203 })).toBeUndefined();
 });
 
 test("armor classes follow each slot, with a classless group only where needed", () => {
