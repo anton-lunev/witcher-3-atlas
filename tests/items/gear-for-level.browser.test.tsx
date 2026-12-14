@@ -1,0 +1,172 @@
+import { AtomRegistry } from "effect/reactivity";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+import { saveChoiceAtom } from "../../src/saves/save-store.ts";
+import { param, prepare } from "../agent/fixture.ts";
+import { serve } from "../browser.ts";
+import { openApp, restoreUrl } from "../open-app.ts";
+import { choose, openTab, panel } from "../routes/item-map.ts";
+import { clearSaves, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
+import { gearFiles } from "./gear-fixture.ts";
+
+beforeEach(prepare);
+afterEach(async () => {
+  restoreUrl();
+  await clearSaves();
+});
+
+const button = (name: string) => panel().getByRole("button", { name, exact: true });
+const level = () => panel().getByRole("textbox", { name: "Your level" });
+const row = (name: string) => button(`Show where to get ${name}`);
+const names = () =>
+  panel()
+    .getByRole("button", { name: /^Show where to get / })
+    .elements()
+    .map((el) => el.getAttribute("aria-label")?.slice("Show where to get ".length));
+const more = "Show 2 more Steel swords";
+const map = "Show all on the map";
+const open = async (files = gearFiles(), filter = "") => {
+  serve(files);
+  const registry = AtomRegistry.make();
+  await openApp("/fixture-land", registry);
+  await openTab();
+  if (filter) await panel().getByRole("searchbox").fill(filter);
+  await button("Gear for my level").click();
+  return registry;
+};
+
+test("switching views keeps the filters and level, and the empty panel accepts keyboard input", async () => {
+  await open(gearFiles(), "Moss");
+  await expect.element(panel().getByText("Enter your level to see gear for it.")).toBeVisible();
+  expect(names()).toEqual([]);
+  await userEvent.keyboard("{Tab}");
+  await expect.element(level()).toHaveFocus();
+  await level().fill("24");
+  await userEvent.keyboard("{Tab}");
+  await expect.element(panel().getByRole("combobox", { name: "Rarity" })).toHaveFocus();
+  await userEvent.keyboard("{Tab}");
+  await expect.element(button(map)).toHaveFocus();
+  await button("All items").click();
+  await expect.element(panel().getByRole("searchbox")).toHaveValue("Moss");
+  await button("Gear for my level").click();
+  await expect.element(level()).toHaveValue("24");
+});
+
+test("ranked groups show stats, sources and empty slots, with a separate rarity choice", async () => {
+  await open();
+  await level().fill("24");
+  await expect.element(panel().getByText("Items for levels 22–26")).toBeVisible();
+  expect(
+    panel()
+      .getByRole("heading")
+      .elements()
+      .slice(0, 6)
+      .map((el) => el.textContent),
+  ).toEqual([
+    "Steel swords",
+    "Silver swords",
+    "Crossbows",
+    "Chest armor — light",
+    "Chest armor — medium",
+    "Chest armor — heavy",
+  ]);
+  expect(names()).toEqual(["Sentinel", "North Wind", "Fixture Sword", "Moonlight"]);
+  await expect.element(panel().getByText("None at levels 22–26 on the map.").first()).toBeVisible();
+  await expect
+    .element(row("Moonlight").getByText("Level 21–24 · Damage 312–340 · 1 place"))
+    .toBeVisible();
+  await choose("Rarity", "Magic and better");
+  await expect
+    .element(row("Scout's Jacket").getByText("Level 22 · Armor 135 · 1 place"))
+    .toBeVisible();
+});
+
+test("the map gets the visible IDs, and Back from an item preserves expanded groups", async () => {
+  await open();
+  await level().fill("24");
+  await button(map).click();
+  await expect.poll(() => param("items")).toBe("[9100000,9100001,9000702,9200000]");
+  history.back();
+  await button(more).click();
+  expect(names()).toEqual([
+    "Sentinel",
+    "North Wind",
+    "Fixture Sword",
+    "Falcon",
+    "River Guard",
+    "Moonlight",
+  ]);
+  await row("Falcon").click();
+  await expect.poll(() => param("item")).toBe("9100002");
+  history.back();
+  await expect.element(level()).toHaveValue("24");
+  await expect.element(row("River Guard")).toBeVisible();
+  await button(map).click();
+  await expect.poll(() => param("items")).toBe("[9100000,9100001,9000702,9100002,9100003,9200000]");
+});
+
+test("an expanded list over the map limit explains why it cannot be shown", async () => {
+  await open(gearFiles(undefined, 95));
+  await level().fill("24");
+  await button("Show 97 more Steel swords").click();
+  await expect.element(button(map)).toHaveAttribute("aria-disabled", "true");
+  await expect.element(button(map)).toHaveAccessibleDescription(/up to 100 items.*101/);
+});
+
+const save = (value: number) =>
+  storeSave(
+    saveSource({
+      label: { ...saveSource().label, modified: value },
+      snapshot: { ...snapshot, player: { ...snapshot.player, level: value } },
+    }),
+  );
+test("a new save resets a typed level, and manual mode clears only a save-provided level", async () => {
+  await save(24);
+  const registry = await open();
+  await expect.element(level()).toHaveValue("24");
+  await level().fill("26");
+  registry.set(saveChoiceAtom, { mode: "manual" });
+  await expect.element(level()).toHaveValue("26");
+  registry.set(saveChoiceAtom, { mode: "latest" });
+  await save(31);
+  await expect.element(level()).toHaveValue("31");
+  registry.set(saveChoiceAtom, { mode: "manual" });
+  await expect.element(level()).toHaveValue("");
+});
+
+const note = "Not better than your equipped Fixture Sword";
+test("a fixed equipped sword dims equal and weaker swords only, and keeps badges", async () => {
+  await save(24);
+  await open();
+  await choose("Rarity", "Magic and better");
+  await button(more).click();
+  await expect.element(row("Fixture Sword").getByText("Equipped · In inventory")).toBeVisible();
+  await expect.element(row("Fixture Sword").getByText(note)).toBeVisible();
+  await expect.element(row("Falcon").getByText(note)).toBeVisible();
+  await expect.element(row("Sentinel").getByText(note)).not.toBeInTheDocument();
+  await expect.element(row("Moonlight").getByText(note)).not.toBeInTheDocument();
+  expect(Number(getComputedStyle(row("River Guard").element()).opacity)).toBeLessThan(1);
+});
+
+test.each(["rolled", "scaling"])("a %s equipped sword dims nothing", async (kind) => {
+  await save(24);
+  await open(
+    gearFiles(
+      kind === "rolled"
+        ? { stat: "SlashingDamage", fixed: { min: 231, max: 240 } }
+        : {
+            stat: "SlashingDamage",
+            autogen: {
+              where: "everywhere",
+              base: { min: 39, max: 39 },
+              perLevel: { min: 8, max: 8 },
+              levelBonus: 0,
+            },
+          },
+    ),
+  );
+  await button(more).click();
+  await expect.element(row("Fixture Sword").getByText("Equipped · In inventory")).toBeVisible();
+  expect(panel().getByText(note).query()).toBeNull();
+  expect(getComputedStyle(row("Falcon").element()).opacity).toBe("1");
+});

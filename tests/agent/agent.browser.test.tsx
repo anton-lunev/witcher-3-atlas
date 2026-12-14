@@ -48,6 +48,7 @@ import {
   SMITH,
 } from "./fixture.ts";
 import { clearSaves, PLAYER, SAVE_FILES, storeSave } from "../saves/save-fixture.ts";
+import { gearFiles } from "../items/gear-fixture.ts";
 import {
   BESTIARY,
   bestiary,
@@ -2327,6 +2328,50 @@ test("the bridge's names in an open quest stay the same", async () => {
   await showTab("quests");
   await expect.element(questPanel().getByRole("button", { name: en.quests.back })).toBeVisible();
   expect(bridgeNames()).toMatchSnapshot();
+});
+
+test("an agent ranks gear, expands a slot and maps the visible items", async () => {
+  serve(gearFiles());
+  await openRegion("/fixture-land");
+  await showTab("items");
+  const { all, view, level, rarity, map } = en.items.gear;
+  await expect.element(page.getByRole("button", { name: view })).toBeVisible();
+  expectNames(all, view);
+  await press(view);
+  await act(
+    { ref: level, action: "setValue", args: [24] },
+    { ref: rarity, action: "setValue", args: ["magic"] },
+  );
+  const more = "Show 2 more Steel swords";
+  await expect.element(page.getByRole("button", { name: more })).toBeVisible();
+  expectNames(all, view, level, rarity, map, more);
+  expect(bridgeNames()).toMatchSnapshot("gear for my level");
+  await press(more);
+  const choose = fill(en.items.browse.choose, { name: "Falcon" });
+  expectNames(choose);
+  await press(choose);
+  await expect.poll(() => param("item")).toBe("9100002");
+  history.back();
+  await expect.element(page.getByRole("button", { name: all })).toBeVisible();
+  await press(all);
+  await press(view);
+  await press(map);
+  await expect
+    .poll(() => param("items"))
+    .toBe("[9100000,9100001,9000702,9100002,9100003,9200000,9200001]");
+});
+
+test("the phone keeps the gear and map actions distinct", async () => {
+  serve(gearFiles());
+  await page.viewport(390, 844);
+  await openRegion("/fixture-land");
+  await showTab("items");
+  await press(en.items.gear.view);
+  await act({ ref: en.items.gear.level, action: "setValue", args: [24] });
+  await press(en.items.gear.map);
+  await expect.element(page.getByRole("heading", { name: en.items.set.shown })).toBeVisible();
+  expectNames(en.items.fit, en.items.gear.mapListed);
+  await press(en.items.gear.mapListed);
 });
 
 test("the bridge distinguishes same-name items in the phone tab and the map panel", async () => {

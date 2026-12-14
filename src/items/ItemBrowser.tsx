@@ -28,7 +28,8 @@ import type {
 import { formatNumber } from "../i18n/numbers.ts";
 import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
-import { itemBrowseAtom } from "../state/preferences.ts";
+import { GearForLevel, GearTools } from "./GearForLevel.tsx";
+import { gearViewAtom, itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { CheckControl } from "../ui/CheckControl.tsx";
 import { COUNT_LINE, PANEL_STACK, PANEL_TOOLS, SUB_TEXT } from "../ui/classes.ts";
@@ -83,6 +84,7 @@ const isSource = Schema.is(ItemSource);
 type OwnedFilter = "hidden" | "loading" | "ready" | "failed";
 
 export interface ItemBrowserProps {
+  readonly besideView: boolean;
   // Whether the tab is in view: the search file is asked for the first time it is.
   readonly shown: boolean;
   readonly strings: StringsFile | undefined;
@@ -109,6 +111,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const catalog = useItemCatalog(wanted);
   const strings =
     catalog._tag === "ready" ? withCatalogStrings(props.strings, catalog.strings) : props.strings;
+  const [gear, setGear] = useAtom(gearViewAtom);
   const [filters, setFilters] = useAtom(itemBrowseAtom);
   // Badges and the Owned filter follow the chosen save and need the loot file to name its items;
   // the loot file also says how an item with no place is had.
@@ -141,23 +144,47 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const entries = catalog._tag === "ready" ? addedEntries(catalog.catalog, file) : NO_ENTRIES;
   return (
     <Shell>
-      <Tools
-        file={file}
-        strings={strings}
-        filters={filters}
-        onChange={(patch) => replace({ ...filters, ...patch })}
-        onReplace={replace}
-        ownedFilter={ownedFilter}
-        source={catalog._tag === "absent" ? undefined : source}
-        onSource={(next) => {
-          if (next !== source) setPages(1);
-          setSource(next);
-        }}
-        catalog={catalog._tag === "ready" ? catalog.catalog : undefined}
-        extraCategories={addedCategories(entries)}
-        extraSets={addedSets(entries)}
-      />
+      <div className={PANEL_TOOLS}>
+        <div className="grid grid-cols-2 gap-w3-tools">
+          <TextButton
+            className="aria-pressed:bg-w3-row-hover aria-pressed:text-w3-accent"
+            aria-pressed={!gear}
+            onClick={() => setGear(false)}
+          >
+            {t("items.gear.all")}
+          </TextButton>
+          <TextButton
+            className="aria-pressed:bg-w3-row-hover aria-pressed:text-w3-accent"
+            aria-pressed={gear}
+            onClick={() => setGear(true)}
+          >
+            {t("items.gear.view")}
+          </TextButton>
+        </div>
+        {gear ? (
+          <GearTools />
+        ) : (
+          <Tools
+            file={file}
+            strings={strings}
+            filters={filters}
+            onChange={(patch) => replace({ ...filters, ...patch })}
+            onReplace={replace}
+            ownedFilter={ownedFilter}
+            source={catalog._tag === "absent" ? undefined : source}
+            onSource={(next) => {
+              if (next !== source) setPages(1);
+              setSource(next);
+            }}
+            catalog={catalog._tag === "ready" ? catalog.catalog : undefined}
+            extraCategories={addedCategories(entries)}
+            extraSets={addedSets(entries)}
+          />
+        )}
+      </div>
       <ItemResults
+        gear={gear}
+        besideView={props.besideView}
         file={file}
         catalog={catalog}
         strings={strings}
@@ -177,8 +204,12 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
 }
 
 function ItemResults(
-  props: Pick<ItemBrowserProps, "strings" | "regions" | "chosen" | "onChoose" | "onShowOnMap"> & {
+  props: Pick<
+    ItemBrowserProps,
+    "besideView" | "strings" | "regions" | "chosen" | "onChoose" | "onShowOnMap"
+  > & {
     readonly file: SearchFile;
+    readonly gear: boolean;
     readonly catalog: ItemCatalogState;
     readonly filters: BrowseFilters;
     readonly ownedFilter: OwnedFilter;
@@ -203,6 +234,36 @@ function ItemResults(
     index === undefined
       ? undefined
       : ownedNamesOf(owned, (id) => primary(index.get(id) ?? catalogIndex?.get(id)));
+  if (props.gear)
+    return (
+      <GearForLevel
+        words={words}
+        hidden={named.hidden}
+        nameOf={(id) => index?.get(id) ?? catalogIndex?.get(id)}
+        renderMap={(ids) => (
+          <ShowOnMap
+            label={props.besideView ? t("items.gear.mapListed") : t("items.gear.map")}
+            count={ids.length}
+            tooMany={ids.length > MAP_ITEMS_MAX}
+            onPress={() => props.onShowOnMap(ids)}
+          />
+        )}
+        renderRow={({ item, required }, name, stat, note) => (
+          <Row
+            row={{ item, name }}
+            name={named.of(item.nameStringId)}
+            words={words}
+            file={file}
+            current={item.nameStringId === chosen}
+            owned={names?.get(item.nameStringId)}
+            onChoose={props.onChoose}
+            stat={stat}
+            note={note}
+            required={required}
+          />
+        )}
+      />
+    );
   const ownedOnly = filters.owned === true && names !== undefined;
   const listed = tabRows(file, ready, loot, strings, filters, source, i18n.language);
   const rows = ownedOnly ? listed.filter((row) => isOwned(names.get(rowId(row)))) : listed;
@@ -316,6 +377,7 @@ function Shell(props: { readonly children: ReactNode }): ReactNode {
 }
 
 function ShowOnMap(props: {
+  readonly label?: string;
   readonly tooMany: boolean;
   readonly count: number;
   readonly onPress: () => void;
@@ -331,7 +393,7 @@ function ShowOnMap(props: {
         aria-describedby={props.tooMany ? why : undefined}
         className="justify-self-start"
       >
-        {t("items.browse.showOnMap")}
+        {props.label ?? t("items.browse.showOnMap")}
       </TextButton>
       {props.tooMany ? (
         <p id={why} className={SUB_TEXT}>
@@ -348,6 +410,9 @@ function ShowOnMap(props: {
 
 function Row(props: {
   readonly row: BrowseRow;
+  readonly required?: { readonly min: number; readonly max: number };
+  readonly stat?: string;
+  readonly note?: string | undefined;
   readonly name: RowName;
   readonly words: RowWords;
   readonly file: SearchFile;
@@ -359,23 +424,46 @@ function Row(props: {
   const badgesId = useId();
   const { item, name } = props.row;
   const badges = ownedBadges(props.owned, t, i18n.language);
+  const detailId = useId();
+  const required = props.required;
   const facts = [
-    levelText(item, t, i18n.language),
+    levelText(
+      required
+        ? {
+            level: required.min,
+            levelMax: required.min === required.max ? undefined : required.max,
+          }
+        : item,
+      t,
+      i18n.language,
+    ),
+    props.stat ?? "",
     distinctionLine(props.name.distinction, props.words),
-    ...kindCounts(props.file, item, t, i18n.language),
+    ...kindCounts(props.file, item, t, i18n.language, required !== undefined),
   ];
   return (
     <Button
       aria-label={chooseLabel("map", name, props.name, props.words)}
       aria-current={props.current ? "true" : undefined}
-      aria-describedby={badges.length === 0 ? undefined : badgesId}
+      aria-describedby={
+        required
+          ? badges.length
+            ? `${detailId} ${badgesId}`
+            : detailId
+          : badges.length === 0
+            ? undefined
+            : badgesId
+      }
       onClick={() => props.onChoose(item.nameStringId)}
-      className={ROW}
+      className={props.note ? `${ROW} opacity-80 hover:opacity-100 focus-visible:opacity-100` : ROW}
     >
       <ItemIcon icon={item.icon} />
       <span className="grid min-w-0">
         <span className={`w3-type-row ${QUALITY.get(item.quality ?? 1) ?? ""}`}>{name}</span>
-        <span className={SUB_TEXT}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
+        <span id={detailId} className={SUB_TEXT}>
+          {facts.filter((fact) => fact !== "").join(" · ")}
+          {props.note ? <span className="block">{props.note}</span> : null}
+        </span>
         {badges.length === 0 ? null : (
           <span id={badgesId} className="text-w3-quest w3-type-counter">
             {badges.join(" · ")}
@@ -431,7 +519,13 @@ function cardTotal(file: SearchFile, name: StringId): CardTotal | undefined {
   return { won: sum("won"), sold: sum("sold"), found: sum("found"), random: sum("random") };
 }
 
-function kindCounts(file: SearchFile, item: SearchItem, t: T, language: string): Array<string> {
+function kindCounts(
+  file: SearchFile,
+  item: SearchItem,
+  t: T,
+  language: string,
+  gear: boolean,
+): Array<string> {
   const found = findSources(file, item.nameStringId);
   const totals = found === undefined ? [] : regionTotals(found);
   const sum = (how: "sold" | "found" | "picked" | "may") =>
@@ -449,8 +543,8 @@ function kindCounts(file: SearchFile, item: SearchItem, t: T, language: string):
     ...(item.ngPlusOf === undefined ? [] : [t("items.browse.kind.ngPlus")]),
     ...part("items.browse.kind.sold", sum("sold")),
     ...part("items.browse.kind.found", sum("found")),
-    ...part("items.browse.kind.picked", sum("picked")),
-    ...part("items.browse.kind.may", sum("may")),
+    ...part("items.browse.kind.picked", gear ? 0 : sum("picked")),
+    ...part("items.browse.kind.may", gear ? 0 : sum("may")),
     ...part("items.browse.kind.crafted", item.crafted?.length ?? 0),
   ];
 }

@@ -176,3 +176,4 @@ export const bestiaryBrowseAtom = Atom.make(NO_BESTIARY_FILTERS).pipe(Atom.keepA
 
 // The Items tab's tools, kept for the visit only (docs/ui.md section 6.25).
 export const itemBrowseAtom = Atom.make<BrowseFilters>(NO_FILTERS).pipe(Atom.keepAlive);
+export const gearViewAtom = Atom.make(false).pipe(Atom.keepAlive);

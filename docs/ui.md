@@ -927,6 +927,22 @@ Rows show 100 at a time (`ROWS_PER_PAGE`), then a text button "Show 100 more ({l
 
 **Save badges and Owned.** While a save with an inventory is chosen (section 6.26), a row also reads where the save holds the item, in the quest colour under its facts and as the row's accessible description: "Equipped", "In inventory" (with the quantity above 1, "In inventory (8)") and "In stash", joined by " · ". A row stands for a name string, so every item of that name adds to it. A check box "Owned" below the level fields shows only the rows the save holds anywhere. Both read the loot file, which names the listed items, and both are hidden in "Manual marks only" and without a save. While the loot file loads, a checked Owned shows "Loading what your save holds…" in place of the list, never the full list. If it fails, Owned is disabled and unchecked, with the reason below it as its description, and the list stays whole.
 
+### 6.25.1 Gear for my level
+
+Owner, 2026-12-13, “most useful thing would be to have a panel where I would be able to see the best items I can find on the map for my level +- 2”.
+
+The Items tab starts with two buttons, “All items” (the default, section 6.25) and “Gear for my level”. The pressed button shows the choice. Changing views keeps the All items filters. The choice and the gear controls last for the session.
+
+**Level and rarity.** “Your level” takes a number from 1 to 100. An empty field shows “Enter your level to see gear for it.” and no rows. At 24 it shows “Items for levels 22–26”. The two levels either side stop at 1 and 100. A required level range counts when it overlaps that window. “Rarity” starts at “Relic and Witcher gear” (qualities 4 and 5). “Magic and better” adds quality 3. Only fixed places count, including a diagram found or sold on the map that crafts the piece.
+
+**Groups.** Steel swords, silver swords, crossbows, chest armour, gauntlets, trousers and boots, in that order. Each armour slot lists light, medium and heavy separately, then an unlabelled class only if there are pieces without a known class. An empty group says “None at levels 22–26 on the map.” Each group shows its first three pieces. “Show 2 more Steel swords”, for example, opens the rest. Editing the level or rarity folds the groups again.
+
+**Rows.** The item rows of section 6.25 show required level, main stat and sources under the name. Damage, armour or crossbow attack power spans all the piece's sources at the chosen level (docs/data-sources.md, Item tooltip). For each source kind take the low end of the stat, then rank the piece by the best of those values. Ties favour higher quality, then higher minimum required level, then name in the current language. If any crossbow lacks attack power, rank the group by minimum required level, quality and name. A row opens the item view. “Show all on the map” opens the set of visible rows, including any revealed by the expanders. Above 100 rows the button is disabled with the Items tab's limit message.
+
+**Save.** The chosen save supplies the level until the player types one. A typed level survives updates to that save. Choosing another save takes its level. “Manual marks only” clears a level supplied by a save and keeps one the player typed. With a save, rows carry the usual ownership badges. If the equipped piece in the same slot has one known fixed stat, a row whose highest value is at or below it dims and says “Not better than your equipped {item}”. A scaling piece or one with a roll gives no comparison.
+
+**Keyboard and agent names.** Tab visits “All items”, “Gear for my level”, “Your level”, “Rarity”, “Show all on the map” when present, then each group's “Show where to get {item}” rows and “Show {count} more {slot}” button. When the phone also shows the set view's “Show all on the map”, the gear button is “Show listed gear on the map” so each action has its own name.
+
 ### 6.26 Player and character from a save
 
 The chosen save (section 6.24) also says where Geralt stands and what he carries. Nothing here shows in "Manual marks only".

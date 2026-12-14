@@ -1583,6 +1583,7 @@ function RegionPage(): ReactNode {
       ) : null
     ) : (
       <ItemBrowser
+        besideView={!desktop && viewKey !== undefined}
         shown={shown}
         strings={strings}
         regions={successOf(entry)?.regions ?? []}
