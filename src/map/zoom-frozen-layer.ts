@@ -5,8 +5,11 @@ import VectorLayer, { type Options } from "ol/layer/Vector";
 import type VectorSource from "ol/source/Vector";
 import ViewHint from "ol/ViewHint";
 
-// Styled at the zoom's start resolution while it animates, or again each `step` octaves, but
-// drawn for the frame's extent, so a zoom out shows what it uncovers (docs/ui.md section 7.2).
+// Extra screen px built ahead on exposed pan edges so a drag and its fling stay in one replay.
+const PAN_LOOKAHEAD = 512;
+
+// Styled at the zoom's start resolution while it animates or interacts, or again each `step`
+// octaves, but drawn for the frame's extent, so a zoom out shows what it uncovers (docs/ui.md 7.2).
 export class ZoomFrozenLayer<
   Feature extends FeatureLike,
   Source extends VectorSource<Feature> = VectorSource<Feature>,
@@ -39,15 +42,14 @@ export class ZoomFrozenLayer<
     // A layer out of its resolution range is not rendered, so its last build is stale.
     const skipped = index !== this.#index + 1;
     this.#index = index;
-    const panning =
-      !skipped &&
-      this.#built === resolution &&
-      ((viewHints[ViewHint.ANIMATING] ?? 0) > 0 || (viewHints[ViewHint.INTERACTING] ?? 0) > 0);
+    const moving =
+      (viewHints[ViewHint.ANIMATING] ?? 0) > 0 || (viewHints[ViewHint.INTERACTING] ?? 0) > 0;
+    const panning = !skipped && this.#built === resolution && moving;
     if (
       this.#built === undefined ||
       skipped ||
-      (viewHints[ViewHint.ANIMATING] ?? 0) === 0 ||
-      Math.abs(Math.log2(resolution / this.#built)) >= this.#step
+      !moving ||
+      (this.#built !== resolution && Math.abs(Math.log2(resolution / this.#built)) >= this.#step)
     ) {
       this.#built = resolution;
     }
@@ -59,7 +61,7 @@ export class ZoomFrozenLayer<
       // edges, or every frame also replays a second buffer of pins behind the pan.
       const previous = this.#cover;
       if (previous === undefined || !containsExtent(previous, extent)) {
-        const ahead = buffer(extent, (this.getRenderBuffer() ?? 0) * resolution);
+        const ahead = buffer(extent, PAN_LOOKAHEAD * resolution);
         this.#cover = extent.map((edge, index) => {
           const old = previous?.[index] ?? edge;
           const exposed = index < 2 ? edge < old : edge > old;

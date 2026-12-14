@@ -30,6 +30,7 @@ import {
   type RestingBox,
 } from "../map/symbols.ts";
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
+import { ZoomFrozenLayer } from "../map/zoom-frozen-layer.ts";
 import type { Marker } from "./model.ts";
 import { TYPE_MARK_KEYS } from "./QuestTypeFilter.tsx";
 
@@ -309,13 +310,12 @@ export function createObjectiveLayer(
   markers: ReadonlyArray<Marker>,
   art?: PinArtSet,
 ): VectorLayer<VectorSource> {
-  const layer: VectorLayer<VectorSource> = new VectorLayer({
+  const layer: VectorLayer<VectorSource> = new ZoomFrozenLayer({
     source: new VectorSource({ features: markers.map(featureOf) }),
     zIndex: OBJECTIVE_LAYER_Z,
     properties: { overlay: OBJECTIVE_OVERLAY },
     // Drawn on every frame of a drag or zoom, as the pins are.
     updateWhileInteracting: true,
-    updateWhileAnimating: true,
     style: (feature: FeatureLike, resolution: number): Style | Array<Style> | undefined => {
       const kind: unknown = feature.get("kind");
       if (!isKind(kind)) return undefined;
