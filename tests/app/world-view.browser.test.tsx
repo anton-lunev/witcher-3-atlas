@@ -12,6 +12,7 @@ import { featureJson } from "../builders.ts";
 import { field, openApp, restoreUrl, saveUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { Q1, index, strings } from "../quests/data.ts";
+import { composite, hex, layersOf, parse, ratio, TRANSPARENT } from "../contrast/paint.ts";
 
 const agent = createAgent({ allow: () => true });
 const art = (stem: string) =>
@@ -419,7 +420,7 @@ test.each([
     }
     // The painting covers the frame.
     const frame = document.querySelector(".w3-world-stage")?.getBoundingClientRect();
-    const painting = document.querySelector(".w3-world-stage img");
+    const painting = document.querySelector(".w3-world-painting img");
     const drawn = painting?.getBoundingClientRect();
     expect(drawn?.left).toBeLessThanOrEqual(frame?.left ?? 0);
     expect(drawn?.right).toBeGreaterThanOrEqual(frame?.right ?? 0);
@@ -781,10 +782,13 @@ test.each([
   [740, 360],
   [1280, 600],
   [1280, 720],
+  [1366, 768],
   [1440, 700],
   [1440, 900],
+  [1536, 864],
   [1920, 1080],
   [2000, 1100],
+  [2560, 1080],
   [2560, 1440],
   [3440, 1440],
 ])(
@@ -818,15 +822,24 @@ test.each([
     await document.fonts.ready;
     const game = meter(en.completion.gameMeter);
     await expect.element(game).toBeVisible();
-    const painting = document.querySelector(".w3-world img")!;
     const world = document.querySelector(".w3-world")!;
     const frame = world.getBoundingClientRect();
     expect(Math.abs(frame.top)).toBeLessThanOrEqual(0.5);
-    const painted = painting.getBoundingClientRect();
-    expect(Math.abs(painted.top)).toBeLessThanOrEqual(0.5);
-    expect(painted.left).toBeLessThanOrEqual(0.5);
-    expect(painted.right).toBeGreaterThanOrEqual(width - 0.5);
-    expect(painted.bottom).toBeGreaterThanOrEqual(height - 0.5);
+    // The fitted painting and its mirrored copies, not the blurred full-bleed backdrop under them,
+    // cover the window: no band beside or above the art.
+    const copies = [...document.querySelectorAll("[data-world-extension] img")].map((image) =>
+      image.getBoundingClientRect(),
+    );
+    expect(copies).toHaveLength(9);
+    expect(Math.min(...copies.map(({ left }) => left))).toBeLessThanOrEqual(0.5);
+    expect(Math.min(...copies.map(({ top }) => top))).toBeLessThanOrEqual(0.5);
+    expect(Math.max(...copies.map(({ right }) => right))).toBeGreaterThanOrEqual(width - 0.5);
+    expect(Math.max(...copies.map(({ bottom }) => bottom))).toBeGreaterThanOrEqual(height - 0.5);
+    const painted = document.querySelector(".w3-world-painting")!.getBoundingClientRect();
+    for (const copy of copies) {
+      expect(copy.width).toBeCloseTo(painted.width, 1);
+      expect(copy.height).toBeCloseTo(painted.height, 1);
+    }
     const header = [
       field().element(),
       page.getByText(en.home.intro).element().parentElement!,
@@ -851,6 +864,32 @@ test.each([
         expect(overlap, part.textContent ?? part.tagName).toBeLessThanOrEqual(0.5);
       }
     }
+    // Every hub is in the window, and neither the "Other regions" list nor another hub covers it.
+    const list = others.element().parentElement!.getBoundingClientRect();
+    const links = [...document.querySelectorAll("[data-hub]")];
+    for (const link of links) {
+      const name = link.getAttribute("data-hub") ?? "";
+      const parts = [link, ...link.querySelectorAll("img, [data-label]")].map((part) =>
+        part.getBoundingClientRect(),
+      );
+      for (const box of parts) {
+        expect(box.left, name).toBeGreaterThanOrEqual(0);
+        expect(box.right, name).toBeLessThanOrEqual(width);
+        expect(intersects(box, list), name).toBe(false);
+      }
+      for (const other of links) {
+        if (other === link) continue;
+        const box = link.getBoundingClientRect();
+        const them = other.getBoundingClientRect();
+        const overlap = Math.min(
+          box.right - them.left,
+          them.right - box.left,
+          box.bottom - them.top,
+          them.bottom - box.top,
+        );
+        expect(overlap, name).toBeLessThanOrEqual(0.5);
+      }
+    }
     if (height === 360) {
       expect(world.scrollHeight).toBeGreaterThan(world.clientHeight);
       world.scrollTop = world.scrollHeight;
@@ -859,6 +898,50 @@ test.each([
       const box = part.getBoundingClientRect();
       expect(box.bottom, part.textContent ?? part.tagName).toBeLessThanOrEqual(footer.top + 0.5);
       expect(intersects(box, footer), part.textContent ?? part.tagName).toBe(false);
+    }
+  },
+);
+
+// docs/ui.md section 6.16, Title and hint: a blur leaves black and white areas of the art as they
+// are, so the glass is measured over both.
+test.each([
+  [768, 1024],
+  [820, 1180],
+  [1024, 768],
+  [1280, 600],
+  [1440, 900],
+  [2000, 1100],
+])(
+  "at %i × %i the intro and the other regions read at 4.5:1 on their glass",
+  async (width, height) => {
+    await page.viewport(width, height);
+    await openHome(COMPLETED);
+    const game = meter(en.completion.gameMeter);
+    await expect.element(game).toBeVisible();
+    const others = page.getByRole("list", { name: en.home.otherRegions });
+    await expect.element(others).toBeVisible();
+    const texts = [
+      regions().getByText(en.app.title).element(),
+      page.getByText(en.home.intro).element(),
+      game.getByText(en.completion.game).element(),
+      game.element().querySelector(".tabular-nums")!,
+      regions().getByText(en.home.otherRegions, { exact: true }).element(),
+      page.getByText(en.home.otherRegionsNote).element(),
+    ];
+    for (const text of texts) {
+      let glass: Element | null = text;
+      while (glass !== null && !getComputedStyle(glass).backdropFilter.includes("blur")) {
+        glass = glass.parentElement;
+      }
+      expect(glass, text.textContent ?? "").not.toBeNull();
+      const layers = layersOf(text);
+      for (const base of [hex("#000000"), hex("#ffffff")]) {
+        const contrast = ratio(
+          composite(layers, parse(getComputedStyle(text).color), base),
+          composite(layers, TRANSPARENT, base),
+        );
+        expect(contrast, `${text.textContent} over ${base.r}`).toBeGreaterThanOrEqual(4.5);
+      }
     }
   },
 );
