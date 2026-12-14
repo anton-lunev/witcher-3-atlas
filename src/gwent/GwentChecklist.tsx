@@ -136,7 +136,7 @@ function Checklist(props: GwentChecklistProps): ReactNode {
             <ItemPopover
               label={t("gwent.checklist.details", { name: labelOf(card) })}
               name={labelOf(card)}
-              nameStringId={undefined}
+              nameStringId={card.nameStringId}
               tip={<GwentCardTip card={card} gwent={gwent} strings={strings} />}
               row={
                 <label
