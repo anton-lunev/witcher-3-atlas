@@ -58,6 +58,21 @@ const added = (current: Owned, each: Owned): Owned => ({
   ...(current.known || each.known ? { known: true } : {}),
 });
 
+const nameIndexes = new WeakMap<object, ReadonlyMap<ItemId, StringId>>();
+export function nameIndex(
+  items: ReadonlyArray<{ readonly id: ItemId; readonly nameStringId?: StringId | undefined }>,
+): ReadonlyMap<ItemId, StringId> {
+  const known = nameIndexes.get(items);
+  if (known !== undefined) return known;
+  const index = new Map(
+    items.flatMap(({ id, nameStringId }) =>
+      nameStringId === undefined ? [] : [[id, nameStringId] as const],
+    ),
+  );
+  nameIndexes.set(items, index);
+  return index;
+}
+
 // The same, per name string: the Items tab lists one row per name, and many items share one.
 export function ownedNamesOf(
   owned: ReadonlyMap<ItemId, Owned>,
@@ -72,10 +87,9 @@ export function ownedNamesOf(
   return names;
 }
 
-// The items of these IDs added up; undefined when the save holds none of them.
-export function ownedOfIds(
-  owned: ReadonlyMap<ItemId, Owned>,
-  ids: Iterable<ItemId>,
+export function ownedOfNames(
+  owned: ReadonlyMap<StringId, Owned>,
+  ids: Iterable<StringId>,
 ): Owned | undefined {
   let total: Owned | undefined;
   for (const id of ids) {

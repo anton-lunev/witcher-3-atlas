@@ -15,14 +15,14 @@ import type {
   StringsFile,
 } from "../data/schema.ts";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
-import { ListAction } from "../ui/ListRow.tsx";
-import { Facts, ItemIcon, LINE_TEXT, OWNED_MARK, QUALITY } from "../ui/ItemList.tsx";
-import { ownedOfIds } from "../saves/owned.ts";
+import { rowNames } from "./row-names.ts";
+import { Facts, ItemIcon, OWNED_MARK, QUALITY } from "../ui/ItemList.tsx";
+import { ownedOfNames } from "../saves/owned.ts";
 import { ownedLine } from "../saves/owned-words.ts";
-import { ownedItemsAtom, ownedNamesAtom } from "../saves/save-view.ts";
+import { ownedNamesAtom } from "../saves/save-view.ts";
 import { detailPath, equippedAtom } from "./equipped-gear.ts";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
-import { CatalogSources } from "./CatalogSources.tsx";
+import { CatalogSources, DiagramLine } from "./CatalogSources.tsx";
 import { LootSources } from "./LootSources.tsx";
 import { hasLootWays, type LootWays, lootWays } from "./loot-ways.ts";
 import { QuestSources } from "./QuestSources.tsx";
@@ -165,21 +165,17 @@ export function ItemSourcesPanel(
   const baseName = namedItemText(strings, found?.ngPlusOf);
   const listing = file?.items.find((item) => item.nameStringId === props.name);
   const category = entry?.category ?? listing?.category;
-  const ownedItems = useAtomValue(ownedItemsAtom);
   const ownedNames = useAtomValue(ownedNamesAtom);
-  // The catalogue names every item, the loot file only those with a way to get them.
-  const owned = ownedLine(
-    catalog._tag === "ready"
-      ? ownedOfIds(
-          ownedItems,
-          catalog.catalog.items.flatMap((item) =>
-            item.nameStringId === props.name ? [item.id] : [],
-          ),
-        )
-      : ownedNames.get(props.name),
-    t,
-    i18n.language,
-  );
+  const names =
+    file && props.loot && ownedNames.size > 0
+      ? rowNames(
+          file,
+          catalog._tag === "ready" ? catalog.catalog : undefined,
+          props.loot,
+          strings,
+        ).of(props.name).names
+      : [props.name];
+  const owned = ownedLine(ownedOfNames(ownedNames, names), t, i18n.language);
 
   function status(): string | undefined {
     if (state._tag === "loading") return t("items.loading");
@@ -259,30 +255,15 @@ export function ItemSourcesPanel(
         <div className="grid gap-w3-heading">
           <h3 className={SECTION_HEADING}>{t("items.craftedFrom")}</h3>
           <ul>
-            {diagrams.map(({ diagram, name: diagramName }) => {
-              const label = t("items.craftedFromItem", { name: diagramName });
-              const learned = ownedLine(ownedNames.get(diagram.nameStringId), t, i18n.language);
-              return (
-                <li key={diagram.nameStringId} className="odd:bg-w3-list-band">
-                  <ListAction
-                    onClick={() => props.onOpenItem(diagram.nameStringId)}
-                    aria-label={
-                      learned === undefined
-                        ? label
-                        : t("items.withOwned", { label, owned: learned })
-                    }
-                  >
-                    <ItemIcon icon={diagram.icon} />
-                    <span className={`${LINE_TEXT} ${QUALITY.get(diagram.quality ?? 1) ?? ""}`}>
-                      {diagramName}
-                    </span>
-                    {learned === undefined ? null : (
-                      <span className={`${LINE_TEXT} ${OWNED_MARK}`}>{learned}</span>
-                    )}
-                  </ListAction>
-                </li>
-              );
-            })}
+            {diagrams.map(({ diagram, name }) => (
+              <DiagramLine
+                key={diagram.nameStringId}
+                diagram={diagram}
+                name={name}
+                owned={ownedNames.get(diagram.nameStringId)}
+                onOpenItem={props.onOpenItem}
+              />
+            ))}
           </ul>
         </div>
       )}

@@ -21,6 +21,7 @@ import {
 } from "../../src/data/schema.ts";
 import i18n, { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { OpenItem } from "../../src/items/open-item.ts";
 import type { SaveSource } from "../../src/saves/progress.ts";
@@ -631,7 +632,7 @@ const inInventory = (count: number) =>
 test("a line marks what the save holds or has learned, in its text and its name", async () => {
   const store = registry(false, strings, holding);
   const unmount = store.mount(saveSourceAtom);
-  await render(lines(undefined, false, undefined, store));
+  await render(lines(undefined, false, () => {}, store));
   const sword = page.getByRole("button", {
     name: withOwned(lineName("Fixture Sword"), `${en.items.equipped} · ${inInventory(2)}`),
     exact: true,
@@ -659,10 +660,47 @@ test("a line marks what the save holds or has learned, in its text and its name"
     .toBeVisible();
   await expect.element(tip.getByText(inInventory(12))).toBeVisible();
   await expect
+    .element(
+      tip.getByRole("button", {
+        name: en.items.openLabel.replace("{{name}}", "Fixture Bolt"),
+        exact: true,
+      }),
+    )
+    .toHaveAccessibleDescription(inInventory(12));
+  await expect
     .element(tip.getByText(`${en.items.equipped} · ${inInventory(2)}`, { exact: true }))
     .toBeVisible();
   await userEvent.keyboard("{Escape}");
   unmount();
+});
+
+test("Russian ownership marks fit a narrow row and the diagram's card", async () => {
+  await page.viewport(360, 740);
+  const store = registry(false, strings, holding);
+  const unmount = store.mount(saveSourceAtom);
+  try {
+    await i18n.changeLanguage("ru");
+    await render(lines(undefined, false, undefined, store));
+    const inventory = ru.items.inInventory_few.replace("{{formatted}}", "2");
+    const mark = `${ru.items.equipped} · ${inventory}`;
+    const sword = page.getByRole("button", { name: /Fixture Sword/u }).filter({ hasText: mark });
+    await expect.element(sword).toBeVisible();
+    await pointerAway();
+    await page.getByRole("button", { name: /Diagram: Fixture Sword/u }).click();
+    const tip = page.getByRole("dialog", { name: "Diagram: Fixture Sword" });
+    await expect
+      .element(tip.getByText(ru.items.inYourSave.replace("{{owned}}", ru.items.learned)))
+      .toBeVisible();
+    await expect.element(tip.getByText(mark, { exact: true })).toBeVisible();
+    await document.fonts.ready;
+    for (const node of [sword.element(), tip.element(), tip.getByRole("region").element()]) {
+      expect(node.scrollWidth).toBeLessThanOrEqual(node.clientWidth);
+    }
+  } finally {
+    unmount();
+    await i18n.changeLanguage("en");
+    await page.viewport(1920, 1080);
+  }
 });
 
 test("Manual marks only and the save's own inventory show no marks", async () => {

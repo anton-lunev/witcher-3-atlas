@@ -7,7 +7,8 @@ import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, BestiaryId, BestiaryWeakness, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { BestiaryRow, type OpenEntry } from "./BestiaryRow.tsx";
-import { knownBestiaryAtom } from "../saves/save-view.ts";
+import { knownBestiaryAtom, ownedItemsAtom } from "../saves/save-view.ts";
+import { ownedLine } from "../saves/owned-words.ts";
 import { fold } from "../search/normalize.ts";
 import { bestiaryBrowseAtom, type BestiaryFilters } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
@@ -190,6 +191,7 @@ function WeaknessChoice(props: {
     ),
   );
   const ids = weaknessItems([...all.values()]);
+  const owned = useAtomValue(ownedItemsAtom);
   const { items, strings } = useNamedItems(
     ids,
     lootIndex(successOf(loot)).items,
@@ -199,6 +201,7 @@ function WeaknessChoice(props: {
   const options = [...all].map(([value, each]) => {
     return {
       value,
+      note: each._tag === "Item" ? ownedLine(owned.get(each.item), t, i18n.language) : undefined,
       label:
         each._tag === "Sign"
           ? signName(each, props.strings, t)
@@ -220,7 +223,7 @@ function WeaknessChoice(props: {
       options={[
         { value: ANY, label: t("monster.browse.anyWeakness") },
         ...options
-          .map(({ value, label }, at) => ({ value, label: names[at] ?? label }))
+          .map(({ value, label, note }, at) => ({ value, label: names[at] ?? label, note }))
           .toSorted((a, b) => order.compare(a.label, b.label)),
       ]}
     />

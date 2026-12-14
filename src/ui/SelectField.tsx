@@ -15,6 +15,7 @@ import { menuItem, popupSurface } from "./menu-classes.ts";
 export interface SelectOption {
   readonly value: string;
   readonly label: string;
+  readonly note?: string | undefined;
   readonly disabled?: boolean;
 }
 export interface SelectOptionGroup {
@@ -62,9 +63,17 @@ export function SelectField(props: {
       key={each.value}
       value={each.value}
       disabled={each.disabled === true}
+      aria-description={each.note}
       className={OPTION}
     >
-      <span className="flex-1">{each.label}</span>
+      <span className="flex-1">
+        {each.label}
+        {each.note && (
+          <span aria-hidden="true" className="block text-w3-quest">
+            {each.note}
+          </span>
+        )}
+      </span>
       <CheckIcon aria-hidden="true" className="size-4 shrink-0 not-data-selected:invisible" />
     </SelectItem>
   );

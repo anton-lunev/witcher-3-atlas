@@ -6,7 +6,7 @@ import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CHEST, LOOT_REQUEST, openRegion, prepare, SMITH } from "../agent/fixture.ts";
 import { fill, quiet, requestedUrls, serve } from "../browser.ts";
-import { restoreUrl } from "../open-app.ts";
+import { card, field, openApp, restoreUrl } from "../open-app.ts";
 import { Schema } from "effect";
 import { SaveSnapshot } from "../../src/data/schema.ts";
 import {
@@ -177,6 +177,88 @@ test("a merged catalogue row includes the second ID's inventory and opens their 
       page.getByRole("heading", { name: fill(en.items.heading, { name: "Fixture Armour" }) }),
     )
     .toBeVisible();
+  await expect
+    .element(page.getByText(fill(en.items.inYourSave, { owned: equippedOnce }), { exact: true }))
+    .toBeVisible();
+});
+
+test("the herb filter and selected plant show the stash", async () => {
+  await storeSave();
+  await openRegion("/fixture-land?sel=fixture-land/W3Herb/fixture_root/-90/-100/-3");
+  await expect
+    .element(card().getByText(fill(en.items.inYourSave, { owned: en.items.inStash })))
+    .toBeVisible();
+  await page.getByRole("button", { name: en.catalog.herbs }).click();
+  const label = fill(en.catalog.herbFilter, { name: "Fixture Root" });
+  await expect
+    .element(
+      page
+        .getByRole("button", { name: marked(label, en.items.inStash), exact: true })
+        .getByText(en.items.inStash),
+    )
+    .toBeVisible();
+});
+
+test("a set's note marks the items the place gives", async () => {
+  await storeSave();
+  const items = encodeURIComponent(JSON.stringify([9000702, 9000703]));
+  await openApp(`/fixture-land?items=${items}&sel=${CHEST}`);
+  const note = fill(en.items.set.note.found, { item: "Fixture Sword" });
+  await expect
+    .element(card().getByText(`${note} · ${equippedOnce}`, { exact: true }))
+    .toBeVisible();
+});
+
+test("search marks a grouped item and updates when the save changes", async () => {
+  await storeSave();
+  await openRegion("/fixture-land");
+  await field().fill("Fixture Coin");
+  const item = page.getByRole("option", { name: /^Fixture Coin,/u });
+  await expect
+    .element(item)
+    .toHaveAccessibleDescription(fill(en.items.inInventory_other, { formatted: 8 }));
+  await storeSave(
+    saveSource({
+      snapshot: { ...snapshot, inventory: { ...snapshot.inventory!, items: [] } },
+      syncedAt: 2,
+    }),
+  );
+  await expect.element(item).not.toHaveAccessibleDescription(/./u);
+  await expect.element(item).toBeVisible();
+});
+
+test("a catalogue item's diagram shows Learned by ID", async () => {
+  const path = `/${CATALOG}`;
+  const catalog = SAVE_FILES[path] as { items: { id: string }[] };
+  serve({
+    ...SAVE_FILES,
+    [path]: {
+      ...catalog,
+      items: [
+        ...catalog.items.map((item) =>
+          item.id === "fixture_armor" ? { ...item, craftedBy: ["fixture_map"] } : item,
+        ),
+        { id: "fixture_map", nameStringId: "9000703", category: "crafting_schematic" },
+      ],
+    },
+  });
+  await storeSave(
+    saveSource({
+      snapshot: Schema.decodeSync(SaveSnapshot)({
+        ...Schema.encodeSync(SaveSnapshot)(snapshot),
+        knownRecipes: ["fixture_map"],
+      }),
+    }),
+  );
+  await openApp("/fixture-land?item=9000710");
+  const label = fill(en.items.craftedFromItem, { name: "Fixture Map" });
+  await expect
+    .element(
+      page
+        .getByRole("button", { name: marked(label, en.items.learned), exact: true })
+        .getByText(en.items.learned),
+    )
+    .toBeVisible();
 });
 
 test("Owned waits for the loot file instead of listing every item", async () => {
@@ -237,27 +319,40 @@ test("a place's contents mark what the save holds", async () => {
     .toBeVisible();
 });
 
-test("a merchant's stock marks what the save holds, every item of a name added up", async () => {
+test("a merchant's stock counts stacks of one ID without marking its namesake", async () => {
   await storeSave();
   await openRegion(`/fixture-land?sel=${SMITH}`);
   await page.getByRole("button", { name: en.catalog.stockGroup.other }).click();
-  // Two coin items share the name; the save's five and three count as one name's eight.
-  const coins = fill(en.items.inInventory_other, { formatted: 8 });
   const coin = (number: number) =>
-    page.getByRole("button", {
-      name: marked(
-        fill(en.catalog.itemInNumbered, {
-          name: "Fixture Coin",
-          section: en.catalog.stockGroup.other,
-          number,
-          total: 2,
-        }),
-        coins,
-      ),
-      exact: true,
+    fill(en.catalog.itemInNumbered, {
+      name: "Fixture Coin",
+      section: en.catalog.stockGroup.other,
+      number,
+      total: 2,
     });
-  await expect.element(coin(1)).toBeVisible();
-  await expect.element(coin(2)).toBeVisible();
+  const coins = fill(en.items.inInventory_other, { formatted: 8 });
+  await expect
+    .element(page.getByRole("button", { name: marked(coin(1), coins), exact: true }))
+    .toBeVisible();
+  const other = page.getByRole("button", { name: coin(2), exact: true });
+  await expect.element(other).toBeVisible();
+  await other.click();
+  const tip = page.getByRole("dialog", { name: "Fixture Coin" });
+  await expect.element(tip).toBeVisible();
+  await expect.element(tip).not.toHaveTextContent(coins);
+});
+
+test("switching to manual marks suspends Owned and restores unowned rows", async () => {
+  await openItemsWithSave();
+  await owned().click();
+  await expect.element(itemRow("Fixture Moss")).not.toBeInTheDocument();
+  await page.getByRole("tab", { name: en.filters.heading }).click();
+  await page.getByRole("combobox", { name: en.save.pickerCompact }).click();
+  await page.getByRole("option", { name: en.save.manualOnly }).click();
+  await page.getByRole("tab", { name: en.items.browse.tab }).click();
+  await expect.element(owned()).not.toBeInTheDocument();
+  await expect.element(itemRow("Fixture Moss")).toBeVisible();
+  await expect.element(itemRow("Fixture Sword")).not.toHaveAccessibleDescription(/./u);
 });
 
 test("a learned recipe reads Learned in the Items tab, and Owned shows for a save without inventory", async () => {

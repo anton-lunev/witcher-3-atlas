@@ -197,6 +197,7 @@ import {
   saveDecidesAtom,
   saveKnowsOf,
 } from "../saves/save-view.ts";
+import { useOwnedLine } from "../saves/use-owned.ts";
 import { usePanelSwap } from "../ui/use-panel-swap.ts";
 import { RegionPending } from "../ui/RegionPending.tsx";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
@@ -505,6 +506,7 @@ function RegionPage(): ReactNode {
       : monsterPinArt(monsters.index.file, pixelRatio, art);
   const vendor = catalog.vendor?.merchant;
   const plant = catalog.herb;
+  const herbOwned = useOwnedLine(plant?.kind.item);
   const containerFloorRow = catalog.containerFloorRow;
   const selectedLabel =
     selected !== undefined
@@ -1771,6 +1773,9 @@ function RegionPage(): ReactNode {
         )}
         {!hasDetails ? null : (
           <div data-details className="mt-4 grid gap-w3-block px-3.5 text-w3-body w3-type-counter">
+            {herbOwned && setGiven.length === 0 ? (
+              <p className="text-w3-quest">{t("items.inYourSave", { owned: herbOwned })}</p>
+            ) : null}
             <Suspense fallback={null}>
               {guardians.length === 0 || monsters.index === undefined ? null : (
                 <LazyTreasureGuardians

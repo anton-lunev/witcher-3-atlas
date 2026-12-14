@@ -57,7 +57,6 @@ import { listLine, listRow } from "./ListRow.tsx";
 // 1 px on top centres a line's text on its 32 px icon by the caps, as in every row (docs/ui.md §6.8).
 export const LINE_TEXT = "pt-px";
 export { QUALITY };
-// Where the save holds an item, in the quest colour as the Items tab's rows (docs/ui.md 6.25).
 export const OWNED_MARK = "text-w3-quest";
 export const ITEM_LINK =
   "text-start underline decoration-w3-sub underline-offset-2 hover:text-w3-bright";
@@ -515,7 +514,7 @@ export function ItemLine(props: {
   const name = itemName(strings, item);
   const quest = item?.questId;
   const ordinal = props.context?.ordinal;
-  const owned = useOwnedLine(props.id, item?.nameStringId, tips?.owned !== false);
+  const owned = useOwnedLine(tips?.owned === false ? undefined : props.id);
   const place =
     ordinal === undefined
       ? t("catalog.itemIn", { name, section: props.section })
@@ -562,7 +561,7 @@ export function ItemLine(props: {
           <QuestLink
             quest={quest}
             // Named after its item, so two items of one quest in a card each keep a link of their own.
-            owner={props.context?.nameShared === true ? label : name}
+            owner={props.context?.nameShared === true ? place : name}
             title={textOf(
               strings,
               item?.questTitleStringId ??
@@ -760,16 +759,18 @@ function RefLine(props: {
   const viewableName = viewable(strings, item.nameStringId);
   const nameStringId = useKnownToSearch(viewableName) ? viewableName : undefined;
   const tips = use(ItemTips);
-  const owned = useOwnedLine(item.item, item.nameStringId, tips?.owned !== false);
+  const owned = useOwnedLine(tips?.owned === false ? undefined : item.item);
+  const linked = openItem !== undefined && nameStringId !== undefined;
   return (
     <li className="flex flex-wrap items-center gap-x-2">
       <ItemIcon icon={item.icon} />
-      {openItem === undefined || nameStringId === undefined ? (
+      {!linked ? (
         <span className={QUALITY.get(item.quality ?? 1)}>{name}</span>
       ) : (
         <Button
           onClick={() => openItem(nameStringId)}
           aria-label={t("items.openLabel", { name })}
+          aria-description={owned}
           className={`${LINK_TARGET} ${ITEM_LINK} ${QUALITY.get(item.quality ?? 1) ?? ""}`}
         >
           {name}
@@ -778,7 +779,11 @@ function RefLine(props: {
       <span className={`${SUB_TEXT} tabular-nums`}>
         {t("catalog.quantity", { number: formatNumber(item.quantity, i18n.language) })}
       </span>
-      {owned === undefined ? null : <span className={OWNED_MARK}>{owned}</span>}
+      {owned === undefined ? null : (
+        <span aria-hidden={linked || undefined} className={OWNED_MARK}>
+          {owned}
+        </span>
+      )}
     </li>
   );
 }
@@ -814,12 +819,7 @@ export function ItemTip(props: {
     props.item ??
     (props.id === undefined ? undefined : catalog?.items.get(props.id)) ??
     loot?.items.find((each) => each.id === props.id);
-  // The equipped card beside a candidate is the save's own copy.
-  const owned = useOwnedLine(
-    props.id,
-    item?.nameStringId,
-    tips?.owned !== false && props.saved === undefined,
-  );
+  const owned = useOwnedLine(tips?.owned === false || props.saved ? undefined : props.id);
   const path = props.id === undefined ? undefined : detailPath(loot, props.id);
   const detailsResult = useOptionalDataAtom(
     path !== undefined && item?.category !== CARD_ITEM,

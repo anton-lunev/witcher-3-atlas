@@ -17,7 +17,6 @@ import type {
   AtlasEntry,
   Expansion,
   ItemCatalogFile,
-  ItemId,
   ItemSetTag,
   LootFile,
   SearchFile,
@@ -26,7 +25,7 @@ import type {
   StringsFile,
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
+import { isOwned, nameIndex, type Owned, ownedNamesOf } from "../saves/owned.ts";
 import { ownedWords } from "../saves/owned-words.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { GearForLevel, GearTools, MissingItem } from "./GearForLevel.tsx";
@@ -284,7 +283,7 @@ function ItemResults(
         )}
       />
     );
-  const ownedOnly = filters.owned === true && names !== undefined;
+  const ownedOnly = filters.owned === true && ownedFilter === "ready" && names !== undefined;
   const listed = tabRows(file, ready, loot, strings, filters, source, i18n.language);
   const rows = ownedOnly ? listed.filter((row) => isOwned(names.get(rowId(row)))) : listed;
   const mapRows = rows.flatMap((row) => (row._tag === "map" ? [row.row] : []));
@@ -495,22 +494,6 @@ function Row(props: {
 
 // The hook's own type runs too deep for the compiler with this many keys.
 type T = TFunction;
-
-const nameIndexes = new WeakMap<object, ReadonlyMap<ItemId, StringId>>();
-// The loot file's items by ID, built once per file.
-function nameIndex(
-  items: ReadonlyArray<{ readonly id: ItemId; readonly nameStringId?: StringId | undefined }>,
-): ReadonlyMap<ItemId, StringId> {
-  const known = nameIndexes.get(items);
-  if (known !== undefined) return known;
-  const index = new Map(
-    items.flatMap(({ id, nameStringId }) =>
-      nameStringId === undefined ? [] : [[id, nameStringId] as const],
-    ),
-  );
-  nameIndexes.set(items, index);
-  return index;
-}
 
 // The places of the Gwent card of that name, summed over the regions; undefined for no card.
 function cardTotal(file: SearchFile, name: StringId): CardTotal | undefined {

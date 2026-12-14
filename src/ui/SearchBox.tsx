@@ -43,6 +43,8 @@ import {
 } from "../data/atlas-data.ts";
 import type { ArtFiles, PinSymbolsFile, RegionId, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { ownedLine } from "../saves/owned-words.ts";
+import { noOwnedNamesAtom, ownedNamesAtom } from "../saves/save-view.ts";
 import { busiestRegion, findSources, itemHome, regionTotals } from "../items/sources.ts";
 import { browserIndex, useMatches, type BrowserIndex } from "../search/client.ts";
 import {
@@ -202,6 +204,7 @@ function ResultIcon(props: { readonly src: string | undefined }): ReactNode {
 
 function ResultRow(props: {
   readonly row: SearchRow;
+  readonly owned?: string | undefined;
   readonly iconSrc: string | undefined;
 }): ReactNode {
   const { row } = props;
@@ -212,6 +215,7 @@ function ResultRow(props: {
       <span className="flex min-w-0 flex-col">
         <span className={quality}>{row.name}</span>
         <span className="w3-type-counter text-w3-sub">{row.detail}</span>
+        {props.owned && <span className="w3-type-counter text-w3-quest">{props.owned}</span>}
       </span>
     </span>
   );
@@ -331,6 +335,9 @@ export function SearchBox({
   );
   const moreLabel = (group: SearchGroup, total: number) =>
     t(MORE_LABELS[group], { formatted: formatNumber(total, i18n.resolvedLanguage) });
+  const owned = useAtomValue(
+    open && results.some(([group]) => group === "items") ? ownedNamesAtom : noOwnedNamesAtom,
+  );
   const groups = results.map(([group, label, rows, total]) => {
     const all = expanded.includes(group) || rows.length <= GROUP_PREVIEW;
     const shownCount = all ? Math.min(rows.length, EXPANDED_LIMIT) : GROUP_PREVIEW;
@@ -349,6 +356,10 @@ export function SearchBox({
     const shownSlice = rows.slice(0, shownCount).map((row) => ({
       row,
       optionLabel: labelOf(row),
+      mark:
+        group === "items" && row.target.kind === "item"
+          ? ownedLine(owned.get(row.target.name), t, i18n.language)
+          : undefined,
       iconSrc: iconSrc(row.icon, symbolFiles, ratio),
     }));
     return { group, label, rows: shownSlice, more };
@@ -669,7 +680,7 @@ export function SearchBox({
                 <AutocompleteGroupLabel className="px-2.5 pt-1.5 pb-0.5 w3-type-tab text-w3-sub">
                   {label}
                 </AutocompleteGroupLabel>
-                {rows.map(({ row, optionLabel, iconSrc }) => (
+                {rows.map(({ row, optionLabel, iconSrc, mark }) => (
                   <AutocompleteItem
                     key={row.key}
                     value={row.key}
@@ -678,9 +689,10 @@ export function SearchBox({
                     label={optionLabel}
                     // The name and the detail are two lines, which the content would run together.
                     aria-label={optionLabel}
+                    aria-description={mark}
                     className={RESULT_OPTION}
                   >
-                    <ResultRow row={row} iconSrc={iconSrc} />
+                    <ResultRow row={row} iconSrc={iconSrc} owned={mark} />
                   </AutocompleteItem>
                 ))}
                 {more === undefined ? null : (
