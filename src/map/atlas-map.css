@@ -10,3 +10,16 @@
 .atlas-map[data-over-pin] {
   cursor: pointer;
 }
+
+/* The art's blurred mirrors past the region's edges (docs/ui.md section 6.6): decoration only. */
+.atlas-map-mirror {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.atlas-map-mirror > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

@@ -1,6 +1,8 @@
 // Pins sit at z 20, leaving room underneath; fast-travel names sit one above them and objective
 // markers over both, so a hub's name that goes under a quest mark never hides it.
 // Kept apart from the layers so one can sit relative to another without importing it.
+// The art's blurred mirrors past the region's edges: under the artwork (docs/ui.md section 6.6).
+export const MIRROR_LAYER_Z = -1;
 // Indoor plans: over the artwork, under the pins.
 export const INDOOR_LAYER_Z = 10;
 export const PIN_LAYER_Z = 20;
