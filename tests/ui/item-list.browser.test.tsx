@@ -66,6 +66,14 @@ const loot = Schema.decodeSync(LootFile)({
 });
 const swordFacts = {
   category: "steelsword",
+  statParts: [
+    {
+      attribute: "critical_hit_chance",
+      nameStringId: "9000712",
+      base: { min: 0.05, max: 0.05 },
+      mult: { min: 1, max: 1 },
+    },
+  ],
   typeStringId: "9000715",
   level: 12,
   weight: 3.5,
@@ -243,7 +251,7 @@ test("the tooltip compares shared stats, new bonuses and a lost equipped bonus",
   await userEvent.hover(trigger("Fixture Sword"));
   const tip = page.getByRole("dialog", { name: "Fixture Sword" });
   await expect.element(tip.getByText("+4 to +10")).toBeVisible();
-  await expect.element(tip.getByText("+5 %", { exact: true })).toHaveClass("text-w3-quality-set");
+  await expect.element(tip.getByText("+10 %", { exact: true })).toHaveClass("text-w3-quality-set");
   await expect.element(tip.getByText("Chance to bleed")).toBeVisible();
   await expect.element(tip.getByText("−15 %")).toHaveClass("text-w3-loss");
   unmount();

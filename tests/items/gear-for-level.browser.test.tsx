@@ -190,14 +190,27 @@ test("crossbows compare attack power even though a multiplier has no ordinary st
   await expect.element(row("School Crossbow").getByText("+0.25")).toBeVisible();
 });
 
-test("a scaling sword in the item view compares at the chosen level", async () => {
-  await compareSave();
-  await open(gearFiles(generated));
-  await button(more).click();
-  await row("Fixture Sword").click();
-  const view = page.getByRole("region", { name: "Where to get Fixture Sword" });
-  await expect.element(view.getByText("+24", { exact: true })).toBeVisible();
-});
+const bounded = {
+  ...generated,
+  autogen: { ...generated.autogen, where: "range", levelMin: 10, levelMax: 22, levelBonus: 1 },
+} as const;
+test.each([
+  ["found", generated, "+24"],
+  ["found", bounded, "+16"],
+  ["sold", bounded, "+24 to +40"],
+  ["both", bounded, "+16 to +40"],
+] as const)(
+  "the item view matches a scaling sword's sources (%s) at the chosen level",
+  async (source, sword, difference) => {
+    await compareSave();
+    await open(gearFiles(sword, 0, source));
+    await button(more).click();
+    await expect.element(row("Fixture Sword").getByText(difference, { exact: true })).toBeVisible();
+    await row("Fixture Sword").click();
+    const view = page.getByRole("region", { name: "Where to get Fixture Sword" });
+    await expect.element(view.getByText(difference, { exact: true })).toBeVisible();
+  },
+);
 
 test("the item view compares the chosen sword to the saved copy", async () => {
   await compareSave();
@@ -221,6 +234,28 @@ test("an unknown saved ability leaves its slot undimmed and other slots comparab
   expect(panel().getByText(note).query()).toBeNull();
   expect(row("Falcon").element().textContent).not.toMatch(/[+−]/);
   expect(getComputedStyle(row("Falcon").element()).opacity).toBe("1");
+});
+
+test("an older snapshot keeps badges without assuming the equipped copy has no extra abilities", async () => {
+  const inventory = snapshot.inventory!;
+  await storeSave(
+    saveSource({
+      snapshot: {
+        ...snapshot,
+        player: { ...snapshot.player, level: 24 },
+        inventory: {
+          ...inventory,
+          equipped: inventory.equipped.map(({ slot, item }) => ({ slot, item })),
+        },
+      },
+    }),
+  );
+  await open();
+  await button(more).click();
+  await expect.element(row("Fixture Sword").getByText("Equipped · In inventory")).toBeVisible();
+  await expect.element(panel().getByText("Fixture Armour", { exact: true })).toBeVisible();
+  expect(panel().getByText(note).query()).toBeNull();
+  expect(row("Sentinel").element().textContent).not.toContain("+16");
 });
 
 test("a fixed equipped sword dims equal and weaker swords only, and keeps badges", async () => {

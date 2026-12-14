@@ -51,7 +51,11 @@ const fixed = (min: number, max = min): GearFacts => ({
   fixed: { min, max },
 });
 
-export function gearFiles(equipped = fixed(231), extra = 0) {
+export function gearFiles(
+  equipped = fixed(231),
+  extra = 0,
+  source: "found" | "sold" | "both" = "found",
+) {
   const blades = [
     "Sentinel",
     "North Wind",
@@ -62,7 +66,15 @@ export function gearFiles(equipped = fixed(231), extra = 0) {
   ];
   const items = [
     ...file.items.map((item) =>
-      item === sword ? { ...item, category: "steelsword", gear: equipped } : item,
+      item === sword
+        ? {
+            ...item,
+            category: "steelsword",
+            gear: equipped,
+            found: source === "sold" ? [] : item.found,
+            sold: source === "found" ? [] : [file.spots.findIndex((s) => s._tag === "Merchant")],
+          }
+        : item,
     ),
     {
       ...sword,
@@ -127,7 +139,13 @@ export function gearFiles(equipped = fixed(231), extra = 0) {
           id: "fixture_sword",
           category: "steelsword",
           ...(equipped.autogen
-            ? { scaling: { ...damage, where: "everywhere" }, statParts: [] }
+            ? {
+                scaling: {
+                  ...damage,
+                  where: equipped.autogen.where === "range" ? "merchants" : "everywhere",
+                },
+                statParts: [],
+              }
             : {}),
           stats: equipped.fixed ? [{ ...damage, ...equipped.fixed }] : [],
         },

@@ -3,6 +3,7 @@ import {
   gearAt,
   type GearFacts,
   MAX_PLAYER_LEVEL,
+  requiredLevel,
   type SourceKind,
   span,
   type StatRange,
@@ -59,28 +60,38 @@ function rankedRow(
   const overlaps = ({ min, max }: StatRange) => min <= window.max && max >= window.min;
   const fixed =
     item.level === undefined ? undefined : { min: item.level, max: item.levelMax ?? item.level };
-  const copies = (gear.variants ?? [gear]).flatMap((variant) => {
+  const copies = (gear.variants ?? [gear]).flatMap<{
+    stat: StatRange | undefined;
+    required: StatRange;
+    rarity: number;
+  }>((variant) => {
     const rarity = variant.quality ?? quality;
     if (rarity < minimum) return [];
     const values = sources.flatMap((source) => gearAt(variant, rarity, level, source) ?? []);
+    if (!values.length && item.category === "crossbow") {
+      const at = requiredLevel("crossbow", "", rarity, variant.ep1 ? ["EP1"] : [], 0);
+      const required = gear.variants ? { min: at, max: at } : fixed;
+      return required && overlaps(required) ? [{ stat: undefined, required, rarity }] : [];
+    }
     const known = !gear.variants && !gear.autogen ? fixed : undefined;
     if (!values.some((v) => overlaps(known ?? v.required))) return [];
     return values.map(({ stat, required }) => ({ stat, required: known ?? required, rarity }));
   });
-  if (!copies.length) {
-    if (gear.variants || item.category !== "crossbow" || !fixed || !overlaps(fixed))
-      return undefined;
-    return { index, item, stat: undefined, required: fixed, key: fixed.min };
-  }
-  const key = Math.max(...copies.map((copy) => copy.stat.min));
+  if (!copies.length) return undefined;
+  const stats = copies.flatMap((copy) => copy.stat ?? []);
+  const stat = stats.length === copies.length ? span(stats) : undefined;
+  const required = span(copies.map((copy) => copy.required));
+  const key = stat ? Math.max(...stats.map((s) => s.min)) : required.min;
   const best = Math.max(
-    ...copies.filter((copy) => copy.stat.min === key).map((copy) => copy.rarity),
+    ...copies
+      .filter((copy) => (stat ? copy.stat?.min : copy.required.min) === key)
+      .map((copy) => copy.rarity),
   );
   return {
     index,
     item: best === quality ? item : { ...item, quality: best },
-    stat: span(copies.map((copy) => copy.stat)),
-    required: span(copies.map((copy) => copy.required)),
+    stat,
+    required,
     key,
   };
 }

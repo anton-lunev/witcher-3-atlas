@@ -24,6 +24,7 @@ import type {
   ItemRef,
   LootFile,
   LootItem,
+  SearchItem,
   StringId,
   StringsFile,
 } from "../data/schema.ts";
@@ -394,18 +395,21 @@ function useStatText(): (stat: ItemFacts["stats"][number]) => string {
 
 export function Facts(props: {
   readonly comparisonOnly?: boolean;
+  readonly listing?: SearchItem | undefined;
+  readonly stock?: boolean | undefined;
   readonly facts: ItemFacts;
   readonly loot: LootFile;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const statText = useStatText();
-  const stock = use(ItemTips)?.stock === true;
+  const stock = props.stock === true || !!props.listing?.sold.length;
   const { facts, loot, strings } = props;
   const worn = useAtomValue(equippedAtom(facts.category ?? ""));
-  const equipped = worn?.stats;
-  const compared =
-    worn && equipped ? comparisonStats(facts, worn.table, worn.level, stock) : undefined;
+  const compared = worn?.stats
+    ? comparisonStats(facts, worn.table, worn.level, stock, props.listing)
+    : undefined;
+  const equipped = compared ? worn?.stats : undefined;
   const stats = compared ?? facts.stats;
   const label = (id: StringId | undefined, fallback: string) =>
     plainGameText(textOf(strings, id) ?? fallback);
@@ -542,7 +546,8 @@ function RefLine(props: {
 function ItemTip(props: { readonly id: ItemId }): ReactNode {
   const { t } = useTranslation();
   const loot = successOf(useDataAtom(lootAtom));
-  const catalog = use(ItemTips)?.catalog;
+  const tips = use(ItemTips);
+  const catalog = tips?.catalog;
   const mainStrings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const strings = catalog?.strings ?? mainStrings;
   const item = catalog?.items.get(props.id) ?? loot?.items.find((each) => each.id === props.id);
@@ -579,7 +584,9 @@ function ItemTip(props: { readonly id: ItemId }): ReactNode {
           {isSettledFailure(detailsResult) ? t("catalog.detailsUnavailable") : t("catalog.loading")}
         </p>
       ) : null}
-      {detail === undefined ? null : <Facts facts={detail} loot={loot} strings={strings} />}
+      {detail === undefined ? null : (
+        <Facts stock={tips?.stock} facts={detail} loot={loot} strings={strings} />
+      )}
       {detail?.craft === undefined ? null : (
         <div className="grid gap-1 border-t border-w3-frame pt-2">
           <h5 className={SECTION_HEADING}>{t("catalog.crafts")}</h5>

@@ -110,7 +110,7 @@ export function requiredLevel(
   return level;
 }
 
-function generatedLevel(scale: typeof Scale.Type, level: number, sold: boolean) {
+export function generatedLevel(scale: typeof Scale.Type, level: number, sold: boolean) {
   const bounded =
     scale.where === "range" && !sold
       ? Math.min(Math.max(level, scale.levelMin ?? 0), scale.levelMax ?? 0) + scale.levelBonus

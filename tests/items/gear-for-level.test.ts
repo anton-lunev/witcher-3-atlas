@@ -168,6 +168,24 @@ test("crossbows without attack power use required level then quality and show no
   expect(ranked[0]?.stat).toBeUndefined();
 });
 
+test("a crossbow variant without power still qualifies by its own required level", () => {
+  const bow = sword(1, {
+    category: "crossbow",
+    level: 1,
+    levelMax: 29,
+    gear: {
+      stat: "attack_power",
+      variants: [
+        { stat: "attack_power", quality: 4 },
+        { stat: "attack_power", fixed: point(2.25), quality: 5 },
+      ],
+    },
+  });
+  expect(rows([bow], 1)[0]).toMatchObject({ required: point(1), stat: undefined, key: 1 });
+  expect(rows([bow], 15)).toEqual([]);
+  expect(rows([bow], 29)[0]).toMatchObject({ required: point(29), stat: point(2.25) });
+});
+
 test("stat differences use both ends and never compare missing values or level keys", () => {
   const row = rows([
     sword(1, { gear: { stat: "SlashingDamage", fixed: { min: 223, max: 251 } } }),

@@ -1,10 +1,17 @@
 import { Option } from "effect";
 import { Atom } from "effect/reactivity";
 import { lootAtom, successOf } from "../data/atlas-data.ts";
-import { MAX_PLAYER_LEVEL } from "../data/gear.ts";
+import { generatedLevel, MAX_PLAYER_LEVEL } from "../data/gear.ts";
 import { itemShard } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
-import type { EquipmentSlot, ItemFacts, ItemId, ItemStat, LootFile } from "../data/schema.ts";
+import type {
+  EquipmentSlot,
+  ItemFacts,
+  ItemId,
+  ItemStat,
+  LootFile,
+  SearchItem,
+} from "../data/schema.ts";
 import { equippedStats, type AbilityTable } from "../saves/equipped-stats.ts";
 import { saveLabelKey } from "../saves/save-store.ts";
 import { shownSaveAtom } from "../saves/save-view.ts";
@@ -65,9 +72,11 @@ export function comparisonStats(
   table: AbilityTable,
   level: number | null,
   stock: boolean,
+  listing?: SearchItem,
 ) {
-  if (!facts.scaling || (!stock && facts.scaling.where !== "everywhere"))
-    return facts.category === "crossbow" ? equippedStats(facts, new Map(), table) : facts.stats;
+  if (!facts.scaling) return equippedStats(facts, new Map(), table);
+  const scale = listing?.gear?.autogen;
+  if (!stock && facts.scaling.where === "merchants" && scale?.where !== "range") return facts.stats;
   if (level === null) return undefined;
   const kind =
     facts.category === "steelsword"
@@ -88,9 +97,13 @@ export function comparisonStats(
       ]),
       table,
     );
-  const low = at(level);
+  const world =
+    scale && (listing?.found.length || listing?.crafted?.length)
+      ? generatedLevel(scale, level, false)
+      : level;
+  const low = at(stock ? Math.min(world, level) : world);
   if (!stock || !low) return low;
-  const high = at(Math.min(MAX_PLAYER_LEVEL, level + 2));
+  const high = at(Math.max(world, Math.min(MAX_PLAYER_LEVEL, level + 2)));
   return low.map((stat) => ({
     ...stat,
     max: high?.find((s) => s.attribute === stat.attribute)?.max ?? stat.max,
@@ -108,9 +121,11 @@ export const equippedAtom = Atom.family((category: string) =>
     const path = detailPath(successOf(get(lootAtom)), worn.item);
     const definition =
       path && successOf(get(itemDetailsAtom(path)))?.items.find((d) => d.id === worn.item);
-    const saved = new Map(worn.abilities);
     const table = get(tableAtom);
-    const stats = definition ? equippedStats(definition, saved, table) : undefined;
+    const stats =
+      definition && worn.abilities
+        ? equippedStats(definition, new Map(worn.abilities), table)
+        : undefined;
     const main = stats?.find((s) => s.attribute === primaryStat(category));
     return { item: worn.item, stats, main, table, level: get(levelAtom).value };
   }),

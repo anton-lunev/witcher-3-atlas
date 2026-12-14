@@ -6,7 +6,14 @@ import { successOf, useOptionalDataAtom } from "../data/atlas-data.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import { namedItemText } from "../data/names.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import type { ItemId, LootFile, SearchFile, StringId, StringsFile } from "../data/schema.ts";
+import type {
+  ItemId,
+  LootFile,
+  SearchFile,
+  SearchItem,
+  StringId,
+  StringsFile,
+} from "../data/schema.ts";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { ListAction } from "../ui/ListRow.tsx";
 import { Facts, ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
@@ -28,6 +35,7 @@ import { type ItemSources, regionTotals } from "./sources.ts";
 import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
 
 function ItemComparison(props: {
+  readonly listing: SearchItem | undefined;
   readonly name: StringId;
   readonly category: string;
   readonly loot: LootFile;
@@ -46,6 +54,7 @@ function ItemComparison(props: {
   return items.map((item, i) => (
     <ComparisonLines
       key={item.id}
+      listing={props.listing}
       id={item.id}
       loot={props.loot}
       strings={strings}
@@ -59,6 +68,7 @@ function ItemComparison(props: {
 }
 
 function ComparisonLines(props: {
+  readonly listing: SearchItem | undefined;
   readonly id: ItemId;
   readonly variant: string | undefined;
   readonly loot: LootFile;
@@ -70,7 +80,13 @@ function ComparisonLines(props: {
   return facts ? (
     <div className="grid gap-w3-heading">
       {props.variant ? <h3 className={SECTION_HEADING}>{props.variant}</h3> : null}
-      <Facts comparisonOnly facts={facts} loot={props.loot} strings={props.strings} />
+      <Facts
+        comparisonOnly
+        listing={props.listing}
+        facts={facts}
+        loot={props.loot}
+        strings={props.strings}
+      />
     </div>
   ) : null;
 }
@@ -144,8 +160,8 @@ export function ItemSourcesPanel(
   const given = (how: "sold" | "found" | "may" | "picked") =>
     totals.some((total) => total[how] > 0);
   const baseName = namedItemText(strings, found?.ngPlusOf);
-  const category =
-    entry?.category ?? file?.items.find((item) => item.nameStringId === props.name)?.category;
+  const listing = file?.items.find((item) => item.nameStringId === props.name);
+  const category = entry?.category ?? listing?.category;
 
   function status(): string | undefined {
     if (state._tag === "loading") return t("items.loading");
@@ -193,7 +209,13 @@ export function ItemSourcesPanel(
       )}
       <FitSources onFit={props.onFit} />
       {category && props.loot ? (
-        <ItemComparison name={props.name} category={category} loot={props.loot} strings={strings} />
+        <ItemComparison
+          listing={listing}
+          name={props.name}
+          category={category}
+          loot={props.loot}
+          strings={strings}
+        />
       ) : null}
       {entry === undefined || catalog._tag !== "ready" ? null : (
         <CatalogSources
