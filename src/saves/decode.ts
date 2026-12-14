@@ -92,6 +92,9 @@ export function decodeSave(bytes: Uint8Array): SaveDecodeResult {
       opened: save.containers.flatMap((container) => (container.dynamic ? [] : [container.guid])),
       gwent: save.gwent,
       ...(save.trackedQuest === undefined ? {} : { trackedQuest: save.trackedQuest }),
+      ...(save.knownRecipes.length === 0
+        ? {}
+        : { knownRecipes: save.knownRecipes.map((item) => decodeItem(item)) }),
       ...(save.inventory === undefined ? {} : { inventory: inventory(save.inventory) }),
     };
     return { _tag: "Decoded", snapshot };

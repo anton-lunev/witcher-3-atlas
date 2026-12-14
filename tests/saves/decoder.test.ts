@@ -159,10 +159,40 @@ describe("a supported save decodes to the spec's values", () => {
     });
   });
 
-  test("an older snapshot keeps its slots without inventing empty ability lists", () => {
+  test("an older snapshot keeps its slots without adding abilities or known recipes", () => {
     const equipped = SNAPSHOT.inventory.equipped.map(({ slot, item }) => ({ slot, item }));
     const old = { ...SNAPSHOT, inventory: { ...SNAPSHOT.inventory, equipped } };
     expect(Schema.decodeUnknownSync(SaveSnapshot)(old)).toStrictEqual(old);
+  });
+
+  test.each([64, 66, 68])(
+    "version %i reads both learned lists from Geralt's store",
+    (saveVersion) => {
+      const alchemyRecipes = ["Recipe for fixture tonic", "Recipe for fixture oil"];
+      const craftingSchematics = ["Fixture armour schematic", "Fixture boots schematic"];
+      const result = decode({ saveVersion, alchemyRecipes, craftingSchematics });
+      expect(result).toStrictEqual({
+        _tag: "Decoded",
+        snapshot: {
+          ...SNAPSHOT,
+          saveVersion,
+          knownRecipes: [...alchemyRecipes, ...craftingSchematics],
+        },
+      });
+    },
+  );
+
+  test("empty learned lists give the same snapshot as missing ones", () => {
+    expect(decode({ alchemyRecipes: [], craftingSchematics: [] })).toStrictEqual(decode({}));
+  });
+
+  test("one learned list survives a missing inventory component and a missing second list", () => {
+    const craftingSchematics = ["Fixture boots schematic"];
+    const { inventory: _, ...rest } = SNAPSHOT;
+    expect(decode({ inventory: undefined, craftingSchematics })).toStrictEqual({
+      _tag: "Decoded",
+      snapshot: { ...rest, knownRecipes: craftingSchematics },
+    });
   });
 
   test.each([64, 66, 68])(
@@ -295,6 +325,21 @@ test.each([
 });
 
 describe("a damaged save is corrupt", () => {
+  test.each<readonly [SaveFault, RegExp]>([
+    [
+      { _tag: "RecipeCount", count: SAVE_LIST_LIMIT + 1 },
+      /^131073 recipes exceed the limit of 131072$/,
+    ],
+    [{ _tag: "RecipeCount", count: 2 }, /^alchemyRecipes lists 2 recipes in 2 bytes$/],
+    [{ _tag: "RecipeCount", count: 0 }, /^alchemyRecipes lists 0 recipes in 2 bytes$/],
+    [{ _tag: "RecipeNameZero" }, /^the name index 0 is outside the string table$/],
+  ])("rejects a damaged recipe list (%j)", (fault, reason) => {
+    const error = corrupt(decode({ alchemyRecipes: ["Recipe for fixture tonic"], fault }));
+    expect(error.reason).toMatch(reason);
+    expect(error.truncated).toBe(false);
+    expect(error.offset).toBeGreaterThan(SAVE_HEADER_SIZE);
+  });
+
   test("a file cut inside a chunk is truncated", () => {
     const bytes = writeSave(SPEC);
     const error = corrupt(decodeSave(bytes.subarray(0, bytes.length - 20)));

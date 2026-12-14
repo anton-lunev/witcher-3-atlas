@@ -22,6 +22,8 @@ export type SaveFault =
   | { readonly _tag: "VariableCount"; readonly count: number }
   | { readonly _tag: "DuplicateVariable" }
   | { readonly _tag: "ItemCount"; readonly count: number }
+  | { readonly _tag: "RecipeCount"; readonly count: number }
+  | { readonly _tag: "RecipeNameZero" }
   | { readonly _tag: "ItemTrailer" }
   | { readonly _tag: "SlotCount"; readonly count: number }
   | { readonly _tag: "LostSlotItem" }
@@ -87,6 +89,8 @@ export interface SaveSpec {
   readonly leaderCards: ReadonlyArray<readonly [number, number]>;
   // Absent writes an all-zero GUID, as the game does when no quest is tracked.
   readonly trackedQuest: string | undefined;
+  readonly alchemyRecipes?: ReadonlyArray<string>;
+  readonly craftingSchematics?: ReadonlyArray<string>;
   // Geralt's inventory, in the store with the level manager, which needs a level.
   readonly inventory: SaveFixtureInventory | undefined;
   // The horse manager's inventory, which holds the stash.
@@ -371,6 +375,19 @@ const porp = (names: Names, name: string, type: string, value: Uint8Array): Uint
     writer.ascii("PORP").u16(names.id(name)).u16(names.id(type)).u32(value.length).bytes(value),
   );
 
+function recipeProperty(
+  names: Names,
+  name: string,
+  items: ReadonlyArray<string>,
+  fault: SaveFault,
+): Uint8Array {
+  const value = build((writer) => {
+    writer.u32(fault._tag === "RecipeCount" ? fault.count : items.length);
+    for (const item of items) writer.u16(fault._tag === "RecipeNameZero" ? 0 : names.id(item));
+  });
+  return porp(names, name, "array:2,0,CName", value);
+}
+
 // The world's entity stores: a PORP the scan must pass over, then the player with the level
 // manager's handle, then the horse manager.
 function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
@@ -378,6 +395,7 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
     sxap(spec, writer);
     writer
       .bytes(porp(names, "isEnabled", "Bool", Uint8Array.of(1)))
+      .bytes(recipeProperty(names, "alchemyRecipes", ["Recipe for decoy"], NO_FAULT))
       .u16(0)
       .u8(0);
   });
@@ -394,13 +412,19 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
       value.u16(names.id("lastCustomLevel")).u16(names.id("Int32")).u32(8).i32(50);
       value.u16(0);
     });
-    const manager = porp(names, "levelManager", "handle:W3LevelManager", handle);
+    const properties = build((writer) => {
+      writer.bytes(porp(names, "levelManager", "handle:W3LevelManager", handle));
+      for (const name of ["alchemyRecipes", "craftingSchematics"] as const) {
+        const items = spec[name];
+        if (items !== undefined) writer.bytes(recipeProperty(names, name, items, spec.fault));
+      }
+    });
     stores.push({
       kind: "SS",
       payload:
         spec.inventory === undefined
-          ? build((writer) => sxap(spec, writer).bytes(manager).u16(0).u8(0))
-          : entityStore(spec, names, manager, spec.inventory),
+          ? build((writer) => sxap(spec, writer).bytes(properties).u16(0).u8(0))
+          : entityStore(spec, names, properties, spec.inventory),
     });
   }
   if (spec.horse !== undefined) {

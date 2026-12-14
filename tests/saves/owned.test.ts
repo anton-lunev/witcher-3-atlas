@@ -2,8 +2,10 @@ import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { ItemId, SaveSnapshot, StringId, StringsFile } from "../../src/data/schema.ts";
 import { characterGroups } from "../../src/saves/character.ts";
-import { ownedItemsOf, ownedNamesOf } from "../../src/saves/owned.ts";
+import { decodeSave } from "../../src/saves/decode.ts";
+import { isOwned, ownedItemsOf, ownedNamesOf } from "../../src/saves/owned.ts";
 import type { TipItem } from "../../src/ui/ItemList.tsx";
+import { FIXTURE_SAVE, writeSave } from "../../tools/fixtures/save.ts";
 
 const id = Schema.decodeSync(ItemId);
 const name = Schema.decodeSync(StringId);
@@ -20,9 +22,51 @@ const empty = Schema.decodeSync(SaveSnapshot)({
   gwent: [],
 });
 
-test("a missing save or inventory owns nothing", () => {
+test("a missing save or a snapshot without inventory or learned recipes owns nothing", () => {
   expect(ownedItemsOf(empty).size).toBe(0);
   expect(ownedItemsOf(undefined).size).toBe(0);
+});
+
+test("learned formulas and diagrams count as owned without adding copies", () => {
+  const result = decodeSave(
+    writeSave({
+      ...FIXTURE_SAVE,
+      alchemyRecipes: ["Recipe for fixture tonic"],
+      craftingSchematics: ["Fixture boots schematic"],
+    }),
+  );
+  if (result._tag !== "Decoded") throw new Error(result._tag);
+  const owned = ownedItemsOf(result.snapshot);
+  for (const item of ["Recipe for fixture tonic", "Fixture boots schematic"]) {
+    const learned = owned.get(id(item));
+    expect(learned).toStrictEqual({ carried: 0, stash: 0, equipped: false, known: true });
+    expect(isOwned(learned)).toBe(true);
+  }
+  expect(owned.get(id("Fixture herb"))).toStrictEqual({ carried: 7, stash: 2, equipped: false });
+  expect(owned.get(id("Fixture armour"))).toStrictEqual({ carried: 1, stash: 0, equipped: true });
+  expect(owned.has(id("Recipe for decoy"))).toBe(false);
+});
+
+test("learning a recipe keeps its copies and carries through to a shared name", () => {
+  const item = id("Recipe for fixture tonic");
+  const inventory = {
+    items: [
+      { item, quantity: 2 },
+      { item: id("other"), quantity: 1 },
+    ],
+    equipped: [],
+    stash: [{ item, quantity: 1 }],
+  };
+  expect(ownedItemsOf({ ...empty, inventory }).get(item)?.known).toBeUndefined();
+  const owned = ownedItemsOf({ ...empty, inventory, knownRecipes: [item] });
+  expect(owned.get(item)).toStrictEqual({ carried: 2, stash: 1, equipped: false, known: true });
+  const names = ownedNamesOf(owned, () => name("1"));
+  expect(names.get(name("1"))).toStrictEqual({
+    carried: 3,
+    stash: 1,
+    equipped: false,
+    known: true,
+  });
 });
 
 test("items sharing one name combine carried and stashed counts and keep their equipped mark", () => {

@@ -13,6 +13,7 @@ export interface Owned {
   readonly carried: number;
   readonly stash: number;
   readonly equipped: boolean;
+  readonly known?: true;
 }
 
 const NONE: Owned = { carried: 0, stash: 0, equipped: false };
@@ -23,15 +24,14 @@ export const shownSaveOf = (
   choice: SaveChoice,
 ): SaveSource | undefined => (choice.mode === "manual" ? undefined : source);
 
-const lastOwned = new WeakMap<SaveInventory, ReadonlyMap<ItemId, Owned>>();
+const lastOwned = new WeakMap<SaveSnapshot, ReadonlyMap<ItemId, Owned>>();
 
-// Per item, what the save holds: rows of one name add up, an equipped item is also carried, and
-// the stash counts apart (save-sync plan, Amendment: inventory and equipment).
+// Cache by snapshot because learned recipes can differ even when two saves share an inventory.
 export function ownedItemsOf(snapshot: SaveSnapshot | undefined): ReadonlyMap<ItemId, Owned> {
-  const inventory = snapshot?.inventory;
-  if (inventory === undefined) return new Map();
-  const known = lastOwned.get(inventory);
-  if (known !== undefined) return known;
+  if (snapshot === undefined) return new Map();
+  const cached = lastOwned.get(snapshot);
+  if (cached !== undefined) return cached;
+  const { inventory, knownRecipes } = snapshot;
   const owned = new Map<ItemId, Owned>();
   const add = (rows: ReadonlyArray<SaveItem>, where: "carried" | "stash") => {
     for (const { item, quantity } of rows) {
@@ -39,12 +39,15 @@ export function ownedItemsOf(snapshot: SaveSnapshot | undefined): ReadonlyMap<It
       owned.set(item, { ...current, [where]: current[where] + quantity });
     }
   };
-  add(inventory.items, "carried");
-  add(inventory.stash ?? [], "stash");
-  for (const { item } of inventory.equipped) {
+  add(inventory?.items ?? [], "carried");
+  add(inventory?.stash ?? [], "stash");
+  for (const { item } of inventory?.equipped ?? []) {
     owned.set(item, { ...(owned.get(item) ?? NONE), equipped: true });
   }
-  lastOwned.set(inventory, owned);
+  for (const item of knownRecipes ?? []) {
+    owned.set(item, { ...(owned.get(item) ?? NONE), known: true });
+  }
+  lastOwned.set(snapshot, owned);
   return owned;
 }
 
@@ -62,13 +65,15 @@ export function ownedNamesOf(
       carried: current.carried + each.carried,
       stash: current.stash + each.stash,
       equipped: current.equipped || each.equipped,
+      ...(current.known || each.known ? { known: true } : {}),
     });
   }
   return names;
 }
 
 export const isOwned = (owned: Owned | undefined): boolean =>
-  owned !== undefined && (owned.equipped || owned.carried > 0 || owned.stash > 0);
+  owned !== undefined &&
+  (owned.equipped || owned.carried > 0 || owned.stash > 0 || owned.known === true);
 
 // The slots the Character panel lays out, in its order: Geralt's gear, then the horse's.
 export const GEAR_SLOTS = [

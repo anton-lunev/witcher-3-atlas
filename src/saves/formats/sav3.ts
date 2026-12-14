@@ -13,8 +13,8 @@ export const SAVE_NAME_LIMIT = 0xffff;
 export const SAVE_ROOT_LIMIT = 1 << 10;
 // 89,823 variables in a 5.7 MB body; at that density a 64 MiB body holds about 1.05 million.
 export const SAVE_VARIABLE_LIMIT = 1 << 21;
-// Per list (journal, pin tags, containers, Gwent cards): the newest save's largest is 2,264, and
-// the atlas has about 57,726 save-tracked keys in all, so 131,072 leaves more than twice that.
+// The newest save's largest list has 2,264 entries. The atlas tracks about 57,726 keys in all,
+// so 131,072 leaves more than twice that.
 export const SAVE_LIST_LIMIT = 1 << 17;
 
 export interface SaveVersions {
@@ -69,6 +69,7 @@ export interface SaveBody {
   readonly containers: ReadonlyArray<SaveContainer>;
   readonly gwent: ReadonlyArray<readonly [number, number]>;
   readonly trackedQuest: string | undefined;
+  readonly knownRecipes: ReadonlyArray<string>;
   readonly inventory: SaveInventory | undefined;
 }
 
@@ -308,7 +309,8 @@ class SaveTree {
   }
 
   // The innermost `SS` record around `at`: an entity's store inside the layer blocks.
-  streamAround(at: number): number | undefined {
+  streamAround(at: number | undefined): number | undefined {
+    if (at === undefined) return undefined;
     let found: number | undefined;
     let least = Number.POSITIVE_INFINITY;
     for (const [offset, size] of this.#sizes) {
@@ -702,13 +704,34 @@ function readSlots(
   return equipped;
 }
 
-// The entity whose store holds `PORP at`: its inventory and what its slots hold.
+function readKnownRecipes(tree: SaveTree, stream: number | undefined): ReadonlyArray<string> {
+  if (stream === undefined) return [];
+  const reader: SaveReader = tree.reader;
+  const end = stream + tree.size(stream);
+  const recipes: Array<string> = [];
+  for (const name of ["alchemyRecipes", "craftingSchematics"]) {
+    const at = findProperty(tree, stream, end, name, "array:2,0,CName");
+    if (at === undefined) continue;
+    const start = at + 12;
+    const size = reader.u32(at + 8);
+    if (size < 4 || start + size > end) reader.fail(`${name} runs past its entity`, at);
+    const count = reader.u32(start);
+    limit(reader, count, SAVE_LIST_LIMIT, "recipes", start);
+    if (count * 2 !== size - 4) {
+      reader.fail(`${name} lists ${count} recipes in ${size - 4} bytes`, start);
+    }
+    for (let index = 0; index < count; index++) {
+      recipes.push(tree.nameAt(start + 4 + index * 2));
+    }
+  }
+  return recipes;
+}
+
 function readEntityInventory(
   tree: SaveTree,
-  at: number,
+  stream: number | undefined,
   saveVersion: number,
 ): EntityInventory | undefined {
-  const stream = tree.streamAround(at);
   if (stream === undefined) return undefined;
   const end = stream + tree.size(stream);
   const items = readItems(tree, entityComponents(tree, stream, end), end, saveVersion);
@@ -724,16 +747,14 @@ const row = ({ item, quantity }: StoredItem): SaveRow => ({ item, quantity });
 function readInventory(
   tree: SaveTree,
   universe: number,
-  manager: number | undefined,
+  playerStore: number | undefined,
   saveVersion: number,
 ): SaveInventory | undefined {
-  const player =
-    manager === undefined ? undefined : readEntityInventory(tree, manager, saveVersion);
+  const player = readEntityInventory(tree, playerStore, saveVersion);
   if (player === undefined) return undefined;
   const end = universe + tree.size(universe);
   const abilities = findProperty(tree, universe, end, "horseAbilities", undefined);
-  const horse =
-    abilities === undefined ? undefined : readEntityInventory(tree, abilities, saveVersion);
+  const horse = readEntityInventory(tree, tree.streamAround(abilities), saveVersion);
   const worn = new Set(horse?.equipped.map(({ uid }) => uid));
   return {
     items: player.items.map(row),
@@ -870,6 +891,7 @@ export function readBody(body: Uint8Array, saveVersion: number): SaveBody {
     "levelManager",
     "handle:W3LevelManager",
   );
+  const playerStore = tree.streamAround(manager);
   return {
     playthrough: playthrough === undefined ? undefined : tree.string(playthrough),
     world: tree.string(world),
@@ -884,6 +906,7 @@ export function readBody(body: Uint8Array, saveVersion: number): SaveBody {
       ...readCards(tree, gwent, "SBLeaderCollectionCardSize", "SBLeaderCollectionCard"),
     ],
     trackedQuest: readTrackedQuest(tree),
-    inventory: readInventory(tree, universe, manager, saveVersion),
+    knownRecipes: readKnownRecipes(tree, playerStore),
+    inventory: readInventory(tree, universe, playerStore, saveVersion),
   };
 }
