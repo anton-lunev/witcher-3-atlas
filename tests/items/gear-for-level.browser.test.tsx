@@ -1,13 +1,13 @@
 import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { saveChoiceAtom } from "../../src/saves/save-store.ts";
 import { param, prepare } from "../agent/fixture.ts";
 import { requestedUrls, serve } from "../browser.ts";
 import { counted, openApp, restoreUrl } from "../open-app.ts";
 import { choose, openTab, panel } from "../routes/item-map.ts";
 import { clearSaves, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
-import { gearFiles } from "./gear-fixture.ts";
+import { compareSave, gearFiles, generated } from "./gear-fixture.ts";
 
 beforeEach(prepare);
 afterEach(async () => {
@@ -75,6 +75,7 @@ test("ranked groups show stats, sources and empty slots, with a separate rarity 
     "Chest armor — heavy",
   ]);
   expect(names()).toEqual(["Sentinel", "North Wind", "Fixture Sword", "Moonlight"]);
+  expect(panel().getByText("Compared with your equipped gear").query()).toBeNull();
   expect(row("North Wind").element().textContent).not.toContain("recipe");
   await expect.element(panel().getByText("None at levels 22–26 on the map.").first()).toBeVisible();
   await expect
@@ -148,6 +149,80 @@ test("a save outside the player level range respects the field bounds", async ()
 });
 
 const note = "Not better than your equipped Fixture Sword";
+test("the saved copy sets gains, losses and ranges until manual mode", async () => {
+  await compareSave();
+  const registry = await open(gearFiles(generated));
+  await choose("Rarity", "Magic and better");
+  const heading = panel().getByText("Compared with your equipped gear");
+  await expect.element(heading).toBeVisible();
+  await expect.element(panel().getByText("Damage 199", { exact: true })).toBeVisible();
+  await expect.element(panel().getByText("Silver Blade")).toBeVisible();
+  await expect.element(panel().getByText("Fixture Armour", { exact: true })).toBeVisible();
+  await expect.element(row("Sentinel").getByText("+48")).toHaveClass("text-w3-quality-set");
+  await expect.element(row("Scout's Jacket").getByText("−12")).toHaveClass("text-w3-loss");
+  await expect.element(row("Moonlight").getByText("+20 to +48")).toBeVisible();
+  await expect
+    .element(row("Scout's Jacket").getByText("Not better than your equipped Fixture Armour"))
+    .toBeVisible();
+  await level().fill("25");
+  await level().fill("24");
+  registry.set(saveChoiceAtom, { mode: "manual" });
+  await expect.element(heading).not.toBeInTheDocument();
+  await expect.element(row("Sentinel")).toBeVisible();
+  expect(row("Sentinel").element().textContent).not.toContain("+48");
+  expect(row("Scout's Jacket").element().textContent).not.toContain("−12");
+});
+
+test("a generated equipped sword dims a roll whose low end cannot improve on it", async () => {
+  await compareSave(false, 25);
+  await open(gearFiles(generated));
+  await button(more).click();
+  await expect.element(row("Falcon").getByText(note)).toBeVisible();
+  await expect.element(row("Falcon")).toHaveAccessibleDescription(/−8 to \+17/);
+  expect(Number(getComputedStyle(row("Falcon").element()).opacity)).toBeLessThan(1);
+});
+
+test("crossbows compare attack power even though a multiplier has no ordinary stat line", async () => {
+  await compareSave();
+  await open(gearFiles(generated));
+  await level().fill("29");
+  await expect.element(panel().getByText("Attack power ×2", { exact: true })).toBeVisible();
+  await expect.element(row("School Crossbow").getByText("+0.25")).toBeVisible();
+});
+
+test("a scaling sword in the item view compares at the chosen level", async () => {
+  await compareSave();
+  await open(gearFiles(generated));
+  await button(more).click();
+  await row("Fixture Sword").click();
+  const view = page.getByRole("region", { name: "Where to get Fixture Sword" });
+  await expect.element(view.getByText("+24", { exact: true })).toBeVisible();
+});
+
+test("the item view compares the chosen sword to the saved copy", async () => {
+  await compareSave();
+  await open(gearFiles(generated));
+  await row("Sentinel").click();
+  await expect.element(page.getByText("Variant 1", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Variant 2", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Slashing damage", { exact: true }).first()).toBeVisible();
+  await expect
+    .element(
+      page.getByRole("region", { name: "Where to get Sentinel" }).getByText("+48", { exact: true }),
+    )
+    .toBeVisible();
+});
+
+test("an unknown saved ability leaves its slot undimmed and other slots comparable", async () => {
+  await compareSave(true);
+  await open();
+  await button(more).click();
+  await expect.element(row("Moonlight").getByText("+20 to +48")).toBeVisible();
+  expect(panel().getByText(note).query()).toBeNull();
+  expect(row("Falcon").element().textContent).not.toMatch(/[+−]/);
+  expect(getComputedStyle(row("Falcon").element()).opacity).toBe("1");
+});
+
 test("a fixed equipped sword dims equal and weaker swords only, and keeps badges", async () => {
   await save(24);
   await open();

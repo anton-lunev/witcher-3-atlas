@@ -2331,6 +2331,9 @@ test("the bridge's names in an open quest stay the same", async () => {
 });
 
 test("an agent ranks gear, expands a slot and maps the visible items", async () => {
+  await clearSaves();
+  onTestFinished(clearSaves);
+  await storeSave();
   serve(gearFiles());
   await openRegion("/fixture-land");
   await showTab("items");
@@ -2345,6 +2348,7 @@ test("an agent ranks gear, expands a slot and maps the visible items", async () 
   const more = "Show 2 more Steel swords";
   await expect.element(page.getByRole("button", { name: more })).toBeVisible();
   expectNames(all, view, level, rarity, map, more);
+  await expect.element(page.getByText("+16", { exact: true })).toBeVisible();
   expect(bridgeNames()).toMatchSnapshot("gear for my level");
   await press(more);
   const choose = fill(en.items.browse.choose, { name: "Falcon" });

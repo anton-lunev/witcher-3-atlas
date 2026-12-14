@@ -28,6 +28,11 @@ export interface GearGroup {
   readonly rows: ReadonlyArray<GearRow>;
 }
 
+export function statDifference(row: GearRow, equipped: number | undefined): StatRange | undefined {
+  if (!row.stat || equipped === undefined) return undefined;
+  return { min: row.stat.min - equipped, max: row.stat.max - equipped };
+}
+
 export const gearWindow = (level: number) => ({
   min: Math.max(1, level - 2),
   max: Math.min(MAX_PLAYER_LEVEL, level + 2),

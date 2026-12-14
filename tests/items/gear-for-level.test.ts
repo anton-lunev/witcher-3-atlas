@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { expect, test } from "vitest";
 import type { GearFacts } from "../../src/data/gear.ts";
 import { SearchItem } from "../../src/data/schema.ts";
-import { gearGroups, gearWindow } from "../../src/items/gear-for-level.ts";
+import { gearGroups, gearWindow, statDifference } from "../../src/items/gear-for-level.ts";
 
 const point = (value: number) => ({ min: value, max: value });
 const sword = (id: number, patch: Partial<typeof SearchItem.Encoded> = {}) =>
@@ -166,6 +166,15 @@ test("crossbows without attack power use required level then quality and show no
   const ranked = rows([bow(23, 5), bow(24, 4), bow(24, 5)]);
   expect(ranked.map((row) => row.index)).toEqual([2, 1, 0]);
   expect(ranked[0]?.stat).toBeUndefined();
+});
+
+test("stat differences use both ends and never compare missing values or level keys", () => {
+  const row = rows([
+    sword(1, { gear: { stat: "SlashingDamage", fixed: { min: 223, max: 251 } } }),
+  ])[0]!;
+  expect(statDifference(row, 203)).toEqual({ min: 20, max: 48 });
+  expect(statDifference(row, undefined)).toBeUndefined();
+  expect(statDifference({ ...row, stat: undefined }, 203)).toBeUndefined();
 });
 
 test("armor classes follow each slot, with a classless group only where needed", () => {

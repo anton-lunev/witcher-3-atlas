@@ -1583,7 +1583,7 @@ What the game's inventory tooltip shows of an item that its definition holds (`t
 
 `equippedStats` starts with the item detail's stat lines. The detail's optional `statParts` preserves the definition's contributions to the scaling attribute before the tooltip adds a generated range or hides the number. It also keeps the parts of attributes with a definition multiplier or an additive term a saved multiplier might otherwise scale. An empty list on a scaling item means no such contributions. A scaling item needs this field and a saved autogen base with its matching per-level ability. Without them its stats are unknown.
 
-Each saved contribution counts once per occurrence in the slot's copy (Save files, Inventory). At each end of a range, the definition and saved abilities contribute their untyped and `base` values, `mult` scales that sum by 1 plus the total multiplier, then `add` applies. A multiplier alone has no line. The fixture armour with a base of 25 and fourteen increments of 5 gives 95, even though its tooltip estimates 175–195 for a world drop.
+Each saved contribution counts once per occurrence in the slot's copy (Save files, Inventory). At each end of a range, the definition and saved abilities contribute their untyped and `base` values, `mult` scales that sum by 1 plus the total multiplier, then `add` applies. A multiplier alone has no ordinary stat line. For comparing crossbows the page uses the summed `attack_power` multiplier itself, the same number as the gear row. The fixture armour with a base of 25 and fourteen increments of 5 gives 95, even though its tooltip estimates 175–195 for a world drop.
 
 | Measure | Build 5.0.0.1145604 |
 |---|---|

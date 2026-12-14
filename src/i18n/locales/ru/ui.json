@@ -449,6 +449,11 @@
       "power": "Сила атаки ×{{value}}",
       "range": "{{min}}–{{max}}",
       "equipped": "Не лучше, чем сейчас на вас ({{item}})",
+      "compared": "В сравнении с вашей экипировкой",
+      "gain": "+{{number}}",
+      "loss": "−{{number}}",
+      "difference": "от {{min}} до {{max}}",
+      "percent": "{{value}} %",
       "slots": {
         "steelsword": "Стальные мечи",
         "silversword": "Серебряные мечи",

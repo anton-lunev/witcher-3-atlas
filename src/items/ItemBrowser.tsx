@@ -29,6 +29,8 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { GearForLevel, GearTools } from "./GearForLevel.tsx";
+import { StatDifference } from "./StatDifference.tsx";
+import type { StatRange } from "../data/gear.ts";
 import { placedDiagramCount } from "./gear-for-level.ts";
 import { gearViewAtom, itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
@@ -240,7 +242,9 @@ function ItemResults(
       <GearForLevel
         words={words}
         hidden={named.hidden}
-        nameOf={(id) => index?.get(id) ?? catalogIndex?.get(id)}
+        itemOf={(id) =>
+          ready?.items.find((item) => item.id === id) ?? loot?.items.find((item) => item.id === id)
+        }
         renderMap={(ids) => (
           <ShowOnMap
             label={props.besideView ? t("items.gear.mapListed") : t("items.gear.map")}
@@ -249,7 +253,7 @@ function ItemResults(
             onPress={() => props.onShowOnMap(ids)}
           />
         )}
-        renderRow={({ item, required }, name, stat, note) => (
+        renderRow={({ item, required }, name, stat, difference, note) => (
           <Row
             row={{ item, name }}
             name={named.of(item.nameStringId)}
@@ -259,6 +263,7 @@ function ItemResults(
             owned={names?.get(item.nameStringId)}
             onChoose={props.onChoose}
             stat={stat}
+            difference={difference}
             note={note}
             required={required}
           />
@@ -413,6 +418,7 @@ function Row(props: {
   readonly row: BrowseRow;
   readonly required?: { readonly min: number; readonly max: number };
   readonly stat?: string;
+  readonly difference?: StatRange | undefined;
   readonly note?: string | undefined;
   readonly name: RowName;
   readonly words: RowWords;
@@ -439,9 +445,16 @@ function Row(props: {
       i18n.language,
     ),
     props.stat ?? "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const sources = [
     distinctionLine(props.name.distinction, props.words),
     ...kindCounts(props.file, item, t, i18n.language, required !== undefined),
-  ];
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const suffix = facts && sources ? ` · ${sources}` : sources;
   return (
     <Button
       aria-label={chooseLabel("map", name, props.name, props.words)}
@@ -462,7 +475,9 @@ function Row(props: {
       <span className="grid min-w-0">
         <span className={`w3-type-row ${QUALITY.get(item.quality ?? 1) ?? ""}`}>{name}</span>
         <span id={detailId} className={SUB_TEXT}>
-          {facts.filter((fact) => fact !== "").join(" · ")}
+          {facts}
+          {props.difference ? <StatDifference beside value={props.difference} /> : null}
+          {suffix}
           {props.note ? <span className="block">{props.note}</span> : null}
         </span>
         {badges.length === 0 ? null : (

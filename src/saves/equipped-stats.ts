@@ -65,7 +65,9 @@ export function equippedStats(
   for (const { attribute, nameStringId, base, mult, add } of totals.values()) {
     const stat = stats.get(attribute);
     const value = (end: "min" | "max") =>
-      ((stat?.[end] ?? 0) + base[end]) * (1 + mult[end]) + add[end];
+      definition.category === "crossbow" && attribute === "attack_power"
+        ? mult[end]
+        : ((stat?.[end] ?? 0) + base[end]) * (1 + mult[end]) + add[end];
     const min = value("min");
     const max = value("max");
     if (min === 0 && max === 0) stats.delete(attribute);

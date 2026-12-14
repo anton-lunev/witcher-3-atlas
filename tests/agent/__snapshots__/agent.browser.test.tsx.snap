@@ -41,6 +41,7 @@ exports[`an agent ranks gear, expands a slot and maps the visible items > gear f
   "popover Map layers",
   "select Rarity",
   "tabs Choose a panel",
+  "toggle Follow player",
   "toggle Show overview",
 ]
 `;

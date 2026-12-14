@@ -413,6 +413,11 @@
       "power": "Attack power ×{{value}}",
       "range": "{{min}}–{{max}}",
       "equipped": "Not better than your equipped {{item}}",
+      "compared": "Compared with your equipped gear",
+      "gain": "+{{number}}",
+      "loss": "−{{number}}",
+      "difference": "{{min}} to {{max}}",
+      "percent": "{{value}} %",
       "slots": {
         "steelsword": "Steel swords",
         "silversword": "Silver swords",

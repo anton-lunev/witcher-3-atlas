@@ -1,15 +1,14 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Option } from "effect";
 import { Atom } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { MAX_PLAYER_LEVEL } from "../data/gear.ts";
+import { MAX_PLAYER_LEVEL, type StatRange } from "../data/gear.ts";
 import { namedItemText } from "../data/names.ts";
-import type { EquipmentSlot, ItemId, StringId } from "../data/schema.ts";
+import type { ItemId, LootItem, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { saveLabelKey } from "../saves/save-store.ts";
-import { shownSaveAtom } from "../saves/save-view.ts";
+import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import { equippedGearAtom, exact, levelAtom } from "./equipped-gear.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { NumberField } from "../ui/NumberField.tsx";
 import { COUNT_LINE, GROUP_BAND, PANEL_TOOLS, SUB_TEXT } from "../ui/classes.ts";
@@ -19,48 +18,12 @@ import {
   gearWindow,
   type GearRarity,
   type GearRow,
-  type GearSlot,
+  statDifference,
 } from "./gear-for-level.ts";
 import type { RowWords } from "./row-label.ts";
 
-interface Level {
-  readonly save: string | undefined;
-  readonly value: number | null;
-  readonly typed: boolean;
-}
-
-const playerLevel = (value: number | null) =>
-  value === null ? null : Math.max(1, Math.min(MAX_PLAYER_LEVEL, Math.round(value)));
-
-const levelAtom = Atom.writable<Level, number | null>(
-  (get) => {
-    const source = get(shownSaveAtom);
-    const save = source && saveLabelKey(source.label);
-    const previous = Option.getOrUndefined(get.self<Level>());
-    if (previous?.typed && (save === undefined || previous.save === save)) return previous;
-    return { save, value: playerLevel(source?.snapshot?.player.level ?? null), typed: false };
-  },
-  (ctx, value) => {
-    const source = ctx.get(shownSaveAtom);
-    ctx.setSelf({
-      save: source && saveLabelKey(source.label),
-      value: playerLevel(value),
-      typed: true,
-    });
-  },
-).pipe(Atom.keepAlive);
 const rarityAtom = Atom.make<GearRarity>("relic").pipe(Atom.keepAlive);
 const expandedAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(Atom.keepAlive);
-
-const slots: Record<GearSlot, EquipmentSlot> = {
-  steelsword: "steelSword",
-  silversword: "silverSword",
-  crossbow: "rangedWeapon",
-  armor: "armor",
-  gloves: "gloves",
-  pants: "pants",
-  boots: "boots",
-};
 
 export function GearTools(): ReactNode {
   const { t } = useTranslation();
@@ -100,11 +63,12 @@ export function GearTools(): ReactNode {
 export function GearForLevel(props: {
   readonly words: RowWords;
   readonly hidden: ReadonlySet<StringId>;
-  readonly nameOf: (id: ItemId) => StringId | undefined;
+  readonly itemOf: (id: ItemId) => Pick<LootItem, "nameStringId" | "icon" | "quality"> | undefined;
   readonly renderRow: (
     row: GearRow,
     name: string,
     stat: string,
+    difference: StatRange | undefined,
     note: string | undefined,
   ) => ReactNode;
   readonly renderMap: (names: ReadonlyArray<StringId>) => ReactNode;
@@ -114,9 +78,21 @@ export function GearForLevel(props: {
   const { value: level } = useAtomValue(levelAtom);
   const rarity = useAtomValue(rarityAtom);
   const [expanded, setExpanded] = useAtom(expandedAtom);
-  const source = useAtomValue(shownSaveAtom);
+  const worn = useAtomValue(equippedGearAtom);
   const format = (n: number) => formatNumber(n, i18n.language);
   const name = (id: StringId) => namedItemText(strings, id) ?? "";
+  const gear = new Map(
+    [...worn].flatMap(([category, piece]) => {
+      const item = props.itemOf(piece.item);
+      if (!item?.nameStringId) return [];
+      return [
+        [
+          category,
+          { item, name: name(item.nameStringId), main: piece.main, value: exact(piece.main) },
+        ] as const,
+      ];
+    }),
+  );
   const window = level === null ? undefined : gearWindow(level);
   const bounds = window && { from: format(window.min), to: format(window.max) };
   const labels = {
@@ -146,33 +122,23 @@ export function GearForLevel(props: {
                 : group.class === "heavy"
                   ? t("items.gear.heavy", { slot })
                   : slot;
-          const worn = source?.snapshot?.inventory?.equipped.find(
-            (entry) => entry.slot === slots[group.slot],
-          );
-          const id = worn && props.nameOf(worn.item);
-          const gear =
-            id &&
-            file.items.find((item) => item.nameStringId === id && item.category === group.slot)
-              ?.gear;
-          const fixed =
-            gear && !gear.autogen && !gear.variants?.some((v) => v.autogen)
-              ? gear.fixed
-              : undefined;
-          const equipped =
-            id && fixed && fixed.min === fixed.max
-              ? { name: name(id), value: fixed.min }
-              : undefined;
-          return { key, heading, shown, left: rows.length - shown.length, equipped };
+          return {
+            key,
+            heading,
+            shown,
+            left: rows.length - shown.length,
+            equipped: gear.get(group.slot),
+          };
         });
   const ids = groups.flatMap((group) => group.shown.map((row) => row.item.nameStringId));
-  const statText = ({ stat, item }: GearRow) => {
+  const statText = (stat: StatRange | undefined, category: string | undefined) => {
     if (!stat) return "";
     const value =
       stat.min === stat.max
         ? format(stat.min)
         : t("items.gear.range", { min: format(stat.min), max: format(stat.max) });
-    if (item.gear?.stat === "attack_power") return t("items.gear.power", { value });
-    return item.gear?.stat === "armor"
+    if (category === "crossbow") return t("items.gear.power", { value });
+    return category !== "steelsword" && category !== "silversword"
       ? t("items.gear.armor", { value })
       : t("items.gear.damage", { value });
   };
@@ -184,6 +150,22 @@ export function GearForLevel(props: {
         </p>
         {ids.length ? props.renderMap(ids) : null}
       </div>
+      {gear.size ? (
+        <div className="grid gap-w3-heading">
+          <p className={COUNT_LINE}>{t("items.gear.compared")}</p>
+          <ul className="grid gap-0.5">
+            {[...gear].map(([category, piece]) => (
+              <li key={category} className="flex items-center gap-2 px-2">
+                <ItemIcon icon={piece.item.icon} />
+                <span className={QUALITY.get(piece.item.quality ?? 1)}>{piece.name}</span>
+                <span className={`ms-auto text-end ${SUB_TEXT}`}>
+                  {statText(piece.main, category)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {groups.map(({ key, heading, shown, left, equipped }) => (
         <div key={key} className="grid min-w-0 gap-w3-heading">
           <h3 className={`${GROUP_BAND} ps-2 text-w3-header-open`}>{heading}</h3>
@@ -196,8 +178,9 @@ export function GearForLevel(props: {
                   {props.renderRow(
                     row,
                     name(row.item.nameStringId),
-                    statText(row),
-                    equipped && row.stat && row.stat.max <= equipped.value
+                    statText(row.stat, row.item.category),
+                    statDifference(row, equipped?.value),
+                    equipped?.value !== undefined && row.stat && row.key <= equipped.value
                       ? t("items.gear.equipped", { item: equipped.name })
                       : undefined,
                   )}
