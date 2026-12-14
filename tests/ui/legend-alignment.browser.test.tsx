@@ -14,6 +14,7 @@ import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
 import { filtersAtom } from "../../src/state/preferences.ts";
 import { PANEL_SCROLL } from "../../src/ui/classes.ts";
 import { CompletionMeter } from "../../src/ui/CompletionMeter.tsx";
+import { FilterGrid, FilterRow } from "../../src/ui/FilterRow.tsx";
 import { MapFilters } from "../../src/ui/MapFilters.tsx";
 import { capsOffset } from "./caps.ts";
 import { pinArtSet } from "../browser.ts";
@@ -291,4 +292,41 @@ describe.each(SETUPS)("legend rows at $width px in $locale", (setup) => {
     expect(box(guides).height).toBe(box(actions).height);
     expect(box(guides).right).toBeCloseTo(box(grid).right, 1);
   });
+});
+
+test("narrow desktop legend keeps herb names intact and clear of their counts", async () => {
+  await page.viewport(1280, 720);
+  const names = ["Mandrake root", "Lemmingbrush", "White myrtle", "Путешественник"];
+  await render(
+    <div className="w-(--spacing-w3-legend-wide)">
+      <div className={PANEL_SCROLL}>
+        <FilterGrid>
+          {names.map((name) => (
+            <FilterRow
+              key={name}
+              name={name}
+              icon={null}
+              number={123}
+              found={0}
+              shown
+              onToggle={() => {}}
+            />
+          ))}
+        </FilterGrid>
+      </div>
+    </div>,
+  );
+  await document.fonts.ready;
+  const entries = rows();
+  expect(entries).toHaveLength(names.length);
+  const first = entries[0]!.row;
+  const grid = first.parentElement!;
+  expect(box(first).width * 2 + gap(grid)).toBe(box(grid).width);
+  expect(box(entries.at(-1)!.row).width).toBe(box(grid).width);
+  expect(box(grid).bottom).toBe(box(entries.at(-1)!.row).bottom);
+  for (const { label, count } of entries) {
+    expect.soft(lines(label), label.textContent).toBe(1);
+    expect.soft(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    expect.soft(box(label).right).toBeLessThanOrEqual(box(count!).left);
+  }
 });

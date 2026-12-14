@@ -10,9 +10,9 @@ import { artFile, usePixelRatio } from "./gameUi.tsx";
 export const toggled = <A extends string>(hidden: ReadonlyArray<A>, id: A): ReadonlyArray<A> =>
   hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id];
 
-// An odd last row gets an empty band beside it, so the grid reads as whole tiles (docs/ui.md §6.5).
+// A word wider than one column gives its row both columns (docs/ui.md §6.5).
 const FILTER_GRID =
-  "grid grid-cols-1 gap-1 lg:grid-cols-2 lg:gap-0.5 lg:[&:has(>:last-child:nth-child(odd))]:after:bg-w3-list-band";
+  "grid grid-cols-1 gap-1 lg:flex lg:flex-wrap lg:gap-0.5 lg:[--column:calc(50%_-_--spacing(0.25))] lg:*:min-w-min lg:*:grow lg:*:basis-(--column) lg:[&::after]:basis-(--column) lg:[&:has(>:last-child:nth-child(odd))]:after:bg-w3-list-band";
 
 export function FilterGrid(props: { readonly children: ReactNode }): ReactNode {
   return <div className={FILTER_GRID}>{props.children}</div>;
@@ -45,7 +45,7 @@ export function FilterCount(props: { readonly text: string }): ReactNode {
     <span
       aria-hidden="true"
       data-part="count"
-      className={`${CAP_TRIM} ms-0.5 shrink-0 text-base whitespace-nowrap text-w3-body tabular-nums`}
+      className={`${CAP_TRIM} shrink-0 text-base whitespace-nowrap text-w3-body tabular-nums`}
     >
       {props.text}
     </span>
@@ -99,7 +99,7 @@ export function FilterRow(props: {
       )}
       <span
         data-part="label"
-        className="min-w-0 grow pt-1.5 pb-1 leading-4.5 wrap-break-word hyphens-auto whitespace-normal text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit"
+        className="min-w-0 grow pt-1.5 pb-1 leading-4.5 wrap-normal hyphens-auto whitespace-normal text-w3-sub w3-type-counter lg:tracking-tight group-aria-pressed/filter:text-inherit"
       >
         {props.name}
         {props.note && <span className="block text-w3-quest">{props.note}</span>}
