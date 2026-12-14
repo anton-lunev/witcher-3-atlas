@@ -1,13 +1,13 @@
 import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Schema } from "effect";
 import { Atom } from "effect/reactivity";
-import { bestiaryAtom, successOf } from "../data/atlas-data.ts";
-import type { BestiaryId, QuestId } from "../data/schema.ts";
+import { bestiaryAtom, itemCatalogAtom, lootAtom, successOf } from "../data/atlas-data.ts";
+import type { BestiaryId, QuestId, StringId } from "../data/schema.ts";
 import { saveEvidenceAtom } from "../state/progress-storage.ts";
 import type { Filters } from "../state/preferences.ts";
 import { questProgressKey } from "../state/progress-model.ts";
 import { knownEntries, saveBestiaryOf } from "./bestiary.ts";
-import { ownedItemsOf, shownSaveOf } from "./owned.ts";
+import { type Owned, nameIndex, ownedItemsOf, ownedNamesOf, shownSaveOf } from "./owned.ts";
 import { ACTIVITY_PIN_TYPES, recordable, type SaveSource, type SaveState } from "./progress.ts";
 import { saveChoiceAtom, saveSourceAtom } from "./save-store.ts";
 
@@ -18,6 +18,23 @@ export const shownSaveAtom: Atom.Atom<SaveSource | undefined> = Atom.make((get) 
 });
 
 export const ownedItemsAtom = Atom.map(shownSaveAtom, (source) => ownedItemsOf(source?.snapshot));
+
+const NO_NAMES: ReadonlyMap<StringId, Owned> = new Map();
+export const noOwnedNamesAtom = Atom.make(NO_NAMES);
+
+// Crafted gear can be absent from loot. Only ask for the catalogue if a saved ID needs it.
+export const ownedNamesAtom: Atom.Atom<ReadonlyMap<StringId, Owned>> = Atom.make((get) => {
+  const owned = get(ownedItemsAtom);
+  if (owned.size === 0) return NO_NAMES;
+  const loot = get(lootAtom);
+  if (loot._tag === "Initial") return NO_NAMES;
+  const names = nameIndex(successOf(loot)?.items ?? []);
+  const catalog = [...owned.keys()].some((id) => !names.has(id))
+    ? successOf(get(itemCatalogAtom))
+    : undefined;
+  const other = catalog && nameIndex(catalog.items);
+  return ownedNamesOf(owned, (id) => names.get(id) ?? other?.get(id));
+});
 
 // The shown save's unlocked journal GUIDs and player level; undefined with no save.
 export const saveBestiaryAtom = Atom.map(shownSaveAtom, (source) =>

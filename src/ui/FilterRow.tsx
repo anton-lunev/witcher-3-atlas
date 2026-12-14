@@ -74,6 +74,7 @@ export function FilterHeader(props: { readonly id: string; readonly name: string
 export function FilterRow(props: {
   readonly name: string;
   readonly ariaLabel?: string;
+  readonly note?: string | undefined;
   readonly number?: number;
   readonly found?: number | undefined;
   readonly hideCount?: boolean;
@@ -123,6 +124,7 @@ export function FilterRow(props: {
         className="min-w-0 grow pt-1.5 pb-1 leading-4.5 wrap-break-word whitespace-normal text-w3-sub w3-type-counter group-aria-pressed/filter:text-inherit"
       >
         {props.name}
+        {props.note && <span className="block text-w3-quest">{props.note}</span>}
       </span>
       {number === undefined ? null : (
         <span

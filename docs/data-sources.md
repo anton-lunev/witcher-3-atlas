@@ -2884,7 +2884,7 @@ The counts are from the newest save.
 | Journal | `CJournalManager/JActiveEntries`: `Size`, then `SJournalEntryStatus` × `Size` | each holds `path` (the chain of `guid` `CGUID`, `resource` `String`, `flags` `Uint8` from the journal group down to the entry), `status` `EJournalStatus` (`JS_Inactive`, `JS_Active`, `JS_Success`, `JS_Failed`), `JEntryUnread` `Bool` | 2,264 entries |
 | Tracked quest | `CWitcherJournalManager/JTrackedQuest/guid` | `CGUID`; all zero when nothing is tracked | present |
 | Map pins | `CCommonMapManager/KnownMapPinTags`, `DiscoveredMapPinTags`, `DisabledMapPinTags` | `Size`, then `MapPinTag` `CName` × `Size`, 8 bytes each | 190, 283, 107 |
-| Opened containers | `ContainerManagerSaveInfo` → `SS` → `SXAP` | u32 count, then per entry a u8 dynamic flag, a 16-byte GUID and a u16 (probably a slot mask; unused) | 2,204, of which 2,185 static |
+| Opened containers | `ContainerManagerSaveInfo` → `SS` → `SXAP` | u32 count, then per entry a u8 dynamic flag, a 16-byte GUID and a u16 (unknown and unused; it does not track a later take, What an opened container says below) | 2,204, of which 2,185 static |
 | Gwent | `CR4GwintManager/SBCollectionCardSize`, `SBLeaderCollectionCardSize` | `Size`, then `SBCollectionCard`/`SBLeaderCollectionCard` (`cardIndex` `Int32`, `numCopies` `Int32`) × `Size` | 59 distinct cards |
 | Inventory | the entity store (`SS`) around the level manager's `PORP`: Geralt's | see Inventory below | 959 items, 17 of 32 slots filled |
 | Learned recipes | `PORP alchemyRecipes` and `PORP craftingSchematics` in Geralt's store | `array:2,0,CName` | 145 formulas, 191 diagrams |
@@ -2963,6 +2963,15 @@ Each missing property contributes no IDs, and reading either list works even wit
 Every one of the 51 decoded saves has an inventory and a stash; their items parse to exactly 6 bytes before the end of the store, and every filled slot resolves. In the newest save: 959 items with 911 distinct names, 17 of Geralt's 32 slots filled plus 4 of the horse's, and an empty stash.
 
 The newest save (a 1.5 MB file, a 5.7 MB body in 6 chunks) decodes in about 22 ms median, about 7 ms of it LZ4. Over 10 runs of each of the 13 version 68 saves, the slowest run took 32.0 ms.
+
+### What an opened container says
+
+Owner, 2026-12-14: "picked-up stay dimmed if there is no other place to find it". The page would dim a row in Gear for my level and All items when every place that always gives the item had been used, so the opened-container list and the journal were checked against what two saves of one playthrough hold (level 14 and level 25, read 2026-12-14 with `decodeSave` against the build `5.0.0.1145604` extract; quality 4 and above only, since common items are used up or sold):
+
+- **An opened container is not a looted one.** Of the 2,826 opened containers of the level 25 save, 2,233 match an atlas container by `sourceTag`; their always-held relics are held for 52 entries and not for 8 (swords such as Harvall, Headtaker and Ultimatum, which a player may have sold). The level 14 save's 1,675 opened containers are all in the level 25 save's list. Three relic swords in containers already opened at level 14 (Moonblade in the de31 dock chest, and Aerondight in the sb13 sunken treasure and the unique iron chest) were absent from the decoded inventory at level 14 and present at level 25. The containers' u16 values stayed the same. Neither field tells us when the player took an item.
+- **A successful quest does not prove its reward.** Of the catalogue's 155 items with `rewardOf`, 65 belong to quests the level 25 save has as successful; 44 of them are held or learned, 21 are not. Twelve of those are Manticore (`Netflix`) diagrams of "Scavenger Hunt: Forgotten Wolf School Gear" and "In the Eternal Fire's Shadow" that the save has not learned, and a learned diagram stays in the learned list even when sold, so those rewards were never given. The catalogue does not tell a reward the player chooses or earns on one branch from one every ending gives (Quest rewards, above).
+
+The atlas marks only what the save holds or has learned (docs/ui.md section 6.25, Save badges). The decoder returned an empty stash in every save inspected. Whether the three swords were in the stash at level 14 remains unverified.
 
 ### Not verified
 

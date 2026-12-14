@@ -29,6 +29,8 @@ import {
   regionContainerPrefix,
 } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
+import { ownedItemsAtom } from "../saves/save-view.ts";
+import { ownedLine } from "../saves/owned-words.ts";
 import {
   badgeFit,
   FilterGrid,
@@ -110,7 +112,8 @@ export function CatalogFilters(props: {
   readonly strings: StringsFile | undefined;
   readonly art: PinArtSet | undefined;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const owned = useAtomValue(ownedItemsAtom);
   const merchantsId = useId();
   const kindsId = useId();
   const [filters, setFilters] = useAtom(filtersAtom);
@@ -225,11 +228,14 @@ export function CatalogFilters(props: {
                   {catalog.herbs.map((kind) => {
                     const name = herbName(kind, strings);
                     const marked = herbs.get(kind.item);
+                    const mark = ownedLine(owned.get(kind.item), t, i18n.language);
+                    const label = t("catalog.herbFilter", { name });
                     return (
                       <FilterRow
                         key={kind.item}
                         name={name}
-                        ariaLabel={t("catalog.herbFilter", { name })}
+                        ariaLabel={mark ? t("items.withOwned", { label, owned: mark }) : label}
+                        note={mark}
                         number={kind.count}
                         found={marked ?? 0}
                         hideCount={hideCounts}

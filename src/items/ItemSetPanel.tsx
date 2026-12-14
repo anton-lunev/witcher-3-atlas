@@ -1,8 +1,11 @@
+import { useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { namedItemText } from "../data/names.ts";
 import type { SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { ownedLine, ownedWords } from "../saves/owned-words.ts";
+import { ownedNamesAtom } from "../saves/save-view.ts";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { BrowseRowButton } from "./browse-row.tsx";
 import { OpenItem } from "./open-item.ts";
@@ -37,6 +40,7 @@ export function ItemSetPanel(
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const { state, strings } = props;
+  const owned = useAtomValue(ownedNamesAtom);
   const heading = t("items.set.heading", {
     count: props.names.length,
     formatted: formatNumber(props.names.length, i18n.language),
@@ -102,7 +106,7 @@ export function ItemSetPanel(
                     words={words}
                     current={props.chosen === name}
                     onChoose={props.onChoose}
-                    badges={[]}
+                    badges={ownedWords(owned.get(name), t, i18n.language)}
                   >
                     {distinction ? <span className={SUB_COUNTER}>{distinction}</span> : null}
                   </BrowseRowButton>
@@ -121,7 +125,8 @@ export function SetItemsNote(props: {
   readonly given: ReadonlyArray<GivenThing>;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const owned = useAtomValue(ownedNamesAtom);
   const line = ({ name, how }: GivenThing): string => {
     const item = namedItemText(props.strings, name) ?? t("items.unnamed");
     switch (how) {
@@ -140,7 +145,11 @@ export function SetItemsNote(props: {
   return (
     <div data-details className="mt-3.25 grid gap-1 px-3.5 text-w3-quest w3-type-counter">
       {props.given.map((thing) => (
-        <p key={`${thing.name} ${thing.how}`}>{line(thing)}</p>
+        <p key={`${thing.name} ${thing.how}`}>
+          {[line(thing), ownedLine(owned.get(thing.name), t, i18n.language)]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
       ))}
     </div>
   );

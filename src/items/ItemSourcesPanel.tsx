@@ -15,11 +15,14 @@ import type {
   StringsFile,
 } from "../data/schema.ts";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
-import { ListAction } from "../ui/ListRow.tsx";
-import { Facts, ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
+import { rowNames } from "./row-names.ts";
+import { Facts, ItemIcon, OWNED_MARK, QUALITY } from "../ui/ItemList.tsx";
+import { ownedOfNames } from "../saves/owned.ts";
+import { ownedLine } from "../saves/owned-words.ts";
+import { ownedNamesAtom } from "../saves/save-view.ts";
 import { detailPath, equippedAtom } from "./equipped-gear.ts";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
-import { CatalogSources } from "./CatalogSources.tsx";
+import { CatalogSources, DiagramLine } from "./CatalogSources.tsx";
 import { LootSources } from "./LootSources.tsx";
 import { hasLootWays, type LootWays, lootWays } from "./loot-ways.ts";
 import { QuestSources } from "./QuestSources.tsx";
@@ -162,6 +165,17 @@ export function ItemSourcesPanel(
   const baseName = namedItemText(strings, found?.ngPlusOf);
   const listing = file?.items.find((item) => item.nameStringId === props.name);
   const category = entry?.category ?? listing?.category;
+  const ownedNames = useAtomValue(ownedNamesAtom);
+  const names =
+    file && props.loot && ownedNames.size > 0
+      ? rowNames(
+          file,
+          catalog._tag === "ready" ? catalog.catalog : undefined,
+          props.loot,
+          strings,
+        ).of(props.name).names
+      : [props.name];
+  const owned = ownedLine(ownedOfNames(ownedNames, names), t, i18n.language);
 
   function status(): string | undefined {
     if (state._tag === "loading") return t("items.loading");
@@ -207,6 +221,9 @@ export function ItemSourcesPanel(
       {baseName === undefined ? null : (
         <p className={SUB_COUNTER}>{t("items.ngPlus", { base: baseName })}</p>
       )}
+      {owned === undefined ? null : (
+        <p className={OWNED_MARK}>{t("items.inYourSave", { owned })}</p>
+      )}
       <FitSources onFit={props.onFit} />
       {category && props.loot ? (
         <ItemComparison
@@ -238,18 +255,14 @@ export function ItemSourcesPanel(
         <div className="grid gap-w3-heading">
           <h3 className={SECTION_HEADING}>{t("items.craftedFrom")}</h3>
           <ul>
-            {diagrams.map(({ diagram, name: diagramName }) => (
-              <li key={diagram.nameStringId} className="odd:bg-w3-list-band">
-                <ListAction
-                  onClick={() => props.onOpenItem(diagram.nameStringId)}
-                  aria-label={t("items.craftedFromItem", { name: diagramName })}
-                >
-                  <ItemIcon icon={diagram.icon} />
-                  <span className={`${LINE_TEXT} ${QUALITY.get(diagram.quality ?? 1) ?? ""}`}>
-                    {diagramName}
-                  </span>
-                </ListAction>
-              </li>
+            {diagrams.map(({ diagram, name }) => (
+              <DiagramLine
+                key={diagram.nameStringId}
+                diagram={diagram}
+                name={name}
+                owned={ownedNames.get(diagram.nameStringId)}
+                onOpenItem={props.onOpenItem}
+              />
             ))}
           </ul>
         </div>

@@ -494,7 +494,9 @@ export default interface Resources {
       "inInventory_one": "In inventory",
       "inInventory_other": "In inventory ({{formatted}})",
       "inStash": "In stash",
+      "inYourSave": "In your save: {{owned}}",
       "known": "Geralt knows it from the start of the game.",
+      "learned": "Learned",
       "loading": "Loading where to get it…",
       "mayHoldCount_one": "May be in {{formatted}} place",
       "mayHoldCount_other": "May be in {{formatted}} places",
@@ -536,6 +538,7 @@ export default interface Resources {
       "soldUnplaced": "Sold by merchants the map does not place.",
       "unknown": "The atlas knows no merchant, fixed container, plant or recipe that gives this.",
       "unnamed": "This item",
+      "withOwned": "{{label}}, {{owned}}",
       "wonFromCount_one": "Won from {{formatted}} player",
       "wonFromCount_other": "Won from {{formatted}} players"
     },

@@ -4,10 +4,20 @@ import { openItemDetails } from "../routes/item-map.ts";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { LOOT_REQUEST, openRegion, prepare } from "../agent/fixture.ts";
+import { CHEST, LOOT_REQUEST, openRegion, prepare, SMITH } from "../agent/fixture.ts";
 import { fill, quiet, requestedUrls, serve } from "../browser.ts";
-import { restoreUrl } from "../open-app.ts";
-import { CATALOG, clearSaves, holdFile, SAVE_FILES, storeSave } from "./save-fixture.ts";
+import { card, field, openApp, restoreUrl } from "../open-app.ts";
+import { Schema } from "effect";
+import { SaveSnapshot } from "../../src/data/schema.ts";
+import {
+  CATALOG,
+  clearSaves,
+  holdFile,
+  SAVE_FILES,
+  saveSource,
+  snapshot,
+  storeSave,
+} from "./save-fixture.ts";
 
 let served: ReturnType<typeof serve>;
 beforeEach(async () => {
@@ -167,6 +177,88 @@ test("a merged catalogue row includes the second ID's inventory and opens their 
       page.getByRole("heading", { name: fill(en.items.heading, { name: "Fixture Armour" }) }),
     )
     .toBeVisible();
+  await expect
+    .element(page.getByText(fill(en.items.inYourSave, { owned: equippedOnce }), { exact: true }))
+    .toBeVisible();
+});
+
+test("the herb filter and selected plant show the stash", async () => {
+  await storeSave();
+  await openRegion("/fixture-land?sel=fixture-land/W3Herb/fixture_root/-90/-100/-3");
+  await expect
+    .element(card().getByText(fill(en.items.inYourSave, { owned: en.items.inStash })))
+    .toBeVisible();
+  await page.getByRole("button", { name: en.catalog.herbs }).click();
+  const label = fill(en.catalog.herbFilter, { name: "Fixture Root" });
+  await expect
+    .element(
+      page
+        .getByRole("button", { name: marked(label, en.items.inStash), exact: true })
+        .getByText(en.items.inStash),
+    )
+    .toBeVisible();
+});
+
+test("a set's note marks the items the place gives", async () => {
+  await storeSave();
+  const items = encodeURIComponent(JSON.stringify([9000702, 9000703]));
+  await openApp(`/fixture-land?items=${items}&sel=${CHEST}`);
+  const note = fill(en.items.set.note.found, { item: "Fixture Sword" });
+  await expect
+    .element(card().getByText(`${note} · ${equippedOnce}`, { exact: true }))
+    .toBeVisible();
+});
+
+test("search marks a grouped item and updates when the save changes", async () => {
+  await storeSave();
+  await openRegion("/fixture-land");
+  await field().fill("Fixture Coin");
+  const item = page.getByRole("option", { name: /^Fixture Coin,/u });
+  await expect
+    .element(item)
+    .toHaveAccessibleDescription(fill(en.items.inInventory_other, { formatted: 8 }));
+  await storeSave(
+    saveSource({
+      snapshot: { ...snapshot, inventory: { ...snapshot.inventory!, items: [] } },
+      syncedAt: 2,
+    }),
+  );
+  await expect.element(item).not.toHaveAccessibleDescription(/./u);
+  await expect.element(item).toBeVisible();
+});
+
+test("a catalogue item's diagram shows Learned by ID", async () => {
+  const path = `/${CATALOG}`;
+  const catalog = SAVE_FILES[path] as { items: { id: string }[] };
+  serve({
+    ...SAVE_FILES,
+    [path]: {
+      ...catalog,
+      items: [
+        ...catalog.items.map((item) =>
+          item.id === "fixture_armor" ? { ...item, craftedBy: ["fixture_map"] } : item,
+        ),
+        { id: "fixture_map", nameStringId: "9000703", category: "crafting_schematic" },
+      ],
+    },
+  });
+  await storeSave(
+    saveSource({
+      snapshot: Schema.decodeSync(SaveSnapshot)({
+        ...Schema.encodeSync(SaveSnapshot)(snapshot),
+        knownRecipes: ["fixture_map"],
+      }),
+    }),
+  );
+  await openApp("/fixture-land?item=9000710");
+  const label = fill(en.items.craftedFromItem, { name: "Fixture Map" });
+  await expect
+    .element(
+      page
+        .getByRole("button", { name: marked(label, en.items.learned), exact: true })
+        .getByText(en.items.learned),
+    )
+    .toBeVisible();
 });
 
 test("Owned waits for the loot file instead of listing every item", async () => {
@@ -199,4 +291,124 @@ test("without a save the Items tab has no badges and no Owned filter", async () 
   await expect.element(itemRow("Fixture Sword")).toBeVisible();
   await expect.element(owned()).not.toBeInTheDocument();
   await expect.element(itemRow("Fixture Sword")).not.toHaveAccessibleDescription(/./u);
+});
+
+const equippedOnce = `${en.items.equipped} · ${en.items.inInventory_one}`;
+const marked = (label: string, owned: string) => fill(en.items.withOwned, { label, owned });
+
+test("a place's contents mark what the save holds", async () => {
+  await storeSave();
+  await openRegion(`/fixture-land?sel=${encodeURIComponent(CHEST)}`);
+  const sword = page.getByRole("button", {
+    name: marked(
+      fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.catalog.always }),
+      equippedOnce,
+    ),
+    exact: true,
+  });
+  await expect.element(sword).toBeVisible();
+  await expect.element(sword.getByText(equippedOnce)).toBeVisible();
+  // The letter the save lacks keeps its plain name.
+  await expect
+    .element(
+      page.getByRole("button", {
+        name: fill(en.catalog.itemIn, { name: "Fixture Letter", section: en.catalog.always }),
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+});
+
+test("a merchant's stock counts stacks of one ID without marking its namesake", async () => {
+  await storeSave();
+  await openRegion(`/fixture-land?sel=${SMITH}`);
+  await page.getByRole("button", { name: en.catalog.stockGroup.other }).click();
+  const coin = (number: number) =>
+    fill(en.catalog.itemInNumbered, {
+      name: "Fixture Coin",
+      section: en.catalog.stockGroup.other,
+      number,
+      total: 2,
+    });
+  const coins = fill(en.items.inInventory_other, { formatted: 8 });
+  await expect
+    .element(page.getByRole("button", { name: marked(coin(1), coins), exact: true }))
+    .toBeVisible();
+  const other = page.getByRole("button", { name: coin(2), exact: true });
+  await expect.element(other).toBeVisible();
+  await other.click();
+  const tip = page.getByRole("dialog", { name: "Fixture Coin" });
+  await expect.element(tip).toBeVisible();
+  await expect.element(tip).not.toHaveTextContent(coins);
+});
+
+test("switching to manual marks suspends Owned and restores unowned rows", async () => {
+  await openItemsWithSave();
+  await owned().click();
+  await expect.element(itemRow("Fixture Moss")).not.toBeInTheDocument();
+  await page.getByRole("tab", { name: en.filters.heading }).click();
+  await page.getByRole("combobox", { name: en.save.pickerCompact }).click();
+  await page.getByRole("option", { name: en.save.manualOnly }).click();
+  await page.getByRole("tab", { name: en.items.browse.tab }).click();
+  await expect.element(owned()).not.toBeInTheDocument();
+  await expect.element(itemRow("Fixture Moss")).toBeVisible();
+  await expect.element(itemRow("Fixture Sword")).not.toHaveAccessibleDescription(/./u);
+});
+
+test("a learned recipe reads Learned in the Items tab, and Owned shows for a save without inventory", async () => {
+  const { inventory: _, ...rest } = Schema.encodeSync(SaveSnapshot)(snapshot);
+  await storeSave(
+    saveSource({
+      snapshot: Schema.decodeSync(SaveSnapshot)({ ...rest, knownRecipes: ["fixture_map"] }),
+    }),
+  );
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await page.getByRole("tab", { name: en.items.browse.tab }).click();
+  await expect.element(itemRow("Fixture Map")).toHaveAccessibleDescription(en.items.learned);
+  await expect.element(itemRow("Fixture Sword")).not.toHaveAccessibleDescription(/./u);
+  await owned().click();
+  await expect
+    .element(page.getByText(fill(en.items.browse.count_one, { formatted: 1 })))
+    .toBeVisible();
+  await expect.element(itemRow("Fixture Map")).toBeVisible();
+});
+
+test("the item view says what the save holds", async () => {
+  await openItemsWithSave();
+  await openItemDetails("Fixture Sword");
+  await expect
+    .element(page.getByText(fill(en.items.inYourSave, { owned: equippedOnce }), { exact: true }))
+    .toBeVisible();
+});
+
+test("the shown items' list says what the save holds", async () => {
+  await openItemsWithSave();
+  await owned().click();
+  await page.getByRole("button", { name: en.items.browse.showOnMap }).click();
+  await expect
+    .element(
+      page.getByRole("button", { name: fill(en.items.set.choose, { name: "Fixture Sword" }) }),
+    )
+    .toHaveAccessibleDescription(equippedOnce);
+  await expect
+    .element(
+      page.getByRole("button", { name: fill(en.items.set.choose, { name: "Fixture Root" }) }),
+    )
+    .toHaveAccessibleDescription(en.items.inStash);
+});
+
+test("Manual marks only shows no marks on a place's contents", async () => {
+  localStorage.setItem("atlas.saveChoice", JSON.stringify({ mode: "manual" }));
+  await storeSave();
+  await openRegion(`/fixture-land?sel=${encodeURIComponent(CHEST)}`);
+  await expect
+    .element(
+      page.getByRole("button", {
+        name: fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.catalog.always }),
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+  await expect.element(page.getByText(equippedOnce)).not.toBeInTheDocument();
+  localStorage.removeItem("atlas.saveChoice");
 });

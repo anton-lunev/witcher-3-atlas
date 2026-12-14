@@ -10,6 +10,7 @@ import { openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
 import { card, openApp, restoreUrl } from "../open-app.ts";
 import { clearSaves, SAVE_FILES, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
+import { FULL_ENTRY_FILES } from "./browser-fixture.ts";
 import {
   BESTIARY,
   bestiaryWithDropsJson,
@@ -63,6 +64,35 @@ const savedWith = (journal: ReadonlyArray<object>, level: number) =>
       journal,
     }),
   });
+
+test("the preview and full entry mark an oil the save holds", async () => {
+  serve(FULL_ENTRY_FILES);
+  await storeSave(
+    saveSource({
+      snapshot: Schema.decodeSync(SaveSnapshot)({
+        ...Schema.encodeSync(SaveSnapshot)(snapshot),
+        inventory: { items: [], equipped: [], stash: [{ item: "fixture_oil", quantity: 1 }] },
+      }),
+    }),
+  );
+  await openRegion("/fixture-land");
+  await page.getByRole("tab", { name: en.monster.browse.tab }).click();
+  await page.getByRole("combobox", { name: en.monster.browse.weakness }).click();
+  const option = page.getByRole("option", { name: "Beast Oil", exact: true });
+  await expect.element(option).toHaveAccessibleDescription(en.items.inStash);
+  await option.click();
+  const name = "Fixture Wolf";
+  const preview = fill(en.monster.full.preview, { name });
+  await page.getByRole("button", { name: preview }).click();
+  await expect
+    .element(page.getByRole("dialog", { name: preview }).getByText(en.items.inStash))
+    .toBeVisible();
+  await page.getByRole("button", { name: fill(en.monster.full.openPreview, { name }) }).click();
+  const oil = page.getByRole("button", {
+    name: fill(en.monster.full.oilOf, { name, oil: "Beast Oil" }),
+  });
+  await expect.element(oil).toHaveAccessibleDescription(en.items.inStash);
+});
 
 test("without a save the card shows the base level and the first paragraph only", async () => {
   await openWolfCard();

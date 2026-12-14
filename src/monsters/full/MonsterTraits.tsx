@@ -1,11 +1,14 @@
 import { Button } from "@ui-sdk/react/button";
+import { useAtomValue } from "@effect/atom-react";
+import { ownedItemsAtom } from "../../saves/save-view.ts";
+import { ownedLine } from "../../saves/owned-words.ts";
 import { use, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { namedItemText } from "../../data/names.ts";
 import type { BestiaryEntry } from "../../data/schema.ts";
 import { OpenItem } from "../../items/open-item.ts";
 import { LINK_TARGET } from "../../ui/classes.ts";
-import { ITEM_LINK, QUALITY, type TipCatalog } from "../../ui/ItemList.tsx";
+import { ITEM_LINK, OWNED_MARK, QUALITY, type TipCatalog } from "../../ui/ItemList.tsx";
 import { monsterControlNames } from "../model.ts";
 import type { TraitNames } from "../trait-names.ts";
 import { healthLabel } from "../traits.ts";
@@ -19,6 +22,7 @@ export function MonsterTraits(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const open = use(OpenItem);
+  const owned = useAtomValue(ownedItemsAtom);
   const { entry, catalog } = props;
   const health = healthLabel(entry, props.names, t, i18n.language);
   const oils = (entry.oils ?? []).flatMap((id) => {
@@ -27,7 +31,15 @@ export function MonsterTraits(props: {
     const name = namedItemText(catalog.strings, key);
     return key === undefined || name === undefined
       ? []
-      : [{ id, key, name, color: QUALITY.get(item?.quality ?? 1) }];
+      : [
+          {
+            id,
+            key,
+            name,
+            color: QUALITY.get(item?.quality ?? 1),
+            mark: ownedLine(owned.get(id), t, i18n.language),
+          },
+        ];
   });
   const oilNames = monsterControlNames(
     oils.map(({ name }) => name),
@@ -43,7 +55,7 @@ export function MonsterTraits(props: {
       {health ? <p>{health}</p> : null}
       {entry.flies ? <p>{t("monster.full.flies")}</p> : null}
       {entry.regenerates ? <p>{t("monster.full.regenerates")}</p> : null}
-      {oils.map(({ id, key, name, color }, at) => (
+      {oils.map(({ id, key, name, color, mark }, at) => (
         <p key={id}>
           <Trans
             i18nKey="monster.full.oil"
@@ -54,6 +66,7 @@ export function MonsterTraits(props: {
                   <span className={color} />
                 ) : (
                   <Button
+                    aria-description={mark}
                     aria-label={t("monster.full.oilOf", {
                       oil: oilNames[at] ?? name,
                       name: props.name,
@@ -64,6 +77,11 @@ export function MonsterTraits(props: {
                 ),
             }}
           />
+          {mark && (
+            <span aria-hidden={open !== undefined || undefined} className={`ms-2 ${OWNED_MARK}`}>
+              {mark}
+            </span>
+          )}
         </p>
       ))}
     </section>

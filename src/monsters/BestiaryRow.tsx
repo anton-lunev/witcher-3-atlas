@@ -1,4 +1,7 @@
 import { entryIntent } from "../ui/prepare.ts";
+import { useAtomValue } from "@effect/atom-react";
+import { ownedItemsAtom } from "../saves/save-view.ts";
+import { ownedLine } from "../saves/owned-words.ts";
 import { Button } from "@ui-sdk/react/button";
 import { Button as TextButton, buttonVariants } from "../components/ui/button.tsx";
 import { Popover, PopoverTrigger, PopoverContent } from "@ui-sdk/react/popover";
@@ -13,7 +16,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { ActionRow } from "../ui/ActionRow.tsx";
 import { PANEL_GLASS, PANEL_STACK } from "../ui/classes.ts";
 import { listRow } from "../ui/ListRow.tsx";
-import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import { ItemIcon, OWNED_MARK, QUALITY } from "../ui/ItemList.tsx";
 import { entryLevel, monsterLevelText, weaknessItems, signName } from "./model.ts";
 import { MonsterIcon } from "./MonsterIcon.tsx";
 import { Resistances } from "./Resistances.tsx";
@@ -157,6 +160,7 @@ function PreviewTraits(props: {
   const { entry } = props;
   const { t, i18n } = useTranslation();
   const ids = weaknessItems(entry.weaknesses);
+  const owned = useAtomValue(ownedItemsAtom);
   const loot = successOf(useDataAtom(lootAtom));
   const { items, strings } = useNamedItems(ids, lootIndex(loot).items, props.strings);
   const names = useTraitNames(props.strings);
@@ -173,13 +177,15 @@ function PreviewTraits(props: {
               if (w._tag === "Sign") return <li key={w.sign}>{signName(w, props.strings, t)}</li>;
               const item = items.get(w.item);
               const name = itemName(strings, item);
+              const mark = ownedLine(owned.get(w.item), t, i18n.language);
               return (
                 <li
                   key={w.item}
-                  className={`flex items-center gap-1 ${QUALITY.get(item?.quality ?? 1) ?? ""}`}
+                  className={`flex flex-wrap items-center gap-1 ${QUALITY.get(item?.quality ?? 1) ?? ""}`}
                 >
                   {item?.icon === undefined ? null : <ItemIcon icon={item.icon} />}
                   <span>{name}</span>
+                  {mark && <span className={OWNED_MARK}>{mark}</span>}
                 </li>
               );
             })}
