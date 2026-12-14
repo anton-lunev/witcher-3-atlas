@@ -604,13 +604,50 @@ test("a card with a face shows the game's card, its strength on the badge and it
   const layer = face!.querySelector("[data-part] img")!.getBoundingClientRect();
   expect(layer.left).toBeGreaterThanOrEqual(scroll.getBoundingClientRect().left);
   expect(layer.top).toBeGreaterThanOrEqual(scroll.getBoundingClientRect().top);
-  expect([...face!.querySelectorAll("img")].every((img) => img.alt === "")).toBe(true);
+  expect([...face!.querySelectorAll("img")].every((img) => img.getAttribute("alt") === "")).toBe(
+    true,
+  );
+  await expect.element(tip.getByText("7", { exact: true }).first()).toBeVisible();
   // The faction line is read, not shown: the face draws the faction as its banner.
   expect(tip.getByText("Nilfgaardian Empire").element().closest(".sr-only")).not.toBeNull();
   expect(tip.getByText("Fixture Ability", { exact: true }).elements()).toHaveLength(1);
   await expect.element(tip.getByText("Fixture instructions")).toBeVisible();
   await expect.element(tip.getByText("Fixture quote")).toBeVisible();
 });
+
+test.each(["missing badge", "broken badge", "broken picture"] as const)(
+  "a %s leaves the card's facts visible",
+  async (missing) => {
+    if (missing === "missing badge") {
+      const ui = files[`/${UI}`];
+      serve({
+        ...files,
+        [`/${UI}`]: {
+          ...ui,
+          symbols: ui.symbols.filter(({ name }) => name !== "gwentBadgeDefault"),
+        },
+      });
+    }
+    await openCards();
+    await info("Fixture Archer").click();
+    const tip = hoverCard("Fixture Archer");
+    await expect.element(tip).toBeVisible();
+    if (missing !== "missing badge") {
+      const selector =
+        missing === "broken badge"
+          ? '[data-part="gwentBadgeDefault"] img'
+          : "[data-gwent-card] img";
+      tip.element().querySelector(selector)!.dispatchEvent(new Event("error"));
+    }
+    await expect.poll(() => tip.element().querySelector("[data-gwent-card]")).toBeNull();
+    expect(tip.element().querySelectorAll("img")).toHaveLength(
+      missing === "broken picture" ? 0 : 1,
+    );
+    expect(tip.getByText("Nilfgaardian Empire").element().closest(".sr-only")).toBeNull();
+    await expect.element(tip.getByText("7", { exact: true })).toBeVisible();
+    await expect.element(tip.getByText("Fixture instructions")).toBeVisible();
+  },
+);
 
 test("a long leader title keeps its break and fits the card on a 320 px phone in RTL", async () => {
   await page.viewport(320, 568);

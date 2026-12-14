@@ -1,6 +1,6 @@
 import { PopoverTitle } from "@ui-sdk/react/popover";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, use, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GwentCard, GwentFile, StringsFile } from "../data/schema.ts";
 import { plainGameText, textOf } from "../data/names.ts";
@@ -8,7 +8,8 @@ import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { SUB_TEXT } from "../ui/classes.ts";
 import { cardName, gameWord, questTitle } from "./checklist.ts";
-import { GwentCardFace } from "./GwentCardFace.tsx";
+import { GameUiContext } from "../ui/gameUi.tsx";
+import { cardParts, GwentCardFace } from "./GwentCardFace.tsx";
 
 interface CardFacts {
   readonly name: string;
@@ -175,9 +176,7 @@ export function GwentCardView(props: {
   );
 }
 
-// The full card in a popover: the item popover of a card's item and the checklist's hover card. The
-// card is drawn as the deck builder draws it; its facts stay for screen readers, as the card shows them
-// as the game's icons. An extract without card faces shows the picture and the facts.
+// Keep the text facts visible when an extract or a failed image leaves a gap in the face.
 export function GwentCardTip(props: {
   readonly card: GwentCard;
   readonly gwent: GwentFile;
@@ -185,6 +184,8 @@ export function GwentCardTip(props: {
 }): ReactNode {
   const { i18n } = useTranslation();
   const { card, gwent, strings } = props;
+  const ui = use(GameUiContext);
+  const [failed, setFailed] = useState<"picture" | "part">();
   const facts = cardFacts(card, gwent, strings, i18n.language);
   // A newline keeps the leader's break and separates the words in the bridge's textContent.
   const name = textOf(strings, card.nameStringId);
@@ -194,11 +195,23 @@ export function GwentCardTip(props: {
     </PopoverTitle>
   );
   const quote = facts.quote === undefined ? null : <p className={SUB_TEXT}>{facts.quote}</p>;
-  if (card.face !== undefined) {
+  if (
+    card.face !== undefined &&
+    card.picture !== undefined &&
+    failed === undefined &&
+    ui !== undefined &&
+    cardParts(card, card.face).every((part) => ui.symbols.has(part))
+  ) {
     return (
-      <div className="grid gap-2">
+      <div className="grid gap-2 wrap-anywhere">
         <div className="justify-self-center pt-1.75 pl-2.25">
-          <GwentCardFace card={card} face={card.face} title={title} />
+          <GwentCardFace
+            key={`${card.id}-${ui.pixelRatio}`}
+            card={card}
+            face={card.face}
+            title={title}
+            onFailure={setFailed}
+          />
         </div>
         <div className="sr-only">
           <CardFactList
@@ -220,11 +233,12 @@ export function GwentCardTip(props: {
     );
   }
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2 wrap-anywhere">
       <PopoverTitle render={<span className="text-w3-title" />}>{facts.name}</PopoverTitle>
-      {card.picture === undefined ? null : (
+      {card.picture === undefined || failed === "picture" ? null : (
         <img
           src={`${import.meta.env.BASE_URL}${card.picture.large}`}
+          onError={() => setFailed("picture")}
           alt=""
           decoding="async"
           width={152}
