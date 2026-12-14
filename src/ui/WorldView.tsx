@@ -112,6 +112,20 @@ const CARD_HEIGHT = { alone: 7.75, sharing: 11 } as const;
 // The completion meter under the counts (docs/ui.md section 6.16).
 const CARD_COMPLETION = 2.5;
 const SIDES: ReadonlyArray<Side> = ["right", "left", "bottom", "top"];
+// The painting and its eight neighbours, each mirrored across the edge it shares with it.
+const COLUMNS = [
+  ["-left-full", "-scale-x-100"],
+  ["left-0", ""],
+  ["left-full", "-scale-x-100"],
+] as const;
+const ROWS = [
+  ["-top-full", "-scale-y-100"],
+  ["top-0", ""],
+  ["top-full", "-scale-y-100"],
+] as const;
+const MIRRORS = COLUMNS.flatMap(([left, flipX]) =>
+  ROWS.map(([top, flipY]) => `${left} ${top} ${flipX} ${flipY}`),
+);
 // Tailwind's sm: below it the labels no longer fit at their minimum, so the map is a list as well.
 const SMALL = "(max-width: 39.99rem)";
 
@@ -323,7 +337,6 @@ export function WorldView(props: {
   const others = places.filter(({ hub }) => hub === undefined);
   const hits = hitBoxes(shown);
   const stage = fit(shown, hits, file.backdrop.box, widths, !small);
-  const [backdropX, backdropY] = file.backdrop.box;
   const src = (art: WorldArt): string => `${import.meta.env.BASE_URL}${artFile(art.files, ratio)}`;
   const opened = shown.find(({ hub }) => hub.hub === card?.hub);
   const summary = useSummary(opened?.hub, completion);
@@ -346,8 +359,8 @@ export function WorldView(props: {
           className="absolute inset-0 size-full object-cover brightness-50 blur-xl max-sm:hidden"
         />
         {/* The header sizes the space above the hubs. The painting reaches behind both rows. */}
-        <div className="max-sm:contents sm:flex sm:shrink-0 sm:items-start sm:pb-2">
-          <div className="relative z-30 shrink-0 px-2.5 pt-2.5 sm:w-82.5 sm:pe-0 lg:ms-12.5">
+        <div className="max-sm:contents sm:flex sm:shrink-0 sm:items-start sm:pb-2 sm:rtl:flex-row-reverse">
+          <div className="relative z-30 shrink-0 px-2.5 pt-2.5 sm:w-82.5 sm:pr-0 lg:ml-12.5">
             <SearchBox />
           </div>
           {/* Next in the tab order, as it is next at the top left. */}
@@ -355,25 +368,28 @@ export function WorldView(props: {
             <RegionList
               heading={t("home.otherRegions")}
               note={t("home.otherRegionsNote")}
-              className="absolute top-20 left-2.5 z-20 max-h-w3-world-list max-w-80 overflow-y-auto w3-scroll lg:left-15"
+              className="absolute top-18 left-0.5 z-20 max-h-w3-world-list max-w-84 overflow-y-auto p-2 w3-scroll w3-glass lg:left-13"
               items={others}
               completion={completion}
             />
           )}
-          <div className="pointer-events-none px-2.5 pt-2.5 text-center sm:z-10 sm:min-w-0 sm:flex-1">
-            <p className="text-w3-title uppercase w3-type-header w3-glow">{t("app.title")}</p>
-            <p className={`w3-world-hint ${HINT_LABEL}`}>{t("home.intro")}</p>
-            {completion.status === "loading" ? (
-              <MeterSpace />
-            ) : game === undefined || game.total === 0 ? null : (
-              <CompletionMeter
-                label={t("completion.gameMeter")}
-                caption={t("completion.game")}
-                found={game.found}
-                total={game.total}
-                className="mx-auto mt-1 w-full max-w-72"
-              />
-            )}
+          <div className="pointer-events-none pt-2.5 text-center max-sm:px-2.5 sm:z-10 sm:min-w-0 sm:flex-1">
+            {/* Glass keeps the intro readable over bright art (docs/ui.md section 6.16, Intro glass). */}
+            <div className="sm:mx-auto sm:-mb-2 sm:w-fit sm:max-w-full sm:px-2.5 sm:pb-2 sm:w3-glass">
+              <p className="text-w3-title uppercase w3-type-header w3-glow">{t("app.title")}</p>
+              <p className={`w3-world-hint ${HINT_LABEL}`}>{t("home.intro")}</p>
+              {completion.status === "loading" ? (
+                <MeterSpace />
+              ) : game === undefined || game.total === 0 ? null : (
+                <CompletionMeter
+                  label={t("completion.gameMeter")}
+                  caption={t("completion.game")}
+                  found={game.found}
+                  total={game.total}
+                  className="mx-auto mt-1 w-full max-w-72"
+                />
+              )}
+            </div>
           </div>
         </div>
         {/* Only a window too short for TARGET-sized hubs scrolls, and only up and down. */}
@@ -388,6 +404,24 @@ export function WorldView(props: {
               style={{ "--u": stage.u, "--h": stage.height, height: "var(--h)" }}
             >
               <div className="absolute" style={{ left: stage.left, top: stage.top }}>
+                {/* Mirrored copies continue the painting past its edges, so no band shows beside or
+                    above it (docs/ui.md section 6.16, Extension). */}
+                <div
+                  data-world-extension
+                  aria-hidden="true"
+                  className="absolute blur-md max-sm:hidden"
+                  style={placed(file.backdrop.box, stage.origin)}
+                >
+                  {MIRRORS.map((place) => (
+                    <img
+                      key={place}
+                      decoding="async"
+                      alt=""
+                      src={src(file.backdrop)}
+                      className={`absolute block size-full max-w-none ${place}`}
+                    />
+                  ))}
+                </div>
                 <div
                   className="w3-world-painting absolute"
                   style={placed(file.backdrop.box, stage.origin)}
@@ -399,15 +433,6 @@ export function WorldView(props: {
                     aria-hidden="true"
                     src={src(file.backdrop)}
                     className="block size-full"
-                  />
-                  <img
-                    ref={revealImage}
-                    decoding="async"
-                    alt=""
-                    aria-hidden="true"
-                    src={src(file.edge)}
-                    className="absolute block max-w-none"
-                    style={placed(file.edge.box, [backdropX, backdropY])}
                   />
                 </div>
               </div>
@@ -717,7 +742,7 @@ function RegionList(props: {
         {props.heading}
       </h2>
       {props.note === undefined ? null : (
-        <p className="mb-2.5 max-w-48 text-w3-sub w3-type-counter">{props.note}</p>
+        <p className="mb-2.5 max-w-46 text-w3-sub w3-type-counter">{props.note}</p>
       )}
       {/* One width for the list's buttons: the widest name's. */}
       <ul aria-labelledby={heading} className="inline-grid max-w-full gap-2.5">
