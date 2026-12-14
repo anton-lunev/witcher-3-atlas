@@ -76,6 +76,7 @@ const COMMUNITY_SUFFIX = ".w2comm";
 const NO_GUID = "00000000-00000000-00000000-00000000";
 const ROUND_ACROSS = 10;
 const GUARDIAN_METRES = 50;
+const GUARDIAN_SPREAD_METRES = 10;
 
 const decodePosition = Schema.decodeSync(WorldPosition);
 const decodeFeatureId = Schema.decodeSync(FeatureId);
@@ -855,32 +856,41 @@ export interface ResolvedSpawns {
 
 type FloorAt = (position: WorldPosition) => FloorId | undefined;
 
+type GuardRecord = { readonly draft: SpawnDraft; readonly spawn: Pick<MonsterSpawn, "floorId"> };
+
+// A wandering pack's wide area often covers a chest too: the guard area nearest the chest and any
+// within `GUARDIAN_SPREAD_METRES` of it, else the nearest spawns within `GUARDIAN_METRES`.
+function guardsOf(pin: Feature, candidates: ReadonlyArray<GuardRecord>): Array<GuardRecord> {
+  // Squared, so equal distances stay equal ties.
+  const squared = ({ draft: { position } }: GuardRecord): number =>
+    (position.x - pin.position.x) ** 2 + (position.y - pin.position.y) ** 2;
+  const containing = candidates.filter(
+    ({ draft: { guardBox } }) => guardBox !== undefined && contains(guardBox, pin.position),
+  );
+  const pool =
+    containing.length > 0
+      ? containing
+      : candidates.filter((candidate) => squared(candidate) <= GUARDIAN_METRES ** 2);
+  const nearest = Math.min(...pool.map(squared));
+  const limit =
+    containing.length > 0 ? (Math.sqrt(nearest) + GUARDIAN_SPREAD_METRES) ** 2 : nearest;
+  return pool.filter((candidate) => squared(candidate) <= limit);
+}
+
 function guardedTreasures(
-  records: ReadonlyArray<{
-    readonly draft: SpawnDraft;
-    readonly spawn: Pick<MonsterSpawn, "floorId">;
-  }>,
+  records: ReadonlyArray<GuardRecord>,
   pins: ReadonlyArray<Feature>,
   floorAt: FloorAt | undefined,
 ) {
   const links = new Map<SpawnDraft, [FeatureId, ...Array<FeatureId>]>();
   for (const pin of pins.toSorted(Order.mapInput(Order.String, (pin: Feature) => pin.id))) {
     const floorId = pin.floorId ?? floorAt?.(pin.position);
-    const candidates = records.filter(({ spawn }) => spawn.floorId === floorId);
-    const guards = candidates.filter(
-      ({ draft: { guardBox } }) => guardBox !== undefined && contains(guardBox, pin.position),
-    );
-    if (guards.length === 0) {
-      let nearestSquared = GUARDIAN_METRES ** 2;
-      for (const candidate of candidates) {
-        const { x, y } = candidate.draft.position;
-        const squared = (x - pin.position.x) ** 2 + (y - pin.position.y) ** 2;
-        if (squared > nearestSquared) continue;
-        if (squared < nearestSquared) guards.length = 0;
-        nearestSquared = squared;
-        guards.push(candidate);
-      }
-    }
+    const onFloor = (id: FloorId | undefined) =>
+      records.filter(({ spawn }) => spawn.floorId === id);
+    // The chest's own floor first; a guard area's spawn often has no floor where a chest on a ruin's
+    // upper level has one.
+    let guards = guardsOf(pin, onFloor(floorId));
+    if (guards.length === 0 && floorId !== undefined) guards = guardsOf(pin, onFloor(undefined));
     for (const { draft } of guards) {
       const ids = links.get(draft);
       if (ids === undefined) links.set(draft, [pin.id]);

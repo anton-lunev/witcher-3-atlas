@@ -268,7 +268,7 @@ const regionInput = {
   worldDirs: fixtureRegion.worldDirs,
 };
 
-test("a treasure links every guard area covering it, otherwise only the nearest spawn within 50 m", () => {
+test("a treasure links the nearest guard area covering it and any within 10 m of that, otherwise the nearest spawn within 50 m", () => {
   const shared = feature("shared", "BossAndTreasure", 40, 30);
   const wolvesOnly = feature("far_centre", "BossAndTreasure", 5, 5);
   const nearest = feature("nearest", "BossAndTreasure", 0, 35);
@@ -283,7 +283,7 @@ test("a treasure links every guard area covering it, otherwise only the nearest 
   });
   expect(result.spawns.map(({ id, guards }) => [id, guards])).toEqual([
     ["fixture-land/Encounter/fixture_ga_hag", [edge.id, shared.id, tie.id]],
-    ["fixture-land/Encounter/fixture_ga_wolves_inner", [wolvesOnly.id, shared.id]],
+    ["fixture-land/Encounter/fixture_ga_wolves_inner", [wolvesOnly.id]],
     ["fixture-land/Encounter/fixture_poe", [nearest.id, tie.id]],
   ]);
   expect(sourceRow(coverage.build("fixture"), "monster-guardians", fixtureRegion.id)).toMatchObject(
@@ -295,7 +295,7 @@ test("a treasure links every guard area covering it, otherwise only the nearest 
   );
 });
 
-test("a treasure only matches guard areas and nearby spawns on its own floor", () => {
+test("a treasure matches spawns on its own floor first, then spawns with no floor, never another floor", () => {
   const cellar = feature("cellar", "BossAndTreasure", 5, 5, { z: -4 });
   const upstairs = feature("upstairs", "BossAndTreasure", 0, 35, { z: 4 });
   const floor = Schema.decodeSync(FloorId);
@@ -308,7 +308,10 @@ test("a treasure only matches guard areas and nearby spawns on its own floor", (
     },
   });
   expect(result.spawns.flatMap(({ id, guards }) => (guards ?? []).map((pin) => [id, pin]))).toEqual(
-    [["fixture-land/Encounter/fixture_poe", cellar.id]],
+    [
+      ["fixture-land/Encounter/fixture_ga_hag", upstairs.id],
+      ["fixture-land/Encounter/fixture_poe", cellar.id],
+    ],
   );
 });
 
