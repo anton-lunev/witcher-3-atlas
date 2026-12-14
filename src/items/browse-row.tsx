@@ -1,10 +1,10 @@
 import { lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
-import type { ItemId, StringId } from "../data/schema.ts";
+import type { ItemId, SearchFile, StringId } from "../data/schema.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { type GearRow, rankedRow } from "./gear-for-level.ts";
 import { equippedAtom, levelAtom } from "./equipped-gear.ts";
 import { type CatalogRow, withCatalogStrings } from "./catalog-browse.ts";
-import { useItemCatalog } from "./useItemCatalog.ts";
+import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
 import type { RowName } from "./row-names.ts";
 import type { TFunction } from "i18next";
 import { type ReactNode, useId } from "react";
@@ -24,6 +24,8 @@ import {
 import { type LootWays, creatureCount, withoutQuestLoot } from "./loot-ways.ts";
 import { chooseLabel, distinctionLine, levelText, type RowWords } from "./row-label.ts";
 import type { RegionTotal } from "./sources.ts";
+
+const DIAGRAM = "crafting_schematic";
 
 // The hook's own type runs too deep for the compiler with this many keys.
 type T = TFunction;
@@ -110,6 +112,26 @@ interface ListedItem extends ItemLook, ItemLevels {
   readonly nameStringId: StringId;
 }
 
+// A diagram compares the item it crafts, so its card pairs with that slot's equipped piece.
+function craftedCategory(
+  item: ListedItem,
+  file: SearchFile,
+  catalog: ItemCatalogState,
+): string | undefined {
+  if (item.category !== DIAGRAM) return undefined;
+  const index = file.items.findIndex((entry) => entry.nameStringId === item.nameStringId);
+  const product =
+    index < 0 ? undefined : file.items.find((entry) => entry.crafted?.includes(index));
+  if (product?.category !== undefined || catalog._tag !== "ready") return product?.category;
+  const diagrams = new Set(
+    catalog.catalog.items
+      .filter((each) => each.nameStringId === item.nameStringId)
+      .map((each) => each.id),
+  );
+  return catalog.catalog.items.find((each) => each.craftedBy?.some((id) => diagrams.has(id)))
+    ?.category;
+}
+
 function BrowseTip(
   props: { readonly words: RowWords } & (
     | { readonly item: ListedItem; readonly gear: GearRow | undefined }
@@ -164,6 +186,7 @@ function BrowseTip(
       item={definition ? { ...item, ...definition } : item}
       strings={strings}
       gear={gear}
+      span={item}
     />
   );
 }
@@ -184,9 +207,11 @@ export function BrowseRowButton(props: {
 }): ReactNode {
   const { item, name, rowName, words, gear } = props;
   const { t } = words;
-  const worn = useAtomValue(equippedAtom(item.category ?? ""));
+  const catalog = useItemCatalog(props.catalog === true);
+  const own = useAtomValue(equippedAtom(item.category ?? ""));
+  const crafted = useAtomValue(equippedAtom(craftedCategory(item, words.file, catalog) ?? ""));
+  const worn = own ?? crafted;
   const badgesId = useId();
-      span={item}
   const detailId = useId();
   const distinction = distinctionLine(rowName.distinction, words, true);
   const title = distinction ? t("items.browse.distinctName", { name, distinction }) : name;

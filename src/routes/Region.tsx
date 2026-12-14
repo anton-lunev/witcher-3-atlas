@@ -1971,7 +1971,7 @@ function RegionPage(): ReactNode {
           }
           items={
             hasItems ? (
-              <LeftBox>
+              <LeftBox itemFrame>
                 <div className="max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-y-contain p-2 w3-scroll">
                   {browser(itemsShown)}
                 </div>
@@ -2401,9 +2401,10 @@ export function Region(): ReactNode {
 }
 
 // The left panel's frame, at the legend's width and height (docs/ui.md section 9.2).
-function LeftBox(props: { readonly children: ReactNode }): ReactNode {
+function LeftBox(props: { readonly children: ReactNode; readonly itemFrame?: boolean }): ReactNode {
   return (
     <div
+      data-item-frame={props.itemFrame ? "" : undefined}
       className={`${PANEL_GLASS} relative max-h-w3-legend-desktop w-(--spacing-w3-legend-wide) overflow-hidden`}
     >
       {props.children}

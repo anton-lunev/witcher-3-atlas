@@ -351,12 +351,31 @@ test("hover shows the candidate, gains, losses, set and the actual saved copy in
     tip.getByText("Sentinel", { exact: true }).element().getBoundingClientRect().right,
   );
   const box = tip.element().getBoundingClientRect();
-  expect(box.left).toBeGreaterThanOrEqual(
-    row("Sentinel").element().getBoundingClientRect().right - 1,
-  );
+  // Beside the panel's frame, not over its border (docs/ui.md 6.25.1).
+  const frame = row("Sentinel").element().closest("[data-item-frame]")!.getBoundingClientRect();
+  expect(Math.abs(box.left - (frame.right + 4))).toBeLessThanOrEqual(0.5);
   expect(box.right).toBeLessThanOrEqual(innerWidth);
+  const [candidate, saved] = tip.getByRole("region").elements();
+  expect(saved).toHaveAccessibleName("Equipped");
+  const width = (el: Element | undefined) => el!.getBoundingClientRect().width;
+  expect(Math.abs(width(candidate) - width(saved))).toBeLessThanOrEqual(0.5);
+  const firstStat = (el: Element | undefined) =>
+    el!.querySelector("dt")!.getBoundingClientRect().top;
+  expect(Math.abs(firstStat(candidate) - firstStat(saved))).toBeLessThanOrEqual(0.5);
   await equipped.hover();
   await expect.element(tip).toBeVisible();
+});
+
+test("a diagram's card pairs with the equipped piece its crafted item compares against", async () => {
+  await compareSave();
+  await open(gearFiles(generated));
+  await page.viewport(1280, 900);
+  await button("All items").click();
+  await panel().getByRole("searchbox").fill("Random diagram");
+  await row("Random diagram").hover();
+  const tip = card("Random diagram");
+  await expect.element(tip.getByRole("heading", { name: "Equipped" })).toBeVisible();
+  await expect.element(tip.getByRole("region", { name: "Equipped" })).toBeVisible();
 });
 
 test("All items and mapped items show the saved comparison at the chosen level", async () => {
@@ -470,7 +489,7 @@ test("the preview follows focus and hover without leaving an old card or moving 
 test("a short window keeps both cards inside the right edge with room to scroll", async () => {
   await compareSave();
   await open(gearFiles(generated));
-  await page.viewport(1280, 360);
+  await page.viewport(1280, 280);
   const line = row("Sentinel").element().closest("li")!;
   const tab = line.closest<HTMLElement>('[role="tabpanel"]')!;
   Object.assign(tab.style, { left: "auto", right: "0" });
@@ -484,8 +503,19 @@ test("a short window keeps both cards inside the right edge with room to scroll"
   expect(box.right).toBeLessThanOrEqual(line.getBoundingClientRect().left + 1);
   expect(box.top).toBeGreaterThanOrEqual(0);
   expect(box.bottom).toBeLessThanOrEqual(innerHeight);
-  const scroll = tip.getByRole("region").element();
-  expect(scroll.scrollWidth).toBeLessThanOrEqual(scroll.clientWidth);
+  const [candidate, saved] = tip.getByRole("region").elements();
+  for (const scroll of [candidate!, saved!]) {
+    expect(scroll.scrollWidth).toBeLessThanOrEqual(scroll.clientWidth);
+    expect(scroll.getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight);
+  }
+  // Each card scrolls on its own: reading down the candidate keeps the saved copy's name in view.
+  expect(candidate!.scrollHeight).toBeGreaterThan(candidate!.clientHeight);
+  candidate!.scrollTop = candidate!.scrollHeight;
+  expect(saved!.scrollTop).toBe(0);
+  const savedName = tip.getByText("Fixture Sword", { exact: true }).element();
+  expect(savedName.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    saved!.getBoundingClientRect().top,
+  );
   await tip.getByText("199", { exact: true }).hover();
   await expect.element(tip).toBeVisible();
 });

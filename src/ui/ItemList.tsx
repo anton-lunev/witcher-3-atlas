@@ -110,6 +110,8 @@ const ItemTips = createContext<Tips | undefined>(undefined);
 const TIP_REM = 18;
 const TIP_EDGE_PX = 12;
 const SCROLL_BOX = "[data-item-details]";
+// A box that scrolls ends in `pb-0.5`: the last line's box is 1 px taller than the line (docs/ui.md §12).
+const SCROLL_CARD = "min-h-0 overflow-y-auto overscroll-contain pb-0.5 w3-scroll";
 
 // The card the list stands in; a list outside a card is its own frame.
 const frameOf = (list: HTMLElement | null): HTMLElement | null =>
@@ -182,8 +184,9 @@ export function ItemPopover(props: {
   const [open, setOpen] = useState<false | "hover" | "press">(false);
   const [anchor] = useState(() => ({
     getBoundingClientRect: (): DOMRect => {
-      const outer = frameOf(props.tips?.list.current ?? null)?.getBoundingClientRect();
-      const row = trigger.current?.closest("li")?.getBoundingClientRect();
+      const line = trigger.current?.closest("li") ?? null;
+      const outer = frameOf(props.tips?.list.current ?? line)?.getBoundingClientRect();
+      const row = line?.getBoundingClientRect();
       if (outer === undefined || row === undefined) return row ?? outer ?? new DOMRect();
       return new DOMRect(outer.left, row.top, outer.width, row.height);
     },
@@ -217,48 +220,74 @@ export function ItemPopover(props: {
       />
     );
   const paired = !!comparison;
-  const layout =
-    wide && paired
-      ? "w-[36.5rem] has-[[data-comparison]]:w-[48.5rem] data-[side=left]:[&>div]:flex-row-reverse"
-      : "w-72 has-[[data-comparison]]:w-120";
+  const besides = wide && paired;
+  const layout = besides
+    ? "w-[48.5rem] data-[side=left]:[&>div]:flex-row-reverse"
+    : "w-72 has-[[data-comparison]]:w-120";
+  // Side by side, each card scrolls on its own, so the candidate stays in view (docs/ui.md 6.25.1).
+  const card = `${SCROLL_CARD} relative min-w-0 flex-1 basis-0 w3-frame w3-glass p-3`;
   // A catalogue page has 100 triggers. Mount only the hovered or pressed card’s content.
   const content = (!selection || open) && (
     <PopoverContent
       {...(props.tips || !open ? {} : { container: document.body })}
       anchor={anchor}
       side={side}
-      sideOffset={selection ? 0 : 4}
+      sideOffset={4}
       align="start"
       collisionPadding={8}
       initialFocus={selection && open === "hover" ? "none" : SCROLL_BOX}
       className={`z-50 flex max-h-[calc(100dvh-1rem)] max-w-[min(var(--available-width),calc(100vw-2rem))] flex-col text-w3-body w3-type-counter ${layout} ${paired ? "" : "w3-frame w3-glass p-3"} ${props.tips ? "" : "data-[side=top]:max-h-(--available-height) data-[side=bottom]:max-h-(--available-height)"}`}
     >
-      <div
-        ref={scroll}
-        data-item-details=""
-        role="region"
-        aria-label={t("catalog.itemDetails")}
-        tabIndex={0}
-        className={`min-h-0 overflow-y-auto overscroll-contain pb-0.5 w3-scroll ${paired ? "flex items-start gap-2" : ""} ${wide ? "" : "flex-col"}`}
-      >
-        <OpenItem value={visit}>
-          {paired ? (
-            <>
-              <div className="relative flex w-full min-w-0 flex-col w3-frame w3-glass p-3">
-                {props.tip}
-                {action}
-              </div>
-              <div
-                className={`relative grid min-w-0 gap-2 w3-frame w3-glass p-3 ${wide ? "w-72 shrink-0" : "w-full"}`}
-              >
-                {comparison}
-              </div>
-            </>
-          ) : (
-            props.tip
-          )}
-        </OpenItem>
-      </div>
+      {besides ? (
+        <div className="flex min-h-0 gap-2">
+          <OpenItem value={visit}>
+            <div
+              ref={scroll}
+              data-item-details=""
+              role="region"
+              aria-label={t("catalog.itemDetails")}
+              tabIndex={0}
+              className={`grid content-start gap-2 ${card}`}
+            >
+              {props.tip}
+              {action}
+            </div>
+            <div
+              role="region"
+              aria-label={t("items.equipped")}
+              tabIndex={0}
+              className={`grid content-start gap-2 ${card}`}
+            >
+              {comparison}
+            </div>
+          </OpenItem>
+        </div>
+      ) : (
+        <div
+          ref={scroll}
+          data-item-details=""
+          role="region"
+          aria-label={t("catalog.itemDetails")}
+          tabIndex={0}
+          className={`${SCROLL_CARD} ${paired ? "flex flex-col items-start gap-2" : ""}`}
+        >
+          <OpenItem value={visit}>
+            {paired ? (
+              <>
+                <div className="relative flex w-full min-w-0 flex-col w3-frame w3-glass p-3">
+                  {props.tip}
+                  {action}
+                </div>
+                <div className="relative grid w-full min-w-0 gap-2 w3-frame w3-glass p-3">
+                  {comparison}
+                </div>
+              </>
+            ) : (
+              props.tip
+            )}
+          </OpenItem>
+        </div>
+      )}
       {paired ? null : action}
     </PopoverContent>
   );
@@ -508,6 +537,8 @@ export interface SavedCopy {
 export function Facts(props: {
   readonly gear?: GearRow | undefined;
   readonly saved?: SavedCopy | undefined;
+  // The levels of the row the card belongs to, which may stand for several same-name definitions.
+  readonly span?: ItemLevels | undefined;
   readonly comparisonOnly?: boolean;
   readonly listing?: SearchItem | undefined;
   readonly stock?: boolean | undefined;
@@ -537,8 +568,6 @@ export function Facts(props: {
   const main = saved?.main?.attribute ?? gear?.item.gear?.stat;
   const stats = main
     ? lines.toSorted((a, b) => Number(b.attribute === main) - Number(a.attribute === main))
-  // The levels of the row the card belongs to, which may stand for several same-name definitions.
-  readonly span?: ItemLevels | undefined;
     : lines;
   const label = (id: StringId | undefined, fallback: string) =>
     plainGameText(textOf(strings, id) ?? fallback);
@@ -687,6 +716,11 @@ function RefLine(props: {
   );
 }
 
+export interface ItemLevels {
+  readonly level?: number | undefined;
+  readonly levelMax?: number | undefined;
+}
+
 export interface ItemLook {
   readonly icon?: ItemIconFile | undefined;
   readonly quality?: number | undefined;
@@ -699,6 +733,7 @@ export function ItemTip(props: {
   readonly item?: ItemLook | undefined;
   readonly strings?: StringsFile | undefined;
   readonly gear?: GearRow | undefined;
+  readonly span?: ItemLevels | undefined;
   readonly saved?: SavedCopy;
   readonly secondary?: boolean;
 }): ReactNode {
@@ -716,11 +751,6 @@ export function ItemTip(props: {
   const detailsResult = useOptionalDataAtom(
     path !== undefined && item?.category !== CARD_ITEM,
     itemDetailsAtom(path ?? ""),
-export interface ItemLevels {
-  readonly level?: number | undefined;
-  readonly levelMax?: number | undefined;
-}
-
   );
   if (loot === undefined) return <p role="status">{t("catalog.loading")}</p>;
   if (props.id !== undefined && item?.category === CARD_ITEM)
@@ -733,12 +763,10 @@ export interface ItemLevels {
   const kind =
     textOf(strings, detail?.typeStringId) ??
     (props.item?.category && categoryName(browseCategory(props.item.category), t));
-  readonly span?: ItemLevels | undefined;
   const grade =
     textOf(strings, rarity) ?? (props.item && quality ? qualityName(quality, t) : undefined);
   return (
     <div className="grid min-w-0 gap-2 wrap-anywhere">
-      {props.saved ? <h4 className={SECTION_HEADING}>{t("items.equipped")}</h4> : null}
       <div className="flex items-start gap-3">
         <ItemIcon icon={item?.icon} large />
         <div className="grid min-w-0">
@@ -746,6 +774,10 @@ export interface ItemLevels {
           {kind && <span className={SUB_TEXT}>{plainGameText(kind)}</span>}
           {grade && <span className={SUB_TEXT}>{plainGameText(grade)}</span>}
         </div>
+        {/* Beside the name, so the two cards' stat rows start at one height. */}
+        {props.saved ? (
+          <h4 className={`ms-auto shrink-0 ${SECTION_HEADING}`}>{t("items.equipped")}</h4>
+        ) : null}
       </div>
       {path !== undefined && details === undefined ? (
         <p role="status">
@@ -759,6 +791,7 @@ export interface ItemLevels {
       ) : (
         <Facts
           gear={props.gear}
+          span={props.span}
           saved={props.saved}
           stock={tips?.stock}
           facts={detail}
@@ -791,7 +824,6 @@ export interface ItemLevels {
 function CardTip(props: {
   readonly item: ItemId;
   readonly strings: StringsFile | undefined;
-          span={props.span}
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const result = useDataAtom(gwentAtom);
