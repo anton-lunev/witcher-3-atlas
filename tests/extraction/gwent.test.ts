@@ -1,5 +1,6 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { GwentFile, type GwentCardType } from "../../src/data/schema.ts";
+import { GwentCard, GwentFile, type GwentCardType } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import {
   abilityKey,
@@ -335,6 +336,18 @@ test("the ability key follows the card view: row, weather, unit effects, agile, 
   expect(key(["Creature", "Melee"])).toBeUndefined();
   expect(key(["Leader"], ["CP_CLEAR_WEATHER"])).toBe("gwint_card_tooltip_ldr_clear_weather");
   expect(key(["Leader"])).toBeUndefined();
+});
+
+test("old Gwent files still decode, but unknown face frames do not", () => {
+  const { face, ...unit } = Schema.encodeSync(GwentCard)(card("fixture_hero")!);
+  const decode = Schema.decodeUnknownSync(GwentFile);
+  const file = Schema.encodeSync(GwentFile)(gwent);
+  expect(decode({ ...file, cards: [unit] }).cards[0]?.face).toBeUndefined();
+  for (const field of ["badge", "row", "ability"]) {
+    expect(() =>
+      decode({ ...file, cards: [{ ...unit, face: { ...face, [field]: "unknown" } }] }),
+    ).toThrow();
+  }
 });
 
 test("each card's face names the deck builder's badge, row icon and ability icon", () => {
