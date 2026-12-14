@@ -2,8 +2,15 @@
 // of an item that its definition holds, written in `ITEM_DETAIL_SHARDS` files under `data/items/`.
 import { join } from "node:path";
 import { Order, Schema } from "effect";
-import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
 import {
+  ITEM_DETAIL_SHARDS,
+  OTHER_METAL,
+  itemShard,
+  itemStat,
+  rounded,
+} from "../../src/data/item-details.ts";
+import {
+  type AbilityStat,
   type ItemCraft,
   ItemDetailsFile,
   type ItemFacts,
@@ -12,13 +19,14 @@ import {
   type ItemRef,
   ItemSetTag,
   type ItemStat,
+  type LootFile,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import { decodeItemId } from "./ids.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
 import { PRIMARY, levelFacts } from "./item-levels.ts";
 import { type SetAbilities, itemSet, readSetAbilities } from "./item-sets.ts";
-import { stableJson } from "./json.ts";
+import { byKey, stableJson } from "./json.ts";
 import { type ItemDraft, type LootIndex, kindKey, kindStringId } from "./loot.ts";
 import { expansionOf } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
@@ -34,11 +42,6 @@ const NOT_STATS: ReadonlySet<string> = new Set([
 ]);
 /** The attribute types summed into a stat; `mult` scales another attribute and has no line. */
 const SUMMED: ReadonlySet<string> = new Set(["base", "add", ""]);
-/** The primary stat a sword of the other metal carries only as a placeholder (`GetItemPrimaryStat`). */
-const OTHER_METAL: ReadonlyMap<string, string> = new Map([
-  ["steelsword", "SilverDamage"],
-  ["silversword", "SlashingDamage"],
-]);
 /** Categories whose tooltip shows no description (`GetBaseItemData`, guiTooltipComponent.ws). */
 const NO_DESCRIPTION: ReadonlySet<string> = new Set([
   "steelsword",
@@ -63,13 +66,24 @@ const isSetTag = Schema.is(ItemSetTag);
 const encodeDetails = Schema.encodeSync(ItemDetailsFile);
 const decodeDetails = Schema.decodeSync(ItemDetailsFile);
 
-// A fraction is stored as 0.15 and shown as "15 %": resistances, chances, multipliers and bonuses
-// by name, any other value under 1 that is not whole (`AddItemStats`, guiTooltipComponent.ws).
-const PERCENT_NAME = /_perc$|chance|_mult$|bonus|lifesteal|focus_gain/;
-const isPercent = (name: string, min: number, max: number): boolean =>
-  PERCENT_NAME.test(name) ||
-  [min, max].every((value) => Math.abs(value) < 1 && !Number.isInteger(value));
-const rounded = (value: number): number => Math.round(value * 1000) / 1000;
+function savedAbilities(
+  context: ExtractContext,
+  index: LootIndex,
+): NonNullable<LootFile["abilities"]> {
+  return [...(index.abilities ?? [])]
+    .filter(([name]) => /^(autogen_|MA_|quality_magical_)/.test(name))
+    .toSorted(byKey)
+    .map(([name, attributes]) => [
+      name,
+      attributes.flatMap(({ name: attribute, type, min, max }): ReadonlyArray<AbilityStat> => {
+        if (NOT_STATS.has(attribute) || !(SUMMED.has(type) || type === "mult")) return [];
+        const nameStringId = context.useKey(`attribute_name_${attribute.toLowerCase()}`);
+        if (nameStringId === undefined) return [];
+        const part = type === "" ? "base" : type;
+        return [{ attribute, nameStringId, [part]: { min, max: Math.max(min, max) } }];
+      }),
+    ]);
+}
 
 /** The stat lines, level, weight and set bonuses of `item` from its definition and base abilities. */
 function itemFacts(
@@ -120,15 +134,7 @@ function itemFacts(
     .flatMap(([name, { min, max }]): ReadonlyArray<ItemStat> => {
       const nameStringId = context.useKey(`attribute_name_${name.toLowerCase()}`);
       if (nameStringId === undefined) return [];
-      return [
-        {
-          attribute: name,
-          nameStringId,
-          min: rounded(min),
-          max: rounded(Math.max(min, max)),
-          ...(isPercent(name, min, max) ? { percent: true as const } : {}),
-        },
-      ];
+      return [itemStat(name, nameStringId, min, max)];
     });
   const category = definition.tags.includes(SECONDARY_TAG) ? "secondary" : item.category;
   const typeStringId = context.useKey(kindKey(category));
@@ -210,6 +216,7 @@ export function craftedItems(index: LootIndex, items: Iterable<string>): Readonl
 interface ItemDetailsBuilt {
   readonly details: ReadonlyArray<string>;
   readonly labels: ItemLabels;
+  readonly abilities: NonNullable<LootFile["abilities"]>;
   readonly browse: ReadonlyMap<string, BrowseFacts>;
 }
 
@@ -285,6 +292,7 @@ export function buildItemDetails(
   const weight = context.useKey("attribute_name_weight");
   return {
     details,
+    abilities: savedAbilities(context, index),
     browse,
     labels: {
       ...(requiredLevel === undefined ? {} : { requiredLevel }),

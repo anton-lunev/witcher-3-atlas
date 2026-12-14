@@ -1577,6 +1577,10 @@ What the game's inventory tooltip shows of an item that its definition holds (`t
 - **Browse facts** (2026-12-11, for the Items tab, Search index below). `category` is the definition's category (`secondary` for an item tagged `SecondaryWeapon`, as Type), `setTag` the first of the eight set tags the definition carries (Set bonuses, plus `ViperSet`), and `expansion` the definition's folder (`dlc/ep1/` `hearts-of-stone`, `dlc/bob/` `blood-and-wine`), absent for the base game.
 - **Not shown.** The item's enchantment slots.
 
+**Equipped items (2026-12-13).** The Items tab already loads `data/loot.<hash>.json`. Its optional `abilities` table pairs each `autogen_*`, `MA_*` and `quality_magical_*` name in the item definitions with its named stat contributions. This includes `autogen_fixed_*`. An ability with no visible stats has an empty list. A missing ability makes the copy's stats unknown. In the synthetic fixture the six entries take 620 bytes as a JSON array (213 bytes gzipped on its own).
+
+`equippedStats` starts with the item detail's stat lines. For the scaling attribute, a saved autogen base replaces the tooltip's generated range. Each saved contribution counts once per occurrence in the slot's copy (Save files, Inventory). At each end of a range, untyped and `base` values join the definition value, `mult` scales the sum by 1 plus the total multiplier, then `add` applies. A multiplier alone has no line. The fixture armour with a base of 25 and fourteen increments of 5 gives 95, even though its tooltip estimates 175–195 for a world drop.
+
 | Measure | Build 5.0.0.1145604 |
 |---|---|
 | Files; bytes | 64; 1,481,117, 260,099 gzip in all; one file 5,680 B gzip at most, 4,116 B median (before the catalogue: 32; 913,975, 6,431 B gzip at most, 4,810 B median) |
@@ -2907,7 +2911,7 @@ An item, from its start:
 
 **Slots.** The store's `PORP itemSlots` of type `array:2,0,SItemUniqueId` holds a u32 count, 32 in every save (one per `EEquipmentSlots` value, `itemsTypes.ws`), then per slot a byte and a CR2W property list up to a u16 0. A filled slot's list holds `value`, a `Uint32` unique ID; an empty slot's list is empty. Geralt's filled slots are among `EES_SilverSword` to `EES_SkillMutagen4` and `EES_Potion3`, `EES_Potion4`; the horse manager's among `EES_HorseBlinders` to `EES_HorseTrophy`. Every filled slot of the 102 inventories names an item of the same inventory.
 
-The snapshot keeps each item's name and quantity, and each filled slot's name (the enum name without `EES_`, in lower camel case) with the name of its item. Durability, enhancements, abilities, tags and dyes are read past, not kept.
+The snapshot keeps each item's name and quantity, and each filled slot's name (the enum name without `EES_`, in lower camel case) with the name of its item. Since 2026-12-13, `equipped[].abilities` holds pairs of ability name and occurrence count for the copy matched by unique ID within that inventory. An empty list means the item has no added abilities. Older snapshots lack the field. The reader skips the separate ability names inside enhancements, along with durability, tags and dyes.
 
 **Not read.** `facts` (8,566 facts in 385 KB), `community`, `questSystem`, the world entity stores apart from the level scan and the two inventories, and the sidecar `.json` and `.png`. The `.json` exists only from version 66. It holds the build, the versions, the platform and the mod list, and no progress or time. Its repeated `mod` keys make it lossy under `JSON.parse`.
 
