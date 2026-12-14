@@ -2540,6 +2540,8 @@ test("the bridge's names in a bestiary preview stay the same", async () => {
   await openApp("/fixture-land");
   await showTab("bestiary");
   const name = "Fixture Wolf";
+  // A row closes its preview when the mouse leaves it; an earlier test can leave the mouse over one.
+  await userEvent.unhover(page.getByRole("region", { name: en.monster.browse.library }));
   await press(fill(en.monster.full.preview, { name }));
   const open = fill(en.monster.full.openPreview, { name });
   await expect.element(page.getByRole("button", { name: open })).toBeVisible();

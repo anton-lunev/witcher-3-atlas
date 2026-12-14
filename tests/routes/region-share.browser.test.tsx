@@ -307,7 +307,8 @@ for (const [width, height] of [
       await openPage(url);
       const control = button(name);
       await expect.element(control).toBeVisible();
-      const close = control.element().nextElementSibling!;
+      // Each header button keeps its tooltip beside it, so the × is the next button.
+      const close = control.element().parentElement!.querySelector(":scope > button:last-of-type")!;
       expect(close.getAttribute("aria-label")).toContain(
         en.items.closeLabel.split("{{")[0]!.trim(),
       );

@@ -21,9 +21,11 @@ export function NumberField(props: {
       value={props.value}
       {...(props.min === undefined ? {} : { min: props.min })}
       {...(props.max === undefined ? {} : { max: props.max })}
-      {...(props.className === undefined || props.caption !== undefined
-        ? {}
-        : { className: props.className })}
+      {...(props.caption !== undefined
+        ? { className: "min-w-0" }
+        : props.className === undefined
+          ? {}
+          : { className: props.className })}
       onValueChange={(value) => props.onValueChange(value)}
     >
       <NumberInputGroup className={FIELD_FRAME}>

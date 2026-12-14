@@ -18,6 +18,7 @@ const INSET = 8;
 const TOOLS = 6;
 const BLOCK = 10;
 const RULE = 4;
+const HEADING = 4;
 const CONTENT = "h2, h3, p.w3-type-counter, ul";
 
 beforeEach(async () => {
@@ -129,7 +130,11 @@ test.each(TABS)(
     const rows = rowsOf(tools);
     rows.slice(1).forEach((row, index) => {
       const bottom = Math.max(...(rows[index] ?? []).map((tool) => box(tool).bottom));
-      const top = box(row[0] ?? panel).top;
+      // A level field's caption sits one heading gap above it and starts the row (docs/ui.md 6.25).
+      const caption = row[0]?.parentElement?.previousElementSibling;
+      const captioned = caption?.matches("span[aria-hidden=true]") === true;
+      if (captioned) near(box(row[0]!).top - box(caption!).bottom, HEADING, "caption gap");
+      const top = box(captioned ? caption! : (row[0] ?? panel)).top;
       const gap = ruledBetween(panel, bottom, top) ? 2 * RULE + 1 : TOOLS;
       near(top - bottom, gap, `gap above ${row[0]?.textContent}`);
     });
@@ -724,9 +729,10 @@ test.each([
   near(box(section).left - box(aside).left, BLOCK, "side panel inset");
 });
 
-// One popup frame for every list; row heights stay per list until the owner picks one (S4 plan).
+// One popup frame for every list; every row is a control's height but the region menu's (owner,
+// 2026-12-14, menu row height A).
 test.each([
-  ["desktop", { region: 48, language: 32, actions: CONTROL, option: CONTROL }],
+  ["desktop", { region: 48, language: CONTROL, actions: CONTROL, option: CONTROL }],
   ["touch", { region: 48, language: 44, actions: 44, option: 44 }],
 ] as const)("every list opens in one frame with its own row height on %s", async (mode, rows) => {
   if (mode === "touch") await touch();
