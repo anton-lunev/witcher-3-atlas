@@ -25,6 +25,8 @@ test("only named arguments of actual calls count, including nested item lookups"
       "AddItemCraftedAbility(id, theGame /* bonus */ . params . REPAIR);",
       "AddItemCraftedAbility(id, abilities[i]);",
       "AddItemCraftedAbility(id, roll, 'unrelated');",
+      "AddItemCraftedAbility(item, theGame.params.GetRandomMasterworkArmorAbility(), true);",
+      "AddItemCraftedAbility(item, theGame.params.GetRandomMagicalGlovesAbility(), true);",
     ].join("\r\n"),
     "// default REPAIR = 'unused';\ndefault REPAIR /* kit */ = 'repair';",
   );
@@ -37,6 +39,7 @@ test.each([
   "AddItemCraftedAbility(id, 'prefix' + suffix);",
   "AddItemCraftedAbility(id, theGame.params.UNKNOWN);",
   "AddItemCraftedAbility(id, lookup('other'));",
+  "AddItemCraftedAbility(id, theGame.params.GetOtherAbility());",
   "AddItemCraftedAbility(id, theGame.params.REPAIR + suffix);",
   "AddItemCraftedAbility(id, 'unfinished';",
   "AddItemCraftedAbility(id);",

@@ -88,7 +88,10 @@ export function readCraftedAbilities(game: Pick<Game, "root">): CraftedAbilities
       const expression = arg.join("");
       const constant = /^theGame\.params\.(\w+)$/.exec(expression)?.[1];
       if (constant) names.add(param(constant));
-      // Runtime variables include random rolls, covered by the families in item-details.ts.
+      // Runtime variables and the params' GetRandom…Ability() rolls (their lists hold only MA_
+      // abilities) are covered by the families in item-details.ts.
+      else if (/^theGame\.params\.GetRandom(?:Masterwork|Magical)\w*Ability\(\)$/.test(expression))
+        continue;
       else if (
         expression.startsWith("theGame.params") ||
         !/^[a-zA-Z_]\w*(?:\.\w+|\[\w+\])*$/.test(expression)
