@@ -77,7 +77,7 @@ export function FilterSection(props: {
             aria-label={t("filters.groupToggle", { name, id })}
             pressed={props.shown}
             disabled={props.disabled === true}
-            className={`${HEADER_BUTTON} ${STATE_COLUMN} text-w3-label disabled:cursor-default disabled:text-w3-disabled`}
+            className={`${HEADER_BUTTON} ${STATE_COLUMN} text-w3-label data-disabled:cursor-default data-disabled:text-w3-disabled`}
             onPressedChange={props.onShownChange}
           >
             {props.shown === true ? (

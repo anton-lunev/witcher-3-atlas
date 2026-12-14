@@ -11,6 +11,7 @@ import { LegendFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { countFeatures } from "../../src/map/filters.ts";
 import { DEFAULT_FILTERS, filtersAtom } from "../../src/state/preferences.ts";
+import { FilterSection } from "../../src/ui/FilterSection.tsx";
 import { MapFilters } from "../../src/ui/MapFilters.tsx";
 import { expectHover, fill } from "../browser.ts";
 import { feature } from "../builders.ts";
@@ -360,4 +361,26 @@ test("Other leaves merchant filters in other regions and Wild loot unchanged", a
     Archmaster: true,
     Corpse: true,
   });
+});
+
+// Inside a UI SDK toolbar a disabled toggle stays focusable, so it carries aria-disabled, not the
+// native attribute: a `disabled:` variant never matched it.
+test("a disabled group eye inside its toolbar is drawn in the disabled colour", async () => {
+  await render(
+    <RegistryContext.Provider value={AtomRegistry.make()}>
+      <FilterSection id="probe" name="Probe" shown={false} onShownChange={() => {}} disabled>
+        <p>row</p>
+      </FilterSection>
+      <span data-testid="disabled-ink" className="text-w3-disabled">
+        ink
+      </span>
+    </RegistryContext.Provider>,
+  );
+  const eye = page.getByRole("button", {
+    name: en.filters.groupToggle.replace("{{name}}", "Probe").replace("{{id}}", "probe"),
+  });
+  await expect.element(eye).toHaveAttribute("aria-disabled", "true");
+  const ink = getComputedStyle(page.getByTestId("disabled-ink").element()).color;
+  expect(getComputedStyle(eye.element()).color).toBe(ink);
+  expect(getComputedStyle(eye.element()).cursor).toBe("default");
 });
