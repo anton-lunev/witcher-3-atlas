@@ -2536,9 +2536,12 @@ test("the bridge's names in an item's entry stay the same", async () => {
 test("the bridge's names in a bestiary preview stay the same", async () => {
   serve(FULL_ENTRY_FILES);
   await openApp("/fixture-land");
+  await expect.element(page.getByRole("tab", { name: en.monster.browse.tab })).toBeVisible();
   await showTab("bestiary");
   const name = "Fixture Wolf";
-  await press(fill(en.monster.full.preview, { name }));
+  const preview = fill(en.monster.full.preview, { name });
+  await expect.element(page.getByRole("button", { name: preview, exact: true })).toBeVisible();
+  await act({ ref: preview, action: "setOpen", args: [true] });
   const open = fill(en.monster.full.openPreview, { name });
   await expect.element(page.getByRole("button", { name: open })).toBeVisible();
   expect(bridgeNames()).toMatchSnapshot();

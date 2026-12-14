@@ -317,6 +317,29 @@ test("a monster and a human definition give one spawn whose entry spans its temp
   });
 });
 
+test("a creature's limit of 1,000 or more makes the entry respawn without a limit", () => {
+  // The Spiral's endregas store 34,463 each: 99,999 cut to the field's 16 bits.
+  const wolves = drafts.drafts.find(({ tag }) => tag === "fixture_wolves")!;
+  const entriesWith = (limits: ReadonlyArray<number>) =>
+    resolveSpawns(
+      "fixture-land" as never,
+      [
+        {
+          ...wolves,
+          creatures: wolves.creatures.map((each, i) => ({ ...each, limit: limits[i] })),
+        },
+      ],
+      join,
+      undefined,
+    ).spawns[0]?.entries;
+  expect(wolves.creatures).toHaveLength(2);
+  expect(entriesWith([34_463, 2])?.[0]).toMatchObject({ respawns: true });
+  expect(entriesWith([34_463, 2])?.[0]).not.toHaveProperty("limit");
+  expect(entriesWith([1000, 1000])?.[0]).toMatchObject({ respawns: true });
+  expect(entriesWith([300, 2])?.[0]).toMatchObject({ limit: 302 });
+  expect(entriesWith([300, 2])?.[0]).not.toHaveProperty("respawns");
+});
+
 test("a spawn names its own templates' drop tables, not every table of its entry", () => {
   // The entry may join a third template elsewhere, as q502's Forktail joins the wyverns; only the
   // wolves placed here count, and the table only one of them names is no sure drop.
@@ -421,7 +444,7 @@ test("a spawn's tags reach the join: an encounter definition's and a community e
     level: 12,
   });
   expect(communitySpawns.spawns[0]?.entries).toEqual([
-    { entry: "BE570000-00000000-00000000-00000003", level: 12, limit: 3 },
+    { entry: "BE570000-00000000-00000000-00000003", level: 12, limit: 1000 },
   ]);
 });
 
@@ -673,7 +696,7 @@ const communityGame = gameWith({
         spawnTags: [QUEST_TAG],
         attitudeGroup: "fixture_nekker_pack",
         phases: [
-          { name: "Default", spawnTags: ["nekker_sp"], cached: [510, 0, 0], quantities: [1, 3] },
+          { name: "Default", spawnTags: ["nekker_sp"], cached: [510, 0, 0], quantities: [1, 1000] },
           { name: "q102_gone", spawnTags: ["nowhere_sp"] },
           { name: "q103_wave", spawnTags: ["nekker_sp"], quantities: [0] },
         ],
@@ -725,13 +748,13 @@ test("only a community entity whose template joins is read for the monsters", ()
   ]);
 });
 
-test("a monster community gives a spawn per place, each with its story phase", () => {
+test("a community gives a spawn per place and keeps even a timetable quantity of 1,000 finite", () => {
   expect(communitySpawns.spawns).toEqual([
     {
       id: "fixture-land/Community/fixture_nekkers",
       position: { x: 500, y: 0, z: 0 },
       across: 0,
-      entries: [{ entry: "BE570000-00000000-00000000-00000003", level: 12, limit: 3 }],
+      entries: [{ entry: "BE570000-00000000-00000000-00000003", level: 12, limit: 1000 }],
       conditions: [
         { _tag: "StoryPhase", phase: "Default" },
         { _tag: "HiddenLayer", layer: HOLLOW },

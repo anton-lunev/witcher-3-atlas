@@ -958,6 +958,7 @@
     "levelUpscaled": "Level {{level}}; {{upscaled}} with enemy upscaling",
     "limit_one": "Up to {{number}} in all",
     "limit_other": "Up to {{number}} in all",
+    "respawns": "Respawns",
     "area": "Roams about {{metres}} m around this point.",
     "when": {
       "fromStart": "Here from the start of the game.",

@@ -141,6 +141,17 @@ test("a spawn without entries, or with a level range upside down, fails", () => 
   ).toThrow(/levelMax needs a lower level/);
 });
 
+test("an entry that respawns carries no limit", () => {
+  const file = (entry: object) => ({
+    region: "fixture-land",
+    spawns: [{ ...spawn, entries: [{ entry: WOLF, ...entry }] }],
+  });
+  expect(roundTrip(MonstersFile, file({ respawns: true }))).toEqual(file({ respawns: true }));
+  expect(() =>
+    Schema.decodeUnknownSync(MonstersFile)(file({ respawns: true, limit: 103_389 })),
+  ).toThrow(/respawns has no limit/);
+});
+
 const traits = {
   healthTypes: [
     { type: "Vitality", kinds: 41 },
