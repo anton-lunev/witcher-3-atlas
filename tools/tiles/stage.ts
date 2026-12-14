@@ -112,7 +112,11 @@ export async function buildRegionTiles(
     const { plan, blankTiles } =
       onTheWorld === undefined || !detail
         ? { plan: onTheWorld, blankTiles: 0 }
-        : withoutBlankLevels(onTheWorld, (path) => isBlank(textures.read(path).rgba));
+        : withoutBlankLevels(onTheWorld, (path) => {
+            const { width, height, rgba } = textures.read(path);
+            // Leave malformed tiles for buildTileLayer to report with their path and dimensions.
+            return width === onTheWorld.tileSize && height === onTheWorld.tileSize && isBlank(rgba);
+          });
     if (onTheWorld === undefined) {
       const reason = settings === undefined ? "no-map-settings" : "no-tile-in-grid";
       report(0, [{ reason, count: found }]);

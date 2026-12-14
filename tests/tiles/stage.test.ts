@@ -6,7 +6,7 @@ import { RegionId } from "../../src/data/schema.ts";
 import { type RegionSource, discoverRegions } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { pinsPart } from "../../tools/fixtures/pins.ts";
-import { YELLOW, texture, tilesPart } from "../../tools/fixtures/tiles.ts";
+import { CLEAR, YELLOW, image, texture, tilesPart } from "../../tools/fixtures/tiles.ts";
 import { artworkOffsetOf } from "../../tools/tiles/calibration.ts";
 import { buildRegionTiles } from "../../tools/tiles/stage.ts";
 import {
@@ -185,6 +185,15 @@ test("tile files that give no plan are skipped as outside every grid", async () 
     emitted: 0,
     skipped: [{ reason: "no-tile-in-grid", count: 1 }],
   });
+});
+
+test("a blank level cannot hide a tile of the wrong size", async () => {
+  const path = "gameplay/gui_new/maps/fixture_land/level0/tile0x0.jpg";
+  const tile = { ...texture(path, CLEAR), width: 32, height: 32, rgba: image(CLEAR, CLEAR, 32) };
+  const root = fixtureGame(undefined, [pinsPart, { ...tilesPart, textures: [tile] }]);
+  await expect(
+    runExtract({ gameRoot: root, out: emptyDir(), detailRegions: ["fixture-land"] }),
+  ).rejects.toMatchObject({ _tag: "CorruptInput", file: path });
 });
 
 test("a painted level that is all black is not published, so the next level is the coarsest", async () => {
