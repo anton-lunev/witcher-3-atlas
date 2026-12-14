@@ -28,7 +28,7 @@ import type {
 import { formatNumber } from "../i18n/numbers.ts";
 import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
-import { GearForLevel, GearTools } from "./GearForLevel.tsx";
+import { GearForLevel, GearTools, MissingItem } from "./GearForLevel.tsx";
 import { StatDifference } from "./StatDifference.tsx";
 import type { StatRange } from "../data/gear.ts";
 import { type GearRow, placedDiagramCount } from "./gear-for-level.ts";
@@ -85,7 +85,9 @@ export interface ItemBrowserProps {
   readonly regions: AtlasEntry["regions"];
   // The item view's item: its row shows as chosen.
   readonly chosen: StringId | undefined;
-  readonly onChoose: (name: StringId) => void;
+  readonly equippedSelected: boolean;
+  readonly onMissing: (() => void) | undefined;
+  readonly onChoose: (name: StringId, equipped?: boolean) => void;
   readonly onOpenItem: (name: StringId) => void;
   readonly onShowOnMap: (names: ReadonlyArray<StringId>) => void;
 }
@@ -99,9 +101,10 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const [wanted, setWanted] = useState(props.shown);
   if (props.shown && !wanted) setWanted(true);
   const result = useOptionalDataAtom(wanted, searchAtom);
-  const file = successOf(result);
+  // Let React yield while mounting a page of popovers after the search index decodes.
+  const file = useDeferredValue(successOf(result));
   // The catalogue adds the items with no place (docs/ui.md section 6.25, Source).
-  const catalog = useItemCatalog(wanted);
+  const catalog = useDeferredValue(useItemCatalog(wanted));
   const strings =
     catalog._tag === "ready" ? withCatalogStrings(props.strings, catalog.strings) : props.strings;
   const [gear, setGear] = useAtom(gearViewAtom);
@@ -110,7 +113,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   // the loot file also says how an item with no place is had.
   const holds = useAtomValue(shownSaveAtom, (source) => source?.snapshot?.inventory !== undefined);
   const lootResult = useOptionalDataAtom(wanted, lootAtom);
-  const loot = successOf(lootResult);
+  const loot = useDeferredValue(successOf(lootResult));
   const ownedFilter: OwnedFilter = !holds
     ? "hidden"
     : loot !== undefined
@@ -190,6 +193,8 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
           pages={pages}
           setPages={setPages}
           chosen={props.chosen}
+          equippedSelected={props.equippedSelected}
+          onMissing={catalog._tag === "loading" || !strings || !loot ? undefined : props.onMissing}
           onChoose={onChoose}
           onShowOnMap={onShowOnMap}
         />
@@ -201,7 +206,14 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
 function ItemResults(
   props: Pick<
     ItemBrowserProps,
-    "besideView" | "strings" | "regions" | "chosen" | "onChoose" | "onShowOnMap"
+    | "besideView"
+    | "strings"
+    | "regions"
+    | "chosen"
+    | "equippedSelected"
+    | "onMissing"
+    | "onChoose"
+    | "onShowOnMap"
   > & {
     readonly file: SearchFile;
     readonly gear: boolean;
@@ -232,6 +244,10 @@ function ItemResults(
   if (props.gear)
     return (
       <GearForLevel
+        chosen={props.equippedSelected ? props.chosen : chosen}
+        onChoose={props.onChoose}
+        equippedSelected={props.equippedSelected}
+        onMissing={props.onMissing}
         words={words}
         hidden={named.hidden}
         itemOf={(id) =>
@@ -245,20 +261,19 @@ function ItemResults(
             onPress={() => props.onShowOnMap(ids)}
           />
         )}
-        renderRow={(gear, name, stat, difference, note, comparison) => (
+        renderRow={(gear, name, stat, difference, note) => (
           <Row
             row={{ item: gear.item, name }}
             name={named.of(gear.item.nameStringId)}
             words={words}
             file={file}
-            current={gear.item.nameStringId === chosen}
+            current={!props.equippedSelected && gear.item.nameStringId === chosen}
             owned={names?.get(gear.item.nameStringId)}
             onChoose={props.onChoose}
             stat={stat}
             difference={difference}
             note={note}
             gear={gear}
-            comparison={comparison}
           />
         )}
       />
@@ -270,6 +285,7 @@ function ItemResults(
   // The full list under a checked Owned would read as the save holding everything.
   const waiting = filters.owned === true && ownedFilter === "loading";
   const shown = rows.slice(0, pages * ROWS_PER_PAGE);
+  const missing = chosen !== undefined && !rows.some((row) => rowId(row) === chosen);
   const left = rows.length - shown.length;
   const tooMany = mapRows.length > MAP_ITEMS_MAX;
   const catalogNote =
@@ -284,6 +300,7 @@ function ItemResults(
     <p className="text-w3-body w3-type-body">{t("items.ownedLoading")}</p>
   ) : (
     <>
+      {missing && props.onMissing ? <MissingItem clear={props.onMissing} /> : null}
       <div className={PANEL_TOOLS}>
         <p className={COUNT_LINE} aria-live="polite">
           {t("items.browse.count", {
@@ -412,7 +429,6 @@ function ShowOnMap(props: {
 function Row(props: {
   readonly row: BrowseRow;
   readonly gear?: GearRow;
-  readonly comparison?: ReactNode;
   readonly stat?: string;
   readonly difference?: StatRange | undefined;
   readonly note?: string | undefined;
@@ -459,7 +475,6 @@ function Row(props: {
       badges={badges}
       onChoose={props.onChoose}
       gear={props.gear}
-      comparison={props.comparison}
       dim={!!props.note}
     >
       <span className={SUB_TEXT}>

@@ -462,10 +462,14 @@ function RegionPage(): ReactNode {
   const monsterId = search.monster;
 
   const itemName = monsterId === undefined ? itemOf(search) : undefined;
-  const itemNames = itemName === undefined && monsterId === undefined ? itemsOf(search) : undefined;
-  const itemOpen = itemName !== undefined || itemNames !== undefined;
   const listSelected = itemName !== undefined && historyState?.listedItem === itemName;
-  const viewOpen = !listSelected && (itemOpen || monsterId !== undefined);
+  const selectedSet = listSelected ? historyState?.listedSet : undefined;
+  const equippedSelected = listSelected && historyState?.listedEquipped === true;
+  const itemNames =
+    itemName === undefined && monsterId === undefined ? itemsOf(search) : selectedSet;
+  const itemOpen = itemName !== undefined || itemNames !== undefined;
+  const viewOpen =
+    itemNames !== undefined || monsterId !== undefined || (!listSelected && itemOpen);
   const searchResult = useOptionalDataAtom(itemOpen, searchAtom);
   const searchFile = successOf(searchResult);
   const itemFound =
@@ -1327,11 +1331,30 @@ function RegionPage(): ReactNode {
     );
   };
   // Opening an item is a choice Back undoes; closing it clears, as clearing a selection does.
-  const openItem = (name: StringId, origin: "search" | "list" | "view" = "view") => {
+  const clearListed = () => {
+    if (selectedSet) pendingFit.current = `set:${selectedSet.join(",")}`;
+    setSearch(
+      { item: undefined, items: selectedSet && itemsParam(selectedSet) },
+      {
+        replace: true,
+        state: { listedItem: undefined, listedSet: undefined, listedEquipped: undefined },
+      },
+    );
+  };
+  const openItem = (
+    name: StringId,
+    origin: "search" | "list" | "equipped" | "set" | "view" = "view",
+  ) => {
     const fromSearch = origin === "search";
-    const select = origin === "list";
-    if (select && listSelected && name === itemName) {
-      closeView();
+    const select = origin === "list" || origin === "equipped" || origin === "set";
+    if (
+      select &&
+      listSelected &&
+      name === itemName &&
+      (origin === "set") === !!selectedSet &&
+      (origin === "equipped") === equippedSelected
+    ) {
+      clearListed();
       return;
     }
     if (origin === "view" && (listSelected || name !== itemName)) focusView.current = name;
@@ -1350,6 +1373,8 @@ function RegionPage(): ReactNode {
         replace: search.entity !== undefined || (name === itemName && !listSelected),
         state: {
           listedItem: select ? name : undefined,
+          listedSet: origin === "set" ? itemNames : undefined,
+          listedEquipped: origin === "equipped",
           focusedObjective: undefined,
           ...(fromSearch ? indoor.leaving.state : {}),
         },
@@ -1357,7 +1382,7 @@ function RegionPage(): ReactNode {
     );
   };
   const openItems = (names: ReadonlyArray<StringId>) => {
-    if (names.join(",") === itemNames?.join(",")) afterLayout(fitSources);
+    if (!selectedSet && names.join(",") === itemNames?.join(",")) afterLayout(fitSources);
     else {
       pendingFit.current = `set:${names.join(",")}`;
       focusView.current = pendingFit.current;
@@ -1405,7 +1430,9 @@ function RegionPage(): ReactNode {
     void navigate({
       to: "/$region",
       params: { region: other },
-      search: parseRegionSearch({ item: search.item, items: search.items }),
+      search: parseRegionSearch(
+        itemNames ? { items: itemsParam(itemNames) } : { item: search.item },
+      ),
     });
   const onStepPin = (direction: 1 | -1) => {
     if (map === undefined) return;
@@ -1442,7 +1469,8 @@ function RegionPage(): ReactNode {
   let close: (() => void) | undefined;
   if (!dialogOpen) {
     if (search.sel !== undefined || startQuest !== undefined) close = clearSelection;
-    else if (viewOpen || listSelected)
+    else if (listSelected) close = clearListed;
+    else if (viewOpen)
       close = () => {
         if (viewPanelBox?.contains(document.activeElement)) clearView();
         else closeView();
@@ -1598,8 +1626,10 @@ function RegionPage(): ReactNode {
         shown={shown}
         strings={strings}
         regions={successOf(entry)?.regions ?? []}
-        chosen={listSelected || itemFound?.kind !== "card" ? itemName : undefined}
-        onChoose={(name) => openItem(name, "list")}
+        chosen={!selectedSet && (listSelected || itemFound?.kind !== "card") ? itemName : undefined}
+        equippedSelected={equippedSelected}
+        onMissing={listSelected && !selectedSet && shown ? clearListed : undefined}
+        onChoose={(name, equipped) => openItem(name, equipped ? "equipped" : "list")}
         onOpenItem={(name) => {
           if (layout === "sheet") moveSheet(PEEK);
           openItem(name);
@@ -1663,15 +1693,17 @@ function RegionPage(): ReactNode {
           embedded={layout === "side"}
           ref={setViewPanelBox}
           names={itemNames}
+          chosen={itemName}
+          onChoose={(name) => openItem(name, "set")}
           state={setState}
           region={id}
           regions={successOf(entry)?.regions ?? []}
           strings={strings}
-          onFit={itemPins.length === 0 ? undefined : fitSources}
+          onFit={selectedSet ? clearListed : itemPins.length === 0 ? undefined : fitSources}
           onOpenItem={(name) => openItem(name)}
           onRegion={showItemIn}
           onClose={clearView}
-          onCopyLink={(opener) => copyLink.copy({ items: search.items }, opener)}
+          onCopyLink={(opener) => copyLink.copy({ items: itemsParam(itemNames) }, opener)}
           className={className}
         />
       </Suspense>

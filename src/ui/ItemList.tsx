@@ -2,7 +2,7 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Info } from "lucide-react";
-import { createContext, type ReactNode, use, useRef, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { buttonVariants } from "../components/ui/button.tsx";
 import type { GearRow } from "../items/gear-for-level.ts";
@@ -153,7 +153,9 @@ export function ItemTipsProvider(props: {
   );
 }
 
-// The list's main action selects pins, so its separate details trigger shares the row's hover card.
+// UI SDK coordinates hover between triggers, but list previews start on a separate selection button.
+let preview: ((open: false) => void) | undefined;
+
 export function ItemPopover(props: {
   readonly label: string;
   readonly name: string;
@@ -173,6 +175,7 @@ export function ItemPopover(props: {
   const { t } = useTranslation();
   const openItem = use(OpenItem);
   const { nameStringId, selection, comparison } = props;
+  const rowButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [{ side, wide }, setPlacement] = useState(() => placementFor(null, false));
   const scroll = useRef<HTMLDivElement>(null);
@@ -185,7 +188,15 @@ export function ItemPopover(props: {
       return new DOMRect(outer.left, row.top, outer.width, row.height);
     },
   }));
+  useEffect(() => {
+    if (open !== "hover") return;
+    preview = setOpen;
+    return () => {
+      if (preview === setOpen) preview = undefined;
+    };
+  }, [open]);
   const show = (mode: "hover" | "press") => {
+    if (preview !== setOpen) preview?.(false);
     const frame = props.tips?.list.current ?? trigger.current?.closest("li") ?? null;
     setPlacement(placementFor(frame, !!comparison));
     setOpen(mode);
@@ -258,6 +269,15 @@ export function ItemPopover(props: {
       delay={0}
       closeDelay={0}
       onOpenChange={(next, details) => {
+        if (
+          selection &&
+          open === "hover" &&
+          details.reason === "focus-out" &&
+          document.activeElement === rowButton.current
+        ) {
+          details.cancel();
+          return;
+        }
         if (selection && open === "hover" && details.reason === "trigger-press") {
           details.cancel();
           setOpen("press");
@@ -279,6 +299,10 @@ export function ItemPopover(props: {
           }}
         >
           <Button
+            ref={rowButton}
+            onFocus={(event) => {
+              if (!open && event.currentTarget.matches(":focus-visible")) show("hover");
+            }}
             aria-label={selection.label}
             aria-current={selection.current ? "true" : undefined}
             aria-describedby={selection.description}
@@ -476,7 +500,7 @@ function useStatText(): (stat: ItemFacts["stats"][number]) => string {
       : range(min, max);
 }
 
-interface SavedCopy {
+export interface SavedCopy {
   readonly stats: ReadonlyArray<ItemStat> | undefined;
   readonly main: ItemStat | undefined;
 }
@@ -705,7 +729,7 @@ export function ItemTip(props: {
   const grade =
     textOf(strings, rarity) ?? (props.item && quality ? qualityName(quality, t) : undefined);
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2 wrap-anywhere">
       {props.saved ? <h4 className={SECTION_HEADING}>{t("items.equipped")}</h4> : null}
       <div className="flex items-start gap-3">
         <ItemIcon icon={item?.icon} large />

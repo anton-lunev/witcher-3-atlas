@@ -520,8 +520,9 @@ export default interface Resources {
       "regionLabel": "{{region}}, {{summary}}",
       "rewards": "Reward in",
       "set": {
-        "choose": "Open mapped item {{name}}",
-        "chooseDistinct": "Open mapped item {{name}} ({{distinction}})",
+        "choose": "Isolate mapped item {{name}}",
+        "chooseDistinct": "Isolate mapped item {{name}} ({{distinction}})",
+        "details": "Mapped item details: {{name}}",
         "heading_one": "{{formatted}} item on the map",
         "heading_other": "{{formatted}} items on the map",
         "note": {

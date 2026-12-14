@@ -92,6 +92,24 @@ test("Escape clears merchant stock before the selected merchant", async ({ page 
   await expect(stock).toBeHidden();
 });
 
+test("reload keeps a listed item selected while its shared link opens the item view", async ({
+  page,
+}) => {
+  await page.goto("/fixture-land");
+  const items = page.getByRole("tab", { name: en.items.browse.tab });
+  await items.click();
+  const row = page.getByRole("button", { name: "Show locations for Fixture Sword", exact: true });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-current", "true");
+  const link = page.url();
+  await page.reload();
+  await expect(items).toHaveAttribute("aria-selected", "true");
+  await expect(row).toHaveAttribute("aria-current", "true");
+  await page.goto("/fixture-land");
+  await page.goto(link);
+  await expect(page.getByRole("region", { name: "Where to get Fixture Sword" })).toBeVisible();
+});
+
 test("a late item panel leaves a new search focused", async ({ page }) => {
   const search = page.getByRole("combobox", { name: en.search.label });
   await page.route("**/ItemSourcesPanel-*.js", async (route) => {

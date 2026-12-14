@@ -618,8 +618,9 @@
       "more_other": "Показать ещё {{formatted}} (осталось {{left}})"
     },
     "set": {
-      "choose": "Открыть предмет на карте «{{name}}»",
-      "chooseDistinct": "Открыть предмет на карте «{{name}}» ({{distinction}})",
+      "details": "Сведения о предмете на карте: {{name}}",
+      "choose": "Оставить на карте только «{{name}}»",
+      "chooseDistinct": "Оставить на карте только «{{name}}» ({{distinction}})",
       "heading_one": "{{formatted}} предмет на карте",
       "heading_few": "{{formatted}} предмета на карте",
       "heading_many": "{{formatted}} предметов на карте",

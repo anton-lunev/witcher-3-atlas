@@ -64,6 +64,8 @@ export interface RegionHistory {
   readonly startFloor?: FloorId | null | undefined;
   readonly entitySession?: number | undefined;
   readonly listedItem?: StringId | undefined;
+  readonly listedSet?: ReadonlyArray<StringId> | undefined;
+  readonly listedEquipped?: boolean | undefined;
   readonly focusedObjective?: ObjectiveId | undefined;
   // Who wrote the URL's floor: a selection (its plan hides with it) or, when absent, the player
   // (docs/ui.md, 6.17, Ruling: a plan follows its selection).
@@ -206,6 +208,10 @@ export function useRegionSearch(): {
     }),
     listedItem: useRouterState({
       select: ({ location }) => location.state.atlasRegion?.listedItem,
+    }),
+    listedSet: useRouterState({ select: ({ location }) => location.state.atlasRegion?.listedSet }),
+    listedEquipped: useRouterState({
+      select: ({ location }) => location.state.atlasRegion?.listedEquipped,
     }),
     focusedObjective: useRouterState({
       select: ({ location }) => location.state.atlasRegion?.focusedObjective,

@@ -11,7 +11,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { MAP_ITEMS_MAX, ROWS_PER_PAGE } from "../../src/items/browse.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
-import { fill, serve } from "../browser.ts";
+import { atRest, fill, serve } from "../browser.ts";
 import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
 import { card, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { choose, openTab, panel, watchItemMap } from "./item-map.ts";
@@ -307,6 +307,11 @@ test("Show on map keeps the distinctions and opens the chosen ID on a phone", as
   expect(visible.filter((name) => name === mapped)).toHaveLength(1);
   await page.getByRole("button", { name: mapped }).click();
   await expect.poll(() => param("item")).toBe("9000799");
+  await expect
+    .element(page.getByRole("button", { name: mapped }))
+    .toHaveAttribute("aria-current", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => param("items")).toBe(JSON.stringify([9000799, Number(ROOT)]));
 });
 
 test("a link to either twin selects the merged row and Copy link preserves the ID", async () => {
@@ -403,6 +408,22 @@ test("a row toggles its pins in place and Where to get it opens the view", async
   await expect.poll(rowNames).toEqual(["Fixture Sword"]);
 });
 
+test("filters keep matching selections and clear pins when the item leaves the results", async () => {
+  await openRegion("/fixture-land");
+  await openTab();
+  const sword = panel().getByRole("button", { name: "Show locations for Fixture Sword" });
+  await sword.click();
+  const filter = panel().getByRole("searchbox");
+  await filter.fill("swo");
+  await expect.poll(rowNames).toEqual(["Fixture Sword"]);
+  await expect.element(sword).toHaveAttribute("aria-current", "true");
+  await filter.fill("roo");
+  await expect.poll(rowNames).toEqual(["Fixture Root"]);
+  await expect.poll(() => param("item")).toBeNull();
+  await expect.poll(itemMap.highlighted).toEqual([]);
+  await expect.element(filter).toHaveFocus();
+});
+
 test("Show on map draws every listed item's places, and Back leaves", async () => {
   await openRegion("/fixture-land");
   await openTab();
@@ -416,14 +437,28 @@ test("Show on map draws every listed item's places, and Back leaves", async () =
   await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
   // Both plants and the herbalist who sells them, each place once.
   await expect.poll(() => itemMap.highlighted().length).toBe(3);
-  // The panel lists the items, each opening its own view.
-  await page
-    .getByRole("button", { name: fill(en.items.set.choose, { name: "Fixture Root" }) })
-    .click();
+  const root = page.getByRole("button", {
+    name: fill(en.items.set.choose, { name: "Fixture Root" }),
+  });
+  await root.hover();
+  await expect.element(page.getByRole("dialog", { name: "Fixture Root" })).toBeVisible();
+  await root.click();
+  await expect.element(root).toHaveAttribute("aria-current", "true");
+  await expect.poll(itemMap.highlighted).toHaveLength(2);
   await expect.poll(() => param("item")).toBe(ROOT);
   expect(param("items")).toBeNull();
+  await page
+    .getByRole("button", { name: fill(en.items.set.details, { name: "Fixture Root" }) })
+    .click();
+  const view = fill(en.items.heading, { name: "Fixture Root" });
+  await page.getByRole("button", { name: view, exact: true }).click();
+  await expect.element(page.getByRole("region", { name: view })).toBeVisible();
+  history.back();
+  await expect.element(root).toHaveAttribute("aria-current", "true");
   history.back();
   await expect.poll(() => param("items")).not.toBeNull();
+  await expect.element(root).not.toHaveAttribute("aria-current");
+  await expect.poll(itemMap.highlighted).toHaveLength(3);
   history.back();
   await expect.poll(() => param("items")).toBeNull();
   await expect.element(panel()).toBeVisible();
@@ -603,6 +638,9 @@ test("changing the selected item keeps a scrolled list in place", async () => {
   const second = rows.nth(49);
   await expect.element(first).toBeVisible();
   // Playwright scrolls a partially visible second row to the centre before sending its click.
+  first.element().scrollIntoView({ block: "center" });
+  await atRest(first.element());
+  // Chromium replaces offscreen rows' intrinsic heights when the scroll brings them into view.
   first.element().scrollIntoView({ block: "center" });
   await first.hover();
   const tab = panel().element().closest(".w3-scroll")!;
