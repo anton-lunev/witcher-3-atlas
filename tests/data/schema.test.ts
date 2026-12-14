@@ -8,6 +8,7 @@ import {
   type FloorId,
   HerbsFile,
   InteriorFloor,
+  ItemDetailsFile,
   type LayerPixels,
   type LocaleTag,
   type ObjectiveId,
@@ -29,6 +30,23 @@ expectTypeOf<number>().not.toExtend<WorldMetres | LayerPixels | TileCoord>();
 expectTypeOf<FeatureId>().not.toExtend<RegionId>();
 expectTypeOf<BestiaryId>().not.toExtend<FeatureId>();
 expectTypeOf<LayerPixels>().not.toExtend<WorldMetres>();
+
+test("copy facts are optional on old details and validate their ranges and tags", () => {
+  const decode = Schema.decodeUnknownSync(ItemDetailsFile);
+  const old = { id: "blade", category: "steelsword", stats: [] };
+  expect(decode({ items: [old] }).items).toEqual([old]);
+  for (const fields of [
+    { rolledQuality: { min: 1, max: 6 } },
+    { rolledQuality: { min: 3, max: 2 } },
+    { rolledQuality: { min: 2, max: 2 } },
+    { levelTags: ["EP2"] },
+    { levelTags: ["EP1", "EP1"] },
+    { otherMetal: { min: 2, max: 1 } },
+    { otherMetal: { min: 1, max: Infinity } },
+  ]) {
+    expect(() => decode({ items: [{ ...old, ...fields }] }), JSON.stringify(fields)).toThrow();
+  }
+});
 
 const feature = {
   id: "velen-novigrad/RoadSign/downwarren",

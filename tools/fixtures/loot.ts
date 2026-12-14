@@ -366,6 +366,11 @@ const ITEMS_XML = xml([
   '\t\t\t<ability name="fixture_armor_range"><quality type="add" min="3" max="3" />',
   '\t\t\t\t<item_level_min type="add" min="30" /><item_level_max type="add" min="34" />',
   "\t\t\t</ability>",
+  // A copy rolls its quality like its damage; the hidden SilverDamage counts toward its level.
+  '\t\t\t<ability name="fixture_blade_stats"><quality type="add" min="1" max="3" />',
+  '\t\t\t\t<SlashingDamage type="base" min="200" max="240" /><SilverDamage type="base" min="1" />',
+  '\t\t\t\t<SlashingDamage type="add" min="8" /><SilverDamage type="add" min="8" />',
+  "\t\t\t</ability>",
   '\t\t\t<ability name="fixture_gryphon_range"><quality type="add" min="5" max="5" />',
   '\t\t\t\t<armor min="2" /><armor type="add" min="3" /><armor type="mult" min="0.1" />',
   '\t\t\t\t<item_level_min type="add" min="30" /><item_level_max type="add" min="34" />',
@@ -429,7 +434,10 @@ const ITEMS_XML = xml([
   // A crossbow only its diagram crafts, the diagram sold by the trader; a blade nothing gives.
   ...item("Fixture Crossbow", "item_name_fixture_crossbow", ["\t\t\t<tags>GryphonSet</tags>"]),
   ...item("Fixture Crossbow schematic", "item_name_fixture_crossbow_schematic"),
-  ...item("Fixture Blade", "item_name_fixture_blade", ["\t\t\t<tags>WolfSet</tags>"]),
+  ...item("Fixture Blade", "item_name_fixture_blade", [
+    "\t\t\t<tags>WolfSet, EP1</tags>",
+    "\t\t\t<base_abilities><a>fixture_blade_stats</a></base_abilities>",
+  ]),
   // A hood with no name that a diagram crafts: the catalogue adds it, whatever its name. The diagram
   // borrows the crossbow diagram's name.
   '\t\t<item name="Fixture Hood" category="armor" />',

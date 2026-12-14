@@ -723,6 +723,18 @@ export const ItemFacts = Schema.Struct({
   scaling: Schema.optionalKey(ItemScaling),
   weight: Schema.optionalKey(Schema.Finite),
   price: Schema.optionalKey(Schema.Int),
+  rolledQuality: Schema.optionalKey(
+    Schema.Struct({ min: ItemQuality, max: ItemQuality }).check(
+      Schema.makeFilter(({ min, max }) => min < max || "rolled quality needs min < max"),
+    ),
+  ),
+  levelTags: Schema.optionalKey(Schema.UniqueArray(Schema.Literals(["EP1", "OlgierdSabre"]))),
+  // A steel sword's hidden SilverDamage counts towards the level even without a tooltip line.
+  otherMetal: Schema.optionalKey(
+    AbilityRange.check(
+      Schema.makeFilter(({ min, max }) => min <= max || "other metal needs min ≤ max"),
+    ),
+  ),
   stats: Schema.Array(ItemStat),
   // Definition contributions before the tooltip folds in a generated range or combines types.
   statParts: Schema.optionalKey(Schema.Array(AbilityStat)),
