@@ -20,6 +20,7 @@ export const joinSave = (...args: Parameters<typeof joinSnapshot>): Effect.Effec
   const size =
     snapshot.journal.length +
     snapshot.opened.length +
+    (snapshot.facts?.length ?? 0) +
     snapshot.known.length +
     snapshot.discovered.length +
     snapshot.disabled.length;

@@ -1842,6 +1842,28 @@ For each exploration pin type of build 5.0.0.1145604, every region, the nearest 
 
 `ContrabandShip`, `NotDiscoveredPOI` and `MonsterHunt` have no pins in any region. The treasure and site pin types are in Rules, Pins. A `PlaceOfPower` pin could take the chest 0.36 m off `nml_pop_ignii`, but 1 pin of 30 is a coincidence of two placements, not a rule, and a pin that owns a chest only where one happens to stand would show items on one power place of 30.
 
+### Opened facts
+
+Owner, 2026-12-14: "ive been here, why doesn't it mark as visited?", on the chest of the Lynx hideout in Velen (`mq1058_lynx_chest`, "Take What You Want"), which a quest fills with Teigr, the Letter to Gaetan and 250 crowns. The owner's save holds both items, yet the card said "Not found yet".
+
+- **The miss.** The save's opened-container list (Save files, Blocks the atlas reads) does not hold the chest: its IdTag (`sourceTag`) occurs nowhere in the bytes of any of the owner's 14 saves of versions 66 and 68, which all postdate the opening. Why the list leaves out some opened containers was not found; the class's `isDynamic` flag is false on them, as on those it lists.
+- **The fact.** `W3Container.OnInteraction` (`game/gameplay/containers/container.ws`) calls `FactsAdd( factOnContainerOpened, 1, -1 )` when the player opens or unlocks a container whose `factOnContainerOpened` is set and the fact does not exist yet. The chest's fact, `mq1058_lynx_stash_opened`, is in the newest save's facts (Save files, Facts) with one entry.
+- **Rule.** A container's `openedFact` must match its nonempty `factOnOpen`. The extractor excludes the placeholder `None` and any `factID` of a `CQuestFactsDBChangingBlock` in a `.w2quest` or `.w2phase`. It also excludes names quoted in single or double quotes in `.ws` files under `content/content0/scripts`. The scanner skips comments, joins literal strings linked by `+` and checks direct `FactsAdd` calls for names built at runtime. For example, `FactsAdd("quest_" + id + "_looted", 1, -1)` rules out every name with that prefix and suffix.
+- **Join.** The save counts a container found when its `openedFact` is among the save's facts, unless another container in any region carries the same `factOnOpen`. Its IdTag, pin and fact all credit the same progress key. Where the fact is the only evidence, a missing or unreadable table leaves the manual mark in effect. A readable empty table gives the save control of that mark.
+- **Why a set fact counts as opened.** In the owner's newest save, of the 465 containers with a `factOnContainerOpened` (457 distinct facts), 106 are in the opened list and have their fact set, none is in the list without its fact, 354 have neither, and 5 have only their fact.
+- **The other writers** (build 5.0.0.1145604). 2 of the 457 facts are set by quest blocks (`th1005_fdb_armor_set_found`, `lw_prologue_temerian_treasure_opened_mill`) and 1 is quoted in scripts: `None`, a placeholder value on a Toussaint corpse of `q704` that behaviour-tree scripts also write (`btTaskKill.ws` and others), so the owner's save holds it with no visit to Toussaint. A scan of all 7,263 quest and scene files found no other block that writes one of these facts. 4 facts stand on several containers: `sk66_cont_open_3` (4), `q602_secret_crypt_looted` (4), `poi_ved_a_08_looted` (2), `nml_mp_cp31_cont2` (2).
+
+| Measure, build 5.0.0.1145604 and the owner's saves of 2026-12-14 | Count |
+|---|---|
+| Containers with `factOnOpen`; with `openedFact` | 465; 462 (the 3 left out: the 2 quest-set facts and `None`) |
+| Facts the save join can use (an `openedFact` no other container shares) | 450 |
+| Containers the newest save shows found that the opened list misses | 1, the Lynx chest. Of the 5 with only their fact set, 2 are found through their pins already (`nml_mp_cp14_cont`, the Hangman's Alley spoils of war, and `hidden_treasury_opened`, White Orchard's Temerian treasure), `nml_mp_cp31_cont2` is shared and `None` is a script's |
+| The same over all 15 saves of versions 66 and 68 | 1, the same chest |
+| Quest-placed containers (Quest-placed items) the visited regions hold; found in the newest save before; after | 10; 4 (`q303_margraves_bookshelf_02`, `th1010_container_fix`, `q302_igor_stash`, `mq1060_reward_chest`); 5. The other 5 have no IdTag in the list and no fact of their own, so the save gives no evidence for them |
+| Cost, gzip at level 9 | every region's full containers file together +3.1 KB, featured files +1.3 KB |
+
+These measurements predate the check for concatenated names, which was tested on fixtures only. The scan cannot rule out writes by scene events, native code or names computed without a literal prefix or suffix in a direct call. It does not follow variables through other functions.
+
 ### What was not verified
 
 Whether a quest-layer or hidden container exists in a given playthrough; the meaning of a stated chance; whether a parameter marked `alwaysPresent` is exempt from the pick (assumed); the per-area caps of `def_loot_manager.xml`, which are not applied; whether the native loot-chance scale follows difficulty (no script reads `GetDifficultyMode` in the container code).
@@ -2923,6 +2945,7 @@ The counts are from the newest save.
 | Gwent | `CR4GwintManager/SBCollectionCardSize`, `SBLeaderCollectionCardSize` | `Size`, then `SBCollectionCard`/`SBLeaderCollectionCard` (`cardIndex` `Int32`, `numCopies` `Int32`) × `Size` | 59 distinct cards |
 | Inventory | the entity store (`SS`) around the level manager's `PORP`: Geralt's | see Inventory below | 959 items, 17 of 32 slots filled |
 | Learned recipes | `PORP alchemyRecipes` and `PORP craftingSchematics` in Geralt's store | `array:2,0,CName` | 145 formulas, 191 diagrams |
+| Facts | `facts` → `SS` → `SXAP` | `SBDF`, u32 count, the facts, `EBDF` (Facts below); version 66 and 68 only | 12,192 facts, 4,790 with an entry, in the owner's newest save of 2026-12-14 |
 | Stash | the entity store around the first `PORP horseAbilities` inside `universe`: the horse manager's | see Inventory below | 4 items, all of them the horse's gear, so the stash is empty |
 
 ### Gwent collection and card items
@@ -2971,7 +2994,22 @@ The snapshot keeps each item's name and quantity, and each filled slot's name (t
 
 Each missing property contributes no IDs, and reading either list works even without an inventory component. The snapshot combines both lists in `knownRecipes`, absent on older snapshots and when both lists give no IDs. The UI can look up each ID once in `ownedItemsOf`. A learned item has `known: true` and counts as owned without adding to the carried or stashed quantities.
 
-**Not read.** `facts` (8,566 facts in 385 KB), `community`, `questSystem`, the world entity stores apart from the level scan, learned recipes and the two inventories, and the sidecar `.json` and `.png`. The `.json` exists only from version 66. It holds the build, the versions, the platform and the mod list, and no progress or time. Its repeated `mod` keys make it lossy under `JSON.parse`.
+### Facts
+
+The game's facts database (`FactsAdd`, `FactsDoesExist`, `game/facts.ws`) is the root `facts`, one `SS` stream: `SXAP` and its three u32, then
+
+| Size | Meaning |
+|---|---|
+| 4 | `SBDF` |
+| u32 | fact count |
+| | the facts |
+| 4 | `EBDF`, at the stream's end |
+
+A fact is its name, a u16 (unknown: 0 in all but 0 to 13 facts per save), a u16 entry count and 10 bytes per entry: an i16 value and two f32, the game time the entry was added and its expiry (−1 for none, as `FactsAdd( name, 1, -1 )` writes; −2 also occurs). The name is a length byte and the text: bit 7 of the byte is set for one byte per character, its low 6 bits hold the length, and bit 6 set means the length goes on in the next byte, 7 bits a byte with bit 7 for one more, as in a CR2W string.
+
+The snapshot keeps `facts` (since 2026-12-14), the names of the facts that hold at least one entry, following the existence check in `container.ws`. A name with zero entries contributes nothing. The reader neither sums the values nor estimates expiry from game time. The container writes a permanent entry with value 1, and the meaning of expiry −2 remains unknown. Read on 2026-12-14 from the 14 saves of versions 66 and 68 in the owner's folder (1 and 13): every table parses to `EBDF` exactly. The newest holds 12,192 facts, 4,790 with an entry (106,123 bytes of names); 46 names are 64 characters or longer, every name is one byte per character, values run from −1 to 400, and one fact has 277 entries. Version 64 (game versions 23 and 27) lays the table out otherwise: in a version 64 save the first 17 facts parse and the bytes after them are no fact. Its facts are not read.
+
+**Not read.** `community`, `questSystem`, the world entity stores apart from the level scan, learned recipes and the two inventories, and the sidecar `.json` and `.png`. The `.json` exists only from version 66. It holds the build, the versions, the platform and the mod list, and no progress or time. Its repeated `mod` keys make it lossy under `JSON.parse`.
 
 ### Checks
 
@@ -2981,8 +3019,9 @@ Each missing property contributes no IDs, and reading either list works even wit
 - Compressed sizes that add up to more than the bytes after the header give `truncated: true`, as does a file shorter than its header: a save still being written. Nothing else is truncated.
 - LZ4 fails on output past the declared size, on a block that ends early or decodes short, and on a match offset of 0 or one that reaches before the block's start.
 - Every stored file offset minus 3,084 must fall inside the body. The variable index must end exactly at end − 6, and no two variables may share an offset.
-- Counts have caps, checked before the bytes because a list of repeated entries compresses into a small file: names at most 65,535 (`SAVE_NAME_LIMIT`; name indexes are u16), roots at most 1,024 (`SAVE_ROOT_LIMIT`; 34 in the newest save), variables at most 2,097,152 (`SAVE_VARIABLE_LIMIT`; the newest save's density gives about 1.05 million in a 64 MiB body), and each journal, pin tag, container, Gwent and recipe list at most 131,072 (`SAVE_LIST_LIMIT`; the newest save's largest list is 2,264, and the atlas has about 57,726 keys a save can mark).
-- Every count is checked against the bytes left before the loop that reads it: names (1 byte each), roots (6), variables (8), journal entries (38), pin tags (8), containers (19), Gwent cards (24) and recipes (2). A list must end where its block or property ends.
+- Counts have caps, checked before the bytes because a list of repeated entries compresses into a small file: names at most 65,535 (`SAVE_NAME_LIMIT`; name indexes are u16), roots at most 1,024 (`SAVE_ROOT_LIMIT`; 34 in the newest save), variables at most 2,097,152 (`SAVE_VARIABLE_LIMIT`; the newest save's density gives about 1.05 million in a 64 MiB body), and each journal, pin tag, container, Gwent, recipe and fact list at most 131,072 (`SAVE_LIST_LIMIT`; the newest save's largest list was 2,264 until the facts were read, and the facts of the owner's newest save of 2026-12-14 number 12,192; the atlas has about 57,726 keys a save can mark).
+- Every count is checked against the bytes left before the loop that reads it: names (1 byte each), roots (6), variables (8), journal entries (38), pin tags (8), containers (19), Gwent cards (24), recipes (2) and facts (5). A list must end where its block or property ends.
+- Facts (version 66 and 68 only): one stream must fill the block and its size must agree with the index, `SXAP`, `SBDF` and `EBDF` must stand where the layout puts them, every name must be one byte per character with a length that ends within 3 bytes, every name and every fact's entries must fit, and the last fact must end exactly at `EBDF`. Names retained in a snapshot have a combined limit of 1 MiB, nearly ten times the measured 106,123 bytes, to bound worker copies and storage. Failing any of these checks drops only the facts.
 - A playthrough ID that is not 16 lower-case hex digits (all 51 decodable saves match), a name index of 0 or past the string table, a value of an unexpected type, `StringAnsi` outside version 64, a journal status outside the four, a container flag other than 0 or 1 and a float that is not finite are corrupt.
 - Inventory: no `levelManager`, no store around it, a component count of 0, a component other than `CInventoryComponent` and an entity without `itemSlots` (its gear would be unknown) give no inventory, and no horse manager, or one without `itemSlots`, gives no stash. Such a save still decodes: its journal, pins and containers are kept, and only the inventory is lost (2026-12-12 ruling: a save from a mod or a DLC may lack the property, and a damaged inventory costs the inventory, not the save). Once an inventory is found, its item count is checked against the bytes left (at least 28 bytes per item in version 64, 30 later; the count is a u16, so it needs no cap), every list inside an item must end inside the store, exactly 6 bytes must follow the last item, an `itemSlots` that is there must have 32 slots and fit its `PORP`, a slot must not hold an item in `EES_InvalidSlot`, and a filled slot must name exactly one item of the inventory (two items with one unique ID make a slot holding it ambiguous). Each of these is corrupt. Checked on 2026-12-12 against the 51 supported saves of the owner's folder: every one still decodes, each with an inventory, stash and equipped gear.
 - Save versions other than 64, 66 and 68 are `UnsupportedVersion`, and so is a version 64 save without `playthroughId`, with its game version: switch detection needs the ID.
@@ -3017,5 +3056,7 @@ The atlas marks only what the save holds or has learned (docs/ui.md section 6.25
 - The unknown bytes of an inventory and its items (marked above), the 6 bytes after the items, and the unit of durability. A store with more than one component, which no save inspected has.
 - A stash that holds anything: in every save inspected the horse manager's items are all in the horse's slots.
 - The meaning of the u16 after each opened container, the 9 handle bytes before the class name, and the 4 zero bytes after the string table.
+- The u16 before each fact's entry count, the meaning of an entry's expiry of −2, and the layout of a version 64 facts table.
+- Why the opened-container list leaves out some containers the player opened (Container loot, Opened facts).
 - `String` values longer than 127 characters or without bit 7, which no block the atlas reads holds.
 - Saves of other platforms, of New Game+, and of builds other than those listed; saves from Toussaint, whose world path did not occur.
