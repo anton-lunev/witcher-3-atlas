@@ -307,13 +307,14 @@ for (const [width, height] of [
         page.getByRole("button", { name: en.filters.actions }),
       ];
       for (const control of controls) await expect.element(control).toBeVisible();
+      await document.fonts.ready;
       const panel = progress.element().closest(".overflow-y-auto")!.getBoundingClientRect();
       for (const control of controls) {
         const { top, right, bottom, left } = control.element().getBoundingClientRect();
         const name = control.element().getAttribute("aria-label") ?? control.element().textContent;
-        expect(left, `${name} left`).toBeGreaterThanOrEqual(0);
-        expect(right, `${name} right`).toBeLessThanOrEqual(innerWidth);
-        expect(top, `${name} top`).toBeGreaterThanOrEqual(panel.top);
+        expect(left, `${name} left`).toBeGreaterThanOrEqual(Math.max(panel.left, 0));
+        expect(right, `${name} right`).toBeLessThanOrEqual(Math.min(panel.right, innerWidth));
+        expect(top, `${name} top`).toBeGreaterThanOrEqual(Math.max(panel.top, 0));
         expect(bottom, `${name} bottom`).toBeLessThanOrEqual(Math.min(panel.bottom, innerHeight));
       }
     } finally {
