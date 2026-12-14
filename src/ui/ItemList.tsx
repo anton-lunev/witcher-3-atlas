@@ -54,6 +54,7 @@ import { GwentCardTip } from "../gwent/GwentCardView.tsx";
 import { gwentAtom } from "../gwent/gwent-data.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { OpenItem } from "../items/open-item.ts";
+import { RowPlace } from "../items/selected-row.ts";
 import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { useOwnedLine } from "../saves/use-owned.ts";
@@ -220,6 +221,10 @@ export function ItemPopover(props: {
   const { nameStringId, selection, comparison } = props;
   const listed = selection !== undefined || props.row !== undefined;
   const rowButton = useRef<HTMLButtonElement>(null);
+  const arrival = selection?.current ? use(RowPlace) : undefined;
+  useEffect(() => {
+    if (rowButton.current) arrival?.onArrival(rowButton.current);
+  }, [arrival]);
   const rowBox = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);

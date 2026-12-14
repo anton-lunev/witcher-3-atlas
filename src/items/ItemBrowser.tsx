@@ -1,4 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import { OpenItem } from "./open-item.ts";
 import { Button as TextButton } from "../components/ui/button.tsx";
 import { Schema } from "effect";
@@ -95,6 +96,8 @@ export interface ItemBrowserProps {
 
 const NO_ENTRIES: ReadonlyArray<CatalogEntry> = [];
 
+const pagesAtom = Atom.make(1).pipe(Atom.keepAlive);
+
 export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const { t } = useTranslation();
   const onChoose = usePanelAction(props.onChoose);
@@ -128,7 +131,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
         ? "failed"
         : "loading";
   const [source, setSource] = useAtom(itemSourceAtom);
-  const [pages, setPages] = useState(1);
+  const [pages, setPages] = useAtom(pagesAtom);
   const deferred = useDeferredValue(filters);
   if (file === undefined) {
     return (

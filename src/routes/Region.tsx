@@ -74,7 +74,8 @@ import {
 } from "../data/schema.ts";
 import type { ItemSourcesState } from "../items/ItemSourcesPanel.tsx";
 import { useItemCatalog } from "../items/useItemCatalog.ts";
-import { givenAt, setSources } from "../items/browse.ts";
+import { givenAt, listedSources, setSources } from "../items/browse.ts";
+import { RowPlace } from "../items/selected-row.ts";
 import type { ItemSetState } from "../items/ItemSetPanel.tsx";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources, regionSourcePins } from "../items/sources.ts";
@@ -191,6 +192,8 @@ import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { SaveStatusChip } from "../saves/SaveStatusChip.tsx";
 import {
   knownBestiaryAtom,
+  learnedRecipesAtom,
+  noRecipesAtom,
   saveBestiaryAtom,
   shownSaveAtom,
   saveDecidesAtom,
@@ -462,6 +465,7 @@ function RegionPage(): ReactNode {
 
   const itemName = monsterId === undefined ? itemOf(search) : undefined;
   const listSelected = itemName !== undefined && historyState?.listedItem === itemName;
+  const arrivingRow = useRef(listSelected ? itemName : undefined);
   const selectedSet = listSelected ? historyState?.listedSet : undefined;
   const equippedSelected = listSelected && historyState?.listedEquipped === true;
   const itemNames =
@@ -479,7 +483,15 @@ function RegionPage(): ReactNode {
     itemNames === undefined || searchFile === undefined
       ? undefined
       : setSources(searchFile, itemNames);
-  const viewFound = itemFound ?? shownSet;
+  // Naming saved recipes can fetch the catalogue, so wait for a crafted selection.
+  const learnedNames = useAtomValue(
+    listSelected && (itemFound?.crafted.length ?? 0) > 0 ? learnedRecipesAtom : noRecipesAtom,
+  );
+  const listedCraft =
+    listSelected && itemFound && searchFile && learnedNames
+      ? listedSources(searchFile, itemFound, (diagram) => learnedNames.has(diagram))
+      : undefined;
+  const viewFound = listedCraft ?? itemFound ?? shownSet;
   const itemRegion = searchFile?.regions.indexOf(id) ?? -1;
   const herbsWanted =
     viewFound?.sources.some(({ spot }) => spot.region === itemRegion && spot._tag === "Herb") ===
@@ -595,7 +607,10 @@ function RegionPage(): ReactNode {
           legend,
         );
   const itemReady =
-    viewFound !== undefined && features !== undefined && (!herbsWanted || catalog.herbsSettled);
+    viewFound !== undefined &&
+    learnedNames !== undefined &&
+    features !== undefined &&
+    (!herbsWanted || catalog.herbsSettled);
   const monsterPins =
     monsterId === undefined
       ? EMPTY_PINS
@@ -1046,7 +1061,7 @@ function RegionPage(): ReactNode {
     if (!(document.activeElement instanceof HTMLInputElement))
       journalPanel.current?.querySelector<HTMLElement>("[data-quest-title]")?.focus();
   }, [search.quest]);
-  const readyToFit = listSelected || viewPanelBox?.isConnected;
+  const readyToFit = (listSelected && !selectedSet) || viewPanelBox?.isConnected;
   const fitArrivedSources = useEffectEvent((key: string) => {
     if (key === viewKey && readyToFit) fitSources();
   });
@@ -1434,6 +1449,33 @@ function RegionPage(): ReactNode {
         focusTab();
     });
   };
+  // The same selection, list open, in another region: a choice Back undoes.
+  const showListedIn = (other: RegionId) =>
+    void navigate({
+      to: "/$region",
+      params: { region: other },
+      search: parseRegionSearch({ item: search.item }),
+      state: (prev) => ({
+        ...prev,
+        atlasRegion: {
+          listedItem: itemName,
+          listedSet: selectedSet,
+          listedEquipped: equippedSelected,
+        },
+      }),
+    });
+  const rowPlace = {
+    region: id,
+    learned: learnedNames,
+    onRegion: showListedIn,
+    onArrival: (button: HTMLButtonElement) => {
+      if (!itemName || arrivingRow.current !== itemName) return;
+      arrivingRow.current = undefined;
+      if (document.activeElement !== document.body) return;
+      if (!selectedSet && layout === "sheet" && snap === PEEK) focusTab();
+      else button.focus();
+    },
+  };
   const showItemIn = (other: RegionId) =>
     void navigate({
       to: "/$region",
@@ -1616,7 +1658,9 @@ function RegionPage(): ReactNode {
     />
   );
   const cardKinds = placeKinds(itemFound, search.sel, gwent);
-  const setGiven = givenAt(shownSet, search.sel);
+  const setGiven = givenAt(listedCraft ?? shownSet, search.sel).filter(
+    (thing) => !selectedSet || listedCraft !== undefined || thing.name === itemName,
+  );
   const browser = (shown: boolean) =>
     ItemBrowser === undefined ? (
       shown ? (
@@ -1625,28 +1669,32 @@ function RegionPage(): ReactNode {
         </p>
       ) : null
     ) : (
-      <ItemBrowser
-        besideView={!desktop && viewOpen}
-        shown={shown}
-        strings={strings}
-        regions={successOf(entry)?.regions ?? []}
-        chosen={!selectedSet && (listSelected || itemFound?.kind !== "card") ? itemName : undefined}
-        equippedSelected={equippedSelected}
-        onMissing={
-          listSelected && !selectedSet && chosenCard === undefined && shown
-            ? clearListed
-            : undefined
-        }
-        onChoose={(name, equipped) => openItem(name, equipped ? "equipped" : "list")}
-        onOpenItem={(name) => {
-          if (layout === "sheet") moveSheet(PEEK);
-          openItem(name);
-        }}
-        onShowOnMap={(names) => {
-          if (layout === "sheet") moveSheet(PEEK);
-          openItems(names);
-        }}
-      />
+      <RowPlace value={listSelected ? rowPlace : undefined}>
+        <ItemBrowser
+          besideView={!desktop && viewOpen}
+          shown={shown}
+          strings={strings}
+          regions={successOf(entry)?.regions ?? []}
+          chosen={
+            !selectedSet && (listSelected || itemFound?.kind !== "card") ? itemName : undefined
+          }
+          equippedSelected={equippedSelected}
+          onMissing={
+            listSelected && !selectedSet && chosenCard === undefined && shown
+              ? clearListed
+              : undefined
+          }
+          onChoose={(name, equipped) => openItem(name, equipped ? "equipped" : "list")}
+          onOpenItem={(name) => {
+            if (layout === "sheet") moveSheet(PEEK);
+            openItem(name);
+          }}
+          onShowOnMap={(names) => {
+            if (layout === "sheet") moveSheet(PEEK);
+            openItems(names);
+          }}
+        />
+      </RowPlace>
     );
   const loadingItem = (
     <p
@@ -1697,23 +1745,25 @@ function RegionPage(): ReactNode {
       </OpenQuest>
     ) : itemNames !== undefined ? (
       <Suspense fallback={loadingItem}>
-        <LazyItemSetPanel
-          embedded={layout === "side"}
-          ref={setViewPanelBox}
-          names={itemNames}
-          chosen={itemName}
-          onChoose={(name) => openItem(name, "set")}
-          state={setState}
-          region={id}
-          regions={successOf(entry)?.regions ?? []}
-          strings={strings}
-          onFit={selectedSet ? clearListed : itemPins.length === 0 ? undefined : fitSources}
-          onOpenItem={(name) => openItem(name)}
-          onRegion={showItemIn}
-          onClose={clearView}
-          onCopyLink={(opener) => copyLink.copy({ items: itemsParam(itemNames) }, opener)}
-          className={className}
-        />
+        <RowPlace value={rowPlace}>
+          <LazyItemSetPanel
+            embedded={layout === "side"}
+            ref={setViewPanelBox}
+            names={itemNames}
+            chosen={itemName}
+            onChoose={(name) => openItem(name, "set")}
+            state={setState}
+            region={id}
+            regions={successOf(entry)?.regions ?? []}
+            strings={strings}
+            onFit={selectedSet ? clearListed : itemPins.length === 0 ? undefined : fitSources}
+            onOpenItem={(name) => openItem(name)}
+            onRegion={showItemIn}
+            onClose={clearView}
+            onCopyLink={(opener) => copyLink.copy({ items: itemsParam(itemNames) }, opener)}
+            className={className}
+          />
+        </RowPlace>
       </Suspense>
     ) : itemName === undefined || listSelected ? null : (
       <OpenQuest value={questOpener}>

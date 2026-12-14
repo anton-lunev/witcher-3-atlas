@@ -598,7 +598,17 @@
     "owned": "Owned",
     "ownedLoading": "Loading what your save holds…",
     "ownedFailed": "Owned can't filter: where items come from could not load. Try again later.",
-    "dialog": "Item details: {{name}}"
+    "dialog": "Item details: {{name}}",
+    "selected": {
+      "notHere": "Not in {{region}}.",
+      "elsewhere": "Elsewhere:",
+      "region": "{{region}}: {{summary}}",
+      "show": "Show {{name}} in {{region}}, {{summary}}",
+      "crafted": "Crafted from {{name}}.",
+      "here": "{{summary}} here, on the map.",
+      "learned": "Learned, a craftsman can make it.",
+      "known": "Learned."
+    }
   },
   "about": {
     "heading": "About this atlas",

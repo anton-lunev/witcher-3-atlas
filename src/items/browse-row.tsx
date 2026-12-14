@@ -24,6 +24,7 @@ import {
 import { type LootWays, creatureCount, withoutQuestLoot } from "./loot-ways.ts";
 import { chooseLabel, distinctionLine, levelText, type RowWords } from "./row-label.ts";
 import type { RegionTotal } from "./sources.ts";
+import { useWhereElse } from "./WhereElse.tsx";
 
 const DIAGRAM = "crafting_schematic";
 
@@ -222,10 +223,11 @@ export function BrowseRowButton(props: {
   const detailId = useId();
   const distinction = distinctionLine(rowName.distinction, words, true);
   const title = distinction ? t("items.browse.distinctName", { name, distinction }) : name;
-  const description = [gear && detailId, props.badges.length > 0 && badgesId]
+  const where = useWhereElse(props.current ? item.nameStringId : undefined, title, words);
+  const description = [gear && detailId, props.badges.length > 0 && badgesId, where?.id]
     .filter(Boolean)
     .join(" ");
-  return (
+  const row = (
     <ItemPopover
       label={
         props.mapped
@@ -266,5 +268,12 @@ export function BrowseRowButton(props: {
         )}
       </span>
     </ItemPopover>
+  );
+  if (!where) return row;
+  return (
+    <>
+      {row}
+      {where.line}
+    </>
   );
 }

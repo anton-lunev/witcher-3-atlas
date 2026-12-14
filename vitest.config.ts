@@ -17,6 +17,7 @@ const SAVES = [
   "tests/agent/agent.browser.test.tsx",
   "tests/gwent/checklist.browser.test.tsx",
   "tests/items/gear-for-level.browser.test.tsx",
+  "tests/items/where-else.browser.test.tsx",
   "tests/data/full-size-manifests.browser.test.ts",
   "tests/monsters/save-monsters.browser.test.tsx",
   "tests/oracles/navigation.oracle.test.tsx",

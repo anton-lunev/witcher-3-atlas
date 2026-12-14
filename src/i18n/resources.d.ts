@@ -541,6 +541,16 @@ export default interface Resources {
       "randomFromCount_other": "Maybe won as a random card at {{formatted}} places",
       "regionLabel": "{{region}}, {{summary}}",
       "rewards": "Reward in",
+      "selected": {
+        "crafted": "Crafted from {{name}}.",
+        "elsewhere": "Elsewhere:",
+        "here": "{{summary}} here, on the map.",
+        "known": "Learned.",
+        "learned": "Learned, a craftsman can make it.",
+        "notHere": "Not in {{region}}.",
+        "region": "{{region}}: {{summary}}",
+        "show": "Show {{name}} in {{region}}, {{summary}}"
+      },
       "set": {
         "choose": "Isolate mapped item {{name}}",
         "chooseDistinct": "Isolate mapped item {{name}} ({{distinction}})",

@@ -30,6 +30,7 @@ import {
 import { browseCategory } from "./browse.ts";
 import { categoryName } from "./category-name.ts";
 import type { RowWords } from "./row-label.ts";
+import { useWhereElse } from "./WhereElse.tsx";
 
 const rarityAtom = Atom.make<GearRarity>("relic").pipe(Atom.keepAlive);
 const expandedAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(Atom.keepAlive);
@@ -120,6 +121,8 @@ export function GearForLevel(props: {
       ];
     }),
   );
+  const selected = props.equippedSelected ? props.chosen : undefined;
+  const where = useWhereElse(selected, selected ? name(selected) : "", props.words);
   const window = level === null ? undefined : gearWindow(level);
   const bounds = window && { from: format(window.min), to: format(window.max) };
   const labels = {
@@ -197,8 +200,14 @@ export function GearForLevel(props: {
                   label={t("items.dialog", { name: piece.label })}
                   selection={{
                     label: piece.label,
-                    description: piece.main ? `${equippedId}-${category}` : undefined,
-                    current: props.equippedSelected && props.chosen === piece.id,
+                    description:
+                      [
+                        piece.main && `${equippedId}-${category}`,
+                        selected === piece.id && where?.id,
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined,
+                    current: selected === piece.id,
                     choose: () => props.onChoose(piece.id, true),
                   }}
                   name={piece.name}
@@ -211,6 +220,7 @@ export function GearForLevel(props: {
                     {statText(piece.main, category)}
                   </span>
                 </ItemPopover>
+                {selected === piece.id ? where?.line : null}
               </li>
             ))}
           </ul>

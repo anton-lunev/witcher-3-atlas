@@ -582,6 +582,27 @@ test("unknown saved stats leave the candidate's own numbers unmodified", async (
   expect(tip.element().textContent).not.toMatch(/\+48|−2|−5/);
 });
 
+test("an equipped row describes both its damage range and its diagram", async () => {
+  await compareSave();
+  const files = gearFiles(generated);
+  const search = files["/data/search.2222222222222222.json"];
+  const diagram = search.items.findIndex((item) => item.nameStringId === "9200002");
+  await open({
+    ...files,
+    ["/data/search.2222222222222222.json"]: {
+      ...search,
+      items: search.items.map((item) =>
+        item.nameStringId === "9000702" ? { ...item, crafted: [diagram] } : item,
+      ),
+    },
+  });
+  const trigger = panel().getByRole("button", { name: /^Equipped Fixture Sword/ });
+  await trigger.click();
+  await expect
+    .element(trigger)
+    .toHaveAccessibleDescription(/Damage 179–219.*Crafted from Random diagram/);
+});
+
 test("the equipped row previews on focus, selects in place and has a separate details control", async () => {
   await compareSave();
   await open(gearFiles(generated));

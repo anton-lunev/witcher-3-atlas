@@ -308,6 +308,41 @@ export function setSources(file: SearchFile, names: ReadonlyArray<StringId>): Se
   const key = names.join(",");
   const known = lastSet.get(file);
   if (known?.key === key) return known.sources;
+  const result = gather(file, names, () => false);
+  lastSet.set(file, { key, sources: result });
+  return result;
+}
+
+const lastListed = new WeakMap<
+  ItemSources,
+  { readonly key: string; readonly sources: SetSources }
+>();
+
+// A selected row's places with those of the diagrams that craft it, leaving out the diagrams the
+// save has learned (docs/ui.md section 6.25, Where else); undefined when no diagram is left.
+export function listedSources(
+  file: SearchFile,
+  found: ItemSources,
+  learned: (diagram: StringId) => boolean,
+): SetSources | undefined {
+  const wanted = found.crafted.flatMap((at) => {
+    const diagram = file.items[at]?.nameStringId;
+    return diagram === undefined || learned(diagram) ? [] : [diagram];
+  });
+  if (wanted.length === 0) return undefined;
+  const key = wanted.join(",");
+  const known = lastListed.get(found);
+  if (known?.key === key) return known.sources;
+  const result = gather(file, [found.name], (diagram) => !wanted.includes(diagram));
+  lastListed.set(found, { key, sources: result });
+  return result;
+}
+
+function gather(
+  file: SearchFile,
+  names: ReadonlyArray<StringId>,
+  skip: (diagram: StringId) => boolean,
+): SetSources {
   const sources = new Map<string, Source>();
   const given = new Map<number, Array<GivenThing>>();
   const add = (name: StringId, found: ItemSources | undefined) => {
@@ -324,11 +359,12 @@ export function setSources(file: SearchFile, names: ReadonlyArray<StringId>): Se
     add(name, found);
     for (const at of found?.crafted ?? []) {
       const diagram = file.items[at];
-      if (diagram !== undefined) add(diagram.nameStringId, findSources(file, diagram.nameStringId));
+      if (diagram !== undefined && !skip(diagram.nameStringId))
+        add(diagram.nameStringId, findSources(file, diagram.nameStringId));
     }
   }
   const first = names[0] === undefined ? undefined : findSources(file, names[0]);
-  const result: SetSources = {
+  return {
     kind: "item",
     name: names[0] ?? ("" as StringId),
     icon: first?.icon,
@@ -338,8 +374,6 @@ export function setSources(file: SearchFile, names: ReadonlyArray<StringId>): Se
     quests: [],
     given,
   };
-  lastSet.set(file, { key, sources: result });
-  return result;
 }
 
 // What the selected place gives of the shown items, for its card (docs/ui.md section 6.25).
