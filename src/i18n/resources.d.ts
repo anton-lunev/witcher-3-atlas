@@ -713,6 +713,7 @@ export default interface Resources {
         "Will": "Will"
       },
       "resistancesOf": "Resistances of {{name}}",
+      "respawns": "Respawns",
       "showAll": "Show all {{name}} on the map",
       "sign": {
         "Aard": "Aard",

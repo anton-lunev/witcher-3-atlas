@@ -1387,8 +1387,10 @@ export const MonsterSpawnEntry = Schema.Struct({
   // The templates' stored level; `levelMax` only when they differ.
   level: Schema.optionalKey(MonsterLevel),
   levelMax: Schema.optionalKey(MonsterLevel),
-  // `totalSpawnLimit`.
+  // The summed `totalSpawnLimit`; `respawns` in its place when a creature's limit means none (since
+  // 2026-12-14).
   limit: Schema.optionalKey(Schema.Natural),
+  respawns: Schema.optionalKey(Schema.Literal(true)),
   // The traits of the templates the spawn places for this entry. The health type only when they agree.
   healthType: Schema.optionalKey(HealthType),
   // `CAIFlyingMonsterCombat` in a template's AI; only `true`.
@@ -1408,6 +1410,9 @@ export const MonsterSpawnEntry = Schema.Struct({
     levelMax === undefined || (level !== undefined && level < levelMax)
       ? undefined
       : "levelMax needs a lower level",
+  ),
+  Schema.makeFilter(({ limit, respawns }) =>
+    limit === undefined || respawns === undefined ? undefined : "respawns has no limit",
   ),
 );
 export type MonsterSpawnEntry = typeof MonsterSpawnEntry.Type;

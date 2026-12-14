@@ -771,8 +771,13 @@ function spawnDrops(
   return { drops: tables, ...(uncertain.length === 0 ? {} : { uncertainDrops: uncertain }) };
 }
 
+// A stored `totalSpawnLimit` from which the encounter respawns without a real limit: the next value
+// below is 300 (docs/data-sources.md, Monsters, Spawn limit).
+const RESPAWNS_LIMIT = 1000;
+
 // One entry per joined entry, in definition-name order: the templates' level range and their
-// summed `totalSpawnLimit`, when every creature of the entry stores one, and their traits.
+// summed `totalSpawnLimit`, when every creature of the entry stores one, or `respawns` when one
+// stores at least `RESPAWNS_LIMIT`, and their traits.
 function entriesOf(
   creatures: ReadonlyArray<SpawnCreature>,
   join: JoinTemplate,
@@ -821,13 +826,16 @@ function entriesOf(
     const shown = known.length === combatants.length && known.length > 0;
     const [level, levelMax] = shown ? [Math.min(...known), Math.max(...known)] : [0, 0];
     const limits = members.map(({ limit }) => limit);
-    const limit = limits.every((each) => each !== undefined)
-      ? limits.reduce<number>((sum, each) => sum + (each ?? 0), 0)
-      : undefined;
+    const respawns = limits.some((each) => each !== undefined && each >= RESPAWNS_LIMIT);
+    const limit =
+      !respawns && limits.every((each) => each !== undefined)
+        ? limits.reduce<number>((sum, each) => sum + (each ?? 0), 0)
+        : undefined;
     return {
       entry: decodeBestiaryId(entry),
       ...(shown ? { level } : {}),
       ...(shown && levelMax > level ? { levelMax } : {}),
+      ...(respawns ? { respawns } : {}),
       ...(limit === undefined ? {} : { limit }),
       ...spawnTraits(members, carried),
       ...(drops === undefined ? {} : spawnDrops(members, drops)),

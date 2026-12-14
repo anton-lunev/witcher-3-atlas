@@ -1044,6 +1044,7 @@
     "limit_few": "Всего до {{number}}",
     "limit_many": "Всего до {{number}}",
     "limit_other": "Всего до {{number}}",
+    "respawns": "Возрождаются",
     "area": "Бродят примерно в {{metres}} м вокруг этой точки.",
     "when": {
       "fromStart": "Здесь с начала игры.",
