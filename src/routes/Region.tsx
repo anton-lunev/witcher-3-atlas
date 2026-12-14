@@ -1600,17 +1600,19 @@ function RegionPage(): ReactNode {
       {...(drawn === undefined ? {} : { drawn })}
     />
   );
+  const chosenCard =
+    listSelected && !selectedSet && gwent?.cards.some((card) => card.nameStringId === itemName)
+      ? itemName
+      : undefined;
   const checklist = (
     <GwentChecklist
       gwent={gwent}
       failed={isSettledFailure(gwentResult)}
       strings={strings}
-      chosen={itemFound?.kind === "card" ? itemName : undefined}
-      onChoose={(name) => {
-        // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.23).
-        if (layout === "sheet") moveSheet(PEEK);
-        openItem(name);
-      }}
+      chosen={chosenCard}
+      onMissing={gwentShown ? clearListed : undefined}
+      // Selected in place, as an Items row is: the tab stays and the map shows its places (6.23).
+      onChoose={(name) => openItem(name, "list")}
     />
   );
   const cardKinds = placeKinds(itemFound, search.sel, gwent);
@@ -1630,7 +1632,11 @@ function RegionPage(): ReactNode {
         regions={successOf(entry)?.regions ?? []}
         chosen={!selectedSet && (listSelected || itemFound?.kind !== "card") ? itemName : undefined}
         equippedSelected={equippedSelected}
-        onMissing={listSelected && !selectedSet && shown ? clearListed : undefined}
+        onMissing={
+          listSelected && !selectedSet && chosenCard === undefined && shown
+            ? clearListed
+            : undefined
+        }
         onChoose={(name, equipped) => openItem(name, equipped ? "equipped" : "list")}
         onOpenItem={(name) => {
           if (layout === "sheet") moveSheet(PEEK);

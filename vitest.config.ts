@@ -15,6 +15,7 @@ const REGION_PINS = "tests/routes/region-pins.browser.test.tsx";
 // after another, after the rest.
 const SAVES = [
   "tests/agent/agent.browser.test.tsx",
+  "tests/gwent/checklist.browser.test.tsx",
   "tests/items/gear-for-level.browser.test.tsx",
   "tests/data/full-size-manifests.browser.test.ts",
   "tests/monsters/save-monsters.browser.test.tsx",

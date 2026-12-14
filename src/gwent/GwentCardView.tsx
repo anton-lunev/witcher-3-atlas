@@ -1,3 +1,4 @@
+import { PopoverTitle } from "@ui-sdk/react/popover";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -169,5 +170,34 @@ export function GwentCardView(props: {
         </div>
       </DisclosurePanel>
     </Disclosure>
+  );
+}
+
+// The full card in a popover: the item popover of a card's item and the checklist's hover card.
+export function GwentCardTip(props: {
+  readonly card: GwentCard;
+  readonly gwent: GwentFile;
+  readonly strings: StringsFile | undefined;
+}): ReactNode {
+  const { i18n } = useTranslation();
+  const { card, gwent, strings } = props;
+  const facts = cardFacts(card, gwent, strings, i18n.language);
+  return (
+    <div className="grid gap-2">
+      <PopoverTitle render={<span className="text-w3-title" />}>{facts.name}</PopoverTitle>
+      {card.picture === undefined ? null : (
+        <img
+          src={`${import.meta.env.BASE_URL}${card.picture.large}`}
+          alt=""
+          decoding="async"
+          width={152}
+          height={220}
+          className="h-55 w-38 object-contain"
+        />
+      )}
+      <CardFactList facts={facts} gwent={gwent} strings={strings} />
+      {facts.ability === undefined ? null : <p>{facts.ability}</p>}
+      {facts.quote === undefined ? null : <p className={SUB_TEXT}>{facts.quote}</p>}
+    </div>
   );
 }

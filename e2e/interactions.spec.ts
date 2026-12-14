@@ -119,7 +119,10 @@ test("a late item panel leaves a new search focused", async ({ page }) => {
   await page.goto("/fixture-land");
   await page.getByRole("tab", { name: en.gwent.checklist.heading }).click();
   await page
-    .getByRole("button", { name: "Show where to get Fixture Lute Card", exact: true })
+    .getByRole("button", { name: "Card details: Fixture Lute Card", exact: true })
+    .press("Enter");
+  await page
+    .getByRole("button", { name: "Where to get Fixture Lute Card", exact: true })
     .press("Enter");
   await expect(page).toHaveURL(/item=/u);
   await expect(search).toHaveValue("zzzz");
@@ -350,11 +353,6 @@ for (const [tab, button, title] of [
     "Item details: Diagram: Fixture Crossbow",
     "Where to get Diagram: Fixture Crossbow",
   ],
-  [
-    en.gwent.checklist.heading,
-    "Show where to get Fixture Lute Card",
-    "Where to get Fixture Lute Card",
-  ],
   [en.quests.heading, "The Fixture Errand", "The Fixture Errand"],
 ] as const) {
   test(`choosing from ${tab} moves focus into the detail and Escape returns it`, async ({
@@ -376,3 +374,31 @@ for (const [tab, button, title] of [
     await expect(trigger).toBeFocused();
   });
 }
+
+// A Gwent card's pin selects it in place; its info button opens the whole card (docs/ui.md §6.23).
+test("a Gwent card's info button moves focus into its card and Escape returns it", async ({
+  page,
+}) => {
+  await page.goto("/fixture-land");
+  await page.getByRole("tab", { name: en.gwent.checklist.heading }).click();
+  const info = page.getByRole("button", { name: "Card details: Fixture Lute Card", exact: true });
+  await info.press("Enter");
+  const card = page.getByRole("dialog", { name: "Fixture Lute Card", exact: true });
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("region", { name: en.catalog.itemDetails })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(info).toBeFocused();
+  // The pin selects the card where it is: the tab stays.
+  const pin = page.getByRole("button", {
+    name: "Show Fixture Lute Card on the map",
+    exact: true,
+  });
+  await pin.press("Enter");
+  await expect(page).toHaveURL(/item=/u);
+  await expect(pin).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("tab", { name: en.gwent.checklist.heading })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});

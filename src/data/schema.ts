@@ -1557,6 +1557,8 @@ export const GwentLabels = Schema.Struct({
   close: Schema.optionalKey(StringId),
   ranged: Schema.optionalKey(StringId),
   siege: Schema.optionalKey(StringId),
+  // Absent before 2026-12-14.
+  agile: Schema.optionalKey(StringId),
 });
 export type GwentLabels = typeof GwentLabels.Type;
 

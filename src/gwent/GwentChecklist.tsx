@@ -8,7 +8,7 @@ import {
 } from "@ui-sdk/react/accordion";
 import { FilterField } from "../ui/FilterField.tsx";
 import { MapPinIcon } from "lucide-react";
-import { useDeferredValue, useState, type ReactNode } from "react";
+import { useDeferredValue, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { textOf } from "../data/names.ts";
@@ -25,19 +25,31 @@ import { matchesFilter } from "../quests/model.ts";
 import { cardFilterAtom, hideOwnedCardsAtom } from "../state/preferences.ts";
 import { found, gwentProgressKey } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { COUNT_LINE, GROUP_BAND, ROW_TITLE, PANEL_STACK, SUB_TEXT } from "../ui/classes.ts";
+import {
+  COUNT_LINE,
+  GROUP_BAND,
+  ROW_TITLE,
+  PANEL_STACK,
+  SECTION_HEADING,
+  SUB_TEXT,
+} from "../ui/classes.ts";
 import { CheckControl } from "../ui/CheckControl.tsx";
 import { DisclosureArrow } from "../ui/Disclosure.tsx";
 import { CutLine } from "../ui/CutLine.tsx";
 import {
   cardLabels,
   cardName,
+  cardsByRow,
+  cardStrength,
   checklistGroups,
+  gameWord,
   sourceKinds,
+  type CardRow,
   type SourceKind,
 } from "./checklist.ts";
+import { ItemPopover, MissingItem } from "../ui/ItemList.tsx";
 import { usePanelAction } from "../ui/usePanelAction.ts";
-import { CardPicture } from "./GwentCardView.tsx";
+import { CardPicture, GwentCardTip } from "./GwentCardView.tsx";
 import { OwnedCheck } from "./OwnedCheck.tsx";
 
 const SCROLL =
@@ -47,13 +59,14 @@ interface GwentChecklistProps {
   readonly gwent: GwentFile | undefined;
   readonly failed: boolean;
   readonly strings: StringsFile | undefined;
-  // The item view's item, by its name: a card of that name shows as chosen.
+  // The item selected from a list, by its name: a card of that name shows as chosen.
   readonly chosen: StringId | undefined;
-  // Opens the item view for the card's name (docs/ui.md §6.22).
+  readonly onMissing: (() => void) | undefined;
+  // Selects the card's name in place, so the map shows its places (docs/ui.md §6.23).
   readonly onChoose: (name: StringId) => void;
 }
 
-// Every Gwent card by deck, with the owned marks; choosing a card opens its item view
+// Every Gwent card by deck and row, with the owned marks; choosing a card shows its places
 // (docs/ui.md §6.23).
 export function GwentChecklist(props: GwentChecklistProps): ReactNode {
   const onChoose = usePanelAction(props.onChoose);
@@ -63,6 +76,7 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
 function Checklist(props: GwentChecklistProps): ReactNode {
   const { t, i18n } = useTranslation();
   const { gwent, strings, onChoose } = props;
+  const pinId = useId();
   if (gwent === undefined) {
     return (
       <Shell>
@@ -84,6 +98,7 @@ function Checklist(props: GwentChecklistProps): ReactNode {
     t("gwent.checklist.numbered", { name, number: formatNumber(number, i18n.language) }),
   );
   const labelOf = (card: GwentCard) => labels.get(card.id) ?? nameOf(card);
+  const heroWord = gameWord(strings, gwent.labels?.hero) ?? t("gwent.checklist.hero");
   const kindWord = (kind: SourceKind): string => {
     switch (kind) {
       case "won":
@@ -119,21 +134,32 @@ function Checklist(props: GwentChecklistProps): ReactNode {
             // list's height, so a scroll position comes back whole (docs/ui.md 9.2).
             className="flex items-stretch [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] odd:bg-w3-list-band data-current:bg-w3-row-hover"
           >
-            <label
-              title={labelOf(card)}
-              className="group/shortcut-check w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1 py-0.5 ps-1 pe-1 transition-colors ease-out hover:bg-w3-row-hover has-focus-visible:after:visible"
-            >
-              <OwnedCheck
-                card={card.id}
-                label={t("gwent.checklist.owned", { name: labelOf(card) })}
-              />
-              <span className="flex min-w-0 flex-1 items-center gap-2 px-1">
-                <CardFace card={card} label={labelOf(card)} kinds={kindWords(card)} />
-              </span>
-            </label>
-            {card.nameStringId === undefined ? null : (
-              // A card with no name has no item view to open (docs/ui.md §6.22).
+            {/* Hover or keyboard focus shows the whole card; the info button opens it on touch. */}
+            <ItemPopover
+              label={t("gwent.checklist.details", { name: labelOf(card) })}
+              name={labelOf(card)}
+              nameStringId={card.nameStringId}
+              tip={<GwentCardTip card={card} gwent={gwent} strings={strings} />}
+              row={
+                <OwnedCheck
+                  card={card.id}
+                  name={labelOf(card)}
+                  pin={card.nameStringId === undefined ? undefined : pinId + card.id}
+                >
+                  <span className="flex min-w-0 flex-1 items-center gap-2 px-1">
+                    <CardFace card={card} label={labelOf(card)} kinds={kindWords(card)} />
+                  </span>
+                  <Strength card={card} hero={heroWord} />
+                </OwnedCheck>
+              }
+            />
+            {card.nameStringId === undefined ? (
+              // A card with no name has no places to show (docs/ui.md §6.22); the room keeps its
+              // strength in the column.
+              <span aria-hidden="true" className="w-11 shrink-0" />
+            ) : (
               <ChooseCard
+                id={pinId + card.id}
                 name={card.nameStringId}
                 label={labelOf(card)}
                 current={card.nameStringId === props.chosen}
@@ -144,23 +170,58 @@ function Checklist(props: GwentChecklistProps): ReactNode {
         ] as const,
     ),
   );
-  return <Decks faces={faces} gwent={gwent} strings={strings} />;
+  return (
+    <Decks
+      faces={faces}
+      gwent={gwent}
+      strings={strings}
+      nameOf={nameOf}
+      chosen={props.chosen}
+      onMissing={props.onMissing}
+    />
+  );
 }
 
 function Decks({
   faces,
   gwent,
   strings,
+  nameOf,
+  chosen,
+  onMissing,
 }: {
   readonly faces: ReadonlyMap<GwentCardId, ReactNode>;
   readonly gwent: GwentFile;
   readonly strings: StringsFile | undefined;
+  readonly nameOf: (card: GwentCard) => string;
+  readonly chosen: StringId | undefined;
+  readonly onMissing: (() => void) | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const progress = useAtomValue(progressAtom);
   const hideOwned = useAtomValue(hideOwnedCardsAtom);
   const filter = useDeferredValue(useAtomValue(cardFilterAtom));
   const owned = (card: GwentCardId) => found(progress, gwentProgressKey(card));
+  const rowWord = (row: CardRow): string => {
+    const word = gameWord(strings, gwent.labels?.[row]);
+    if (word !== undefined) return word;
+    switch (row) {
+      case "leader":
+        return t("gwent.checklist.row.leader");
+      case "close":
+        return t("gwent.checklist.row.close");
+      case "ranged":
+        return t("gwent.checklist.row.ranged");
+      case "siege":
+        return t("gwent.checklist.row.siege");
+      case "agile":
+        return t("gwent.checklist.row.agile");
+      case "special":
+        return t("gwent.checklist.row.special");
+      case "weather":
+        return t("gwent.checklist.row.weather");
+    }
+  };
   const factionName = (faction: GwentFaction) =>
     textOf(strings, gwent.factions.find((each) => each.faction === faction)?.nameStringId) ??
     faction;
@@ -177,8 +238,12 @@ function Decks({
       ),
     }))
     .filter(({ rows }) => rows.length > 0);
+  const missing =
+    chosen !== undefined &&
+    !shown.some(({ rows }) => rows.some((card) => card.nameStringId === chosen));
   return (
     <Shell>
+      {missing && onMissing ? <MissingItem clear={onMissing} /> : null}
       <ChecklistTools />
       <p className={COUNT_LINE}>
         {t("gwent.checklist.total", {
@@ -228,9 +293,12 @@ function Decks({
                 </AccordionTrigger>
               </AccordionHeader>
               <AccordionPanel>
-                <ul className="grid gap-0.5 py-1">
-                  {group.rows.map((card) => faces.get(card.id))}
-                </ul>
+                {cardsByRow(group.rows, nameOf, i18n.language).map(({ row, cards }) => (
+                  <div key={row} className="pt-1">
+                    <h4 className={`${SECTION_HEADING} px-1`}>{rowWord(row)}</h4>
+                    <ul className="grid gap-0.5 py-1">{cards.map((card) => faces.get(card.id))}</ul>
+                  </div>
+                ))}
               </AccordionPanel>
             </AccordionItem>
           ))}
@@ -253,6 +321,7 @@ function Shell(props: { readonly children: ReactNode }): ReactNode {
 }
 
 function ChooseCard(props: {
+  readonly id: string;
   readonly name: StringId;
   readonly label: string;
   readonly current: boolean;
@@ -261,6 +330,7 @@ function ChooseCard(props: {
   const { t } = useTranslation();
   return (
     <Button
+      id={props.id}
       aria-label={t("gwent.checklist.choose", { name: props.label })}
       aria-current={props.current ? "true" : undefined}
       onClick={() => props.onChoose(props.name)}
@@ -311,5 +381,25 @@ function ChecklistTools(): ReactNode {
         onChange={setHideOwned}
       />
     </div>
+  );
+}
+
+// The card's strength as the game's card shows it, a hero's on its own disc; a column of one width
+// whether or not the card has strength, so every row's number ends at one edge (docs/ui.md §6.23).
+function Strength(props: { readonly card: GwentCard; readonly hero: string }): ReactNode {
+  const { i18n } = useTranslation();
+  const strength = cardStrength(props.card);
+  const hero = props.card.types.includes("Hero");
+  return (
+    <span data-strength="" className="flex w-8 shrink-0 justify-end">
+      {strength === undefined ? null : (
+        <span
+          title={hero ? props.hero : undefined}
+          className={`grid h-7 min-w-7 place-items-center rounded-full border px-1 pt-px tabular-nums w3-type-counter ${hero ? "border-w3-quest bg-w3-screen text-w3-quest" : "border-transparent text-w3-title"}`}
+        >
+          {formatNumber(strength, i18n.language)}
+        </span>
+      )}
+    </span>
   );
 }
