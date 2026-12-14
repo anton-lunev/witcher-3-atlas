@@ -1,13 +1,6 @@
-import Feature from "ol/Feature";
-import Point from "ol/geom/Point";
-import VectorLayer from "ol/layer/Vector";
-import OlMap from "ol/Map";
-import { Projection } from "ol/proj";
-import VectorSource from "ol/source/Vector";
-import { Icon, Style as OlStyle, type Style } from "ol/style";
-import View from "ol/View";
+import { Icon, type Style } from "ol/style";
 import { expect, test } from "vitest";
-import { PinStyles, pictureIcon, pinIcon, pinRaster } from "../../src/map/symbols.ts";
+import { PinStyles } from "../../src/map/symbols.ts";
 import { readMapTokens } from "../../src/map/tokens.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
@@ -20,19 +13,16 @@ const iconsOf = (style: Style | ReadonlyArray<Style>) =>
 
 test("a pin is drawn from its decoded picture, the selected one over the glow's", () => {
   const styles = new PinStyles(ART, readMapTokens(document.documentElement), 2, () => "en");
-  const picture = ART.symbols.get("RoadSign")?.map;
-  const svg = ART.images.get("RoadSign");
-  if (picture === undefined || svg === undefined) throw new Error("no RoadSign art");
-  const ring = pinRaster(svg, picture, 2);
+  const ring = ART.images.get("RoadSign");
   const glow = ART.glow;
   const [pin] = iconsOf(styles.pin("RoadSign", false));
   if (!(pin instanceof Icon)) throw new Error("the pin is not an icon");
-  // The file drawn once at the map's ratio, blitted at its CSS size round the pin's anchor.
+  // The file is drawn whole at its CSS size, anchored at the pin's anchor.
   expect([pin.getImage(2), pin.getSize(), pin.getScale(), pin.getAnchor()]).toEqual([
     ring,
-    [166, 184],
-    0.5,
-    picture.anchor.map((at) => at * 2),
+    [83, 92],
+    1,
+    [...(ART.symbols.get("RoadSign")?.map.anchor ?? [])],
   ]);
   expect(iconsOf(styles.pin("RoadSign", true)).map((icon) => icon?.getImage(2))).toEqual([
     glow?.image,
@@ -52,13 +42,9 @@ test("a found pin uses its disabled frame or dims its normal sprite", async () =
   const styles = new PinStyles(art, readMapTokens(document.documentElement), 1, () => "en");
   const [disabled] = iconsOf(styles.pin("MonsterNest_1", false, false, undefined, true));
   const [dimmed] = iconsOf(styles.pin("RoadSign", false, false, undefined, true));
-  const raster = (id: string, image: HTMLImageElement | undefined) => {
-    const picture = art.symbols.get(id)?.map;
-    return picture === undefined || image === undefined ? undefined : pinRaster(image, picture, 1);
-  };
-  expect(disabled?.getImage(1)).toBe(raster("MonsterNestDisabled", disabledImage));
+  expect(disabled instanceof Icon && disabled.getSrc()).toBe(disabledImage.src);
   expect(disabled?.getOpacity()).toBe(1);
-  expect(dimmed?.getImage(1)).toBe(raster("RoadSign", art.images.get("RoadSign")));
+  expect(dimmed instanceof Icon && dimmed.getSrc()).toBe(art.images.get("RoadSign")?.src);
   expect(dimmed?.getOpacity()).toBe(0.45);
 });
 
@@ -176,44 +162,4 @@ test("a label is set as the game's tfLabel: 23 px with the DOM's cap height, cen
     (baseline - capTop) / ratio,
     (centre - anchorX) / ratio,
   ]).toEqual([expect.closeTo(34.68, 1), expect.closeTo(0.707 * 23, 0), expect.closeTo(-2, 0)]);
-});
-
-test("a pin's raster draws the pixels its SVG draws, at whole and fractional pixel ratios", () => {
-  const picture = ART.symbols.get("RoadSign")?.map;
-  const svg = ART.images.get("RoadSign");
-  if (picture === undefined || svg === undefined) throw new Error("no RoadSign art");
-  const drawn = (pixelRatio: number, image: Icon) => {
-    const target = document.createElement("div");
-    target.style.cssText = "width:160px;height:160px;position:absolute;left:0;top:0";
-    document.body.append(target);
-    const map = new OlMap({
-      target,
-      pixelRatio,
-      controls: [],
-      interactions: [],
-      layers: [
-        new VectorLayer({
-          source: new VectorSource({ features: [new Feature(new Point([3.3, -1.7]))] }),
-          style: new OlStyle({ image }),
-        }),
-      ],
-      view: new View({
-        projection: new Projection({ code: "atlas:test", units: "m", extent: [-80, -80, 80, 80] }),
-        center: [0, 0],
-        resolution: 1,
-      }),
-    });
-    map.renderSync();
-    const canvas = target.querySelector("canvas");
-    const pixels = canvas?.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
-    map.setTarget(undefined);
-    target.remove();
-    return pixels;
-  };
-  for (const ratio of [1, 1.25, 1.5, 2]) {
-    const svgPixels = drawn(ratio, pictureIcon(svg, picture));
-    const rasterPixels = drawn(ratio, pinIcon(svg, picture, ratio));
-    expect(svgPixels?.some((channel) => channel > 0)).toBe(true);
-    expect(rasterPixels, `ratio ${ratio}`).toEqual(svgPixels);
-  }
 });

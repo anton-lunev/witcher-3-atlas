@@ -160,13 +160,11 @@ const NO_FACTS: ClusterFacts = { members: [], pins: [], shared: undefined };
 
 const factsOf = (cluster: FeatureLike): ClusterFacts => clusterFacts.get(cluster) ?? NO_FACTS;
 
-// OpenLayers draws by creation, its uid; a kept singleton is stamped again each time a clustering
-// would have made it, so the clusters draw and answer clicks in the order they always did.
+// OpenLayers draws by creation, its uid; a kept singleton takes a fresh uid each time a clustering
+// would have made it, from OpenLayers' own counter so it sorts among the layer's other features.
 const births = new WeakMap<FeatureLike, number>();
-let born = 0;
 const stamped = <F extends FeatureLike>(cluster: F): F => {
-  born += 1;
-  births.set(cluster, born);
+  births.set(cluster, Number(getUid({})));
   return cluster;
 };
 
@@ -606,22 +604,30 @@ class PinCluster extends Cluster<PinFeature> {
   private clusterGrid(resolution: number, distance: number): void {
     const width = resolution * distance;
     const { pins, xs, ys } = this.visiblePins();
-    const grid = new Map<number | string, { x: number; y: number; members: Array<PinFeature> }>();
+    // Column by column, as the clusters were always made: their order is the order they draw in.
+    type Cell = { x: number; y: number; members: Array<PinFeature> };
+    const grid = new Map<number, Map<number, Cell>>();
     for (let i = 0; i < pins.length; i++) {
       const pin = pins[i];
       if (pin === undefined) continue;
       const x = xs[i] ?? 0;
       const y = ys[i] ?? 0;
-      const key = gridKey(Math.floor(x / width), Math.floor(y / width));
-      const cell = grid.get(key);
-      if (cell === undefined) grid.set(key, { x, y, members: [pin] });
+      const cx = Math.floor(x / width);
+      const cy = Math.floor(y / width);
+      let column = grid.get(cx);
+      if (column === undefined) {
+        column = new Map<number, Cell>();
+        grid.set(cx, column);
+      }
+      const cell = column.get(cy);
+      if (cell === undefined) column.set(cy, { x, y, members: [pin] });
       else {
         cell.x += x;
         cell.y += y;
         cell.members.push(pin);
       }
     }
-    for (const { x, y, members } of grid.values()) {
+    for (const { x, y, members } of [...grid.values()].flatMap((column) => [...column.values()])) {
       if (members.length === 1 && members[0] !== undefined) {
         this.features.push(this.makeSingleton(members[0], x, y));
       } else {

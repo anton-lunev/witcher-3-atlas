@@ -340,59 +340,6 @@ export const pictureIcon = (
   });
 };
 
-// Chromium rasterises an SVG image again on every drawImage. Drawn once at the map's ratio, at its
-// fractional size into whole canvas pixels, a pin is a 1:1 blit of the pixels the SVG would draw.
-const rasters = new WeakMap<HTMLImageElement, Map<number, HTMLCanvasElement>>();
-
-const isSvg = (image: HTMLImageElement): boolean =>
-  /^data:image\/svg\+xml|\.svg(?:$|[?#])/.test(image.src);
-
-export function pinRaster(
-  image: HTMLImageElement,
-  picture: Pick<PinPicture, "width" | "height">,
-  pixelRatio: number,
-): HTMLCanvasElement | undefined {
-  if (!isSvg(image) || image.naturalWidth === 0) return undefined;
-  let byRatio = rasters.get(image);
-  if (byRatio === undefined) {
-    byRatio = new Map();
-    rasters.set(image, byRatio);
-  }
-  const known = byRatio.get(pixelRatio);
-  if (known !== undefined) return known;
-  const width = picture.width * pixelRatio;
-  const height = picture.height * pixelRatio;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(width);
-  canvas.height = Math.ceil(height);
-  const context = canvas.getContext("2d");
-  if (context === null) return undefined;
-  context.drawImage(image, 0, 0, width, height);
-  byRatio.set(pixelRatio, canvas);
-  return canvas;
-}
-
-// A map pin's picture as `pictureIcon` draws it, from a raster made for `pixelRatio`.
-export const pinIcon = (
-  image: HTMLImageElement | HTMLCanvasElement,
-  picture: Pick<PinPicture, "width" | "height" | "anchor">,
-  pixelRatio: number,
-  opacity = 1,
-): Icon => {
-  const raster =
-    image instanceof HTMLImageElement ? pinRaster(image, picture, pixelRatio) : undefined;
-  if (raster === undefined) return pictureIcon(image, picture, opacity);
-  return new SameOriginIcon({
-    img: raster,
-    size: [raster.width, raster.height],
-    anchor: [picture.anchor[0] * pixelRatio, picture.anchor[1] * pixelRatio],
-    anchorXUnits: "pixels",
-    anchorYUnits: "pixels",
-    scale: 1 / pixelRatio,
-    opacity,
-  });
-};
-
 // Left, top, right, bottom in CSS px round the anchor.
 export type RestingBox = readonly [number, number, number, number];
 
@@ -684,9 +631,7 @@ export class PinStyles {
     if (image === undefined) return undefined;
     const zIndex = selected || hovered ? SELECTED_Z : 0;
     const opacity = found && rendered === pinType ? FOUND_OPACITY : 1;
-    const pin = this.made(
-      new Style({ image: pinIcon(image, symbol.map, this.pixelRatio, opacity), zIndex }),
-    );
+    const pin = this.made(new Style({ image: pictureIcon(image, symbol.map, opacity), zIndex }));
     const [x, y, width, height] = symbol.viewBox;
     const perTwip = MAP_SCALE / TWIPS_PER_PIXEL;
     const box: RestingBox = [

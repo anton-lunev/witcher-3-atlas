@@ -8,6 +8,7 @@ import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
 import {
   clusterMembers,
   createFeatureLayer,
+  drawOrder,
   layerDataVersion,
   setLayerFeatures,
   setLayerGrouping,
@@ -148,4 +149,20 @@ test("an indoor change reclusters only when a pin is hidden or shown, and restyl
       .flatMap((one) => clusterMembers(one))
       .toSorted(),
   ).toEqual(pins.map((pin) => pin.id).toSorted());
+});
+
+test("dense clusters are made, and so drawn, column by column of their grid", async () => {
+  // In pin order a, b, c; a and c share a grid column (40 m cells at 1 m per px), b is in another.
+  const pins = [
+    feature("a", "NoticeBoard", 50, -50),
+    feature("b", "NoticeBoard", -50, -50),
+    feature("c", "NoticeBoard", 50, 50),
+  ];
+  const layer = createFeatureLayer(pins, DEFAULT, await pinArtSet(["NoticeBoard"]), true);
+  mountMap([layer]);
+  const drawn = (layer.getSource() as Cluster)
+    .getFeatures()
+    .toSorted((one, other) => drawOrder(one) - drawOrder(other))
+    .flatMap((cluster) => clusterMembers(cluster));
+  expect(drawn).toEqual([pins[0]!.id, pins[2]!.id, pins[1]!.id]);
 });
