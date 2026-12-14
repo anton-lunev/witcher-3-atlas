@@ -33,6 +33,9 @@ export const gearWindow = (level: number) => ({
   max: Math.min(MAX_PLAYER_LEVEL, level + 2),
 });
 
+export const placedDiagramCount = (items: ReadonlyArray<SearchItem>, item: SearchItem) =>
+  item.crafted?.filter((at) => items[at]?.found.length || items[at]?.sold.length).length ?? 0;
+
 function rankedRow(
   items: ReadonlyArray<SearchItem>,
   item: SearchItem,
@@ -45,8 +48,7 @@ function rankedRow(
   const sources: SourceKind[] = [];
   if (item.found.length) sources.push("found");
   if (item.sold.length) sources.push("sold");
-  if (item.crafted?.some((at) => items[at]?.found.length || items[at]?.sold.length))
-    sources.push("crafted");
+  if (placedDiagramCount(items, item)) sources.push("crafted");
   if (!sources.length) return undefined;
   const overlaps = ({ min, max }: StatRange) => min <= window.max && max >= window.min;
   const fixed =

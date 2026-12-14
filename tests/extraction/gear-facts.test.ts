@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { gearAt } from "../../src/data/gear.ts";
 import { SearchItem } from "../../src/data/schema.ts";
+import { gearFacts, levelFacts } from "../../tools/extract/item-levels.ts";
 import { readLootIndex } from "../../tools/extract/loot.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
 import { withGear } from "../../tools/extract/search.ts";
@@ -24,6 +25,7 @@ const index = readLootIndex(
     ${armor("Both", "HeavyArmor, LightArmor", "b")}
     ${armor("Plain", "", "a")}
     ${armor("Other", "MediumArmor", "b")}
+    ${armor("Unknown", "MediumArmor", "unknown")}
     ${armor("Scaled", "Autogen, AutogenUseLevelRange, HeavyArmor", "range")}
     <item name="Junk" category="junk"/>
   </items></definitions></redxml>`),
@@ -61,6 +63,8 @@ test("namesakes span every definition and retain only a shared class", () => {
   });
   expect(row(["Medium", "Both"])).toMatchObject({ fixed: { min: 100, max: 120 } });
   expect(row(["Medium", "Both"])).not.toHaveProperty("class");
+  expect(row(["Medium", "Unknown"])).not.toHaveProperty("fixed");
+  expect(row(["Unknown", "Medium"])).not.toHaveProperty("fixed");
 });
 
 test("a scaled definition keeps its bounds, bonus and abilities even beside a fixed namesake", () => {
@@ -77,5 +81,48 @@ test("a scaled definition keeps its bounds, bonus and abilities even beside a fi
   });
   const mixed = row(["Medium", "Scaled"]);
   expect(mixed && gearAt(mixed, 4, 30, "found")?.stat).toEqual({ min: 100, max: 130 });
+  expect(mixed && gearAt(mixed, 4, 30, "found")?.required).toEqual({ min: 15, max: 20 });
   expect(mixed && gearAt(mixed, 4, 5, "found")?.stat).toEqual({ min: 80, max: 100 });
+});
+
+test("all sword damage contributes to the tooltip level even without a primary stat", () => {
+  const attribute = (name: string, min: number, max = min, type = "base") => ({
+    name,
+    type,
+    min,
+    max,
+  });
+  const abilities = new Map([
+    ["fire", [attribute("FireDamage", 199, 215)]],
+    [
+      "bounds",
+      [attribute("item_level_min", 20, 20, "add"), attribute("item_level_max", 26, 26, "add")],
+    ],
+    ["autogen_fixed_steel_base", [attribute("SlashingDamage", 31), attribute("FireDamage", 8)]],
+    [
+      "autogen_fixed_steel_dmg",
+      [attribute("SlashingDamage", 8), attribute("BludgeoningDamage", 1)],
+    ],
+  ]);
+  const fixed = { tags: [], abilities: ["fire"] };
+  expect(levelFacts("Fire", "steelsword", 4, fixed, abilities)).toMatchObject({
+    level: { min: 20, max: 22 },
+  });
+  const scaled = {
+    tags: ["PlayerSteelWeapon", "Autogen", "AutogenUseLevelRange"],
+    abilities: ["bounds"],
+  };
+  expect(levelFacts("Scaled", "steelsword", 4, scaled, abilities)).toMatchObject({
+    primary: { added: { min: 199, max: 247 } },
+    level: { min: 24, max: 31 },
+  });
+  const facts = gearFacts("steelsword", 4, scaled, abilities);
+  expect(facts && gearAt(facts, 4, 24, "found")).toEqual({
+    stat: { min: 231, max: 231 },
+    required: { min: 29, max: 29 },
+  });
+  expect(facts && gearAt(facts, 4, 24, "sold")).toEqual({
+    stat: { min: 223, max: 239 },
+    required: { min: 27, max: 30 },
+  });
 });

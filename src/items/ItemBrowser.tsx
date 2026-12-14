@@ -29,6 +29,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
 import { GearForLevel, GearTools } from "./GearForLevel.tsx";
+import { placedDiagramCount } from "./gear-for-level.ts";
 import { gearViewAtom, itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { CheckControl } from "../ui/CheckControl.tsx";
@@ -545,7 +546,10 @@ function kindCounts(
     ...part("items.browse.kind.found", sum("found")),
     ...part("items.browse.kind.picked", gear ? 0 : sum("picked")),
     ...part("items.browse.kind.may", gear ? 0 : sum("may")),
-    ...part("items.browse.kind.crafted", item.crafted?.length ?? 0),
+    ...part(
+      "items.browse.kind.crafted",
+      gear ? placedDiagramCount(file.items, item) : (item.crafted?.length ?? 0),
+    ),
   ];
 }
 

@@ -29,19 +29,22 @@ interface Level {
   readonly typed: boolean;
 }
 
+const playerLevel = (value: number | null) =>
+  value === null ? null : Math.max(1, Math.min(MAX_PLAYER_LEVEL, Math.round(value)));
+
 const levelAtom = Atom.writable<Level, number | null>(
   (get) => {
     const source = get(shownSaveAtom);
     const save = source && saveLabelKey(source.label);
     const previous = Option.getOrUndefined(get.self<Level>());
     if (previous?.typed && (save === undefined || previous.save === save)) return previous;
-    return { save, value: source?.snapshot?.player.level ?? null, typed: false };
+    return { save, value: playerLevel(source?.snapshot?.player.level ?? null), typed: false };
   },
   (ctx, value) => {
     const source = ctx.get(shownSaveAtom);
     ctx.setSelf({
       save: source && saveLabelKey(source.label),
-      value: value === null ? null : Math.max(1, Math.min(MAX_PLAYER_LEVEL, Math.round(value))),
+      value: playerLevel(value),
       typed: true,
     });
   },

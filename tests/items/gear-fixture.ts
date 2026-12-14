@@ -26,8 +26,17 @@ export function gearFiles(equipped = fixed(231), extra = 0) {
     ...file.items.map((item) =>
       item === sword ? { ...item, category: "steelsword", gear: equipped } : item,
     ),
-    ...blades.map((_, i) => ({
+    {
       ...sword,
+      nameStringId: "9200002",
+      category: "crafting_schematic",
+      found: [],
+      sold: [],
+      mayHold: sword.found,
+    },
+    ...blades.map((blade, i) => ({
+      ...sword,
+      ...(blade === "North Wind" ? { crafted: [file.items.length] } : {}),
       nameStringId: String(9100000 + i),
       category: "steelsword",
       gear: fixed([247, 239, 223, 215, 207][i] ?? 217),
@@ -56,6 +65,7 @@ export function gearFiles(equipped = fixed(231), extra = 0) {
         ...Object.fromEntries(blades.map((name, i) => [String(9100000 + i), name])),
         "9200000": "Moonlight",
         "9200001": "Scout's Jacket",
+        "9200002": "Random diagram",
       },
     },
   };

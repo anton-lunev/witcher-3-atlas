@@ -3,8 +3,8 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { saveChoiceAtom } from "../../src/saves/save-store.ts";
 import { param, prepare } from "../agent/fixture.ts";
-import { serve } from "../browser.ts";
-import { openApp, restoreUrl } from "../open-app.ts";
+import { requestedUrls, serve } from "../browser.ts";
+import { counted, openApp, restoreUrl } from "../open-app.ts";
 import { choose, openTab, panel } from "../routes/item-map.ts";
 import { clearSaves, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
 import { gearFiles } from "./gear-fixture.ts";
@@ -26,12 +26,16 @@ const names = () =>
 const more = "Show 2 more Steel swords";
 const map = "Show all on the map";
 const open = async (files = gearFiles(), filter = "") => {
-  serve(files);
+  const requests = serve(files);
+  const searches = () => requestedUrls(requests).filter((url) => url.startsWith("/data/search."));
   const registry = AtomRegistry.make();
   await openApp("/fixture-land", registry);
+  await expect.element(counted()).toBeVisible();
+  expect(searches()).toHaveLength(0);
   await openTab();
   if (filter) await panel().getByRole("searchbox").fill(filter);
   await button("Gear for my level").click();
+  expect(searches()).toHaveLength(1);
   return registry;
 };
 
@@ -71,6 +75,7 @@ test("ranked groups show stats, sources and empty slots, with a separate rarity 
     "Chest armor — heavy",
   ]);
   expect(names()).toEqual(["Sentinel", "North Wind", "Fixture Sword", "Moonlight"]);
+  expect(row("North Wind").element().textContent).not.toContain("recipe");
   await expect.element(panel().getByText("None at levels 22–26 on the map.").first()).toBeVisible();
   await expect
     .element(row("Moonlight").getByText("Level 21–24 · Damage 312–340 · 1 place"))
@@ -128,10 +133,18 @@ test("a new save resets a typed level, and manual mode clears only a save-provid
   registry.set(saveChoiceAtom, { mode: "manual" });
   await expect.element(level()).toHaveValue("26");
   registry.set(saveChoiceAtom, { mode: "latest" });
+  await expect.element(level()).toHaveValue("26");
   await save(31);
   await expect.element(level()).toHaveValue("31");
   registry.set(saveChoiceAtom, { mode: "manual" });
   await expect.element(level()).toHaveValue("");
+});
+
+test("a save outside the player level range respects the field bounds", async () => {
+  await save(105);
+  await open();
+  await expect.element(level()).toHaveValue("100");
+  await expect.element(panel().getByText("Items for levels 98–100")).toBeVisible();
 });
 
 const note = "Not better than your equipped Fixture Sword";

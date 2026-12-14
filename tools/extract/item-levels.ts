@@ -111,9 +111,12 @@ export function gearFacts(
   const ranged = tags.includes("AutogenUseLevelRange");
   const ep1 = tags.includes("EP1");
   const others = damageTypes(category).filter((attribute) => attribute !== stat);
-  const other = (end: "min" | "max") =>
-    others.reduce((sum, attribute) => sum + (totals.base.get(attribute)?.[end] ?? 0), 0);
-  const otherDamage = { min: other("min"), max: other("max") };
+  const other = (base: Totals["base"]) => {
+    const sum = (end: "min" | "max") =>
+      others.reduce((total, attribute) => total + (base.get(attribute)?.[end] ?? 0), 0);
+    return { min: sum("min"), max: sum("max") };
+  };
+  const otherDamage = other(totals.base);
   const facts: GearFacts = {
     stat,
     ...(category === "boots" || category === "gloves" || category === "pants"
@@ -131,8 +134,10 @@ export function gearFacts(
     abilities.includes(`autogen_fixed_${kind}_base`)
   )
     return facts;
-  const extra = totalsOf([`autogen_fixed_${kind}_base`], attributes).base.get(stat) ?? zero;
-  const per = totalsOf([`autogen_fixed_${perLevel(kind)}`], attributes).base.get(stat) ?? zero;
+  const base = totalsOf([`autogen_fixed_${kind}_base`], attributes).base;
+  const step = totalsOf([`autogen_fixed_${perLevel(kind)}`], attributes).base;
+  const extra = base.get(stat) ?? zero;
+  const damage = { base: other(base), perLevel: other(step) };
   return {
     ...facts,
     autogen: {
@@ -148,7 +153,10 @@ export function gearFacts(
           ((quality === 4 || quality === 5) && ep1 ? 1 : 0)
         : 0,
       base: { min: (fixed?.min ?? 0) + extra.min, max: (fixed?.max ?? 0) + extra.max },
-      perLevel: per,
+      perLevel: step.get(stat) ?? zero,
+      ...(damage.base.min || damage.base.max || damage.perLevel.min || damage.perLevel.max
+        ? { otherDamage: damage }
+        : {}),
     },
   };
 }
@@ -166,7 +174,10 @@ export function levelFacts(
   const low = facts && gearAt(facts, quality, facts.autogen?.levelMin ?? 1, "found");
   const high =
     facts && gearAt(facts, quality, facts.autogen?.levelMax ?? MAX_PLAYER_LEVEL, "found");
-  const fallback = () => requiredLevel(category, name, quality, definition.tags, 0);
+  const fallback = (end: "min" | "max") =>
+    requiredLevel(category, name, quality, definition.tags, facts?.otherDamage?.[end] ?? 0);
+  const from = low?.required.min ?? fallback("min");
+  const to = high?.required.max ?? fallback("max");
   const attribute = PRIMARY.get(category);
   return {
     kind: facts?.autogen ? "range" : "fixed",
@@ -182,7 +193,7 @@ export function levelFacts(
                 }
               : zero,
           },
-    level: { min: low?.required.min ?? fallback(), max: high?.required.max ?? fallback() },
+    level: { min: Math.min(from, to), max: Math.max(from, to) },
     merchant: facts?.autogen !== undefined,
   };
 }

@@ -76,15 +76,15 @@ export function withGear(
     if (!sameFacts || !sameClass) disagreements++;
     const fixed = definitions.flatMap((d) => d.facts.fixed ?? []);
     const gear: GearFacts = {
-      ...first.facts,
+      stat: first.facts.stat,
       ...(sameClass && first.armorClass ? { class: first.armorClass } : {}),
       ...(fixed.length === definitions.length ? { fixed: span(fixed) } : {}),
       ...(sameFacts
-        ? {}
+        ? first.facts
         : {
             variants: definitions.map(({ facts, quality }) => ({
               ...facts,
-              ...(quality === undefined ? {} : { quality }),
+              quality: quality ?? 0,
             })),
           }),
     };

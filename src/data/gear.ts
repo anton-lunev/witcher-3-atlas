@@ -5,13 +5,14 @@ export type SourceKind = "found" | "sold" | "crafted";
 export const armorClasses = ["light", "medium", "heavy"] as const;
 const Range = Schema.Struct({ min: Schema.Finite, max: Schema.Finite });
 export type StatRange = typeof Range.Type;
+const Growth = Schema.Struct({ base: Range, perLevel: Range });
 const Scale = Schema.Struct({
   where: Schema.Literals(["range", "everywhere", "merchants"]),
   levelMin: Schema.optionalKey(Schema.Int),
   levelMax: Schema.optionalKey(Schema.Int),
   levelBonus: Schema.Int,
-  base: Range,
-  perLevel: Range,
+  ...Growth.fields,
+  otherDamage: Schema.optionalKey(Growth),
 });
 const Definition = Schema.Struct({
   stat: Schema.Literals(["SlashingDamage", "SilverDamage", "armor", "attack_power"]),
@@ -117,7 +118,7 @@ function generatedLevel(scale: typeof Scale.Type, level: number, sold: boolean) 
   return Math.min(Math.max(bounded, 1), MAX_PLAYER_LEVEL);
 }
 
-function statAt(scale: typeof Scale.Type, level: number, end: "min" | "max") {
+function statAt(scale: typeof Growth.Type, level: number, end: "min" | "max") {
   return scale.base[end] + level * scale.perLevel[end];
 }
 
@@ -136,13 +137,14 @@ function copyAt(facts: typeof Definition.Type, quality: number, level: number, s
         : stat === "SilverDamage"
           ? "silversword"
           : "crossbow";
-  const value =
-    autogen !== undefined && (sold || autogen.where !== "merchants")
-      ? {
-          min: statAt(autogen, generatedLevel(autogen, level, sold), "min"),
-          max: statAt(autogen, generatedLevel(autogen, level + (sold ? 2 : 0), sold), "max"),
-        }
-      : facts.fixed;
+  const scale = sold || autogen?.where !== "merchants" ? autogen : undefined;
+  const generated = (growth: typeof Growth.Type, end: "min" | "max") => {
+    const at = level + (sold && end === "max" ? 2 : 0);
+    return statAt(growth, scale ? generatedLevel(scale, at, sold) : at, end);
+  };
+  const value = scale
+    ? { min: generated(scale, "min"), max: generated(scale, "max") }
+    : facts.fixed;
   if (value === undefined) return undefined;
   const tags = [...(facts.ep1 ? ["EP1"] : []), ...(facts.sabre ? ["OlgierdSabre"] : [])];
   const required = (end: "min" | "max") =>
@@ -151,7 +153,9 @@ function copyAt(facts: typeof Definition.Type, quality: number, level: number, s
       "",
       facts.quality ?? quality,
       tags,
-      value[end] + (facts.otherDamage?.[end] ?? 0),
+      value[end] +
+        (facts.otherDamage?.[end] ?? 0) +
+        (scale?.otherDamage ? generated(scale.otherDamage, end) : 0),
     );
   return { stat: value, required: { min: required("min"), max: required("max") } };
 }
