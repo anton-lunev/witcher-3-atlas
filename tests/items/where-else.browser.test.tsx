@@ -3,13 +3,15 @@
 // has none of it, where to get the diagram that crafts it, and the same selection in another region.
 import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import { AtlasEntry, SaveSnapshot, SearchFile } from "../../src/data/schema.ts";
+import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { openRegion, param, prepare, SMITH } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
-import { historyIndex, restoreUrl } from "../open-app.ts";
+import { historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { watchItemMap } from "../routes/item-map.ts";
 import { clearSaves, SAVE_FILES, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
 
@@ -76,6 +78,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
   restoreUrl();
   await clearSaves();
+  if (i18n.language !== "en") await i18n.changeLanguage("en");
+  document.documentElement.removeAttribute("dir");
 });
 
 const row = (name: string) =>
@@ -86,6 +90,41 @@ const shown = (name: string, summary: string) =>
     exact: true,
   });
 const merchant = fill(en.items.browse.kind.sold_one, { formatted: 1 });
+test("a keyboard region change keeps a later page and focuses its selected row", async () => {
+  const extra = Array.from({ length: 101 }, (_, at) => String(9100000 + at));
+  serve({
+    ...FILES,
+    [STRINGS]: {
+      ...(FILES[STRINGS] as object),
+      strings: {
+        ...(FILES[STRINGS] as { strings: object }).strings,
+        ...Object.fromEntries(extra.map((id) => [id, `Another ${id}`])),
+      },
+    },
+    [SEARCH]: {
+      ...(FILES[SEARCH] as object),
+      items: [
+        ...(FILES[SEARCH] as typeof search).items,
+        ...extra.map((nameStringId) => ({ ...bare, nameStringId, sold: [smith] })),
+      ],
+    },
+  });
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await page.getByRole("tab", { name: en.items.browse.tab }).click();
+  await page.getByRole("button", { name: /^Show \d+ more \(/ }).click();
+  const charm = row("Fixture Charm");
+  await charm.click();
+  await userEvent.keyboard("{Tab}{Tab}");
+  await expect.element(shown("Fixture Charm", merchant)).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => location.pathname).toBe("/other-land");
+  await expect.element(charm).toHaveAttribute("aria-current", "true");
+  await expect.element(charm).toHaveFocus();
+  history.back();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  await expect.element(charm).toHaveFocus();
+});
+
 const select = async (name: string) => {
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await page.getByRole("tab", { name: en.items.browse.tab }).click();
@@ -139,6 +178,61 @@ test("a crafted item highlights where its diagram is and names the diagram's oth
   await expect.poll(() => location.pathname).toBe("/other-land");
   await expect.poll(() => itemMap.highlighted().length).toBe(1);
   await expect.element(row("Fixture Blade")).toHaveAttribute("aria-current", "true");
+});
+
+test("the agent can follow a diagram from an isolated set row and return to the set", async () => {
+  const items = `[${CHARM},${BLADE}]`;
+  await openApp(`/fixture-land?items=${encodeURIComponent(items)}`);
+  const blade = page.getByRole("button", {
+    name: fill(en.items.set.choose, { name: "Fixture Blade" }),
+  });
+  await blade.click();
+  const label = fill(en.items.selected.show, {
+    name: "Fixture Map",
+    region: "Other Land",
+    summary: merchant,
+  });
+  await expect.element(shown("Fixture Map", merchant)).toBeVisible();
+  const names = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage)
+    .map((entry) => entry.label);
+  expect(names.filter((name) => name === label)).toHaveLength(1);
+  const result = await agent.act({ steps: [{ ref: label, action: "press" }] });
+  expect(result.ok, result.error?.message).toBe(true);
+  await expect.poll(() => location.pathname).toBe("/other-land");
+  await expect.element(blade).toHaveFocus();
+  expect(param("item")).toBe(BLADE);
+  expect(param("items")).toBeNull();
+  await expect.poll(() => inOpenMap(5, 5)).toBe(true);
+  await blade.click();
+  await expect.poll(() => param("items")).toBe(items);
+  history.back();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  await expect.element(blade).toHaveAttribute("aria-current", "true");
+});
+
+test("a narrow RTL phone fits Russian source text and returns to the Items tab at peek", async () => {
+  await page.viewport(320, 720);
+  await select("Fixture Blade");
+  await i18n.changeLanguage("ru");
+  document.documentElement.dir = "rtl";
+  const link = page.getByRole("button", {
+    name: fill(ru.items.selected.show, {
+      name: "Fixture Map",
+      region: "Other Land",
+      summary: fill(ru.items.browse.kind.sold_one, { formatted: 1 }),
+    }),
+  });
+  await expect.element(link).toBeVisible();
+  const line = link.element().closest("li")!;
+  expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+  await link.click();
+  await expect.poll(() => location.pathname).toBe("/ru/other-land");
+  await expect.element(page.getByRole("tab", { name: ru.items.browse.tab })).toHaveFocus();
+  await expect.poll(() => param("res")).not.toBeNull();
+  expect(param("item")).toBe(BLADE);
+  expect(document.querySelector('[data-map-cover="bottom"]')!.clientHeight).toBeLessThan(150);
 });
 
 test("a learned diagram says so and draws no diagram pins", async () => {

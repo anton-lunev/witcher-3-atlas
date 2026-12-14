@@ -465,6 +465,7 @@ function RegionPage(): ReactNode {
 
   const itemName = monsterId === undefined ? itemOf(search) : undefined;
   const listSelected = itemName !== undefined && historyState?.listedItem === itemName;
+  const arrivingRow = useRef(listSelected ? itemName : undefined);
   const selectedSet = listSelected ? historyState?.listedSet : undefined;
   const equippedSelected = listSelected && historyState?.listedEquipped === true;
   const itemNames =
@@ -1462,7 +1463,17 @@ function RegionPage(): ReactNode {
         },
       }),
     });
-  const rowPlace = { region: id, onRegion: showListedIn };
+  const rowPlace = {
+    region: id,
+    onRegion: showListedIn,
+    onArrival: (button: HTMLButtonElement) => {
+      if (!itemName || arrivingRow.current !== itemName) return;
+      arrivingRow.current = undefined;
+      if (document.activeElement !== document.body) return;
+      if (!selectedSet && layout === "sheet" && snap === PEEK) focusTab();
+      else button.focus();
+    },
+  };
   const showItemIn = (other: RegionId) =>
     void navigate({
       to: "/$region",
