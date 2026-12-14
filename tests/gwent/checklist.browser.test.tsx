@@ -429,9 +429,13 @@ test("on a phone the Gwent tab ticks a card, and choosing one keeps the sheet an
   await expect.element(panel()).toBeVisible();
   // Fitted into the map the sheet leaves open: the sheet does not cover the innkeeper.
   await expect.poll(() => inOpenMap(60, -40)).toBe(true);
-  // The info button opens the card on a press, and closes it again.
-  const target = info("Fixture Hero").element().getBoundingClientRect();
-  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  // Chromium can round a 44 px button down a fraction while the sheet is moving.
+  await expect
+    .poll(() => {
+      const target = info("Fixture Hero").element().getBoundingClientRect();
+      return Math.min(target.width, target.height);
+    })
+    .toBeGreaterThanOrEqual(44);
   await info("Fixture Hero").click();
   await expect.element(hoverCard("Fixture Hero")).toBeVisible();
   await userEvent.keyboard("{Escape}");
