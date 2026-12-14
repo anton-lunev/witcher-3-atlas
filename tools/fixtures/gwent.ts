@@ -349,6 +349,7 @@ export const gwentPart: FixturePart = {
     { id: 9000914, text: "Fixture Card Strength", key: "gwint_tut_unitcardstrength_title" },
     { id: 9000915, text: "Long Range<br>", key: "gwint_tutorial_unit_range_long" },
     { id: 9000916, text: "Card type", key: "gwint_tooltip_card_type" },
+    { id: 9000917, text: "Fixture Agile", key: "gwint_card_tooltip_agile_title" },
     { id: 9000900, text: "Fixture Lute Card", key: "gwint_name_fixture_lute_card" },
     { id: 9000901, text: "Fixture Bolt Card", key: "gwint_name_fixture_bolt_card" },
     { id: 9000902, text: "Fixture Hero", key: "gwint_name_fixture_hero" },

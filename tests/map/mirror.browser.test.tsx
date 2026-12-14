@@ -20,10 +20,13 @@ const FULL = regionOf([
   { ...layerOf("regional"), levels: LEVELS.map((level) => ({ ...level, absent: [] })) },
 ]);
 
-function regionOf(layers: ReadonlyArray<unknown>): LoadedRegion {
+function regionOf(
+  layers: ReadonlyArray<unknown>,
+  bounds?: Parameters<typeof manifestOf>[2],
+): LoadedRegion {
   return {
     baseUrl: "/data/regions/fixture-land/",
-    manifest: Schema.decodeUnknownSync(RegionManifest)(manifestOf("fixture-land", layers)),
+    manifest: Schema.decodeUnknownSync(RegionManifest)(manifestOf("fixture-land", layers, bounds)),
   };
 }
 
@@ -72,7 +75,7 @@ const mount = async (
 const mirrorOf = (map: OlMap) =>
   map.getViewport()!.querySelector<HTMLCanvasElement>(".atlas-map-mirror canvas");
 
-/** The mirror canvas's colour at a CSS pixel of the map. */
+// The mirror and tile canvases have different numbers of samples per CSS pixel.
 const colourAt = (canvas: HTMLCanvasElement, [x, y]: ReadonlyArray<number>) => {
   const scale = canvas.width / canvas.getBoundingClientRect().width;
   const [r, g, b, a] = canvas
@@ -107,15 +110,86 @@ test("a contained region zoomed out shows its mirrors on every side, without an 
   expect(gaps).toEqual([]);
   // The hole: the art alone draws the region.
   expect(colourAt(canvas, [(west + east) / 2, (north + south) / 2]).a).toBe(0);
-  // Mirrored across each edge: the art's top-left quarter is red, the top right green, the bottom
-  // left blue, so beside the west edge at the top is red, beside the east edge green, below blue.
+  // Mirrored across each edge: the art's top-left corner is red, the top right green, the bottom
+  // left blue, so beside the west edge at the top is mostly red, beside the east edge green, below
+  // blue.
   const near = (x: number, y: number) => colourAt(canvas, [x, y]);
-  expect(near(west - 3, north + 6)).toMatchObject({ r: 255, g: 0, b: 0 });
-  expect(near(east + 3, north + 6)).toMatchObject({ r: 0, g: 255, b: 0 });
-  expect(near(west + 6, south + 3)).toMatchObject({ r: 0, g: 0, b: 255 });
-  expect(near(east + 3, south + 3)).toMatchObject({ r: 255, g: 255, b: 255 });
+  const strongest = (x: number, y: number) => {
+    const { r, g, b } = near(x, y);
+    const top = Math.max(r, g, b);
+    return top === r ? "r" : top === g ? "g" : "b";
+  };
+  expect(strongest(west - 3, north + 3)).toBe("r");
+  expect(strongest(east + 3, north + 3)).toBe("g");
+  expect(strongest(west + 3, south + 3)).toBe("b");
   // Two extents away the art repeats unflipped: its top-left red again.
-  expect(near(west - 128 + 6, north + 6)).toMatchObject({ r: 255, g: 0, b: 0 });
+  expect(strongest(west - 128 + 3, north + 3)).toBe("r");
+});
+
+test("the mirrors are blurred past recognition, leaving only colour fields", async () => {
+  // The owner, 2026-12-14: under the 12 px blur mirrored coasts stayed recognisable. On a black and
+  // white checker of eight cells a tile, every mirror pixel is the same grey; the 12 px blur kept
+  // the cells black and white.
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 64;
+  const ink = tile.getContext("2d")!;
+  for (let cell = 0; cell < 64; cell++) {
+    ink.fillStyle = (cell + Math.floor(cell / 8)) % 2 === 0 ? "black" : "white";
+    ink.fillRect((cell % 8) * 8, Math.floor(cell / 8) * 8, 8, 8);
+  }
+  const { map } = await mount(
+    { width: 1600, height: 1000 },
+    { x: 0, y: 0, res: 8 },
+    FULL,
+    tile.toDataURL(),
+  );
+  const canvas = await drawn(map);
+  const [west = 0, north = 0] = map.getPixelFromCoordinate([-256, 256]);
+  const [east = 0, south = 0] = map.getPixelFromCoordinate([256, -256]);
+  const greys: Array<number> = [];
+  for (let x = west - 128; x <= east + 128; x += 3) {
+    for (let y = north - 128; y <= south + 128; y += 3) {
+      if (x < west - 1 || x > east + 1 || y < north - 1 || y > south + 1)
+        greys.push(colourAt(canvas, [x, y]).r);
+    }
+  }
+  expect(greys.length).toBeGreaterThan(2000);
+  expect(Math.max(...greys) - Math.min(...greys)).toBeLessThanOrEqual(16);
+});
+
+test("the fallback averages fine texture instead of sampling isolated pixels", async () => {
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 64;
+  const ink = tile.getContext("2d")!;
+  ink.fillStyle = "white";
+  ink.fillRect(0, 0, 64, 64);
+  ink.fillStyle = "black";
+  for (let x = 4; x < 64; x += 16) ink.fillRect(x, 0, 8, 64);
+  const proto = CanvasRenderingContext2D.prototype;
+  const filter = Object.getOwnPropertyDescriptor(proto, "filter");
+  Reflect.deleteProperty(proto, "filter");
+  try {
+    const { map } = await mount(
+      { width: 400, height: 300 },
+      { x: -256, y: 0, res: 1 },
+      FULL,
+      tile.toDataURL(),
+    );
+    const canvas = await drawn(map);
+    const row = Array.from({ length: 50 }, (_, x) => colourAt(canvas, [4 * x, 150]).r);
+    expect(Math.min(...row)).toBeGreaterThan(110);
+    expect(Math.max(...row)).toBeLessThan(145);
+  } finally {
+    if (filter) Object.defineProperty(proto, "filter", filter);
+  }
+});
+
+test("the blur stays opaque even when its padding exceeds the short side", async () => {
+  const strip = regionOf(FULL.manifest.layers, { minX: -256, minY: 128, maxX: 256, maxY: 256 });
+  const { map } = await mount({ width: 400, height: 300 }, { x: -256, y: 256, res: 1 }, strip);
+  const canvas = await drawn(map);
+  const [, top = 0] = map.getPixelFromCoordinate([-256, 256]);
+  expect(colourAt(canvas, [100, top]).a).toBe(255);
 });
 
 test("a pan to the extent's edge fills the uncovered half with the mirror", async () => {
@@ -132,6 +206,20 @@ test("a pan to the extent's edge fills the uncovered half with the mirror", asyn
     expect(colourAt(canvas, [west + 12, y]).a).toBeGreaterThan(0);
     expect(colourAt(canvas, [west + 32, y]).a).toBe(0);
   }
+});
+
+test("a zoomed-in edge blends over 64 CSS pixels and leaves the interior sharp", async () => {
+  const region = regionOf([
+    { ...layerOf("regional"), tileSize: 512, resolutions: [1], levels: [LEVELS[0]] },
+  ]);
+  const { map } = await mount({ width: 400, height: 300 }, { x: -256, y: 0, res: 0.25 }, region);
+  await drawn(map);
+  const [west = 0] = map.getPixelFromCoordinate([-256, 0]);
+  const art = map.getViewport()!.querySelector<HTMLCanvasElement>(".ol-layer canvas")!;
+  const middle = colourAt(art, [west + 32, 150]).a;
+  expect(middle).toBeGreaterThan(120);
+  expect(middle).toBeLessThan(136);
+  expect(colourAt(art, [west + 64, 150]).a).toBe(255);
 });
 
 test("the blurred reflection fades across the art's dark rim without a luminance step", async () => {

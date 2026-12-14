@@ -1,13 +1,13 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { type ReactNode, useEffect } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { MAX_PLAYER_LEVEL, type StatRange } from "../data/gear.ts";
 import { namedItemText } from "../data/names.ts";
 import type { ItemId, LootItem, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { ItemIcon, ItemPopover, ItemTip, QUALITY } from "../ui/ItemList.tsx";
+import { ItemIcon, ItemPopover, ItemTip, MissingItem, QUALITY } from "../ui/ItemList.tsx";
 import { equippedGearAtom, levelAtom, statRange } from "./equipped-gear.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { NumberField } from "../ui/NumberField.tsx";
@@ -60,12 +60,6 @@ export function GearTools(): ReactNode {
       />
     </div>
   );
-}
-
-export function MissingItem(props: { readonly clear: () => void }): ReactNode {
-  const { clear } = props;
-  useEffect(() => clear(), [clear]);
-  return null;
 }
 
 export function GearForLevel(props: {

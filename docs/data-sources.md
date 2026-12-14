@@ -2599,7 +2599,7 @@ Every Gwent card, the decks the game deals, the characters who play and where ea
 
 Each card's `picture` attribute names its face art, `gameplay/gui_new/icons/gwint/<picture>.png` in the texture cache (`CardTemplate.imageLoc` in `deck_builder.swf`). `tools/extract/gwent-art.ts` writes it twice under `data/gwent/`: the full picture as lossy WebP at quality 80, and a small one 72 px wide (twice the 36 px it is shown at) at quality 85, each named by its content hash; `GwentCard.picture` names both. Two cards with one picture share the files. A picture the cache lacks or cannot decode is a `gwent-art` row of the unresolved list (none on this build).
 
-- **Card text.** The card's quote is its `description` key. Its ability is the key the deck builder's card view picks (`CardTemplate.tooltipString`): a leader's by its first effect, a unit's by its first matching effect, with the title the same key plus `_title`. The card view's words (faction, type, strength, ability, range and the type names) are the game's keys in `GwentFile.labels`.
+- **Card text.** The card's quote is its `description` key. Its ability is the key the deck builder's card view picks (`CardTemplate.tooltipString`): a leader's by its first effect, a unit's by its first matching effect, with the title the same key plus `_title`. The card view's words (faction, type, strength, ability, range and the type names) are the game's keys in `GwentFile.labels`. Since 2026-12-14 `agile` is `gwint_card_tooltip_agile_title` ("Agile"), the title of the agile ability, which heads the checklist's agile units (docs/ui.md section 6.23); the game names no card type or row for them.
 
 | Measure | Build 5.0.0.1145604 |
 |---|---|
@@ -2897,6 +2897,10 @@ The counts are from the newest save.
 | Inventory | the entity store (`SS`) around the level manager's `PORP`: Geralt's | see Inventory below | 959 items, 17 of 32 slots filled |
 | Learned recipes | `PORP alchemyRecipes` and `PORP craftingSchematics` in Geralt's store | `array:2,0,CName` | 145 formulas, 191 diagrams |
 | Stash | the entity store around the first `PORP horseAbilities` inside `universe`: the horse manager's | see Inventory below | 4 items, all of them the horse's gear, so the stash is empty |
+
+### Gwent collection and card items
+
+The collection is the whole truth of the cards owned. A card item that reaches Geralt (a `gwint_card_*` item from a win, a merchant, a container or a quest) goes through `W3PlayerWitcher.AddGwentCard` (`playerWitcher.ws`), which finds the card by its item name (`CR4GwintManager.GetCardNameFromItemName`, `gwintManager.ws`) and calls `AddCardToCollection` once per copy; the item also stays in the inventory. So the atlas reads owned cards from the collection lists only and never adds the inventory's card items. Checked on 2026-12-14 on the owner's newest save (`CheckPoint_…`, game version 68): the two lists hold 63 entries, each with at least one copy and each an `index` of the shipped Gwent file, by deck Northern Realms 23 of 40, Nilfgaard 16 of 42, Scoia'tael 11 of 43, Monsters 2 of 46, Skellige 0 of 31 and Neutral 11 of 26; the inventory holds 35 `gwint_card_*` items. An older manual save of the same playthrough holds 47 (22, 12, 4, 1, 0 and 8). The checklist's totals counted the collection before 2026-12-14; its rows' boxes read only the manual marks, which is the bug the owner reported (docs/ui.md section 6.23, Owned from a save).
 
 ### Inventory
 
