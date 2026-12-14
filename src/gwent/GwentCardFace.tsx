@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type {
   GwentAbilityIcon,
   GwentBadge,
@@ -68,9 +68,7 @@ export function cardParts(card: GwentCard, face: Face): ReadonlyArray<GwentCardP
   ];
 }
 
-// The card as the deck builder draws it at its 188 × 355 size: the picture, then the game's parts,
-// the strength on its badge and the name in the text box, to the whole pixel (docs/ui.md section 6.23,
-// Card face).
+// The deck builder's whole-pixel layout and title field are in docs/ui.md section 6.23.
 export function GwentCardFace(props: {
   readonly card: GwentCard;
   readonly face: Face;
@@ -79,6 +77,22 @@ export function GwentCardFace(props: {
   const { card, face } = props;
   const parts = cardParts(card, face);
   const strength = face.badge !== undefined && card.types.includes("Creature");
+  const titleBox = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const field = titleBox.current;
+    if (!field) return;
+    const fit = () => {
+      field.style.removeProperty("font-size");
+      let size = parseFloat(getComputedStyle(field).fontSize);
+      while (field.scrollHeight > field.clientHeight && size > 1) {
+        size -= 1;
+        field.style.fontSize = `${size}px`;
+      }
+    };
+    fit();
+    document.fonts.addEventListener("loadingdone", fit);
+    return () => document.fonts.removeEventListener("loadingdone", fit);
+  }, [props.title]);
   return (
     <div data-gwent-card="" data-badge={face.badge} className="relative h-88.75 w-47 shrink-0">
       {card.picture === undefined ? null : (
@@ -99,7 +113,10 @@ export function GwentCardFace(props: {
           </span>
         ))}
       </div>
-      <div className="absolute top-68.25 left-10.75 w-34 text-center text-xl/[1.09] font-bold tracking-normal text-[#333333]">
+      <div
+        ref={titleBox}
+        className="absolute top-68.25 left-10.75 h-20 w-34 text-center text-xl/[1.09] font-bold tracking-normal wrap-anywhere text-[#333333]"
+      >
         {props.title}
       </div>
       {strength ? (

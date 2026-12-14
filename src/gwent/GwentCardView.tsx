@@ -204,7 +204,9 @@ export function GwentCardTip(props: {
   if (card.face !== undefined) {
     return (
       <div className="grid gap-2">
-        <GwentCardFace card={card} face={card.face} title={title} />
+        <div className="justify-self-center pt-1.75 pl-2.25">
+          <GwentCardFace card={card} face={card.face} title={title} />
+        </div>
         <div className="sr-only">
           <CardFactList facts={facts} gwent={gwent} strings={strings} />
         </div>
