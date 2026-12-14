@@ -357,8 +357,6 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       across: 30,
       source: { depotPath: "levels/novigrad/living_world/poe/_gustfields/gf_poe_02/encounter.w2l" },
     });
-    // Five guardians of four treasures name a quest: cp11's griffon is there during the griffin
-    // contract, its cyclopses after it (docs/data-sources.md, Guarded Treasure).
     expect(
       spawns.flatMap(({ id, guardQuest }) =>
         guardQuest === undefined ? [] : [[id, guardQuest.when, guardQuest.titleStringId]],

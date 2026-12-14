@@ -1,7 +1,13 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { FloorId, type MonsterCondition } from "../../src/data/schema.ts";
+import {
+  FloorId,
+  type MerchantCondition,
+  type MonsterCondition,
+  StringId,
+} from "../../src/data/schema.ts";
 import { feature } from "../builders.ts";
+import { guardianQuestReader } from "../../tools/extract/guardian-quests.ts";
 import { readLayer } from "../../tools/extract/layers.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
 import {
@@ -11,10 +17,10 @@ import {
   createMonsterCollector,
   encounterDrafts,
   guardQuestOf,
-  type QuestOfClaim,
   resolveSpawns,
 } from "../../tools/extract/monsters.ts";
 import { spawnTreesFor } from "../../tools/extract/spawn-tree.ts";
+import { journalBlock, journalPath } from "../../tools/fixtures/quests.ts";
 import {
   type FixtureChunk,
   type FixtureValue,
@@ -328,19 +334,52 @@ test("an overriding branch's area wins over its template's; otherwise the deeper
   ]);
 });
 
-// Invented quest codes: `sq900` and `mq901` have one journal each; `sq902` has none.
-const questOf: QuestOfClaim = ({ code }) =>
-  code === "sq900" || code === "mq901"
-    ? {
-        quest: `${code}-guid` as never,
-        titleStringId: (code === "sq900" ? "900" : "901") as never,
-      }
-    : undefined;
-const questLayer = (code: string): MonsterCondition => ({
+const journal = (baseName: string, titleStringId: number) => ({
+  baseName,
+  depotPath: `quests/${baseName}.journal`,
+  guid: `A0000000-00000000-00000000-00000${titleStringId}`,
+  titleStringId,
+});
+const contract = journal("sq900_contract", 900);
+const smith = journal("mq901_smith", 901);
+const errand = journal("sq900_errand", 903);
+const graph = (guid: string, group: string, factId: string) =>
+  writeResource({
+    chunks: [
+      { className: "CQuestGraph", properties: [] },
+      journalBlock(0, 2),
+      journalPath(1, guid),
+      {
+        className: "CQuestLayersHiderBlock",
+        parent: 0,
+        properties: [prop("layersToHide", "array:2,0,String", [group])],
+      },
+      ...[factId, "sq900_shared_done"].map((id) => ({
+        className: "CQuestFactsDBChangingBlock",
+        parent: 0,
+        properties: [prop("factID", "String", id)],
+      })),
+    ],
+  });
+const graphs = gameWith({
+  "quests/sq900_errand.w2quest": graph(errand.guid, "nest", "sq900_errand_done"),
+  "quests/sq900_contract/end.w2phase": graph(
+    contract.guid,
+    "Quests\\sq900_errand\\nest",
+    "sq900_beast_completed",
+  ),
+});
+const markString = (id: number) => Schema.decodeSync(StringId)(String(id));
+const questOf = guardianQuestReader(graphs, [errand, contract, smith], markString);
+const questLayer = (code: string): MerchantCondition => ({
   _tag: "HiddenLayer",
   layer: `levels/fixture_land/quests/${code}_errand/nest/encounter/${code}_beast.w2l`,
 });
-const fact = (name: string, operator: "=" | ">" | ">=" | "<", value: number): MonsterCondition => ({
+const fact = (
+  name: string,
+  operator: "=" | ">" | ">=" | "<",
+  value: number,
+): MerchantCondition => ({
   _tag: "Fact",
   fact: name,
   operator,
@@ -348,15 +387,14 @@ const fact = (name: string, operator: "=" | ">" | ">=" | "<", value: number): Mo
 });
 
 test("a guardian shown by a quest's layer is there during that quest; one gated by its done fact after it", () => {
-  const conditions: ReadonlyMap<string, ReadonlyArray<MonsterCondition>> = new Map([
+  const conditions: ReadonlyMap<string, ReadonlyArray<MerchantCondition>> = new Map([
     ["fixture_ga_hag", [questLayer("sq900"), { _tag: "DisabledEncounter" }]],
     ["fixture_ga_wolves_inner", [fact("mq901_finished_smith", ">=", 1)]],
-    // A quest code no journal has stays unsaid.
     ["fixture_poe", [questLayer("sq902")]],
   ]);
   const gated = drafts.drafts.map((draft) => ({
     ...draft,
-    phases: [{ conditions: (conditions.get(draft.tag) ?? []) as never, slot: undefined }],
+    phases: [{ conditions: conditions.get(draft.tag) ?? [], slot: undefined }],
   }));
   const treasures = [
     feature("shared", "BossAndTreasure", 40, 30),
@@ -364,7 +402,7 @@ test("a guardian shown by a quest's layer is there during that quest; one gated 
     feature("nearest", "BossAndTreasure", 0, 35),
   ];
   const linked = resolveSpawns(
-    "fixture-land" as never,
+    fixtureRegion.id,
     gated,
     join,
     undefined,
@@ -376,17 +414,16 @@ test("a guardian shown by a quest's layer is there during that quest; one gated 
   expect(linked.spawns.map(({ id, guardQuest }) => [id, guardQuest])).toEqual([
     [
       "fixture-land/Encounter/fixture_ga_hag",
-      { quest: "sq900-guid", titleStringId: "900", when: "during" },
+      { quest: contract.guid, titleStringId: "900", when: "during" },
     ],
     [
       "fixture-land/Encounter/fixture_ga_wolves_inner",
-      { quest: "mq901-guid", titleStringId: "901", when: "after" },
+      { quest: smith.guid, titleStringId: "901", when: "after" },
     ],
     ["fixture-land/Encounter/fixture_poe", undefined],
   ]);
-  // A spawn that guards nothing gets no line, whatever its conditions.
   const unguarded = resolveSpawns(
-    "fixture-land" as never,
+    fixtureRegion.id,
     gated,
     join,
     undefined,
@@ -408,18 +445,44 @@ test("a guardian without a quest condition, or with an unclear one, gets no ques
   expect(
     none([{ _tag: "DisabledEncounter" }, { _tag: "TimeSlot", begin: 0, end: 3600 }]),
   ).toBeUndefined();
-  // A layer outside a quests folder, a fact not yet set, a fact of a step rather than a deed done.
   expect(
-    none([{ _tag: "HiddenLayer", layer: "levels/fixture_land/living_world/sq900_nest.w2l" }]),
+    none([{ _tag: "HiddenLayer", layer: "levels/fixture_land/living_world/mq901_nest.w2l" }]),
   ).toBeUndefined();
   expect(none([fact("sq900_beast_completed", "<", 1)])).toBeUndefined();
-  expect(none([fact("sq900_talked_to_smith", ">=", 1)])).toBeUndefined();
-  // Two quests, or both timings of one, say nothing.
+  expect(none([fact("mq901_done", "=", 0)])).toBeUndefined();
+  expect(none([fact("mq901_talked_to_smith", ">=", 1)])).toBeUndefined();
+  expect(none([fact("mq901_unfinished", ">=", 1)])).toBeUndefined();
   expect(none([questLayer("sq900"), fact("mq901_beast_done", ">", 0)])).toBeUndefined();
   expect(none([questLayer("sq900"), fact("sq900_beast_completed", "=", 1)])).toBeUndefined();
   expect(none([fact("sq900_beast_completed", ">", 0)])).toEqual({
-    quest: "sq900-guid",
+    quest: contract.guid,
     titleStringId: "900",
     when: "after",
   });
+});
+
+test("one layer naming two quest codes cannot identify a guardian's quest", () => {
+  const layer = "levels/fixture_land/quests/mq901_smith/sq900_beast.w2l";
+  expect(guardQuestOf([{ _tag: "HiddenLayer", layer }], questOf)).toBeUndefined();
+});
+
+test("a shared code needs one matching graph owner regardless of journal order", () => {
+  const reversed = guardianQuestReader(graphs, [contract, errand], markString);
+  for (const reader of [questOf, reversed]) {
+    expect(guardQuestOf([questLayer("sq900")], reader)?.quest).toBe(contract.guid);
+    expect(guardQuestOf([fact("sq900_errand_done", "=", 1)], reader)?.quest).toBe(errand.guid);
+    expect(guardQuestOf([fact("sq900_shared_done", ">=", 1)], reader)).toBeUndefined();
+    expect(guardQuestOf([fact("sq900_unclaimed_done", ">", 0)], reader)).toBeUndefined();
+  }
+});
+
+test("a guardian gets no quest when its journal or string table lacks the title", () => {
+  const untitled = guardianQuestReader(
+    graphs,
+    [{ ...smith, titleStringId: undefined }],
+    markString,
+  );
+  const missing = guardianQuestReader(graphs, [smith], () => undefined);
+  expect(guardQuestOf([questLayer("mq901")], untitled)).toBeUndefined();
+  expect(guardQuestOf([questLayer("mq901")], missing)).toBeUndefined();
 });

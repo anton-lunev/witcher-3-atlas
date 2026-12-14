@@ -2040,7 +2040,6 @@ test("a Guarded Treasure shows its guardians above Contents, each quest-bound on
       guardians.element().getBoundingClientRect().bottom,
   ).toBeCloseTo(10);
   const rows = guardians.getByRole("button");
-  // The drowner of both spawns keeps two rows: only the second spawn comes after the quest.
   expect(rows.elements().map((row) => row.textContent)).toEqual([
     "Fixture WolfLevel 5–7",
     "FixtureDrownerLevel 3",
@@ -2060,6 +2059,73 @@ test("a Guarded Treasure shows its guardians above Contents, each quest-bound on
   await press("Open guardian Fixture Wolf (Level 5–7)");
   await expect.poll(() => param("sel")).toBe(WOLVES);
   await expect.element(card().getByText(/^Out at night, /u)).toBeVisible();
+});
+
+test("Russian guardian rows wrap the quest title and keep distinct spawns when titles are missing", async () => {
+  onTestFinished(async () => {
+    await i18n.changeLanguage("en");
+    document.documentElement.lang = "en";
+  });
+  const pin = featureJson("fixture_treasure", "BossAndTreasure", 30, 30);
+  const atlas = CATALOG_FILES["/atlas.json"] as { locales: object[] };
+  const strings = "data/strings/ru.cccccccccccccccc.json";
+  const title = "Загадка заброшенной мельницы за дальним перевалом";
+  const wolf = { ...monstersJson.spawns[0], guards: [pin.id] };
+  const during = { quest: Q1, titleStringId: "9000400", when: "during" };
+  serve({
+    ...CATALOG_FILES,
+    "/atlas.json": { ...atlas, locales: [...atlas.locales, { tag: "ru", table: "ru", strings }] },
+    [`/${strings}`]: {
+      locale: "ru",
+      strings: { "9001102": "Волк", "9000400": `<b>${title}</b>`, "9000401": "<br/> " },
+    },
+    [FEATURES]: { region: "fixture-land", features: [pin] },
+    [`/data/regions/fixture-land/${MONSTERS}`]: {
+      ...monstersJson,
+      spawns: [
+        { ...wolf, guardQuest: during },
+        { ...wolf, id: `${WOLVES}2`, guardQuest: during },
+        {
+          ...wolf,
+          id: `${WOLVES}3`,
+          guardQuest: { quest: Q2, titleStringId: "9000401", when: "after" },
+        },
+        {
+          ...wolf,
+          id: `${WOLVES}4`,
+          guardQuest: {
+            quest: "A0000000-00000000-00000000-00000003",
+            titleStringId: "9999999",
+            when: "after",
+          },
+        },
+        { ...wolf, id: `${WOLVES}5` },
+      ],
+    },
+  });
+  await openRegion(`/fixture-land?x=30&y=30&res=0.5&sel=${pin.id}`);
+  await press(fill(en.language.choose, { name: "English" }));
+  await press("Русский");
+  await expect.poll(() => document.documentElement.lang).toBe("ru");
+  await page.viewport(414, 896);
+  const guardians = page.getByRole("region", { name: ru.monster.guardedBy });
+  const timing = `Только во время задания «${title}»`;
+  const line = guardians.getByText(timing);
+  await expect.element(line).toBeVisible();
+  const rows = guardians.getByRole("button");
+  expect(rows.elements().map((row) => row.textContent)).toEqual([
+    `ВолкУровень 5–7${timing}`,
+    "ВолкУровень 5–7",
+    "ВолкУровень 5–7",
+    "ВолкУровень 5–7",
+  ]);
+  expect(rows.first().element().scrollWidth).toBeLessThanOrEqual(
+    rows.first().element().clientWidth,
+  );
+  const label = `Открыть стража Волк (Уровень 5–7, ${timing})`;
+  expectNames(label);
+  await press(label);
+  await expect.poll(() => param("sel")).toBe(WOLVES);
 });
 
 test("an agent can open same-named nest spawns, monster entries, items and contracts", async () => {

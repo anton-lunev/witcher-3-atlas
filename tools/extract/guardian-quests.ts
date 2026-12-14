@@ -1,6 +1,3 @@
-// The journal quest a guardian's quest condition names (docs/data-sources.md, Monsters, Guarded
-// Treasure): the one journal of the code, else the one among them whose own graph files hide the
-// guardian's layer or set its fact.
 import type { StringId } from "../../src/data/schema.ts";
 import { readResource } from "./cr2w.ts";
 import type { Game } from "./game.ts";
@@ -15,7 +12,6 @@ const LAYERS_HIDER = "CQuestLayersHiderBlock";
 const FACT_SETTER = "CQuestFactsDBChangingBlock";
 
 interface CodeGraphs {
-  // A layer group the graphs hide (`quests/sq108_master_blacksmith/griffon_nest`) and its quests.
   readonly hides: ReadonlyArray<{ readonly group: string; readonly quests: ReadonlySet<string> }>;
   readonly sets: ReadonlyMap<string, ReadonlySet<string>>;
 }
@@ -65,21 +61,19 @@ export function guardianQuestReader(
   const named = ({ code, when, names }: GuardClaim): ReadonlySet<string> => {
     const { hides, sets } = graphsOf(code);
     return new Set(
-      names.flatMap((name) =>
-        when === "during"
-          ? hides
-              .filter(({ group }) => name.toLowerCase().includes(`/${group}/`))
-              .flatMap(({ quests }) => [...quests])
-          : [...(sets.get(name) ?? [])],
-      ),
+      names.flatMap((name) => {
+        if (when === "after") return [...(sets.get(name) ?? [])];
+        const layer = /(?:^|\/)levels\/[^/]+\/(.+)$/.exec(name.toLowerCase())?.[1];
+        return hides
+          .filter(({ group }) => layer?.startsWith(`${group}/`))
+          .flatMap(({ quests }) => [...quests]);
+      }),
     );
   };
   return (claim) => {
     const journalsOfCode = byCode.get(claim.code) ?? [];
-    const narrowed =
-      journalsOfCode.length > 1
-        ? journalsOfCode.filter((guid) => named(claim).has(guid))
-        : journalsOfCode;
+    const owners = journalsOfCode.length > 1 ? named(claim) : undefined;
+    const narrowed = owners ? journalsOfCode.filter((guid) => owners.has(guid)) : journalsOfCode;
     const [guid, ...others] = narrowed;
     const title = guid === undefined ? undefined : titles.get(guid);
     const titleStringId = others.length > 0 || title === undefined ? undefined : markString(title);

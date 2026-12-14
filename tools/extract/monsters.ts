@@ -78,7 +78,6 @@ const NO_GUID = "00000000-00000000-00000000-00000000";
 const ROUND_ACROSS = 10;
 const GUARDIAN_METRES = 50;
 const GUARDIAN_SPREAD_METRES = 10;
-// A fact a quest sets once a deed of it is over (docs/data-sources.md, Monsters, Guarded Treasure).
 const DONE_FACT = /_(?:completed|done|finished)(?:_|$)/;
 
 const decodePosition = Schema.decodeSync(WorldPosition);
@@ -860,18 +859,13 @@ export interface ResolvedSpawns {
 type FloorAt = (position: WorldPosition) => FloorId | undefined;
 
 export type GuardQuest = NonNullable<MonsterSpawn["guardQuest"]>;
-// What a guardian's conditions say of one quest code: the layers or facts that say it.
 export interface GuardClaim {
   readonly code: string;
   readonly when: GuardQuest["when"];
   readonly names: ReadonlyArray<string>;
 }
-// The one journal quest a claim names, with its title (`guardianQuestReader`).
 export type QuestOfClaim = (claim: GuardClaim) => Omit<GuardQuest, "when"> | undefined;
 
-// The quest a guardian's conditions tie it to: a layer of a quest's folder shows it only during
-// that quest; a quest's fact that a deed is done, set, only after it. Anything else, or two
-// quests or both timings, stays unsaid.
 type OneClaim = Omit<GuardClaim, "names"> & { readonly name: string };
 
 export function guardQuestOf(
@@ -880,16 +874,11 @@ export function guardQuestOf(
 ): GuardQuest | undefined {
   const claims = conditions.flatMap((condition): ReadonlyArray<OneClaim> => {
     if (condition._tag === "HiddenLayer") {
-      const parts = condition.layer.split("/");
+      const parts = condition.layer.toLowerCase().split("/");
       const folder = parts.indexOf("quests");
-      const code =
-        folder < 0
-          ? undefined
-          : parts
-              .slice(folder + 1)
-              .map(questCode)
-              .find((each) => each !== undefined);
-      return code === undefined ? [] : [{ code, when: "during", name: condition.layer }];
+      if (folder < 0) return [];
+      const codes = new Set(parts.slice(folder + 1).flatMap((part) => questCode(part) ?? []));
+      return [...codes].map((code) => ({ code, when: "during", name: condition.layer }));
     }
     if (condition._tag !== "Fact" || !DONE_FACT.test(condition.fact)) return [];
     const code = questCode(condition.fact);

@@ -25,17 +25,16 @@ export function TreasureGuardians(props: {
   const { t, i18n } = useTranslation();
   const seen = new Set<string>();
   const rows = props.spawns.flatMap((spawn) => {
-    // Story conditions stay unsaid but for a guardian's one quest (docs/ui.md, Guarded Treasure).
-    const title = textOf(props.strings, spawn.guardQuest?.titleStringId);
-    const quest = title === undefined ? undefined : plainGameText(title);
+    const { guardQuest } = spawn;
+    const quest = plainGameText(textOf(props.strings, guardQuest?.titleStringId) ?? "").trim();
     const when =
-      quest === undefined
+      guardQuest === undefined || quest === ""
         ? undefined
-        : spawn.guardQuest?.when === "during"
+        : guardQuest.when === "during"
           ? t("monster.guardianDuring", { quest })
           : t("monster.guardianAfter", { quest });
     return spawn.entries.flatMap((each) => {
-      const key = `${each.entry}/${each.level}/${each.levelMax}/${when}`;
+      const key = `${each.entry}/${each.level}/${each.levelMax}/${guardQuest?.when}/${guardQuest?.quest}`;
       const entry = props.index.entries.get(each.entry);
       if (entry === undefined || seen.has(key)) return [];
       seen.add(key);
@@ -69,7 +68,7 @@ export function TreasureGuardians(props: {
             onClick={() => props.onSelect(spawn)}
           >
             <MonsterIcon file={entry.icon ?? entry.picture} size="size-8" />
-            <span className="grid min-w-0">
+            <span className="grid min-w-0 wrap-anywhere">
               <span className="text-w3-title w3-type-row">{name}</span>
               <span className="text-w3-sub w3-type-counter">{level}</span>
               {when === undefined ? null : (
