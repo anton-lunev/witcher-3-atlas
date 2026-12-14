@@ -1426,6 +1426,14 @@ export const MonsterSpawn = Schema.Struct({
   // The nest pin that links the encounter.
   nest: Schema.optionalKey(FeatureId),
   guards: Schema.optionalKey(Schema.NonEmptyArray(FeatureId)),
+  // Extracts before 2026-12-14 and ambiguous quest conditions both leave the guardian unlabelled.
+  guardQuest: Schema.optionalKey(
+    Schema.Struct({
+      quest: QuestId,
+      titleStringId: StringId,
+      when: Schema.Literals(["during", "after"]),
+    }),
+  ),
   expansion: Expansion,
   source: MonsterSource,
 });

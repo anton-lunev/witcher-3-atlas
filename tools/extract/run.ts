@@ -32,6 +32,7 @@ import {
 import { writeBestiaryArt } from "./bestiary-art.ts";
 import { createMonsterJoin, readKillRules } from "./bestiary-rule.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
+import { guardianQuestReader } from "./guardian-quests.ts";
 import { type RegionContainers, buildContainers } from "./containers.ts";
 import { scanMonsterTemplates } from "./monster-templates.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
@@ -646,6 +647,9 @@ async function extractOpened(
     throw new UnknownRegion({ region: unknown, known });
   }
   const questSources = readQuestSources(game, regions);
+  const guardianQuest = guardianQuestReader(game, questSources.journals, (id) =>
+    context.useString(id),
+  );
   const hiddenGroups = hiddenLayerGroups(game);
   const merchantSources = readMerchantSources(game);
   // The bestiary's entries and the templates the kill rule joins to them (docs/data-sources.md,
@@ -935,6 +939,7 @@ async function extractOpened(
         worldDirs: region.worldDirs,
         carried,
         drops: spawnDrops,
+        questOf: guardianQuest,
       });
       monsters = built.file;
       regionSpawns.push({ region: region.id, spawns: built.spawns });

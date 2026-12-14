@@ -660,7 +660,10 @@ export default interface Resources {
         "where": "Where to find"
       },
       "guardedBy": "Guarded by",
+      "guardianAfter": "After {{quest}}",
+      "guardianDuring": "Only during {{quest}}",
       "guardianLink": "Open guardian {{name}} ({{level}})",
+      "guardianLinkWhen": "Open guardian {{name}} ({{level}}, {{when}})",
       "health": {
         "Essence": "Essence",
         "Vitality": "Vitality"
