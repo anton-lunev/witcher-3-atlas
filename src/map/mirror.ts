@@ -7,12 +7,11 @@ import type RenderEvent from "ol/render/Event";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { MIRROR_LAYER_Z } from "./layer-order.ts";
 import { decodeTile } from "./layers.ts";
-import { baseMap, coverResolution, layerExtent, tileGridFor, tileUrl } from "./region.ts";
+import { baseMap, layerExtent, tileGridFor, tileUrl } from "./region.ts";
 
-// The home page's 12 px blur at the view where the region fills a 1920 × 1080 map, baked into the
-// art so it grows with the zoom like the art (docs/ui.md section 6.6, Mirrors).
-const BLUR = 12;
-const REFERENCE_SIZE = [1920, 1080];
+// The blur as a share of the art's longer side, baked in so it grows with the zoom like the art.
+// Weaker blurs left mirrored coasts recognisable (docs/ui.md section 6.6, Calmer mirrors).
+const BLUR_SHARE = 1 / 8;
 // The baked art's longest side in px: the blur removes finer detail anyway.
 const BAKED_SIDE = 512;
 // The art comes from the coarsest level at least this long on its longest side: a smaller one
@@ -41,10 +40,7 @@ const context = (canvas: HTMLCanvasElement): CanvasRenderingContext2D => {
 };
 
 // A tile that fails to load leaves its part of the art empty.
-async function coarseArt(
-  region: LoadedRegion,
-  extent: Extent,
-): Promise<{ readonly art: HTMLCanvasElement; readonly metresPerPx: number }> {
+async function coarseArt(region: LoadedRegion, extent: Extent): Promise<HTMLCanvasElement> {
   const base = baseMap(region.manifest)?.base;
   if (base === undefined) throw new Error("No artwork to mirror");
   const [west, south, east, north] = extent;
@@ -75,7 +71,7 @@ async function coarseArt(
     tiles.push(decodeTile(url).then(draw, () => {}));
   });
   await Promise.all(tiles);
-  return { art, metresPerPx };
+  return art;
 }
 
 // The art and its mirror images in a 2 × 2 block, blurred with its neighbours round it, so the block
@@ -262,11 +258,10 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
   // image shows before the map, and the coarsest tiles are in the cache by then.
   map.once("rendercomplete", () => {
     if (removed) return;
-    const blurMetres = BLUR * coverResolution(extent, REFERENCE_SIZE);
     coarseArt(region, extent).then(
-      ({ art, metresPerPx }) => {
+      (art) => {
         if (removed) return;
-        const block = mirroredBlock(art, blurMetres / metresPerPx);
+        const block = mirroredBlock(art, BLUR_SHARE * Math.max(art.width, art.height));
         layer.show(block, { width: art.width, height: art.height });
         art.width = 0;
         block.width = 0;
