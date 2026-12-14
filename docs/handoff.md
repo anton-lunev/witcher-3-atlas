@@ -37,7 +37,6 @@ Last verification: `pnpm check` on `056e9bde` passed (3,663 tests). Real data in
 
 Nothing below is decided. Ask the owner.
 
-- Equipped weapon damage typed by the owner: the save keeps no rolled damage, so the owner's Torlunn stays a span (264 to 320) and its differences a range. Offered: type the game's value (309) once on the Equipped card for exact differences.
 - SEO publication items.
 - Should Ukrainian or Belarusian browsers start in Russian? Recommended: English for Ukrainian.
 - Kaer Trolde armorer: the atlas reads it as no merchant; needs an in-game check.

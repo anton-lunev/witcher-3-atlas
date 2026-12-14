@@ -176,6 +176,7 @@ interface Fit {
   readonly u: string;
   readonly height: string;
   readonly minHeight: string;
+  readonly footer: string;
   readonly left: string;
   readonly top: string;
 }
@@ -233,7 +234,7 @@ function fit(
       ...(away > 0 ? [`calc((${half} - ${label.perPx * LABEL_MIN}rem) / ${away})`] : []),
     ];
   });
-  const footer = labelled ? `${ATTRIBUTION_ROOM}rem` : "0rem";
+  const footer = labelled ? `var(--w3-touch-attribution-room, ${ATTRIBUTION_ROOM}rem)` : "0rem";
   const smallest = Math.min(
     ...[...hits.values()].flatMap(([, , width, height]) => [width, height]),
   );
@@ -268,6 +269,7 @@ function fit(
   const topEdge = keep(stagePx(origin[1] - top), "calc(var(--h) / 2)", lowBottom);
   return {
     origin,
+    footer,
     u,
     minHeight: `max(calc(${bottom - top} * ${floor}), calc(${iconBottom - top} * ${floor} + ${footer}))`,
     height: labelled ? "100cqh" : `max(100cqh, ${scaled(bottom - top)})`,
@@ -347,6 +349,7 @@ export function WorldView(props: {
   return (
     <nav
       aria-label={t("home.regions")}
+      style={{ scrollPaddingBottom: stage.footer }}
       className="w3-world flex flex-col sm:fixed sm:inset-0 sm:overflow-x-hidden sm:overflow-y-auto"
     >
       <div className="max-sm:contents sm:relative sm:flex sm:min-h-full sm:shrink-0 sm:flex-col sm:overflow-clip">

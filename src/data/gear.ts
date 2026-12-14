@@ -1,35 +1,9 @@
-import { Schema } from "effect";
+import type { Definition, GearFacts, Growth, Scale, StatRange } from "./gear-schema.ts";
+import { shownStat } from "./item-details.ts";
 
 export const MAX_PLAYER_LEVEL = 100;
 export type SourceKind = "found" | "sold" | "crafted";
-export const armorClasses = ["light", "medium", "heavy"] as const;
-const Range = Schema.Struct({ min: Schema.Finite, max: Schema.Finite });
-export type StatRange = typeof Range.Type;
-const Growth = Schema.Struct({ base: Range, perLevel: Range });
-const Scale = Schema.Struct({
-  where: Schema.Literals(["range", "everywhere", "merchants"]),
-  levelMin: Schema.optionalKey(Schema.Int),
-  levelMax: Schema.optionalKey(Schema.Int),
-  levelBonus: Schema.Int,
-  ...Growth.fields,
-  otherDamage: Schema.optionalKey(Growth),
-});
-const Definition = Schema.Struct({
-  stat: Schema.Literals(["SlashingDamage", "SilverDamage", "armor", "attack_power"]),
-  piece: Schema.optionalKey(Schema.Literals(["gloves", "pants", "boots"])),
-  fixed: Schema.optionalKey(Range),
-  autogen: Schema.optionalKey(Scale),
-  otherDamage: Schema.optionalKey(Range),
-  ep1: Schema.optionalKey(Schema.Literal(true)),
-  sabre: Schema.optionalKey(Schema.Literal(true)),
-  quality: Schema.optionalKey(Schema.Int),
-});
-export const GearFacts = Schema.Struct({
-  ...Definition.fields,
-  class: Schema.optionalKey(Schema.Literals(armorClasses)),
-  variants: Schema.optionalKey(Schema.Array(Definition)),
-});
-export type GearFacts = typeof GearFacts.Type;
+export { armorClasses, GearFacts, type StatRange } from "./gear-schema.ts";
 
 const STEEL_DAMAGE = [
   "SlashingDamage",
@@ -104,13 +78,12 @@ export function requiredLevel(
     level -= quality === 5 ? 14 : quality === 4 ? 10 : quality === 3 ? 6 : quality === 2 ? 4 : 0;
   } else if (quality === 5) level -= 2;
   else if (quality === 4) level -= 1;
-  if (level < 1) level = 1;
   if (tags.includes("OlgierdSabre")) level -= 3;
   if ((quality === 4 || quality === 5) && tags.includes("EP1")) level -= 1;
-  return level;
+  return Math.max(1, level);
 }
 
-export function generatedLevel(scale: typeof Scale.Type, level: number, sold: boolean) {
+export function generatedLevel(scale: Scale, level: number, sold: boolean) {
   const bounded =
     scale.where === "range" && !sold
       ? Math.min(Math.max(level, scale.levelMin ?? 0), scale.levelMax ?? 0) + scale.levelBonus
@@ -118,7 +91,7 @@ export function generatedLevel(scale: typeof Scale.Type, level: number, sold: bo
   return Math.min(Math.max(bounded, 1), MAX_PLAYER_LEVEL);
 }
 
-function statAt(scale: typeof Growth.Type, level: number, end: "min" | "max") {
+function statAt(scale: Growth, level: number, end: "min" | "max") {
   return scale.base[end] + level * scale.perLevel[end];
 }
 
@@ -126,7 +99,7 @@ export function span(ranges: ReadonlyArray<StatRange>): StatRange {
   return { min: Math.min(...ranges.map((r) => r.min)), max: Math.max(...ranges.map((r) => r.max)) };
 }
 
-function copyAt(facts: typeof Definition.Type, quality: number, level: number, source: SourceKind) {
+function copyAt(facts: Definition, quality: number, level: number, source: SourceKind) {
   const { stat, autogen } = facts;
   const sold = source === "sold";
   const category =
@@ -138,7 +111,7 @@ function copyAt(facts: typeof Definition.Type, quality: number, level: number, s
           ? "silversword"
           : "crossbow";
   const scale = sold || autogen?.where !== "merchants" ? autogen : undefined;
-  const generated = (growth: typeof Growth.Type, end: "min" | "max") => {
+  const generated = (growth: Growth, end: "min" | "max") => {
     const at = level + (sold && end === "max" ? 2 : 0);
     return statAt(growth, scale ? generatedLevel(scale, at, sold) : at, end);
   };
@@ -186,7 +159,7 @@ export function mainStat(category: string | undefined) {
 
 // The game shows and compares its main stat rounded (`RoundMath`, guiTooltipComponent.ws).
 export const shownMainValue = (category: string | undefined, value: number) =>
-  mainStat(category) ? Math.round(value) : value;
+  mainStat(category) ? shownStat(value) : value;
 
 export const shownMain = (category: string | undefined, range: StatRange): StatRange => ({
   min: shownMainValue(category, range.min),

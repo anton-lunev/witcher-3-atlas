@@ -58,6 +58,8 @@ export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
   );
   const featuresByTag = new Map<string, Array<SavePin>>();
   const containersByTag = new Map<string, string>();
+  // Even an older file's factOnOpen can rule out another container's openedFact.
+  const factKeys = new Map<string, string | undefined>();
   const herbsByTag = new Map<string, string>();
   const quests = new Set<QuestId>();
   const objectives = new Set<ObjectiveId>();
@@ -84,8 +86,14 @@ export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
     }
     for (const container of region.containers?.containers ?? []) {
       const key = containerProgressKey(container.id);
+      if (container.sourceTag !== undefined) containersByTag.set(container.sourceTag, key);
+      const fact = container.factOnOpen;
+      if (fact !== undefined)
+        factKeys.set(
+          fact,
+          container.openedFact === undefined || factKeys.has(fact) ? undefined : key,
+        );
       if (container.sourceTag === undefined) untracked.add(key);
-      else containersByTag.set(container.sourceTag, key);
     }
     const herbs = region.herbs;
     if (herbs?.tags !== undefined && herbTagged.has(region.id)) {
@@ -102,9 +110,18 @@ export function buildJoinIndex(sources: JoinSources): SaveJoinIndex {
   }
   // A container whose activity pins carry tags is recorded through them.
   for (const pins of featuresByTag.values()) for (const { key } of pins) untracked.delete(key);
+  const containersByFact = new Map<string, string>();
+  const factOnly = new Set<string>();
+  for (const [fact, key] of factKeys) {
+    if (key === undefined) continue;
+    containersByFact.set(fact, key);
+    if (untracked.delete(key)) factOnly.add(key);
+  }
   return {
     featuresByTag,
     containersByTag,
+    containersByFact,
+    factOnly,
     herbsByTag,
     quests,
     objectives,

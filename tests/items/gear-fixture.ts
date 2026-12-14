@@ -11,7 +11,7 @@ const chance = { attribute: "crit_chance", nameStringId: "9300007", percent: tru
 const armor = { attribute: "armor", nameStringId: "9300001" };
 const point = (value: number) => ({ min: value, max: value });
 
-export const compareSave = (unknown = false, steps = 21) =>
+export const compareSave = (unknown = false, steps = 21, seed?: number) =>
   storeSave(
     saveSource({
       snapshot: {
@@ -23,6 +23,7 @@ export const compareSave = (unknown = false, steps = 21) =>
             {
               item: "fixture_sword",
               slot: "steelSword",
+              ...(seed === undefined ? {} : { seed }),
               abilities: [
                 [unknown ? "missing" : "autogen_steel_base", 1],
                 ["autogen_steel_dmg", steps],

@@ -2,6 +2,7 @@
 // of an item that its definition holds, written in `ITEM_DETAIL_SHARDS` files under `data/items/`.
 import { join } from "node:path";
 import { Order, Schema } from "effect";
+import { damageTypes } from "../../src/data/gear.ts";
 import {
   ITEM_DETAIL_SHARDS,
   OTHER_METAL,
@@ -16,6 +17,7 @@ import {
   type ItemFacts,
   type ItemIconFile,
   type ItemLabels,
+  ItemQuality,
   type ItemRef,
   ItemSetTag,
   type ItemStat,
@@ -25,7 +27,7 @@ import { writeHashed } from "../hash.ts";
 import { readCraftedAbilities } from "./crafted-abilities.ts";
 import { decodeItemId } from "./ids.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
-import { PRIMARY, levelFacts } from "./item-levels.ts";
+import { PRIMARY, levelFacts, totalsOf } from "./item-levels.ts";
 import { type SetAbilities, itemSet, readSetAbilities } from "./item-sets.ts";
 import { byKey, stableJson } from "./json.ts";
 import {
@@ -84,6 +86,21 @@ function statParts(
     const part = type === "" ? "base" : type;
     return [{ attribute, nameStringId, [part]: { min, max: Math.max(min, max) } }];
   });
+}
+
+const LEVEL_TAGS = ["EP1", "OlgierdSabre"] as const;
+const isQuality = Schema.is(ItemQuality);
+
+// `GetItemQuality` (inventoryComponent.ws) reads the additive part, which a copy rolls once.
+function qualityRange(attributes: ReadonlyArray<AbilityAttribute>) {
+  let min = 0;
+  let max = 0;
+  for (const attribute of attributes) {
+    if (attribute.name !== "quality" || attribute.type !== "add") continue;
+    min += attribute.min;
+    max += Math.max(attribute.min, attribute.max);
+  }
+  return min !== max && isQuality(min) && isQuality(max) ? { min, max } : undefined;
 }
 
 function savedAbilities(
@@ -172,8 +189,12 @@ function itemFacts(
   const level = levels === undefined || levels.kind === "player" ? undefined : levels.level;
   const separate = new Set<string>();
   if (scaling?.attribute !== undefined) separate.add(scaling.attribute);
+  const damage = damageTypes(item.category);
   for (const { name, type } of attributes) {
-    if (type === "mult" || (type === "add" && multiplied.has(name))) separate.add(name);
+    // The tooltip includes additions, but the required level reads only base armour and damage.
+    const levelStat = name === scalingAttribute || damage.includes(name);
+    if (type === "mult" || (type === "add" && (multiplied.has(name) || levelStat)))
+      separate.add(name);
   }
   const parts = statParts(
     context,
@@ -185,6 +206,14 @@ function itemFacts(
       : context.useKey(definition.descriptionKey);
   const setTag = definition.tags.find(isSetTag);
   const expansion = expansionOf(definition.folder);
+  const rolledQuality = qualityRange(attributes);
+  const levelTags = LEVEL_TAGS.filter(
+    (tag) => levels !== undefined && definition.tags.includes(tag),
+  );
+  const otherMetal =
+    item.category === "steelsword"
+      ? totalsOf(definition.abilities, index.abilities).base.get("SilverDamage")
+      : undefined;
   return {
     category,
     ...(setTag === undefined ? {} : { setTag }),
@@ -198,6 +227,9 @@ function itemFacts(
     ...(definition.price === undefined || definition.price <= 0
       ? {}
       : { price: Math.round(definition.price) }),
+    ...(rolledQuality === undefined ? {} : { rolledQuality }),
+    ...(levelTags.length === 0 ? {} : { levelTags }),
+    ...(otherMetal === undefined ? {} : { otherMetal }),
     stats,
     ...(parts.length === 0 && scaling === undefined ? {} : { statParts: parts }),
     ...(set === undefined ? {} : { set }),

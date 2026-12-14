@@ -95,6 +95,7 @@ test("a sword's damage spans the game's ±10 %, rounded at each end", () => {
 
 test("main stats compare rounded as the game's, a crossbow's power as it is", () => {
   expect(shownMain("silversword", { min: 308.5, max: 309.4 })).toEqual(point(309));
+  expect(shownMain("silversword", point(308.499999))).toEqual(point(309));
   expect(shownMain("armor", { min: 95.5, max: 95.5 })).toEqual(point(96));
   expect(shownMain("crossbow", point(1.25))).toEqual(point(1.25));
 });

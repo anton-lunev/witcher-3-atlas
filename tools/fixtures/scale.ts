@@ -615,7 +615,8 @@ async function scaleRegion(
       copy["source"] = { layer: rng.int(layers), chunk: rng.int(8) };
       // The fixture's containers are mostly notable ones; in the game few are.
       if (rng.next() > (name === "containers" ? 0.03 : 0.2)) {
-        for (const key of ["badges", "notable", "key", "factOnOpen", "flags"]) delete copy[key];
+        for (const key of ["badges", "notable", "key", "factOnOpen", "openedFact", "flags"])
+          delete copy[key];
       }
       return copy;
     });

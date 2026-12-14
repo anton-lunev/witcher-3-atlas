@@ -18,6 +18,8 @@ import {
   type SaveFault,
   type SaveSpec,
   fixtureSaves,
+  writeBody,
+  writeContainer,
   writeSave,
 } from "../../tools/fixtures/save.ts";
 
@@ -120,14 +122,15 @@ const SNAPSHOT = {
       {
         slot: "silverSword",
         item: "Viper silver sword",
+        seed: 0x1234,
         abilities: [
           ["edge_1", 1],
           ["edge_2", 1],
         ],
       },
-      { slot: "potion1", item: "Swallow 2", abilities: [] },
-      { slot: "bolt", item: "Crossbow bolts", abilities: [] },
-      { slot: "horseBlinders", item: "Horse blinders", abilities: [] },
+      { slot: "potion1", item: "Swallow 2", seed: 0x1234, abilities: [] },
+      { slot: "bolt", item: "Crossbow bolts", seed: 0x1234, abilities: [] },
+      { slot: "horseBlinders", item: "Horse blinders", seed: 0x1234, abilities: [] },
     ],
     stash: [{ item: "Beast oil", quantity: 1 }],
   },
@@ -159,10 +162,22 @@ describe("a supported save decodes to the spec's values", () => {
     });
   });
 
-  test("an older snapshot keeps its slots without adding abilities or known recipes", () => {
+  test("an older snapshot keeps its slots without adding seeds, abilities or known recipes", () => {
     const equipped = SNAPSHOT.inventory.equipped.map(({ slot, item }) => ({ slot, item }));
     const old = { ...SNAPSHOT, inventory: { ...SNAPSHOT.inventory, equipped } };
     expect(Schema.decodeUnknownSync(SaveSnapshot)(old)).toStrictEqual(old);
+  });
+
+  test("saved seeds are optional unsigned 16-bit integers", () => {
+    const valid = Schema.is(SaveSnapshot);
+    const copy = { slot: "armor", item: "Fixture Armor", abilities: [] };
+    const accepts = (seed: number) =>
+      valid({ ...SNAPSHOT, inventory: { items: [], equipped: [{ ...copy, seed }] } });
+    expect(accepts(0)).toBe(true);
+    expect(accepts(65535)).toBe(true);
+    expect(accepts(-1)).toBe(false);
+    expect(accepts(65536)).toBe(false);
+    expect(accepts(0.5)).toBe(false);
   });
 
   test.each([64, 66, 68])(
@@ -182,6 +197,77 @@ describe("a supported save decodes to the spec's values", () => {
     },
   );
 
+  const LONG_FACT = `fixture_${"long_".repeat(30)}opened`;
+  const FACTS = [
+    { name: "fixture_stash_opened", entries: 1 },
+    { name: "fixture_expired", entries: 0 },
+    { name: LONG_FACT, entries: 3 },
+  ];
+
+  test.each([66, 68])("version %i lists the facts that hold an entry", (saveVersion) => {
+    expect(decode({ saveVersion, facts: FACTS })).toStrictEqual({
+      _tag: "Decoded",
+      snapshot: { ...SNAPSHOT, saveVersion, facts: ["fixture_stash_opened", LONG_FACT] },
+    });
+  });
+
+  test("version 64 reads no facts, and a damaged facts table costs only the facts", () => {
+    const v64 = { saveVersion: 64, gameVersion: 23, resourceVersion: 163 } as const;
+    expect(decode({ ...v64, facts: FACTS })).toStrictEqual({
+      _tag: "Decoded",
+      snapshot: { ...SNAPSHOT, saveVersion: 64 },
+    });
+    expect(decode({ facts: FACTS, fault: { _tag: "FactsTrailer" } })).toStrictEqual(decode({}));
+  });
+
+  test("only newer snapshots can carry a list of fact names", () => {
+    const valid = Schema.is(SaveSnapshot);
+    expect(valid({ ...SNAPSHOT, facts: [] })).toBe(true);
+    expect(valid({ ...SNAPSHOT, facts: [42] })).toBe(false);
+    expect(valid({ ...SNAPSHOT, saveVersion: 64, facts: ["stash"] })).toBe(false);
+  });
+
+  test.each([
+    ["stream size", -20, [0, 0, 0, 0]],
+    ["stream header", -16, [0]],
+    ["fact count", 4, [255, 255, 255, 255]],
+    ["wide name", 8, [4]],
+    ["four-byte name length", 8, [0xc1, 0x80, 0x80, 0]],
+    ["truncated name", 8, [0xbf]],
+    ["truncated entries", 15, [255, 255]],
+    ["end marker", 27, [0]],
+  ] as const)("a bad %s discards just the facts", (_, offset, bytes) => {
+    const body = writeBody({ ...SPEC, facts: [{ name: "test", entries: 1 }] });
+    const start = Buffer.from(body).indexOf("SBDF");
+    expect(start).toBeGreaterThan(20);
+    body.set(bytes, start + offset);
+    expect(decodeSave(writeContainer(body))).toStrictEqual(decode({}));
+  });
+
+  test("fact existence follows entry count regardless of value or expiry", () => {
+    const body = writeBody({ ...SPEC, facts: [{ name: "test", entries: 1 }] });
+    const value = Buffer.from(body).indexOf("SBDF") + 17;
+    const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
+    view.setInt16(value, 0, true);
+    view.setFloat32(value + 6, -2, true);
+    expect(decodeSave(writeContainer(body))).toStrictEqual({
+      _tag: "Decoded",
+      snapshot: { ...SNAPSHOT, facts: ["test"] },
+    });
+  });
+
+  test("a three-byte length works but oversized fact lists and names give no facts", () => {
+    const name = "x".repeat(8192);
+    expect(decode({ facts: [{ name, entries: 1 }] })).toMatchObject({
+      snapshot: { facts: [name] },
+    });
+    const many = (count: number, text: string, entries: number) =>
+      Array.from({ length: count }, () => ({ name: text, entries }));
+    expect(decode({ facts: many(SAVE_LIST_LIMIT + 1, "a", 0) })).toStrictEqual(decode({}));
+    const result = decode({ facts: many(129, name, 1) });
+    expect(result._tag === "Decoded" && result.snapshot.facts === undefined).toBe(true);
+  });
+
   test("empty learned lists give the same snapshot as missing ones", () => {
     expect(decode({ alchemyRecipes: [], craftingSchematics: [] })).toStrictEqual(decode({}));
   });
@@ -196,7 +282,7 @@ describe("a supported save decodes to the spec's values", () => {
   });
 
   test.each([64, 66, 68])(
-    "version %i counts only the slotted copy's abilities by unique ID",
+    "version %i keeps only the slotted copy's seed and abilities, by unique ID",
     (saveVersion) => {
       const armor = {
         name: "Fixture Armor",
@@ -210,7 +296,7 @@ describe("a supported save decodes to the spec's values", () => {
         inventory: {
           items: [
             { ...armor, uid: 9, abilities: ["other"] },
-            { ...armor, uid: 4 },
+            { ...armor, uid: 4, seed: 0xbeef },
             { ...armor, uid: 7, abilities: ["last"] },
           ],
           slots: [[3, 4]],
@@ -225,6 +311,7 @@ describe("a supported save decodes to the spec's values", () => {
               {
                 slot: "armor",
                 item: "Fixture Armor",
+                seed: 0xbeef,
                 abilities: [
                   ["autogen_armor_base", 1],
                   ["autogen_armor_armor", 14],
@@ -292,6 +379,7 @@ describe("a supported save decodes to the spec's values", () => {
           equipped: EquipmentSlot.literals.map((slot, index) => ({
             slot,
             item: `Gear ${index + 1}`,
+            seed: 0x1234,
             abilities: [],
           })),
         },

@@ -38,7 +38,9 @@ export type SaveFault =
   // The last item's tags have no ending 0, and its inventory ends in bytes that are no 0 either.
   | { readonly _tag: "TagsNoEnd" }
   // The entity's one component is not an inventory.
-  | { readonly _tag: "OtherComponent" };
+  | { readonly _tag: "OtherComponent" }
+  // One byte follows the last fact, before `EBDF`.
+  | { readonly _tag: "FactsTrailer" };
 
 const NO_FAULT: SaveFault = { _tag: "None" };
 
@@ -50,6 +52,8 @@ export interface SaveFixtureItem {
   readonly name: string;
   readonly quantity: number;
   readonly uid: number;
+  // The u16 that picks the copy's rolled stats; 0x1234 when absent.
+  readonly seed?: number;
   // Version 64 writes at most one tag.
   readonly tags: ReadonlyArray<string>;
   readonly abilities: ReadonlyArray<string>;
@@ -86,6 +90,8 @@ export interface SaveSpec {
   readonly discovered: ReadonlyArray<string>;
   readonly disabled: ReadonlyArray<string>;
   readonly opened: ReadonlyArray<{ readonly guid: string; readonly dynamic: boolean }>;
+  // The facts table, each fact with its number of entries; absent writes no `facts` block.
+  readonly facts?: ReadonlyArray<{ readonly name: string; readonly entries: number }>;
   readonly cards: ReadonlyArray<readonly [number, number]>;
   readonly leaderCards: ReadonlyArray<readonly [number, number]>;
   // Absent writes an all-zero GUID, as the game does when no quest is tracked.
@@ -318,7 +324,12 @@ function writeItem(
     throw new Error(`version 64 writes one tag, and ${item.name} has ${item.tags.length}`);
   }
   const flags = spec.saveVersion === 64 && item.tags.length === 1 ? 0x20 : 0;
-  writer.u16(names.id(item.name)).u16(0x1234).u8(flags).u8(0).u8(1);
+  writer
+    .u16(names.id(item.name))
+    .u16(item.seed ?? 0x1234)
+    .u8(flags)
+    .u8(0)
+    .u8(1);
   writer.bytes(new Uint8Array(6));
   writer.u16(names.id("Dye Default")).u16(names.id("dye_default"));
   writer.u16(item.quantity).f32(-1);
@@ -452,6 +463,31 @@ function containerStore(spec: SaveSpec): Uint8Array {
   });
 }
 
+// A fact name's length: bit 7 for one byte per character, bit 6 when 7-bit bytes carry the rest.
+function factName(writer: ByteWriter, name: string): void {
+  writer.u8(0x80 | (name.length & 0x3f) | (name.length >= 0x40 ? 0x40 : 0));
+  for (let rest = name.length >> 6; rest > 0; rest >>= 7)
+    writer.u8((rest & 0x7f) | (rest >= 0x80 ? 0x80 : 0));
+  writer.ascii(name);
+}
+
+function factsStore(spec: SaveSpec, facts: NonNullable<SaveSpec["facts"]>): Uint8Array {
+  return build((writer) => {
+    sxap(spec, writer).ascii("SBDF").u32(facts.length);
+    for (const { name, entries } of facts) {
+      factName(writer, name);
+      writer.u16(0).u16(entries);
+      for (let entry = 0; entry < entries; entry++)
+        writer
+          .u16(1)
+          .f32(100 + entry)
+          .f32(-1);
+    }
+    if (spec.fault._tag === "FactsTrailer") writer.u8(0);
+    writer.ascii("EBDF");
+  });
+}
+
 function tagsNode(names: Names, name: string, tags: ReadonlyArray<string>, size: number): SaveNode {
   return block(name, [
     sizeNode(size),
@@ -531,6 +567,9 @@ function roots(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
       spec.fault._tag === "NameZero" && world.kind === "VL" ? { ...world, nameId: 0 } : world,
     ]),
     block("ContainerManagerSaveInfo", [{ kind: "SS", payload: containerStore(spec) }]),
+    ...(spec.facts === undefined
+      ? []
+      : [block("facts", [{ kind: "SS", payload: factsStore(spec, spec.facts) }])]),
     block("universe", [
       block("Player", [
         floatsNode(names, "position", "Vector", [

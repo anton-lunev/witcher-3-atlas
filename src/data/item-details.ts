@@ -24,6 +24,14 @@ export const OTHER_METAL: ReadonlyMap<string, string> = new Map([
 const PERCENT_NAME = /_perc$|chance|_mult$|bonus|lifesteal|focus_gain/;
 export const rounded = (value: number): number => Math.round(value * 1000) / 1000;
 
+// RoundMath on the final tooltip value (docs/data-sources.md, Rolled values).
+export function shownStat(value: number, percent = false): number {
+  const scaled = Math.fround(value * (percent ? 100 : 1));
+  const magnitude = Math.floor(Math.abs(scaled) + 0.5);
+  const whole = scaled < 0 && magnitude > 0 ? -magnitude : magnitude;
+  return percent ? whole / 100 : whole;
+}
+
 export function itemStat(
   attribute: string,
   nameStringId: StringId,

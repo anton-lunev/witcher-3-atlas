@@ -42,7 +42,7 @@ import { useLayout } from "./layout.ts";
 import { MapKey } from "./MapKey.tsx";
 import { menuItem, popupSurface } from "./menu-classes.ts";
 
-const LANGUAGE_BUTTON = buttonVariants({ variant: "toolbar", className: "w-11" });
+const LANGUAGE_BUTTON = buttonVariants({ variant: "toolbar", className: "size-11" });
 const MENU_ITEM = menuItem({ kind: "command", size: "control" });
 const TOOL_BUTTON = buttonVariants({
   variant: "toolbar",
@@ -262,7 +262,7 @@ export function MapFilters(props: {
               <span className="max-[22rem]:sr-only">{t("filters.view")}</span>
             </CollapsibleTrigger>
             {/* Below 64 rem the attribution lies at the end of this tab, out of reach; the switch is
-                here as a button, 44 px on touch (docs/ui.md section 6.3). */}
+                here as its flag alone, 44 px square (docs/ui.md section 6.3). */}
             {desktop ? null : <LanguageSwitch triggerClassName={LANGUAGE_BUTTON} />}
           </div>
           <CollapsiblePanel className="grid gap-w3-tools">

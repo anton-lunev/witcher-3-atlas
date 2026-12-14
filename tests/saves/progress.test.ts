@@ -1,8 +1,11 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
+import { tallyGroups } from "../../src/data/completion.ts";
 import {
   AtlasEntry,
   CompletionKeysFile,
+  ContainersFile,
+  Container,
   GwentCardId,
   HerbsFile,
   ObjectiveId,
@@ -230,6 +233,122 @@ test("an opened container marks its container key, and a herb's tags and alsoTag
   expect(entries["container:land/W3Container/chest"]).toBe("completed");
   expect(entries[HERB_1]).toBe("completed");
   expect(entries[HERB_2]).toBe("completed");
+});
+
+const factContainers = Schema.decodeSync(ContainersFile)({
+  region: "land",
+  layers: [{ bundle: "b.bundle", depotPath: "levels/land/a.w2l", contentHash: "0" }],
+  templates: [{ path: "chest.w2ent", params: [] }],
+  floors: [],
+  containers: (
+    [
+      ["stash", { sourceTag: "STASH", openedFact: "stash_opened" }],
+      ["shelf", { openedFact: "shelf_opened" }],
+      ["twin-1", { sourceTag: "TWIN-1", openedFact: "twins_opened" }],
+      ["twin-2", { openedFact: "twins_opened" }],
+      ["crate", { sourceTag: "CRATE" }],
+      ["nest", { openedFact: "nest_opened" }],
+    ] as const
+  ).map(([name, fields], chunk) => ({
+    id: `land/W3Container/${name}`,
+    className: "W3Container",
+    kind: "chest",
+    position: { x: 0, y: 0, z: 0 },
+    template: 0,
+    source: { layer: 0, chunk },
+    ...("openedFact" in fields ? { factOnOpen: fields.openedFact } : {}),
+    ...fields,
+  })),
+});
+const factIndex = () =>
+  buildJoinIndex({
+    entry,
+    completionKeys,
+    gwent: undefined,
+    regions: [{ id: entry.regions[0]!.id, containers: factContainers }],
+  });
+
+test("a container's own opened fact marks it found where the opened list misses it", () => {
+  const index = factIndex();
+  const facts = ["stash_opened", "shelf_opened", "twins_opened", "unrelated"];
+  const { entries, unmatched } = join(snapshot({ opened: [], facts }), index);
+  expect(entries["container:land/W3Container/stash"]).toBe("completed");
+  expect(entries["container:land/W3Container/shelf"]).toBe("completed");
+  // Two containers share the fact, so it tells neither apart.
+  expect(entries["container:land/W3Container/twin-1"]).toBeUndefined();
+  expect(entries["container:land/W3Container/twin-2"]).toBeUndefined();
+  expect(entries["container:land/W3Container/crate"]).toBeUndefined();
+  expect(unmatched.containers).toBe(0);
+  // A container with no IdTag is recorded through its own fact, else it is untracked.
+  expect([...index.untracked].sort()).toEqual(["container:land/W3Container/twin-2"]);
+  // A save without facts (version 64) still finds containers by their IdTags only.
+  expect(join(snapshot({ opened: ["TWIN-1"] }), index).entries).toMatchObject({
+    "container:land/W3Container/twin-1": "completed",
+  });
+  expect(join(snapshot({ opened: [] }), index).entries["container:land/W3Container/stash"]).toBe(
+    undefined,
+  );
+});
+
+test("a second region sharing the fact rules it out even on an older containers file", () => {
+  const winter = entry.regions[1]!.id;
+  const { openedFact: _, ...old } = factContainers.containers[1]!;
+  const other = Schema.decodeSync(ContainersFile)({
+    ...factContainers,
+    region: winter,
+    containers: [{ ...old, id: "winter/W3Container/shelf" }],
+  });
+  const index = buildJoinIndex({
+    entry,
+    completionKeys,
+    gwent: undefined,
+    regions: [
+      { id: entry.regions[0]!.id, containers: factContainers },
+      { id: winter, containers: other },
+    ],
+  });
+  expect(index.containersByFact.has("shelf_opened")).toBe(false);
+  expect(index.untracked.has("container:land/W3Container/shelf")).toBe(true);
+});
+
+test("openedFact is optional and must match a real factOnOpen", () => {
+  const valid = Schema.is(Container);
+  const stash = factContainers.containers[0]!;
+  expect(valid({ ...stash, openedFact: "wrong" })).toBe(false);
+  expect(valid({ ...stash, openedFact: "", factOnOpen: "" })).toBe(false);
+  expect(valid({ ...stash, openedFact: "None", factOnOpen: "None" })).toBe(false);
+  const { openedFact: _, ...old } = stash;
+  expect(valid(old)).toBe(true);
+});
+
+test("without readable facts, only containers dependent on facts revert to manual marks", () => {
+  const index = factIndex();
+  const shelf = "container:land/W3Container/shelf";
+  const stash = "container:land/W3Container/stash";
+  const nest = "container:land/W3Container/nest";
+  const manual = progress({ [shelf]: MARK, [stash]: MARK, [nest]: MARK });
+  for (const saveVersion of [64, 66, 68] as const) {
+    const source = join(snapshot({ saveVersion, disabled: [] }), index);
+    const shown = showProgress(manual, source, latest, index.evidence);
+    expect(found(shown, shelf)).toBe(true);
+    expect(found(shown, stash)).toBe(false);
+    expect(found(shown, nest)).toBe(false);
+  }
+  const empty = join(snapshot({ facts: [] }), index);
+  expect(found(showProgress(manual, empty, latest, index.evidence), shelf)).toBe(false);
+});
+
+test("facts, opened tags and pins credit one completion per key", () => {
+  const index = factIndex();
+  const source = join(
+    snapshot({ opened: ["STASH"], facts: ["stash_opened", "stash_opened", "nest_opened"] }),
+    index,
+  );
+  const shown = showProgress(progress({}), source, latest, index.evidence);
+  const keys = ["container:land/W3Container/stash", "container:land/W3Container/nest"];
+  expect(tallyGroups([{ group: "notable", keys }], shown)).toEqual([
+    { group: "notable", total: 2, found: 2 },
+  ]);
 });
 
 test("herbs without IdTags are neither evidenced nor counted as unmatched", () => {

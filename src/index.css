@@ -208,7 +208,7 @@
     var(--spacing-w3-journal-bottom) + var(--w3-corner-button) + --spacing(2)
   );
   /* Section 6.16: Other regions stops above the bottom-left attribution. */
-  --spacing-w3-world-list: calc(100dvh - --spacing(29));
+  --spacing-w3-world-list: calc(100dvh - --spacing(33));
   /* Section 9.2: a group label, four two-line results and their frame. */
   --spacing-w3-search-rows: --spacing(64);
   --spacing-w3-search-results: max(var(--spacing-w3-search-rows), 100dvh - --spacing(134.25));
@@ -388,13 +388,16 @@
 
 /* Desktop panel limits, docs/ui.md sections 6.19 and 9.2. */
 :root {
-  --w3-attribution-height: --spacing(6);
+  /* The language control beside the notice line sets the row's height. */
+  --w3-attribution-height: --spacing(10);
   --w3-corner-button: --spacing(10);
   --w3-corner-count: 6;
 }
 @media (pointer: coarse) {
   :root {
     --w3-attribution-height: --spacing(11);
+    /* On touch the About link lifts the entire notice into the world map (section 6.16). */
+    --w3-touch-attribution-room: calc(var(--w3-attribution-height) + --spacing(2));
     --w3-corner-button: --spacing(11);
     --w3-corner-count: 5;
   }

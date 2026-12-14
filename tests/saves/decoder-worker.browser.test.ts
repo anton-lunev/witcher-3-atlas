@@ -214,9 +214,12 @@ test("large saves give the same progress even if the worker fails or is blocked"
       status: "active" as const,
     })),
     opened: ["one", "two", "missing"],
+    facts: ["chest_opened"],
   };
   const index: SaveJoinIndex = {
     featuresByTag: new Map(),
+    containersByFact: new Map([["chest_opened", "container:chest"]]),
+    factOnly: new Set(["container:chest"]),
     containersByTag: new Map([
       ["one", "container:one"],
       ["two", "container:two"],
@@ -231,6 +234,7 @@ test("large saves give the same progress even if the worker fails or is blocked"
   };
   const label = { file: "test", size: 1, modified: 2, kind: "manual" } as const;
   const result = await Effect.runPromise(joinSave(snapshot, label, index, "test", 3));
+  expect(result.entries["container:chest"]).toBe("completed");
   expect(result).toEqual(joinSnapshot(snapshot, label, index, "test", 3));
   const broken = URL.createObjectURL(
     new Blob(["throw Error('load failed')"], { type: "text/javascript" }),

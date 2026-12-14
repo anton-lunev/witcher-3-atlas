@@ -33,9 +33,10 @@ const inventory = ({
   stash,
 }: NonNullable<SaveBody["inventory"]>): SaveInventory => ({
   items: items(rows),
-  equipped: equipped.map(({ slot, item, abilities }) => ({
+  equipped: equipped.map(({ slot, item, seed, abilities }) => ({
     slot,
     item: decodeItem(item),
+    seed,
     abilities,
   })),
   ...(stash === undefined ? {} : { stash: items(stash) }),
@@ -96,6 +97,7 @@ export function decodeSave(bytes: Uint8Array): SaveDecodeResult {
         ? {}
         : { knownRecipes: save.knownRecipes.map((item) => decodeItem(item)) }),
       ...(save.inventory === undefined ? {} : { inventory: inventory(save.inventory) }),
+      ...(save.facts === undefined ? {} : { facts: save.facts }),
     };
     return { _tag: "Decoded", snapshot };
   } catch (error) {

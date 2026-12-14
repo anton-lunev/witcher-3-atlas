@@ -1,5 +1,5 @@
 import { Array as Arr, Schema } from "effect";
-import { GearFacts } from "./gear.ts";
+import { GearFacts } from "./gear-schema.ts";
 
 export const RegionId = Schema.String.pipe(Schema.brand("RegionId"));
 export type RegionId = typeof RegionId.Type;
@@ -723,6 +723,18 @@ export const ItemFacts = Schema.Struct({
   scaling: Schema.optionalKey(ItemScaling),
   weight: Schema.optionalKey(Schema.Finite),
   price: Schema.optionalKey(Schema.Int),
+  rolledQuality: Schema.optionalKey(
+    Schema.Struct({ min: ItemQuality, max: ItemQuality }).check(
+      Schema.makeFilter(({ min, max }) => min < max || "rolled quality needs min < max"),
+    ),
+  ),
+  levelTags: Schema.optionalKey(Schema.UniqueArray(Schema.Literals(["EP1", "OlgierdSabre"]))),
+  // A steel sword's hidden SilverDamage counts towards the level even without a tooltip line.
+  otherMetal: Schema.optionalKey(
+    AbilityRange.check(
+      Schema.makeFilter(({ min, max }) => min <= max || "other metal needs min ≤ max"),
+    ),
+  ),
   stats: Schema.Array(ItemStat),
   // Definition contributions before the tooltip folds in a generated range or combines types.
   statParts: Schema.optionalKey(Schema.Array(AbilityStat)),
@@ -964,6 +976,9 @@ export const Container = Schema.Struct({
   flags: Schema.optionalKey(Schema.NonEmptyArray(ContainerFlag)),
   key: Schema.optionalKey(ItemId),
   factOnOpen: Schema.optionalKey(Schema.String),
+  // `factOnOpen` when nothing else in the game sets that fact, so a save's facts show the container
+  // was opened (absent before 2026-12-14; docs/data-sources.md, Container loot, Opened facts).
+  openedFact: Schema.optionalKey(Schema.NonEmptyString),
   // An index in the file's `floors`.
   floor: Schema.optionalKey(Schema.Natural),
   // The pins that show this container: its hollow tree or beehive, or the treasure pins that own it.
@@ -972,7 +987,14 @@ export const Container = Schema.Struct({
   expansion: Schema.optionalKey(Expansion),
   // `layer` is an index in the file's `layers`, `chunk` the entity's chunk in it.
   source: Schema.Struct({ layer: Schema.Natural, chunk: Schema.Natural }),
-});
+}).check(
+  Schema.makeFilter(
+    ({ openedFact, factOnOpen }) =>
+      openedFact === undefined ||
+      (openedFact === factOnOpen && openedFact !== "None") ||
+      "openedFact must name the container's own factOnOpen",
+  ),
+);
 export type Container = typeof Container.Type;
 
 export const ContainersFile = Schema.Struct({
@@ -2161,6 +2183,9 @@ export const SaveInventory = Schema.Struct({
     Schema.Struct({
       slot: EquipmentSlot,
       item: ItemId,
+      // The copy's u16 that picks its rolled stats (docs/data-sources.md, Rolled values). Absent on
+      // older snapshots.
+      seed: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 65535 }))),
       // Absent on older snapshots. An empty list means this copy has no added abilities.
       abilities: Schema.optionalKey(
         Schema.Array(
@@ -2209,7 +2234,15 @@ export const SaveSnapshot = Schema.Struct({
   knownRecipes: Schema.optionalKey(Schema.Array(ItemId)),
   // Absent when the save has no player store with an inventory component.
   inventory: Schema.optionalKey(SaveInventory),
-});
+  // The facts that hold an entry; absent for version 64, a save without a readable facts table and
+  // snapshots before 2026-12-14 (docs/data-sources.md, Save files, Facts).
+  facts: Schema.optionalKey(Schema.Array(Schema.String)),
+}).check(
+  Schema.makeFilter(
+    ({ facts, saveVersion }) =>
+      facts === undefined || saveVersion !== 64 || "version 64 has no decoded facts",
+  ),
+);
 export type SaveSnapshot = typeof SaveSnapshot.Type;
 
 export class UnsupportedSaveVersion extends Schema.TaggedError<

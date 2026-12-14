@@ -11,9 +11,11 @@ import { LegendFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { countFeatures } from "../../src/map/filters.ts";
 import { DEFAULT_FILTERS, filtersAtom } from "../../src/state/preferences.ts";
+import { FilterSection } from "../../src/ui/FilterSection.tsx";
 import { MapFilters } from "../../src/ui/MapFilters.tsx";
 import { expectHover, fill } from "../browser.ts";
 import { feature } from "../builders.ts";
+import { transitionsDone } from "../contrast/paint.ts";
 import { index } from "../quests/data.ts";
 import { categoryFilter, HIDDEN, pinFilter, row, SHOWN, showing } from "../open-app.ts";
 
@@ -361,3 +363,32 @@ test("Other leaves merchant filters in other regions and Wild loot unchanged", a
     Corpse: true,
   });
 });
+
+// Toolbar toggles stay focusable when disabled, so :disabled never matches them.
+test.each([false, "mixed", true] as const)(
+  "a disabled group eye keeps its disabled colour (shown %s)",
+  async (shown) => {
+    await render(
+      <RegistryContext.Provider value={AtomRegistry.make()}>
+        <FilterSection id="probe" name="Probe" shown={shown} onShownChange={() => {}} disabled>
+          <p>row</p>
+        </FilterSection>
+        <span data-testid="disabled-ink" className="text-w3-disabled">
+          ink
+        </span>
+      </RegistryContext.Provider>,
+    );
+    const eye = categoryFilter("Probe", "probe");
+    await expect.element(eye).toHaveAttribute("aria-disabled", "true");
+    const ink = getComputedStyle(page.getByTestId("disabled-ink").element()).color;
+    const button = eye.element();
+    const icon = button.querySelector("svg")!;
+    expect(getComputedStyle(icon).color).toBe(ink);
+    expect(getComputedStyle(button).cursor).toBe("default");
+    const background = getComputedStyle(button).backgroundColor;
+    await eye.hover();
+    await transitionsDone(button);
+    expect(getComputedStyle(icon).color).toBe(ink);
+    expect(getComputedStyle(button).backgroundColor).toBe(background);
+  },
+);

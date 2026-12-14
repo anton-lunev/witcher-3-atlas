@@ -36,6 +36,7 @@ import {
   type Worn,
 } from "../items/equipped-gear.ts";
 import { StatDifference } from "../items/StatDifference.tsx";
+import { shownStat } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import { itemName, namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type {
@@ -57,6 +58,7 @@ import { OpenItem } from "../items/open-item.ts";
 import { RowPlace } from "../items/selected-row.ts";
 import { findSources } from "../items/sources.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
+import { type AbilityTable, copyLevel } from "../saves/equipped-stats.ts";
 import { useOwnedLine } from "../saves/use-owned.ts";
 import { DETAIL_LINK, LINK_TARGET, SECTION_HEADING, SUB_TEXT } from "./classes.ts";
 import { QUALITY } from "./item-quality.ts";
@@ -643,6 +645,13 @@ function useStatText(): (stat: ItemFacts["stats"][number], sword?: boolean) => s
 export interface SavedCopy {
   readonly stats: ReadonlyArray<ItemStat> | undefined;
   readonly main: ItemStat | undefined;
+  readonly table?: AbilityTable;
+  readonly copy?: {
+    readonly abilities: ReadonlyMap<string, number>;
+    readonly roll: number | undefined;
+    // The copy's own quality where its definition rolls one.
+    readonly quality: number | undefined;
+  };
 }
 
 interface Lines {
@@ -695,6 +704,7 @@ export function Facts(
     readonly comparisonOnly?: boolean;
     readonly order?: ReadonlyArray<string> | undefined;
     readonly strings: StringsFile | undefined;
+    readonly quality?: number | undefined;
   },
 ): ReactNode {
   const { t, i18n } = useTranslation();
@@ -712,13 +722,20 @@ export function Facts(
     facts.level !== undefined && props.span?.level !== undefined ? props.span : undefined;
   const low = gear?.required.min ?? span?.level ?? facts.level;
   const high = gear?.required.max ?? (span ? span.levelMax : facts.levelMax);
+  const roll = saved?.copy?.roll;
+  const savedLevel =
+    saved?.stats && saved.copy && saved.table && roll !== undefined
+      ? copyLevel(facts, saved.copy.abilities, saved.table, roll, props.quality ?? 1)
+      : undefined;
   const level = scaling
     ? scales
-    : low === undefined || (saved && facts.scaling && high !== undefined)
-      ? undefined
-      : high === undefined || high === low
-        ? number(low)
-        : t("catalog.range", { min: number(low), max: number(high) });
+    : savedLevel !== undefined
+      ? number(savedLevel)
+      : low === undefined || (saved && facts.scaling)
+        ? undefined
+        : high === undefined || high === low
+          ? number(low)
+          : t("catalog.range", { min: number(low), max: number(high) });
   const rows: Array<readonly [string, string, ReactNode?]> = [];
   const previous = new Map(equipped?.map((stat) => [stat.attribute, stat]));
   if (unknown) {
@@ -726,8 +743,12 @@ export function Facts(
     previous.delete(unknown);
   }
   const primary = mainStat(facts.category);
-  const shown = (stat: ItemStat) =>
-    stat.attribute === primary ? { ...stat, ...shownMain(facts.category, stat) } : stat;
+  const shown = (stat: ItemStat) => {
+    if (stat.attribute === primary) return { ...stat, ...shownMain(facts.category, stat) };
+    if (stat.percent)
+      return { ...stat, min: shownStat(stat.min, true), max: shownStat(stat.max, true) };
+    return stat;
+  };
   let damageSpan: StatRange | undefined;
   for (const line of stats) {
     const given = gear?.stat && line.attribute === main ? { ...line, ...gear.stat } : line;
@@ -765,7 +786,8 @@ export function Facts(
       rows.push([label(loot.labels?.requiredLevel, t("catalog.level")), level]);
     if (facts.weight !== undefined)
       rows.push([label(loot.labels?.weight, t("catalog.weight")), number(facts.weight)]);
-    if (facts.price !== undefined) rows.push([t("catalog.price"), number(facts.price)]);
+    // The game prices a copy natively and the atlas cannot reproduce it, so a saved copy shows none.
+    if (facts.price !== undefined && !saved) rows.push([t("catalog.price"), number(facts.price)]);
   }
   const differences = rows.some(([, , difference]) => !!difference);
   return (
@@ -933,7 +955,11 @@ export function ItemTip(props: {
     return <CardTip item={props.id} strings={strings} />;
   const details = successOf(detailsResult);
   const detail = details?.items.find((each) => each.id === props.id);
-  const quality = props.gear?.item.quality ?? item?.quality;
+  const quality =
+    props.saved?.copy?.quality ??
+    props.gear?.item.quality ??
+    item?.quality ??
+    (props.saved && item ? 1 : undefined);
   const title = <span className={QUALITY.get(quality ?? 1)}>{itemName(strings, item)}</span>;
   const rarity = loot.labels?.rarity.find((each) => each.quality === quality)?.nameStringId;
   const kind =
@@ -977,6 +1003,7 @@ export function ItemTip(props: {
           facts={detail}
           loot={loot}
           strings={strings}
+          quality={quality}
         />
       )}
       {detail?.craft === undefined ? null : (

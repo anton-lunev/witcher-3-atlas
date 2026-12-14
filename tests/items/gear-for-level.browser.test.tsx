@@ -311,7 +311,55 @@ test("a fractional sword tied on displayed damage dims with a zero difference", 
   expect(copy.element()).toHaveClass("opacity-80");
 });
 
-test("a rolled equipped sword compares at both ends and dims only rows surely not better", async () => {
+test("seed zero resolves a sword's damage in the list, card, differences and dimming", async () => {
+  await storeSave(
+    saveSource({
+      snapshot: {
+        ...snapshot,
+        player: { ...snapshot.player, level: 24 },
+        inventory: {
+          ...snapshot.inventory!,
+          equipped: snapshot.inventory!.equipped.map((copy) => ({ ...copy, seed: 0 })),
+        },
+      },
+    }),
+  );
+  await open(gearFiles({ stat: "SlashingDamage", fixed: { min: 231, max: 244 } }));
+  await expect
+    .element(button("Equipped Fixture Sword (Steel sword)"))
+    .toHaveAccessibleDescription("Damage 215–263");
+  await expect.element(row("North Wind")).toHaveAccessibleDescription(/Damage 215–263 0/);
+  expect(row("North Wind").element()).toHaveClass("opacity-80");
+  await expect.element(row("Sentinel").getByText("+8", { exact: true })).toBeVisible();
+  await row("Sentinel").hover();
+  const tip = card("Sentinel");
+  await expect.element(tip.getByText("215–263", { exact: true })).toBeVisible();
+  await expect.element(tip.getByText("+8", { exact: true })).toBeVisible();
+  expect(tip.element().textContent).not.toContain("Damage is one value");
+});
+
+test("two bonuses displayed as 8% have a zero difference even at a half point", async () => {
+  await compareSave();
+  const files = gearFiles(generated);
+  const details = "/data/items/details-0.0000000000000000.json";
+  const items = files[details].items.map((item) =>
+    item.id === "sentinel"
+      ? {
+          ...item,
+          stats: item.stats.map((stat) =>
+            stat.attribute === "crit_chance" ? { ...stat, min: 0.075, max: 0.075 } : stat,
+          ),
+        }
+      : item,
+  );
+  await open({ ...files, [details]: { items } });
+  await row("Sentinel").hover();
+  const tip = card("Sentinel");
+  await expect.element(tip.getByText("0 %", { exact: true })).toBeVisible();
+  expect(tip.getByText("+8 %", { exact: true }).elements()).toHaveLength(2);
+});
+
+test("without a seed a rolled sword compares at both ends and dims only rows surely not better", async () => {
   await save(24);
   await open(gearFiles({ stat: "SlashingDamage", fixed: { min: 231, max: 240 } }));
   await button(more).click();
@@ -407,6 +455,81 @@ test("hover shows the candidate, gains, losses, set and the actual saved copy in
   await expect.element(tip).toBeVisible();
   await equipped.hover();
   await expect.element(tip).toBeVisible();
+});
+
+const openRolledSword = async (seed: number) => {
+  await compareSave(false, 21, seed);
+  const files = gearFiles(generated);
+  const details = "/data/items/details-0.0000000000000000.json";
+  const items = files[details].items.map((item) =>
+    item.id === "fixture_sword"
+      ? { ...item, rolledQuality: { min: 1, max: 3 }, price: 120 }
+      : item.id === "sentinel"
+        ? { ...item, price: 300 }
+        : item,
+  );
+  await open({ ...files, [details]: { items } });
+  await page.viewport(1280, 900);
+};
+
+test("a seeded equipped copy shows its own rarity and level, and no price", async () => {
+  await openRolledSword(0);
+  // Seed 0 rolls t = 0.64: quality 1 + 2t rounds to 2, and 31 + 21 × 8 = 199 damage is level 21.
+  const worn = button("Equipped Fixture Sword (Steel sword)");
+  await expect.element(worn.getByText("Fixture Sword")).toHaveClass("text-w3-quality-master");
+  await row("Sentinel").hover();
+  const tip = card("Sentinel");
+  const equipped = tip.getByRole("region", { name: "Equipped" });
+  await expect.element(equipped.getByText("Master item")).toBeVisible();
+  await expect.element(equipped.getByText("Fixture Sword")).toHaveClass("text-w3-quality-master");
+  const rows = (region: Element) =>
+    Array.from(region.querySelectorAll("dl > div"), (el) =>
+      Array.from(el.children, (cell) => cell.textContent),
+    );
+  expect(rows(equipped.element()).at(-1)).toEqual(["Level", "21"]);
+  expect(equipped.getByText("Price").query()).toBeNull();
+  const candidate = tip.getByRole("region", { name: "Item details" }).element();
+  expect(rows(candidate)).toContainEqual(["Price", "300"]);
+});
+
+test("the Russian equipped card uses the rolled magic grade and keeps the price on the candidate", async () => {
+  await openRolledSword(5);
+  await i18n.changeLanguage("ru");
+  await page.getByRole("button", { name: /^Показать на карте «Sentinel»/ }).hover();
+  const tip = card("Sentinel");
+  const equipped = tip.getByRole("region", { name: "Экипировано" });
+  await expect.element(equipped.getByText("Магический предмет")).toBeVisible();
+  await expect.element(equipped.getByText("Fixture Sword")).toHaveClass("text-w3-quality-magic");
+  await expect.element(equipped.getByText("Уровень", { exact: true })).toBeVisible();
+  expect(equipped.getByText("Цена").query()).toBeNull();
+  await expect.element(tip.getByText("Цена")).toBeVisible();
+});
+
+test("a saved piece with no quality attribute has the common grade", async () => {
+  await compareSave();
+  await open(gearFiles(generated));
+  await page.viewport(1280, 900);
+  await row("Moonlight").hover();
+  const equipped = card("Moonlight").getByRole("region", { name: "Equipped" });
+  await expect.element(equipped.getByText("Silver Blade")).toHaveClass("text-w3-quality-common");
+  await expect.element(equipped.getByText("Common item")).toBeVisible();
+});
+
+test("a seedless scaling copy keeps its fixed rarity but never borrows a world drop's level", async () => {
+  await compareSave();
+  const files = gearFiles(bounded);
+  const details = "/data/items/details-0.0000000000000000.json";
+  const items = files[details].items.map((item) =>
+    item.id === "fixture_sword" ? { ...item, level: 30, price: 120 } : item,
+  );
+  await open({ ...files, [details]: { items } });
+  await page.viewport(1280, 900);
+  await row("Sentinel").hover();
+  const equipped = card("Sentinel").getByRole("region", { name: "Equipped" });
+  await expect.element(equipped.getByText("Relic")).toBeVisible();
+  await expect.element(equipped.getByText("179–219")).toBeVisible();
+  expect(equipped.getByText("Level").query()).toBeNull();
+  expect(equipped.getByText("Price").query()).toBeNull();
 });
 
 test("the equipped card lists shared stats in the candidate's order, its own after", async () => {
