@@ -9,7 +9,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, PLACES, prepare } from "../agent/fixture.ts";
 import { featureJson } from "../builders.ts";
 import { fill, requestedUrls, serve, urlOf } from "../browser.ts";
-import { card, openApp, restoreUrl, showing } from "../open-app.ts";
+import { card, categoryFilter, openApp, restoreUrl, showing } from "../open-app.ts";
 
 const atlas = Schema.decodeUnknownSync(AtlasEntry)(CATALOG_FILES["/atlas.json"]);
 const HERBS_URL = Object.keys(CATALOG_FILES).find((url) => url.includes("/herbs."))!;
@@ -188,6 +188,14 @@ describe("deferred herbs.json and gwent.json loading", () => {
     await herbsButton.click();
     await expect.poll(() => requestedUrls(spy)).toContain(HERBS_URL);
     await expect.element(page.getByRole("button", { name: /Fixture Root/ })).toBeVisible();
+
+    const eye = categoryFilter(en.catalog.herbs, "herbs");
+    await herbsButton.click();
+    await expect.element(herbsButton).toHaveAttribute("aria-expanded", "false");
+    await expect.element(eye).toBeEnabled();
+    await eye.click();
+    await expect.element(eye).toHaveAttribute("aria-pressed", "true");
+    expect(requestedUrls(spy).filter((url) => url === HERBS_URL)).toHaveLength(1);
   });
 
   test("herbs.json loads immediately when pickedHerbs is restored from storage", async () => {
