@@ -2024,14 +2024,15 @@ test("a Guarded Treasure shows its guardians above Contents and an agent opens t
   });
   await openRegion(`/fixture-land?x=30&y=30&res=0.5&sel=${pin.id}`);
   const guardians = card().getByRole("region", { name: en.monster.guardedBy });
-  const contents = card().getByRole("heading", { name: en.catalog.contents });
+  const contents = card().getByRole("region", { name: en.catalog.contents });
   await expect
     .element(guardians.getByRole("heading", { name: en.monster.guardedBy }))
     .toBeVisible();
   await expect.element(contents).toBeVisible();
-  expect(guardians.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
-    contents.element().getBoundingClientRect().top,
-  );
+  expect(
+    contents.element().getBoundingClientRect().top -
+      guardians.element().getBoundingClientRect().bottom,
+  ).toBeCloseTo(10);
   const rows = guardians.getByRole("button");
   expect(rows.elements()).toHaveLength(3);
   const first = rows.first();

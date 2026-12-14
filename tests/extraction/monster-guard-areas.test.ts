@@ -1,4 +1,6 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
+import { FloorId } from "../../src/data/schema.ts";
 import { feature } from "../builders.ts";
 import { readLayer } from "../../tools/extract/layers.ts";
 import { createCoverage } from "../../tools/extract/report.ts";
@@ -257,23 +259,27 @@ test("each guard area in the encounter's area is a spawn of its own; the rest st
   expect(drafts.guardAreas).toEqual({ placed: 2, notInArea: 1 });
 });
 
+const regionInput = {
+  collector,
+  join,
+  communities: [],
+  places: { find: () => [] },
+  hidden: [],
+  worldDirs: fixtureRegion.worldDirs,
+};
+
 test("a treasure links every guard area covering it, otherwise only the nearest spawn within 50 m", () => {
   const shared = feature("shared", "BossAndTreasure", 40, 30);
   const wolvesOnly = feature("far_centre", "BossAndTreasure", 5, 5);
   const nearest = feature("nearest", "BossAndTreasure", 0, 35);
-  const tie = feature("tie", "BossAndTreasure", 44, -17);
+  const tie = feature("tie", "BossAndTreasure", 42.5, -15);
   const edge = feature("edge", "BossAndTreasure", 90, 30);
   const outside = feature("outside", "BossAndTreasure", 91, 30);
   const coverage = createCoverage();
   const result = buildMonsters({ coverage }, fixtureRegion.id, emptyDir(), {
-    collector,
+    ...regionInput,
     features: [edge, nearest, outside, shared, tie, wolvesOnly, feature("other", "RoadSign")],
-    join,
     floorAt: undefined,
-    communities: [],
-    places: { find: () => [] },
-    hidden: [],
-    worldDirs: fixtureRegion.worldDirs,
   });
   expect(result.spawns.map(({ id, guards }) => [id, guards])).toEqual([
     ["fixture-land/Encounter/fixture_ga_hag", [edge.id, shared.id, tie.id]],
@@ -286,6 +292,23 @@ test("a treasure links every guard area covering it, otherwise only the nearest 
       emitted: 5,
       skipped: [{ reason: "no guard area and no spawn within 50 m", count: 1 }],
     },
+  );
+});
+
+test("a treasure only matches guard areas and nearby spawns on its own floor", () => {
+  const cellar = feature("cellar", "BossAndTreasure", 5, 5, { z: -4 });
+  const upstairs = feature("upstairs", "BossAndTreasure", 0, 35, { z: 4 });
+  const floor = Schema.decodeSync(FloorId);
+  const result = buildMonsters({ coverage: createCoverage() }, fixtureRegion.id, emptyDir(), {
+    ...regionInput,
+    features: [cellar, upstairs],
+    floorAt: ({ x, y, z }) => {
+      if (z < 0 || (x === 0 && y === 0)) return floor("fixture-land/cellar/0");
+      return z > 0 ? floor("fixture-land/attic/1") : undefined;
+    },
+  });
+  expect(result.spawns.flatMap(({ id, guards }) => (guards ?? []).map((pin) => [id, pin]))).toEqual(
+    [["fixture-land/Encounter/fixture_poe", cellar.id]],
   );
 });
 

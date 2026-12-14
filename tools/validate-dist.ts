@@ -525,7 +525,7 @@ export function validateDist(
     }
     if (monsters !== undefined) {
       const file = posix.join(manifestDir, monsters);
-      const featureIds = new Set<string>(featuresFile?.features.map(({ id }) => id) ?? []);
+      const pinTypes = new Map(featuresFile?.features.map(({ id, pinType }) => [id, pinType]));
       for (const spawn of readManifest(file, decodeMonsters)?.spawns ?? []) {
         for (const { entry } of spawn.entries) requireEntry(file, entry);
         // A spawn's traits are some of its entry's: the entry aggregates every template it places.
@@ -557,10 +557,10 @@ export function validateDist(
             if (!(traits.drops ?? []).includes(table))
               problems.add(`uncertain drop table not in the spawn's drops: ${table} of ${at}`);
         }
-        if (spawn.nest !== undefined && featuresFile !== undefined && !featureIds.has(spawn.nest))
+        if (spawn.nest !== undefined && featuresFile !== undefined && !pinTypes.has(spawn.nest))
           problems.add(`unknown nest pin: ${spawn.nest} in ${file}`);
         for (const pin of spawn.guards ?? [])
-          if (featuresFile !== undefined && !featureIds.has(pin))
+          if (featuresFile !== undefined && pinTypes.get(pin) !== "BossAndTreasure")
             problems.add(`unknown guarded treasure pin: ${pin} in ${file}`);
       }
     }

@@ -599,7 +599,7 @@ test("trait labels must resolve in the main strings file", () => {
   );
 });
 
-test("a bestiary entry a spawn or search row names, a spawn's nest pin and an entry's drops must exist", () => {
+test("spawns and search rows link to existing entries, appropriate pins and known drops", () => {
   const dist = goodDist();
   const entry = entryOf(dist);
   const manifestPath = entry.regions[0]!.manifest;
@@ -615,6 +615,7 @@ test("a bestiary entry a spawn or search row names, a spawn's nest pin and an en
     conditions: [],
     availability: "new-game",
     nest: "fixture-land/MonsterNest/none",
+    guards: ["fixture-land/GwentPlayer/fixture_innkeeper"],
     expansion: "base",
     source: { _tag: "Encounter", bundle: "b", depotPath: "p", chunk: 1 },
   };
@@ -633,6 +634,7 @@ test("a bestiary entry a spawn or search row names, a spawn's nest pin and an en
   expect(validateDist(dist)).toEqual([
     `unknown bestiary entry: FFFFFFFF-00000000-00000000-00000001 in ${monsters}`,
     `unknown bestiary entry: FFFFFFFF-00000000-00000000-00000002 in ${entry.search}`,
+    `unknown guarded treasure pin: fixture-land/GwentPlayer/fixture_innkeeper in ${monsters}`,
     `unknown loot table: fixture_unknown_table in ${bestiary}`,
     `unknown nest pin: fixture-land/MonsterNest/none in ${monsters}`,
   ]);

@@ -1729,7 +1729,7 @@ function RegionPage(): ReactNode {
           />
         )}
         {!hasDetails ? null : (
-          <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
+          <div data-details className="mt-4 grid gap-w3-block px-3.5 text-w3-body w3-type-counter">
             <Suspense fallback={null}>
               {guardians.length === 0 || monsters.index === undefined ? null : (
                 <LazyTreasureGuardians

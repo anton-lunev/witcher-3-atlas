@@ -853,28 +853,37 @@ export interface ResolvedSpawns {
   }>;
 }
 
-function guardedTreasures(drafts: ReadonlyArray<SpawnDraft>, pins: ReadonlyArray<Feature>) {
+type FloorAt = (position: WorldPosition) => FloorId | undefined;
+
+function guardedTreasures(
+  records: ReadonlyArray<{
+    readonly draft: SpawnDraft;
+    readonly spawn: Pick<MonsterSpawn, "floorId">;
+  }>,
+  pins: ReadonlyArray<Feature>,
+  floorAt: FloorAt | undefined,
+) {
   const links = new Map<SpawnDraft, [FeatureId, ...Array<FeatureId>]>();
   for (const pin of pins.toSorted(Order.mapInput(Order.String, (pin: Feature) => pin.id))) {
-    const guards = drafts.filter(
-      ({ guardBox }) => guardBox !== undefined && contains(guardBox, pin.position),
+    const floorId = pin.floorId ?? floorAt?.(pin.position);
+    const candidates = records.filter(({ spawn }) => spawn.floorId === floorId);
+    const guards = candidates.filter(
+      ({ draft: { guardBox } }) => guardBox !== undefined && contains(guardBox, pin.position),
     );
     if (guards.length === 0) {
-      let nearest = GUARDIAN_METRES;
-      for (const draft of drafts) {
-        const distance = Math.hypot(
-          draft.position.x - pin.position.x,
-          draft.position.y - pin.position.y,
-        );
-        if (distance > nearest) continue;
-        if (distance < nearest) guards.length = 0;
-        nearest = distance;
-        guards.push(draft);
+      let nearestSquared = GUARDIAN_METRES ** 2;
+      for (const candidate of candidates) {
+        const { x, y } = candidate.draft.position;
+        const squared = (x - pin.position.x) ** 2 + (y - pin.position.y) ** 2;
+        if (squared > nearestSquared) continue;
+        if (squared < nearestSquared) guards.length = 0;
+        nearestSquared = squared;
+        guards.push(candidate);
       }
     }
-    for (const guard of guards) {
-      const ids = links.get(guard);
-      if (ids === undefined) links.set(guard, [pin.id]);
+    for (const { draft } of guards) {
+      const ids = links.get(draft);
+      if (ids === undefined) links.set(draft, [pin.id]);
       else ids.push(pin.id);
     }
   }
@@ -887,7 +896,7 @@ export function resolveSpawns(
   region: RegionId,
   drafts: ReadonlyArray<SpawnDraft>,
   join: JoinTemplate,
-  floorAt: ((position: WorldPosition) => FloorId | undefined) | undefined,
+  floorAt: FloorAt | undefined,
   carried: (item: string) => ItemId | undefined = () => undefined,
   drops?: SpawnDrops,
   treasures: ReadonlyArray<Feature> = [],
@@ -924,10 +933,7 @@ export function resolveSpawns(
       },
     ];
   });
-  const guarded = guardedTreasures(
-    records.map(({ draft }) => draft),
-    treasures,
-  );
+  const guarded = guardedTreasures(records, treasures, floorAt);
   const groups = new Map<string, Array<(typeof records)[number]>>();
   for (const record of records) {
     const key = `${record.draft.kind}/${encodeTag(record.draft.tag)}`;
@@ -968,7 +974,6 @@ export function resolveSpawns(
   };
 }
 
-// Writes the region's `monsters.<hash>.json` and its coverage rows.
 export function buildMonsters(
   context: Pick<ExtractContext, "coverage">,
   region: RegionId,
@@ -977,7 +982,7 @@ export function buildMonsters(
     readonly collector: MonsterCollector;
     readonly features: ReadonlyArray<Feature>;
     readonly join: JoinTemplate;
-    readonly floorAt: ((position: WorldPosition) => FloorId | undefined) | undefined;
+    readonly floorAt: FloorAt | undefined;
     // The community entries whose entity joins (`readCommunityMerchants`).
     readonly communities: ReadonlyArray<CommunityMerchant>;
     readonly places: Pick<TagIndex, "find">;
