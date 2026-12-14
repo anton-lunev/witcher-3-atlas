@@ -10,7 +10,7 @@ import { baseMap, layerExtent, tileGridFor, tileUrl, type AvailableLayer } from 
 import { isListedTile } from "./tile-path.ts";
 
 // Decode off the main thread without creating an ImageBitmap copy, so newly loaded tiles do not stall drawImage.
-const decodeTile = (url: string): Promise<HTMLImageElement> => {
+export const decodeTile = (url: string): Promise<HTMLImageElement> => {
   const image = new Image();
   image.src = url;
   if (typeof image.decode !== "function") return load(image);
