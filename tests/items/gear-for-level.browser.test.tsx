@@ -311,7 +311,55 @@ test("a fractional sword tied on displayed damage dims with a zero difference", 
   expect(copy.element()).toHaveClass("opacity-80");
 });
 
-test("a rolled equipped sword compares at both ends and dims only rows surely not better", async () => {
+test("seed zero resolves a sword's damage in the list, card, differences and dimming", async () => {
+  await storeSave(
+    saveSource({
+      snapshot: {
+        ...snapshot,
+        player: { ...snapshot.player, level: 24 },
+        inventory: {
+          ...snapshot.inventory!,
+          equipped: snapshot.inventory!.equipped.map((copy) => ({ ...copy, seed: 0 })),
+        },
+      },
+    }),
+  );
+  await open(gearFiles({ stat: "SlashingDamage", fixed: { min: 231, max: 244 } }));
+  await expect
+    .element(button("Equipped Fixture Sword (Steel sword)"))
+    .toHaveAccessibleDescription("Damage 215–263");
+  await expect.element(row("North Wind")).toHaveAccessibleDescription(/Damage 215–263 0/);
+  expect(row("North Wind").element()).toHaveClass("opacity-80");
+  await expect.element(row("Sentinel").getByText("+8", { exact: true })).toBeVisible();
+  await row("Sentinel").hover();
+  const tip = card("Sentinel");
+  await expect.element(tip.getByText("215–263", { exact: true })).toBeVisible();
+  await expect.element(tip.getByText("+8", { exact: true })).toBeVisible();
+  expect(tip.element().textContent).not.toContain("Damage is one value");
+});
+
+test("two bonuses displayed as 8% have a zero difference even at a half point", async () => {
+  await compareSave();
+  const files = gearFiles(generated);
+  const details = "/data/items/details-0.0000000000000000.json";
+  const items = files[details].items.map((item) =>
+    item.id === "sentinel"
+      ? {
+          ...item,
+          stats: item.stats.map((stat) =>
+            stat.attribute === "crit_chance" ? { ...stat, min: 0.075, max: 0.075 } : stat,
+          ),
+        }
+      : item,
+  );
+  await open({ ...files, [details]: { items } });
+  await row("Sentinel").hover();
+  const tip = card("Sentinel");
+  await expect.element(tip.getByText("0 %", { exact: true })).toBeVisible();
+  expect(tip.getByText("+8 %", { exact: true }).elements()).toHaveLength(2);
+});
+
+test("without a seed a rolled sword compares at both ends and dims only rows surely not better", async () => {
   await save(24);
   await open(gearFiles({ stat: "SlashingDamage", fixed: { min: 231, max: 240 } }));
   await button(more).click();

@@ -36,6 +36,7 @@ import {
   type Worn,
 } from "../items/equipped-gear.ts";
 import { StatDifference } from "../items/StatDifference.tsx";
+import { shownStat } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import { itemName, namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type {
@@ -726,8 +727,12 @@ export function Facts(
     previous.delete(unknown);
   }
   const primary = mainStat(facts.category);
-  const shown = (stat: ItemStat) =>
-    stat.attribute === primary ? { ...stat, ...shownMain(facts.category, stat) } : stat;
+  const shown = (stat: ItemStat) => {
+    if (stat.attribute === primary) return { ...stat, ...shownMain(facts.category, stat) };
+    if (stat.percent)
+      return { ...stat, min: shownStat(stat.min, true), max: shownStat(stat.max, true) };
+    return stat;
+  };
   let damageSpan: StatRange | undefined;
   for (const line of stats) {
     const given = gear?.stat && line.attribute === main ? { ...line, ...gear.stat } : line;

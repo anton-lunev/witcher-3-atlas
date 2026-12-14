@@ -142,3 +142,40 @@ test("a percentage takes whole hundredths, as the tooltip shows it", () => {
     { attribute: "critical_hit_chance", nameStringId: armor, min: 0.03, max: 0.03, percent: true },
   ]);
 });
+
+test("a seeded crossbow keeps its fractional attack power multiplier", () => {
+  const definition = {
+    category: "crossbow",
+    stats: [],
+    statParts: [{ attribute: "attack_power", nameStringId: armor, mult: { min: 2.25, max: 2.25 } }],
+  };
+  expect(equippedStats(definition, new Map(), table, rollOf(0))).toEqual(
+    equippedStats(definition, new Map(), table),
+  );
+});
+
+test("negative halves round away from zero and small penalties never show negative zero", () => {
+  const stats = [{ attribute: "armor", nameStringId: armor, min: -1, max: 0 }];
+  const at = (roll: number) => equippedStats({ stats }, new Map(), table, roll)?.[0]?.min;
+  expect(at(0.5)).toBe(-1);
+  expect(at(0.75)).toBe(0);
+});
+
+test("the same roll applies before multiplication and repeated steps round only in the total", () => {
+  const part = { attribute: "armor", nameStringId: armor };
+  const definition: ItemFacts = {
+    scaling: { where: "everywhere", ...part },
+    stats: [],
+    statParts: [{ ...part, base: { min: 1, max: 3 } }],
+  };
+  const abilities: AbilityTable = new Map([
+    ["autogen_armor_base", [{ ...part, base: { min: 10, max: 14 } }]],
+    ["autogen_armor_armor", [{ ...part, base: { min: 2, max: 4 } }]],
+    ["MA_fixture", [{ ...part, mult: { min: 0.1, max: 0.5 }, add: { min: 1, max: 5 } }]],
+  ]);
+  const counts = new Map(saved).set("autogen_armor_armor", 3).set("MA_fixture", 1);
+  // (1.5 + 11 + 3 × 2.5) × 1.2 + 2 = 26. Interpolating the final endpoints would give 26.9.
+  expect(equippedStats(definition, counts, abilities, 0.25)).toEqual([
+    { ...part, min: 26, max: 26 },
+  ]);
+});

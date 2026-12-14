@@ -160,10 +160,22 @@ describe("a supported save decodes to the spec's values", () => {
     });
   });
 
-  test("an older snapshot keeps its slots without adding abilities or known recipes", () => {
+  test("an older snapshot keeps its slots without adding seeds, abilities or known recipes", () => {
     const equipped = SNAPSHOT.inventory.equipped.map(({ slot, item }) => ({ slot, item }));
     const old = { ...SNAPSHOT, inventory: { ...SNAPSHOT.inventory, equipped } };
     expect(Schema.decodeUnknownSync(SaveSnapshot)(old)).toStrictEqual(old);
+  });
+
+  test("saved seeds are optional unsigned 16-bit integers", () => {
+    const valid = Schema.is(SaveSnapshot);
+    const copy = { slot: "armor", item: "Fixture Armor", abilities: [] };
+    const accepts = (seed: number) =>
+      valid({ ...SNAPSHOT, inventory: { items: [], equipped: [{ ...copy, seed }] } });
+    expect(accepts(0)).toBe(true);
+    expect(accepts(65535)).toBe(true);
+    expect(accepts(-1)).toBe(false);
+    expect(accepts(65536)).toBe(false);
+    expect(accepts(0.5)).toBe(false);
   });
 
   test.each([64, 66, 68])(
