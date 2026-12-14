@@ -19,9 +19,31 @@ test("the saved level replaces the tooltip's generated range, including for a me
   ]);
 });
 
+test("only the generated part is replaced, and definition and saved modifiers combine", () => {
+  const definition = detail("Fixture Gryphon Armor")!;
+  const abilities = new Map(saved).set("MA_fixture", 1);
+  // (2 + 25 + 14 × 5) × (1 + 0.1 + 0.1 to 0.2) + 3.
+  expect(
+    equippedStats(definition, abilities, table)?.find((stat) => stat.attribute === "armor"),
+  ).toEqual({ attribute: "armor", nameStringId: armor, min: 119.4, max: 129.1 });
+});
+
+test("a scaling item needs a complete roll, even when its tooltip has a range", () => {
+  const definition = detail("Fixture Armor")!;
+  expect(equippedStats(definition, new Map(), table)).toBeUndefined();
+  expect(equippedStats(definition, new Map([["autogen_armor_armor", 14]]), table)).toBeUndefined();
+  expect(equippedStats(definition, new Map([["autogen_armor_base", 1]]), table)).toBeUndefined();
+});
+
+test("an older tooltip cannot distinguish fixed armour from its generated estimate", () => {
+  const { statParts: _, ...old } = detail("Fixture Gryphon Armor")!;
+  expect(equippedStats(old, saved, table)).toBeUndefined();
+});
+
 test("a saved base and fourteen untyped increments supply a level-scaled stat", () => {
   const definition: ItemFacts = {
     scaling: { where: "everywhere", attribute: "armor", nameStringId: armor },
+    statParts: [],
     stats: [],
   };
   expect(equippedStats(definition, saved, table)).toEqual([

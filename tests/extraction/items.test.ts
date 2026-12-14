@@ -19,7 +19,14 @@ test("the loot file lists saved abilities, including known ones with no visible 
     { attribute: "armor", nameStringId: "9000723", base: { min: 25, max: 25 } },
   ]);
   expect(abilities.get("quality_magical_armor")).toEqual([]);
-  expect(abilities.has("fixture_sword_stats")).toBe(false);
+  expect([...abilities.keys()]).toEqual([
+    "MA_fixture",
+    "autogen_armor_armor",
+    "autogen_armor_base",
+    "autogen_fixed_armor_armor",
+    "autogen_fixed_armor_base",
+    "quality_magical_armor",
+  ]);
 });
 
 test("an item's icon is its icon_path texture as WebP; two items with one texture share the file", async () => {
@@ -126,12 +133,14 @@ test("a level-drawn armour shows its armour and level across the range; one the 
     level: 30,
     levelMax: 34,
     scaling: { where: "merchants", attribute: "armor", nameStringId: "9000723" },
+    statParts: [],
     stats: [{ attribute: "armor", nameStringId: "9000723", min: 175, max: 195 }],
   });
   expect(detail("Fixture Gloves")).toEqual({
     id: "Fixture Gloves",
     category: "gloves",
     scaling: { where: "everywhere", attribute: "armor", nameStringId: "9000723" },
+    statParts: [],
     stats: [],
   });
 });

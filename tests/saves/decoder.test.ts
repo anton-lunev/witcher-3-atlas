@@ -1,5 +1,11 @@
+import { Schema } from "effect";
 import { describe, expect, test } from "vitest";
-import { EquipmentSlot, type CorruptSave, type SaveDecodeResult } from "../../src/data/schema.ts";
+import {
+  EquipmentSlot,
+  SaveSnapshot,
+  type CorruptSave,
+  type SaveDecodeResult,
+} from "../../src/data/schema.ts";
 import { decodeSave } from "../../src/saves/decode.ts";
 import {
   SAVE_HEADER_SIZE,
@@ -153,7 +159,13 @@ describe("a supported save decodes to the spec's values", () => {
     });
   });
 
-  test.each([64, 68])(
+  test("an older snapshot keeps its slots without inventing empty ability lists", () => {
+    const equipped = SNAPSHOT.inventory.equipped.map(({ slot, item }) => ({ slot, item }));
+    const old = { ...SNAPSHOT, inventory: { ...SNAPSHOT.inventory, equipped } };
+    expect(Schema.decodeUnknownSync(SaveSnapshot)(old)).toStrictEqual(old);
+  });
+
+  test.each([64, 66, 68])(
     "version %i counts only the slotted copy's abilities by unique ID",
     (saveVersion) => {
       const armor = {
@@ -169,6 +181,7 @@ describe("a supported save decodes to the spec's values", () => {
           items: [
             { ...armor, uid: 9, abilities: ["other"] },
             { ...armor, uid: 4 },
+            { ...armor, uid: 7, abilities: ["last"] },
           ],
           slots: [[3, 4]],
         },

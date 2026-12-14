@@ -8,13 +8,37 @@ export function equippedStats(
   saved: ReadonlyMap<string, number>,
   table: AbilityTable,
 ): ReadonlyArray<ItemStat> | undefined {
-  if (saved.size === 0) return definition.stats;
-  const { scaling } = definition;
+  const { scaling, statParts } = definition;
   const stats = new Map(definition.stats.map((stat) => [stat.attribute, stat]));
-  const totals = new Map<string, Required<AbilityStat>>();
+  if (scaling !== undefined) {
+    const { attribute } = scaling;
+    if (attribute === undefined || statParts === undefined) return undefined;
+    const suffix = attribute === "armor" ? "_armor" : "_dmg";
+    const generated = [...saved.keys()].filter((name) => name.startsWith("autogen_"));
+    const base = generated.find((name) => name.endsWith("_base"));
+    if (base === undefined || saved.get(base) !== 1 || generated.length !== 2) return undefined;
+    const step = base.replace(/_base$/, suffix);
+    for (const name of [base, step]) {
+      if (
+        !saved.has(name) ||
+        !table.get(name)?.some((part) => part.attribute === attribute && part.base !== undefined)
+      )
+        return undefined;
+    }
+    stats.delete(attribute);
+  }
+  const sources: Array<readonly [ReadonlyArray<AbilityStat>, number]> = [];
+  if (statParts !== undefined) {
+    for (const { attribute } of statParts) stats.delete(attribute);
+    sources.push([statParts, 1]);
+  }
   for (const [name, count] of saved) {
     const ability = table.get(name);
     if (ability === undefined) return undefined;
+    sources.push([ability, count]);
+  }
+  const totals = new Map<string, Required<AbilityStat>>();
+  for (const [ability, count] of sources) {
     for (const part of ability) {
       const { attribute, nameStringId } = part;
       if (OTHER_METAL.get(definition.category ?? "") === attribute) continue;
@@ -24,15 +48,7 @@ export function equippedStats(
         stats.get(attribute)?.nameStringId ??
         nameStringId ??
         (scaling?.attribute === attribute ? scaling.nameStringId : undefined);
-      if (id === undefined) continue;
-      // A ranged tooltip already includes the generated primary. The save supplies the actual roll.
-      if (
-        attribute === scaling?.attribute &&
-        name.startsWith("autogen_") &&
-        part.base !== undefined
-      ) {
-        stats.delete(attribute);
-      }
+      if (id === undefined) return undefined;
       const sum = (key: "base" | "mult" | "add") => ({
         min: (previous?.[key].min ?? 0) + count * (part[key]?.min ?? 0),
         max: (previous?.[key].max ?? 0) + count * (part[key]?.max ?? 0),

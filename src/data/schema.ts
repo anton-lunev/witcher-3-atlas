@@ -723,6 +723,8 @@ export const ItemFacts = Schema.Struct({
   weight: Schema.optionalKey(Schema.Finite),
   price: Schema.optionalKey(Schema.Int),
   stats: Schema.Array(ItemStat),
+  // Definition contributions before the tooltip folds in a generated range or combines types.
+  statParts: Schema.optionalKey(Schema.Array(AbilityStat)),
   set: Schema.optionalKey(ItemSet),
 });
 export type ItemFacts = typeof ItemFacts.Type;

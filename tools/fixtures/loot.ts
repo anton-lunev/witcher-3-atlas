@@ -363,6 +363,7 @@ const ITEMS_XML = xml([
   '\t\t\t\t<item_level_min type="add" min="30" /><item_level_max type="add" min="34" />',
   "\t\t\t</ability>",
   '\t\t\t<ability name="fixture_gryphon_range"><quality type="add" min="5" max="5" />',
+  '\t\t\t\t<armor min="2" /><armor type="add" min="3" /><armor type="mult" min="0.1" />',
   '\t\t\t\t<item_level_min type="add" min="30" /><item_level_max type="add" min="34" />',
   "\t\t\t</ability>",
   "\t\t</abilities>",

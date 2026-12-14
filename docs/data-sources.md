@@ -1579,7 +1579,9 @@ What the game's inventory tooltip shows of an item that its definition holds (`t
 
 **Equipped items (2026-12-13).** The Items tab already loads `data/loot.<hash>.json`. Its optional `abilities` table pairs each `autogen_*`, `MA_*` and `quality_magical_*` name in the item definitions with its named stat contributions. This includes `autogen_fixed_*`. An ability with no visible stats has an empty list. A missing ability makes the copy's stats unknown. In the synthetic fixture the six entries take 620 bytes as a JSON array (213 bytes gzipped on its own).
 
-`equippedStats` starts with the item detail's stat lines. For the scaling attribute, a saved autogen base replaces the tooltip's generated range. Each saved contribution counts once per occurrence in the slot's copy (Save files, Inventory). At each end of a range, untyped and `base` values join the definition value, `mult` scales the sum by 1 plus the total multiplier, then `add` applies. A multiplier alone has no line. The fixture armour with a base of 25 and fourteen increments of 5 gives 95, even though its tooltip estimates 175–195 for a world drop.
+`equippedStats` starts with the item detail's stat lines. The detail's optional `statParts` preserves the definition's contributions to the scaling attribute before the tooltip adds a generated range or hides the number. It also keeps the parts of attributes with a definition multiplier or an additive term a saved multiplier might otherwise scale. An empty list on a scaling item means no such contributions. A scaling item needs this field and a saved autogen base with its matching per-level ability. Without them its stats are unknown.
+
+Each saved contribution counts once per occurrence in the slot's copy (Save files, Inventory). At each end of a range, the definition and saved abilities contribute their untyped and `base` values, `mult` scales that sum by 1 plus the total multiplier, then `add` applies. A multiplier alone has no line. The fixture armour with a base of 25 and fourteen increments of 5 gives 95, even though its tooltip estimates 175–195 for a world drop.
 
 | Measure | Build 5.0.0.1145604 |
 |---|---|
