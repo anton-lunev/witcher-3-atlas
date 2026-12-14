@@ -18,6 +18,7 @@ export type GearRarity = "relic" | "magic";
 
 export interface GearRow {
   readonly index: number;
+  readonly level: number;
   readonly item: SearchItem;
   readonly stat: StatRange | undefined;
   readonly required: StatRange;
@@ -89,6 +90,7 @@ function rankedRow(
   );
   return {
     index,
+    level,
     item: best === quality ? item : { ...item, quality: best },
     stat,
     required,

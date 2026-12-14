@@ -7,7 +7,7 @@ import { MAX_PLAYER_LEVEL, type StatRange } from "../data/gear.ts";
 import { namedItemText } from "../data/names.ts";
 import type { ItemId, LootItem, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
+import { ItemIcon, ItemPopover, ItemTip, QUALITY } from "../ui/ItemList.tsx";
 import { equippedGearAtom, exact, levelAtom } from "./equipped-gear.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { NumberField } from "../ui/NumberField.tsx";
@@ -20,6 +20,8 @@ import {
   type GearRow,
   statDifference,
 } from "./gear-for-level.ts";
+import { browseCategory } from "./browse.ts";
+import { categoryName } from "./category-name.ts";
 import type { RowWords } from "./row-label.ts";
 
 const rarityAtom = Atom.make<GearRarity>("relic").pipe(Atom.keepAlive);
@@ -63,13 +65,16 @@ export function GearTools(): ReactNode {
 export function GearForLevel(props: {
   readonly words: RowWords;
   readonly hidden: ReadonlySet<StringId>;
-  readonly itemOf: (id: ItemId) => Pick<LootItem, "nameStringId" | "icon" | "quality"> | undefined;
+  readonly itemOf: (
+    id: ItemId,
+  ) => Pick<LootItem, "id" | "category" | "nameStringId" | "icon" | "quality"> | undefined;
   readonly renderRow: (
     row: GearRow,
     name: string,
     stat: string,
     difference: StatRange | undefined,
     note: string | undefined,
+    comparison: ReactNode,
   ) => ReactNode;
   readonly renderMap: (names: ReadonlyArray<StringId>) => ReactNode;
 }): ReactNode {
@@ -88,7 +93,21 @@ export function GearForLevel(props: {
       return [
         [
           category,
-          { item, name: name(item.nameStringId), main: piece.main, value: exact(piece.main) },
+          {
+            item,
+            name: name(item.nameStringId),
+            main: piece.main,
+            value: exact(piece.main),
+            tip: (secondary: boolean) => (
+              <ItemTip
+                id={piece.item}
+                item={item}
+                strings={strings}
+                saved={piece}
+                secondary={secondary}
+              />
+            ),
+          },
         ] as const,
       ];
     }),
@@ -155,12 +174,22 @@ export function GearForLevel(props: {
           <p className={COUNT_LINE}>{t("items.gear.compared")}</p>
           <ul className="grid gap-0.5">
             {[...gear].map(([category, piece]) => (
-              <li key={category} className="flex items-center gap-2 px-2">
-                <ItemIcon icon={piece.item.icon} />
-                <span className={QUALITY.get(piece.item.quality ?? 1)}>{piece.name}</span>
-                <span className={`ms-auto text-end ${SUB_TEXT}`}>
-                  {statText(piece.main, category)}
-                </span>
+              <li key={category} className="flex min-w-0">
+                <ItemPopover
+                  label={t("items.gear.worn", {
+                    name: piece.name,
+                    slot: categoryName(browseCategory(category), t),
+                  })}
+                  name={piece.name}
+                  nameStringId={piece.item.nameStringId}
+                  tip={piece.tip(false)}
+                >
+                  <ItemIcon icon={piece.item.icon} />
+                  <span className={QUALITY.get(piece.item.quality ?? 1)}>{piece.name}</span>
+                  <span className={`ms-auto text-end ${SUB_TEXT}`}>
+                    {statText(piece.main, category)}
+                  </span>
+                </ItemPopover>
               </li>
             ))}
           </ul>
@@ -174,7 +203,7 @@ export function GearForLevel(props: {
           ) : (
             <ul className="grid gap-0.5">
               {shown.map((row) => (
-                <li key={row.item.nameStringId} className="contents">
+                <li key={row.item.nameStringId} className="min-w-0 odd:bg-w3-list-band">
                   {props.renderRow(
                     row,
                     name(row.item.nameStringId),
@@ -183,6 +212,7 @@ export function GearForLevel(props: {
                     equipped?.value !== undefined && row.stat && row.key <= equipped.value
                       ? t("items.gear.equipped", { item: equipped.name })
                       : undefined,
+                    equipped?.tip(true),
                   )}
                 </li>
               ))}

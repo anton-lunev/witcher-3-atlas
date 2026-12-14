@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright" />
 // The Items tab (docs/ui.md section 6.25): filters and sort over the search file's items, a row
-// opens the item view, and Show on map draws every listed item's places, up to its bound.
+// selects its pins, and Show on map draws every listed item's places, up to its bound.
 import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -12,7 +12,8 @@ import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { MAP_ITEMS_MAX, ROWS_PER_PAGE } from "../../src/items/browse.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
-import { card, historyIndex, openApp, restoreUrl } from "../open-app.ts";
+import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
+import { card, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { choose, openTab, panel, watchItemMap } from "./item-map.ts";
 
 const SWORD = "9000702";
@@ -143,9 +144,9 @@ afterEach(async () => {
 
 const rowNames = () =>
   panel()
-    .getByRole("button", { name: /^Show where to get / })
+    .getByRole("button", { name: /^Show locations for / })
     .elements()
-    .map((row) => row.getAttribute("aria-label")?.replace("Show where to get ", ""));
+    .map((row) => row.getAttribute("aria-label")?.replace("Show locations for ", ""));
 const count = (n: number) => fill(en.items.browse.count_other, { formatted: n });
 
 test("a 4,000 item catalogue mounts one page and can find a name beyond it", async () => {
@@ -165,7 +166,7 @@ test("a 4,000 item catalogue mounts one page and can find a name beyond it", asy
   await openTab();
   await expect.poll(() => panel().element().querySelectorAll("li").length).toBe(ROWS_PER_PAGE);
   const first = panel()
-    .getByRole("button", { name: /^Show where to get / })
+    .getByRole("button", { name: /^Show locations for / })
     .first()
     .element();
   expect(getComputedStyle(first).contentVisibility).toBe("auto");
@@ -357,7 +358,7 @@ test("the Category menu includes a map item's other definition", async () => {
   await expect.poll(rowNames).toEqual(["Fixture Root"]);
 });
 
-test("choosing a row opens the item view with its pins, and Clear brings the tab back as it was", async () => {
+test("a row toggles its pins in place and Where to get it opens the view", async () => {
   await openRegion("/fixture-land");
   await openTab();
   await choose(en.items.browse.category, "Steel Sword");
@@ -367,19 +368,38 @@ test("choosing a row opens the item view with its pins, and Clear brings the tab
     name: fill(en.items.browse.choose, { name: "Fixture Sword" }),
   });
   const button = sword.element();
+  await sword.hover();
+  await expect.element(page.getByRole("dialog", { name: "Fixture Sword" })).toBeVisible();
   await sword.click();
   await expect.poll(() => param("item")).toBe(SWORD);
   const heading = fill(en.items.heading, { name: "Fixture Sword" });
-  await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: heading })).not.toBeInTheDocument();
   expect(tabContent.isConnected).toBe(true);
-  expect(tabContent.style.display).toBe("none");
-  await expect.poll(() => button.getAttribute("aria-current")).toBe("true");
-  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
-  await page.getByRole("button", { name: fill(en.items.closeLabel, { heading }) }).click();
-  await expect.poll(() => param("item")).toBeNull();
-  await expect.element(panel()).toBeVisible();
   expect(tabContent.style.display).toBe("");
+  await expect.element(sword).toHaveAttribute("aria-current", "true");
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
+  await expect.poll(() => inOpenMap(30, 30)).toBe(true);
+  expect(itemMap.dimmed()).toContain(DIMMED_OPACITY);
+  await sword.click();
+  await expect.poll(() => param("item")).toBeNull();
+  await expect.poll(itemMap.highlighted).toEqual([]);
   expect(button.hasAttribute("aria-current")).toBe(false);
+  await sword.click();
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
+  await page.getByRole("tab", { name: en.filters.heading }).click();
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
+  await openTab();
+  await expect.element(sword).toHaveAttribute("aria-current", "true");
+  await sword.hover();
+  await page
+    .getByRole("dialog", { name: "Fixture Sword" })
+    .getByRole("button", { name: heading })
+    .click();
+  await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
+  history.back();
+  await expect.element(sword).toHaveAttribute("aria-current", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => param("item")).toBeNull();
   await expect.poll(rowNames).toEqual(["Fixture Sword"]);
 });
 
@@ -398,7 +418,7 @@ test("Show on map draws every listed item's places, and Back leaves", async () =
   await expect.poll(() => itemMap.highlighted().length).toBe(3);
   // The panel lists the items, each opening its own view.
   await page
-    .getByRole("button", { name: fill(en.items.browse.choose, { name: "Fixture Root" }) })
+    .getByRole("button", { name: fill(en.items.set.choose, { name: "Fixture Root" }) })
     .click();
   await expect.poll(() => param("item")).toBe(ROOT);
   expect(param("items")).toBeNull();
@@ -526,13 +546,14 @@ test("an agent reaches every control of the tab and of the set view, each named 
     region: "Other Land",
     summary: fill(en.search.soldByCount_one, { formatted: 1 }),
   });
-  const own = [fill(en.items.closeLabel, { heading }), en.items.fit, other, moss];
+  const mapped = fill(en.items.set.choose, { name: "Fixture Moss" });
+  const own = [fill(en.items.closeLabel, { heading }), en.items.fit, other, mapped];
   await expect.poll(labels).toContain(other);
   for (const label of own)
     expect(labels(), `${label} is missing from the snapshot`).toContain(label);
   unique();
   await act(en.items.fit, "press");
-  await act(moss, "press");
+  await act(mapped, "press");
   await expect.poll(() => param("item")).toBe(MOSS);
   expect(param("items")).toBeNull();
   history.back();
@@ -557,7 +578,7 @@ test("Escape leaves the set view for the tab as it was", async () => {
   expect(itemMap.highlighted()).toEqual([]);
 });
 
-test("on a phone the Items tab opens a row's view over the lowered sheet", async () => {
+test("on a phone the Items tab keeps the sheet raised while selecting a row", async () => {
   await page.viewport(414, 896);
   await openRegion("/fixture-land");
   await page.getByRole("tab", { name: en.items.browse.tab }).click();
@@ -568,6 +589,33 @@ test("on a phone the Items tab opens a row's view over the lowered sheet", async
   await expect.poll(() => param("item")).toBe(SWORD);
   await expect
     .element(page.getByRole("heading", { name: fill(en.items.heading, { name: "Fixture Sword" }) }))
-    .toBeVisible();
+    .not.toBeInTheDocument();
+  await expect.element(panel()).toBeVisible();
   await expect.poll(itemMap.highlighted).toEqual([CHEST]);
+});
+
+test("changing the selected item keeps a scrolled list in place", async () => {
+  serve(MANY_FILES);
+  await openRegion("/fixture-land");
+  await openTab();
+  const rows = panel().getByRole("button", { name: /^Show locations for Fixture Coin/ });
+  const first = rows.nth(48);
+  const second = rows.nth(49);
+  await expect.element(first).toBeVisible();
+  // Playwright scrolls a partially visible second row to the centre before sending its click.
+  first.element().scrollIntoView({ block: "center" });
+  await first.hover();
+  const tab = panel().element().closest(".w3-scroll")!;
+  expect(second.element().getBoundingClientRect().bottom).toBeLessThan(
+    tab.getBoundingClientRect().bottom,
+  );
+  const before = tab.scrollTop;
+  expect(before).toBeGreaterThan(0);
+  await first.click();
+  await expect.element(first).toHaveAttribute("aria-current", "true");
+  expect(tab.scrollTop).toBe(before);
+  await second.click();
+  await expect.element(second).toHaveAttribute("aria-current", "true");
+  await expect.element(first).not.toHaveAttribute("aria-current");
+  expect(tab.scrollTop).toBe(before);
 });

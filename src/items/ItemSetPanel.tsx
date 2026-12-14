@@ -28,7 +28,6 @@ export type ItemSetState =
 // lists the other regions and the items; the places are the pins.
 export function ItemSetPanel(
   props: SourcePanelProps & {
-    readonly besideTabs: boolean;
     readonly names: ReadonlyArray<StringId>;
     readonly state: ItemSetState;
   },
@@ -60,7 +59,7 @@ export function ItemSetPanel(
     const found = file === undefined ? undefined : findSources(file, name);
     if (text === undefined || words === undefined || named === undefined) return [];
     const row = named.of(name);
-    const label = chooseLabel(props.besideTabs ? "set" : "map", text, row, words);
+    const label = chooseLabel("set", text, row, words);
     const distinction = distinctionLine(row.distinction, words, true);
     return [{ name, text, found, label, distinction }];
   });

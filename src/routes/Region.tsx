@@ -464,7 +464,8 @@ function RegionPage(): ReactNode {
   const itemName = monsterId === undefined ? itemOf(search) : undefined;
   const itemNames = itemName === undefined && monsterId === undefined ? itemsOf(search) : undefined;
   const itemOpen = itemName !== undefined || itemNames !== undefined;
-  const viewOpen = itemOpen || monsterId !== undefined;
+  const listSelected = itemName !== undefined && historyState?.listedItem === itemName;
+  const viewOpen = !listSelected && (itemOpen || monsterId !== undefined);
   const searchResult = useOptionalDataAtom(itemOpen, searchAtom);
   const searchFile = successOf(searchResult);
   const itemFound =
@@ -1042,19 +1043,19 @@ function RegionPage(): ReactNode {
     if (!(document.activeElement instanceof HTMLInputElement))
       journalPanel.current?.querySelector<HTMLElement>("[data-quest-title]")?.focus();
   }, [search.quest]);
+  const readyToFit = listSelected || viewPanelBox?.isConnected;
   const fitArrivedSources = useEffectEvent((key: string) => {
-    if (key === viewKey && viewPanelBox?.isConnected) fitSources();
+    if (key === viewKey && readyToFit) fitSources();
   });
   useEffect(() => {
     if (viewKey === undefined || pendingFit.current !== viewKey) {
       pendingFit.current = undefined;
       return;
     }
-    if (!sourceReady || !viewPanelBox?.isConnected || map === undefined || mapRegion.current !== id)
-      return;
+    if (!sourceReady || !readyToFit || map === undefined || mapRegion.current !== id) return;
     pendingFit.current = undefined;
     afterLayout(() => fitArrivedSources(viewKey));
-  }, [viewKey, sourceReady, viewPanelBox, map, id]);
+  }, [viewKey, sourceReady, readyToFit, map, id]);
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
@@ -1326,8 +1327,14 @@ function RegionPage(): ReactNode {
     );
   };
   // Opening an item is a choice Back undoes; closing it clears, as clearing a selection does.
-  const openItem = (name: StringId, fromSearch = false) => {
-    if (!fromSearch && name !== itemName) focusView.current = name;
+  const openItem = (name: StringId, origin: "search" | "list" | "view" = "view") => {
+    const fromSearch = origin === "search";
+    const select = origin === "list";
+    if (select && listSelected && name === itemName) {
+      closeView();
+      return;
+    }
+    if (origin === "view" && (listSelected || name !== itemName)) focusView.current = name;
     // The same item again keeps its key, so the fit runs here.
     if (name === itemName) afterLayout(fitSources);
     else pendingFit.current = name;
@@ -1340,8 +1347,12 @@ function RegionPage(): ReactNode {
         ...(fromSearch ? { sel: undefined, start: undefined, floor: undefined } : {}),
       },
       {
-        replace: search.entity !== undefined || name === itemName,
-        state: { focusedObjective: undefined, ...(fromSearch ? indoor.leaving.state : {}) },
+        replace: search.entity !== undefined || (name === itemName && !listSelected),
+        state: {
+          listedItem: select ? name : undefined,
+          focusedObjective: undefined,
+          ...(fromSearch ? indoor.leaving.state : {}),
+        },
       },
     );
   };
@@ -1431,7 +1442,7 @@ function RegionPage(): ReactNode {
   let close: (() => void) | undefined;
   if (!dialogOpen) {
     if (search.sel !== undefined || startQuest !== undefined) close = clearSelection;
-    else if (viewOpen)
+    else if (viewOpen || listSelected)
       close = () => {
         if (viewPanelBox?.contains(document.activeElement)) clearView();
         else closeView();
@@ -1443,7 +1454,7 @@ function RegionPage(): ReactNode {
   const searchBox = (
     <SearchBox
       region={id}
-      onItem={(name) => openItem(name, true)}
+      onItem={(name) => openItem(name, "search")}
       onMonster={(entry) => openMonster(entry, true)}
       ref={searchField}
       keyShortcuts={ariaKeys(["search", "searchPalette"])}
@@ -1583,13 +1594,13 @@ function RegionPage(): ReactNode {
       ) : null
     ) : (
       <ItemBrowser
-        besideView={!desktop && viewKey !== undefined}
+        besideView={!desktop && viewOpen}
         shown={shown}
         strings={strings}
         regions={successOf(entry)?.regions ?? []}
-        chosen={itemFound?.kind === "card" ? undefined : itemName}
-        onChoose={(name) => {
-          // Lowered first, so the fit measures the map the sheet leaves open (docs/ui.md 6.25).
+        chosen={listSelected || itemFound?.kind !== "card" ? itemName : undefined}
+        onChoose={(name) => openItem(name, "list")}
+        onOpenItem={(name) => {
           if (layout === "sheet") moveSheet(PEEK);
           openItem(name);
         }}
@@ -1649,7 +1660,6 @@ function RegionPage(): ReactNode {
     ) : itemNames !== undefined ? (
       <Suspense fallback={loadingItem}>
         <LazyItemSetPanel
-          besideTabs={!desktop && shownTab === "items"}
           embedded={layout === "side"}
           ref={setViewPanelBox}
           names={itemNames}
@@ -1665,7 +1675,7 @@ function RegionPage(): ReactNode {
           className={className}
         />
       </Suspense>
-    ) : itemName === undefined ? null : (
+    ) : itemName === undefined || listSelected ? null : (
       <OpenQuest value={questOpener}>
         <Suspense fallback={loadingItem}>
           <LazyItemSourcesPanel
@@ -2331,7 +2341,7 @@ function RegionPage(): ReactNode {
                 actions={{
                   opener: pushedEntry ? entryOpener : undefined,
                   onMonsterMap: (monster) => openMonster(monster, true),
-                  onItemFit: (name) => openItem(name, true),
+                  onItemFit: (name) => openItem(name, "search"),
                   onOpenItem: (name) => openItem(name),
                   onRegion: (other, name) =>
                     void navigate({

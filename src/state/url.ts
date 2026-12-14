@@ -63,6 +63,7 @@ export interface RegionHistory {
   // A multi-start quest can have an outdoor marker (null) and markers on different floors.
   readonly startFloor?: FloorId | null | undefined;
   readonly entitySession?: number | undefined;
+  readonly listedItem?: StringId | undefined;
   readonly focusedObjective?: ObjectiveId | undefined;
   // Who wrote the URL's floor: a selection (its plan hides with it) or, when absent, the player
   // (docs/ui.md, 6.17, Ruling: a plan follows its selection).
@@ -202,6 +203,9 @@ export function useRegionSearch(): {
     }),
     entitySession: useRouterState({
       select: ({ location }) => location.state.atlasRegion?.entitySession,
+    }),
+    listedItem: useRouterState({
+      select: ({ location }) => location.state.atlasRegion?.listedItem,
     }),
     focusedObjective: useRouterState({
       select: ({ location }) => location.state.atlasRegion?.focusedObjective,

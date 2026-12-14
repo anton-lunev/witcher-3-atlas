@@ -260,9 +260,19 @@ test.describe("phone panels", () => {
     const items = page.getByRole("tab", { name: en.items.browse.tab });
     await items.tap();
     await page.getByRole("button", { name: en.layout.handle }).press("End");
+    const row = page.getByRole("button", {
+      name: "Show locations for Diagram: Fixture Crossbow",
+      exact: true,
+    });
+    await row.tap();
+    await expect(row).toHaveAttribute("aria-current", "true");
+    await expect(row).toBeInViewport();
     await page
-      .getByRole("button", { name: "Show where to get Diagram: Fixture Crossbow", exact: true })
-      .press("Enter");
+      .getByRole("button", { name: "Item details: Diagram: Fixture Crossbow", exact: true })
+      .tap();
+    await page
+      .getByRole("button", { name: "Where to get Diagram: Fixture Crossbow", exact: true })
+      .tap();
     const detail = page.getByRole("region", { name: "Where to get Diagram: Fixture Crossbow" });
     await expect(detail).toBeFocused();
     await detail.tap({ trial: true });
@@ -313,7 +323,7 @@ test.describe("phone panels", () => {
 for (const [tab, button, title] of [
   [
     en.items.browse.heading,
-    "Show where to get Diagram: Fixture Crossbow",
+    "Item details: Diagram: Fixture Crossbow",
     "Where to get Diagram: Fixture Crossbow",
   ],
   [
@@ -330,6 +340,8 @@ for (const [tab, button, title] of [
     const trigger = page.getByRole("tab", { name: tab });
     await trigger.click();
     await page.getByRole("button", { name: button, exact: true }).press("Enter");
+    if (tab === en.items.browse.heading)
+      await page.getByRole("button", { name: title, exact: true }).press("Enter");
     const detail = page.getByRole(tab === en.quests.heading ? "heading" : "region", {
       name: title,
       exact: true,

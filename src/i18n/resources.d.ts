@@ -311,6 +311,7 @@ export default interface Resources {
         "allCategories": "All categories",
         "allExpansions": "All expansions",
         "anyQuality": "Any quality",
+        "catalogDetails": "Catalog details: {{name}}",
         "catalogFailed": "The items with no place on the map could not load. Try again later.",
         "catalogLoading": "Loading the items with no place on the map…",
         "category": "Category",
@@ -340,12 +341,13 @@ export default interface Resources {
           "steelsword": "Steel sword",
           "upgrade": "Upgrades"
         },
-        "choose": "Show where to get {{name}}",
-        "chooseCatalog": "How to get {{name}}",
-        "chooseCatalogDistinct": "How to get {{name}} ({{distinction}})",
-        "chooseDistinct": "Show where to get {{name}} ({{distinction}})",
+        "choose": "Show locations for {{name}}",
+        "chooseCatalog": "Select catalog item {{name}}",
+        "chooseCatalogDistinct": "Select catalog item {{name}} ({{distinction}})",
+        "chooseDistinct": "Show locations for {{name}} ({{distinction}})",
         "count_one": "{{formatted}} item",
         "count_other": "{{formatted}} items",
+        "distinctName": "{{name}} ({{distinction}})",
         "expansion": "Expansion",
         "failed": "The items could not load. Try again later.",
         "filter": "Filter items",
@@ -478,8 +480,10 @@ export default interface Resources {
           "silversword": "Silver swords",
           "steelsword": "Steel swords"
         },
+        "unknownStats": "Could not read the equipped item’s stats.",
         "view": "Gear for my level",
-        "window": "Items for levels {{from}}–{{to}}"
+        "window": "Items for levels {{from}}–{{to}}",
+        "worn": "Equipped {{name}} ({{slot}})"
       },
       "givenIn": "Given in",
       "givenUnknown": "Given in a quest the atlas cannot name.",

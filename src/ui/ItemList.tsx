@@ -1,8 +1,14 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { Info } from "lucide-react";
 import { createContext, type ReactNode, use, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { buttonVariants } from "../components/ui/button.tsx";
+import type { GearRow } from "../items/gear-for-level.ts";
+import { qualityName } from "../items/item-words.ts";
+import { browseCategory } from "../items/browse.ts";
+import { categoryName } from "../items/category-name.ts";
 import {
   activeLocaleAtom,
   isSettledFailure,
@@ -22,6 +28,7 @@ import type {
   ItemIconFile,
   ItemId,
   ItemRef,
+  ItemStat,
   LootFile,
   LootItem,
   SearchItem,
@@ -45,6 +52,7 @@ export const ITEM_LINK =
   "text-start underline decoration-w3-sub underline-offset-2 hover:text-w3-bright";
 const CARD_ITEM = "gwint";
 const ITEM_ROW = listRow({ kind: "item" });
+const BROWSE_ROW = listRow({ kind: "browse", band: "none", trailing: "action" });
 const ITEM_LINE = listLine({ kind: "item" });
 
 // Icons are 64 px squares, or 64 × 128 for a sword; a list shows them in a 32 px box, the tooltip
@@ -98,7 +106,7 @@ interface Tips {
 
 const ItemTips = createContext<Tips | undefined>(undefined);
 
-// The popover's width, w-72, in rem, and the 4 px gap and 8 px of margin it keeps (docs/ui.md §12).
+// Minimum card width in rem, plus the gap and viewport margin (docs/ui.md §12).
 const TIP_REM = 18;
 const TIP_EDGE_PX = 12;
 const SCROLL_BOX = "[data-item-details]";
@@ -109,15 +117,18 @@ const frameOf = (list: HTMLElement | null): HTMLElement | null =>
 
 // Left of the card, else right of it, else under or over the line, so it never covers the line on
 // a narrow screen either.
-const sideFor = (list: HTMLElement | null): "left" | "right" | "bottom" => {
+function placementFor(list: HTMLElement | null, paired: boolean) {
   const frame = frameOf(list);
-  if (frame === null) return "left";
-  const room =
-    TIP_REM * parseFloat(getComputedStyle(document.documentElement).fontSize) + TIP_EDGE_PX;
+  if (!frame) return { side: "left", wide: false } as const;
   const { left, right } = frame.getBoundingClientRect();
-  if (left >= room) return "left";
-  return window.innerWidth - right >= room ? "right" : "bottom";
-};
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const space = window.innerWidth - right;
+  const room = TIP_REM * rem + TIP_EDGE_PX;
+  const pair = (2 * TIP_REM + 0.5) * rem + TIP_EDGE_PX;
+  if (paired && (left >= pair || space >= pair))
+    return { side: left >= pair ? "left" : "right", wide: true } as const;
+  return { side: left >= room ? "left" : space >= room ? "right" : "bottom", wide: false } as const;
+}
 
 // The item lines inside open popovers anchored to the card's width at the line's height, so a
 // popover never covers its line.
@@ -142,91 +153,162 @@ export function ItemTipsProvider(props: {
   );
 }
 
-// A popover, not a tooltip, so a press moves focus into a tall one and the keys scroll it; the cost
-// is that keyboard focus alone no longer opens it (docs/ui.md, Item popover). One per line, so each
-// line is a control of its own name for an agent.
-function ItemPopover(props: {
-  readonly id: ItemId;
+// The list's main action selects pins, so its separate details trigger shares the row's hover card.
+export function ItemPopover(props: {
   readonly label: string;
-  // The item's own name and its string ID, which the item view opens by.
   readonly name: string;
   readonly nameStringId: StringId | undefined;
-  readonly tips: Tips;
+  readonly tips?: Tips;
   readonly children: ReactNode;
+  readonly tip: ReactNode;
+  readonly comparison?: ReactNode;
+  readonly selection?: {
+    readonly label: string;
+    readonly current: boolean;
+    readonly description: string | undefined;
+    readonly dim?: boolean;
+    readonly choose: () => void;
+  };
 }): ReactNode {
   const { t } = useTranslation();
   const openItem = use(OpenItem);
-  const { nameStringId } = props;
+  const { nameStringId, selection, comparison } = props;
   const trigger = useRef<HTMLButtonElement>(null);
-  const [side, setSide] = useState<"left" | "right" | "bottom">("left");
-  // Held here so Where to get it can close it as the map takes over.
-  const [open, setOpen] = useState(false);
+  const [{ side, wide }, setPlacement] = useState(() => placementFor(null, false));
+  const scroll = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<false | "hover" | "press">(false);
   const [anchor] = useState(() => ({
     getBoundingClientRect: (): DOMRect => {
-      const outer = frameOf(props.tips.list.current)?.getBoundingClientRect();
+      const outer = frameOf(props.tips?.list.current ?? null)?.getBoundingClientRect();
       const row = trigger.current?.closest("li")?.getBoundingClientRect();
       if (outer === undefined || row === undefined) return row ?? outer ?? new DOMRect();
       return new DOMRect(outer.left, row.top, outer.width, row.height);
     },
   }));
+  const show = (mode: "hover" | "press") => {
+    const frame = props.tips?.list.current ?? trigger.current?.closest("li") ?? null;
+    setPlacement(placementFor(frame, !!comparison));
+    setOpen(mode);
+  };
+  const visit =
+    openItem &&
+    ((name: StringId) => {
+      setOpen(false);
+      openItem(name);
+    });
+  const action =
+    !visit || nameStringId === undefined ? null : (
+      <WhereToGet
+        name={props.name}
+        nameStringId={nameStringId}
+        onOpen={() => visit(nameStringId)}
+        listed={!!selection}
+      />
+    );
+  const paired = !!comparison;
+  const layout =
+    wide && paired
+      ? "w-[36.5rem] has-[[data-comparison]]:w-[48.5rem] data-[side=left]:[&>div]:flex-row-reverse"
+      : "w-72 has-[[data-comparison]]:w-120";
+  // A catalogue page has 100 triggers. Mount only the hovered or pressed card’s content.
+  const content = (!selection || open) && (
+    <PopoverContent
+      {...(props.tips || !open ? {} : { container: document.body })}
+      anchor={anchor}
+      side={side}
+      sideOffset={selection ? 0 : 4}
+      align="start"
+      collisionPadding={8}
+      initialFocus={selection && open === "hover" ? "none" : SCROLL_BOX}
+      className={`z-50 flex max-h-[calc(100dvh-1rem)] max-w-[min(var(--available-width),calc(100vw-2rem))] flex-col text-w3-body w3-type-counter ${layout} ${paired ? "" : "w3-frame w3-glass p-3"} ${props.tips ? "" : "data-[side=top]:max-h-(--available-height) data-[side=bottom]:max-h-(--available-height)"}`}
+    >
+      <div
+        ref={scroll}
+        data-item-details=""
+        role="region"
+        aria-label={t("catalog.itemDetails")}
+        tabIndex={0}
+        className={`min-h-0 overflow-y-auto overscroll-contain pb-0.5 w3-scroll ${paired ? "flex items-start gap-2" : ""} ${wide ? "" : "flex-col"}`}
+      >
+        <OpenItem value={visit}>
+          {paired ? (
+            <>
+              <div className="relative flex w-full min-w-0 flex-col w3-frame w3-glass p-3">
+                {props.tip}
+                {action}
+              </div>
+              <div
+                className={`relative grid min-w-0 gap-2 w3-frame w3-glass p-3 ${wide ? "w-72 shrink-0" : "w-full"}`}
+              >
+                {comparison}
+              </div>
+            </>
+          ) : (
+            props.tip
+          )}
+        </OpenItem>
+      </div>
+      {paired ? null : action}
+    </PopoverContent>
+  );
   return (
     <Popover
-      open={open}
-      openOnHover
+      open={!!open}
+      openOnHover={!selection}
       delay={0}
       closeDelay={0}
-      onOpenChange={(next) => {
-        if (next) setSide(sideFor(props.tips.list.current));
-        setOpen(next);
+      onOpenChange={(next, details) => {
+        if (selection && open === "hover" && details.reason === "trigger-press") {
+          details.cancel();
+          setOpen("press");
+          scroll.current?.focus();
+          return;
+        }
+        if (next) show(details.reason === "trigger-hover" ? "hover" : "press");
+        else setOpen(false);
       }}
     >
-      <PopoverTrigger ref={trigger} aria-label={props.label} className={ITEM_ROW}>
-        {props.children}
-      </PopoverTrigger>
-      <PopoverContent
-        anchor={anchor}
-        side={side}
-        align="start"
-        collisionPadding={8}
-        initialFocus={SCROLL_BOX}
-        // Only a popover taller than the window scrolls inside, so the frame, drawn on the outside,
-        // stays put.
-        className="z-50 flex max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-2rem)] flex-col w3-frame w3-glass p-3 text-w3-body w3-type-counter"
-      >
+      {selection ? (
         <div
-          data-item-details=""
-          role="region"
-          aria-label={t("catalog.itemDetails")}
-          tabIndex={0}
-          // The last text line's box is taller than its line height, so it overflows the box by a pixel
-          // and a bare box showed a scrollbar; the padding takes that overflow (docs/ui.md §6.8).
-          className="min-h-0 overflow-y-auto pb-0.5 w3-scroll"
+          className="relative min-w-0"
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse" && !open) show("hover");
+          }}
+          onPointerLeave={() => {
+            if (open === "hover") setOpen(false);
+          }}
         >
-          {/* The craft's lines open their own view, closing this popover as the map takes over. */}
-          <OpenItem
-            value={
-              openItem === undefined
-                ? undefined
-                : (name) => {
-                    setOpen(false);
-                    openItem(name);
-                  }
-            }
-          >
-            <ItemTip id={props.id} />
-          </OpenItem>
-        </div>
-        {openItem === undefined || nameStringId === undefined ? null : (
-          <WhereToGet
-            name={props.name}
-            nameStringId={nameStringId}
-            onOpen={() => {
+          <Button
+            aria-label={selection.label}
+            aria-current={selection.current ? "true" : undefined}
+            aria-describedby={selection.description}
+            className={`${BROWSE_ROW} ${selection.dim ? "opacity-80 hover:opacity-100 focus-visible:opacity-100" : ""}`}
+            onClick={() => {
               setOpen(false);
-              openItem(nameStringId);
+              selection.choose();
             }}
-          />
-        )}
-      </PopoverContent>
+          >
+            {props.children}
+          </Button>
+          <div className="absolute inset-y-0 end-0 flex items-center">
+            <PopoverTrigger
+              ref={trigger}
+              aria-label={props.label}
+              className={buttonVariants({ variant: "header" })}
+            >
+              <Info aria-hidden="true" className="size-5" />
+            </PopoverTrigger>
+          </div>
+          {content}
+        </div>
+      ) : (
+        <>
+          <PopoverTrigger ref={trigger} aria-label={props.label} className={ITEM_ROW}>
+            {props.children}
+          </PopoverTrigger>
+          {content}
+        </>
+      )}
     </Popover>
   );
 }
@@ -244,9 +326,10 @@ function WhereToGet(props: {
   readonly name: string;
   readonly nameStringId: StringId;
   readonly onOpen: () => void;
+  readonly listed: boolean;
 }): ReactNode {
   const { t } = useTranslation();
-  if (!useKnownToSearch(props.nameStringId)) return null;
+  if (!useKnownToSearch(props.nameStringId) && !props.listed) return null;
   return (
     <Button
       onClick={props.onOpen}
@@ -347,7 +430,7 @@ export function ItemLine(props: {
         <span className={ITEM_LINE}>{content}</span>
       ) : (
         <ItemPopover
-          id={props.id}
+          tip={<ItemTip id={props.id} />}
           tips={tips}
           label={label}
           name={name}
@@ -393,7 +476,14 @@ function useStatText(): (stat: ItemFacts["stats"][number]) => string {
       : range(min, max);
 }
 
+interface SavedCopy {
+  readonly stats: ReadonlyArray<ItemStat> | undefined;
+  readonly main: ItemStat | undefined;
+}
+
 export function Facts(props: {
+  readonly gear?: GearRow | undefined;
+  readonly saved?: SavedCopy | undefined;
   readonly comparisonOnly?: boolean;
   readonly listing?: SearchItem | undefined;
   readonly stock?: boolean | undefined;
@@ -403,60 +493,79 @@ export function Facts(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const statText = useStatText();
-  const stock = props.stock === true || !!props.listing?.sold.length;
+  const { gear, saved } = props;
+  const listing = gear?.item ?? props.listing;
+  const stock = props.stock === true || !!listing?.sold.length;
   const { facts, loot, strings } = props;
   const worn = useAtomValue(equippedAtom(facts.category ?? ""));
-  const compared = worn?.stats
-    ? comparisonStats(facts, worn.table, worn.level, stock, props.listing)
-    : undefined;
+  const compared =
+    !saved && (worn?.stats || gear)
+      ? comparisonStats(
+          facts,
+          worn?.table ?? new Map(loot.abilities),
+          gear?.level ?? worn?.level ?? null,
+          stock,
+          listing,
+        )
+      : undefined;
   const equipped = compared ? worn?.stats : undefined;
-  const stats = compared ?? facts.stats;
+  const lines = saved ? (saved.stats ?? []) : (compared ?? facts.stats);
+  const main = saved?.main?.attribute ?? gear?.item.gear?.stat;
+  const stats = main
+    ? lines.toSorted((a, b) => Number(b.attribute === main) - Number(a.attribute === main))
+    : lines;
   const label = (id: StringId | undefined, fallback: string) =>
     plainGameText(textOf(strings, id) ?? fallback);
   const number = (value: number) => formatNumber(value, i18n.language);
   const scaling =
-    facts.scaling !== undefined && (facts.scaling.where === "everywhere" || stock)
+    !saved &&
+    !gear &&
+    facts.scaling !== undefined &&
+    (facts.scaling.where === "everywhere" || stock)
       ? facts.scaling
       : undefined;
   const scales = t("catalog.scalesWithLevel");
-  const level =
-    scaling !== undefined
-      ? scales
-      : facts.level === undefined
-        ? undefined
-        : facts.levelMax === undefined
-          ? number(facts.level)
-          : t("catalog.range", { min: number(facts.level), max: number(facts.levelMax) });
-  const rows: Array<readonly [string, ReactNode]> = [];
+  const low = gear?.required.min ?? facts.level;
+  const high = gear?.required.max ?? facts.levelMax;
+  const level = scaling
+    ? scales
+    : low === undefined || (saved && facts.scaling && high !== undefined)
+      ? undefined
+      : high === undefined || high === low
+        ? number(low)
+        : t("catalog.range", { min: number(low), max: number(high) });
+  const rows: Array<readonly [string, string, ReactNode?]> = [];
   const previous = new Map(equipped?.map((stat) => [stat.attribute, stat]));
   const unknown = compared ? undefined : scaling?.attribute;
   if (unknown) {
     rows.push([label(scaling?.nameStringId, unknown), scales]);
     previous.delete(unknown);
   }
-  for (const stat of stats) {
+  for (const line of stats) {
+    const stat = gear?.stat && line.attribute === main ? { ...line, ...gear.stat } : line;
     if (stat.attribute === unknown) continue;
     const current = previous.get(stat.attribute);
     previous.delete(stat.attribute);
     const value = exact(current);
-    let text: ReactNode = statText(stat);
-    if (value !== undefined) {
-      const difference = { min: stat.min - value, max: stat.max - value };
-      text = (
-        <>
-          {text}
-          <StatDifference beside value={difference} percent={stat.percent} />
-        </>
-      );
-    } else if (equipped && !current) {
-      text = <StatDifference value={stat} percent={stat.percent} />;
-    }
-    rows.push([label(stat.nameStringId, stat.attribute), text]);
+    const difference =
+      value !== undefined
+        ? { min: stat.min - value, max: stat.max - value }
+        : equipped && !current
+          ? stat
+          : undefined;
+    rows.push([
+      label(stat.nameStringId, stat.attribute),
+      statText(stat),
+      difference && (
+        <StatDifference key={stat.attribute} value={difference} percent={stat.percent} />
+      ),
+    ]);
   }
   for (const stat of previous.values()) {
     const loss = { min: -stat.max, max: -stat.min };
     rows.push([
       label(stat.nameStringId, stat.attribute),
+      "—",
       <StatDifference key={stat.attribute} value={loss} percent={stat.percent} />,
     ]);
   }
@@ -467,14 +576,23 @@ export function Facts(props: {
       rows.push([label(loot.labels?.weight, t("catalog.weight")), number(facts.weight)]);
     if (facts.price !== undefined) rows.push([t("catalog.price"), number(facts.price)]);
   }
+  const differences = rows.some(([, , difference]) => !!difference);
   return (
     <>
+      {saved && !saved.stats ? <p>{t("items.gear.unknownStats")}</p> : null}
       {rows.length === 0 ? null : (
-        <dl className="grid grid-cols-[1fr_auto] gap-x-3">
-          {rows.map(([name, value], index) => (
-            <div key={`${name}/${index}`} className="contents">
+        <dl
+          data-comparison={differences || undefined}
+          className={`grid gap-x-2 wrap-anywhere tabular-nums ${differences ? "grid-cols-[minmax(0,1fr)_auto_auto]" : "grid-cols-[minmax(0,1fr)_auto]"}`}
+        >
+          {rows.map(([name, value, difference], index) => (
+            <div
+              key={`${name}/${index}`}
+              className="col-span-full grid grid-cols-subgrid py-0.5 odd:bg-w3-list-band"
+            >
               <dt className={SUB_TEXT}>{name}</dt>
-              <dd className="text-end tabular-nums">{value}</dd>
+              <dd className="text-end">{value}</dd>
+              {difference ? <dd className="text-end">{difference}</dd> : null}
             </div>
           ))}
         </dl>
@@ -543,40 +661,58 @@ function RefLine(props: {
   );
 }
 
-function ItemTip(props: { readonly id: ItemId }): ReactNode {
+export interface ItemLook {
+  readonly icon?: ItemIconFile | undefined;
+  readonly quality?: number | undefined;
+  readonly nameStringId?: StringId | undefined;
+  readonly category?: string | undefined;
+}
+
+export function ItemTip(props: {
+  readonly id: ItemId | undefined;
+  readonly item?: ItemLook | undefined;
+  readonly strings?: StringsFile | undefined;
+  readonly gear?: GearRow | undefined;
+  readonly saved?: SavedCopy;
+  readonly secondary?: boolean;
+}): ReactNode {
   const { t } = useTranslation();
   const loot = successOf(useDataAtom(lootAtom));
   const tips = use(ItemTips);
   const catalog = tips?.catalog;
   const mainStrings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
-  const strings = catalog?.strings ?? mainStrings;
-  const item = catalog?.items.get(props.id) ?? loot?.items.find((each) => each.id === props.id);
-  const path = detailPath(loot, props.id);
+  const strings = props.strings ?? catalog?.strings ?? mainStrings;
+  const item =
+    props.item ??
+    (props.id === undefined ? undefined : catalog?.items.get(props.id)) ??
+    loot?.items.find((each) => each.id === props.id);
+  const path = props.id === undefined ? undefined : detailPath(loot, props.id);
   const detailsResult = useOptionalDataAtom(
     path !== undefined && item?.category !== CARD_ITEM,
     itemDetailsAtom(path ?? ""),
   );
   if (loot === undefined) return <p role="status">{t("catalog.loading")}</p>;
-  if (item?.category === CARD_ITEM) return <CardTip item={props.id} strings={strings} />;
+  if (props.id !== undefined && item?.category === CARD_ITEM)
+    return <CardTip item={props.id} strings={strings} />;
   const details = successOf(detailsResult);
   const detail = details?.items.find((each) => each.id === props.id);
-  const rarity = loot.labels?.rarity.find((each) => each.quality === item?.quality)?.nameStringId;
+  const quality = props.gear?.item.quality ?? item?.quality;
+  const title = <span className={QUALITY.get(quality ?? 1)}>{itemName(strings, item)}</span>;
+  const rarity = loot.labels?.rarity.find((each) => each.quality === quality)?.nameStringId;
+  const kind =
+    textOf(strings, detail?.typeStringId) ??
+    (props.item?.category && categoryName(browseCategory(props.item.category), t));
+  const grade =
+    textOf(strings, rarity) ?? (props.item && quality ? qualityName(quality, t) : undefined);
   return (
     <div className="grid gap-2">
+      {props.saved ? <h4 className={SECTION_HEADING}>{t("items.equipped")}</h4> : null}
       <div className="flex items-start gap-3">
         <ItemIcon icon={item?.icon} large />
         <div className="grid min-w-0">
-          <PopoverTitle render={<span className={QUALITY.get(item?.quality ?? 1)} />}>
-            {itemName(strings, item)}
-          </PopoverTitle>
-          {detail?.typeStringId === undefined ? null : (
-            <span className={SUB_TEXT}>
-              {plainGameText(textOf(strings, detail.typeStringId) ?? "")}
-            </span>
-          )}
-          {rarity === undefined ? null : (
-            <span className={SUB_TEXT}>{plainGameText(textOf(strings, rarity) ?? "")}</span>
-          )}
+          {props.secondary ? title : <PopoverTitle render={title} />}
+          {kind && <span className={SUB_TEXT}>{plainGameText(kind)}</span>}
+          {grade && <span className={SUB_TEXT}>{plainGameText(grade)}</span>}
         </div>
       </div>
       {path !== undefined && details === undefined ? (
@@ -584,8 +720,19 @@ function ItemTip(props: { readonly id: ItemId }): ReactNode {
           {isSettledFailure(detailsResult) ? t("catalog.detailsUnavailable") : t("catalog.loading")}
         </p>
       ) : null}
-      {detail === undefined ? null : (
-        <Facts stock={tips?.stock} facts={detail} loot={loot} strings={strings} />
+      {detail === undefined ? (
+        props.saved && (!path || details || isSettledFailure(detailsResult)) ? (
+          <p>{t("items.gear.unknownStats")}</p>
+        ) : null
+      ) : (
+        <Facts
+          gear={props.gear}
+          saved={props.saved}
+          stock={tips?.stock}
+          facts={detail}
+          loot={loot}
+          strings={strings}
+        />
       )}
       {detail?.craft === undefined ? null : (
         <div className="grid gap-1 border-t border-w3-frame pt-2">
