@@ -255,7 +255,7 @@ export function MapFilters(props: {
             <div className="min-w-0 grow">{props.summary}</div>
             <CollapsibleTrigger
               aria-label={t("filters.viewOptions")}
-              className={`${TOOL_BUTTON} grow-0`}
+              className={`${TOOL_BUTTON} grow-0 pointer-coarse:min-w-11`}
             >
               <SlidersHorizontalIcon aria-hidden="true" className="size-4 shrink-0" />
               {/* At 320 px the word would push the completion figure onto two lines. */}

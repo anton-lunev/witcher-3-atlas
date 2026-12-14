@@ -621,7 +621,9 @@ for (const [width, height, size] of [
       await openApp("/fixture-land");
       const panel = await openTab(en.filters.heading);
       if (size === 44) {
-        page.getByRole("button", { name: en.layout.handle }).element().focus();
+        const handle = page.getByRole("button", { name: en.layout.handle });
+        await expect.element(handle).toBeVisible();
+        handle.element().focus();
         await userEvent.keyboard("{End}");
         await atRest(page.getByRole("dialog", { name: en.layout.panels }).element());
       }
@@ -669,6 +671,7 @@ for (const [width, height, size] of [
       expect(controls).toHaveLength(3);
       for (const control of [...topControls, ...controls]) {
         near(box(control).height, size, control.textContent);
+        if (size === 44) expect(box(control).width, control.textContent).toBeGreaterThanOrEqual(44);
         expect(control.scrollWidth).toBeLessThanOrEqual(control.clientWidth);
         if (control.matches("button")) {
           const style = getComputedStyle(control);
@@ -677,7 +680,8 @@ for (const [width, height, size] of [
         }
       }
       await actions.click();
-      for (const name of [labels.filters.showAll, labels.filters.hideAll, labels.filters.reset]) {
+      const reset = locale === "ru" ? "Сбросить фильтры" : "Reset filters";
+      for (const name of [labels.filters.showAll, labels.filters.hideAll, reset]) {
         const item = page.getByRole("menuitem", { name, exact: true });
         await expect.element(item).toBeVisible();
         near(box(item.element()).height, size, name);
