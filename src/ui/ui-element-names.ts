@@ -43,7 +43,47 @@ export const UI_SYMBOL_NAMES = [
   "trackerPinGeneric",
   "trackerPinObjective",
 ] as const;
-export type UiSymbolName = (typeof UI_SYMBOL_NAMES)[number];
+
+// The parts of the deck builder's Gwent card, each drawn over the whole card (docs/ui.md section 6.23).
+export const GWENT_CARD_PART_NAMES = [
+  "gwentBannerMonsters",
+  "gwentBannerNilfgaard",
+  "gwentBannerNorthernRealms",
+  "gwentBannerScoiatael",
+  "gwentBannerSkellige",
+  "gwentBadgeHero",
+  "gwentBadgeDefault",
+  "gwentBadgeHorn",
+  "gwentBadgeClearsky",
+  "gwentBadgeFrost",
+  "gwentBadgeFog",
+  "gwentBadgeRain",
+  "gwentBadgeDummy",
+  "gwentBadgeScorch",
+  "gwentBadgeMushroom",
+  "gwentBadgeStorm",
+  "gwentRowRangedMelee",
+  "gwentRowMelee",
+  "gwentRowRanged",
+  "gwentRowSiege",
+  "gwentAbilityHorn",
+  "gwentAbilitySummonClones",
+  "gwentAbilityNurse",
+  "gwentAbilitySpy",
+  "gwentAbilityStMorale",
+  "gwentAbilityImpNeighbours",
+  "gwentAbilityAgile",
+  "gwentAbilityScorch",
+  "gwentAbilityMushroom",
+  "gwentAbilityMorph",
+  "gwentAbilitySpeScorch",
+  "gwentAbilitySuicideSummon",
+  "gwentDescHero",
+  "gwentDescDefault",
+] as const;
+export type GwentCardPartName = (typeof GWENT_CARD_PART_NAMES)[number];
+
+export type UiSymbolName = (typeof UI_SYMBOL_NAMES)[number] | GwentCardPartName;
 
 export const UI_BITMAP_NAMES = ["vignette"] as const;
 export type UiBitmapName = (typeof UI_BITMAP_NAMES)[number];

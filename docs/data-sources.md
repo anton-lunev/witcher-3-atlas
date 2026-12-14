@@ -2611,6 +2611,13 @@ Each card's `picture` attribute names its face art, `gameplay/gui_new/icons/gwin
 | A Gwent player's card (Haddy, Velen) | the small art of its cards: 1 request, 2,644 B; opening a card loads its large art, 22,144 B |
 | A merchant's card with Gwent cards in stock | 5 small arts, 11,708 B |
 
+### Gwent card faces
+
+Since 2026-12-14 each card carries `face`, the parts the game's deck builder draws on it (`CardSlot.updateCardData` in `gameplay/gui_new/swf/gwint/deck_builder.redswf`), and the parts are UI elements of that movie (`tools/extract/ui-elements.ts`, `GWENT_CARD_PARTS`; docs/ui.md section 6.23, Card face).
+
+- **`face`.** `cardFace` in `tools/extract/gwent.ts` ports `CardTemplate.getTypeString`, `getPlacementTypeString` and `getEffectString`. `badge`: none for a leader (index 1000 or more), `Hero` for a hero, else the frame named by the card's first special effect (`horn`, `clearsky`, `frost`, `fog`, `rain`, `dummy`, `scorch`, `mushroom`, `storm`), else `Default`. `row`: `RangedMelee` for a melee and ranged creature, else `Melee`, `Ranged` or `Siege`; none for a card that is no creature. `ability`: the icon of the card's first effect in the game's order, `agile` for an agile unit without one; none otherwise.
+- **Parts.** Five banners (`mcFactionBanner`; Neutral has an empty frame), eleven badges (`mcPowerIndicator`), four row icons (`mcTypeIcon`), twelve ability icons (`mcEffectIcon1`) and the two text boxes (`mcDesc`, hero and default), 34 `gwent*` symbols. Each is the child of `CardSlotRef`'s frame `normal` at the frame label the game picks, placed where the deck builder state puts it (`place`), in the card's box (`box`), written per ratio as SVG or, for a bitmap fill, WebP.
+
 ### Games
 
 A game is a `CGwintMinigame` in a `CQuestGraphMinigameBlock` of a `.w2quest` or `.w2phase` graph: `deckName`, `difficulty` (`EGDM_*`) and `forceFaction` (`GwintFaction_*`; `Neutral` means none, as in `deckBuilderMenu.ws`). A graph is read only when its bytes contain `CGwintMinigame` or one of the reward functions.

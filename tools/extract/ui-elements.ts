@@ -1,7 +1,11 @@
 import { Order, Schema } from "effect";
 import { type SourceRef, UiBitmapArt, UiElementsFile } from "../../src/data/schema.ts";
 import { MAP_SCALE } from "../../src/map/pin-symbols.ts";
-import type { UiBitmapName, UiSymbolName } from "../../src/ui/ui-element-names.ts";
+import type {
+  GwentCardPartName,
+  UiBitmapName,
+  UiSymbolName,
+} from "../../src/ui/ui-element-names.ts";
 import { writeHashed } from "../hash.ts";
 import { ArtWriter } from "./art.ts";
 import { stableJson } from "./json.ts";
@@ -16,6 +20,7 @@ import {
   hex,
   loadMovie,
   walkFrame,
+  type WalkedFrame,
 } from "./pin-symbols.ts";
 import { wholeView, type SvgBitmap } from "./svg.ts";
 import type { ExtractContext } from "./run.ts";
@@ -23,11 +28,14 @@ import type { SwfFrame, SwfMovie } from "./swf.ts";
 import { rounded } from "./swf-shapes.ts";
 
 /** The menu movies the interface elements are read from, by the name `UI_ELEMENTS` uses. */
-export const UI_MOVIES: Readonly<Record<"worldmap" | "overlay" | "common" | "journal", string>> = {
+export const UI_MOVIES: Readonly<
+  Record<"worldmap" | "overlay" | "common" | "journal" | "deckBuilder", string>
+> = {
   worldmap: PIN_MOVIE,
   overlay: "gameplay/gui_new/swf/overlay/panel_overlay.redswf",
   common: "gameplay/gui_new/swf/common/panel_common.redswf",
   journal: "gameplay/gui_new/swf/journal/panel_journal_quests.redswf",
+  deckBuilder: "gameplay/gui_new/swf/gwint/deck_builder.redswf",
 };
 
 export interface UiElementSource {
@@ -44,6 +52,8 @@ export interface UiElementSource {
    * with its label, and through any other sprite at its frame labelled `up`.
    */
   readonly frames?: ReadonlyArray<readonly [RegExp, string]>;
+  /** Where the ActionScript puts the found child at run time, in stage pixels: it replaces the child's matrix. */
+  readonly place?: { readonly scale: number; readonly x: number; readonly y: number };
 }
 
 export interface UiElementEntry {
@@ -59,6 +69,8 @@ export interface UiElementEntry {
   readonly onlyColour?: string;
   /** The size in stage pixels; another size is a finding. */
   readonly size: readonly [number, number];
+  /** The picture's box in stage pixels (x, y, width, height) instead of the drawing's bounds. */
+  readonly box?: readonly [number, number, number, number];
   readonly slice?: number;
   readonly fill?: boolean;
 }
@@ -83,6 +95,77 @@ const named = (name: string): RegExp => new RegExp(`^${name}(/|$)`);
 const BAR = "panel_journal_quests_fla.mc_list_type_header_38";
 const CREST = "panel_journal_quests_fla.mc_crests_8";
 const ARROWS = "panel_journal_quests_fla.DropDownArrows_39";
+
+// The deck builder draws a card at its "deckBuilder" state, 188 × 355 round the card's origin, and
+// places the parts there (`CardSlot.updateCardSetup`, docs/ui.md section 6.23). Each part is drawn
+// over one box, so the browser stacks them without positions of its own: the card and the 9 × 7 px
+// the hero badge reaches past its top left corner.
+const CARD_SCALE = 355 / 584;
+const CARD_BOX = [-103, -184.5, 197, 362] as const;
+const CORNER = { scale: CARD_SCALE, x: -94, y: -177 };
+
+const cardPart = (
+  name: GwentCardPartName,
+  child: string,
+  label: string,
+  place: { readonly scale: number; readonly x: number; readonly y: number },
+  size: readonly [number, number],
+): UiElementRow => ({
+  name,
+  kind: "symbol",
+  movie: "deckBuilder",
+  source: {
+    className: "CardSlotRef",
+    label: "normal",
+    child: new RegExp(`^${child}$`),
+    childLabel: label,
+    place,
+  },
+  size,
+  box: CARD_BOX,
+});
+
+// TYPE_ICON_OFFSET_X and _Y and EFFECT_OFFSET_X are ints, so 68.5, 167.5 and 43.5 are 68, 167 and 43.
+const ROW = { scale: CARD_SCALE, x: -94 + 68 * CARD_SCALE, y: -177 + 167 * CARD_SCALE };
+const ABILITY = { scale: CARD_SCALE, x: -94 + 43 * CARD_SCALE, y: 0 };
+const DESC = { scale: CARD_SCALE, x: 0, y: 177 };
+
+const GWENT_CARD_PARTS: ReadonlyArray<UiElementRow> = [
+  cardPart("gwentBannerMonsters", "mcFactionBanner", "NoMansLand", CORNER, [50.43, 282.02]),
+  cardPart("gwentBannerNilfgaard", "mcFactionBanner", "Nilfgaard", CORNER, [49.88, 277.79]),
+  cardPart("gwentBannerNorthernRealms", "mcFactionBanner", "NorthKingdom", CORNER, [50.73, 282.02]),
+  cardPart("gwentBannerScoiatael", "mcFactionBanner", "Scoiatael", CORNER, [51.04, 282.02]),
+  cardPart("gwentBannerSkellige", "mcFactionBanner", "Skellige", CORNER, [51.06, 282.05]),
+  cardPart("gwentBadgeHero", "mcPowerIndicator", "Hero", CORNER, [107.38, 107.39]),
+  cardPart("gwentBadgeDefault", "mcPowerIndicator", "Default", CORNER, [54.13, 54.58]),
+  cardPart("gwentBadgeHorn", "mcPowerIndicator", "horn", CORNER, [56.8, 54.58]),
+  cardPart("gwentBadgeClearsky", "mcPowerIndicator", "clearsky", CORNER, [56.8, 56.8]),
+  cardPart("gwentBadgeFrost", "mcPowerIndicator", "frost", CORNER, [56.8, 56.95]),
+  cardPart("gwentBadgeFog", "mcPowerIndicator", "fog", CORNER, [56.8, 54.58]),
+  cardPart("gwentBadgeRain", "mcPowerIndicator", "rain", CORNER, [54.13, 58.72]),
+  cardPart("gwentBadgeDummy", "mcPowerIndicator", "dummy", CORNER, [56.8, 56.8]),
+  cardPart("gwentBadgeScorch", "mcPowerIndicator", "scorch", CORNER, [54.13, 56.8]),
+  cardPart("gwentBadgeMushroom", "mcPowerIndicator", "mushroom", CORNER, [54.13, 56.8]),
+  cardPart("gwentBadgeStorm", "mcPowerIndicator", "storm", CORNER, [56.8, 54.58]),
+  cardPart("gwentRowRangedMelee", "mcTypeIcon", "RangedMelee", ROW, [47.04, 47.04]),
+  cardPart("gwentRowMelee", "mcTypeIcon", "Melee", ROW, [47.04, 47.04]),
+  cardPart("gwentRowRanged", "mcTypeIcon", "Ranged", ROW, [47.04, 47.04]),
+  cardPart("gwentRowSiege", "mcTypeIcon", "Siege", ROW, [47.04, 47.04]),
+  cardPart("gwentAbilityHorn", "mcEffectIcon1", "horn", ABILITY, [56.8, 47.04]),
+  cardPart("gwentAbilitySummonClones", "mcEffectIcon1", "summonClones", ABILITY, [56.8, 47.04]),
+  cardPart("gwentAbilityNurse", "mcEffectIcon1", "nurse", ABILITY, [47.04, 56.8]),
+  cardPart("gwentAbilitySpy", "mcEffectIcon1", "spy", ABILITY, [56.8, 47.04]),
+  cardPart("gwentAbilityStMorale", "mcEffectIcon1", "stMorale", ABILITY, [56.8, 47.04]),
+  cardPart("gwentAbilityImpNeighbours", "mcEffectIcon1", "impNeighbours", ABILITY, [56.8, 47.04]),
+  cardPart("gwentAbilityAgile", "mcEffectIcon1", "agile", ABILITY, [56.8, 47.04]),
+  cardPart("gwentAbilityScorch", "mcEffectIcon1", "scorch", ABILITY, [47.04, 56.8]),
+  cardPart("gwentAbilityMushroom", "mcEffectIcon1", "mushroom", ABILITY, [47.04, 56.8]),
+  cardPart("gwentAbilityMorph", "mcEffectIcon1", "morph", ABILITY, [47.04, 56.8]),
+  cardPart("gwentAbilitySpeScorch", "mcEffectIcon1", "spe_scorch", ABILITY, [47.04, 56.8]),
+  cardPart("gwentAbilitySuicideSummon", "mcEffectIcon1", "suicide_summon", ABILITY, [47.04, 47.04]),
+  cardPart("gwentDescHero", "mcDesc", "Hero", DESC, [187.35, 91.86]),
+  cardPart("gwentDescDefault", "mcDesc", "Default", DESC, [187.35, 91.86]),
+];
 
 /**
  * The elements Plan 04 uses, then the journal and tracker elements of Plan 05's
@@ -557,6 +640,7 @@ export const UI_ELEMENTS: ReadonlyArray<UiElementRow> = [
     },
     size: [30, 30],
   },
+  ...GWENT_CARD_PARTS,
 ];
 
 /** A movie of `UI_MOVIES` and what its bitmap fills draw from. */
@@ -640,7 +724,22 @@ function walkEntry(
         reason: `no child matches ${child}${childLabel === undefined ? "" : ` with a frame ${childLabel}`}`,
       };
     }
-    display = [found];
+    const { place } = entry.source;
+    display = [
+      place === undefined
+        ? found
+        : {
+            ...found,
+            matrix: {
+              a: place.scale,
+              b: 0,
+              c: 0,
+              d: place.scale,
+              tx: place.x * TWIPS_PER_PIXEL,
+              ty: place.y * TWIPS_PER_PIXEL,
+            },
+          },
+    ];
   }
   let matched = entry.keep === undefined;
   const { keep, withoutFill, onlyColour } = entry;
@@ -714,7 +813,12 @@ export function uiElements(
     }
     // The size is the exact bounds of the kept layers; the view box is those bounds rounded out
     // to whole twips, up to 0.1 px larger, and is what the browser draws.
-    const { layers, bounds, viewBox } = walked;
+    const { layers, bounds } = walked;
+    const twips = (side: number): number => side * TWIPS_PER_PIXEL;
+    const viewBox: WalkedFrame["viewBox"] =
+      entry.box === undefined
+        ? walked.viewBox
+        : [twips(entry.box[0]), twips(entry.box[1]), twips(entry.box[2]), twips(entry.box[3])];
     const keep = (): void => {
       for (const [key, bitmap] of walked.bitmaps) pixels.set(key, bitmap);
     };

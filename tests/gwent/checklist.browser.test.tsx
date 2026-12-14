@@ -7,7 +7,8 @@ import { SaveSnapshot } from "../../src/data/schema.ts";
 import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
-import { fill, layerOf, manifestOf, quiet, serve } from "../browser.ts";
+import { GWENT_CARD_PART_NAMES } from "../../src/ui/ui-element-names.ts";
+import { fill, gameSymbols, layerOf, manifestOf, quiet, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { FILES, PLACES, param, prepare } from "../agent/fixture.ts";
 import { card, inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
@@ -19,6 +20,14 @@ const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
 const GUARD = "other-land/GwentPlayer/fixture_guard";
 const GWENT = "data/gwent.1212121212121212.json";
 const STRINGS = "/data/strings/en.cccccccccccccccc.json";
+const UI = "data/ui-elements.2222222222222222.json";
+const parts = gameSymbols(
+  Object.fromEntries(GWENT_CARD_PART_NAMES.map((name) => [name, [197, 362] as const])),
+);
+const picture = {
+  large: "data/gwent/fixture.1111111111111111.webp",
+  small: "data/gwent/fixture-small.2222222222222222.webp",
+};
 const block = { bundle: "startup.bundle", depotPath: "quests/fixture.w2phase", chunk: 4 };
 const cardJson = (
   id: string,
@@ -42,10 +51,12 @@ const cardJson = (
 
 // Two regions: the innkeeper sells the hero card and plays for random cards here, the guard plays
 // for the hero and the far card in the other region.
-const files: Readonly<Record<string, unknown>> = {
+const files = {
   ...FILES,
+  [`/${UI}`]: { sources: [], frames: [], symbols: [...parts.symbols.values()], bitmaps: [] },
   "/atlas.json": {
     ...(FILES["/atlas.json"] as object),
+    uiElements: UI,
     regions: [
       {
         id: "fixture-land",
@@ -105,10 +116,17 @@ const files: Readonly<Record<string, unknown>> = {
       cardJson("fixture_far", 2, "9000953", "Nilfgaard", [
         { _tag: "Won", player: "fixture_guard", deck: "FixtureDeck" },
       ]),
-      cardJson("fixture_archer", 3, "9000956", "Nilfgaard", [], [], {
-        power: 7,
-        types: ["Creature", "Ranged"],
-      }),
+      {
+        ...cardJson("fixture_archer", 3, "9000956", "Nilfgaard", [], [], {
+          power: 7,
+          types: ["Creature", "Ranged"],
+        }),
+        face: { badge: "Default", row: "Ranged" },
+        picture,
+        abilityTitleStringId: "9000963",
+        abilityStringId: "9000964",
+        descriptionStringId: "9000965",
+      },
       cardJson("fixture_brute", 4, "9000957", "Nilfgaard", [], [], { power: 8 }),
       cardJson("fixture_ballista", 10, "9000954", "NorthernRealms", [], [], {
         power: 6,
@@ -161,6 +179,9 @@ const files: Readonly<Record<string, unknown>> = {
       "9000958": "Fixture Close<br>",
       "9000959": "Fixture Hero Word",
       "9000962": "Fixture Faction",
+      "9000963": "Fixture Ability",
+      "9000964": "Fixture instructions",
+      "9000965": "Fixture quote",
       "9000960": "Other Land",
       "9000961": "Fixture Guard",
     },
@@ -408,9 +429,13 @@ test("on a phone the Gwent tab ticks a card, and choosing one keeps the sheet an
   await expect.element(panel()).toBeVisible();
   // Fitted into the map the sheet leaves open: the sheet does not cover the innkeeper.
   await expect.poll(() => inOpenMap(60, -40)).toBe(true);
-  // The info button opens the card on a press, and closes it again.
-  const target = info("Fixture Hero").element().getBoundingClientRect();
-  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  // Chromium can round a 44 px button down a fraction while the sheet is moving.
+  await expect
+    .poll(() => {
+      const target = info("Fixture Hero").element().getBoundingClientRect();
+      return Math.min(target.width, target.height);
+    })
+    .toBeGreaterThanOrEqual(44);
   await info("Fixture Hero").click();
   await expect.element(hoverCard("Fixture Hero")).toBeVisible();
   await userEvent.keyboard("{Escape}");
@@ -563,6 +588,127 @@ test("an older file falls back to the Russian row name and the controls follow t
   } finally {
     list.removeAttribute("dir");
     await i18n.changeLanguage("en");
+  }
+});
+
+test("a card with a face shows the game's card, its strength on the badge and its facts to screen readers", async () => {
+  await openCards();
+  await row("Fixture Archer").getByText("Fixture Archer", { exact: true }).hover();
+  const tip = hoverCard("Fixture Archer");
+  await expect.element(tip).toBeVisible();
+  const face = tip.element().querySelector<HTMLElement>("[data-gwent-card]");
+  expect(face?.dataset["badge"]).toBe("Default");
+  expect(face?.querySelector("[data-strength]")?.textContent).toBe("7");
+  expect(face?.getBoundingClientRect().width).toBe(188);
+  const scroll = tip.element().querySelector<HTMLElement>("[data-item-details]")!;
+  const layer = face!.querySelector("[data-part] img")!.getBoundingClientRect();
+  expect(layer.left).toBeGreaterThanOrEqual(scroll.getBoundingClientRect().left);
+  expect(layer.top).toBeGreaterThanOrEqual(scroll.getBoundingClientRect().top);
+  expect([...face!.querySelectorAll("img")].every((img) => img.getAttribute("alt") === "")).toBe(
+    true,
+  );
+  await expect.element(tip.getByText("7", { exact: true }).first()).toBeVisible();
+  // The faction line is read, not shown: the face draws the faction as its banner.
+  expect(tip.getByText("Nilfgaardian Empire").element().closest(".sr-only")).not.toBeNull();
+  expect(tip.getByText("Fixture Ability", { exact: true }).elements()).toHaveLength(1);
+  await expect.element(tip.getByText("Fixture instructions")).toBeVisible();
+  await expect.element(tip.getByText("Fixture quote")).toBeVisible();
+});
+
+test.each(["missing badge", "broken badge", "broken picture"] as const)(
+  "a %s leaves the card's facts visible",
+  async (missing) => {
+    if (missing === "missing badge") {
+      const ui = files[`/${UI}`];
+      serve({
+        ...files,
+        [`/${UI}`]: {
+          ...ui,
+          symbols: ui.symbols.filter(({ name }) => name !== "gwentBadgeDefault"),
+        },
+      });
+    }
+    await openCards();
+    await info("Fixture Archer").click();
+    const tip = hoverCard("Fixture Archer");
+    await expect.element(tip).toBeVisible();
+    if (missing !== "missing badge") {
+      const selector =
+        missing === "broken badge"
+          ? '[data-part="gwentBadgeDefault"] img'
+          : "[data-gwent-card] img";
+      tip.element().querySelector(selector)!.dispatchEvent(new Event("error"));
+    }
+    await expect.poll(() => tip.element().querySelector("[data-gwent-card]")).toBeNull();
+    expect(tip.element().querySelectorAll("img")).toHaveLength(
+      missing === "broken picture" ? 0 : 1,
+    );
+    expect(tip.getByText("Nilfgaardian Empire").element().closest(".sr-only")).toBeNull();
+    await expect.element(tip.getByText("7", { exact: true })).toBeVisible();
+    await expect.element(tip.getByText("Fixture instructions")).toBeVisible();
+  },
+);
+
+test("a long leader title keeps its break and fits the card on a 320 px phone in RTL", async () => {
+  await page.viewport(320, 568);
+  const first = "Король Фредерик";
+  const second = "Предводитель северных королевств и защитник побережья";
+  const name = `${first} ${second}`;
+  serve({
+    ...files,
+    [`/${GWENT}`]: {
+      ...files[`/${GWENT}`],
+      cards: [
+        {
+          ...cardJson("fixture_king", 1001, "9000952", "Nilfgaard", [], [], {
+            types: ["Leader"],
+            power: 0,
+          }),
+          picture,
+          face: {},
+        },
+      ],
+    },
+    [STRINGS]: {
+      locale: "en",
+      strings: { ...files[STRINGS].strings, "9000952": `${first}<br>${second}` },
+    },
+  });
+  const html = document.documentElement;
+  const dir = html.dir;
+  html.dir = "rtl";
+  try {
+    await openCards();
+    await info(name).click();
+    const tip = hoverCard(name);
+    await expect.element(tip).toBeVisible();
+    await document.fonts.ready;
+    const box = tip.element().getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(innerWidth);
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.bottom).toBeLessThanOrEqual(innerHeight);
+    const scroll = tip.element().querySelector<HTMLElement>("[data-item-details]")!;
+    expect(scroll.scrollWidth).toBe(scroll.clientWidth);
+    const face = scroll.querySelector<HTMLElement>("[data-gwent-card]")!;
+    const title = face.querySelector<HTMLElement>("[data-slot=popover-title]")!;
+    expect(title.innerText).toBe(`${first}\n${second}`);
+    const labels = agent
+      .snapshot()
+      .filter(
+        (entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed",
+      )
+      .map((entry) => entry.label);
+    expect(labels).toContain(name);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      face.getBoundingClientRect().bottom,
+    );
+    await userEvent.keyboard("{Escape}");
+    await expect.element(tip).not.toBeInTheDocument();
+    await expect.element(info(name)).toHaveFocus();
+  } finally {
+    html.dir = dir;
   }
 });
 

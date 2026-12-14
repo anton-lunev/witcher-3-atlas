@@ -1519,6 +1519,47 @@ export const GwentArtFile = Schema.String.check(
 );
 export type GwentArtFile = typeof GwentArtFile.Type;
 
+// What the deck builder draws on a card, by its sprites' frame labels (`CardSlot.setupCardWithTemplate`,
+// docs/data-sources.md, Gwent card faces): the strength badge (absent on a leader), the combat row's
+// icon and the ability's icon (each absent when the card shows none).
+export const GwentBadge = Schema.Literals([
+  "Hero",
+  "Default",
+  "horn",
+  "clearsky",
+  "frost",
+  "fog",
+  "rain",
+  "dummy",
+  "scorch",
+  "mushroom",
+  "storm",
+]);
+export type GwentBadge = typeof GwentBadge.Type;
+export const GwentRowIcon = Schema.Literals(["RangedMelee", "Melee", "Ranged", "Siege"]);
+export type GwentRowIcon = typeof GwentRowIcon.Type;
+export const GwentAbilityIcon = Schema.Literals([
+  "horn",
+  "summonClones",
+  "nurse",
+  "spy",
+  "stMorale",
+  "impNeighbours",
+  "agile",
+  "scorch",
+  "mushroom",
+  "morph",
+  "spe_scorch",
+  "suicide_summon",
+]);
+export type GwentAbilityIcon = typeof GwentAbilityIcon.Type;
+export const GwentCardFace = Schema.Struct({
+  badge: Schema.optionalKey(GwentBadge),
+  row: Schema.optionalKey(GwentRowIcon),
+  ability: Schema.optionalKey(GwentAbilityIcon),
+});
+export type GwentCardFace = typeof GwentCardFace.Type;
+
 export const GwentCard = Schema.Struct({
   id: GwentCardId,
   index: Schema.Int,
@@ -1539,6 +1580,8 @@ export const GwentCard = Schema.Struct({
   // The ability the game's card tooltip names (`CardTemplate.tooltipString`) and its title.
   abilityStringId: Schema.optionalKey(StringId),
   abilityTitleStringId: Schema.optionalKey(StringId),
+  // Absent before 2026-12-14.
+  face: Schema.optionalKey(GwentCardFace),
 });
 export type GwentCard = typeof GwentCard.Type;
 
@@ -1872,7 +1915,7 @@ export const UiBitmapArt = Schema.Struct({
 export type UiBitmapArt = typeof UiBitmapArt.Type;
 
 export const UiElementsFile = Schema.Struct({
-  // One per movie read: worldmap, overlay, common, journal.
+  // One per movie read: worldmap, overlay, common, journal and, since 2026-12-14, deck_builder.
   sources: Schema.Array(SourceRef),
   frames: Schema.Array(UiFrameArt),
   symbols: Schema.Array(UiSymbolArt),
