@@ -99,6 +99,8 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
     "content/content0/bundles/startup.bundle",
     "content/content0/en.w3strings",
     "content/content0/ru.w3strings",
+    "content/content0/scripts/game/components/inventoryComponent.ws",
+    "content/content0/scripts/game/gameParams.ws",
     "content/content0/scripts/game/gameplay/containers/container.ws",
     "content/content0/scripts/game/gameplay/effects/effectTypes.ws",
     "content/content0/scripts/game/npc/npc.ws",

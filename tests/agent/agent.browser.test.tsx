@@ -2420,6 +2420,7 @@ test("an agent ranks gear, expands a slot and maps the visible items", async () 
   const { all, view, level, rarity, map } = en.items.gear;
   await expect.element(page.getByRole("button", { name: view })).toBeVisible();
   expectNames(all, view);
+  await page.getByRole("button", { name: view }).hover();
   await press(view);
   await act(
     { ref: level, action: "setValue", args: [24] },
@@ -2430,11 +2431,30 @@ test("an agent ranks gear, expands a slot and maps the visible items", async () 
   expectNames(all, view, level, rarity, map, more);
   await expect.element(page.getByText("+16", { exact: true })).toBeVisible();
   expect(bridgeNames()).toMatchSnapshot("gear for my level");
+  const worn = "Equipped Fixture Sword (Steel sword)";
+  await press(worn);
+  await expect
+    .element(page.getByRole("button", { name: worn, exact: true }))
+    .toHaveAttribute("aria-current", "true");
+  await press(fill(en.items.dialog, { name: worn }));
+  await expect.element(page.getByRole("dialog", { name: "Fixture Sword" })).toBeVisible();
+  expectNames("Fixture Sword");
+  const equipped = onPage().find((entry) => entry.label === "Fixture Sword")!;
+  await act({ ref: equipped.ref, action: "setOpen", args: [false] });
   await press(more);
   const choose = fill(en.items.browse.choose, { name: "Falcon" });
   expectNames(choose);
   await press(choose);
   await expect.poll(() => param("item")).toBe("9100002");
+  await expect
+    .element(page.getByRole("button", { name: choose }))
+    .toHaveAttribute("aria-current", "true");
+  await press(fill(en.items.dialog, { name: "Falcon" }));
+  const show = fill(en.items.openLabel, { name: "Falcon" });
+  await expect.element(page.getByRole("button", { name: show, exact: true })).toBeVisible();
+  expectNames(show);
+  await press(show);
+  await expect.element(page.getByRole("region", { name: show })).toBeVisible();
   history.back();
   await expect.element(page.getByRole("button", { name: all })).toBeVisible();
   await press(all);
@@ -2473,14 +2493,22 @@ test("the bridge distinguishes same-name items in the phone tab and the map pane
   await page.viewport(414, 896);
   await openRegion("/fixture-land");
   await showTab("items");
+  await page.getByRole("searchbox").hover();
   await act({ ref: en.items.browse.filter, action: "setValue", args: ["roo"] });
   await expect
-    .poll(() => onPage().filter((entry) => entry.label?.includes("Fixture Root")))
+    .poll(() =>
+      onPage().filter(
+        (entry) => entry.component === "button" && entry.label?.includes("Fixture Root"),
+      ),
+    )
     .toHaveLength(2);
   await press(en.items.browse.showOnMap);
   await expect.element(page.getByRole("heading", { name: en.items.set.shown })).toBeVisible();
   expectNames();
   expect(bridgeNames().filter((name) => name.includes("Fixture Root"))).toMatchSnapshot();
+  await press(fill(en.items.set.details, { name: "Fixture Root (Variant 2)" }));
+  await expect.element(page.getByRole("dialog", { name: "Fixture Root" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
   await act({
     ref: fill(en.items.set.chooseDistinct, {
       name: "Fixture Root",

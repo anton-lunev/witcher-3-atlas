@@ -18,7 +18,7 @@ import {
   type StringId,
   StringsFile,
 } from "../../src/data/schema.ts";
-import { i18nReady } from "../../src/i18n/i18n.ts";
+import i18n, { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { OpenItem } from "../../src/items/open-item.ts";
@@ -26,7 +26,7 @@ import { saveSourceAtom } from "../../src/saves/save-store.ts";
 import { saveSource } from "../saves/save-fixture.ts";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
 import { Entries } from "../../src/ui/LootEntries.tsx";
-import { ItemLine, ItemTipsProvider, lineContexts } from "../../src/ui/ItemList.tsx";
+import { ItemLine, ItemTip, ItemTipsProvider, lineContexts } from "../../src/ui/ItemList.tsx";
 import { Q1 } from "../quests/data.ts";
 
 const SWORD_ICON = "data/items/fixture_sword_64x128.0000000000000000.webp";
@@ -177,7 +177,7 @@ for (const id of [
   const path = shards[itemShard(id, ITEM_DETAIL_SHARDS)]!;
   shardValues.set(path, [...(shardValues.get(path) ?? []), id]);
 }
-const registry = (compare = false) =>
+const registry = (compare = false, labels = strings) =>
   AtomRegistry.make({
     initialValues: [
       [
@@ -185,7 +185,7 @@ const registry = (compare = false) =>
         AsyncResult.success(compare ? saveSource() : undefined),
         { skipInitialRun: true },
       ],
-      [stringsAtom(DEFAULT_LOCALE), AsyncResult.success(strings), { skipInitialRun: true }],
+      [stringsAtom(DEFAULT_LOCALE), AsyncResult.success(labels), { skipInitialRun: true }],
       [lootAtom, AsyncResult.success(loot), { skipInitialRun: true }],
       ...[...shardValues].map(
         ([path, ids]) =>
@@ -251,11 +251,66 @@ test("the tooltip compares shared stats, new bonuses and a lost equipped bonus",
   await userEvent.hover(trigger("Fixture Sword"));
   const tip = page.getByRole("dialog", { name: "Fixture Sword" });
   await expect.element(tip.getByText("+4 to +10")).toBeVisible();
-  await expect.element(tip.getByText("+10 %", { exact: true })).toHaveClass("text-w3-quality-set");
+  await expect
+    .element(tip.getByText("+10 %", { exact: true }).last())
+    .toHaveClass("text-w3-quality-set");
   await expect.element(tip.getByText("Chance to bleed")).toBeVisible();
   await expect.element(tip.getByText("−15 %")).toHaveClass("text-w3-loss");
   unmount();
 });
+
+test.each([
+  ["en", "Resistance to bludgeoning damage"],
+  ["ru", "Сопротивление дробящему урону"],
+] as const)(
+  "a diagram aligns every crafted value and difference in %s",
+  async (language, longest) => {
+    await page.viewport(1440, 900);
+    await i18n.changeLanguage(language);
+    const store = registry(
+      true,
+      Schema.decodeSync(StringsFile)({
+        locale: language,
+        strings: { ...strings.strings, "9000712": longest },
+      }),
+    );
+    const unmount = store.mount(saveSourceAtom);
+    try {
+      await render(lines(undefined, false, undefined, store));
+      await trigger("Diagram: Fixture Sword").hover();
+      const tip = page.getByRole("dialog", { name: "Diagram: Fixture Sword" });
+      const label = tip.getByText(longest);
+      await expect.element(label).toBeVisible();
+      await document.fonts.ready;
+      const list = label.element().closest("dl")!;
+      const rows = Array.from(list.children);
+      const rightEdges = (cells: Element[]) => {
+        const edges = cells.map((cell) => {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return range.getBoundingClientRect().right;
+        });
+        expect(Math.max(...edges) - Math.min(...edges)).toBeLessThanOrEqual(0.5);
+      };
+      const values = rows.map((row) => row.querySelector("dd")!);
+      const differences = Array.from(list.querySelectorAll("dd + dd"));
+      expect(values).toHaveLength(6);
+      expect(differences).toHaveLength(3);
+      expect(values[1]).toHaveTextContent("+10 %");
+      expect(values[2]).toHaveTextContent("—");
+      expect(differences[1]).toHaveTextContent("+10 %");
+      expect(differences[2]).toHaveTextContent("−15 %");
+      rightEdges(values);
+      rightEdges(differences);
+      const range = document.createRange();
+      range.selectNodeContents(label.element());
+      expect(range.getClientRects()).toHaveLength(1);
+    } finally {
+      unmount();
+      await i18n.changeLanguage("en");
+    }
+  },
+);
 
 test("an item line shows its icon at a fixed size, lazily, or an empty frame without one", async () => {
   await render(lines());
@@ -297,6 +352,7 @@ test("hovering a line opens its popover beside the list with the item's stats; E
   // The popover never covers its line: it starts right of the list.
   const line = trigger("Fixture Sword").element().closest("li")!.getBoundingClientRect();
   const box = tip.element().getBoundingClientRect();
+  expect(box.width).toBe(18 * parseFloat(getComputedStyle(document.documentElement).fontSize));
   expect(
     box.left >= line.right - 1 || box.top >= line.bottom - 1 || box.bottom <= line.top + 1,
   ).toBe(true);
@@ -425,6 +481,24 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   expect(sold.getByText(level(30, 34)).query()).toBeNull();
   await userEvent.keyboard("{Escape}");
 });
+
+test.each([0, 1])(
+  "the item or diagram at index %i shows its own level or the merged row's span",
+  async (index) => {
+    const levels = (span?: { level: number; levelMax: number }) => (
+      <RegistryContext.Provider value={registry()}>
+        <ItemTip id={loot.items[index]!.id} secondary {...(span ? { span } : {})} />
+      </RegistryContext.Provider>
+    );
+    const own = await render(levels());
+    await expect.element(page.getByText("Required Level")).toBeVisible();
+    await expect.element(page.getByText("12", { exact: true })).toBeVisible();
+    await own.unmount();
+    await render(levels({ level: 10, levelMax: 14 }));
+    const range = en.catalog.range.replace("{{min}}", "10").replace("{{max}}", "14");
+    await expect.element(page.getByText(range, { exact: true })).toBeVisible();
+  },
+);
 
 test("a quest item's line opens its quest in the journal", async () => {
   const opened: Array<QuestId> = [];

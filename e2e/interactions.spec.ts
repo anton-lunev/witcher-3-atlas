@@ -92,6 +92,24 @@ test("Escape clears merchant stock before the selected merchant", async ({ page 
   await expect(stock).toBeHidden();
 });
 
+test("reload keeps a listed item selected while its shared link opens the item view", async ({
+  page,
+}) => {
+  await page.goto("/fixture-land");
+  const items = page.getByRole("tab", { name: en.items.browse.tab });
+  await items.click();
+  const row = page.getByRole("button", { name: "Show locations for Fixture Sword", exact: true });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-current", "true");
+  const link = page.url();
+  await page.reload();
+  await expect(items).toHaveAttribute("aria-selected", "true");
+  await expect(row).toHaveAttribute("aria-current", "true");
+  await page.goto("/fixture-land");
+  await page.goto(link);
+  await expect(page.getByRole("region", { name: "Where to get Fixture Sword" })).toBeVisible();
+});
+
 test("a late item panel leaves a new search focused", async ({ page }) => {
   const search = page.getByRole("combobox", { name: en.search.label });
   await page.route("**/ItemSourcesPanel-*.js", async (route) => {
@@ -260,9 +278,19 @@ test.describe("phone panels", () => {
     const items = page.getByRole("tab", { name: en.items.browse.tab });
     await items.tap();
     await page.getByRole("button", { name: en.layout.handle }).press("End");
+    const row = page.getByRole("button", {
+      name: "Show locations for Diagram: Fixture Crossbow",
+      exact: true,
+    });
+    await row.tap();
+    await expect(row).toHaveAttribute("aria-current", "true");
+    await expect(row).toBeInViewport();
     await page
-      .getByRole("button", { name: "Show where to get Diagram: Fixture Crossbow", exact: true })
-      .press("Enter");
+      .getByRole("button", { name: "Item details: Diagram: Fixture Crossbow", exact: true })
+      .tap();
+    await page
+      .getByRole("button", { name: "Where to get Diagram: Fixture Crossbow", exact: true })
+      .tap();
     const detail = page.getByRole("region", { name: "Where to get Diagram: Fixture Crossbow" });
     await expect(detail).toBeFocused();
     await detail.tap({ trial: true });
@@ -313,7 +341,7 @@ test.describe("phone panels", () => {
 for (const [tab, button, title] of [
   [
     en.items.browse.heading,
-    "Show where to get Diagram: Fixture Crossbow",
+    "Item details: Diagram: Fixture Crossbow",
     "Where to get Diagram: Fixture Crossbow",
   ],
   [
@@ -330,6 +358,8 @@ for (const [tab, button, title] of [
     const trigger = page.getByRole("tab", { name: tab });
     await trigger.click();
     await page.getByRole("button", { name: button, exact: true }).press("Enter");
+    if (tab === en.items.browse.heading)
+      await page.getByRole("button", { name: title, exact: true }).press("Enter");
     const detail = page.getByRole(tab === en.quests.heading ? "heading" : "region", {
       name: title,
       exact: true,

@@ -18,6 +18,7 @@ export type GearRarity = "relic" | "magic";
 
 export interface GearRow {
   readonly index: number;
+  readonly level: number;
   readonly item: SearchItem;
   readonly stat: StatRange | undefined;
   readonly required: StatRange;
@@ -29,9 +30,13 @@ export interface GearGroup {
   readonly rows: ReadonlyArray<GearRow>;
 }
 
-export function statDifference(row: GearRow, equipped: number | undefined): StatRange | undefined {
+// Against an equipped range (a roll the save does not keep) the difference spans both ends.
+export function statDifference(
+  row: GearRow,
+  equipped: StatRange | undefined,
+): StatRange | undefined {
   if (!row.stat || equipped === undefined) return undefined;
-  return { min: row.stat.min - equipped, max: row.stat.max - equipped };
+  return { min: row.stat.min - equipped.max, max: row.stat.max - equipped.min };
 }
 
 export const gearWindow = (level: number) => ({
@@ -42,13 +47,13 @@ export const gearWindow = (level: number) => ({
 export const placedDiagramCount = (items: ReadonlyArray<SearchItem>, item: SearchItem) =>
   item.crafted?.filter((at) => items[at]?.found.length || items[at]?.sold.length).length ?? 0;
 
-function rankedRow(
+export function rankedRow(
   items: ReadonlyArray<SearchItem>,
   item: SearchItem,
   index: number,
   level: number,
-  window: StatRange,
-  minimum: number,
+  window: StatRange = { min: 1, max: MAX_PLAYER_LEVEL },
+  minimum = 1,
 ): GearRow | undefined {
   const { gear, quality = 1 } = item;
   if (!gear || (!gear.variants && quality < minimum)) return undefined;
@@ -89,6 +94,7 @@ function rankedRow(
   );
   return {
     index,
+    level,
     item: best === quality ? item : { ...item, quality: best },
     stat,
     required,

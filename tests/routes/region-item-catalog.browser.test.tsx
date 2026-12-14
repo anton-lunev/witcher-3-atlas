@@ -12,7 +12,7 @@ import { CATALOG_FILES, LOOT_REQUEST, openRegion, param, prepare } from "../agen
 import { fill, serve, urlOf } from "../browser.ts";
 import { openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
-import { choose, openTab, panel, watchItemMap } from "./item-map.ts";
+import { choose, openTab, panel, watchItemMap, openItemDetails } from "./item-map.ts";
 
 const CATALOG = "data/items/catalog.eeeeeeeeeeeeeeee.json";
 const ITEM_STRINGS = "data/strings/items-en.ffffffffffffffff.json";
@@ -195,9 +195,11 @@ afterEach(async () => {
 
 const rowNames = () =>
   panel()
-    .getByRole("button", { name: /^(Show where|How) to get / })
+    .getByRole("button", { name: /^(Show locations for|Select catalog item) / })
     .elements()
-    .map((row) => row.getAttribute("aria-label")?.replace(/^(Show where|How) to get /u, ""));
+    .map((row) =>
+      row.getAttribute("aria-label")?.replace(/^(Show locations for|Select catalog item) /u, ""),
+    );
 const catalogRow = (name: string) =>
   panel().getByRole("button", { name: fill(en.items.browse.chooseCatalog, { name }) });
 const viewHeading = (name: string) =>
@@ -311,6 +313,9 @@ test("a crafted item with no place lists its diagram, and the diagram's view dra
   const button = crossbow.element();
   expect(getComputedStyle(button).contentVisibility).toBe("auto");
   await crossbow.click();
+  await expect.element(crossbow).toHaveAttribute("aria-current", "true");
+  await expect.element(viewHeading("Fixture Crossbow")).not.toBeInTheDocument();
+  await openItemDetails("Fixture Crossbow", true);
   await expect.poll(() => param("item")).toBe(CROSSBOW);
   await expect.element(viewHeading("Fixture Crossbow")).toBeVisible();
   await expect.poll(() => button.getAttribute("aria-current")).toBe("true");
@@ -332,11 +337,11 @@ test("a crafted item with no place lists its diagram, and the diagram's view dra
 test("a quest reward links its quest, and an item with no source says so", async () => {
   await openRegion("/fixture-land");
   await openTab();
-  await catalogRow("Fixture Blade").click();
+  await openItemDetails("Fixture Blade", true);
   await expect.element(viewHeading("Fixture Blade")).toBeVisible();
   await expect.element(page.getByText(en.items.noSource)).toBeVisible();
   history.back();
-  await catalogRow("Fixture Errand Blade").click();
+  await openItemDetails("Fixture Errand Blade", true);
   await expect.element(viewHeading("Fixture Errand Blade")).toBeVisible();
   await expect.element(page.getByText(en.items.rewards, { exact: true })).toBeVisible();
   await page
@@ -409,6 +414,11 @@ test("an agent reaches Source, a catalogue row, its diagram and its quest, each 
   expect(labels()).toEqual(expect.arrayContaining([crossbow, errand]));
   unique();
   await act(crossbow, "press");
+  await expect.poll(() => param("item")).toBe(CROSSBOW);
+  await act(crossbow, "press");
+  await expect.poll(() => param("item")).toBeNull();
+  await act(fill(en.items.browse.catalogDetails, { name: "Fixture Crossbow" }), "press");
+  await act(fill(en.items.openLabel, { name: "Fixture Crossbow" }), "press");
   const diagram = fill(en.items.craftedFromItem, { name: "Diagram: Fixture Crossbow" });
   await expect.poll(labels).toContain(diagram);
   unique();
@@ -419,7 +429,8 @@ test("an agent reaches Source, a catalogue row, its diagram and its quest, each 
   history.back();
   await expect.poll(() => param("item")).toBeNull();
   await expect.poll(labels).toContain(errand);
-  await act(errand, "press");
+  await act(fill(en.items.browse.catalogDetails, { name: "Fixture Errand Blade" }), "press");
+  await act(fill(en.items.openLabel, { name: "Fixture Errand Blade" }), "press");
   const quest = fill(en.catalog.questLink, { name: "The Fixture Errand" });
   await expect.poll(labels).toContain(quest);
   unique();
@@ -435,7 +446,7 @@ test("an essence lists the creatures that drop it and lights up the nests that m
   await expect
     .element(panel().getByText(fill(en.items.browse.kind.may_one, { formatted: "1" })))
     .toBeVisible();
-  await panel().getByRole("button", { name: "Show where to get Fixture Essence" }).click();
+  await openItemDetails("Fixture Essence");
   await expect.element(viewHeading("Fixture Essence")).toBeVisible();
   await expect.element(page.getByText(en.items.droppedBy, { exact: true })).toBeVisible();
   await expect.element(page.getByText("Werewolf · chance 35 · 1 drop per kill")).toBeVisible();
@@ -454,7 +465,7 @@ test("an essence lists the creatures that drop it and lights up the nests that m
 test("an item in a quest's loot links the quest, and a shop no merchant stands for is named", async () => {
   await openRegion("/fixture-land");
   await openTab();
-  await catalogRow("Fixture Ration").click();
+  await openItemDetails("Fixture Ration", true);
   await expect.element(viewHeading("Fixture Ration")).toBeVisible();
   await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
   await expect.element(page.getByText(en.items.soldUnplaced)).toBeVisible();

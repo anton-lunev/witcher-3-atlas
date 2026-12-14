@@ -3,6 +3,7 @@
 // known from the start, an account reward, an item the files say nothing gives, a herb the map
 // does not place, a person's carried item, a New Game+ diagram at its base diagram's places, and
 // what quests hand over or put in the world (docs/data-sources.md, Quest givers).
+import { openItemDetails } from "./item-map.ts";
 import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
@@ -234,7 +235,7 @@ test("each row says how an item with no place is had, or that the files show not
 test("an item's view names the way: the carrier, the start, the account, the files, the herb", async () => {
   await openRegion("/fixture-land");
   await openTab();
-  await catalogRow("Fixture Cudgel").click();
+  await openItemDetails("Fixture Cudgel", true);
   await expect.element(viewHeading("Fixture Cudgel")).toBeVisible();
   await expect.element(page.getByText(en.items.droppedBy, { exact: true })).toBeVisible();
   // A carried item has no drops per kill: the person gives each item once.
@@ -242,16 +243,16 @@ test("an item's view names the way: the carrier, the start, the account, the fil
     .element(page.getByText(`Fixture Bandit · ${en.items.dropAlways}`, { exact: true }))
     .toBeVisible();
   history.back();
-  await catalogRow("Diagram: Fixture Thread").click();
+  await openItemDetails("Diagram: Fixture Thread", true);
   await expect.element(page.getByText(en.items.known)).toBeVisible();
   history.back();
-  await catalogRow("Fixture Saddle").click();
+  await openItemDetails("Fixture Saddle", true);
   await expect.element(page.getByText(en.items.account)).toBeVisible();
   history.back();
-  await catalogRow("Fixture Halberd").click();
+  await openItemDetails("Fixture Halberd", true);
   await expect.element(page.getByRole("status").getByText(en.items.notGiven)).toBeVisible();
   history.back();
-  await catalogRow("Fixture Lotus").click();
+  await openItemDetails("Fixture Lotus", true);
   await expect.element(page.getByText(en.items.herbUnplaced)).toBeVisible();
 });
 
@@ -265,7 +266,7 @@ test("one name's tables are one line, with each chance, and the row counts the n
       ),
     )
     .toBeVisible();
-  await catalogRow("Fixture Pelt").click();
+  await openItemDetails("Fixture Pelt", true);
   await expect
     .element(
       page.getByText("Fixture Hound · chance 25 or 35 · 2–4 drops per kill", { exact: true }),
@@ -279,7 +280,7 @@ test("one name's tables are one line, with each chance, and the row counts the n
 test("a New Game+ diagram's view says it takes the place of its base item", async () => {
   await openRegion("/fixture-land");
   await openTab();
-  await mapRow("Diagram: Fixture Thing (New Game+)").click();
+  await openItemDetails("Diagram: Fixture Thing (New Game+)");
   await expect.element(viewHeading("Diagram: Fixture Thing (New Game+)")).toBeVisible();
   await expect.element(page.getByText(fill(en.items.ngPlus, { base: baseName }))).toBeVisible();
 });
@@ -311,7 +312,7 @@ test("a row says an item comes from a quest or turns up during one, and an unnam
 test("a given item's view links the quest that hands it over, and an agent opens the quest", async () => {
   await openRegion("/fixture-land");
   await openTab();
-  await catalogRow("Fixture Towel").click();
+  await openItemDetails("Fixture Towel", true);
   await expect.element(viewHeading("Fixture Towel")).toBeVisible();
   await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
   await expect.element(page.getByText(en.items.givenIn, { exact: true })).toBeVisible();
@@ -338,7 +339,7 @@ test("a given item's view links the quest that hands it over, and an agent opens
 test("a placed item's view links its quest apart, an unnamed quest's says so, and quest loot is said once", async () => {
   await openRegion("/fixture-land");
   await openTab();
-  await catalogRow("Fixture Lantern").click();
+  await openItemDetails("Fixture Lantern", true);
   await expect.element(page.getByText(en.items.placedIn, { exact: true })).toBeVisible();
   const placed = questLink(en.items.placedIn);
   await expect.element(page.getByRole("button", { name: placed, exact: true })).toBeVisible();
@@ -346,12 +347,12 @@ test("a placed item's view links its quest apart, an unnamed quest's says so, an
     agent.snapshot().filter((entry) => entry.offPage !== true && entry.label === placed),
   ).toHaveLength(1);
   history.back();
-  await catalogRow("Fixture Note").click();
+  await openItemDetails("Fixture Note", true);
   await expect.element(page.getByText(en.items.givenUnknown)).toBeVisible();
   await expect.element(page.getByText(en.items.questLootUnknown)).not.toBeInTheDocument();
   await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
   history.back();
-  await catalogRow("Fixture Pouch").click();
+  await openItemDetails("Fixture Pouch", true);
   const loot = page.getByRole("button", { name: questLink(en.items.questLoot), exact: true });
   await expect.element(loot).toBeVisible();
   expect(getComputedStyle(loot.element()).fontSize).toBe(

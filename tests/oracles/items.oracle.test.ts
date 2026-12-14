@@ -759,10 +759,10 @@ oracleProperty({
       changed: labels(w, w.filters).filter(({ id, label }) => byId.get(id) !== label).length,
       mismatched: whole.filter(({ text, label, set, line, full, kind }) => {
         const title = full === "" ? text : text + " (" + full.replaceAll(" · ", ", ") + ")";
-        const action = kind === "map" ? "Show where to get " : "How to get ";
+        const action = kind === "map" ? "Show locations for " : "Select catalog item ";
         return (
           label !== action + title ||
-          (kind === "map" && set !== "Open mapped item " + title) ||
+          (kind === "map" && set !== "Isolate mapped item " + title) ||
           line !==
             full
               .split(" · ")

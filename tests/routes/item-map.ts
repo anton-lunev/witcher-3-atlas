@@ -40,3 +40,14 @@ export const openTab = async () => {
   await page.getByRole("tab", { name: en.items.browse.heading }).click();
   await expect.element(panel()).toBeVisible();
 };
+
+export async function openItemDetails(name: string, catalog = false) {
+  const label = catalog ? en.items.browse.catalogDetails : en.items.dialog;
+  await panel()
+    .getByRole("button", { name: label.replace("{{name}}", name), exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: en.items.openLabel.replace("{{name}}", name), exact: true })
+    .click();
+}

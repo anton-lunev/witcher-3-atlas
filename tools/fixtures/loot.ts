@@ -357,6 +357,9 @@ const ITEMS_XML = xml([
   '\t\t\t\t<critical_hit_chance type="add" min="0.05" /><weight min="3" /></ability>',
   '\t\t\t<ability name="quality_magical_armor"><quality type="add" min="3" /></ability>',
   '\t\t\t<ability name="quality_masterwork_armor"><quality type="add" min="2" /></ability>',
+  // What the fixture scripts add to one copy: a quest upgrade and a repair bonus.
+  '\t\t\t<ability name="fixture_sword_upgrade _Stats"><SlashingDamage type="base" min="7" /></ability>',
+  '\t\t\t<ability name="fixture_repair_bonus"><repair_object_stat_bonus type="mult" min="0.05" /></ability>',
   // The game's autogen abilities for armour (def_item_autogen.xml), and a level range of 30 to 34.
   '\t\t\t<ability name="autogen_fixed_armor_base"><armor type="base" min="25" /></ability>',
   '\t\t\t<ability name="autogen_fixed_armor_armor"><armor type="base" min="5" /></ability>',
@@ -503,6 +506,28 @@ const treasureChest: FixtureEntity = {
     prop("keyItemName", "CName", "Fixture Key"),
   ],
 };
+
+// The scripts' lines that add an ability to one copy of an item, cut to what the extractor reads.
+const PARAMS_SCRIPT = [
+  "class W3GameParams extends CObject",
+  "{",
+  "\tdefault OIL_ABILITY_TAG = 'OilBonus';",
+  "\tdefault REPAIR_OBJECT_BONUS_WEAPON_ABILITY = 'fixture_repair_bonus';",
+  "}",
+  "",
+].join("\r\n");
+
+const INVENTORY_SCRIPT = [
+  "class CInventoryComponent extends CComponent",
+  "{",
+  "\tfunction Fixture()",
+  "\t{",
+  "\t\tAddItemCraftedAbility(items[i], theGame.params.REPAIR_OBJECT_BONUS_WEAPON_ABILITY, false);",
+  "\t\tinv.AddItemCraftedAbility(swords[i], 'fixture_sword_upgrade _Stats', true);",
+  "\t}",
+  "}",
+  "",
+].join("\r\n");
 
 /**
  * The loot of Fixture Land: a loot file with every kind of odds (`Guaranteed` by chance and
@@ -659,6 +684,10 @@ export const lootPart: FixturePart = {
     ),
   ],
   textures: ITEM_ICONS,
+  scripts: [
+    { path: "game/gameParams.ws", text: PARAMS_SCRIPT },
+    { path: "game/components/inventoryComponent.ws", text: INVENTORY_SCRIPT },
+  ],
   strings: [
     { id: 9000718, text: "Fixture Seal", key: "item_name_fixture_seal" },
     {

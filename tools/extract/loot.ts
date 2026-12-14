@@ -108,6 +108,8 @@ export interface LootIndex {
   readonly items: ReadonlyMap<string, ItemDraft>;
   /** Every ability's attributes, by name; a later definition replaces an earlier one. */
   readonly abilities?: ReadonlyMap<string, ReadonlyArray<AbilityAttribute>>;
+  /** Each ability's `<tags>`, by name, for the abilities that have any. */
+  readonly abilityTags?: ReadonlyMap<string, ReadonlyArray<string>>;
   /** Diagrams and formulae, by the item that teaches them (`name_name`). */
   readonly crafts?: ReadonlyMap<string, CraftDraft>;
   readonly tablesRead: number;
@@ -127,7 +129,9 @@ interface Definitions {
     }
   >;
   readonly abilities: ReadonlyArray<readonly [string, number]>;
-  readonly attributes: ReadonlyArray<readonly [string, ReadonlyArray<AbilityAttribute>]>;
+  readonly attributes: ReadonlyArray<
+    readonly [string, ReadonlyArray<AbilityAttribute>, ReadonlyArray<string>]
+  >;
   readonly crafts: ReadonlyArray<CraftDraft>;
 }
 
@@ -215,6 +219,10 @@ function definitionsOf(root: XmlElement, file: string): Definitions {
           if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
           return [{ name: child.name, type: child.attributes.get("type") ?? "", min, max }];
         }),
+      childText(ability, "tags")
+        .flatMap((text) => text.split(","))
+        .map((tag) => tag.trim())
+        .filter((tag) => tag !== ""),
     ]),
     crafts: [
       ...elementsUnder(root, "custom", "crafting_schematics").flatMap((list) =>
@@ -322,6 +330,7 @@ export function readLootIndex(game: Game): LootIndex {
   >();
   const abilities = new Map<string, number>();
   const attributes = new Map<string, ReadonlyArray<AbilityAttribute>>();
+  const abilityTags = new Map<string, ReadonlyArray<string>>();
   const crafts = new Map<string, CraftDraft>();
   const parsed = new Map<string, Definitions>();
   let tablesRead = 0;
@@ -331,7 +340,11 @@ export function readLootIndex(game: Game): LootIndex {
     const bytes = game.read(path);
     const definitions = definitionsOf(parseXml(bytes, path), path);
     parsed.set(path, definitions);
-    for (const [name, list] of definitions.attributes) attributes.set(name, list);
+    for (const [name, list, tags] of definitions.attributes) {
+      attributes.set(name, list);
+      if (tags.length) abilityTags.set(name, tags);
+      else abilityTags.delete(name);
+    }
     for (const craft of definitions.crafts) crafts.set(craft.name, craft);
     if (definitions.tables.length === 0 && definitions.items.length === 0) {
       for (const [name, quality] of definitions.abilities) abilities.set(name, quality);
@@ -370,6 +383,7 @@ export function readLootIndex(game: Game): LootIndex {
     tables,
     items: withQuality,
     abilities: attributes,
+    abilityTags,
     crafts,
     tablesRead,
     itemsRead,

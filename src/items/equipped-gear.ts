@@ -141,5 +141,4 @@ export const equippedGearAtom = Atom.make(
     ),
 );
 
-export const exact = (stat: ItemStat | undefined) =>
-  stat && stat.min === stat.max ? stat.min : undefined;
+export const statRange = (stat: ItemStat | undefined) => stat && { min: stat.min, max: stat.max };

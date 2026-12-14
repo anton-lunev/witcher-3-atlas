@@ -1,5 +1,6 @@
 // The Character panel of Progress settings, and the Items tab's save badges and Owned filter
 // (docs/ui.md 6.25 and 6.26).
+import { openItemDetails } from "../routes/item-map.ts";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
@@ -159,7 +160,7 @@ test("a merged catalogue row includes the second ID's inventory and opens their 
     .element(armour)
     .toHaveAccessibleDescription(`${en.items.equipped} · ${en.items.inInventory_one}`);
   await owned().click();
-  await armour.click();
+  await openItemDetails("Fixture Armour", true);
   await expect.poll(() => new URL(location.href).searchParams.get("item")).toBe("9000709");
   await expect
     .element(

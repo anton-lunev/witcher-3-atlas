@@ -1,18 +1,31 @@
-import { Button } from "@ui-sdk/react/button";
+import { lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
+import type { ItemId, SearchFile, StringId } from "../data/schema.ts";
+import { useAtomValue } from "@effect/atom-react";
+import { type GearRow, rankedRow } from "./gear-for-level.ts";
+import { equippedAtom, levelAtom } from "./equipped-gear.ts";
+import { type CatalogRow, withCatalogStrings } from "./catalog-browse.ts";
+import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
+import type { RowName } from "./row-names.ts";
 import type { TFunction } from "i18next";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
-import type { StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { SUB_TEXT } from "../ui/classes.ts";
-import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
-import { listRow } from "../ui/ListRow.tsx";
-import type { CatalogRow } from "./catalog-browse.ts";
+import {
+  ItemIcon,
+  type ItemLevels,
+  type ItemLook,
+  ItemPopover,
+  ItemTip,
+  LINE_TEXT,
+  QUALITY,
+  type SavedCopy,
+} from "../ui/ItemList.tsx";
 import { type LootWays, creatureCount, withoutQuestLoot } from "./loot-ways.ts";
-import { levelText } from "./row-label.ts";
+import { chooseLabel, distinctionLine, levelText, type RowWords } from "./row-label.ts";
 import type { RegionTotal } from "./sources.ts";
 
-const ROW = listRow({ kind: "browse" });
+const DIAGRAM = "crafting_schematic";
 
 // The hook's own type runs too deep for the compiler with this many keys.
 type T = TFunction;
@@ -80,43 +93,169 @@ function catalogFacts(
   return [entry.notGiven ? t("items.browse.kind.notGiven") : t("items.browse.kind.noSource")];
 }
 
-export function CatalogRowButton(props: {
+export function CatalogFacts(props: {
   readonly row: CatalogRow;
   readonly ways: LootWays | undefined;
-  readonly card?: CardTotal | undefined;
-  // Where the chosen save holds the item, as the map rows say it.
-  readonly badges: ReadonlyArray<string>;
-  readonly current: boolean;
-  readonly label: string;
+  readonly card: CardTotal | undefined;
   readonly distinction: string;
-  readonly onChoose: (name: StringId) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const badgesId = useId();
-  const { entry, name } = props.row;
   const facts = [
-    levelText(entry, t, i18n.language),
+    levelText(props.row.entry, t, i18n.language),
     props.distinction,
     ...catalogFacts(props.row, props.ways, props.card, t, i18n.language),
   ];
+  return <span className={SUB_TEXT}>{facts.filter(Boolean).join(" · ")}</span>;
+}
+
+interface ListedItem extends ItemLook, ItemLevels {
+  readonly nameStringId: StringId;
+}
+
+function craftedCategory(
+  item: ListedItem,
+  file: SearchFile,
+  catalog: ItemCatalogState,
+): string | undefined {
+  if (item.category !== DIAGRAM) return undefined;
+  const index = file.items.findIndex((entry) => entry.nameStringId === item.nameStringId);
+  const product =
+    index < 0 ? undefined : file.items.find((entry) => entry.crafted?.includes(index));
+  if (product?.category !== undefined || catalog._tag !== "ready") return product?.category;
+  const diagrams = new Set(
+    catalog.catalog.items
+      .filter((each) => each.category === DIAGRAM && each.nameStringId === item.nameStringId)
+      .map((each) => each.id),
+  );
+  return catalog.catalog.items.find((each) => each.craftedBy?.some((id) => diagrams.has(id)))
+    ?.category;
+}
+
+function BrowseTip(
+  props: { readonly words: RowWords } & (
+    | { readonly item: ListedItem; readonly gear: GearRow | undefined }
+    | { readonly saved: SavedCopy & { readonly item: ItemId } }
+  ),
+): ReactNode {
+  const { value: level } = useAtomValue(levelAtom);
+  const { file } = props.words;
+  const catalog = useItemCatalog(true);
+  const loot = successOf(useDataAtom(lootAtom));
+  const strings =
+    catalog._tag === "ready"
+      ? withCatalogStrings(props.words.strings, catalog.strings)
+      : props.words.strings;
+  if ("saved" in props) {
+    const id = props.saved.item;
+    const item =
+      (catalog._tag === "ready"
+        ? catalog.catalog.items.find((each) => each.id === id)
+        : undefined) ?? loot?.items.find((each) => each.id === id);
+    return <ItemTip id={id} item={item} strings={strings} saved={props.saved} secondary />;
+  }
+  const { item } = props;
+  const index =
+    props.gear || level === null
+      ? -1
+      : file.items.findIndex((entry) => entry.nameStringId === item.nameStringId);
+  const entry = file.items[index];
+  const gear =
+    props.gear ??
+    (entry && level !== null ? rankedRow(file.items, entry, index, level) : undefined);
+  const matches = (other: { readonly nameStringId?: StringId; readonly category: string }) =>
+    other.nameStringId === item.nameStringId &&
+    (!item.category || other.category === item.category);
+  const listed = catalog._tag === "ready" ? catalog.catalog.items.filter(matches) : [];
+  const definitions = listed.length ? listed : (loot?.items.filter(matches) ?? []);
+  const required = gear?.required;
+  const definition =
+    listed.find(
+      (d) =>
+        d.quality === item.quality &&
+        required &&
+        d.level !== undefined &&
+        d.level <= required.max &&
+        (d.levelMax ?? d.level) >= required.min,
+    ) ??
+    definitions.find((d) => d.quality === item.quality) ??
+    definitions[0];
   return (
-    <Button
-      aria-label={props.label}
-      aria-current={props.current ? "true" : undefined}
-      aria-describedby={props.badges.length === 0 ? undefined : badgesId}
-      onClick={() => props.onChoose(entry.nameStringId)}
-      className={ROW}
+    <ItemTip
+      id={definition?.id}
+      item={definition ? { ...item, ...definition } : item}
+      strings={strings}
+      gear={gear}
+      span={item}
+    />
+  );
+}
+
+export function BrowseRowButton(props: {
+  readonly item: ListedItem;
+  readonly catalog?: boolean;
+  readonly mapped?: boolean;
+  readonly name: string;
+  readonly rowName: RowName;
+  readonly words: RowWords;
+  readonly gear?: GearRow | undefined;
+  readonly dim?: boolean;
+  readonly badges: ReadonlyArray<string>;
+  readonly current: boolean;
+  readonly onChoose: (name: StringId) => void;
+  readonly children: ReactNode;
+}): ReactNode {
+  const { item, name, rowName, words, gear } = props;
+  const { t } = words;
+  const catalog = useItemCatalog(item.category === DIAGRAM && props.catalog === true);
+  const category = craftedCategory(item, words.file, catalog) ?? item.category;
+  const worn = useAtomValue(equippedAtom(category ?? ""));
+  const badgesId = useId();
+  const detailId = useId();
+  const distinction = distinctionLine(rowName.distinction, words, true);
+  const title = distinction ? t("items.browse.distinctName", { name, distinction }) : name;
+  const description = [gear && detailId, props.badges.length > 0 && badgesId]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <ItemPopover
+      label={
+        props.mapped
+          ? t("items.set.details", { name: title })
+          : props.catalog
+            ? t("items.browse.catalogDetails", { name: title })
+            : t("items.dialog", { name: title })
+      }
+      name={name}
+      nameStringId={item.nameStringId}
+      tip={<BrowseTip item={item} words={words} gear={gear} />}
+      comparison={worn && <BrowseTip saved={worn} words={words} />}
+      selection={{
+        label: chooseLabel(
+          props.mapped ? "set" : props.catalog ? "catalog" : "map",
+          name,
+          rowName,
+          words,
+        ),
+        current: props.current,
+        description: description || undefined,
+        dim: !!props.dim,
+        choose: () => props.onChoose(item.nameStringId),
+      }}
     >
-      <ItemIcon icon={entry.icon} />
+      <ItemIcon icon={item.icon} />
       <span className="grid min-w-0">
-        <span className={`w3-type-row ${QUALITY.get(entry.quality ?? 1) ?? ""}`}>{name}</span>
-        <span className={SUB_TEXT}>{facts.filter((fact) => fact !== "").join(" · ")}</span>
+        <span
+          className={`${props.mapped ? LINE_TEXT : "w3-type-row"} ${QUALITY.get(item.quality ?? 1) ?? ""}`}
+        >
+          {name}
+        </span>
+        <span id={detailId}>{props.children}</span>
         {props.badges.length === 0 ? null : (
           <span id={badgesId} className="text-w3-quest w3-type-counter">
             {props.badges.join(" · ")}
           </span>
         )}
       </span>
-    </Button>
+    </ItemPopover>
   );
 }

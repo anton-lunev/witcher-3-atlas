@@ -468,7 +468,7 @@ test.each(sizes)(
     await page.viewport(width, height);
     await openApp("/fixture-land?items=%5B9000702%2C9000704%5D");
     const coin = page.getByRole("button", {
-      name: fill(en.items.browse.choose, { name: "Fixture Coin" }),
+      name: fill(en.items.set.choose, { name: "Fixture Coin" }),
     });
     await expect.element(coin).toBeVisible();
     await document.fonts.ready;

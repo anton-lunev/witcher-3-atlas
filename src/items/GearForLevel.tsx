@@ -1,14 +1,14 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { MAX_PLAYER_LEVEL, type StatRange } from "../data/gear.ts";
 import { namedItemText } from "../data/names.ts";
 import type { ItemId, LootItem, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
-import { equippedGearAtom, exact, levelAtom } from "./equipped-gear.ts";
+import { ItemIcon, ItemPopover, ItemTip, QUALITY } from "../ui/ItemList.tsx";
+import { equippedGearAtom, levelAtom, statRange } from "./equipped-gear.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { NumberField } from "../ui/NumberField.tsx";
 import { COUNT_LINE, GROUP_BAND, PANEL_TOOLS, SUB_TEXT } from "../ui/classes.ts";
@@ -20,6 +20,8 @@ import {
   type GearRow,
   statDifference,
 } from "./gear-for-level.ts";
+import { browseCategory } from "./browse.ts";
+import { categoryName } from "./category-name.ts";
 import type { RowWords } from "./row-label.ts";
 
 const rarityAtom = Atom.make<GearRarity>("relic").pipe(Atom.keepAlive);
@@ -60,10 +62,22 @@ export function GearTools(): ReactNode {
   );
 }
 
+export function MissingItem(props: { readonly clear: () => void }): ReactNode {
+  const { clear } = props;
+  useEffect(() => clear(), [clear]);
+  return null;
+}
+
 export function GearForLevel(props: {
+  readonly chosen: StringId | undefined;
+  readonly equippedSelected: boolean;
+  readonly onChoose: (name: StringId, equipped?: boolean) => void;
+  readonly onMissing: (() => void) | undefined;
   readonly words: RowWords;
   readonly hidden: ReadonlySet<StringId>;
-  readonly itemOf: (id: ItemId) => Pick<LootItem, "nameStringId" | "icon" | "quality"> | undefined;
+  readonly itemOf: (
+    id: ItemId,
+  ) => Pick<LootItem, "id" | "category" | "nameStringId" | "icon" | "quality"> | undefined;
   readonly renderRow: (
     row: GearRow,
     name: string,
@@ -88,7 +102,18 @@ export function GearForLevel(props: {
       return [
         [
           category,
-          { item, name: name(item.nameStringId), main: piece.main, value: exact(piece.main) },
+          {
+            id: item.nameStringId,
+            item,
+            label: t("items.gear.worn", {
+              name: name(item.nameStringId),
+              slot: categoryName(browseCategory(category), t),
+            }),
+            name: name(item.nameStringId),
+            main: piece.main,
+            value: statRange(piece.main),
+            tip: <ItemTip id={piece.item} item={item} strings={strings} saved={piece} />,
+          },
         ] as const,
       ];
     }),
@@ -131,6 +156,11 @@ export function GearForLevel(props: {
           };
         });
   const ids = groups.flatMap((group) => group.shown.map((row) => row.item.nameStringId));
+  const missing =
+    props.chosen !== undefined &&
+    (props.equippedSelected
+      ? ![...gear.values()].some((piece) => piece.id === props.chosen)
+      : !ids.includes(props.chosen));
   const statText = (stat: StatRange | undefined, category: string | undefined) => {
     if (!stat) return "";
     const value =
@@ -144,6 +174,7 @@ export function GearForLevel(props: {
   };
   return (
     <>
+      {missing && props.onMissing ? <MissingItem clear={props.onMissing} /> : null}
       <div className={PANEL_TOOLS}>
         <p className={COUNT_LINE} aria-live="polite">
           {bounds ? t("items.gear.window", bounds) : t("items.gear.prompt")}
@@ -155,12 +186,25 @@ export function GearForLevel(props: {
           <p className={COUNT_LINE}>{t("items.gear.compared")}</p>
           <ul className="grid gap-0.5">
             {[...gear].map(([category, piece]) => (
-              <li key={category} className="flex items-center gap-2 px-2">
-                <ItemIcon icon={piece.item.icon} />
-                <span className={QUALITY.get(piece.item.quality ?? 1)}>{piece.name}</span>
-                <span className={`ms-auto text-end ${SUB_TEXT}`}>
-                  {statText(piece.main, category)}
-                </span>
+              <li key={category} className="min-w-0">
+                <ItemPopover
+                  label={t("items.dialog", { name: piece.label })}
+                  selection={{
+                    label: piece.label,
+                    description: undefined,
+                    current: props.equippedSelected && props.chosen === piece.id,
+                    choose: () => props.onChoose(piece.id, true),
+                  }}
+                  name={piece.name}
+                  nameStringId={piece.id}
+                  tip={piece.tip}
+                >
+                  <ItemIcon icon={piece.item.icon} />
+                  <span className={QUALITY.get(piece.item.quality ?? 1)}>{piece.name}</span>
+                  <span className={`ms-auto text-end ${SUB_TEXT}`}>
+                    {statText(piece.main, category)}
+                  </span>
+                </ItemPopover>
               </li>
             ))}
           </ul>
@@ -174,13 +218,13 @@ export function GearForLevel(props: {
           ) : (
             <ul className="grid gap-0.5">
               {shown.map((row) => (
-                <li key={row.item.nameStringId} className="contents">
+                <li key={row.item.nameStringId} className="min-w-0 odd:bg-w3-list-band">
                   {props.renderRow(
                     row,
                     name(row.item.nameStringId),
                     statText(row.stat, row.item.category),
                     statDifference(row, equipped?.value),
-                    equipped?.value !== undefined && row.stat && row.key <= equipped.value
+                    equipped?.value !== undefined && row.stat && row.key <= equipped.value.min
                       ? t("items.gear.equipped", { item: equipped.name })
                       : undefined,
                   )}

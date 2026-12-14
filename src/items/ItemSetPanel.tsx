@@ -4,8 +4,8 @@ import { namedItemText } from "../data/names.ts";
 import type { SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
-import { ListAction } from "../ui/ListRow.tsx";
-import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
+import { BrowseRowButton } from "./browse-row.tsx";
+import { OpenItem } from "./open-item.ts";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
 import type { GivenThing, SetSources } from "./browse.ts";
 import {
@@ -15,7 +15,7 @@ import {
   sourceRegions,
   sourceStatus,
 } from "./SourceRegions.tsx";
-import { chooseLabel, distinctionLine, localizedNames } from "./row-label.ts";
+import { distinctionLine, localizedNames } from "./row-label.ts";
 import { rowNames } from "./row-names.ts";
 import { findSources, regionTotals } from "./sources.ts";
 
@@ -28,7 +28,8 @@ export type ItemSetState =
 // lists the other regions and the items; the places are the pins.
 export function ItemSetPanel(
   props: SourcePanelProps & {
-    readonly besideTabs: boolean;
+    readonly chosen: StringId | undefined;
+    readonly onChoose: (name: StringId) => void;
     readonly names: ReadonlyArray<StringId>;
     readonly state: ItemSetState;
   },
@@ -60,9 +61,13 @@ export function ItemSetPanel(
     const found = file === undefined ? undefined : findSources(file, name);
     if (text === undefined || words === undefined || named === undefined) return [];
     const row = named.of(name);
-    const label = chooseLabel(props.besideTabs ? "set" : "map", text, row, words);
+    const item = words.file.items.find((entry) => entry.nameStringId === name) ?? {
+      nameStringId: name,
+      icon: found?.icon,
+      quality: found?.quality,
+    };
     const distinction = distinctionLine(row.distinction, words, true);
-    return [{ name, text, found, label, distinction }];
+    return [{ name, text, item, row, distinction }];
   });
   return (
     <section
@@ -82,24 +87,29 @@ export function ItemSetPanel(
       />
       <FitSources onFit={props.onFit} />
       <OtherRegions others={others} onRegion={props.onRegion} />
-      {items.length === 0 ? null : (
+      {items.length === 0 || !words ? null : (
         <div className="grid gap-w3-heading">
           <h3 className={SECTION_HEADING}>{t("items.set.shown")}</h3>
-          <ul>
-            {items.map(({ name, text, found, label, distinction }) => (
-              <li key={name} className="odd:bg-w3-list-band">
-                <ListAction onClick={() => props.onOpenItem(name)} aria-label={label}>
-                  <ItemIcon icon={found?.icon} />
-                  <span className={`${LINE_TEXT} ${QUALITY.get(found?.quality ?? 1) ?? ""}`}>
-                    {text}
-                    {distinction === "" ? null : (
-                      <span className={`block ${SUB_COUNTER}`}>{distinction}</span>
-                    )}
-                  </span>
-                </ListAction>
-              </li>
-            ))}
-          </ul>
+          <OpenItem value={props.onOpenItem}>
+            <ul>
+              {items.map(({ name, text, item, row, distinction }) => (
+                <li key={name} className="min-w-0 odd:bg-w3-list-band">
+                  <BrowseRowButton
+                    mapped
+                    item={item}
+                    name={text}
+                    rowName={row}
+                    words={words}
+                    current={props.chosen === name}
+                    onChoose={props.onChoose}
+                    badges={[]}
+                  >
+                    {distinction ? <span className={SUB_COUNTER}>{distinction}</span> : null}
+                  </BrowseRowButton>
+                </li>
+              ))}
+            </ul>
+          </OpenItem>
         </div>
       )}
     </section>

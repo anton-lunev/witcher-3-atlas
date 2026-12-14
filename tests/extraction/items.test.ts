@@ -20,14 +20,29 @@ test("the loot file lists saved abilities, the magic and masterwork rolls too, i
   ]);
   expect(abilities.get("quality_magical_armor")).toEqual([]);
   expect([...abilities.keys()]).toEqual([
+    "FixtureBeastOil_1",
+    "FixtureBeastOil_2",
+    "FixtureVampireOil_1",
     "MA_fixture",
     "autogen_armor_armor",
     "autogen_armor_base",
     "autogen_fixed_armor_armor",
     "autogen_fixed_armor_base",
+    "fixture_repair_bonus",
+    "fixture_sword_upgrade _Stats",
     "quality_magical_armor",
     "quality_masterwork_armor",
   ]);
+});
+
+test("the loot file lists what the scripts add to one copy: by name, by a game parameter, and the oil's tag", () => {
+  const abilities = new Map(loot.abilities);
+  expect(abilities.get("fixture_sword_upgrade _Stats")).toEqual([
+    { attribute: "SlashingDamage", nameStringId: "9000711", base: { min: 7, max: 7 } },
+  ]);
+  expect(abilities.get("fixture_repair_bonus")).toEqual([]);
+  expect(abilities.get("FixtureBeastOil_1")).toEqual([]);
+  expect(abilities.has("fixture_sword_stats")).toBe(false);
 });
 
 test("an item's icon is its icon_path texture as WebP; two items with one texture share the file", async () => {

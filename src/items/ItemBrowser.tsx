@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Button } from "@ui-sdk/react/button";
+import { OpenItem } from "./open-item.ts";
 import { Button as TextButton } from "../components/ui/button.tsx";
 import { Schema } from "effect";
 import { type ReactNode, useDeferredValue, useId, useState } from "react";
@@ -28,18 +28,16 @@ import type {
 import { formatNumber } from "../i18n/numbers.ts";
 import { isOwned, type Owned, ownedNamesOf } from "../saves/owned.ts";
 import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
-import { GearForLevel, GearTools } from "./GearForLevel.tsx";
+import { GearForLevel, GearTools, MissingItem } from "./GearForLevel.tsx";
 import { StatDifference } from "./StatDifference.tsx";
 import type { StatRange } from "../data/gear.ts";
-import { placedDiagramCount } from "./gear-for-level.ts";
+import { type GearRow, placedDiagramCount } from "./gear-for-level.ts";
 import { gearViewAtom, itemBrowseAtom } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
 import { CheckControl } from "../ui/CheckControl.tsx";
 import { COUNT_LINE, PANEL_STACK, PANEL_TOOLS, SUB_TEXT } from "../ui/classes.ts";
-import { listRow } from "../ui/ListRow.tsx";
 import { FilterField } from "../ui/FilterField.tsx";
 import { NumberField } from "../ui/NumberField.tsx";
-import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
 import {
   ALL_CATEGORIES,
   type BrowseFilters,
@@ -53,15 +51,9 @@ import {
   heldSets,
 } from "./browse.ts";
 import { categoryName } from "./category-name.ts";
-import { type CardTotal, CatalogRowButton } from "./browse-row.tsx";
+import { type CardTotal, CatalogFacts, BrowseRowButton } from "./browse-row.tsx";
 import { expansionName, qualityName, schoolName } from "./item-words.ts";
-import {
-  type RowWords,
-  chooseLabel,
-  distinctionLine,
-  levelText,
-  localizedNames,
-} from "./row-label.ts";
+import { type RowWords, distinctionLine, levelText, localizedNames } from "./row-label.ts";
 import { type RowName, rowId, rowNames, tabRows } from "./row-names.ts";
 import {
   type CatalogEntry,
@@ -77,7 +69,6 @@ import { findSources, regionTotals } from "./sources.ts";
 import { usePanelAction } from "../ui/usePanelAction.ts";
 import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
 
-const ROW = listRow({ kind: "browse" });
 const EXPANSIONS: ReadonlyArray<Expansion> = ["base", "hearts-of-stone", "blood-and-wine"];
 const isQuality = Schema.is(QualityChoice);
 const isSource = Schema.is(ItemSource);
@@ -94,14 +85,15 @@ export interface ItemBrowserProps {
   readonly regions: AtlasEntry["regions"];
   // The item view's item: its row shows as chosen.
   readonly chosen: StringId | undefined;
-  readonly onChoose: (name: StringId) => void;
+  readonly equippedSelected: boolean;
+  readonly onMissing: (() => void) | undefined;
+  readonly onChoose: (name: StringId, equipped?: boolean) => void;
+  readonly onOpenItem: (name: StringId) => void;
   readonly onShowOnMap: (names: ReadonlyArray<StringId>) => void;
 }
 
 const NO_ENTRIES: ReadonlyArray<CatalogEntry> = [];
 
-// The Items tab (docs/ui.md section 6.25): the player narrows the items down, then a row opens its
-// item view and Show on map draws every listed item's places.
 export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const { t } = useTranslation();
   const onChoose = usePanelAction(props.onChoose);
@@ -109,9 +101,10 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   const [wanted, setWanted] = useState(props.shown);
   if (props.shown && !wanted) setWanted(true);
   const result = useOptionalDataAtom(wanted, searchAtom);
-  const file = successOf(result);
+  // Let React yield while mounting a page of popovers after the search index decodes.
+  const file = useDeferredValue(successOf(result));
   // The catalogue adds the items with no place (docs/ui.md section 6.25, Source).
-  const catalog = useItemCatalog(wanted);
+  const catalog = useDeferredValue(useItemCatalog(wanted));
   const strings =
     catalog._tag === "ready" ? withCatalogStrings(props.strings, catalog.strings) : props.strings;
   const [gear, setGear] = useAtom(gearViewAtom);
@@ -120,7 +113,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   // the loot file also says how an item with no place is had.
   const holds = useAtomValue(shownSaveAtom, (source) => source?.snapshot?.inventory !== undefined);
   const lootResult = useOptionalDataAtom(wanted, lootAtom);
-  const loot = successOf(lootResult);
+  const loot = useDeferredValue(successOf(lootResult));
   const ownedFilter: OwnedFilter = !holds
     ? "hidden"
     : loot !== undefined
@@ -185,23 +178,27 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
           />
         )}
       </div>
-      <ItemResults
-        gear={gear}
-        besideView={props.besideView}
-        file={file}
-        catalog={catalog}
-        strings={strings}
-        regions={props.regions}
-        filters={deferred}
-        ownedFilter={ownedFilter}
-        source={source}
-        loot={loot}
-        pages={pages}
-        setPages={setPages}
-        chosen={props.chosen}
-        onChoose={onChoose}
-        onShowOnMap={onShowOnMap}
-      />
+      <OpenItem value={props.onOpenItem}>
+        <ItemResults
+          gear={gear}
+          besideView={props.besideView}
+          file={file}
+          catalog={catalog}
+          strings={strings}
+          regions={props.regions}
+          filters={deferred}
+          ownedFilter={ownedFilter}
+          source={source}
+          loot={loot}
+          pages={pages}
+          setPages={setPages}
+          chosen={props.chosen}
+          equippedSelected={props.equippedSelected}
+          onMissing={catalog._tag === "loading" || !strings || !loot ? undefined : props.onMissing}
+          onChoose={onChoose}
+          onShowOnMap={onShowOnMap}
+        />
+      </OpenItem>
     </Shell>
   );
 }
@@ -209,7 +206,14 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
 function ItemResults(
   props: Pick<
     ItemBrowserProps,
-    "besideView" | "strings" | "regions" | "chosen" | "onChoose" | "onShowOnMap"
+    | "besideView"
+    | "strings"
+    | "regions"
+    | "chosen"
+    | "equippedSelected"
+    | "onMissing"
+    | "onChoose"
+    | "onShowOnMap"
   > & {
     readonly file: SearchFile;
     readonly gear: boolean;
@@ -240,6 +244,10 @@ function ItemResults(
   if (props.gear)
     return (
       <GearForLevel
+        chosen={props.equippedSelected ? props.chosen : chosen}
+        onChoose={props.onChoose}
+        equippedSelected={props.equippedSelected}
+        onMissing={props.onMissing}
         words={words}
         hidden={named.hidden}
         itemOf={(id) =>
@@ -253,19 +261,19 @@ function ItemResults(
             onPress={() => props.onShowOnMap(ids)}
           />
         )}
-        renderRow={({ item, required }, name, stat, difference, note) => (
+        renderRow={(gear, name, stat, difference, note) => (
           <Row
-            row={{ item, name }}
-            name={named.of(item.nameStringId)}
+            row={{ item: gear.item, name }}
+            name={named.of(gear.item.nameStringId)}
             words={words}
             file={file}
-            current={item.nameStringId === chosen}
-            owned={names?.get(item.nameStringId)}
+            current={!props.equippedSelected && gear.item.nameStringId === chosen}
+            owned={names?.get(gear.item.nameStringId)}
             onChoose={props.onChoose}
             stat={stat}
             difference={difference}
             note={note}
-            required={required}
+            gear={gear}
           />
         )}
       />
@@ -277,6 +285,7 @@ function ItemResults(
   // The full list under a checked Owned would read as the save holding everything.
   const waiting = filters.owned === true && ownedFilter === "loading";
   const shown = rows.slice(0, pages * ROWS_PER_PAGE);
+  const missing = chosen !== undefined && !rows.some((row) => rowId(row) === chosen);
   const left = rows.length - shown.length;
   const tooMany = mapRows.length > MAP_ITEMS_MAX;
   const catalogNote =
@@ -291,6 +300,7 @@ function ItemResults(
     <p className="text-w3-body w3-type-body">{t("items.ownedLoading")}</p>
   ) : (
     <>
+      {missing && props.onMissing ? <MissingItem clear={props.onMissing} /> : null}
       <div className={PANEL_TOOLS}>
         <p className={COUNT_LINE} aria-live="polite">
           {t("items.browse.count", {
@@ -317,7 +327,7 @@ function ItemResults(
         <ul className="grid gap-0.5 [content-visibility:auto]">
           {shown.map((row) =>
             row._tag === "map" ? (
-              <li key={row.row.item.nameStringId} className="contents">
+              <li key={row.row.item.nameStringId} className="min-w-0 odd:bg-w3-list-band">
                 <Row
                   row={row.row}
                   name={named.of(row.row.item.nameStringId)}
@@ -329,29 +339,31 @@ function ItemResults(
                 />
               </li>
             ) : (
-              <li key={row.row.entry.nameStringId} className="contents">
-                <CatalogRowButton
-                  row={row.row}
-                  ways={
-                    loot === undefined || catalog._tag !== "ready"
-                      ? undefined
-                      : lootWays(loot, row.row.entry.nameStringId, catalog.catalog)
-                  }
-                  card={cardTotal(file, row.row.entry.nameStringId)}
-                  label={chooseLabel(
-                    row._tag,
-                    row.row.name,
-                    named.of(row.row.entry.nameStringId),
-                    words,
-                  )}
-                  distinction={distinctionLine(
-                    named.of(row.row.entry.nameStringId).distinction,
-                    words,
-                  )}
+              <li key={row.row.entry.nameStringId} className="min-w-0 odd:bg-w3-list-band">
+                <BrowseRowButton
+                  catalog
+                  item={row.row.entry}
+                  name={row.row.name}
+                  rowName={named.of(row.row.entry.nameStringId)}
+                  words={words}
                   badges={ownedBadges(names?.get(row.row.entry.nameStringId), t, i18n.language)}
                   current={row.row.entry.nameStringId === chosen}
                   onChoose={props.onChoose}
-                />
+                >
+                  <CatalogFacts
+                    row={row.row}
+                    ways={
+                      loot === undefined || catalog._tag !== "ready"
+                        ? undefined
+                        : lootWays(loot, row.row.entry.nameStringId, catalog.catalog)
+                    }
+                    card={cardTotal(file, row.row.entry.nameStringId)}
+                    distinction={distinctionLine(
+                      named.of(row.row.entry.nameStringId).distinction,
+                      words,
+                    )}
+                  />
+                </BrowseRowButton>
               </li>
             ),
           )}
@@ -416,7 +428,7 @@ function ShowOnMap(props: {
 
 function Row(props: {
   readonly row: BrowseRow;
-  readonly required?: { readonly min: number; readonly max: number };
+  readonly gear?: GearRow;
   readonly stat?: string;
   readonly difference?: StatRange | undefined;
   readonly note?: string | undefined;
@@ -428,11 +440,9 @@ function Row(props: {
   readonly onChoose: (name: StringId) => void;
 }): ReactNode {
   const { t, i18n } = useTranslation();
-  const badgesId = useId();
   const { item, name } = props.row;
   const badges = ownedBadges(props.owned, t, i18n.language);
-  const detailId = useId();
-  const required = props.required;
+  const required = props.gear?.required;
   const facts = [
     levelText(
       required
@@ -456,37 +466,24 @@ function Row(props: {
     .join(" · ");
   const suffix = facts && sources ? ` · ${sources}` : sources;
   return (
-    <Button
-      aria-label={chooseLabel("map", name, props.name, props.words)}
-      aria-current={props.current ? "true" : undefined}
-      aria-describedby={
-        required
-          ? badges.length
-            ? `${detailId} ${badgesId}`
-            : detailId
-          : badges.length === 0
-            ? undefined
-            : badgesId
-      }
-      onClick={() => props.onChoose(item.nameStringId)}
-      className={props.note ? `${ROW} opacity-80 hover:opacity-100 focus-visible:opacity-100` : ROW}
+    <BrowseRowButton
+      item={item}
+      name={name}
+      rowName={props.name}
+      words={props.words}
+      current={props.current}
+      badges={badges}
+      onChoose={props.onChoose}
+      gear={props.gear}
+      dim={!!props.note}
     >
-      <ItemIcon icon={item.icon} />
-      <span className="grid min-w-0">
-        <span className={`w3-type-row ${QUALITY.get(item.quality ?? 1) ?? ""}`}>{name}</span>
-        <span id={detailId} className={SUB_TEXT}>
-          {facts}
-          {props.difference ? <StatDifference beside value={props.difference} /> : null}
-          {suffix}
-          {props.note ? <span className="block">{props.note}</span> : null}
-        </span>
-        {badges.length === 0 ? null : (
-          <span id={badgesId} className="text-w3-quest w3-type-counter">
-            {badges.join(" · ")}
-          </span>
-        )}
+      <span className={SUB_TEXT}>
+        {facts}
+        {props.difference ? <StatDifference beside value={props.difference} /> : null}
+        {suffix}
+        {props.note ? <span className="block">{props.note}</span> : null}
       </span>
-    </Button>
+    </BrowseRowButton>
   );
 }
 
