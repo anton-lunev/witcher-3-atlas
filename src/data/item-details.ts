@@ -1,3 +1,5 @@
+import type { ItemStat, StringId } from "./schema.ts";
+
 // The item tooltips ship in shards so an opened tooltip loads one small file; the extractor and the
 // atlas pick an item's shard with the same hash (docs/data-sources.md, Item tooltip).
 export const ITEM_DETAIL_SHARDS = 64;
@@ -12,4 +14,30 @@ export function itemShard(id: string, shards: number): number {
     hash = Math.imul(hash, FNV_PRIME) >>> 0;
   }
   return hash % shards;
+}
+
+export const OTHER_METAL: ReadonlyMap<string, string> = new Map([
+  ["steelsword", "SilverDamage"],
+  ["silversword", "SlashingDamage"],
+]);
+
+const PERCENT_NAME = /_perc$|chance|_mult$|bonus|lifesteal|focus_gain/;
+export const rounded = (value: number): number => Math.round(value * 1000) / 1000;
+
+export function itemStat(
+  attribute: string,
+  nameStringId: StringId,
+  min: number,
+  max: number,
+): ItemStat {
+  const percent =
+    PERCENT_NAME.test(attribute) ||
+    [min, max].every((value) => Math.abs(value) < 1 && !Number.isInteger(value));
+  return {
+    attribute,
+    nameStringId,
+    min: rounded(min),
+    max: rounded(Math.max(min, max)),
+    ...(percent ? { percent: true as const } : {}),
+  };
 }

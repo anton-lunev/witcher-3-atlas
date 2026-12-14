@@ -1,11 +1,23 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { TFunction } from "i18next";
 import { type ReactNode, useId } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { successOf, useOptionalDataAtom } from "../data/atlas-data.ts";
+import { itemDetailsAtom } from "../data/item-details-data.ts";
 import { namedItemText } from "../data/names.ts";
-import type { LootFile, SearchFile, StringId } from "../data/schema.ts";
+import { formatNumber } from "../i18n/numbers.ts";
+import type {
+  ItemId,
+  LootFile,
+  SearchFile,
+  SearchItem,
+  StringId,
+  StringsFile,
+} from "../data/schema.ts";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { ListAction } from "../ui/ListRow.tsx";
-import { ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
+import { Facts, ItemIcon, LINE_TEXT, QUALITY } from "../ui/ItemList.tsx";
+import { detailPath, equippedAtom } from "./equipped-gear.ts";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
 import { CatalogSources } from "./CatalogSources.tsx";
 import { LootSources } from "./LootSources.tsx";
@@ -20,7 +32,64 @@ import {
   sourceStatus,
 } from "./SourceRegions.tsx";
 import { type ItemSources, regionTotals } from "./sources.ts";
-import type { ItemCatalogState } from "./useItemCatalog.ts";
+import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
+
+function ItemComparison(props: {
+  readonly listing: SearchItem | undefined;
+  readonly name: StringId;
+  readonly category: string;
+  readonly loot: LootFile;
+  readonly strings: StringsFile | undefined;
+}): ReactNode {
+  const { t, i18n } = useTranslation();
+  const equipped = useAtomValue(equippedAtom(props.category));
+  const catalog = useItemCatalog(equipped?.stats !== undefined);
+  if (!equipped?.stats) return null;
+  const matches = (item: { readonly nameStringId?: StringId; readonly category: string }) =>
+    item.nameStringId === props.name && item.category === props.category;
+  const listed = catalog._tag === "ready" ? catalog.catalog.items.filter(matches) : [];
+  const items = listed.length ? listed : props.loot.items.filter(matches);
+  const strings =
+    catalog._tag === "ready" ? withCatalogStrings(props.strings, catalog.strings) : props.strings;
+  return items.map((item, i) => (
+    <ComparisonLines
+      key={item.id}
+      listing={props.listing}
+      id={item.id}
+      loot={props.loot}
+      strings={strings}
+      variant={
+        items.length > 1
+          ? t("items.browse.variant", { number: formatNumber(i + 1, i18n.language) })
+          : undefined
+      }
+    />
+  ));
+}
+
+function ComparisonLines(props: {
+  readonly listing: SearchItem | undefined;
+  readonly id: ItemId;
+  readonly variant: string | undefined;
+  readonly loot: LootFile;
+  readonly strings: StringsFile | undefined;
+}): ReactNode {
+  const path = detailPath(props.loot, props.id);
+  const details = successOf(useOptionalDataAtom(path !== undefined, itemDetailsAtom(path ?? "")));
+  const facts = details?.items.find((item) => item.id === props.id);
+  return facts ? (
+    <div className="grid gap-w3-heading">
+      {props.variant ? <h3 className={SECTION_HEADING}>{props.variant}</h3> : null}
+      <Facts
+        comparisonOnly
+        listing={props.listing}
+        facts={facts}
+        loot={props.loot}
+        strings={props.strings}
+      />
+    </div>
+  ) : null;
+}
 
 function catalogStatus(entry: CatalogEntry, ways: LootWays | undefined, t: TFunction): string {
   if (
@@ -91,6 +160,8 @@ export function ItemSourcesPanel(
   const given = (how: "sold" | "found" | "may" | "picked") =>
     totals.some((total) => total[how] > 0);
   const baseName = namedItemText(strings, found?.ngPlusOf);
+  const listing = file?.items.find((item) => item.nameStringId === props.name);
+  const category = entry?.category ?? listing?.category;
 
   function status(): string | undefined {
     if (state._tag === "loading") return t("items.loading");
@@ -137,6 +208,15 @@ export function ItemSourcesPanel(
         <p className={SUB_COUNTER}>{t("items.ngPlus", { base: baseName })}</p>
       )}
       <FitSources onFit={props.onFit} />
+      {category && props.loot ? (
+        <ItemComparison
+          listing={listing}
+          name={props.name}
+          category={category}
+          loot={props.loot}
+          strings={strings}
+        />
+      ) : null}
       {entry === undefined || catalog._tag !== "ready" ? null : (
         <CatalogSources
           entry={entry}

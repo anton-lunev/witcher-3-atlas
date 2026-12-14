@@ -22,6 +22,8 @@ import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { OpenItem } from "../../src/items/open-item.ts";
+import { saveSourceAtom } from "../../src/saves/save-store.ts";
+import { saveSource } from "../saves/save-fixture.ts";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
 import { Entries } from "../../src/ui/LootEntries.tsx";
 import { ItemLine, ItemTipsProvider, lineContexts } from "../../src/ui/ItemList.tsx";
@@ -63,6 +65,15 @@ const loot = Schema.decodeSync(LootFile)({
   quests: [{ id: Q1, titleStringId: "9000400" }],
 });
 const swordFacts = {
+  category: "steelsword",
+  statParts: [
+    {
+      attribute: "critical_hit_chance",
+      nameStringId: "9000712",
+      base: { min: 0.05, max: 0.05 },
+      mult: { min: 1, max: 1 },
+    },
+  ],
   typeStringId: "9000715",
   level: 12,
   weight: 3.5,
@@ -88,6 +99,20 @@ const swordFacts = {
 const armorStat = { attribute: "armor", nameStringId: "9000724" };
 const detailsOf = (id: string) =>
   ({
+    fixture_sword: {
+      id,
+      category: "steelsword",
+      stats: [
+        { attribute: "SlashingDamage", nameStringId: "9000711", min: 20, max: 20 },
+        {
+          attribute: "bleeding_chance",
+          nameStringId: "9000725",
+          min: 0.15,
+          max: 0.15,
+          percent: true,
+        },
+      ],
+    },
     "Fixture Sword": { id, ...swordFacts },
     // Its level is drawn from 30–34 in the world; a merchant's copy takes the player's.
     "Fixture Armor": {
@@ -138,16 +163,28 @@ const strings = Schema.decodeSync(StringsFile)({
     "9000722": "Fixture Armor",
     "9000723": "Fixture Gloves",
     "9000724": "Armor",
+    "9000725": "Chance to bleed",
   },
 });
 const shardValues = new Map<string, Array<string>>();
-for (const id of ["Fixture Sword", "Fixture Sword schematic", "Fixture Armor", "Fixture Gloves"]) {
+for (const id of [
+  "fixture_sword",
+  "Fixture Sword",
+  "Fixture Sword schematic",
+  "Fixture Armor",
+  "Fixture Gloves",
+]) {
   const path = shards[itemShard(id, ITEM_DETAIL_SHARDS)]!;
   shardValues.set(path, [...(shardValues.get(path) ?? []), id]);
 }
-const registry = () =>
+const registry = (compare = false) =>
   AtomRegistry.make({
     initialValues: [
+      [
+        saveSourceAtom,
+        AsyncResult.success(compare ? saveSource() : undefined),
+        { skipInitialRun: true },
+      ],
       [stringsAtom(DEFAULT_LOCALE), AsyncResult.success(strings), { skipInitialRun: true }],
       [lootAtom, AsyncResult.success(loot), { skipInitialRun: true }],
       ...[...shardValues].map(
@@ -172,8 +209,9 @@ const lines = (
   opener: (quest: QuestId) => (() => void) | undefined = () => undefined,
   stock = false,
   openItem?: (name: StringId) => void,
+  store = registry(),
 ) => (
-  <RegistryContext.Provider value={registry()}>
+  <RegistryContext.Provider value={store}>
     <OpenItem value={openItem}>
       <OpenQuest value={opener}>
         <div data-testid="outside" className="h-8" />
@@ -205,6 +243,19 @@ const trigger = (name: string) =>
   page.getByRole("button", {
     name: en.catalog.itemIn.replace("{{name}}", name).replace("{{section}}", SECTION),
   });
+
+test("the tooltip compares shared stats, new bonuses and a lost equipped bonus", async () => {
+  const store = registry(true);
+  const unmount = store.mount(saveSourceAtom);
+  await render(lines(undefined, false, undefined, store));
+  await userEvent.hover(trigger("Fixture Sword"));
+  const tip = page.getByRole("dialog", { name: "Fixture Sword" });
+  await expect.element(tip.getByText("+4 to +10")).toBeVisible();
+  await expect.element(tip.getByText("+10 %", { exact: true })).toHaveClass("text-w3-quality-set");
+  await expect.element(tip.getByText("Chance to bleed")).toBeVisible();
+  await expect.element(tip.getByText("−15 %")).toHaveClass("text-w3-loss");
+  unmount();
+});
 
 test("an item line shows its icon at a fixed size, lazily, or an empty frame without one", async () => {
   await render(lines());

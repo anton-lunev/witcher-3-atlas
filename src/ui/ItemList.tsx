@@ -13,7 +13,8 @@ import {
   useDataAtom,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
-import { itemShard } from "../data/item-details.ts";
+import { comparisonStats, detailPath, equippedAtom, exact } from "../items/equipped-gear.ts";
+import { StatDifference } from "../items/StatDifference.tsx";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import { itemName, namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type {
@@ -23,6 +24,7 @@ import type {
   ItemRef,
   LootFile,
   LootItem,
+  SearchItem,
   StringId,
   StringsFile,
 } from "../data/schema.ts";
@@ -391,15 +393,24 @@ function useStatText(): (stat: ItemFacts["stats"][number]) => string {
       : range(min, max);
 }
 
-function Facts(props: {
+export function Facts(props: {
+  readonly comparisonOnly?: boolean;
+  readonly listing?: SearchItem | undefined;
+  readonly stock?: boolean | undefined;
   readonly facts: ItemFacts;
   readonly loot: LootFile;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const statText = useStatText();
-  const stock = use(ItemTips)?.stock === true;
+  const stock = props.stock === true || !!props.listing?.sold.length;
   const { facts, loot, strings } = props;
+  const worn = useAtomValue(equippedAtom(facts.category ?? ""));
+  const compared = worn?.stats
+    ? comparisonStats(facts, worn.table, worn.level, stock, props.listing)
+    : undefined;
+  const equipped = compared ? worn?.stats : undefined;
+  const stats = compared ?? facts.stats;
   const label = (id: StringId | undefined, fallback: string) =>
     plainGameText(textOf(strings, id) ?? fallback);
   const number = (value: number) => formatNumber(value, i18n.language);
@@ -416,28 +427,46 @@ function Facts(props: {
         : facts.levelMax === undefined
           ? number(facts.level)
           : t("catalog.range", { min: number(facts.level), max: number(facts.levelMax) });
-  const rows: ReadonlyArray<readonly [string, string]> = [
-    ...(scaling?.attribute === undefined
-      ? []
-      : [[label(scaling.nameStringId, scaling.attribute), scales] as const]),
-    ...facts.stats
-      .filter((stat) => scaling === undefined || stat.attribute !== scaling.attribute)
-      .map((stat) => [label(stat.nameStringId, stat.attribute), statText(stat)] as const),
-    ...(level === undefined
-      ? []
-      : [[label(loot.labels?.requiredLevel, t("catalog.level")), level] as const]),
-    ...(facts.weight === undefined
-      ? []
-      : [
-          [
-            label(loot.labels?.weight, t("catalog.weight")),
-            formatNumber(facts.weight, i18n.language),
-          ] as const,
-        ]),
-    ...(facts.price === undefined
-      ? []
-      : [[t("catalog.price"), formatNumber(facts.price, i18n.language)] as const]),
-  ];
+  const rows: Array<readonly [string, ReactNode]> = [];
+  const previous = new Map(equipped?.map((stat) => [stat.attribute, stat]));
+  const unknown = compared ? undefined : scaling?.attribute;
+  if (unknown) {
+    rows.push([label(scaling?.nameStringId, unknown), scales]);
+    previous.delete(unknown);
+  }
+  for (const stat of stats) {
+    if (stat.attribute === unknown) continue;
+    const current = previous.get(stat.attribute);
+    previous.delete(stat.attribute);
+    const value = exact(current);
+    let text: ReactNode = statText(stat);
+    if (value !== undefined) {
+      const difference = { min: stat.min - value, max: stat.max - value };
+      text = (
+        <>
+          {text}
+          <StatDifference beside value={difference} percent={stat.percent} />
+        </>
+      );
+    } else if (equipped && !current) {
+      text = <StatDifference value={stat} percent={stat.percent} />;
+    }
+    rows.push([label(stat.nameStringId, stat.attribute), text]);
+  }
+  for (const stat of previous.values()) {
+    const loss = { min: -stat.max, max: -stat.min };
+    rows.push([
+      label(stat.nameStringId, stat.attribute),
+      <StatDifference key={stat.attribute} value={loss} percent={stat.percent} />,
+    ]);
+  }
+  if (!props.comparisonOnly) {
+    if (level !== undefined)
+      rows.push([label(loot.labels?.requiredLevel, t("catalog.level")), level]);
+    if (facts.weight !== undefined)
+      rows.push([label(loot.labels?.weight, t("catalog.weight")), number(facts.weight)]);
+    if (facts.price !== undefined) rows.push([t("catalog.price"), number(facts.price)]);
+  }
   return (
     <>
       {rows.length === 0 ? null : (
@@ -450,10 +479,10 @@ function Facts(props: {
           ))}
         </dl>
       )}
-      {facts.descriptionStringId === undefined ? null : (
+      {props.comparisonOnly || facts.descriptionStringId === undefined ? null : (
         <p>{label(facts.descriptionStringId, "")}</p>
       )}
-      {facts.set === undefined ? null : (
+      {props.comparisonOnly || facts.set === undefined ? null : (
         <div className="grid gap-1">
           <h5 className={SECTION_HEADING}>{t("catalog.setBonuses")}</h5>
           {facts.set.lockedStringId === undefined ? null : (
@@ -517,12 +546,12 @@ function RefLine(props: {
 function ItemTip(props: { readonly id: ItemId }): ReactNode {
   const { t } = useTranslation();
   const loot = successOf(useDataAtom(lootAtom));
-  const catalog = use(ItemTips)?.catalog;
+  const tips = use(ItemTips);
+  const catalog = tips?.catalog;
   const mainStrings = successOf(useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom))));
   const strings = catalog?.strings ?? mainStrings;
   const item = catalog?.items.get(props.id) ?? loot?.items.find((each) => each.id === props.id);
-  const shards = loot?.details ?? [];
-  const path = shards.length === 0 ? undefined : shards[itemShard(props.id, shards.length)];
+  const path = detailPath(loot, props.id);
   const detailsResult = useOptionalDataAtom(
     path !== undefined && item?.category !== CARD_ITEM,
     itemDetailsAtom(path ?? ""),
@@ -555,7 +584,9 @@ function ItemTip(props: { readonly id: ItemId }): ReactNode {
           {isSettledFailure(detailsResult) ? t("catalog.detailsUnavailable") : t("catalog.loading")}
         </p>
       ) : null}
-      {detail === undefined ? null : <Facts facts={detail} loot={loot} strings={strings} />}
+      {detail === undefined ? null : (
+        <Facts stock={tips?.stock} facts={detail} loot={loot} strings={strings} />
+      )}
       {detail?.craft === undefined ? null : (
         <div className="grid gap-1 border-t border-w3-frame pt-2">
           <h5 className={SECTION_HEADING}>{t("catalog.crafts")}</h5>

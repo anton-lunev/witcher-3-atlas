@@ -15,6 +15,37 @@ exports[`an agent links the save folder, chooses saves, imports one and reaches 
 ]
 `;
 
+exports[`an agent ranks gear, expands a slot and maps the visible items > gear for my level 1`] = `
+[
+  "autocomplete Search the atlas",
+  "button About",
+  "button All items",
+  "button Centre map on region",
+  "button Copy link to this view",
+  "button Gear for my level",
+  "button Show 2 more Steel swords",
+  "button Show all on the map",
+  "button Show where to get Fixture Sword",
+  "button Show where to get Moonlight",
+  "button Show where to get North Wind",
+  "button Show where to get Scout's Jacket",
+  "button Show where to get Sentinel",
+  "button Skip to map",
+  "button World Map",
+  "button Zoom in",
+  "button Zoom out",
+  "dialog Shortcuts",
+  "menu Fixture Land, choose another region",
+  "menu Language: English",
+  "number-input Your level",
+  "popover Map layers",
+  "select Rarity",
+  "tabs Choose a panel",
+  "toggle Follow player",
+  "toggle Show overview",
+]
+`;
+
 exports[`the bridge distinguishes same-name items in the phone tab and the map panel 1`] = `
 [
   "button Open mapped item Fixture Root (Variant 1)",

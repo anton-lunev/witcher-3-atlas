@@ -97,9 +97,9 @@ export const snapshot = Schema.decodeSync(SaveSnapshot)({
       { item: "mystery_thing", quantity: 2 },
     ],
     equipped: [
-      { slot: "steelSword", item: "fixture_sword" },
-      { slot: "armor", item: "fixture_armor" },
-      { slot: "horseSaddle", item: "mystery_saddle" },
+      { slot: "steelSword", item: "fixture_sword", abilities: [] },
+      { slot: "armor", item: "fixture_armor", abilities: [] },
+      { slot: "horseSaddle", item: "mystery_saddle", abilities: [] },
     ],
     stash: [{ item: "fixture_root", quantity: 4 }],
   },

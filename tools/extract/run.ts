@@ -1103,7 +1103,7 @@ async function extractOpened(
     ),
   );
   const worldView = await buildWorldView(context, areas, regions, totals);
-  const search = buildSearch(context, written, lootFile?.file, gwentFile, bestiary);
+  const search = buildSearch(context, written, lootFile?.file, gwentFile, loot, bestiary);
   const completion = buildCompletion(context, written);
 
   const locales = writeLocales(context, tables, strings, lootFile !== undefined);
