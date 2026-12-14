@@ -1,7 +1,7 @@
 import { Option } from "effect";
 import { Atom } from "effect/reactivity";
 import { lootAtom, successOf } from "../data/atlas-data.ts";
-import { generatedLevel, MAX_PLAYER_LEVEL } from "../data/gear.ts";
+import { generatedLevel, MAX_PLAYER_LEVEL, mainStat } from "../data/gear.ts";
 import { itemShard } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import type {
@@ -53,14 +53,7 @@ const slots: ReadonlyMap<string, EquipmentSlot> = new Map([
   ["boots", "boots"],
 ]);
 
-const primaryStat = (category: string) =>
-  category === "steelsword"
-    ? "SlashingDamage"
-    : category === "silversword"
-      ? "SilverDamage"
-      : category === "crossbow"
-        ? "attack_power"
-        : "armor";
+const primaryStat = (category: string) => mainStat(category) ?? "attack_power";
 
 export function detailPath(loot: LootFile | undefined, id: ItemId) {
   const shards = loot?.details;

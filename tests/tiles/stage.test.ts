@@ -6,7 +6,7 @@ import { RegionId } from "../../src/data/schema.ts";
 import { type RegionSource, discoverRegions } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { pinsPart } from "../../tools/fixtures/pins.ts";
-import { YELLOW, texture, tilesPart } from "../../tools/fixtures/tiles.ts";
+import { CLEAR, YELLOW, image, texture, tilesPart } from "../../tools/fixtures/tiles.ts";
 import { artworkOffsetOf } from "../../tools/tiles/calibration.ts";
 import { buildRegionTiles } from "../../tools/tiles/stage.ts";
 import {
@@ -184,6 +184,49 @@ test("tile files that give no plan are skipped as outside every grid", async () 
     found: 1,
     emitted: 0,
     skipped: [{ reason: "no-tile-in-grid", count: 1 }],
+  });
+});
+
+test("a blank level cannot hide a tile of the wrong size", async () => {
+  const path = "gameplay/gui_new/maps/fixture_land/level0/tile0x0.jpg";
+  const tile = { ...texture(path, CLEAR), width: 32, height: 32, rgba: image(CLEAR, CLEAR, 32) };
+  const root = fixtureGame(undefined, [pinsPart, { ...tilesPart, textures: [tile] }]);
+  await expect(
+    runExtract({ gameRoot: root, out: emptyDir(), detailRegions: ["fixture-land"] }),
+  ).rejects.toMatchObject({ _tag: "CorruptInput", file: path });
+});
+
+test("a painted level that is all black is not published, so the next level is the coarsest", async () => {
+  const blackLevel0 = texture(
+    "gameplay/gui_new/maps/fixture_land/level0/tile0x0.jpg",
+    [0, 0, 0, 255],
+  );
+  const root = fixtureGame(undefined, [
+    pinsPart,
+    {
+      ...tilesPart,
+      textures: tilesPart.textures.map((fixture) =>
+        fixture.path === blackLevel0.path ? blackLevel0 : fixture,
+      ),
+    },
+  ]);
+  const target = emptyDir();
+  await runExtract({ gameRoot: root, out: target, detailRegions: ["fixture-land"] });
+  const { manifest, regionDir, coverage } = loadAtlas(target);
+  const [regional, outdoor] = manifest.layers;
+  expect(regional).toMatchObject({
+    _tag: "Available",
+    resolutions: [4],
+    levels: [{ z: 0, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 0 }] }],
+  });
+  expect(outdoor).toMatchObject({ _tag: "Available", resolutions: [8, 4] });
+  if (regional?._tag !== "Available") throw new Error("no regional layer");
+  expect(existsSync(tileFile(regionDir, regional, 0, 0, 0))).toBe(true);
+  expect(existsSync(tileFile(regionDir, regional, 1, 0, 0))).toBe(false);
+  expect(sourceRow(coverage, "regional-tiles", "fixture-land")).toMatchObject({
+    found: 4,
+    emitted: 3,
+    skipped: [{ reason: "blank-level", count: 1 }],
   });
 });
 

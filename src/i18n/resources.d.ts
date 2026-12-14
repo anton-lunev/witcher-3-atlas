@@ -55,6 +55,7 @@ export default interface Resources {
         "Smith": "Blacksmith",
         "Undefined": "Unspecified"
       },
+      "damageSpan": "Damage is one value from {{min}} to {{max}}; the game shows it ±10 %.",
       "defaultPosition": "Usual place",
       "detailsUnavailable": "Details could not be loaded.",
       "empty": "No items listed.",
@@ -138,6 +139,7 @@ export default interface Resources {
       "stockNone": "Nothing in stock matches.",
       "unavailable": "Contents could not be loaded.",
       "unplaced": "Position unknown",
+      "valueSpan": "{{min}} to {{max}}",
       "weight": "Weight",
       "when": {
         "dayFromStart": "Here by day, from the start of the game.",

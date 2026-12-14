@@ -15,7 +15,7 @@ const BLUR_SHARE = 1 / 8;
 // The baked art's longest side in px: the blur removes finer detail anyway.
 const BAKED_SIDE = 512;
 // The art comes from the coarsest level at least this long on its longest side: a smaller one
-// carries too little of it (Vizima's coarsest level, 128 px across, is blank).
+// carries too little of it.
 const LEAST_SIDE = 256;
 // CSS px per mirror canvas px: the blurred mirrors lose nothing drawn coarser, and a full-size fill
 // took 12 ms a frame over a 2560 × 1440 map (docs/ui.md section 6.6, Mirrors).

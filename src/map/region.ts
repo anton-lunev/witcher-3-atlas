@@ -129,11 +129,18 @@ export function fitFor(manifest: RegionManifest, size: ReadonlyArray<number>): "
 }
 
 // The coarsest resolution the view may zoom out to: cover where the region covers the map, else
-// the coarsest artwork (docs/ui.md section 9.5).
+// the coarser of the coarsest artwork and the whole region; without artwork, the longer side
+// across FIT_PIXELS (docs/ui.md section 9.5).
 export function zoomOutLimit(manifest: RegionManifest, size: ReadonlyArray<number>): number {
   const { maxResolution } = viewLimits(manifest);
-  if (fitFor(manifest, size) === "contain") return maxResolution;
-  return Math.min(maxResolution, coverResolution(viewExtent(manifest), size));
+  const extent = viewExtent(manifest);
+  if (fitFor(manifest, size) === "cover")
+    return Math.min(maxResolution, coverResolution(extent, size));
+  if (availableLayers(manifest).length === 0) return maxResolution;
+  const [west, south, east, north] = extent;
+  const [width = 1, height = 1] = size;
+  if (width <= 0 || height <= 0) return maxResolution;
+  return Math.max(maxResolution, (east - west) / width, (north - south) / height);
 }
 
 // The view's zoom levels, coarsest first: twice apart up from the finest view, the first at the

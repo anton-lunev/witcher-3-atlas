@@ -9,6 +9,7 @@ import {
   parseTilePath,
   planOutdoor,
   planRegional,
+  withoutBlankLevels,
 } from "../../tools/tiles/calibration.ts";
 
 const VELEN: MapSettings = {
@@ -172,4 +173,30 @@ test("a layer whose artwork stands off the world has its origin moved back, and 
     ...plan,
     origin: { x: -4312.5, y: 4312.5 },
   });
+});
+
+test("a level whose every tile is blank is left out and the finer levels move up", () => {
+  const plan = planRegional(VELEN, [
+    regional(0, 0, 0),
+    regional(2, 1, 1),
+    regional(2, 2, 1),
+    regional(3, 2, 2),
+  ])!;
+  const blank = new Set(["level0/tile0x0.jpg", "level2/tile1x1.jpg"]);
+  const { plan: kept, blankTiles } = withoutBlankLevels(plan, (path) => blank.has(path));
+  expect(blankTiles).toBe(1);
+  expect(kept?.resolutions).toEqual(plan.resolutions.slice(1));
+  expect(kept?.tiles.map(({ z, path }) => [z, path])).toEqual([
+    [0, "level2/tile1x1.jpg"],
+    [0, "level2/tile2x1.jpg"],
+    [1, "level3/tile2x2.jpg"],
+  ]);
+  expect(withoutBlankLevels(plan, () => false)).toEqual({ plan, blankTiles: 0 });
+  expect(withoutBlankLevels(plan, () => true)).toEqual({ plan: undefined, blankTiles: 4 });
+});
+
+test("the minimap's levels built by halving have no tile of their own and are kept", () => {
+  const plan = planOutdoor(VELEN, [outdoor(20, 10), outdoor(21, 10)])!;
+  expect(withoutBlankLevels(plan, () => false).plan).toBe(plan);
+  expect(withoutBlankLevels(plan, (path) => path === "tile20x10.jpg").plan).toBe(plan);
 });

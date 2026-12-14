@@ -246,6 +246,33 @@ test("the zoom-out limit is cover where the region covers, capped at the coarses
   expect(zoomOutLimit(MANIFEST, [16_300, 16_300])).toBe(maxResolution);
 });
 
+test("a collapsed map keeps a finite zoom limit until both dimensions return", () => {
+  const { maxResolution } = viewLimits(MANIFEST);
+  expect(zoomOutLimit(MANIFEST, [16_300, 0])).toBe(maxResolution);
+  expect(zoomOutLimit(MANIFEST, [0, 16_300])).toBe(maxResolution);
+});
+
+test("a contained region zooms out until it fits whole, even past its coarsest artwork", () => {
+  // Vizima's 450 m square with only its 0.2197 m per pixel level
+  const vizima = manifestOf(
+    [
+      {
+        ...PAINTED,
+        origin: { x: -1800, y: 1800 },
+        resolutions: [0.2197265625],
+        levels: [{ z: 0, minX: 7, maxX: 8, minY: 7, maxY: 8, absent: [] }],
+      },
+    ],
+    { minX: -225, minY: -225, maxX: 225, maxY: 225 },
+  );
+  expect(fitFor(vizima, [2560, 1440])).toBe("contain");
+  // the view extent, which the default view fits, grows the 450 m to 512 m
+  expect(zoomOutLimit(vizima, [2560, 1440])).toBe(512 / 1440);
+  // covering, the coarsest artwork still wins over a coarser cover
+  expect(fitFor(vizima, [1920, 1080])).toBe("cover");
+  expect(zoomOutLimit(vizima, [1920, 1080])).toBe(0.2197265625);
+});
+
 test("zoom levels run from the limit to the finest view, every step at least √2", () => {
   // White Orchard, Velen, Skellige and Kaer Morhen at 1920 × 860, then a sweep of limits
   const limits = [0.9787 / 0.244140625, 1.056 * 4, 1.067 * 8, 1.146 * 2];

@@ -170,3 +170,36 @@ export function gearAt(facts: GearFacts, quality: number, level: number, source:
 export function damageTypes(category: string) {
   return category === "steelsword" ? STEEL_DAMAGE : category === "silversword" ? SILVER_DAMAGE : [];
 }
+
+// The tooltip's main stat (`GetItemPrimaryStatImpl`): swords' damage and armour; a crossbow's is the
+// bolt's damage, which the atlas does not show.
+export function mainStat(category: string | undefined) {
+  if (category === "steelsword") return "SlashingDamage";
+  if (category === "silversword") return "SilverDamage";
+  return category === "armor" ||
+    category === "gloves" ||
+    category === "pants" ||
+    category === "boots"
+    ? "armor"
+    : undefined;
+}
+
+// The game shows and compares its main stat rounded (`RoundMath`, guiTooltipComponent.ws).
+export const shownMainValue = (category: string | undefined, value: number) =>
+  mainStat(category) ? Math.round(value) : value;
+
+export const shownMain = (category: string | undefined, range: StatRange): StatRange => ({
+  min: shownMainValue(category, range.min),
+  max: shownMainValue(category, range.max),
+});
+
+// docs/ui.md 6.25.1, Weapon damage: the tooltip draws a sword's damage ±10 %, rounded at each end
+// (`PrimaryStatDelta`, `TooltipPrimaryStat.setValue`).
+export const WEAPON_DELTA = 0.1;
+export function weaponHit(value: number): StatRange {
+  const delta = value * WEAPON_DELTA;
+  return { min: Math.round(value - delta), max: Math.round(value + delta) };
+}
+
+export const isSword = (category: string | undefined) =>
+  category === "steelsword" || category === "silversword";

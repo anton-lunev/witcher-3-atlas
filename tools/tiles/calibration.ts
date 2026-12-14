@@ -190,6 +190,34 @@ export function planOutdoor(
   };
 }
 
+/**
+ * `plan` without the levels whose every tile `isBlank` finds blank, the finer
+ * levels moved up into their place, and the number of tiles left out. A level
+ * without a tile of its own, which the minimap builds by halving, is kept.
+ * `plan` itself when no level is blank, `undefined` when every tile is.
+ */
+export function withoutBlankLevels(
+  plan: LayerPlan,
+  isBlank: (path: string) => boolean,
+): { readonly plan: LayerPlan | undefined; readonly blankTiles: number } {
+  const blank = plan.resolutions.map((_, z) => {
+    const tiles = plan.tiles.filter((tile) => tile.z === z);
+    return tiles.length > 0 && tiles.every((tile) => isBlank(tile.path));
+  });
+  if (!blank.includes(true)) {
+    return { plan, blankTiles: 0 };
+  }
+  const moveUp = (z: number): number => blank.slice(0, z).filter(Boolean).length;
+  const tiles = plan.tiles
+    .filter((tile) => !blank[tile.z])
+    .map((tile) => ({ ...tile, z: tile.z - moveUp(tile.z) }));
+  const resolutions = plan.resolutions.filter((_, z) => !blank[z]);
+  const blankTiles = plan.tiles.length - tiles.length;
+  return Arr.isArrayNonEmpty(resolutions) && tiles.length > 0
+    ? { plan: { ...plan, resolutions, tiles }, blankTiles }
+    : { plan: undefined, blankTiles };
+}
+
 /** The visibility rectangle of `settings` in metres, clamped to the world square. */
 export function boundsOf(settings: MapSettings): {
   readonly minX: number;

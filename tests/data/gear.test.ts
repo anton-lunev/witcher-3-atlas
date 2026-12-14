@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { gearAt, type GearFacts, requiredLevel } from "../../src/data/gear.ts";
+import {
+  gearAt,
+  type GearFacts,
+  requiredLevel,
+  shownMain,
+  weaponHit,
+} from "../../src/data/gear.ts";
 
 const point = (value: number) => ({ min: value, max: value });
 
@@ -76,4 +82,19 @@ test("merchant scaling leaves a found copy fixed", () => {
   });
   expect(gearAt(facts, 3, 24, "found")).toEqual({ stat: point(135), required: point(22) });
   expect(gearAt(facts, 3, 100, "sold")).toEqual({ stat: point(525), required: point(100) });
+});
+
+// The tooltip's Flash: Math.round(v − v × 0.1) and Math.round(v + v × 0.1), halves up.
+test("a sword's damage spans the game's ±10 %, rounded at each end", () => {
+  expect(weaponHit(375)).toEqual({ min: 338, max: 413 });
+  expect(weaponHit(350)).toEqual({ min: 315, max: 385 });
+  expect(weaponHit(199)).toEqual({ min: 179, max: 219 });
+  expect(weaponHit(5)).toEqual({ min: 5, max: 6 });
+  expect(weaponHit(4)).toEqual(point(4));
+});
+
+test("main stats compare rounded as the game's, a crossbow's power as it is", () => {
+  expect(shownMain("silversword", { min: 308.5, max: 309.4 })).toEqual(point(309));
+  expect(shownMain("armor", { min: 95.5, max: 95.5 })).toEqual(point(96));
+  expect(shownMain("crossbow", point(1.25))).toEqual(point(1.25));
 });
