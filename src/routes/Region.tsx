@@ -1026,9 +1026,7 @@ function RegionPage(): ReactNode {
       map,
       extent,
       (fit) => levelAtLeast(map, Math.max(fit, PIN_ZOOM)),
-      monsterId !== undefined && region !== undefined
-        ? { artwork: layerExtent(region.manifest) }
-        : {},
+      region === undefined ? {} : { artwork: layerExtent(region.manifest) },
     );
   };
   const viewKey = monsterId ?? itemName ?? (itemNames && `set:${itemNames.join(",")}`);
