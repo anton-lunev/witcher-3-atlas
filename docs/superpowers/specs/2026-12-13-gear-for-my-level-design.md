@@ -115,3 +115,16 @@ docs/ui.md gets a section for the panel (next to §6.25) quoting the owner on 20
 - The crossbow rule (above).
 - The armour class strings.
 - Tests: an extraction fixture for armour class and the scaling inputs; a unit test that the main stat at level L matches the game's rule on fixture items (fixed, ranged autogen, everywhere, merchants); a browser test that the panel groups, ranks, filters by the window and rarity, opens an item, and dims with a fixture save. Real-build verification by a Claude lane: counts per group at a few levels, and a check of three items against the game's own tooltip rule.
+
+## Addendum, 2026-12-13: compare with my gear
+
+Owner, 2026-12-13: "I want to be able to compare it with my current gear, so it would show the difference, like in game". Approved design:
+
+- **Rows.** Beside the main stat, the difference from the item equipped in that slot, gains green and losses red as the game's tooltip colours them: "Damage 312–340 +48", "Armor 135 −12"; a range gives a range of differences ("+20 to +48"). Swords compare with the equipped sword of their kind; armour with the piece in its slot; crossbows with the crossbow.
+- **Tooltip and item view.** Each stat line of the item compared with the equipped item's, as the game's tooltip does; a stat the equipped item has and this one lacks is listed as a loss.
+- **Top of the panel.** "Compared with your equipped gear", and the equipped items per slot (icon, name, main stat). Without a save, or in "Manual marks only", no differences and no such line.
+- **Dimming** (replaces the partial rule above): a row whose best guaranteed main stat is at or below the equipped item's is dimmed, for every equipped item whose stats are known.
+
+**Where the equipped item's numbers come from.** The save keeps, per item, the abilities the game added to that copy (docs/data-sources.md, Save files, Inventory: "ability count, then that many u16 names", read past until now). Probed on 2026-12-13 on the owner's three newest saves (counts only): 17 of 1,026 items carry such abilities, all of them `autogen_<kind>_base` once and `autogen_<kind>_armor` or `_dmg` N times (the level the copy spawned at; also `autogen_fixed_*`), and for a magic item a random `MA_*` ability and `quality_magical_armor`. Witcher gear carries none (its stats are its definition's). So an equipped item's stats are its definition's base abilities plus its saved abilities, summed as the tooltip sums them (docs/data-sources.md, Item tooltip, Stats). The extractor ships the attributes of the abilities a saved item can carry (the `autogen_*` families and the random magical pools the definitions name), and the save reader keeps the equipped items' saved abilities.
+
+**Checks.** The owner's saves stay on this machine (read-only, copied to scratch only, counts only in docs, never committed or sent). A Claude lane checks equipped items' computed stats on them; Astra builds on fixture saves.

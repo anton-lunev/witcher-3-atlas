@@ -108,7 +108,9 @@ function expected(h: Valid) {
         : {
             inventory: {
               items: s.inventory.items.map(({ name, quantity }) => ({ item: name, quantity })),
-              equipped: h.quantities.length ? [{ slot: "silverSword", item: "Gear 0" }] : [],
+              equipped: h.quantities.length
+                ? [{ slot: "silverSword", item: "Gear 0", abilities: [] }]
+                : [],
             },
           }),
     },

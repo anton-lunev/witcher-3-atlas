@@ -617,6 +617,16 @@ const indexesIn =
   (index: number): string | undefined =>
     index < size ? undefined : `${what} ${index} is past the ${size} listed`;
 
+const AbilityRange = Schema.Struct({ min: Schema.Finite, max: Schema.Finite });
+export const AbilityStat = Schema.Struct({
+  attribute: Schema.String,
+  nameStringId: Schema.optionalKey(StringId),
+  base: Schema.optionalKey(AbilityRange),
+  mult: Schema.optionalKey(AbilityRange),
+  add: Schema.optionalKey(AbilityRange),
+});
+export type AbilityStat = typeof AbilityStat.Type;
+
 export const LootFile = Schema.Struct({
   files: Schema.Array(SourceFile),
   items: Schema.Array(LootItem),
@@ -624,6 +634,9 @@ export const LootFile = Schema.Struct({
   // The item tooltips, in shards an item's ID picks (`itemShard` in src/data/item-details.ts).
   details: Schema.optionalKey(Schema.Array(ItemDetailsPath)),
   labels: Schema.optionalKey(ItemLabels),
+  abilities: Schema.optionalKey(
+    Schema.Array(Schema.Tuple([Schema.String, Schema.Array(AbilityStat)])),
+  ),
   // The journal title of every quest an item names.
   quests: Schema.optionalKey(
     Schema.Array(Schema.Struct({ id: QuestId, titleStringId: Schema.optionalKey(StringId) })),
@@ -711,6 +724,8 @@ export const ItemFacts = Schema.Struct({
   weight: Schema.optionalKey(Schema.Finite),
   price: Schema.optionalKey(Schema.Int),
   stats: Schema.Array(ItemStat),
+  // Definition contributions before the tooltip folds in a generated range or combines types.
+  statParts: Schema.optionalKey(Schema.Array(AbilityStat)),
   set: Schema.optionalKey(ItemSet),
 });
 export type ItemFacts = typeof ItemFacts.Type;
@@ -2084,7 +2099,21 @@ export type SaveItem = typeof SaveItem.Type;
 export const SaveInventory = Schema.Struct({
   items: Schema.Array(SaveItem),
   // Geralt's slots and the horse's, each with the name of the item it holds.
-  equipped: Schema.Array(Schema.Struct({ slot: EquipmentSlot, item: ItemId })),
+  equipped: Schema.Array(
+    Schema.Struct({
+      slot: EquipmentSlot,
+      item: ItemId,
+      // Absent on older snapshots. An empty list means this copy has no added abilities.
+      abilities: Schema.optionalKey(
+        Schema.Array(
+          Schema.Tuple([
+            Schema.String,
+            Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 255 })),
+          ]),
+        ),
+      ),
+    }),
+  ),
   // The shared stash: the horse manager's inventory less the horse's gear. Absent without one.
   stash: Schema.optionalKey(Schema.Array(SaveItem)),
 });

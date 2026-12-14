@@ -13,6 +13,22 @@ import { decodeWebp, save } from "./helpers.ts";
 const { out, data, loot, detail } = await extractItems();
 const item = (id: string) => loot.items.find((each) => each.id === id);
 
+test("the loot file lists saved abilities, including known ones with no visible stats", () => {
+  const abilities = new Map(loot.abilities);
+  expect(abilities.get("autogen_fixed_armor_base")).toEqual([
+    { attribute: "armor", nameStringId: "9000723", base: { min: 25, max: 25 } },
+  ]);
+  expect(abilities.get("quality_magical_armor")).toEqual([]);
+  expect([...abilities.keys()]).toEqual([
+    "MA_fixture",
+    "autogen_armor_armor",
+    "autogen_armor_base",
+    "autogen_fixed_armor_armor",
+    "autogen_fixed_armor_base",
+    "quality_magical_armor",
+  ]);
+});
+
 test("an item's icon is its icon_path texture as WebP; two items with one texture share the file", async () => {
   const sword = item("Fixture Sword")?.icon ?? "";
   expect(sword).toMatch(/^data\/items\/fixture_sword_64x128\.[0-9a-f]{16}\.webp$/);
@@ -117,12 +133,14 @@ test("a level-drawn armour shows its armour and level across the range; one the 
     level: 30,
     levelMax: 34,
     scaling: { where: "merchants", attribute: "armor", nameStringId: "9000723" },
+    statParts: [],
     stats: [{ attribute: "armor", nameStringId: "9000723", min: 175, max: 195 }],
   });
   expect(detail("Fixture Gloves")).toEqual({
     id: "Fixture Gloves",
     category: "gloves",
     scaling: { where: "everywhere", attribute: "armor", nameStringId: "9000723" },
+    statParts: [],
     stats: [],
   });
 });

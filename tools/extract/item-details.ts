@@ -2,8 +2,15 @@
 // of an item that its definition holds, written in `ITEM_DETAIL_SHARDS` files under `data/items/`.
 import { join } from "node:path";
 import { Order, Schema } from "effect";
-import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
 import {
+  ITEM_DETAIL_SHARDS,
+  OTHER_METAL,
+  itemShard,
+  itemStat,
+  rounded,
+} from "../../src/data/item-details.ts";
+import {
+  type AbilityStat,
   type ItemCraft,
   ItemDetailsFile,
   type ItemFacts,
@@ -12,14 +19,21 @@ import {
   type ItemRef,
   ItemSetTag,
   type ItemStat,
+  type LootFile,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
 import { decodeItemId } from "./ids.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
 import { PRIMARY, levelFacts } from "./item-levels.ts";
 import { type SetAbilities, itemSet, readSetAbilities } from "./item-sets.ts";
-import { stableJson } from "./json.ts";
-import { type ItemDraft, type LootIndex, kindKey, kindStringId } from "./loot.ts";
+import { byKey, stableJson } from "./json.ts";
+import {
+  type AbilityAttribute,
+  type ItemDraft,
+  type LootIndex,
+  kindKey,
+  kindStringId,
+} from "./loot.ts";
 import { expansionOf } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
 
@@ -34,11 +48,6 @@ const NOT_STATS: ReadonlySet<string> = new Set([
 ]);
 /** The attribute types summed into a stat; `mult` scales another attribute and has no line. */
 const SUMMED: ReadonlySet<string> = new Set(["base", "add", ""]);
-/** The primary stat a sword of the other metal carries only as a placeholder (`GetItemPrimaryStat`). */
-const OTHER_METAL: ReadonlyMap<string, string> = new Map([
-  ["steelsword", "SilverDamage"],
-  ["silversword", "SlashingDamage"],
-]);
 /** Categories whose tooltip shows no description (`GetBaseItemData`, guiTooltipComponent.ws). */
 const NO_DESCRIPTION: ReadonlySet<string> = new Set([
   "steelsword",
@@ -63,34 +72,49 @@ const isSetTag = Schema.is(ItemSetTag);
 const encodeDetails = Schema.encodeSync(ItemDetailsFile);
 const decodeDetails = Schema.decodeSync(ItemDetailsFile);
 
-// A fraction is stored as 0.15 and shown as "15 %": resistances, chances, multipliers and bonuses
-// by name, any other value under 1 that is not whole (`AddItemStats`, guiTooltipComponent.ws).
-const PERCENT_NAME = /_perc$|chance|_mult$|bonus|lifesteal|focus_gain/;
-const isPercent = (name: string, min: number, max: number): boolean =>
-  PERCENT_NAME.test(name) ||
-  [min, max].every((value) => Math.abs(value) < 1 && !Number.isInteger(value));
-const rounded = (value: number): number => Math.round(value * 1000) / 1000;
+function statParts(
+  context: ExtractContext,
+  attributes: ReadonlyArray<AbilityAttribute>,
+): ReadonlyArray<AbilityStat> {
+  return attributes.flatMap(({ name: attribute, type, min, max }): ReadonlyArray<AbilityStat> => {
+    if (NOT_STATS.has(attribute) || !(SUMMED.has(type) || type === "mult")) return [];
+    const nameStringId = context.useKey(`attribute_name_${attribute.toLowerCase()}`);
+    if (nameStringId === undefined) return [];
+    const part = type === "" ? "base" : type;
+    return [{ attribute, nameStringId, [part]: { min, max: Math.max(min, max) } }];
+  });
+}
+
+function savedAbilities(
+  context: ExtractContext,
+  index: LootIndex,
+): NonNullable<LootFile["abilities"]> {
+  return [...(index.abilities ?? [])]
+    .filter(([name]) => /^(autogen_|MA_|quality_magical_)/.test(name))
+    .toSorted(byKey)
+    .map(([name, attributes]) => [name, statParts(context, attributes)]);
+}
 
 /** The stat lines, level, weight and set bonuses of `item` from its definition and base abilities. */
 function itemFacts(
   context: ExtractContext,
   index: LootIndex,
   item: ItemDraft,
+  multiplied: ReadonlySet<string>,
   sets: SetAbilities = new Map(),
 ): ItemFacts | undefined {
   const definition = item.definition;
   if (definition === undefined) return undefined;
   const sums = new Map<string, { min: number; max: number }>();
   let weight: number | undefined;
-  for (const ability of definition.abilities) {
-    for (const attribute of index.abilities?.get(ability) ?? []) {
-      if (attribute.name === "weight" && SUMMED.has(attribute.type)) {
-        weight = (weight ?? 0) + attribute.min;
-      }
-      if (NOT_STATS.has(attribute.name) || !SUMMED.has(attribute.type)) continue;
-      const sum = sums.get(attribute.name) ?? { min: 0, max: 0 };
-      sums.set(attribute.name, { min: sum.min + attribute.min, max: sum.max + attribute.max });
+  const attributes = definition.abilities.flatMap((name) => index.abilities?.get(name) ?? []);
+  for (const attribute of attributes) {
+    if (attribute.name === "weight" && SUMMED.has(attribute.type)) {
+      weight = (weight ?? 0) + attribute.min;
     }
+    if (NOT_STATS.has(attribute.name) || !SUMMED.has(attribute.type)) continue;
+    const sum = sums.get(attribute.name) ?? { min: 0, max: 0 };
+    sums.set(attribute.name, { min: sum.min + attribute.min, max: sum.max + attribute.max });
   }
   const levels = levelFacts(
     item.name,
@@ -120,15 +144,7 @@ function itemFacts(
     .flatMap(([name, { min, max }]): ReadonlyArray<ItemStat> => {
       const nameStringId = context.useKey(`attribute_name_${name.toLowerCase()}`);
       if (nameStringId === undefined) return [];
-      return [
-        {
-          attribute: name,
-          nameStringId,
-          min: rounded(min),
-          max: rounded(Math.max(min, max)),
-          ...(isPercent(name, min, max) ? { percent: true as const } : {}),
-        },
-      ];
+      return [itemStat(name, nameStringId, min, max)];
     });
   const category = definition.tags.includes(SECONDARY_TAG) ? "secondary" : item.category;
   const typeStringId = context.useKey(kindKey(category));
@@ -146,6 +162,15 @@ function itemFacts(
           ...(scalingName === undefined ? {} : { nameStringId: scalingName }),
         };
   const level = levels === undefined || levels.kind === "player" ? undefined : levels.level;
+  const separate = new Set<string>();
+  if (scaling?.attribute !== undefined) separate.add(scaling.attribute);
+  for (const { name, type } of attributes) {
+    if (type === "mult" || (type === "add" && multiplied.has(name))) separate.add(name);
+  }
+  const parts = statParts(
+    context,
+    attributes.filter(({ name }) => separate.has(name)),
+  );
   const descriptionStringId =
     definition.descriptionKey === undefined || NO_DESCRIPTION.has(category)
       ? undefined
@@ -166,6 +191,7 @@ function itemFacts(
       ? {}
       : { price: Math.round(definition.price) }),
     stats,
+    ...(parts.length === 0 && scaling === undefined ? {} : { statParts: parts }),
     ...(set === undefined ? {} : { set }),
   };
 }
@@ -210,6 +236,7 @@ export function craftedItems(index: LootIndex, items: Iterable<string>): Readonl
 interface ItemDetailsBuilt {
   readonly details: ReadonlyArray<string>;
   readonly labels: ItemLabels;
+  readonly abilities: NonNullable<LootFile["abilities"]>;
   readonly browse: ReadonlyMap<string, BrowseFacts>;
 }
 
@@ -234,12 +261,18 @@ export function buildItemDetails(
     () => [],
   );
   const sets = readSetAbilities(context.game);
+  const abilities = savedAbilities(context, index);
+  const multiplied = new Set(
+    abilities.flatMap(([, parts]) =>
+      parts.flatMap(({ attribute, mult }) => (mult === undefined ? [] : [attribute])),
+    ),
+  );
   const browse = new Map<string, BrowseFacts>();
   for (const name of [...items].toSorted(Order.String)) {
     const item = index.items.get(name);
     if (item === undefined) continue;
     const marking = contextOf(name);
-    const facts = itemFacts(marking, index, item, sets);
+    const facts = itemFacts(marking, index, item, multiplied, sets);
     if (facts === undefined) continue;
     if (facts.level !== undefined || facts.setTag !== undefined) {
       browse.set(name, {
@@ -253,7 +286,7 @@ export function buildItemDetails(
     if (draft !== undefined) {
       const crafted = index.items.get(draft.crafted);
       const craftedFacts =
-        crafted === undefined ? undefined : itemFacts(marking, index, crafted, sets);
+        crafted === undefined ? undefined : itemFacts(marking, index, crafted, multiplied, sets);
       craft = {
         kind: draft.kind,
         crafted: {
@@ -285,6 +318,7 @@ export function buildItemDetails(
   const weight = context.useKey("attribute_name_weight");
   return {
     details,
+    abilities,
     browse,
     labels: {
       ...(requiredLevel === undefined ? {} : { requiredLevel }),

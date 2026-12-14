@@ -1,7 +1,6 @@
 import { Order, Schema } from "effect";
 import {
   type ItemIconFile,
-  type ItemLabels,
   type LootEntry,
   type LootGiver,
   LootFile,
@@ -479,7 +478,7 @@ export function usedItemsOf(
 /** What the later loot stages add to the file: icons, tooltips and the quests of quest items. */
 interface LootExtras {
   readonly icons: ReadonlyMap<string, ItemIconFile>;
-  readonly details?: { readonly details: ReadonlyArray<string>; readonly labels: ItemLabels };
+  readonly details?: Required<Pick<LootFile, "details" | "labels" | "abilities">>;
   /** Item name to quest GUID. */
   readonly quests: ReadonlyMap<string, string>;
   /** Quest GUID to its journal title string. */

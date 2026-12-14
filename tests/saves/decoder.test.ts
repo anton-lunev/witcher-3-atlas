@@ -1,5 +1,11 @@
+import { Schema } from "effect";
 import { describe, expect, test } from "vitest";
-import { EquipmentSlot, type CorruptSave, type SaveDecodeResult } from "../../src/data/schema.ts";
+import {
+  EquipmentSlot,
+  SaveSnapshot,
+  type CorruptSave,
+  type SaveDecodeResult,
+} from "../../src/data/schema.ts";
 import { decodeSave } from "../../src/saves/decode.ts";
 import {
   SAVE_HEADER_SIZE,
@@ -111,10 +117,17 @@ const SNAPSHOT = {
       { item: "Crossbow bolts", quantity: 12 },
     ],
     equipped: [
-      { slot: "silverSword", item: "Viper silver sword" },
-      { slot: "potion1", item: "Swallow 2" },
-      { slot: "bolt", item: "Crossbow bolts" },
-      { slot: "horseBlinders", item: "Horse blinders" },
+      {
+        slot: "silverSword",
+        item: "Viper silver sword",
+        abilities: [
+          ["edge_1", 1],
+          ["edge_2", 1],
+        ],
+      },
+      { slot: "potion1", item: "Swallow 2", abilities: [] },
+      { slot: "bolt", item: "Crossbow bolts", abilities: [] },
+      { slot: "horseBlinders", item: "Horse blinders", abilities: [] },
     ],
     stash: [{ item: "Beast oil", quantity: 1 }],
   },
@@ -145,6 +158,54 @@ describe("a supported save decodes to the spec's values", () => {
       snapshot: { ...SNAPSHOT, saveVersion: version.saveVersion },
     });
   });
+
+  test("an older snapshot keeps its slots without inventing empty ability lists", () => {
+    const equipped = SNAPSHOT.inventory.equipped.map(({ slot, item }) => ({ slot, item }));
+    const old = { ...SNAPSHOT, inventory: { ...SNAPSHOT.inventory, equipped } };
+    expect(Schema.decodeUnknownSync(SaveSnapshot)(old)).toStrictEqual(old);
+  });
+
+  test.each([64, 66, 68])(
+    "version %i counts only the slotted copy's abilities by unique ID",
+    (saveVersion) => {
+      const armor = {
+        name: "Fixture Armor",
+        quantity: 1,
+        tags: ["Armor"],
+        runes: ["Glyph"],
+        abilities: ["autogen_armor_base", ...Array<string>(14).fill("autogen_armor_armor")],
+      };
+      const result = decode({
+        saveVersion,
+        inventory: {
+          items: [
+            { ...armor, uid: 9, abilities: ["other"] },
+            { ...armor, uid: 4 },
+            { ...armor, uid: 7, abilities: ["last"] },
+          ],
+          slots: [[3, 4]],
+        },
+        horse: undefined,
+      });
+      expect(result).toMatchObject({
+        _tag: "Decoded",
+        snapshot: {
+          inventory: {
+            equipped: [
+              {
+                slot: "armor",
+                item: "Fixture Armor",
+                abilities: [
+                  ["autogen_armor_base", 1],
+                  ["autogen_armor_armor", 14],
+                ],
+              },
+            ],
+          },
+        },
+      });
+    },
+  );
 
   test("a body of two chunks", () => {
     const bytes = writeSave({ ...SPEC, padding: 1_500_000 });
@@ -201,6 +262,7 @@ describe("a supported save decodes to the spec's values", () => {
           equipped: EquipmentSlot.literals.map((slot, index) => ({
             slot,
             item: `Gear ${index + 1}`,
+            abilities: [],
           })),
         },
       },

@@ -40,9 +40,15 @@ export interface SaveRow {
   readonly quantity: number;
 }
 
+interface EquippedItem {
+  readonly slot: EquipmentSlot;
+  readonly item: string;
+  readonly abilities: ReadonlyArray<readonly [string, number]>;
+}
+
 export interface SaveInventory {
   readonly items: ReadonlyArray<SaveRow>;
-  readonly equipped: ReadonlyArray<{ readonly slot: EquipmentSlot; readonly item: string }>;
+  readonly equipped: ReadonlyArray<EquippedItem>;
   readonly stash: ReadonlyArray<SaveRow> | undefined;
 }
 
@@ -535,15 +541,16 @@ function readLevel(tree: SaveTree, at: number, end: number): number | undefined 
 
 interface StoredItem extends SaveRow {
   readonly uid: number;
+  readonly abilitiesAt: number;
+}
+
+interface EquippedCopy extends EquippedItem {
+  readonly uid: number;
 }
 
 interface EntityInventory {
   readonly items: ReadonlyArray<StoredItem>;
-  readonly equipped: ReadonlyArray<{
-    readonly slot: EquipmentSlot;
-    readonly item: string;
-    readonly uid: number;
-  }>;
+  readonly equipped: ReadonlyArray<EquippedCopy>;
 }
 
 // An entity store: `SS`, u32 size, `SXAP` and three u32, records (BLCK, AVAL, PORP) up to a u16 0,
@@ -608,6 +615,7 @@ function readItems(
       next += 7 + reader.u8(next + 6) * 2;
     }
     need(next, 1);
+    const abilitiesAt = next;
     next += 1 + reader.u8(next) * 2;
     if (saveVersion > 64) {
       for (;;) {
@@ -620,7 +628,7 @@ function readItems(
       next += 2;
     }
     need(next, 0);
-    items.push({ item, quantity, uid });
+    items.push({ item, quantity, uid, abilitiesAt });
     at = next;
   }
   if (end - at !== 6) {
@@ -650,13 +658,9 @@ function readSlots(
   if (count !== SLOTS.length)
     reader.fail(`itemSlots has ${count} slots, not ${SLOTS.length}`, start);
   // A unique ID that two items share maps to undefined: no slot can say which one it holds.
-  const byUid = new Map<number, string | undefined>();
-  for (const { item, uid } of items) byUid.set(uid, byUid.has(uid) ? undefined : item);
-  const equipped: Array<{
-    readonly slot: EquipmentSlot;
-    readonly item: string;
-    readonly uid: number;
-  }> = [];
+  const byUid = new Map<number, StoredItem | undefined>();
+  for (const row of items) byUid.set(row.uid, byUid.has(row.uid) ? undefined : row);
+  const equipped: Array<EquippedCopy> = [];
   let property = start + 4;
   for (const slot of SLOTS) {
     let uid = 0;
@@ -683,10 +687,16 @@ function readSlots(
     if (!byUid.has(uid)) {
       reader.fail(`the ${slot} slot holds item ${uid}, which the inventory lacks`, property);
     }
-    const item =
+    const { item, abilitiesAt } =
       byUid.get(uid) ??
       reader.fail(`the ${slot} slot holds item ${uid}, which two items share`, property);
-    equipped.push({ slot, item, uid });
+    const abilities = new Map<string, number>();
+    const abilityCount = reader.u8(abilitiesAt);
+    for (let index = 0; index < abilityCount; index++) {
+      const name = tree.nameAt(abilitiesAt + 1 + index * 2);
+      abilities.set(name, (abilities.get(name) ?? 0) + 1);
+    }
+    equipped.push({ slot, item, uid, abilities: [...abilities] });
   }
   if (property !== stop) reader.fail("itemSlots has bytes after its slots", property);
   return equipped;
@@ -727,9 +737,10 @@ function readInventory(
   const worn = new Set(horse?.equipped.map(({ uid }) => uid));
   return {
     items: player.items.map(row),
-    equipped: [...player.equipped, ...(horse?.equipped ?? [])].map(({ slot, item }) => ({
+    equipped: [...player.equipped, ...(horse?.equipped ?? [])].map(({ slot, item, abilities }) => ({
       slot,
       item,
+      abilities,
     })),
     stash: horse?.items.filter(({ uid }) => !worn.has(uid)).map(row),
   };
