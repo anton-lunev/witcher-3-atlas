@@ -62,7 +62,7 @@ export function RegionSwitcher(props: {
           aria-label={t("home.regions")}
           align="start"
           sideOffset={4}
-          className={popupSurface({ className: "max-w-(--available-width)" })}
+          className={popupSurface({ fill: "glass", className: "max-w-(--available-width)" })}
         >
           {places.map(({ key, region, hub, name }) => {
             const current = key === map?.key;
