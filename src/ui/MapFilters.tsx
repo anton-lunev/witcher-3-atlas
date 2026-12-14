@@ -135,51 +135,54 @@ export function MapFilters(props: {
         <div className="flex flex-wrap items-start gap-w3-tools">
           <GuideLinksSetting />
           {props.settings ? <div className="grid grow">{props.settings}</div> : null}
-          <Menu>
-            <MenuTrigger
-              className={buttonVariants({
-                variant: "toolbar",
-                className: `grow ${CONTROL_GAP} aria-expanded:after:visible`,
-              })}
-            >
-              {t("filters.actions")}
-              <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
-            </MenuTrigger>
-            <MenuContent
-              aria-label={t("filters.actions")}
-              align="end"
-              sideOffset={4}
-              className={popupSurface({ className: "pointer-events-auto" })}
-            >
-              <MenuItem value="showAll" className={MENU_ITEM} onSelect={() => setAllPins(true)}>
-                {t("filters.showAll")}
-              </MenuItem>
-              <MenuItem value="hideAll" className={MENU_ITEM} onSelect={() => setAllPins(false)}>
-                {t("filters.hideAll")}
-              </MenuItem>
-              <MenuItem
-                value="reset"
-                className={MENU_ITEM}
-                onSelect={() => {
-                  setFilters(DEFAULT_FILTERS);
-                  setHideCounts(false);
-                  props.onResetCatalog?.();
-                }}
+          {/* Actions and the language button wrap together, so at 320 px neither stands alone. */}
+          <div className="flex grow flex-wrap gap-w3-tools">
+            <Menu>
+              <MenuTrigger
+                className={buttonVariants({
+                  variant: "toolbar",
+                  className: `grow ${CONTROL_GAP} aria-expanded:after:visible`,
+                })}
               >
-                {t("filters.reset")}
-              </MenuItem>
-              <MenuItem
-                value="counts"
-                className={MENU_ITEM}
-                onSelect={() => setHideCounts((hidden) => !hidden)}
+                {t("filters.actions")}
+                <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
+              </MenuTrigger>
+              <MenuContent
+                aria-label={t("filters.actions")}
+                align="end"
+                sideOffset={4}
+                className={popupSurface({ className: "pointer-events-auto" })}
               >
-                {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
-              </MenuItem>
-            </MenuContent>
-          </Menu>
-          {/* Below 64 rem the attribution lies at the end of this tab, out of reach; the switch is
+                <MenuItem value="showAll" className={MENU_ITEM} onSelect={() => setAllPins(true)}>
+                  {t("filters.showAll")}
+                </MenuItem>
+                <MenuItem value="hideAll" className={MENU_ITEM} onSelect={() => setAllPins(false)}>
+                  {t("filters.hideAll")}
+                </MenuItem>
+                <MenuItem
+                  value="reset"
+                  className={MENU_ITEM}
+                  onSelect={() => {
+                    setFilters(DEFAULT_FILTERS);
+                    setHideCounts(false);
+                    props.onResetCatalog?.();
+                  }}
+                >
+                  {t("filters.reset")}
+                </MenuItem>
+                <MenuItem
+                  value="counts"
+                  className={MENU_ITEM}
+                  onSelect={() => setHideCounts((hidden) => !hidden)}
+                >
+                  {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+            {/* Below 64 rem the attribution lies at the end of this tab, out of reach; the switch is
               here as a button, 44 px on touch (docs/ui.md section 6.3). */}
-          {desktop ? null : <LanguageSwitch triggerClassName={LANGUAGE_BUTTON} />}
+            {desktop ? null : <LanguageSwitch triggerClassName={LANGUAGE_BUTTON} />}
+          </div>
         </div>
         {props.status}
       </div>

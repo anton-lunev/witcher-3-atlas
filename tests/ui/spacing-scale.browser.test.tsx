@@ -629,7 +629,8 @@ for (const [width, height, size, budget] of [
           );
         }
       }
-      const row = actions.element().parentElement!;
+      // Actions sits in a group with the language button, which wraps as one (docs/ui.md 6.5).
+      const row = actions.element().parentElement!.parentElement!;
       const toolbar = row.parentElement!;
       const first = toolbar.firstElementChild!;
       const top = box(toolbar.previousElementSibling!).bottom;
@@ -672,6 +673,41 @@ for (const [width, height, size, budget] of [
     },
   );
 }
+
+test.each(["en", "ru"] as const)(
+  "at 320 px Guide links and Progress take one row, Actions and the language button the next, in %s",
+  async (locale) => {
+    await page.viewport(320, 640);
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    await openApp("/fixture-land");
+    await openTab(en.filters.heading);
+    page.getByRole("button", { name: en.layout.handle }).element().focus();
+    await userEvent.keyboard("{End}");
+    await atRest(page.getByRole("dialog", { name: en.layout.panels }).element());
+    const labels = locale === "ru" ? ru : en;
+    await i18n.changeLanguage(locale);
+    const actions = page.getByRole("button", { name: labels.filters.actions, exact: true });
+    await expect.element(actions).toBeVisible();
+    await quiet();
+    await document.fonts.ready;
+    const guide = page.getByRole("button", { name: labels.guides.settings, exact: true });
+    const progress = page.getByRole("button", { name: labels.progress.settings, exact: true });
+    const language = page.getByRole("button", {
+      name: fill(labels.language.choose, { name: locale === "ru" ? "Русский" : "English" }),
+      exact: true,
+    });
+    const [g, p, a, l] = [guide, progress, actions, language].map((each) => box(each.element()));
+    const row = box(actions.element().parentElement!.parentElement!);
+    near(g!.top, p!.top, "Guide links and Progress share a row");
+    near(a!.top, l!.top, "Actions and the language button share a row");
+    near(a!.top - g!.bottom, TOOLS, "one tool gap between the rows");
+    near(g!.left, row.left, "Guide links at the row's start");
+    near(p!.right, row.right, "Progress at the row's end");
+    near(a!.left, row.left, "Actions at the row's start");
+    near(l!.right, row.right, "the language button at the row's end");
+    near(l!.left - a!.right, TOOLS, "Actions beside the language button");
+  },
+);
 
 test.each([
   `monster=${WOLF}`,
