@@ -1559,6 +1559,8 @@ Each item's `icon_path` is decoded from the texture cache into WebP by `tools/ex
 
 ## Item tooltip
 
+- **Armour class** (2026-12-13). Gear for my level reads the first matching definition tag in the order `LightArmor`, `MediumArmor`, `HeavyArmor`. A piece without one has no class. The en and ru names are atlas words. The extractor and panel share the required level and generation rules in `src/data/gear.ts`.
+
 What the game's inventory tooltip shows of an item that its definition holds (`tools/extract/item-details.ts`), for every item of the item catalogue, in 64 files, `data/items/details-<n>.<hash>.json` (`ItemDetailsFile`; 32 files of the shown items before 2026-12-11). An item's file is `details[itemShard(id, 64)]`, where `itemShard` is FNV-1a 32 of the ID modulo the count (`src/data/item-details.ts`, shared by the extractor and the page), so an opened tooltip loads one file and every later tooltip of the same file loads nothing.
 
 - **Type.** The key `item_category_<category>`, lower case with spaces as `_`; an item tagged `SecondaryWeapon` takes `item_category_secondary`.
@@ -2671,6 +2673,10 @@ console.log(coverage.unresolved.filter((row) => row.kind.startsWith("gwent")));
 - Not verified: the opponent rule, which is the atlas's inference from the scenes around a game; the tie-break; whether a win socket name always means a win; that a reward block no win reaches is given by the quest; and which card a random reward gives, which depends on the merchant's list at the time.
 
 ## Search index
+
+**Gear for my level** (2026-12-13). The search writer joins the shipped loot and crafted item IDs to the definitions already in memory. The optional `gear` on a weapon or armour row carries the main attribute, optional armour class and piece, fixed range and, for generated items, base including the item's own value, per-level range, bounds and bonus. Other sword damage contributes to required level only. `ep1` and `sabre` keep the extra reductions. A ranged item uses its bounds and bonus when found or crafted. A merchant bypasses them, generating at the player's level through two higher, capped at 100. Outside a range, generation uses the player's level before the quality reduction. Crossbows use the `attack_power` multiplier when present and required level otherwise.
+
+Definitions of one slot and name share the widest fixed range and only a unanimous class. Different rules or values travel as `variants` with their qualities so the page can combine the results at the requested level. Coverage counts search rows in `gear`, `gear-light`, `gear-medium`, `gear-heavy` and `gear-disagreements`, and armour definitions in `gear-untagged` and `gear-multiple-tags`. The fixture export has two gear rows (a sword and a crafted crossbow), zero in each other count. The uncompressed search file grows from 8,149 to 8,243 bytes (+94). These are fixture measurements only.
 
 `tools/extract/search.ts` reads back the files the extraction has just written and writes `data/search.<hash>.json` (`SearchFile`), which the field loads on its first use from any page (`docs/ui.md` section 6.4). It reads no game file of its own and names only string IDs the other files ship, so the browser builds its MiniSearch index from the page's own string table, in any locale. The rules are in `tools/extract/search-index.ts`, which has no Node imports so the browser tests build their indexes with it.
 

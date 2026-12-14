@@ -1,4 +1,5 @@
 import { Array as Arr, Schema } from "effect";
+import { GearFacts } from "./gear.ts";
 
 export const RegionId = Schema.String.pipe(Schema.brand("RegionId"));
 export type RegionId = typeof RegionId.Type;
@@ -1636,6 +1637,7 @@ export type SearchQuest = typeof SearchQuest.Type;
 // `category` to `expansion` come from the item tooltips (absent before 2026-12-11): a diagram's
 // level and set are its crafted item's, and a name several items share takes the widest levels.
 export const SearchItem = Schema.Struct({
+  gear: Schema.optionalKey(GearFacts),
   nameStringId: StringId,
   icon: Schema.optionalKey(ItemIconFile),
   quality: Schema.optionalKey(ItemQuality),
