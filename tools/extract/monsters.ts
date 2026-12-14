@@ -775,11 +775,9 @@ function spawnDrops(
 // below is 300 (docs/data-sources.md, Monsters, Spawn limit).
 const RESPAWNS_LIMIT = 1000;
 
-// One entry per joined entry, in definition-name order: the templates' level range and their
-// summed `totalSpawnLimit`, when every creature of the entry stores one, or `respawns` when one
-// stores at least `RESPAWNS_LIMIT`, and their traits.
+// Communities store timetable quantities, so only an encounter's `totalSpawnLimit` can mean respawns.
 function entriesOf(
-  creatures: ReadonlyArray<SpawnCreature>,
+  draft: SpawnDraft,
   join: JoinTemplate,
   carried: (item: string) => ItemId | undefined,
   drops: SpawnDrops | undefined,
@@ -788,7 +786,7 @@ function entriesOf(
   readonly placements: ReadonlyArray<Omit<Placement, "encounter">>;
 } {
   const groups = new Map<string, Array<Member>>();
-  for (const creature of creatures) {
+  for (const creature of draft.creatures) {
     const joined = join(creature.template);
     if (joined === undefined) continue;
     const change = creature.level;
@@ -826,7 +824,9 @@ function entriesOf(
     const shown = known.length === combatants.length && known.length > 0;
     const [level, levelMax] = shown ? [Math.min(...known), Math.max(...known)] : [0, 0];
     const limits = members.map(({ limit }) => limit);
-    const respawns = limits.some((each) => each !== undefined && each >= RESPAWNS_LIMIT);
+    const respawns =
+      draft.source._tag === "Encounter" &&
+      limits.some((each) => each !== undefined && each >= RESPAWNS_LIMIT);
     const limit =
       !respawns && limits.every((each) => each !== undefined)
         ? limits.reduce<number>((sum, each) => sum + (each ?? 0), 0)
@@ -965,7 +965,7 @@ export function resolveSpawns(
 ): ResolvedSpawns {
   const placements: Array<Placement> = [];
   const records = drafts.flatMap((draft) => {
-    const resolved = entriesOf(draft.creatures, join, carried, drops);
+    const resolved = entriesOf(draft, join, carried, drops);
     const [first, ...rest] = resolved.entries;
     if (first === undefined) return [];
     const encounter = draft.source._tag === "Encounter";
