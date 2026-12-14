@@ -1,6 +1,7 @@
 import OlMap from "ol/Map";
 import View from "ol/View";
 import { getCenter } from "ol/extent";
+import DragPan from "ol/interaction/DragPan";
 import { defaults as defaultInteractions } from "ol/interaction/defaults";
 import { shared as iconCache } from "ol/style/IconImageCache";
 import {
@@ -21,6 +22,7 @@ import { MapContext } from "./MapContext.ts";
 import { markMapMilestones } from "./milestones.ts";
 import { addMirrors } from "./mirror.ts";
 import { ZOOM_DURATION_MS } from "./motion.ts";
+import { SmoothDragPan } from "./smooth-drag-pan.ts";
 import {
   coverResolution,
   fitFor,
@@ -87,17 +89,23 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       constrainOnlyCenter: true,
       resolutions: zoomLevels(minResolution, zoomOutLimit(manifest, size)),
     });
+    // WheelZoom drops MouseWheelZoom's 80 ms debounce; zoomDuration keeps dblclick/keys/pinch snappy.
+    const interactions = defaultInteractions({
+      altShiftDragRotate: false,
+      pinchRotate: false,
+      mouseWheelZoom: false,
+      zoomDuration: ZOOM_DURATION_MS,
+    }).extend([new WheelZoom()]);
+    // In DragPan's place: the later interactions see a pointer first, so the order stays.
+    interactions.setAt(
+      interactions.getArray().findIndex((interaction) => interaction instanceof DragPan),
+      new SmoothDragPan(),
+    );
     const created = new OlMap({
       target: element,
       view,
       controls: [],
-      // WheelZoom drops MouseWheelZoom's 80 ms debounce; zoomDuration keeps dblclick/keys/pinch snappy.
-      interactions: defaultInteractions({
-        altShiftDragRotate: false,
-        pinchRotate: false,
-        mouseWheelZoom: false,
-        zoomDuration: ZOOM_DURATION_MS,
-      }).extend([new WheelZoom()]),
+      interactions,
       layers: [...createBaseLayers(props.region, projection)],
     });
     // After the target is set: the fit needs the map's size.
