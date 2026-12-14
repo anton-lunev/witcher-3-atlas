@@ -19,8 +19,10 @@ import {
   onWorld,
   planOutdoor,
   planRegional,
+  withoutBlankLevels,
 } from "./calibration.ts";
 import { controlPointsFor } from "./control-points.ts";
+import { isBlank } from "./downsample.ts";
 
 /** What the tile stage wrote for one region and what its manifest takes from it. */
 export interface RegionTiles {
@@ -59,10 +61,14 @@ function featureBounds(features: ReadonlyArray<Feature>): RegionManifest["bounds
  * without settings is reported as unresolved and gets a box around its
  * features.
  *
+ * A level of a `detail` region whose every tile is blank, black or
+ * transparent, is not published: the game's level 0 of `wyzima_castle` is a
+ * black square.
+ *
  * Adds a source row per layer kind, whose skipped tile files are the planner's
- * `outside-grid` and `outside-lod-range`, then `transparent` for a written
- * layer or `not-extracted` for the planned tiles of a region that is not
- * `detail`. Without a plan every tile file is skipped: as `no-map-settings`
+ * `outside-grid` and `outside-lod-range`, then `blank-level` and `transparent`
+ * for a written layer or `not-extracted` for the planned tiles of a region
+ * that is not `detail`. Without a plan every tile file is skipped: as `no-map-settings`
  * when the region has no settings, otherwise as `no-tile-in-grid`, because no
  * file is inside the grid of a level the layer publishes. Also adds the
  * overview tiles of a written outdoor layer, an encoding row per written
@@ -100,17 +106,27 @@ export async function buildRegionTiles(
       coverage.source({ family, region: region.id, found, emitted, skipped });
     };
     const planned = settings === undefined ? undefined : planners[kind](settings, tiles);
-    const plan =
+    const onTheWorld =
       planned === undefined ? undefined : onWorld(planned, artworkOffsetOf(region.id, kind));
-    if (plan === undefined) {
+    // Only a region whose tiles are decoded checks for blank levels.
+    const { plan, blankTiles } =
+      onTheWorld === undefined || !detail
+        ? { plan: onTheWorld, blankTiles: 0 }
+        : withoutBlankLevels(onTheWorld, (path) => isBlank(textures.read(path).rgba));
+    if (onTheWorld === undefined) {
       const reason = settings === undefined ? "no-map-settings" : "no-tile-in-grid";
       report(0, [{ reason, count: found }]);
       return { layer: { _tag: "Unavailable", kind, reason: "not-in-build" } };
     }
     const outside = [
-      { reason: "outside-grid", count: plan.outsideGrid },
-      { reason: "outside-lod-range", count: plan.outsideLods },
+      { reason: "outside-grid", count: onTheWorld.outsideGrid },
+      { reason: "outside-lod-range", count: onTheWorld.outsideLods },
+      { reason: "blank-level", count: blankTiles },
     ];
+    if (plan === undefined) {
+      report(0, outside);
+      return { layer: { _tag: "Unavailable", kind, reason: "not-in-build" } };
+    }
     if (!detail) {
       report(0, [...outside, { reason: "not-extracted", count: plan.tiles.length }]);
       return { layer: { _tag: "Unavailable", kind, reason: "not-extracted" } };

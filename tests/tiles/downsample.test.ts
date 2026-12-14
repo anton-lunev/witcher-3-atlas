@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { assemble, isTransparent, reduce } from "../../tools/tiles/downsample.ts";
+import { assemble, isBlank, isTransparent, reduce } from "../../tools/tiles/downsample.ts";
 
 const px = (...pixels: ReadonlyArray<readonly [number, number, number, number]>): Uint8Array =>
   Uint8Array.from(pixels.flat());
@@ -31,4 +31,9 @@ test("assemble places four quarters and leaves a missing one transparent", () =>
 test("only an image without any alpha is transparent", () => {
   expect(isTransparent(px(CLEAR, [9, 9, 9, 0]))).toBe(true);
   expect(isTransparent(px(CLEAR, [0, 0, 0, 1]))).toBe(false);
+});
+
+test("an image is blank when every pixel is black or transparent", () => {
+  expect(isBlank(px([0, 0, 0, 255], CLEAR, [8, 8, 8, 255], [200, 0, 0, 0]))).toBe(true);
+  expect(isBlank(px([0, 0, 0, 255], [0, 9, 0, 255]))).toBe(false);
 });

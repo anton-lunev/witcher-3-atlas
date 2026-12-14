@@ -187,6 +187,40 @@ test("tile files that give no plan are skipped as outside every grid", async () 
   });
 });
 
+test("a painted level that is all black is not published, so the next level is the coarsest", async () => {
+  const blackLevel0 = texture(
+    "gameplay/gui_new/maps/fixture_land/level0/tile0x0.jpg",
+    [0, 0, 0, 255],
+  );
+  const root = fixtureGame(undefined, [
+    pinsPart,
+    {
+      ...tilesPart,
+      textures: tilesPart.textures.map((fixture) =>
+        fixture.path === blackLevel0.path ? blackLevel0 : fixture,
+      ),
+    },
+  ]);
+  const target = emptyDir();
+  await runExtract({ gameRoot: root, out: target, detailRegions: ["fixture-land"] });
+  const { manifest, regionDir, coverage } = loadAtlas(target);
+  const [regional, outdoor] = manifest.layers;
+  expect(regional).toMatchObject({
+    _tag: "Available",
+    resolutions: [4],
+    levels: [{ z: 0, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 0 }] }],
+  });
+  expect(outdoor).toMatchObject({ _tag: "Available", resolutions: [8, 4] });
+  if (regional?._tag !== "Available") throw new Error("no regional layer");
+  expect(existsSync(tileFile(regionDir, regional, 0, 0, 0))).toBe(true);
+  expect(existsSync(tileFile(regionDir, regional, 1, 0, 0))).toBe(false);
+  expect(sourceRow(coverage, "regional-tiles", "fixture-land")).toMatchObject({
+    found: 4,
+    emitted: 3,
+    skipped: [{ reason: "blank-level", count: 1 }],
+  });
+});
+
 test("a region without map settings skips its tile files and gets a box around its features", async () => {
   const root = fixtureGame(undefined, [pinsPart, { ...tilesPart, resources: [] }]);
   const target = emptyDir();
