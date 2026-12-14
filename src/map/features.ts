@@ -17,7 +17,7 @@ import Style from "ol/style/Style";
 import { plainGameText } from "../data/names.ts";
 import { markMilestone } from "../lib/milestones.ts";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
-import { type IndoorAt, levelShown } from "../interiors/plans.ts";
+import { type IndoorAt, type LevelBadge, levelShown } from "../interiors/plans.ts";
 import type { Filters } from "../state/preferences.ts";
 import { EMPTY_ALIASES, progressKeyOf, type ProgressAliases } from "../state/feature-progress.ts";
 import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts";
@@ -115,6 +115,8 @@ interface PinLayerState {
   split: number;
   hovered: FeatureLike | undefined;
   indoor: IndoorPins;
+  indoorPins: ReadonlyArray<AtlasFeature> | undefined;
+  indoorLevelOf: IndoorPins["levelOf"] | undefined;
   progress: Progress;
   hasProgress: boolean;
   aliases: ProgressAliases;
@@ -583,6 +585,8 @@ export function createFeatureLayer(
     split: 0,
     hovered: undefined,
     indoor: NO_INDOOR,
+    indoorPins: undefined,
+    indoorLevelOf: undefined,
     progress: EMPTY_PROGRESS,
     hasProgress: false,
     aliases: EMPTY_ALIASES,
@@ -725,6 +729,8 @@ export function setLayerFeatures(
   const source = cluster?.getSource();
   if (state.inventory === features || !cluster || !source) return;
   state.inventory = features;
+  state.indoorPins = undefined;
+  state.indoorLevelOf = undefined;
   state.hovered = undefined;
   state.dataVersion += 1;
   // Detached first, so a kept pin that moves does not recluster the layer.
@@ -901,19 +907,58 @@ export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean):
   recluster(layer);
 }
 
+const sameBadge = (a: LevelBadge | undefined, b: LevelBadge | undefined): boolean =>
+  a === b ||
+  (a !== undefined && b !== undefined && a.number === b.number && a.direction === b.direction);
+
+const indoorPinsOf = (
+  state: PinLayerState,
+  levelOf: IndoorPins["levelOf"],
+): ReadonlyArray<AtlasFeature> => {
+  if (state.indoorPins !== undefined && state.indoorLevelOf === levelOf) return state.indoorPins;
+  const list = state.inventory.filter((feature) => levelOf(feature) !== undefined);
+  state.indoorPins = list;
+  state.indoorLevelOf = levelOf;
+  return list;
+};
+
 export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins): void {
   const state = stateOf(layer);
-  const oldLevels = state.indoor.shown;
+  const prev = state.indoor;
+  const oldLevels = prev.shown;
   if (
-    state.indoor.levelOf === indoor.levelOf &&
-    state.indoor.allLevels === indoor.allLevels &&
+    prev.levelOf === indoor.levelOf &&
+    prev.allLevels === indoor.allLevels &&
     (oldLevels === indoor.shown ||
       (oldLevels.size === indoor.shown.size &&
         Array.from(oldLevels).every(([plan, level]) => indoor.shown.get(plan) === level)))
   )
     return;
+  const prevPins = indoorPinsOf(state, prev.levelOf);
+  const nextPins = prev.levelOf === indoor.levelOf ? prevPins : indoorPinsOf(state, indoor.levelOf);
   state.indoor = indoor;
-  recluster(layer);
+  const affected =
+    prev.levelOf === indoor.levelOf ? nextPins : Array.from(new Set([...prevPins, ...nextPins]));
+  let hiddenChanged = false;
+  let badgeChanged = false;
+  for (let i = 0; i < affected.length; i++) {
+    const feature = affected[i];
+    if (feature === undefined) continue;
+    const before = levelShown(prev.levelOf(feature), prev.shown);
+    const after = levelShown(indoor.levelOf(feature), indoor.shown);
+    const beforeHidden = !prev.allLevels && before.hidden;
+    const afterHidden = !indoor.allLevels && after.hidden;
+    if (beforeHidden !== afterHidden) {
+      hiddenChanged = true;
+      break;
+    }
+    if (!sameBadge(before.badge, after.badge)) badgeChanged = true;
+  }
+  if (hiddenChanged) recluster(layer);
+  else if (badgeChanged) {
+    state.dataVersion += 1;
+    layer.changed();
+  }
 }
 
 export function setLayerSplitResolution(layer: VectorLayer<Cluster>, resolution: number): void {

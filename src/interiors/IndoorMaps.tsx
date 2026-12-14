@@ -180,6 +180,7 @@ export function IndoorMaps(props: {
   }, [map, overlay]);
 
   const floor = search.floor;
+  const lastShown = useRef<ReadonlyMap<InteriorId, number>>(new Map());
   useEffect(() => {
     const levelsOf = (drawn: (plan: Plan) => boolean) =>
       new Map<InteriorId, number>(
@@ -188,7 +189,15 @@ export function IndoorMaps(props: {
     // The overlay gets every plan it may draw and applies the zoom limits on each frame, so a plan
     // appears during a zoom, not after it; the pins hide by the plans drawn once the view settles.
     overlay.show(levelsOf(drawnBy(index, asked, true, true, on, hidden)), focus?.id);
-    setShownLevels(levelsOf(drawnBy(index, asked, caves, buildings, on, hidden)));
+    const nextShown = levelsOf(drawnBy(index, asked, caves, buildings, on, hidden));
+    const prevShown = lastShown.current;
+    const sameShown =
+      prevShown.size === nextShown.size &&
+      Array.from(prevShown).every(([plan, lvl]) => nextShown.get(plan) === lvl);
+    if (!sameShown) {
+      lastShown.current = nextShown;
+      setShownLevels(nextShown);
+    }
     setFocused(focus?.id);
   }, [
     overlay,
@@ -269,18 +278,23 @@ export function IndoorMaps(props: {
     // view lands, the panels over the map change, or the pins load or change.
     let side = 0;
     let room: ReadonlyArray<number> | undefined;
+    let wide = 0;
+    let tall = 0;
     let lastSpot = "";
     const place = (choose: boolean) => {
       const panel = beside.current;
       const size = map.getSize();
       if (panel === null || size === undefined) return;
       const [width = 0, height = 0] = size;
-      // Avoid layout reads on every frame during a pan or zoom; refresh covered room at rest.
+      // Avoid layout reads on every frame during a pan or zoom; refresh covered room and panel size at rest.
       const currentRoom = choose || room === undefined ? (room = coveredRoom(map)) : room;
       const [top = 0, right = 0, bottom = 0, left = 0] = currentRoom;
       const [minX = 0, maxY = 0] = map.getPixelFromCoordinate([extent[0], extent[1]]) ?? [];
       const [maxX = 0, minY = 0] = map.getPixelFromCoordinate([extent[2], extent[3]]) ?? [];
-      const { offsetWidth: wide, offsetHeight: tall } = panel;
+      if (choose || (wide === 0 && tall === 0)) {
+        wide = panel.offsetWidth;
+        tall = panel.offsetHeight;
+      }
       const clamp = (value: number, low: number, high: number) =>
         Math.max(low, Math.min(value, high));
       const middleX = (minX + maxX - wide) / 2;
