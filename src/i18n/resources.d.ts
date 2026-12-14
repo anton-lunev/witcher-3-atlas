@@ -212,7 +212,7 @@ export default interface Resources {
       "pinCount_other": "{{number}} pins",
       "pinToggle": "{{name}} pin filter ({{id}})",
       "placeNames": "Show place names",
-      "reset": "Reset",
+      "reset": "Reset filters",
       "showAll": "Show all",
       "showCounts": "Show counts",
       "showing": "{{visible}} of {{total}} shown"

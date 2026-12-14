@@ -638,6 +638,8 @@ test("the bridge lists every legend control, the journal sections and Map layers
   await expect
     .poll(() => onPage().find((entry) => entry.label === en.filters.actions)?.buttons)
     .toEqual([en.filters.showAll, en.filters.hideAll, en.filters.reset, en.filters.hideCounts]);
+  // The command says what it resets, as it sits beside Progress settings (docs/ui.md 6.5).
+  expect(en.filters.reset).toBe("Reset filters");
   await act({ ref: en.filters.actions, action: "setOpen", args: [false] });
   await showTab("quests");
   expectNames(en.quests.journalGroups);
