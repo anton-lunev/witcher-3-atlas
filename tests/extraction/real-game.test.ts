@@ -626,7 +626,7 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       { family: "pins", region: "velen-novigrad", found: 419, emitted: 419, skipped: [] },
       { family: "pins", region: "vizima", found: 1, emitted: 1, skipped: [] },
       { family: "pins", region: "white-orchard", found: 43, emitted: 43, skipped: [] },
-      { family: "strings", found: 5950, emitted: 5950, skipped: [] },
+      { family: "strings", found: 5971, emitted: 5971, skipped: [] },
     ]);
     const art = ["bestiary-art", "gwent-art", "item-icons", "quest-items"];
     // With Velen and Novigrad in detail; every picture a card or a shown item names decodes.
@@ -696,7 +696,9 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
     // tooltips' and the Gwent cards' words. Since 2026-12-10 also 375 names of the creatures and
     // people whose drops the loot file lists, 171 of the bestiary's entries, families, signs,
     // traits and contracts, 68 of the game's interface texts, and 68 more item and quest names.
-    expect(Object.keys(strings.strings)).toHaveLength(5950);
+    // Since 2026-12-14 also 21 stat names the item details and loot name (attack power versus a
+    // monster kind, sign intensity, durability), from the abilities the scripts add to gear.
+    expect(Object.keys(strings.strings)).toHaveLength(5971);
     expect(strings.strings).toMatchObject({
       "1079710": "Downwarren",
       "1079778": "Velen - No Man's Land",
