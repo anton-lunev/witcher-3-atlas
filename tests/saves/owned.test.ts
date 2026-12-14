@@ -45,6 +45,7 @@ test("learned formulas and diagrams count as owned without adding copies", () =>
   expect(owned.get(id("Fixture herb"))).toStrictEqual({ carried: 7, stash: 2, equipped: false });
   expect(owned.get(id("Fixture armour"))).toStrictEqual({ carried: 1, stash: 0, equipped: true });
   expect(owned.has(id("Recipe for decoy"))).toBe(false);
+  expect(owned.has(id("Horse schematic"))).toBe(false);
 });
 
 test("learning a recipe keeps its copies and carries through to a shared name", () => {

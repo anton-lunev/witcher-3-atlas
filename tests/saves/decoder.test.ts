@@ -332,6 +332,7 @@ describe("a damaged save is corrupt", () => {
     ],
     [{ _tag: "RecipeCount", count: 2 }, /^alchemyRecipes lists 2 recipes in 2 bytes$/],
     [{ _tag: "RecipeCount", count: 0 }, /^alchemyRecipes lists 0 recipes in 2 bytes$/],
+    [{ _tag: "RecipeType" }, /^alchemyRecipes has type Bool, expected array:2,0,CName$/],
     [{ _tag: "RecipeNameZero" }, /^the name index 0 is outside the string table$/],
   ])("rejects a damaged recipe list (%j)", (fault, reason) => {
     const error = corrupt(decode({ alchemyRecipes: ["Recipe for fixture tonic"], fault }));

@@ -710,8 +710,11 @@ function readKnownRecipes(tree: SaveTree, stream: number | undefined): ReadonlyA
   const end = stream + tree.size(stream);
   const recipes: Array<string> = [];
   for (const name of ["alchemyRecipes", "craftingSchematics"]) {
-    const at = findProperty(tree, stream, end, name, "array:2,0,CName");
+    const at = findProperty(tree, stream, end, name, undefined);
     if (at === undefined) continue;
+    const type = tree.nameAt(at + 6);
+    if (type !== "array:2,0,CName")
+      reader.fail(`${name} has type ${type}, expected array:2,0,CName`, at);
     const start = at + 12;
     const size = reader.u32(at + 8);
     if (size < 4 || start + size > end) reader.fail(`${name} runs past its entity`, at);

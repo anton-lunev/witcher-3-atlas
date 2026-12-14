@@ -23,6 +23,7 @@ export type SaveFault =
   | { readonly _tag: "DuplicateVariable" }
   | { readonly _tag: "ItemCount"; readonly count: number }
   | { readonly _tag: "RecipeCount"; readonly count: number }
+  | { readonly _tag: "RecipeType" }
   | { readonly _tag: "RecipeNameZero" }
   | { readonly _tag: "ItemTrailer" }
   | { readonly _tag: "SlotCount"; readonly count: number }
@@ -385,7 +386,7 @@ function recipeProperty(
     writer.u32(fault._tag === "RecipeCount" ? fault.count : items.length);
     for (const item of items) writer.u16(fault._tag === "RecipeNameZero" ? 0 : names.id(item));
   });
-  return porp(names, name, "array:2,0,CName", value);
+  return porp(names, name, fault._tag === "RecipeType" ? "Bool" : "array:2,0,CName", value);
 }
 
 // The world's entity stores: a PORP the scan must pass over, then the player with the level
@@ -428,13 +429,12 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
     });
   }
   if (spec.horse !== undefined) {
-    const abilities = porp(
-      names,
-      "horseAbilities",
-      "array:2,0,CName",
-      build((value) => value.u32(0)),
+    const properties = build((writer) =>
+      writer
+        .bytes(porp(names, "horseAbilities", "array:2,0,CName", u32Value(0)))
+        .bytes(recipeProperty(names, "craftingSchematics", ["Horse schematic"], NO_FAULT)),
     );
-    stores.push({ kind: "SS", payload: entityStore(spec, names, abilities, spec.horse) });
+    stores.push({ kind: "SS", payload: entityStore(spec, names, properties, spec.horse) });
   }
   return stores;
 }
