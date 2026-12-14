@@ -289,8 +289,13 @@ describe.each([
     await openApp(`/fixture-land?x=0&y=0&res=0.5&sel=${POST}`);
     const deselect = card().getByRole("button", { name: en.feature.close });
     await expect.element(deselect).toBeVisible();
-    deselect.element().focus();
+    card().getByRole("button", { name: en.share.place }).element().focus();
+    await userEvent.tab();
+    await expect.element(deselect).toHaveFocus();
+    const tip = page.getByRole("tooltip", { name: en.feature.close, exact: true });
+    await expect.element(tip).toBeVisible();
     await userEvent.keyboard("{Escape}");
+    await expect.element(tip).not.toBeInTheDocument();
     await expect.element(card()).not.toBeInTheDocument();
     await expect.poll(() => new URLSearchParams(location.search).get("sel")).toBeNull();
     await filtersTab().click();

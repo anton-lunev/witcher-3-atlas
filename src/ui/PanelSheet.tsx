@@ -52,7 +52,9 @@ export function PanelSheet(props: PanelSheetProps): ReactNode {
           const own = target.closest('[role="dialog"]');
           if (
             !isDismissKey(event.nativeEvent) ||
-            event.currentTarget.querySelector('[role="tooltip"][data-open]') !== null ||
+            // A focused card action closes with its card. Other tooltips take Escape first.
+            (target.closest("[data-card-header-actions]") === null &&
+              event.currentTarget.querySelector('[role="tooltip"][data-open]') !== null) ||
             props.onEscape === undefined ||
             own !== event.currentTarget ||
             target.closest(

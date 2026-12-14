@@ -242,6 +242,10 @@ test("the region name opens a menu of every region, the current one marked, that
     await expect
       .element(page.getByRole("menuitem", { name: "Fixture Land" }))
       .toHaveAttribute("aria-current", "page");
+    // The menu lies over the map in the panels' glass (docs/ui.md 4.2).
+    const menu = page.getByRole("menu").element();
+    expect(menu.matches(".w3-frame.w3-glass")).toBe(true);
+    expect(getComputedStyle(menu).backdropFilter).toBe("blur(8px)");
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();

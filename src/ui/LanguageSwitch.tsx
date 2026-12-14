@@ -92,7 +92,7 @@ export function LanguageSwitch(props: {
                 value={tag}
                 lang={tag}
                 closeOnSelect
-                className={menuItem({ kind: "locale", size: "row" })}
+                className={menuItem({ kind: "locale", size: "control" })}
               >
                 <span className="flex-1">{localeName(tag)}</span>
                 <MenuItemIndicator>

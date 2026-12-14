@@ -657,3 +657,39 @@ test("changing the selected item keeps a scrolled list in place", async () => {
   await expect.element(first).not.toHaveAttribute("aria-current");
   expect(tab.scrollTop).toBe(before);
 });
+
+test.each([
+  [1440, 900],
+  [390, 844],
+  [320, 640],
+])("at %i × %i px a filled level range keeps a caption over each end", async (width, height) => {
+  await page.viewport(width, height);
+  await openRegion("/fixture-land");
+  await openTab();
+  const ends = [
+    [en.items.browse.levelFrom, "5"],
+    [en.items.browse.levelTo, "12"],
+  ] as const;
+  for (const [name, value] of ends) await panel().getByRole("textbox", { name }).fill(value);
+  await document.fonts.ready;
+  const boxes = ends.map(([name]) => {
+    const caption = panel().getByText(name, { exact: true });
+    const field = panel().getByRole("textbox", { name }).element().parentElement!;
+    return {
+      caption,
+      captionBox: caption.element().getBoundingClientRect(),
+      field: field.getBoundingClientRect(),
+    };
+  });
+  for (const { caption, captionBox, field } of boxes) {
+    await expect.element(caption).toBeVisible();
+    expect(Math.abs(captionBox.left - field.left)).toBeLessThanOrEqual(0.5);
+    expect(captionBox.bottom).toBeLessThanOrEqual(field.top + 0.5);
+    expect(field.top - captionBox.top).toBeLessThanOrEqual(28);
+  }
+  const [from, to] = boxes;
+  expect(Math.abs(from!.captionBox.top - to!.captionBox.top)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(from!.field.top - to!.field.top)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(from!.field.height - to!.field.height)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(from!.field.width - to!.field.width)).toBeLessThanOrEqual(0.5);
+});

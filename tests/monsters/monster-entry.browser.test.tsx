@@ -236,6 +236,12 @@ test("focus previews the row, keyboard opening traps focus and Escape goes back 
   await userEvent.keyboard("{Tab}");
   await expect.element(button(full.copy)).toHaveFocus();
   const back = vi.spyOn(router.history, "back");
+  // Reached by Tab, Copy link shows its tooltip, which takes the first Escape (docs/ui.md 6.8).
+  const tip = page.getByRole("tooltip", { name: full.copy, exact: true });
+  await expect.element(tip).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(tip).not.toBeInTheDocument();
+  await expect.element(button(full.copy)).toHaveFocus();
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => param("entity")).toBeNull();
   expect(back).toHaveBeenCalledOnce();
@@ -310,6 +316,12 @@ test("Escape dismisses the picture and manual copy one layer at a time", async (
   await userEvent.keyboard("{Escape}");
   await expect.element(button(full.copy)).toHaveFocus();
   expect(location.pathname).toBe(`/${entity}`);
+  // Focus back on Copy link by the keyboard shows its tooltip, the next layer Escape closes.
+  const tip = page.getByRole("tooltip", { name: full.copy, exact: true });
+  await expect.element(tip).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(tip).not.toBeInTheDocument();
+  await expect.element(button(full.copy)).toHaveFocus();
   await userEvent.keyboard("{Escape}");
   await expect.element(open()).toHaveFocus();
   expect(param("entity")).toBeNull();
@@ -468,7 +480,7 @@ test.each([
     const body = dialog().element().querySelector<HTMLElement>(".w3-scroll")!;
     near(body.getBoundingClientRect().top, title.bottom);
     const header = dialog().getByRole("heading", { name: wolf }).element().parentElement!;
-    expect(header.querySelector(".w3-frame")).toBeNull();
+    expect(header.querySelector(".w3-frame:not([role=tooltip])")).toBeNull();
     expect(getComputedStyle(header).borderBottomWidth).toBe("0px");
     expect(getComputedStyle(dialog().element()).backdropFilter).toBe("none");
     expect(getComputedStyle(header.parentElement!).backgroundColor).toBe("rgb(14, 13, 12)");

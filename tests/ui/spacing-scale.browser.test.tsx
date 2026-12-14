@@ -18,6 +18,7 @@ const INSET = 8;
 const TOOLS = 6;
 const BLOCK = 10;
 const RULE = 4;
+const HEADING = 4;
 const CONTENT = "h2, h3, p.w3-type-counter, ul";
 
 beforeEach(async () => {
@@ -134,7 +135,11 @@ test.each(TABS)(
     const rows = rowsOf(tools);
     rows.slice(1).forEach((row, index) => {
       const bottom = Math.max(...(rows[index] ?? []).map((tool) => box(tool).bottom));
-      const top = box(row[0] ?? panel).top;
+      // A level field's caption sits one heading gap above it and starts the row (docs/ui.md 6.25).
+      const caption = row[0]?.parentElement?.previousElementSibling;
+      const captioned = caption?.matches("span[aria-hidden=true]") === true;
+      if (captioned) near(box(row[0]!).top - box(caption!).bottom, HEADING, "caption gap");
+      const top = box(captioned ? caption! : (row[0] ?? panel)).top;
       const gap = ruledBetween(panel, bottom, top) ? 2 * RULE + 1 : TOOLS;
       near(top - bottom, gap, `gap above ${row[0]?.textContent}`);
     });
@@ -600,7 +605,9 @@ test("touch fields, selects and check rows in every tab have room for their labe
 
 for (const [width, height, size] of [
   [1440, 900, 40],
+  [1280, 720, 40],
   [390, 844, 44],
+  [320, 640, 44],
 ] as const) {
   test.each(["en", "ru"] as const)(
     `Filters keeps one row of tools over its rule and one row in its footer at ${width} px in %s`,
@@ -614,7 +621,9 @@ for (const [width, height, size] of [
       await openApp("/fixture-land");
       const panel = await openTab(en.filters.heading);
       if (size === 44) {
-        page.getByRole("button", { name: en.layout.handle }).element().focus();
+        const handle = page.getByRole("button", { name: en.layout.handle });
+        await expect.element(handle).toBeVisible();
+        handle.element().focus();
         await userEvent.keyboard("{End}");
         await atRest(page.getByRole("dialog", { name: en.layout.panels }).element());
       }
@@ -662,6 +671,7 @@ for (const [width, height, size] of [
       expect(controls).toHaveLength(3);
       for (const control of [...topControls, ...controls]) {
         near(box(control).height, size, control.textContent);
+        if (size === 44) expect(box(control).width, control.textContent).toBeGreaterThanOrEqual(44);
         expect(control.scrollWidth).toBeLessThanOrEqual(control.clientWidth);
         if (control.matches("button")) {
           const style = getComputedStyle(control);
@@ -670,7 +680,8 @@ for (const [width, height, size] of [
         }
       }
       await actions.click();
-      for (const name of [labels.filters.showAll, labels.filters.hideAll, labels.filters.reset]) {
+      const reset = locale === "ru" ? "Сбросить фильтры" : "Reset filters";
+      for (const name of [labels.filters.showAll, labels.filters.hideAll, reset]) {
         const item = page.getByRole("menuitem", { name, exact: true });
         await expect.element(item).toBeVisible();
         near(box(item.element()).height, size, name);
@@ -700,9 +711,10 @@ test.each([
   near(box(section).left - box(aside).left, BLOCK, "side panel inset");
 });
 
-// One popup frame for every list; row heights stay per list until the owner picks one (S4 plan).
+// One popup frame for every list; every row is a control's height but the region menu's (owner,
+// 2026-12-14, menu row height A).
 test.each([
-  ["desktop", { region: 48, language: 32, actions: CONTROL, option: CONTROL }],
+  ["desktop", { region: 48, language: CONTROL, actions: CONTROL, option: CONTROL }],
   ["touch", { region: 48, language: 44, actions: 44, option: 44 }],
 ] as const)("every list opens in one frame with its own row height on %s", async (mode, rows) => {
   if (mode === "touch") await touch();

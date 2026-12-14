@@ -158,7 +158,7 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
   await expect.element(help.getByText("Q", { exact: true })).toBeVisible();
   await expect.element(help).toHaveFocus();
   await expect.element(help.getByText(en.shortcuts.help, { exact: true })).toBeVisible();
-  await expect.element(help.getByText(/filter.*phone/i)).toBeVisible();
+  await expect.element(help.getByText(en.shortcuts.filters, { exact: true })).toBeVisible();
   const url = location.search;
   await userEvent.keyboard("lqf/? {Control>}k{/Control}");
   await expect.element(help).toHaveFocus();
@@ -191,6 +191,9 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.element(map()).toHaveFocus();
   expect(param("sel")).toBe(MOUTH);
+  await expect
+    .element(page.getByRole("tab", { name: en.filters.heading }))
+    .toHaveAttribute("aria-expanded", "true");
 });
 
 test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls name only those", async () => {
@@ -232,6 +235,9 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   await expect.element(zoomOut).toHaveAttribute("title", en.overview.zoomOut);
   await expect.element(helpButton).toHaveAttribute("title", en.shortcuts.open);
   await expect.element(mark).not.toHaveAttribute("aria-keyshortcuts");
+  await expect
+    .element(page.getByRole("tab", { name: en.filters.heading }))
+    .not.toHaveAttribute("aria-keyshortcuts");
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "Control+K");
   blur();
   await userEvent.keyboard("/?");
@@ -250,12 +256,45 @@ test("a stored choice of off is read when the page opens", async () => {
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "Control+K");
 });
 
+test("from 64 rem F opens and closes the left panel on its Filters tab, which names the key", async () => {
+  await open("/fixture-land?x=-100&y=-150&res=0.5");
+  const filters = page.getByRole("tab", { name: en.filters.heading });
+  const quests = page.getByRole("tab", { name: en.quests.heading });
+  await expect.element(filters).toHaveAttribute("aria-keyshortcuts", "F");
+  await quests.click();
+  await expect.element(quests).toHaveAttribute("aria-expanded", "true");
+  blur();
+  await userEvent.keyboard("f");
+  await expect.element(filters).toHaveAttribute("aria-expanded", "true");
+  await userEvent.keyboard("f");
+  await expect.element(filters).toHaveAttribute("aria-expanded", "false");
+  await expect.element(page.getByRole("tabpanel")).not.toBeInTheDocument();
+  await field().click();
+  await userEvent.keyboard("f");
+  await expect.element(field()).toHaveValue("f");
+  await expect.element(filters).toHaveAttribute("aria-expanded", "false");
+});
+
 test("desktop F leaves the phone sheet at its peek when the viewport narrows", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await userEvent.keyboard("f");
   await page.viewport(390, 844);
   const handle = page.getByRole("button", { name: en.layout.handle });
   await expect.element(handle).toHaveAttribute("data-snap-point", "6.5rem");
+});
+
+test("one Escape from a focused header icon dismisses the card and returns focus to the map", async () => {
+  await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
+  const close = card().getByRole("button", { name: en.feature.close });
+  await expect.element(close).toBeVisible();
+  close.element().focus();
+  await userEvent.tab({ shift: true });
+  const copy = card().getByRole("button", { name: en.share.place });
+  await expect.element(copy).toHaveFocus();
+  await expect.element(page.getByRole("tooltip", { name: en.share.place })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(card()).not.toBeInTheDocument();
+  await expect.element(map()).toHaveFocus();
 });
 
 test("deselecting a place with the keyboard returns focus to the map", async () => {

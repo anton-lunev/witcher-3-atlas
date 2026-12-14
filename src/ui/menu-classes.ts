@@ -25,8 +25,8 @@ export const menuItem = cva(
         locale: `gap-2.5 text-w3-text w3-type-row hover:text-w3-bright ${HIGHLIGHT}`,
         place: `w3-sel-map ${CONTROL_GAP} bg-w3-list-band py-1 w3-type-row hover:bg-w3-row-hover hover:text-w3-bright aria-[current=page]:text-w3-bright data-[highlighted]:after:visible`,
       },
+      // Every menu row is a control's height; the region menu keeps its 48 px hub art (docs/ui.md §6.3).
       size: {
-        row: "min-h-8 pointer-coarse:min-h-11",
         control: CONTROL_SIZE,
         touch: "min-h-11",
         region: "min-h-12",

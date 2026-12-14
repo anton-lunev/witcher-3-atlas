@@ -349,3 +349,17 @@ test.each([
     expect(Number.parseFloat(getComputedStyle(tab).fontSize)).toBeCloseTo(size * 0.8, 1);
   }
 });
+
+test("the desktop language menu's rows are 40 px, as the other control-height menu rows", async () => {
+  await open();
+  await trigger("English", en.language.choose).click();
+  const items = page.getByRole("menuitemradio");
+  await expect.element(items.first()).toBeVisible();
+  for (const item of items.elements())
+    expect(
+      Math.abs(item.getBoundingClientRect().height - 40),
+      item.textContent,
+    ).toBeLessThanOrEqual(0.5);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(items.first()).not.toBeInTheDocument();
+});

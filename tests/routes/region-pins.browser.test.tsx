@@ -269,7 +269,8 @@ test("the filter panel shows game names and regional counts for individual pin t
   // On a desktop the legend folds away under its own toggle, and stays as it was left.
   const toggle = page.getByRole("tab", { name: en.filters.heading });
   await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
-  expect(toggle.element().hasAttribute("aria-keyshortcuts")).toBe(false);
+  // F toggles it on desktop too (docs/ui.md 6.5).
+  expect(toggle.element().getAttribute("aria-keyshortcuts")).toBe("F");
   await toggle.click();
   await expect
     .element(page.getByRole("tabpanel", { name: en.filters.heading }))

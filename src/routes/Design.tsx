@@ -585,7 +585,6 @@ function FieldBoxes(): ReactNode {
 function MenuBoxes(): ReactNode {
   const { t } = useTranslation();
   const samples = [
-    { kind: "locale", size: "row", label: t("language.heading") },
     { kind: "command", size: "control", label: t("filters.showAll") },
     { kind: "option", size: "touch", label: t("save.manualOnly") },
     { kind: "place", size: "region", label: t("design.sampleLabel") },

@@ -116,13 +116,13 @@ export function BestiaryBrowser(props: {
             <div className="grid min-w-0 grid-cols-2 gap-w3-tools">
               <LevelBound
                 label={t("monster.browse.levelFrom")}
-                placeholder={t("items.browse.levelFrom")}
+                caption={t("items.browse.levelFrom")}
                 value={from}
                 onChange={setFrom}
               />
               <LevelBound
                 label={t("monster.browse.levelTo")}
-                placeholder={t("items.browse.levelTo")}
+                caption={t("items.browse.levelTo")}
                 value={to}
                 onChange={setTo}
               />
@@ -158,14 +158,14 @@ export function BestiaryBrowser(props: {
 
 function LevelBound(props: {
   readonly label: string;
-  readonly placeholder: string;
+  readonly caption: string;
   readonly value: number | null;
   readonly onChange: (value: number | null) => void;
 }): ReactNode {
   return (
     <NumberField
       label={props.label}
-      placeholder={props.placeholder}
+      caption={props.caption}
       value={props.value}
       min={0}
       className="min-w-0"
