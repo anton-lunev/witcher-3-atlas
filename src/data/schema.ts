@@ -1409,6 +1409,7 @@ export const MonsterSpawn = Schema.Struct({
   availability: MerchantAvailability,
   // The nest pin that links the encounter.
   nest: Schema.optionalKey(FeatureId),
+  guards: Schema.optionalKey(Schema.NonEmptyArray(FeatureId)),
   expansion: Expansion,
   source: MonsterSource,
 });

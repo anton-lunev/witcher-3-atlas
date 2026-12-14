@@ -14,7 +14,7 @@ import { ActionRow } from "../ui/ActionRow.tsx";
 import { PANEL_GLASS, PANEL_STACK } from "../ui/classes.ts";
 import { listRow } from "../ui/ListRow.tsx";
 import { ItemIcon, QUALITY } from "../ui/ItemList.tsx";
-import { entryLevel, levelLabel, weaknessItems, signName } from "./model.ts";
+import { entryLevel, monsterLevelText, weaknessItems, signName } from "./model.ts";
 import { MonsterIcon } from "./MonsterIcon.tsx";
 import { Resistances } from "./Resistances.tsx";
 import { healthLabel, places, useTraitNames } from "./traits.ts";
@@ -35,11 +35,7 @@ export function BestiaryRow(props: {
 }): ReactNode {
   const { entry, name } = props;
   const { t, i18n } = useTranslation();
-  const level = entryLevel(entry);
-  const label =
-    level === undefined
-      ? t("monster.browse.levelUnknown")
-      : t("monster.level", { level: levelLabel(level, t, i18n.language) });
+  const label = monsterLevelText(entryLevel(entry), t, i18n.language);
   const [open, setOpen] = useState(false);
   const info = useRef<HTMLButtonElement>(null);
   const row = useRef<HTMLDivElement>(null);

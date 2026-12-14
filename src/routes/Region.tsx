@@ -106,13 +106,12 @@ import { MapInteractions } from "../map/MapInteractions.tsx";
 import { zoomBy } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
 import { monsterPinArt, monsterViewArt } from "../map/monsters.ts";
-import { MonsterCard } from "../monsters/MonsterCard.tsx";
+import { NestMonsters } from "../monsters/NestMonsters.tsx";
 import { useEntityKeys } from "../seo/entity-keys.ts";
 import { releaseServerEntry } from "../seo/server-entry.ts";
 import { rememberEntityRegion } from "../seo/site-rewrite.ts";
 import { MonsterView } from "../monsters/MonsterView.tsx";
 import { OpenMonster } from "../monsters/open-monster.ts";
-import { NestMonsters } from "../monsters/NestMonsters.tsx";
 import { spawnTitle, useMonsters } from "../monsters/useMonsters.ts";
 import { MonsterFilters } from "../ui/MonsterFilters.tsx";
 import { layerExtent } from "../map/region.ts";
@@ -233,6 +232,10 @@ const LazyMerchantDetails = lazy(() =>
 const LazyContainerContents = lazy(() =>
   loadItemPanels().then((mod) => ({ default: mod.ContainerContents })),
 );
+const LazyTreasureGuardians = lazy(() =>
+  loadItemPanels().then((mod) => ({ default: mod.TreasureGuardians })),
+);
+const LazyMonsterCard = lazy(() => loadItemPanels().then((mod) => ({ default: mod.MonsterCard })));
 const LazyPanelSheet = lazy(() => loadPanelSheet().then((Sheet) => ({ default: Sheet })));
 
 function RegionPanelSheet(props: PanelSheetProps): ReactNode {
@@ -1705,12 +1708,14 @@ function RegionPage(): ReactNode {
       }
     />
   );
+  const guardians =
+    selected?.pinType === "BossAndTreasure"
+      ? (monsters.file?.spawns.filter((spawn) => spawn.guards?.includes(selected.id)) ?? [])
+      : [];
+  const hasDetails =
+    vendor !== undefined || catalog.wantsContainer || plant !== undefined || guardians.length > 0;
   const otherDetails =
-    vendor === undefined &&
-    !catalog.wantsContainer &&
-    plant === undefined &&
-    cardKinds.length === 0 &&
-    setGiven.length === 0 ? null : (
+    !hasDetails && cardKinds.length === 0 && setGiven.length === 0 ? null : (
       <>
         {setGiven.length === 0 ? null : (
           <Suspense fallback={null}>
@@ -1723,9 +1728,17 @@ function RegionPage(): ReactNode {
             card={namedItemText(strings, itemName) ?? t("items.unnamed")}
           />
         )}
-        {vendor === undefined && !catalog.wantsContainer && plant === undefined ? null : (
-          <div data-details className="mt-4 grid gap-2 px-3.5 text-w3-body w3-type-counter">
+        {!hasDetails ? null : (
+          <div data-details className="mt-4 grid gap-w3-block px-3.5 text-w3-body w3-type-counter">
             <Suspense fallback={null}>
+              {guardians.length === 0 || monsters.index === undefined ? null : (
+                <LazyTreasureGuardians
+                  spawns={guardians}
+                  index={monsters.index}
+                  strings={strings}
+                  onSelect={(linked) => selectPin(linked)}
+                />
+              )}
               {vendor === undefined ? null : (
                 <LazyMerchantDetails
                   merchant={vendor}
@@ -1752,15 +1765,17 @@ function RegionPage(): ReactNode {
   const nestSpawns = monsters.nestSpawns(selected?.id);
   const monsterDetails =
     monsters.index === undefined ? null : spawn !== undefined ? (
-      <MonsterCard
-        spawn={spawn}
-        index={monsters.index}
-        strings={strings}
-        known={knownBestiary}
-        unlocked={saveBestiary?.unlocked}
-        playerLevel={saveBestiary?.playerLevel}
-        onShowAll={openMonster}
-      />
+      <Suspense fallback={null}>
+        <LazyMonsterCard
+          spawn={spawn}
+          index={monsters.index}
+          strings={strings}
+          known={knownBestiary}
+          unlocked={saveBestiary?.unlocked}
+          playerLevel={saveBestiary?.playerLevel}
+          onShowAll={openMonster}
+        />
+      </Suspense>
     ) : (
       <NestMonsters
         spawns={nestSpawns}

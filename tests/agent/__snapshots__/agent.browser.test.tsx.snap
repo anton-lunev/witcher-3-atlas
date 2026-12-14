@@ -1,5 +1,13 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`a Guarded Treasure shows its guardians above Contents and an agent opens the spawn 1`] = `
+[
+  "button Open guardian Fixture Wolf (Level 5–7)",
+  "button Open guardian Fixture Wolf (Level 9)",
+  "button Open guardian FixtureDrowner (Level 3)",
+]
+`;
+
 exports[`an agent links the save folder, chooses saves, imports one and reaches every save control > save-controlled place 1`] = `
 [
   "checkbox From your save: Fixture Crossing",

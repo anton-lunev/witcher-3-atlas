@@ -75,6 +75,8 @@ const ACTION_POINT_CLASS = "CActionPoint";
 const COMMUNITY_SUFFIX = ".w2comm";
 const NO_GUID = "00000000-00000000-00000000-00000000";
 const ROUND_ACROSS = 10;
+const GUARDIAN_METRES = 50;
+const GUARDIAN_SPREAD_METRES = 10;
 
 const decodePosition = Schema.decodeSync(WorldPosition);
 const decodeFeatureId = Schema.decodeSync(FeatureId);
@@ -110,6 +112,7 @@ export interface SpawnDraft {
   readonly tag: string;
   readonly position: WorldPosition;
   readonly across: number;
+  readonly guardBox?: AreaBox;
   readonly creatures: ReadonlyArray<SpawnCreature>;
   readonly phases: ReadonlyArray<SpawnPhase>;
   readonly nest: FeatureId | undefined;
@@ -475,6 +478,7 @@ export function encounterDrafts(
               : tag,
           position: place?.position ?? position,
           across: place === undefined ? (encounter.across ?? 0) : acrossOf(place.box),
+          ...(place === undefined ? {} : { guardBox: place.box }),
           creatures: creaturesOf(named, unnamed),
           // A creature no node names has no path of its own: the encounter's conditions alone.
           phases:
@@ -495,6 +499,9 @@ export function encounterDrafts(
   return { drafts, noPosition, nests: counts, guardAreas: areas };
 }
 
+const contains = (box: AreaBox, { x, y }: WorldPosition): boolean =>
+  x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY;
+
 // Only inside the encounter's box, as `findAreasInEncounter` says: `lw_ga_*` tags repeat in every
 // living-world encounter. The nearest wins, then layer path and chunk order.
 function guardAreaIn(
@@ -506,9 +513,7 @@ function guardAreaIn(
   const distance = (place: GuardAreaPlace): number =>
     Math.hypot(place.position.x - position.x, place.position.y - position.y);
   return places
-    .filter(
-      ({ position: { x, y } }) => x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY,
-    )
+    .filter((place) => contains(box, place.position))
     .toSorted(
       Order.combineAll([
         Order.mapInput(Order.Number, distance),
@@ -849,15 +854,62 @@ export interface ResolvedSpawns {
   }>;
 }
 
+type FloorAt = (position: WorldPosition) => FloorId | undefined;
+
+type GuardRecord = { readonly draft: SpawnDraft; readonly spawn: Pick<MonsterSpawn, "floorId"> };
+
+// A wandering pack's wide area often covers a chest too: the guard area nearest the chest and any
+// within `GUARDIAN_SPREAD_METRES` of it, else the nearest spawns within `GUARDIAN_METRES`.
+function guardsOf(pin: Feature, candidates: ReadonlyArray<GuardRecord>): Array<GuardRecord> {
+  // Squared, so equal distances stay equal ties.
+  const squared = ({ draft: { position } }: GuardRecord): number =>
+    (position.x - pin.position.x) ** 2 + (position.y - pin.position.y) ** 2;
+  const containing = candidates.filter(
+    ({ draft: { guardBox } }) => guardBox !== undefined && contains(guardBox, pin.position),
+  );
+  const pool =
+    containing.length > 0
+      ? containing
+      : candidates.filter((candidate) => squared(candidate) <= GUARDIAN_METRES ** 2);
+  const nearest = Math.min(...pool.map(squared));
+  const limit =
+    containing.length > 0 ? (Math.sqrt(nearest) + GUARDIAN_SPREAD_METRES) ** 2 : nearest;
+  return pool.filter((candidate) => squared(candidate) <= limit);
+}
+
+function guardedTreasures(
+  records: ReadonlyArray<GuardRecord>,
+  pins: ReadonlyArray<Feature>,
+  floorAt: FloorAt | undefined,
+) {
+  const links = new Map<SpawnDraft, [FeatureId, ...Array<FeatureId>]>();
+  for (const pin of pins.toSorted(Order.mapInput(Order.String, (pin: Feature) => pin.id))) {
+    const floorId = pin.floorId ?? floorAt?.(pin.position);
+    const onFloor = (id: FloorId | undefined) =>
+      records.filter(({ spawn }) => spawn.floorId === id);
+    // The chest's own floor first; a guard area's spawn often has no floor where a chest on a ruin's
+    // upper level has one.
+    let guards = guardsOf(pin, onFloor(floorId));
+    if (guards.length === 0 && floorId !== undefined) guards = guardsOf(pin, onFloor(undefined));
+    for (const { draft } of guards) {
+      const ids = links.get(draft);
+      if (ids === undefined) links.set(draft, [pin.id]);
+      else ids.push(pin.id);
+    }
+  }
+  return links;
+}
+
 // The region's spawns from the drafts of every source, sorted by ID. A draft none of whose
 // creatures joins is dropped.
 export function resolveSpawns(
   region: RegionId,
   drafts: ReadonlyArray<SpawnDraft>,
   join: JoinTemplate,
-  floorAt: ((position: WorldPosition) => FloorId | undefined) | undefined,
+  floorAt: FloorAt | undefined,
   carried: (item: string) => ItemId | undefined = () => undefined,
   drops?: SpawnDrops,
+  treasures: ReadonlyArray<Feature> = [],
 ): ResolvedSpawns {
   const placements: Array<Placement> = [];
   const records = drafts.flatMap((draft) => {
@@ -891,6 +943,7 @@ export function resolveSpawns(
       },
     ];
   });
+  const guarded = guardedTreasures(records, treasures, floorAt);
   const groups = new Map<string, Array<(typeof records)[number]>>();
   for (const record of records) {
     const key = `${record.draft.kind}/${encodeTag(record.draft.tag)}`;
@@ -904,10 +957,14 @@ export function resolveSpawns(
       .toSorted(
         Order.mapInput(sourceOrder, (record: (typeof group)[number]) => record.draft.source),
       )
-      .map((record, index) => ({
-        id: decodeFeatureId(group.length > 1 ? `${base}~${index + 1}` : base),
-        ...record.spawn,
-      }));
+      .map((record, index) => {
+        const guards = guarded.get(record.draft);
+        return {
+          id: decodeFeatureId(group.length > 1 ? `${base}~${index + 1}` : base),
+          ...record.spawn,
+          ...(guards === undefined ? {} : { guards }),
+        };
+      });
     spawns.push(...numbered);
     const { kind, tag } = group[0]!.draft;
     if (group.length > 1) collisions.push({ kind, tag, ids: numbered.map(({ id }) => id) });
@@ -927,8 +984,6 @@ export function resolveSpawns(
   };
 }
 
-// Writes the region's `monsters.<hash>.json` and its `monster-spawns`, `monster-community-phases`
-// and `monster-nests` rows.
 export function buildMonsters(
   context: Pick<ExtractContext, "coverage">,
   region: RegionId,
@@ -937,7 +992,7 @@ export function buildMonsters(
     readonly collector: MonsterCollector;
     readonly features: ReadonlyArray<Feature>;
     readonly join: JoinTemplate;
-    readonly floorAt: ((position: WorldPosition) => FloorId | undefined) | undefined;
+    readonly floorAt: FloorAt | undefined;
     // The community entries whose entity joins (`readCommunityMerchants`).
     readonly communities: ReadonlyArray<CommunityMerchant>;
     readonly places: Pick<TagIndex, "find">;
@@ -964,6 +1019,7 @@ export function buildMonsters(
     { places: input.places, layerPoints: collector.actionPoints(), hidden: input.hidden },
     { mapWorld: collector.worldDir, regionWorlds: input.worldDirs },
   );
+  const treasures = input.features.filter(({ pinType }) => pinType === "BossAndTreasure");
   const { spawns, collisions, placements } = resolveSpawns(
     region,
     [...encounters.drafts, ...communities.drafts],
@@ -971,7 +1027,21 @@ export function buildMonsters(
     input.floorAt,
     input.carried,
     input.drops,
+    treasures,
   );
+  const guarded = new Set(spawns.flatMap(({ guards }) => guards ?? []));
+  context.coverage.source({
+    family: "monster-guardians",
+    region,
+    found: treasures.length,
+    emitted: guarded.size,
+    skipped: [
+      {
+        reason: `no guard area and no spawn within ${GUARDIAN_METRES} m`,
+        count: treasures.length - guarded.size,
+      },
+    ],
+  });
   const found = collector.found();
   // Encounters, not pins: one encounter gives a spawn per guard area.
   const fromEncounters = new Set(

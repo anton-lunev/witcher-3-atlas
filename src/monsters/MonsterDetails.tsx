@@ -57,7 +57,7 @@ export function MonsterDetails(props: {
       className="grid gap-w3-block border-t border-w3-frame pt-w3-block"
     >
       <div className="flex flex-row-reverse items-center gap-2">
-        <MonsterIcon file={entry.icon} large />
+        <MonsterIcon file={entry.icon} size="size-12" />
         <div className="grid min-w-0 flex-1 gap-w3-heading">
           <props.Heading className={SECTION_HEADING}>{name}</props.Heading>
           {kind === undefined ? null : <p className={SUB_TEXT}>{kind}</p>}

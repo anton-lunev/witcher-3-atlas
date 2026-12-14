@@ -623,6 +623,8 @@ export default interface Resources {
         "traits": "Traits",
         "where": "Where to find"
       },
+      "guardedBy": "Guarded by",
+      "guardianLink": "Open guardian {{name}} ({{level}})",
       "health": {
         "Essence": "Essence",
         "Vitality": "Vitality"

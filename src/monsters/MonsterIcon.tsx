@@ -6,12 +6,12 @@ import { MONSTER_SYMBOL } from "./model.ts";
 
 export function MonsterIcon(props: {
   readonly file: BestiaryArtFile | undefined;
-  readonly large?: boolean;
+  readonly size?: "size-8" | "size-10" | "size-12";
 }): ReactNode {
   const symbol = successOf(
     useOptionalDataAtom(props.file === undefined, pinSymbolsAtom),
   )?.symbols.find(({ id }) => id === MONSTER_SYMBOL);
-  const slot = `${props.large === true ? "size-12" : "size-10"} shrink-0 rounded-full border border-w3-frame`;
+  const slot = `${props.size ?? "size-10"} shrink-0 rounded-full border border-w3-frame`;
   if (props.file !== undefined) {
     return (
       <img

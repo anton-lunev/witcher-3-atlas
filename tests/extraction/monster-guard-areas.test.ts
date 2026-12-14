@@ -1,8 +1,13 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
+import { FloorId } from "../../src/data/schema.ts";
+import { feature } from "../builders.ts";
 import { readLayer } from "../../tools/extract/layers.ts";
+import { createCoverage } from "../../tools/extract/report.ts";
 import {
   type JoinTemplate,
   type MonsterJoin,
+  buildMonsters,
   createMonsterCollector,
   encounterDrafts,
   resolveSpawns,
@@ -15,7 +20,7 @@ import {
   vector,
   writeResource,
 } from "../../tools/fixtures/write-resource.ts";
-import { gameWith } from "./helpers.ts";
+import { emptyDir, fixtureRegion, gameWith, sourceRow } from "./helpers.ts";
 
 // An invented living-world encounter, as `gf_poe_02` holds Velen's guarded treasures: branches
 // whose initializers name the area their creatures guard, which other layers place by tag.
@@ -157,7 +162,7 @@ const areaLayer = writeResource({
     /* 3 */ tagged("fixture_ga_hag", 400, 0),
     /* 4 */ box("CAreaComponent", 3, [390, -10], [410, 10]),
     /* 5 */ tagged("fixture_ga_wolves_inner", -50, -60),
-    /* 6 */ box("CAreaComponent", 5, [-60, -70], [-40, -50]),
+    /* 6 */ box("CAreaComponent", 5, [-60, -70], [40, 30]),
     /* 7 */ tagged("fixture_ga_wolves_outer", 60, -60),
     /* 8 */ box("CAreaComponent", 7, [50, -70], [70, -50]),
     /* 9 */ tagged("generic_ga_hag", -20, 50),
@@ -237,7 +242,7 @@ test("each guard area in the encounter's area is a spawn of its own; the rest st
       id: "fixture-land/Encounter/fixture_ga_wolves_inner",
       x: -50,
       y: -60,
-      across: 30,
+      across: 140,
       entries: ["BE570000-00000000-00000000-00000012"],
     },
     {
@@ -252,6 +257,62 @@ test("each guard area in the encounter's area is a spawn of its own; the rest st
     true,
   );
   expect(drafts.guardAreas).toEqual({ placed: 2, notInArea: 1 });
+});
+
+const regionInput = {
+  collector,
+  join,
+  communities: [],
+  places: { find: () => [] },
+  hidden: [],
+  worldDirs: fixtureRegion.worldDirs,
+};
+
+test("a treasure links the nearest guard area covering it and any within 10 m of that, otherwise the nearest spawn within 50 m", () => {
+  const shared = feature("shared", "BossAndTreasure", 40, 30);
+  const wolvesOnly = feature("far_centre", "BossAndTreasure", 5, 5);
+  const nearest = feature("nearest", "BossAndTreasure", 0, 35);
+  const tie = feature("tie", "BossAndTreasure", 42.5, -15);
+  const edge = feature("edge", "BossAndTreasure", 90, 30);
+  const outside = feature("outside", "BossAndTreasure", 91, 30);
+  const coverage = createCoverage();
+  const result = buildMonsters({ coverage }, fixtureRegion.id, emptyDir(), {
+    ...regionInput,
+    features: [edge, nearest, outside, shared, tie, wolvesOnly, feature("other", "RoadSign")],
+    floorAt: undefined,
+  });
+  expect(result.spawns.map(({ id, guards }) => [id, guards])).toEqual([
+    ["fixture-land/Encounter/fixture_ga_hag", [edge.id, shared.id, tie.id]],
+    ["fixture-land/Encounter/fixture_ga_wolves_inner", [wolvesOnly.id]],
+    ["fixture-land/Encounter/fixture_poe", [nearest.id, tie.id]],
+  ]);
+  expect(sourceRow(coverage.build("fixture"), "monster-guardians", fixtureRegion.id)).toMatchObject(
+    {
+      found: 6,
+      emitted: 5,
+      skipped: [{ reason: "no guard area and no spawn within 50 m", count: 1 }],
+    },
+  );
+});
+
+test("a treasure matches spawns on its own floor first, then spawns with no floor, never another floor", () => {
+  const cellar = feature("cellar", "BossAndTreasure", 5, 5, { z: -4 });
+  const upstairs = feature("upstairs", "BossAndTreasure", 0, 35, { z: 4 });
+  const floor = Schema.decodeSync(FloorId);
+  const result = buildMonsters({ coverage: createCoverage() }, fixtureRegion.id, emptyDir(), {
+    ...regionInput,
+    features: [cellar, upstairs],
+    floorAt: ({ x, y, z }) => {
+      if (z < 0 || (x === 0 && y === 0)) return floor("fixture-land/cellar/0");
+      return z > 0 ? floor("fixture-land/attic/1") : undefined;
+    },
+  });
+  expect(result.spawns.flatMap(({ id, guards }) => (guards ?? []).map((pin) => [id, pin]))).toEqual(
+    [
+      ["fixture-land/Encounter/fixture_ga_hag", upstairs.id],
+      ["fixture-land/Encounter/fixture_poe", cellar.id],
+    ],
+  );
 });
 
 test("an overriding branch's area wins over its template's; otherwise the deeper one does", () => {

@@ -319,6 +319,7 @@ const loot = {
 
 export const LOOT_REQUEST = `/${LOOT}`;
 export const FULL_REQUEST = REGION + FULL;
+export const FEATURED_REQUEST = REGION + FEATURED;
 
 export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
   ...FILES,
@@ -380,7 +381,7 @@ export const CATALOG_FILES: Readonly<Record<string, unknown>> = {
       "9000902": "Fixture Card Player",
     },
   },
-  [REGION + FEATURED]: { ...containers, containers: [chest], floors: [], total: 2 },
+  [FEATURED_REQUEST]: { ...containers, containers: [chest], floors: [], total: 2 },
   [FULL_REQUEST]: {
     ...containers,
     containers: [chest, barrel],
