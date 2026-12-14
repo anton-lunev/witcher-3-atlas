@@ -305,7 +305,7 @@ export function buildContainers(
   interiors: Pick<RegionInteriors, "index" | "floorAt"> | undefined,
   loot: LootIndex,
   layerHashes: ReadonlyMap<string, string>,
-  factWriters: ReadonlySet<string>,
+  factWriters: Pick<ReadonlySet<string>, "has">,
 ): RegionContainers {
   const { coverage } = context;
   const skipped = { unknown: 0, guid: 0, place: 0, collectiblePlace: 0 };
@@ -558,12 +558,12 @@ export function buildContainers(
         ...(key === undefined || key === "" ? {} : { key }),
         ...(placement.factOnOpen === undefined || placement.factOnOpen === ""
           ? {}
-          : { factOnOpen: placement.factOnOpen }),
-        ...(placement.factOnOpen === undefined ||
-        placement.factOnOpen === "" ||
-        factWriters.has(placement.factOnOpen)
-          ? {}
-          : { openedFact: placement.factOnOpen }),
+          : {
+              factOnOpen: placement.factOnOpen,
+              ...(placement.factOnOpen === "None" || factWriters.has(placement.factOnOpen)
+                ? {}
+                : { openedFact: placement.factOnOpen }),
+            }),
         ...(pinList === undefined ? {} : { pins: pinList }),
         ...(expansion === "base" ? {} : { expansion }),
       },

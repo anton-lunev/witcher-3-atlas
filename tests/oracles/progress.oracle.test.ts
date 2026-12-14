@@ -93,7 +93,7 @@ const sourceOf = (save: Readonly<Record<string, SaveState>>, untracked: Readonly
       atlasBuild: "b",
       now: 1,
     }),
-    { untracked: new Set(untracked) },
+    { untracked: new Set(untracked), factOnly: new Set() },
   );
 
 // ---------------------------------------------------------------- L1: what shows
@@ -402,7 +402,7 @@ oracleProperty<RoundTrip, Read>({
         atlasBuild: "b",
         now: 2,
       }),
-      { untracked: new Set(h.untracked) },
+      { untracked: new Set(h.untracked), factOnly: new Set() },
     );
     observe("after", readOf(manual, replaced));
   },

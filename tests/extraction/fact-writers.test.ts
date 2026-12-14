@@ -42,6 +42,39 @@ test("a fact is written elsewhere when a quest block sets it or a script quotes 
 });
 
 const { collector, buildWith } = containerFixture(fixtureGame());
+
+test("comments cannot hide literals, and concatenated fact names exclude matching containers", () => {
+  const game = openFixture(
+    fixtureGame(undefined, [
+      {
+        resources: [resource("quests/other.w2quest", phase)],
+        textures: [],
+        strings: [],
+        scripts: [
+          {
+            path: "game/other.ws",
+            text: `
+        /* player's choice */ FactsAdd('after_comment', 1, -1);
+        FactsAdd("fixed_" /* split */ + "name", 1, -1);
+        FactsAdd("quest_" + id + "_looted", 1, -1);
+        FactsAdd(name + "_taken", 1, -1);
+        // FactsAdd("commented", 1, -1);
+      `,
+          },
+        ],
+      },
+    ]),
+  );
+  const writers = readFactWriters(game);
+  expect(writers.has("after_comment")).toBe(true);
+  expect(writers.has("fixed_name")).toBe(true);
+  expect(writers.has("quest_5_looted")).toBe(true);
+  expect(writers.has("cache_taken")).toBe(true);
+  expect(writers.has("different_looted")).toBe(false);
+  expect(writers.has("quest_5_opened")).toBe(false);
+  expect(writers.has("commented")).toBe(false);
+});
+
 const chest = () => {
   const found = collector.containers().find(({ guid }) => guid.endsWith("10"));
   if (found === undefined) throw new Error("no fixture chest");
@@ -59,4 +92,6 @@ test("a container's fact is its opened fact only when nothing else writes it", a
   });
   expect(shared.file.containers[0]?.factOnOpen).toBe("fixture_chest_opened");
   expect(shared.file.containers[0]?.openedFact).toBeUndefined();
+  const placeholder = await buildWith([{ ...chest(), factOnOpen: "None" }]);
+  expect(placeholder.file.containers[0]?.openedFact).toBeUndefined();
 });

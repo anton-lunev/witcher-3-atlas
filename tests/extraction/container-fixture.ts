@@ -27,7 +27,7 @@ export const containerFixture = (gameRoot?: string, tags?: ReadonlySet<string>) 
     }: {
       readonly loot?: LootIndex;
       readonly names?: ReadonlyMap<number, string>;
-      readonly factWriters?: ReadonlySet<string>;
+      readonly factWriters?: Pick<ReadonlySet<string>, "has">;
     } = {},
   ) =>
     withStageContext({}, (context) => {

@@ -80,8 +80,7 @@ export const SaveSource = Schema.Struct({
   knownTags: Schema.Array(Schema.String),
   // Quests with any journal entry, for the filter and reveal.
   journalQuests: Schema.Array(QuestId),
-  // Keys of tracked kinds that the atlas data gives no save tag, so no save can record them and
-  // the manual mark decides (owner, 2026-12-12, D1). Absent in a source stored before then.
+  // Keys this save cannot record, so the manual mark decides (owner, 2026-12-12, D1).
   untracked: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SaveSource = typeof SaveSource.Type;
@@ -142,13 +141,15 @@ export interface SaveJoinIndex {
   readonly containersByTag: ReadonlyMap<string, string>;
   // A container's key by its opened fact, for the facts no other container shares.
   readonly containersByFact: ReadonlyMap<string, string>;
+  // No IdTag or pin can stand in for a missing facts table.
+  readonly factOnly: ReadonlySet<string>;
   // Empty for an extract before 2026-12-11, whose herbs carry no IdTags.
   readonly herbsByTag: ReadonlyMap<string, string>;
   readonly quests: ReadonlySet<QuestId>;
   readonly objectives: ReadonlySet<ObjectiveId>;
   readonly cardsByIndex: ReadonlyMap<number, GwentCardId>;
   readonly regionsByWorld: ReadonlyMap<string, RegionId>;
-  // Containers without a sourceTag: of a tracked kind, but no save can name them.
+  // Containers without an IdTag, a pin or a unique opened fact.
   readonly untracked: ReadonlySet<string>;
   readonly evidence: (key: string) => boolean;
 }
@@ -391,7 +392,7 @@ export function joinSnapshot(
     ...(tracked === undefined ? {} : { trackedQuest: tracked }),
     knownTags: [...knownTags].sort(),
     journalQuests: [...journalQuests].sort(),
-    untracked: [...index.untracked].sort(),
+    untracked: untrackedKeys(snapshot, index),
   };
 }
 
@@ -544,9 +545,17 @@ export function progressFileSource(options: {
   };
 }
 
+const untrackedKeys = (
+  snapshot: SaveSnapshot | undefined,
+  index: Pick<SaveJoinIndex, "untracked" | "factOnly">,
+) =>
+  snapshot !== undefined && snapshot.facts === undefined
+    ? [...index.untracked, ...index.factOnly].sort()
+    : [...index.untracked].sort();
+
 // A source stored before 2026-12-12, or made from a progress file, gets the build's untracked keys
 // from the join index (the re-join step).
 export const fillUntracked = (
   source: SaveSource,
-  index: Pick<SaveJoinIndex, "untracked">,
-): SaveSource => ({ ...source, untracked: [...index.untracked].sort() });
+  index: Pick<SaveJoinIndex, "untracked" | "factOnly">,
+): SaveSource => ({ ...source, untracked: untrackedKeys(source.snapshot, index) });
