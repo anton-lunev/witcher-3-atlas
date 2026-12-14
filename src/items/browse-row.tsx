@@ -13,6 +13,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { SUB_TEXT } from "../ui/classes.ts";
 import {
   ItemIcon,
+  type ItemLevels,
   type ItemLook,
   ItemPopover,
   ItemTip,
@@ -105,7 +106,7 @@ export function CatalogFacts(props: {
   return <span className={SUB_TEXT}>{facts.filter(Boolean).join(" · ")}</span>;
 }
 
-interface ListedItem extends ItemLook {
+interface ListedItem extends ItemLook, ItemLevels {
   readonly nameStringId: StringId;
 }
 
@@ -185,6 +186,7 @@ export function BrowseRowButton(props: {
   const { t } = words;
   const worn = useAtomValue(equippedAtom(item.category ?? ""));
   const badgesId = useId();
+      span={item}
   const detailId = useId();
   const distinction = distinctionLine(rowName.distinction, words, true);
   const title = distinction ? t("items.browse.distinctName", { name, distinction }) : name;

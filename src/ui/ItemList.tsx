@@ -537,6 +537,8 @@ export function Facts(props: {
   const main = saved?.main?.attribute ?? gear?.item.gear?.stat;
   const stats = main
     ? lines.toSorted((a, b) => Number(b.attribute === main) - Number(a.attribute === main))
+  // The levels of the row the card belongs to, which may stand for several same-name definitions.
+  readonly span?: ItemLevels | undefined;
     : lines;
   const label = (id: StringId | undefined, fallback: string) =>
     plainGameText(textOf(strings, id) ?? fallback);
@@ -549,8 +551,10 @@ export function Facts(props: {
       ? facts.scaling
       : undefined;
   const scales = t("catalog.scalesWithLevel");
-  const low = gear?.required.min ?? facts.level;
-  const high = gear?.required.max ?? facts.levelMax;
+  const span =
+    facts.level !== undefined && props.span?.level !== undefined ? props.span : undefined;
+  const low = gear?.required.min ?? span?.level ?? facts.level;
+  const high = gear?.required.max ?? (span ? span.levelMax : facts.levelMax);
   const level = scaling
     ? scales
     : low === undefined || (saved && facts.scaling && high !== undefined)
@@ -712,6 +716,11 @@ export function ItemTip(props: {
   const detailsResult = useOptionalDataAtom(
     path !== undefined && item?.category !== CARD_ITEM,
     itemDetailsAtom(path ?? ""),
+export interface ItemLevels {
+  readonly level?: number | undefined;
+  readonly levelMax?: number | undefined;
+}
+
   );
   if (loot === undefined) return <p role="status">{t("catalog.loading")}</p>;
   if (props.id !== undefined && item?.category === CARD_ITEM)
@@ -724,6 +733,7 @@ export function ItemTip(props: {
   const kind =
     textOf(strings, detail?.typeStringId) ??
     (props.item?.category && categoryName(browseCategory(props.item.category), t));
+  readonly span?: ItemLevels | undefined;
   const grade =
     textOf(strings, rarity) ?? (props.item && quality ? qualityName(quality, t) : undefined);
   return (
@@ -781,6 +791,7 @@ export function ItemTip(props: {
 function CardTip(props: {
   readonly item: ItemId;
   readonly strings: StringsFile | undefined;
+          span={props.span}
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const result = useDataAtom(gwentAtom);

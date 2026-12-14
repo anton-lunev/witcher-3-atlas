@@ -26,7 +26,7 @@ import { saveSourceAtom } from "../../src/saves/save-store.ts";
 import { saveSource } from "../saves/save-fixture.ts";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
 import { Entries } from "../../src/ui/LootEntries.tsx";
-import { ItemLine, ItemTipsProvider, lineContexts } from "../../src/ui/ItemList.tsx";
+import { ItemLine, ItemTip, ItemTipsProvider, lineContexts } from "../../src/ui/ItemList.tsx";
 import { Q1 } from "../quests/data.ts";
 
 const SWORD_ICON = "data/items/fixture_sword_64x128.0000000000000000.webp";
@@ -480,6 +480,21 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   expect(sold.getByText(level(150, 170)).query()).toBeNull();
   expect(sold.getByText(level(30, 34)).query()).toBeNull();
   await userEvent.keyboard("{Escape}");
+});
+
+test("a card for a row of several same-name definitions shows the row's level span", async () => {
+  const levels = (span?: { level: number; levelMax: number }) => (
+    <RegistryContext.Provider value={registry()}>
+      <ItemTip id={loot.items[0]!.id} secondary {...(span ? { span } : {})} />
+    </RegistryContext.Provider>
+  );
+  const own = await render(levels());
+  await expect.element(page.getByText("Required Level")).toBeVisible();
+  await expect.element(page.getByText("12", { exact: true })).toBeVisible();
+  await own.unmount();
+  await render(levels({ level: 10, levelMax: 14 }));
+  const range = en.catalog.range.replace("{{min}}", "10").replace("{{max}}", "14");
+  await expect.element(page.getByText(range, { exact: true })).toBeVisible();
 });
 
 test("a quest item's line opens its quest in the journal", async () => {
