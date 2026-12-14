@@ -8,8 +8,10 @@ import {
   browseRows,
   givenAt,
   heldSets,
+  listedSources,
   setSources,
 } from "../../src/items/browse.ts";
+import { findSources } from "../../src/items/sources.ts";
 
 const id = Schema.decodeSync(StringId);
 const NAMES: Readonly<Record<string, string>> = {
@@ -151,4 +153,17 @@ test("a set's places are its items' and their diagrams', each once, and a card n
   ]);
   expect(givenAt(found, "skellige/Container/chest")).toEqual([{ name: "2", how: "found" }]);
   expect(givenAt(found, undefined)).toEqual([]);
+});
+
+test("a selected crafted item adds its diagram's places, unless the save has learned it", () => {
+  const sword = findSources(file, id("1"));
+  if (sword === undefined) throw new Error("The fixture has no Griffin sword");
+  const found = listedSources(file, sword, () => false);
+  expect(found?.sources.map(({ at, how }) => `${at} ${how}`)).toEqual(["0 sold", "1 found"]);
+  // The smith's card names the diagram it sells, and the same answer comes back for the pins.
+  expect(givenAt(found, "velen/Blacksmith/smith/phase/1")).toEqual([{ name: "2", how: "sold" }]);
+  expect(listedSources(file, sword, () => false)).toBe(found);
+  expect(listedSources(file, sword, (diagram) => diagram === id("2"))).toBeUndefined();
+  const rusty = findSources(file, id("3"));
+  expect(rusty && listedSources(file, rusty, () => false)).toBeUndefined();
 });

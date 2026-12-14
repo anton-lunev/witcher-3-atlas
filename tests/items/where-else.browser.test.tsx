@@ -1,0 +1,157 @@
+/// <reference types="@vitest/browser-playwright" />
+// A selected row's line (docs/ui.md section 6.25, Where else): where the item is when this region
+// has none of it, where to get the diagram that crafts it, and the same selection in another region.
+import { Schema } from "effect";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { agent } from "../../src/agent.ts";
+import { AtlasEntry, SaveSnapshot, SearchFile } from "../../src/data/schema.ts";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { openRegion, param, prepare, SMITH } from "../agent/fixture.ts";
+import { fill, serve } from "../browser.ts";
+import { historyIndex, restoreUrl } from "../open-app.ts";
+import { watchItemMap } from "../routes/item-map.ts";
+import { clearSaves, SAVE_FILES, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
+
+const STRINGS = "/data/strings/en.cccccccccccccccc.json";
+const atlas = Schema.decodeUnknownSync(AtlasEntry)(SAVE_FILES["/atlas.json"]);
+const SEARCH = `/${atlas.search ?? ""}`;
+const search = Schema.encodeSync(SearchFile)(
+  Schema.decodeUnknownSync(SearchFile)(SAVE_FILES[SEARCH]),
+);
+const MAP = "9000703";
+const CHARM = "9000796";
+const BLADE = "9000797";
+const mapAt = search.items.findIndex((item) => item.nameStringId === MAP);
+const coin = search.items.find((item) => item.nameStringId === "9000704");
+if (coin === undefined) throw new Error("The fixture has no coin");
+const { mayHold: _, crafted: __, ...plain } = coin;
+const bare = { ...plain, sold: [], found: [], picked: [] };
+const smith = search.spots.length;
+// A second region whose smith sells the charm and the map; the map is the blade's diagram.
+const FILES: Readonly<Record<string, unknown>> = {
+  ...SAVE_FILES,
+  [STRINGS]: {
+    ...(SAVE_FILES[STRINGS] as object),
+    strings: {
+      ...(SAVE_FILES[STRINGS] as { strings: object }).strings,
+      [CHARM]: "Fixture Charm",
+      [BLADE]: "Fixture Blade",
+    },
+  },
+  [SEARCH]: {
+    ...search,
+    regions: [...search.regions, "other-land"],
+    spots: [
+      ...search.spots,
+      {
+        _tag: "Merchant",
+        region: search.regions.length,
+        sel: "other-land/Blacksmith/smith",
+        pinType: "Blacksmith",
+        kinds: ["Blacksmith"],
+        x: 5,
+        y: 5,
+      },
+    ],
+    items: [
+      ...search.items.map((item, at) =>
+        at === mapAt
+          ? { ...item, category: "crafting_schematic", sold: [...item.sold, smith] }
+          : item,
+      ),
+      { ...bare, nameStringId: CHARM, sold: [smith] },
+      { ...bare, nameStringId: BLADE, crafted: [mapAt] },
+    ],
+  },
+};
+
+let itemMap: ReturnType<typeof watchItemMap>;
+beforeEach(async () => {
+  await prepare();
+  serve(FILES);
+  itemMap = watchItemMap();
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  restoreUrl();
+  await clearSaves();
+});
+
+const row = (name: string) =>
+  page.getByRole("button", { name: fill(en.items.browse.choose, { name }), exact: true });
+const shown = (name: string, summary: string) =>
+  page.getByRole("button", {
+    name: fill(en.items.selected.show, { name, region: "Other Land", summary }),
+    exact: true,
+  });
+const merchant = fill(en.items.browse.kind.sold_one, { formatted: 1 });
+const select = async (name: string) => {
+  await openRegion("/fixture-land?x=0&y=0&res=1");
+  await page.getByRole("tab", { name: en.items.browse.tab }).click();
+  await row(name).click();
+  await expect.element(row(name)).toHaveAttribute("aria-current", "true");
+};
+
+test("an item only another region has says so, and its region keeps the selection", async () => {
+  await select("Fixture Charm");
+  await expect
+    .element(row("Fixture Charm"))
+    .toHaveAccessibleDescription(
+      new RegExp(fill(en.items.selected.notHere, { region: "Fixture Land" })),
+    );
+  expect(itemMap.highlighted()).toEqual([]);
+  const before = historyIndex();
+  const label = fill(en.items.selected.show, {
+    name: "Fixture Charm",
+    region: "Other Land",
+    summary: merchant,
+  });
+  const result = await agent.act({ steps: [{ ref: label, action: "press" }] });
+  expect(result.ok, result.error?.message).toBe(true);
+  await expect.poll(() => location.pathname).toBe("/other-land");
+  expect(param("item")).toBe(CHARM);
+  expect(historyIndex()).toBe(before + 1);
+  // The list stays open with the row selected, and the smith's pin is the highlight.
+  await expect.element(row("Fixture Charm")).toHaveAttribute("aria-current", "true");
+  await expect.poll(() => itemMap.highlighted().length).toBe(1);
+  history.back();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  await expect.element(row("Fixture Charm")).toHaveAttribute("aria-current", "true");
+});
+
+test("a crafted item highlights where its diagram is and names the diagram's other regions", async () => {
+  await select("Fixture Blade");
+  // The smith here sells the map; the blade itself is nowhere.
+  await expect.poll(itemMap.highlighted).toEqual([SMITH]);
+  await expect
+    .element(row("Fixture Blade"))
+    .toHaveAccessibleDescription(
+      new RegExp(
+        `${fill(en.items.selected.crafted, { name: "Fixture Map" })}.*${fill(en.items.selected.here, { summary: merchant })}`,
+      ),
+    );
+  await expect.element(shown("Fixture Map", merchant)).toBeVisible();
+  await expect
+    .element(page.getByText(fill(en.items.selected.notHere, { region: "Fixture Land" })))
+    .not.toBeInTheDocument();
+  await shown("Fixture Map", merchant).click();
+  await expect.poll(() => location.pathname).toBe("/other-land");
+  await expect.poll(() => itemMap.highlighted().length).toBe(1);
+  await expect.element(row("Fixture Blade")).toHaveAttribute("aria-current", "true");
+});
+
+test("a learned diagram says so and draws no diagram pins", async () => {
+  await storeSave(
+    saveSource({
+      snapshot: Schema.decodeSync(SaveSnapshot)({
+        ...Schema.encodeSync(SaveSnapshot)(snapshot),
+        knownRecipes: ["fixture_map"],
+      }),
+    }),
+  );
+  await select("Fixture Blade");
+  await expect.element(page.getByText(en.items.selected.learned)).toBeVisible();
+  await expect.element(shown("Fixture Map", merchant)).not.toBeInTheDocument();
+  expect(itemMap.highlighted()).toEqual([]);
+});

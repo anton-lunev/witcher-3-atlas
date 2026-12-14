@@ -74,7 +74,8 @@ import {
 } from "../data/schema.ts";
 import type { ItemSourcesState } from "../items/ItemSourcesPanel.tsx";
 import { useItemCatalog } from "../items/useItemCatalog.ts";
-import { givenAt, setSources } from "../items/browse.ts";
+import { givenAt, listedSources, setSources } from "../items/browse.ts";
+import { RowPlace } from "../items/selected-row.ts";
 import type { ItemSetState } from "../items/ItemSetPanel.tsx";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources, regionSourcePins } from "../items/sources.ts";
@@ -191,6 +192,8 @@ import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { SaveStatusChip } from "../saves/SaveStatusChip.tsx";
 import {
   knownBestiaryAtom,
+  noOwnedNamesAtom,
+  ownedNamesAtom,
   saveBestiaryAtom,
   shownSaveAtom,
   saveDecidesAtom,
@@ -479,7 +482,17 @@ function RegionPage(): ReactNode {
     itemNames === undefined || searchFile === undefined
       ? undefined
       : setSources(searchFile, itemNames);
-  const viewFound = itemFound ?? shownSet;
+  // A selected row also shows where to get the diagrams that craft it, unless the save has
+  // learned them (docs/ui.md section 6.25, Where else).
+  // Only then, as naming the save's items may fetch the catalogue.
+  const learnedNames = useAtomValue(
+    listSelected && (itemFound?.crafted.length ?? 0) > 0 ? ownedNamesAtom : noOwnedNamesAtom,
+  );
+  const listedCraft =
+    listSelected && itemFound !== undefined && searchFile !== undefined
+      ? listedSources(searchFile, itemFound, (diagram) => learnedNames.get(diagram)?.known === true)
+      : undefined;
+  const viewFound = listedCraft ?? itemFound ?? shownSet;
   const itemRegion = searchFile?.regions.indexOf(id) ?? -1;
   const herbsWanted =
     viewFound?.sources.some(({ spot }) => spot.region === itemRegion && spot._tag === "Herb") ===
@@ -1434,6 +1447,22 @@ function RegionPage(): ReactNode {
         focusTab();
     });
   };
+  // The same selection, list open, in another region: a choice Back undoes.
+  const showListedIn = (other: RegionId) =>
+    void navigate({
+      to: "/$region",
+      params: { region: other },
+      search: parseRegionSearch({ item: search.item }),
+      state: (prev) => ({
+        ...prev,
+        atlasRegion: {
+          listedItem: itemName,
+          listedSet: selectedSet,
+          listedEquipped: equippedSelected,
+        },
+      }),
+    });
+  const rowPlace = { region: id, onRegion: showListedIn };
   const showItemIn = (other: RegionId) =>
     void navigate({
       to: "/$region",
@@ -1616,7 +1645,7 @@ function RegionPage(): ReactNode {
     />
   );
   const cardKinds = placeKinds(itemFound, search.sel, gwent);
-  const setGiven = givenAt(shownSet, search.sel);
+  const setGiven = givenAt(listedCraft ?? shownSet, search.sel);
   const browser = (shown: boolean) =>
     ItemBrowser === undefined ? (
       shown ? (
@@ -1625,28 +1654,32 @@ function RegionPage(): ReactNode {
         </p>
       ) : null
     ) : (
-      <ItemBrowser
-        besideView={!desktop && viewOpen}
-        shown={shown}
-        strings={strings}
-        regions={successOf(entry)?.regions ?? []}
-        chosen={!selectedSet && (listSelected || itemFound?.kind !== "card") ? itemName : undefined}
-        equippedSelected={equippedSelected}
-        onMissing={
-          listSelected && !selectedSet && chosenCard === undefined && shown
-            ? clearListed
-            : undefined
-        }
-        onChoose={(name, equipped) => openItem(name, equipped ? "equipped" : "list")}
-        onOpenItem={(name) => {
-          if (layout === "sheet") moveSheet(PEEK);
-          openItem(name);
-        }}
-        onShowOnMap={(names) => {
-          if (layout === "sheet") moveSheet(PEEK);
-          openItems(names);
-        }}
-      />
+      <RowPlace value={rowPlace}>
+        <ItemBrowser
+          besideView={!desktop && viewOpen}
+          shown={shown}
+          strings={strings}
+          regions={successOf(entry)?.regions ?? []}
+          chosen={
+            !selectedSet && (listSelected || itemFound?.kind !== "card") ? itemName : undefined
+          }
+          equippedSelected={equippedSelected}
+          onMissing={
+            listSelected && !selectedSet && chosenCard === undefined && shown
+              ? clearListed
+              : undefined
+          }
+          onChoose={(name, equipped) => openItem(name, equipped ? "equipped" : "list")}
+          onOpenItem={(name) => {
+            if (layout === "sheet") moveSheet(PEEK);
+            openItem(name);
+          }}
+          onShowOnMap={(names) => {
+            if (layout === "sheet") moveSheet(PEEK);
+            openItems(names);
+          }}
+        />
+      </RowPlace>
     );
   const loadingItem = (
     <p
@@ -1697,23 +1730,25 @@ function RegionPage(): ReactNode {
       </OpenQuest>
     ) : itemNames !== undefined ? (
       <Suspense fallback={loadingItem}>
-        <LazyItemSetPanel
-          embedded={layout === "side"}
-          ref={setViewPanelBox}
-          names={itemNames}
-          chosen={itemName}
-          onChoose={(name) => openItem(name, "set")}
-          state={setState}
-          region={id}
-          regions={successOf(entry)?.regions ?? []}
-          strings={strings}
-          onFit={selectedSet ? clearListed : itemPins.length === 0 ? undefined : fitSources}
-          onOpenItem={(name) => openItem(name)}
-          onRegion={showItemIn}
-          onClose={clearView}
-          onCopyLink={(opener) => copyLink.copy({ items: itemsParam(itemNames) }, opener)}
-          className={className}
-        />
+        <RowPlace value={rowPlace}>
+          <LazyItemSetPanel
+            embedded={layout === "side"}
+            ref={setViewPanelBox}
+            names={itemNames}
+            chosen={itemName}
+            onChoose={(name) => openItem(name, "set")}
+            state={setState}
+            region={id}
+            regions={successOf(entry)?.regions ?? []}
+            strings={strings}
+            onFit={selectedSet ? clearListed : itemPins.length === 0 ? undefined : fitSources}
+            onOpenItem={(name) => openItem(name)}
+            onRegion={showItemIn}
+            onClose={clearView}
+            onCopyLink={(opener) => copyLink.copy({ items: itemsParam(itemNames) }, opener)}
+            className={className}
+          />
+        </RowPlace>
       </Suspense>
     ) : itemName === undefined || listSelected ? null : (
       <OpenQuest value={questOpener}>
