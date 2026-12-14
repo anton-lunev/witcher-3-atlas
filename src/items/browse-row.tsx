@@ -112,7 +112,6 @@ interface ListedItem extends ItemLook, ItemLevels {
   readonly nameStringId: StringId;
 }
 
-// A diagram compares the item it crafts, so its card pairs with that slot's equipped piece.
 function craftedCategory(
   item: ListedItem,
   file: SearchFile,
@@ -125,7 +124,7 @@ function craftedCategory(
   if (product?.category !== undefined || catalog._tag !== "ready") return product?.category;
   const diagrams = new Set(
     catalog.catalog.items
-      .filter((each) => each.nameStringId === item.nameStringId)
+      .filter((each) => each.category === DIAGRAM && each.nameStringId === item.nameStringId)
       .map((each) => each.id),
   );
   return catalog.catalog.items.find((each) => each.craftedBy?.some((id) => diagrams.has(id)))
@@ -207,10 +206,9 @@ export function BrowseRowButton(props: {
 }): ReactNode {
   const { item, name, rowName, words, gear } = props;
   const { t } = words;
-  const catalog = useItemCatalog(props.catalog === true);
-  const own = useAtomValue(equippedAtom(item.category ?? ""));
-  const crafted = useAtomValue(equippedAtom(craftedCategory(item, words.file, catalog) ?? ""));
-  const worn = own ?? crafted;
+  const catalog = useItemCatalog(item.category === DIAGRAM && props.catalog === true);
+  const category = craftedCategory(item, words.file, catalog) ?? item.category;
+  const worn = useAtomValue(equippedAtom(category ?? ""));
   const badgesId = useId();
   const detailId = useId();
   const distinction = distinctionLine(rowName.distinction, words, true);

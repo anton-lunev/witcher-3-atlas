@@ -129,8 +129,9 @@ interface Definitions {
     }
   >;
   readonly abilities: ReadonlyArray<readonly [string, number]>;
-  readonly attributes: ReadonlyArray<readonly [string, ReadonlyArray<AbilityAttribute>]>;
-  readonly abilityTags: ReadonlyArray<readonly [string, ReadonlyArray<string>]>;
+  readonly attributes: ReadonlyArray<
+    readonly [string, ReadonlyArray<AbilityAttribute>, ReadonlyArray<string>]
+  >;
   readonly crafts: ReadonlyArray<CraftDraft>;
 }
 
@@ -218,14 +219,11 @@ function definitionsOf(root: XmlElement, file: string): Definitions {
           if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
           return [{ name: child.name, type: child.attributes.get("type") ?? "", min, max }];
         }),
-    ]),
-    abilityTags: elementsUnder(root, "abilities", "ability").flatMap((ability) => {
-      const tags = childText(ability, "tags")
+      childText(ability, "tags")
         .flatMap((text) => text.split(","))
         .map((tag) => tag.trim())
-        .filter((tag) => tag !== "");
-      return tags.length === 0 ? [] : [[named(ability), tags] as const];
-    }),
+        .filter((tag) => tag !== ""),
+    ]),
     crafts: [
       ...elementsUnder(root, "custom", "crafting_schematics").flatMap((list) =>
         list.children.filter((child) => child.name === "schematic"),
@@ -342,8 +340,11 @@ export function readLootIndex(game: Game): LootIndex {
     const bytes = game.read(path);
     const definitions = definitionsOf(parseXml(bytes, path), path);
     parsed.set(path, definitions);
-    for (const [name, list] of definitions.attributes) attributes.set(name, list);
-    for (const [name, tags] of definitions.abilityTags) abilityTags.set(name, tags);
+    for (const [name, list, tags] of definitions.attributes) {
+      attributes.set(name, list);
+      if (tags.length) abilityTags.set(name, tags);
+      else abilityTags.delete(name);
+    }
     for (const craft of definitions.crafts) crafts.set(craft.name, craft);
     if (definitions.tables.length === 0 && definitions.items.length === 0) {
       for (const [name, quality] of definitions.abilities) abilities.set(name, quality);

@@ -86,13 +86,13 @@ function statParts(
   });
 }
 
-// The random rolls' families, and what the scripts add by name or by the oil's tag.
 function savedAbilities(
   context: ExtractContext,
   index: LootIndex,
 ): NonNullable<LootFile["abilities"]> {
+  if (!index.abilities?.size) return [];
   const crafted = readCraftedAbilities(context.game);
-  return [...(index.abilities ?? [])]
+  return [...index.abilities]
     .filter(
       ([name]) =>
         /^(autogen_|MA_|quality_(magical|masterwork)_)/.test(name) ||

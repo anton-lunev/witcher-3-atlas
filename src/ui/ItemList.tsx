@@ -2,7 +2,15 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Info } from "lucide-react";
-import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { buttonVariants } from "../components/ui/button.tsx";
 import type { GearRow } from "../items/gear-for-level.ts";
@@ -158,6 +166,17 @@ export function ItemTipsProvider(props: {
 // UI SDK coordinates hover between triggers, but list previews start on a separate selection button.
 let preview: ((open: false) => void) | undefined;
 
+function between(row: DOMRect, card: DOMRect, x: number, y: number) {
+  return (
+    (y >= row.top &&
+      y <= row.bottom &&
+      ((x >= row.right && x <= card.left) || (x >= card.right && x <= row.left))) ||
+    (x >= row.left &&
+      x <= row.right &&
+      ((y >= row.bottom && y <= card.top) || (y >= card.bottom && y <= row.top)))
+  );
+}
+
 export function ItemPopover(props: {
   readonly label: string;
   readonly name: string;
@@ -179,6 +198,8 @@ export function ItemPopover(props: {
   const { nameStringId, selection, comparison } = props;
   const rowButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const crossing = useRef<AbortController | undefined>(undefined);
   const [{ side, wide }, setPlacement] = useState(() => placementFor(null, false));
   const scroll = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<false | "hover" | "press">(false);
@@ -195,13 +216,26 @@ export function ItemPopover(props: {
     if (open !== "hover") return;
     preview = setOpen;
     return () => {
+      crossing.current?.abort();
       if (preview === setOpen) preview = undefined;
     };
   }, [open]);
+  const paired = !!comparison;
+  useEffect(() => {
+    if (!open || !paired) return;
+    const reposition = () =>
+      setPlacement(placementFor(trigger.current?.closest("li") ?? null, true));
+    window.addEventListener("resize", reposition);
+    return () => window.removeEventListener("resize", reposition);
+  }, [open, paired]);
+  // Stacking the cards replaces the focused scroll box, leaving focus on the document.
+  useLayoutEffect(() => {
+    if (open === "press" && document.activeElement === document.body) scroll.current?.focus();
+  }, [open, wide]);
   const show = (mode: "hover" | "press") => {
     if (preview !== setOpen) preview?.(false);
     const frame = props.tips?.list.current ?? trigger.current?.closest("li") ?? null;
-    setPlacement(placementFor(frame, !!comparison));
+    setPlacement(placementFor(frame, paired));
     setOpen(mode);
   };
   const visit =
@@ -219,23 +253,25 @@ export function ItemPopover(props: {
         listed={!!selection}
       />
     );
-  const paired = !!comparison;
   const besides = wide && paired;
   const layout = besides
-    ? "w-[48.5rem] data-[side=left]:[&>div]:flex-row-reverse"
+    ? "w-[48.5rem] ltr:data-[side=left]:[&>div]:flex-row-reverse rtl:data-[side=right]:[&>div]:flex-row-reverse"
     : "w-72 has-[[data-comparison]]:w-120";
   // Side by side, each card scrolls on its own, so the candidate stays in view (docs/ui.md 6.25.1).
   const card = `${SCROLL_CARD} relative min-w-0 flex-1 basis-0 w3-frame w3-glass p-3`;
   // A catalogue page has 100 triggers. Mount only the hovered or pressed card’s content.
   const content = (!selection || open) && (
     <PopoverContent
+      ref={popup}
       {...(props.tips || !open ? {} : { container: document.body })}
       anchor={anchor}
       side={side}
       sideOffset={4}
       align="start"
       collisionPadding={8}
-      initialFocus={selection && open === "hover" ? "none" : SCROLL_BOX}
+      {...(selection && open === "hover"
+        ? { initialFocus: "none", finalFocus: "none" }
+        : { initialFocus: SCROLL_BOX })}
       className={`z-50 flex max-h-[calc(100dvh-1rem)] max-w-[min(var(--available-width),calc(100vw-2rem))] flex-col text-w3-body w3-type-counter ${layout} ${paired ? "" : "w3-frame w3-glass p-3"} ${props.tips ? "" : "data-[side=top]:max-h-(--available-height) data-[side=bottom]:max-h-(--available-height)"}`}
     >
       {besides ? (
@@ -320,11 +356,30 @@ export function ItemPopover(props: {
       {selection ? (
         <div
           className="relative min-w-0"
-          onPointerEnter={(event) => {
+          onPointerEnter={() => crossing.current?.abort()}
+          onPointerMove={(event) => {
+            // Filtering can move a row under a stationary pointer and cover the filters.
             if (event.pointerType === "mouse" && !open) show("hover");
           }}
-          onPointerLeave={() => {
-            if (open === "hover") setOpen(false);
+          onPointerLeave={(event) => {
+            if (open !== "hover") return;
+            // The selection button is outside UI SDK's hover trigger. Keep its preview over the
+            // gap without putting an invisible hit target over the panel's scrollbar.
+            const row = event.currentTarget.getBoundingClientRect();
+            const card = popup.current?.getBoundingClientRect();
+            if (!card || !between(row, card, event.clientX, event.clientY)) {
+              setOpen(false);
+              return;
+            }
+            const controller = new AbortController();
+            crossing.current = controller;
+            document.addEventListener(
+              "pointermove",
+              ({ clientX, clientY }) => {
+                if (!between(row, card, clientX, clientY)) setOpen(false);
+              },
+              { signal: controller.signal },
+            );
           }}
         >
           <Button
@@ -537,7 +592,6 @@ export interface SavedCopy {
 export function Facts(props: {
   readonly gear?: GearRow | undefined;
   readonly saved?: SavedCopy | undefined;
-  // The levels of the row the card belongs to, which may stand for several same-name definitions.
   readonly span?: ItemLevels | undefined;
   readonly comparisonOnly?: boolean;
   readonly listing?: SearchItem | undefined;
@@ -791,7 +845,7 @@ export function ItemTip(props: {
       ) : (
         <Facts
           gear={props.gear}
-          span={props.span}
+          span={detail.craft?.crafted.facts ? undefined : props.span}
           saved={props.saved}
           stock={tips?.stock}
           facts={detail}
@@ -806,7 +860,12 @@ export function ItemTip(props: {
             <RefLine item={detail.craft.crafted} strings={strings} />
           </ul>
           {detail.craft.crafted.facts === undefined ? null : (
-            <Facts facts={detail.craft.crafted.facts} loot={loot} strings={strings} />
+            <Facts
+              facts={detail.craft.crafted.facts}
+              span={props.span}
+              loot={loot}
+              strings={strings}
+            />
           )}
           <h5 className={SECTION_HEADING}>{t("catalog.ingredients")}</h5>
           <ul className="grid gap-1">

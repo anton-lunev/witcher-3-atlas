@@ -507,18 +507,6 @@ const treasureChest: FixtureEntity = {
   ],
 };
 
-/**
- * The loot of Fixture Land: a loot file with every kind of odds (`Guaranteed` by chance and
- * by a table that draws every entry, `Pool`, `Stated`, `Unstated` in a mixed table), a
- * level-gated entry and the game's doubled level attributes; a shop file; an item file with a
- * relic by its ability's quality and a quest item by its tag; two herb kinds, one herb
- * repeating another's place and one inside the cave; a notable chest (a relic and a quest item
- * always inside) that the fixture treasure pin owns, a plain sack, a diagram chest of the
- * treasure hunt class, a monster nest that the fixture nest pin owns, a barrel in the cave whose template picks one of two parameters, a
- * chest with a relic from a one-entry table; in a quest layer a copy of the notable chest,
- * notable there for its relic, and a bag holding only a quest item, which is not. The hollow
- * tree and the beehives of `collectibles.ts` get their loot through their templates.
- */
 // The scripts' lines that add an ability to one copy of an item, cut to what the extractor reads.
 const PARAMS_SCRIPT = [
   "class W3GameParams extends CObject",
@@ -541,6 +529,18 @@ const INVENTORY_SCRIPT = [
   "",
 ].join("\r\n");
 
+/**
+ * The loot of Fixture Land: a loot file with every kind of odds (`Guaranteed` by chance and
+ * by a table that draws every entry, `Pool`, `Stated`, `Unstated` in a mixed table), a
+ * level-gated entry and the game's doubled level attributes; a shop file; an item file with a
+ * relic by its ability's quality and a quest item by its tag; two herb kinds, one herb
+ * repeating another's place and one inside the cave; a notable chest (a relic and a quest item
+ * always inside) that the fixture treasure pin owns, a plain sack, a diagram chest of the
+ * treasure hunt class, a monster nest that the fixture nest pin owns, a barrel in the cave whose template picks one of two parameters, a
+ * chest with a relic from a one-entry table; in a quest layer a copy of the notable chest,
+ * notable there for its relic, and a bag holding only a quest item, which is not. The hollow
+ * tree and the beehives of `collectibles.ts` get their loot through their templates.
+ */
 export const lootPart: FixturePart = {
   resources: [
     resource("gameplay/items/def_loot_fixture.xml", LOOT_XML),

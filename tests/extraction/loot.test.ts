@@ -68,6 +68,20 @@ const game = gameWith({
 });
 const index = readLootIndex(game);
 
+test("an ability redefined without tags loses the earlier oil tag", () => {
+  const replacement = readLootIndex(
+    gameWith({
+      "gameplay/items/def_oil.xml": xml(
+        '<abilities><ability name="bonus"><tags>OilBonus</tags></ability></abilities>',
+      ),
+      "dlc/bob/data/gameplay/items/def_bonus.xml": xml(
+        '<abilities><ability name="bonus"><power min="2" /></ability></abilities>',
+      ),
+    }),
+  );
+  expect(replacement.abilityTags?.has("bonus")).toBe(false);
+});
+
 test("an add-on's definition of a table replaces the base game's, and a file holding only abilities is not a source", () => {
   expect([...index.tables.keys()].toSorted()).toEqual([
     "_store__smith",

@@ -482,20 +482,23 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   await userEvent.keyboard("{Escape}");
 });
 
-test("a card for a row of several same-name definitions shows the row's level span", async () => {
-  const levels = (span?: { level: number; levelMax: number }) => (
-    <RegistryContext.Provider value={registry()}>
-      <ItemTip id={loot.items[0]!.id} secondary {...(span ? { span } : {})} />
-    </RegistryContext.Provider>
-  );
-  const own = await render(levels());
-  await expect.element(page.getByText("Required Level")).toBeVisible();
-  await expect.element(page.getByText("12", { exact: true })).toBeVisible();
-  await own.unmount();
-  await render(levels({ level: 10, levelMax: 14 }));
-  const range = en.catalog.range.replace("{{min}}", "10").replace("{{max}}", "14");
-  await expect.element(page.getByText(range, { exact: true })).toBeVisible();
-});
+test.each([0, 1])(
+  "the item or diagram at index %i shows its own level or the merged row's span",
+  async (index) => {
+    const levels = (span?: { level: number; levelMax: number }) => (
+      <RegistryContext.Provider value={registry()}>
+        <ItemTip id={loot.items[index]!.id} secondary {...(span ? { span } : {})} />
+      </RegistryContext.Provider>
+    );
+    const own = await render(levels());
+    await expect.element(page.getByText("Required Level")).toBeVisible();
+    await expect.element(page.getByText("12", { exact: true })).toBeVisible();
+    await own.unmount();
+    await render(levels({ level: 10, levelMax: 14 }));
+    const range = en.catalog.range.replace("{{min}}", "10").replace("{{max}}", "14");
+    await expect.element(page.getByText(range, { exact: true })).toBeVisible();
+  },
+);
 
 test("a quest item's line opens its quest in the journal", async () => {
   const opened: Array<QuestId> = [];

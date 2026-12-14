@@ -146,7 +146,7 @@ export function fitOpen(
       const [x = 0, y = 0] = centreFor(middle, [width, height], position, level, rotation);
       const [, , dx = 0, dy = 0] = getForViewAndSize([0, 0], level, rotation, size);
       center = [constrain(x, west + dx, east - dx), constrain(y, south + dy, north - dy)];
-      if (center[0] === x && center[1] === y) break;
+      if (x - dx >= west && x + dx <= east && y - dy >= south && y + dy <= north) break;
     }
   }
   view.cancelAnimations();
