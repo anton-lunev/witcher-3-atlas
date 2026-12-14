@@ -201,14 +201,18 @@ export function GwentCardTip(props: {
           <GwentCardFace card={card} face={card.face} title={title} />
         </div>
         <div className="sr-only">
-          <CardFactList facts={facts} gwent={gwent} strings={strings} />
+          <CardFactList
+            facts={{ ...facts, abilityTitle: undefined }}
+            gwent={gwent}
+            strings={strings}
+          />
         </div>
-        {facts.ability === undefined ? null : (
+        {facts.abilityTitle === undefined && facts.ability === undefined ? null : (
           <div className="grid">
             {facts.abilityTitle === undefined ? null : (
               <span className="text-w3-title">{facts.abilityTitle}</span>
             )}
-            <p>{facts.ability}</p>
+            {facts.ability === undefined ? null : <p>{facts.ability}</p>}
           </div>
         )}
         {quote}

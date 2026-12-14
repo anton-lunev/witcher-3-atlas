@@ -123,6 +123,9 @@ const files = {
         }),
         face: { badge: "Default", row: "Ranged" },
         picture,
+        abilityTitleStringId: "9000963",
+        abilityStringId: "9000964",
+        descriptionStringId: "9000965",
       },
       cardJson("fixture_brute", 4, "9000957", "Nilfgaard", [], [], { power: 8 }),
       cardJson("fixture_ballista", 10, "9000954", "NorthernRealms", [], [], {
@@ -176,6 +179,9 @@ const files = {
       "9000958": "Fixture Close<br>",
       "9000959": "Fixture Hero Word",
       "9000962": "Fixture Faction",
+      "9000963": "Fixture Ability",
+      "9000964": "Fixture instructions",
+      "9000965": "Fixture quote",
       "9000960": "Other Land",
       "9000961": "Fixture Guard",
     },
@@ -597,6 +603,9 @@ test("a card with a face shows the game's card, its strength on the badge and it
   expect([...face!.querySelectorAll("img")].every((img) => img.alt === "")).toBe(true);
   // The faction line is read, not shown: the face draws the faction as its banner.
   expect(tip.getByText("Nilfgaardian Empire").element().closest(".sr-only")).not.toBeNull();
+  expect(tip.getByText("Fixture Ability", { exact: true }).elements()).toHaveLength(1);
+  await expect.element(tip.getByText("Fixture instructions")).toBeVisible();
+  await expect.element(tip.getByText("Fixture quote")).toBeVisible();
 });
 
 test("a long leader title keeps its break and fits the card on a 320 px phone in RTL", async () => {
