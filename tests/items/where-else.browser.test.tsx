@@ -11,11 +11,18 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { clusterMembers } from "../../src/map/features.ts";
 import { DEFAULT_FILTERS } from "../../src/state/preferences.ts";
-import { openRegion, param, prepare, SMITH } from "../agent/fixture.ts";
+import { CHEST, LOOT_REQUEST, openRegion, param, prepare, SMITH } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
 import { historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { watchItemMap } from "../routes/item-map.ts";
-import { clearSaves, SAVE_FILES, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
+import {
+  clearSaves,
+  holdFile,
+  SAVE_FILES,
+  saveSource,
+  snapshot,
+  storeSave,
+} from "../saves/save-fixture.ts";
 
 const STRINGS = "/data/strings/en.cccccccccccccccc.json";
 const atlas = Schema.decodeUnknownSync(AtlasEntry)(SAVE_FILES["/atlas.json"]);
@@ -92,6 +99,7 @@ const shown = (name: string, summary: string) =>
     exact: true,
   });
 const merchant = fill(en.items.browse.kind.sold_one, { formatted: 1 });
+
 test("a keyboard region change keeps a later page and focuses its selected row", async () => {
   const extra = Array.from({ length: 101 }, (_, at) => String(9100000 + at));
   serve({
@@ -156,6 +164,7 @@ test("an item only another region has says so, and its region keeps the selectio
   // The list stays open with the row selected, and the smith's pin is the highlight.
   await expect.element(row("Fixture Charm")).toHaveAttribute("aria-current", "true");
   await expect.poll(() => itemMap.highlighted().length).toBe(1);
+  expect(row("Fixture Charm").element().getAttribute("aria-describedby")).toBeNull();
   history.back();
   await expect.poll(() => location.pathname).toBe("/fixture-land");
   await expect.element(row("Fixture Charm")).toHaveAttribute("aria-current", "true");
@@ -252,8 +261,52 @@ test("Hide found does not hide a requested diagram from the rendered clusters", 
     .toEqual([SMITH]);
 });
 
-test("a learned diagram says so and draws no diagram pins", async () => {
-  await storeSave(
+const regional = FILES[SEARCH] as typeof search;
+test("an item can be sold elsewhere and crafted from same-name diagrams or one without a place", async () => {
+  const other = "9000798";
+  const nowhere = "9000799";
+  serve({
+    ...FILES,
+    [STRINGS]: {
+      ...(FILES[STRINGS] as object),
+      strings: {
+        ...(FILES[STRINGS] as { strings: object }).strings,
+        [other]: "Fixture Map",
+        [nowhere]: "Lost Plan",
+      },
+    },
+    [SEARCH]: {
+      ...regional,
+      items: [
+        ...regional.items.map((item) =>
+          item.nameStringId === BLADE
+            ? {
+                ...item,
+                sold: [smith],
+                crafted: [mapAt, regional.items.length, regional.items.length + 1],
+              }
+            : item,
+        ),
+        { ...bare, nameStringId: other, category: "crafting_schematic", sold: [smith] },
+        { ...bare, nameStringId: nowhere, category: "crafting_schematic", crafted: [mapAt] },
+      ],
+    },
+  });
+  await select("Fixture Blade");
+  const names = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.label?.includes("in Other Land,"))
+    .map((entry) => entry.label);
+  expect(names).toHaveLength(3);
+  expect(new Set(names).size).toBe(3);
+  await expect.element(shown("Fixture Blade", merchant)).toBeVisible();
+  await expect
+    .element(row("Fixture Blade"))
+    .toHaveAccessibleDescription(/Lost Plan.*No place on the map/);
+});
+
+const learn = () =>
+  storeSave(
     saveSource({
       snapshot: Schema.decodeSync(SaveSnapshot)({
         ...Schema.encodeSync(SaveSnapshot)(snapshot),
@@ -261,8 +314,57 @@ test("a learned diagram says so and draws no diagram pins", async () => {
       }),
     }),
   );
+
+test("a learned diagram says so and draws no diagram pins", async () => {
+  await learn();
   await select("Fixture Blade");
   await expect.element(page.getByText(en.items.selected.learned)).toBeVisible();
   await expect.element(shown("Fixture Map", merchant)).not.toBeInTheDocument();
   expect(itemMap.highlighted()).toEqual([]);
+});
+
+test("manual marks ignore a saved recipe", async () => {
+  await learn();
+  localStorage.setItem("atlas.saveChoice", JSON.stringify({ mode: "manual" }));
+  await select("Fixture Blade");
+  await expect.element(shown("Fixture Map", merchant)).toBeVisible();
+  await expect.poll(itemMap.highlighted).toEqual([SMITH]);
+});
+
+test("isolating a learned set item removes the diagram from the open merchant card", async () => {
+  await learn();
+  const items = encodeURIComponent(`[${CHARM},${BLADE}]`);
+  await openApp(`/fixture-land?items=${items}&sel=${SMITH}`);
+  const note = page.getByText(fill(en.items.set.note.sold, { item: "Fixture Map" }), {
+    exact: false,
+  });
+  await expect.element(note).toBeVisible();
+  await page
+    .getByRole("button", { name: fill(en.items.set.choose, { name: "Fixture Blade" }) })
+    .click();
+  await expect.element(page.getByText(en.items.selected.learned)).toBeVisible();
+  expect(note.query()).toBeNull();
+});
+
+test("a late recipe lookup keeps the item's own place and drops only the diagram", async () => {
+  await learn();
+  const chest = search.spots.findIndex((spot) => spot._tag === "Container" && spot.sel === CHEST);
+  const release = holdFile(
+    serve({
+      ...FILES,
+      [SEARCH]: {
+        ...regional,
+        items: regional.items.map((item) =>
+          item.nameStringId === BLADE ? { ...item, found: [chest], sold: [smith] } : item,
+        ),
+      },
+    }),
+    LOOT_REQUEST,
+  );
+  await select("Fixture Blade");
+  expect(shown("Fixture Blade", merchant).query()).toBeNull();
+  expect(itemMap.highlighted()).not.toContain(SMITH);
+  release(Response.json(FILES[LOOT_REQUEST]));
+  await expect.element(page.getByText(en.items.selected.learned)).toBeVisible();
+  await expect.poll(itemMap.highlighted).toEqual([CHEST]);
 });

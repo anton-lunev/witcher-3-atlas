@@ -22,6 +22,25 @@ export const ownedItemsAtom = Atom.map(shownSaveAtom, (source) => ownedItemsOf(s
 const NO_NAMES: ReadonlyMap<StringId, Owned> = new Map();
 export const noOwnedNamesAtom = Atom.make(NO_NAMES);
 
+const NO_RECIPES: ReadonlySet<StringId> = new Set();
+export const noRecipesAtom = Atom.make(NO_RECIPES);
+
+// Until the saved recipes have names, fitting diagram pins could move the map to a learned one.
+export const learnedRecipesAtom: Atom.Atom<ReadonlySet<StringId> | undefined> = Atom.make((get) => {
+  if (get(saveChoiceAtom).mode === "manual") return NO_RECIPES;
+  const source = get(saveSourceAtom);
+  if (source._tag === "Initial") return undefined;
+  const recipes = successOf(source)?.snapshot?.knownRecipes;
+  if (!recipes?.length) return NO_RECIPES;
+  const loot = get(lootAtom);
+  if (loot._tag === "Initial") return undefined;
+  const names = nameIndex(successOf(loot)?.items ?? []);
+  const catalog = recipes.some((id) => !names.has(id)) ? get(itemCatalogAtom) : undefined;
+  if (catalog?._tag === "Initial") return undefined;
+  const other = catalog && nameIndex(successOf(catalog)?.items ?? []);
+  return new Set(recipes.flatMap((id) => names.get(id) ?? other?.get(id) ?? []));
+});
+
 // Crafted gear can be absent from loot. Only ask for the catalogue if a saved ID needs it.
 export const ownedNamesAtom: Atom.Atom<ReadonlyMap<StringId, Owned>> = Atom.make((get) => {
   const owned = get(ownedItemsAtom);

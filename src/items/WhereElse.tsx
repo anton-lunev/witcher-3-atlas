@@ -1,11 +1,9 @@
 import { Button } from "@ui-sdk/react/button";
-import { useAtomValue } from "@effect/atom-react";
 import type { ReactNode } from "react";
-import { use } from "react";
+import { use, useId } from "react";
 import { namedItemText, regionName } from "../data/names.ts";
 import type { StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { ownedNamesAtom } from "../saves/save-view.ts";
 import { DETAIL_LINK, SUB_TEXT } from "../ui/classes.ts";
 import type { RowWords } from "./row-label.ts";
 import { RowPlace } from "./selected-row.ts";
@@ -14,7 +12,6 @@ import { type ItemSources, type RegionTotal, findSources, regionTotals } from ".
 
 const DIAGRAM = "crafting_schematic";
 
-// "3 merchants · 1 place": the row's own kind words, short enough for a line under it.
 function kinds(total: RegionTotal, words: RowWords): string {
   const { t, language } = words;
   const part = (
@@ -61,25 +58,19 @@ function Regions(props: {
   ];
 }
 
-// docs/ui.md section 6.25, Where else: under the selected row, where the item is when this region
-// has none of it, and where to get the diagram that crafts it.
-export function WhereElse(props: {
-  readonly id: string;
-  readonly name: StringId;
-  readonly title: string;
-  readonly words: RowWords;
-}): ReactNode {
+export function useWhereElse(selected: StringId | undefined, title: string, words: RowWords) {
+  const id = useId();
+  if (!selected) return undefined;
   const place = use(RowPlace);
-  const owned = useAtomValue(ownedNamesAtom);
-  const { words } = props;
+  if (!place) return undefined;
   const { file, strings, regions, t } = words;
-  const found = findSources(file, props.name);
-  if (place === undefined || found?.kind !== "item") return null;
+  const found = findSources(file, selected);
+  if (found?.kind !== "item") return undefined;
   const listed = regions.find((each) => each.id === place.region);
   const here = listed === undefined ? place.region : regionName(listed, strings);
   const totals = regionTotals(found);
   const { current, others } = sourceRegions(file, totals, place.region, regions, strings);
-  const diagrams = found.crafted.flatMap((at) => {
+  const diagrams = [...new Set(found.crafted)].flatMap((at) => {
     const item = file.items[at];
     const sources = item && findSources(file, item.nameStringId);
     const name = namedItemText(strings, item?.nameStringId);
@@ -90,21 +81,33 @@ export function WhereElse(props: {
     lines.push(
       <span key="own" className="flex flex-wrap items-baseline gap-x-1.5">
         <span>{t("items.selected.notHere", { region: here })}</span>
-        <Regions found={found} name={props.title} words={words} />
+        <Regions found={found} name={title} words={words} />
       </span>,
     );
-  for (const { item, sources, name } of diagrams) {
-    const learned = owned.get(item.nameStringId)?.known === true;
+  const used = new Set([title]);
+  for (const { item, sources, name: base } of diagrams) {
+    let name = base;
+    for (let index = 2; used.has(name) && index <= used.size + 1; index++)
+      name = t("items.browse.distinctName", {
+        name: base,
+        distinction: t("items.browse.variant", { number: formatNumber(index, words.language) }),
+      });
+    used.add(name);
+    const learned = place.learned?.has(item.nameStringId);
     const local = regionTotals(sources).find(
       (total) => file.regions[total.region] === place.region,
     );
     lines.push(
       <span key={item.nameStringId} className="flex flex-wrap items-baseline gap-x-1.5">
         <span>{t("items.selected.crafted", { name })}</span>
-        {learned ? (
+        {learned === undefined ? (
+          <span>{t("items.loading")}</span>
+        ) : learned ? (
           <span className="text-w3-quest">
             {item.category === DIAGRAM ? t("items.selected.learned") : t("items.selected.known")}
           </span>
+        ) : sources.sources.length === 0 ? (
+          <span>{t("items.noPlace")}</span>
         ) : (
           <>
             <span>
@@ -118,10 +121,16 @@ export function WhereElse(props: {
       </span>,
     );
   }
-  if (lines.length === 0) return null;
-  return (
-    <div id={props.id} className={`grid gap-0.5 w3-list-inset pb-1 ${SUB_TEXT} w3-type-counter`}>
-      {lines}
-    </div>
-  );
+  if (lines.length === 0) return undefined;
+  return {
+    id,
+    line: (
+      <div
+        id={id}
+        className={`grid gap-0.5 w3-list-inset pb-1 wrap-anywhere ${SUB_TEXT} w3-type-counter`}
+      >
+        {lines}
+      </div>
+    ),
+  };
 }

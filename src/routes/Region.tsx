@@ -192,8 +192,8 @@ import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { SaveStatusChip } from "../saves/SaveStatusChip.tsx";
 import {
   knownBestiaryAtom,
-  noOwnedNamesAtom,
-  ownedNamesAtom,
+  learnedRecipesAtom,
+  noRecipesAtom,
   saveBestiaryAtom,
   shownSaveAtom,
   saveDecidesAtom,
@@ -483,15 +483,13 @@ function RegionPage(): ReactNode {
     itemNames === undefined || searchFile === undefined
       ? undefined
       : setSources(searchFile, itemNames);
-  // A selected row also shows where to get the diagrams that craft it, unless the save has
-  // learned them (docs/ui.md section 6.25, Where else).
-  // Only then, as naming the save's items may fetch the catalogue.
+  // Naming saved recipes can fetch the catalogue, so wait for a crafted selection.
   const learnedNames = useAtomValue(
-    listSelected && (itemFound?.crafted.length ?? 0) > 0 ? ownedNamesAtom : noOwnedNamesAtom,
+    listSelected && (itemFound?.crafted.length ?? 0) > 0 ? learnedRecipesAtom : noRecipesAtom,
   );
   const listedCraft =
-    listSelected && itemFound !== undefined && searchFile !== undefined
-      ? listedSources(searchFile, itemFound, (diagram) => learnedNames.get(diagram)?.known === true)
+    listSelected && itemFound && searchFile && learnedNames
+      ? listedSources(searchFile, itemFound, (diagram) => learnedNames.has(diagram))
       : undefined;
   const viewFound = listedCraft ?? itemFound ?? shownSet;
   const itemRegion = searchFile?.regions.indexOf(id) ?? -1;
@@ -609,7 +607,10 @@ function RegionPage(): ReactNode {
           legend,
         );
   const itemReady =
-    viewFound !== undefined && features !== undefined && (!herbsWanted || catalog.herbsSettled);
+    viewFound !== undefined &&
+    learnedNames !== undefined &&
+    features !== undefined &&
+    (!herbsWanted || catalog.herbsSettled);
   const monsterPins =
     monsterId === undefined
       ? EMPTY_PINS
@@ -1060,7 +1061,7 @@ function RegionPage(): ReactNode {
     if (!(document.activeElement instanceof HTMLInputElement))
       journalPanel.current?.querySelector<HTMLElement>("[data-quest-title]")?.focus();
   }, [search.quest]);
-  const readyToFit = listSelected || viewPanelBox?.isConnected;
+  const readyToFit = (listSelected && !selectedSet) || viewPanelBox?.isConnected;
   const fitArrivedSources = useEffectEvent((key: string) => {
     if (key === viewKey && readyToFit) fitSources();
   });
@@ -1465,6 +1466,7 @@ function RegionPage(): ReactNode {
     });
   const rowPlace = {
     region: id,
+    learned: learnedNames,
     onRegion: showListedIn,
     onArrival: (button: HTMLButtonElement) => {
       if (!itemName || arrivingRow.current !== itemName) return;
@@ -1656,7 +1658,9 @@ function RegionPage(): ReactNode {
     />
   );
   const cardKinds = placeKinds(itemFound, search.sel, gwent);
-  const setGiven = givenAt(listedCraft ?? shownSet, search.sel);
+  const setGiven = givenAt(listedCraft ?? shownSet, search.sel).filter(
+    (thing) => !selectedSet || listedCraft !== undefined || thing.name === itemName,
+  );
   const browser = (shown: boolean) =>
     ItemBrowser === undefined ? (
       shown ? (
@@ -1665,7 +1669,7 @@ function RegionPage(): ReactNode {
         </p>
       ) : null
     ) : (
-      <RowPlace value={rowPlace}>
+      <RowPlace value={listSelected ? rowPlace : undefined}>
         <ItemBrowser
           besideView={!desktop && viewOpen}
           shown={shown}
