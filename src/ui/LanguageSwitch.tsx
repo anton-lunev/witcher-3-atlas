@@ -8,20 +8,22 @@ import {
   MenuRadioItem,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import { CheckIcon, ChevronDownIcon, GlobeIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { type ReactNode, use, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isLocale, type Locale, localeName } from "../i18n/locales.ts";
 import { defaultLocale, locales } from "../i18n/settings.ts";
 import { applyLocale } from "../i18n/switch-locale.ts";
 import { localeAtom } from "../state/preferences.ts";
-import { QUIET_LINK } from "./classes.ts";
+import { CONTROL, CONTROL_GAP, CONTROL_INSET } from "./classes.ts";
+import { LanguageFlag } from "./LanguageFlag.tsx";
 import { menuItem, popupSurface } from "./menu-classes.ts";
 
-const NOTICE_TRIGGER = `${QUIET_LINK} ml-1 inline-flex min-h-6 items-center justify-center gap-0.5 no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-11`;
+// A framed control of its own beside the legal notice, at the panels' control height.
+const NAMED_TRIGGER = `${CONTROL} w3-sel-map inline-flex cursor-pointer items-center ${CONTROL_GAP} ${CONTROL_INSET} whitespace-nowrap transition-colors ease-out aria-expanded:after:visible`;
 
-// Named in itself with a globe, so a reader of another language finds it (locales plan §6); below
-// 64 rem the Filters tab holds it as a button (`triggerClassName`).
+// Named in itself beside its flag, so a reader of another language finds it (locales plan §6,
+// docs/ui.md section 6.3); below 64 rem the Filters tab holds the flag alone (`triggerClassName`).
 export function LanguageSwitch(props: {
   readonly triggerClassName?: string | undefined;
 }): ReactNode {
@@ -56,23 +58,15 @@ export function LanguageSwitch(props: {
         <MenuTrigger
           aria-label={t("language.choose", { name: localeName(shown) })}
           aria-busy={pending !== undefined}
-          className={`${props.triggerClassName ?? NOTICE_TRIGGER} pointer-events-auto aria-busy:text-w3-muted`}
+          className={`${props.triggerClassName ?? NAMED_TRIGGER} pointer-events-auto aria-busy:text-w3-muted`}
         >
+          <LanguageFlag locale={shown} />
           {props.triggerClassName === undefined ? (
             <>
-              {/* The globe sits in the text's own line: as a flex item of its own it would take the
-              trigger's baseline from the notice's text line, 2 px off. */}
-              <span>
-                <GlobeIcon aria-hidden="true" className="mr-0.5 inline size-3 align-text-bottom" />
-                <span lang={shown} className="underline">
-                  {localeName(shown)}
-                </span>
-              </span>
-              <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0" />
+              <span lang={shown}>{localeName(shown)}</span>
+              <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
             </>
-          ) : (
-            <GlobeIcon aria-hidden="true" className="size-5" />
-          )}
+          ) : null}
         </MenuTrigger>
         <MenuContent
           aria-label={t("language.heading")}
@@ -94,6 +88,7 @@ export function LanguageSwitch(props: {
                 closeOnSelect
                 className={menuItem({ kind: "locale", size: "control" })}
               >
+                <LanguageFlag locale={tag} />
                 <span className="flex-1">{localeName(tag)}</span>
                 <MenuItemIndicator>
                   <CheckIcon aria-hidden="true" className="size-4 shrink-0" />

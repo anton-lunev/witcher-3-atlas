@@ -99,12 +99,12 @@ test("every link on the home page is a button an agent can press, each with a na
     [en.nav.about, "button", null, null],
   ]);
   const names = pressable();
-  // The language switch ends the attribution after About; it is a menu, not a link.
+  // The language switch comes before the attribution as its own control; it is a menu, not a link.
   expect(names).toEqual([
     "Fixture Land",
     "outdoor-only",
-    en.nav.about,
     fill(en.language.choose, { name: "English" }),
+    en.nav.about,
   ]);
   for (const name of names) {
     expect(names.filter((other) => contains(other, name))).toEqual([name]);
