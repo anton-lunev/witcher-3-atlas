@@ -22,6 +22,7 @@ import {
   type LootFile,
 } from "../../src/data/schema.ts";
 import { writeHashed } from "../hash.ts";
+import { readCraftedAbilities } from "./crafted-abilities.ts";
 import { decodeItemId } from "./ids.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
 import { PRIMARY, levelFacts } from "./item-levels.ts";
@@ -85,12 +86,19 @@ function statParts(
   });
 }
 
+// The random rolls' families, and what the scripts add by name or by the oil's tag.
 function savedAbilities(
   context: ExtractContext,
   index: LootIndex,
 ): NonNullable<LootFile["abilities"]> {
+  const crafted = readCraftedAbilities(context.game);
   return [...(index.abilities ?? [])]
-    .filter(([name]) => /^(autogen_|MA_|quality_(magical|masterwork)_)/.test(name))
+    .filter(
+      ([name]) =>
+        /^(autogen_|MA_|quality_(magical|masterwork)_)/.test(name) ||
+        crafted.names.has(name) ||
+        (index.abilityTags?.get(name) ?? []).some((tag) => crafted.tags.has(tag)),
+    )
     .toSorted(byKey)
     .map(([name, attributes]) => [name, statParts(context, attributes)]);
 }
