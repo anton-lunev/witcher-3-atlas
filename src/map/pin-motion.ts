@@ -7,6 +7,7 @@ import Point from "ol/geom/Point";
 import { getVectorContext } from "ol/render";
 import type RenderEvent from "ol/render/Event";
 import type Style from "ol/style/Style";
+import { multiply as multiplyTransform } from "ol/transform";
 import { ZOOM_DURATION_MS } from "./motion.ts";
 
 // docs/ui.md section 8.
@@ -34,7 +35,7 @@ export interface Drawn {
 
 const pointOf = (feature: FeatureLike): Coordinate | undefined => {
   const geometry = feature.getGeometry();
-  return geometry instanceof Point ? geometry.getCoordinates() : undefined;
+  return geometry instanceof Point ? geometry.getFlatCoordinates() : undefined;
 };
 
 // Each pin where it is drawn now, so a zoom step during a glide starts from where the glide is.
@@ -80,7 +81,12 @@ export function planGlides<Pin>(
       const old = before.get(single);
       if (old === undefined) continue;
       const { at: from } = old;
-      if (pinsOf(old.cluster).length === 1 && from[0] === to[0] && from[1] === to[1]) continue;
+      if (
+        from[0] === to[0] &&
+        from[1] === to[1] &&
+        (old.cluster === cluster || pinsOf(old.cluster).length === 1)
+      )
+        continue;
       glides.push({ feature: cluster, from, to });
       hidden.add(cluster);
       continue;
@@ -151,16 +157,75 @@ export function glidesAt(
 
 const zOf = (style: Style): number => style.getZIndex() ?? 0;
 
+interface DirectBlit {
+  readonly img: CanvasImageSource;
+  readonly ox: number;
+  readonly oy: number;
+  readonly w: number;
+  readonly h: number;
+  readonly ax: number;
+  readonly ay: number;
+  readonly dw: number;
+  readonly dh: number;
+  readonly opacity: number;
+}
+
 interface GlideSprite {
   readonly glide: Glide;
   readonly path: Extent;
   readonly styles: ReadonlyArray<Style>;
+  // Pre-extracted blits for simple upright point icons, keyed by canvas pixel ratio.
+  blitsRatio: number;
+  blits: ReadonlyArray<DirectBlit> | null;
 }
 
 // Each glide's path box and z-sorted styles, made at its first frame and kept by its glides array,
 // which `startedAt` carries over: a frame then sorts and allocates nothing per pin.
 const sprites = new WeakMap<ReadonlyArray<Glide>, ReadonlyArray<GlideSprite>>();
 const point = new Point([0, 0]);
+
+const extractBlits = (
+  styles: ReadonlyArray<Style>,
+  pixelRatio: number,
+): ReadonlyArray<DirectBlit> | null => {
+  const blits: Array<DirectBlit> = [];
+  for (let i = 0; i < styles.length; i++) {
+    const style = styles[i];
+    if (style === undefined) continue;
+    if (style.getFill() !== null || style.getStroke() !== null || style.getText() !== null) {
+      return null;
+    }
+    const imageStyle = style.getImage();
+    if (imageStyle === null) continue;
+    if (imageStyle.getRotation() !== 0) return null;
+    const img = imageStyle.getImage(pixelRatio);
+    const size = imageStyle.getSize();
+    const anchor = imageStyle.getAnchor();
+    const origin = imageStyle.getOrigin();
+    if (!img || !size || !anchor || !origin) return null;
+    const [scaleX = 1, scaleY = 1] = imageStyle.getScaleArray();
+    if (scaleX < 0 || scaleY < 0) return null;
+    const imgRatio = imageStyle.getPixelRatio(pixelRatio);
+    const sx = (scaleX * pixelRatio) / imgRatio;
+    const sy = (scaleY * pixelRatio) / imgRatio;
+    const w = Math.ceil((size[0] ?? 0) * imgRatio);
+    const h = Math.ceil((size[1] ?? 0) * imgRatio);
+    if (w <= 0 || h <= 0) return null;
+    blits.push({
+      img,
+      ox: (origin[0] ?? 0) * imgRatio,
+      oy: (origin[1] ?? 0) * imgRatio,
+      w,
+      h,
+      ax: (anchor[0] ?? 0) * imgRatio * sx,
+      ay: (anchor[1] ?? 0) * imgRatio * sy,
+      dw: w * sx,
+      dh: h * sy,
+      opacity: imageStyle.getOpacity(),
+    });
+  }
+  return blits;
+};
 
 const spritesOf = (
   motion: PinMotion,
@@ -178,6 +243,8 @@ const spritesOf = (
         styles: (Array.isArray(styles) ? styles : [styles]).toSorted(
           (one, other) => zOf(one) - zOf(other),
         ),
+        blitsRatio: 0,
+        blits: null,
       },
     ];
   });
@@ -197,19 +264,80 @@ export function drawGlides(
   if (frameState === undefined) return true;
   const t = progress(motion, frameState.time);
   const seen = buffer(frameState.extent ?? [0, 0, 0, 0], reach * frameState.viewState.resolution);
-  const context = getVectorContext(event);
-  for (const { glide, path, styles } of spritesOf(motion, styleOf)) {
-    if (!intersects(seen, path)) continue;
+  const inv = event.inversePixelTransform;
+  const ctx =
+    event.context instanceof CanvasRenderingContext2D &&
+    inv !== undefined &&
+    frameState.viewState.rotation === 0
+      ? event.context
+      : undefined;
+  const canvasRatio = inv !== undefined ? Math.hypot(inv[0] ?? 1, inv[1] ?? 0) : 1;
+  const transform =
+    ctx !== undefined && inv !== undefined
+      ? multiplyTransform(inv.slice(), frameState.coordinateToPixelTransform)
+      : undefined;
+  const a = transform?.[0] ?? 1;
+  const b = transform?.[1] ?? 0;
+  const c = transform?.[2] ?? 0;
+  const d = transform?.[3] ?? 1;
+  const tx = transform?.[4] ?? 0;
+  const ty = transform?.[5] ?? 0;
+  const baseAlpha = ctx?.globalAlpha ?? 1;
+  let currentOpacity = 1;
+  let vectorContext: ReturnType<typeof getVectorContext> | undefined;
+  const list = spritesOf(motion, styleOf);
+  for (let i = 0; i < list.length; i++) {
+    const sprite = list[i];
+    if (sprite === undefined || !intersects(seen, sprite.path)) continue;
+    const { glide, styles } = sprite;
     const [fromX = 0, fromY = 0] = glide.from;
     const [toX = 0, toY = 0] = glide.to;
+    const wx = fromX + (toX - fromX) * t;
+    const wy = fromY + (toY - fromY) * t;
+    if (ctx !== undefined) {
+      if (sprite.blitsRatio !== canvasRatio) {
+        sprite.blits = extractBlits(styles, canvasRatio);
+        sprite.blitsRatio = canvasRatio;
+      }
+      if (sprite.blits !== null) {
+        const px = a * wx + c * wy + tx;
+        const py = b * wx + d * wy + ty;
+        for (let j = 0; j < sprite.blits.length; j++) {
+          const blit = sprite.blits[j];
+          if (blit === undefined) continue;
+          if (blit.opacity !== currentOpacity) {
+            ctx.globalAlpha = baseAlpha * blit.opacity;
+            currentOpacity = blit.opacity;
+          }
+          ctx.drawImage(
+            blit.img,
+            blit.ox,
+            blit.oy,
+            blit.w,
+            blit.h,
+            px - blit.ax,
+            py - blit.ay,
+            blit.dw,
+            blit.dh,
+          );
+        }
+        continue;
+      }
+      if (currentOpacity !== 1) {
+        ctx.globalAlpha = baseAlpha;
+        currentOpacity = 1;
+      }
+    }
+    vectorContext ??= getVectorContext(event);
     const flat = point.getFlatCoordinates();
-    flat[0] = fromX + (toX - fromX) * t;
-    flat[1] = fromY + (toY - fromY) * t;
+    flat[0] = wx;
+    flat[1] = wy;
     point.changed();
     for (const style of styles) {
-      context.setStyle(style);
-      context.drawGeometry(point);
+      vectorContext.setStyle(style);
+      vectorContext.drawGeometry(point);
     }
   }
+  if (ctx !== undefined && currentOpacity !== 1) ctx.globalAlpha = baseAlpha;
   return t >= 1;
 }
