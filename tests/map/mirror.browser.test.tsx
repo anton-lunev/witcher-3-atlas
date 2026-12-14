@@ -6,6 +6,7 @@ import type OlMap from "ol/Map";
 import VectorSource from "ol/source/Vector";
 import { Suspense } from "react";
 import { afterEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import type { LoadedRegion } from "../../src/data/atlas-data.ts";
 import { RegionManifest } from "../../src/data/schema.ts";
@@ -44,8 +45,13 @@ const QUARTERS = (() => {
   return canvas.toDataURL();
 })();
 
-const mount = async (size: { width: number; height: number }, camera: Camera, region = FULL) => {
-  recordImages(QUARTERS);
+const mount = async (
+  size: { width: number; height: number },
+  camera: Camera,
+  region = FULL,
+  image = QUARTERS,
+) => {
+  recordImages(image);
   let map: OlMap | undefined;
   const screen = await render(
     <Suspense fallback={null}>
@@ -122,7 +128,52 @@ test("a pan to the extent's edge fills the uncovered half with the mirror", asyn
   for (let x = 0; x < west - 1; x += 5) {
     for (let y = 0; y < 300; y += 5) expect(colourAt(canvas, [x, y]).a).toBe(255);
   }
-  for (const y of [0, 150, 299]) expect(colourAt(canvas, [west + 2, y]).a).toBe(0);
+  for (const y of [0, 150, 299]) {
+    expect(colourAt(canvas, [west + 12, y]).a).toBeGreaterThan(0);
+    expect(colourAt(canvas, [west + 32, y]).a).toBe(0);
+  }
+});
+
+test("the blurred reflection fades across the art's dark rim without a luminance step", async () => {
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 64;
+  const ink = tile.getContext("2d")!;
+  ink.fillStyle = "white";
+  ink.fillRect(1, 0, 63, 64);
+  ink.fillStyle = "black";
+  ink.fillRect(0, 0, 1, 64);
+  const { map } = await mount(
+    { width: 400, height: 300 },
+    { x: -256, y: 0, res: 1 },
+    FULL,
+    tile.toDataURL(),
+  );
+  await drawn(map);
+  const shot = await page.screenshot({ element: map.getViewport()!, save: false, scale: "css" });
+  const png = Uint8Array.from(atob(shot), (c) => c.charCodeAt(0));
+  const image = await createImageBitmap(new Blob([png]));
+  const [west = 0] = map.getPixelFromCoordinate([-256, 0]);
+  ink.drawImage(image, west - 32, 100, 64, 1, 0, 0, 64, 1);
+  image.close();
+  const row = ink.getImageData(0, 0, 64, 1).data;
+  const grey = (x: number) => row[(32 + x) * 4]!;
+  expect(grey(-1)).toBeGreaterThan(64);
+  expect(Math.abs(grey(0) - grey(-1))).toBeLessThanOrEqual(8);
+  expect(grey(31)).toBe(255);
+});
+
+test("an odd-width RTL viewport keeps the mirror aligned with the art", async () => {
+  const { map, screen } = await mount({ width: 400, height: 300 }, { x: -256, y: 0, res: 1 });
+  const viewport = map.getViewport()!;
+  viewport.dir = "rtl";
+  const canvas = await drawn(map);
+  map.getTargetElement()!.style.width = "401px";
+  map.updateSize();
+  map.renderSync();
+  expect(canvas.getBoundingClientRect().width).toBe(404);
+  expect(canvas.getBoundingClientRect().left).toBe(viewport.getBoundingClientRect().left);
+  await screen.unmount();
+  expect(canvas.width).toBe(0);
 });
 
 test("a view the art covers draws no mirror at all", async () => {

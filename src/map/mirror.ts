@@ -1,6 +1,9 @@
-import Layer from "ol/layer/Layer";
+import Layer, { inView } from "ol/layer/Layer";
+import TileLayer from "ol/layer/Tile";
 import type OlMap from "ol/Map";
 import type { FrameState } from "ol/Map";
+import { unByKey } from "ol/Observable";
+import type RenderEvent from "ol/render/Event";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { MIRROR_LAYER_Z } from "./layer-order.ts";
 import { decodeTile } from "./layers.ts";
@@ -18,6 +21,9 @@ const LEAST_SIDE = 256;
 // CSS px per mirror canvas px: the blurred mirrors lose nothing drawn coarser, and a full-size fill
 // took 12 ms a frame over a 2560 × 1440 map (docs/ui.md section 6.6, Mirrors).
 const COARSENESS = 4;
+// The painting's 5% fade, capped on zoomed-in maps (docs/ui.md section 6.6, Mirrors).
+const MAX_FADE = 32 / COARSENESS;
+const fadeWidth = (gap: number, span: number) => Math.max(0, Math.min(gap, span * 0.05, MAX_FADE));
 
 type Extent = readonly [number, number, number, number];
 
@@ -111,10 +117,32 @@ function mirroredBlock(art: HTMLCanvasElement, blur: number): HTMLCanvasElement 
   return block;
 }
 
+function fadeStrip(
+  art: CanvasRenderingContext2D,
+  edge: number,
+  length: number,
+  span: number,
+  vertical: boolean,
+): void {
+  if (length === 0) return;
+  const end = edge + length;
+  const gradient = vertical
+    ? art.createLinearGradient(0, edge, 0, end)
+    : art.createLinearGradient(edge, 0, end, 0);
+  gradient.addColorStop(0, "black");
+  gradient.addColorStop(1, "transparent");
+  art.fillStyle = gradient;
+  // Tile clipping rounds to a device pixel. Start outside that rounded edge.
+  const start = edge - Math.sign(length);
+  if (vertical) art.fillRect(0, start, span, end - start);
+  else art.fillRect(start, 0, end - start, span);
+}
+
 class MirrorLayer extends Layer {
   readonly #extent: Extent;
   readonly #element = document.createElement("div");
   readonly #canvas = document.createElement("canvas");
+  #fade: ((event: RenderEvent) => void) | undefined;
   #pattern: CanvasPattern | undefined;
   #art: { readonly width: number; readonly height: number } = { width: 1, height: 1 };
 
@@ -136,9 +164,15 @@ class MirrorLayer extends Layer {
   release(): void {
     this.#canvas.width = 0;
     this.#pattern = undefined;
+    this.#fade = undefined;
+  }
+
+  fadeArt(event: RenderEvent): void {
+    this.#fade?.(event);
   }
 
   override render(frameState: FrameState | null): HTMLElement | null {
+    this.#fade = undefined;
     const pattern = this.#pattern;
     if (pattern === undefined || frameState === null) return null;
     const [west, south, east, north] = this.#extent;
@@ -175,12 +209,32 @@ class MirrorLayer extends Layer {
     drawing.fillStyle = pattern;
     drawing.beginPath();
     drawing.rect(0, 0, canvasWidth, canvasHeight);
-    // The hole stops on whole canvas pixels inside the extent, so the art's edge lies over its
-    // mirror, never over the map's background.
-    const holeLeft = Math.ceil(left);
-    const holeTop = Math.ceil(top);
-    const holeRight = Math.floor(right);
-    const holeBottom = Math.floor(bottom);
+    const w = width / COARSENESS;
+    const h = height / COARSENESS;
+    const westFade = fadeWidth(left, right - left);
+    const eastFade = fadeWidth(w - right, right - left);
+    const northFade = fadeWidth(top, bottom - top);
+    const southFade = fadeWidth(h - bottom, bottom - top);
+    // Tile layers share their canvas with plans and vectors. Only fade the art, before
+    // OpenLayers draws those features, even when decluttering defers all the drawing.
+    const frame = frameState.index;
+    this.#fade = ({ context: art, frameState: state }) => {
+      if (state?.index !== frame || !(art instanceof CanvasRenderingContext2D)) return;
+      art.save();
+      const scale = state.pixelRatio * COARSENESS;
+      art.scale(scale, scale);
+      art.globalCompositeOperation = "destination-out";
+      fadeStrip(art, left, westFade, h, false);
+      fadeStrip(art, right, -eastFade, h, false);
+      fadeStrip(art, top, northFade, w, true);
+      fadeStrip(art, bottom, -southFade, w, true);
+      art.restore();
+    };
+    // Allow half a sample for the browser's interpolation at the inner edge of the fade.
+    const holeLeft = Math.ceil(left + westFade + 0.5);
+    const holeTop = Math.ceil(top + northFade + 0.5);
+    const holeRight = Math.floor(right - eastFade - 0.5);
+    const holeBottom = Math.floor(bottom - southFade - 0.5);
     if (holeRight > holeLeft && holeBottom > holeTop)
       drawing.rect(holeLeft, holeTop, holeRight - holeLeft, holeBottom - holeTop);
     drawing.fill("evenodd");
@@ -195,6 +249,14 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
   const extent = layerExtent(region.manifest);
   const layer = new MirrorLayer(extent);
   layer.setMap(map);
+  const art = map.getAllLayers().filter((base) => base instanceof TileLayer);
+  const fades = art.map((base) =>
+    base.on("postrender", (event) => {
+      const view = event.frameState?.viewState;
+      if (view && base === art.findLast((tile) => inView(tile.getLayerState(), view)))
+        layer.fadeArt(event);
+    }),
+  );
   let removed = false;
   // After the first complete frame, like the next zoom levels (docs/ui.md section 6.6): no blurred
   // image shows before the map, and the coarsest tiles are in the cache by then.
@@ -214,6 +276,7 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
   });
   return () => {
     removed = true;
+    unByKey(fades);
     layer.setMap(null);
     layer.release();
     layer.dispose();

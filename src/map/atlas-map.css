@@ -21,5 +21,7 @@
 
 /* Drawn coarse and enlarged here; its size is set with the canvas's. */
 .atlas-map-mirror > canvas {
-  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
 }
