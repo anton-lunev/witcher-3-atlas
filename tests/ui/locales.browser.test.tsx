@@ -363,3 +363,64 @@ test("the desktop language menu's rows are 40 px, as the other control-height me
   await userEvent.keyboard("{Escape}");
   await expect.element(items.first()).not.toBeInTheDocument();
 });
+
+// The UK and Russian flags are told apart by their drawing's proportions (src/ui/LanguageFlag.tsx).
+const flagOf = (element: Element): string | null | undefined =>
+  element.querySelector("svg")?.getAttribute("viewBox");
+const UK = "0 0 60 30";
+const RUSSIA = "0 0 9 6";
+
+test.each(["/fixture-land?x=100&y=50&res=0.5", "/"])(
+  "at 1440 px on %s the switch is a framed control in the corner, a small gap before the notice, with its language's flag",
+  async (url) => {
+    if (url === "/") {
+      serve(files);
+      await openApp(url);
+    } else await open(url);
+    const english = trigger("English", en.language.choose);
+    await expect.element(english).toBeVisible();
+    const button = english.element();
+    const notice = page.getByRole("contentinfo").element();
+    // Its own control, not a word of the notice's sentence.
+    expect(notice.contains(button)).toBe(false);
+    const box = button.getBoundingClientRect();
+    const line = notice.getBoundingClientRect();
+    expect(box.left).toBeCloseTo(4, 0);
+    expect(line.left - box.right).toBeCloseTo(8, 0);
+    expect(Math.abs(box.bottom - line.bottom)).toBeLessThanOrEqual(0.5);
+    expect(box.height).toBeCloseTo(40, 0);
+    expect(flagOf(button)).toBe(UK);
+    // The desktop panels stop above the row it sets.
+    for (const panel of document.querySelectorAll(".max-h-w3-legend-desktop")) {
+      const bottom = panel.getBoundingClientRect().bottom;
+      if (bottom > 0) expect(bottom).toBeLessThanOrEqual(box.top);
+    }
+  },
+);
+
+test("each language in the menu has its own flag, and the trigger takes the chosen one's", async () => {
+  await open();
+  await trigger("English", en.language.choose).click();
+  const items = page.getByRole("menuitemradio");
+  await expect.element(items.first()).toBeVisible();
+  expect(items.elements().map(flagOf)).toEqual([UK, RUSSIA]);
+  // Two UK flags on the page each clip with their own paths.
+  const ids = [...document.querySelectorAll("clipPath")].map((path) => path.id);
+  expect(ids.length).toBeGreaterThanOrEqual(4);
+  expect(new Set(ids).size).toBe(ids.length);
+  await page.getByRole("menuitemradio", { name: "Русский", exact: true }).click();
+  await expect.poll(() => document.documentElement.lang).toBe("ru");
+  expect(flagOf(trigger("Русский", ru.language.choose).element())).toBe(RUSSIA);
+});
+
+test("below 64 rem the Filters tab's switch is the flag alone, 44 px square", async () => {
+  await page.viewport(390, 844);
+  await open();
+  await page.getByRole("tab", { name: en.filters.heading }).click();
+  const button = trigger("English", en.language.choose).element();
+  expect(flagOf(button)).toBe(UK);
+  expect(button.textContent).toBe("");
+  const box = button.getBoundingClientRect();
+  expect(box.width).toBeCloseTo(44, 0);
+  expect(box.height).toBeGreaterThanOrEqual(40);
+});

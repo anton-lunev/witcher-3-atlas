@@ -8,23 +8,27 @@ import { LanguageSwitch } from "./LanguageSwitch.tsx";
 
 export function Attribution({
   className,
+  noticeClassName,
   language = true,
   ...props
-}: ComponentProps<"footer"> & {
+}: ComponentProps<"div"> & {
+  readonly noticeClassName?: string;
   // The phone's Filters tab holds the language button itself, so its one copy has a unique name.
   readonly language?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   return (
-    <footer {...props} className={cn(NOTICE, className)}>
-      <span>{t("about.notice")}</span>
-      <Button
-        render={<Link to="/about" />}
-        className={`${QUIET_LINK} pointer-events-auto ml-1 inline-flex min-h-6 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11`}
-      >
-        {t("nav.about")}
-      </Button>
+    <div {...props} className={cn("flex flex-wrap items-end gap-2", className)}>
       {language ? <LanguageSwitch /> : null}
-    </footer>
+      <footer className={cn(NOTICE, noticeClassName)}>
+        <span>{t("about.notice")}</span>
+        <Button
+          render={<Link to="/about" />}
+          className={`${QUIET_LINK} pointer-events-auto ml-1 inline-flex min-h-6 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11`}
+        >
+          {t("nav.about")}
+        </Button>
+      </footer>
+    </div>
   );
 }

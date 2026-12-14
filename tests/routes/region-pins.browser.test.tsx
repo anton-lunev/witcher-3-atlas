@@ -293,9 +293,10 @@ test.each([false, true])(
       await document.fonts.ready;
       const legend = page.getByRole("tabpanel", { name: en.filters.heading });
       const panel = legend.element().querySelector<HTMLElement>(".overflow-y-auto")!;
-      const footer = page.getByRole("contentinfo").element();
+      // The notice's row, which the language control sets the height of (docs/ui.md section 6.3).
+      const row = page.getByRole("contentinfo").element().parentElement!;
       expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
-      expect(footer.getBoundingClientRect().top - panel.getBoundingClientRect().bottom).toBe(10);
+      expect(row.getBoundingClientRect().top - panel.getBoundingClientRect().bottom).toBe(10);
     } finally {
       await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
     }
