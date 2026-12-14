@@ -101,6 +101,48 @@ test("best guaranteed source ranks ahead of a high roll, then quality, level and
   });
 });
 
+test("only eligible namesakes contribute their rarity, levels and guaranteed stats", () => {
+  const variant = (value: number) => ({ stat: "SlashingDamage" as const, fixed: point(value) });
+  const item = sword(1, {
+    level: 9,
+    levelMax: 39,
+    gear: {
+      stat: "SlashingDamage",
+      variants: [
+        variant(111),
+        { ...variant(223), quality: 5 },
+        { ...variant(239), quality: 3 },
+        variant(351),
+      ],
+    },
+  });
+  expect(rows([item], 16)).toEqual([]);
+  expect(rows([item], 10)[0]).toMatchObject({ stat: point(111), required: point(9) });
+  expect(rows([item])[0]).toMatchObject({
+    stat: point(223),
+    required: point(22),
+    key: 223,
+    item: { quality: 5 },
+  });
+  expect(gearGroups([item], 24, "magic")[0]?.rows[0]).toMatchObject({
+    stat: { min: 223, max: 239 },
+    required: { min: 22, max: 26 },
+    key: 239,
+  });
+  expect(rows([{ ...item, quality: 3 }])[0]?.key).toBe(223);
+  expect(rows([item], 27)).toEqual([]);
+});
+
+test("a school crossbow above the last threshold requires 32 less one and its quality bonus", () => {
+  const bow = sword(1, {
+    category: "crossbow",
+    quality: 5,
+    gear: { stat: "attack_power", fixed: point(2.25) },
+  });
+  expect(rows([bow], 29)[0]).toMatchObject({ required: point(29), key: 2.25 });
+  expect(rows([bow], 26)).toEqual([]);
+});
+
 test("a gap between two sources is not itself an obtainable level", () => {
   const mixed = sword(1, {
     sold: [0],

@@ -80,9 +80,18 @@ test("a scaled definition keeps its bounds, bonus and abilities even beside a fi
     },
   });
   const mixed = row(["Medium", "Scaled"]);
+  expect(mixed?.variants?.[0]).not.toHaveProperty("quality");
   expect(mixed && gearAt(mixed, 4, 30, "found")?.stat).toEqual({ min: 100, max: 130 });
-  expect(mixed && gearAt(mixed, 4, 30, "found")?.required).toEqual({ min: 15, max: 20 });
+  expect(mixed && gearAt(mixed, 4, 30, "found")?.required).toEqual({ min: 14, max: 20 });
   expect(mixed && gearAt(mixed, 4, 5, "found")?.stat).toEqual({ min: 80, max: 100 });
+});
+
+test("generated armor adds its definition's own base exactly once", () => {
+  const facts = gearFacts("armor", 4, { tags: ["Autogen"], abilities: ["a"] }, index.abilities);
+  expect(facts && gearAt(facts, 4, 10, "found")).toEqual({
+    stat: { min: 175, max: 175 },
+    required: { min: 29, max: 29 },
+  });
 });
 
 test("all sword damage contributes to the tooltip level even without a primary stat", () => {

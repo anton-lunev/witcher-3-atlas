@@ -42,9 +42,10 @@ function rankedRow(
   index: number,
   level: number,
   window: StatRange,
+  minimum: number,
 ): GearRow | undefined {
-  const { gear, quality } = item;
-  if (!gear || !quality) return undefined;
+  const { gear, quality = 1 } = item;
+  if (!gear || (!gear.variants && quality < minimum)) return undefined;
   const sources: SourceKind[] = [];
   if (item.found.length) sources.push("found");
   if (item.sold.length) sources.push("sold");
@@ -53,20 +54,29 @@ function rankedRow(
   const overlaps = ({ min, max }: StatRange) => min <= window.max && max >= window.min;
   const fixed =
     item.level === undefined ? undefined : { min: item.level, max: item.levelMax ?? item.level };
-  const copies = sources.flatMap((source) => gearAt(gear, quality, level, source) ?? []);
+  const copies = (gear.variants ?? [gear]).flatMap((variant) => {
+    const rarity = variant.quality ?? quality;
+    if (rarity < minimum) return [];
+    const values = sources.flatMap((source) => gearAt(variant, rarity, level, source) ?? []);
+    const known = !gear.variants && !gear.autogen ? fixed : undefined;
+    if (!values.some((v) => overlaps(known ?? v.required))) return [];
+    return values.map(({ stat, required }) => ({ stat, required: known ?? required, rarity }));
+  });
   if (!copies.length) {
-    if (item.category !== "crossbow" || !fixed || !overlaps(fixed)) return undefined;
+    if (gear.variants || item.category !== "crossbow" || !fixed || !overlaps(fixed))
+      return undefined;
     return { index, item, stat: undefined, required: fixed, key: fixed.min };
   }
-  const levels =
-    !gear.autogen && !gear.variants && fixed ? [fixed] : copies.map((copy) => copy.required);
-  if (!levels.some(overlaps)) return undefined;
+  const key = Math.max(...copies.map((copy) => copy.stat.min));
+  const best = Math.max(
+    ...copies.filter((copy) => copy.stat.min === key).map((copy) => copy.rarity),
+  );
   return {
     index,
-    item,
+    item: best === quality ? item : { ...item, quality: best },
     stat: span(copies.map((copy) => copy.stat)),
-    required: span(levels),
-    key: Math.max(...copies.map((copy) => copy.stat.min)),
+    required: span(copies.map((copy) => copy.required)),
+    key,
   };
 }
 
@@ -79,10 +89,9 @@ export function gearGroups(
 ): ReadonlyArray<GearGroup> {
   const window = gearWindow(level);
   const collator = new Intl.Collator(language);
-  const rows = items.flatMap((item, index) =>
-    (item.quality ?? 1) < (rarity === "relic" ? 4 : 3)
-      ? []
-      : (rankedRow(items, item, index, level, window) ?? []),
+  const minimum = rarity === "relic" ? 4 : 3;
+  const rows = items.flatMap(
+    (item, index) => rankedRow(items, item, index, level, window, minimum) ?? [],
   );
   const group = (slot: GearSlot, armorClass?: GearFacts["class"]): GearGroup => {
     const matching = rows.filter(

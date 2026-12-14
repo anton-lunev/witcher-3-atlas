@@ -60,7 +60,12 @@ export function withGear(
         draft.definition.tags.includes("SecondaryWeapon")
       )
         return [];
-      const facts = gearFacts(draft.category, draft.quality ?? 0, draft.definition, loot.abilities);
+      const facts = gearFacts(
+        draft.category,
+        draft.quality ?? item.quality ?? 0,
+        draft.definition,
+        loot.abilities,
+      );
       if (!facts) return [];
       const classes = armorClasses.filter((c) => draft.definition?.tags.includes(tags[c]));
       if (facts.stat === "armor" && !classes.length) untagged++;
@@ -84,7 +89,7 @@ export function withGear(
         : {
             variants: definitions.map(({ facts, quality }) => ({
               ...facts,
-              quality: quality ?? 0,
+              ...(quality === undefined ? {} : { quality }),
             })),
           }),
     };
