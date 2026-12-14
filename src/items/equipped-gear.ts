@@ -1,7 +1,7 @@
 import { Option } from "effect";
 import { Atom } from "effect/reactivity";
 import { lootAtom, successOf } from "../data/atlas-data.ts";
-import { generatedLevel, MAX_PLAYER_LEVEL } from "../data/gear.ts";
+import { generatedLevel, MAX_PLAYER_LEVEL, mainStat, shownMain } from "../data/gear.ts";
 import { itemShard } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import type {
@@ -53,14 +53,7 @@ const slots: ReadonlyMap<string, EquipmentSlot> = new Map([
   ["boots", "boots"],
 ]);
 
-const primaryStat = (category: string) =>
-  category === "steelsword"
-    ? "SlashingDamage"
-    : category === "silversword"
-      ? "SilverDamage"
-      : category === "crossbow"
-        ? "attack_power"
-        : "armor";
+const primaryStat = (category: string) => mainStat(category) ?? "attack_power";
 
 export function detailPath(loot: LootFile | undefined, id: ItemId) {
   const shards = loot?.details;
@@ -126,7 +119,8 @@ export const equippedAtom = Atom.family((category: string) =>
       definition && worn.abilities
         ? equippedStats(definition, new Map(worn.abilities), table)
         : undefined;
-    const main = stats?.find((s) => s.attribute === primaryStat(category));
+    const found = stats?.find((s) => s.attribute === primaryStat(category));
+    const main = found && { ...found, ...shownMain(category, found) };
     return { item: worn.item, stats, main, table, level: get(levelAtom).value };
   }),
 );

@@ -3,7 +3,7 @@ import { Atom } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { MAX_PLAYER_LEVEL, type StatRange } from "../data/gear.ts";
+import { isSword, MAX_PLAYER_LEVEL, shownMain, type StatRange, weaponHit } from "../data/gear.ts";
 import { namedItemText } from "../data/names.ts";
 import type { ItemId, LootItem, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
@@ -157,10 +157,14 @@ export function GearForLevel(props: {
       : !ids.includes(props.chosen));
   const statText = (stat: StatRange | undefined, category: string | undefined) => {
     if (!stat) return "";
-    const value =
-      stat.min === stat.max
-        ? format(stat.min)
-        : t("items.gear.range", { min: format(stat.min), max: format(stat.max) });
+    const range = ({ min, max }: StatRange) =>
+      min === max ? format(min) : t("items.gear.range", { min: format(min), max: format(max) });
+    const shown = shownMain(category, stat);
+    const value = !isSword(category)
+      ? range(shown)
+      : shown.min === shown.max
+        ? range(weaponHit(shown.min))
+        : t("catalog.valueSpan", { min: format(shown.min), max: format(shown.max) });
     if (category === "crossbow") return t("items.gear.power", { value });
     return category !== "steelsword" && category !== "silversword"
       ? t("items.gear.armor", { value })

@@ -337,7 +337,10 @@ test("hovering a line opens its popover beside the list with the item's stats; E
   await expect.element(tip.getByText("Steel Sword")).toBeVisible();
   await expect.element(tip.getByText("Relic")).toBeVisible();
   await expect.element(tip.getByText("Slashing damage")).toBeVisible();
-  await expect.element(tip.getByText("24–30")).toBeVisible();
+  await expect.element(tip.getByText("24 to 30")).toBeVisible();
+  await expect
+    .element(tip.getByText("Damage is one value from 24 to 30; the game shows it ±10 %."))
+    .toBeVisible();
   await expect.element(tip.getByText("+5 %")).toBeVisible();
   await expect.element(tip.getByText("Required Level")).toBeVisible();
   await expect.element(tip.getByText("3.5")).toBeVisible();
