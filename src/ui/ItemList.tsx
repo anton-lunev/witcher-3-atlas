@@ -731,7 +731,7 @@ export function Facts(
     ? scales
     : savedLevel !== undefined
       ? number(savedLevel)
-      : low === undefined || (saved && facts.scaling && high !== undefined)
+      : low === undefined || (saved && facts.scaling)
         ? undefined
         : high === undefined || high === low
           ? number(low)
@@ -955,7 +955,11 @@ export function ItemTip(props: {
     return <CardTip item={props.id} strings={strings} />;
   const details = successOf(detailsResult);
   const detail = details?.items.find((each) => each.id === props.id);
-  const quality = props.saved?.copy?.quality ?? props.gear?.item.quality ?? item?.quality;
+  const quality =
+    props.saved?.copy?.quality ??
+    props.gear?.item.quality ??
+    item?.quality ??
+    (props.saved && item ? 1 : undefined);
   const title = <span className={QUALITY.get(quality ?? 1)}>{itemName(strings, item)}</span>;
   const rarity = loot.labels?.rarity.find((each) => each.quality === quality)?.nameStringId;
   const kind =

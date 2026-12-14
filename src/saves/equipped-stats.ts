@@ -150,7 +150,8 @@ export function copyLevel(
   for (const attribute of attributes) {
     const parts = definition.statParts?.filter((each) => each.attribute === attribute) ?? [];
     for (const each of parts) stat += each[part] === undefined ? 0 : at(each[part], roll);
-    if (parts.length === 0 && part === "base") {
+    // A scaling line already includes the catalogue estimate that the saved abilities replace.
+    if (parts.length === 0 && part === "base" && attribute !== definition.scaling?.attribute) {
       const line =
         OTHER_METAL.get(category) === attribute
           ? definition.otherMetal

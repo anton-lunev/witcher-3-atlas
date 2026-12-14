@@ -23,6 +23,7 @@ test("the saved level replaces the tooltip's generated range, including for a me
   expect(equippedStats(definition, saved, table)).toEqual([
     { attribute: "armor", nameStringId: armor, min: 95, max: 95 },
   ]);
+  expect(copyLevel(definition, saved, table, 0.5, 3)).toBe(14);
 });
 
 test("only the generated part is replaced, and definition and saved modifiers combine", () => {
@@ -32,6 +33,7 @@ test("only the generated part is replaced, and definition and saved modifiers co
   expect(
     equippedStats(definition, abilities, table)?.find((stat) => stat.attribute === "armor"),
   ).toEqual({ attribute: "armor", nameStringId: armor, min: 119.4, max: 129.1 });
+  expect(copyLevel(definition, abilities, table, 0.5, 5)).toBe(12);
 });
 
 test("a scaling item needs a complete roll, even when its tooltip has a range", () => {
@@ -209,16 +211,40 @@ test("a copy's quality rolls with its stats, or follows the ability the game add
   expect(copyQuality(blade, new Map([["quality_masterwork_steelsword", 1]]), undefined)).toBe(2);
   expect(copyQuality(blade, none, undefined)).toBeUndefined();
   expect(copyQuality(detail("Fixture Sword")!, none, 0.9)).toBeUndefined();
+  const magic = new Map([["quality_magical_steelsword", 1]]);
+  expect(copyQuality(blade, magic, 0.1)).toBe(1);
+  expect(copyQuality(detail("Fixture Sword")!, magic, undefined)).toBeUndefined();
+  expect(copyQuality(detail("Fixture Gloves")!, none, 0.9)).toBeUndefined();
 });
 
 test("a copy's required level reads its rolled damage, the hidden silver included", () => {
   const blade = detail("Fixture Blade")!;
   const none = new Map<string, number>();
+  expect(equippedStats(blade, none, table, 0)).toMatchObject([
+    { attribute: "SlashingDamage", min: 208, max: 208 },
+  ]);
   // Slashing 200 + 40 t and silver 1: ceil(1 + (1 + 201 + 40 t − 7 − 25) / 8) − 1.
   expect(copyLevel(blade, none, table, 0, 1)).toBe(22);
   // At t = 0.1625 the sum is 207.5, a half over a step; without the silver it would be 22.
   expect(copyLevel(blade, none, table, 0.1625, 1)).toBe(23);
   expect(copyLevel(blade, none, table, 0.5, 3)).toBe(24);
+});
+
+test("only steel counts the hidden metal, and discounts cannot lower a level below one", () => {
+  const silver = { attribute: "SilverDamage", nameStringId: armor, min: 295, max: 295 };
+  const otherMetal = { min: 200, max: 200 };
+  const none = new Map<string, number>();
+  const sword = { category: "silversword", otherMetal, stats: [silver] };
+  expect(copyLevel(sword, none, table, 0, 1)).toBe(20);
+  const sabre: ItemFacts = {
+    category: "steelsword",
+    levelTags: ["EP1", "OlgierdSabre"],
+    stats: [],
+  };
+  expect(copyLevel(sabre, none, table, 0, 4)).toBe(1);
+  const strong = { ...sabre, otherMetal: { min: 900, max: 900 } };
+  expect(copyLevel(strong, none, table, 0, 4)).toBe(95);
+  expect(copyLevel({ ...strong, levelTags: [] }, none, table, 0, 1)).toBe(100);
 });
 
 test("a copy's generated damage, quality and tags set its level", () => {

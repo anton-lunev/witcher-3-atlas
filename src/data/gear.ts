@@ -78,10 +78,9 @@ export function requiredLevel(
     level -= quality === 5 ? 14 : quality === 4 ? 10 : quality === 3 ? 6 : quality === 2 ? 4 : 0;
   } else if (quality === 5) level -= 2;
   else if (quality === 4) level -= 1;
-  if (level < 1) level = 1;
   if (tags.includes("OlgierdSabre")) level -= 3;
   if ((quality === 4 || quality === 5) && tags.includes("EP1")) level -= 1;
-  return level;
+  return Math.max(1, level);
 }
 
 export function generatedLevel(scale: Scale, level: number, sold: boolean) {

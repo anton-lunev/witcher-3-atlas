@@ -2,6 +2,7 @@
 // of an item that its definition holds, written in `ITEM_DETAIL_SHARDS` files under `data/items/`.
 import { join } from "node:path";
 import { Order, Schema } from "effect";
+import { damageTypes } from "../../src/data/gear.ts";
 import {
   ITEM_DETAIL_SHARDS,
   OTHER_METAL,
@@ -26,7 +27,7 @@ import { writeHashed } from "../hash.ts";
 import { readCraftedAbilities } from "./crafted-abilities.ts";
 import { decodeItemId } from "./ids.ts";
 import { ITEM_ICON_FOLDER } from "./item-icons.ts";
-import { PRIMARY, levelFacts } from "./item-levels.ts";
+import { PRIMARY, levelFacts, totalsOf } from "./item-levels.ts";
 import { type SetAbilities, itemSet, readSetAbilities } from "./item-sets.ts";
 import { byKey, stableJson } from "./json.ts";
 import {
@@ -188,8 +189,12 @@ function itemFacts(
   const level = levels === undefined || levels.kind === "player" ? undefined : levels.level;
   const separate = new Set<string>();
   if (scaling?.attribute !== undefined) separate.add(scaling.attribute);
+  const damage = damageTypes(item.category);
   for (const { name, type } of attributes) {
-    if (type === "mult" || (type === "add" && multiplied.has(name))) separate.add(name);
+    // The tooltip includes additions, but the required level reads only base armour and damage.
+    const levelStat = name === scalingAttribute || damage.includes(name);
+    if (type === "mult" || (type === "add" && (multiplied.has(name) || levelStat)))
+      separate.add(name);
   }
   const parts = statParts(
     context,
@@ -205,7 +210,10 @@ function itemFacts(
   const levelTags = LEVEL_TAGS.filter(
     (tag) => levels !== undefined && definition.tags.includes(tag),
   );
-  const otherMetal = item.category === "steelsword" ? sums.get("SilverDamage") : undefined;
+  const otherMetal =
+    item.category === "steelsword"
+      ? totalsOf(definition.abilities, index.abilities).base.get("SilverDamage")
+      : undefined;
   return {
     category,
     ...(setTag === undefined ? {} : { setTag }),
