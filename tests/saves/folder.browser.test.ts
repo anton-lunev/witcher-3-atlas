@@ -36,6 +36,7 @@ const OTHER_PLAYTHROUGH = "fedcba9876543210";
 const index: SaveJoinIndex = {
   featuresByTag: new Map(),
   containersByTag: new Map(),
+  containersByFact: new Map(),
   herbsByTag: new Map(),
   quests: new Set(),
   objectives: new Set(),

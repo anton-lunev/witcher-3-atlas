@@ -195,6 +195,29 @@ describe("a supported save decodes to the spec's values", () => {
     },
   );
 
+  const LONG_FACT = `fixture_${"long_".repeat(30)}opened`;
+  const FACTS = [
+    { name: "fixture_stash_opened", entries: 1 },
+    { name: "fixture_expired", entries: 0 },
+    { name: LONG_FACT, entries: 3 },
+  ];
+
+  test.each([66, 68])("version %i lists the facts that hold an entry", (saveVersion) => {
+    expect(decode({ saveVersion, facts: FACTS })).toStrictEqual({
+      _tag: "Decoded",
+      snapshot: { ...SNAPSHOT, saveVersion, facts: ["fixture_stash_opened", LONG_FACT] },
+    });
+  });
+
+  test("version 64 reads no facts, and a damaged facts table costs only the facts", () => {
+    const v64 = { saveVersion: 64, gameVersion: 23, resourceVersion: 163 } as const;
+    expect(decode({ ...v64, facts: FACTS })).toStrictEqual({
+      _tag: "Decoded",
+      snapshot: { ...SNAPSHOT, saveVersion: 64 },
+    });
+    expect(decode({ facts: FACTS, fault: { _tag: "FactsTrailer" } })).toStrictEqual(decode({}));
+  });
+
   test("empty learned lists give the same snapshot as missing ones", () => {
     expect(decode({ alchemyRecipes: [], craftingSchematics: [] })).toStrictEqual(decode({}));
   });

@@ -140,6 +140,8 @@ export interface SavePin {
 export interface SaveJoinIndex {
   readonly featuresByTag: ReadonlyMap<string, ReadonlyArray<SavePin>>;
   readonly containersByTag: ReadonlyMap<string, string>;
+  // A container's key by its opened fact, for the facts no other container shares.
+  readonly containersByFact: ReadonlyMap<string, string>;
   // Empty for an extract before 2026-12-11, whose herbs carry no IdTags.
   readonly herbsByTag: ReadonlyMap<string, string>;
   readonly quests: ReadonlySet<QuestId>;
@@ -356,6 +358,11 @@ export function joinSnapshot(
     const key = index.containersByTag.get(tag) ?? index.herbsByTag.get(tag);
     if (key !== undefined) put(key, "completed");
     else if (herbsTagged) unmatched.containers += 1;
+  }
+  // The list misses some opened containers that set their fact (Container loot, Opened facts).
+  for (const fact of snapshot.facts ?? []) {
+    const key = index.containersByFact.get(fact);
+    if (key !== undefined) put(key, "completed");
   }
 
   for (const [cardIndex, copies] of snapshot.gwent) {

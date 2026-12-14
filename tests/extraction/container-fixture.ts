@@ -23,7 +23,12 @@ export const containerFixture = (gameRoot?: string, tags?: ReadonlySet<string>) 
     {
       loot = lootIndex,
       names,
-    }: { readonly loot?: LootIndex; readonly names?: ReadonlyMap<number, string> } = {},
+      factWriters = new Set<string>(),
+    }: {
+      readonly loot?: LootIndex;
+      readonly names?: ReadonlyMap<number, string>;
+      readonly factWriters?: ReadonlySet<string>;
+    } = {},
   ) =>
     withStageContext({}, (context) => {
       const dir = join(context.dataDir, "regions", fixtureRegion.id);
@@ -44,6 +49,7 @@ export const containerFixture = (gameRoot?: string, tags?: ReadonlySet<string>) 
         undefined,
         loot,
         collector.layerHashes,
+        factWriters,
       );
       return {
         file: Schema.decodeUnknownSync(ContainersFile)(readJson(join(dir, written.file))),

@@ -217,6 +217,7 @@ test("large saves give the same progress even if the worker fails or is blocked"
   };
   const index: SaveJoinIndex = {
     featuresByTag: new Map(),
+    containersByFact: new Map(),
     containersByTag: new Map([
       ["one", "container:one"],
       ["two", "container:two"],

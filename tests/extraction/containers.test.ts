@@ -203,6 +203,7 @@ test("the notable chest has N1 with its relic and quest item, N3 from the treasu
     flags: ["locked"],
     key: "Fixture Key",
     factOnOpen: "fixture_chest_opened",
+    openedFact: "fixture_chest_opened",
     pins: ["fixture-land/TreasureHuntMappin/fixture_treasure"],
     source: { layer: 1, chunk: 5 },
   });

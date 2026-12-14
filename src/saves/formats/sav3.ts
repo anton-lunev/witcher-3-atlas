@@ -1,4 +1,4 @@
-import type { EquipmentSlot, JournalStatus } from "../../data/schema.ts";
+import { CorruptSave, type EquipmentSlot, type JournalStatus } from "../../data/schema.ts";
 import { decodeLz4Into } from "./lz4.ts";
 import { SaveReader } from "./reader.ts";
 
@@ -13,7 +13,7 @@ export const SAVE_NAME_LIMIT = 0xffff;
 export const SAVE_ROOT_LIMIT = 1 << 10;
 // 89,823 variables in a 5.7 MB body; at that density a 64 MiB body holds about 1.05 million.
 export const SAVE_VARIABLE_LIMIT = 1 << 21;
-// The newest save's largest list has 2,264 entries. The atlas tracks about 57,726 keys in all,
+// The facts are the largest list, 12,192 in the newest save. The atlas tracks about 57,726 keys,
 // so 131,072 leaves more than twice that.
 export const SAVE_LIST_LIMIT = 1 << 17;
 
@@ -72,6 +72,7 @@ export interface SaveBody {
   readonly trackedQuest: string | undefined;
   readonly knownRecipes: ReadonlyArray<string>;
   readonly inventory: SaveInventory | undefined;
+  readonly facts: ReadonlyArray<string> | undefined;
 }
 
 export function readContainer(bytes: Uint8Array): Uint8Array {
@@ -847,6 +848,69 @@ function readContainers(tree: SaveTree): ReadonlyArray<SaveContainer> {
   return containers;
 }
 
+// The facts database's names, each a length byte (bit 7 set: one byte per character; bit 6 set:
+// more length follows in 7-bit bytes, as in a CR2W string) and the text.
+function readFactName(reader: SaveReader, at: number, end: number) {
+  const header = reader.u8(at);
+  if ((header & 0x80) === 0) reader.fail("a fact name is not one byte per character", at);
+  let length = header & 0x3f;
+  let next = at + 1;
+  for (let shift = 6, more = (header & 0x40) !== 0; more; shift += 7) {
+    if (shift > 20) reader.fail("a fact name's length runs on", at);
+    const byte = reader.u8(next);
+    length |= (byte & 0x7f) << shift;
+    more = (byte & 0x80) !== 0;
+    next += 1;
+  }
+  if (next + length > end) reader.fail("a fact name runs past the facts", at);
+  return { name: reader.text(next, length, "a fact name"), next: next + length };
+}
+
+// `SS`, `SXAP`, three u32, `SBDF`, u32 count, per fact a name, a u16, a u16 entry count and 10
+// bytes per entry, then `EBDF`. Returns the facts that hold an entry, which `FactsDoesExist` finds.
+function readFactsTable(tree: SaveTree): ReadonlyArray<string> | undefined {
+  const reader: SaveReader = tree.reader;
+  const block = tree.root("facts");
+  if (block === undefined) return undefined;
+  const [stream] = tree.children(block);
+  if (stream === undefined || !reader.is(stream, "SS"))
+    reader.fail("the facts are not a stream", block);
+  const end = stream + tree.size(stream);
+  if (reader.u32(stream + 2) !== end - stream - 6)
+    reader.fail("the facts stream's size disagrees with the index", stream);
+  reader.expect(stream + 6, "SXAP");
+  reader.expect(stream + 22, "SBDF");
+  const count = reader.u32(stream + 26);
+  limit(reader, count, SAVE_LIST_LIMIT, "facts", stream + 26);
+  const last = end - 4;
+  if (count * 5 > last - (stream + 30))
+    reader.fail(`the facts list of ${count} has only ${last - stream - 30} bytes`, stream + 26);
+  const facts: Array<string> = [];
+  let at = stream + 30;
+  for (let index = 0; index < count; index++) {
+    const { name, next } = readFactName(reader, at, last);
+    const entries = reader.u16(next + 2);
+    at = next + 4 + entries * 10;
+    if (at > last) reader.fail(`the fact ${name} runs past the facts`, next);
+    if (entries > 0) facts.push(name);
+  }
+  if (at !== last) reader.fail("the facts list has bytes after its entries", at);
+  reader.expect(last, "EBDF");
+  return facts;
+}
+
+// Version 64 lays the table out otherwise, so its facts are not read. The facts only add evidence
+// for containers, so a table that fails a check costs them and not the save.
+function readFacts(tree: SaveTree, saveVersion: number): ReadonlyArray<string> | undefined {
+  if (saveVersion === 64) return undefined;
+  try {
+    return readFactsTable(tree);
+  } catch (error) {
+    if (error instanceof CorruptSave) return undefined;
+    throw error;
+  }
+}
+
 function readCards(
   tree: SaveTree,
   manager: number,
@@ -912,5 +976,6 @@ export function readBody(body: Uint8Array, saveVersion: number): SaveBody {
     trackedQuest: readTrackedQuest(tree),
     knownRecipes: readKnownRecipes(tree, playerStore),
     inventory: readInventory(tree, universe, playerStore, saveVersion),
+    facts: readFacts(tree, saveVersion),
   };
 }

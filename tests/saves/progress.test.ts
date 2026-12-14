@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import {
   AtlasEntry,
   CompletionKeysFile,
+  ContainersFile,
   GwentCardId,
   HerbsFile,
   ObjectiveId,
@@ -230,6 +231,59 @@ test("an opened container marks its container key, and a herb's tags and alsoTag
   expect(entries["container:land/W3Container/chest"]).toBe("completed");
   expect(entries[HERB_1]).toBe("completed");
   expect(entries[HERB_2]).toBe("completed");
+});
+
+const factContainers = Schema.decodeSync(ContainersFile)({
+  region: "land",
+  layers: [{ bundle: "b.bundle", depotPath: "levels/land/a.w2l", contentHash: "0" }],
+  templates: [{ path: "chest.w2ent", params: [] }],
+  floors: [],
+  containers: (
+    [
+      ["stash", { sourceTag: "STASH", openedFact: "stash_opened" }],
+      ["shelf", { openedFact: "shelf_opened" }],
+      ["twin-1", { sourceTag: "TWIN-1", openedFact: "twins_opened" }],
+      ["twin-2", { openedFact: "twins_opened" }],
+      ["crate", { sourceTag: "CRATE" }],
+    ] as const
+  ).map(([name, fields], chunk) => ({
+    id: `land/W3Container/${name}`,
+    className: "W3Container",
+    kind: "chest",
+    position: { x: 0, y: 0, z: 0 },
+    template: 0,
+    source: { layer: 0, chunk },
+    ...fields,
+  })),
+});
+const factIndex = () =>
+  buildJoinIndex({
+    entry,
+    completionKeys,
+    gwent: undefined,
+    regions: [{ id: entry.regions[0]!.id, containers: factContainers }],
+  });
+
+test("a container's own opened fact marks it found where the opened list misses it", () => {
+  const index = factIndex();
+  const facts = ["stash_opened", "shelf_opened", "twins_opened", "unrelated"];
+  const { entries, unmatched } = join(snapshot({ opened: [], facts }), index);
+  expect(entries["container:land/W3Container/stash"]).toBe("completed");
+  expect(entries["container:land/W3Container/shelf"]).toBe("completed");
+  // Two containers share the fact, so it tells neither apart.
+  expect(entries["container:land/W3Container/twin-1"]).toBeUndefined();
+  expect(entries["container:land/W3Container/twin-2"]).toBeUndefined();
+  expect(entries["container:land/W3Container/crate"]).toBeUndefined();
+  expect(unmatched.containers).toBe(0);
+  // A container with no IdTag is recorded through its own fact, else it is untracked.
+  expect([...index.untracked].sort()).toEqual(["container:land/W3Container/twin-2"]);
+  // A save without facts (version 64) still finds containers by their IdTags only.
+  expect(join(snapshot({ opened: ["TWIN-1"] }), index).entries).toMatchObject({
+    "container:land/W3Container/twin-1": "completed",
+  });
+  expect(join(snapshot({ opened: [] }), index).entries["container:land/W3Container/stash"]).toBe(
+    undefined,
+  );
 });
 
 test("herbs without IdTags are neither evidenced nor counted as unmatched", () => {

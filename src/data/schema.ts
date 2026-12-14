@@ -976,6 +976,9 @@ export const Container = Schema.Struct({
   flags: Schema.optionalKey(Schema.NonEmptyArray(ContainerFlag)),
   key: Schema.optionalKey(ItemId),
   factOnOpen: Schema.optionalKey(Schema.String),
+  // `factOnOpen` when nothing else in the game sets that fact, so a save's facts show the container
+  // was opened (absent before 2026-12-14; docs/data-sources.md, Container loot, Opened facts).
+  openedFact: Schema.optionalKey(Schema.String),
   // An index in the file's `floors`.
   floor: Schema.optionalKey(Schema.Natural),
   // The pins that show this container: its hollow tree or beehive, or the treasure pins that own it.
@@ -2224,6 +2227,9 @@ export const SaveSnapshot = Schema.Struct({
   knownRecipes: Schema.optionalKey(Schema.Array(ItemId)),
   // Absent when the save has no player store with an inventory component.
   inventory: Schema.optionalKey(SaveInventory),
+  // The facts that hold an entry; absent for version 64, a save without a readable facts table and
+  // snapshots before 2026-12-14 (docs/data-sources.md, Save files, Facts).
+  facts: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SaveSnapshot = typeof SaveSnapshot.Type;
 

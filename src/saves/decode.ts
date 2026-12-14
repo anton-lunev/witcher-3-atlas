@@ -97,6 +97,7 @@ export function decodeSave(bytes: Uint8Array): SaveDecodeResult {
         ? {}
         : { knownRecipes: save.knownRecipes.map((item) => decodeItem(item)) }),
       ...(save.inventory === undefined ? {} : { inventory: inventory(save.inventory) }),
+      ...(save.facts === undefined ? {} : { facts: save.facts }),
     };
     return { _tag: "Decoded", snapshot };
   } catch (error) {

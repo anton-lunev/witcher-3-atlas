@@ -34,6 +34,7 @@ import { createMonsterJoin, readKillRules } from "./bestiary-rule.ts";
 import { createCollectibleCollector, hiddenLayerGroups } from "./collectibles.ts";
 import { guardianQuestReader } from "./guardian-quests.ts";
 import { type RegionContainers, buildContainers } from "./containers.ts";
+import { readFactWriters } from "./fact-writers.ts";
 import { scanMonsterTemplates } from "./monster-templates.ts";
 import { ForeignOutput, GameNotFound, UnknownRegion, UnsafeOutput } from "./errors.ts";
 import { buildFeatures, writeFeatures } from "./features.ts";
@@ -755,6 +756,7 @@ async function extractOpened(
     new Map([...scans].map(([id, scan]) => [id, scan.placements.tagged])),
   );
   const loot = withPlacedTables(scannedLoot, questPlacements);
+  const factWriters = readFactWriters(game);
   // Before the regions: a picture is fitted over its floors in every region.
   const pictures = picturePass(
     game,
@@ -925,6 +927,7 @@ async function extractOpened(
         interiors,
         loot,
         placements.layerHashes,
+        factWriters,
       );
       for (const table of [...herbs.tables, ...containers.tables]) usedTables.add(table);
       for (const table of containers.tables) containerTables.add(table);
