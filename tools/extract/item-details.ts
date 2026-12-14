@@ -90,7 +90,7 @@ function savedAbilities(
   index: LootIndex,
 ): NonNullable<LootFile["abilities"]> {
   return [...(index.abilities ?? [])]
-    .filter(([name]) => /^(autogen_|MA_|quality_magical_)/.test(name))
+    .filter(([name]) => /^(autogen_|MA_|quality_(magical|masterwork)_)/.test(name))
     .toSorted(byKey)
     .map(([name, attributes]) => [name, statParts(context, attributes)]);
 }

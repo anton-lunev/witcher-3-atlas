@@ -356,6 +356,7 @@ const ITEMS_XML = xml([
   '\t\t\t<ability name="MA_fixture"><armor type="mult" min="0.1" max="0.2" />',
   '\t\t\t\t<critical_hit_chance type="add" min="0.05" /><weight min="3" /></ability>',
   '\t\t\t<ability name="quality_magical_armor"><quality type="add" min="3" /></ability>',
+  '\t\t\t<ability name="quality_masterwork_armor"><quality type="add" min="2" /></ability>',
   // The game's autogen abilities for armour (def_item_autogen.xml), and a level range of 30 to 34.
   '\t\t\t<ability name="autogen_fixed_armor_base"><armor type="base" min="25" /></ability>',
   '\t\t\t<ability name="autogen_fixed_armor_armor"><armor type="base" min="5" /></ability>',

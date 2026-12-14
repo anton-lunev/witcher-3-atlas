@@ -35,6 +35,17 @@ test("a scaling item needs a complete roll, even when its tooltip has a range", 
   expect(equippedStats(definition, new Map([["autogen_armor_base", 1]]), table)).toBeUndefined();
 });
 
+test("a per-level base may pair with the fixed family's increments, as saves hold", () => {
+  const mixed = new Map(table).set("autogen_fixed_armor_armor", table.get("autogen_armor_armor")!);
+  const abilities = new Map([
+    ["autogen_armor_base", 1],
+    ["autogen_fixed_armor_armor", 14],
+  ]);
+  expect(equippedStats(detail("Fixture Armor")!, abilities, mixed)).toEqual([
+    { attribute: "armor", nameStringId: armor, min: 95, max: 95 },
+  ]);
+});
+
 test("an older tooltip cannot distinguish fixed armour from its generated estimate", () => {
   const { statParts: _, ...old } = detail("Fixture Gryphon Armor")!;
   expect(equippedStats(old, saved, table)).toBeUndefined();

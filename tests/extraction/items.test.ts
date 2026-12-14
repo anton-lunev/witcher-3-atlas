@@ -13,7 +13,7 @@ import { decodeWebp, save } from "./helpers.ts";
 const { out, data, loot, detail } = await extractItems();
 const item = (id: string) => loot.items.find((each) => each.id === id);
 
-test("the loot file lists saved abilities, including known ones with no visible stats", () => {
+test("the loot file lists saved abilities, the magic and masterwork rolls too, including known ones with no visible stats", () => {
   const abilities = new Map(loot.abilities);
   expect(abilities.get("autogen_fixed_armor_base")).toEqual([
     { attribute: "armor", nameStringId: "9000723", base: { min: 25, max: 25 } },
@@ -26,6 +26,7 @@ test("the loot file lists saved abilities, including known ones with no visible 
     "autogen_fixed_armor_armor",
     "autogen_fixed_armor_base",
     "quality_magical_armor",
+    "quality_masterwork_armor",
   ]);
 });
 

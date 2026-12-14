@@ -17,7 +17,13 @@ export function equippedStats(
     const generated = [...saved.keys()].filter((name) => name.startsWith("autogen_"));
     const base = generated.find((name) => name.endsWith("_base"));
     if (base === undefined || saved.get(base) !== 1 || generated.length !== 2) return undefined;
-    const step = base.replace(/_base$/, suffix);
+    // Saves pair a base of one family with the other's increments (`autogen_steel_base` with
+    // `autogen_fixed_steel_dmg`).
+    const kind = base.replace(/^autogen_(fixed_)?/, "").replace(/_base$/, "");
+    const step = generated.find(
+      (name) => name === `autogen_${kind}${suffix}` || name === `autogen_fixed_${kind}${suffix}`,
+    );
+    if (step === undefined) return undefined;
     for (const name of [base, step]) {
       if (
         !saved.has(name) ||
