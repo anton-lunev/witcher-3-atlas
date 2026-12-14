@@ -2147,6 +2147,8 @@ export const SaveSnapshot = Schema.Struct({
   // [cardIndex, copies], collection and leader cards together.
   gwent: Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])),
   trackedQuest: Schema.optionalKey(Schema.String),
+  // Formula and diagram item IDs. Absent on older snapshots and when no recipes were learned.
+  knownRecipes: Schema.optionalKey(Schema.Array(ItemId)),
   // Absent when the save has no player store with an inventory component.
   inventory: Schema.optionalKey(SaveInventory),
 });
