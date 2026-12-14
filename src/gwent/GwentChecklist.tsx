@@ -8,7 +8,7 @@ import {
 } from "@ui-sdk/react/accordion";
 import { FilterField } from "../ui/FilterField.tsx";
 import { MapPinIcon } from "lucide-react";
-import { useDeferredValue, useState, type ReactNode } from "react";
+import { useDeferredValue, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { textOf } from "../data/names.ts";
@@ -47,7 +47,7 @@ import {
   type CardRow,
   type SourceKind,
 } from "./checklist.ts";
-import { ItemPopover } from "../ui/ItemList.tsx";
+import { ItemPopover, MissingItem } from "../ui/ItemList.tsx";
 import { usePanelAction } from "../ui/usePanelAction.ts";
 import { CardPicture, GwentCardTip } from "./GwentCardView.tsx";
 import { OwnedCheck } from "./OwnedCheck.tsx";
@@ -61,6 +61,7 @@ interface GwentChecklistProps {
   readonly strings: StringsFile | undefined;
   // The item selected from a list, by its name: a card of that name shows as chosen.
   readonly chosen: StringId | undefined;
+  readonly onMissing: (() => void) | undefined;
   // Selects the card's name in place, so the map shows its places (docs/ui.md §6.23).
   readonly onChoose: (name: StringId) => void;
 }
@@ -75,6 +76,7 @@ export function GwentChecklist(props: GwentChecklistProps): ReactNode {
 function Checklist(props: GwentChecklistProps): ReactNode {
   const { t, i18n } = useTranslation();
   const { gwent, strings, onChoose } = props;
+  const pinId = useId();
   if (gwent === undefined) {
     return (
       <Shell>
@@ -139,19 +141,16 @@ function Checklist(props: GwentChecklistProps): ReactNode {
               nameStringId={card.nameStringId}
               tip={<GwentCardTip card={card} gwent={gwent} strings={strings} />}
               row={
-                <label
-                  title={labelOf(card)}
-                  className="group/shortcut-check w3-sel-map flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1 py-0.5 ps-1 pe-1 transition-colors ease-out hover:bg-w3-row-hover has-focus-visible:after:visible has-aria-readonly:cursor-default"
+                <OwnedCheck
+                  card={card.id}
+                  name={labelOf(card)}
+                  pin={card.nameStringId === undefined ? undefined : pinId + card.id}
                 >
-                  <OwnedCheck
-                    card={card.id}
-                    label={t("gwent.checklist.owned", { name: labelOf(card) })}
-                  />
                   <span className="flex min-w-0 flex-1 items-center gap-2 px-1">
                     <CardFace card={card} label={labelOf(card)} kinds={kindWords(card)} />
                   </span>
                   <Strength card={card} hero={heroWord} />
-                </label>
+                </OwnedCheck>
               }
             />
             {card.nameStringId === undefined ? (
@@ -160,6 +159,7 @@ function Checklist(props: GwentChecklistProps): ReactNode {
               <span aria-hidden="true" className="w-11 shrink-0" />
             ) : (
               <ChooseCard
+                id={pinId + card.id}
                 name={card.nameStringId}
                 label={labelOf(card)}
                 current={card.nameStringId === props.chosen}
@@ -170,19 +170,32 @@ function Checklist(props: GwentChecklistProps): ReactNode {
         ] as const,
     ),
   );
-  return <Decks faces={faces} gwent={gwent} strings={strings} labelOf={labelOf} />;
+  return (
+    <Decks
+      faces={faces}
+      gwent={gwent}
+      strings={strings}
+      nameOf={nameOf}
+      chosen={props.chosen}
+      onMissing={props.onMissing}
+    />
+  );
 }
 
 function Decks({
   faces,
   gwent,
   strings,
-  labelOf,
+  nameOf,
+  chosen,
+  onMissing,
 }: {
   readonly faces: ReadonlyMap<GwentCardId, ReactNode>;
   readonly gwent: GwentFile;
   readonly strings: StringsFile | undefined;
-  readonly labelOf: (card: GwentCard) => string;
+  readonly nameOf: (card: GwentCard) => string;
+  readonly chosen: StringId | undefined;
+  readonly onMissing: (() => void) | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const progress = useAtomValue(progressAtom);
@@ -225,8 +238,12 @@ function Decks({
       ),
     }))
     .filter(({ rows }) => rows.length > 0);
+  const missing =
+    chosen !== undefined &&
+    !shown.some(({ rows }) => rows.some((card) => card.nameStringId === chosen));
   return (
     <Shell>
+      {missing && onMissing ? <MissingItem clear={onMissing} /> : null}
       <ChecklistTools />
       <p className={COUNT_LINE}>
         {t("gwent.checklist.total", {
@@ -276,7 +293,7 @@ function Decks({
                 </AccordionTrigger>
               </AccordionHeader>
               <AccordionPanel>
-                {cardsByRow(group.rows, labelOf, i18n.language).map(({ row, cards }) => (
+                {cardsByRow(group.rows, nameOf, i18n.language).map(({ row, cards }) => (
                   <div key={row} className="pt-1">
                     <h4 className={`${SECTION_HEADING} px-1`}>{rowWord(row)}</h4>
                     <ul className="grid gap-0.5 py-1">{cards.map((card) => faces.get(card.id))}</ul>
@@ -304,6 +321,7 @@ function Shell(props: { readonly children: ReactNode }): ReactNode {
 }
 
 function ChooseCard(props: {
+  readonly id: string;
   readonly name: StringId;
   readonly label: string;
   readonly current: boolean;
@@ -312,6 +330,7 @@ function ChooseCard(props: {
   const { t } = useTranslation();
   return (
     <Button
+      id={props.id}
       aria-label={t("gwent.checklist.choose", { name: props.label })}
       aria-current={props.current ? "true" : undefined}
       onClick={() => props.onChoose(props.name)}

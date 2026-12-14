@@ -4,11 +4,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import { SaveSnapshot } from "../../src/data/schema.ts";
+import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { fill, layerOf, manifestOf, quiet, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { FILES, PLACES, param, prepare } from "../agent/fixture.ts";
 import { card, inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
+import { watchItemMap } from "../routes/item-map.ts";
 import { clearSaves, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
 
 const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
@@ -308,7 +311,7 @@ test("a nameless card offers Owned without appearing to be the current card", as
   expect(page.getByRole("button", { name: choose("fixture_nameless") }).query()).toBeNull();
 });
 
-test("a card's Show where to get selects it in place, and its item view and a place's card say how", async () => {
+test("a card's pin selects it in place, and its item view and a place's card say how", async () => {
   await openCards();
   await act({ ref: choose("Fixture Hero"), action: "press" });
   await expect.poll(() => param("item")).toBe(HERO);
@@ -363,6 +366,22 @@ test("a card's Show where to get selects it in place, and its item view and a pl
     .toBeVisible();
 });
 
+test("a card without a known source still selects in place and Back restores the previous card", async () => {
+  const pins = watchItemMap();
+  await openCards();
+  await act({ ref: choose("Fixture Hero"), action: "press" });
+  await expect.element(row("Fixture Hero")).toHaveAttribute("data-current");
+  await expect.poll(pins.highlighted).toContain(MERCHANT);
+  await act({ ref: choose("Fixture Ballista"), action: "press" });
+  await expect.poll(() => param("item")).toBe("9000954");
+  await expect.element(row("Fixture Ballista")).toHaveAttribute("data-current");
+  await expect.poll(pins.highlighted).toEqual([]);
+  history.back();
+  await expect.element(row("Fixture Hero")).toHaveAttribute("data-current");
+  await expect.poll(pins.highlighted).toContain(MERCHANT);
+  await expect.element(panel()).toBeVisible();
+});
+
 test("a card only a random win gives has the random players as its sources", async () => {
   await openRegion(`/fixture-land?x=0&y=0&res=1&item=${FOG}`);
   const summary = fill(en.items.randomFromCount_one, { formatted: 1 });
@@ -390,6 +409,8 @@ test("on a phone the Gwent tab ticks a card, and choosing one keeps the sheet an
   // Fitted into the map the sheet leaves open: the sheet does not cover the innkeeper.
   await expect.poll(() => inOpenMap(60, -40)).toBe(true);
   // The info button opens the card on a press, and closes it again.
+  const target = info("Fixture Hero").element().getBoundingClientRect();
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
   await info("Fixture Hero").click();
   await expect.element(hoverCard("Fixture Hero")).toBeVisible();
   await userEvent.keyboard("{Escape}");
@@ -521,13 +542,42 @@ test("each deck lists its cards by row in the deck builder's order, strongest fi
   }
 });
 
+test("an older file falls back to the Russian row name and the controls follow the reading direction", async () => {
+  await openCards();
+  const list = panel().element();
+  list.setAttribute("dir", "rtl");
+  try {
+    await i18n.changeLanguage("ru");
+    await expect
+      .element(page.getByRole("heading", { name: ru.gwent.checklist.row.ranged }))
+      .toBeVisible();
+    const control = (label: string) =>
+      page.getByRole("button", { name: fill(label, { name: "Fixture Hero" }), exact: true });
+    const pin = control(ru.gwent.checklist.choose);
+    const details = control(ru.gwent.checklist.details);
+    expect(pin.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+      details.element().getBoundingClientRect().left,
+    );
+    await details.click();
+    await expect.element(hoverCard("Fixture Hero")).toBeVisible();
+  } finally {
+    list.removeAttribute("dir");
+    await i18n.changeLanguage("en");
+  }
+});
+
 test("hovering or keyboard-focusing a card's row shows the whole card, and leaving it closes", async () => {
   await openCards();
+  const filter = panel().getByRole("searchbox", { name: en.gwent.checklist.filter });
+  filter.element().focus();
   await row("Fixture Hero").getByText("Fixture Hero", { exact: true }).hover();
   const tip = hoverCard("Fixture Hero");
   await expect.element(tip).toBeVisible();
   await expect.element(tip.getByText("Nilfgaardian Empire")).toBeVisible();
   await expect.element(tip.getByText("10", { exact: true })).toBeVisible();
+  await expect.element(filter).toHaveFocus();
+  await tip.getByText("Nilfgaardian Empire").hover();
+  await expect.element(tip).toBeVisible();
   // The hover never ticks the box or moves the focus.
   await expect
     .element(page.getByRole("checkbox", { name: owned("Fixture Hero") }))
@@ -575,10 +625,26 @@ test("while a save is shown, the cards it holds are checked and counted, and man
     // The box says the count's truth: the save's card, not the manual mark the save overrides.
     await expect.element(total(1)).toBeVisible();
     await expect.element(hero).not.toBeChecked();
+    await expect
+      .element(panel().getByRole("button", { name: /Nilfgaardian Empire 1 \/ 4/u }))
+      .toBeVisible();
+    await far.click();
+    await expect.element(far).toBeChecked();
     await expect.element(far).toHaveAttribute("aria-readonly", "true");
     await expect.element(far).toHaveAccessibleDescription(en.save.decides);
     await row("Fixture Far Card").getByText("Fixture Far Card", { exact: true }).click();
     await expect.element(far).toBeChecked();
+    await expect.element(row("Fixture Far Card")).toHaveAttribute("data-current");
+    await act({ ref: en.gwent.checklist.hideOwned, action: "setChecked", args: [true] });
+    await expect.element(far).not.toBeInTheDocument();
+    await expect.element(hero).toBeVisible();
+    await expect.element(total(1)).toBeVisible();
+    await expect.poll(() => param("item")).toBeNull();
+    await storeSave(saveSource());
+    await expect.element(total(0)).toBeVisible();
+    await expect.element(far).not.toBeChecked();
+    await expect.element(hero).not.toBeChecked();
+    await act({ ref: en.gwent.checklist.hideOwned, action: "setChecked", args: [false] });
 
     // Manual marks only: the save steps aside and the marks are editable again.
     localStorage.setItem("atlas.saveChoice", JSON.stringify({ mode: "manual" }));

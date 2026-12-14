@@ -236,7 +236,7 @@
       "hideOwned": "Hide owned",
       "owned": "Owned: {{name}}",
       "numbered": "{{name}} ({{number}})",
-      "choose": "Show where to get {{name}}",
+      "choose": "Show {{name}} on the map",
       "noSourceShort": "No known source",
       "none": "No card matches.",
       "loading": "Loading the Gwent cards…",

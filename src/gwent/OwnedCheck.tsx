@@ -11,23 +11,38 @@ import { GameCheckbox } from "../ui/GameCheckbox.tsx";
 // shown, the save's collection decides and the box is read-only (docs/ui.md §6.23, §6.24).
 export function OwnedCheck(props: {
   readonly card: GwentCardId;
-  readonly label: string;
+  readonly name: string;
+  readonly pin: string | undefined;
+  readonly children: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   const key = gwentProgressKey(props.card);
   const decides = useAtomValue(saveDecidesAtom, (decide) => decide(key));
   const shown = useAtomValue(progressAtom, (progress) => found(progress, key));
-  const manual = useAtomValue(progressStorageAtom, (storage) => found(storage.progress, key));
   const writable = useAtomValue(progressStorageAtom, (storage) => storage.writable);
   const edit = useAtomValue(editProgressAtom);
-  return (
+  const check = (
     <GameCheckbox
-      label={props.label}
+      label={t("gwent.checklist.owned", { name: props.name })}
       description={decides ? t("save.decides") : undefined}
-      checked={decides ? shown : manual}
+      checked={shown}
       disabled={!decides && (!writable || edit === undefined)}
       readOnly={decides}
       onChange={(marked) => void edit?.({ keys: [key], marked })}
     />
+  );
+  const choose = decides && props.pin !== undefined;
+  return (
+    <div className="group/shortcut-check w3-sel-map flex min-h-11 min-w-0 flex-1 items-center gap-1 ps-1 transition-colors ease-out hover:bg-w3-row-hover has-focus-visible:after:visible">
+      {choose ? check : null}
+      <label
+        htmlFor={choose ? props.pin : undefined}
+        title={props.name}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 self-stretch py-0.5 pe-1 has-aria-readonly:cursor-default"
+      >
+        {choose ? null : check}
+        {props.children}
+      </label>
+    </div>
   );
 }

@@ -189,6 +189,12 @@ function between(row: DOMRect, card: DOMRect, x: number, y: number) {
   );
 }
 
+export function MissingItem(props: { readonly clear: () => void }): ReactNode {
+  const { clear } = props;
+  useEffect(() => clear(), [clear]);
+  return null;
+}
+
 export function ItemPopover(props: {
   readonly label: string;
   readonly name: string;

@@ -385,7 +385,7 @@ test("a Gwent card's info button moves focus into its card and Escape returns it
   await expect(info).toBeFocused();
   // The pin selects the card where it is: the tab stays.
   const pin = page.getByRole("button", {
-    name: "Show where to get Fixture Lute Card",
+    name: "Show Fixture Lute Card on the map",
     exact: true,
   });
   await pin.press("Enter");

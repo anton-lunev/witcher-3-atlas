@@ -230,7 +230,7 @@ export default interface Resources {
       "alsoMerchant": "Also trades here as <merchant>{{kind}}</merchant>.",
       "cardIn": "{{name}}, {{section}}",
       "checklist": {
-        "choose": "Show where to get {{name}}",
+        "choose": "Show {{name}} on the map",
         "details": "Card details: {{name}}",
         "empty": "This atlas has no Gwent cards.",
         "failed": "The Gwent cards did not load.",
