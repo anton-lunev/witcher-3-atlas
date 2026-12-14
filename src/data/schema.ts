@@ -1,5 +1,5 @@
 import { Array as Arr, Schema } from "effect";
-import { GearFacts } from "./gear.ts";
+import { GearFacts } from "./gear-schema.ts";
 
 export const RegionId = Schema.String.pipe(Schema.brand("RegionId"));
 export type RegionId = typeof RegionId.Type;
