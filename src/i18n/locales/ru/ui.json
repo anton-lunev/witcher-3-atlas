@@ -878,6 +878,8 @@
     "detailsUnavailable": "Не удалось загрузить сведения.",
     "scalesWithLevel": "Растёт с уровнем",
     "statPercent": "+{{number}} %",
+    "valueSpan": "{{min}}…{{max}}",
+    "damageSpan": "Урон — одно значение от {{min}} до {{max}}; игра показывает его ±10 %.",
     "level": "Уровень",
     "weight": "Вес",
     "price": "Цена",

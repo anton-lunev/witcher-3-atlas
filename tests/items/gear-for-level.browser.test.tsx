@@ -107,7 +107,7 @@ test("ranked groups show stats, sources and empty slots, with a separate rarity 
   expect(row("North Wind").element().textContent).not.toContain("recipe");
   await expect.element(panel().getByText("None at levels 22–26 on the map.").first()).toBeVisible();
   await expect
-    .element(row("Moonlight").getByText("Level 21–24 · Damage 312–340 · 1 place"))
+    .element(row("Moonlight").getByText("Level 21–24 · Damage 312 to 340 · 1 place"))
     .toBeVisible();
   await choose("Rarity", "Magic and better");
   await expect
@@ -183,7 +183,7 @@ test("the saved copy sets gains, losses and ranges until manual mode", async () 
   await choose("Rarity", "Magic and better");
   const heading = panel().getByText("Compared with your equipped gear");
   await expect.element(heading).toBeVisible();
-  await expect.element(panel().getByText("Damage 199", { exact: true })).toBeVisible();
+  await expect.element(panel().getByText("Damage 179–219", { exact: true })).toBeVisible();
   await expect.element(panel().getByText("Silver Blade")).toBeVisible();
   await expect.element(panel().getByText("Fixture Armour", { exact: true })).toBeVisible();
   await expect.element(row("Sentinel").getByText("+48")).toHaveClass("text-w3-quality-set");
@@ -303,6 +303,14 @@ test("a fixed equipped sword dims equal and weaker swords only, and keeps badges
   expect(Number(getComputedStyle(row("River Guard").element()).opacity)).toBeLessThan(1);
 });
 
+test("a fractional sword tied on displayed damage dims with a zero difference", async () => {
+  await save(24);
+  await open(gearFiles({ stat: "SlashingDamage", fixed: { min: 231.4, max: 231.4 } }));
+  const copy = row("Fixture Sword");
+  await expect.element(copy).toHaveAccessibleDescription(/Damage 208–254 0/);
+  expect(copy.element()).toHaveClass("opacity-80");
+});
+
 test("a rolled equipped sword compares at both ends and dims only rows surely not better", async () => {
   await save(24);
   await open(gearFiles({ stat: "SlashingDamage", fixed: { min: 231, max: 240 } }));
@@ -318,6 +326,16 @@ test("a rolled equipped sword compares at both ends and dims only rows surely no
   await expect.element(card("Sentinel")).toBeVisible();
   expect(document.activeElement).not.toBe(button("Item details: Falcon").element());
   await expect.element(card("Sentinel").getByText("+7 to +16")).toBeVisible();
+  await expect.element(panel().getByText("Damage 231 to 240", { exact: true })).toBeVisible();
+  expect(button("Equipped Fixture Sword (Steel sword)").element()).toHaveAccessibleDescription(
+    "Damage 231 to 240",
+  );
+  const saved = card("Sentinel");
+  await expect.element(saved.getByText("231 to 240", { exact: true })).toBeVisible();
+  await expect.element(saved.getByText("222–272", { exact: true })).toBeVisible();
+  await expect
+    .element(saved.getByText("Damage is one value from 231 to 240; the game shows it ±10 %."))
+    .toBeVisible();
 });
 
 test("a scaling equipped sword dims nothing", async () => {
@@ -364,7 +382,7 @@ test("hover shows the candidate, gains, losses, set and the actual saved copy in
     "Critical hit chance",
     "Adrenaline gain",
   ]);
-  await expect.element(tip.getByText("199", { exact: true })).toBeVisible();
+  await expect.element(tip.getByText("179–219", { exact: true })).toBeVisible();
   await expect.element(tip.getByText("+8 %")).toBeVisible();
   await expect.element(tip.getByText("+5 %")).toBeVisible();
   expect(equipped.element().getBoundingClientRect().left).toBeGreaterThan(
@@ -457,6 +475,18 @@ test("in RTL the candidate stays nearest the panel and Tab reaches the equipped 
   const candidate = tip.getByRole("region", { name: "Item details" });
   const equipped = tip.getByRole("region", { name: "Equipped" });
   await expect.element(candidate).toHaveFocus();
+  const hit = candidate.getByText("222–272", { exact: true });
+  await expect.element(hit).toBeVisible();
+  const edge = (element: Element, offset: number) => {
+    const text = element.firstChild!;
+    const range = document.createRange();
+    range.setStart(text, offset);
+    range.setEnd(text, offset + 1);
+    return range.getBoundingClientRect().left;
+  };
+  expect(edge(hit.element(), 0)).toBeLessThan(edge(hit.element(), 6));
+  const gain = candidate.getByText("+48", { exact: true }).element();
+  expect(edge(gain, 0)).toBeLessThan(edge(gain, 2));
   const x = trigger.element().getBoundingClientRect().left;
   const distance = (el: Element) => Math.abs(el.getBoundingClientRect().left - x);
   expect(distance(candidate.element())).toBeLessThan(distance(equipped.element()));
@@ -522,12 +552,12 @@ test("All items and mapped items show the saved comparison at the chosen level",
   await row("Fixture Sword").hover();
   const tip = card("Fixture Sword");
   await expect.element(tip.getByText("+32 to +48")).toBeVisible();
-  await expect.element(tip.getByText("199", { exact: true })).toBeVisible();
+  await expect.element(tip.getByText("179–219", { exact: true })).toBeVisible();
   await button("Show on map").click();
   const mapped = page.getByRole("button", { name: "Isolate mapped item Fixture Sword" });
   await mapped.hover();
   await expect.element(tip.getByText("+32 to +48")).toBeVisible();
-  await expect.element(tip.getByText("199", { exact: true })).toBeVisible();
+  await expect.element(tip.getByText("179–219", { exact: true })).toBeVisible();
 });
 
 test("a typed level resolves damage without an equipped copy", async () => {
@@ -536,7 +566,7 @@ test("a typed level resolves damage without an equipped copy", async () => {
   await button(more).click();
   await row("Fixture Sword").hover();
   const tip = card("Fixture Sword");
-  await expect.element(tip.getByText("223", { exact: true })).toBeVisible();
+  await expect.element(tip.getByText("201–245", { exact: true })).toBeVisible();
   await expect.element(tip.getByText("23", { exact: true })).toBeVisible();
   expect(tip.element().textContent).not.toMatch(/Equipped|Scales with level/);
 });
@@ -547,7 +577,7 @@ test("unknown saved stats leave the candidate's own numbers unmodified", async (
   await row("Sentinel").hover();
   const tip = card("Sentinel");
   await expect.element(tip.getByText("Could not read the equipped item’s stats.")).toBeVisible();
-  await expect.element(tip.getByText("247", { exact: true })).toBeVisible();
+  await expect.element(tip.getByText("222–272", { exact: true })).toBeVisible();
   await expect.element(tip.getByText("Fixture Sword")).toBeVisible();
   expect(tip.element().textContent).not.toMatch(/\+48|−2|−5/);
 });
@@ -560,14 +590,14 @@ test("the equipped row previews on focus, selects in place and has a separate de
   const trigger = panel().getByRole("button", { name: /^Equipped Fixture Sword/ });
   await expect.element(trigger).toHaveFocus();
   const tip = card("Fixture Sword");
-  await expect.element(tip.getByText("199", { exact: true })).toBeVisible();
+  await expect.element(tip.getByText("179–219", { exact: true })).toBeVisible();
   await expect.element(trigger).toHaveFocus();
   await userEvent.keyboard("{Enter}");
   await expect.element(trigger).toHaveAttribute("aria-current", "true");
   await expect.poll(itemMap.highlighted).toHaveLength(1);
   await userEvent.keyboard("{Tab}{Enter}");
   await expect.element(tip.getByRole("region", { name: "Item details" })).toHaveFocus();
-  await expect.element(tip.getByText("199", { exact: true })).toBeVisible();
+  await expect.element(tip.getByText("179–219", { exact: true })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(button("Item details: Equipped Fixture Sword (Steel sword)")).toHaveFocus();
   await expect.element(tip).not.toBeInTheDocument();
@@ -632,7 +662,7 @@ test("a short window keeps both cards inside the right edge with room to scroll"
   const trigger = page.getByRole("button", { name: /^Показать на карте «Sentinel»/ });
   await trigger.hover();
   const tip = card("Sentinel");
-  await expect.element(tip.getByText("199", { exact: true })).toBeVisible();
+  await expect.element(tip.getByText("179–219", { exact: true })).toBeVisible();
   const box = tip.element().getBoundingClientRect();
   expect(box.left).toBeGreaterThanOrEqual(0);
   expect(box.right).toBeLessThanOrEqual(line.getBoundingClientRect().left + 1);
@@ -651,14 +681,14 @@ test("a short window keeps both cards inside the right edge with room to scroll"
   expect(savedName.getBoundingClientRect().top).toBeGreaterThanOrEqual(
     saved!.getBoundingClientRect().top,
   );
-  await tip.getByText("199", { exact: true }).hover();
+  await tip.getByText("179–219", { exact: true }).hover();
   await expect.element(tip).toBeVisible();
 });
 
 test("a phone stacks the saved card below the candidate", async () => {
   await page.viewport(390, 844);
-  await compareSave();
-  await open(gearFiles(generated));
+  await save(24);
+  await open(gearFiles({ stat: "SlashingDamage", fixed: { min: 231, max: 240 } }));
   await button("Item details: Sentinel").click();
   const tip = card("Sentinel");
   const saved = tip.getByRole("heading", { name: "Equipped" });
@@ -667,6 +697,12 @@ test("a phone stacks the saved card below the candidate", async () => {
     tip.getByText("Set bonuses").element().getBoundingClientRect().bottom,
   );
   expect(tip.element().scrollWidth).toBeLessThanOrEqual(tip.element().clientWidth);
+  await expect.element(tip.getByText(/Damage is one value from 231 to 240/)).toBeVisible();
+  for (const label of tip.getByText("Slashing damage", { exact: true }).elements()) {
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    expect(range.getClientRects()).toHaveLength(1);
+  }
 });
 
 test("a pinned comparison stacks when the window loses room beside the panel", async () => {

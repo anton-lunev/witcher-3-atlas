@@ -299,6 +299,12 @@ test.each([
       const differences = Array.from(list.querySelectorAll("dd + dd"));
       expect(values).toHaveLength(6);
       expect(differences).toHaveLength(3);
+      expect(values[0]).toHaveTextContent(language === "en" ? "24 to 30" : "24…30");
+      expect(tip.element().textContent).toContain(
+        language === "en"
+          ? "Damage is one value from 24 to 30"
+          : "Урон — одно значение от 24 до 30",
+      );
       expect(values[1]).toHaveTextContent("+10 %");
       expect(values[2]).toHaveTextContent("—");
       expect(differences[1]).toHaveTextContent("+10 %");
@@ -337,7 +343,10 @@ test("hovering a line opens its popover beside the list with the item's stats; E
   await expect.element(tip.getByText("Steel Sword")).toBeVisible();
   await expect.element(tip.getByText("Relic")).toBeVisible();
   await expect.element(tip.getByText("Slashing damage")).toBeVisible();
-  await expect.element(tip.getByText("24–30")).toBeVisible();
+  await expect.element(tip.getByText("24 to 30")).toBeVisible();
+  await expect
+    .element(tip.getByText("Damage is one value from 24 to 30; the game shows it ±10 %."))
+    .toBeVisible();
   await expect.element(tip.getByText("+5 %")).toBeVisible();
   await expect.element(tip.getByText("Required Level")).toBeVisible();
   await expect.element(tip.getByText("3.5")).toBeVisible();

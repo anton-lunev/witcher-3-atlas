@@ -804,6 +804,8 @@
     "detailsUnavailable": "Details could not be loaded.",
     "scalesWithLevel": "Scales with level",
     "statPercent": "+{{number}} %",
+    "valueSpan": "{{min}} to {{max}}",
+    "damageSpan": "Damage is one value from {{min}} to {{max}}; the game shows it ±10 %.",
     "level": "Level",
     "weight": "Weight",
     "price": "Price",

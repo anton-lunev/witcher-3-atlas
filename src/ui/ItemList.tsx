@@ -13,6 +13,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { buttonVariants } from "../components/ui/button.tsx";
+import { isSword, mainStat, shownMain, type StatRange, weaponHit } from "../data/gear.ts";
 import type { GearRow } from "../items/gear-for-level.ts";
 import { qualityName } from "../items/item-words.ts";
 import { browseCategory } from "../items/browse.ts";
@@ -615,17 +616,23 @@ const withParams = (text: string, params: ReadonlyArray<string>): string => {
   return text.replaceAll("$S$", () => params[next++] ?? "");
 };
 
-function useStatText(): (stat: ItemFacts["stats"][number]) => string {
+function useStatText(): (stat: ItemFacts["stats"][number], sword?: boolean) => string {
   const { t, i18n } = useTranslation();
   const number = (value: number) => formatNumber(value, i18n.language);
   const range = (min: number, max: number) =>
     min === max ? number(min) : t("catalog.range", { min: number(min), max: number(max) });
-  return ({ min, max, percent }) =>
-    percent === true
+  return ({ min, max, percent }, sword) => {
+    if (sword && min !== max) return t("catalog.valueSpan", { min: number(min), max: number(max) });
+    if (sword) {
+      const hit = weaponHit(min);
+      return range(hit.min, hit.max);
+    }
+    return percent === true
       ? t("catalog.statPercent", {
           number: range(Math.round(min * 100), Math.round(max * 100)),
         })
       : range(min, max);
+  };
 }
 
 export interface SavedCopy {
@@ -713,10 +720,18 @@ export function Facts(
     rows.push([label(scaling?.nameStringId, unknown), scales]);
     previous.delete(unknown);
   }
+  const primary = mainStat(facts.category);
+  const shown = (stat: ItemStat) =>
+    stat.attribute === primary ? { ...stat, ...shownMain(facts.category, stat) } : stat;
+  let damageSpan: StatRange | undefined;
   for (const line of stats) {
-    const stat = gear?.stat && line.attribute === main ? { ...line, ...gear.stat } : line;
-    if (stat.attribute === unknown) continue;
-    const current = previous.get(stat.attribute);
+    const given = gear?.stat && line.attribute === main ? { ...line, ...gear.stat } : line;
+    if (given.attribute === unknown) continue;
+    const stat = shown(given);
+    const sword = stat.attribute === primary && isSword(facts.category);
+    if (sword && stat.min !== stat.max) damageSpan = stat;
+    const worn = previous.get(stat.attribute);
+    const current = worn && shown(worn);
     previous.delete(stat.attribute);
     const difference = current
       ? { min: stat.min - current.max, max: stat.max - current.min }
@@ -725,14 +740,15 @@ export function Facts(
         : undefined;
     rows.push([
       label(stat.nameStringId, stat.attribute),
-      statText(stat),
+      statText(stat, sword),
       difference && (
         <StatDifference key={stat.attribute} value={difference} percent={stat.percent} />
       ),
     ]);
   }
   for (const stat of previous.values()) {
-    const loss = { min: -stat.max, max: -stat.min };
+    const value = shown(stat);
+    const loss = { min: -value.max, max: -value.min };
     rows.push([
       label(stat.nameStringId, stat.attribute),
       "—",
@@ -761,12 +777,22 @@ export function Facts(
               className="col-span-full grid grid-cols-subgrid py-0.5 odd:bg-w3-list-band"
             >
               <dt className={SUB_TEXT}>{name}</dt>
-              <dd className="text-end">{value}</dd>
+              <dd className="text-end">
+                <bdi dir="ltr">{value}</bdi>
+              </dd>
               {difference ? <dd className="text-end">{difference}</dd> : null}
             </div>
           ))}
         </dl>
       )}
+      {damageSpan ? (
+        <p className={SUB_TEXT}>
+          {t("catalog.damageSpan", {
+            min: number(damageSpan.min),
+            max: number(damageSpan.max),
+          })}
+        </p>
+      ) : null}
       {props.comparisonOnly || facts.descriptionStringId === undefined ? null : (
         <p>{label(facts.descriptionStringId, "")}</p>
       )}
