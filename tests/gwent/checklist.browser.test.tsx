@@ -643,6 +643,14 @@ test("a long leader title keeps its break and fits the card on a 320 px phone in
     const face = scroll.querySelector<HTMLElement>("[data-gwent-card]")!;
     const title = face.querySelector<HTMLElement>("[data-slot=popover-title]")!;
     expect(title.innerText).toBe(`${first}\n${second}`);
+    const labels = agent
+      .snapshot()
+      .filter(
+        (entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed",
+      )
+      .map((entry) => entry.label);
+    expect(labels).toContain(name);
+    expect(new Set(labels).size).toBe(labels.length);
     expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       face.getBoundingClientRect().bottom,
     );

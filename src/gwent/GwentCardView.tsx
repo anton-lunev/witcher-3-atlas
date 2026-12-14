@@ -1,6 +1,6 @@
 import { PopoverTitle } from "@ui-sdk/react/popover";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
-import { Fragment, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GwentCard, GwentFile, StringsFile } from "../data/schema.ts";
 import { plainGameText, textOf } from "../data/names.ts";
@@ -186,18 +186,11 @@ export function GwentCardTip(props: {
   const { i18n } = useTranslation();
   const { card, gwent, strings } = props;
   const facts = cardFacts(card, gwent, strings, i18n.language);
-  // The card sets a leader's name and title on two lines, as the game's text field reads its <br>.
-  const lines = textOf(strings, card.nameStringId)
-    ?.split("<br>")
-    .map((line) => plainGameText(line).trim()) ?? [facts.name];
+  // A newline keeps the leader's break and separates the words in the bridge's textContent.
+  const name = textOf(strings, card.nameStringId);
   const title = (
-    <PopoverTitle render={<span />}>
-      {lines.map((line, at) => (
-        <Fragment key={at}>
-          {at === 0 ? null : <br />}
-          {line}
-        </Fragment>
-      ))}
+    <PopoverTitle render={<span className="whitespace-pre-line" />}>
+      {name === undefined ? facts.name : plainGameText(name).trim()}
     </PopoverTitle>
   );
   const quote = facts.quote === undefined ? null : <p className={SUB_TEXT}>{facts.quote}</p>;
