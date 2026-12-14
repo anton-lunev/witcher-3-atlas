@@ -34,8 +34,25 @@ export interface MapArt {
 
 export interface PinArtSet extends MapArt {
   readonly symbols: ReadonlyMap<string, PinArt>;
-  // Only the pictures of the region's pin types.
-  readonly images: ReadonlyMap<string, HTMLImageElement>;
+  // Only the pictures of the region's pin types; SVGs are rasterised once to canvases.
+  readonly images: ReadonlyMap<string, HTMLImageElement | HTMLCanvasElement>;
+}
+
+// Chromium re-rasterises SVG HTMLImageElements on every canvas drawImage; baking each SVG once at
+// the map's pixel scale turns every pin draw into a GPU texture blit.
+function rasterizeSvg(
+  image: HTMLImageElement,
+  picture: PinPicture,
+  scale: number,
+): HTMLCanvasElement {
+  const width = Math.max(1, Math.round(picture.width * scale));
+  const height = Math.max(1, Math.round(picture.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (context !== null) context.drawImage(image, 0, 0, width, height);
+  return canvas;
 }
 
 export async function decodePinImage(path: string): Promise<HTMLImageElement> {
@@ -74,6 +91,14 @@ const pinArt = (id: RegionId, scale: number) =>
             );
           const load = (picture: PinPicture) =>
             Effect.tryPromise(() => decodePinImage(artFile(picture.files, scale)));
+          const loadPin = (picture: PinPicture) => {
+            const path = artFile(picture.files, scale);
+            return Effect.tryPromise(() => decodePinImage(path)).pipe(
+              Effect.map((image) =>
+                path.endsWith(".svg") ? rasterizeSvg(image, picture, scale) : image,
+              ),
+            );
+          };
           const used = new Set(features.map((feature) => feature.pinType));
           if (
             manifest.files.featuredContainers !== undefined ||
@@ -96,7 +121,8 @@ const pinArt = (id: RegionId, scale: number) =>
           for (const type of [...used]) used.add(disabledPinType(type));
           const images = yield* Effect.forEach(
             file.symbols.filter((symbol) => used.has(symbol.id)),
-            (symbol) => load(symbol.map).pipe(Effect.map((image) => [symbol.id, image] as const)),
+            (symbol) =>
+              loadPin(symbol.map).pipe(Effect.map((image) => [symbol.id, image] as const)),
             { concurrency: "unbounded" },
           );
           const glowPicture = ui?.glow;
