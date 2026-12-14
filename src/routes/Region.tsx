@@ -1315,6 +1315,15 @@ function RegionPage(): ReactNode {
     } else if (desktop) chooseLeft("quests");
     else togglePanel("quests");
   };
+  // From 64 rem F opens or closes the left panel on its Filters tab, as Q does the journal.
+  const toggleFilters = () => {
+    if (!desktop) togglePanel("filters");
+    else if (viewOpen) {
+      closeView();
+      setPanelTab("filters");
+      setPanelOpen(true);
+    } else chooseLeft("filters");
+  };
   const showHelp = () => {
     const focused = document.activeElement;
     setHelpReturnFocus(
@@ -1942,6 +1951,7 @@ function RegionPage(): ReactNode {
           open={desktopPanelOpen}
           onChoose={chooseLeft}
           questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
+          filterKeys={ariaKeys(["filters"])}
           listRef={panelTabs}
           listClassName={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
           panelClassName={`${PART} lg:top-46.5 lg:left-15`}
@@ -2169,8 +2179,7 @@ function RegionPage(): ReactNode {
           search: dialogOpen ? undefined : focusSearch,
           searchPalette: dialogOpen ? undefined : focusSearch,
           close,
-          // The desktop tabs are their own control; F stays a key of the panels below 64 rem.
-          filters: dialogOpen || desktop ? undefined : () => togglePanel("filters"),
+          filters: dialogOpen ? undefined : toggleFilters,
           zoomIn: dialogOpen ? undefined : () => zoomFromKeys(1),
           zoomOut: dialogOpen ? undefined : () => zoomFromKeys(-1),
           floorDown: dialogOpen ? undefined : indoor.floorDown,

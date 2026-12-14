@@ -158,7 +158,7 @@ test("? lists every shortcut, and Escape closes only the list", async () => {
   await expect.element(help.getByText("Q", { exact: true })).toBeVisible();
   await expect.element(help).toHaveFocus();
   await expect.element(help.getByText(en.shortcuts.help, { exact: true })).toBeVisible();
-  await expect.element(help.getByText(/filter.*phone/i)).toBeVisible();
+  await expect.element(help.getByText(en.shortcuts.filters, { exact: true })).toBeVisible();
   const url = location.search;
   await userEvent.keyboard("lqf/? {Control>}k{/Control}");
   await expect.element(help).toHaveFocus();
@@ -248,6 +248,25 @@ test("a stored choice of off is read when the page opens", async () => {
   localStorage.setItem("atlas.singleKeyShortcuts", "false");
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(field()).toHaveAttribute("aria-keyshortcuts", "Control+K");
+});
+
+test("from 64 rem F opens and closes the left panel on its Filters tab, which names the key", async () => {
+  await open("/fixture-land?x=-100&y=-150&res=0.5");
+  const filters = page.getByRole("tab", { name: en.filters.heading });
+  const quests = page.getByRole("tab", { name: en.quests.heading });
+  await expect.element(filters).toHaveAttribute("aria-keyshortcuts", "F");
+  await quests.click();
+  await expect.element(quests).toHaveAttribute("aria-expanded", "true");
+  blur();
+  await userEvent.keyboard("f");
+  await expect.element(filters).toHaveAttribute("aria-expanded", "true");
+  await userEvent.keyboard("f");
+  await expect.element(filters).toHaveAttribute("aria-expanded", "false");
+  await expect.element(page.getByRole("tabpanel")).not.toBeInTheDocument();
+  await field().click();
+  await userEvent.keyboard("f");
+  await expect.element(field()).toHaveValue("f");
+  await expect.element(filters).toHaveAttribute("aria-expanded", "false");
 });
 
 test("desktop F leaves the phone sheet at its peek when the viewport narrows", async () => {

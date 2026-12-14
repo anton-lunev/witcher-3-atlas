@@ -1166,7 +1166,7 @@ export default interface Resources {
       "closeDialog": "Close",
       "closeLabel": "Close shortcuts",
       "description": "Single-key shortcuts do nothing while you type in a field.",
-      "filters": "Toggle filters on phones and small tablets",
+      "filters": "Open or close the filters",
       "floorDown": "Floor below",
       "floorUp": "Floor above",
       "goInside": "Go inside the selected place (map focused)",

@@ -346,3 +346,13 @@ test("Q while an item view hides the tabs clears the view and opens the Quest jo
   await expect.element(tab).toHaveAttribute("aria-expanded", "true");
   await expect.element(page.getByRole("region", { name: en.quests.heading })).toBeVisible();
 });
+
+test("F while an item view hides the tabs clears the view and opens the Filters tab", async () => {
+  await openApp(`/fixture-land?x=0&y=0&res=1&item=${SWORD}`);
+  await expect.element(closeButton()).toBeVisible();
+  await userEvent.keyboard("f");
+  await expect.poll(() => param("item")).toBeNull();
+  const tab = page.getByRole("tab", { name: en.filters.heading });
+  await expect.element(tab).toHaveAttribute("aria-selected", "true");
+  await expect.element(tab).toHaveAttribute("aria-expanded", "true");
+});

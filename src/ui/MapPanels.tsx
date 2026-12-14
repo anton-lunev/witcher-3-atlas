@@ -142,6 +142,7 @@ interface PanelSlots {
   readonly pending?: LeftTab | undefined;
   readonly listRef?: Ref<HTMLDivElement>;
   readonly questKeys?: string | undefined;
+  readonly filterKeys?: string | undefined;
   readonly quests: ReactNode;
   readonly filters: ReactNode;
   readonly gwent?: ReactNode;
@@ -177,7 +178,6 @@ export function PanelTabs(
     // A second press of the current tab raises a resting sheet.
     readonly onValueChange: (tab: PanelTab) => void;
     readonly onPanelFocus?: () => void;
-    readonly filterKeys?: string | undefined;
     readonly card: ReactNode;
   },
 ): ReactNode {
@@ -311,7 +311,9 @@ export function LeftPanel({
         aria-label={t("layout.choose")}
         frameClassName={props.listClassName}
       >
-        <PanelButton {...tab("filters")}>{t("filters.heading")}</PanelButton>
+        <PanelButton {...tab("filters")} aria-keyshortcuts={props.filterKeys}>
+          {t("filters.heading")}
+        </PanelButton>
         <PanelButton {...tab("quests")} aria-keyshortcuts={props.questKeys}>
           {t("quests.heading")}
         </PanelButton>
