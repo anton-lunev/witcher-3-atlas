@@ -108,6 +108,37 @@ describe.each([
   });
 });
 
+test("the header icons show the atlas's tooltip on keyboard focus and hover, not the native one", async () => {
+  await page.viewport(1440, 900);
+  await render(card(500, { floating: true, maxHeight: 740 }));
+  const [copy, expand, close] = [en.share.place, en.feature.expand, en.feature.close];
+  const tip = (name: string) => page.getByRole("tooltip", { name, exact: true });
+  await expect.element(control(copy)).toBeVisible();
+  for (const name of [copy, expand, close])
+    expect(control(name).element().hasAttribute("title"), name).toBe(false);
+  control(copy).element().focus();
+  for (const [shift, name] of [
+    [false, expand],
+    [false, close],
+    [true, expand],
+    [true, copy],
+  ] as const) {
+    await userEvent.tab({ shift });
+    await expect.element(control(name)).toHaveFocus();
+    await expect.element(tip(name)).toBeVisible();
+  }
+  await userEvent.keyboard("{Escape}");
+  await expect.element(tip(copy)).not.toBeInTheDocument();
+  await expect.element(control(copy)).toHaveFocus();
+  control(copy).element().blur();
+  for (const name of [copy, expand, close]) {
+    await control(name).hover();
+    await expect.element(tip(name)).toBeVisible();
+    await userEvent.unhover(control(name));
+    await expect.element(tip(name)).not.toBeInTheDocument();
+  }
+});
+
 test("an unbroken title wraps before the phone header controls", async () => {
   await page.viewport(320, 844);
   const title = "Fixturenamewithoutspacesfromthelocalisedcatalogue";
@@ -130,7 +161,7 @@ test("Copy link and Expand look like the ×: size, icon, colour and tooltip", as
     expect(getComputedStyle(own).backgroundColor, name).toBe(
       getComputedStyle(close).backgroundColor,
     );
-    expect(own.getAttribute("title"), name).toBe(name);
+    expect(own.hasAttribute("title"), name).toBe(false);
     const icon = own.querySelector("svg")!;
     const mark = close.querySelector("svg")!;
     expect([rect(icon).width, rect(icon).height], name).toEqual([

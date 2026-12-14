@@ -1,7 +1,14 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ReactNode } from "react";
-import { CONTROL, CONTROL_DENSITY, CONTROL_GAP, CONTROL_PAD_X, CONTROL_SIZE } from "./classes.ts";
+import {
+  CONTROL,
+  CONTROL_DENSITY,
+  CONTROL_GAP,
+  CONTROL_PAD_X,
+  CONTROL_SIZE,
+  TOOLTIP_BOX,
+} from "./classes.ts";
 import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 
@@ -57,7 +64,7 @@ export function CheckLabel(props: {
   return (
     <Tooltip type="label">
       <TooltipTrigger render={label} />
-      <TooltipContent className="w3-frame max-w-[calc(100vw-1rem)] bg-w3-panel px-2 py-1 text-w3-body w3-type-counter">
+      <TooltipContent className={`${TOOLTIP_BOX} max-w-[calc(100vw-1rem)]`}>
         {props.tooltip}
       </TooltipContent>
     </Tooltip>

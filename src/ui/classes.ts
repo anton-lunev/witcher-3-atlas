@@ -10,6 +10,9 @@ export const DIALOG_TITLE =
 export const DIALOG_MESSAGE =
   "text-2xl! leading-7! text-center text-w3-dialog-text [text-box:trim-start_cap_alphabetic]";
 
+// The atlas's own tooltip, shown on hover and on keyboard focus (docs/ui.md §6.8, Header controls).
+export const TOOLTIP_BOX = "w3-frame bg-w3-panel px-2 py-1 text-w3-body w3-type-counter";
+
 export const HINT_LABEL = "text-w3-hint-size text-w3-hint w3-glow";
 
 // Every control in a panel, card or dialog is one height (docs/ui.md §9.6); only the top row's

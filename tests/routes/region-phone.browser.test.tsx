@@ -289,7 +289,15 @@ describe.each([
     await openApp(`/fixture-land?x=0&y=0&res=0.5&sel=${POST}`);
     const deselect = card().getByRole("button", { name: en.feature.close });
     await expect.element(deselect).toBeVisible();
-    deselect.element().focus();
+    // Reached by Tab, the × shows its tooltip, which takes the first Escape, as the found box's does.
+    card().getByRole("button", { name: en.share.place }).element().focus();
+    await userEvent.tab();
+    await expect.element(deselect).toHaveFocus();
+    const tip = page.getByRole("tooltip", { name: en.feature.close, exact: true });
+    await expect.element(tip).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(tip).not.toBeInTheDocument();
+    await expect.element(card()).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect.element(card()).not.toBeInTheDocument();
     await expect.poll(() => new URLSearchParams(location.search).get("sel")).toBeNull();
