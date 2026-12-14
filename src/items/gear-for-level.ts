@@ -38,7 +38,8 @@ export function statDifference(
 ): StatRange | undefined {
   if (!row.stat || equipped === undefined) return undefined;
   const stat = shownMain(row.item.category, row.stat);
-  return { min: stat.min - equipped.max, max: stat.max - equipped.min };
+  const worn = shownMain(row.item.category, equipped);
+  return { min: stat.min - worn.max, max: stat.max - worn.min };
 }
 
 export const gearWindow = (level: number) => ({

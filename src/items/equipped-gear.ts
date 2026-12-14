@@ -1,7 +1,7 @@
 import { Option } from "effect";
 import { Atom } from "effect/reactivity";
 import { lootAtom, successOf } from "../data/atlas-data.ts";
-import { generatedLevel, MAX_PLAYER_LEVEL, mainStat, shownMain } from "../data/gear.ts";
+import { generatedLevel, MAX_PLAYER_LEVEL, mainStat } from "../data/gear.ts";
 import { itemShard } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import type {
@@ -119,8 +119,7 @@ export const equippedAtom = Atom.family((category: string) =>
       definition && worn.abilities
         ? equippedStats(definition, new Map(worn.abilities), table)
         : undefined;
-    const found = stats?.find((s) => s.attribute === primaryStat(category));
-    const main = found && { ...found, ...shownMain(category, found) };
+    const main = stats?.find((s) => s.attribute === primaryStat(category));
     return { item: worn.item, stats, main, table, level: get(levelAtom).value };
   }),
 );

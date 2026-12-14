@@ -721,16 +721,17 @@ export function Facts(
     previous.delete(unknown);
   }
   const primary = mainStat(facts.category);
+  const shown = (stat: ItemStat) =>
+    stat.attribute === primary ? { ...stat, ...shownMain(facts.category, stat) } : stat;
   let damageSpan: StatRange | undefined;
   for (const line of stats) {
     const given = gear?.stat && line.attribute === main ? { ...line, ...gear.stat } : line;
     if (given.attribute === unknown) continue;
-    const isMain = given.attribute === primary;
-    const stat = isMain ? { ...given, ...shownMain(facts.category, given) } : given;
-    const sword = isMain && isSword(facts.category);
+    const stat = shown(given);
+    const sword = stat.attribute === primary && isSword(facts.category);
     if (sword && stat.min !== stat.max) damageSpan = stat;
     const worn = previous.get(stat.attribute);
-    const current = worn && isMain ? { ...worn, ...shownMain(facts.category, worn) } : worn;
+    const current = worn && shown(worn);
     previous.delete(stat.attribute);
     const difference = current
       ? { min: stat.min - current.max, max: stat.max - current.min }
@@ -746,7 +747,8 @@ export function Facts(
     ]);
   }
   for (const stat of previous.values()) {
-    const loss = { min: -stat.max, max: -stat.min };
+    const value = shown(stat);
+    const loss = { min: -value.max, max: -value.min };
     rows.push([
       label(stat.nameStringId, stat.attribute),
       "—",
@@ -775,7 +777,9 @@ export function Facts(
               className="col-span-full grid grid-cols-subgrid py-0.5 odd:bg-w3-list-band"
             >
               <dt className={SUB_TEXT}>{name}</dt>
-              <dd className="text-end">{value}</dd>
+              <dd className="text-end">
+                <bdi dir="ltr">{value}</bdi>
+              </dd>
               {difference ? <dd className="text-end">{difference}</dd> : null}
             </div>
           ))}

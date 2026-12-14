@@ -299,6 +299,12 @@ test.each([
       const differences = Array.from(list.querySelectorAll("dd + dd"));
       expect(values).toHaveLength(6);
       expect(differences).toHaveLength(3);
+      expect(values[0]).toHaveTextContent(language === "en" ? "24 to 30" : "24…30");
+      expect(tip.element().textContent).toContain(
+        language === "en"
+          ? "Damage is one value from 24 to 30"
+          : "Урон — одно значение от 24 до 30",
+      );
       expect(values[1]).toHaveTextContent("+10 %");
       expect(values[2]).toHaveTextContent("—");
       expect(differences[1]).toHaveTextContent("+10 %");

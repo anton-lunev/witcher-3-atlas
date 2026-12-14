@@ -193,7 +193,8 @@ test("stat differences use both ends and never compare missing values or level k
   expect(statDifference(row, { min: 203, max: 203 })).toEqual({ min: 20, max: 48 });
   expect(statDifference(row, { min: 201, max: 206 })).toEqual({ min: 17, max: 50 });
   expect(statDifference(row, undefined)).toBeUndefined();
-  expect(statDifference({ ...row, stat: point(375.4) }, point(309))).toEqual(point(66));
+  expect(statDifference({ ...row, stat: point(375.4) }, point(308.5))).toEqual(point(66));
+  expect(statDifference({ ...row, stat: point(308.5) }, point(375.4))).toEqual(point(-66));
   expect(statDifference({ ...row, stat: undefined }, { min: 203, max: 203 })).toBeUndefined();
 });
 

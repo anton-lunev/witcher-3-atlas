@@ -185,8 +185,13 @@ export function mainStat(category: string | undefined) {
 }
 
 // The game shows and compares its main stat rounded (`RoundMath`, guiTooltipComponent.ws).
-export const shownMain = (category: string | undefined, range: StatRange): StatRange =>
-  mainStat(category) ? { min: Math.round(range.min), max: Math.round(range.max) } : range;
+export const shownMainValue = (category: string | undefined, value: number) =>
+  mainStat(category) ? Math.round(value) : value;
+
+export const shownMain = (category: string | undefined, range: StatRange): StatRange => ({
+  min: shownMainValue(category, range.min),
+  max: shownMainValue(category, range.max),
+});
 
 // docs/ui.md 6.25.1, Weapon damage: the tooltip draws a sword's damage ±10 %, rounded at each end
 // (`PrimaryStatDelta`, `TooltipPrimaryStat.setValue`).
