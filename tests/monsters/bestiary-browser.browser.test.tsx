@@ -162,6 +162,25 @@ test.each([
   expect(library().element().closest(".w3-glass")?.parentElement?.closest(".w3-glass")).toBeNull();
 });
 
+test("a filled level range keeps a caption over each end", async () => {
+  await openApp("/fixture-land");
+  await tab().click();
+  const ends = [
+    [en.monster.browse.levelFrom, en.items.browse.levelFrom, "5"],
+    [en.monster.browse.levelTo, en.items.browse.levelTo, "12"],
+  ] as const;
+  for (const [name, , value] of ends) await library().getByRole("textbox", { name }).fill(value);
+  await document.fonts.ready;
+  for (const [name, text] of ends) {
+    const caption = library().getByText(text, { exact: true });
+    await expect.element(caption).toBeVisible();
+    const field = library().getByRole("textbox", { name }).element().parentElement!;
+    const captionBox = caption.element().getBoundingClientRect();
+    expect(Math.abs(captionBox.left - field.getBoundingClientRect().left)).toBeLessThanOrEqual(0.5);
+    expect(captionBox.bottom).toBeLessThanOrEqual(field.getBoundingClientRect().top + 0.5);
+  }
+});
+
 test("the browser keeps its filters across tabs and a save narrows it by entry ID", async () => {
   const registry = AtomRegistry.make({
     initialValues: [[knownBestiaryAtom, new Set([bestiary.entries[0]!.id])]],

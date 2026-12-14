@@ -683,7 +683,7 @@ function Levels(props: {
   const bound = (key: "levelFrom" | "levelTo", label: string): ReactNode => (
     <NumberField
       label={label}
-      placeholder={label}
+      caption={label}
       value={filters[key] ?? null}
       min={LEVEL_MIN}
       max={LEVEL_MAX}
