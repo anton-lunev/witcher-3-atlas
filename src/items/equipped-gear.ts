@@ -131,6 +131,17 @@ export const equippedAtom = Atom.family((category: string) =>
   }),
 );
 
+export type Worn = Atom.Type<ReturnType<typeof equippedAtom>>;
+
+export function inOrderOf<T extends { readonly attribute: string }>(
+  stats: ReadonlyArray<T>,
+  order: ReadonlyArray<string>,
+) {
+  const rank = new Map(order.map((attribute, index) => [attribute, index]));
+  const at = (stat: T) => rank.get(stat.attribute) ?? order.length;
+  return stats.toSorted((a, b) => at(a) - at(b));
+}
+
 export const equippedGearAtom = Atom.make(
   (get) =>
     new Map(

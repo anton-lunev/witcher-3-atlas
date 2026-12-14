@@ -1,13 +1,21 @@
 import { AtomRegistry } from "effect/reactivity";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
 import i18n from "../../src/i18n/i18n.ts";
 import { saveChoiceAtom } from "../../src/saves/save-store.ts";
-import { param, prepare } from "../agent/fixture.ts";
+import { LOOT_REQUEST, param, prepare } from "../agent/fixture.ts";
 import { requestedUrls, serve } from "../browser.ts";
 import { counted, openApp, restoreUrl } from "../open-app.ts";
 import { choose, openTab, panel, watchItemMap } from "../routes/item-map.ts";
-import { CATALOG, clearSaves, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
+import {
+  CATALOG,
+  clearSaves,
+  holdFile,
+  saveSource,
+  snapshot,
+  storeSave,
+} from "../saves/save-fixture.ts";
 import { compareSave, gearFiles, generated } from "./gear-fixture.ts";
 
 let itemMap: ReturnType<typeof watchItemMap>;
@@ -37,6 +45,13 @@ const names = () =>
     .elements()
     .map((el) => el.getAttribute("aria-label")?.slice("Show locations for ".length));
 const more = "Show 2 more Steel swords";
+const focusGain = {
+  attribute: "focus_gain",
+  nameStringId: "9300008",
+  percent: true,
+  min: 0.1,
+  max: 0.1,
+};
 const map = "Show all on the map";
 const open = async (files: Readonly<Record<string, unknown>> = gearFiles(), filter = "") => {
   const requests = serve(files);
@@ -374,6 +389,55 @@ test("hover shows the candidate, gains, losses, set and the actual saved copy in
   await expect.element(tip).toBeVisible();
   await equipped.hover();
   await expect.element(tip).toBeVisible();
+});
+
+test("the equipped card lists shared stats in the candidate's order, its own after", async () => {
+  await compareSave();
+  const files = gearFiles(generated);
+  const details = "/data/items/details-0.0000000000000000.json";
+  const items = files[details].items.map((item) =>
+    item.id === "sentinel" ? { ...item, stats: [item.stats[0]!, focusGain, item.stats[2]!] } : item,
+  );
+  const shards = Array.from(
+    { length: ITEM_DETAIL_SHARDS },
+    (_, i) => `data/items/details-${i}.0000000000000000.json`,
+  );
+  const shard = (i: number) => ({
+    items: items.filter((item) => itemShard(item.id, shards.length) === i),
+  });
+  await open({
+    ...files,
+    [LOOT_REQUEST]: { ...files[LOOT_REQUEST], details: shards },
+    ...Object.fromEntries(shards.map((path, i) => [`/${path}`, shard(i)])),
+  });
+  const candidate = itemShard("sentinel", shards.length);
+  const requests = vi.mocked(fetch);
+  const answer = holdFile(requests, shards[candidate]!);
+  await page.viewport(1280, 900);
+  await expect.element(row("Sentinel").getByText("+48")).toBeVisible();
+  await row("Sentinel").hover();
+  const tip = card("Sentinel");
+  const equipped = tip.getByRole("region", { name: "Equipped" });
+  await expect.element(equipped.getByText("Fixture Sword")).toBeVisible();
+  expect(requestedUrls(requests).filter((url) => url === `/${shards[candidate]}`)).toHaveLength(1);
+  expect(equipped.element().querySelector("dt")).toBeNull();
+  answer(Response.json(shard(candidate)));
+  await expect.element(equipped.getByText("Critical hit chance")).toBeVisible();
+  const terms = (region: Element) =>
+    Array.from(region.querySelectorAll("dt"), (el) => el.textContent);
+  expect(terms(tip.getByRole("region", { name: "Item details" }).element())).toEqual([
+    "Slashing damage",
+    "Adrenaline gain",
+    "Chance to cause burning",
+    "Critical hit chance",
+    "Level",
+    "3 pieces",
+  ]);
+  expect(terms(equipped.element())).toEqual([
+    "Slashing damage",
+    "Adrenaline gain",
+    "Critical hit chance",
+  ]);
 });
 
 test("in RTL the candidate stays nearest the panel and Tab reaches the equipped scroll box", async ({
