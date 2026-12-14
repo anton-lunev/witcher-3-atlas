@@ -1015,7 +1015,7 @@ Computed on 2026-12-08 from the formulas and the tile list. The game's grid has 
 | `skellige` | L0 1, L1 4, L2 16, L3 64, L4 256 | |
 | `kaer_morhen` | L0 1, L3 16, L4 36 | |
 | `prolog_village` | L0 1, L1 4, L2 16, L3 42 | |
-| `wyzima_castle` | L0 1, L3 4, L4 4 | L3 is outside its LOD range 4–4 |
+| `wyzima_castle` | L0 1, L3 4, L4 4 | L3 is outside its LOD range 4–4; L0 is blank (Blank levels) |
 | `island_of_mist` | L0 1, L2 15 | `tile0x0` is missing |
 | `spiral` | L2 9 | No level 0. Six tiles are in the grid; `tile1x-1`, `tile2x-1` and `tile3x-1` are outside it |
 | `bob` | L0 1, L2 16, L3 42, L4 121 | |
@@ -1039,6 +1039,12 @@ Level 0 always covers the full `W × W` square, so a region painted over a small
 | `island_of_mist` | full | 0.0616 | |
 | `bob` | full | 0.1897 | |
 | `spiral` | | | No level-0 file |
+
+### Blank levels
+
+Read on 2026-12-14 from build `5.0.0.1145604`, every painted and minimap tile decoded by the extractor's own BC3 reader. `wyzima_castle` level 0 is the game's own black square, not a decoding fault: the 1,048,576 bytes of its BC3 blocks compress to 2,067 bytes in the cache (a real 1,024 × 1,024 tile takes 187,590 to 381,917), every one of its pixels decodes to (0, 0, 0, 255), and the same reader decodes the other 837 painted tiles and all 1,610 minimap tiles with colour. No other level of any region is blank: every other painted level has a pixel at least 156 bright in its brightest channel (`wyzima_castle` L4 is the darkest), and no minimap tile is darker than that bound either. The level-0 squares with large black borders, such as `kaer_morhen` (0.8593 black, above), keep their art.
+
+Rule (2026-12-14): the tile stage leaves out a level whose every tile is blank, every pixel transparent or no brighter than 8 in each of R, G and B, and the finer levels move up (`withoutBlankLevels`, `isBlank`). In a BC3 colour endpoint, the cutoff of 8 is one step above zero for five-bit red and blue and two steps for six-bit green (`tools/extract/dxt.ts`). A single visible pixel above it in any channel keeps the entire level, regardless of the border area. The coverage report counts omitted tiles as `blank-level`. Only Vizima changes: its painted layer publishes L4 alone (4 tiles, 0.2197 m per pixel), so its overview inset and zoom-out limit come from that level (`docs/ui.md`, sections 6.19 and 9.5). The 4 L4 files are byte for byte the ones published before, under `z` 0 instead of 1.
 
 ### Control points on Velen and Novigrad
 
@@ -1154,7 +1160,7 @@ Not verified:
 - Half-pixel conventions. The pixel-exact agreement of the two layers shows they share one convention; nothing checks it against the world to better than about 1 m.
 - `island_of_mist` has no pin check and no terrain check. Its only evidence is that the two layers agree with each other.
 - `spiral`: the painted map formula is unchecked against any landmark, and the minimap is checked only by one pin landing inside a rendered patch. The second pin's crops were not viewed.
-- `wyzima_castle`: one pin, no measured residual, no minimap files. Its level 0 is black.
+- `wyzima_castle`: one pin, no measured residual, no minimap files. Its level 0 is black and not published (Blank levels).
 - The `skellige` `spikeroog_harbor` minimap crop and `faroe_harbor` map crop were not viewed.
 - `prolog_village_winter`: its `.w2w` has the same terrain parameters and file name, so it uses the same folders. No separate winter imagery was looked for.
 - Where the black pixels are in the `island_of_mist` and `bob` level-0 images.

@@ -62,6 +62,23 @@ export function assemble(quarters: Readonly<Quarters>, size: number): Uint8Array
   return out;
 }
 
+/**
+ * The brightest channel a blank pixel may have: the game paints the part of a
+ * map square without art black, and the darkest real level peaks at 156
+ * (`docs/data-sources.md`, Blank levels).
+ */
+const BLANK_LEVEL = 8;
+
+/** True when every pixel of the RGBA image is transparent or black. */
+export function isBlank(rgba: Uint8Array): boolean {
+  for (let at = 0; at < rgba.length; at += 4) {
+    if (rgba[at + 3] !== 0 && Math.max(rgba[at]!, rgba[at + 1]!, rgba[at + 2]!) > BLANK_LEVEL) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** True when every alpha of the RGBA image is 0. */
 export function isTransparent(rgba: Uint8Array): boolean {
   for (let at = 3; at < rgba.length; at += 4) {
