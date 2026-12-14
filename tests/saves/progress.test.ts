@@ -10,6 +10,7 @@ import {
   SaveSnapshot,
 } from "../../src/data/schema.ts";
 import { buildJoinIndex } from "../../src/saves/join-index.ts";
+import { ownedItemsOf, shownSaveOf } from "../../src/saves/owned.ts";
 import {
   failedOf,
   joinSnapshot,
@@ -149,6 +150,12 @@ const join = (snap = snapshot(), index = joinIndex()) =>
 const latest: SaveChoice = { mode: "latest" };
 const progress = (entries: Progress["entries"]): Progress => ({ version: 1, entries });
 const MARK = { manual: { source: "manual", state: "found" } } as const;
+
+test("manual marks hide learned recipes even when a save is available", () => {
+  const source = join(snapshot({ knownRecipes: ["Fixture boots schematic"] }));
+  expect(ownedItemsOf(shownSaveOf(source, latest)?.snapshot).size).toBe(1);
+  expect(ownedItemsOf(shownSaveOf(source, { mode: "manual" })?.snapshot).size).toBe(0);
+});
 
 test("a world maps to its region; an unknown world gives no position, never an error", () => {
   const worlds = regionsByWorld(entry);

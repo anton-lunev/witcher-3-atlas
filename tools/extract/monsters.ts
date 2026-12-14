@@ -34,6 +34,7 @@ import {
   phaseWorlds,
   placeCommunityPhase,
 } from "./merchants.ts";
+import { questCode } from "./quest-starts.ts";
 import type { TagIndex, TaggedPlace } from "./quests.ts";
 import { type AreaRecord, type RegionSource, expansionOf } from "./regions.ts";
 import type { ExtractContext } from "./run.ts";
@@ -77,6 +78,7 @@ const NO_GUID = "00000000-00000000-00000000-00000000";
 const ROUND_ACROSS = 10;
 const GUARDIAN_METRES = 50;
 const GUARDIAN_SPREAD_METRES = 10;
+const DONE_FACT = /_(?:completed|done|finished)(?:_|$)/;
 
 const decodePosition = Schema.decodeSync(WorldPosition);
 const decodeFeatureId = Schema.decodeSync(FeatureId);
@@ -856,6 +858,47 @@ export interface ResolvedSpawns {
 
 type FloorAt = (position: WorldPosition) => FloorId | undefined;
 
+export type GuardQuest = NonNullable<MonsterSpawn["guardQuest"]>;
+export interface GuardClaim {
+  readonly code: string;
+  readonly when: GuardQuest["when"];
+  readonly names: ReadonlyArray<string>;
+}
+export type QuestOfClaim = (claim: GuardClaim) => Omit<GuardQuest, "when"> | undefined;
+
+type OneClaim = Omit<GuardClaim, "names"> & { readonly name: string };
+
+export function guardQuestOf(
+  conditions: ReadonlyArray<MonsterCondition>,
+  questOf: QuestOfClaim,
+): GuardQuest | undefined {
+  const claims = conditions.flatMap((condition): ReadonlyArray<OneClaim> => {
+    if (condition._tag === "HiddenLayer") {
+      const parts = condition.layer.toLowerCase().split("/");
+      const folder = parts.indexOf("quests");
+      if (folder < 0) return [];
+      const codes = new Set(parts.slice(folder + 1).flatMap((part) => questCode(part) ?? []));
+      return [...codes].map((code) => ({ code, when: "during", name: condition.layer }));
+    }
+    if (condition._tag !== "Fact" || !DONE_FACT.test(condition.fact)) return [];
+    const code = questCode(condition.fact);
+    const set =
+      (condition.operator === ">=" && condition.value >= 1) ||
+      (condition.operator === ">" && condition.value >= 0) ||
+      (condition.operator === "=" && condition.value >= 1);
+    return code === undefined || !set ? [] : [{ code, when: "after", name: condition.fact }];
+  });
+  const [first] = claims;
+  if (first === undefined) return undefined;
+  if (claims.some(({ code, when }) => code !== first.code || when !== first.when)) return undefined;
+  const quest = questOf({
+    code: first.code,
+    when: first.when,
+    names: claims.map(({ name }) => name),
+  });
+  return quest === undefined ? undefined : { ...quest, when: first.when };
+}
+
 type GuardRecord = { readonly draft: SpawnDraft; readonly spawn: Pick<MonsterSpawn, "floorId"> };
 
 // A wandering pack's wide area often covers a chest too: the guard area nearest the chest and any
@@ -910,6 +953,7 @@ export function resolveSpawns(
   carried: (item: string) => ItemId | undefined = () => undefined,
   drops?: SpawnDrops,
   treasures: ReadonlyArray<Feature> = [],
+  questOf: QuestOfClaim = () => undefined,
 ): ResolvedSpawns {
   const placements: Array<Placement> = [];
   const records = drafts.flatMap((draft) => {
@@ -959,10 +1003,13 @@ export function resolveSpawns(
       )
       .map((record, index) => {
         const guards = guarded.get(record.draft);
+        const guardQuest =
+          guards === undefined ? undefined : guardQuestOf(record.spawn.conditions, questOf);
         return {
           id: decodeFeatureId(group.length > 1 ? `${base}~${index + 1}` : base),
           ...record.spawn,
           ...(guards === undefined ? {} : { guards }),
+          ...(guardQuest === undefined ? {} : { guardQuest }),
         };
       });
     spawns.push(...numbered);
@@ -1001,6 +1048,7 @@ export function buildMonsters(
     // The carried items a body gives, as `carriedItems` keeps them.
     readonly carried?: (item: string) => ItemId | undefined;
     readonly drops?: SpawnDrops;
+    readonly questOf?: QuestOfClaim;
   },
 ): {
   readonly file: string;
@@ -1028,6 +1076,7 @@ export function buildMonsters(
     input.carried,
     input.drops,
     treasures,
+    input.questOf,
   );
   const guarded = new Set(spawns.flatMap(({ guards }) => guards ?? []));
   context.coverage.source({

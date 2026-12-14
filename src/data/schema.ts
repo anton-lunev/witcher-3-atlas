@@ -1426,6 +1426,14 @@ export const MonsterSpawn = Schema.Struct({
   // The nest pin that links the encounter.
   nest: Schema.optionalKey(FeatureId),
   guards: Schema.optionalKey(Schema.NonEmptyArray(FeatureId)),
+  // Extracts before 2026-12-14 and ambiguous quest conditions both leave the guardian unlabelled.
+  guardQuest: Schema.optionalKey(
+    Schema.Struct({
+      quest: QuestId,
+      titleStringId: StringId,
+      when: Schema.Literals(["during", "after"]),
+    }),
+  ),
   expansion: Expansion,
   source: MonsterSource,
 });
@@ -2147,6 +2155,8 @@ export const SaveSnapshot = Schema.Struct({
   // [cardIndex, copies], collection and leader cards together.
   gwent: Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])),
   trackedQuest: Schema.optionalKey(Schema.String),
+  // Formula and diagram item IDs. Absent on older snapshots and when no recipes were learned.
+  knownRecipes: Schema.optionalKey(Schema.Array(ItemId)),
   // Absent when the save has no player store with an inventory component.
   inventory: Schema.optionalKey(SaveInventory),
 });
