@@ -68,7 +68,6 @@ export default interface Resources {
       },
       "funds": "Funds",
       "herbFilter": "{{name}} herb filter",
-      "herbKinds": "Herb kinds",
       "herbs": "Herbs",
       "ingredients": "Ingredients",
       "itemDetails": "Item details",
@@ -194,15 +193,22 @@ export default interface Resources {
         "hidden": "Not shown in the game",
         "other": "Other"
       },
-      "categoryToggle": "{{name}} pin category ({{id}})",
       "expansion": {
         "base": "Base game",
         "bloodAndWine": "Blood and Wine",
         "heartsOfStone": "Hearts of Stone"
       },
       "expansions": "Expansions",
+      "group": {
+        "containers": "Containers",
+        "loot": "Wild loot",
+        "merchantsGwent": "Merchants & Gwent",
+        "travel": "Travel & landmarks"
+      },
       "groupPins": "Group nearby pins",
       "groupPinsLabel": "Group nearby pins",
+      "groupRows": "{{name}} list",
+      "groupToggle": "{{name}} group filter ({{id}})",
       "heading": "Filters",
       "hideAll": "Hide all",
       "hideCounts": "Hide counts",
@@ -214,8 +220,9 @@ export default interface Resources {
       "placeNames": "Show place names",
       "reset": "Reset filters",
       "showAll": "Show all",
-      "showCounts": "Show counts",
-      "showing": "{{visible}} of {{total}} shown"
+      "showing": "{{visible}} of {{total}} shown",
+      "view": "View",
+      "viewOptions": "View options"
     },
     "guides": {
       "fandom": "Witcher Wiki",
@@ -713,6 +720,7 @@ export default interface Resources {
         "Will": "Will"
       },
       "resistancesOf": "Resistances of {{name}}",
+      "respawns": "Respawns",
       "showAll": "Show all {{name}} on the map",
       "sign": {
         "Aard": "Aard",

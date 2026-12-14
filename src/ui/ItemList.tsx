@@ -27,7 +27,13 @@ import {
   useDataAtom,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
-import { comparisonStats, detailPath, equippedAtom } from "../items/equipped-gear.ts";
+import {
+  comparisonStats,
+  detailPath,
+  equippedAtom,
+  inOrderOf,
+  type Worn,
+} from "../items/equipped-gear.ts";
 import { StatDifference } from "../items/StatDifference.tsx";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import { itemName, namedItemText, plainGameText, textOf } from "../data/names.ts";
@@ -598,43 +604,34 @@ export interface SavedCopy {
   readonly main: ItemStat | undefined;
 }
 
-export function Facts(props: {
+interface Lines {
   readonly gear?: GearRow | undefined;
   readonly saved?: SavedCopy | undefined;
-  readonly span?: ItemLevels | undefined;
-  readonly comparisonOnly?: boolean;
   readonly listing?: SearchItem | undefined;
   readonly stock?: boolean | undefined;
   readonly facts: ItemFacts;
   readonly loot: LootFile;
-  readonly strings: StringsFile | undefined;
-}): ReactNode {
-  const { t, i18n } = useTranslation();
-  const statText = useStatText();
-  const { gear, saved } = props;
+}
+
+function statLines(props: Lines, worn: Worn) {
+  const { gear, saved, facts } = props;
   const listing = gear?.item ?? props.listing;
   const stock = props.stock === true || !!listing?.sold.length;
-  const { facts, loot, strings } = props;
-  const worn = useAtomValue(equippedAtom(facts.category ?? ""));
   const compared =
     !saved && (worn?.stats || gear)
       ? comparisonStats(
           facts,
-          worn?.table ?? new Map(loot.abilities),
+          worn?.table ?? new Map(props.loot.abilities),
           gear?.level ?? worn?.level ?? null,
           stock,
           listing,
         )
       : undefined;
-  const equipped = compared ? worn?.stats : undefined;
   const lines = saved ? (saved.stats ?? []) : (compared ?? facts.stats);
   const main = saved?.main?.attribute ?? gear?.item.gear?.stat;
   const stats = main
     ? lines.toSorted((a, b) => Number(b.attribute === main) - Number(a.attribute === main))
     : lines;
-  const label = (id: StringId | undefined, fallback: string) =>
-    plainGameText(textOf(strings, id) ?? fallback);
-  const number = (value: number) => formatNumber(value, i18n.language);
   const scaling =
     !saved &&
     !gear &&
@@ -642,6 +639,33 @@ export function Facts(props: {
     (facts.scaling.where === "everywhere" || stock)
       ? facts.scaling
       : undefined;
+  return { compared, stats, main, scaling, unknown: compared ? undefined : scaling?.attribute };
+}
+
+// The candidate's stat rows in its card's order, which the equipped card follows.
+function rowOrder(props: Lines, worn: Worn) {
+  const { stats, unknown } = statLines(props, worn);
+  return [...(unknown ? [unknown] : []), ...stats.map((stat) => stat.attribute)];
+}
+
+export function Facts(
+  props: Lines & {
+    readonly span?: ItemLevels | undefined;
+    readonly comparisonOnly?: boolean;
+    readonly order?: ReadonlyArray<string> | undefined;
+    readonly strings: StringsFile | undefined;
+  },
+): ReactNode {
+  const { t, i18n } = useTranslation();
+  const statText = useStatText();
+  const { gear, saved, facts, loot, strings } = props;
+  const worn = useAtomValue(equippedAtom(facts.category ?? ""));
+  const { compared, main, scaling, unknown, ...lines } = statLines(props, worn);
+  const stats = props.order ? inOrderOf(lines.stats, props.order) : lines.stats;
+  const equipped = compared ? worn?.stats : undefined;
+  const label = (id: StringId | undefined, fallback: string) =>
+    plainGameText(textOf(strings, id) ?? fallback);
+  const number = (value: number) => formatNumber(value, i18n.language);
   const scales = t("catalog.scalesWithLevel");
   const span =
     facts.level !== undefined && props.span?.level !== undefined ? props.span : undefined;
@@ -656,7 +680,6 @@ export function Facts(props: {
         : t("catalog.range", { min: number(low), max: number(high) });
   const rows: Array<readonly [string, string, ReactNode?]> = [];
   const previous = new Map(equipped?.map((stat) => [stat.attribute, stat]));
-  const unknown = compared ? undefined : scaling?.attribute;
   if (unknown) {
     rows.push([label(scaling?.nameStringId, unknown), scales]);
     previous.delete(unknown);
@@ -807,6 +830,7 @@ export function ItemTip(props: {
   readonly gear?: GearRow | undefined;
   readonly span?: ItemLevels | undefined;
   readonly saved?: SavedCopy;
+  readonly against?: { readonly id: ItemId | undefined; readonly gear: GearRow | undefined };
   readonly secondary?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
@@ -825,7 +849,26 @@ export function ItemTip(props: {
     path !== undefined && item?.category !== CARD_ITEM,
     itemDetailsAtom(path ?? ""),
   );
+  const rival = props.against?.id;
+  const rivalPath = rival === undefined ? undefined : detailPath(loot, rival);
+  const rivalResult = useOptionalDataAtom(
+    rivalPath !== undefined,
+    itemDetailsAtom(rivalPath ?? ""),
+  );
+  const rivalDetail = successOf(rivalResult)?.items.find((each) => each.id === rival);
+  // A diagram compares through the item it crafts (its card's second Facts).
+  const crafted = rivalDetail?.craft?.crafted.facts;
+  const rivalFacts = crafted ?? rivalDetail;
+  const rivalWorn = useAtomValue(equippedAtom(rivalFacts?.category ?? ""));
   if (loot === undefined) return <p role="status">{t("catalog.loading")}</p>;
+  const order =
+    rivalFacts &&
+    rowOrder(
+      crafted
+        ? { facts: crafted, loot }
+        : { facts: rivalFacts, loot, gear: props.against?.gear, stock: tips?.stock },
+      rivalWorn,
+    );
   if (props.id !== undefined && item?.category === CARD_ITEM)
     return <CardTip item={props.id} strings={strings} />;
   const details = successOf(detailsResult);
@@ -862,11 +905,14 @@ export function ItemTip(props: {
         props.saved && (!path || details || isSettledFailure(detailsResult)) ? (
           <p>{t("items.gear.unknownStats")}</p>
         ) : null
+      ) : rivalResult.waiting && (props.saved?.stats?.length ?? 0) > 1 ? (
+        <p role="status">{t("catalog.loading")}</p>
       ) : (
         <Facts
           gear={props.gear}
           span={detail.craft?.crafted.facts ? undefined : props.span}
           saved={props.saved}
+          order={order}
           stock={tips?.stock}
           facts={detail}
           loot={loot}

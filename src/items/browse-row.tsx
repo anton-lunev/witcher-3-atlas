@@ -131,12 +131,12 @@ function craftedCategory(
     ?.category;
 }
 
-function BrowseTip(
-  props: { readonly words: RowWords } & (
-    | { readonly item: ListedItem; readonly gear: GearRow | undefined }
-    | { readonly saved: SavedCopy & { readonly item: ItemId } }
-  ),
-): ReactNode {
+function BrowseTip(props: {
+  readonly words: RowWords;
+  readonly item: ListedItem;
+  readonly gear: GearRow | undefined;
+  readonly saved?: SavedCopy & { readonly item: ItemId };
+}): ReactNode {
   const { value: level } = useAtomValue(levelAtom);
   const { file } = props.words;
   const catalog = useItemCatalog(true);
@@ -145,14 +145,6 @@ function BrowseTip(
     catalog._tag === "ready"
       ? withCatalogStrings(props.words.strings, catalog.strings)
       : props.words.strings;
-  if ("saved" in props) {
-    const id = props.saved.item;
-    const item =
-      (catalog._tag === "ready"
-        ? catalog.catalog.items.find((each) => each.id === id)
-        : undefined) ?? loot?.items.find((each) => each.id === id);
-    return <ItemTip id={id} item={item} strings={strings} saved={props.saved} secondary />;
-  }
   const { item } = props;
   const index =
     props.gear || level === null
@@ -179,6 +171,23 @@ function BrowseTip(
     ) ??
     definitions.find((d) => d.quality === item.quality) ??
     definitions[0];
+  if (props.saved) {
+    const id = props.saved.item;
+    const worn =
+      (catalog._tag === "ready"
+        ? catalog.catalog.items.find((each) => each.id === id)
+        : undefined) ?? loot?.items.find((each) => each.id === id);
+    return (
+      <ItemTip
+        id={id}
+        item={worn}
+        strings={strings}
+        saved={props.saved}
+        against={{ id: definition?.id, gear }}
+        secondary
+      />
+    );
+  }
   return (
     <ItemTip
       id={definition?.id}
@@ -228,7 +237,7 @@ export function BrowseRowButton(props: {
       name={name}
       nameStringId={item.nameStringId}
       tip={<BrowseTip item={item} words={words} gear={gear} />}
-      comparison={worn && <BrowseTip saved={worn} words={words} />}
+      comparison={worn && <BrowseTip item={item} gear={gear} saved={worn} words={words} />}
       selection={{
         label: chooseLabel(
           props.mapped ? "set" : props.catalog ? "catalog" : "map",

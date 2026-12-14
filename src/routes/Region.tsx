@@ -52,7 +52,6 @@ import {
   textOf,
 } from "../data/names.ts";
 import {
-  CONTAINER_PIN,
   containerDetailsTitle,
   containerTitle,
   herbName,
@@ -143,6 +142,7 @@ import {
   type ProgressAliases,
 } from "../state/feature-progress.ts";
 import {
+  collapsedFilterGroupsAtom,
   DEFAULT_FILTERS,
   filtersAtom,
   type Filters,
@@ -181,13 +181,12 @@ import { gwentAtom } from "../gwent/gwent-data.ts";
 import { GwentChecklist } from "../gwent/GwentChecklist.tsx";
 import { OpenQuest } from "../quests/open-quest.ts";
 import { mapSelection, withoutPairedPlayers } from "../gwent/pairing.ts";
-import { CatalogFilters } from "../ui/CatalogFilters.tsx";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
-import { RegionCompletion } from "../ui/RegionCompletion.tsx";
+import { CompletionDetails, RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { SaveStatusChip } from "../saves/SaveStatusChip.tsx";
 import {
@@ -257,8 +256,6 @@ const STAGE = "pointer-events-none absolute inset-0 overflow-hidden";
 const PART = "pointer-events-auto z-10 lg:absolute";
 const STATE = `${MAP_SCREEN} flex items-center justify-center p-2.5`;
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
-const NOTABLE_ROW = [CONTAINER_PIN];
-const NO_ROWS: ReadonlyArray<string> = [];
 const CLOSED_VIEW = { item: undefined, items: undefined, monster: undefined };
 // An item's sources answer no legend row: the user asked for them (docs/ui.md section 6.22).
 const EVERY_PIN: Filters = { hiddenCategories: [], hiddenExpansions: [] };
@@ -370,6 +367,7 @@ function RegionPage(): ReactNode {
   const pixelRatio = usePixelRatio();
   const art = usePinArt(id, pixelRatio);
   const filters = useAtomValue(filtersAtom);
+  const collapsedGroups = useAtomValue(collapsedFilterGroupsAtom);
   const storage = useAtomValue(progressStorageAtom);
   // What shows; marking writes the manual source, so the M hint reads that one.
   const progress = useAtomValue(progressAtom);
@@ -489,7 +487,8 @@ function RegionPage(): ReactNode {
   const catalog = useCatalog(id, search.sel, strings, {
     hasHerbs: region?.manifest.hasHerbs === true,
     canPrefetchHerbs: map !== undefined && region?.manifest.files.herbs !== undefined,
-    herbsWanted,
+    // An open Herbs group shows its rows at once (docs/ui.md section 6.5).
+    herbsWanted: herbsWanted || !collapsedGroups.includes("herbs"),
   });
   const monsters = useMonsters(id, search.sel, strings, monsterId);
   const spawn = monsters.spawn;
@@ -1591,17 +1590,11 @@ function RegionPage(): ReactNode {
           onOpenChange={setProgressOpen}
         />
       }
-      status={desktop ? saveChip : null}
-      catalog={<CatalogFilters catalog={catalog.filterState} strings={strings} art={art} />}
+      status={saveChip}
+      catalog={catalog.filterState}
       monsters={<MonsterFilters monsters={monsters} strings={strings} />}
-      summary={
-        <>
-          {/* Below 64 rem the chip heads the Filters tab (docs/ui.md 6.24). */}
-          {desktop ? null : saveChip}
-          <RegionCompletion region={id} legend={legend} strings={strings} />
-        </>
-      }
-      catalogPinTypes={catalog.notableContainers > 0 ? NOTABLE_ROW : NO_ROWS}
+      summary={<RegionCompletion region={id} legend={legend} strings={strings} />}
+      details={<CompletionDetails region={id} legend={legend} strings={strings} />}
       onResetCatalog={catalog.reset}
       onHideCatalog={catalog.hide}
       {...(drawn === undefined ? {} : { drawn })}

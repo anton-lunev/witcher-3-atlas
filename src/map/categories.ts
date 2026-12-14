@@ -14,6 +14,23 @@ export const CATEGORIES: ReadonlyArray<{
   { id: "hidden", labelKey: undefined },
 ];
 
+// EMerchantMapPinType to the pin type GetMapPinType returns, including the craftsman exception.
+export const MERCHANT_PIN_TYPES: ReadonlyMap<string, string> = new Map([
+  ["EMMPT_Shopkeeper", "Shopkeeper"],
+  ["EMMPT_Blacksmith", "Blacksmith"],
+  ["EMMPT_Armorer", "Armorer"],
+  ["EMMPT_BoatBuilder", "BoatBuilder"],
+  ["EMMPT_Hairdresser", "Hairdresser"],
+  ["EMMPT_Herbalist", "Herbalist"],
+  ["EMMPT_Alchemist", "Alchemic"],
+  ["EMMPT_Innkeeper", "Innkeeper"],
+  ["EMMPT_Enchanter", "Enchanter"],
+  ["EMMPT_DyeTrader", "DyeMerchant"],
+  ["EMMPT_WineTrader", "WineMerchant"],
+  ["EMMPT_Cammerlengo", "Cammerlengo"],
+]);
+export const ARCHMASTER = "Archmaster";
+
 const CATEGORY_OF: ReadonlyMap<string, CategoryId> = new Map<string, CategoryId>([
   ["RoadSign", "general"],
   ["NoticeBoard", "general"],

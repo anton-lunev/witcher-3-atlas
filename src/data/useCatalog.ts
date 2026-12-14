@@ -1,7 +1,6 @@
 import { memoize } from "effect/Function";
 import { AsyncResult } from "effect/reactivity";
 import { useAtom } from "@effect/atom-react";
-import { useState } from "react";
 import type {
   Feature,
   FeatureId,
@@ -188,11 +187,9 @@ export function useCatalog(
   const [allContainers, setAllContainers] = useAtom(allContainersAtom);
   const [hiddenKinds, setHiddenKinds] = useAtom(hiddenContainerKindsAtom);
   const [pickedHerbs, setPickedHerbs] = useAtom(pickedHerbsAtom);
-  const [herbsOpened, setHerbsOpened] = useState(false);
   const featured = successOf(useDataAtom(featuredContainersAtom(region)));
   const wantsHerb = isHerbId(region, selected);
-  const herbsImmediate =
-    herbsOpened || pickedHerbs.length > 0 || wantsHerb || herbOptions.herbsWanted;
+  const herbsImmediate = pickedHerbs.length > 0 || wantsHerb || herbOptions.herbsWanted;
   const herbsResult = useDeferredDataAtom(
     herbsImmediate,
     herbOptions.canPrefetchHerbs,
@@ -278,7 +275,6 @@ export function useCatalog(
     hasHerbs: herbs !== undefined ? herbs.kinds.length > 0 : herbOptions.hasHerbs,
     herbs: herbs?.kinds,
     herbsFailed: isSettledFailure(herbsResult),
-    openHerbs: () => setHerbsOpened(true),
     herbRows: rows,
     containers: full ?? featured,
     allContainersLoaded: full !== undefined,

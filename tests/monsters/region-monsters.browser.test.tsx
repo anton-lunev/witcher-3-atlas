@@ -52,7 +52,7 @@ test("monster pins stay off until the Monsters row is on, and a family row hides
     .toBeVisible();
   expect(row.closest('[role="toolbar"]')).toHaveAccessibleName(en.monster.legend);
   expect(getComputedStyle(row.firstElementChild!).opacity).toBe("1");
-  const count = row.lastElementChild!;
+  const count = row.querySelector('[data-part="count"]')!;
   expect(count.textContent).toBe("2");
   const badge = getComputedStyle(count).color;
   const label = getComputedStyle(row.querySelector('[data-part="label"]')!).color;

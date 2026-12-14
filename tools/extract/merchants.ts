@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import { Order, Schema } from "effect";
+import { ARCHMASTER, MERCHANT_PIN_TYPES } from "../../src/map/categories.ts";
 import {
   type CraftsmanLevel,
   type CraftsmanType,
@@ -49,24 +50,7 @@ export const MERCHANT_COMPONENTS: ReadonlyArray<string> = [
   "W3CraftsmanComponent",
 ];
 
-/** `EMerchantMapPinType` to the pin type `GetMapPinType` returns. */
-const MERCHANT_PIN_TYPES: ReadonlyMap<string, string> = new Map([
-  ["EMMPT_Shopkeeper", "Shopkeeper"],
-  ["EMMPT_Blacksmith", "Blacksmith"],
-  ["EMMPT_Armorer", "Armorer"],
-  ["EMMPT_BoatBuilder", "BoatBuilder"],
-  ["EMMPT_Hairdresser", "Hairdresser"],
-  ["EMMPT_Herbalist", "Herbalist"],
-  ["EMMPT_Alchemist", "Alchemic"],
-  ["EMMPT_Innkeeper", "Innkeeper"],
-  ["EMMPT_Enchanter", "Enchanter"],
-  ["EMMPT_DyeTrader", "DyeMerchant"],
-  ["EMMPT_WineTrader", "WineMerchant"],
-  ["EMMPT_Cammerlengo", "Cammerlengo"],
-]);
 const DEFAULT_PIN_TYPE = "EMMPT_Shopkeeper";
-/** What `W3CraftsmanComponent.GetMapPinType` returns for an arch master. */
-const ARCHMASTER = "Archmaster";
 
 const CRAFTSMAN_TYPES: ReadonlyMap<string, CraftsmanType> = new Map([
   ["ECT_Undefined", "Undefined"],

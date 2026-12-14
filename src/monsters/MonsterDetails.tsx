@@ -72,7 +72,9 @@ export function MonsterDetails(props: {
             </p>
           )}
           {traits === undefined ? null : <SpawnTraitLine traits={traits} names={names} />}
-          {limit === undefined ? null : (
+          {traits?.respawns === true ? (
+            <p className={SUB_TEXT}>{t("monster.respawns")}</p>
+          ) : limit === undefined ? null : (
             <p className={SUB_TEXT}>
               {t("monster.limit", { count: limit, number: formatNumber(limit, i18n.language) })}
             </p>

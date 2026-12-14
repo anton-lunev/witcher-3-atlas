@@ -6,7 +6,7 @@ import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CHEST, LOOT_REQUEST, openRegion, prepare, SMITH } from "../agent/fixture.ts";
 import { fill, quiet, requestedUrls, serve } from "../browser.ts";
-import { card, field, openApp, restoreUrl } from "../open-app.ts";
+import { card, field, openApp, openGroup, restoreUrl } from "../open-app.ts";
 import { Schema } from "effect";
 import { SaveSnapshot } from "../../src/data/schema.ts";
 import {
@@ -188,7 +188,7 @@ test("the herb filter and selected plant show the stash", async () => {
   await expect
     .element(card().getByText(fill(en.items.inYourSave, { owned: en.items.inStash })))
     .toBeVisible();
-  await page.getByRole("button", { name: en.catalog.herbs }).click();
+  await openGroup(en.catalog.herbs);
   const label = fill(en.catalog.herbFilter, { name: "Fixture Root" });
   await expect
     .element(

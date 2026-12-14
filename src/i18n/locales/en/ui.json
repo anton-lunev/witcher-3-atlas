@@ -71,15 +71,17 @@
     "groupPins": "Group nearby pins",
     "groupPinsLabel": "Group nearby pins",
     "actions": "Actions",
+    "view": "View",
+    "viewOptions": "View options",
     "layers": "Map layers",
     "placeNames": "Show place names",
     "showAll": "Show all",
     "hideAll": "Hide all",
     "reset": "Reset filters",
     "hideCounts": "Hide counts",
-    "showCounts": "Show counts",
-    "categoryToggle": "{{name}} pin category ({{id}})",
     "pinToggle": "{{name}} pin filter ({{id}})",
+    "groupRows": "{{name}} list",
+    "groupToggle": "{{name}} group filter ({{id}})",
     "pinCount_one": "{{number}} pin",
     "pinCount_other": "{{number}} pins",
     "category": {
@@ -88,6 +90,12 @@
       "buffs": "Buffs",
       "other": "Other",
       "hidden": "Not shown in the game"
+    },
+    "group": {
+      "travel": "Travel & landmarks",
+      "loot": "Wild loot",
+      "containers": "Containers",
+      "merchantsGwent": "Merchants & Gwent"
     },
     "expansion": {
       "base": "Base game",
@@ -718,7 +726,6 @@
     "containerKinds": "Container kinds",
     "containerFilter": "Filter containers by {{name}}",
     "herbs": "Herbs",
-    "herbKinds": "Herb kinds",
     "herbFilter": "{{name}} herb filter",
     "merchants": "Merchants",
     "merchantFilter": "{{name}} merchant filter ({{id}})",
@@ -958,6 +965,7 @@
     "levelUpscaled": "Level {{level}}; {{upscaled}} with enemy upscaling",
     "limit_one": "Up to {{number}} in all",
     "limit_other": "Up to {{number}} in all",
+    "respawns": "Respawns",
     "area": "Roams about {{metres}} m around this point.",
     "when": {
       "fromStart": "Here from the start of the game.",

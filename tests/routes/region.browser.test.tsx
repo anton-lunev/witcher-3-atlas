@@ -22,7 +22,15 @@ import {
   requestedUrls,
   serve,
 } from "../browser.ts";
-import { historyIndex, map, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import {
+  historyIndex,
+  map,
+  openApp,
+  openView,
+  restoreUrl,
+  saveUrl,
+  viewButton,
+} from "../open-app.ts";
 import { ATLAS } from "./atlas.ts";
 
 const FILES: Readonly<Record<string, unknown>> = {
@@ -303,16 +311,18 @@ for (const [width, height] of [
       await expect.element(progress).not.toBeInTheDocument();
       await filters.click();
       await expect.element(filters).toHaveAttribute("aria-expanded", "true");
+      // Progress settings, Actions and Guide links sit in the tab's footer (docs/ui.md section 6.5);
+      // the top keeps View and the options it opens.
+      await openView();
       const controls = [
+        viewButton(),
         page.getByRole("checkbox", { name: en.filters.groupPins }),
         page.getByRole("checkbox", { name: en.progress.hideFound }),
-        page.getByRole("button", { name: en.guides.settings }),
-        progress,
-        page.getByRole("button", { name: en.filters.actions }),
+        page.getByRole("checkbox", { name: en.filters.hideCounts }),
       ];
       for (const control of controls) await expect.element(control).toBeVisible();
       await document.fonts.ready;
-      const panel = progress.element().closest(".overflow-y-auto")!.getBoundingClientRect();
+      const panel = viewButton().element().closest(".overflow-y-auto")!.getBoundingClientRect();
       for (const control of controls) {
         const { top, right, bottom, left } = control.element().getBoundingClientRect();
         const name = control.element().getAttribute("aria-label") ?? control.element().textContent;

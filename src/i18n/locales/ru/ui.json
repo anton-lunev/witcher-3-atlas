@@ -79,15 +79,17 @@
     "groupPins": "Группировать близкие метки",
     "groupPinsLabel": "Группировать",
     "actions": "Действия",
+    "view": "Вид",
+    "viewOptions": "Параметры вида",
     "layers": "Слои карты",
     "placeNames": "Подписывать места",
     "showAll": "Показать все",
     "hideAll": "Скрыть все",
     "reset": "Сбросить фильтры",
     "hideCounts": "Скрыть количество",
-    "showCounts": "Показать количество",
-    "categoryToggle": "{{name}}: категория меток ({{id}})",
     "pinToggle": "{{name}}: фильтр меток ({{id}})",
+    "groupRows": "Список: {{name}}",
+    "groupToggle": "Фильтр группы {{name}} ({{id}})",
     "pinCount_one": "{{number}} метка",
     "pinCount_few": "{{number}} метки",
     "pinCount_many": "{{number}} меток",
@@ -98,6 +100,12 @@
       "buffs": "Усиления",
       "other": "Прочее",
       "hidden": "Не показываются в игре"
+    },
+    "group": {
+      "travel": "Пути и ориентиры",
+      "loot": "Добыча в природе",
+      "containers": "Тайники и сундуки",
+      "merchantsGwent": "Торговцы и гвинт"
     },
     "expansion": {
       "base": "Основная игра",
@@ -792,7 +800,6 @@
     "containerKinds": "Виды контейнеров",
     "containerFilter": "Фильтр контейнеров: {{name}}",
     "herbs": "Травы",
-    "herbKinds": "Виды трав",
     "herbFilter": "Фильтр трав: {{name}}",
     "merchants": "Торговцы",
     "merchantFilter": "Фильтр торговцев: {{name}} ({{id}})",
@@ -1044,6 +1051,7 @@
     "limit_few": "Всего до {{number}}",
     "limit_many": "Всего до {{number}}",
     "limit_other": "Всего до {{number}}",
+    "respawns": "Возрождаются",
     "area": "Бродят примерно в {{metres}} м вокруг этой точки.",
     "when": {
       "fromStart": "Здесь с начала игры.",

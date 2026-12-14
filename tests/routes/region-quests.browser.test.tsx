@@ -304,8 +304,7 @@ test("the desktop Filters, Quest journal and Gwent tabs start and end their tool
   await tab(en.filters.heading).click();
   const actions = page.getByRole("button", { name: en.filters.actions });
   await expect.element(actions).toBeVisible();
-  // Actions sits in a group with the phone's language button; the row holds that group.
-  const filters = range(actions.element().parentElement!.parentElement!);
+  const filters = range(actions.element().parentElement!);
   await tab(en.quests.heading).click();
   const quests = page.getByRole("searchbox", { name: en.quests.filter });
   await expect.element(quests).toBeVisible();

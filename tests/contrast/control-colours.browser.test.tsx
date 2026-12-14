@@ -8,7 +8,7 @@ import { openRegion, prepare } from "../agent/fixture.ts";
 import { fill, serve } from "../browser.ts";
 import { BESTIARY_BROWSER_FILES } from "../monsters/browser-fixture.ts";
 import { WOLF, WOLVES } from "../monsters/data.ts";
-import { field, openApp, restoreUrl } from "../open-app.ts";
+import { field, openApp, openView, restoreUrl } from "../open-app.ts";
 import { parse, ratio, textElement, token, transitionsDone } from "./paint.ts";
 
 // Chromium keeps the pointer position when Vitest replaces the test iframe.
@@ -128,6 +128,7 @@ test("progress file actions, the save picker and an unchecked checkbox use the c
   const picker = page.getByRole("combobox", { name: en.save.picker, exact: true });
   await expect.element(picker).toBeVisible();
   assertControl(picker.element());
+  await openView();
   const checkbox = page.getByRole("checkbox", { name: en.progress.hideFound });
   await expect.element(checkbox).not.toBeChecked();
   assertControl(checkbox.element());

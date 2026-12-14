@@ -214,7 +214,9 @@ test.describe("phone panels", () => {
     await expect(handle).not.toBeFocused();
     const filters = page.getByRole("tab", { name: en.filters.heading });
     await filters.tap();
-    await expect(page.getByRole("button", { name: en.completion.details })).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: en.filters.viewOptions, exact: true }),
+    ).toBeInViewport();
     await filters.press("Escape");
     await expect(sheet).toHaveAttribute("data-snap-point", "6.5rem");
   });
@@ -224,6 +226,8 @@ test.describe("phone panels", () => {
     // The selected panel is mounted below the viewport until a tap raises the sheet.
     await page.getByRole("tab", { name: en.filters.heading }).tap();
     const settings = page.getByRole("button", { name: en.progress.settings, exact: true });
+    // Progress settings sits in the tab's footer, under the groups (docs/ui.md section 6.5).
+    await settings.scrollIntoViewIfNeeded();
     await expect(settings).toBeInViewport({ ratio: 1 });
     await settings.tap();
     const dialog = page.getByRole("dialog", { name: en.progress.title });
@@ -313,7 +317,9 @@ test.describe("phone panels", () => {
         await expect(page.getByRole("heading", { name: heading })).toBeVisible();
         await page.getByRole("tab", { name: en.filters.heading }).tap();
         if (width < height)
-          await expect(page.getByRole("button", { name: en.completion.details })).toBeInViewport();
+          await expect(
+            page.getByRole("button", { name: en.filters.viewOptions, exact: true }),
+          ).toBeInViewport();
         await page.getByRole("button", { name: en.share.view }).tap({ trial: true });
         await page.getByRole("button", { name: en.filters.layers }).tap();
         await expect(page.getByRole("dialog", { name: en.filters.layers })).toBeVisible();

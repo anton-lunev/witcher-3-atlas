@@ -36,10 +36,14 @@ export function DisclosureTrigger({
   );
 }
 
-export function DisclosureArrow(): ReactNode {
+// At a trigger's end by default; a legend group's header puts it in the rows' icon column.
+export function DisclosureArrow(props: { readonly className?: string }): ReactNode {
   const symbols = use(GameUiContext)?.symbols;
   return (
-    <span aria-hidden="true" className="ms-auto grid shrink-0 place-items-center ps-2">
+    <span
+      aria-hidden="true"
+      className={`grid shrink-0 place-items-center ${props.className ?? "ms-auto ps-2"}`}
+    >
       {symbols?.has("groupArrowOpen") && symbols.has("groupArrowClosed") ? (
         <>
           <GameSymbol name="groupArrowOpen" className="hidden in-aria-expanded:block" />

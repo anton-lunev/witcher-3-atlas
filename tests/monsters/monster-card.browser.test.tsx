@@ -251,6 +251,21 @@ test("a story spawn without a slot says it comes later, and a save's upscaled le
   await view.unmount();
 });
 
+test("an entry that respawns without a real limit says so in the count's place, in each language", async () => {
+  const original = i18n.language;
+  onTestFinished(async () => {
+    await i18n.changeLanguage(original);
+  });
+  const { limit: _, ...wolf } = wolves.entries[0];
+  const spawn = { ...wolves, entries: [{ ...wolf, respawns: true }] } as const;
+  await render(shell(<MonsterCard spawn={spawn} index={index} strings={strings} />));
+  const entry = page.getByRole("region", { name: "Fixture Wolf" });
+  await expect.element(entry.getByText(en.monster.respawns, { exact: true })).toBeVisible();
+  expect(entry.getByText(/Up to/).query()).toBeNull();
+  await i18n.changeLanguage("ru");
+  await expect.element(entry.getByText(ru.monster.respawns, { exact: true })).toBeVisible();
+});
+
 test("the card localizes the clock, sign fallback and distinct effect names", async () => {
   const original = i18n.language;
   onTestFinished(async () => {

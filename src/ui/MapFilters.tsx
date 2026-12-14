@@ -1,10 +1,11 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { ChevronDownIcon } from "lucide-react";
-import { ToolbarButton } from "@ui-sdk/react/toolbar";
-import { useId, type ReactNode } from "react";
+import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { buttonVariants } from "../components/ui/button.tsx";
+import { CONTAINER_PIN, merchantKindName } from "../data/catalog.ts";
 import { categoryName, pinTypeLabel } from "../data/names.ts";
 import {
   Expansion,
@@ -13,54 +14,82 @@ import {
   type QuestIndex,
   type StringsFile,
 } from "../data/schema.ts";
+import type { CatalogFilterState } from "../data/useCatalog.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { CATEGORIES, categoryOf, type CategoryId } from "../map/categories.ts";
+import { markMilestone } from "../lib/milestones.ts";
+import {
+  ARCHMASTER,
+  CATEGORIES,
+  categoryOf,
+  MERCHANT_PIN_TYPES,
+  type CategoryId,
+} from "../map/categories.ts";
 import { pinTypeShown, type FeatureCounts } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
 import { shownSaveAtom } from "../saves/save-view.ts";
+import { progressAtom } from "../state/progress-storage.ts";
 import { DEFAULT_FILTERS, filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
-import {
-  CAP_TRIM,
-  FILTER_CONTROL,
-  badgeFit,
-  FILTER_HEADING,
-  FilterGrid,
-  FilterGroup,
-  FilterHeader,
-  FilterRow,
-  LegendIcon,
-  toggled,
-} from "./FilterRow.tsx";
+import { ContainerFilters, HerbFilters, merchantCounts } from "./CatalogFilters.tsx";
 import { CONTROL_GAP } from "./classes.ts";
-import { menuItem, popupSurface } from "./menu-classes.ts";
 import { CheckControl } from "./CheckControl.tsx";
+import { FilterGrid, FilterRow, LegendIcon, toggled } from "./FilterRow.tsx";
+import { FilterSection, groupShown } from "./FilterSection.tsx";
 import { GroupPinsSetting } from "./GroupPinsSetting.tsx";
 import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { useLayout } from "./layout.ts";
 import { MapKey } from "./MapKey.tsx";
+import { menuItem, popupSurface } from "./menu-classes.ts";
 
 const LANGUAGE_BUTTON = buttonVariants({ variant: "toolbar", className: "w-11" });
 const MENU_ITEM = menuItem({ kind: "command", size: "control" });
+const TOOL_BUTTON = buttonVariants({
+  variant: "toolbar",
+  className: `grow ${CONTROL_GAP} aria-expanded:after:visible`,
+});
+
+// Pins the game files under one category that read better beside related rows (docs/ui.md §6.5):
+// loot lying in the world, the Gwent players with the merchants, the notable containers with all
+// containers.
+type PinGroup = CategoryId | "loot" | "merchants" | "containers";
+const MOVED: ReadonlyMap<string, PinGroup> = new Map<string, PinGroup>([
+  ["HollowTree", "loot"],
+  ["Corpse", "loot"],
+  ["Beehive", "loot"],
+  ["GwentPlayer", "merchants"],
+  // Other applies across regions, including merchant kinds absent from this region.
+  ...[...MERCHANT_PIN_TYPES.values(), ARCHMASTER].map((type) => [type, "merchants"] as const),
+  [CONTAINER_PIN, "containers"],
+]);
+
+const isCategory = (group: PinGroup): group is CategoryId =>
+  CATEGORIES.some(({ id }) => id === group);
+
+interface PinRow {
+  readonly pinType: string;
+  readonly name: string;
+  readonly ariaLabel: string;
+  readonly number: number;
+  readonly found: number;
+}
 
 export function MapFilters(props: {
   readonly legend: LegendFile | undefined;
   readonly strings: StringsFile | undefined;
   readonly counts: FeatureCounts;
   readonly art: PinArtSet | undefined;
-  readonly catalog?: ReactNode;
-  // The Monsters group, after the catalogue (docs/ui.md section 6.28).
+  readonly catalog?: CatalogFilterState;
+  // The Monsters group, after Buffs (docs/ui.md section 6.28).
   readonly monsters?: ReactNode;
-  // Pin types whose rows sit in the catalogue, such as Notable containers, but whose category header
-  // still shows and sets them.
-  readonly catalogPinTypes?: ReadonlyArray<string>;
   readonly quests?: QuestIndex | undefined;
   readonly settings?: ReactNode;
-  // The save status chip on a desktop, a row of its own as wide as the toolbar (docs/ui.md 6.24).
+  // The save status chip, a row of its own under the top row (docs/ui.md 6.24).
   readonly status?: ReactNode;
-  // The region's completion figure, above the legend's settings (docs/ui.md section 6.21).
+  // The region's completion figure, at the start of the top row (docs/ui.md section 6.21).
   readonly summary?: ReactNode;
+  // Completion by category, the first of the View options.
+  readonly details?: ReactNode;
   readonly onResetCatalog?: () => void;
   // Hide all also takes the catalogue's own layers off: all containers and picked herbs.
   readonly onHideCatalog?: () => void;
@@ -70,28 +99,41 @@ export function MapFilters(props: {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useAtom(filtersAtom);
   const [hideCounts, setHideCounts] = useAtom(hideLegendCountsAtom);
+  const progress = useAtomValue(progressAtom);
   const saveActive = useAtomValue(shownSaveAtom) !== undefined;
   const desktop = useLayout() === "desktop";
-  const categoryId = useId();
-  const expansionsId = useId();
-  const catalogCategory: Readonly<Record<CategoryId, string>> = {
-    general: t("filters.category.general"),
-    exploration: t("filters.category.exploration"),
-    buffs: t("filters.category.buffs"),
-    other: t("filters.category.other"),
-    hidden: t("filters.category.hidden"),
-  };
+  useEffect(() => markMilestone("atlas:panel-interactive"), []);
   const expansionName: Readonly<Record<Expansion, string>> = {
     base: t("filters.expansion.base"),
     "hearts-of-stone": t("filters.expansion.heartsOfStone"),
     "blood-and-wine": t("filters.expansion.bloodAndWine"),
   };
-  const { counts } = props;
+  const { counts, catalog } = props;
+  const merchants =
+    catalog?.merchants === undefined ? undefined : merchantCounts(catalog.merchants)(progress);
+  const groupOf = (pinType: string): PinGroup =>
+    merchants?.has(pinType) === true ? "merchants" : (MOVED.get(pinType) ?? categoryOf(pinType));
   const expansions = Expansion.literals.filter((id) => counts.expansions[id] > 0);
-  const pinTypes = new Set([
-    ...(props.legend?.pinTypes.map(({ pinType }) => pinType) ?? []),
-    ...counts.pinTypes.keys(),
-  ]);
+  const pinTypes = [
+    ...new Set([
+      ...(props.legend?.pinTypes.map(({ pinType }) => pinType) ?? []),
+      ...counts.pinTypes.keys(),
+    ]),
+  ];
+  const pinRow = (pinType: string): PinRow => {
+    const name = pinTypeLabel(pinType, props.strings, props.legend);
+    return {
+      pinType,
+      name,
+      ariaLabel: t("filters.pinToggle", { name, id: pinType }),
+      number: counts.pinTypes.get(pinType) ?? 0,
+      found: counts.found?.pinTypes.get(pinType) ?? 0,
+    };
+  };
+  const pinRows = (group: PinGroup): ReadonlyArray<PinRow> =>
+    pinTypes
+      .filter((pinType) => (counts.pinTypes.get(pinType) ?? 0) > 0 && groupOf(pinType) === group)
+      .map(pinRow);
   const setAllPins = (shown: boolean): void => {
     setFilters((current) => ({
       ...current,
@@ -103,6 +145,100 @@ export function MapFilters(props: {
     }));
     if (!shown) props.onHideCatalog?.();
   };
+  // A category's eye works as the game's category does, across regions; rows of the category that
+  // sit in another group keep their state. Other groups set their rows one by one.
+  const setGroup = (group: PinGroup, rows: ReadonlyArray<PinRow>, shown: boolean): void =>
+    setFilters((current) => {
+      if (!isCategory(group)) {
+        return {
+          ...current,
+          pinTypeOverrides: {
+            ...current.pinTypeOverrides,
+            ...Object.fromEntries(rows.map(({ pinType }) => [pinType, shown])),
+          },
+        };
+      }
+      const elsewhere = [...new Set([...pinTypes, ...MOVED.keys(), ...(merchants?.keys() ?? [])])]
+        .filter((pinType) => categoryOf(pinType) === group && groupOf(pinType) !== group)
+        .map((pinType) => [pinType, pinTypeShown(pinType, current)] as const);
+      return {
+        ...current,
+        hiddenCategories: [
+          ...current.hiddenCategories.filter((category) => category !== group),
+          ...(shown ? [] : [group]),
+        ],
+        pinTypeOverrides: {
+          ...Object.fromEntries(
+            Object.entries(current.pinTypeOverrides ?? {}).filter(
+              ([pinType]) => groupOf(pinType) !== group,
+            ),
+          ),
+          ...Object.fromEntries(elsewhere),
+        },
+      };
+    });
+  const pinSection = (group: PinGroup, name: string, rows: ReadonlyArray<PinRow>): ReactNode => {
+    if (rows.length === 0) return null;
+    return (
+      <FilterSection
+        key={group}
+        id={group}
+        name={name}
+        count={{
+          found: rows.reduce((sum, row) => sum + row.found, 0),
+          total: rows.reduce((sum, row) => sum + row.number, 0),
+        }}
+        shown={groupShown(rows.map(({ pinType }) => pinTypeShown(pinType, filters)))}
+        onShownChange={(shown) => setGroup(group, rows, shown)}
+      >
+        <FilterGrid>
+          {rows.map(({ pinType, name: rowName, ariaLabel, number, found }) => {
+            const symbol = props.art?.symbols.get(pinType);
+            return (
+              <FilterRow
+                key={pinType}
+                name={rowName}
+                ariaLabel={ariaLabel}
+                number={number}
+                found={found}
+                hideCount={hideCounts}
+                shown={pinTypeShown(pinType, filters)}
+                icon={symbol === undefined ? null : <LegendIcon symbol={symbol} />}
+                onToggle={(next) =>
+                  setFilters((current) => ({
+                    ...current,
+                    pinTypeOverrides: { ...current.pinTypeOverrides, [pinType]: next },
+                  }))
+                }
+              />
+            );
+          })}
+        </FilterGrid>
+      </FilterSection>
+    );
+  };
+  const category = (id: CategoryId): ReactNode =>
+    pinSection(
+      id,
+      id === "general"
+        ? t("filters.group.travel")
+        : (categoryName(id, props.strings, props.legend) ?? t(`filters.category.${id}`)),
+      pinRows(id),
+    );
+  const merchantRows: ReadonlyArray<PinRow> = [
+    ...Array.from(merchants ?? [], ([pinType, count]) => {
+      const name = merchantKindName(pinType, catalog?.merchants, props.strings);
+      return {
+        pinType,
+        name,
+        ariaLabel: t("catalog.merchantFilter", { name, id: pinType }),
+        number: count.total,
+        found: count.marked,
+      };
+    }),
+    ...pinRows("merchants").filter(({ pinType }) => merchants?.has(pinType) !== true),
+  ];
+  const gwent = merchantRows.some(({ pinType }) => pinType === "GwentPlayer");
   const drawn = props.drawn ?? counts;
 
   return (
@@ -113,170 +249,74 @@ export function MapFilters(props: {
           total: formatNumber(drawn.total, i18n.language),
         })}
       </p>
-      {props.summary}
       <div className="grid gap-w3-tools border-b border-w3-frame pb-1">
-        <div className="flex flex-wrap gap-w3-tools *:grow">
-          <GroupPinsSetting />
-          <CheckControl
-            variant="legend"
-            text={t("progress.hideFound")}
-            checked={filters.hideFound === true}
-            onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
-          />
-          {saveActive ? (
-            <CheckControl
-              variant="legend"
-              text={t("save.onlyKnown")}
-              checked={filters.onlyKnown === true}
-              onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
-            />
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-start gap-w3-tools">
-          <GuideLinksSetting />
-          {props.settings ? <div className="grid grow">{props.settings}</div> : null}
-          {/* Actions and the language button wrap together, so at 320 px neither stands alone. */}
-          <div className="flex grow flex-wrap gap-w3-tools">
-            <Menu>
-              <MenuTrigger
-                className={buttonVariants({
-                  variant: "toolbar",
-                  className: `grow ${CONTROL_GAP} aria-expanded:after:visible`,
-                })}
-              >
-                {t("filters.actions")}
-                <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
-              </MenuTrigger>
-              <MenuContent
-                aria-label={t("filters.actions")}
-                align="end"
-                sideOffset={4}
-                className={popupSurface({ className: "pointer-events-auto" })}
-              >
-                <MenuItem value="showAll" className={MENU_ITEM} onSelect={() => setAllPins(true)}>
-                  {t("filters.showAll")}
-                </MenuItem>
-                <MenuItem value="hideAll" className={MENU_ITEM} onSelect={() => setAllPins(false)}>
-                  {t("filters.hideAll")}
-                </MenuItem>
-                <MenuItem
-                  value="reset"
-                  className={MENU_ITEM}
-                  onSelect={() => {
-                    setFilters(DEFAULT_FILTERS);
-                    setHideCounts(false);
-                    props.onResetCatalog?.();
-                  }}
-                >
-                  {t("filters.reset")}
-                </MenuItem>
-                <MenuItem
-                  value="counts"
-                  className={MENU_ITEM}
-                  onSelect={() => setHideCounts((hidden) => !hidden)}
-                >
-                  {hideCounts ? t("filters.showCounts") : t("filters.hideCounts")}
-                </MenuItem>
-              </MenuContent>
-            </Menu>
+        <Collapsible className="grid gap-w3-tools">
+          <div className="flex items-center gap-w3-tools">
+            <div className="min-w-0 grow">{props.summary}</div>
+            <CollapsibleTrigger
+              aria-label={t("filters.viewOptions")}
+              className={`${TOOL_BUTTON} grow-0`}
+            >
+              <SlidersHorizontalIcon aria-hidden="true" className="size-4 shrink-0" />
+              {/* At 320 px the word would push the completion figure onto two lines. */}
+              <span className="max-[22rem]:sr-only">{t("filters.view")}</span>
+            </CollapsibleTrigger>
             {/* Below 64 rem the attribution lies at the end of this tab, out of reach; the switch is
-              here as a button, 44 px on touch (docs/ui.md section 6.3). */}
+                here as a button, 44 px on touch (docs/ui.md section 6.3). */}
             {desktop ? null : <LanguageSwitch triggerClassName={LANGUAGE_BUTTON} />}
           </div>
-        </div>
+          <CollapsiblePanel className="grid gap-w3-tools">
+            {props.details}
+            <div className="grid gap-w3-tools *:w-full">
+              <GroupPinsSetting />
+              <CheckControl
+                variant="legend"
+                text={t("progress.hideFound")}
+                checked={filters.hideFound === true}
+                onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
+              />
+              {saveActive ? (
+                <CheckControl
+                  variant="legend"
+                  text={t("save.onlyKnown")}
+                  checked={filters.onlyKnown === true}
+                  onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
+                />
+              ) : null}
+              <CheckControl
+                variant="legend"
+                text={t("filters.hideCounts")}
+                checked={hideCounts}
+                onChange={setHideCounts}
+              />
+            </div>
+          </CollapsiblePanel>
+        </Collapsible>
         {props.status}
       </div>
-      {CATEGORIES.map(({ id }) => {
-        const rows = [...pinTypes].flatMap((pinType) => {
-          const number = counts.pinTypes.get(pinType) ?? 0;
-          return number > 0 && categoryOf(pinType) === id
-            ? [{ pinType, number, shown: pinTypeShown(pinType, filters) }]
-            : [];
-        });
-        if (rows.length === 0) return null;
-        const name = categoryName(id, props.strings, props.legend) ?? catalogCategory[id];
-        const headerId = `${categoryId}-${id}`;
-        const covered = rows
-          .map(({ pinType }) => pinType)
-          .concat((props.catalogPinTypes ?? []).filter((pinType) => categoryOf(pinType) === id));
-        const allShown = covered.every((pinType) => pinTypeShown(pinType, filters));
-        const someShown = covered.some((pinType) => pinTypeShown(pinType, filters));
-        return (
-          <FilterGroup key={id} labelledBy={headerId}>
-            <h3 id={headerId} aria-label={name} className="mb-1">
-              <ToolbarButton
-                aria-label={t("filters.categoryToggle", { name, id })}
-                aria-pressed={allShown || (someShown ? "mixed" : false)}
-                className={`${FILTER_CONTROL} ${FILTER_HEADING} w3-sel-map relative w-full text-start`}
-                onClick={() =>
-                  setFilters((current) => {
-                    const hide = covered.every((pinType) => pinTypeShown(pinType, current));
-                    return {
-                      ...current,
-                      hiddenCategories: [
-                        ...current.hiddenCategories.filter((category) => category !== id),
-                        ...(hide ? [id] : []),
-                      ],
-                      pinTypeOverrides: Object.fromEntries(
-                        Object.entries(current.pinTypeOverrides ?? {}).filter(
-                          ([pinType]) => categoryOf(pinType) !== id,
-                        ),
-                      ),
-                    };
-                  })
-                }
-              >
-                {/* The bridge presses a toolbar's button by its text, so the text yields to the name. */}
-                <span aria-hidden="true" className={CAP_TRIM}>
-                  {name}
-                </span>
-              </ToolbarButton>
-            </h3>
-            <FilterGrid
-              fit={badgeFit(
-                rows.map(({ pinType, number }) => ({
-                  found: counts.found?.pinTypes.get(pinType) ?? 0,
-                  total: number,
-                })),
-              )}
-            >
-              {rows.map(({ pinType, number, shown }) => {
-                const name = pinTypeLabel(pinType, props.strings, props.legend);
-                const symbol = props.art?.symbols.get(pinType);
-                return (
-                  <FilterRow
-                    key={pinType}
-                    name={name}
-                    ariaLabel={t("filters.pinToggle", { name, id: pinType })}
-                    number={number}
-                    found={counts.found?.pinTypes.get(pinType) ?? 0}
-                    hideCount={hideCounts}
-                    shown={shown}
-                    icon={symbol === undefined ? null : <LegendIcon symbol={symbol} />}
-                    onToggle={(next) =>
-                      setFilters((current) => ({
-                        ...current,
-                        pinTypeOverrides: { ...current.pinTypeOverrides, [pinType]: next },
-                      }))
-                    }
-                  />
-                );
-              })}
-            </FilterGrid>
-          </FilterGroup>
-        );
-      })}
+      {category("general")}
+      {category("exploration")}
+      <QuestTypeFilter quests={props.quests} />
       {expansions.length > 0 ? (
-        <FilterGroup labelledBy={expansionsId}>
-          <FilterHeader id={expansionsId} name={t("filters.expansions")} />
-          <FilterGrid
-            fit={badgeFit(
-              expansions.map((id) => ({
-                found: counts.found?.expansions.get(id) ?? 0,
-                total: counts.expansions[id],
-              })),
-            )}
-          >
+        <FilterSection
+          id="expansions"
+          name={t("filters.expansions")}
+          count={{
+            found: expansions.reduce((sum, id) => sum + (counts.found?.expansions.get(id) ?? 0), 0),
+            total: expansions.reduce((sum, id) => sum + counts.expansions[id], 0),
+          }}
+          shown={groupShown(expansions.map((id) => !filters.hiddenExpansions.includes(id)))}
+          onShownChange={(shown) =>
+            setFilters((current) => ({
+              ...current,
+              hiddenExpansions: [
+                ...current.hiddenExpansions.filter((id) => !expansions.includes(id)),
+                ...(shown ? [] : expansions),
+              ],
+            }))
+          }
+        >
+          <FilterGrid>
             {expansions.map((id) => (
               <FilterRow
                 key={id}
@@ -294,12 +334,60 @@ export function MapFilters(props: {
               />
             ))}
           </FilterGrid>
-        </FilterGroup>
+        </FilterSection>
       ) : null}
-      <QuestTypeFilter quests={props.quests} />
-      {props.catalog}
+      {pinSection("loot", t("filters.group.loot"), pinRows("loot"))}
+      {catalog === undefined ? null : <ContainerFilters catalog={catalog} art={props.art} />}
+      {catalog === undefined ? null : (
+        <HerbFilters catalog={catalog} strings={props.strings} art={props.art} />
+      )}
+      {pinSection(
+        "merchants",
+        gwent ? t("filters.group.merchantsGwent") : t("catalog.merchants"),
+        merchantRows,
+      )}
+      {category("buffs")}
       {props.monsters}
-      <MapKey art={props.art} />
+      {category("other")}
+      {category("hidden")}
+      <div className="mt-1 grid gap-w3-tools border-t border-w3-frame pt-1">
+        <div className="flex flex-wrap items-start gap-w3-tools">
+          {props.settings ? <div className="grid grow">{props.settings}</div> : null}
+          <Menu>
+            <MenuTrigger className={TOOL_BUTTON}>
+              {t("filters.actions")}
+              {/* At 320 px in Russian the chevron's room would push Guide links onto a row alone. */}
+              <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 max-[22rem]:hidden" />
+            </MenuTrigger>
+            <MenuContent
+              aria-label={t("filters.actions")}
+              align="end"
+              sideOffset={4}
+              className={popupSurface({ className: "pointer-events-auto" })}
+            >
+              <MenuItem value="showAll" className={MENU_ITEM} onSelect={() => setAllPins(true)}>
+                {t("filters.showAll")}
+              </MenuItem>
+              <MenuItem value="hideAll" className={MENU_ITEM} onSelect={() => setAllPins(false)}>
+                {t("filters.hideAll")}
+              </MenuItem>
+              <MenuItem
+                value="reset"
+                className={MENU_ITEM}
+                onSelect={() => {
+                  setFilters(DEFAULT_FILTERS);
+                  setHideCounts(false);
+                  props.onResetCatalog?.();
+                }}
+              >
+                {t("filters.reset")}
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+          <GuideLinksSetting />
+        </div>
+        <MapKey art={props.art} />
+      </div>
     </div>
   );
 }

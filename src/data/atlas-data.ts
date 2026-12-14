@@ -404,12 +404,16 @@ export function useDeferredDataAtom<A, E>(
   canPrefetch: boolean,
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
 ): AsyncResult.AsyncResult<A, E> {
-  const [prefetched, setPrefetched] = useState<Atom.Atom<unknown>>();
-  const active = immediate || prefetched === atom;
+  const [requested, setRequested] = useState<Atom.Atom<unknown> | undefined>(
+    immediate ? atom : undefined,
+  );
+  // A folded Herbs group still needs its count and eye after an immediate load.
+  if (immediate && requested !== atom) setRequested(atom);
+  const active = immediate || requested === atom;
   useEffect(() => {
     if (active || !canPrefetch || !allowsPrefetch()) return;
     const load = () => {
-      if (allowsPrefetch()) setPrefetched(atom);
+      if (allowsPrefetch()) setRequested(atom);
     };
     if (typeof requestIdleCallback !== "function") {
       const timer = setTimeout(load, IDLE_FALLBACK_MS);

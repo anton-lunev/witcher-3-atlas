@@ -67,11 +67,29 @@ export const row = (name: string) => page.getByRole("button", { name, exact: tru
 export const pinFilterName = (name: string, id: string): string =>
   fill(en.filters.pinToggle, { name, id });
 export const categoryFilterName = (name: string, id: string): string =>
-  fill(en.filters.categoryToggle, { name, id });
+  fill(en.filters.groupToggle, { name, id });
 export const pinFilter = (name: string, id: string) =>
   page.getByRole("button", { name: pinFilterName(name, id), exact: true });
 export const categoryFilter = (name: string, id: string) =>
   page.getByRole("button", { name: categoryFilterName(name, id), exact: true });
+/** The Filters tab's View button, over Group nearby pins, Hide found and Hide counts (docs/ui.md §6.5). */
+export const viewButton = () =>
+  page.getByRole("button", { name: en.filters.viewOptions, exact: true });
+export const openView = async (): Promise<void> => {
+  await expect.element(viewButton()).toBeVisible();
+  if (viewButton().element().getAttribute("aria-expanded") !== "true") await viewButton().click();
+  await expect.element(viewButton()).toHaveAttribute("aria-expanded", "true");
+};
+/** Unfolds a Filters group, such as Herbs, by its header's name. */
+export const openGroup = async (name: string): Promise<void> => {
+  const fold = page.getByRole("button", {
+    name: fill(en.filters.groupRows, { name }),
+    exact: true,
+  });
+  await expect.element(fold).toBeVisible();
+  if (fold.element().getAttribute("aria-expanded") !== "true") await fold.click();
+  await expect.element(fold).toHaveAttribute("aria-expanded", "true");
+};
 /** A legend row's `aria-pressed` while its filter is shown. */
 export const SHOWN = ["aria-pressed", "true"] as const;
 /** A legend row's `aria-pressed` while its filter is hidden. */
