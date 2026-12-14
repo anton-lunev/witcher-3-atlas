@@ -105,10 +105,13 @@ const files: Readonly<Record<string, unknown>> = {
       cardJson("fixture_far", 2, "9000953", "Nilfgaard", [
         { _tag: "Won", player: "fixture_guard", deck: "FixtureDeck" },
       ]),
-      cardJson("fixture_archer", 3, "9000956", "Nilfgaard", [], [], {
-        power: 7,
-        types: ["Creature", "Ranged"],
-      }),
+      {
+        ...cardJson("fixture_archer", 3, "9000956", "Nilfgaard", [], [], {
+          power: 7,
+          types: ["Creature", "Ranged"],
+        }),
+        face: { badge: "Default", row: "Ranged" },
+      },
       cardJson("fixture_brute", 4, "9000957", "Nilfgaard", [], [], { power: 8 }),
       cardJson("fixture_ballista", 10, "9000954", "NorthernRealms", [], [], {
         power: 6,
@@ -564,6 +567,19 @@ test("an older file falls back to the Russian row name and the controls follow t
     list.removeAttribute("dir");
     await i18n.changeLanguage("en");
   }
+});
+
+test("a card with a face shows the game's card, its strength on the badge and its facts to screen readers", async () => {
+  await openCards();
+  await row("Fixture Archer").getByText("Fixture Archer", { exact: true }).hover();
+  const tip = hoverCard("Fixture Archer");
+  await expect.element(tip).toBeVisible();
+  const face = tip.element().querySelector<HTMLElement>("[data-gwent-card]");
+  expect(face?.dataset["badge"]).toBe("Default");
+  expect(face?.querySelector("[data-strength]")?.textContent).toBe("7");
+  expect(face?.getBoundingClientRect().width).toBe(188);
+  // The faction line is read, not shown: the face draws the faction as its banner.
+  expect(tip.getByText("Nilfgaardian Empire").element().closest(".sr-only")).not.toBeNull();
 });
 
 test("hovering or keyboard-focusing a card's row shows the whole card, and leaving it closes", async () => {

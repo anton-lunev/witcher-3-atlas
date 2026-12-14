@@ -1,12 +1,14 @@
 import { PopoverTitle } from "@ui-sdk/react/popover";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GwentCard, GwentFile, StringsFile } from "../data/schema.ts";
+import { plainGameText, textOf } from "../data/names.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { SUB_TEXT } from "../ui/classes.ts";
 import { cardName, gameWord, questTitle } from "./checklist.ts";
+import { GwentCardFace } from "./GwentCardFace.tsx";
 
 interface CardFacts {
   readonly name: string;
@@ -173,7 +175,9 @@ export function GwentCardView(props: {
   );
 }
 
-// The full card in a popover: the item popover of a card's item and the checklist's hover card.
+// The full card in a popover: the item popover of a card's item and the checklist's hover card. The
+// card is drawn as the deck builder draws it; its facts stay for screen readers, as the card shows them
+// as the game's icons. An extract without card faces shows the picture and the facts.
 export function GwentCardTip(props: {
   readonly card: GwentCard;
   readonly gwent: GwentFile;
@@ -182,6 +186,40 @@ export function GwentCardTip(props: {
   const { i18n } = useTranslation();
   const { card, gwent, strings } = props;
   const facts = cardFacts(card, gwent, strings, i18n.language);
+  // The card sets a leader's name and title on two lines, as the game's text field reads its <br>.
+  const lines = textOf(strings, card.nameStringId)
+    ?.split("<br>")
+    .map((line) => plainGameText(line).trim()) ?? [facts.name];
+  const title = (
+    <PopoverTitle render={<span />}>
+      {lines.map((line, at) => (
+        <Fragment key={at}>
+          {at === 0 ? null : <br />}
+          {line}
+        </Fragment>
+      ))}
+    </PopoverTitle>
+  );
+  const quote = facts.quote === undefined ? null : <p className={SUB_TEXT}>{facts.quote}</p>;
+  if (card.face !== undefined) {
+    return (
+      <div className="grid gap-2">
+        <GwentCardFace card={card} face={card.face} title={title} />
+        <div className="sr-only">
+          <CardFactList facts={facts} gwent={gwent} strings={strings} />
+        </div>
+        {facts.ability === undefined ? null : (
+          <div className="grid">
+            {facts.abilityTitle === undefined ? null : (
+              <span className="text-w3-title">{facts.abilityTitle}</span>
+            )}
+            <p>{facts.ability}</p>
+          </div>
+        )}
+        {quote}
+      </div>
+    );
+  }
   return (
     <div className="grid gap-2">
       <PopoverTitle render={<span className="text-w3-title" />}>{facts.name}</PopoverTitle>
@@ -197,7 +235,7 @@ export function GwentCardTip(props: {
       )}
       <CardFactList facts={facts} gwent={gwent} strings={strings} />
       {facts.ability === undefined ? null : <p>{facts.ability}</p>}
-      {facts.quote === undefined ? null : <p className={SUB_TEXT}>{facts.quote}</p>}
+      {quote}
     </div>
   );
 }

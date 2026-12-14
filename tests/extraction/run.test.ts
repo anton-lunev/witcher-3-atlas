@@ -566,6 +566,11 @@ test("a tag with a space and capitals is escaped in the ID and exact in sourceTa
     },
     {
       kind: "ui-elements",
+      reference: UI_MOVIES.deckBuilder,
+      reason: "not in any bundle; its elements are not drawn",
+    },
+    {
+      kind: "ui-elements",
       reference: UI_MOVIES.journal,
       reason: "not in any bundle; its elements are not drawn",
     },

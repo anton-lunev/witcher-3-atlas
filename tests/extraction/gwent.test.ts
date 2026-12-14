@@ -3,6 +3,7 @@ import { GwentFile, type GwentCardType } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import {
   abilityKey,
+  cardFace,
   groupPlayers,
   parseCardSources,
   readGwentCatalogue,
@@ -254,6 +255,7 @@ test("the Gwent file lists each card with where it comes from", () => {
       },
     ],
     source: 1,
+    face: { badge: "Default", row: "Melee" },
   });
   expect(card("fixture_bolt_card")?.sources).toEqual([
     { _tag: "Container", table: "fixture_odds" },
@@ -333,6 +335,61 @@ test("the ability key follows the card view: row, weather, unit effects, agile, 
   expect(key(["Creature", "Melee"])).toBeUndefined();
   expect(key(["Leader"], ["CP_CLEAR_WEATHER"])).toBe("gwint_card_tooltip_ldr_clear_weather");
   expect(key(["Leader"])).toBeUndefined();
+});
+
+test("each card's face names the deck builder's badge, row icon and ability icon", () => {
+  expect(gwent.cards.map((each) => [each.id, each.face])).toEqual([
+    ["fixture_bolt_card", { badge: "frost" }],
+    ["fixture_hero", { badge: "Hero", row: "Ranged" }],
+    ["fixture_king", {}],
+    ["fixture_lute_card", { badge: "Default", row: "Melee" }],
+    ["fixture_spy", { badge: "Default", row: "Siege", ability: "spy" }],
+  ]);
+});
+
+test("the face follows the deck builder: special and weather badges, a leader's none, agile, the first effect", () => {
+  const face = (
+    types: ReadonlyArray<GwentCardType>,
+    effects: ReadonlyArray<string> = [],
+    index = 1,
+  ) => cardFace({ index, types, effects });
+  expect(face(["RowModifier"])).toEqual({ badge: "horn" });
+  expect(face(["RowModifier"], ["EFFECT_MUSHROOM"])).toEqual({ badge: "mushroom" });
+  expect(face(["Weather"], ["EFFECT_CLEAR_SKY"])).toEqual({ badge: "clearsky" });
+  expect(face(["Weather"], ["EFFECT_RANGED", "EFFECT_SIEGE"])).toEqual({ badge: "storm" });
+  expect(face(["Weather"], ["EFFECT_RANGED"])).toEqual({ badge: "fog" });
+  expect(face(["Weather"], ["EFFECT_SIEGE"])).toEqual({ badge: "rain" });
+  // A frame the power indicator lacks falls back to its default.
+  expect(face(["Weather"])).toEqual({ badge: "Default" });
+  expect(face(["Spell"], ["EFFECT_UNSUMMON_DUMMY"])).toEqual({ badge: "dummy" });
+  expect(face(["GlobalEffect"], ["EFFECT_SCORCH"])).toEqual({ badge: "scorch" });
+  expect(face(["Creature", "Melee", "Ranged"])).toEqual({
+    badge: "Default",
+    row: "RangedMelee",
+    ability: "agile",
+  });
+  // The first effect in getEffectString's order wins over agile.
+  expect(face(["Creature", "Melee", "Ranged"], ["EFFECT_IMPROVE_NEIGHBOURS"])).toEqual({
+    badge: "Default",
+    row: "RangedMelee",
+    ability: "impNeighbours",
+  });
+  expect(face(["Creature", "Hero", "Siege"], ["EFFECT_NURSE"])).toEqual({
+    badge: "Hero",
+    row: "Siege",
+    ability: "nurse",
+  });
+  expect(face(["Creature", "Melee"], ["EFFECT_HORN", "EFFECT_SUMMON_CLONES"])).toEqual({
+    badge: "Default",
+    row: "Melee",
+    ability: "summonClones",
+  });
+  expect(face(["Creature", "Siege"], ["CP_SIEGE_SCORCH"])).toEqual({
+    badge: "Default",
+    row: "Siege",
+    ability: "spe_scorch",
+  });
+  expect(face(["Leader"], ["CP_CLEAR_WEATHER"], 1001)).toEqual({});
 });
 
 test("the player stands where the merchants resolver places its template, as a feature of the region", () => {

@@ -6,7 +6,10 @@ import {
   type GraphBlockRef,
   type GwentArtFile,
   type GwentCard,
+  type GwentAbilityIcon,
+  type GwentBadge,
   GwentCardId,
+  type GwentCardFace,
   type GwentCardSource,
   type GwentCardType,
   type GwentDeck,
@@ -18,6 +21,7 @@ import {
   type GwentLabels,
   type GwentPlayer,
   GwentPlayerId,
+  type GwentRowIcon,
   type Merchant,
   type MerchantId,
   type SourceFile,
@@ -235,6 +239,91 @@ export function abilityKey(
   }
   const leader = effects[0] === undefined ? undefined : LEADER_ABILITIES.get(effects[0]);
   return is("Leader") && leader !== undefined ? tooltip(leader) : undefined;
+}
+
+// The power indicator's frames besides `Default` (mc_CardSlot_PowerIndicator, deck_builder.swf).
+const BADGES: ReadonlyArray<GwentBadge> = [
+  "Hero",
+  "horn",
+  "clearsky",
+  "frost",
+  "fog",
+  "rain",
+  "dummy",
+  "scorch",
+  "mushroom",
+  "storm",
+];
+// A unit's ability icon by its first matching effect, in the order `CardTemplate.getEffectString` tests them.
+const ABILITY_ICONS: ReadonlyArray<readonly [ReadonlyArray<string>, GwentAbilityIcon]> = [
+  [["EFFECT_SUMMON_CLONES"], "summonClones"],
+  [["EFFECT_NURSE"], "nurse"],
+  [["EFFECT_DRAW_X2"], "spy"],
+  [["EFFECT_SAME_TYPE_MORALE"], "stMorale"],
+  [["EFFECT_IMPROVE_NEIGHBOURS"], "impNeighbours"],
+  [["EFFECT_HORN"], "horn"],
+  [["EFFECT_SCORCH"], "scorch"],
+  [["EFFECT_MUSHROOM"], "mushroom"],
+  [["CP_MELEE_SCORCH", "EFFECT_RANGED_SCORCH", "CP_SIEGE_SCORCH"], "spe_scorch"],
+  [["EFFECT_MORPH"], "morph"],
+  [["EFFECT_SUICIDE_SUMMON"], "suicide_summon"],
+];
+
+/**
+ * What the deck builder draws on `card` (`CardSlot.setupCardWithTemplate` of deck_builder.swf): the
+ * power indicator's frame by `CardTemplate.getTypeString`, `Default` when the indicator has no frame
+ * of that name and none for a leader (an index of 1000 or more); the type icon's frame by
+ * `getPlacementTypeString` and the effect icon's by `getEffectString`, none for `None`.
+ */
+export function cardFace(card: Pick<CardDraft, "index" | "types" | "effects">): GwentCardFace {
+  const effects = card.effects ?? [];
+  const has = (effect: string): boolean => effects.includes(effect);
+  const is = (type: GwentCardType): boolean => card.types.includes(type);
+  const row: GwentRowIcon | undefined = !is("Creature")
+    ? undefined
+    : is("Melee") && is("Ranged")
+      ? "RangedMelee"
+      : is("Melee")
+        ? "Melee"
+        : is("Ranged")
+          ? "Ranged"
+          : is("Siege")
+            ? "Siege"
+            : undefined;
+  const weather = (): string | undefined => {
+    if (has("EFFECT_CLEAR_SKY") || has("CP_CLEAR_WEATHER")) return "clearsky";
+    if (has("EFFECT_MELEE")) return "frost";
+    if (has("EFFECT_RANGED")) return has("EFFECT_SIEGE") ? "storm" : "fog";
+    return has("EFFECT_SIEGE") ? "rain" : undefined;
+  };
+  const type = is("RowModifier")
+    ? has("EFFECT_MUSHROOM")
+      ? "mushroom"
+      : "horn"
+    : is("Weather")
+      ? weather()
+      : is("Spell")
+        ? has("EFFECT_UNSUMMON_DUMMY")
+          ? "dummy"
+          : undefined
+        : is("GlobalEffect")
+          ? has("EFFECT_SCORCH")
+            ? "scorch"
+            : undefined
+          : is("Hero")
+            ? "Hero"
+            : undefined;
+  const badge =
+    card.index >= 1000 ? undefined : (BADGES.find((frame) => frame === type) ?? "Default");
+  const ability: GwentAbilityIcon | undefined = !is("Creature")
+    ? undefined
+    : (ABILITY_ICONS.find(([names]) => names.some(has))?.[1] ??
+      (row === "RangedMelee" ? "agile" : undefined));
+  return {
+    ...(badge === undefined ? {} : { badge }),
+    ...(row === undefined ? {} : { row }),
+    ...(ability === undefined ? {} : { ability }),
+  };
 }
 
 /** One `<deck_collection>`: the first deck's leader and every card its decks name. */
@@ -1190,6 +1279,7 @@ export function buildGwent(
         ...(descriptionStringId === undefined ? {} : { descriptionStringId }),
         ...(abilityStringId === undefined ? {} : { abilityStringId }),
         ...(abilityTitleStringId === undefined ? {} : { abilityTitleStringId }),
+        face: cardFace(card),
       };
     });
 

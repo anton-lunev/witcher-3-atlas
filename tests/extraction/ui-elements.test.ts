@@ -2,7 +2,11 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { UiElementsFile } from "../../src/data/schema.ts";
-import { UI_BITMAP_NAMES, UI_SYMBOL_NAMES } from "../../src/ui/ui-element-names.ts";
+import {
+  GWENT_CARD_PART_NAMES,
+  UI_BITMAP_NAMES,
+  UI_SYMBOL_NAMES,
+} from "../../src/ui/ui-element-names.ts";
 import { sliceAxis } from "../../tools/extract/pin-symbols.ts";
 import { parseMovie } from "../../tools/extract/swf.ts";
 import {
@@ -140,6 +144,11 @@ test("a game without the interface movies gets a row per movie and no file", asy
       },
       {
         kind: "ui-elements",
+        reference: UI_MOVIES.deckBuilder,
+        reason: "not in any bundle; its elements are not drawn",
+      },
+      {
+        kind: "ui-elements",
         reference: UI_MOVIES.journal,
         reason: "not in any bundle; its elements are not drawn",
       },
@@ -196,9 +205,9 @@ test("a row of the journal movie is read from UI_MOVIES.journal", () => {
   expect(result.missing).toEqual([]);
 });
 
-test("the table names only the four movies, and its symbols and bitmaps are the browser's lists", () => {
+test("the table names only the five movies, and its symbols and bitmaps are the browser's lists", () => {
   expect(new Set(UI_ELEMENTS.map((each) => each.movie))).toEqual(
-    new Set(["worldmap", "overlay", "common", "journal"]),
+    new Set(["worldmap", "overlay", "common", "journal", "deckBuilder"]),
   );
   expect(UI_ELEMENTS.map((each) => each.name)).toEqual([
     ...new Set(UI_ELEMENTS.map((each) => each.name)),
@@ -206,7 +215,7 @@ test("the table names only the four movies, and its symbols and bitmaps are the 
   const named = (kind: string) =>
     new Set(UI_ELEMENTS.filter((each) => each.kind === kind).map((each) => each.name));
   expect([named("symbol"), named("bitmap")]).toEqual([
-    new Set(UI_SYMBOL_NAMES),
+    new Set([...UI_SYMBOL_NAMES, ...GWENT_CARD_PART_NAMES]),
     new Set(UI_BITMAP_NAMES),
   ]);
 });
