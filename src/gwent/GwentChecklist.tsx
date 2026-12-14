@@ -130,8 +130,7 @@ function Checklist(props: GwentChecklistProps): ReactNode {
             data-current={
               card.nameStringId !== undefined && card.nameStringId === props.chosen ? "" : undefined
             }
-            // A row is 3.5 rem: the 52 px art and 2 px above and below it. Its estimate keeps the
-            // list's height, so a scroll position comes back whole (docs/ui.md 9.2).
+            // `auto` keeps the measured height when a name wraps (docs/ui.md 9.2).
             className="flex items-stretch [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] odd:bg-w3-list-band data-current:bg-w3-row-hover"
           >
             {/* Hover or keyboard focus shows the whole card; the info button opens it on touch. */}
