@@ -9,18 +9,52 @@ import type { LoadedRegion } from "../data/atlas-data.ts";
 import { baseMap, layerExtent, tileGridFor, tileUrl, type AvailableLayer } from "./region.ts";
 import { isListedTile } from "./tile-path.ts";
 
-// Decode off the main thread without creating an ImageBitmap copy, so newly loaded tiles do not stall drawImage.
-export const decodeTile = (url: string): Promise<HTMLImageElement> => {
+export const decodeTile = async (url: string, signal?: AbortSignal): Promise<HTMLImageElement> => {
+  if (signal?.aborted) throw signal.reason;
   const image = new Image();
   image.src = url;
-  if (typeof image.decode !== "function") return load(image);
-  return image.decode().then(
-    () => image,
-    (error: unknown) => {
-      if (image.complete && image.naturalWidth > 0) return image;
-      throw error;
-    },
-  );
+  const cancel = () => image.removeAttribute("src");
+  signal?.addEventListener("abort", cancel);
+  try {
+    if (typeof image.decode === "function") await image.decode();
+    else await load(image);
+  } catch (error) {
+    if (!image.complete || image.naturalWidth === 0) throw error;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
+  if (signal?.aborted) throw signal.reason;
+  return image;
+};
+
+// Chromium can decode an <img> again on first draw. A bitmap from bytes avoids that stall.
+const tileBitmap = async (
+  url: string,
+  signal: AbortSignal,
+): Promise<ImageBitmap | HTMLImageElement> => {
+  if (
+    typeof createImageBitmap !== "function" ||
+    typeof ImageBitmap === "undefined" ||
+    typeof ImageBitmap.prototype.close !== "function"
+  )
+    return decodeTile(url, signal);
+  try {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(`tile ${url}: ${response.status}`);
+    const bytes = await response.blob();
+    if (signal.aborted) throw signal.reason;
+    const bitmap = await createImageBitmap(bytes);
+    // OpenLayers aborts on eviction, but createImageBitmap cannot be cancelled.
+    if (signal.aborted) {
+      bitmap.close();
+      throw signal.reason;
+    }
+    signal.addEventListener("abort", () => bitmap.close(), { once: true });
+    return bitmap;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return decodeTile(url, signal);
+  }
 };
 
 // The layer property that marks a base layer and names its kind.
@@ -38,13 +72,11 @@ class ListedTiles extends ImageTile {
       tileGrid: tileGridFor(layer, overview),
       transition: overview ? 0 : 150,
       wrapX: false,
-      // Its own `Image`, without `crossOrigin`: the `url` option would set it to
-      // "anonymous", and the tiles are same-origin.
-      loader: (z, x, y) => {
+      loader: (z, x, y, { signal }) => {
         const url = tileUrl(layer, baseUrl, z, x, y);
         return url === undefined
           ? Promise.reject(new Error(`The manifest lists no tile ${z}/${x}/${y}`))
-          : decodeTile(url);
+          : tileBitmap(url, signal);
       },
     });
     this.#layer = layer;
@@ -102,6 +134,15 @@ export function disposeMap(map: OlMap): void {
   // Release the backing stores before the next region allocates its canvases on mobile Safari.
   for (const canvas of map.getViewport()?.querySelectorAll("canvas") ?? []) canvas.width = 0;
   map.setTarget(undefined);
+  // OpenLayers 10.11 leaves renderer caches alive when the map is disposed.
+  for (const layer of map.getAllLayers()) {
+    if (
+      layer instanceof TileLayer &&
+      layer.hasRenderer() &&
+      layer.getSource() instanceof ListedTiles
+    )
+      layer.getRenderer()?.getTileCache().clear();
+  }
   map.dispose();
   map.getView().cancelAnimations();
 }

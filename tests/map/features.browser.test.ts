@@ -1475,6 +1475,77 @@ const markEdges = (marks: ReturnType<typeof createObjectiveLayer>, x: number) =>
   return [at[0]! + box[0], at[0]! + box[2]] as const;
 };
 
+test("a pinch reuses a quest start within a step and lands exactly like a fresh draw", async () => {
+  const { map, layer } = await mount(DEFAULT, [
+    feature("a", "NoticeBoard", 8, 0),
+    feature("b", "NoticeBoard", 16, 0),
+  ]);
+  setLayerSplitResolution(layer, 0.5);
+  const marks = createObjectiveLayer([questStart(12, 0)], await pinArtSet(["QuestAvailable"]));
+  map.addLayer(marks);
+  await settled(map);
+  const view = map.getView();
+  const start = startAtX(marks, 12);
+  const spot = () => nudgeStart(marks, start, view.getResolution()!);
+  const initial = spot();
+  expect(initial).toBeDefined();
+  view.beginInteraction();
+  view.setResolution(0.95);
+  map.renderSync();
+  expect(spot()).toBe(initial);
+  view.setResolution(0.9);
+  map.renderSync();
+  const moving = spot();
+  expect(moving).not.toEqual(initial);
+  view.endInteraction(0);
+  map.renderSync();
+  const canvas = map.getViewport()!.querySelector("canvas")!;
+  const landed = canvas.toDataURL();
+  marks.changed();
+  map.renderSync();
+  expect(canvas.toDataURL() === landed).toBe(true);
+  expect(spot()).not.toEqual(moving);
+  expect(startAt(map, map.getPixelFromCoordinate(spot()!))?.start).toBe(start);
+});
+
+test("quest nudges follow the visible groups across layer swaps, selection, filters and floors", async () => {
+  const { map, layer } = await mount();
+  const other = createFeatureLayer([feature("g", "NoticeBoard", 160, 0)], DEFAULT, ART);
+  const marks = createObjectiveLayer([questStart(12, 0)], await pinArtSet(["QuestAvailable"]));
+  other.setVisible(false);
+  map.addLayer(other);
+  map.addLayer(marks);
+  const spot = () => {
+    map.renderSync();
+    return nudgeStart(marks, startAtX(marks, 12), 1);
+  };
+  const initial = spot();
+  expect(initial).toBeDefined();
+  layer.setVisible(false);
+  other.setVisible(true);
+  expect(spot()).toBeUndefined();
+  other.setVisible(false);
+  layer.setVisible(true);
+  expect(spot()).toEqual(initial);
+  setLayerArt(layer, undefined);
+  expect(spot()).not.toEqual(initial);
+  setLayerArt(layer, ART);
+  expect(spot()).toEqual(initial);
+  setLayerSelection(layer, FEATURES[0]!.id);
+  expect(spot()).toBeUndefined();
+  setLayerSelection(layer, undefined);
+  expect(spot()).toEqual(initial);
+  setLayerFilters(layer, { ...DEFAULT, pinTypeOverrides: { NoticeBoard: false } });
+  expect(spot()).toBeUndefined();
+  setLayerFilters(layer, DEFAULT);
+  expect(spot()).toEqual(initial);
+  const levelOf = () => ({ ...HOUSE_AT, level: 1, number: 2, place: "above" as const });
+  setLayerIndoor(layer, { levelOf, shown: new Map([["house", 0]]) });
+  expect(spot()).toBeUndefined();
+  setLayerIndoor(layer, { levelOf, shown: new Map([["house", 1]]) });
+  expect(spot()).toEqual(initial);
+});
+
 test("the player marker leaves both pins and quest starts clickable", async () => {
   const { map, layer, colourAt } = await mount(DEFAULT, [feature("a", "NoticeBoard", 0, 0)]);
   const marks = createObjectiveLayer([questStart(100, 0)], await pinArtSet(["QuestAvailable"]));

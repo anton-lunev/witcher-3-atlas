@@ -168,13 +168,11 @@ test("returning from a quest restores the journal row and scroll", async () => {
   expect(questScrollArea().scrollTop).toBe(top);
 });
 
-test("a translated journal returns to the chosen row and Forward restores a long detail", async () => {
+test("translating a long quest detail keeps the journal scrolled", async () => {
   await page.viewport(1280, 440);
   serveLongQuest();
   await open("/fixture-land");
-  const row = panel().getByRole("button", { name: LONG_TITLE, exact: true });
-  await expect.element(row).toBeVisible();
-  await row.click();
+  await panel().getByRole("button", { name: LONG_TITLE, exact: true }).click();
   const last = panel().getByRole("button", { name: "Read notice 29." });
   await expect.element(last).toBeInTheDocument();
   last.element().scrollIntoView({ block: "center" });
@@ -183,20 +181,40 @@ test("a translated journal returns to the chosen row and Forward restores a long
   try {
     await i18n.changeLanguage("ru");
     const journal = page.getByRole("region", { name: ru.quests.heading });
-    const scroll = () => journal.element().querySelector("[data-part=quest-scroll]")!;
     await expect.element(journal).toBeVisible();
+    await quiet();
+    expect(journal.element().querySelector("[data-part=quest-scroll]")!.scrollTop).toBeGreaterThan(
+      0,
+    );
+  } finally {
+    await i18n.changeLanguage("en");
+  }
+});
+
+test("a translated journal returns to the chosen row and Forward restores a long detail", async () => {
+  await page.viewport(1280, 440);
+  serveLongQuest();
+  try {
+    // Back restores the URL's language, so both history entries must belong to the translated journal.
+    await i18n.changeLanguage("ru");
+    await open("/ru/fixture-land");
+    const journal = page.getByRole("region", { name: ru.quests.heading });
+    const row = journal.getByRole("button", { name: LONG_TITLE, exact: true });
+    await expect.element(row).toBeVisible();
+    await row.click();
+    const last = journal.getByRole("button", { name: "Read notice 29." });
+    await expect.element(last).toBeInTheDocument();
+    last.element().scrollIntoView({ block: "center" });
+    const scroll = () => journal.element().querySelector("[data-part=quest-scroll]")!;
     await quiet();
     const detail = scroll().scrollTop;
     expect(detail).toBeGreaterThan(0);
     history.back();
-    const restored = journal.getByRole("button", { name: LONG_TITLE, exact: true });
-    await expect.element(restored).toHaveFocus();
-    expect(bounds(restored.element()).top).toBeLessThan(bounds(scroll()).bottom);
-    expect(bounds(restored.element()).bottom).toBeGreaterThan(bounds(scroll()).top);
+    await expect.element(row).toHaveFocus();
+    expect(bounds(row.element()).top).toBeLessThan(bounds(scroll()).bottom);
+    expect(bounds(row.element()).bottom).toBeGreaterThan(bounds(scroll()).top);
     history.forward();
-    await expect
-      .element(journal.getByRole("button", { name: "Read notice 29." }))
-      .toBeInTheDocument();
+    await expect.element(last).toBeInTheDocument();
     expect(scroll().scrollTop).toBe(detail);
   } finally {
     await i18n.changeLanguage("en");

@@ -30,6 +30,7 @@ import {
   stopFrames,
 } from "./page.ts";
 import { CONTENDED_PCT, machineLoad } from "./load.ts";
+import { installPopIn, popInEnabled, startPopIn, stopPopIn } from "./popin.ts";
 import { type FrameStats, frameStats, layoutShiftScore, median, round, sum } from "./stats.ts";
 import type { Targets } from "./targets.ts";
 
@@ -104,6 +105,7 @@ async function open(
     locale: "en-US",
   });
   await context.addInitScript(installCollector);
+  if (popInEnabled) await context.addInitScript(installPopIn);
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
   page.setDefaultNavigationTimeout(120_000);
@@ -203,6 +205,8 @@ async function profiled<T extends { values: Record<string, number> }>(
   const folder = join(settings.out, "profiles");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, `${name}.cpuprofile`), JSON.stringify(cpu));
+  if (process.env["PERF_KEEP_TRACE"] === "1")
+    writeFileSync(join(folder, `${name}.trace.json`), JSON.stringify(trace));
   const maps = new SourceMaps(settings.dist);
   return {
     value,
@@ -515,8 +519,12 @@ const zoomGesture =
   (pinch: boolean): Action =>
   async (page, cdp) => {
     const box = await mapBox(page);
-    await page.mouse.move(box.x, box.y);
     for (const direction of [-1, 1, -1, 1]) {
+      // A floating panel (an indoor plan's name) can land under the pointer once zoomed and take
+      // every later wheel event, so each direction starts on a point where the map itself is.
+      const point = await onMap(page, box);
+      Object.assign(box, point);
+      await page.mouse.move(box.x, box.y);
       const before = new URL(page.url()).searchParams;
       for (let tick = 0; tick < 8; tick += 1) {
         if (pinch) {
@@ -534,9 +542,49 @@ const zoomGesture =
       }
       // Zooming in may already be at the limit. The following zoom out must move.
       if (direction === 1) await waitForMove(page, before, "res");
-      await sleep(200);
+      // A slow frame can hold the last gesture's moveend past a fixed pause; a symmetric pinch then
+      // returns to the URL's stale `res` and never "moves". Wait until the URL has settled.
+      await waitForSettledUrl(page);
     }
   };
+
+async function onMap(page: Page, from: { x: number; y: number }) {
+  return page.evaluate(({ x, y }) => {
+    const map = document.querySelector(".atlas-map");
+    for (const [dx, dy] of [
+      [0, 0],
+      [0, 120],
+      [0, -120],
+      [160, 0],
+      [-160, 0],
+      [160, 160],
+      [-160, -160],
+    ] as const) {
+      const hit = document.elementFromPoint(x + dx, y + dy);
+      if (map !== null && hit !== null && map.contains(hit)) return { x: x + dx, y: y + dy };
+    }
+    return { x, y };
+  }, from);
+}
+
+// Read in the page after two frames, so a main thread busy with a long frame is waited for.
+async function waitForSettledUrl(page: Page, quietMs = 400, timeoutMs = 30_000): Promise<void> {
+  const framed = () =>
+    page.evaluate(
+      () =>
+        new Promise<string>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(location.href))),
+        ),
+    );
+  const deadline = Date.now() + timeoutMs;
+  let last = await framed();
+  while (Date.now() < deadline) {
+    await sleep(quietMs);
+    const now = await framed();
+    if (now === last) return;
+    last = now;
+  }
+}
 const wheel = zoomGesture(false);
 
 const searchBox = (page: Page) => page.getByRole("combobox", { name: en.search.label });
@@ -577,10 +625,14 @@ async function prepareFlight(page: Page, targets: Targets): Promise<Action> {
 
 async function framesOf(page: Page, cdp: CDPSession, action: Action) {
   const t0 = await pageNow(page);
+  if (popInEnabled) await startPopIn(page);
   await startFrames(page);
   await action(page, cdp);
   await afterPaint(page);
   const frames = await stopFrames(page);
+  const popIns = popInEnabled ? await stopPopIn(page) : undefined;
+  if (popIns !== undefined && popIns.popIns > 0)
+    console.log(`[perf] pop-ins by size ${JSON.stringify(popIns.bySize)}`);
   const record = await readRecord(page);
   const tasks = record.longtasks.filter((task) => task.t >= t0);
   const loafs = record.loafs.filter((frame) => frame.t >= t0);
@@ -590,18 +642,19 @@ async function framesOf(page: Page, cdp: CDPSession, action: Action) {
       longTasks: tasks.length,
       longestTask: round(Math.max(0, ...tasks.map((task) => task.d))),
       loafBlockingMs: round(sum(loafs.map((frame) => frame.blocking))),
+      ...(popIns === undefined ? {} : { popIns: popIns.popIns, popInFrames: popIns.compared }),
     },
   };
 }
 
-async function showAllFilters(page: Page): Promise<void> {
+export async function showAllFilters(page: Page): Promise<void> {
   const tab = page.getByRole("tab", { name: en.filters.heading });
   if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
   await page.getByRole("button", { name: en.filters.actions, exact: true }).first().click();
   await page.getByRole("menuitem", { name: en.filters.showAll, exact: true }).click();
 }
 
-async function showDenseFilters(page: Page): Promise<void> {
+export async function showDenseFilters(page: Page): Promise<void> {
   await showAllFilters(page);
   const allContainers = page.getByRole("button", { name: en.catalog.allContainers, exact: true });
   if (

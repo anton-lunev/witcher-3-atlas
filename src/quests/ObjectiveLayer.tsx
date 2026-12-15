@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { unByKey } from "ol/Observable";
-import { pinRevision } from "../map/features.ts";
+import { pinGroupRevision } from "../map/features.ts";
 import { useMap } from "../map/MapContext.ts";
 import { usePinArt } from "../map/pin-art.ts";
 import { refreshWhenMapTokensReady } from "../map/tokens.ts";
@@ -33,9 +33,9 @@ export function ObjectiveLayer(props: {
     map.addLayer(layer);
     const cancelRefresh = refreshWhenMapTokensReady(() => refreshObjectiveTokens(layer));
     // A start moves aside of a group under it, so the starts are drawn again when the pins regroup.
-    let pins = pinRevision(map.getAllLayers());
+    let pins = pinGroupRevision(map.getAllLayers());
     const regrouped = map.on("postrender", () => {
-      const now = pinRevision(map.getAllLayers());
+      const now = pinGroupRevision(map.getAllLayers());
       if (now === pins) return;
       pins = now;
       layer.changed();

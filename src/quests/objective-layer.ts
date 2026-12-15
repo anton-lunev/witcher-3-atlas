@@ -10,7 +10,13 @@ import CircleStyle from "ol/style/Circle";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
 import Style from "ol/style/Style";
-import { clusterFeatures, PIN_OVERLAY, pinInkBox, pinsNear } from "../map/features.ts";
+import {
+  clusterFeatures,
+  PIN_OVERLAY,
+  pinGroupRevision,
+  pinInkBox,
+  pinsNear,
+} from "../map/features.ts";
 import { OBJECTIVE_LAYER_Z } from "../map/layer-order.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
@@ -348,8 +354,8 @@ export function createObjectiveLayer(
         return shapes.length === 1 ? shapes[0] : shapes;
       },
     },
-    // Step 0: styled at each frame's resolution, as the nudge needs; a pan reuses its build.
     0,
+    (resolution) => nudgeStep(layer, resolution),
   );
   if (art !== undefined) layerArt.set(layer, art);
   watchNudgeFrames(layer);
@@ -524,6 +530,7 @@ interface NudgeFrame {
   readonly pinLayers: ReadonlyArray<BaseLayer>;
 }
 const nudgeFrames = new WeakMap<VectorLayer<VectorSource>, NudgeFrame>();
+const movingResolutions = new WeakMap<VectorLayer<VectorSource>, number>();
 
 function nudgeFrameOf(layer: VectorLayer<VectorSource>): NudgeFrame {
   const known = nudgeFrames.get(layer);
@@ -538,7 +545,7 @@ function nudgeFrameOf(layer: VectorLayer<VectorSource>): NudgeFrame {
     rotation,
     layerArt.get(layer) === undefined,
     markRevision(layer),
-    ...pinLayers.map((each) => (each instanceof VectorLayer ? each.getSource()?.getRevision() : 0)),
+    pinGroupRevision(pinLayers),
   ].join();
   const frame = { key, rotation, pinLayers };
   nudgeFrames.set(layer, frame);
@@ -551,12 +558,45 @@ function watchNudgeFrames(layer: VectorLayer<VectorSource>): void {
   layer.on("propertychange", ({ key }) => {
     if (key !== "map") return;
     if (listening !== undefined) unByKey(listening);
-    listening = layer.getMapInternal()?.on("precompose", () => nudgeFrames.delete(layer));
+    movingResolutions.delete(layer);
+    nudgeFrames.delete(layer);
+    const map = layer.getMapInternal();
+    if (map === null) return;
+    let rest: number | undefined;
+    listening = map.on("precompose", () => {
+      nudgeFrames.delete(layer);
+      const view = map.getView();
+      const resolution = view.getResolution();
+      if (resolution === undefined) return;
+      if (view.getAnimating() || view.getInteracting()) {
+        const step = nudgeStep(layer, resolution);
+        // A pan or the first step of a zoom keeps the last resting positions.
+        const at =
+          rest !== undefined && nudgeStep(layer, rest) === step
+            ? rest
+            : view.getMinResolution() * 2 ** (step / NUDGES_PER_OCTAVE);
+        movingResolutions.set(layer, at);
+        return;
+      }
+      // A pinch may stop on the frame that entered a step. OpenLayers would reuse its rounded spots.
+      const movingAt = movingResolutions.get(layer);
+      if (movingAt !== undefined && movingAt !== resolution) layer.changed();
+      movingResolutions.delete(layer);
+      rest = resolution;
+    });
   });
 }
 
+// docs/ui.md §7.2: in a zoom the starts are moved aside once per quarter octave, not on every frame.
+const NUDGES_PER_OCTAVE = 4;
+
+const finestOf = (layer: VectorLayer<VectorSource>) =>
+  layer.getMapInternal()?.getView().getMinResolution() ?? 1;
+const nudgeStep = (layer: VectorLayer<VectorSource>, resolution: number) =>
+  Math.round(NUDGES_PER_OCTAVE * Math.log2(resolution / finestOf(layer)));
+
 // Where a start is drawn when a group lies under it: undefined where it stands at its own point.
-// Kept per resolution and frame key, so the styles and the hit test read the same spot.
+// Kept per nudge resolution and frame key, so the styles and the hit test read the same spot.
 export function nudgeStart(
   layer: VectorLayer<VectorSource>,
   feature: FeatureLike,
@@ -564,12 +604,13 @@ export function nudgeStart(
 ): Coordinate | undefined {
   if (feature.get("source") !== "start") return undefined;
   const frame = nudgeFrameOf(layer);
-  const key = `${resolution},${frame.key}`;
+  const at = movingResolutions.get(layer) ?? resolution;
+  const key = `${at},${frame.key}`;
   const known = nudges.get(feature);
   if (known?.key === key) return known.at;
-  const at = nudgedPoint(layer, feature, resolution, frame, key);
-  nudges.set(feature, { key, at });
-  return at;
+  const spot = nudgedPoint(layer, feature, at, frame, key);
+  nudges.set(feature, { key, at: spot });
+  return spot;
 }
 
 // What a moved start must keep clear of: a group's ink or another start's mark, round its point.
@@ -621,8 +662,14 @@ function placementOf(
   };
 }
 
+// Neighbouring starts can try the same group several times in one step.
+const groupObstacles = new WeakMap<
+  FeatureLike,
+  { readonly key: string; readonly obstacle: Obstacle | undefined }
+>();
+
 function groupsNear(
-  pinLayers: ReadonlyArray<BaseLayer>,
+  { pinLayers, key }: NudgeFrame,
   at: Coordinate,
   resolution: number,
   rotation: number,
@@ -630,9 +677,15 @@ function groupsNear(
 ): Array<Obstacle> {
   return pinLayers.flatMap((pins) =>
     pinsNear(pins, at, resolution, rotation, reach).flatMap((group) => {
+      const known = groupObstacles.get(group);
+      if (known?.key === key) return known.obstacle === undefined ? [] : [known.obstacle];
       const geometry = group.getGeometry();
-      if (clusterFeatures(group).length < 2 || !(geometry instanceof Point)) return [];
-      return [{ at: geometry.getCoordinates(), box: pinInkBox(pins, group) }];
+      const obstacle =
+        clusterFeatures(group).length < 2 || !(geometry instanceof Point)
+          ? undefined
+          : { at: geometry.getCoordinates(), box: pinInkBox(pins, group) };
+      groupObstacles.set(group, { key, obstacle });
+      return obstacle === undefined ? [] : [obstacle];
     }),
   );
 }
@@ -650,9 +703,10 @@ function standingOf(
   layer: VectorLayer<VectorSource>,
   feature: FeatureLike,
   resolution: number,
-  { rotation, pinLayers }: NudgeFrame,
+  frame: NudgeFrame,
   key: string,
 ): Standing {
+  const { rotation, pinLayers } = frame;
   const known = standings.get(feature);
   if (known?.key === key) return known;
   const placement =
@@ -660,7 +714,7 @@ function standingOf(
   const groups =
     placement === undefined
       ? []
-      : groupsNear(pinLayers, placement.at, resolution, rotation, placement.reach);
+      : groupsNear(frame, placement.at, resolution, rotation, placement.reach);
   const onGroup = placement !== undefined && groups.some((group) => placement.covers(group, 0));
   const standing = { key, placement, groups, onGroup };
   standings.set(feature, standing);
@@ -700,7 +754,7 @@ function nudgedPoint(
   let shift = passing(own.groups, 0);
   for (let tries = 0; tries < NUDGE_TRIES; tries++) {
     const at = pointAt(shift);
-    const groups = groupsNear(frame.pinLayers, at, resolution, frame.rotation, reach);
+    const groups = groupsNear(frame, at, resolution, frame.rotation, reach);
     const next = passing([...groups, ...startsNear(at)], shift);
     if (next === shift) break;
     shift = next;

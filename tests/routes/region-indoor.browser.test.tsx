@@ -263,6 +263,47 @@ test("the plan in focus is named after the nearest signpost, its level picker be
   ).toEqual([]);
 });
 
+// After a pinch the panel can land under the pointer; it took every later wheel and pinch event.
+test.each([
+  { gesture: "a wheel notch", deltaY: -100, ctrlKey: false, ticks: 1 },
+  { gesture: "a trackpad pinch", deltaY: -10, ctrlKey: true, ticks: 4 },
+])("$gesture over the plan's panel zooms the map", async ({ deltaY, ctrlKey, ticks }) => {
+  await open("/fixture-land?x=-100&y=-150&res=0.5");
+  await levelButton(UPPER).click();
+  await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+  await quiet();
+  const button = levelButton(GROUND).element() as HTMLElement;
+  button.focus();
+  const forwarded = vi.fn();
+  map().element().addEventListener("wheel", forwarded);
+  for (let tick = 0; tick < ticks; tick++) {
+    const name = page.getByText(PLAN_NAME, { exact: true }).element();
+    const { left, top, width, height } = name.getBoundingClientRect();
+    const clientX = left + width / 2;
+    const clientY = top + height / 2;
+    expect(document.elementFromPoint(clientX, clientY)).toBe(name);
+    const wheel = new WheelEvent("wheel", {
+      deltaY,
+      ctrlKey,
+      clientX,
+      clientY,
+      bubbles: true,
+      cancelable: true,
+    });
+    name.dispatchEvent(wheel);
+    // A pinch the page does not take zooms the whole page instead.
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(document.activeElement === button).toBe(true);
+    expect(forwarded).toHaveBeenCalledTimes(tick + 1);
+    expect(forwarded).toHaveBeenLastCalledWith(
+      expect.objectContaining({ clientX: wheel.clientX, clientY: wheel.clientY, deltaY, ctrlKey }),
+    );
+  }
+  await expect.poll(() => Number(param("res"))).toBeLessThan(0.5);
+});
+
 test("a plan of one pictured level shows its name and no level picker", async () => {
   await open("/fixture-land?x=150&y=150&res=0.5");
   await expect
