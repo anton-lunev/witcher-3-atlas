@@ -1,0 +1,608 @@
+import {
+  type BufferKind,
+  type Draw,
+  type GpuBuffer,
+  type GpuMask,
+  GLIDE_STRIDE,
+  LINE_FLOATS,
+  MASK_WIDTH,
+  MAX_PAGES,
+  PAGE_SIZE,
+  type SpriteBackend,
+  STATIC_STRIDE,
+  type TexelSource,
+  type ViewUniforms,
+} from "./backend.ts";
+
+const VIEW = `
+uniform vec2 u_centre;
+uniform float u_res;
+uniform vec2 u_rot;
+uniform vec2 u_size;
+uniform float u_pr;
+uniform float u_opacity;
+vec2 toDevice(vec2 world) {
+  vec2 d = world - u_centre;
+  vec2 r = vec2(u_rot.x * d.x + u_rot.y * d.y, -u_rot.y * d.x + u_rot.x * d.y);
+  return u_size * 0.5 + vec2(r.x, -r.y) / u_res * u_pr;
+}
+vec4 toClip(vec2 p) {
+  return vec4(p.x / u_size.x * 2.0 - 1.0, 1.0 - p.y / u_size.y * 2.0, 0.0, 1.0);
+}`;
+
+// u_t is the glide's eased progress, worked out on the CPU, so the shader holds no clock. At rest
+// OpenLayers rounds a sprite's corner to the device pixel, and moving it does not.
+const SPRITE_VERTEX = `#version 300 es
+layout(location = 0) in vec2 corner;
+layout(location = 1) in vec2 to;
+layout(location = 2) in vec2 from;
+layout(location = 3) in vec2 offset;
+layout(location = 4) in vec2 size;
+layout(location = 5) in vec2 texel;
+layout(location = 6) in uint owner;
+layout(location = 7) in float alpha;
+layout(location = 8) in float page;
+${VIEW}
+uniform float u_t;
+uniform float u_snap;
+uniform float u_masked;
+uniform float u_glideHides;
+uniform highp sampler2D u_mask;
+out vec2 v_uv;
+out float v_alpha;
+flat out int v_page;
+void main() {
+  vec2 corner0 = toDevice(mix(from, to, u_t)) + offset;
+  if (u_snap > 0.5) corner0 = floor(corner0 + 0.5);
+  bool hidden = false;
+  if (u_masked > 0.5) {
+    int o = int(owner);
+    float m = texelFetch(u_mask, ivec2(o % ${MASK_WIDTH}, o / ${MASK_WIDTH}), 0).r;
+    hidden = m > 0.75 || (m > 0.25 && u_glideHides > 0.5);
+  }
+  gl_Position = hidden ? vec4(2.0, 2.0, 2.0, 1.0) : toClip(corner0 + corner * size);
+  v_uv = (texel + corner * size) / ${PAGE_SIZE}.0;
+  v_alpha = alpha * u_opacity;
+  v_page = int(page + 0.5);
+}`;
+
+const SPRITE_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+in float v_alpha;
+flat in int v_page;
+uniform sampler2D u_page0;
+uniform sampler2D u_page1;
+uniform sampler2D u_page2;
+uniform sampler2D u_page3;
+out vec4 colour;
+void main() {
+  vec4 texel = v_page == 0 ? textureLod(u_page0, v_uv, 0.0)
+    : v_page == 1 ? textureLod(u_page1, v_uv, 0.0)
+    : v_page == 2 ? textureLod(u_page2, v_uv, 0.0)
+    : textureLod(u_page3, v_uv, 0.0);
+  colour = texel * v_alpha;
+}`;
+
+// A round-capped stroke as a distance field: a spread's leader lines and their dots.
+const LINE_VERTEX = `#version 300 es
+layout(location = 0) in vec2 corner;
+layout(location = 1) in vec4 segment;
+layout(location = 2) in float half_width;
+layout(location = 3) in vec4 rgba;
+${VIEW}
+out vec2 v_p;
+flat out vec2 v_a;
+flat out vec2 v_b;
+flat out float v_half;
+flat out vec4 v_rgba;
+void main() {
+  vec2 a = toDevice(segment.xy);
+  vec2 b = toDevice(segment.zw);
+  vec2 along = b - a;
+  vec2 t = length(along) < 1e-3 ? vec2(1.0, 0.0) : normalize(along);
+  vec2 n = vec2(-t.y, t.x);
+  float e = half_width + 1.0;
+  vec2 p = mix(a - t * e, b + t * e, corner.x) + n * mix(-e, e, corner.y);
+  gl_Position = toClip(p);
+  v_p = p;
+  v_a = a;
+  v_b = b;
+  v_half = half_width;
+  v_rgba = rgba * u_opacity;
+}`;
+
+const LINE_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_p;
+flat in vec2 v_a;
+flat in vec2 v_b;
+flat in float v_half;
+flat in vec4 v_rgba;
+out vec4 colour;
+void main() {
+  vec2 ab = v_b - v_a;
+  float k = dot(ab, ab) < 1e-6 ? 0.0 : clamp(dot(v_p - v_a, ab) / dot(ab, ab), 0.0, 1.0);
+  float d = distance(v_p, v_a + ab * k);
+  colour = v_rgba * clamp(v_half + 0.5 - d, 0.0, 1.0);
+}`;
+
+const COMPOSITE_VERTEX = `#version 300 es
+void main() {
+  vec2 xy = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  gl_Position = vec4(xy * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const COMPOSITE_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D u_layer;
+uniform float u_opacity;
+out vec4 colour;
+void main() {
+  colour = texelFetch(u_layer, ivec2(gl_FragCoord.xy), 0) * u_opacity;
+}`;
+
+const UNIFORMS = [
+  "u_centre",
+  "u_res",
+  "u_rot",
+  "u_size",
+  "u_pr",
+  "u_opacity",
+  "u_t",
+  "u_snap",
+  "u_masked",
+  "u_glideHides",
+] as const;
+
+type Locations = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
+
+interface Program {
+  readonly program: WebGLProgram;
+  readonly at: Locations;
+}
+
+interface Surface {
+  readonly texture: WebGLTexture;
+  readonly framebuffer: WebGLFramebuffer;
+  readonly width: number;
+  readonly height: number;
+}
+
+interface Context {
+  readonly composite: Program;
+  surface?: Surface | undefined;
+  readonly sprites: Program;
+  readonly lines: Program;
+  readonly quad: WebGLBuffer;
+  readonly pages: Array<WebGLTexture>;
+  // Bound where a page or the mask is missing, so every sampler has a complete texture.
+  readonly blank: WebGLTexture;
+}
+
+class Buffer implements GpuBuffer {
+  readonly kind: BufferKind;
+  readonly count: number;
+  readonly bytes: number;
+  readonly generation: number;
+  readonly buffer: WebGLBuffer;
+  readonly vao: WebGLVertexArrayObject;
+
+  constructor(
+    kind: BufferKind,
+    count: number,
+    bytes: number,
+    generation: number,
+    buffer: WebGLBuffer,
+    vao: WebGLVertexArrayObject,
+  ) {
+    this.kind = kind;
+    this.count = count;
+    this.bytes = bytes;
+    this.generation = generation;
+    this.buffer = buffer;
+    this.vao = vao;
+  }
+}
+
+class Mask implements GpuMask {
+  owners = 0;
+  texture: WebGLTexture | undefined;
+  rows = 0;
+  readonly generation: number;
+
+  constructor(generation: number) {
+    this.generation = generation;
+  }
+}
+
+export class WebGl2Backend implements SpriteBackend {
+  readonly canvas: HTMLCanvasElement;
+  generation = 0;
+  readonly #gl: WebGL2RenderingContext;
+  #context: Context | undefined;
+  #lost = false;
+  readonly #onLost: () => void;
+  readonly #onRestored: () => void;
+
+  constructor(onLost: () => void, onRestored: () => void) {
+    this.canvas = document.createElement("canvas");
+    this.canvas.style.position = "absolute";
+    this.canvas.style.left = "0";
+    this.canvas.style.top = "0";
+    this.canvas.style.pointerEvents = "none";
+    const gl = this.canvas.getContext("webgl2", {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false,
+      depth: false,
+      stencil: false,
+    });
+    if (gl === null) throw new Error("no WebGL2");
+    this.#gl = gl;
+    this.#onLost = onLost;
+    this.#onRestored = onRestored;
+    try {
+      this.#context = this.#setUp();
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
+    this.canvas.addEventListener("webglcontextlost", this.#lose);
+    this.canvas.addEventListener("webglcontextrestored", this.#restore);
+  }
+
+  readonly #lose = (event: Event): void => {
+    // Without preventDefault the browser never restores the context.
+    event.preventDefault();
+    this.#lost = true;
+    this.#context = undefined;
+    this.#onLost();
+  };
+
+  readonly #restore = (): void => {
+    try {
+      this.#context = this.#setUp();
+    } catch {
+      // A failed restore leaves the canvas fallback in charge.
+      return;
+    }
+    this.#lost = false;
+    this.generation += 1;
+    this.#onRestored();
+  };
+
+  #setUp(): Context {
+    const gl = this.#gl;
+    const quad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    const made: Array<Program> = [];
+    try {
+      const sprites = this.#program(SPRITE_VERTEX, SPRITE_FRAGMENT);
+      made.push(sprites);
+      const lines = this.#program(LINE_VERTEX, LINE_FRAGMENT);
+      made.push(lines);
+      const composite = this.#program(COMPOSITE_VERTEX, COMPOSITE_FRAGMENT);
+      made.push(composite);
+      gl.useProgram(composite.program);
+      gl.uniform1i(gl.getUniformLocation(composite.program, "u_layer"), MAX_PAGES + 1);
+      gl.useProgram(sprites.program);
+      for (let page = 0; page < MAX_PAGES; page++)
+        gl.uniform1i(gl.getUniformLocation(sprites.program, `u_page${page}`), page);
+      gl.uniform1i(gl.getUniformLocation(sprites.program, "u_mask"), MAX_PAGES);
+      const blank = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, blank);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        1,
+        1,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        new Uint8Array(4),
+      );
+      this.#parameters(gl.NEAREST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      return { sprites, lines, composite, quad, pages: [], blank };
+    } catch (error) {
+      gl.useProgram(null);
+      gl.deleteBuffer(quad);
+      for (const { program } of made) gl.deleteProgram(program);
+      throw error;
+    }
+  }
+
+  #parameters(filter: number): void {
+    const gl = this.#gl;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  #program(vertex: string, fragment: string): Program {
+    const gl = this.#gl;
+    const program = gl.createProgram();
+    try {
+      for (const [type, text] of [
+        [gl.VERTEX_SHADER, vertex],
+        [gl.FRAGMENT_SHADER, fragment],
+      ] as const) {
+        const shader = gl.createShader(type);
+        if (shader === null) throw new Error("no shader");
+        try {
+          gl.shaderSource(shader, text);
+          gl.compileShader(shader);
+          if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true && !gl.isContextLost())
+            throw new Error(gl.getShaderInfoLog(shader) ?? "a shader did not compile");
+          gl.attachShader(program, shader);
+        } finally {
+          gl.deleteShader(shader);
+        }
+      }
+      gl.linkProgram(program);
+      if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true && !gl.isContextLost())
+        throw new Error(gl.getProgramInfoLog(program) ?? "a program did not link");
+      const at = Object.fromEntries(
+        UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]),
+      ) as Locations;
+      return { program, at };
+    } catch (error) {
+      gl.deleteProgram(program);
+      throw error;
+    }
+  }
+
+  clearPages(): void {
+    const pages = this.#context?.pages;
+    if (pages !== undefined) for (const texture of pages.splice(0)) this.#gl.deleteTexture(texture);
+  }
+
+  writeAtlas(page: number, x: number, y: number, source: TexelSource): void {
+    const context = this.#context;
+    if (context === undefined) return;
+    const gl = this.#gl;
+    let texture = context.pages[page];
+    if (texture === undefined) {
+      texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, PAGE_SIZE, PAGE_SIZE);
+      this.#parameters(gl.LINEAR);
+      context.pages[page] = texture;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  }
+
+  createBuffer(kind: BufferKind, data: Uint8Array, count: number): GpuBuffer {
+    const gl = this.#gl;
+    const context = this.#context;
+    const buffer = gl.createBuffer();
+    const vao = gl.createVertexArray();
+    if (context !== undefined) {
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, context.quad);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      if (kind === "line") {
+        const stride = LINE_FLOATS * 4;
+        this.#attribute(1, 4, gl.FLOAT, false, stride, 0);
+        this.#attribute(2, 1, gl.FLOAT, false, stride, 16);
+        this.#attribute(3, 4, gl.FLOAT, false, stride, 20);
+      } else {
+        const stride = kind === "glide" ? GLIDE_STRIDE : STATIC_STRIDE;
+        this.#attribute(1, 2, gl.FLOAT, false, stride, 0);
+        // A sprite at rest glides from where it is.
+        this.#attribute(2, 2, gl.FLOAT, false, stride, kind === "glide" ? STATIC_STRIDE : 0);
+        this.#attribute(3, 2, gl.FLOAT, false, stride, 8);
+        this.#attribute(4, 2, gl.UNSIGNED_SHORT, false, stride, 16);
+        this.#attribute(5, 2, gl.UNSIGNED_SHORT, false, stride, 20);
+        gl.enableVertexAttribArray(6);
+        gl.vertexAttribIPointer(6, 1, gl.UNSIGNED_INT, stride, 24);
+        gl.vertexAttribDivisor(6, 1);
+        this.#attribute(7, 1, gl.UNSIGNED_BYTE, true, stride, 28);
+        this.#attribute(8, 1, gl.UNSIGNED_BYTE, false, stride, 29);
+      }
+      gl.bindVertexArray(null);
+    }
+    return new Buffer(kind, count, data.byteLength, this.generation, buffer, vao);
+  }
+
+  #attribute(
+    location: number,
+    size: number,
+    type: number,
+    normalized: boolean,
+    stride: number,
+    offset: number,
+  ): void {
+    const gl = this.#gl;
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location, size, type, normalized, stride, offset);
+    gl.vertexAttribDivisor(location, 1);
+  }
+
+  deleteBuffer(buffer: GpuBuffer): void {
+    if (!(buffer instanceof Buffer) || buffer.generation !== this.generation || this.#lost) return;
+    this.#gl.deleteBuffer(buffer.buffer);
+    this.#gl.deleteVertexArray(buffer.vao);
+  }
+
+  createMask(): GpuMask {
+    return new Mask(this.generation);
+  }
+
+  writeMask(mask: GpuMask, flags: Uint8Array): void {
+    if (!(mask instanceof Mask) || mask.generation !== this.generation || this.#lost) return;
+    const gl = this.#gl;
+    const rows = Math.max(1, Math.ceil(flags.length / MASK_WIDTH));
+    if (mask.texture === undefined || mask.rows < rows) {
+      if (mask.texture !== undefined) gl.deleteTexture(mask.texture);
+      mask.texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, mask.texture);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, MASK_WIDTH, rows);
+      this.#parameters(gl.NEAREST);
+      mask.rows = rows;
+    }
+    let rowsOf = flags;
+    if (flags.length !== rows * MASK_WIDTH) {
+      rowsOf = new Uint8Array(rows * MASK_WIDTH);
+      rowsOf.set(flags);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, mask.texture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MASK_WIDTH, rows, gl.RED, gl.UNSIGNED_BYTE, rowsOf);
+    mask.owners = flags.length;
+  }
+
+  deleteMask(mask: GpuMask): void {
+    if (!(mask instanceof Mask) || mask.generation !== this.generation || this.#lost) return;
+    if (mask.texture !== undefined) this.#gl.deleteTexture(mask.texture);
+    mask.texture = undefined;
+    mask.rows = 0;
+  }
+
+  #releaseSurface(context: Context): void {
+    if (!context.surface) return;
+    this.#gl.deleteTexture(context.surface.texture);
+    this.#gl.deleteFramebuffer(context.surface.framebuffer);
+    context.surface = undefined;
+  }
+
+  #surface(context: Context): Surface {
+    const gl = this.#gl;
+    const { width, height } = this.canvas;
+    if (context.surface?.width === width && context.surface.height === height)
+      return context.surface;
+    this.#releaseSurface(context);
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+    this.#parameters(gl.NEAREST);
+    const framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    context.surface = { width, height, texture, framebuffer };
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+      throw new Error("cannot composite a dimmed pin layer");
+    return context.surface;
+  }
+
+  draw(view: ViewUniforms, draws: ReadonlyArray<Draw>): void {
+    const context = this.#context;
+    if (context === undefined || this.#lost) return;
+    const gl = this.#gl;
+    const { canvas } = this;
+    if (canvas.width !== view.width || canvas.height !== view.height) {
+      canvas.width = view.width;
+      canvas.height = view.height;
+    }
+    const cssWidth = `${view.width / view.pixelRatio}px`;
+    const cssHeight = `${view.height / view.pixelRatio}px`;
+    if (canvas.style.width !== cssWidth) canvas.style.width = cssWidth;
+    if (canvas.style.height !== cssHeight) canvas.style.height = cssHeight;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    for (let page = 0; page < MAX_PAGES; page++) {
+      gl.activeTexture(gl.TEXTURE0 + page);
+      gl.bindTexture(gl.TEXTURE_2D, context.pages[page] ?? context.blank);
+    }
+    gl.activeTexture(gl.TEXTURE0 + MAX_PAGES);
+    let program: Program | undefined;
+    let group: Draw | undefined;
+    const composite = () => {
+      if (!group || !context.surface) return;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.activeTexture(gl.TEXTURE0 + MAX_PAGES + 1);
+      gl.bindTexture(gl.TEXTURE_2D, context.surface.texture);
+      gl.bindVertexArray(null);
+      gl.useProgram(context.composite.program);
+      gl.uniform1f(context.composite.at.u_opacity, group.opacity);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0 + MAX_PAGES);
+      program = undefined;
+      group = undefined;
+    };
+    if (context.surface && !draws.some((draw) => draw.composite !== undefined))
+      this.#releaseSurface(context);
+    for (const draw of draws) {
+      const { buffer } = draw;
+      if (!(buffer instanceof Buffer) || buffer.generation !== this.generation) continue;
+      if (buffer.count === 0) continue;
+      if (draw.composite !== group?.composite) {
+        composite();
+        if (draw.composite !== undefined) {
+          group = draw;
+          const surface = this.#surface(context);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, surface.framebuffer);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        }
+      }
+      const wanted = buffer.kind === "line" ? context.lines : context.sprites;
+      if (wanted !== program) {
+        program = wanted;
+        gl.useProgram(program.program);
+        this.#view(program.at, view);
+      }
+      const { at } = program;
+      gl.uniform1f(at.u_opacity, group === undefined ? draw.opacity : 1);
+      if (buffer.kind !== "line") {
+        const mask = draw.mask instanceof Mask ? draw.mask : undefined;
+        const masked = mask?.texture !== undefined && mask.generation === this.generation;
+        gl.bindTexture(gl.TEXTURE_2D, masked ? (mask?.texture ?? context.blank) : context.blank);
+        gl.uniform1f(at.u_t, draw.t);
+        gl.uniform1f(at.u_snap, draw.snap ? 1 : 0);
+        gl.uniform1f(at.u_masked, masked ? 1 : 0);
+        gl.uniform1f(at.u_glideHides, draw.glideHides === true ? 1 : 0);
+      }
+      gl.bindVertexArray(buffer.vao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, buffer.count);
+    }
+    composite();
+    gl.bindVertexArray(null);
+  }
+
+  #view(at: Locations, view: ViewUniforms): void {
+    const gl = this.#gl;
+    gl.uniform2f(at.u_centre, view.centre[0], view.centre[1]);
+    gl.uniform1f(at.u_res, view.resolution);
+    gl.uniform2f(at.u_rot, Math.cos(view.rotation), Math.sin(view.rotation));
+    gl.uniform2f(at.u_size, view.width, view.height);
+    gl.uniform1f(at.u_pr, view.pixelRatio);
+  }
+
+  isLost(): boolean {
+    return this.#lost || this.#gl.isContextLost();
+  }
+
+  dispose(): void {
+    this.canvas.removeEventListener("webglcontextlost", this.#lose);
+    this.canvas.removeEventListener("webglcontextrestored", this.#restore);
+    const gl = this.#gl;
+    const context = this.#context;
+    if (context !== undefined) {
+      this.clearPages();
+      this.#releaseSurface(context);
+      gl.useProgram(null);
+      gl.deleteProgram(context.sprites.program);
+      gl.deleteProgram(context.lines.program);
+      gl.deleteProgram(context.composite.program);
+      gl.deleteBuffer(context.quad);
+      gl.deleteTexture(context.blank);
+    }
+    if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
+    this.#context = undefined;
+    this.canvas.width = 0;
+    this.canvas.height = 0;
+  }
+}

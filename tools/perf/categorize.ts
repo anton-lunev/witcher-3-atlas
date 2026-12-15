@@ -16,6 +16,7 @@ const RULES: ReadonlyArray<
   ]
 > = [
   ["gc", (f) => f === "(garbage collector)"],
+  ["gl pin layer", (f) => /src\/map\/(gl\/|gradual\.ts)/.test(f)],
   [
     "hit detection",
     (f, fn) =>

@@ -7,6 +7,7 @@ import { filtersAtom, groupPinsAtom, type Filters } from "../state/preferences.t
 import { progressAtom } from "../state/progress-storage.ts";
 import {
   createFeatureLayer,
+  pinArtLoaded,
   refreshLayerTokens,
   setLayerArt,
   setLayerFilters,
@@ -109,7 +110,7 @@ export function FeatureLayer(props: {
   }, [layer, props.selected, props.features]);
   useEffect(() => {
     setLayerArt(layer, props.art);
-    return props.art?.onImageLoad?.(() => layer.changed());
+    return props.art?.onImageLoad?.(() => pinArtLoaded(layer));
   }, [layer, props.art]);
   const { labels } = props;
   useEffect(() => {

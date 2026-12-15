@@ -126,17 +126,6 @@ const record = (map: OlMap, anchor: ReadonlyArray<number>) => {
   return samples;
 };
 
-const frames = (map: OlMap, count: number) =>
-  new Promise<void>((resolve) => {
-    let left = count;
-    const next = () => {
-      left -= 1;
-      if (left <= 0) resolve();
-      else map.once("postrender", next);
-    };
-    map.once("postrender", next);
-  });
-
 test("the ease from a slope of 3 is easeOut, and every ease ends at rest on its target", () => {
   for (const t of [0, 0.25, 0.5, 0.75, 1]) expect(easeFrom(3)(t)).toBeCloseTo(easeOut(t), 12);
   for (const slope of [-3, -1, 0, 1.5, 3]) {
@@ -213,15 +202,19 @@ test("a reversal mid-zoom turns the view round without a jump", async () => {
 });
 
 test("the point under the pointer stays put through a burst that reverses", async () => {
+  // Its own clock: on a busy machine one real frame can outlast the whole ease after the burst.
+  const advance = clock();
   const { map, view } = mount();
   const pixel = [320, 80] as const;
   const notch = notches(map, pixel);
   const samples = record(map, map.getCoordinateFromPixel([...pixel]));
   for (const deltaY of [-100, -100, -100, 100, 100, -100, 100, 100]) {
     notch(deltaY);
-    await frames(map, 1);
+    await advance(16);
   }
-  await expect.poll(() => view.getAnimating()).toBe(false);
+  for (let ms = 0; ms < ZOOM_DURATION_MS; ms += 16) await advance(16);
+  await advance(16);
+  expect(view.getAnimating()).toBe(false);
   expect(samples.length).toBeGreaterThan(8);
   for (const {
     pixel: [x, y],

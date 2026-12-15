@@ -1,0 +1,680 @@
+import type { FeatureLike } from "ol/Feature";
+import type BaseLayer from "ol/layer/Base";
+import type VectorLayer from "ol/layer/Vector";
+import OlMap from "ol/Map";
+import { Projection } from "ol/proj";
+import type Cluster from "ol/source/Cluster";
+import View from "ol/View";
+import { afterEach, expect, test, vi } from "vitest";
+import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
+import {
+  clusterMembers,
+  createFeatureLayer,
+  drawnClusters,
+  setLayerFeatures,
+  setLayerFilters,
+  setLayerGrouping,
+  setLayerHover,
+  setLayerIndoor,
+  setLayerLabels,
+  pinClusterSource,
+  drawOrder,
+  setLayerProgress,
+  setLayerSelection,
+  setLayerSplitResolution,
+  spreadPins,
+  splitResolution,
+} from "../../src/map/features.ts";
+import { attachGlPins, glPinsLayer } from "../../src/map/gl/attach.ts";
+import { Atlas } from "../../src/map/gl/atlas.ts";
+import { WebGl2Backend } from "../../src/map/gl/webgl2.ts";
+import { whenIdle } from "../../src/map/gl/idle.ts";
+import { BUDGET_BYTES } from "../../src/map/gl/scene.ts";
+import { GLIDE_MS } from "../../src/map/pin-motion.ts";
+import { pinAt } from "../../src/map/selection.ts";
+import { GL_DRAWS_PINS } from "../../src/map/zoom-frozen-layer.ts";
+import { EMPTY_ALIASES } from "../../src/state/feature-progress.ts";
+import { EMPTY_PROGRESS, featureProgressKey } from "../../src/state/progress-model.ts";
+import type { Filters } from "../../src/state/preferences.ts";
+import "../../src/index.css";
+import { pinArtSet } from "../browser.ts";
+import { feature } from "../builders.ts";
+
+const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
+const SIZE = 300;
+const FINEST = 0.25;
+const COARSEST = 8;
+
+const mounted: Array<{
+  readonly map: OlMap;
+  readonly target: HTMLElement;
+  readonly detach: () => void;
+}> = [];
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const { map, target, detach } of mounted.splice(0)) {
+    detach();
+    map.setTarget(undefined);
+    target.remove();
+  }
+});
+
+// Pins of two kinds over the view, from a fixed seed, so some stand alone and some group.
+const scattered = (count: number, reach = 130): ReadonlyArray<AtlasFeature> => {
+  let seed = 7;
+  const next = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  return Array.from({ length: count }, (_, at) =>
+    feature(
+      `p${at}`,
+      at % 3 === 0 ? "Whetstone" : "NoticeBoard",
+      Math.round((next() * 2 - 1) * reach),
+      Math.round((next() * 2 - 1) * reach),
+    ),
+  );
+};
+
+const mount = (layers: ReadonlyArray<BaseLayer>, gl: boolean, resolution = 1, pixelRatio = 1) => {
+  const target = document.createElement("div");
+  target.style.cssText = `width:${SIZE}px;height:${SIZE}px;position:absolute;left:0;top:0`;
+  document.body.append(target);
+  const map = new OlMap({
+    target,
+    pixelRatio,
+    controls: [],
+    interactions: [],
+    layers: [...layers],
+    view: new View({
+      projection: new Projection({
+        code: "atlas:test",
+        units: "m",
+        extent: [-512, -512, 512, 512],
+      }),
+      center: [0, 0],
+      resolution,
+      minResolution: FINEST,
+      maxResolution: COARSEST,
+    }),
+  });
+  const detach = gl ? attachGlPins(map) : () => {};
+  mounted.push({ map, target, detach });
+  map.renderSync();
+  return { map, target, detach };
+};
+
+// The map's canvases composed as the page shows them, read in the task that drew them, since
+// a WebGL canvas without preserveDrawingBuffer is cleared once the page composites it.
+const pixels = (map: OlMap, target: HTMLElement): Uint8ClampedArray => {
+  map.renderSync();
+  const out = new OffscreenCanvas(SIZE, SIZE).getContext("2d")!;
+  for (const canvas of target.querySelectorAll("canvas")) {
+    if (canvas.width === 0) continue;
+    out.drawImage(canvas, 0, 0, SIZE, SIZE);
+  }
+  return out.getImageData(0, 0, SIZE, SIZE).data;
+};
+
+const differing = (one: Uint8ClampedArray, other: Uint8ClampedArray): number => {
+  let count = 0;
+  for (let i = 0; i < one.length; i += 4) {
+    const d = Math.max(
+      Math.abs(one[i]! - other[i]!),
+      Math.abs(one[i + 1]! - other[i + 1]!),
+      Math.abs(one[i + 2]! - other[i + 2]!),
+      Math.abs(one[i + 3]! - other[i + 3]!),
+    );
+    if (d > 24) count += 1;
+  }
+  return count;
+};
+
+const inked = (data: Uint8ClampedArray): number => {
+  let count = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) count += 1;
+  return count;
+};
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+// The same pins on a GL map and on a Canvas2D one.
+const pair = async (
+  pins: ReadonlyArray<AtlasFeature>,
+  setUp: (layer: VectorLayer<Cluster>) => void = () => {},
+) => {
+  const art = await pinArtSet(["NoticeBoard", "Whetstone"], [240, 240]);
+  const make = () => {
+    const layer = createFeatureLayer(pins, DEFAULT, art);
+    setLayerSplitResolution(layer, splitResolution(FINEST));
+    setUp(layer);
+    return layer;
+  };
+  const glLayer = make();
+  const canvasLayer = make();
+  const gl = mount([glLayer], true);
+  const canvas = mount([canvasLayer], false);
+  await settle();
+  return { glLayer, canvasLayer, gl, canvas };
+};
+
+test("the GL layer draws the pins and group badges the Canvas2D path draws", async () => {
+  const { gl, canvas } = await pair(scattered(60));
+  expect(gl.map.get(GL_DRAWS_PINS)).toBe(true);
+  expect(glPinsLayer(gl.map)).toBeDefined();
+  expect(glPinsLayer(canvas.map)).toBeUndefined();
+  const drawn = pixels(gl.map, gl.target);
+  const reference = pixels(canvas.map, canvas.target);
+  expect(inked(reference)).toBeGreaterThan(2000);
+  expect(inked(drawn)).toBeGreaterThan(2000);
+  // Within a few edge pixels: the GL layer samples the same rasters, filtered by the card.
+  expect(differing(drawn, reference) / (SIZE * SIZE)).toBeLessThan(0.005);
+});
+
+test("a pin under the pointer, a hovered group and a selected pin answer and draw as on the canvas", async () => {
+  const pins = scattered(60);
+  const { glLayer, canvasLayer, gl, canvas } = await pair(pins);
+  for (let x = 4; x < SIZE; x += 8)
+    for (let y = 4; y < SIZE; y += 8) {
+      const one = pinAt(gl.map, [x, y]);
+      const other = pinAt(canvas.map, [x, y]);
+      expect(one === undefined ? [] : clusterMembers(one.pin), `${x},${y}`).toEqual(
+        other === undefined ? [] : clusterMembers(other.pin),
+      );
+    }
+  const group = (layer: VectorLayer<Cluster>): FeatureLike =>
+    drawnClusters(layer).find((cluster) => clusterMembers(cluster).length > 1)!;
+  setLayerHover(glLayer, group(glLayer));
+  setLayerHover(canvasLayer, group(canvasLayer));
+  expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
+    SIZE * SIZE * 0.005,
+  );
+  setLayerHover(glLayer, undefined);
+  setLayerHover(canvasLayer, undefined);
+  const chosen = pins[4]!.id;
+  setLayerSelection(glLayer, chosen);
+  setLayerSelection(canvasLayer, chosen);
+  const before = pixels(gl.map, gl.target);
+  expect(differing(before, pixels(canvas.map, canvas.target))).toBeLessThan(SIZE * SIZE * 0.005);
+  setLayerSelection(glLayer, undefined);
+  // The glow is drawn: deselecting changes the picture round the pin.
+  expect(differing(before, pixels(gl.map, gl.target))).toBeGreaterThan(200);
+});
+
+test("a hovered pile spreads with its leaders as on the canvas", async () => {
+  const pins = [0, 1, 2].map((at) => feature(`s${at}`, "NoticeBoard", at * 2, 0));
+  const { glLayer, canvasLayer, gl, canvas } = await pair(pins, (layer) =>
+    setLayerGrouping(layer, false),
+  );
+  const spots = [
+    [-30, 20],
+    [0, 36],
+    [30, 20],
+  ];
+  spreadPins(glLayer, drawnClusters(glLayer), spots, 1);
+  spreadPins(canvasLayer, drawnClusters(canvasLayer), spots, 1);
+  await new Promise((resolve) => setTimeout(resolve, GLIDE_MS + 100));
+  pixels(gl.map, gl.target);
+  pixels(canvas.map, canvas.target);
+  const drawn = pixels(gl.map, gl.target);
+  const reference = pixels(canvas.map, canvas.target);
+  expect(differing(drawn, reference)).toBeLessThan(SIZE * SIZE * 0.005);
+  // The leaders reach the middle pin's spot, above the pile: something is drawn there.
+  expect(drawn[((SIZE / 2 - 18) * SIZE + SIZE / 2) * 4 + 3]).toBeGreaterThan(0);
+});
+
+test("every zoom step is grouped ahead and put on the card within the budget, and pins, filters, labels, progress and selection start it over", async () => {
+  const pins = scattered(400, 400);
+  const { glLayer, gl } = await pair(pins);
+  const scene = glPinsLayer(gl.map)!;
+  scene.flushAhead();
+  const ahead = scene.stats();
+  const [layer] = ahead.layers;
+  // Steps from the finest zoom to the coarsest, each kept, and glides planned to the neighbours.
+  expect(layer!.steps.length).toBeGreaterThan(5);
+  expect(layer!.glides).toBeGreaterThan(1);
+  expect(ahead.bytes).toBeGreaterThan(0);
+  expect(ahead.bytes).toBeLessThanOrEqual(BUDGET_BYTES);
+  const changes: ReadonlyArray<readonly [string, () => void]> = [
+    [
+      "filters",
+      () => setLayerFilters(glLayer, { ...DEFAULT, pinTypeOverrides: { Whetstone: false } }),
+    ],
+    ["pins", () => setLayerFeatures(glLayer, pins.slice(0, 300))],
+    ["labels", () => setLayerLabels(glLayer, new Map([[pins[0]!.id, "A name"]]))],
+    ["selection", () => setLayerSelection(glLayer, pins[1]!.id)],
+    [
+      "progress",
+      () =>
+        setLayerProgress(
+          glLayer,
+          {
+            ...EMPTY_PROGRESS,
+            entries: {
+              [featureProgressKey(pins[2]!.id)]: { manual: { source: "manual", state: "found" } },
+            },
+          },
+          EMPTY_ALIASES,
+          true,
+        ),
+    ],
+  ];
+  for (const [name, change] of changes) {
+    scene.flushAhead();
+    change();
+    gl.map.renderSync();
+    const after = scene.stats().layers[0]!;
+    expect(after.steps.length, name).toBeLessThanOrEqual(1);
+    expect(inked(pixels(gl.map, gl.target)), name).toBeGreaterThan(0);
+    scene.flushAhead();
+    expect(scene.stats().layers[0]!.steps.length, `${name}, again`).toBeGreaterThan(5);
+  }
+});
+
+test("a pin set shown again, as an indoor plan's pins at its zoom limit, finds its steps kept", async () => {
+  const pins = scattered(400, 400);
+  const { glLayer, canvasLayer, gl, canvas } = await pair(pins);
+  const scene = glPinsLayer(gl.map)!;
+  scene.flushAhead();
+  const before = scene.stats().layers[0]!.steps;
+  setLayerFilters(glLayer, { ...DEFAULT, pinTypeOverrides: { Whetstone: false } });
+  gl.map.renderSync();
+  scene.flushAhead();
+  expect(scene.stats().layers[0]!.others).toBe(before.length);
+  setLayerFilters(glLayer, { ...DEFAULT });
+  gl.map.renderSync();
+  // Back without any work ahead: the first set's steps and buffers are still there.
+  expect(scene.stats().layers[0]!.steps).toEqual(before);
+  setLayerFilters(canvasLayer, { ...DEFAULT, pinTypeOverrides: { Whetstone: false } });
+  canvas.map.renderSync();
+  setLayerFilters(canvasLayer, { ...DEFAULT });
+  expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
+    SIZE * SIZE * 0.005,
+  );
+});
+
+test("a zoom to a step grouped ahead draws its kept buffer and a planned glide, uploading nothing", async () => {
+  const pins = scattered(300, 300);
+  const { gl, glLayer } = await pair(pins);
+  const scene = glPinsLayer(gl.map)!;
+  scene.flushAhead();
+  const uploads = vi.spyOn(WebGl2Backend.prototype, "createBuffer");
+  const before = scene.stats().bytes;
+  const view = gl.map.getView();
+  view.setResolution(view.getResolution()! * 2);
+  gl.map.renderSync();
+  expect(uploads).not.toHaveBeenCalled();
+  expect(pinClusterSource(glLayer)?.motion).toBeDefined();
+  expect(scene.stats().bytes).toBe(before);
+  expect(inked(pixels(gl.map, gl.target))).toBeGreaterThan(0);
+});
+
+test("a lost WebGL context hands the pins to the canvas and a restored one takes them back", async () => {
+  const { gl, canvas } = await pair(scattered(60));
+  const glCanvas = [...gl.target.querySelectorAll("canvas")].find(
+    (each) => each.getContext("webgl2") !== null,
+  )!;
+  const lose = glCanvas.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
+  lose.loseContext();
+  await expect.poll(() => gl.map.get(GL_DRAWS_PINS)).toBe(false);
+  const reference = pixels(canvas.map, canvas.target);
+  expect(differing(pixels(gl.map, gl.target), reference)).toBeLessThan(SIZE * SIZE * 0.005);
+  const restored = new Promise((resolve) =>
+    glCanvas.addEventListener("webglcontextrestored", resolve, { once: true }),
+  );
+  lose.restoreContext();
+  await restored;
+  expect(gl.map.get(GL_DRAWS_PINS)).toBe(true);
+  expect(differing(pixels(gl.map, gl.target), reference)).toBeLessThan(SIZE * SIZE * 0.005);
+  expect(glPinsLayer(gl.map)!.stats().bytes).toBeGreaterThan(0);
+});
+
+test("?pins=canvas or a browser without WebGL2 keeps the pins on the canvas", async () => {
+  const art = await pinArtSet(["NoticeBoard"]);
+  const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext")!;
+  Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+    ...original,
+    value(this: HTMLCanvasElement, kind: string, ...rest: Array<unknown>) {
+      return kind === "webgl2" ? null : Reflect.apply(original.value, this, [kind, ...rest]);
+    },
+  });
+  try {
+    const layer = createFeatureLayer(scattered(20), DEFAULT, art);
+    const { map, target } = mount([layer], true);
+    expect(glPinsLayer(map)).toBeUndefined();
+    expect(map.get(GL_DRAWS_PINS)).not.toBe(true);
+    expect(inked(pixels(map, target))).toBeGreaterThan(0);
+  } finally {
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", original);
+  }
+  history.replaceState(null, "", `${location.pathname}?pins=canvas`);
+  try {
+    const layer = createFeatureLayer(scattered(20), DEFAULT, art);
+    const { map } = mount([layer], true);
+    expect(glPinsLayer(map)).toBeUndefined();
+  } finally {
+    history.replaceState(null, "", location.pathname);
+  }
+});
+
+test("a signpost draws and answers over the group under it, on the GL layer and the canvas (docs/ui.md 7.2)", async () => {
+  const art = await pinArtSet(["NoticeBoard", "Whetstone", "RoadSign"]);
+  const { width, height } = art.symbols.get("RoadSign")!.map;
+  const red = new Image();
+  red.src = `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#ff0000"/></svg>`,
+  )}`;
+  await red.decode();
+  const painted = { ...art, images: new Map([...art.images, ["RoadSign", red]]) };
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const pins = [feature("n1", "NoticeBoard", 0, 0), feature("w", "Whetstone", 2, 0), sign];
+  for (const gl of [true, false]) {
+    const layer = createFeatureLayer(pins, DEFAULT, painted);
+    setLayerSplitResolution(layer, splitResolution(FINEST));
+    const { map, target } = mount([layer], gl, 2);
+    await settle();
+    const data = pixels(map, target);
+    const at = ((SIZE / 2) * SIZE + SIZE / 2) * 4;
+    expect([data[at], data[at + 1], data[at + 2]], gl ? "GL" : "canvas").toEqual([255, 0, 0]);
+    const hit = pinAt(map, [SIZE / 2 + 4, SIZE / 2]);
+    expect(hit === undefined ? [] : clusterMembers(hit.pin)).toEqual([sign.id]);
+  }
+});
+
+test("changing the selection within a group after a zoom leaves each pin drawn once", async () => {
+  const pins = [0, 1, 2].map((at) => feature(`s${at}`, "NoticeBoard", at, 0));
+  const { glLayer, gl } = await pair(pins, (layer) => setLayerSelection(layer, pins[0]!.id));
+  glPinsLayer(gl.map)!.flushAhead();
+  gl.map.getView().setResolution(2);
+  gl.map.renderSync();
+  setLayerSelection(glLayer, pins[1]!.id);
+  gl.map.renderSync();
+  expect(drawnClusters(glLayer).flatMap(clusterMembers).toSorted()).toEqual(
+    pins.map((p) => p.id).toSorted(),
+  );
+});
+
+test("idle steps leave the on-screen draw and hit order alone", async () => {
+  const art = await pinArtSet(["NoticeBoard", "Whetstone"]);
+  const glLayer = createFeatureLayer(
+    [feature("a", "NoticeBoard", 0, 0), feature("b", "Whetstone", 80, 0)],
+    DEFAULT,
+    art,
+  );
+  setLayerSplitResolution(glLayer, splitResolution(FINEST));
+  const gl = mount([glLayer], true);
+  const orders = () => drawnClusters(glLayer).map(drawOrder);
+  const before = orders();
+  glPinsLayer(gl.map)!.flushAhead();
+  expect(orders()).toEqual(before);
+});
+
+test("the item view dims overlapping pins once and restores them without rebuilding", async () => {
+  const pins = [0, 1].map((at) => feature(`s${at}`, "NoticeBoard", 0, 0));
+  const { gl, canvas, glLayer, canvasLayer } = await pair(pins, (layer) =>
+    setLayerGrouping(layer, false),
+  );
+  const before = pixels(gl.map, gl.target);
+  const uploads = vi.spyOn(WebGl2Backend.prototype, "createBuffer");
+  for (const layer of [glLayer, canvasLayer]) layer.setOpacity(0.3);
+  const dimmed = pixels(gl.map, gl.target);
+  const alpha = (data: Uint8ClampedArray) =>
+    data.reduce((max, v, i) => (i % 4 === 3 ? Math.max(max, v) : max), 0);
+  expect(alpha(pixels(canvas.map, canvas.target))).toBeCloseTo(77, -1);
+  expect(alpha(dimmed)).toBeCloseTo(77, -1);
+  glLayer.setOpacity(1);
+  expect(differing(pixels(gl.map, gl.target), before)).toBe(0);
+  expect(uploads).not.toHaveBeenCalled();
+});
+
+test.each([false, true])(
+  "atlas overflow retries in the same frame and falls back if still full (%s)",
+  async (persistent) => {
+    const art = await pinArtSet(["NoticeBoard"]);
+    const slot = Reflect.get(Atlas.prototype, "slot");
+    vi.spyOn(Atlas.prototype, "slot").mockImplementation(function (this: Atlas, ...args) {
+      if (persistent || this.generation === 0) {
+        this.full = true;
+        return undefined;
+      }
+      return slot.apply(this, args);
+    });
+    const layer = createFeatureLayer([feature("a", "NoticeBoard", 0, 0)], DEFAULT, art);
+    const { map, target } = mount([layer], true);
+    const scene = glPinsLayer(map)!;
+    expect(scene.stats().resets).toBe(1);
+    expect(map.get(GL_DRAWS_PINS)).toBe(!persistent);
+    for (let i = 0; i < 3; i++) expect(inked(pixels(map, target))).toBeGreaterThan(0);
+    expect(scene.stats().resets).toBe(1);
+  },
+);
+
+test("a live zoom evicts distant buffers when its upload crosses the budget", async () => {
+  const art = await pinArtSet(["NoticeBoard", "Whetstone"]);
+  const original = Reflect.get(WebGl2Backend.prototype, "createBuffer");
+  vi.spyOn(WebGl2Backend.prototype, "createBuffer").mockImplementation(function (
+    this: WebGl2Backend,
+    ...args
+  ) {
+    const buffer = original.apply(this, args);
+    Object.defineProperty(buffer, "bytes", { value: Math.floor(BUDGET_BYTES * 0.6) });
+    return buffer;
+  });
+  const layer = createFeatureLayer(scattered(2), DEFAULT, art);
+  setLayerSplitResolution(layer, splitResolution(FINEST));
+  const { map, target } = mount([layer], true);
+  map.getView().setResolution(0.5);
+  expect(inked(pixels(map, target))).toBeGreaterThan(0);
+  const scene = glPinsLayer(map)!;
+  expect(scene.stats().bytes).toBeLessThanOrEqual(BUDGET_BYTES);
+  scene.flushAhead();
+  expect(scene.stats().bytes).toBeLessThanOrEqual(BUDGET_BYTES);
+  expect(scene.stats().layers[0]!.steps).toEqual([0.5]);
+});
+
+test("a gesture pauses idle grouping, a filter replaces the job, and detach cancels it", async () => {
+  const art = await pinArtSet(["NoticeBoard", "Whetstone"]);
+  const callbacks = new Map<number, IdleRequestCallback>();
+  let id = 0;
+  vi.spyOn(window, "requestIdleCallback").mockImplementation((callback) => {
+    callbacks.set(++id, callback);
+    return id;
+  });
+  vi.spyOn(window, "cancelIdleCallback").mockImplementation((key) => {
+    callbacks.delete(key);
+  });
+  const run = () => {
+    const [key, callback] = [...callbacks][0]!;
+    callbacks.delete(key);
+    let left = 1;
+    callback({ didTimeout: false, timeRemaining: () => left-- });
+  };
+  const layer = createFeatureLayer(scattered(500), DEFAULT, art);
+  setLayerSplitResolution(layer, splitResolution(FINEST));
+  const { map, detach } = mount([layer], true);
+  const source = pinClusterSource(layer)!;
+  const jobs = vi.spyOn(source, "stepGradually");
+  map.getView().beginInteraction();
+  run();
+  expect(jobs).not.toHaveBeenCalled();
+  map.getView().endInteraction(0);
+  run();
+  run();
+  expect(jobs).toHaveBeenCalled();
+  setLayerFilters(layer, { ...DEFAULT, pinTypeOverrides: { Whetstone: false } });
+  map.renderSync();
+  expect(callbacks.size).toBe(1);
+  const scene = glPinsLayer(map)!;
+  scene.flushAhead();
+  for (const step of scene.stats().layers[0]!.steps) {
+    const list = source.stepGradually(step);
+    let next = list.next();
+    while (!next.done) next = list.next();
+    expect(next.value.flatMap(clusterMembers).every((id) => !id.includes("Whetstone"))).toBe(true);
+  }
+  map.renderSync();
+  expect(callbacks.size).toBe(1);
+  detach();
+  expect(callbacks.size).toBe(0);
+  expect(scene.stats().bytes).toBe(0);
+});
+
+test("the timer fallback yields on its deadline and can be cancelled", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  vi.stubGlobal("requestIdleCallback", undefined);
+  try {
+    const run = vi.fn((left: () => number) => {
+      expect(left()).toBe(8);
+      vi.advanceTimersByTime(8);
+      expect(left()).toBeLessThanOrEqual(0);
+    });
+    whenIdle(run)();
+    whenIdle(run);
+    vi.advanceTimersByTime(32);
+    expect(run).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("hiding found pins, unloading progress and switching floors update drawing and hits", async () => {
+  const a = feature("a", "NoticeBoard", -60, 0);
+  const b = feature("b", "Whetstone", 60, 0);
+  const { glLayer, gl } = await pair([a, b]);
+  const scene = glPinsLayer(gl.map)!;
+  const check = (visible: ReadonlyArray<AtlasFeature>) => {
+    const data = pixels(gl.map, gl.target);
+    for (const pin of [a, b]) {
+      const x = SIZE / 2 + pin.position.x + 7;
+      expect(data[((SIZE / 2) * SIZE + x) * 4 + 3]! > 0).toBe(visible.includes(pin));
+      expect(pinAt(gl.map, [x, SIZE / 2]) !== undefined).toBe(visible.includes(pin));
+    }
+    scene.flushAhead();
+  };
+  check([a, b]);
+  setLayerProgress(
+    glLayer,
+    {
+      ...EMPTY_PROGRESS,
+      entries: { [featureProgressKey(a.id)]: { save: { source: "save", state: "completed" } } },
+    },
+    EMPTY_ALIASES,
+    true,
+  );
+  check([b]);
+  setLayerProgress(glLayer, EMPTY_PROGRESS, EMPTY_ALIASES, false);
+  check([a, b]);
+  const levelOf = (pin: AtlasFeature) => ({
+    plan: "house",
+    building: true,
+    unpictured: false,
+    levelNumbers: [1, 2],
+    level: pin === a ? 0 : 1,
+    number: pin === a ? 1 : 2,
+    place: "ground" as const,
+  });
+  for (const level of [0, 1, 0]) {
+    setLayerIndoor(glLayer, { levelOf, shown: new Map([["house", level]]) });
+    check([level === 0 ? a : b]);
+  }
+});
+
+test("the atlas accepts four pages, reuses existing slots and reports overflow", () => {
+  const backend = new WebGl2Backend(
+    () => {},
+    () => {},
+  );
+  try {
+    const upload = vi.spyOn(backend, "writeAtlas").mockImplementation(() => {});
+    const atlas = new Atlas(backend);
+    const images = Array.from({ length: 5 }, () => {
+      const image = document.createElement("canvas");
+      image.width = 1024;
+      image.height = 1024;
+      return image;
+    });
+    const slot = (i: number) => atlas.slot(images[i]!, [0, 0, 1024, 1024], 1024, 1024, 0);
+    expect(images.map((_, i) => slot(i)?.page)).toEqual([0, 1, 2, 3, undefined]);
+    expect(atlas.full).toBe(true);
+    expect(slot(1)?.page).toBe(1);
+    expect(upload).toHaveBeenCalledTimes(4);
+    atlas.reset();
+    expect(slot(4)?.page).toBe(0);
+    expect(atlas.full).toBe(false);
+  } finally {
+    backend.dispose();
+  }
+});
+
+test("detach releases buffers, masks, textures and programs without the lose-context extension", async () => {
+  const art = await pinArtSet(["NoticeBoard"]);
+  const layer = createFeatureLayer([feature("a", "NoticeBoard", 0, 0)], DEFAULT, art);
+  layer.setOpacity(0.3);
+  const { map, target, detach } = mount([layer], true);
+  setLayerHover(layer, drawnClusters(layer)[0]);
+  map.renderSync();
+  const gl = target.querySelector("canvas")!.getContext("webgl2")!;
+  vi.spyOn(gl, "getExtension").mockReturnValue(null);
+  const buffers = vi.spyOn(gl, "deleteBuffer");
+  const textures = vi.spyOn(gl, "deleteTexture");
+  const programs = vi.spyOn(gl, "deleteProgram");
+  const frames = vi.spyOn(gl, "deleteFramebuffer");
+  detach();
+  expect(buffers.mock.calls.length).toBeGreaterThanOrEqual(3);
+  expect(textures.mock.calls.length).toBeGreaterThanOrEqual(4);
+  expect(programs.mock.calls.length).toBeGreaterThanOrEqual(2);
+  expect(frames).toHaveBeenCalledOnce();
+  expect(inked(pixels(map, target))).toBeGreaterThan(0);
+});
+
+test("dimmed glides match the canvas from the first frame at double pixel ratio", async () => {
+  const art = await pinArtSet(["NoticeBoard"]);
+  const make = (gl: boolean) => {
+    const layer = createFeatureLayer(
+      [-12, 12].map((x) => feature(String(x), "NoticeBoard", x, 0)),
+      DEFAULT,
+      art,
+    );
+    setLayerSplitResolution(layer, 0.5);
+    layer.setOpacity(0.3);
+    const { map, target } = mount([layer], gl, 1, 2);
+    glPinsLayer(map)?.flushAhead();
+    map.getView().setResolution(0.5);
+    const data = pixels(map, target);
+    expect(pinClusterSource(layer)?.motion?.glides).toHaveLength(2);
+    expect(target.querySelector("canvas")?.width).toBe(SIZE * 2);
+    return data;
+  };
+  const gl = make(true);
+  const canvas = make(false);
+  expect(inked(canvas)).toBeGreaterThan(50);
+  // Compare coverage so RGB differences in near-transparent edge pixels do not count as gaps.
+  const coverage = (data: Uint8ClampedArray) =>
+    data.reduce((total, v, i) => (i % 4 === 3 ? total + v : total), 0);
+  expect(Math.abs(coverage(gl) / coverage(canvas) - 1)).toBeLessThan(0.04);
+  expect(gl[((SIZE / 2) * SIZE + SIZE / 2 + 7) * 4 + 3]).toBeGreaterThan(120);
+  const alpha = gl.reduce((max, v, i) => (i % 4 === 3 ? Math.max(max, v) : max), 0);
+  expect(alpha).toBeCloseTo(130, -1);
+});
+
+test("a throw exposes already drawn pins without an upload or a blank frame", async () => {
+  const art = await pinArtSet(["NoticeBoard"]);
+  const layer = createFeatureLayer(
+    [-300, -150, 0, 150, 300].map((x) => feature(String(x), "NoticeBoard", x, 0)),
+    DEFAULT,
+    art,
+  );
+  setLayerSplitResolution(layer, 0.5);
+  const { map, target } = mount([layer], true);
+  const uploads = vi.spyOn(WebGl2Backend.prototype, "createBuffer");
+  const view = map.getView();
+  view.beginInteraction();
+  for (const x of [-300, -150, 0, 150, 300]) {
+    view.setCenter([x, 0]);
+    const data = pixels(map, target);
+    expect(data[((SIZE / 2) * SIZE + SIZE / 2 + 7) * 4 + 3]).toBeGreaterThan(0);
+  }
+  view.endInteraction(0);
+  expect(uploads).not.toHaveBeenCalled();
+});

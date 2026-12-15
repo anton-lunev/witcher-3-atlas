@@ -17,6 +17,7 @@ import type { LoadedRegion } from "../data/atlas-data.ts";
 import "./atlas-map.css";
 import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
 import { warmNextTiles } from "./first-frame.ts";
+import { attachGlPins } from "./gl/attach.ts";
 import { createBaseLayers, disposeMap } from "./layers.ts";
 import { MapContext } from "./MapContext.ts";
 import { markMapMilestones } from "./milestones.ts";
@@ -135,6 +136,7 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     });
     const stopWarming = warmNextTiles(created, props.region);
     const removeMirrors = addMirrors(created, props.region);
+    const detachGl = attachGlPins(created);
     // OpenLayers sends the first `moveend` from the second frame. A map with no
     // tiles to load renders only one, so the default view would never be reported.
     created.once("postrender", () => created.render());
@@ -149,6 +151,7 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       setMap(null);
       stopWarming();
       removeMirrors();
+      detachGl();
       disposeMap(created);
       releaseSprites();
     };

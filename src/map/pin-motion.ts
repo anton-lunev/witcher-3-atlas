@@ -8,6 +8,7 @@ import { getVectorContext } from "ol/render";
 import type RenderEvent from "ol/render/Event";
 import type Style from "ol/style/Style";
 import { multiply as multiplyTransform } from "ol/transform";
+import { drain, type Gradual, SLICE_ITEMS } from "./gradual.ts";
 import { ZOOM_DURATION_MS } from "./motion.ts";
 
 // docs/ui.md section 8.
@@ -39,14 +40,24 @@ const pointOf = (feature: FeatureLike): Coordinate | undefined => {
 };
 
 // Each pin where it is drawn now, so a zoom step during a glide starts from where the glide is.
-export function drawnPins<Pin>(
+export const drawnPins = <Pin>(
   clusters: ReadonlyArray<Feature>,
   motion: PinMotion | undefined,
   pinsOf: (cluster: FeatureLike) => ReadonlyArray<Pin>,
   time: number,
-): Map<Pin, Drawn> {
+): Map<Pin, Drawn> => drain(drawnPinsGradually(clusters, motion, pinsOf, time));
+
+export function* drawnPinsGradually<Pin>(
+  clusters: ReadonlyArray<Feature>,
+  motion: PinMotion | undefined,
+  pinsOf: (cluster: FeatureLike) => ReadonlyArray<Pin>,
+  time: number,
+): Gradual<Map<Pin, Drawn>> {
   const drawn = new Map<Pin, Drawn>();
-  for (const cluster of clusters) {
+  for (let index = 0; index < clusters.length; index++) {
+    if (index % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
+    const cluster = clusters[index];
+    if (cluster === undefined) continue;
     const at = pointOf(cluster);
     if (at === undefined || motion?.hidden.has(cluster) === true) continue;
     for (const pin of pinsOf(cluster)) drawn.set(pin, { cluster, at });
@@ -62,16 +73,27 @@ export function drawnPins<Pin>(
 
 // A cluster that split glides out from the cluster it was part of; clusters that join glide into
 // the new cluster, which shows once they arrive. Clusters with the same members do not move.
-export function planGlides<Pin>(
+export const planGlides = <Pin>(
   before: ReadonlyMap<Pin, Drawn>,
   after: ReadonlyArray<Feature>,
   pinsOf: (cluster: FeatureLike) => ReadonlyArray<Pin>,
   part: (from: Coordinate, pins: Array<Pin>) => Feature,
   planned: number,
-): PinMotion | undefined {
+): PinMotion | undefined => drain(planGlidesGradually(before, after, pinsOf, part, planned));
+
+export function* planGlidesGradually<Pin>(
+  before: ReadonlyMap<Pin, Drawn>,
+  after: ReadonlyArray<Feature>,
+  pinsOf: (cluster: FeatureLike) => ReadonlyArray<Pin>,
+  part: (from: Coordinate, pins: Array<Pin>) => Feature,
+  planned: number,
+): Gradual<PinMotion | undefined> {
   const glides: Array<Glide> = [];
   const hidden = new Set<FeatureLike>();
-  for (const cluster of after) {
+  for (let index = 0; index < after.length; index++) {
+    if (index % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
+    const cluster = after[index];
+    if (cluster === undefined) continue;
     const to = pointOf(cluster);
     if (to === undefined) continue;
     const pins = pinsOf(cluster);
@@ -119,6 +141,16 @@ export function planGlides<Pin>(
 }
 
 const UNSTARTED = Number.POSITIVE_INFINITY;
+
+// A plan made ahead, set to start with the first frame after `planned`.
+export const restarted = (motion: PinMotion, planned: number): PinMotion => ({
+  ...motion,
+  planned,
+  start: UNSTARTED,
+});
+
+// How far a glide is at `time`, eased, from 0 to 1.
+export const glideProgress = (motion: PinMotion, time: number): number => progress(motion, time);
 
 // Clusters that move from one spot to another without a zoom, as a spread opens or closes.
 export function moveGlides(glides: ReadonlyArray<Glide>, planned: number): PinMotion | undefined {
@@ -179,9 +211,8 @@ interface GlideSprite {
   blits: ReadonlyArray<DirectBlit> | null;
 }
 
-// Each glide's path box and z-sorted styles, made at its first frame and kept by its glides array,
-// which `startedAt` carries over: a frame then sorts and allocates nothing per pin.
-const sprites = new WeakMap<ReadonlyArray<Glide>, ReadonlyArray<GlideSprite>>();
+// A step pair can replay after a change of look. Keep styles for one run of its glide.
+const sprites = new WeakMap<PinMotion, ReadonlyArray<GlideSprite>>();
 const point = new Point([0, 0]);
 
 const extractBlits = (
@@ -232,7 +263,7 @@ const spritesOf = (
   motion: PinMotion,
   styleOf: (feature: FeatureLike) => Style | Array<Style> | undefined,
 ): ReadonlyArray<GlideSprite> => {
-  const made = sprites.get(motion.glides);
+  const made = sprites.get(motion);
   if (made !== undefined) return made;
   const next = motion.glides.flatMap((glide) => {
     const styles = styleOf(glide.feature);
@@ -249,7 +280,7 @@ const spritesOf = (
       },
     ];
   });
-  sprites.set(motion.glides, next);
+  sprites.set(motion, next);
   return next;
 };
 

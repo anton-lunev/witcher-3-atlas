@@ -1,0 +1,72 @@
+// What the pin scene asks of a graphics API. Grouping, glides and the atlas packer never see the
+// API, so a WebGPU backend would implement this interface and nothing else (docs/performance.md).
+
+export type TexelSource = HTMLCanvasElement | ImageBitmap | OffscreenCanvas;
+
+// Bytes per sprite at rest: to x, y (f32); left, top (f32, device px from the anchor); width,
+// height and the atlas texel x, y (u16); owner (u32, the cluster's index in its list); alpha, page (u8).
+export const STATIC_STRIDE = 32;
+// A gliding sprite adds where it glides from: x, y (f32).
+export const GLIDE_STRIDE = 40;
+// Floats per line: a x, y; b x, y (map units); half width (device px); premultiplied r, g, b, a.
+export const LINE_FLOATS = 9;
+// Atlas pages are square; up to four are bound at once.
+export const PAGE_SIZE = 2048;
+export const MAX_PAGES = 4;
+// The mask texture's row length, in owners.
+export const MASK_WIDTH = 4096;
+// An owner's mask byte: drawn, hidden while a glide runs, or hidden (the hovered cluster).
+export const MASK_GLIDE = 128;
+export const MASK_HIDDEN = 255;
+
+export type BufferKind = "static" | "glide" | "line";
+
+export interface GpuBuffer {
+  readonly kind: BufferKind;
+  readonly count: number;
+  readonly bytes: number;
+}
+
+export interface GpuMask {
+  readonly owners: number;
+}
+
+export interface Draw {
+  readonly buffer: GpuBuffer;
+  // A glide's eased progress, 0 to 1; 1 for sprites at rest.
+  readonly t: number;
+  readonly opacity: number;
+  // OpenLayers dims the combined layer, then draws its glides separately.
+  readonly composite?: object | undefined;
+  readonly snap: boolean;
+  readonly mask?: GpuMask | undefined;
+  // Whether owners marked MASK_GLIDE are hidden in this frame.
+  readonly glideHides?: boolean;
+}
+
+export interface ViewUniforms {
+  readonly centre: readonly [number, number];
+  readonly resolution: number;
+  readonly rotation: number;
+  // Device px.
+  readonly width: number;
+  readonly height: number;
+  readonly pixelRatio: number;
+}
+
+export interface SpriteBackend {
+  readonly canvas: HTMLCanvasElement;
+  // Bumped when a lost context comes back: every buffer, mask and page made before is gone.
+  readonly generation: number;
+  clearPages(): void;
+  writeAtlas(page: number, x: number, y: number, source: TexelSource): void;
+  createBuffer(kind: BufferKind, data: Uint8Array, count: number): GpuBuffer;
+  deleteBuffer(buffer: GpuBuffer): void;
+  createMask(): GpuMask;
+  // `flags` holds one byte per owner, padded to whole rows of MASK_WIDTH.
+  writeMask(mask: GpuMask, flags: Uint8Array): void;
+  deleteMask(mask: GpuMask): void;
+  draw(view: ViewUniforms, draws: ReadonlyArray<Draw>): void;
+  isLost(): boolean;
+  dispose(): void;
+}
