@@ -139,13 +139,13 @@ const definition = (parent: number, name: string, template: number): FixtureChun
   ],
 });
 
-// Encounter 1: the smith at stalls by day and in bed by night (`market`), in the ruins after a fact
-// (`after_fire`). Encounter 14: the peddler, one unnamed phase, no action point, while a fact is 0.
 function marketLayer(): Uint8Array {
   const imports: ReadonlyArray<FixtureImport> = [
     templateImport(SMITH),
     templateImport(PEDDLER),
     { path: STALLS_TREE, className: "CSpawnTree", flags: 0 },
+    // Reuse a non-merchant NPC for the encounter's stale copy of the stall armorer.
+    templateImport(BANDIT),
   ];
   const at = { transform: { position: { x: 20, y: -60, z: 2 } } };
   const chunks: ReadonlyArray<FixtureChunk> = [
@@ -157,7 +157,7 @@ function marketLayer(): Uint8Array {
         prop("tags", "TagList", ["fixture_market_encounter"]),
         prop("transform", "EngineTransform", at),
         prop("spawnTree", "ptr:ISpawnTreeBaseNode", { chunk: 3 }),
-        prop("creatureDefinition", "array:2,0,ptr:CEncounterCreatureDefinition", handles([2])),
+        prop("creatureDefinition", "array:2,0,ptr:CEncounterCreatureDefinition", handles([2, 26])),
       ],
     },
     /* 2 */ definition(1, "smith", 0),
@@ -262,6 +262,7 @@ function marketLayer(): Uint8Array {
     /* 23 */ entry(21, "smith", [25]),
     /* 24 */ factCondition("fixture_peddler_gone", 0, "EO_Equal"),
     /* 25 */ spawner(23, ["fixture_smith_ruins_ap"]),
+    /* 26 */ definition(1, "stall", 3),
   ];
   return writeResource({ chunks, imports });
 }
