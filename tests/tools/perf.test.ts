@@ -22,7 +22,47 @@ it("counts pins returning after a blank frame but ignores pins entering at the e
   ]);
   expect(result.compared).toBe(2);
   expect(result.popIns).toBe(1);
-  expect(result.samples).toEqual([{ frame: 1, ...pin, x: 180 }]);
+  // The first frame has no frame before it to follow glides in.
+  expect(result.samples).toEqual([{ frame: 1, time: 16, ...pin, x: 180, kind: "untracked" }]);
+});
+
+it("tells glide landings, covered spots, blinks and edge entries from bare pop-ins", () => {
+  const tile = { id: 1, x: 300, y: 200, w: 256, h: 256 };
+  const at = (x: number, y: number) => ({ x, y, w: 20, h: 20 });
+  const frame = (time: number, sprites: Array<ReturnType<typeof at>>) => ({
+    width: 600,
+    height: 400,
+    time,
+    tiles: [tile],
+    sprites,
+  });
+  const a = at(200, 200);
+  const result = countPopIns(
+    [
+      frame(0, [a, at(300, 150)]),
+      frame(16, [a, at(310, 150)]),
+      // A badge lands beside the gliding sprite; another pin appears with nothing moving near it.
+      frame(32, [a, at(320, 150), at(330, 170), at(100, 300)]),
+      // One more appears under a panel, and `a` misses a frame.
+      frame(48, [at(330, 150), at(330, 170), at(100, 300), at(450, 300)]),
+      frame(64, [a, at(330, 150), at(330, 170), at(100, 300), at(450, 300), at(60, 200)]),
+    ],
+    40,
+    (x) => x > 400,
+  );
+  expect(result.byKind).toEqual({
+    glide: 1,
+    edge: 1,
+    blink: 1,
+    covered: 1,
+    untracked: 0,
+    bare: 1,
+  });
+  expect(result.samples.find((sample) => sample.kind === "bare")).toMatchObject({
+    frame: 2,
+    x: 100,
+    y: 300,
+  });
 });
 
 it("reports contention per run even when the median load is quiet", () => {
