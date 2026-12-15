@@ -25,6 +25,8 @@ import { type LootWays, creatureCount, withoutQuestLoot } from "./loot-ways.ts";
 import { chooseLabel, distinctionLine, levelText, type RowWords } from "./row-label.ts";
 import type { RegionTotal } from "./sources.ts";
 import { useWhereElse } from "./WhereElse.tsx";
+import { autoLevelOf } from "./auto-level.ts";
+import { AutoLevelMark } from "./AutoLevelMark.tsx";
 
 const DIAGRAM = "crafting_schematic";
 
@@ -221,10 +223,17 @@ export function BrowseRowButton(props: {
   const worn = useAtomValue(equippedAtom(category ?? ""));
   const badgesId = useId();
   const detailId = useId();
+  const markId = useId();
+  const scale = props.catalog ? undefined : autoLevelOf(words.file, item.nameStringId);
   const distinction = distinctionLine(rowName.distinction, words, true);
   const title = distinction ? t("items.browse.distinctName", { name, distinction }) : name;
   const where = useWhereElse(props.current ? item.nameStringId : undefined, title, words);
-  const description = [gear && detailId, props.badges.length > 0 && badgesId, where?.id]
+  const description = [
+    scale && markId,
+    gear && detailId,
+    props.badges.length > 0 && badgesId,
+    where?.id,
+  ]
     .filter(Boolean)
     .join(" ");
   const row = (
@@ -255,10 +264,13 @@ export function BrowseRowButton(props: {
     >
       <ItemIcon icon={item.icon} />
       <span className="grid min-w-0">
-        <span
-          className={`${props.mapped ? LINE_TEXT : "w3-type-row"} ${QUALITY.get(item.quality ?? 1) ?? ""}`}
-        >
-          {name}
+        <span className="flex flex-wrap items-center gap-x-2">
+          <span
+            className={`${props.mapped ? LINE_TEXT : "w3-type-row"} ${QUALITY.get(item.quality ?? 1) ?? ""}`}
+          >
+            {name}
+          </span>
+          <AutoLevelMark level={scale} id={markId} />
         </span>
         <span id={detailId}>{props.children}</span>
         {props.badges.length === 0 ? null : (

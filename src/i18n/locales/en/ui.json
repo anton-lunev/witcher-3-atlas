@@ -364,6 +364,12 @@
     }
   },
   "items": {
+    "autoLevel": {
+      "word": "Auto-level",
+      "explainEverywhere": "Made at your level wherever you get it.",
+      "explainRange": "Found, it takes your level within levels {{from}}–{{to}}; bought, your level or up to 2 above.",
+      "explainBought": "A merchant sells it at your level or up to 2 above."
+    },
     "heading": "Where to get {{name}}",
     "headingRich": "Where to get <name>{{name}}</name>",
     "unnamed": "This item",

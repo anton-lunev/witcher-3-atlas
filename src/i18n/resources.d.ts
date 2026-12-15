@@ -327,6 +327,12 @@ export default interface Resources {
     },
     "items": {
       "account": "An account or platform reward, not found in the game world.",
+      "autoLevel": {
+        "explainBought": "A merchant sells it at your level or up to 2 above.",
+        "explainEverywhere": "Made at your level wherever you get it.",
+        "explainRange": "Found, it takes your level within levels {{from}}–{{to}}; bought, your level or up to 2 above.",
+        "word": "Auto-level"
+      },
       "browse": {
         "allCategories": "All categories",
         "allExpansions": "All expansions",

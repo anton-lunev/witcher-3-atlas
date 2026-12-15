@@ -36,6 +36,8 @@ import {
   type Worn,
 } from "../items/equipped-gear.ts";
 import { StatDifference } from "../items/StatDifference.tsx";
+import { autoLevelOf, cardAutoLevel } from "../items/auto-level.ts";
+import { AutoLevelCard, AutoLevelMark, mayAutoLevel } from "../items/AutoLevelMark.tsx";
 import { shownStat } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import { itemName, namedItemText, plainGameText, textOf } from "../data/names.ts";
@@ -558,6 +560,8 @@ export function ItemLine(props: {
   const quest = item?.questId;
   const ordinal = props.context?.ordinal;
   const owned = useOwnedLine(tips?.owned === false ? undefined : props.id);
+  const search = successOf(useOptionalDataAtom(mayAutoLevel(item?.category), searchAtom));
+  const scale = autoLevelOf(search, item?.nameStringId, tips?.stock === true);
   const place =
     ordinal === undefined
       ? t("catalog.itemIn", { name, section: props.section })
@@ -579,6 +583,7 @@ export function ItemLine(props: {
         >
           {name}
         </span>
+        <AutoLevelMark level={scale} />
       </span>
       {props.children}
       {owned === undefined ? null : <span className={`${LINE_TEXT} ${OWNED_MARK}`}>{owned}</span>}
@@ -967,6 +972,10 @@ export function ItemTip(props: {
     (props.item?.category && categoryName(browseCategory(props.item.category), t));
   const grade =
     textOf(strings, rarity) ?? (props.item && quality ? qualityName(quality, t) : undefined);
+  const autoLevelHere =
+    props.saved || !detail
+      ? undefined
+      : cardAutoLevel(detail.scaling, props.span ?? detail, tips?.stock === true);
   return (
     <div className="grid min-w-0 gap-2 wrap-anywhere">
       <div className="flex items-start gap-3">
@@ -975,6 +984,11 @@ export function ItemTip(props: {
           {props.secondary ? title : <PopoverTitle render={title} />}
           {kind && <span className={SUB_TEXT}>{plainGameText(kind)}</span>}
           {grade && <span className={SUB_TEXT}>{plainGameText(grade)}</span>}
+          {autoLevelHere ? (
+            <span className="pt-1">
+              <AutoLevelMark level={autoLevelHere} />
+            </span>
+          ) : null}
           {owned && <span className={OWNED_MARK}>{t("items.inYourSave", { owned })}</span>}
         </div>
         {/* Beside the name, so the two cards' stat rows start at one height. */}
@@ -982,6 +996,7 @@ export function ItemTip(props: {
           <h4 className={`ms-auto shrink-0 ${SECTION_HEADING}`}>{t("items.equipped")}</h4>
         ) : null}
       </div>
+      <AutoLevelCard level={autoLevelHere} />
       {path !== undefined && details === undefined ? (
         <p role="status">
           {isSettledFailure(detailsResult) ? t("catalog.detailsUnavailable") : t("catalog.loading")}
