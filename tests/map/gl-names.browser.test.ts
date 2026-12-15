@@ -91,7 +91,13 @@ const WORDS = ["Oxenfurt", "Crow's Perch", "Hanged Man's Tree", "Mire", "Blackbo
 const labelsOf = (pins: ReadonlyArray<AtlasFeature>, suffix = ""): ReadonlyMap<FeatureId, string> =>
   new Map(pins.map((pin, at) => [pin.id, `${WORDS[at % WORDS.length]} ${at}${suffix}`]));
 
-const mount = (pins: ReadonlyArray<AtlasFeature>, gl: boolean, resolution = 0.5, ratio = 1) => {
+const mount = (
+  pins: ReadonlyArray<AtlasFeature>,
+  gl: boolean,
+  resolution = 0.5,
+  ratio = 1,
+  render = true,
+) => {
   const target = document.createElement("div");
   target.style.cssText = `width:${SIZE}px;height:${SIZE}px;position:absolute;left:0;top:0`;
   document.body.append(target);
@@ -121,7 +127,7 @@ const mount = (pins: ReadonlyArray<AtlasFeature>, gl: boolean, resolution = 0.5,
   layer.on("change", restyle);
   const entry = { map, target, detach: gl ? attachGlPins(map) : () => {} };
   mounted.push(entry);
-  map.renderSync();
+  if (render) map.renderSync();
   return { map, target, layer, names };
 };
 
@@ -646,6 +652,28 @@ test("ordinary names yield to the player label's full OpenLayers obstacle", () =
   expect(canvasNames(canvas.map)).toEqual([]);
   expect(glAll(gl.map)).toEqual([]);
 });
+
+test.each([true, false])(
+  "a preselected name draws on the first frame and returns with its translation (GL %s)",
+  (gl) => {
+    const pin = feature("selected", "RoadSign", 0, 0);
+    const { map, layer, names } = mount([pin], gl, 1, 1, false);
+    const lit = names.group.getLayers().item(2)!;
+    setLayerSelection(layer, pin.id);
+    expect(canvasNames(map)).toEqual([pin.id]);
+    setLayerLabels(layer, new Map());
+    expect(lit.getVisible()).toBe(false);
+    expect(canvasNames(map)).toEqual([]);
+    setLayerLabels(layer, labelsOf([pin], " translated"));
+    expect(canvasNames(map)).toEqual([pin.id]);
+    names.group.setVisible(false);
+    expect(canvasNames(map)).toEqual([]);
+    names.group.setVisible(true);
+    expect(canvasNames(map)).toEqual([pin.id]);
+    setLayerSelection(layer, undefined);
+    expect(lit.getVisible()).toBe(false);
+  },
+);
 
 test("a selected name keeps its canvas side without replanning during a zoom", () => {
   const pin = feature("selected", "RoadSign", 0, 0);

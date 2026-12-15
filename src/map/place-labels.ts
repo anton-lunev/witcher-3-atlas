@@ -687,9 +687,17 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const under = layerOf("under");
   const over = layerOf("over");
   const lit = layerOf("lit");
+  // An empty canvas layer still costs a clear and a compose per frame (docs/performance.md, Lane 5).
+  const showLit = () => lit.setVisible(litSource.getFeatures().length > 0);
+  litSource.on("change", showLit);
+  showLit();
   syncSources();
   source.on("change", () => {
+    const hidden = !lit.getVisible();
     syncSources();
+    // OpenLayers snapshots visibility before the first pin build. Refresh the shared states
+    // through the root so a hidden parent still hides the newly populated name layer.
+    if (hidden && lit.getVisible()) lit.getMapInternal()?.getLayerGroup().getLayerStatesArray();
   });
   const invalidate = () => {
     version++;

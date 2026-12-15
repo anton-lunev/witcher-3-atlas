@@ -31,7 +31,7 @@ Use the same machine, build settings, dataset and flags. Build with `VITE_ATLAS_
 
 Two optional measurements add overhead. Leave them off for timing runs.
 
-- `PERF_POPIN=1` hooks `drawImage` on the main map's canvases (`tools/perf/popin.ts`) and adds `popIns` and `popInFrames` to each map scenario. The counter estimates motion from tiles shared by consecutive frames. It counts a sprite when both its current centre and its projected previous centre are more than 48 canvas pixels inside the map and no sprite was within 16 pixels of the previous centre. A frame with tiles but no sprites counts as a possible gap. Frames without a shared tile cannot be compared. `popInFrames` counts compared frame pairs. The log groups hits by sprite size, so overlapping pins or badges can mask a missing pin. Pans and throws should count 0. A zoom also counts the clusters that split or join at a step and glide apart, which a rigid fit cannot follow, so compare a zoom's count with the base build's rather than with 0. Each hit is also sorted by what lay before it, first match wins (`popInCovered`, `popInFade`, `popInGlide`, `popInBlink`, `popInEdge`, `popInUntracked`, `popInBare`): a panel or control over the spot; a sprite the GL layer draws while it fades in, a pin a level change showed; a sprite that moved against the map within 96 pixels in the last four frames, which is a glide landing or a group's badge where its members arrived; the same-sized sprite at the spot up to 12 frames earlier; a spot within 96 pixels of the view's edge; a frame before that shares no tile with its own predecessor, so its glides cannot be seen; and none of those. Only `popInBare` can be a pin that appears with nothing moving near it, and the log prints every hit but the glides. `PERF_POPIN_DUMP=<folder>` writes each gesture's frames and the covered spots there, and with `PERF_POPIN_SHOTS=1` also every frame the compositor shows, as a JPEG named by its page time, to look at the hits.
+- `PERF_POPIN=1` hooks `drawImage` on the main map's canvases (`tools/perf/popin.ts`) and adds `popIns` and `popInFrames` to each map scenario. The counter estimates motion from tiles shared by consecutive frames. It counts a sprite when both its current centre and its projected previous centre are more than 48 canvas pixels inside the map and no sprite was within 16 pixels of the previous centre. A frame with tiles but no sprites counts as a possible gap. Frames without a shared tile cannot be compared. `popInFrames` counts compared frame pairs. The log groups hits by sprite size, so overlapping pins or badges can mask a missing pin. Pans and throws should count 0. A zoom also counts the clusters that split or join at a step and glide apart, which a rigid fit cannot follow, so compare a zoom's count with the base build's rather than with 0. Each hit is also sorted by what lay before it, first match wins (`popInCovered`, `popInFade`, `popInGlide`, `popInBlink`, `popInEdge`, `popInUntracked`, `popInBare`): a panel or control over the spot; a partly transparent sprite on either path; a sprite that moved against the map within 96 pixels in the last four frames, which is a glide landing or a group's badge where its members arrived; the same-sized sprite at the spot within the previous 250 ms; a spot within 96 pixels of the view's edge; a frame before that shares no tile with its own predecessor, so its glides cannot be seen; and none of those. Only `popInBare` can be a pin that appears with nothing moving near it, and the log prints every hit but the glides. `PERF_POPIN_DUMP=<folder>` writes each gesture's frames and the covered spots there, and with `PERF_POPIN_SHOTS=1` also every frame the compositor shows, as a JPEG named by its page time, to look at the hits.
 - `PERF_KEEP_TRACE=1` keeps the trace of each profiled scenario next to its CPU profile. `node tools/perf/categorize.ts <profile> <dist>` sorts the profile's time into the map's buckets (canvas draw, quest objectives, labels, glides, recluster, tiles, …) and the trace's main-thread time by event, which shows image decoding (`Decode Image`, `Decode LazyPixelRef`) the profile cannot attribute. Build with `ATLAS_SOURCEMAP=1` first.
 
 ## Reading the report
@@ -168,7 +168,7 @@ A second WebGL2 layer, `GlQuestLayer` (`src/map/gl/quests.ts`), draws the quest 
 - **Parts.** `markParts` (`src/quests/objective-layer.ts`) returns the styles the objective layer's style function draws, each with its role (shape, glow, pin, mark, badge). Images are rasterised through Canvas2D at their device size, as the pins' are (`src/map/gl/templates.ts`, shared with the pin layer), into the layer's own atlas of up to four pages of 1024 × 1024 texels (4 MiB each). The circles are drawn by a distance-field shader, a fill and a line, dashed from angle 0 anticlockwise with round caps, their centre and rim snapped to OpenLayers' half-pixel grid (`SIMPLIFY_TOLERANCE`), so a conditional search area's dashes fall where OpenLayers draws them. A mark's parts are drawn in OpenLayers' order: circles, then images by style z-index, marks by feature uid.
 - **Built per nudge step, ahead.** A build made in idle time holds the marks within 1.5 views of the view's centre either way at one resolution. A build made in a frame of a zoom or a landing holds only the view, its 100 px buffer and a quarter view more (`FRAME_MARGIN`); the next idle slices make the resting view's build again at 1.5 views, so a pan rarely needs another. A pan that leaves its build makes the next at 1.5 views. Nudging a start is the costly part: in the first measurement, frame builds at 1.5 views (about nine times the visible area) spent about 1 s of buttons-low-dense in `nudgedPoint` and cost up to 39% more script than main. The steps the nudge rule uses in a zoom (a quarter octave each, an octave either way) are built in idle slices (`whenIdle`, 32 marks between checks) and uploaded, ten kept. A wheel or button zoom lands on a step's own resolution and draws the step's build; the nudge cache keeps twelve spots per start, so idle work can reuse spots across builds. Pointer and keyboard queries use the last drawn frame, including a glide's interpolated position and departing pins until their opacity reaches zero. While the map moves, a build made before the pins regrouped stays valid, as OpenLayers keeps the objective layer's replay through a nudge step (`ZoomFrozenLayer` with the nudge step as its regroup key): the pins change groups on the same quarter-octave grid, and a key with their group revision made the first measurement rebuild the marks in nearly every frame of a zoom (pinch-mid-dense 28% and buttons-low-dense 42% more script than main). At rest a build for other groups is made again, since the nudges follow the groups.
 - **Fades.** A part that a new build adds fades in from its first frame over 150 ms (`QUEST_FADE_MS`); a part it drops fades out at rest and holds while the map moves. Parts are matched by the marker (quest, source, kind, floor, spot) and their role, so a new save or a new tracked quest that changes a mark's look swaps it at once. The main build's buffer draws with a mask (`MASK_HIDDEN`) over the sprites fading in; the fading parts draw from their own small buffers at their opacity. The first build of a map, and reduced motion, show at once.
-- **Glides.** A part that the new build draws at another spot than the drawn one, a start moved aside or back as the zoom crosses a nudge step, glides from where it is drawn to its new spot over 120 ms (`GLIDE_MS`), with OpenLayers' `easeOut`, from its own buffer of glide records (40 bytes, the start too); the main buffer masks it meanwhile. Before, the start jumped up to about 90 px in one frame of a zoom, which the pop-in counter and lane 3's captures took for a start that appears or goes (Mulbrydale, wheel-high-dense). The canvas path, the fallback, still jumps.
+- **Glides.** A part that the new build draws at another spot than the drawn one, a start moved aside or back as the zoom crosses a nudge step, glides from where it is drawn to its new spot over 120 ms (`GLIDE_MS`), with OpenLayers' `easeOut`, from its own buffer of glide records (40 bytes, the start too); the main buffer masks it meanwhile. Before, the start jumped up to about 90 px in one frame of a zoom, which the pop-in counter and lane 3's captures took for a start that appears or goes (Mulbrydale, wheel-high-dense). The canvas path, the fallback, glides too since lane 5: the objective layer's style eases a start's geometry over the same 120 ms from where the build before drew it, and builds its replay again in every frame of the glide (`src/quests/objective-layer.ts`, `glideStart`).
 - **Invalidation.** The objective layer's mark revision (markers, art, tokens), its focus revision (chosen quest, hovered start, journal objectives), the pins' group revision, the language, the rasteriser's key (atlas and context generation, ratio, loaded images), the rotation and the view's limits key every build. The layer's opacity (the item view's 0.3) composes through the same temporary texture as the pins, so overlapping marks dim together.
 - **Context loss and fallback.** A lost context unsets `GL_DRAWS_QUESTS`, and OpenLayers draws the marks until the context comes back. An atlas that fills twice hands the marks to OpenLayers for the map's lifetime. Without WebGL2 or with `?pins=canvas`, no quest layer is made.
 - **Pop-in counter.** The layer hands its draws to the harness's `GlProbe` as the pins' layer does; its fading groups draw with `fade` below 1 and its main buffer masks what fades in or glides, so the counter files a fading mark under `fade`.
@@ -214,7 +214,7 @@ At rest the GL marks match main's within edge pixels, 1440 × 900, `node tools/p
 
 The 4× crops of a start, the selected start's glow and a tracked quest's objectives with their level badges show no difference by eye.
 
-**What is left on OpenLayers' canvas.** By layer (`src/map/layer-order.ts`): the base tiles and the mirror layer under them (z −1), the player marker and its label (z 20.75) and the hovered or selected name (z 23, `HIGHLIGHT_LABEL_LAYER_Z`). Lane 5 takes the player marker and label, the hovered or selected name, and routing; the tiles stay with OpenLayers.
+**What is left on OpenLayers' canvas.** By layer (`src/map/layer-order.ts`): the base tiles and the mirror layer under them (z −1), the player marker and its label (z 20.75) and the hovered or selected name (z 23, `HIGHLIGHT_LABEL_LAYER_Z`). Lane 5 measured the player marker and the lit name and kept them on the canvas (below, Lane 5); the map has no routes. The tiles stay with OpenLayers.
 
 ## GL renderer, lanes 1–5
 
@@ -224,7 +224,7 @@ The map's canvas drawing moves to WebGL2 in five lanes:
 2. Place names on GL, fading in over about 150 ms after a zoom lands: the section above.
 3. Indoor plans and level badges on GL.
 4. Quest markers on GL.
-5. Routing, the agent bridge, and a pixel-diff screenshot test in CI.
+5. The layers left on the canvas measured, the canvas fallback's start glide, the agent bridge checked, a pixel-diff screenshot test in CI, the pop-in counter, and the final comparison: the Lane 5 section below. The map draws no routes, so there was nothing to move for them.
 
 ### Lane 3: indoor plans and level badges, 2026-12-15
 
@@ -252,7 +252,7 @@ Measured on the real extract (Velen·Novigrad), harness defaults (4× CPU, Fast 
 | floor-2 | 207.4 | 247.8 | 12 | 13 | | | | |
 | floor-3 | 194 | 249.6 | 11 | 13 | | | | |
 
-The middle zoom, where lane 1 left pinch and wheel with default filters 1–4% over main, now costs 22–26% less script than main and drops fewer frames; with default filters every zoom through the plans' limits makes a quarter of main's lists. With All containers on the idle work stays near main's: there a landing across a plan's limit hides or shows the pins on the plans' other levels, which changes the groups, so the layer's new pin set is grouped and listed ahead once (pin sets are kept by content, so zooming back reuses it). The badge changes that made main rebuild every kept list cost nothing in lists now. A floor click costs 25–55 ms more script: the new level's pictures are uploaded and mipmapped in that frame, where the canvas decoded them lazily; the drop counts are the same. At the closest zoom lane 3 spends more idle time (pinch 171 ms against 45, wheel 350 against 229) and pinch 14% more script, dropping as many frames; that is not explained yet and is left for lane 5 to profile.
+The middle zoom, where lane 1 left pinch and wheel with default filters 1–4% over main, now costs 22–26% less script than main and drops fewer frames; with default filters every zoom through the plans' limits makes a quarter of main's lists. With All containers on the idle work stays near main's: there a landing across a plan's limit hides or shows the pins on the plans' other levels, which changes the groups, so the layer's new pin set is grouped and listed ahead once (pin sets are kept by content, so zooming back reuses it). The badge changes that made main rebuild every kept list cost nothing in lists now. A floor click costs 25–55 ms more script: the new level's pictures are uploaded and mipmapped in that frame, where the canvas decoded them lazily; the drop counts are the same. At the closest zoom lane 3 spends more idle time (pinch 171 ms against 45, wheel 350 against 229) and pinch 14% more script, dropping as many frames; lane 5 explains it (below, Lane 5, Closest-zoom idle work).
 
 Level picker clicks on the largest multi-level plan, default filters, 4× CPU (scratch probe, counters read 3 s after each click): a click that only changes level badges makes no list (main: 23, every step again), and its badge buffers take under 1 ms; a click that hides or shows pins makes 23 lists in both builds (23–51 ms of listing, 100–170 ms of idle slices), as the groups change.
 
@@ -284,6 +284,7 @@ Pop-ins through the plans' zoom limits, one pass of each build with `PERF_POPIN=
 | wheel-high-dense | lane 3 | 153 | 90 | 0 | 52 | 24 | 1 | 0 | 0 | 13 |
 | buttons-high-dense | main | 122 | 89 | 0 | 62 | 7 | 0 | 1 | 2 | 17 |
 | buttons-high-dense | lane 3 | 150 | 85 | 0 | 43 | 9 | 0 | 12 | 0 | 21 |
+
 No hit is a fade: in these gestures no landing showed a pin a level had hidden. With default filters lane 3 has as many bare hits as main or fewer. With All containers on the bare hits are container pins (83 × 92 with their glow) and 18 × 18 badges in pairs, as on main, at frames where a split's glide ends within one long frame; their count moves by a factor of two between single runs of the same build, so a difference there needs more rounds than this pass. A first pass uploaded all arrived plan textures in one frame at rest and had 31 bare hits in wheel-high-dense against main's 5, the landing frames running long while the pins glide; uploads are now held to a megatexel a frame at rest too, which brought it to 13.
 
 The dense difference checked over three interleaved rounds after the merge with lane 2 (main `916e84f2` against this branch, `PERF_POPIN_SHOTS=1`, pinch-mid, buttons-mid and wheel-high with All containers): 113 bare hits in 1553 frames against main's 115 in 1498, so the single-pass doubling did not repeat. Per 100 frames, main then lane 3: splits that end within one long frame 3.60 and 3.54; tile-fit drift 2.07 and 2.32; level badges drawn again in place with no visible change in the shots 1.27 and 1.16; quest starts 0.53 and 0.26; other 0.20 and 0. The quest starts are the framed C, M, S and T letters by a start's "!", on the OpenLayers quest layer above the GL canvas, not plan entrances: in both builds a start appears whole at a frame where no marker changes, and its cause is still open. Indoor markers that a level change shows now fade in (docs/ui.md section 6.17).
@@ -334,3 +335,136 @@ At rest against main, `tools/perf/gl-shots.ts` and `tools/perf/gl-quest-shots.ts
 
 - *Quest marks in a zoom.* The nudge rule (docs/ui.md 7.2) moves starts aside once per quarter octave, and a wheel zoom from the closest to the farthest zoom crosses about 13 of them, so a fast zoom makes a build in most of its frames (20–50 ms each with the starts in view). Idle time between zooms builds four steps either way ahead, but a zoom across the whole range goes past them, and the scenario's zooms follow each other about a second apart. Making these frames cheap needs either a cheaper nudge (one pass over the groups near the view per step instead of a search per start) or a rule that nudges less often in a fast zoom, which changes how the starts move.
 - *Landings that change indoor levels.* A landing that shows or hides a plan's level regroups the pins twice in that frame (the zoom step's own grouping, then the level change at `moveend`) and renders the region page again for the new levels (`shownLevelsAtom` is read by `Region` and `useIndoorFloor`), 230–420 ms a landing in wheel-low-dense. Folding it into one would need the shown levels known before the landing frame is drawn, and the page's quest markers and Go inside moved out of the region page's render.
+
+### Lane 5: what stays on the canvas, the look test and the final comparison, 2026-12-15
+
+**The player marker and the lit name stay on OpenLayers' canvas.** Their cost was measured on the real extract in the GL build (scratch probe that times the two layers' renderers, `prepareFrame`, `renderFrame` and `renderDeferred`, and the map's whole `renderFrame_`; Velen·Novigrad at the middle zoom, 4× CPU, three pans of 30 moves and four wheel bursts of 8 ticks; three runs, which agreed within 10%):
+
+| Case | Gesture | Player marker, ms per frame | Lit name, ms per frame | Whole map frame, ms |
+|---|---|---:|---:|---:|
+| A save's marker shown and a name lit | pan | 0.36–0.39 | 0.33–0.34 | 3.3 |
+| A save's marker shown and a name lit | wheel | 0.27–0.29 | 0.60–0.65 | 4.8 |
+| Both layers empty, before lane 5 | pan | 0.12–0.14 | 0.09–0.10 | 2.7 |
+| Both layers empty, before lane 5 | wheel | 0.09–0.11 | 0.07 | 3.5 |
+| Both layers empty, hidden (lane 5) | pan | 0 (not called) | 0 (not called) | 2.5–2.9 |
+| Both layers empty, hidden (lane 5) | wheel | 0 (not called) | 0 (not called) | 3.7 |
+
+At 4× CPU a shown marker and a lit name together take 0.7–0.9 ms of a frame, about a fifth of what the map spends in it, or about 0.2 ms unthrottled; each is one feature. Drawing them on GL would add a third GL path for two one-feature layers with their own rules: the player's arrow turns with the save's yaw and shares one declutter obstacle with its label, the place names keep off both, and the lit name tries four sides until it clears the panels and the player, and must stay above the quest marks' canvas (z 22) while the player stays under it. That is the risk of a look regression for at most 0.2 ms a frame, so both stay. Most of the time neither shows anything: an empty OpenLayers vector layer still clears and composes its canvas in every frame, so lane 5 hides each layer while its source is empty (`src/saves/player-layer.ts`, `src/map/place-labels.ts`), and OpenLayers then skips it.
+
+**The canvas fallback glides quest starts too.** See GL quest marks, Glides, above; `docs/ui.md` section 7.2. Hover, clicks and the N walk read the last painted positions from `glidingStarts` in `src/quests/objective-layer.ts`. A new zoom starts from those positions. The browser test compares hits and the first N stop with the OpenLayers replay between frames, after a reversal and with reduced motion. A separate test brings a start back into view after a frame with no starts.
+
+**The agent bridge with GL drawing.** The bridge's tools (`src/agent.ts`) act through UI SDK parts, search, cards, the journal and the URL, never the map canvas, so where the marks are drawn does not change them, and no map control is drawn on GL. A browser test opens the fixture with WebGL2 drawing the pins and the quest marks (two GL canvases, bytes on the card), then, as an agent, chooses a pin and its name through search and reads the card and the URL back, and opens a quest and reads its journal entry (`tests/agent/agent.browser.test.tsx`).
+
+**GL look test.** `e2e/gl-look.spec.ts` runs in CI with the other end-to-end tests, on the fixture build: for each view it opens the map with the GL layers (and checks that two WebGL2 canvases draw), then with `?pins=canvas` (and checks that none do), waits until two screenshots in a row are alike, and counts the device pixels where a channel differs by more than 24 of 255, inside the map between the side panel and the overview (540 × 800 CSS px), with every element but the map's canvases hidden. Views: pins, plans, names and quest marks at 0.5 m per px; a chosen cave's plan under its pins; groups with counts and level badges at 2 m per px; the save's player marker and label, close and farther out among quest starts; a selected pin's glow and lit name; a hovered group; and a hover spread with its leader lines, each at device pixel ratios 1 and 2. The test checks the device pixel ratio and loads the atlas font before comparing screenshots. Both hover views wait for a hit and a change in a settled 80 × 80 CSS px crop around the pointer. The group must open a card with three rows. The spread must move the pins away from the stationary pointer.
+
+Clean runs differ by 5–12 px at ratio 1 and 8–19 px at ratio 2 (edge pixels where Canvas2D's and the shader's smoothing round apart). The limits of 40 and 80 px leave about three to four times the measured noise. The spread allows 260 and 96 px because the GL line shader and Canvas2D smooth diagonal leader lines differently. Clean runs measured 221 and 56 px, leaving about 40 px for other differences at either ratio. Each kind of regression was built on purpose into a fixture build and run (device px at ratios 1 and 2):
+
+| Break | Views over the tolerance |
+|---|---|
+| Plans drawn over the pins (`scene.ts` draw order) | pins, plans, names and quest marks 60 / 190; chosen cave 145 / 540; selection glow 60 / 190 |
+| Quest marks' canvas under the player marker (z-index) | player marker among marks 167 / 619 |
+| Names not drawn | 14 of the 16 runs, 1,213–4,086 px |
+
+The selection glow's view stayed at 12 / 8 without the GL names: its lit name is on the canvas, and no other name is in that view. The production build carries no pin probe since lane 4's review, so the hover views use the fixture's pin spots in CSS px; the 16 runs pass in about 70 s.
+
+**Pop-in counter** (`tools/perf/popin.ts`):
+
+- A blink, a sprite missing for some frames and back at the same spot, is looked for within 250 ms (`BLINK_MS`) instead of 12 frames, so a slow run and a fast one judge the same gap alike: at 60 Hz a 12-frame look-back was 200 ms, and in a run of 40 ms frames it was half a second.
+- A sprite drawn fully transparent is left out, on both paths: the canvas hook reads `globalAlpha`, the GL probe reads the sprite’s own opacity, the draw’s fade and alpha, the mask’s fade level and the final layer opacity, including composited layers. A partly transparent sprite counts as a fade (`popInFade`), including a permanently dimmed sprite. This classification alone cannot establish whether it was animating. Before, a name fading in on the canvas was a bare hit.
+- The tile fit, which follows the view from frame to frame, now places a tile by its whole image when OpenLayers draws it in a clip rect where two zoom levels overlap, and fits the scale over all shared tiles (least squares), with the offsets as medians. The clip rects had made the fit drift by a few pixels, and every pin at rest then counted as moved. A slow zoom of 30 frames with every tile in alternating clip rects gave 24 false hits before and none now.
+- OpenLayers also draws a tile into empty clip rects (zero wide or high); those draw nothing and are skipped. The first pop-in pass of the final comparison placed them as whole tiles, which put a second, wrong copy of the tile in the frame and broke the fit: buttons-mid-default then counted 103–165 bare hits in three passes of the GL build, against 3–4 with the old counter on the same build and 4 with the fix.
+- Three tests cover these (`tests/tools/perf.test.ts`); each fails on the counter before the change, and the clip-rect test fails without the empty-rect fix (16 false hits).
+
+**Closest-zoom idle work.** Lane 3's table had pinch-high-default at 171 ms of idle work against main's 45 and wheel-high-default at 350 against 229. Traced on the real extract, at 4× CPU:
+
+- The pinch's extra is not the pinch's. At the closest zoom the first grouping and listing ahead after the page loads runs for about 7 s (24 lists, 225 ms of idle slices). The harness starts the gesture 1.5 s after the network is quiet, so most of that work lands inside the gesture's window. Started after it ends, the same pinch makes no list and spends 41 ms planning glides.
+- The wheel's extra is a pin set. The wheel's zoom out crosses the indoor plans' zoom limit, where the plans' pins on other levels show or hide, so the visible pins change (1003 to 1025 at Novigrad) and the layer's new pin set is grouped, listed and planned once: 23 steps, 1.5–5 ms each to group, 23 lists and 156 ms of idle slices in all. The later crossings find the set kept and group nothing. Main did not change the pin set there, as it did not hide those pins by zoom.
+
+Both run in idle slices of 8 ms, between notches and off the frames, so they are left as they are.
+
+**Final comparison, 2026-12-15.** Measured on the real extract (Velen·Novigrad, game build 5.0.0.1145604) with the harness's defaults (4× CPU, Fast 4G, ANGLE D3D11 on an RTX 3080, port 5091, one browser at a time). Before is `0d0834a9`, stage 1 only, with no GL drawing; after is this branch at `1e407be9`, built with `VITE_ATLAS_PERF=1`. Every map scenario, one run each, three interleaved rounds, medians; the machine was 28–64% busy, median 33%. Pop-ins are `popInBare` + `popInUntracked`, with `popInFade` in brackets, from one extra pass of each build with `PERF_POPIN=1` and the fixed counter. `fling-high-default` and `fling-high-all` time out in the harness at the closest zoom (`page.waitForFunction`, 60 s) in most runs of both builds, so their rows lack a before median and the totals leave them out.
+
+| Scenario | Script ms, before | Script ms, after | Dropped, before | Dropped, after | Pop-ins, before | Pop-ins, after |
+|---|---:|---:|---:|---:|---:|---:|
+| pan-low-default | 1826.2 | 625.9 | 18 | 12 | 1+0 (fade 0) | 0+0 (fade 0) |
+| fling-low-default | 1348.9 | 576.3 | 8 | 4 | 2+0 (fade 0) | 0+0 (fade 0) |
+| pinch-low-default | 2115.8 | 1314.1 | 50 | 5 | 8+31 (fade 0) | 14+8 (fade 41) |
+| wheel-low-default | 2628 | 2011.2 | 92 | 32 | 42+0 (fade 0) | 15+0 (fade 53) |
+| buttons-low-default | 2665 | 1807.1 | 113 | 40 | 29+22 (fade 0) | 11+0 (fade 33) |
+| flyto-low-default | 486.5 | 409.8 | 22 | 20 | 1+0 (fade 0) | 0+0 (fade 0) |
+| pan-mid-default | 853.7 | 576.9 | 3 | 2 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-mid-default | 810.3 | 708.2 | 11 | 12 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pinch-mid-default | 1777.3 | 1548.3 | 39 | 25 | 6+0 (fade 7) | 3+0 (fade 0) |
+| wheel-mid-default | 1911.8 | 1402.4 | 50 | 21 | 8+0 (fade 3) | 7+0 (fade 0) |
+| buttons-mid-default | 2531.6 | 1633.1 | 102 | 29 | 24+0 (fade 0) | 3+0 (fade 28) |
+| flyto-mid-default | 509.6 | 403.5 | 25 | 19 | 0+0 (fade 0) | 1+0 (fade 0) |
+| pan-high-default | 786.8 | 757.4 | 13 | 10 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-high-default | – | 806.8 | – | 13 | 0+0 (fade 0) | – |
+| pinch-high-default | 1029 | 1099.4 | 15 | 13 | 0+0 (fade 4) | 0+0 (fade 0) |
+| wheel-high-default | 1671.5 | 1428.7 | 47 | 24 | 11+0 (fade 14) | 8+0 (fade 0) |
+| buttons-high-default | 1701.5 | 1255.9 | 54 | 27 | 10+0 (fade 7) | 3+0 (fade 0) |
+| flyto-high-default | 450.1 | 482.1 | 21 | 23 | 1+0 (fade 0) | 0+0 (fade 0) |
+| pan-low-all | 1887.7 | 605.9 | 9 | 2 | 1+0 (fade 0) | 0+0 (fade 0) |
+| fling-low-all | 1356.3 | 601.6 | 6 | 3 | 2+0 (fade 0) | 0+0 (fade 0) |
+| pinch-low-all | 2046.1 | 1358.5 | 50 | 4 | 2+33 (fade 0) | 14+9 (fade 41) |
+| wheel-low-all | 2708.3 | 2019.9 | 99 | 31 | 43+0 (fade 0) | 14+0 (fade 55) |
+| buttons-low-all | 2682.2 | 1915.6 | 114 | 46 | 35+22 (fade 0) | 9+0 (fade 38) |
+| flyto-low-all | 473.2 | 386.2 | 21 | 19 | 1+0 (fade 0) | 0+0 (fade 0) |
+| pan-mid-all | 844.4 | 562.8 | 2 | 1 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-mid-all | 816 | 661.5 | 10 | 11 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pinch-mid-all | 1753 | 1551.9 | 41 | 25 | 4+0 (fade 7) | 3+0 (fade 0) |
+| wheel-mid-all | 1894 | 1365.3 | 53 | 19 | 8+0 (fade 4) | 6+0 (fade 0) |
+| buttons-mid-all | 2572.1 | 1693.5 | 110 | 36 | 47+3 (fade 0) | 6+0 (fade 20) |
+| flyto-mid-all | 499.1 | 399.7 | 23 | 18 | 1+0 (fade 0) | 1+0 (fade 0) |
+| pan-high-all | 768.4 | 775.9 | 10 | 10 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-high-all | – | 743.2 | – | 11 | – | – |
+| pinch-high-all | 994.8 | 1054.6 | 15 | 10 | 0+0 (fade 4) | 0+0 (fade 0) |
+| wheel-high-all | 1553.8 | 1442 | 43 | 21 | 13+0 (fade 15) | 8+0 (fade 0) |
+| buttons-high-all | 1833 | 1250.2 | 59 | 29 | 0+0 (fade 7) | 8+0 (fade 0) |
+| flyto-high-all | 446.1 | 468.6 | 21 | 22 | 1+0 (fade 0) | 0+0 (fade 0) |
+| pan-low-dense | 2697.4 | 675.8 | 47 | 6 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-low-dense | 1787.1 | 826 | 48 | 4 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pinch-low-dense | 4111.6 | 3310.2 | 221 | 50 | 1+24 (fade 0) | 7+7 (fade 27) |
+| wheel-low-dense | 5246.1 | 3816.3 | 295 | 101 | 83+0 (fade 1) | 70+0 (fade 51) |
+| buttons-low-dense | 4818.2 | 3316.5 | 278 | 131 | 37+23 (fade 0) | 7+0 (fade 24) |
+| flyto-low-dense | 529.1 | 487.6 | 31 | 24 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pan-mid-dense | 1486.2 | 597.5 | 8 | 3 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-mid-dense | 1276 | 790.1 | 17 | 12 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pinch-mid-dense | 3151.8 | 3184.8 | 129 | 65 | 14+0 (fade 1) | 8+0 (fade 0) |
+| wheel-mid-dense | 3292 | 3241.2 | 136 | 90 | 10+0 (fade 1) | 14+0 (fade 0) |
+| buttons-mid-dense | 4790.5 | 2798.3 | 262 | 104 | 86+1 (fade 0) | 15+2 (fade 3) |
+| flyto-mid-dense | 549.9 | 475.4 | 33 | 21 | 1+0 (fade 0) | 1+0 (fade 0) |
+| pan-high-dense | 970.6 | 801.1 | 14 | 13 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-high-dense | 813.9 | 787.1 | 16 | 12 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pinch-high-dense | 1275.3 | 1881.4 | 26 | 12 | 0+0 (fade 2) | 0+0 (fade 0) |
+| wheel-high-dense | 2685.1 | 2922.3 | 114 | 68 | 32+0 (fade 5) | 28+0 (fade 0) |
+| buttons-high-dense | 3076.4 | 1975.2 | 135 | 75 | 10+0 (fade 2) | 13+0 (fade 0) |
+| flyto-high-dense | 489.3 | 513.9 | 23 | 25 | 1+0 (fade 0) | 0+0 (fade 0) |
+| pan-low-tracked | 1244.6 | 553.9 | 4 | 3 | 2+0 (fade 0) | 0+0 (fade 0) |
+| fling-low-tracked | 947.8 | 519.1 | 3 | 3 | 4+0 (fade 0) | 0+0 (fade 0) |
+| pinch-low-tracked | 1537.6 | 883 | 8 | 3 | 7+7 (fade 0) | 10+7 (fade 10) |
+| wheel-low-tracked | 2066.9 | 1363.4 | 53 | 17 | 6+0 (fade 0) | 3+0 (fade 4) |
+| buttons-low-tracked | 2022.2 | 1103.8 | 62 | 15 | 11+3 (fade 0) | 8+0 (fade 8) |
+| flyto-low-tracked | 386.5 | 310.9 | 17 | 13 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pan-mid-tracked | 681.9 | 554.6 | 1 | 2 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-mid-tracked | 530.3 | 513.8 | 2 | 2 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pinch-mid-tracked | 1443.5 | 1260.7 | 18 | 13 | 2+1 (fade 3) | 0+1 (fade 2) |
+| wheel-mid-tracked | 1442.2 | 1161.6 | 24 | 17 | 4+0 (fade 2) | 0+0 (fade 2) |
+| buttons-mid-tracked | 2126.2 | 1081.1 | 62 | 15 | 7+0 (fade 0) | 7+0 (fade 5) |
+| flyto-mid-tracked | 363.4 | 323.3 | 17 | 14 | 1+0 (fade 0) | 0+0 (fade 0) |
+| pan-high-tracked | 617.7 | 559.3 | 8 | 1 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-high-tracked | 479.2 | 452.4 | 8 | 1 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pinch-high-tracked | 772 | 672 | 10 | 1 | 0+0 (fade 0) | 0+0 (fade 0) |
+| wheel-high-tracked | 1292.8 | 1071.4 | 31 | 13 | 12+0 (fade 53) | 0+0 (fade 2) |
+| buttons-high-tracked | 1236.5 | 1009.1 | 33 | 10 | 1+0 (fade 2) | 3+0 (fade 1) |
+| flyto-high-tracked | 411.9 | 352.3 | 20 | 16 | 1+0 (fade 0) | 0+0 (fade 0) |
+
+Over every scenario with both medians, script falls from 112.9 s to 82.3 s (−27%) and dropped frames from 3,583 to 1,600 (−55%). Pans and throws at the farthest zoom take a quarter to a half of the script, and no pan or throw pops anything in. Every pinch, wheel and button zoom drops fewer frames, 8–87% as many as before. Bare and untracked pop-ins fall from 634 + 170 to 328 + 34. What the counter files as fades (448 against 144) are the names, type marks and indoor markers that now fade in instead of appearing whole. Script went up at the closest zoom: pinch-high-dense from 1,275 to 1,881 ms and wheel-high-dense from 2,685 to 2,922 ms, each dropping fewer frames (26 to 12, 114 to 68), and pinch-high-default, pinch-high-all and the fly-tos that end at the closest zoom by 5–7%. That is the grouping and listing ahead at the closest zoom (Closest-zoom idle work, above), run in idle slices off the frames.
+
+At rest (`tools/perf/gl-shots.ts`, 1440 × 900, before against after): at ratio 1 the closest zoom differs in 0.005% of its pixels, the middle zoom 0.13% (0.088% with All containers), a selected pin 0.088%, a hovered group 0.087%, a spread 0.069% and the names 0.015%. The farthest zoom differs in 1.5% (0.56% with All containers): since lane 1 (`a826394d`, `docs/ui.md` 7.2) signposts and harbours are drawn above the groups, where stage 1 drew some groups over them.
+
+### The GL renderer, closing summary
+
+The map draws its pins, groups and glides (lane 1), place names (lane 2), indoor plans and level badges (lane 3) and quest marks (lane 4) with WebGL2, in two canvases inside OpenLayers: `GlPinsLayer` at the pins' z-index (18.5), with the plans, pins and names, and `GlQuestLayer` at the quest marks' (22), so the player marker (20.75) stays between them. OpenLayers keeps the view, the interactions, the tiles, the sources and the styles: each GL layer reads the styles OpenLayers would draw and draws them at the same pixels, and hit tests, hover, the N walk and the agent tools read the sources and the last drawn frame, never a canvas. The work moved off the frames: every zoom step's groups, lists and glides are made ahead in idle slices of 8 ms and kept per pin set, names are placed at rest, quest marks are built per nudge step ahead, and a frame of a gesture sets uniforms or draws lists made before. What a zoom changes no longer pops: pins glide, names, type marks and indoor markers fade in over 150 ms, and quest starts glide when a nudge step moves them, on GL and on the canvas fallback alike.
+
+Without WebGL2, after a lost context, after an atlas that fills twice, or with `?pins=canvas`, OpenLayers draws everything as before, and `e2e/gl-look.spec.ts` holds the two paths to the same look in CI. Two one-feature layers stay on the canvas, the player marker and the hovered or selected name, at about 0.2 ms a frame when shown and nothing when empty; the tiles stay with OpenLayers. The diagnostics (`GlStats`, the pin, name and pop-in probes) are only in development builds and builds with `VITE_ATLAS_PERF=1`.
