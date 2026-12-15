@@ -12,6 +12,7 @@ import {
 } from "../../src/data/item-details.ts";
 import {
   type AbilityStat,
+  type CatalogItem,
   type ItemCraft,
   ItemDetailsFile,
   type ItemFacts,
@@ -280,8 +281,7 @@ interface ItemDetailsBuilt {
   readonly browse: ReadonlyMap<string, BrowseFacts>;
 }
 
-/** The facts the Items tab filters a catalogue row by: its required level and its set. */
-export type BrowseFacts = Pick<ItemFacts, "level" | "levelMax" | "setTag">;
+export type BrowseFacts = Pick<CatalogItem, "level" | "levelMax" | "setTag" | "scales">;
 
 /**
  * Writes the tooltips of `items` (item names) in `ITEM_DETAIL_SHARDS` files, an item in the
@@ -314,11 +314,19 @@ export function buildItemDetails(
     const marking = contextOf(name);
     const facts = itemFacts(marking, index, item, multiplied, sets);
     if (facts === undefined) continue;
-    if (facts.level !== undefined || facts.setTag !== undefined) {
+    // `merchants` is an `AutogenUseLevelRange` item: found, it is held to its level range.
+    const scales =
+      facts.scaling === undefined
+        ? undefined
+        : facts.scaling.where === "everywhere"
+          ? ("everywhere" as const)
+          : ("range" as const);
+    if (facts.level !== undefined || facts.setTag !== undefined || scales !== undefined) {
       browse.set(name, {
         ...(facts.level === undefined ? {} : { level: facts.level }),
         ...(facts.levelMax === undefined ? {} : { levelMax: facts.levelMax }),
         ...(facts.setTag === undefined ? {} : { setTag: facts.setTag }),
+        ...(scales === undefined ? {} : { scales }),
       });
     }
     const draft = index.crafts?.get(name);

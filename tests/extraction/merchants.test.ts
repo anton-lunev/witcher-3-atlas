@@ -1,10 +1,12 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { type Merchant, MerchantsFile } from "../../src/data/schema.ts";
+import { type Merchant, MerchantsFile, WorldPosition } from "../../src/data/schema.ts";
 import { openGame } from "../../tools/extract/game.ts";
 import {
   availabilityOf,
   type CommunityMerchant,
   communityFamily,
+  type EncounterMerchant,
   nameClass,
   readMerchantSources,
   resolveMerchants,
@@ -23,7 +25,7 @@ import {
   UNUSED_VENDOR,
 } from "../../tools/fixtures/merchants.ts";
 import { extractFixture } from "./fixture-atlas.ts";
-import { sourceRow } from "./helpers.ts";
+import { openFixture, sourceRow } from "./helpers.ts";
 
 const ACTION_POINTS = "levels/fixture_land/living_world/fixture_market/actionpoints.w2l";
 
@@ -163,13 +165,57 @@ test("the smith works at the middle one of his three stalls by day, and in the r
   ]);
 });
 
-test("the armorer of an included tree is an arch master, sourced to the encounter and the tree", () => {
+test("the armorer of an included tree is an arch master, sourced to the tree over the encounter's stale copy", () => {
   expect(merchant("fixture-land/Archmaster/fixture_stall_armorer")).toMatchObject({
+    template: STALL_ARMORER,
     craftsman: [{ type: "Armorer", level: "ArchMaster" }],
     funds: "Avg",
     location: { _tag: "ActionPoint", position: { x: 45, y: -55, z: 2 } },
+    conditions: [{ _tag: "EncounterPhase", phase: "market", first: true }],
+    alternatives: [],
     source: { definition: "stall", spawnTree: "fixtures/merchants/fixture_stalls.spawntree" },
   });
+});
+
+test("same-name merchants in two trees get suffixes in tree path order regardless of visit order", () => {
+  const sources = readMerchantSources(openFixture(gameRoot));
+  const stall = (spawnTree: string): EncounterMerchant => ({
+    template: STALL_ARMORER,
+    source: {
+      _tag: "Encounter",
+      bundle: "world.bundle",
+      depotPath: "levels/fixture_land/stalls.w2l",
+      chunk: 1,
+      definition: "stall",
+      spawnTree,
+    },
+    centre: Schema.decodeSync(WorldPosition)({ x: 20, y: -60, z: 2 }),
+    conditions: [],
+    occurrences: [{ conditions: [], apTags: [], layers: [], slot: undefined }],
+  });
+  const east = stall("east.spawntree");
+  const west = stall("west.spawntree");
+  for (const encounters of [
+    [west, east],
+    [east, west],
+  ]) {
+    const { file } = resolveMerchants(
+      { id: data.manifest.id, worldDirs: ["fixture_land"] },
+      {
+        sources: { ...sources, communities: [] },
+        encounters,
+        places: createTagIndex(),
+        layerPoints: new Map(),
+        interiors: undefined,
+        hidden: [],
+      },
+      { useString: () => undefined, useKey: () => undefined },
+    );
+    expect(file.merchants.map(({ id, source }) => [id, source])).toEqual([
+      ["fixture-land/Archmaster/fixture_stall_armorer~1", east.source],
+      ["fixture-land/Archmaster/fixture_stall_armorer~2", west.source],
+    ]);
+  }
 });
 
 test("the herbalist's shop is inside the house, and the cellar of the other story phase is an alternative", () => {

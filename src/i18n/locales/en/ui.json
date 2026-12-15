@@ -364,6 +364,13 @@
     }
   },
   "items": {
+    "autoLevel": {
+      "word": "Auto-level",
+      "explainEverywhere": "Its level depends on yours when you find it. Merchants offer it at your level or up to 2 levels higher.",
+      "explainRange": "When you find it, its required level scales with yours within {{from}}–{{to}}. Merchants offer it at your level or up to 2 levels higher.",
+      "explainSingle": "When found, it requires level {{level}}. Merchants offer it at your level or up to 2 levels higher.",
+      "explainBought": "Merchants offer it at your level or up to 2 levels higher."
+    },
     "heading": "Where to get {{name}}",
     "headingRich": "Where to get <name>{{name}}</name>",
     "unnamed": "This item",
@@ -517,6 +524,10 @@
       },
       "expansion": "Expansion",
       "allExpansions": "All expansions",
+      "autoLevel": "Auto-levelling",
+      "autoLevelAll": "All",
+      "autoLevelOnly": "Only auto-levelling",
+      "autoLevelFixed": "Fixed level only",
       "sort": "Sort by",
       "sortLevel": "Level, then name",
       "sortName": "Name",

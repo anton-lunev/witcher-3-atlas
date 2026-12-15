@@ -14,6 +14,7 @@ import { namedItemText } from "../data/names.ts";
 import { baseOf } from "../gwent/checklist.ts";
 import { fold, tokenize } from "../search/normalize.ts";
 import { type ItemSources, type Source, type SourceHow, findSources } from "./sources.ts";
+import { AutoLevelChoice, matchesAutoLevel } from "./auto-level.ts";
 
 // docs/ui.md section 6.25: Show on map draws at most this many items' places at once.
 export const MAP_ITEMS_MAX = 100;
@@ -90,6 +91,7 @@ export const BrowseFilters = Schema.Struct({
   sort: ItemSort,
   // Only what the chosen save holds anywhere (docs/ui.md 6.25); ignored without one.
   owned: Schema.optionalKey(Schema.Boolean),
+  autoLevel: Schema.optionalKey(AutoLevelChoice),
 });
 export type BrowseFilters = typeof BrowseFilters.Type;
 
@@ -209,6 +211,7 @@ function sortedRows(
       return [];
     if (!matchesQuality(item, filters.quality)) return [];
     if (!matchesLevel(item, filters.levelFrom, filters.levelTo)) return [];
+    if (!matchesAutoLevel(item, filters.autoLevel)) return [];
     const name = matchingName(item.nameStringId);
     if (name === undefined) return [];
     return [{ item, name }];

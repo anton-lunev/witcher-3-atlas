@@ -23,6 +23,7 @@ import {
   catalogRows,
   listRows,
 } from "./catalog-browse.ts";
+import { hasAutoLevel } from "./auto-level.ts";
 import { lootWays } from "./loot-ways.ts";
 import { findSources } from "./sources.ts";
 
@@ -50,6 +51,7 @@ export const rowId = (row: ListRow): StringId =>
   row._tag === "map" ? row.row.item.nameStringId : row.row.entry.nameStringId;
 
 interface Facts {
+  readonly autoLevel: boolean;
   readonly name: StringId;
   readonly expansion: Expansion | undefined;
   readonly category: string | undefined;
@@ -61,6 +63,7 @@ interface Facts {
 }
 
 const mapFacts = (file: SearchFile, { item }: BrowseRow): Facts => ({
+  autoLevel: hasAutoLevel(item),
   name: item.nameStringId,
   expansion: item.expansion,
   category: item.category,
@@ -78,6 +81,7 @@ const mapFacts = (file: SearchFile, { item }: BrowseRow): Facts => ({
 });
 
 const catalogFacts = ({ entry }: CatalogRow): Facts => ({
+  autoLevel: hasAutoLevel(entry),
   name: entry.nameStringId,
   expansion: entry.expansion,
   category: entry.category,
@@ -190,7 +194,7 @@ export function rowNames(
       }
       return;
     }
-    const views = groupBy(cluster, (row) => viewOf(row.name));
+    const views = groupBy(cluster, (row) => `${row.autoLevel} ${viewOf(row.name)}`);
     views.forEach((same, index) => {
       const names = same.map((row) => row.name);
       const distinction =

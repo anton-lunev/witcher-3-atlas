@@ -16,6 +16,7 @@ const REGION_PINS = "tests/routes/region-pins.browser.test.tsx";
 const SAVES = [
   "tests/agent/agent.browser.test.tsx",
   "tests/gwent/checklist.browser.test.tsx",
+  "tests/items/auto-level.browser.test.tsx",
   "tests/items/gear-for-level.browser.test.tsx",
   "tests/items/where-else.browser.test.tsx",
   "tests/data/full-size-manifests.browser.test.ts",

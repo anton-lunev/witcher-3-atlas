@@ -341,14 +341,13 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       ["skellige", 508, 5, 4],
       ["spiral", 1, 0, 0],
       ["toussaint", 311, 15, 6],
-      ["velen-novigrad", 602, 29, 16],
+      ["velen-novigrad", 605, 29, 16],
       ["vizima", 0, 0, 0],
       ["white-orchard", 50, 3, 3],
     ]);
     const spawns = perRegion.flatMap((each) => each.spawns);
-    // 1,605 spawns from 726 encounters: one per guard area (docs/data-sources.md, Monsters).
-    expect(spawns).toHaveLength(1605);
-    expect(new Set(spawns.map(({ source }) => JSON.stringify(source))).size).toBe(726);
+    expect(spawns).toHaveLength(1608);
+    expect(new Set(spawns.map(({ source }) => JSON.stringify(source))).size).toBe(728);
     // The water hag of gf_poe_02 guards the Guarded Treasure gf202 east of Arette, 6 m away.
     expect(
       spawns.find(({ id }) => id === "velen-novigrad/Encounter/gf_ga_02_water_hag"),
@@ -752,6 +751,18 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
         ),
       ),
     ).toBe(true);
+    const square = merchants.filter(
+      ({ source }) =>
+        source._tag === "Encounter" && source.spawnTree?.endsWith("novigrad_main_square.spawntree"),
+    );
+    expect(square.flatMap(({ stock }) => stock)).toEqual(
+      expect.arrayContaining([
+        "_store__LW_Novigrad_Merchant_Fish",
+        "_store__LW_Novigrad_Merchant_Book",
+        "_store__LW_Novigrad_Merchant_Antique",
+      ]),
+    );
+    const shippedTemplates = new Set(merchants.map(({ template }) => template)).size;
     expect(coverage.sources.filter((row) => row.family.startsWith("merchant"))).toEqual([
       {
         family: "merchant-phases",
@@ -775,23 +786,28 @@ describe.skipIf(root === undefined)("the installed game, build 5.0.0.1145604", (
       {
         family: "merchant-templates",
         found: 200,
-        emitted: 88,
+        emitted: shippedTemplates,
         // Only Velen and Novigrad's layers are scanned here, so the other templates are not sorted
         // into reasons.
-        skipped: [{ reason: "not shipped, and not every region was scanned", count: 112 }],
+        skipped: [
+          {
+            reason: "not shipped, and not every region was scanned",
+            count: 200 - shippedTemplates,
+          },
+        ],
       },
       {
         family: "merchants",
-        found: 131,
+        found: 132,
         emitted: 127,
-        skipped: [{ reason: "shares an action point with another source", count: 4 }],
+        skipped: [{ reason: "shares an action point with another source", count: 5 }],
       },
       {
         family: "merchants",
         region: "velen-novigrad",
-        found: 131,
+        found: 132,
         emitted: 127,
-        skipped: [{ reason: "shares an action point with another source", count: 4 }],
+        skipped: [{ reason: "shares an action point with another source", count: 5 }],
       },
     ]);
     expect(coverage.unresolved.filter((row) => row.kind === "merchant")).toEqual([

@@ -35,13 +35,12 @@ const OPERATORS: ReadonlyMap<string, Operator> = new Map([
   ["CF_GreaterEqual", ">="],
 ]);
 
-// A creature definition: the template it spawns, the tree file that defines it (undefined for the
-// encounter's own), its `totalSpawnLimit` and the tags it gives the creatures it spawns.
 export interface Definition {
   readonly template: string;
   readonly spawnTree: string | undefined;
   readonly limit: number | undefined;
   readonly tags: ReadonlyArray<string>;
+  readonly override: boolean;
 }
 
 // A time slot of the day in seconds; `end` may be smaller than `begin` when it runs past midnight.
@@ -174,6 +173,7 @@ export function definitionsOf(
         spawnTree,
         limit: fields.finite("totalSpawnLimit"),
         tags: fields.strings("tags") ?? [],
+        override: fields.boolean("override") === true,
       });
     }
   }
@@ -271,10 +271,9 @@ interface WalkContext {
   readonly guardArea?: GuardArea | undefined;
 }
 
-// A walked tree: the wanted creatures its nodes put to work, by definition name and defining
-// tree, and the wanted definitions of the encounter and its included trees that no node reached names.
 export interface WalkedTree {
   readonly creatures: ReadonlyArray<WalkedCreature>;
+  // Monsters count unused definitions as spawns. Replaced copies would double-count them.
   readonly unnamed: ReadonlyArray<{ readonly name: string; readonly definition: Definition }>;
 }
 
@@ -287,13 +286,14 @@ export function walkSpawnTree(
 ): WalkedTree {
   const found = new Map<string, WalkedCreature>();
   const defined = new Map<string, { readonly name: string; readonly definition: Definition }>();
+  const keyOf = (name: string, definition: Definition): string =>
+    `${name}\u0000${definition.spawnTree ?? ""}`;
   const define = (all: ReadonlyMap<string, Definition>): void => {
     for (const [name, definition] of all) {
-      if (wanted(definition.template)) {
-        defined.set(`${name}\u0000${definition.spawnTree ?? ""}`, { name, definition });
-      }
+      if (wanted(definition.template)) defined.set(keyOf(name, definition), { name, definition });
     }
   };
+  const shadowed = new Set<string>();
   define(definitions);
   const onPath = new Set<string>();
   const visit = (file: Resource, index: number, context: WalkContext): void => {
@@ -350,8 +350,14 @@ export function walkSpawnTree(
         const treeRoot = tree?.chunks[0];
         if (tree !== undefined && treeRoot !== undefined) {
           const own = definitionsOf(tree, pointed(tree, treeRoot, "creatureDefinition"), path);
-          // The including tree's definitions win over the included tree's own.
-          const merged = new Map([...own, ...context.definitions]);
+          // Copy the map so a nested override cannot reach sibling branches.
+          const merged = new Map(context.definitions);
+          for (const [name, definition] of own) {
+            const outer = context.definitions.get(name);
+            if (outer?.override === true) continue;
+            if (outer !== undefined) shadowed.add(keyOf(name, outer));
+            merged.set(name, definition);
+          }
           define(merged);
           for (const node of pointed(tree, treeRoot, "rootNode")) {
             visit(tree, node.index, { ...context, definitions: merged });
@@ -390,7 +396,7 @@ export function walkSpawnTree(
         const name = fields.string("creatureDefinition");
         const definition = name === undefined ? undefined : context.definitions.get(name);
         if (name !== undefined && definition !== undefined && wanted(definition.template)) {
-          const key = `${name}\u0000${definition.spawnTree ?? ""}`;
+          const key = keyOf(name, definition);
           const entry = found.get(key) ?? { name, definition, occurrences: [] };
           found.set(key, entry);
           const level = levelChangeOf(file, chunk);
@@ -422,7 +428,7 @@ export function walkSpawnTree(
   return {
     creatures: [...found.values()].toSorted(byName),
     unnamed: [...defined]
-      .filter(([key]) => !found.has(key))
+      .filter(([key]) => !found.has(key) && !shadowed.has(key))
       .map(([, creature]) => creature)
       .toSorted(byName),
   };

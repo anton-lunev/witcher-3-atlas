@@ -28,6 +28,7 @@ test("an item only a diagram crafts is a whole item: its row, its level and its 
     level: 30,
     levelMax: 34,
     setTag: "GryphonSet",
+    scales: "range",
     craftedBy: ["Fixture Gryphon Armor schematic"],
   });
   expect(detail("Fixture Gryphon Armor")).toMatchObject({ level: 30, levelMax: 34 });
@@ -35,6 +36,30 @@ test("an item only a diagram crafts is a whole item: its row, its level and its 
     "Fixture Gryphon Armor",
   );
   expect(row("Fixture Sword")?.craftedBy).toEqual(["Fixture Sword schematic"]);
+});
+
+test("a row says whether its level follows the player's, as its tooltip's scaling", () => {
+  // `Autogen` alone: the player's level wherever it is had.
+  expect(detail("Fixture Gloves")?.scaling?.where).toBe("everywhere");
+  expect(row("Fixture Gloves")?.scales).toBe("everywhere");
+  // With `AutogenUseLevelRange`: held to the item's range where it is found.
+  expect(detail("Fixture Armor")?.scaling?.where).toBe("merchants");
+  expect(row("Fixture Armor")?.scales).toBe("range");
+  // No `Autogen`: a fixed level.
+  expect(row("Fixture Sword")?.scales).toBeUndefined();
+  expect(catalog.items.filter((each) => each.scales !== undefined).map((each) => each.id)).toEqual([
+    "Fixture Armor",
+    "Fixture Gloves",
+    "Fixture Gryphon Armor",
+  ]);
+  // A shown loot item carries the same, for a card's line.
+  const shown = (id: string) => loot.items.find((each) => each.id === id);
+  for (const id of ["Fixture Armor", "Fixture Gloves", "Fixture Sword"])
+    expect(shown(id)?.scales, id).toBe(row(id)?.scales);
+  expect(loot.items.filter((each) => each.scales !== undefined).map((each) => each.id)).toEqual([
+    "Fixture Armor",
+    "Fixture Gloves",
+  ]);
 });
 
 test("an item with no name that a diagram crafts is still in the catalogue, with no name text", () => {
