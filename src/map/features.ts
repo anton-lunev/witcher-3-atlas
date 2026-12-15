@@ -139,6 +139,8 @@ interface PinLayerState {
   aliases: ProgressAliases;
   hideFound: boolean;
   dataVersion: number;
+  // Bumped by what changes how a pin or group looks; a regroup alone leaves it.
+  lookVersion: number;
   // Bumped by what changes which pins group: filters, found pins hidden, levels, the pins themselves.
   groupVersion: number;
   readonly styles: PinStyles;
@@ -257,6 +259,37 @@ interface VisiblePins {
   readonly alone: Uint8Array;
 }
 
+// One set of visible pins and what each zoom step makes of it.
+interface PinSet {
+  readonly mode: string;
+  readonly pins: ReadonlyArray<PinFeature>;
+  readonly groupedAt: Map<number, ReadonlyArray<Feature>>;
+  readonly listAt: Map<number, ReadonlyArray<Feature>>;
+  readonly partsAt: Map<number, SelectionParts | undefined>;
+  readonly plannedAt: Map<string, PinMotion | null>;
+  selected: PinFeature | undefined | null;
+  epoch: number;
+}
+
+// docs/performance.md, GL renderer: an indoor plan's limit and the way back are two sets.
+const KEPT_PIN_SETS = 3;
+let epochs = 0;
+const nextEpoch = (): number => (epochs += 1);
+
+const newPinSet = (mode: string, pins: ReadonlyArray<PinFeature>): PinSet => ({
+  mode,
+  pins,
+  groupedAt: new Map(),
+  listAt: new Map(),
+  partsAt: new Map(),
+  plannedAt: new Map(),
+  selected: null,
+  epoch: nextEpoch(),
+});
+
+const samePins = (one: ReadonlyArray<PinFeature>, other: ReadonlyArray<PinFeature>): boolean =>
+  one.length === other.length && one.every((pin, at) => pin === other[at]);
+
 // The selected pin is its own cluster, drawn over its glow; its former cluster mates stay
 // together as one cluster rather than reclustering (docs/ui.md section 7.2).
 class PinCluster extends Cluster<PinFeature> {
@@ -275,17 +308,25 @@ class PinCluster extends Cluster<PinFeature> {
   private before: ReadonlyMap<PinFeature, Drawn> | undefined;
   motion: PinMotion | undefined;
   // Each step's groups, its drawn list with the selection split out, and glides planned between two
-  // steps, kept while the grouping and the selection stay (docs/performance.md, GL renderer).
-  private readonly groupedAt = new Map<number, ReadonlyArray<Feature>>();
-  private readonly listAt = new Map<number, ReadonlyArray<Feature>>();
-  private readonly partsAt = new Map<number, SelectionParts | undefined>();
-  private readonly plannedAt = new Map<string, PinMotion | null>();
+  // steps, kept for the last few pin sets, so a zoom that hides and shows an indoor plan's pins
+  // finds its steps again (docs/performance.md, GL renderer).
+  private sets: Array<PinSet> = [];
+  private groupedAt = new Map<number, ReadonlyArray<Feature>>();
+  private listAt = new Map<number, ReadonlyArray<Feature>>();
+  private partsAt = new Map<number, SelectionParts | undefined>();
+  private plannedAt = new Map<string, PinMotion | null>();
   private groupedKey = "";
   private selectedKey: PinFeature | undefined | null = null;
   private grouping:
-    | { readonly step: number; readonly out: Array<Feature>; job: Gradual<void> }
+    | {
+        readonly step: number;
+        readonly out: Array<Feature>;
+        readonly job: Gradual<void>;
+        // The pin set's map the groups belong in, whichever set is current when they are done.
+        readonly into: Map<number, ReadonlyArray<Feature>>;
+      }
     | undefined;
-  // Bumped whenever the kept lists are dropped.
+  // The current pin set's lists; a new number whenever they are made again.
   listEpoch = 0;
   // The clusters in the order they draw; one of the kept lists unless a selection or spread changed it.
   private drawn: ReadonlyArray<Feature> = [];
@@ -417,22 +458,41 @@ class PinCluster extends Cluster<PinFeature> {
     return this.drawn;
   }
 
+  // Whether lists made with `epoch` belong to a pin set still kept.
+  keeps(epoch: number): boolean {
+    return this.sets.some((set) => set.epoch === epoch);
+  }
+
   private syncKept(): void {
     const { grouped, split, groupVersion } = this.mode();
     const source = this.source;
-    const key = `${groupVersion}|${source === null ? "" : getUid(source)}|${source?.getRevision()}|${grouped}|${split}`;
+    const mode = `${source === null ? "" : getUid(source)}|${source?.getRevision()}|${grouped}|${split}`;
+    const key = `${groupVersion}|${mode}`;
     const selected = this.selectedPin();
     if (key === this.groupedKey && selected === this.selectedKey) return;
     if (key !== this.groupedKey) {
-      this.groupedAt.clear();
-      this.grouping = undefined;
       this.groupedKey = key;
+      this.grouping = undefined;
+      const { pins } = this.visiblePins();
+      const at = this.sets.findIndex((set) => set.mode === mode && samePins(set.pins, pins));
+      const set = at >= 0 ? this.sets.splice(at, 1)[0]! : newPinSet(mode, pins);
+      this.sets.unshift(set);
+      for (const dropped of this.sets.splice(KEPT_PIN_SETS)) dropped.listAt.clear();
+      this.groupedAt = set.groupedAt;
+      this.listAt = set.listAt;
+      this.partsAt = set.partsAt;
+      this.plannedAt = set.plannedAt;
+    }
+    const set = this.sets[0]!;
+    if (set.selected !== selected) {
+      set.selected = selected;
+      set.listAt.clear();
+      set.partsAt.clear();
+      set.plannedAt.clear();
+      set.epoch = nextEpoch();
     }
     this.selectedKey = selected;
-    this.listAt.clear();
-    this.partsAt.clear();
-    this.plannedAt.clear();
-    this.listEpoch += 1;
+    this.listEpoch = set.epoch;
   }
 
   // The groups at a step's key; `resolution` groups it when it is not kept yet.
@@ -442,7 +502,7 @@ class PinCluster extends Cluster<PinFeature> {
     let current = this.grouping;
     if (current?.step !== key) {
       const out: Array<Feature> = [];
-      current = { step: key, out, job: this.group(resolution, out) };
+      current = { step: key, out, job: this.group(resolution, out), into: this.groupedAt };
       this.grouping = current;
     }
     for (;;) {
@@ -450,7 +510,7 @@ class PinCluster extends Cluster<PinFeature> {
       yield;
     }
     if (this.grouping === current) this.grouping = undefined;
-    this.groupedAt.set(key, current.out);
+    current.into.set(key, current.out);
     return current.out;
   }
 
@@ -747,15 +807,19 @@ class PinCluster extends Cluster<PinFeature> {
     const xs: Array<number> = [];
     const ys: Array<number> = [];
     const grid = new Map<number | string, Array<number>>();
+    const aloneAt: Array<number> = [];
 
-    // In the order they are made, which OpenLayers draws them in: fast travel under the groups.
     for (let i = 0; i < pins.length; i++) {
       if (i % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
       const pin = pins[i];
       if (pin === undefined) continue;
       const x = allX[i] ?? 0;
       const y = allY[i] ?? 0;
-      if (alone[i] === 1 || mapDistance <= 0) {
+      if (alone[i] === 1) {
+        aloneAt.push(i);
+        continue;
+      }
+      if (mapDistance <= 0) {
         out.push(this.makeSingleton(pin, x, y));
         continue;
       }
@@ -816,6 +880,11 @@ class PinCluster extends Cluster<PinFeature> {
           out.push(this.makeCluster(point, members));
         }
       }
+    }
+    // Fast travel is made last, so it draws over the groups (docs/ui.md section 7.2).
+    for (const i of aloneAt) {
+      const pin = pins[i];
+      if (pin !== undefined) out.push(this.makeSingleton(pin, allX[i] ?? 0, allY[i] ?? 0));
     }
   }
 
@@ -941,6 +1010,7 @@ export function createFeatureLayer(
     aliases: EMPTY_ALIASES,
     hideFound: false,
     dataVersion: 0,
+    lookVersion: 0,
     groupVersion: 0,
     // The map's pixel ratio is fixed when it is made (section 7.3).
     styles: new PinStyles(
@@ -1124,6 +1194,7 @@ export function setLayerFeatures(
   state.indoorLevelOf = undefined;
   state.hovered = undefined;
   state.dataVersion += 1;
+  state.lookVersion += 1;
   state.groupVersion += 1;
   // Detached first, so a kept pin that moves does not recluster the layer.
   cluster.setSource(null);
@@ -1179,6 +1250,7 @@ export function setLayerProgress(
   if (state.progress === progress && state.aliases === aliases && state.hideFound === hideFound)
     return;
   const wasHidden = state.hideFound;
+  state.lookVersion += 1;
   state.progress = progress;
   state.hasProgress = Object.keys(progress.entries).length > 0;
   state.aliases = aliases;
@@ -1186,6 +1258,7 @@ export function setLayerProgress(
   if (wasHidden || hideFound) recluster(layer);
   else {
     state.dataVersion += 1;
+    state.lookVersion += 1;
     layer.changed();
   }
 }
@@ -1202,6 +1275,7 @@ export function setLayerSelection(
   state.selected = own;
   state.hovered = undefined;
   state.dataVersion += 1;
+  state.lookVersion += 1;
   const cluster = layer.getSource();
   if (cluster instanceof PinCluster) cluster.select();
   layer.changed();
@@ -1221,6 +1295,7 @@ export function setLayerArt(layer: VectorLayer<Cluster>, art: MapArt | undefined
   const state = stateOf(layer);
   state.styles.setArt(art);
   state.dataVersion += 1;
+  state.lookVersion += 1;
   layer.changed();
 }
 
@@ -1231,6 +1306,7 @@ export function setLayerLabels(
   const state = stateOf(layer);
   state.labels = labels;
   state.dataVersion += 1;
+  state.lookVersion += 1;
   layer.changed();
 }
 
@@ -1238,10 +1314,12 @@ export function setPlaceNames(layer: BaseLayer, shown: boolean): void {
   const state = stateOf(layer);
   state.placeNames = shown;
   state.dataVersion += 1;
+  state.lookVersion += 1;
   layer.changed();
 }
 
 export const layerDataVersion = (layer: BaseLayer): number => stateOf(layer).dataVersion;
+export const layerLookVersion = (layer: BaseLayer): number => stateOf(layer).lookVersion;
 
 export const layerHovered = (layer: BaseLayer): FeatureLike | undefined => stateOf(layer).hovered;
 
@@ -1350,15 +1428,16 @@ export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins):
     const after = levelShown(indoor.levelOf(feature), indoor.shown);
     const beforeHidden = !prev.allLevels && before.hidden;
     const afterHidden = !indoor.allLevels && after.hidden;
-    if (beforeHidden !== afterHidden) {
-      hiddenChanged = true;
-      break;
-    }
+    if (beforeHidden !== afterHidden) hiddenChanged = true;
     if (!sameBadge(before.badge, after.badge)) badgeChanged = true;
+    if (hiddenChanged && badgeChanged) break;
   }
-  if (hiddenChanged) recluster(layer);
-  else if (badgeChanged) {
+  if (hiddenChanged) {
+    if (badgeChanged) state.lookVersion += 1;
+    recluster(layer);
+  } else if (badgeChanged) {
     state.dataVersion += 1;
+    state.lookVersion += 1;
     layer.changed();
   }
 }
@@ -1416,6 +1495,7 @@ export function refreshLayerTokens(layer: VectorLayer<Cluster>): void {
   const state = stateOf(layer);
   state.styles.setTokens(readMapTokens(document.documentElement));
   state.dataVersion += 1;
+  state.lookVersion += 1;
   layer.changed();
 }
 
@@ -1445,6 +1525,7 @@ export function setLayerRegionPins(
   if (state.regionPins === pins) return;
   state.regionPins = pins;
   state.dataVersion += 1;
+  state.lookVersion += 1;
   layer.changed();
 }
 

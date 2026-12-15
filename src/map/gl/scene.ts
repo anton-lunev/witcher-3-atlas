@@ -18,7 +18,7 @@ import {
   drawnClusters,
   frameGlides,
   glideStyles,
-  layerDataVersion,
+  layerLookVersion,
   layerHovered,
   pinArtEpoch,
   pinClusterSource,
@@ -54,6 +54,8 @@ import { WebGl2Backend } from "./webgl2.ts";
 // docs/performance.md, GL renderer: the instance buffers kept on the graphics card for steps and
 // glides other than the ones drawn now. Measured on Velen·Novigrad, every pin shown, 2026-12-14.
 export const BUDGET_BYTES = 48 * 1024 * 1024;
+// Octaves added to a kept buffer's distance when it belongs to a pin set not drawn now.
+const OTHER_SET = 100;
 // Steps and glide plans are prepared ahead within this many octaves of the step drawn now: one
 // zoom button press, or a few wheel notches.
 const AHEAD_OCTAVES = 1;
@@ -118,9 +120,14 @@ export interface GlStats {
   readonly pages: number;
   readonly resets: number;
   readonly layers: ReadonlyArray<{
+    // The steps kept for the pins drawn now, and the buffers kept for other recent pin sets.
     readonly steps: ReadonlyArray<number>;
+    readonly others: number;
     readonly live: number;
     readonly glides: number;
+    // What makes a kept list stale: its look and its pin set.
+    readonly version: number;
+    readonly epoch: number;
   }>;
 }
 
@@ -245,10 +252,17 @@ export class GlPinsLayer extends Layer {
       resets: this.#resets,
       layers: [...this.#entries.values()].map((entry) => ({
         steps: [...entry.built.values()]
-          .flatMap((built) => (built.step === undefined ? [] : [built.step]))
+          .flatMap((built) =>
+            built.step === undefined || built.epoch !== entry.cluster.listEpoch ? [] : [built.step],
+          )
           .toSorted((one, other) => one - other),
+        others: [...entry.built.values()].filter(
+          (built) => built.step !== undefined && built.epoch !== entry.cluster.listEpoch,
+        ).length,
         live: [...entry.built.values()].filter((built) => built.step === undefined).length,
         glides: entry.glides.size,
+        version: layerLookVersion(entry.layer),
+        epoch: entry.cluster.listEpoch,
       })),
     };
   }
@@ -361,7 +375,7 @@ export class GlPinsLayer extends Layer {
 
   // What a list's buffer depends on besides the list: the styles, the art and the atlas.
   #key(layer: PinLayer): string {
-    return `${layerDataVersion(layer)}|${pinArtEpoch()}|${this.#atlas.generation}|${this.#backend.generation}|${this.#pixelRatio}`;
+    return `${layerLookVersion(layer)}|${pinArtEpoch()}|${this.#atlas.generation}|${this.#backend.generation}|${this.#pixelRatio}`;
   }
 
   #usable(entry: Entry, built: Built | undefined, key: string): boolean {
@@ -405,7 +419,7 @@ export class GlPinsLayer extends Layer {
       for (const [other, each] of entry.built)
         if (
           each !== built &&
-          (each.step === undefined || each.epoch !== entry.cluster.listEpoch || each.key !== key)
+          (each.step === undefined || !entry.cluster.keeps(each.epoch) || each.key !== key)
         ) {
           this.#free(each.buffer);
           entry.built.delete(other);
@@ -413,7 +427,7 @@ export class GlPinsLayer extends Layer {
       for (const [glides, each] of entry.glides)
         if (
           each.key !== key ||
-          each.epoch !== entry.cluster.listEpoch ||
+          !entry.cluster.keeps(each.epoch) ||
           (each.from === undefined && each.list !== list)
         ) {
           this.#free(each.buffer);
@@ -520,7 +534,7 @@ export class GlPinsLayer extends Layer {
   // order and each cluster's styles in turn. Each sprite carries its cluster's index for the mask.
   *#makeList(entry: Entry, list: ReadonlyArray<FeatureLike>): Gradual<Made> {
     const { layer } = entry;
-    const stamp = `${layerDataVersion(layer)}|${pinArtEpoch()}`;
+    const stamp = `${layerLookVersion(layer)}|${pinArtEpoch()}`;
     const buckets = new Map<number, SpriteWriter>();
     let missing = false;
     for (let owner = 0; owner < list.length; owner++) {
@@ -813,12 +827,15 @@ export class GlPinsLayer extends Layer {
         const current = each.cluster.currentKey();
         for (const built of each.built.values()) {
           if (built === each.shown) continue;
-          const far = distance(built.step, current);
+          // Another pin set's lists go before any of the current one's.
+          const other = built.epoch === each.cluster.listEpoch ? 0 : OTHER_SET;
+          const far = distance(built.step, current) + other;
           if (worst === undefined || far > worst.far) worst = { entry: each, built, far };
         }
         for (const glide of each.glides.values()) {
           if (glide === each.gliding) continue;
-          const far = glide.from === current ? 0.5 : distance(glide.from, current) + 1;
+          const other = glide.epoch === each.cluster.listEpoch ? 0 : OTHER_SET;
+          const far = (glide.from === current ? 0.5 : distance(glide.from, current) + 1) + other;
           if (worst === undefined || far > worst.far) worst = { entry: each, glide, far };
         }
       }

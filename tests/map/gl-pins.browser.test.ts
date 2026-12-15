@@ -262,6 +262,28 @@ test("every zoom step is grouped ahead and put on the card within the budget, an
   }
 });
 
+test("a pin set shown again, as an indoor plan's pins at its zoom limit, finds its steps kept", async () => {
+  const pins = scattered(400, 400);
+  const { glLayer, canvasLayer, gl, canvas } = await pair(pins);
+  const scene = glPinsLayer(gl.map)!;
+  scene.flushAhead();
+  const before = scene.stats().layers[0]!.steps;
+  setLayerFilters(glLayer, { ...DEFAULT, pinTypeOverrides: { Whetstone: false } });
+  gl.map.renderSync();
+  scene.flushAhead();
+  expect(scene.stats().layers[0]!.others).toBe(before.length);
+  setLayerFilters(glLayer, { ...DEFAULT });
+  gl.map.renderSync();
+  // Back without any work ahead: the first set's steps and buffers are still there.
+  expect(scene.stats().layers[0]!.steps).toEqual(before);
+  setLayerFilters(canvasLayer, { ...DEFAULT, pinTypeOverrides: { Whetstone: false } });
+  canvas.map.renderSync();
+  setLayerFilters(canvasLayer, { ...DEFAULT });
+  expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
+    SIZE * SIZE * 0.005,
+  );
+});
+
 test("a zoom to a step grouped ahead draws its kept buffer and a planned glide, uploading nothing", async () => {
   const pins = scattered(300, 300);
   const { gl } = await pair(pins);
@@ -319,5 +341,29 @@ test("?pins=canvas or a browser without WebGL2 keeps the pins on the canvas", as
     expect(glPinsLayer(map)).toBeUndefined();
   } finally {
     history.replaceState(null, "", location.pathname);
+  }
+});
+
+test("a signpost draws and answers over the group under it, on the GL layer and the canvas (docs/ui.md 7.2)", async () => {
+  const art = await pinArtSet(["NoticeBoard", "Whetstone", "RoadSign"]);
+  const { width, height } = art.symbols.get("RoadSign")!.map;
+  const red = new Image();
+  red.src = `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#ff0000"/></svg>`,
+  )}`;
+  await red.decode();
+  const painted = { ...art, images: new Map([...art.images, ["RoadSign", red]]) };
+  const sign = feature("sign", "RoadSign", 0, 0);
+  const pins = [feature("n1", "NoticeBoard", 0, 0), feature("w", "Whetstone", 2, 0), sign];
+  for (const gl of [true, false]) {
+    const layer = createFeatureLayer(pins, DEFAULT, painted);
+    setLayerSplitResolution(layer, splitResolution(FINEST));
+    const { map, target } = mount([layer], gl, 2);
+    await settle();
+    const data = pixels(map, target);
+    const at = ((SIZE / 2) * SIZE + SIZE / 2) * 4;
+    expect([data[at], data[at + 1], data[at + 2]], gl ? "GL" : "canvas").toEqual([255, 0, 0]);
+    const hit = pinAt(map, [SIZE / 2, SIZE / 2]);
+    expect(hit === undefined ? [] : clusterMembers(hit.pin)).toEqual([sign.id]);
   }
 });

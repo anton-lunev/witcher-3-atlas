@@ -7,8 +7,10 @@ const pin = "/fixture-land?sel=fixture-land/Entrance/fixture_cave_mouth";
 test("Q follows the desktop journal tab while a place card is open", async ({ page }) => {
   await page.goto(`/ru${pin}`);
   await expect(page.getByRole("region", { name: ru.feature.card })).toBeVisible();
-  await page.getByRole("tab", { name: ru.seo.guide.tab }).press("q");
   const journal = page.getByRole("tab", { name: ru.quests.heading });
+  // The key is named once the keyboard layout is read, which is async; a cold browser can be late.
+  await expect(journal).toHaveAttribute("aria-keyshortcuts", "Q");
+  await page.getByRole("tab", { name: ru.seo.guide.tab }).press("q");
   await expect(journal).toHaveAttribute("aria-selected", "true");
   await expect(journal).toBeFocused();
 });

@@ -1,5 +1,5 @@
 // Work that idle time runs in slices yields every so many items; run inline, it is drained at once.
-export const SLICE_ITEMS = 512;
+export const SLICE_ITEMS = 128;
 
 export type Gradual<T> = Generator<void, T, void>;
 
