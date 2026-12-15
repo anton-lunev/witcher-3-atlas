@@ -118,12 +118,52 @@ Pinch and wheel with default filters now cost 1% and 4% more script than main (2
 
 **What the pans still drop, 2026-12-15.** Main-thread tasks over 16 ms during the gesture (trace and CPU profile of one run each, the samples inside those tasks by bucket). In pan-low-default the GL build has 34 such tasks (870 ms) against main's 152 (4.4 s). Most frames that still drop are the decluttered names (place, fast-travel and lit names) drawn by the canvas: OpenLayers' deferred `drawImage` of the name images, 6–8 ms in every frame, 236 ms in all, and the names restyled every second or so (`place-labels.ts` `style`, 20–25 ms a time, 80 ms); both are lane 2. At the gesture's start, main and this build alike, there are React's update for the moving map (50–80 ms), the hover hit test (`updateHover`, 13–16 ms) and the harness's own page query. The GL layer's share inside long tasks is 14 ms. pan-mid-dense has 15 long tasks (473 ms) against main's 167 (3.8 s): name styling 74 ms (lane 2), the gesture's start as above, and 48 ms of idle slices that overran just before the pan, which the 128-pin slices fix (one 16 ms task left). Tiles take 1–2%, and the quest and indoor layers take no measurable share at these two views.
 
+## GL place names (lane 2)
+
+The GL layer (`src/map/gl/names.ts`) draws ordinary and fast-travel names between the base pins and the highlight pins. The name layers supply the sources, plan and styles. `ZoomFrozenLayer` hands drawing to GL while `GL_DRAWS_NAMES` is set. OpenLayers draws the hovered or selected name above the quest marks and keeps the player marker and label on canvas. Section 7.6 of `docs/ui.md` describes stacking and motion.
+
+- **Sprites.** Each name's label image, the canvas `place-labels.ts` already draws with its font, outline and colours, is packed into the pins' atlas pages through the same rasteriser, so a name's pixels are OpenLayers' own. A name's sprite is made again only when its image changes: the language, the label tokens (`--w3-map-label-scale`), a font that loads or the ratio.
+- **Placement at rest only.** At a resting view, once the pins' glide has ended, idle slices (`whenIdle`, 8 ms) build the plan for the zoom step (the travel names' sides, tiers and hubs, yielding every 24 names and every 512 groups), ask the name layers' style functions for each name, then run OpenLayers' declutter rule over the boxes with the player marker's and the hovered name's boxes as obstacles, read from OpenLayers' declutter tree at rest. A gesture or animation cancels pending work. A resting frame publishes a result only if its view and revisions still match. When the plan is already available, for example on hover, that frame can reuse it directly. Moving frames reuse the last GL placement and the selected name's canvas style.
+- **Fades.** Each group gains or loses opacity linearly over 150 ms of resting frames. Another move freezes the last drawn opacity, and a reversal starts there. Reduced motion finishes pending fades at rest. The first placement shows immediately.
+- **Invalidation.** A resting view, the pin layer's opacity, the label layers and their sources determine placement. Language, late fonts, loading or clearing a save, filters, progress, floor, selection, hover and highlight dimming can trigger another pass. Hidden pins lose their names before the idle pass finishes.
+- **Hit testing.** Clicks test pins, quest marks and canvas names before GL names. A CSS-sized alpha mask reproduces OpenLayers' snapped 1 px hit canvas (`ceil(x − 1)`), including downsampling on high-density screens. Fully transparent names take no clicks.
+- **Fallback.** Without the GL layer, after a context loss, or with `?pins=canvas`, the names stay on OpenLayers' canvas with the half-octave placement of section 7.6. If the shared atlas fills while placing names, the renderer clears the pages and retries once without speculative zoom steps. A second overflow switches to canvas.
+
+Measured on 2026-12-15 on the real extract (Velen·Novigrad, game build 5.0.0.1145604) with the harness's defaults (4× CPU, Fast 4G, ANGLE D3D11 on an RTX 3080): main with lane 1 (`80ac575c`) and the pre-review lane 2 build (`968fc352`) alternating, one run per scenario, three rounds each, medians below. The machine was 31–77% busy (median of runs 34–44%); read the numbers as a comparison. Pop-ins (`popInBare` + `popInUntracked`) come from one extra pass of each build with `PERF_POPIN=1`.
+
+| Scenario | Script ms, main | Script ms, lane 2 | Dropped, main | Dropped, lane 2 | Pop-ins bare+untracked, main | Pop-ins bare+untracked, lane 2 |
+|---|---:|---:|---:|---:|---:|---:|
+| pan-low-default | 1270.3 | 1191.6 | 15 | 14 | 1+0 | 0+0 |
+| fling-low-default | 984.4 | 1093.9 | 5 | 4 | 1+0 | 2+0 |
+| pinch-low-default | 1480.9 | 1751.1 | 18 | 19 | 22+31 | 45+31 |
+| wheel-low-default | 2437.4 | 2298.1 | 66 | 44 | 75+0 | 95+0 |
+| buttons-low-default | 2380.2 | 2134.8 | 87 | 62 | 30+67 | 52+15 |
+| pan-mid-default | 685.1 | 659.3 | 5 | 3 | 0+0 | 0+0 |
+| fling-mid-default | 692.3 | 766.3 | 12 | 11 | 0+0 | 0+0 |
+| pinch-mid-default | 2010.1 | 2037 | 44 | 37 | 8+0 | 7+0 |
+| wheel-mid-default | 2306.8 | 2002.9 | 59 | 43 | 4+0 | 9+0 |
+| buttons-mid-default | 2623.1 | 1972.5 | 96 | 47 | 3+13 | 18+16 |
+| pan-low-dense | 1277.7 | 1196 | 11 | 6 | 0+0 | 0+0 |
+| fling-low-dense | 1161.5 | 1242.1 | 9 | 7 | 0+0 | 0+0 |
+| pinch-low-dense | 3602.1 | 3638.9 | 69 | 72 | 24+25 | 66+25 |
+| wheel-low-dense | 4227.5 | 3734 | 151 | 114 | 84+6 | 117+6 |
+| buttons-low-dense | 3907.5 | 3333 | 190 | 143 | 55+126 | 340+129 |
+| pan-mid-dense | 765.4 | 725.5 | 6 | 5 | 0+0 | 0+0 |
+| fling-mid-dense | 943.6 | 962.8 | 16 | 12 | 0+0 | 0+0 |
+| pinch-mid-dense | 3525.2 | 3461.4 | 93 | 94 | 2+0 | 12+0 |
+| wheel-mid-dense | 3987.4 | 3688 | 127 | 110 | 17+0 | 27+0 |
+| buttons-mid-dense | 3806.3 | 3369.5 | 178 | 132 | 22+94 | 11+97 |
+
+Zooms with the wheel and the buttons cost 6–25% less script and drop 13–51% fewer frames, as the names are no longer placed every half octave during the zoom. Pans cost 3–6% less script. Throws cost 2–11% more and pinch-low-default 18% more, in every round, with as many dropped frames or fewer: a throw's profile (fling-low-default, one run each) has 197 frames against main's 187, the fade's frames after the landing, and each of them draws again the layers still on OpenLayers' canvas (its deferred draw 784 ms against 678 ms), while name placement (81 ms in main) is gone. OpenLayers renders every layer in a frame, so a fade costs about nine whole frames at rest; it shrinks as lanes 3 and 4 move those layers. Pans and throws pop in nothing in either build. The zoom pop-in counts vary by several times between passes of one build (buttons-low-dense on main: 55, 58, 64 and 304 bare in four passes; this build 340, 98, 215 and 333), and every bare sample of both builds is a pin or a pin glow (18 × 18 and 83 × 92 px), none a name's 37 px high sprite: the counter's pin noise, not the names. At rest the pixel diff against main is 0 at every view of `tools/perf/gl-shots.ts` (dense, default, low, close and a view of names; ratios 1 and 2; English and Russian), crops of a place name, a fast-travel name and the hovered name included.
+
+**What the pans still drop.** pan-low-default, trace and CPU profile of one run each: during the gesture main has 23 main-thread tasks over 16 ms (about 600 ms), this build 12 (about 360 ms); the frame tasks over 16 ms fall from 19 to 8. Name placement (`place-labels.ts`, 83 ms in main's profile) and OpenLayers' declutter (9 ms) are gone from the gesture; the GL layer's share is 104 ms in all (71 ms with pins only). What remains: the gesture's start (React's update and the focus handling of the pointer-down, 50–56 ms; the hover hit test), and OpenLayers' deferred `drawImage` of the layers still on its canvas, about 170 sprites of 83 × 92 px a frame (the same count in both builds; the name sprites are gone from the canvas), which lanes 3 and 4 move.
+
 ## GL renderer, lanes 1–5
 
 The map's canvas drawing moves to WebGL2 in five lanes:
 
 1. Pins, groups and glides: this section's renderer.
-2. Place names on GL, fading in over about 150 ms after a zoom lands.
+2. Place names on GL, fading in over about 150 ms after a zoom lands: the section above.
 3. Indoor plans and level badges on GL.
 4. Quest markers on GL.
 5. Routing, the agent bridge, and a pixel-diff screenshot test in CI.

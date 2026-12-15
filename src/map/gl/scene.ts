@@ -28,9 +28,9 @@ import {
   PIN_RENDER_BUFFER,
 } from "../features.ts";
 import { drain, type Gradual, SLICE_ITEMS } from "../gradual.ts";
-import { GL_PIN_LAYER_Z, PIN_OVERLAY } from "../layer-order.ts";
+import { GL_PIN_LAYER_Z, HIGHLIGHT_PIN_LAYER_Z, PIN_OVERLAY } from "../layer-order.ts";
 import { glideProgress, type PinMotion } from "../pin-motion.ts";
-import { GL_DRAWS_PINS, ZoomFrozenLayer } from "../zoom-frozen-layer.ts";
+import { GL_DRAWS_NAMES, GL_DRAWS_PINS, ZoomFrozenLayer } from "../zoom-frozen-layer.ts";
 import { Atlas, type ImageSource } from "./atlas.ts";
 import {
   type Draw,
@@ -43,6 +43,7 @@ import {
   type ViewUniforms,
 } from "./backend.ts";
 import { whenIdle } from "./idle.ts";
+import { GlNames } from "./names.ts";
 import {
   LineWriter,
   readSprites,
@@ -186,6 +187,10 @@ export class GlPinsLayer extends Layer {
   #resets = 0;
   #drawn = false;
   #ahead: { readonly signature: string; cancel: () => void } | undefined;
+  readonly #names: GlNames;
+  #nameOverflow = false;
+  #repackingNames = false;
+  readonly #nameBoxes = () => this.#names.boxes();
 
   constructor() {
     super({ zIndex: GL_PIN_LAYER_Z, properties: { overlay: "gl-pins" } });
@@ -194,10 +199,29 @@ export class GlPinsLayer extends Layer {
       () => this.#restored(),
     );
     this.#atlas = new Atlas(this.#backend);
+    this.#names = new GlNames({
+      template: (image) => {
+        const template = this.#template(image);
+        if (this.#atlas.full) {
+          this.#nameOverflow = true;
+          this.#atlas.full = false;
+        }
+        return template;
+      },
+      upload: (bytes, count) => this.#upload("static", bytes, count),
+      free: (buffer) => this.#free(buffer),
+      createMask: () => this.#backend.createMask(),
+      writeMask: (mask, flags) => this.#backend.writeMask(mask, flags),
+      deleteMask: (mask) => this.#backend.deleteMask(mask),
+      templateKey: () => this.#templateKey(),
+      probe: this.#probe,
+    });
     // The perf harness's screenshots (tools/perf/gl-shots.ts) hover and click pins it lists and
     // read what the layer keeps on the card.
     if (Reflect.has(window, "__atlasPinsProbe"))
       Reflect.set(window, "__atlasPinsProbe", () => this.#spots());
+    if (Reflect.has(window, "__atlasNamesProbe"))
+      Reflect.set(window, "__atlasNamesProbe", this.#nameBoxes);
     if (Reflect.has(window, "__atlasGlStats"))
       Reflect.set(window, "__atlasGlStats", () => this.stats());
   }
@@ -240,9 +264,13 @@ export class GlPinsLayer extends Layer {
   #lost(): void {
     this.#cancelAhead();
     this.#entries.clear();
+    this.#names.reset();
+    this.#nameOverflow = false;
+    this.#repackingNames = false;
     this.#bytes = 0;
     const map = this.getMapInternal();
     map?.set(GL_DRAWS_PINS, false);
+    map?.set(GL_DRAWS_NAMES, false);
     map?.render();
   }
 
@@ -250,7 +278,13 @@ export class GlPinsLayer extends Layer {
     this.#atlas.reset();
     const map = this.getMapInternal();
     map?.set(GL_DRAWS_PINS, true);
+    map?.set(GL_DRAWS_NAMES, true);
     this.changed();
+  }
+
+  // The place names the GL layer draws; for tests, the hit test and the perf harness.
+  names(): GlNames {
+    return this.#names;
   }
 
   stats(): GlStats {
@@ -294,6 +328,7 @@ export class GlPinsLayer extends Layer {
     if (frameState === null || map === null || this.#failed) return null;
     if (this.#backend.isLost()) {
       map.set(GL_DRAWS_PINS, false);
+      map.set(GL_DRAWS_NAMES, false);
       return null;
     }
     this.#pixelRatio = frameState.pixelRatio;
@@ -304,6 +339,7 @@ export class GlPinsLayer extends Layer {
       .filter((state) => isPinLayer(state.layer) && inView(state, viewState))
       .toSorted((one, other) => (one.zIndex ?? 0) - (other.zIndex ?? 0));
     const draws: Array<Draw> = [];
+    const highlights: Array<Draw> = [];
     let gliding = false;
     let pins = 0;
     const layers: Array<{
@@ -329,6 +365,13 @@ export class GlPinsLayer extends Layer {
       if (!states.some((state) => state.layer === layer)) this.#forget(entry);
     if (gliding) frameState.animate = true;
     if (moving || gliding) this.#cancelAhead();
+    // Idle labels share the pin atlas. Retry them once without speculative zoom steps.
+    if (this.#nameOverflow && !moving) {
+      if (this.#repackingNames) return this.#fallback();
+      this.#nameOverflow = false;
+      this.#repackingNames = true;
+      this.#startOver();
+    }
     // Repack only the current frame. If even that cannot fit, let the canvas layers draw it.
     for (let attempt = 0; ; attempt++) {
       for (const { layer, cluster, state, motion } of layers)
@@ -338,15 +381,23 @@ export class GlPinsLayer extends Layer {
           motion,
           frameState,
           moving,
-          draws,
+          (state.zIndex ?? 0) >= HIGHLIGHT_PIN_LAYER_Z ? highlights : draws,
         );
       if (!this.#atlas.full) break;
       if (attempt > 0) return this.#fallback();
       this.#startOver();
       draws.length = 0;
+      highlights.length = 0;
       pins = 0;
     }
     if (!this.#trim()) return this.#fallback();
+    const nameSprites = new Map<GpuBuffer, ReadonlyArray<SpriteAt> | undefined>();
+    if (map.get(GL_DRAWS_NAMES) === true)
+      this.#names.frame(map, frameState, moving, draws, nameSprites);
+    draws.push(...highlights);
+    if (this.#nameOverflow) map.render();
+    else if (this.#repackingNames && !moving && !gliding && !this.#names.busy())
+      this.#repackingNames = false;
     const view: ViewUniforms = {
       centre: [viewState.center[0] ?? 0, viewState.center[1] ?? 0],
       resolution: viewState.resolution,
@@ -360,12 +411,12 @@ export class GlPinsLayer extends Layer {
     } catch {
       return this.#fallback();
     }
-    if (this.#probe) this.#probeFrame(view, draws);
+    if (this.#probe) this.#probeFrame(view, draws, nameSprites);
     if (!this.#drawn && pins > 0) {
       this.#drawn = true;
       markMilestone("atlas:pins-drawn");
     }
-    if (!moving && !gliding) this.#aheadAtRest(map);
+    if (!moving && !gliding && !this.#repackingNames && !this.#nameOverflow) this.#aheadAtRest(map);
     return this.#backend.canvas;
   }
 
@@ -416,7 +467,12 @@ export class GlPinsLayer extends Layer {
     this.#resets += 1;
     this.#backend.clearPages();
     for (const entry of [...this.#entries.values()]) this.#forget(entry);
+    this.#names.reset();
     this.#atlas.reset();
+  }
+
+  #templateKey(): string {
+    return `${this.#atlas.generation}|${this.#backend.generation}|${pinArtEpoch()}|${this.#pixelRatio}`;
   }
 
   // What a list's buffer depends on besides the list: the styles, the art and the atlas.
@@ -708,7 +764,7 @@ export class GlPinsLayer extends Layer {
 
   // As OpenLayers' Executor draws an image style (pin-motion.ts extractBlits), in device px.
   #template(image: ImageStyle): Template | undefined {
-    const at = `${this.#atlas.generation}|${this.#backend.generation}|${pinArtEpoch()}|${this.#pixelRatio}`;
+    const at = this.#templateKey();
     const known = this.#templates.get(image);
     if (known?.at === at) return known.t;
     if (image.getImageState() === ImageState.ERROR) return undefined;
@@ -925,7 +981,11 @@ export class GlPinsLayer extends Layer {
   }
 
   // The perf harness's pop-in counter reads drawImage calls; the GL layer reports its sprites.
-  #probeFrame(view: ViewUniforms, draws: ReadonlyArray<Draw>): void {
+  #probeFrame(
+    view: ViewUniforms,
+    draws: ReadonlyArray<Draw>,
+    names: ReadonlyMap<GpuBuffer, ReadonlyArray<SpriteAt> | undefined>,
+  ): void {
     const frames = popInFrames();
     if (frames === undefined) return;
     const now = document.timeline.currentTime;
@@ -949,7 +1009,7 @@ export class GlPinsLayer extends Layer {
       if (flags !== undefined && at >= 0) flags[at] = MASK_HIDDEN;
       flagsOf.set(entry.mask, flags);
     }
-    const sprites = new Map<GpuBuffer, ReadonlyArray<SpriteAt> | undefined>();
+    const sprites = new Map<GpuBuffer, ReadonlyArray<SpriteAt> | undefined>(names);
     for (const entry of this.#entries.values()) {
       for (const built of entry.built.values()) sprites.set(built.buffer, built.sprites);
       for (const glide of entry.glides.values()) sprites.set(glide.buffer, glide.sprites);
@@ -988,6 +1048,9 @@ export class GlPinsLayer extends Layer {
   #release(): void {
     this.#cancelAhead();
     for (const entry of [...this.#entries.values()]) this.#forget(entry);
+    this.#names.dispose();
+    if (Reflect.get(window, "__atlasNamesProbe") === this.#nameBoxes)
+      Reflect.deleteProperty(window, "__atlasNamesProbe");
     for (const [image, listener] of this.#waiting) image.unlistenImageChange(listener);
     this.#waiting.clear();
     this.#backend.dispose();

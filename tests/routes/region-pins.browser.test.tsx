@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { clusterMembers } from "../../src/map/features.ts";
 import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
 import {
   allLoaded,
@@ -43,7 +42,7 @@ import {
   showing,
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
-import { allowPageScroll, ATLAS, watchRegionMap } from "./atlas.ts";
+import { allowPageScroll, ATLAS, drawnNames, watchRegionMap } from "./atlas.ts";
 
 // At 2 m per pixel a cluster spans 80 m. No two of these pins are within 80 m of each other on both axes, so none cluster.
 const FEATURES = [
@@ -194,9 +193,7 @@ test("collapsing the legend while the map rests brings back the names it covered
   const olMap = regionMap();
   let named: ReadonlyArray<string> | undefined;
   olMap.on("postrender", ({ frameState }) => {
-    named = frameState?.declutter?.["place-names"]
-      ?.all()
-      .flatMap(({ value }) => clusterMembers(value));
+    named = drawnNames(olMap, frameState ?? undefined);
   });
   olMap.render();
   await expect.poll(() => named).toBeDefined();

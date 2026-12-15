@@ -1,4 +1,6 @@
-import OlMap from "ol/Map";
+import OlMap, { type FrameState } from "ol/Map";
+import { clusterMembers } from "../../src/map/features.ts";
+import { glPinsLayer } from "../../src/map/gl/attach.ts";
 import { onTestFinished, vi } from "vitest";
 import { map } from "../open-app.ts";
 
@@ -38,3 +40,13 @@ export const watchRegionMap = () => {
     return region;
   };
 };
+
+// OpenLayers' declutter tree includes only the names left on canvas.
+export const drawnNames = (olMap: OlMap, frameState: FrameState | undefined): Array<string> => [
+  ...(frameState?.declutter?.["place-names"]?.all().flatMap(({ value }) => clusterMembers(value)) ??
+    []),
+  ...(glPinsLayer(olMap)
+    ?.names()
+    .shown()
+    .map(({ id }) => id) ?? []),
+];
