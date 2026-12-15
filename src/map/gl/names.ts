@@ -302,7 +302,7 @@ export class GlNames {
 
   #atRest(entry: Entry, frameState: FrameState, view: View, under: State | undefined): void {
     const { scene } = entry;
-    // A landing drops at once the names of pins that joined a group, as their glide hides them.
+    // A landing starts fading the names of pins that joined a group, as their glide hides them.
     const placed = entry.placed;
     if (
       placed !== undefined &&
@@ -604,6 +604,27 @@ export class GlNames {
         .filter((group) => group.fade !== "out")
         .flatMap((group) => group.names.map(({ id, kind, pin }) => ({ id, kind, pin }))),
     );
+  }
+
+  // The shown names' boxes and pins in CSS px of the placed view; for the perf harness's crops.
+  boxes(): Array<{ kind: Kind; box: Extent; pin: readonly [number, number] }> {
+    return [...this.#entries.values()].flatMap((entry) => {
+      const view = entry.placed?.view;
+      if (view === undefined) return [];
+      const css = (value: number) => value / view.pixelRatio;
+      return entry.groups
+        .filter((group) => group.fade !== "out")
+        .flatMap((group) =>
+          group.names.map((name) => {
+            const [x, y] = toDevice(view, name.x, name.y);
+            return {
+              kind: name.kind,
+              box: boxOf(view, name).map(css),
+              pin: [css(x), css(y)] as const,
+            };
+          }),
+        );
+    });
   }
 
   // Whether a placement is still to be made or a fade still runs.

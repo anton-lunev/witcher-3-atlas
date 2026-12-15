@@ -213,6 +213,8 @@ export class GlPinsLayer extends Layer {
     // read what the layer keeps on the card.
     if (Reflect.has(window, "__atlasPinsProbe"))
       Reflect.set(window, "__atlasPinsProbe", () => this.#spots());
+    if (Reflect.has(window, "__atlasNamesProbe"))
+      Reflect.set(window, "__atlasNamesProbe", () => this.#names.boxes());
     if (Reflect.has(window, "__atlasGlStats"))
       Reflect.set(window, "__atlasGlStats", () => this.stats());
   }

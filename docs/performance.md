@@ -106,12 +106,25 @@ Pinch and wheel with default filters now cost 1% and 4% more script than main (2
 
 **What the pans still drop, 2026-12-15.** Main-thread tasks over 16 ms during the gesture (trace and CPU profile of one run each, the samples inside those tasks by bucket). In pan-low-default the GL build has 34 such tasks (870 ms) against main's 152 (4.4 s). Most frames that still drop are the decluttered names (place, fast-travel and lit names) drawn by the canvas: OpenLayers' deferred `drawImage` of the name images, 6–8 ms in every frame, 236 ms in all, and the names restyled every second or so (`place-labels.ts` `style`, 20–25 ms a time, 80 ms); both are lane 2. At the gesture's start, main and this build alike, there are React's update for the moving map (50–80 ms), the hover hit test (`updateHover`, 13–16 ms) and the harness's own page query. The GL layer's share inside long tasks is 14 ms. pan-mid-dense has 15 long tasks (473 ms) against main's 167 (3.8 s): name styling 74 ms (lane 2), the gesture's start as above, and 48 ms of idle slices that overran just before the pan, which the 128-pin slices fix (one 16 ms task left). Tiles take 1–2%, and the quest and indoor layers take no measurable share at these two views.
 
+## GL place names (lane 2)
+
+The ordinary and fast-travel place names are drawn by the GL layer too (`src/map/gl/names.ts`), after the pins in the same canvas. The name layers keep their sources, plan, styles and hit testing; `ZoomFrozenLayer` hands their drawing to the GL layer (`GL_DRAWS_NAMES`), and OpenLayers' canvas keeps the hovered or selected name (z 23, over the quest marks) and the player marker with its label (lane 5). Section 7.6 of `docs/ui.md` says when the names show and fade.
+
+- **Sprites.** Each name's label image, the canvas `place-labels.ts` already draws with its font, outline and colours, is packed into the pins' atlas pages through the same rasteriser, so a name's pixels are OpenLayers' own. A name's sprite is made again only when its image changes: the language, the label tokens (`--w3-map-label-scale`), a font that loads or the ratio.
+- **Placement at rest only.** At a resting view, once the pins' glide has ended, idle slices (`whenIdle`, 8 ms) build the plan for the zoom step (the travel names' sides, tiers and hubs, yielding every 24 names and every 512 groups), ask the name layers' style functions for each name, then run OpenLayers' declutter rule over the boxes with the player marker's and the hovered name's boxes as obstacles, read from OpenLayers' declutter tree at rest. A gesture or animation pauses the slices; a change of the sources starts them over. A view whose plan is ready (a hover, a source refilled) is placed within its frame. Moving frames draw the last placement and set only uniforms; no style function, plan or declutter runs while the map moves.
+- **Fades.** Names that a new resting view adds fade in over 150 ms and names it drops fade out over 150 ms, by a per-group opacity; the GL layer asks OpenLayers for frames while a fade runs. Reduced motion and a first placement show the names at once.
+- **What starts a placement over.** The view at rest, and the name layers' and sources' revisions: language, a font load, a save loaded or unloaded, filters, the floor, the selection, a hover and the highlight dimming all change them.
+- **Hit testing.** A pointer finds a drawn name through the same model as OpenLayers' hit test (the label image drawn snapped into a 1 px canvas, so the pixel read is `ceil(x − 1)`), after the pins and the canvas names, so a pin or a mark under the pointer still wins.
+- **Fallback.** Without the GL layer, after a context loss, or with `?pins=canvas`, the names stay on OpenLayers' canvas with the half-octave placement of section 7.6.
+
+LANE2RESULTS
+
 ## GL renderer, lanes 1–5
 
 The map's canvas drawing moves to WebGL2 in five lanes:
 
 1. Pins, groups and glides: this section's renderer.
-2. Place names on GL, fading in over about 150 ms after a zoom lands.
+2. Place names on GL, fading in over about 150 ms after a zoom lands: the section above.
 3. Indoor plans and level badges on GL.
 4. Quest markers on GL.
 5. Routing, the agent bridge, and a pixel-diff screenshot test in CI.
