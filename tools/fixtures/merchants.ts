@@ -27,8 +27,6 @@ export const QUEST_VENDOR = "fixtures/merchants/fixture_quest_vendor.w2ent";
 const QUEST_SCENE = "fixtures/scenes/fixture_quest_haggle.w2scene";
 export const UNUSED_VENDOR = "fixtures/merchants/fixture_unused_vendor.w2ent";
 const STALLS_TREE = "fixtures/merchants/fixture_stalls.spawntree";
-// A crowd template with no shop, which the market encounter names in a stale copy of the tree's `stall`.
-const STALL_HAND = "fixtures/merchants/fixture_stall_hand.w2ent";
 
 export const WILDS_LAYER = "levels/fixture_land/living_world/fixture_wilds/encounter.w2l";
 export const MARKET_LAYER = "levels/fixture_land/living_world/fixture_market/encounter.w2l";
@@ -141,15 +139,13 @@ const definition = (parent: number, name: string, template: number): FixtureChun
   ],
 });
 
-// Encounter 1: the smith at stalls by day and in bed by night (`market`), in the ruins after a fact
-// (`after_fire`), and a copy of the stalls tree's `stall` without `override`, which the tree's own
-// replaces. Encounter 14: the peddler, one unnamed phase, no action point, while a fact is 0.
 function marketLayer(): Uint8Array {
   const imports: ReadonlyArray<FixtureImport> = [
     templateImport(SMITH),
     templateImport(PEDDLER),
     { path: STALLS_TREE, className: "CSpawnTree", flags: 0 },
-    templateImport(STALL_HAND),
+    // Reuse a non-merchant NPC for the encounter's stale copy of the stall armorer.
+    templateImport(BANDIT),
   ];
   const at = { transform: { position: { x: 20, y: -60, z: 2 } } };
   const chunks: ReadonlyArray<FixtureChunk> = [

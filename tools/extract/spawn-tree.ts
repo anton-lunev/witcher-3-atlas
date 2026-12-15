@@ -35,9 +35,6 @@ const OPERATORS: ReadonlyMap<string, Operator> = new Map([
   ["CF_GreaterEqual", ">="],
 ]);
 
-// A creature definition: the template it spawns, the tree file that defines it (undefined for the
-// encounter's own), its `totalSpawnLimit`, the tags it gives the creatures it spawns, and whether it
-// replaces an included tree's definition of its name (`override`).
 export interface Definition {
   readonly template: string;
   readonly spawnTree: string | undefined;
@@ -274,10 +271,9 @@ interface WalkContext {
   readonly guardArea?: GuardArea | undefined;
 }
 
-// A walked tree: the wanted creatures its nodes put to work, by definition name and defining
-// tree, and the wanted definitions of the encounter and its included trees that no node reached names.
 export interface WalkedTree {
   readonly creatures: ReadonlyArray<WalkedCreature>;
+  // Monsters count unused definitions as spawns. Replaced copies would double-count them.
   readonly unnamed: ReadonlyArray<{ readonly name: string; readonly definition: Definition }>;
 }
 
@@ -297,7 +293,6 @@ export function walkSpawnTree(
       if (wanted(definition.template)) defined.set(keyOf(name, definition), { name, definition });
     }
   };
-  // Definitions an included tree's own replaced: no spawn unless a node outside the tree names them.
   const shadowed = new Set<string>();
   define(definitions);
   const onPath = new Set<string>();
@@ -355,8 +350,7 @@ export function walkSpawnTree(
         const treeRoot = tree?.chunks[0];
         if (tree !== undefined && treeRoot !== undefined) {
           const own = definitionsOf(tree, pointed(tree, treeRoot, "creatureDefinition"), path);
-          // The included tree's own definition wins unless the including one sets `override`
-          // (docs/data-sources.md, Merchants, Encounters).
+          // Copy the map so a nested override cannot reach sibling branches.
           const merged = new Map(context.definitions);
           for (const [name, definition] of own) {
             const outer = context.definitions.get(name);
