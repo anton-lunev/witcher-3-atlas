@@ -600,6 +600,8 @@ export const LootItem = Schema.Struct({
   icon: Schema.optionalKey(ItemIconFile),
   // The quest a quest item belongs to, by the rule of docs/data-sources.md, Quest items.
   questId: Schema.optionalKey(QuestId),
+  // A shown item's `CatalogItem` `scales`, so a card's line needs no other file. Since 2026-12-14.
+  scales: Schema.optionalKey(Schema.Literals(["everywhere", "range"])),
 });
 export type LootItem = typeof LootItem.Type;
 
@@ -786,6 +788,9 @@ export const CatalogItem = Schema.Struct({
   levelMax: Schema.optionalKey(Schema.Int),
   // The witcher school or other set tag, as the tooltip's. Absent in extracts before 2026-12-12.
   setTag: Schema.optionalKey(ItemSetTag),
+  // Its level follows the player's: wherever it is had, or held to its level range where it is
+  // found (`ItemScaling` `everywhere` or `merchants`). Absent for a fixed level and before 2026-12-14.
+  scales: Schema.optionalKey(Schema.Literals(["everywhere", "range"])),
   // Absent for the base game.
   expansion: Schema.optionalKey(Expansion),
   // A shipped container, herb or merchant stock table can give it: the loot file lists it by name.

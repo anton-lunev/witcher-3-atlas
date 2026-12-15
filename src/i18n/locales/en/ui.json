@@ -366,8 +366,8 @@
   "items": {
     "autoLevel": {
       "word": "Auto-level",
-      "explainEverywhere": "Made at your level wherever you get it.",
-      "explainRange": "Found, it takes your level within levels {{from}}–{{to}}; bought, your level or up to 2 above.",
+      "explainEverywhere": "Made for your level when you get it; bought, your level or up to 2 above.",
+      "explainRange": "Found, it takes about your level, held to levels {{from}}–{{to}}; bought, your level or up to 2 above.",
       "explainBought": "A merchant sells it at your level or up to 2 above."
     },
     "heading": "Where to get {{name}}",
@@ -523,6 +523,10 @@
       },
       "expansion": "Expansion",
       "allExpansions": "All expansions",
+      "autoLevel": "Auto-levelling",
+      "autoLevelAll": "Fixed and auto-levelling",
+      "autoLevelOnly": "Only auto-levelling",
+      "autoLevelFixed": "Fixed level only",
       "sort": "Sort by",
       "sortLevel": "Level, then name",
       "sortName": "Name",

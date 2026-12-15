@@ -4,12 +4,6 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { SUB_TEXT } from "../ui/classes.ts";
 import type { AutoLevel } from "./auto-level.ts";
 
-const GEAR = new Set(["steelsword", "silversword", "armor", "gloves", "pants", "boots"]);
-
-// Only weapons and armour pieces carry `Autogen`, so other lines never ask for the search file.
-export const mayAutoLevel = (category: string | undefined): boolean =>
-  category !== undefined && GEAR.has(category);
-
 // An arrow rising off a base line: the level grows with the player's.
 function ScaleIcon(): ReactNode {
   return (
@@ -19,20 +13,37 @@ function ScaleIcon(): ReactNode {
   );
 }
 
-// One word for both kinds: the row's level line already gives a range's numbers.
+// Room for the framed icon beside a name that wraps: its margin and its narrowest frame.
+export const MARKED_NAME = "max-w-[calc(100%-(--spacing(7.5)))]";
+
+const CHIP =
+  "inline-flex h-4.5 items-center gap-1 overflow-hidden border border-w3-accent bg-w3-row px-1 text-sm/none whitespace-nowrap text-w3-title";
+
+// One word for both kinds: the row's level line already gives a range's numbers. With `squeeze`
+// the chip takes only the room the name leaves, shortening its word rather than taking a line of
+// its own (docs/ui.md 6.25.2).
 export function AutoLevelMark(props: {
   readonly level: AutoLevel | undefined;
   readonly id?: string;
+  readonly squeeze?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   if (!props.level) return null;
-  return (
-    <span
-      id={props.id}
-      className="inline-flex h-4.5 shrink-0 items-center gap-1 border border-w3-accent bg-w3-row px-1 text-sm/none whitespace-nowrap text-w3-title"
-    >
+  const chip = (
+    <>
       <ScaleIcon />
-      {t("items.autoLevel.word")}
+      <span className="min-w-0 truncate">{t("items.autoLevel.word")}</span>
+    </>
+  );
+  if (!props.squeeze)
+    return (
+      <span id={props.id} className={`${CHIP} shrink-0`}>
+        {chip}
+      </span>
+    );
+  return (
+    <span id={props.id} className="flex min-w-0 grow basis-0">
+      <span className={`${CHIP} ms-2 min-w-5.5`}>{chip}</span>
     </span>
   );
 }

@@ -67,7 +67,7 @@ test("initial assets follow static imports once and keep conditional chunks sepa
   writeFileSync(join(dist, "assets/base.css"), "");
   writeFileSync(join(dist, "assets/home.css"), "");
   expect(checkBundle(dist)).toEqual([]);
-  writeFileSync(join(dist, "assets/about.js"), randomBytes(320000));
+  writeFileSync(join(dist, "assets/about.js"), randomBytes(330000));
   expect(checkBundle(dist)).toEqual([expect.stringContaining("about en JS gzip bytes")]);
   writeFileSync(
     join(dist, "assets/home.css"),

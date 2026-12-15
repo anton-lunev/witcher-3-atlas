@@ -44,7 +44,6 @@ Nothing below is decided. Ask the owner.
 
 ### Round-end chores
 
-- Bundle budget overruns on six routes (known `validate-dist` failures).
 - The real-game strings count test is stale (5,950 against 5,971).
 - Delete the save copies in the controller's scratch `probe-saves/` when save work is done.
 - A quiet-machine real-data performance before/after.

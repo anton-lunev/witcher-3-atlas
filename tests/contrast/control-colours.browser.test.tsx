@@ -95,6 +95,7 @@ test("map controls and both browsers use the shared fill, edge and label colour"
     en.items.browse.quality,
     en.items.browse.expansion,
     en.items.browse.sort,
+    en.items.browse.autoLevel,
   ]);
   await page.getByRole("combobox", { name: en.items.browse.category }).click();
   const popup = page.getByRole("listbox");

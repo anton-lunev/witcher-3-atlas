@@ -473,6 +473,9 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   await expect.element(tip.getByText(level(150, 170))).toBeVisible();
   await expect.element(tip.getByText(level(30, 34))).toBeVisible();
   expect(tip.getByText(en.catalog.scalesWithLevel).query()).toBeNull();
+  // The auto-level sentence (docs/ui.md 6.25.2): found, held to its levels.
+  const range = en.items.autoLevel.explainRange.replace("{{from}}", "30").replace("{{to}}", "34");
+  await expect.element(tip.getByText(range)).toBeVisible();
   await userEvent.keyboard("{Escape}");
   // A stat the player's level sets has no number anywhere.
   trigger("Fixture Gloves").element().focus();
@@ -480,6 +483,7 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   const gloves = page.getByRole("dialog", { name: "Fixture Gloves" });
   await expect.element(gloves.getByText("Armor")).toBeVisible();
   await expect.element(gloves.getByText(en.catalog.scalesWithLevel).nth(1)).toBeVisible();
+  await expect.element(gloves.getByText(en.items.autoLevel.explainEverywhere)).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await found.unmount();
   await render(lines(undefined, true));
@@ -491,6 +495,7 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   await expect.element(sold.getByText(en.catalog.scalesWithLevel).nth(1)).toBeVisible();
   expect(sold.getByText(level(150, 170)).query()).toBeNull();
   expect(sold.getByText(level(30, 34)).query()).toBeNull();
+  await expect.element(sold.getByText(en.items.autoLevel.explainBought)).toBeVisible();
   await userEvent.keyboard("{Escape}");
 });
 

@@ -7,6 +7,7 @@ import {
   type ReactNode,
   use,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -36,8 +37,8 @@ import {
   type Worn,
 } from "../items/equipped-gear.ts";
 import { StatDifference } from "../items/StatDifference.tsx";
-import { autoLevelOf, cardAutoLevel } from "../items/auto-level.ts";
-import { AutoLevelCard, AutoLevelMark, mayAutoLevel } from "../items/AutoLevelMark.tsx";
+import { cardAutoLevel, entryAutoLevel } from "../items/auto-level.ts";
+import { AutoLevelCard, AutoLevelMark, MARKED_NAME } from "../items/AutoLevelMark.tsx";
 import { shownStat } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
 import { itemName, namedItemText, plainGameText, textOf } from "../data/names.ts";
@@ -106,7 +107,7 @@ export function ItemIcon(props: {
 // What an item line and its popover read of an item: a loot item or an item catalogue entry.
 export type TipItem = Pick<
   LootItem,
-  "nameStringId" | "kindStringId" | "category" | "quality" | "icon" | "questId"
+  "nameStringId" | "kindStringId" | "category" | "quality" | "icon" | "questId" | "scales"
 > & {
   // An item the catalogue names brings its quest's title, which the loot file may not list.
   readonly questTitleStringId?: StringId | undefined;
@@ -208,6 +209,7 @@ export function ItemPopover(props: {
   readonly tips?: Tips;
   readonly children?: ReactNode;
   readonly tip: ReactNode;
+  readonly describedBy?: string | undefined;
   readonly comparison?: ReactNode;
   readonly selection?: {
     readonly label: string;
@@ -462,7 +464,12 @@ export function ItemPopover(props: {
         </div>
       ) : (
         <>
-          <PopoverTrigger ref={trigger} aria-label={props.label} className={ITEM_ROW}>
+          <PopoverTrigger
+            ref={trigger}
+            aria-label={props.label}
+            aria-describedby={props.describedBy}
+            className={ITEM_ROW}
+          >
             {props.children}
           </PopoverTrigger>
           {content}
@@ -560,8 +567,9 @@ export function ItemLine(props: {
   const quest = item?.questId;
   const ordinal = props.context?.ordinal;
   const owned = useOwnedLine(tips?.owned === false ? undefined : props.id);
-  const search = successOf(useOptionalDataAtom(mayAutoLevel(item?.category), searchAtom));
-  const scale = autoLevelOf(search, item?.nameStringId, tips?.stock === true);
+  // A line of the save's own inventory is a copy whose level was set when it spawned.
+  const scale = tips?.owned === false || !item ? undefined : entryAutoLevel(item);
+  const markId = useId();
   const place =
     ordinal === undefined
       ? t("catalog.itemIn", { name, section: props.section })
@@ -576,14 +584,14 @@ export function ItemLine(props: {
   // and the empty space too.
   const content = (
     <>
-      <span className="flex items-center gap-2">
+      <span className="flex min-w-0 items-center gap-2">
         <ItemIcon icon={item?.icon} />
         <span
-          className={`${LINE_TEXT} ${tips?.linkNames ? ITEM_LINK : ""} ${QUALITY.get(item?.quality ?? 1) ?? ""}`}
+          className={`${LINE_TEXT} ${tips?.linkNames ? ITEM_LINK : ""} ${QUALITY.get(item?.quality ?? 1) ?? ""} ${scale ? MARKED_NAME : ""}`}
         >
           {name}
         </span>
-        <AutoLevelMark level={scale} />
+        <AutoLevelMark level={scale} id={markId} squeeze />
       </span>
       {props.children}
       {owned === undefined ? null : <span className={`${LINE_TEXT} ${OWNED_MARK}`}>{owned}</span>}
@@ -598,6 +606,7 @@ export function ItemLine(props: {
           tip={<ItemTip id={props.id} />}
           tips={tips}
           label={label}
+          describedBy={scale ? markId : undefined}
           name={name}
           nameStringId={viewable(strings, item?.nameStringId)}
         >
@@ -973,7 +982,7 @@ export function ItemTip(props: {
   const grade =
     textOf(strings, rarity) ?? (props.item && quality ? qualityName(quality, t) : undefined);
   const autoLevelHere =
-    props.saved || !detail
+    props.saved || tips?.owned === false || !detail
       ? undefined
       : cardAutoLevel(detail.scaling, props.span ?? detail, tips?.stock === true);
   return (

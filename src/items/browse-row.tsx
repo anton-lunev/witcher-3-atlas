@@ -1,5 +1,5 @@
 import { lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
-import type { ItemId, SearchFile, StringId } from "../data/schema.ts";
+import type { CatalogItem, ItemId, SearchFile, StringId } from "../data/schema.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { type GearRow, rankedRow } from "./gear-for-level.ts";
 import { equippedAtom, levelAtom } from "./equipped-gear.ts";
@@ -25,8 +25,8 @@ import { type LootWays, creatureCount, withoutQuestLoot } from "./loot-ways.ts";
 import { chooseLabel, distinctionLine, levelText, type RowWords } from "./row-label.ts";
 import type { RegionTotal } from "./sources.ts";
 import { useWhereElse } from "./WhereElse.tsx";
-import { autoLevelOf } from "./auto-level.ts";
-import { AutoLevelMark } from "./AutoLevelMark.tsx";
+import { autoLevelOf, entryAutoLevel } from "./auto-level.ts";
+import { AutoLevelMark, MARKED_NAME } from "./AutoLevelMark.tsx";
 
 const DIAGRAM = "crafting_schematic";
 
@@ -113,6 +113,8 @@ export function CatalogFacts(props: {
 
 interface ListedItem extends ItemLook, ItemLevels {
   readonly nameStringId: StringId;
+  // A catalogue row's own; a map row's comes from its search row's gear facts.
+  readonly scales?: CatalogItem["scales"];
 }
 
 function craftedCategory(
@@ -224,7 +226,7 @@ export function BrowseRowButton(props: {
   const badgesId = useId();
   const detailId = useId();
   const markId = useId();
-  const scale = props.catalog ? undefined : autoLevelOf(words.file, item.nameStringId);
+  const scale = props.catalog ? entryAutoLevel(item) : autoLevelOf(words.file, item.nameStringId);
   const distinction = distinctionLine(rowName.distinction, words, true);
   const title = distinction ? t("items.browse.distinctName", { name, distinction }) : name;
   const where = useWhereElse(props.current ? item.nameStringId : undefined, title, words);
@@ -264,13 +266,13 @@ export function BrowseRowButton(props: {
     >
       <ItemIcon icon={item.icon} />
       <span className="grid min-w-0">
-        <span className="flex flex-wrap items-center gap-x-2">
+        <span className="flex items-center">
           <span
-            className={`${props.mapped ? LINE_TEXT : "w3-type-row"} ${QUALITY.get(item.quality ?? 1) ?? ""}`}
+            className={`${props.mapped ? LINE_TEXT : "w3-type-row"} ${QUALITY.get(item.quality ?? 1) ?? ""} ${scale ? MARKED_NAME : ""}`}
           >
             {name}
           </span>
-          <AutoLevelMark level={scale} id={markId} />
+          <AutoLevelMark level={scale} id={markId} squeeze />
         </span>
         <span id={detailId}>{props.children}</span>
         {props.badges.length === 0 ? null : (

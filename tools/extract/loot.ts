@@ -501,6 +501,8 @@ interface LootExtras {
   readonly givers?: ReadonlyMap<string, LootGiver>;
   /** Each New Game+ diagram and its base diagram (`readNewGamePlusSwaps`). */
   readonly ngPlus?: ReadonlyMap<string, string>;
+  /** Item name to whether its level follows the player's (`buildItemDetails`' `browse`). */
+  readonly scales?: ReadonlyMap<string, { readonly scales?: "everywhere" | "range" }>;
 }
 
 /** The categories whose game word, "Currency" and "Other", says nothing of an item (`item_category_other`, `item_category_misc`). */
@@ -602,6 +604,7 @@ export function buildLoot(
       const shown = usedItems.has(item.name);
       const icon = shown ? extras?.icons.get(item.name) : undefined;
       const quest = shown ? extras?.quests.get(item.name) : undefined;
+      const scales = shown ? extras?.scales?.get(item.name)?.scales : undefined;
       if (quest !== undefined) shownQuests.add(quest);
       return {
         id: item.name,
@@ -612,6 +615,7 @@ export function buildLoot(
         quest: item.quest,
         ...(icon === undefined ? {} : { icon }),
         ...(quest === undefined ? {} : { questId: decodeQuestId(quest) }),
+        ...(scales === undefined ? {} : { scales }),
       };
     });
   for (const [item, tables] of missing) {
