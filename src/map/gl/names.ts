@@ -1,4 +1,5 @@
 import { buffer as bufferExtent, type Extent } from "ol/extent";
+import type OlFeature from "ol/Feature";
 import type { FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
 import { inView, type State } from "ol/layer/Layer";
@@ -10,7 +11,7 @@ import RBush from "ol/structs/RBush";
 import type ImageStyle from "ol/style/Image";
 import type Style from "ol/style/Style";
 import type { FeatureId } from "../../data/schema.ts";
-import { clusterFeatures, pinsGliding, placeOf } from "../features.ts";
+import { clusterFeatures, layerDataVersion, pinsGliding, placeOf } from "../features.ts";
 import { drain, type Gradual } from "../gradual.ts";
 import { NAME_DECLUTTER } from "../layer-order.ts";
 import { prefersReducedMotion } from "../motion.ts";
@@ -40,7 +41,7 @@ interface View {
 // A name as its layer's style draws it: at its pin, its sprite round the pin's spot in device px.
 interface Name {
   readonly id: FeatureId;
-  readonly pin: FeatureLike;
+  readonly pin: OlFeature;
   readonly kind: Kind;
   readonly x: number;
   readonly y: number;
@@ -54,6 +55,7 @@ interface Name {
 interface Styled {
   readonly key: string;
   readonly view: View;
+  readonly obstacles: string;
   // Fast-travel names first, then ordinary names in their layer's render order.
   readonly names: ReadonlyArray<Name>;
 }
@@ -63,12 +65,20 @@ type Fade = "none" | "in" | "out";
 interface Group {
   readonly kind: Kind;
   readonly fade: Fade;
-  // The frame time the fade began at; set by the first frame that draws it.
-  start: number | undefined;
+  alpha: number;
+  last: number | undefined;
+  visible: boolean;
   readonly names: ReadonlyArray<Name>;
   readonly first: number;
   readonly buffer: GpuBuffer;
   readonly sprites: ReadonlyArray<SpriteAt> | undefined;
+}
+
+interface Batch {
+  readonly kind: Kind;
+  readonly fade: Fade;
+  readonly alpha: number;
+  readonly names: Array<Name>;
 }
 
 interface Obstacles {
@@ -95,6 +105,7 @@ interface Entry {
   job: Job | undefined;
   // The resolution whose landing has dropped the names of pins that joined a group.
   landed: number | undefined;
+  dataVersion: number;
 }
 
 export interface NameHost {
@@ -146,37 +157,36 @@ const serialOf = (image: ImageStyle): number => {
   return serial;
 };
 
-const alphas = new WeakMap<object, ImageData | null>();
-// Whether OpenLayers' hit test finds a drawn label at `x`, `y` CSS px from its box's corner. It
-// draws the image snapped to its 1 px hit canvas, whose pixel centre lies half a px into the
-// image, so the pixel it reads is ceil(x - 1); at a ratio above 1 that pixel holds k texels.
-function inkAt(image: ImageStyle, pixelRatio: number, x: number, y: number, k: number): boolean {
-  const source = image.getImage(pixelRatio) as unknown;
-  if (!(source instanceof HTMLCanvasElement)) return true;
-  let data = alphas.get(source);
+const alphas = new WeakMap<ImageStyle, ImageData | null>();
+
+// OpenLayers snaps the label on a 1 px hit canvas. Downsample first so transparent gaps survive.
+function inkAt(image: ImageStyle, x: number, y: number): boolean {
+  let data = alphas.get(image);
   if (data === undefined) {
-    data = source.getContext("2d")?.getImageData(0, 0, source.width, source.height) ?? null;
-    alphas.set(source, data);
+    const source = image.getHitDetectionImage();
+    const [scaleX = 1, scaleY = 1] = image.getScaleArray();
+    const width = source.width * scaleX;
+    const height = source.height * scaleY;
+    const context = new OffscreenCanvas(Math.ceil(width), Math.ceil(height)).getContext("2d");
+    context?.drawImage(source, 0, 0, width, height);
+    data = context?.getImageData(0, 0, Math.ceil(width), Math.ceil(height)) ?? null;
+    alphas.set(image, data);
   }
   if (data === null) return true;
-  const [originX = 0, originY = 0] = image.getOrigin() ?? [];
   const u = Math.ceil(x - 1);
   const v = Math.ceil(y - 1);
-  for (let ty = Math.floor(v * k); ty < Math.max(Math.floor(v * k) + 1, (v + 1) * k); ty++)
-    for (let tx = Math.floor(u * k); tx < Math.max(Math.floor(u * k) + 1, (u + 1) * k); tx++) {
-      const sx = originX + tx;
-      const sy = originY + ty;
-      if (sx < 0 || sy < 0 || sx >= data.width || sy >= data.height) continue;
-      if ((data.data[(sy * data.width + sx) * 4 + 3] ?? 0) > 0) return true;
-    }
-  return false;
+  return (
+    u >= 0 &&
+    v >= 0 &&
+    u < data.width &&
+    v < data.height &&
+    (data.data[(v * data.width + u) * 4 + 3] ?? 0) > 0
+  );
 }
 
 const isNameLayer = (state: State): boolean => state.layer.get("overlay") === PLACE_LABEL_OVERLAY;
 
-// The ordinary and fast-travel place names on the GL layer. Their placement runs once per resting
-// view in idle slices, with the name layers' own plan and styles and OpenLayers' declutter rule;
-// a moving frame only draws the placement it has. Names a new resting view adds or drops fade.
+// OpenLayers supplies the styles and obstacles. Moving frames reuse the last resting placement.
 export class GlNames {
   readonly #host: NameHost;
   readonly #entries = new Map<NameScene, Entry>();
@@ -194,6 +204,7 @@ export class GlNames {
   reset(): void {
     for (const entry of this.#entries.values()) this.#forget(entry);
     this.#entries.clear();
+    this.#obstacles = undefined;
   }
 
   dispose(): void {
@@ -222,7 +233,7 @@ export class GlNames {
   }
 
   #readObstacles(frameState: FrameState | null | undefined): void {
-    if (frameState === null || frameState === undefined) return;
+    if (frameState === null || frameState === undefined || this.#entries.size === 0) return;
     const { viewHints } = frameState;
     if ((viewHints[0] ?? 0) > 0 || (viewHints[1] ?? 0) > 0) return;
     const boxes: Array<Extent> = (frameState.declutter?.[NAME_DECLUTTER]?.all() ?? []).map(
@@ -232,18 +243,12 @@ export class GlNames {
     const view = viewKey(viewOf(frameState));
     if (this.#obstacles?.view === view && this.#obstacles.key === key) return;
     this.#obstacles = { view, key, boxes };
-    // A hovered name or the player marker that moved changes which ordinary names give way.
     for (const entry of this.#entries.values()) {
-      const styled = entry.styled;
-      if (styled === undefined || viewKey(styled.view) !== view) continue;
-      if (entry.placed?.key === styled.key && entry.placed.obstacles === key) continue;
-      this.#apply(entry, styled, frameState.time);
-      this.#map?.render();
+      if (entry.placed !== undefined && entry.placed.obstacles !== key) this.#map?.render();
     }
   }
 
-  // The draws of every name layer in this frame, after the pins; `moving` while a gesture or an
-  // animation runs, when nothing is placed.
+  // A moving frame only draws the last resting placement.
   frame(
     map: OlMap,
     frameState: FrameState,
@@ -291,32 +296,39 @@ export class GlNames {
           masked: undefined,
           job: undefined,
           landed: undefined,
+          dataVersion: layerDataVersion(scene.pins),
         };
         this.#entries.set(scene, entry);
       }
-      if (!moving) this.#atRest(entry, frameState, view, states.under);
+      if (moving) {
+        entry.job?.cancel();
+        entry.job = undefined;
+      } else this.#atRest(entry, frameState, view, states.under);
       fading = this.#draws(entry, frameState, moving, states, draws, sprites) || fading;
     }
-    if (fading) frameState.animate = true;
+    if (fading && !moving) frameState.animate = true;
   }
 
   #atRest(entry: Entry, frameState: FrameState, view: View, under: State | undefined): void {
     const { scene } = entry;
-    // A landing starts fading the names of pins that joined a group, as their glide hides them.
-    const placed = entry.placed;
-    if (
-      placed !== undefined &&
-      placed.view.resolution !== view.resolution &&
-      entry.landed !== view.resolution
-    ) {
-      entry.landed = view.resolution;
-      this.#dropJoined(entry);
+    const version = layerDataVersion(scene.pins);
+    const changed = entry.dataVersion !== version;
+    entry.dataVersion = version;
+    const landing = entry.placed !== undefined && entry.landed !== view.resolution;
+    entry.landed = view.resolution;
+    if (changed || landing) this.#dropJoined(entry, landing && !changed);
+    const key = `${viewKey(view)}|${scene.revision()}|${scene.pins.getOpacity()}|${this.#host.templateKey()}`;
+    if (entry.job !== undefined && (entry.job.key !== key || pinsGliding(scene.pins))) {
+      entry.job.cancel();
+      entry.job = undefined;
     }
-    if (pinsGliding(scene.pins)) return;
-    const key = `${viewKey(view)}|${scene.revision()}|${this.#host.templateKey()}`;
-    if (entry.styled?.key === key || entry.job?.key === key) return;
-    entry.job?.cancel();
-    entry.job = undefined;
+    if (pinsGliding(scene.pins) || entry.job !== undefined) return;
+    const obstacles = this.#obstacles?.view === viewKey(view) ? this.#obstacles.key : "";
+    if (entry.styled?.key === key && entry.styled.obstacles === obstacles) {
+      if (entry.placed?.key !== key || entry.placed.obstacles !== obstacles)
+        this.#apply(entry, entry.styled);
+      return;
+    }
     const underInView = under !== undefined && inView(under, frameState.viewState);
     const extent = frameState.extent ?? [0, 0, 0, 0];
     const [width = 0, height = 0] = frameState.size;
@@ -325,12 +337,13 @@ export class GlNames {
     const done = (styled: Styled) => {
       entry.job = undefined;
       entry.styled = styled;
-      this.#apply(entry, styled, undefined);
+      // A gesture may start between an idle callback and the next frame. Publish only at rest.
       this.#map?.render();
     };
     // Planned already for this view (a hover, a source refilled): styled within this frame.
     if (scene.ready(view.resolution)) {
-      done(drain(work));
+      entry.styled = drain(work);
+      this.#apply(entry, entry.styled);
       return;
     }
     const job: Job = { key, work, done, cancel: () => {} };
@@ -339,8 +352,16 @@ export class GlNames {
     // A gesture's frames come first; a change while the work waits starts it over at rest.
     const slice = (left: () => number) => {
       while (left() > 0) {
-        if (mapView?.getAnimating() === true || mapView?.getInteracting() === true) return;
-        if (scene.revision() !== revision) return;
+        if (entry.job !== job) return;
+        if (
+          mapView?.getAnimating() === true ||
+          mapView?.getInteracting() === true ||
+          scene.revision() !== revision
+        ) {
+          entry.job = undefined;
+          this.#map?.render();
+          return;
+        }
         const step = work.next();
         if (step.done === true) {
           done(step.value);
@@ -358,7 +379,7 @@ export class GlNames {
     yield* scene.prepare(view.resolution);
     const names: Array<Name> = [];
     let count = 0;
-    const add = (kind: Kind, pin: FeatureLike, style: Style | void | Array<Style>) => {
+    const add = (kind: Kind, pin: OlFeature, style: Style | void | Array<Style>) => {
       const one = Array.isArray(style) ? style[0] : style;
       const image = one?.getImage();
       const geometry = pin.getGeometry();
@@ -394,94 +415,88 @@ export class GlNames {
         add("under", pin, underStyle?.(pin, view.resolution));
       }
     }
-    return { key, view, names };
-  }
-
-  // OpenLayers' declutter over the styled names: a placed name claims its box, an ordinary one
-  // is drawn only where its box meets no box claimed before (rbush's touching boxes meet).
-  #declutter(styled: Styled, obstacles: ReadonlyArray<Extent>): Array<Name> {
-    // OpenLayers' RBush keys its values by object.
+    // OpenLayers resolves the top layer first. Touching sprite boxes count as a collision.
+    const obstacles = this.#obstacles?.view === viewKey(view) ? this.#obstacles : undefined;
     const tree = new RBush<object>();
-    for (const box of obstacles) tree.insert(box, {});
+    for (const box of obstacles?.boxes ?? []) tree.insert(box, {});
     const kept: Array<Name> = [];
-    for (const name of styled.names) {
-      const box = boxOf(styled.view, name);
+    for (const name of names) {
+      if (++count % NAME_SLICE === 0) yield;
+      const box = boxOf(view, name);
       if (name.gives && tree.getInExtent(box).length > 0) continue;
       tree.insert(box, name);
       kept.push(name);
     }
-    return kept;
+    return { key, view, names: kept, obstacles: obstacles?.key ?? "" };
   }
 
-  #apply(entry: Entry, styled: Styled, time: number | undefined): void {
-    const viewNow = viewKey(styled.view);
-    const obstacles = this.#obstacles?.view === viewNow ? this.#obstacles : undefined;
-    const names = this.#declutter(styled, obstacles?.boxes ?? []);
+  #apply(entry: Entry, styled: Styled): void {
+    const { names, obstacles } = styled;
     const before = entry.placed;
-    const fade =
-      before !== undefined && !sameSpot(before.view, styled.view) && !prefersReducedMotion();
-    entry.placed = { key: styled.key, view: styled.view, obstacles: obstacles?.key ?? "" };
-    const now = new Map(names.map((name) => [name.key, name]));
-    const next: Array<{ kind: Kind; fade: Fade; start: number | undefined; names: Array<Name> }> =
-      [];
-    const into = (kind: Kind, fadeOf: Fade, start: number | undefined, name: Name) => {
-      let group = next.find((g) => g.kind === kind && g.fade === fadeOf && g.start === start);
+    const reduced = prefersReducedMotion();
+    const fade = before !== undefined && !sameSpot(before.view, styled.view) && !reduced;
+    entry.placed = { key: styled.key, view: styled.view, obstacles };
+    const next: Array<Batch> = [];
+    const into = (name: Name, direction: Fade, alpha: number) => {
+      let group = next.find(
+        (g) => g.kind === name.kind && g.fade === direction && g.alpha === alpha,
+      );
       if (group === undefined) {
-        group = { kind, fade: fadeOf, start, names: [] };
+        group = { kind: name.kind, fade: direction, alpha, names: [] };
         next.push(group);
       }
       group.names.push(name);
     };
-    if (!fade) {
-      for (const name of names) into(name.kind, "none", undefined, name);
-    } else {
-      const shown = new Map<string, { group: Group; name: Name }>();
-      for (const group of entry.groups)
-        for (const name of group.names) shown.set(name.key, { group, name });
-      for (const name of names) {
-        const was = shown.get(name.key);
-        if (was === undefined || was.group.fade === "out") into(name.kind, "in", undefined, name);
-        else into(name.kind, was.group.fade, was.group.start, name);
-      }
-      for (const [key, { group, name }] of shown)
-        if (!now.has(key)) into(name.kind, "out", group.fade === "out" ? group.start : time, name);
+    const shown = new Map<string, { group: Group; name: Name }>();
+    for (const group of entry.groups)
+      for (const name of group.names) shown.set(name.key, { group, name });
+    for (const name of names) {
+      const was = shown.get(name.key);
+      shown.delete(name.key);
+      const alpha = reduced ? 1 : (was?.group.alpha ?? (fade ? 0 : 1));
+      into(name, alpha === 1 ? "none" : "in", alpha);
     }
+    for (const { group, name } of shown.values())
+      if (!reduced && group.alpha > 0 && (fade || group.fade === "out"))
+        into(name, "out", group.alpha);
     this.#regroup(entry, next);
   }
 
-  // Names of pins that are no longer drawn alone fade from the landing on.
-  #dropJoined(entry: Entry): void {
+  // Hide removed pins immediately. At a zoom landing, fade joined pins during their glide.
+  #dropJoined(entry: Entry, fade: boolean): void {
+    if (entry.groups.length === 0) return;
     const singles = new Set<FeatureId>();
     for (const cluster of entry.scene.pins.getSource()?.getFeatures() ?? []) {
       const members = clusterFeatures(cluster);
       const [only] = members;
-      if (members.length === 1 && only !== undefined) singles.add(only.id);
+      if (
+        members.length === 1 &&
+        only !== undefined &&
+        (fade || placeOf(entry.scene.pins, cluster) !== undefined)
+      )
+        singles.add(only.id);
     }
-    const next: Array<{ kind: Kind; fade: Fade; start: number | undefined; names: Array<Name> }> =
-      [];
+    const next: Array<Batch> = [];
     let dropped = false;
     for (const group of entry.groups) {
-      const stay = group.names.filter((name) => group.fade === "out" || singles.has(name.id));
-      const go = group.names.filter((name) => group.fade !== "out" && !singles.has(name.id));
-      if (stay.length > 0)
-        next.push({ kind: group.kind, fade: group.fade, start: group.start, names: stay });
-      if (go.length > 0) {
-        dropped = true;
+      const stay = group.names.filter(
+        (name) => singles.has(name.id) || (fade && group.fade === "out"),
+      );
+      next.push({ kind: group.kind, fade: group.fade, alpha: group.alpha, names: stay });
+      if (stay.length === group.names.length) continue;
+      dropped = true;
+      if (fade && group.alpha > 0 && !prefersReducedMotion())
         next.push({
           kind: group.kind,
-          fade: prefersReducedMotion() ? "none" : "out",
-          start: undefined,
-          names: prefersReducedMotion() ? [] : go,
+          fade: "out",
+          alpha: group.alpha,
+          names: group.names.filter((name) => !singles.has(name.id)),
         });
-      }
     }
     if (dropped) this.#regroup(entry, next);
   }
 
-  #regroup(
-    entry: Entry,
-    next: ReadonlyArray<{ kind: Kind; fade: Fade; start: number | undefined; names: Array<Name> }>,
-  ): void {
+  #regroup(entry: Entry, next: ReadonlyArray<Batch>): void {
     for (const group of entry.groups) this.#host.free(group.buffer);
     // Ordinary names under the fast-travel names, as their layers' z order draws them.
     const ordered = next
@@ -495,7 +510,9 @@ export class GlNames {
       const made: Group = {
         kind: group.kind,
         fade: group.fade,
-        start: group.start,
+        alpha: group.alpha,
+        last: undefined,
+        visible: false,
         names: group.names,
         first,
         buffer: this.#host.upload(bytes, writer.count),
@@ -518,7 +535,10 @@ export class GlNames {
     // The hovered or selected name is drawn by its own layer over the quest marks.
     const lit = entry.scene.lit.getSource()?.getFeatures() ?? [];
     const signature = lit.map((pin) => placeOf(entry.scene.pins, pin)?.feature.id).join("|");
-    const owners = entry.groups.reduce((sum, group) => sum + group.names.length, 0);
+    const owners = entry.groups.reduce(
+      (max, group) => Math.max(max, group.first + group.names.length),
+      0,
+    );
     if (entry.masked !== signature) {
       const flags = new Uint8Array(Math.max(1, Math.ceil(owners / MASK_WIDTH)) * MASK_WIDTH);
       const hidden = new Set(lit.map((pin) => placeOf(entry.scene.pins, pin)?.feature.id));
@@ -531,26 +551,35 @@ export class GlNames {
     }
     let fading = false;
     const time = frameState.time;
+    const reduced =
+      !moving &&
+      entry.groups.some((group) => group.fade === "out" || group.alpha < 1) &&
+      prefersReducedMotion();
     const kept: Array<Group> = [];
     for (const group of entry.groups) {
       const state = group.kind === "over" ? states.over : states.under;
-      let alpha = 1;
-      if (group.fade !== "none") {
-        group.start ??= time;
-        const t = Math.min(1, Math.max(0, (time - group.start) / NAME_FADE_MS));
-        if (t < 1) fading = true;
-        alpha = group.fade === "in" ? t : 1 - t;
-        if (group.fade === "out" && t >= 1) {
+      if (group.fade === "out" || group.alpha < 1) {
+        const target = group.fade === "in" ? 1 : 0;
+        const step = moving ? 0 : Math.max(0, time - (group.last ?? time)) / NAME_FADE_MS;
+        group.last = moving ? undefined : time;
+        group.alpha = reduced
+          ? target
+          : target === 1
+            ? Math.min(1, group.alpha + step)
+            : Math.max(0, group.alpha - step);
+        if (group.alpha !== target) fading = true;
+        else if (target === 0) {
           this.#host.free(group.buffer);
           continue;
         }
       }
       kept.push(group);
-      if (state === undefined || !state.visible) continue;
+      group.visible = state?.visible === true && state.opacity * group.alpha > 0;
+      if (state === undefined || !group.visible) continue;
       draws.push({
         buffer: group.buffer,
         t: 1,
-        opacity: state.opacity * alpha,
+        opacity: state.opacity * group.alpha,
         snap: !moving,
         mask: entry.mask,
       });
@@ -570,12 +599,16 @@ export class GlNames {
           (pin) => placeOf(entry.scene.pins, pin)?.feature.id,
         ),
       );
-      const shown = entry.groups.filter((group) => group.fade !== "out");
+      const shown = entry.groups.filter((group) => group.visible);
       for (const kind of ["over", "under"] as const)
         for (const group of shown.toReversed()) {
           if (group.kind !== kind) continue;
           for (const name of group.names.toReversed()) {
-            if (lit.has(name.id)) continue;
+            if (
+              lit.has(name.id) ||
+              (group.fade === "out" && !entry.scene.pins.getSource()?.hasFeature(name.pin))
+            )
+              continue;
             const spot = map.getPixelFromCoordinate([name.x, name.y]);
             const [x = 0, y = 0] = spot ?? [];
             const left = x + name.t.left / ratio;
@@ -583,10 +616,7 @@ export class GlNames {
             const width = name.t.width / ratio;
             const height = name.t.height / ratio;
             if (px < left || py < top || px >= left + width || py >= top + height) continue;
-            // Texels of the raster per CSS px of the box.
-            const [crop = 0] = name.image.getSize() ?? [];
-            const k = (crop * name.image.getPixelRatio(ratio)) / width;
-            if (inkAt(name.image, ratio, px - left, py - top, k)) return name.pin;
+            if (inkAt(name.image, px - left, py - top)) return name.pin;
           }
         }
     }
@@ -632,11 +662,8 @@ export class GlNames {
     return [...this.#entries.values()].some(
       (entry) =>
         entry.job !== undefined ||
-        entry.groups.some(
-          (group) =>
-            group.fade !== "none" &&
-            (group.start === undefined || Date.now() < group.start + NAME_FADE_MS),
-        ),
+        entry.styled?.key !== entry.placed?.key ||
+        entry.groups.some((group) => group.fade === "out" || group.alpha < 1),
     );
   }
 

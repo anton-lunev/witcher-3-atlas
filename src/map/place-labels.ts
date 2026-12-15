@@ -37,7 +37,7 @@ import {
   clusterFeatures,
 } from "./features.ts";
 import { drain, type Gradual } from "./gradual.ts";
-import { NAME_KIND, ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
+import { GL_DRAWS_NAMES, NAME_KIND, ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
 import { coverBoxes, COVERS } from "./covers.ts";
 import { imageBox, LABEL_ROOM, type LabelSide, type RestingBox } from "./symbols.ts";
 
@@ -165,11 +165,8 @@ export interface NameScene {
   readonly under: VectorLayer<VectorSource>;
   readonly over: VectorLayer<VectorSource>;
   readonly lit: VectorLayer<VectorSource>;
-  // The watching `over` does before each frame on the canvas path: rotation, marks, panels.
   readonly frame: (frameState: FrameState | null | undefined) => void;
-  // Grows with every change that can change a name's place or look, the view's aside.
   readonly revision: () => number;
-  // Whether the names are planned for this resolution already.
   readonly ready: (resolution: number) => boolean;
   readonly prepare: (resolution: number) => Gradual<void>;
 }
@@ -222,7 +219,6 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
 
   const maybeSource = pins.getSource();
   if (maybeSource === null) throw new Error("a pin layer without a source");
-  // Narrowed once: the generators below are hoisted out of the check's flow.
   const source: Cluster = maybeSource;
   let version = 0;
   let lastDataVersion = layerDataVersion(pins);
@@ -484,7 +480,6 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       ? plan
       : undefined;
 
-  // Yields between slices of pins when the GL layer places the names in idle time.
   function* planGradually(resolution: number): Gradual<Plan> {
     const known = fresh(resolution);
     if (known !== undefined) return known;
@@ -576,6 +571,8 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const overSource = new VectorSource();
   // Holds at most the hovered/selected pin, so a spatial index would only add overhead.
   const litSource = new VectorSource({ useSpatialIndex: false });
+  const litStyles = new Map<FeatureId, Style>();
+  let frozen = false;
   const sourceByKind = (kind: NameLayer): VectorSource =>
     kind === "under" ? underSource : kind === "over" ? overSource : litSource;
   const replaceSource = (target: VectorSource, next: Array<OlFeature>): boolean => {
@@ -646,6 +643,10 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
             return;
           }
           if (ownLayer(place) !== kind) return;
+          if (kind === "lit") {
+            if (frozen) return litStyles.get(place.feature.id);
+            litStyles.delete(place.feature.id);
+          }
           const { suppressed, sides, underSide, player, covered } = planFor(resolution);
           if (suppressed.has(place.feature.id)) return;
           if (kind === "under") {
@@ -667,7 +668,10 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
             const box = imageBox(style);
             if (box === undefined) continue;
             const text = textOf(moved(box, x, y));
-            if (!covered(text, false) && !player.some((spot) => overlaps(text, spot))) return style;
+            if (!covered(text, false) && !player.some((spot) => overlaps(text, spot))) {
+              litStyles.set(place.feature.id, style);
+              return style;
+            }
           }
         },
       },
@@ -840,7 +844,15 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     const target = map?.getTargetElement();
     const hints = frameState?.viewHints ?? [];
     if (!(target instanceof HTMLElement) || frameState === undefined || frameState === null) return;
-    if ((hints[ViewHint.ANIMATING] ?? 0) > 0 || (hints[ViewHint.INTERACTING] ?? 0) > 0) return;
+    const moving = (hints[ViewHint.ANIMATING] ?? 0) > 0 || (hints[ViewHint.INTERACTING] ?? 0) > 0;
+    // A selected name on canvas would otherwise rebuild the whole plan mid-zoom.
+    const freeze = moving && map?.get(GL_DRAWS_NAMES) === true;
+    if (frozen && !freeze) lit.changed();
+    frozen = freeze;
+    if (moving) return;
+    for (const id of litStyles.keys())
+      if (!litSource.getFeatures().some((pin) => placeOf(pins, pin)?.feature.id === id))
+        litStyles.delete(id);
     const [x = 0, y = 0] = frameState.viewState.center;
     const [width = 0, height = 0] = frameState.size;
     const settledPlanStale =

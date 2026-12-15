@@ -240,9 +240,7 @@ if (pile !== undefined) {
   crops.push({ name: "spread", view: "spread-1x", x: pile.x - 64, y: pile.y - 72, w: 128, h: 112 });
 }
 
-// Ordinary place names are sparse: the view is moved so that the one nearest the centre of the
-// middle zoom's placement, which reaches past the screen, lies at the crop point. Then a place name
-// and a fast-travel name in that view, and the lit name that hovering the place name's pin shows.
+// Ordinary names are sparse, so centre the crop on the nearest placed name.
 interface NameBox {
   readonly kind: string;
   readonly box: readonly [number, number, number, number];

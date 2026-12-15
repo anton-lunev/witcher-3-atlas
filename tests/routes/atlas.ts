@@ -41,9 +41,7 @@ export const watchRegionMap = () => {
   };
 };
 
-// The pins whose names a frame draws: OpenLayers' declutter tree holds the names on its canvas
-// (all of them on the canvas path, the hovered or selected one beside the GL layer), and the GL
-// layer lists the ordinary and fast-travel names it shows.
+// OpenLayers' declutter tree includes only the names left on canvas.
 export const drawnNames = (olMap: OlMap, frameState: FrameState | undefined): Array<string> => [
   ...(frameState?.declutter?.["place-names"]?.all().flatMap(({ value }) => clusterMembers(value)) ??
     []),

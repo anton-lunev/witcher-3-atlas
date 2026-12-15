@@ -69,6 +69,7 @@ const browserProject = (
       "ol/events/condition",
       "ol/geom/Circle",
       "ol/interaction/KeyboardPan",
+      "ol/interaction/KeyboardZoom",
       "ol/interaction/PinchZoom",
       "ol/layer/Group",
       "ol/layer/Layer",

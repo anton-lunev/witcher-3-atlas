@@ -1,13 +1,15 @@
 import { containsCoordinate } from "ol/extent";
 import type { FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
+import KeyboardPan from "ol/interaction/KeyboardPan";
+import KeyboardZoom from "ol/interaction/KeyboardZoom";
 import type BaseLayer from "ol/layer/Base";
 import type VectorLayer from "ol/layer/Vector";
 import OlMap from "ol/Map";
 import { Projection } from "ol/proj";
 import type Cluster from "ol/source/Cluster";
 import View from "ol/View";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import type { Feature as AtlasFeature, FeatureId } from "../../src/data/schema.ts";
 import {
@@ -16,18 +18,26 @@ import {
   refreshLayerTokens,
   setLayerFilters,
   setLayerHover,
+  setLayerIndoor,
   setLayerLabels,
+  setLayerProgress,
   setLayerSelection,
   setLayerSplitResolution,
   splitResolution,
 } from "../../src/map/features.ts";
 import { attachGlPins, glPinsLayer } from "../../src/map/gl/attach.ts";
 import { NAME_FADE_MS } from "../../src/map/gl/names.ts";
-import { NAME_DECLUTTER } from "../../src/map/layer-order.ts";
+import { HIGHLIGHT_PIN_LAYER_Z, NAME_DECLUTTER } from "../../src/map/layer-order.ts";
+import { dimOtherPins } from "../../src/map/highlight.ts";
+import { moveAndZoomTo } from "../../src/map/motion.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
 import { createPlaceLabels, PLACE_LABEL_OVERLAY } from "../../src/map/place-labels.ts";
-import { readMapTokens } from "../../src/map/tokens.ts";
+import { PinStyles } from "../../src/map/symbols.ts";
+import { readMapTokens, refreshWhenMapTokensReady } from "../../src/map/tokens.ts";
 import { GL_DRAWS_NAMES, glNameAt } from "../../src/map/zoom-frozen-layer.ts";
+import { createPlayerLayer, setPlayer } from "../../src/saves/player-layer.ts";
+import { EMPTY_ALIASES } from "../../src/state/feature-progress.ts";
+import { EMPTY_PROGRESS, featureProgressKey, setFound } from "../../src/state/progress-model.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
@@ -50,6 +60,7 @@ beforeEach(async () => {
   await page.viewport(1280, 800);
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await page.viewport(414, 896);
   for (const { map, target, detach } of mounted.splice(0)) {
     detach();
@@ -150,10 +161,10 @@ const canvasPins = (map: OlMap): Array<FeatureLike> => {
   return pins;
 };
 const canvasNames = (map: OlMap): Array<string> => idsOf(map, canvasPins(map));
-// The names a GL map draws: the GL layer's, and the hovered or selected one its canvas draws.
 // Every name the GL layer draws, wherever its pin.
 const glAll = (map: OlMap): Array<string> =>
   (glPinsLayer(map)?.names().shown() ?? []).map(({ id }) => id as string).toSorted();
+// The canvas still draws the hovered or selected name.
 const glNames = (map: OlMap): Array<string> =>
   idsOf(map, [
     ...(glPinsLayer(map)?.names().shown() ?? []).map(({ pin }) => pin),
@@ -369,4 +380,306 @@ test("without the GL layer, or once its context is lost, the canvas draws the na
   await rest(gl.map);
   expect(gl.map.get(GL_DRAWS_NAMES)).toBe(true);
   expect(glNames(gl.map)).toEqual(drawn);
+});
+
+const placeNow = (map: OlMap) => {
+  map.renderSync();
+  glPinsLayer(map)!.names().flush();
+  map.renderSync();
+};
+
+const board = feature("board", "NoticeBoard", 0, 0);
+
+test("a gesture pauses a fade and a quick return reverses it from the last drawn opacity", () => {
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const { map, target } = mount([board], true, 1);
+  placeNow(map);
+  const view = map.getView();
+  const full = pixels(map, target);
+  view.setResolution(2);
+  placeNow(map);
+  now += NAME_FADE_MS / 3;
+  const part = pixels(map, target);
+  expect(differing(part, full)).toBeGreaterThan(100);
+  view.beginInteraction();
+  const moving = pixels(map, target);
+  now += NAME_FADE_MS * 2;
+  const paused = pixels(map, target);
+  view.setResolution(1);
+  view.endInteraction();
+  placeNow(map);
+  expect(differing(pixels(map, target), part)).toBe(0);
+  expect(differing(paused, moving)).toBe(0);
+  now += NAME_FADE_MS;
+  expect(differing(pixels(map, target), full)).toBe(0);
+});
+
+test("transparent arrivals take no clicks and switching to reduced motion finishes the fade", () => {
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const { map } = mount([board], true, 2);
+  placeNow(map);
+  map.getView().setResolution(1);
+  placeNow(map);
+  const names = glPinsLayer(map)!.names();
+  const hit = () => {
+    for (let y = 215; y < 300; y++)
+      for (let x = 130; x < 270; x++) if (glNameAt(map, [x, y]) !== undefined) return true;
+    return false;
+  };
+  expect(names.busy()).toBe(true);
+  expect(hit()).toBe(false);
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  map.renderSync();
+  expect(names.busy()).toBe(false);
+  expect(hit()).toBe(true);
+  map.getView().setResolution(2);
+  placeNow(map);
+  expect(names.busy()).toBe(false);
+  expect(hit()).toBe(false);
+});
+
+test("an interrupted idle placement restarts even when the camera returns to the same spot", () => {
+  const idle = vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
+  const { map } = mount([board], true, 1);
+  const view = map.getView();
+  const slice = idle.mock.calls[0]![0];
+  view.beginInteraction();
+  map.renderSync();
+  slice({ timeRemaining: () => 8, didTimeout: false });
+  expect(glAll(map)).toEqual([]);
+  idle.mockClear();
+  view.endInteraction();
+  map.renderSync();
+  expect(idle.mock.calls.length).toBeGreaterThan(0);
+  for (const [resume] of idle.mock.calls.slice())
+    resume({ timeRemaining: () => 8, didTimeout: false });
+  map.renderSync();
+  expect(glAll(map)).toEqual([board.id]);
+});
+
+test("keyboard pans, zooms and search flights cannot publish a pending placement", () => {
+  const { map, target, layer } = mount([board], true, 1);
+  map.addInteraction(new KeyboardPan());
+  map.addInteraction(new KeyboardZoom());
+  const view = map.getView();
+  const key = (key: string) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  for (const start of [
+    () => key("ArrowRight"),
+    () => key("+"),
+    () => moveAndZoomTo(view, [50, 50], 2),
+  ]) {
+    setLayerLabels(layer, labelsOf([board]));
+    map.renderSync();
+    start();
+    expect(view.getAnimating()).toBe(true);
+    placeNow(map);
+    expect(glAll(map)).toEqual([]);
+    view.cancelAnimations();
+  }
+  placeNow(map);
+  expect(glAll(map)).toEqual([board.id]);
+});
+
+test("found and floor filters remove hidden names before idle placement finishes", () => {
+  const { map, layer } = mount([board], true, 1);
+  placeNow(map);
+  expect(glAll(map)).toEqual([board.id]);
+  const progress = setFound(EMPTY_PROGRESS, featureProgressKey(board.id), true);
+  setLayerProgress(layer, progress, EMPTY_ALIASES, true);
+  map.renderSync();
+  expect(glAll(map)).toEqual([]);
+  setLayerProgress(layer, progress, EMPTY_ALIASES, false);
+  placeNow(map);
+  expect(glAll(map)).toEqual([board.id]);
+  const levelOf = () => ({
+    plan: "house",
+    building: true,
+    unpictured: false,
+    levelNumbers: [1, 2],
+    level: 1,
+    number: 2,
+    place: "above" as const,
+  });
+  setLayerIndoor(layer, { levelOf, shown: new Map([["house", 0]]) });
+  map.renderSync();
+  expect(glAll(map)).toEqual([]);
+  setLayerIndoor(layer, { levelOf, shown: new Map([["house", 1]]) });
+  placeNow(map);
+  expect(glAll(map)).toEqual([board.id]);
+});
+
+test("the player label moves a fast-travel name to the same side as on canvas and gives it back", () => {
+  const pins = [feature("sign", "RoadSign", 0, 0)];
+  const gl = mount(pins, true, 1, 2);
+  const canvas = mount(pins, false, 1, 2);
+  const players = [gl, canvas].map(({ map }) => {
+    const player = createPlayerLayer();
+    map.addLayer(player);
+    return player;
+  });
+  const box = () => {
+    placeNow(gl.map);
+    canvas.map.renderSync();
+    expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
+      100,
+    );
+    return glPinsLayer(gl.map)!.names().boxes()[0]!.box;
+  };
+  const initial = box();
+  expect(initial[1]).toBeGreaterThan(200);
+  for (const player of players) setPlayer(player, { x: 0, y: 0, yaw: 0 }, undefined, "Player");
+  expect(box()).not.toEqual(initial);
+  for (const player of players) setPlayer(player, undefined, undefined, "");
+  expect(box()).toEqual(initial);
+});
+
+test("a highlight pin covers the fast-travel name beneath it", () => {
+  const { map, target, names } = mount([feature("sign", "RoadSign", 0, 0)], true, 1);
+  placeNow(map);
+  const [left = 0, top = 0, right = 0, bottom = 0] = glPinsLayer(map)!.names().boxes()[0]!.box;
+  const pin = feature("high", "NoticeBoard", (left + right) / 2 - 200, 200 - (top + bottom) / 2);
+  const highlight = createFeatureLayer([pin], DEFAULT, ART);
+  highlight.setZIndex(HIGHLIGHT_PIN_LAYER_Z);
+  map.addLayer(highlight);
+  const restore = dimOtherPins(map, highlight);
+  placeNow(map);
+  const drawn = pixels(map, target);
+  names.group.setVisible(false);
+  const alone = pixels(map, target);
+  let covered = 0;
+  for (let y = Math.ceil(top); y < bottom; y++)
+    for (let x = Math.ceil(left); x < right; x++) {
+      const i = (y * SIZE + x) * 4;
+      if (alone[i + 3] !== 255) continue;
+      covered++;
+      expect(drawn.slice(i, i + 4)).toEqual(alone.slice(i, i + 4));
+    }
+  expect(covered).toBeGreaterThan(20);
+  restore();
+});
+
+test("a language switch between idle slices discards the old plan", () => {
+  const idle = vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
+  const pins = town(100);
+  const { map, layer, target } = mount(pins, true);
+  let work = 1;
+  idle.mock.calls[0]![0]({ timeRemaining: () => work--, didTimeout: false });
+  const resume = idle.mock.calls.at(-1)![0];
+  const labels = labelsOf(pins, " (new)");
+  setLayerLabels(layer, labels);
+  resume({ timeRemaining: () => 8, didTimeout: false });
+  expect(glAll(map)).toEqual([]);
+  placeNow(map);
+  const canvas = mount(pins, false);
+  setLayerLabels(canvas.layer, labels);
+  canvas.map.renderSync();
+  expect(glNames(map)).toEqual(canvasNames(canvas.map));
+  expect(differing(pixels(map, target), pixels(canvas.map, canvas.target))).toBeLessThan(800);
+});
+
+test("a font loaded after the first placement refreshes the label raster until detach", async () => {
+  const { map, layer } = mount([board], true, 1);
+  const refresh = vi.fn(() => refreshLayerTokens(layer));
+  const stop = refreshWhenMapTokensReady(refresh);
+  await document.fonts.ready;
+  placeNow(map);
+  const initial = glPinsLayer(map)!.names().boxes();
+  refresh.mockClear();
+  document.documentElement.style.setProperty("--w3-map-label-scale", "0.8");
+  document.fonts.dispatchEvent(new Event("loadingdone"));
+  placeNow(map);
+  expect(glPinsLayer(map)!.names().boxes()).not.toEqual(initial);
+  stop();
+  document.fonts.dispatchEvent(new Event("loadingdone"));
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+test("a high-density label uses the canvas hit mask at CSS pixel size", () => {
+  vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(3);
+  const gl = mount([board], true, 1, 3);
+  const canvas = mount([board], false, 1, 3);
+  placeNow(gl.map);
+  canvas.map.renderSync();
+  let hits = 0;
+  for (let x = 145; x < 255; x++)
+    for (let y = 215; y < 280; y++) {
+      const pixel = [x, y];
+      const hit = canvas.map.forEachFeatureAtPixel(pixel, () => true, {
+        layerFilter: (layer) => layer.get("overlay") === PLACE_LABEL_OVERLAY,
+      });
+      if (hit) hits++;
+      expect(glNameAt(gl.map, pixel) !== undefined, `${x}, ${y}`).toBe(hit === true);
+    }
+  expect(hits).toBeGreaterThan(100);
+});
+
+test("an oversized name gives drawing back to canvas after a single repack", () => {
+  const far = feature("far", "NoticeBoard", 350, 0);
+  const { map, layer } = mount([far], true, 1);
+  setLayerLabels(layer, new Map([[far.id, "W".repeat(250)]]));
+  const names = glPinsLayer(map)!;
+  for (let i = 0; i < 4; i++) placeNow(map);
+  expect(names.stats().resets).toBe(1);
+  expect(map.get(GL_DRAWS_NAMES)).toBe(false);
+});
+
+test("ordinary names yield to the player label's full OpenLayers obstacle", () => {
+  const gl = mount([board], true, 1, 2);
+  const canvas = mount([board], false, 1, 2);
+  for (const { map } of [gl, canvas]) {
+    const player = createPlayerLayer();
+    map.addLayer(player);
+    setPlayer(player, { x: 100, y: -25, yaw: 0 }, undefined, "Player");
+    const marker = player.getSource()!.getFeatures()[0]!;
+    const style = marker.getStyle();
+    if (!style || typeof style === "function" || Array.isArray(style))
+      throw new Error("missing marker");
+    style.getText()!.setPadding([20, 0, 0, 150]);
+    marker.changed();
+  }
+  placeNow(gl.map);
+  expect(canvasNames(canvas.map)).toEqual([]);
+  expect(glAll(gl.map)).toEqual([]);
+});
+
+test("a selected name keeps its canvas side without replanning during a zoom", () => {
+  const pin = feature("selected", "RoadSign", 0, 0);
+  const { map, layer } = mount([pin], true, 1);
+  setLayerSelection(layer, pin.id);
+  placeNow(map);
+  expect(canvasNames(map)).toEqual([pin.id]);
+  const scan = vi.spyOn(PinStyles.prototype, "placeLabel");
+  const view = map.getView();
+  view.beginInteraction();
+  view.setResolution(2);
+  map.renderSync();
+  view.setResolution(3);
+  map.renderSync();
+  expect(canvasNames(map)).toEqual([pin.id]);
+  expect(scan).not.toHaveBeenCalled();
+  view.endInteraction();
+});
+
+test("the opt-in name probe and GL textures are released on detach", () => {
+  expect(Reflect.has(window, "__atlasNamesProbe")).toBe(false);
+  Reflect.set(window, "__atlasNamesProbe", undefined);
+  const { map, target } = mount([board], true, 1);
+  placeNow(map);
+  expect(typeof Reflect.get(window, "__atlasNamesProbe")).toBe("function");
+  const gl = [...target.querySelectorAll("canvas")]
+    .map((c) => c.getContext("webgl2"))
+    .find((context) => context !== null)!;
+  const release = vi.spyOn(gl, "deleteTexture");
+  const layer = glPinsLayer(map)!;
+  const pages = layer.stats().pages;
+  expect(pages).toBeGreaterThan(0);
+  const entry = mounted.at(-1)!;
+  entry.detach();
+  entry.detach = () => {};
+  expect(release.mock.calls.length).toBeGreaterThanOrEqual(pages + 2);
+  expect(layer.stats().bytes).toBe(0);
+  expect(Reflect.has(window, "__atlasNamesProbe")).toBe(false);
 });
