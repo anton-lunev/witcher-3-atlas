@@ -153,7 +153,7 @@ test("a pinch builds on every frame, as a drag does, unless a build at either re
   expect(grouped.styled.at(-1)).toBe(1.4);
 });
 
-test("only pin layers reuse a pinch step, and button and keyboard zoom both rebuild on landing", async () => {
+test("pins and quest marks reuse a zoom step, and button and keyboard zoom both rebuild on landing", async () => {
   const advance = clock();
   const { map, view } = mount(1);
   const pins = createFeatureLayer([], { hiddenCategories: [], hiddenExpansions: [] }, undefined);
@@ -167,12 +167,18 @@ test("only pin layers reuse a pinch step, and button and keyboard zoom both rebu
   const built = (layer: unknown) =>
     layer instanceof ZoomFrozenLayer ? layer.builtResolution() : undefined;
   const labels = names.group.getLayers().getArray();
+  // Quest starts move aside once per quarter octave from the finest zoom (docs/ui.md 7.2).
+  const quarter = (resolution: number) =>
+    Math.round(4 * Math.log2(resolution / view.getMinResolution()));
   view.beginInteraction();
-  for (const resolution of [0.95, 0.9]) {
+  for (const [resolution, quest] of [
+    [0.95, 1],
+    [0.9, 0.9],
+  ] as const) {
     view.setResolution(resolution);
     map.renderSync();
     expect(built(pins)).toBe(1);
-    expect(built(quests)).toBe(resolution);
+    expect(built(quests)).toBe(quest);
     expect(labels.map(built)).toEqual([resolution, resolution, resolution]);
   }
   view.endInteraction();
@@ -189,7 +195,7 @@ test("only pin layers reuse a pinch step, and button and keyboard zoom both rebu
     expect(view.getAnimating()).toBe(true);
     expect(view.getResolution()).not.toBe(start);
     expect(built(pins)).toBe(start);
-    expect(built(quests)).toBe(view.getResolution());
+    expect(quarter(built(quests) ?? 0)).toBe(quarter(view.getResolution() ?? 0));
     await advance(300);
     expect(view.getAnimating()).toBe(false);
     expect(built(pins)).toBe(view.getResolution());

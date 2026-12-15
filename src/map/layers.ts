@@ -3,6 +3,7 @@ import TileLayer from "ol/layer/Tile";
 import type OlMap from "ol/Map";
 import type { Projection } from "ol/proj";
 import ImageTile from "ol/source/ImageTile";
+import DataTile from "ol/DataTile";
 import Tile from "ol/Tile";
 import TileState from "ol/TileState";
 import type { LoadedRegion } from "../data/atlas-data.ts";
@@ -23,6 +24,38 @@ export const decodeTile = (url: string): Promise<HTMLImageElement> => {
   );
 };
 
+// Chrome's accelerated canvas decodes an <img> once more on the main thread the first time a tile is
+// drawn, and a bitmap made from the <img> decodes there too; one made from the file's bytes decodes
+// off the main thread before the tile shows (docs/performance.md, Tiles). A tile the bitmap path
+// cannot read loads as an image.
+const tileBitmap = async (
+  url: string,
+  signal: AbortSignal,
+): Promise<ImageBitmap | HTMLImageElement> => {
+  try {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(`tile ${url}: ${response.status}`);
+    return await createImageBitmap(await response.blob());
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return decodeTile(url);
+  }
+};
+
+// A tile's bitmap holds its decoded pixels until closed, so it is closed once OpenLayers drops the
+// tile from its cache, which happens after the frame that drew it.
+const closing = new WeakSet<Tile>();
+function closeOnRelease(tile: Tile): void {
+  if (closing.has(tile)) return;
+  closing.add(tile);
+  const release = tile.release.bind(tile);
+  tile.release = () => {
+    const data = tile instanceof DataTile ? tile.getData() : undefined;
+    release();
+    if (data instanceof ImageBitmap) data.close();
+  };
+}
+
 // The layer property that marks a base layer and names its kind.
 const KIND = "kind";
 
@@ -40,11 +73,11 @@ class ListedTiles extends ImageTile {
       wrapX: false,
       // Its own `Image`, without `crossOrigin`: the `url` option would set it to
       // "anonymous", and the tiles are same-origin.
-      loader: (z, x, y) => {
+      loader: (z, x, y, { signal }) => {
         const url = tileUrl(layer, baseUrl, z, x, y);
         return url === undefined
           ? Promise.reject(new Error(`The manifest lists no tile ${z}/${x}/${y}`))
-          : decodeTile(url);
+          : tileBitmap(url, signal);
       },
     });
     this.#layer = layer;
@@ -60,7 +93,10 @@ class ListedTiles extends ImageTile {
     if (tile !== null && !isListedTile(this.#layer, z, x, y)) {
       tile.setState(TileState.LOADED);
       tile.getAlpha = () => 1;
-    } else if (tile !== null) tile.getAlpha = this.#alpha;
+    } else if (tile !== null) {
+      tile.getAlpha = this.#alpha;
+      closeOnRelease(tile);
+    }
     return tile;
   }
 }

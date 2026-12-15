@@ -13,7 +13,7 @@ const PAN_LOOKAHEAD = 512;
 // Styled at the zoom's start resolution while it animates, or again each `step` octaves, but
 // drawn for the frame's extent, so a zoom out shows what it uncovers (docs/ui.md 7.2). A pinch
 // builds anew on every frame unless `regroup` gives both resolutions one key, which says a
-// build at either draws the same.
+// build at either draws the same; an animated zoom keeps its build for that key too.
 export class ZoomFrozenLayer<
   Feature extends FeatureLike,
   Source extends VectorSource<Feature> = VectorSource<Feature>,
@@ -64,9 +64,8 @@ export class ZoomFrozenLayer<
     const kept =
       built !== undefined &&
       (built === resolution ||
-        (animating
-          ? Math.abs(Math.log2(resolution / built)) < this.#step
-          : this.#regroup !== undefined && this.#regroup(resolution) === this.#regroup(built)));
+        (animating && Math.abs(Math.log2(resolution / built)) < this.#step) ||
+        (this.#regroup !== undefined && this.#regroup(resolution) === this.#regroup(built)));
     const frozen = skipped || !moving || !kept ? resolution : built;
     this.#built = frozen;
     const zoomingOut = moving && this.#last !== undefined && resolution > this.#last;

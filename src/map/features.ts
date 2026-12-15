@@ -51,6 +51,18 @@ export const pinRevision = (layers: ReadonlyArray<BaseLayer>): string =>
         : [],
     )
     .join();
+
+// As pinRevision, but blind to ungrouped pins reclustering at each frame's zoom, which draws the
+// same pins at the same spots: it changes once a zoom step regroups them, or a layer shows or hides.
+export const pinGroupRevision = (layers: ReadonlyArray<BaseLayer>): string =>
+  layers
+    .flatMap((layer) => {
+      if (layer.get("overlay") !== PIN_OVERLAY || !(layer instanceof VectorLayer)) return [];
+      const source: unknown = layer.getSource();
+      if (!layer.getVisible()) return [-1];
+      return [source instanceof PinCluster ? source.groupRevision : 0];
+    })
+    .join();
 // docs/ui.md section 12: about the drawn pin's size, so pins group once they almost touch.
 export const CLUSTER_DISTANCE = 28;
 // docs/ui.md section 7.2: the dense layers' grid cell, wider, since a grid cannot tell touching.
@@ -245,6 +257,9 @@ class PinCluster extends Cluster<PinFeature> {
   private normalBuilt = false;
   private visibleCache: VisiblePins | undefined;
   private suppressChange = false;
+  // Counts the changes other than a recluster that draws as the last one did (sameDrawKey).
+  groupRevision = 0;
+  private sameDraw = false;
   private before: ReadonlyMap<PinFeature, Drawn> | undefined;
   motion: PinMotion | undefined;
   // Overlapping pins spread out under the pointer (docs/ui.md section 7.2): the clusters taken out
@@ -287,7 +302,9 @@ class PinCluster extends Cluster<PinFeature> {
   }
 
   override changed(): void {
-    if (!this.suppressChange) super.changed();
+    if (this.suppressChange) return;
+    if (!this.sameDraw) this.groupRevision++;
+    super.changed();
   }
 
   override setSource(source: VectorSource<PinFeature> | null): void {
@@ -329,10 +346,13 @@ class PinCluster extends Cluster<PinFeature> {
     this.before = glides
       ? drawnPins(this.features, this.motion, (cluster) => factsOf(cluster).pins, Date.now())
       : undefined;
+    this.sameDraw =
+      this.resolution !== undefined && this.sameDrawKey(step) === this.sameDrawKey(this.resolution);
     try {
       super.loadFeatures(extent, step, projection);
     } finally {
       this.before = undefined;
+      this.sameDraw = false;
     }
   }
 

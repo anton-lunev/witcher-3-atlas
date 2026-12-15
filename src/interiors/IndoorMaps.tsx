@@ -20,6 +20,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { pinRevision } from "../map/features.ts";
 import { useMap } from "../map/MapContext.ts";
 import { pinsInExtent } from "../map/selection.ts";
+import { passWheelToMap } from "../map/wheel-zoom.ts";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
 import { PANEL_GLASS } from "../ui/classes.ts";
@@ -338,7 +339,12 @@ export function IndoorMaps(props: {
         place(true);
       }),
     ];
-    return () => unByKey(keys);
+    // After a zoom the panel can land under the pointer; the next wheel or pinch still zooms.
+    const stopPassing = beside.current === null ? undefined : passWheelToMap(beside.current, map);
+    return () => {
+      unByKey(keys);
+      stopPassing?.();
+    };
   }, [map, focus, name, choices.length, props.panels]);
 
   // One level needs no picker; the plan's name then says which place the map shows inside.

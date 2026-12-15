@@ -196,3 +196,14 @@ export class WheelZoom extends Interaction {
     return ((flight.to - flight.from) / flight.duration) * slopeAt(flight.slope, t);
   }
 }
+
+// A panel floating over the map scrolls nothing, so the wheel, and with it a trackpad pinch, zooms
+// the map under it instead of stopping at the panel.
+export function passWheelToMap(element: HTMLElement, map: OlMap): () => void {
+  const pass = (event: WheelEvent) => {
+    event.preventDefault();
+    map.getViewport()?.dispatchEvent(new WheelEvent(event.type, event));
+  };
+  element.addEventListener("wheel", pass, { passive: false });
+  return () => element.removeEventListener("wheel", pass);
+}
