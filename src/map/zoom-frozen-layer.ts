@@ -10,10 +10,8 @@ import { FastPinRenderer } from "./fast-pin-renderer.ts";
 // Built ahead on a pan's exposed edges, in CSS px (docs/ui.md section 7.2).
 const PAN_LOOKAHEAD = 512;
 
-// Styled at the zoom's start resolution while it animates, or again each `step` octaves, but
-// drawn for the frame's extent, so a zoom out shows what it uncovers (docs/ui.md 7.2). A pinch
-// builds anew on every frame unless `regroup` gives both resolutions one key, which says a
-// build at either draws the same; an animated zoom keeps its build for that key too.
+// Reuse styles within a zoom step but cover the current extent, or a zoom out reveals blank
+// edges. A pinch can reuse a build only when the regroup keys match (docs/ui.md 7.2).
 export class ZoomFrozenLayer<
   Feature extends FeatureLike,
   Source extends VectorSource<Feature> = VectorSource<Feature>,

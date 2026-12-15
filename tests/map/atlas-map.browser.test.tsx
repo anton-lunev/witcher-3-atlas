@@ -1,8 +1,10 @@
 import { Schema } from "effect";
+import DataTile from "ol/DataTile";
 import TileLayer from "ol/layer/Tile";
 import { unByKey } from "ol/Observable";
 import type OlMap from "ol/Map";
 import ImageTile from "ol/source/ImageTile";
+import TileState from "ol/TileState";
 import Icon from "ol/style/Icon";
 import { shared as iconCache } from "ol/style/IconImageCache";
 import { getUid } from "ol/util";
@@ -17,8 +19,9 @@ import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
 import type { Camera } from "../../src/map/camera.ts";
 import { adjacentTiles } from "../../src/map/first-frame.ts";
 import { firstTile } from "../../src/map/first-tile.ts";
+import { createBaseLayers } from "../../src/map/layers.ts";
 import { useMap } from "../../src/map/MapContext.ts";
-import { layerExtent, viewExtent } from "../../src/map/region.ts";
+import { layerExtent, projectionFor, viewExtent } from "../../src/map/region.ts";
 import {
   layerOf,
   LEVELS,
@@ -196,6 +199,86 @@ const alphaAt = (map: OlMap, point: Array<number>): number => {
     .getImageData(Math.round(x! * devicePixelRatio), Math.round(y! * devicePixelRatio), 1, 1).data;
   return data[3]!;
 };
+
+const tileSource = () => createBaseLayers(BOTH, projectionFor(BOTH.manifest))[0]!.getSource()!;
+const loadTile = (source: ImageTile) => {
+  const tile = source.getTile(0, 0, 0, 1, source.getProjection()!);
+  if (!(tile instanceof DataTile)) throw new Error("Expected a data tile");
+  tile.load();
+  return tile;
+};
+
+test("the map draws a bitmap from tile bytes and releases it on unmount", async () => {
+  const bytes = await (await fetch(RED)).blob();
+  vi.spyOn(window, "fetch").mockImplementation(async () => new Response(bytes));
+  const decode = vi.spyOn(window, "createImageBitmap");
+  const { map, screen } = await mount({ camera: { x: 0, y: 0, res: 8 } });
+  expect(decode).toHaveBeenCalledWith(expect.any(Blob));
+  const bitmap = await decode.mock.results[0]!.value;
+  expect(bitmap.width).toBe(1);
+  expect(alphaAt(map, [0, 0])).toBe(255);
+  await screen.unmount();
+  expect(bitmap.width).toBe(0);
+});
+
+test("evicting a tile during decode closes only its bitmap, even if its URL is reused", async () => {
+  const bytes = await (await fetch(RED)).blob();
+  const late = await createImageBitmap(bytes);
+  let finish!: (bitmap: ImageBitmap) => void;
+  const pending = new Promise<ImageBitmap>((resolve) => {
+    finish = resolve;
+  });
+  vi.spyOn(window, "fetch").mockImplementation(async () => new Response(bytes));
+  const decode = vi.spyOn(window, "createImageBitmap").mockReturnValueOnce(pending);
+  const source = tileSource();
+  const first = loadTile(source);
+  await expect.poll(() => decode.mock.calls.length).toBe(1);
+  first.dispose();
+  const next = loadTile(source);
+  await expect.poll(() => next.getState()).toBe(TileState.LOADED);
+  finish(late);
+  await quiet();
+  expect(late.width).toBe(0);
+  expect(first.getData()).toBeNull();
+  const current = next.getData();
+  if (!(current instanceof ImageBitmap)) throw new Error("Expected a bitmap");
+  expect(current.width).toBe(1);
+  next.dispose();
+  expect(current.width).toBe(0);
+});
+
+test("an aborted tile fetch never retries as an image", async () => {
+  const requested = recordImages(RED);
+  const request = vi.spyOn(window, "fetch").mockImplementation(
+    (_url, options) =>
+      new Promise<Response>((_resolve, reject) => {
+        options?.signal?.addEventListener("abort", () =>
+          reject(new DOMException("Aborted", "AbortError")),
+        );
+      }),
+  );
+  const tile = loadTile(tileSource());
+  tile.dispose();
+  expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  await quiet();
+  expect(requested).toEqual([]);
+});
+
+test.each(["missing", "rejected"])("a %s bitmap decoder falls back to an image", async (mode) => {
+  const requested = recordImages(RED);
+  const request = vi.spyOn(window, "fetch").mockResolvedValue(new Response("invalid image"));
+  if (mode === "missing") vi.stubGlobal("createImageBitmap", undefined);
+  try {
+    const tile = loadTile(tileSource());
+    await expect.poll(() => tile.getState()).toBe(TileState.LOADED);
+    expect(request).toHaveBeenCalledTimes(mode === "missing" ? 0 : 1);
+    expect(requested).toEqual([firstTile(BOTH)]);
+    expect(tile.getData()).toBeInstanceOf(HTMLImageElement);
+    tile.dispose();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 test("a cell the manifest does not list stays empty in every frame: no request, no load error, no coarser artwork in it", async () => {
   const requested = recordImages(RED);

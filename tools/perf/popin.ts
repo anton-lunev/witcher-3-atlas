@@ -103,17 +103,21 @@ export async function stopPopIn(page: Page): Promise<PopIns> {
     state.frames = undefined;
     return taken;
   }, KEY);
+  return countPopIns(frames);
+}
+
+export function countPopIns(frames: ReadonlyArray<Frame>): PopIns {
   let compared = 0;
   const samples: Array<PopIns["samples"][number]> = [];
   for (let index = 1; index < frames.length; index++) {
     const before = frames[index - 1];
     const now = frames[index];
-    if (before === undefined || now === undefined || before.sprites.length === 0) continue;
+    if (before === undefined || now === undefined) continue;
     // The view's change between the frames, from the tiles both drew: a scale and a shift.
     const tiles = new Map(before.tiles.map((tile) => [tile.id, tile]));
     const fits = now.tiles.flatMap((tile) => {
       const old = tiles.get(tile.id);
-      if (old === undefined || old.w === 0) return [];
+      if (old === undefined || old.w === 0 || tile.w === 0) return [];
       const scale = tile.w / old.w;
       return [{ scale, tx: tile.x - scale * old.x, ty: tile.y - scale * old.y }];
     });

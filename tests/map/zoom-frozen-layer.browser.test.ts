@@ -196,6 +196,12 @@ test("pins and quest marks reuse a zoom step, and button and keyboard zoom both 
     expect(view.getResolution()).not.toBe(start);
     expect(built(pins)).toBe(start);
     expect(quarter(built(quests) ?? 0)).toBe(quarter(view.getResolution() ?? 0));
+    const step = built(quests);
+    const previous = view.getResolution();
+    await advance(1);
+    expect(view.getResolution()).not.toBe(previous);
+    expect(quarter(view.getResolution() ?? 0)).toBe(quarter(previous ?? 0));
+    expect(built(quests)).toBe(step);
     await advance(300);
     expect(view.getAnimating()).toBe(false);
     expect(built(pins)).toBe(view.getResolution());

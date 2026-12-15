@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { countPopIns } from "../../tools/perf/popin.ts";
 import { type Result, summarise, workCounters } from "../../tools/perf/scenarios.ts";
 import { frameStats, layoutShiftScore } from "../../tools/perf/stats.ts";
 
@@ -8,6 +9,20 @@ const run = (cpu: number, ms: number): Result => ({
   status: "ok",
   values: { machineCpuPct: cpu, cls: 0.003, longestTask: ms },
   frames: frameStats([ms]),
+});
+
+it("counts pins returning after a blank frame but ignores pins entering at the edge", () => {
+  const tile = { id: 1, x: 100, y: 100, w: 256, h: 256 };
+  const pin = { x: 100, y: 100, w: 20, h: 20 };
+  const size = { width: 600, height: 400 };
+  const result = countPopIns([
+    { ...size, time: 0, tiles: [tile], sprites: [] },
+    { ...size, time: 16, tiles: [{ ...tile, x: 180 }], sprites: [pin, { ...pin, x: 180 }] },
+    { ...size, time: 32, tiles: [tile], sprites: [pin] },
+  ]);
+  expect(result.compared).toBe(2);
+  expect(result.popIns).toBe(1);
+  expect(result.samples).toEqual([{ frame: 1, ...pin, x: 180 }]);
 });
 
 it("reports contention per run even when the median load is quiet", () => {

@@ -354,7 +354,6 @@ export function createObjectiveLayer(
         return shapes.length === 1 ? shapes[0] : shapes;
       },
     },
-    // Built again once per nudge step, in a zoom or a pinch; a pan reuses its build.
     0,
     (resolution) => nudgeStep(layer, resolution),
   );
@@ -531,6 +530,7 @@ interface NudgeFrame {
   readonly pinLayers: ReadonlyArray<BaseLayer>;
 }
 const nudgeFrames = new WeakMap<VectorLayer<VectorSource>, NudgeFrame>();
+const movingResolutions = new WeakMap<VectorLayer<VectorSource>, number>();
 
 function nudgeFrameOf(layer: VectorLayer<VectorSource>): NudgeFrame {
   const known = nudgeFrames.get(layer);
@@ -558,7 +558,32 @@ function watchNudgeFrames(layer: VectorLayer<VectorSource>): void {
   layer.on("propertychange", ({ key }) => {
     if (key !== "map") return;
     if (listening !== undefined) unByKey(listening);
-    listening = layer.getMapInternal()?.on("precompose", () => nudgeFrames.delete(layer));
+    movingResolutions.delete(layer);
+    nudgeFrames.delete(layer);
+    const map = layer.getMapInternal();
+    if (map === null) return;
+    let rest: number | undefined;
+    listening = map.on("precompose", () => {
+      nudgeFrames.delete(layer);
+      const view = map.getView();
+      const resolution = view.getResolution();
+      if (resolution === undefined) return;
+      if (view.getAnimating() || view.getInteracting()) {
+        const step = nudgeStep(layer, resolution);
+        // A pan or the first step of a zoom keeps the last resting positions.
+        const at =
+          rest !== undefined && nudgeStep(layer, rest) === step
+            ? rest
+            : view.getMinResolution() * 2 ** (step / NUDGES_PER_OCTAVE);
+        movingResolutions.set(layer, at);
+        return;
+      }
+      // A pinch may stop on the frame that entered a step. OpenLayers would reuse its rounded spots.
+      const movingAt = movingResolutions.get(layer);
+      if (movingAt !== undefined && movingAt !== resolution) layer.changed();
+      movingResolutions.delete(layer);
+      rest = resolution;
+    });
   });
 }
 
@@ -570,23 +595,6 @@ const finestOf = (layer: VectorLayer<VectorSource>) =>
 const nudgeStep = (layer: VectorLayer<VectorSource>, resolution: number) =>
   Math.round(NUDGES_PER_OCTAVE * Math.log2(resolution / finestOf(layer)));
 
-// The resolution the view last rested at: its starts stand as at rest until a zoom leaves its step.
-const restResolutions = new WeakMap<VectorLayer<VectorSource>, number>();
-
-// The resolution a start is moved aside at: the view's own at rest, and in a zoom the step's, so a
-// zoom moves a start only when it reaches the next step or the pins regroup.
-function nudgeResolution(layer: VectorLayer<VectorSource>, resolution: number): number {
-  const view = layer.getMapInternal()?.getView();
-  if (view === undefined || (!view.getAnimating() && !view.getInteracting())) {
-    restResolutions.set(layer, resolution);
-    return resolution;
-  }
-  const step = nudgeStep(layer, resolution);
-  const rest = restResolutions.get(layer);
-  if (rest !== undefined && nudgeStep(layer, rest) === step) return rest;
-  return finestOf(layer) * 2 ** (step / NUDGES_PER_OCTAVE);
-}
-
 // Where a start is drawn when a group lies under it: undefined where it stands at its own point.
 // Kept per nudge resolution and frame key, so the styles and the hit test read the same spot.
 export function nudgeStart(
@@ -596,7 +604,7 @@ export function nudgeStart(
 ): Coordinate | undefined {
   if (feature.get("source") !== "start") return undefined;
   const frame = nudgeFrameOf(layer);
-  const at = nudgeResolution(layer, resolution);
+  const at = movingResolutions.get(layer) ?? resolution;
   const key = `${at},${frame.key}`;
   const known = nudges.get(feature);
   if (known?.key === key) return known.at;
@@ -654,8 +662,7 @@ function placementOf(
   };
 }
 
-// A group as an obstacle, kept per frame key: the starts round it read it once, not per start
-// and per try.
+// Neighbouring starts can try the same group several times in one step.
 const groupObstacles = new WeakMap<
   FeatureLike,
   { readonly key: string; readonly obstacle: Obstacle | undefined }

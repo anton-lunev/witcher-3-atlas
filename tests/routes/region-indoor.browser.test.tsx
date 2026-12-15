@@ -269,12 +269,16 @@ test.each([
   { gesture: "a trackpad pinch", deltaY: -10, ctrlKey: true, ticks: 4 },
 ])("$gesture over the plan's panel zooms the map", async ({ deltaY, ctrlKey, ticks }) => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
-  // The panel's own controls still take a press.
   await levelButton(UPPER).click();
   await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
   await quiet();
+  const button = levelButton(GROUND).element() as HTMLElement;
+  button.focus();
+  const forwarded = vi.fn();
+  map().element().addEventListener("wheel", forwarded);
   for (let tick = 0; tick < ticks; tick++) {
-    // Over the middle of the plan's name, which is what the pointer is over.
     const name = page.getByText(PLAN_NAME, { exact: true }).element();
     const { left, top, width, height } = name.getBoundingClientRect();
     const clientX = left + width / 2;
@@ -291,6 +295,11 @@ test.each([
     name.dispatchEvent(wheel);
     // A pinch the page does not take zooms the whole page instead.
     expect(wheel.defaultPrevented).toBe(true);
+    expect(document.activeElement === button).toBe(true);
+    expect(forwarded).toHaveBeenCalledTimes(tick + 1);
+    expect(forwarded).toHaveBeenLastCalledWith(
+      expect.objectContaining({ clientX: wheel.clientX, clientY: wheel.clientY, deltaY, ctrlKey }),
+    );
   }
   await expect.poll(() => Number(param("res"))).toBeLessThan(0.5);
 });

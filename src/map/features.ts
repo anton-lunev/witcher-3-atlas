@@ -52,15 +52,14 @@ export const pinRevision = (layers: ReadonlyArray<BaseLayer>): string =>
     )
     .join();
 
-// As pinRevision, but blind to ungrouped pins reclustering at each frame's zoom, which draws the
-// same pins at the same spots: it changes once a zoom step regroups them, or a layer shows or hides.
+// Ungrouped pins can recluster without moving. Two different sources can share a revision.
 export const pinGroupRevision = (layers: ReadonlyArray<BaseLayer>): string =>
   layers
     .flatMap((layer) => {
       if (layer.get("overlay") !== PIN_OVERLAY || !(layer instanceof VectorLayer)) return [];
       const source: unknown = layer.getSource();
-      if (!layer.getVisible()) return [-1];
-      return [source instanceof PinCluster ? source.groupRevision : 0];
+      if (!layer.getVisible() || !(source instanceof PinCluster)) return [];
+      return [getUid(source), source.groupRevision, layerDataVersion(layer)];
     })
     .join();
 // docs/ui.md section 12: about the drawn pin's size, so pins group once they almost touch.
@@ -257,7 +256,6 @@ class PinCluster extends Cluster<PinFeature> {
   private normalBuilt = false;
   private visibleCache: VisiblePins | undefined;
   private suppressChange = false;
-  // Counts the changes other than a recluster that draws as the last one did (sameDrawKey).
   groupRevision = 0;
   private sameDraw = false;
   private before: ReadonlyMap<PinFeature, Drawn> | undefined;
