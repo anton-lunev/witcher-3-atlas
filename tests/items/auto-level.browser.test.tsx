@@ -30,11 +30,12 @@ const search = Schema.decodeUnknownSync(SearchFile)(base[SEARCH]);
 const loot = Schema.decodeUnknownSync(LootFile)(base[LOOT_REQUEST]);
 const strings = base[STRINGS] as { readonly strings: object };
 const catalog = (base as Readonly<Record<string, unknown>>)[`/${CATALOG}`] as {
-  readonly items: ReadonlyArray<object>;
+  readonly items: ReadonlyArray<{ readonly id: string }>;
 };
 
 // Fixture Sword scales everywhere, North Wind within levels 20 to 24, Sentinel keeps level 10;
 // Fixture Greaves scale where found but no place on the map gives them. The trader sells the sword.
+const LONG = "Fixture Greaves of the Northern Kingdoms and the Isles";
 const FILES: Readonly<Record<string, unknown>> = {
   ...base,
   [SEARCH]: {
@@ -72,7 +73,9 @@ const FILES: Readonly<Record<string, unknown>> = {
   [`/${CATALOG}`]: {
     ...catalog,
     items: [
-      ...catalog.items,
+      ...catalog.items.map((item) =>
+        item.id === "fixture_sword" ? { ...item, scales: "everywhere" } : item,
+      ),
       {
         id: "fixture_greaves",
         nameStringId: "9000799",
@@ -82,12 +85,18 @@ const FILES: Readonly<Record<string, unknown>> = {
         levelMax: 24,
         scales: "range",
       },
+      { id: "fixture_long", nameStringId: "9000797", category: "pants", scales: "everywhere" },
       { id: "fixture_boots", nameStringId: "9000798", category: "boots", quality: 3, level: 9 },
     ],
   },
   [STRINGS]: {
     ...strings,
-    strings: { ...strings.strings, "9000799": "Fixture Greaves", "9000798": "Fixture Boots" },
+    strings: {
+      ...strings.strings,
+      "9000797": LONG,
+      "9000799": "Fixture Greaves",
+      "9000798": "Fixture Boots",
+    },
   },
 };
 
@@ -137,6 +146,12 @@ test("the filter lists only the auto-levelling items, or only those with a fixed
   expect(only).toContain("Fixture Greaves");
   expect(only).not.toContain("Sentinel");
   expect(only).not.toContain("Fixture Boots");
+  await button(en.items.gear.view).click();
+  await button(en.items.gear.all).click();
+  await expect
+    .element(panel().getByRole("combobox", { name: en.items.browse.autoLevel }))
+    .toHaveTextContent(en.items.browse.autoLevelOnly);
+  expect(names()).toEqual(only);
   await choose(en.items.browse.autoLevel, en.items.browse.autoLevelFixed);
   await expect.poll(names).toContain("Sentinel");
   const fixed = names();
@@ -183,12 +198,14 @@ test("a merchant's stock line is marked and its card says a merchant sells it at
     exact: true,
   });
   await expect.element(line).toHaveAccessibleDescription(marked);
+  const word = badgeOf(line)!;
+  expect(word.clientWidth).toBe(word.scrollWidth);
   await line.click();
   await expect
     .element(
       page
         .getByRole("dialog", { name: "Fixture Sword" })
-        .getByText(en.items.autoLevel.explainEverywhere),
+        .getByText(en.items.autoLevel.explainBought),
     )
     .toBeVisible();
 });
@@ -201,6 +218,27 @@ test("a saved, equipped copy keeps its level: its half of the card has no badge"
   await expect.element(tip.getByText("Equipped", { exact: true }).first()).toBeVisible();
   await expect.poll(() => tip.getByText(WORD, { exact: true }).elements().length).toBe(1);
   expect(tip.getByText(en.items.autoLevel.explainEverywhere).elements()).toHaveLength(1);
+  const [candidate, saved] = tip.getByRole("region").elements();
+  const top = (el: Element) => el.querySelector("dt")!.getBoundingClientRect().top;
+  await expect.poll(() => Math.abs(top(candidate!) - top(saved!))).toBeLessThanOrEqual(0.5);
+});
+
+test("the Character panel and its popover omit the mark on a saved copy", async () => {
+  await compareSave();
+  serve(FILES);
+  await openRegion("/fixture-land");
+  await page.getByRole("button", { name: en.progress.settings }).click();
+  const settings = page.getByRole("dialog", { name: en.progress.title });
+  await settings.getByRole("button", { name: en.save.character, exact: true }).click();
+  const line = settings.getByRole("button", {
+    name: fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.save.slotSteelSword }),
+    exact: true,
+  });
+  await line.click();
+  await expect.element(card("Fixture Sword").getByText("Critical hit chance")).toBeVisible();
+  expect(badgeOf(line)).toBeNull();
+  expect(badgeOf(card("Fixture Sword"))).toBeNull();
+  expect(card("Fixture Sword").getByText(en.items.autoLevel.explainEverywhere).query()).toBeNull();
 });
 
 test("Russian names the badge and the filter in its own words", async () => {
@@ -211,6 +249,8 @@ test("Russian names the badge and the filter in its own words", async () => {
   await expect
     .element(page.getByRole("combobox", { name: ru.items.browse.autoLevel, exact: true }))
     .toBeVisible();
+  const choices = agent.snapshot().filter((entry) => entry.label === ru.items.browse.autoLevel);
+  expect(choices).toHaveLength(1);
 });
 
 // docs/ui.md 6.25.2, Measured: the chip fits the name's line, so no row grows.
@@ -244,15 +284,18 @@ test.each([
     expect(Math.abs(chip.top + chip.height / 2 - (name.top + name.height / 2))).toBeLessThanOrEqual(
       0.5,
     );
-    console.log(
-      "ROWS",
-      locale,
-      width,
-      box(item("Fixture Sword").element()).height,
-      chip.height,
-      name.height,
-      chip.width,
-    );
+    const longRow = item(LONG);
+    const word = longRow.getByText(labels.items.autoLevel.word, { exact: true }).element();
+    const frame = word.parentElement!;
+    const icon = frame.querySelector("svg")!;
+    const longName = longRow.getByText(LONG, { exact: true }).element();
+    const height = box(longRow.element()).height;
+    expect(box(word).width).toBe(0);
+    expect(box(icon).width).toBeGreaterThan(0);
+    expect(box(frame).right).toBeLessThanOrEqual(box(longRow.element()).right);
+    frame.parentElement!.style.display = "none";
+    longName.style.maxWidth = "none";
+    expect(box(longRow.element()).height).toBe(height);
     await page.viewport(1920, 1080);
   },
 );

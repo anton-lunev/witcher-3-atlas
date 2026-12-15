@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { SearchFile, StringId, StringsFile } from "../../src/data/schema.ts";
+import { LootFile, SearchFile, StringId, StringsFile } from "../../src/data/schema.ts";
 import {
   NO_FILTERS,
   OTHER_CATEGORY,
@@ -11,6 +11,7 @@ import {
   listedSources,
   setSources,
 } from "../../src/items/browse.ts";
+import { rowId, tabRows } from "../../src/items/row-names.ts";
 import { findSources } from "../../src/items/sources.ts";
 
 const id = Schema.decodeSync(StringId);
@@ -166,4 +167,45 @@ test("a selected crafted item adds its diagram's places, unless the save has lea
   expect(listedSources(file, sword, (diagram) => diagram === id("2"))).toBeUndefined();
   const rusty = findSources(file, id("3"));
   expect(rusty && listedSources(file, rusty, () => false)).toBeUndefined();
+});
+
+test("identical names and places keep both rows when only one variant scales", () => {
+  const twin = file.items[2]!;
+  const labels = Schema.decodeSync(StringsFile)({
+    locale: "en",
+    strings: { "3": "Rusty silver sword", "10": "Rusty silver sword" },
+  });
+  const loot = Schema.decodeSync(LootFile)({ files: [], tables: [], items: [] });
+  const gear = { stat: "SilverDamage" } as const;
+  const search = Schema.decodeSync(SearchFile)({
+    ...file,
+    items: [
+      twin,
+      {
+        ...twin,
+        nameStringId: "10",
+        gear: {
+          ...gear,
+          variants: [
+            gear,
+            {
+              ...gear,
+              autogen: {
+                where: "range",
+                levelMin: 8,
+                levelMax: 8,
+                levelBonus: 0,
+                base: { min: 90, max: 90 },
+                perLevel: { min: 10, max: 10 },
+              },
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const filtered = (autoLevel: "only" | "fixed") =>
+    tabRows(search, undefined, loot, labels, { ...NO_FILTERS, autoLevel }, "all", "en").map(rowId);
+  expect(filtered("fixed")).toEqual(["3"]);
+  expect(filtered("only")).toEqual(["10"]);
 });

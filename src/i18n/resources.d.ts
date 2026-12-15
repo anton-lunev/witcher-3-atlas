@@ -328,9 +328,10 @@ export default interface Resources {
     "items": {
       "account": "An account or platform reward, not found in the game world.",
       "autoLevel": {
-        "explainBought": "A merchant sells it at your level or up to 2 above.",
-        "explainEverywhere": "Made for your level when you get it; bought, your level or up to 2 above.",
-        "explainRange": "Found, it takes about your level, held to levels {{from}}–{{to}}; bought, your level or up to 2 above.",
+        "explainBought": "Merchants offer it at your level or up to 2 levels higher.",
+        "explainEverywhere": "Its level depends on yours when you find it. Merchants offer it at your level or up to 2 levels higher.",
+        "explainRange": "When you find it, its required level scales with yours within {{from}}–{{to}}. Merchants offer it at your level or up to 2 levels higher.",
+        "explainSingle": "When found, it requires level {{level}}. Merchants offer it at your level or up to 2 levels higher.",
         "word": "Auto-level"
       },
       "browse": {
@@ -338,7 +339,7 @@ export default interface Resources {
         "allExpansions": "All expansions",
         "anyQuality": "Any quality",
         "autoLevel": "Auto-levelling",
-        "autoLevelAll": "Fixed and auto-levelling",
+        "autoLevelAll": "All",
         "autoLevelFixed": "Fixed level only",
         "autoLevelOnly": "Only auto-levelling",
         "catalogDetails": "Catalog details: {{name}}",

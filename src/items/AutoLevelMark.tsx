@@ -2,9 +2,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n/numbers.ts";
 import { SUB_TEXT } from "../ui/classes.ts";
-import type { AutoLevel } from "./auto-level.ts";
+import type { ItemFacts } from "../data/schema.ts";
 
-// An arrow rising off a base line: the level grows with the player's.
 function ScaleIcon(): ReactNode {
   return (
     <svg viewBox="0 0 12 12" aria-hidden="true" className="size-3 shrink-0" fill="none">
@@ -13,22 +12,17 @@ function ScaleIcon(): ReactNode {
   );
 }
 
-// Room for the framed icon beside a name that wraps: its margin and its narrowest frame.
+// docs/ui.md 6.25.2, Measured.
 export const MARKED_NAME = "max-w-[calc(100%-(--spacing(7.5)))]";
 
 const CHIP =
   "inline-flex h-4.5 items-center gap-1 overflow-hidden border border-w3-accent bg-w3-row px-1 text-sm/none whitespace-nowrap text-w3-title";
 
-// One word for both kinds: the row's level line already gives a range's numbers. With `squeeze`
-// the chip takes only the room the name leaves, shortening its word rather than taking a line of
-// its own (docs/ui.md 6.25.2).
 export function AutoLevelMark(props: {
-  readonly level: AutoLevel | undefined;
   readonly id?: string;
   readonly squeeze?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
-  if (!props.level) return null;
   const chip = (
     <>
       <ScaleIcon />
@@ -48,18 +42,20 @@ export function AutoLevelMark(props: {
   );
 }
 
-export function AutoLevelCard(props: { readonly level: AutoLevel | undefined }): ReactNode {
+export function AutoLevelCard(props: {
+  readonly detail: ItemFacts;
+  readonly stock: boolean;
+}): ReactNode {
   const { t, i18n } = useTranslation();
-  const { level } = props;
-  if (!level) return null;
-  const sentence =
-    level._tag === "range"
-      ? t("items.autoLevel.explainRange", {
-          from: formatNumber(level.min, i18n.language),
-          to: formatNumber(level.max, i18n.language),
-        })
-      : level._tag === "bought"
-        ? t("items.autoLevel.explainBought")
-        : t("items.autoLevel.explainEverywhere");
+  const { scaling, level, levelMax } = props.detail;
+  const number = (value: number) => formatNumber(value, i18n.language);
+  if (!scaling) return null;
+  let sentence: string;
+  if (!props.stock && scaling.where === "everywhere")
+    sentence = t("items.autoLevel.explainEverywhere");
+  else if (props.stock || level === undefined) sentence = t("items.autoLevel.explainBought");
+  else if (levelMax === undefined || levelMax === level)
+    sentence = t("items.autoLevel.explainSingle", { level: number(level) });
+  else sentence = t("items.autoLevel.explainRange", { from: number(level), to: number(levelMax) });
   return <p className={SUB_TEXT}>{sentence}</p>;
 }

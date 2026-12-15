@@ -281,7 +281,6 @@ interface ItemDetailsBuilt {
   readonly browse: ReadonlyMap<string, BrowseFacts>;
 }
 
-/** The facts the Items tab filters a catalogue row by: its required level, its set and scaling. */
 export type BrowseFacts = Pick<CatalogItem, "level" | "levelMax" | "setTag" | "scales">;
 
 /**

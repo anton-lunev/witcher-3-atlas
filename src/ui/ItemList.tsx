@@ -37,7 +37,6 @@ import {
   type Worn,
 } from "../items/equipped-gear.ts";
 import { StatDifference } from "../items/StatDifference.tsx";
-import { cardAutoLevel, entryAutoLevel } from "../items/auto-level.ts";
 import { AutoLevelCard, AutoLevelMark, MARKED_NAME } from "../items/AutoLevelMark.tsx";
 import { shownStat } from "../data/item-details.ts";
 import { itemDetailsAtom } from "../data/item-details-data.ts";
@@ -310,7 +309,7 @@ export function ItemPopover(props: {
       className={`z-50 flex max-h-[calc(100dvh-1rem)] max-w-[min(var(--available-width),calc(100vw-2rem))] flex-col text-w3-body w3-type-counter ${layout} ${paired ? "" : "w3-frame w3-glass p-3"} ${props.tips ? "" : "data-[side=top]:max-h-(--available-height) data-[side=bottom]:max-h-(--available-height)"}`}
     >
       {besides ? (
-        <div className="flex min-h-0 gap-2">
+        <div data-item-pair="" className="flex min-h-0 gap-2">
           <OpenItem value={visit}>
             <div
               ref={scroll}
@@ -568,7 +567,7 @@ export function ItemLine(props: {
   const ordinal = props.context?.ordinal;
   const owned = useOwnedLine(tips?.owned === false ? undefined : props.id);
   // A line of the save's own inventory is a copy whose level was set when it spawned.
-  const scale = tips?.owned === false || !item ? undefined : entryAutoLevel(item);
+  const scale = tips?.owned !== false && item?.scales !== undefined;
   const markId = useId();
   const place =
     ordinal === undefined
@@ -586,12 +585,14 @@ export function ItemLine(props: {
     <>
       <span className="flex min-w-0 items-center gap-2">
         <ItemIcon icon={item?.icon} />
-        <span
-          className={`${LINE_TEXT} ${tips?.linkNames ? ITEM_LINK : ""} ${QUALITY.get(item?.quality ?? 1) ?? ""} ${scale ? MARKED_NAME : ""}`}
-        >
-          {name}
+        <span className="flex min-w-0 items-center">
+          <span
+            className={`${LINE_TEXT} ${tips?.linkNames ? ITEM_LINK : ""} ${QUALITY.get(item?.quality ?? 1) ?? ""} ${scale ? MARKED_NAME : ""}`}
+          >
+            {name}
+          </span>
+          {scale ? <AutoLevelMark id={markId} squeeze /> : null}
         </span>
-        <AutoLevelMark level={scale} id={markId} squeeze />
       </span>
       {props.children}
       {owned === undefined ? null : <span className={`${LINE_TEXT} ${OWNED_MARK}`}>{owned}</span>}
@@ -919,6 +920,22 @@ export interface ItemLook {
   readonly category?: string | undefined;
 }
 
+// Independent scroll boxes can't share a grid track. Match their headers as tooltip data arrives.
+function alignHeaders(header: HTMLDivElement | null) {
+  if (!header) return;
+  const pair = header.closest<HTMLElement>("[data-item-pair]");
+  if (!pair) return;
+  const key = header.closest(SCROLL_BOX) ? "--candidate-height" : "--equipped-height";
+  const measure = () => pair.style.setProperty(key, `${header.getBoundingClientRect().height}px`);
+  const observer = new ResizeObserver(measure);
+  observer.observe(header);
+  measure();
+  return () => {
+    observer.disconnect();
+    pair.style.removeProperty(key);
+  };
+}
+
 export function ItemTip(props: {
   readonly id: ItemId | undefined;
   readonly item?: ItemLook | undefined;
@@ -981,31 +998,31 @@ export function ItemTip(props: {
     (props.item?.category && categoryName(browseCategory(props.item.category), t));
   const grade =
     textOf(strings, rarity) ?? (props.item && quality ? qualityName(quality, t) : undefined);
-  const autoLevelHere =
-    props.saved || tips?.owned === false || !detail
-      ? undefined
-      : cardAutoLevel(detail.scaling, props.span ?? detail, tips?.stock === true);
+  const autoLevelHere = !props.saved && tips?.owned !== false && detail?.scaling;
   return (
     <div className="grid min-w-0 gap-2 wrap-anywhere">
-      <div className="flex items-start gap-3">
-        <ItemIcon icon={item?.icon} large />
-        <div className="grid min-w-0">
-          {props.secondary ? title : <PopoverTitle render={title} />}
-          {kind && <span className={SUB_TEXT}>{plainGameText(kind)}</span>}
-          {grade && <span className={SUB_TEXT}>{plainGameText(grade)}</span>}
-          {autoLevelHere ? (
-            <span className="pt-1">
-              <AutoLevelMark level={autoLevelHere} />
-            </span>
-          ) : null}
-          {owned && <span className={OWNED_MARK}>{t("items.inYourSave", { owned })}</span>}
+      <div className="min-h-[max(var(--candidate-height,0rem),var(--equipped-height,0rem))]">
+        <div ref={alignHeaders} className="grid gap-2">
+          <div className="flex items-start gap-3">
+            <ItemIcon icon={item?.icon} large />
+            <div className="grid min-w-0">
+              {props.secondary ? title : <PopoverTitle render={title} />}
+              {kind && <span className={SUB_TEXT}>{plainGameText(kind)}</span>}
+              {grade && <span className={SUB_TEXT}>{plainGameText(grade)}</span>}
+              {autoLevelHere ? (
+                <span className="pt-1">
+                  <AutoLevelMark />
+                </span>
+              ) : null}
+              {owned && <span className={OWNED_MARK}>{t("items.inYourSave", { owned })}</span>}
+            </div>
+            {props.saved ? (
+              <h4 className={`ms-auto shrink-0 ${SECTION_HEADING}`}>{t("items.equipped")}</h4>
+            ) : null}
+          </div>
+          {autoLevelHere ? <AutoLevelCard detail={detail} stock={tips?.stock === true} /> : null}
         </div>
-        {/* Beside the name, so the two cards' stat rows start at one height. */}
-        {props.saved ? (
-          <h4 className={`ms-auto shrink-0 ${SECTION_HEADING}`}>{t("items.equipped")}</h4>
-        ) : null}
       </div>
-      <AutoLevelCard level={autoLevelHere} />
       {path !== undefined && details === undefined ? (
         <p role="status">
           {isSettledFailure(detailsResult) ? t("catalog.detailsUnavailable") : t("catalog.loading")}

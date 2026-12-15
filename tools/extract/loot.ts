@@ -501,7 +501,6 @@ interface LootExtras {
   readonly givers?: ReadonlyMap<string, LootGiver>;
   /** Each New Game+ diagram and its base diagram (`readNewGamePlusSwaps`). */
   readonly ngPlus?: ReadonlyMap<string, string>;
-  /** Item name to whether its level follows the player's (`buildItemDetails`' `browse`). */
   readonly scales?: ReadonlyMap<string, { readonly scales?: "everywhere" | "range" }>;
 }
 

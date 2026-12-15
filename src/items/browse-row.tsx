@@ -1,5 +1,5 @@
 import { lootAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
-import type { CatalogItem, ItemId, SearchFile, StringId } from "../data/schema.ts";
+import type { CatalogItem, ItemId, SearchFile, SearchItem, StringId } from "../data/schema.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { type GearRow, rankedRow } from "./gear-for-level.ts";
 import { equippedAtom, levelAtom } from "./equipped-gear.ts";
@@ -25,7 +25,7 @@ import { type LootWays, creatureCount, withoutQuestLoot } from "./loot-ways.ts";
 import { chooseLabel, distinctionLine, levelText, type RowWords } from "./row-label.ts";
 import type { RegionTotal } from "./sources.ts";
 import { useWhereElse } from "./WhereElse.tsx";
-import { autoLevelOf, entryAutoLevel } from "./auto-level.ts";
+import { hasAutoLevel } from "./auto-level.ts";
 import { AutoLevelMark, MARKED_NAME } from "./AutoLevelMark.tsx";
 
 const DIAGRAM = "crafting_schematic";
@@ -113,7 +113,7 @@ export function CatalogFacts(props: {
 
 interface ListedItem extends ItemLook, ItemLevels {
   readonly nameStringId: StringId;
-  // A catalogue row's own; a map row's comes from its search row's gear facts.
+  readonly gear?: SearchItem["gear"];
   readonly scales?: CatalogItem["scales"];
 }
 
@@ -226,7 +226,7 @@ export function BrowseRowButton(props: {
   const badgesId = useId();
   const detailId = useId();
   const markId = useId();
-  const scale = props.catalog ? entryAutoLevel(item) : autoLevelOf(words.file, item.nameStringId);
+  const scale = hasAutoLevel(item);
   const distinction = distinctionLine(rowName.distinction, words, true);
   const title = distinction ? t("items.browse.distinctName", { name, distinction }) : name;
   const where = useWhereElse(props.current ? item.nameStringId : undefined, title, words);
@@ -272,7 +272,7 @@ export function BrowseRowButton(props: {
           >
             {name}
           </span>
-          <AutoLevelMark level={scale} id={markId} squeeze />
+          {scale ? <AutoLevelMark id={markId} squeeze /> : null}
         </span>
         <span id={detailId}>{props.children}</span>
         {props.badges.length === 0 ? null : (
