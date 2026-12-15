@@ -14,7 +14,6 @@ interface Sprite {
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  // Drawn partly transparent: a fade, reported by the GL layers or the canvas's globalAlpha.
   readonly fading?: true;
 }
 interface Tile extends Sprite {
@@ -69,6 +68,7 @@ export function installPopIn(): void {
     readonly width: number;
     readonly height: number;
     readonly owner: number;
+    readonly opacity: number;
   }
 
   function readSprites(bytes: Uint8Array, glide: boolean, stride: number): Array<SpriteAt> {
@@ -92,6 +92,7 @@ export function installPopIn(): void {
         width: u16[h + 8] ?? 0,
         height: u16[h + 9] ?? 0,
         owner: u32[f + 6] ?? 0,
+        opacity: (copy[at + 28] ?? 0) / 255,
       });
     }
     return sprites;
@@ -110,7 +111,7 @@ export function installPopIn(): void {
     mask(mask, flags) {
       flagsOf.set(mask, flags.slice());
     },
-    frame(view, draws, renderBuffer, MASK_FADE, MASK_GLIDE, MASK_HIDDEN) {
+    frame(view, draws, renderBuffer, MASK_FADE, MASK_GLIDE) {
       const frames = state.frames;
       if (frames === undefined) return;
       const now = document.timeline.currentTime;
@@ -132,18 +133,13 @@ export function installPopIn(): void {
         const first = draw.first ?? 0;
         for (const sprite of list.slice(first, first + (draw.count ?? list.length))) {
           const flag = flags?.[sprite.owner] ?? 0;
-          if (flag === MASK_HIDDEN || (flag === MASK_GLIDE && draw.glideHides === true)) continue;
-          // A fade's level: the draw's, with a running fade's head start; a name's fade sets the
-          // draw's opacity, which a dimmed layer's combined image sets too.
+          if (flag > MASK_GLIDE || (flag === MASK_GLIDE && draw.glideHides === true)) continue;
           const own =
             draw.mask === undefined || (flag >= MASK_FADE && flag < MASK_GLIDE)
               ? (draw.fade ?? 1) + (flag > 0 ? (flag - MASK_FADE) / (MASK_GLIDE - MASK_FADE) : 0)
               : 1;
-          const shown =
-            Math.min(1, own) *
-            (draw.alpha ?? 1) *
-            (draw.composite === undefined ? draw.opacity : 1);
-          // A sprite drawn fully transparent, a fade's first frame, shows nothing.
+          // A dimmed group applies its opacity at composition instead of in the sprite shader.
+          const shown = sprite.opacity * Math.min(1, own) * (draw.alpha ?? 1) * draw.opacity;
           if (shown <= 0) continue;
           const fading = shown < 1;
           const x = sprite.fromX + (sprite.x - sprite.fromX) * draw.t;
@@ -212,9 +208,8 @@ export function installPopIn(): void {
       // OpenLayers draws a tile in clip rects where levels overlap, some of them empty: an empty
       // one draws nothing, and the others place the whole image.
       const [sx = 0, sy = 0, cw = sw, ch = sh] = args.length >= 8 ? args : [];
-      if (cw === 0 || ch === 0 || dw === 0 || dh === 0) {
-        // Nothing drawn.
-      } else if (sw >= 200 && sh >= 200) {
+      const empty = cw === 0 || ch === 0 || dw === 0 || dh === 0;
+      if (!empty && sw >= 200 && sh >= 200) {
         const scaleX = dw / cw;
         const scaleY = dh / ch;
         const left = dx - sx * scaleX;
@@ -226,10 +221,15 @@ export function installPopIn(): void {
           w: Math.abs(m.a * sw * scaleX),
           h: Math.abs(m.d * sh * scaleY),
         });
-      }
-      // Pins and their badges; a place name's label is far wider than tall. A sprite drawn fully
-      // transparent shows nothing; one drawn partly is fading.
-      else if (w > 4 && h > 4 && w <= 96 && h <= 96 && w <= 2.2 * h && this.globalAlpha > 0)
+      } else if (
+        !empty &&
+        w > 4 &&
+        h > 4 &&
+        w <= 96 &&
+        h <= 96 &&
+        w <= 2.2 * h &&
+        this.globalAlpha > 0
+      )
         frame.sprites.push({ x, y, w, h, ...(this.globalAlpha < 1 ? { fading: true } : {}) });
     }
     Reflect.apply(draw, this, [source, ...args]);
@@ -321,26 +321,13 @@ export const coveredBy =
   (x: number, y: number): boolean =>
     open[Math.floor(y / ratio / COVER) * columns + Math.floor(x / ratio / COVER)] === false;
 
-// How each counted sprite came to be there, judged from the frames before it in the same terms on
-// both renderers, first match wins: `covered`, a panel or control lies over the spot, so nothing
-// shows; `glide`, a gliding sprite was near the spot in one of the last few frames (a landing, or a
-// group's badge where its members arrived); `blink`, the same-sized sprite was at the spot within
-// BLINK_MS and missed the frame before; `edge`, the spot was near the view's edge;
-// `untracked`, the frame before shares no tile with its own predecessor, so its glides are unseen;
-// `bare`, none of those, a pin that appeared with no motion near it. `fade` comes before all but
-// `covered`: the sprite was drawn partly transparent, fading in or out, on either path. A sprite
-// drawn fully transparent is left out.
 export type PopInKind = "glide" | "fade" | "edge" | "blink" | "covered" | "untracked" | "bare";
 
-// Device px: a sprite at rest maps onto itself within REST between frames, a gliding one moves at
-// most MOVED in a frame; a glide's last drawn frame can stop short of its landing by GLIDE_NEAR
-// when frames drop; the glide look-back in frames.
 const REST = 2;
 const MOVED = 192;
 const GLIDE_NEAR = 96;
 const GLIDE_BACK = 4;
-// Page ms a sprite missing from the frame before was last seen within to count as a blink: a count of
-// frames spans seconds of a rest between gestures, or a few ms of fade frames.
+// Frame counts stretch across rests between gestures and shrink during fast fades.
 const BLINK_MS = 250;
 const EDGE = 96;
 
@@ -350,10 +337,8 @@ interface Fit {
   readonly ty: number;
 }
 
-// The view's change between the frames, from the tiles both drew: a scale and a shift. OpenLayers
-// rounds each tile's edges to a pixel, so one tile's width gives the scale to a pixel in its size
-// and the shift drifts by that times the distance from the origin; the spread of several tiles'
-// centres gives it to a pixel in the spread. The shift is the median of the tiles' own.
+// OpenLayers rounds tile edges to a pixel. Widely separated centres give a steadier
+// scale than a single rounded tile width.
 function fitOf(before: Frame, now: Frame): Fit | undefined {
   const tiles = new Map(before.tiles.map((tile) => [tile.id, tile]));
   const pairs = now.tiles.flatMap((tile) => {
@@ -376,7 +361,6 @@ function fitOf(before: Frame, now: Frame): Fit | undefined {
     spread += (old.x - ox) ** 2 + (old.y - oy) ** 2;
   }
   const widths = median(pairs.map(({ old, tile }) => tile.w / old.w));
-  // Tiles less than one apart tell the scale less well than their widths.
   const scale = spread >= median(pairs.map(({ old }) => old.w)) ** 2 ? along / spread : widths;
   return {
     scale,

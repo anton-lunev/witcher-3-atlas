@@ -196,12 +196,18 @@ test("a place name that would meet the player or its label gives way to them", a
   expect(red()).toBeGreaterThan(0);
 });
 
-test("the player layer is hidden while it holds no marker, so an empty canvas costs no frame", () => {
-  const layer = createPlayerLayer();
+test("the player draws on the first frame after a save loads or the layer remounts", () => {
+  const { map, layer, ink } = mount();
+  const spot = { x: 0, y: 0, yaw: 0 };
+  map.renderSync();
   expect(layer.getVisible()).toBe(false);
-  const source = layer.getSource()!;
-  source.addFeature(new Feature(new Point([0, 0])));
-  expect(layer.getVisible()).toBe(true);
-  source.clear();
+  setPlayer(layer, spot, undefined, en.save.playerMarker);
+  expect(ink().bottom).toBeGreaterThan(0);
+  setPlayer(layer, undefined, undefined, en.save.playerMarker);
+  map.renderSync();
   expect(layer.getVisible()).toBe(false);
+  map.removeLayer(layer);
+  setPlayer(layer, spot, undefined, ru.save.playerMarker);
+  map.addLayer(layer);
+  expect(ink().bottom).toBeGreaterThan(0);
 });

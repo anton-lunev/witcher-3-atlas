@@ -192,72 +192,57 @@ function litOf(layer: VectorLayer<VectorSource>, feature: FeatureLike): Lit {
 // A mark stands at its point or its area's centre, a start moved aside where it would cover a
 // group's badge, where the last nudgeStart for it put it.
 const markPoint = (feature: FeatureLike) => {
-  const gliding = glidingAt(feature);
-  if (gliding !== undefined) return new Point(gliding);
   const nudged = nudges.get(feature)?.last;
   return nudged === undefined ? (centreOf(feature) ?? feature.getGeometry()) : new Point(nudged);
 };
 
-// docs/ui.md §7.2: on the canvas path a start moved aside or back glides there from where the
-// build before drew it, as the GL layer's does.
 interface Glide {
   readonly from: Coordinate;
   readonly to: Coordinate;
   readonly start: number;
-  // The map frame the start was last styled in.
-  readonly frame: number;
+  readonly drawn: Coordinate;
 }
-const glides = new WeakMap<FeatureLike, Glide>();
-const glidingUntil = new WeakMap<VectorLayer<VectorSource>, number>();
-// Frames counted on the map's precompose; `built` is the frame of the build before the one under way.
+
 interface Builds {
-  now: number;
-  current: number;
-  built: number;
+  time: number;
+  reduced: boolean | undefined;
+  previous: Map<FeatureLike, Glide>;
+  current: Map<FeatureLike, Glide>;
+  moving: Map<FeatureLike, Coordinate>;
 }
 const layerBuilds = new WeakMap<VectorLayer<VectorSource>, Builds>();
 
-const glideAt = ({ from, to, start }: Glide, time: number): Coordinate => {
-  const t = easeOut(Math.min(1, Math.max(0, (time - start) / GLIDE_MS)));
-  const [fromX = 0, fromY = 0] = from;
-  const [toX = 0, toY = 0] = to;
-  return [fromX + (toX - fromX) * t, fromY + (toY - fromY) * t];
-};
-
-// Where the canvas path draws a start on its way, so hover, clicks and the N walk follow it.
-export function glidingAt(feature: FeatureLike): Coordinate | undefined {
-  const glide = glides.get(feature);
-  const now = performance.now();
-  return glide !== undefined && now - glide.start < GLIDE_MS ? glideAt(glide, now) : undefined;
+// A large zoom can put the indexed point far outside the hit box of its gliding pin.
+export function glidingStarts(
+  layer: VectorLayer<VectorSource>,
+): ReadonlyMap<FeatureLike, Coordinate> | undefined {
+  return layerBuilds.get(layer)?.moving;
 }
 
 function glideStart(layer: VectorLayer<VectorSource>, feature: FeatureLike): void {
-  let builds = layerBuilds.get(layer);
-  if (builds === undefined) {
-    builds = { now: 0, current: 0, built: -1 };
-    layerBuilds.set(layer, builds);
-  }
-  if (builds.current !== builds.now) {
-    builds.built = builds.current;
-    builds.current = builds.now;
-  }
+  const builds = layerBuilds.get(layer);
+  const nudge = nudges.get(feature);
+  if (builds === undefined || nudge === undefined) return;
+  builds.reduced ??= prefersReducedMotion();
   const own = centreOf(feature) ?? feature.getGeometry();
-  const to = nudges.get(feature)?.last ?? (own instanceof Point ? own.getCoordinates() : undefined);
+  const to = nudge.last ?? (own instanceof Point ? own.getCoordinates() : undefined);
   if (to === undefined) return;
-  const known = glides.get(feature);
-  const frame = builds.now;
-  // Only a start the last build drew glides; one coming back into view stands at its spot.
-  if (known === undefined || known.frame < builds.built || prefersReducedMotion()) {
-    glides.set(feature, { from: to, to, start: -Infinity, frame });
+  const known = builds.previous.get(feature);
+  // Restart from the last painted frame, even when a slow frame outlasts the glide.
+  const same = known !== undefined && known.to[0] === to[0] && known.to[1] === to[1];
+  const from = same ? known.from : (known?.drawn ?? to);
+  const start = same ? known.start : builds.time;
+  const elapsed = builds.time - start;
+  if (known === undefined || builds.reduced || elapsed >= GLIDE_MS) {
+    builds.current.set(feature, { from: to, to, start: -Infinity, drawn: to });
     return;
   }
-  if (known.to[0] === to[0] && known.to[1] === to[1]) {
-    glides.set(feature, { ...known, frame });
-    return;
-  }
-  const now = performance.now();
-  glides.set(feature, { from: glideAt(known, now), to, start: now, frame });
-  glidingUntil.set(layer, now + GLIDE_MS);
+  const t = easeOut(Math.max(0, elapsed / GLIDE_MS));
+  const [x = 0, y = 0] = from;
+  const drawn = [x + ((to[0] ?? 0) - x) * t, y + ((to[1] ?? 0) - y) * t];
+  builds.current.set(feature, { from, to, start, drawn });
+  builds.moving.set(feature, drawn);
+  nudge.last = drawn;
 }
 
 function isLevel(level: unknown): level is LevelBadge {
@@ -462,10 +447,16 @@ export function createObjectiveLayer(
     0,
     (resolution) => nudgeStep(layer, resolution),
   );
-  // A fade draws again on every frame until its markers are whole.
   layer.on("postrender", () => {
-    // A glide builds the replay again on every frame until it lands.
-    if ((glidingUntil.get(layer) ?? 0) > performance.now()) layer.changed();
+    const builds = layerBuilds.get(layer);
+    // OpenLayers can reuse a replay or build an empty one. Neither calls the style function.
+    if (builds !== undefined && layer.getRenderer()?.replayGroupChanged) {
+      const old = builds.previous;
+      builds.previous = builds.current;
+      old.clear();
+      builds.current = old;
+      if (builds.moving.size > 0) layer.changed();
+    }
     const fading = entering.get(layer);
     if (fading === undefined) return;
     const now = Date.now();
@@ -798,14 +789,27 @@ function watchNudgeFrames(layer: VectorLayer<VectorSource>): void {
     if (key !== "map") return;
     if (listening !== undefined) unByKey(listening);
     movingResolutions.delete(layer);
+    layerBuilds.delete(layer);
     nudgeFrames.delete(layer);
     const map = layer.getMapInternal();
     if (map === null) return;
     let rest: number | undefined;
-    listening = map.on("precompose", () => {
+    listening = map.on("precompose", ({ frameState }) => {
       nudgeFrames.delete(layer);
-      const builds = layerBuilds.get(layer);
-      if (builds !== undefined) builds.now += 1;
+      if (layer instanceof ZoomFrozenLayer && layer.drawnByGl()) layerBuilds.delete(layer);
+      else {
+        const builds: Builds = layerBuilds.get(layer) ?? {
+          previous: new Map(),
+          current: new Map(),
+          moving: new Map(),
+          reduced: undefined,
+          time: 0,
+        };
+        builds.reduced = undefined;
+        builds.time = frameState?.time ?? Date.now();
+        builds.moving.clear();
+        layerBuilds.set(layer, builds);
+      }
       const view = map.getView();
       const resolution = view.getResolution();
       if (resolution === undefined) return;

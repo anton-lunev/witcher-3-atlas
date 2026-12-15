@@ -167,7 +167,6 @@ test("pins and quest marks reuse a zoom step, and button and keyboard zoom both 
   const built = (layer: unknown) =>
     layer instanceof ZoomFrozenLayer ? layer.builtResolution() : undefined;
   const labels = names.group.getLayers().getArray();
-  // With nothing lit, the lit name layer is hidden and builds nothing.
   const drawn = (layer: (typeof labels)[number]) => (layer.getVisible() ? built(layer) : "hidden");
   // Quest starts move aside once per quarter octave from the finest zoom (docs/ui.md 7.2).
   const quarter = (resolution: number) =>

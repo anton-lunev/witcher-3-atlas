@@ -2,12 +2,9 @@ import { writeFile } from "node:fs/promises";
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { en } from "./catalog.ts";
 
-// The GL layers against the canvas fallback (`?pins=canvas`) at rest, on the fixture region, at
-// pixel ratios 1 and 2 (docs/performance.md, GL look test).
 const VIEWPORT = { width: 1280, height: 800 };
-// The map right of the side panel and left of the overview map and buttons, in CSS px.
 const CLIP = { x: 520, y: 0, width: 540, height: 800 };
-// A pixel differs when a channel is more than this apart, out of 255.
+// docs/performance.md, GL look test.
 const CHANNEL = 24;
 const SAVE = ".fixture-game/saves/fixture-68.sav";
 const CROSSING = "fixture-land/RoadSign/fixture_crossing";
@@ -26,78 +23,65 @@ interface Spot {
 interface View {
   readonly name: string;
   readonly query: string;
-  // Differing device px allowed at ratios 1 and 2 (docs/performance.md, GL look test).
   readonly tolerance: readonly [number, number];
   readonly ungrouped?: boolean;
   readonly save?: boolean;
   readonly act?: (page: Page) => Promise<void>;
 }
 
-// Production builds carry no pin probe, so the spots are the fixture's, in CSS px; the map has
-// to change under the pointer, so a fixture that moves them fails the test.
-const hover = (spot: Spot) => async (page: Page) => {
-  const rest = await page.screenshot({ clip: CLIP, style: ONLY_MAP });
-  // Two moves, so the map takes the pointer as resting over the spot.
-  await page.mouse.move(spot.x - 6, spot.y + 6);
-  await page.waitForTimeout(150);
+// Production builds omit the pin probe, so these are fixture positions in CSS pixels.
+const hover = (spot: Spot, kind: "group" | "spread") => async (page: Page) => {
+  const clip = { x: Math.floor(spot.x) - 40, y: Math.floor(spot.y) - 40, width: 80, height: 80 };
+  const rest = await still(page, clip);
   await page.mouse.move(spot.x, spot.y);
-  // A spread opens after the hover's delay and then glides open.
-  await page.waitForTimeout(1500);
-  const hovered = await page.screenshot({ clip: CLIP, style: ONLY_MAP });
-  expect(hovered.equals(rest), "a pin lit under the pointer").toBe(false);
+  const over = page.locator(".atlas-map[data-over-pin]");
+  await expect(over).toBeVisible();
+  if (kind === "group") await expect(page.locator("[data-cluster-card] li")).toHaveCount(3);
+  // The spread moves both pins out from under the stationary pointer.
+  else await expect(over).toHaveCount(0);
+  const hovered = await still(page, clip);
+  expect(hovered.equals(rest), "the pins under the pointer changed").toBe(false);
 };
 
 const VIEWS: ReadonlyArray<View> = [
-  // Pins, a place name, indoor plans with a level badge, and quest starts.
-  { name: "pins, plans, names and quest marks", query: "x=100&y=50&res=0.5", tolerance: [40, 160] },
-  // A cave chosen: its plan and shade under its entrance pin.
+  { name: "pins, plans, names and quest marks", query: "x=100&y=50&res=0.5", tolerance: [40, 80] },
   {
     name: "a chosen cave's plan under its pins",
     query: `x=-108&y=-100&res=1&floor=${encodeURIComponent(CAVE_FLOOR)}`,
-    tolerance: [40, 160],
+    tolerance: [40, 80],
   },
-  // A group's count, the farther zoom's plans, and level badges.
-  { name: "groups", query: "x=0&y=0&res=2", tolerance: [40, 160] },
-  // The save's player marker and its label, under the quest marks.
-  { name: "player marker", query: "x=110&y=-30&res=0.5", tolerance: [40, 160], save: true },
-  // Farther out, where the player's arrow meets quest starts and a place name gives way to it.
+  { name: "groups", query: "x=0&y=0&res=2", tolerance: [40, 80] },
+  { name: "player marker", query: "x=110&y=-30&res=0.5", tolerance: [40, 80], save: true },
   {
     name: "player marker among marks",
     query: "x=110&y=-30&res=2",
-    tolerance: [40, 160],
+    tolerance: [40, 80],
     save: true,
   },
-  // A chosen pin's glow and its lit name.
   {
     name: "selection glow",
     query: `x=100&y=50&res=0.5&sel=${encodeURIComponent(CROSSING)}`,
-    tolerance: [40, 160],
+    tolerance: [40, 80],
   },
-  // A group under the pointer.
   {
     name: "hovered group",
     query: "x=0&y=0&res=2",
-    tolerance: [40, 160],
-    // Three pins grouped at x=0, y=0 when grouping is on.
-    act: hover({ x: 667.5, y: 430.8 }),
+    tolerance: [40, 80],
+    act: hover({ x: 667.5, y: 430.8 }, "group"),
   },
-  // Pins at one spot spread apart under the pointer, with their leader lines.
   {
     name: "hover spread",
     query: "x=100&y=50&res=0.5",
     // The leader lines' diagonal edges: the GL line shader and Canvas2D smooth them apart.
-    tolerance: [320, 160],
+    tolerance: [260, 96],
     ungrouped: true,
-    // Two pins a pixel apart.
-    act: hover({ x: 600, y: 490 }),
+    act: hover({ x: 600, y: 490 }, "spread"),
   },
 ];
 
-// The fixture has GL on every CI runner that runs Chromium's software WebGL2.
 async function open(browser: Browser, view: View, mode: Mode, ratio: number): Promise<Page> {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: ratio });
   await context.addInitScript((ungrouped) => {
-    // The Filters tab of an open left panel holds Progress settings.
     localStorage.setItem("atlas.leftTab", '"filters"');
     localStorage.setItem("atlas.legendOpen", "true");
     if (ungrouped) localStorage.setItem("atlas.groupPins", "false");
@@ -115,11 +99,18 @@ async function open(browser: Browser, view: View, mode: Mode, ratio: number): Pr
     await expect(dialog).toBeHidden();
   }
   await page.waitForLoadState("networkidle");
+  expect(await page.evaluate(() => window.devicePixelRatio)).toBe(ratio);
+  const faces = await page.evaluate(async () => {
+    const family = getComputedStyle(document.documentElement).getPropertyValue("--font-w3").trim();
+    const loaded = await document.fonts.load(`1em ${family}`, "Fixture Crossing");
+    await document.fonts.ready;
+    return loaded.length;
+  });
+  expect(faces, "the atlas font loaded").toBeGreaterThan(0);
   await page.mouse.move(VIEWPORT.width - 4, VIEWPORT.height - 4);
   return page;
 }
 
-// GL canvases on the page: the pins' and the quest marks' layers, or none on the fallback.
 const glCanvases = (page: Page) =>
   page.evaluate(
     () =>
@@ -131,19 +122,17 @@ const glCanvases = (page: Page) =>
       ).length,
   );
 
-// The map at rest: two screenshots of the clip alike, after fades and tile transitions.
-async function still(page: Page): Promise<Buffer> {
-  let last = await page.screenshot({ clip: CLIP, style: ONLY_MAP });
+async function still(page: Page, clip = CLIP): Promise<Buffer> {
+  let last = await page.screenshot({ clip, style: ONLY_MAP });
   for (let tries = 0; tries < 20; tries++) {
     await page.waitForTimeout(250);
-    const next = await page.screenshot({ clip: CLIP, style: ONLY_MAP });
+    const next = await page.screenshot({ clip, style: ONLY_MAP });
     if (next.equals(last)) return next;
     last = next;
   }
   throw new Error("the map did not come to rest");
 }
 
-// Written to the test's output folder, which CI uploads when a test fails.
 async function keep(info: TestInfo, name: string, body: Buffer): Promise<void> {
   const path = info.outputPath(name);
   await writeFile(path, body);
@@ -162,6 +151,7 @@ async function differing(page: Page, one: Buffer, other: Buffer, info: TestInfo,
         return context.getImageData(0, 0, image.width, image.height);
       };
       const [p, q] = await Promise.all([load(a), load(b)]);
+      if (p.width !== q.width || p.height !== q.height) throw new Error("map crops differ in size");
       const diff = new ImageData(p.width, p.height);
       let count = 0;
       for (let i = 0; i < p.data.length; i += 4) {

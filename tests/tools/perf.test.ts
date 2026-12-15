@@ -183,14 +183,12 @@ it("counts a sprite missing for a few frames as a blink by time, not by frame co
     tiles: [tile],
     sprites,
   });
-  // Sixteen quick frames without the pin, as a fade at rest draws them, then the pin again.
   const quick = [
     frame(0, [pin]),
     ...Array.from({ length: 16 }, (_, at) => frame(8 + at * 8, [])),
     frame(140, [pin]),
   ];
   expect(countPopIns(quick).byKind.blink).toBe(1);
-  // A gesture that starts again after a long rest: the pin seen before the rest does not excuse it.
   const slow = [frame(0, [pin]), frame(16, []), frame(2000, []), frame(2016, [pin])];
   expect(countPopIns(slow).byKind).toMatchObject({ blink: 0, bare: 1 });
 });
@@ -218,8 +216,6 @@ it("follows tiles drawn in clip rects and rounded to a pixel, so pins at rest st
     const context = new Context() as unknown as CanvasRenderingContext2D;
     const tiles = [0, 1, 2, 3].map(() => ({ width: 512, height: 512 }) as unknown as ImageBitmap);
     const pin = { width: 20, height: 20 } as unknown as ImageBitmap;
-    // A slow zoom in about the view's centre over thirty frames, tiles and pins drawn as
-    // OpenLayers draws them: tiles rounded to whole px, in clip rects.
     for (let step = 0; step < 30; step++) {
       Reflect.set(document.timeline, "currentTime", step * 16);
       const scale = 1 + step * 0.013;
@@ -296,11 +292,16 @@ it("leaves out sprites drawn fully transparent and files partly transparent ones
       context.globalAlpha = alpha;
       context.drawImage(pin, 100 * alpha, 0, 20, 20);
     }
-    // A name fading in on the GL layer: its first frame at opacity 0, then on its way.
     const writer = new SpriteWriter(false);
     const name = { left: -20, top: -10, width: 40, height: 20, x: 0, y: 0, page: 0, opacity: 1 };
     writer.push(0, 0, name, 0, 0, 0);
-    const buffer = { kind: "static" as const, count: 1, bytes: writer.bytes().byteLength };
+    writer.push(50, 0, { ...name, opacity: 0 }, 1);
+    writer.push(100, 0, { ...name, opacity: 0.4 }, 2);
+    const buffer = {
+      kind: "static" as const,
+      count: writer.count,
+      bytes: writer.bytes().byteLength,
+    };
     state.gl!.upload(buffer, writer.bytes());
     const view = {
       width: 800,
@@ -313,16 +314,25 @@ it("leaves out sprites drawn fully transparent and files partly transparent ones
     for (const opacity of [0, 0.5])
       state.gl!.frame(
         view,
-        [{ buffer, t: 1, opacity, snap: true }],
+        [{ buffer, t: 1, opacity, snap: true, count: 1, composite: {} }],
         0,
         MASK_FADE,
         MASK_GLIDE,
         MASK_HIDDEN,
       );
+    state.gl!.frame(
+      view,
+      [{ buffer, t: 1, opacity: 1, snap: true, first: 1 }],
+      0,
+      MASK_FADE,
+      MASK_GLIDE,
+      MASK_HIDDEN,
+    );
     expect(frames[0]?.sprites).toEqual([
       { x: 50, y: 10, w: 20, h: 20, fading: true },
       { x: 110, y: 10, w: 20, h: 20 },
       { x: 400, y: 300, w: 40, h: 20, fading: true },
+      { x: 500, y: 300, w: 40, h: 20, fading: true },
     ]);
   } finally {
     vi.unstubAllGlobals();

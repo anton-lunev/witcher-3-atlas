@@ -693,7 +693,11 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   showLit();
   syncSources();
   source.on("change", () => {
+    const hidden = !lit.getVisible();
     syncSources();
+    // OpenLayers snapshots visibility before the first pin build. Refresh the shared states
+    // through the root so a hidden parent still hides the newly populated name layer.
+    if (hidden && lit.getVisible()) lit.getMapInternal()?.getLayerGroup().getLayerStatesArray();
   });
   const invalidate = () => {
     version++;

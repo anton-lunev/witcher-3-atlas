@@ -26,7 +26,7 @@ import { QuestId, type Feature as AtlasFeature, type FeatureId, FloorId } from "
 import type { PlanePoint } from "../interiors/model.ts";
 import {
   drawnStarts,
-  glidingAt,
+  glidingStarts,
   type DrawnStart,
   nudgeStart,
   setStartFocus,
@@ -352,8 +352,6 @@ function startCentre(
   start: FeatureLike,
   resolution: number,
 ): Coordinate | undefined {
-  const gliding = glidingAt(start);
-  if (gliding !== undefined) return gliding;
   const nudged = nudgeStart(layer, start, resolution);
   if (nudged !== undefined) return nudged;
   const geometry = start instanceof Feature ? start.getGeometry() : undefined;
@@ -373,12 +371,20 @@ function* startsNear(
   }
   // docs/ui.md 7.2: the canvas source indexes a start before it crosses up to five obstacles.
   const search = buffer(extent, 5 * START_REACH * resolution);
+  const moving = glidingStarts(layer);
   for (const start of layer.getSource()?.getFeaturesInExtent(search) ?? []) {
+    if (moving?.has(start)) continue;
     const style = startPinStyle(layer, start);
     const centre = startCentre(layer, start, resolution);
     if (style && centre && containsXY(extent, centre[0] ?? 0, centre[1] ?? 0))
       yield { start, centre, style };
   }
+  if (moving !== undefined)
+    for (const [start, centre] of moving) {
+      if (!containsXY(extent, centre[0] ?? 0, centre[1] ?? 0)) continue;
+      const style = startPinStyle(layer, start);
+      if (style) yield { start, centre, style };
+    }
 }
 
 // Only the start's picture takes hits. The glow and search circle can cover other pins.

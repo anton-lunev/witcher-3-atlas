@@ -780,7 +780,6 @@ test("with a phone held sideways an agent uses the side panel's tabs and search,
   await expect.element(field()).not.toBeInTheDocument();
 });
 
-// The map's GL canvases, the pins' and the quest marks' (docs/performance.md, GL renderer).
 const glCanvases = () =>
   [...document.querySelectorAll(".ol-layers canvas")].filter(
     (canvas) => canvas instanceof HTMLCanvasElement && canvas.getContext("webgl2") !== null,
@@ -799,7 +798,6 @@ test("with WebGL2 drawing the map, an agent chooses a pin, its name and a quest 
   };
   await expect.poll(drawn).toBeGreaterThan(0);
   expectNames(en.search.label, en.filters.layers);
-  // The signpost by its place name, which the GL layer draws beside it.
   await act(
     { ref: en.search.label, action: "setValue", args: ["Crossing"] },
     { ref: en.search.label, action: "setValue", args: ["Fixture Crossing"] },
@@ -809,7 +807,6 @@ test("with WebGL2 drawing the map, an agent chooses a pin, its name and a quest 
   expectNames(en.feature.close);
   await press(en.feature.close);
   await expect.poll(() => param("sel")).toBeNull();
-  // A quest, whose start and objectives the GL quest layer draws.
   await act(
     { ref: en.search.label, action: "setValue", args: ["Errand"] },
     { ref: en.search.label, action: "setValue", args: ["The Fixture Errand"] },

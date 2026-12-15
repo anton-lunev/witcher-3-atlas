@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import i18next from "i18next";
-import type Point from "ol/geom/Point";
+import { easeOut } from "ol/easing";
 import type BaseLayer from "ol/layer/Base";
 import type VectorLayer from "ol/layer/Vector";
 import OlMap from "ol/Map";
@@ -20,7 +20,7 @@ import { QUEST_FADE_MS } from "../../src/map/gl/quests.ts";
 import { HIGHLIGHT_LABEL_LAYER_Z } from "../../src/map/layer-order.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
-import { startAt, startsInExtent } from "../../src/map/selection.ts";
+import { startAt, startsInExtent, stepPin } from "../../src/map/selection.ts";
 import { GL_DRAWS_PINS, GL_DRAWS_QUESTS } from "../../src/map/zoom-frozen-layer.ts";
 import type { Marker } from "../../src/quests/model.ts";
 import {
@@ -468,53 +468,83 @@ test("a start moved aside at another nudge step glides there, and lands where th
   expect(same(gl, canvas)).toBeLessThan(CLOSE);
 });
 
-test("on the canvas path a start moved aside at another nudge step glides there too", async () => {
-  const marks = markers(30, 90);
-  const { canvas } = await pair(marks, { pins: true, resolution: 2 });
-  const starts = canvas.layer
-    .getSource()!
-    .getFeatures()
-    .filter((mark) => mark.get("source") === "start");
-  // Where the layer's own style draws each start's pin now.
-  const drawn = () =>
-    starts.map((mark) => {
-      const resolution = canvas.map.getView().getResolution()!;
-      const styles = [canvas.layer.getStyleFunction()!(mark, resolution) ?? []].flat();
-      const point = styles.at(-1)!.getGeometryFunction()(mark);
-      return (point as Point).getCoordinates();
-    });
-  let resolution = 2;
-  let before = drawn();
-  let moved = -1;
-  for (let step = 0; step < 12 && moved < 0; step++) {
-    resolution *= 2 ** 0.25;
-    canvas.map.getView().setResolution(resolution);
-    canvas.map.renderSync();
-    const after = drawn();
-    moved = after.findIndex(([x, y], at) => x !== before[at]![0] || y !== before[at]![1]);
-    if (moved < 0) before = after;
-  }
-  expect(moved).toBeGreaterThanOrEqual(0);
-  // Right after the step the start still stands near where it was, then lands on its new spot.
-  const first = drawn()[moved]!;
-  // A click on the start where it is drawn on its way takes it there.
-  const hit = startAt(canvas.map, canvas.map.getPixelFromCoordinate(first));
-  expect(hit?.start).toBe(starts[moved]);
-  const [hitX = 0, hitY = 0] = hit?.centre ?? [];
-  expect(Math.hypot(hitX - first[0]!, hitY - first[1]!)).toBeLessThan(resolution);
-  await wait(GLIDE_MS / 2);
-  canvas.map.renderSync();
-  const halfway = drawn()[moved]!;
-  await wait(GLIDE_MS);
-  canvas.map.renderSync();
-  const landed = drawn()[moved]!;
-  const from = before[moved]!;
-  const span = Math.hypot(landed[0]! - from[0]!, landed[1]! - from[1]!);
-  expect(span).toBeGreaterThan(0);
-  expect(Math.hypot(first[0]! - from[0]!, first[1]! - from[1]!)).toBeLessThan(span / 2);
-  const along = Math.hypot(halfway[0]! - from[0]!, halfway[1]! - from[1]!);
-  expect(along).toBeGreaterThan(0);
-  expect(along).toBeLessThan(span);
+test("canvas hits and N follow the painted frame through an interrupted glide and reduced motion", async () => {
+  const tick = clock();
+  const {
+    canvas: { map, layer },
+  } = await pair(markers(1, 0), { pins: true, resolution: 2 });
+  const [start] = layer.getSource()!.getFeatures();
+  const from = nudgeStart(layer, start!, 2)![0]!;
+  const check = (x: number) => {
+    const pixel = map.getPixelFromCoordinate([x, 0]);
+    expect(
+      map.forEachFeatureAtPixel(pixel, (feature) => feature, {
+        hitTolerance: 4,
+        layerFilter: (candidate) => candidate === layer,
+      }),
+    ).toBe(start);
+    const hit = startAt(map, pixel);
+    expect(hit?.start).toBe(start);
+    expect(hit?.centre[0]).toBeCloseTo(x);
+    expect(startsInExtent(map, [x - 1, -1, x + 1, 1])[0]?.position.x).toBeCloseTo(x);
+    expect(stepPin(map, [], undefined, undefined, 1)?.stop.position.x).toBeCloseTo(x);
+  };
+  const zoom = (resolution: number) => {
+    map.getView().setResolution(resolution);
+    map.renderSync();
+  };
+  zoom(1);
+  const to = nudgeStart(layer, start!, 1)?.[0] ?? 0;
+  expect(to).not.toBe(from);
+  tick(GLIDE_MS / 4);
+  check(from);
+  map.renderSync();
+  const halfway = from + (to - from) * easeOut(0.25);
+  check(halfway);
+  tick(GLIDE_MS / 4);
+  zoom(1.25);
+  check(halfway);
+  tick(GLIDE_MS + 1);
+  check(halfway);
+  map.renderSync();
+  check(nudgeStart(layer, start!, 1.25)![0]!);
+  zoom(1);
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  map.renderSync();
+  check(to);
+  zoom(2);
+  check(from);
+});
+
+test("a large zoom keeps a gliding canvas start clickable beyond the source search radius", async () => {
+  const {
+    canvas: { map, layer },
+  } = await pair(markers(1, 0), { pins: true, resolution: 2 });
+  const [start] = layer.getSource()!.getFeatures();
+  const from = nudgeStart(layer, start!, 2)!;
+  const view = map.getView();
+  view.setCenter([-58, 0]);
+  view.setResolution(0.3);
+  map.renderSync();
+  const pixel = map.getPixelFromCoordinate(from);
+  expect(pixel[0]).toBeGreaterThan(0);
+  expect(startAt(map, pixel)?.start).toBe(start);
+  expect(stepPin(map, [], undefined, undefined, 1)?.stop.position.x).toBe(from[0]);
+});
+
+test("a canvas start returning after an empty build appears at its new spot", async () => {
+  const {
+    canvas: { map, layer },
+  } = await pair(markers(1, 0), { pins: true, resolution: 1 });
+  const [start] = layer.getSource()!.getFeatures();
+  const view = map.getView();
+  view.setCenter([350, 0]);
+  map.renderSync();
+  view.setCenter([0, 0]);
+  view.setResolution(2);
+  map.renderSync();
+  const to = nudgeStart(layer, start!, 2)!;
+  expect(startAt(map, map.getPixelFromCoordinate(to))?.centre).toEqual(to);
 });
 
 test("a pinch draws the steps built ahead while the pins regroup, as OpenLayers keeps its replay", async () => {
