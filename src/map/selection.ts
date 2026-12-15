@@ -24,7 +24,13 @@ import {
 import { Schema } from "effect";
 import { QuestId, type Feature as AtlasFeature, type FeatureId, FloorId } from "../data/schema.ts";
 import type { PlanePoint } from "../interiors/model.ts";
-import { nudgeStart, setStartFocus, startPinStyle } from "../quests/objective-layer.ts";
+import {
+  drawnStarts,
+  type DrawnStart,
+  nudgeStart,
+  setStartFocus,
+  startPinStyle,
+} from "../quests/objective-layer.ts";
 import { OBJECTIVE_OVERLAY } from "./layer-order.ts";
 import {
   CLUSTER_DISTANCE,
@@ -230,6 +236,7 @@ function drawnNear(
   coordinate: Coordinate,
   resolution: number,
   rotation: number,
+  centre?: Coordinate,
 ): boolean {
   const [x = 0, y = 0] = coordinate;
   const transform = composeTransform(
@@ -244,17 +251,18 @@ function drawnNear(
   );
   let hit = false;
   for (const style of styles) {
-    const geometry = style.getGeometryFunction()(pin);
+    const geometry = centre === undefined ? style.getGeometryFunction()(pin) : undefined;
+    const at = centre ?? (geometry instanceof Point ? geometry.getCoordinates() : undefined);
     const image = style.getImage();
     const anchor = image?.getAnchor();
     const origin = image?.getOrigin();
     const size = image?.getSize();
-    if (!(geometry instanceof Point) || !image || !anchor || !origin || !size) continue;
+    if (!at || !image || !anchor || !origin || !size) continue;
     const source = image.getHitDetectionImage();
     const [scaleX = 1, scaleY = 1] = image.getScaleArray();
     const [anchorX = 0, anchorY = 0] = anchor;
     const [originX = 0, originY = 0] = origin;
-    const [centreX = 0, centreY = 0] = applyTransform(transform, geometry.getCoordinates().slice());
+    const [centreX = 0, centreY = 0] = applyTransform(transform, at.slice());
     const width = Math.min(size[0] ?? 0, source.width - originX);
     const height = Math.min(size[1] ?? 0, source.height - originY);
     // Warm every mask even after a hit, including the cross-origin fallback.
@@ -332,6 +340,7 @@ export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
 }
 
 interface StartHit {
+  readonly centre: Coordinate;
   readonly start: FeatureLike;
   readonly layer: VectorLayer<VectorSource>;
 }
@@ -349,39 +358,61 @@ function startCentre(
   return geometry instanceof Circle ? geometry.getCenter() : undefined;
 }
 
-// The quest layer sits over the pins, so a start pin wins over a pin under it; as with pins, only
-// its resting picture counts, not its glow, and an area start answers only on its pin.
+function* startsNear(
+  layer: VectorLayer<VectorSource>,
+  extent: Extent,
+  resolution: number,
+): Iterable<DrawnStart> {
+  const drawn = drawnStarts.get(layer);
+  if (drawn !== undefined) {
+    yield* drawn(extent);
+    return;
+  }
+  // docs/ui.md 7.2: the canvas source indexes a start before it crosses up to five obstacles.
+  const search = buffer(extent, 5 * START_REACH * resolution);
+  for (const start of layer.getSource()?.getFeaturesInExtent(search) ?? []) {
+    const style = startPinStyle(layer, start);
+    const centre = startCentre(layer, start, resolution);
+    if (style && centre && containsXY(extent, centre[0] ?? 0, centre[1] ?? 0))
+      yield { start, centre, style };
+  }
+}
+
+// Only the start's picture takes hits. The glow and search circle can cover other pins.
 export function startAt(map: OlMap, pixel: Pixel): StartHit | undefined {
   const viewState = map.getView().getState();
   const coordinate = map.getCoordinateFromPixel(pixel);
   if (coordinate === null) return undefined;
   const [x = 0, y = 0] = coordinate;
-  // Twice the reach: a start moved aside of a group is drawn up to about that far from its point.
-  const near = buffer([x, y, x, y], 2 * START_REACH * viewState.resolution);
+  const near = buffer([x, y, x, y], START_REACH * viewState.resolution);
   let nearest: (StartHit & { readonly distanceSq: number }) | undefined;
-  for (const { layer } of map.getLayerGroup().getLayerStatesArray()) {
-    if (!isObjectiveLayer(layer) || !(layer instanceof VectorLayer) || !layer.getVisible())
+  for (const state of map.getLayerGroup().getLayerStatesArray()) {
+    const { layer } = state;
+    if (
+      !isObjectiveLayer(layer) ||
+      !(layer instanceof VectorLayer) ||
+      !inView(state, viewState) ||
+      state.opacity === 0
+    )
       continue;
-    const source: VectorSource | null = layer.getSource();
-    for (const start of source?.getFeaturesInExtent(near) ?? []) {
-      const style = startPinStyle(layer, start);
-      const centre = startCentre(layer, start, viewState.resolution);
-      if (style === undefined || centre === undefined) continue;
+    for (const { start, centre, style } of startsNear(layer, near, viewState.resolution)) {
       const [cx = 0, cy = 0] = centre;
       const distanceSq = (cx - x) ** 2 + (cy - y) ** 2;
       if (nearest !== undefined && distanceSq >= nearest.distanceSq) continue;
-      if (!drawnNear([style], start, coordinate, viewState.resolution, viewState.rotation))
+      if (!drawnNear([style], start, coordinate, viewState.resolution, viewState.rotation, centre))
         continue;
-      nearest = { start, layer, distanceSq };
+      nearest = { start, layer, distanceSq, centre };
     }
   }
-  return nearest === undefined ? undefined : { start: nearest.start, layer: nearest.layer };
+  return nearest === undefined
+    ? undefined
+    : { start: nearest.start, layer: nearest.layer, centre: nearest.centre };
 }
 
 function startTarget(map: OlMap, hit: StartHit): StartTarget | undefined {
   const quest: unknown = hit.start.get("quest");
-  const centre = startCentre(hit.layer, hit.start, map.getView().getResolution() ?? 1);
-  if (!isQuestId(quest) || centre === undefined) return undefined;
+  const { centre } = hit;
+  if (!isQuestId(quest)) return undefined;
   const [x = 0, y = 0] = map.getPixelFromCoordinate(centre);
   return { quest, x, y };
 }
@@ -778,17 +809,17 @@ export function startsInExtent(map: OlMap, extent: Extent): ReadonlyArray<Visibl
   const viewState = map.getView().getState();
   for (const state of map.getLayerGroup().getLayerStatesArray()) {
     const { layer } = state;
-    if (!isObjectiveLayer(layer) || !(layer instanceof VectorLayer) || !inView(state, viewState))
+    if (
+      !isObjectiveLayer(layer) ||
+      !(layer instanceof VectorLayer) ||
+      !inView(state, viewState) ||
+      state.opacity === 0
+    )
       continue;
-    // OpenLayers queries the render buffer before styling can nudge a start across the edge.
-    const drawn = buffer(extent, (layer.getRenderBuffer() ?? 0) * viewState.resolution);
-    for (const start of layer.getSource()?.getFeaturesInExtent(drawn) ?? []) {
+    for (const { start, centre } of startsNear(layer, extent, viewState.resolution)) {
       const quest: unknown = start.get("quest");
-      const centre = startCentre(layer, start, viewState.resolution);
-      if (!isQuestId(quest) || centre === undefined || startPinStyle(layer, start) === undefined)
-        continue;
+      if (!isQuestId(quest)) continue;
       const [x = 0, y = 0] = centre;
-      if (!containsXY(extent, x, y)) continue;
       if (pinAt(map, map.getPixelFromCoordinate(centre)) !== undefined) continue;
       found.push({ quest, floor: startFloor(start), position: { x, y } });
     }

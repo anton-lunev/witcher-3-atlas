@@ -24,6 +24,7 @@ import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
 import type { LevelBadge } from "../interiors/plans.ts";
 import type { QuestId } from "../data/schema.ts";
+import type { Extent } from "ol/extent";
 import type { Coordinate } from "ol/coordinate";
 import type { EventsKey } from "ol/events";
 import type BaseLayer from "ol/layer/Base";
@@ -286,6 +287,18 @@ function glowStyle(
   }
   return style;
 }
+
+export interface DrawnStart {
+  readonly start: FeatureLike;
+  readonly centre: Coordinate;
+  readonly style: Style;
+}
+
+// A GL frame can still show a removed feature or a start between nudge positions.
+export const drawnStarts = new WeakMap<
+  VectorLayer<VectorSource>,
+  (extent: Extent) => Iterable<DrawnStart>
+>();
 
 // A start's pin as it rests, without its glow: what a click or hover has to touch.
 export function startPinStyle(
@@ -592,8 +605,10 @@ const markerKey = ({
 
 // Counts every change to what the marks draw at rest, for the place names that keep clear of them.
 const markRevisions = new WeakMap<VectorLayer<VectorSource>, number>();
-const marksChanged = (layer: VectorLayer<VectorSource>) =>
+const marksChanged = (layer: VectorLayer<VectorSource>) => {
+  nudgeFrames.delete(layer);
   markRevisions.set(layer, (markRevisions.get(layer) ?? 0) + 1);
+};
 
 export function markRevision(layer: VectorLayer<VectorSource>): number {
   return markRevisions.get(layer) ?? 0;
@@ -696,6 +711,8 @@ function nudgeFrameOf(layer: VectorLayer<VectorSource>): NudgeFrame {
       .filter((each) => each.get("overlay") === PIN_OVERLAY && each.getVisible()) ?? [];
   const key = [
     rotation,
+    i18next.language,
+    map?.getView().getMaxResolution(),
     layerArt.get(layer) === undefined,
     markRevision(layer),
     pinGroupRevision(pinLayers),

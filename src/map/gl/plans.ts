@@ -8,7 +8,7 @@ import {
   SHADE_OPACITY,
 } from "../../interiors/overlay.ts";
 import { prefersReducedMotion } from "../motion.ts";
-import type { PictureDraw, SpriteBackend } from "./backend.ts";
+import { GL_DIAGNOSTICS, type PictureDraw, type SpriteBackend } from "./backend.ts";
 import { type Need, PlanTextures } from "./plan-textures.ts";
 
 // docs/ui.md, 6.17, Plans on the GL layer: a plan fades in and out over this long where a zoom
@@ -73,9 +73,9 @@ export class PlanPictures {
     this.#textures = new PlanTextures(backend, changed);
   }
 
-  stats(): PlanStats {
-    return { ...this.#textures.stats(), drawn: this.#drawn };
-  }
+  readonly stats = GL_DIAGNOSTICS
+    ? (): PlanStats => ({ ...this.#textures.stats!(), drawn: this.#drawn })
+    : undefined;
 
   // The draws of one frame, shades first, then the pictures in the overlay's order; true while a
   // fade runs or pictures wait to be uploaded.
@@ -99,7 +99,7 @@ export class PlanPictures {
     const shades: Array<PictureDraw> = [];
     const wanted = new Map<string | HTMLCanvasElement, Need>();
     const [cx = 0, cy = 0] = viewState.center;
-    this.#drawn = 0;
+    if (GL_DIAGNOSTICS) this.#drawn = 0;
     for (const { picture, shade } of scene.shown) {
       shown.add(picture);
       const limit = limitOf(picture);
@@ -154,7 +154,7 @@ export class PlanPictures {
       if (alpha <= 0) continue;
       const opacity = alpha * state.opacity;
       const snap = !moving;
-      this.#drawn += 1;
+      if (GL_DIAGNOSTICS) this.#drawn += 1;
       pictures.push({
         texture,
         centre: [x, y],
@@ -188,12 +188,12 @@ export class PlanPictures {
     if (!this.#fades.size) return;
     this.#textures.frame(new Map(), false);
     this.#fades.clear();
-    this.#drawn = 0;
+    if (GL_DIAGNOSTICS) this.#drawn = 0;
   }
 
   lost(): void {
     this.#textures.clear();
-    this.#drawn = 0;
+    if (GL_DIAGNOSTICS) this.#drawn = 0;
   }
 
   release(): void {
