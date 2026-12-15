@@ -1,6 +1,5 @@
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
-import type { PinReader } from "../src/map/gl/scene.ts";
 import { en } from "./catalog.ts";
 
 // The GL layers against the canvas fallback (`?pins=canvas`) at rest, on the fixture region, at
@@ -22,7 +21,6 @@ type Mode = "gl" | "canvas";
 interface Spot {
   readonly x: number;
   readonly y: number;
-  readonly count: number;
 }
 
 interface View {
@@ -32,28 +30,22 @@ interface View {
   readonly tolerance: readonly [number, number];
   readonly ungrouped?: boolean;
   readonly save?: boolean;
-  // Done on the GL page first; its result is handed to the canvas page's turn.
-  readonly act?: (page: Page, spots: ReadonlyArray<Spot>) => Promise<void>;
+  readonly act?: (page: Page) => Promise<void>;
 }
 
-const hover =
-  (pick: (spots: ReadonlyArray<Spot>) => Spot | undefined) =>
-  async (page: Page, spots: ReadonlyArray<Spot>) => {
-    const spot = pick(spots);
-    expect(spot, "no spot to hover").toBeDefined();
-    // Two moves, so the map takes the pointer as resting over the spot.
-    await page.mouse.move(spot!.x - 6, spot!.y + 6);
-    await page.waitForTimeout(150);
-    await page.mouse.move(spot!.x, spot!.y);
-    // A spread opens after the hover's delay and then glides open.
-    await page.waitForTimeout(1500);
-  };
-
-const inClip = (spot: Spot) =>
-  spot.x > CLIP.x + 60 &&
-  spot.x < CLIP.x + CLIP.width - 60 &&
-  spot.y > CLIP.y + 60 &&
-  spot.y < CLIP.y + CLIP.height - 60;
+// Production builds carry no pin probe, so the spots are the fixture's, in CSS px; the map has
+// to change under the pointer, so a fixture that moves them fails the test.
+const hover = (spot: Spot) => async (page: Page) => {
+  const rest = await page.screenshot({ clip: CLIP, style: ONLY_MAP });
+  // Two moves, so the map takes the pointer as resting over the spot.
+  await page.mouse.move(spot.x - 6, spot.y + 6);
+  await page.waitForTimeout(150);
+  await page.mouse.move(spot.x, spot.y);
+  // A spread opens after the hover's delay and then glides open.
+  await page.waitForTimeout(1500);
+  const hovered = await page.screenshot({ clip: CLIP, style: ONLY_MAP });
+  expect(hovered.equals(rest), "a pin lit under the pointer").toBe(false);
+};
 
 const VIEWS: ReadonlyArray<View> = [
   // Pins, a place name, indoor plans with a level badge, and quest starts.
@@ -86,7 +78,8 @@ const VIEWS: ReadonlyArray<View> = [
     name: "hovered group",
     query: "x=0&y=0&res=2",
     tolerance: [40, 160],
-    act: hover((spots) => spots.find((spot) => spot.count > 1 && inClip(spot))),
+    // Three pins grouped at x=0, y=0 when grouping is on.
+    act: hover({ x: 667.5, y: 430.8 }),
   },
   // Pins at one spot spread apart under the pointer, with their leader lines.
   {
@@ -95,15 +88,8 @@ const VIEWS: ReadonlyArray<View> = [
     // The leader lines' diagonal edges: the GL line shader and Canvas2D smooth them apart.
     tolerance: [320, 160],
     ungrouped: true,
-    act: hover((spots) =>
-      spots.find(
-        (spot) =>
-          inClip(spot) &&
-          spots.some(
-            (other) => other !== spot && Math.hypot(other.x - spot.x, other.y - spot.y) < 8,
-          ),
-      ),
-    ),
+    // Two pins a pixel apart.
+    act: hover({ x: 600, y: 490 }),
   },
 ];
 
@@ -111,8 +97,6 @@ const VIEWS: ReadonlyArray<View> = [
 async function open(browser: Browser, view: View, mode: Mode, ratio: number): Promise<Page> {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: ratio });
   await context.addInitScript((ungrouped) => {
-    Reflect.set(window, "__atlasPinsProbe", undefined);
-    Reflect.set(window, "__atlasGlStats", undefined);
     // The Filters tab of an open left panel holds Progress settings.
     localStorage.setItem("atlas.leftTab", '"filters"');
     localStorage.setItem("atlas.legendOpen", "true");
@@ -146,22 +130,6 @@ const glCanvases = (page: Page) =>
           canvas.width > 0,
       ).length,
   );
-
-const spotsOf = (page: Page): Promise<Array<Spot>> =>
-  page.evaluate(() => {
-    const read: unknown = Reflect.get(window, "__atlasPinsProbe");
-    const spots: PinReader = (map, clusters, pointOf, members) =>
-      map === null
-        ? []
-        : clusters.flatMap((cluster) => {
-            const at = pointOf(cluster);
-            const [x, y] = at === undefined ? [] : (map.getPixelFromCoordinate([...at]) ?? []);
-            return x === undefined || y === undefined
-              ? []
-              : [{ x, y, count: members(cluster).length }];
-          });
-    return typeof read === "function" ? (read(spots) as Array<Spot>) : [];
-  });
 
 // The map at rest: two screenshots of the clip alike, after fades and tile transitions.
 async function still(page: Page): Promise<Buffer> {
@@ -235,13 +203,11 @@ for (const view of VIEWS)
       test.slow();
       const gl = await open(browser, view, "gl", ratio);
       expect(await glCanvases(gl), "the GL layers draw").toBe(2);
-      const spots = await spotsOf(gl);
-      expect(spots.length).toBeGreaterThan(0);
-      await view.act?.(gl, spots);
+      await view.act?.(gl);
       const drawn = await still(gl);
       const canvas = await open(browser, view, "canvas", ratio);
       expect(await glCanvases(canvas), "the fallback draws on canvas").toBe(0);
-      await view.act?.(canvas, spots);
+      await view.act?.(canvas);
       const fallback = await still(canvas);
       const slug = view.name.replaceAll(/\W+/gu, "-");
       await keep(info, `${slug}-gl-${ratio}x.png`, drawn);
