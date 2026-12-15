@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import i18next from "i18next";
 import type Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import type VectorLayer from "ol/layer/Vector";
@@ -6,7 +7,7 @@ import OlMap from "ol/Map";
 import { Projection } from "ol/proj";
 import type VectorSource from "ol/source/Vector";
 import View from "ol/View";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { ObjectiveId, QuestId, WorldPosition } from "../../src/data/schema.ts";
 import {
   createFeatureLayer,
@@ -16,16 +17,19 @@ import {
 } from "../../src/map/features.ts";
 import { attachGlPins, glQuestLayer } from "../../src/map/gl/attach.ts";
 import { QUEST_FADE_MS } from "../../src/map/gl/quests.ts";
+import { HIGHLIGHT_LABEL_LAYER_Z } from "../../src/map/layer-order.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
-import { startAt } from "../../src/map/selection.ts";
-import { GL_DRAWS_QUESTS } from "../../src/map/zoom-frozen-layer.ts";
+import { startAt, startsInExtent } from "../../src/map/selection.ts";
+import { GL_DRAWS_PINS, GL_DRAWS_QUESTS } from "../../src/map/zoom-frozen-layer.ts";
 import type { Marker } from "../../src/quests/model.ts";
 import {
   createObjectiveLayer,
+  nudgeStart,
   setObjectiveMarkers,
   setStartFocus,
 } from "../../src/quests/objective-layer.ts";
+import { createPlayerLayer, setPlayer } from "../../src/saves/player-layer.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
@@ -45,6 +49,7 @@ const mounted: Array<{
   readonly detach: () => void;
 }> = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const { map, target, detach } of mounted.splice(0)) {
     detach();
     map.setTarget(undefined);
@@ -492,6 +497,11 @@ test("on the canvas path a start moved aside at another nudge step glides there 
   expect(moved).toBeGreaterThanOrEqual(0);
   // Right after the step the start still stands near where it was, then lands on its new spot.
   const first = drawn()[moved]!;
+  // A click on the start where it is drawn on its way takes it there.
+  const hit = startAt(canvas.map, canvas.map.getPixelFromCoordinate(first));
+  expect(hit?.start).toBe(starts[moved]);
+  const [hitX = 0, hitY = 0] = hit?.centre ?? [];
+  expect(Math.hypot(hitX - first[0]!, hitY - first[1]!)).toBeLessThan(resolution);
   await wait(GLIDE_MS / 2);
   canvas.map.renderSync();
   const halfway = drawn()[moved]!;
@@ -527,4 +537,221 @@ test("a pinch draws the steps built ahead while the pins regroup, as OpenLayers 
   canvas.map.getView().setResolution(2 * factors.at(-1)!);
   await wait(Math.max(QUEST_FADE_MS, GLIDE_MS) + 100);
   expect(same(gl, canvas)).toBeLessThan(CLOSE);
+});
+
+const clock = () => {
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  return (ms: number) => {
+    now += ms;
+  };
+};
+
+test("hit tests and N follow the drawn start through a fade, including a reversal", async () => {
+  const tick = clock();
+  const [mark] = markers(1, 0);
+  const layer = createObjectiveLayer([], await questArt());
+  const { map, target } = mount([layer], true);
+  const check = (visible: boolean) => {
+    expect(inked(pixels(map, target)) > 0).toBe(visible);
+    expect(startAt(map, [150, 150])?.start.get("quest")).toBe(visible ? mark!.quest : undefined);
+    expect(startsInExtent(map, [-10, -10, 10, 10])).toHaveLength(visible ? 1 : 0);
+  };
+  setObjectiveMarkers(layer, [mark!]);
+  check(false);
+  tick(75);
+  check(true);
+  setObjectiveMarkers(layer, []);
+  check(true);
+  tick(30);
+  check(true);
+  setObjectiveMarkers(layer, [mark!]);
+  check(true);
+  expect(glQuestLayer(map)!.fades()[0]?.alpha).toBeCloseTo(0.3);
+  tick(150);
+  check(true);
+  setObjectiveMarkers(layer, []);
+  check(true);
+  tick(151);
+  check(false);
+});
+
+test("hit tests and N follow a glide, including a start removed on the way", async () => {
+  const tick = clock();
+  const {
+    gl: { map, layer },
+  } = await pair(markers(1, 0), { pins: true, resolution: 2 });
+  const [start] = layer.getSource()!.getFeatures();
+  const [from] = nudgeStart(layer, start!, 2)!;
+  map.getView().setResolution(0.5);
+  map.renderSync();
+  tick(24);
+  map.renderSync();
+  const t = glQuestLayer(map)!.glides()[0]!.t;
+  const [to = 0] = nudgeStart(layer, start!, 0.5) ?? [];
+  const x = from! * (1 - t) + to * t;
+  const at = (x: number) => startAt(map, map.getPixelFromCoordinate([x, 0]))?.start;
+  expect(at(x)).toBe(start);
+  expect(at(to)).toBeUndefined();
+  expect(startsInExtent(map, [x - 1, -1, x + 1, 1])[0]?.position.x).toBeCloseTo(x);
+  setObjectiveMarkers(layer, []);
+  map.renderSync();
+  expect(at(x)).toBe(start);
+  expect(at(to)).toBeUndefined();
+});
+
+test("a gesture keeps the current look and fade clock through same-step rebuilds", async () => {
+  const tick = clock();
+  const marks = markers(2, 0);
+  const layer = createObjectiveLayer([], await questArt());
+  const { map } = mount([layer], true);
+  const scene = glQuestLayer(map)!;
+  map.getView().beginInteraction();
+  setObjectiveMarkers(layer, marks);
+  map.renderSync();
+  expect(scene.shown().length).toBeGreaterThan(0);
+  for (let step = 1; step <= 3; step++) {
+    tick(50);
+    setStartFocus(layer, { chosen: marks[step % 2]!.quest });
+    map.renderSync();
+    expect(scene.shown()).toContainEqual(
+      expect.stringMatching(new RegExp("^" + marks[step % 2]!.quest + ".*glow$")),
+    );
+    expect(scene.fades()[0]?.alpha ?? 1).toBeCloseTo(step / 3);
+  }
+  setObjectiveMarkers(layer, []);
+  map.renderSync();
+  expect(scene.shown()).toEqual([]);
+  let animate: boolean | undefined;
+  map.once("postrender", ({ frameState }) => {
+    animate = frameState?.animate;
+  });
+  map.renderSync();
+  expect(animate).toBe(false);
+  expect(scene.fades().length).toBeGreaterThan(0);
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  map.renderSync();
+  expect(scene.fades()).toEqual([]);
+});
+
+test("reduced motion ends an active glide and fade without another build", async () => {
+  const tick = clock();
+  const { gl } = await pair(markers(2, 0), { pins: true, resolution: 2 });
+  const scene = glQuestLayer(gl.map)!;
+  gl.map.getView().setResolution(0.5);
+  setObjectiveMarkers(gl.layer, markers(1, 0));
+  gl.map.renderSync();
+  tick(20);
+  gl.map.renderSync();
+  expect(scene.glides()).toHaveLength(1);
+  expect(scene.fades()).toHaveLength(1);
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  gl.map.renderSync();
+  expect(scene.glides()).toEqual([]);
+  expect(scene.fades()).toEqual([]);
+});
+
+test("removing the layer before the idle build paints frees both builds", async () => {
+  vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
+  const layer = createObjectiveLayer(markers(4), await questArt());
+  const { map } = mount([layer], true);
+  const scene = glQuestLayer(map)!;
+  scene.flushAhead();
+  expect(scene.stats().bytes).toBeGreaterThan(0);
+  map.removeLayer(layer);
+  map.renderSync();
+  expect(scene.stats().bytes).toBe(0);
+});
+
+test("the pin and quest canvases lose and recover their contexts independently", async () => {
+  const { gl } = await pair(markers(4), { pins: true });
+  const canvases = [...gl.target.querySelectorAll("canvas")].filter(
+    (each) => each.getContext("webgl2") !== null,
+  );
+  expect(canvases).toHaveLength(2);
+  for (const [index, own, other] of [
+    [1, GL_DRAWS_QUESTS, GL_DRAWS_PINS],
+    [0, GL_DRAWS_PINS, GL_DRAWS_QUESTS],
+  ] as const) {
+    const canvas = canvases[index]!;
+    const lose = canvas.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
+    lose.loseContext();
+    await expect.poll(() => gl.map.get(own)).toBe(false);
+    expect(gl.map.get(other)).toBe(true);
+    gl.map.renderSync();
+    const restored = new Promise((resolve) =>
+      canvas.addEventListener("webglcontextrestored", resolve, { once: true }),
+    );
+    lose.restoreContext();
+    await restored;
+    gl.map.renderSync();
+    expect(gl.map.get(own)).toBe(true);
+    expect(gl.map.get(other)).toBe(true);
+  }
+});
+
+test("a quest draws between the player and the highlighted name layer", () => {
+  const player = createPlayerLayer();
+  const above = createPlayerLayer();
+  above.setZIndex(HIGHLIGHT_LABEL_LAYER_Z);
+  const dot = markers(4, 0)[3]!;
+  const layer = createObjectiveLayer([dot]);
+  const { map, target } = mount([above, layer, player], true);
+  const centre = () => [
+    ...pixels(map, target).slice((150 * SIZE + 150) * 4, (150 * SIZE + 150) * 4 + 4),
+  ];
+  const gold = centre();
+  expect(gold).toEqual([255, 204, 0, 255]);
+  const spot = { x: 0, y: 0, yaw: 0 };
+  setPlayer(player, spot, undefined, "");
+  expect(centre()).toEqual(gold);
+  setPlayer(above, spot, undefined, "");
+  expect(centre()).not.toEqual(gold);
+});
+
+test("an area's fill and stroke share the icon fade after another level change", async () => {
+  const tick = clock();
+  const area = { ...markers(2, 0)[1]!, radius: 60 };
+  const layer = createObjectiveLayer([], await questArt());
+  const { map, target } = mount([layer], true, 1, 2);
+  const sample = () => {
+    const data = pixels(map, target);
+    return [30, 59, -7].map((x) => data[(150 * SIZE + 150 + x) * 4 + 3]!);
+  };
+  setObjectiveMarkers(layer, [area]);
+  expect(sample()).toEqual([0, 0, 0]);
+  tick(75);
+  const mid = sample();
+  setObjectiveMarkers(layer, [{ ...area, level: { number: 2, direction: "up" } }]);
+  expect(sample()).toEqual(mid);
+  tick(75);
+  const full = sample();
+  for (const [index, alpha] of mid.entries()) {
+    expect(alpha).toBeGreaterThan(0);
+    expect(alpha).toBeLessThan(full[index]!);
+  }
+});
+
+test("changing language or loading and unloading progress invalidates the prepared steps", async () => {
+  const marks = markers(40);
+  const { gl, canvas } = await pair(marks);
+  const scene = glQuestLayer(gl.map)!;
+  const original = i18next.language;
+  try {
+    for (const next of [marks.map((mark) => ({ ...mark, found: true })), marks, marks]) {
+      scene.flushAhead();
+      const live = scene.stats().live;
+      if (next === marks && gl.map.getView().getResolution() === 1) i18next.language = "ar";
+      for (const side of [gl, canvas]) {
+        setObjectiveMarkers(side.layer, next);
+        side.layer.changed();
+        side.map.getView().setResolution(side.map.getView().getResolution() === 1 ? 2 : 1);
+      }
+      expect(same(gl, canvas)).toBeLessThan(CLOSE);
+      expect(scene.stats().live).toBeGreaterThan(live);
+      expect(scene.fades()).toEqual([]);
+    }
+  } finally {
+    i18next.language = original;
+  }
 });

@@ -17,7 +17,14 @@ import { NAME_DECLUTTER } from "../layer-order.ts";
 import { prefersReducedMotion } from "../motion.ts";
 import { NAME_SCENE, type NameScene, PLACE_LABEL_OVERLAY } from "../place-labels.ts";
 import { NAME_KIND } from "../zoom-frozen-layer.ts";
-import { type Draw, type GpuBuffer, type GpuMask, MASK_HIDDEN, MASK_WIDTH } from "./backend.ts";
+import {
+  GL_DIAGNOSTICS,
+  type Draw,
+  type GpuBuffer,
+  type GpuMask,
+  MASK_HIDDEN,
+  MASK_WIDTH,
+} from "./backend.ts";
 import { whenIdle } from "./idle.ts";
 import { SpriteWriter, type Template } from "./instances.ts";
 
@@ -612,41 +619,6 @@ export class GlNames {
     return undefined;
   }
 
-  // The names drawn now and not fading out, with their kind; for tests.
-  shown(): ReadonlyArray<{
-    readonly id: FeatureId;
-    readonly kind: Kind;
-    readonly pin: FeatureLike;
-  }> {
-    if (import.meta.env.PROD) return [];
-    return [...this.#entries.values()].flatMap((entry) =>
-      entry.groups
-        .filter((group) => group.fade !== "out")
-        .flatMap((group) => group.names.map(({ id, kind, pin }) => ({ id, kind, pin }))),
-    );
-  }
-
-  // The shown names' boxes and pins in CSS px of the placed view; for the perf harness's crops.
-  boxes(): Array<{ kind: Kind; box: Extent; pin: readonly [number, number] }> {
-    return [...this.#entries.values()].flatMap((entry) => {
-      const view = entry.placed?.view;
-      if (view === undefined) return [];
-      const css = (value: number) => value / view.pixelRatio;
-      return entry.groups
-        .filter((group) => group.fade !== "out")
-        .flatMap((group) =>
-          group.names.map((name) => {
-            const [x, y] = toDevice(view, name.x, name.y);
-            return {
-              kind: name.kind,
-              box: boxOf(view, name).map(css),
-              pin: [css(x), css(y)] as const,
-            };
-          }),
-        );
-    });
-  }
-
   // Whether a placement is still to be made or a fade still runs.
   busy(): boolean {
     return [...this.#entries.values()].some(
@@ -657,16 +629,51 @@ export class GlNames {
     );
   }
 
-  // Runs the placement waiting in idle time to its end now; for tests.
-  flush(): void {
-    if (import.meta.env.PROD) return;
-    for (const entry of this.#entries.values()) {
-      const job = entry.job;
-      if (job === undefined) continue;
-      job.cancel();
-      job.done(drain(job.work));
-    }
-  }
+  readonly debug = GL_DIAGNOSTICS
+    ? {
+        busy: () => this.busy(),
+        shown: (): ReadonlyArray<{
+          readonly id: FeatureId;
+          readonly kind: Kind;
+          readonly pin: FeatureLike;
+        }> => {
+          if (import.meta.env.PROD) return [];
+          return [...this.#entries.values()].flatMap((entry) =>
+            entry.groups
+              .filter((group) => group.fade !== "out")
+              .flatMap((group) => group.names.map(({ id, kind, pin }) => ({ id, kind, pin }))),
+          );
+        },
+        boxes: (): Array<{ kind: Kind; box: Extent; pin: readonly [number, number] }> => {
+          return [...this.#entries.values()].flatMap((entry) => {
+            const view = entry.placed?.view;
+            if (view === undefined) return [];
+            const css = (value: number) => value / view.pixelRatio;
+            return entry.groups
+              .filter((group) => group.fade !== "out")
+              .flatMap((group) =>
+                group.names.map((name) => {
+                  const [x, y] = toDevice(view, name.x, name.y);
+                  return {
+                    kind: name.kind,
+                    box: boxOf(view, name).map(css),
+                    pin: [css(x), css(y)] as const,
+                  };
+                }),
+              );
+          });
+        },
+        flush: (): void => {
+          if (import.meta.env.PROD) return;
+          for (const entry of this.#entries.values()) {
+            const job = entry.job;
+            if (job === undefined) continue;
+            job.cancel();
+            job.done(drain(job.work));
+          }
+        },
+      }
+    : undefined;
 }
 
 export function viewOf(frameState: FrameState): View {

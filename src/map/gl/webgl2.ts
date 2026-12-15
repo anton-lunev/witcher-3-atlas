@@ -1,5 +1,6 @@
 import {
   type BufferKind,
+  GL_DIAGNOSTICS,
   type Draw,
   type GpuBuffer,
   type GpuMask,
@@ -138,9 +139,7 @@ void main() {
   colour = v_rgba * clamp(v_half + 0.5 - d, 0.0, 1.0);
 }`;
 
-// A quest area's circle as a distance field: its radius in map units, so a zoom only changes the
-// uniforms. A dashed line follows canvas lineDash with round caps, from angle 0 anticlockwise, as
-// OpenLayers' executor strokes a circle.
+// OpenLayers strokes dashed circles anticlockwise from angle zero with round caps.
 const RING_VERTEX = `#version 300 es
 layout(location = 0) in vec2 corner;
 layout(location = 1) in vec3 circle;
@@ -548,7 +547,8 @@ export class WebGl2Backend implements SpriteBackend {
       gl.bindVertexArray(null);
     }
     const made = new Buffer(kind, count, data.byteLength, this.generation, buffer, vao);
-    if (kind !== "line" && kind !== "ring") window.__atlasPopIn?.gl?.upload(made, data);
+    if (GL_DIAGNOSTICS && kind !== "line" && kind !== "ring")
+      window.__atlasPopIn?.gl?.upload(made, data);
     return made;
   }
 
@@ -681,7 +681,7 @@ export class WebGl2Backend implements SpriteBackend {
     gl.bindTexture(gl.TEXTURE_2D, mask.texture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MASK_WIDTH, rows, gl.RED, gl.UNSIGNED_BYTE, rowsOf);
     mask.owners = flags.length;
-    window.__atlasPopIn?.gl?.mask(mask, flags);
+    if (GL_DIAGNOSTICS) window.__atlasPopIn?.gl?.mask(mask, flags);
   }
 
   deleteMask(mask: GpuMask): void {

@@ -1,6 +1,6 @@
 import i18next from "i18next";
 import { asArray } from "ol/color";
-import { buffer as bufferExtent, containsExtent, type Extent } from "ol/extent";
+import { buffer as bufferExtent, containsExtent, containsXY, type Extent } from "ol/extent";
 import type { FeatureLike } from "ol/Feature";
 import Circle from "ol/geom/Circle";
 import Point from "ol/geom/Point";
@@ -14,6 +14,8 @@ import { getUid } from "ol/util";
 import { easeOut } from "ol/easing";
 import ViewHint from "ol/ViewHint";
 import {
+  drawnStarts,
+  type DrawnStart,
   markLookRevision,
   markParts,
   nudgeStep,
@@ -27,6 +29,7 @@ import { prefersReducedMotion } from "../motion.ts";
 import { GL_DRAWS_QUESTS } from "../zoom-frozen-layer.ts";
 import { Atlas } from "./atlas.ts";
 import {
+  GL_DIAGNOSTICS,
   type Draw,
   type GpuBuffer,
   GLIDE_STRIDE,
@@ -44,18 +47,15 @@ import { SpriteWriter, type Template } from "./instances.ts";
 import { Templates } from "./templates.ts";
 import { WebGl2Backend } from "./webgl2.ts";
 
-// docs/ui.md 7.2, Quest marks on the GL layer: a part of a mark that a zoom limit, a level or the
-// marks themselves bring or take fades over this long.
+// docs/ui.md 7.2, Quest marks on the GL layer.
 export const QUEST_FADE_MS = 150;
-// docs/performance.md, GL quest marks: the quest art fits one page of this side at any ratio.
+// docs/performance.md, GL quest marks.
 const QUEST_PAGE = 1024;
 // Nudge steps built ahead on each side of the view's, a quarter octave each: an octave either way.
 const AHEAD_STEPS = 4;
 // Builds kept: the steps ahead, the view's and one more resting resolution.
 const KEPT_BUILDS = 2 * AHEAD_STEPS + 2;
-// A build holds the marks within COVER views of its centre either way, so a pan rarely needs
-// another; one made in a frame of a zoom or a landing holds the view, its buffer and FRAME_MARGIN
-// views more, as the nudge is costly.
+// A pan benefits from more coverage. In a zoom, a smaller margin keeps nudge costs down.
 const COVER = 1.5;
 const FRAME_MARGIN = 0.25;
 // Marks styled between two yields of the work ahead.
@@ -65,8 +65,12 @@ const RENDER_BUFFER = 100;
 
 type Objectives = VectorLayer<VectorSource>;
 
-// Sprites and circles with the identity of the part each draws. Every sprite is its own owner.
+interface Start extends DrawnStart {
+  readonly id: string;
+}
+
 interface Parts {
+  readonly starts: ReadonlyArray<Start>;
   readonly bytes: Uint8Array;
   readonly ids: ReadonlyArray<string>;
   readonly rings: Float32Array;
@@ -77,12 +81,8 @@ interface Parts {
 // z-index, each mark's in turn.
 interface Build extends Parts {
   readonly key: string;
-  // A build made again for a pan's reach keeps its key; the drawn state is cached by this.
-  readonly serial: number;
   readonly resolution: number;
   readonly cover: Extent;
-  // Whether each sprite fades when it comes or goes; a glow follows the pointer at once.
-  readonly fades: ReadonlyArray<boolean>;
   buffer: GpuBuffer | undefined;
 }
 
@@ -99,9 +99,9 @@ interface Group {
 // nudge step. They glide from where they were drawn, as the pins glide, instead of jumping.
 interface Glide {
   readonly ids: ReadonlySet<string>;
-  readonly from: ReadonlyMap<string, readonly [number, number]>;
-  readonly to: ReadonlyMap<string, readonly [number, number]>;
-  readonly buffer: GpuBuffer;
+  readonly from: ReadonlyMap<string, Spot>;
+  readonly to: ReadonlyMap<string, Spot>;
+  buffer: GpuBuffer | undefined;
   start: number | undefined;
   t: number;
 }
@@ -118,9 +118,8 @@ interface Entry {
   groups: Array<Group>;
   glide: Glide | undefined;
   // The drawn build's circles less those fading in, and the mask that hides its sprites fading in.
-  steady: { readonly of: string; readonly buffer: GpuBuffer | undefined } | undefined;
+  steady: GpuBuffer | undefined;
   mask: GpuMask;
-  masked: string | undefined;
   // The view it rested at last: a zoom keeps the resting spots within its nudge step.
   rest: number | undefined;
   restView: RestView | undefined;
@@ -186,6 +185,7 @@ function select(parts: Parts, keep: (id: string) => boolean): Parts {
     ringIds.push(id);
   });
   return {
+    starts: parts.starts.filter(({ id }) => keep(id)),
     bytes: bytes.subarray(0, ids.length * STATIC_STRIDE),
     ids,
     rings: rings.subarray(0, ringIds.length * RING_FLOATS),
@@ -206,25 +206,43 @@ function joined(all: ReadonlyArray<Parts>): Parts {
   }
   return {
     bytes,
+    starts: all.flatMap((parts) => parts.starts),
     ids: all.flatMap((parts) => parts.ids),
     rings,
     ringIds: all.flatMap((parts) => parts.ringIds),
   };
 }
 
-// Each sprite's spot on the map by its part, the first where a part draws twice.
-function spotsOf(parts: Parts): Map<string, readonly [number, number]> {
-  const f32 = new Float32Array(
-    parts.bytes.buffer,
-    parts.bytes.byteOffset,
-    parts.bytes.byteLength / 4,
-  );
-  const spots = new Map<string, readonly [number, number]>();
-  parts.ids.forEach((id, owner) => {
-    const f = (owner * STATIC_STRIDE) / 4;
-    if (!spots.has(id)) spots.set(id, [f32[f] ?? 0, f32[f + 1] ?? 0]);
-  });
-  return spots;
+type Spot = readonly [number, number];
+const pinOf = (id: string) => id.slice(0, id.lastIndexOf("|") + 1) + "pin";
+
+function spotsOf(parts: Parts): Map<string, Spot> {
+  return new Map(parts.starts.map(({ id, centre: [x = 0, y = 0] }) => [id, [x, y]]));
+}
+
+function position(id: string, glide: Glide | undefined): Spot | undefined {
+  const from = glide?.from.get(id);
+  const to = glide?.to.get(id);
+  return from && to && glide ? between(from, to, glide.t) : undefined;
+}
+
+function* startsInFrame(entry: Entry, extent: Extent): Iterable<DrawnStart> {
+  const hidden = new Set<string>();
+  for (const group of entry.groups) {
+    if (group.direction === "in") {
+      if (group.alpha === 0) for (const { id } of group.parts.starts) hidden.add(id);
+    } else
+      for (const start of group.parts.starts) {
+        const [x = 0, y = 0] = start.centre;
+        if (containsXY(extent, x, y)) yield start;
+      }
+  }
+  for (const start of entry.drawn?.starts ?? []) {
+    if (hidden.has(start.id)) continue;
+    const at = position(start.id, entry.glide);
+    const [x = 0, y = 0] = at ?? start.centre;
+    if (containsXY(extent, x, y)) yield at === undefined ? start : { ...start, centre: [x, y] };
+  }
 }
 
 const between = (
@@ -243,9 +261,7 @@ const fadingIn = (groups: ReadonlyArray<Group>): ReadonlySet<string> =>
       .flatMap((group) => [...group.parts.ids, ...group.parts.ringIds]),
   );
 
-// The quest marks on a WebGL2 canvas of their own at the marks' z-index: over the player marker,
-// which OpenLayers still draws, and under the hovered or selected name (docs/ui.md 7.2). The
-// objective layer keeps its source, styles, nudges and hit tests; this layer draws its styles.
+// A separate canvas keeps the player marker between the pins and quests (docs/ui.md 7.2).
 export class GlQuestLayer extends Layer {
   readonly #backend: WebGl2Backend;
   readonly #atlas: Atlas;
@@ -255,7 +271,6 @@ export class GlQuestLayer extends Layer {
   #repacked = false;
   #bytes = 0;
   #live = 0;
-  #made = 0;
   #ahead = 0;
 
   constructor() {
@@ -269,61 +284,64 @@ export class GlQuestLayer extends Layer {
     this.#templates = new Templates(this.#atlas, this.#backend, () => this.changed());
   }
 
-  stats(): QuestStats {
-    const entries = [...this.#entries.values()];
-    return {
-      bytes: this.#bytes,
-      pages: this.#atlas.pages,
-      live: this.#live,
-      ahead: this.#ahead,
-      kept: entries.reduce((sum, entry) => sum + entry.builds.size, 0),
-      fading: entries.reduce((sum, entry) => sum + entry.groups.length, 0),
-    };
-  }
+  readonly debug = import.meta.env.DEV
+    ? {
+        stats: (): QuestStats => {
+          const entries = [...this.#entries.values()];
+          return {
+            bytes: this.#bytes,
+            pages: this.#atlas.pages,
+            live: this.#live,
+            ahead: this.#ahead,
+            kept: entries.reduce((sum, entry) => sum + entry.builds.size, 0),
+            fading: entries.reduce((sum, entry) => sum + entry.groups.length, 0),
+          };
+        },
 
-  // The parts drawn now and not going, by identity: the mark's then the part's role; for tests.
-  shown(): ReadonlyArray<string> {
-    if (import.meta.env.PROD) return [];
-    return [...this.#entries.values()].flatMap((entry) => [
-      ...(entry.drawn?.ids ?? []),
-      ...(entry.drawn?.ringIds ?? []),
-    ]);
-  }
+        shown: (): ReadonlyArray<string> => {
+          return [...this.#entries.values()].flatMap((entry) => [
+            ...(entry.drawn?.ids ?? []),
+            ...(entry.drawn?.ringIds ?? []),
+          ]);
+        },
 
-  // Each fade running, its direction, alpha and parts; for tests.
-  fades(): ReadonlyArray<{ direction: "in" | "out"; alpha: number; ids: ReadonlyArray<string> }> {
-    if (import.meta.env.PROD) return [];
-    return [...this.#entries.values()].flatMap((entry) =>
-      entry.groups.map(({ direction, alpha, parts }) => ({
-        direction,
-        alpha,
-        ids: [...parts.ids, ...parts.ringIds],
-      })),
-    );
-  }
+        fades: (): ReadonlyArray<{
+          direction: "in" | "out";
+          alpha: number;
+          ids: ReadonlyArray<string>;
+        }> => {
+          return [...this.#entries.values()].flatMap((entry) =>
+            entry.groups.map(({ direction, alpha, parts }) => ({
+              direction,
+              alpha,
+              ids: [...parts.ids, ...parts.ringIds],
+            })),
+          );
+        },
 
-  // The parts gliding to a new spot and how far along; for tests.
-  glides(): ReadonlyArray<{ t: number; ids: ReadonlyArray<string> }> {
-    if (import.meta.env.PROD) return [];
-    return [...this.#entries.values()].flatMap(({ glide }) =>
-      glide === undefined ? [] : [{ t: glide.t, ids: [...glide.ids] }],
-    );
-  }
+        glides: (): ReadonlyArray<{ t: number; ids: ReadonlyArray<string> }> => {
+          return [...this.#entries.values()].flatMap(({ glide }) =>
+            glide === undefined ? [] : [{ t: glide.t, ids: [...glide.ids] }],
+          );
+        },
 
-  // Runs the work ahead to its end now; for tests.
-  flushAhead(): void {
-    if (import.meta.env.PROD) return;
-    const map = this.getMapInternal();
-    if (map === null) return;
-    for (const entry of this.#entries.values()) {
-      if (entry.ahead === undefined) continue;
-      entry.ahead.cancel();
-      drain(this.#jobs(entry, map));
-    }
-  }
+        flushAhead: (): void => {
+          const map = this.getMapInternal();
+          if (map === null) return;
+          for (const entry of this.#entries.values()) {
+            if (entry.ahead === undefined) continue;
+            entry.ahead.cancel();
+            drain(this.#jobs(entry, map));
+          }
+        },
+      }
+    : undefined;
 
   #lost(): void {
-    for (const entry of this.#entries.values()) this.#cancelAhead(entry);
+    for (const entry of this.#entries.values()) {
+      this.#cancelAhead(entry);
+      drawnStarts.delete(entry.layer);
+    }
     this.#entries.clear();
     this.#bytes = 0;
     const map = this.getMapInternal();
@@ -346,13 +364,13 @@ export class GlQuestLayer extends Layer {
 
   #upload(kind: "static" | "glide" | "ring", bytes: Uint8Array, count: number): GpuBuffer {
     const buffer = this.#backend.createBuffer(kind, bytes, count);
-    this.#bytes += buffer.bytes;
+    if (import.meta.env.DEV) this.#bytes += buffer.bytes;
     return buffer;
   }
 
   #free(buffer: GpuBuffer | undefined): void {
     if (buffer === undefined) return;
-    this.#bytes -= buffer.bytes;
+    if (import.meta.env.DEV) this.#bytes -= buffer.bytes;
     this.#backend.deleteBuffer(buffer);
   }
 
@@ -368,16 +386,17 @@ export class GlQuestLayer extends Layer {
 
   #forget(entry: Entry): void {
     this.#cancelAhead(entry);
+    drawnStarts.delete(entry.layer);
     for (const build of entry.builds.values()) this.#freeBuild(build);
+    if (entry.drawn !== undefined) this.#freeBuild(entry.drawn);
     entry.builds.clear();
     for (const group of entry.groups) this.#freeGroup(group);
     entry.groups = [];
     this.#free(entry.glide?.buffer);
     entry.glide = undefined;
-    this.#free(entry.steady?.buffer);
+    this.#free(entry.steady);
     entry.steady = undefined;
     entry.drawn = undefined;
-    entry.masked = undefined;
     this.#backend.deleteMask(entry.mask);
   }
 
@@ -414,7 +433,9 @@ export class GlQuestLayer extends Layer {
   // The marks within COVER views of the centre either way, at `resolution`.
   #cover(view: RestView, resolution: number): Extent {
     const [x, y] = view.centre;
-    const reach = Math.max(...view.size) * COVER * resolution;
+    const reach =
+      Math.max(Math.max(...view.size) * COVER, Math.hypot(...view.size) / 2 + RENDER_BUFFER) *
+      resolution;
     return [x - reach, y - reach, x + reach, y + reach];
   }
 
@@ -429,7 +450,9 @@ export class GlQuestLayer extends Layer {
     const { viewState, viewHints } = frameState;
     const moving =
       (viewHints[ViewHint.ANIMATING] ?? 0) > 0 || (viewHints[ViewHint.INTERACTING] ?? 0) > 0;
-    const states = frameState.layerStatesArray.filter(isObjectives);
+    const states = frameState.layerStatesArray.filter(
+      (state) => isObjectives(state) && inView(state, viewState),
+    );
     for (const [layer, entry] of this.#entries)
       if (!states.some((state) => state.layer === layer)) {
         this.#forget(entry);
@@ -440,7 +463,6 @@ export class GlQuestLayer extends Layer {
     for (let attempt = 0; ; attempt++) {
       for (const state of states) {
         const entry = this.#entry(state.layer as Objectives);
-        if (!state.visible || !inView(state, viewState)) continue;
         fading = this.#frame(entry, map, state, frameState, moving, draws) || fading;
       }
       if (!this.#atlas.full) break;
@@ -465,7 +487,15 @@ export class GlQuestLayer extends Layer {
     } catch {
       return this.#fallback();
     }
-    window.__atlasPopIn?.gl?.frame(view, draws, RENDER_BUFFER, MASK_FADE, MASK_GLIDE, MASK_HIDDEN);
+    if (GL_DIAGNOSTICS)
+      window.__atlasPopIn?.gl?.frame(
+        view,
+        draws,
+        RENDER_BUFFER,
+        MASK_FADE,
+        MASK_GLIDE,
+        MASK_HIDDEN,
+      );
     if (!moving && !fading)
       for (const entry of this.#entries.values()) this.#aheadAtRest(entry, map);
     return this.#backend.canvas;
@@ -482,12 +512,13 @@ export class GlQuestLayer extends Layer {
         glide: undefined,
         steady: undefined,
         mask: this.#backend.createMask(),
-        masked: undefined,
         rest: undefined,
         restView: undefined,
         ahead: undefined,
       };
       this.#entries.set(layer, entry);
+      const frame = entry;
+      drawnStarts.set(layer, (extent) => startsInFrame(frame, extent));
     }
     return entry;
   }
@@ -508,6 +539,7 @@ export class GlQuestLayer extends Layer {
     moving: boolean,
     draws: Array<Draw>,
   ): boolean {
+    if (moving) this.#cancelAhead(entry);
     const { layer } = entry;
     const { resolution, center } = frameState.viewState;
     const here: RestView = {
@@ -540,7 +572,9 @@ export class GlQuestLayer extends Layer {
     const key = `${base}#${at.key}`;
     let build =
       entry.builds.get(key) ??
-      (moving && entry.drawn?.key.endsWith(`#${at.key}`) === true
+      (moving &&
+      entry.drawn?.key.startsWith(look) === true &&
+      entry.drawn.key.endsWith(`#${at.key}`) === true
         ? entry.drawn
         : moving
           ? [...entry.builds.values()].findLast((each) => each.key.endsWith(`#${at.key}`))
@@ -557,8 +591,8 @@ export class GlQuestLayer extends Layer {
           : bufferExtent(needed, FRAME_MARGIN * Math.max(...here.size) * resolution);
       build = drain(this.#make(layer, at.resolution, key, cover));
       entry.builds.set(key, build);
-      this.#live += 1;
-      this.#trim(entry, at.resolution);
+      if (import.meta.env.DEV) this.#live += 1;
+      this.#trim(entry, at.resolution, build);
     }
     if (entry.drawn !== build) {
       const before = entry.drawn;
@@ -574,9 +608,9 @@ export class GlQuestLayer extends Layer {
   }
 
   // Frees the builds farthest in zoom from `resolution` past KEPT_BUILDS, never the drawn one.
-  #trim(entry: Entry, resolution: number): void {
+  #trim(entry: Entry, resolution: number, keep?: Build): void {
     const far = [...entry.builds.entries()]
-      .filter(([, build]) => build !== entry.drawn)
+      .filter(([, build]) => build !== entry.drawn && build !== keep)
       .toSorted(
         ([, one], [, other]) =>
           Math.abs(Math.log2(other.resolution / resolution)) -
@@ -596,10 +630,8 @@ export class GlQuestLayer extends Layer {
     );
     const pr = this.#templates.pixelRatio;
     const tolerance = (0.5 * resolution) / pr;
-    const buckets = new Map<
-      number,
-      Array<{ x: number; y: number; t: Template; id: string; fades: boolean }>
-    >();
+    const buckets = new Map<number, Array<{ x: number; y: number; t: Template; id: string }>>();
+    const starts: Array<Start> = [];
     const rings: Array<number> = [];
     const ringIds: Array<string> = [];
     for (let index = 0; index < features.length; index++) {
@@ -623,7 +655,9 @@ export class GlQuestLayer extends Layer {
             buckets.set(z, bucket);
           }
           const [x = 0, y = 0] = geometry.getFlatCoordinates();
-          bucket.push({ x, y, t, id, fades: role !== "glow" });
+          if (role === "pin" && feature.get("source") === "start")
+            starts.push({ id, start: feature, centre: [x, y], style });
+          bucket.push({ x, y, t, id });
         } else if (geometry instanceof Circle) {
           // OpenLayers 10.11.0 snaps a circle's centre and rim point to a grid of half a device pixel.
           const [cx = 0, cy = 0] = geometry.getCenter();
@@ -656,22 +690,18 @@ export class GlQuestLayer extends Layer {
     }
     const writer = new SpriteWriter(false, 64);
     const ids: Array<string> = [];
-    const fades: Array<boolean> = [];
     for (const z of [...buckets.keys()].toSorted((one, other) => one - other))
       for (const sprite of buckets.get(z) ?? []) {
         writer.push(sprite.x, sprite.y, sprite.t, ids.length);
         ids.push(sprite.id);
-        fades.push(sprite.fades);
       }
-    this.#made += 1;
     return {
       key,
-      serial: this.#made,
       resolution,
       cover,
+      starts,
       bytes: writer.bytes().slice(),
       ids,
-      fades,
       rings: Float32Array.from(rings),
       ringIds,
       buffer: undefined,
@@ -684,31 +714,28 @@ export class GlQuestLayer extends Layer {
     const before = entry.drawn;
     entry.drawn = next;
     const old = entry.groups;
+    const running = entry.glide;
+    entry.glide = undefined;
     entry.groups = [];
     if (before !== undefined && !prefersReducedMotion()) {
-      const alphaOf = new Map<string, number>();
+      entry.glide = this.#glide(before, next, running, old);
+      const previous = new Map<string, Group>();
       for (const group of old)
-        for (const id of [...group.parts.ids, ...group.parts.ringIds]) alphaOf.set(id, group.alpha);
+        for (const id of [...group.parts.ids, ...group.parts.ringIds]) previous.set(id, group);
       const wasFadingIn = fadingIn(old);
       const had = new Set([...before.ids, ...before.ringIds]);
       const has = new Set([...next.ids, ...next.ringIds]);
-      const fades = (build: Build) => {
-        const steady = new Set(build.ids.filter((_, owner) => build.fades[owner] !== true));
-        return (id: string) => !steady.has(id);
-      };
-      const nextFades = fades(next);
-      const beforeFades = fades(before);
-      const coming = (id: string) => nextFades(id) && (!had.has(id) || wasFadingIn.has(id));
+      const coming = (id: string) => !id.endsWith("|glow") && (!had.has(id) || wasFadingIn.has(id));
       const going = (id: string) => !has.has(id);
-      const byAlpha = <T>(ids: Iterable<string>, start: number, into: Map<number, Set<T>>) => {
+      const byAlpha = (ids: Iterable<string>, start: number, into: Map<number, Set<string>>) => {
         for (const id of ids) {
-          const alpha = alphaOf.get(id) ?? start;
+          const alpha = previous.get(id)?.alpha ?? start;
           let set = into.get(alpha);
           if (set === undefined) {
             set = new Set();
             into.set(alpha, set);
           }
-          set.add(id as T);
+          set.add(id);
         }
       };
       const comingIn = new Map<number, Set<string>>();
@@ -716,6 +743,7 @@ export class GlQuestLayer extends Layer {
       for (const [alpha, ids] of comingIn)
         entry.groups.push(
           this.#group(
+            entry.glide,
             "in",
             alpha,
             select(next, (id) => ids.has(id)),
@@ -729,7 +757,7 @@ export class GlQuestLayer extends Layer {
       };
       const fromBefore = new Map<number, Set<string>>();
       byAlpha(
-        [...had].filter((id) => going(id) && beforeFades(id)),
+        [...had].filter((id) => going(id) && !id.endsWith("|glow")),
         1,
         fromBefore,
       );
@@ -740,72 +768,101 @@ export class GlQuestLayer extends Layer {
         );
       for (const group of old)
         if (group.direction === "out") leave(group.alpha, select(group.parts, going));
-      for (const [alpha, all] of goingOut)
-        entry.groups.push(this.#group("out", alpha, joined(all)));
+      for (const [alpha, all] of goingOut) {
+        const parts = joined(all);
+        // A departing letter follows its pin. A removed start stays where the glide left it.
+        const positions = new Float32Array(parts.bytes.buffer);
+        const at = (id: string) => entry.glide?.to.get(id) ?? position(id, running);
+        parts.ids.forEach((id, owner) => {
+          const spot = at(pinOf(id));
+          if (spot) positions.set(spot, (owner * STATIC_STRIDE) / 4);
+        });
+        const starts = parts.starts.map((start) => {
+          const spot = at(start.id);
+          return spot ? { ...start, centre: [...spot] } : start;
+        });
+        entry.groups.push(this.#group(entry.glide, "out", alpha, { ...parts, starts }));
+      }
+      for (const group of entry.groups) {
+        for (const id of [...group.parts.ids, ...group.parts.ringIds]) {
+          const prior = previous.get(id);
+          if (prior?.direction === group.direction) {
+            group.last = prior.last;
+            break;
+          }
+        }
+      }
     }
-    const glide = entry.glide;
-    entry.glide = undefined;
-    if (before !== undefined && !prefersReducedMotion())
-      entry.glide = this.#glide(before, next, glide, fadingIn(entry.groups));
-    if (glide !== undefined) this.#free(glide.buffer);
+    this.#free(running?.buffer);
     for (const group of old) this.#freeGroup(group);
     this.#steady(entry);
   }
 
-  // The parts `next` draws away from where they are drawn now glide there; none past a start that
-  // fades in, which comes at its new spot.
   #glide(
     before: Build,
     next: Build,
     running: Glide | undefined,
-    coming: ReadonlySet<string>,
+    old: ReadonlyArray<Group>,
   ): Glide | undefined {
-    const now = spotsOf(before);
-    if (running !== undefined)
-      for (const id of running.ids) {
-        const from = running.from.get(id);
-        const to = running.to.get(id);
-        if (from !== undefined && to !== undefined) now.set(id, between(from, to, running.t));
-      }
+    const from = spotsOf(before);
+    for (const group of old)
+      if (group.direction === "out")
+        for (const [id, spot] of spotsOf(group.parts)) from.set(id, spot);
     const to = spotsOf(next);
-    const ids = new Set(
+    const continuing =
+      running !== undefined &&
+      [...to].every(([id, [x, y]]) => {
+        const was = running.to.get(id) ?? from.get(id);
+        return was === undefined || (x === was[0] && y === was[1]);
+      });
+    if (running !== undefined)
+      for (const id of from.keys()) {
+        const spot = continuing ? running.from.get(id) : position(id, running);
+        if (spot) from.set(id, spot);
+      }
+    const moved = new Set(
       [...to].flatMap(([id, [x, y]]) => {
-        const from = now.get(id);
-        return from === undefined || coming.has(id) || Math.hypot(from[0] - x, from[1] - y) < 1e-6
-          ? []
-          : [id];
+        const start = from.get(id);
+        return start && Math.hypot(start[0] - x, start[1] - y) >= 1e-6 ? [id] : [];
       }),
     );
-    if (ids.size === 0) return undefined;
+    if (moved.size === 0) return undefined;
+    return {
+      ids: new Set(next.ids.filter((id) => moved.has(pinOf(id)))),
+      from,
+      to,
+      buffer: undefined,
+      start: continuing ? running.start : undefined,
+      t: continuing ? running.t : 0,
+    };
+  }
+
+  #movingBuffer(next: Parts, glide: Glide, keep: (id: string) => boolean): GpuBuffer {
     const bytes = new Uint8Array(next.ids.length * GLIDE_STRIDE);
     const f32 = new Float32Array(bytes.buffer);
     let count = 0;
     next.ids.forEach((id, owner) => {
-      const from = now.get(id);
-      if (!ids.has(id) || from === undefined) return;
+      if (!keep(id)) return;
+      const pin = pinOf(id);
+      const from = glide.to.has(pin) ? glide.from.get(pin) : undefined;
       const at = count * GLIDE_STRIDE;
       bytes.set(next.bytes.subarray(owner * STATIC_STRIDE, (owner + 1) * STATIC_STRIDE), at);
-      f32[at / 4 + 8] = from[0];
-      f32[at / 4 + 9] = from[1];
+      f32[at / 4 + 8] = from?.[0] ?? f32[at / 4] ?? 0;
+      f32[at / 4 + 9] = from?.[1] ?? f32[at / 4 + 1] ?? 0;
       count += 1;
     });
-    return {
-      ids,
-      from: now,
-      to,
-      buffer: this.#upload("glide", bytes.subarray(0, count * GLIDE_STRIDE), count),
-      start: undefined,
-      t: 0,
-    };
+    return this.#upload("glide", bytes.subarray(0, count * GLIDE_STRIDE), count);
   }
 
-  #group(direction: "in" | "out", alpha: number, parts: Parts): Group {
+  #group(glide: Glide | undefined, direction: "in" | "out", alpha: number, parts: Parts): Group {
     return {
       direction,
       alpha,
       last: undefined,
       parts,
-      sprites: this.#upload("static", parts.bytes, parts.ids.length),
+      sprites: glide
+        ? this.#movingBuffer(parts, glide, () => true)
+        : this.#upload("static", parts.bytes, parts.ids.length),
       circles:
         parts.ringIds.length === 0
           ? undefined
@@ -819,20 +876,25 @@ export class GlQuestLayer extends Layer {
     const build = entry.drawn;
     if (build === undefined) return;
     const coming = fadingIn(entry.groups);
-    const hidden = new Set([...coming, ...(entry.glide?.ids ?? [])]);
-    const signature = `${build.serial}|${[...hidden].join(",")}`;
-    if (entry.steady?.of !== signature) {
-      this.#free(entry.steady?.buffer);
-      const rings = select({ ...build, ids: [] }, (id) => !coming.has(id));
-      entry.steady = {
-        of: signature,
-        buffer:
-          rings.ringIds.length === 0
-            ? undefined
-            : this.#upload("ring", ringBytes(rings.rings), rings.ringIds.length),
-      };
+    const glide = entry.glide;
+    if (glide) {
+      this.#free(glide.buffer);
+      glide.buffer = this.#movingBuffer(build, glide, (id) => glide.ids.has(id) && !coming.has(id));
     }
-    if (entry.masked !== signature && hidden.size > 0) {
+    const hidden = new Set([...coming, ...(glide?.ids ?? [])]);
+    this.#free(entry.steady);
+    const rings =
+      coming.size === 0
+        ? build
+        : select(
+            { ...build, ids: [], starts: [], bytes: new Uint8Array() },
+            (id) => !coming.has(id),
+          );
+    entry.steady =
+      rings.ringIds.length === 0
+        ? undefined
+        : this.#upload("ring", ringBytes(rings.rings), rings.ringIds.length);
+    if (hidden.size > 0) {
       const flags = new Uint8Array(
         Math.max(1, Math.ceil(build.ids.length / MASK_WIDTH)) * MASK_WIDTH,
       );
@@ -840,7 +902,6 @@ export class GlQuestLayer extends Layer {
         if (hidden.has(id)) flags[owner] = MASK_HIDDEN;
       });
       this.#backend.writeMask(entry.mask, flags);
-      entry.masked = signature;
     }
   }
 
@@ -856,40 +917,48 @@ export class GlQuestLayer extends Layer {
       build.buffer = this.#upload("static", build.bytes, build.ids.length);
     }
     const time = frameState.time;
+    const reduced =
+      (entry.groups.length > 0 || entry.glide !== undefined) && prefersReducedMotion();
+    let changed = false;
     const kept: Array<Group> = [];
     for (const group of entry.groups) {
       // What comes fades during a move too; what goes waits for the view to rest.
       const still = moving && group.direction === "out";
-      const step = still ? 0 : Math.max(0, time - (group.last ?? time)) / QUEST_FADE_MS;
+      const step = reduced
+        ? 1
+        : still
+          ? 0
+          : Math.max(0, time - (group.last ?? time)) / QUEST_FADE_MS;
       group.last = still ? undefined : time;
       group.alpha =
         group.direction === "in"
           ? Math.min(1, group.alpha + step)
           : Math.max(0, group.alpha - step);
       if (group.direction === "in" ? group.alpha < 1 : group.alpha > 0) kept.push(group);
-      else this.#freeGroup(group);
+      else {
+        this.#freeGroup(group);
+        if (group.direction === "in") changed = true;
+      }
     }
-    if (kept.length !== entry.groups.length) {
-      entry.groups = kept;
-      this.#steady(entry);
-    }
+    if (kept.length !== entry.groups.length) entry.groups = kept;
     const glide = entry.glide;
     if (glide !== undefined) {
       glide.start ??= time;
-      const progress = (time - glide.start) / GLIDE_MS;
+      const progress = reduced ? 1 : (time - glide.start) / GLIDE_MS;
       glide.t = easeOut(Math.min(1, Math.max(0, progress)));
       if (progress >= 1) {
         this.#free(glide.buffer);
         entry.glide = undefined;
-        this.#steady(entry);
+        changed = true;
       }
     }
+    if (changed) this.#steady(entry);
     const { opacity } = state;
     const composite = opacity === 1 ? undefined : entry;
     const coming =
       entry.glide !== undefined || entry.groups.some((group) => group.direction === "in");
-    if (entry.steady?.buffer !== undefined)
-      draws.push({ buffer: entry.steady.buffer, t: 1, opacity, composite, snap: false });
+    if (entry.steady !== undefined)
+      draws.push({ buffer: entry.steady, t: 1, opacity, composite, snap: false });
     for (const group of entry.groups)
       if (group.circles !== undefined)
         draws.push({
@@ -908,19 +977,20 @@ export class GlQuestLayer extends Layer {
       snap: !moving,
       mask: coming ? entry.mask : undefined,
     });
-    if (entry.glide !== undefined)
+    if (entry.glide?.buffer !== undefined)
       draws.push({ buffer: entry.glide.buffer, t: entry.glide.t, opacity, composite, snap: false });
     for (const group of entry.groups)
       draws.push({
         buffer: group.sprites,
-        t: 1,
+        t: entry.glide?.t ?? 1,
         opacity,
-        // As `fade`, which the pop-in counter reads, rather than `alpha`.
         fade: group.alpha,
         composite,
         snap: !moving,
       });
-    return entry.groups.length > 0 || entry.glide !== undefined;
+    return (
+      entry.glide !== undefined || entry.groups.some((group) => !moving || group.direction === "in")
+    );
   }
 
   // At rest, idle slices build the nudge steps a zoom reaches next, nearest first.
@@ -981,8 +1051,9 @@ export class GlQuestLayer extends Layer {
       );
       if (this.#base(entry, map) !== base || this.#atlas.full) return;
       build.buffer = this.#upload("static", build.bytes, build.ids.length);
+      if (drawn !== entry.drawn) this.#freeBuild(drawn);
       entry.builds.set(drawn.key, build);
-      this.#ahead += 1;
+      if (import.meta.env.DEV) this.#ahead += 1;
       this.changed();
     }
     for (let distance = 1; distance <= AHEAD_STEPS; distance++)
@@ -1002,7 +1073,7 @@ export class GlQuestLayer extends Layer {
         if (known !== undefined && known !== entry.drawn) this.#freeBuild(known);
         build.buffer = this.#upload("static", build.bytes, build.ids.length);
         entry.builds.set(key, build);
-        this.#ahead += 1;
+        if (import.meta.env.DEV) this.#ahead += 1;
         this.#trim(entry, rest);
       }
   }

@@ -96,6 +96,8 @@ export interface ViewUniforms {
   readonly pixelRatio: number;
 }
 
+export const GL_DIAGNOSTICS = import.meta.env.DEV || import.meta.env.VITE_ATLAS_PERF === "1";
+
 // Only the harness installs a reader. It sees the same masks and buffers as the shader.
 export interface GlProbe {
   upload(buffer: GpuBuffer, bytes: Uint8Array): void;

@@ -1,4 +1,4 @@
-import { mipBytes, type GpuTexture, type SpriteBackend } from "./backend.ts";
+import { GL_DIAGNOSTICS, mipBytes, type GpuTexture, type SpriteBackend } from "./backend.ts";
 
 // docs/performance.md, Indoor plans.
 export const PLAN_BUDGET_BYTES = 192 * 1024 * 1024;
@@ -73,9 +73,9 @@ export class PlanTextures {
     this.#changed = changed;
   }
 
-  stats() {
-    return { bytes: this.#bytes, textures: this.#textures, loads: this.#loads };
-  }
+  readonly stats = GL_DIAGNOSTICS
+    ? () => ({ bytes: this.#bytes, textures: this.#textures, loads: this.#loads })
+    : undefined;
 
   best(src: Source, needed: number, visible = true): GpuTexture | undefined {
     const held = this.#cached.get(src);
@@ -101,7 +101,7 @@ export class PlanTextures {
     for (const [src, held] of this.#cached)
       if (typeof src !== "string" && !wanted.has(src)) {
         for (const { texture } of held) this.#free(texture);
-        this.#textures -= held.size;
+        if (GL_DIAGNOSTICS) this.#textures -= held.size;
         this.#cached.delete(src);
       }
     const keep = new Set<Cached>();
@@ -181,8 +181,8 @@ export class PlanTextures {
       held.add(cached);
       this.#cached.set(src, held);
       keep.add(cached);
-      this.#loads += 1;
-      this.#textures += 1;
+      if (GL_DIAGNOSTICS) this.#loads += 1;
+      if (GL_DIAGNOSTICS) this.#textures += 1;
     }
     this.#waiting = waiting;
     return busy || (waiting && loading < LOADS);
@@ -253,7 +253,7 @@ export class PlanTextures {
     for (const { src, held, each } of candidates.toSorted((a, b) => a.each.used - b.each.used)) {
       if (this.#bytes + bytes <= PLAN_BUDGET_BYTES) break;
       this.#free(each.texture);
-      this.#textures -= 1;
+      if (GL_DIAGNOSTICS) this.#textures -= 1;
       held.delete(each);
       if (!held.size) this.#cached.delete(src);
     }
@@ -264,7 +264,7 @@ export class PlanTextures {
     for (const [src, job] of this.#pending) this.#cancel(src, job);
     for (const held of this.#cached.values()) for (const { texture } of held) this.#free(texture);
     this.#cached.clear();
-    this.#textures = 0;
+    if (GL_DIAGNOSTICS) this.#textures = 0;
   }
 
   release(): void {

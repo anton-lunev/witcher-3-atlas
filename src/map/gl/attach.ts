@@ -71,8 +71,8 @@ export function attachGlPins(map: OlMap): () => void {
   };
 }
 
-export const glPinsLayer = (map: OlMap): GlPinsLayer | undefined =>
-  map.getAllLayers().find((layer): layer is GlPinsLayer => layer instanceof GlPinsLayer);
+export const glPinsLayer = (map: OlMap) =>
+  map.getAllLayers().find((layer): layer is GlPinsLayer => layer instanceof GlPinsLayer)?.debug;
 
-export const glQuestLayer = (map: OlMap): GlQuestLayer | undefined =>
-  map.getAllLayers().find((layer): layer is GlQuestLayer => layer instanceof GlQuestLayer);
+export const glQuestLayer = (map: OlMap) =>
+  map.getAllLayers().find((layer): layer is GlQuestLayer => layer instanceof GlQuestLayer)?.debug;
