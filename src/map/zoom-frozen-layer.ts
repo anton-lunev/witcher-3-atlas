@@ -7,9 +7,9 @@ import type CanvasVectorLayerRenderer from "ol/renderer/canvas/VectorLayer";
 import type VectorSource from "ol/source/Vector";
 import ViewHint from "ol/ViewHint";
 import { FastPinRenderer } from "./fast-pin-renderer.ts";
-import { OBJECTIVE_OVERLAY, PIN_OVERLAY } from "./layer-order.ts";
+import { INDOOR_OVERLAY, OBJECTIVE_OVERLAY, PIN_OVERLAY } from "./layer-order.ts";
 
-// The map property set while the GL pin layer draws the pin layers (gl/scene.ts).
+// The map property set while the GL pin layer draws the pin layers and the indoor plans (gl/scene.ts).
 export const GL_DRAWS_PINS = "atlas:gl-pins";
 // The map property set while the GL quest layer draws the quest marks (gl/quests.ts).
 export const GL_DRAWS_QUESTS = "atlas:gl-quests";
@@ -71,7 +71,8 @@ export class ZoomFrozenLayer<
   drawnByGl(): boolean {
     const map = this.getMapInternal();
     const overlay: unknown = this.get("overlay");
-    if (overlay === PIN_OVERLAY) return map?.get(GL_DRAWS_PINS) === true;
+    if (overlay === PIN_OVERLAY || overlay === INDOOR_OVERLAY)
+      return map?.get(GL_DRAWS_PINS) === true;
     if (overlay === OBJECTIVE_OVERLAY) return map?.get(GL_DRAWS_QUESTS) === true;
     const kind: unknown = this.get(NAME_KIND);
     return (kind === "under" || kind === "over") && map?.get(GL_DRAWS_NAMES) === true;

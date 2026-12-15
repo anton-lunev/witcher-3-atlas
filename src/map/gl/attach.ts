@@ -2,7 +2,7 @@ import type { CollectionEvent } from "ol/Collection";
 import type BaseLayer from "ol/layer/Base";
 import type OlMap from "ol/Map";
 import { unByKey } from "ol/Observable";
-import { OBJECTIVE_OVERLAY, PIN_OVERLAY } from "../layer-order.ts";
+import { INDOOR_OVERLAY, OBJECTIVE_OVERLAY, PIN_OVERLAY } from "../layer-order.ts";
 import {
   GL_DRAWS_NAMES,
   GL_DRAWS_PINS,
@@ -15,8 +15,8 @@ import { GlPinsLayer } from "./scene.ts";
 // `?pins=canvas` keeps the pins on OpenLayers' canvas, to compare the two paths.
 const wanted = (): boolean => new URLSearchParams(location.search).get("pins") !== "canvas";
 
-// Wait for the first pin layer, and the first quest marks, so other maps never allocate a WebGL
-// context.
+// Wait for the first pin layer or indoor plans, and the first quest marks, so other maps never
+// allocate a WebGL context.
 export function attachGlPins(map: OlMap): () => void {
   if (!wanted()) return () => {};
   let layer: GlPinsLayer | undefined;
@@ -26,7 +26,8 @@ export function attachGlPins(map: OlMap): () => void {
   const start = (added: BaseLayer) => {
     const overlay: unknown = added.get("overlay");
     if (overlay === OBJECTIVE_OVERLAY) startQuests();
-    if (layer !== undefined || failed || overlay !== PIN_OVERLAY) return;
+    if (layer !== undefined || failed || (overlay !== PIN_OVERLAY && overlay !== INDOOR_OVERLAY))
+      return;
     try {
       layer = new GlPinsLayer();
     } catch {

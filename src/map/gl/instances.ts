@@ -82,46 +82,6 @@ export class SpriteWriter {
   }
 }
 
-// What a sprite reads back for the perf harness's pop-in counter (tools/perf/popin.ts).
-export interface SpriteAt {
-  readonly x: number;
-  readonly y: number;
-  readonly fromX: number;
-  readonly fromY: number;
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-  readonly owner: number;
-}
-
-export function readSprites(bytes: Uint8Array, glide: boolean): Array<SpriteAt> {
-  const stride = glide ? GLIDE_STRIDE : STATIC_STRIDE;
-  const copy = bytes.slice();
-  const f32 = new Float32Array(copy.buffer);
-  const u16 = new Uint16Array(copy.buffer);
-  const u32 = new Uint32Array(copy.buffer);
-  const sprites: Array<SpriteAt> = [];
-  for (let at = 0; at < copy.byteLength; at += stride) {
-    const f = at / 4;
-    const h = at / 2;
-    const x = f32[f] ?? 0;
-    const y = f32[f + 1] ?? 0;
-    sprites.push({
-      x,
-      y,
-      fromX: glide ? (f32[f + 8] ?? 0) : x,
-      fromY: glide ? (f32[f + 9] ?? 0) : y,
-      left: f32[f + 2] ?? 0,
-      top: f32[f + 3] ?? 0,
-      width: u16[h + 8] ?? 0,
-      height: u16[h + 9] ?? 0,
-      owner: u32[f + 6] ?? 0,
-    });
-  }
-  return sprites;
-}
-
 export class LineWriter {
   #floats = new Float32Array(LINE_FLOATS * 16);
   count = 0;

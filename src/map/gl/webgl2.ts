@@ -3,12 +3,17 @@ import {
   type Draw,
   type GpuBuffer,
   type GpuMask,
+  type GpuTexture,
+  mipBytes,
   GLIDE_STRIDE,
   LINE_FLOATS,
   MASK_WIDTH,
+  MASK_GLIDE,
+  MASK_FADE,
   MAX_PAGES,
   PAGE_SIZE,
   RING_FLOATS,
+  type PictureDraw,
   type SpriteBackend,
   STATIC_STRIDE,
   type TexelSource,
@@ -48,6 +53,7 @@ uniform float u_t;
 uniform float u_snap;
 uniform float u_masked;
 uniform float u_glideHides;
+uniform float u_fade;
 uniform highp sampler2D u_mask;
 out vec2 v_uv;
 out float v_alpha;
@@ -56,14 +62,18 @@ void main() {
   vec2 corner0 = toDevice(mix(from, to, u_t)) + offset;
   if (u_snap > 0.5) corner0 = floor(corner0 + 0.5);
   bool hidden = false;
+  float fade = u_fade;
   if (u_masked > 0.5) {
     int o = int(owner);
     float m = texelFetch(u_mask, ivec2(o % ${MASK_WIDTH}, o / ${MASK_WIDTH}), 0).r;
-    hidden = m > 0.75 || (m > 0.25 && u_glideHides > 0.5);
+    int flag = int(m * 255.0 + 0.5);
+    hidden = flag > ${MASK_GLIDE} || (flag == ${MASK_GLIDE} && u_glideHides > 0.5);
+    fade = flag >= ${MASK_FADE} && flag < ${MASK_GLIDE}
+      ? min(1.0, u_fade + float(flag - ${MASK_FADE}) / ${MASK_GLIDE - MASK_FADE}.0) : 1.0;
   }
   gl_Position = hidden ? vec4(2.0, 2.0, 2.0, 1.0) : toClip(corner0 + corner * size);
   v_uv = (texel + corner * size) / PAGE_SIDE;
-  v_alpha = alpha * u_opacity;
+  v_alpha = alpha * u_opacity * fade;
   v_page = int(page + 0.5);
 }`;
 
@@ -196,6 +206,36 @@ void main() {
   colour = v_rgba * clamp(v_half + 0.5 - off, 0.0, 1.0);
 }`;
 
+// A picture's corners as OpenLayers' executor places a rotated icon: the top left rounded to the
+// device pixel at rest, then turned round the unrounded centre.
+const PICTURE_VERTEX = `#version 300 es
+layout(location = 0) in vec2 corner;
+${VIEW}
+uniform vec2 u_at;
+uniform vec2 u_extent;
+uniform vec2 u_turn;
+uniform float u_snap;
+out vec2 v_uv;
+void main() {
+  vec2 centre = toDevice(u_at);
+  vec2 topLeft = centre - u_extent * 0.5;
+  if (u_snap > 0.5) topLeft = floor(topLeft + 0.5);
+  vec2 d = topLeft + corner * u_extent - centre;
+  gl_Position = toClip(centre + vec2(u_turn.x * d.x - u_turn.y * d.y, u_turn.y * d.x + u_turn.x * d.y));
+  v_uv = corner;
+}`;
+
+// A half-level bias keeps outlines close to canvas downscaling.
+const PICTURE_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_picture;
+uniform float u_opacity;
+out vec4 colour;
+void main() {
+  colour = texture(u_picture, v_uv, -0.5) * u_opacity;
+}`;
+
 const COMPOSITE_VERTEX = `#version 300 es
 void main() {
   vec2 xy = vec2(gl_VertexID & 1, gl_VertexID >> 1);
@@ -222,6 +262,10 @@ const UNIFORMS = [
   "u_snap",
   "u_masked",
   "u_glideHides",
+  "u_fade",
+  "u_at",
+  "u_extent",
+  "u_turn",
 ] as const;
 
 type Locations = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
@@ -244,6 +288,7 @@ interface Context {
   readonly sprites: Program;
   readonly lines: Program;
   readonly rings: Program;
+  readonly pictures: Program;
   readonly quad: WebGLBuffer;
   readonly pages: Array<WebGLTexture>;
   // Bound where a page or the mask is missing, so every sampler has a complete texture.
@@ -257,6 +302,8 @@ class Buffer implements GpuBuffer {
   readonly generation: number;
   readonly buffer: WebGLBuffer;
   readonly vao: WebGLVertexArrayObject;
+  // The first instance the VAO's pointers start at.
+  first = 0;
 
   constructor(
     kind: BufferKind,
@@ -275,6 +322,28 @@ class Buffer implements GpuBuffer {
   }
 }
 
+class Texture implements GpuTexture {
+  readonly width: number;
+  readonly height: number;
+  readonly bytes: number;
+  readonly generation: number;
+  readonly texture: WebGLTexture;
+
+  constructor(
+    width: number,
+    height: number,
+    bytes: number,
+    generation: number,
+    texture: WebGLTexture,
+  ) {
+    this.width = width;
+    this.height = height;
+    this.bytes = bytes;
+    this.generation = generation;
+    this.texture = texture;
+  }
+}
+
 class Mask implements GpuMask {
   owners = 0;
   texture: WebGLTexture | undefined;
@@ -285,6 +354,8 @@ class Mask implements GpuMask {
     this.generation = generation;
   }
 }
+
+const isPicture = (draw: Draw | PictureDraw): draw is PictureDraw => "texture" in draw;
 
 export class WebGl2Backend implements SpriteBackend {
   readonly canvas: HTMLCanvasElement;
@@ -360,6 +431,10 @@ export class WebGl2Backend implements SpriteBackend {
       made.push(rings);
       const composite = this.#program(COMPOSITE_VERTEX, COMPOSITE_FRAGMENT);
       made.push(composite);
+      const pictures = this.#program(PICTURE_VERTEX, PICTURE_FRAGMENT);
+      made.push(pictures);
+      gl.useProgram(pictures.program);
+      gl.uniform1i(gl.getUniformLocation(pictures.program, "u_picture"), MAX_PAGES);
       gl.useProgram(composite.program);
       gl.uniform1i(gl.getUniformLocation(composite.program, "u_layer"), MAX_PAGES + 1);
       gl.useProgram(sprites.program);
@@ -383,7 +458,7 @@ export class WebGl2Backend implements SpriteBackend {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      return { sprites, lines, rings, composite, quad, pages: [], blank };
+      return { sprites, lines, rings, pictures, composite, quad, pages: [], blank };
     } catch (error) {
       gl.useProgram(null);
       gl.deleteBuffer(quad);
@@ -469,34 +544,48 @@ export class WebGl2Backend implements SpriteBackend {
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-      if (kind === "ring") {
-        const stride = RING_FLOATS * 4;
-        this.#attribute(1, 3, gl.FLOAT, false, stride, 0);
-        this.#attribute(2, 1, gl.FLOAT, false, stride, 12);
-        this.#attribute(3, 2, gl.FLOAT, false, stride, 16);
-        this.#attribute(4, 4, gl.FLOAT, false, stride, 24);
-      } else if (kind === "line") {
-        const stride = LINE_FLOATS * 4;
-        this.#attribute(1, 4, gl.FLOAT, false, stride, 0);
-        this.#attribute(2, 1, gl.FLOAT, false, stride, 16);
-        this.#attribute(3, 4, gl.FLOAT, false, stride, 20);
-      } else {
-        const stride = kind === "glide" ? GLIDE_STRIDE : STATIC_STRIDE;
-        this.#attribute(1, 2, gl.FLOAT, false, stride, 0);
-        // A sprite at rest glides from where it is.
-        this.#attribute(2, 2, gl.FLOAT, false, stride, kind === "glide" ? STATIC_STRIDE : 0);
-        this.#attribute(3, 2, gl.FLOAT, false, stride, 8);
-        this.#attribute(4, 2, gl.UNSIGNED_SHORT, false, stride, 16);
-        this.#attribute(5, 2, gl.UNSIGNED_SHORT, false, stride, 20);
-        gl.enableVertexAttribArray(6);
-        gl.vertexAttribIPointer(6, 1, gl.UNSIGNED_INT, stride, 24);
-        gl.vertexAttribDivisor(6, 1);
-        this.#attribute(7, 1, gl.UNSIGNED_BYTE, true, stride, 28);
-        this.#attribute(8, 1, gl.UNSIGNED_BYTE, false, stride, 29);
-      }
+      this.#pointers(kind, 0);
       gl.bindVertexArray(null);
     }
-    return new Buffer(kind, count, data.byteLength, this.generation, buffer, vao);
+    const made = new Buffer(kind, count, data.byteLength, this.generation, buffer, vao);
+    if (kind !== "line" && kind !== "ring") window.__atlasPopIn?.gl?.upload(made, data);
+    return made;
+  }
+
+  // The instance attributes of the bound VAO and buffer, from instance `first` on: WebGL2 has no
+  // base instance, so a run of a buffer is drawn by moving its pointers.
+  #pointers(kind: BufferKind, first: number): void {
+    const gl = this.#gl;
+    if (kind === "ring") {
+      const stride = RING_FLOATS * 4;
+      const at = first * stride;
+      this.#attribute(1, 3, gl.FLOAT, false, stride, at);
+      this.#attribute(2, 1, gl.FLOAT, false, stride, at + 12);
+      this.#attribute(3, 2, gl.FLOAT, false, stride, at + 16);
+      this.#attribute(4, 4, gl.FLOAT, false, stride, at + 24);
+      return;
+    }
+    if (kind === "line") {
+      const stride = LINE_FLOATS * 4;
+      const at = first * stride;
+      this.#attribute(1, 4, gl.FLOAT, false, stride, at);
+      this.#attribute(2, 1, gl.FLOAT, false, stride, at + 16);
+      this.#attribute(3, 4, gl.FLOAT, false, stride, at + 20);
+      return;
+    }
+    const stride = kind === "glide" ? GLIDE_STRIDE : STATIC_STRIDE;
+    const at = first * stride;
+    this.#attribute(1, 2, gl.FLOAT, false, stride, at);
+    // A sprite at rest glides from where it is.
+    this.#attribute(2, 2, gl.FLOAT, false, stride, at + (kind === "glide" ? STATIC_STRIDE : 0));
+    this.#attribute(3, 2, gl.FLOAT, false, stride, at + 8);
+    this.#attribute(4, 2, gl.UNSIGNED_SHORT, false, stride, at + 16);
+    this.#attribute(5, 2, gl.UNSIGNED_SHORT, false, stride, at + 20);
+    gl.enableVertexAttribArray(6);
+    gl.vertexAttribIPointer(6, 1, gl.UNSIGNED_INT, stride, at + 24);
+    gl.vertexAttribDivisor(6, 1);
+    this.#attribute(7, 1, gl.UNSIGNED_BYTE, true, stride, at + 28);
+    this.#attribute(8, 1, gl.UNSIGNED_BYTE, false, stride, at + 29);
   }
 
   #attribute(
@@ -517,6 +606,55 @@ export class WebGl2Backend implements SpriteBackend {
     if (!(buffer instanceof Buffer) || buffer.generation !== this.generation || this.#lost) return;
     this.#gl.deleteBuffer(buffer.buffer);
     this.#gl.deleteVertexArray(buffer.vao);
+  }
+
+  createTexture(width: number, height: number): GpuTexture | undefined {
+    if (this.#context === undefined || this.#lost) return undefined;
+    const gl = this.#gl;
+    if (width <= 0 || height <= 0) return undefined;
+    const levels = Math.floor(Math.log2(Math.max(width, height))) + 1;
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + MAX_PAGES);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return new Texture(width, height, mipBytes(width, height), this.generation, texture);
+  }
+
+  uploadRows(texture: GpuTexture, source: TexelSource, first: number, rows: number): void {
+    if (!(texture instanceof Texture) || texture.generation !== this.generation || this.#lost)
+      return;
+    const gl = this.#gl;
+    gl.activeTexture(gl.TEXTURE0 + MAX_PAGES);
+    gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+    // ImageBitmap ignores the premultiply flag, so it is decoded premultiplied.
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, first);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      first,
+      texture.width,
+      rows,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      source,
+    );
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (first + rows === texture.height) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+
+  deleteTexture(texture: GpuTexture): void {
+    if (!(texture instanceof Texture) || texture.generation !== this.generation || this.#lost)
+      return;
+    this.#gl.deleteTexture(texture.texture);
   }
 
   createMask(): GpuMask {
@@ -543,6 +681,7 @@ export class WebGl2Backend implements SpriteBackend {
     gl.bindTexture(gl.TEXTURE_2D, mask.texture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MASK_WIDTH, rows, gl.RED, gl.UNSIGNED_BYTE, rowsOf);
     mask.owners = flags.length;
+    window.__atlasPopIn?.gl?.mask(mask, flags);
   }
 
   deleteMask(mask: GpuMask): void {
@@ -578,7 +717,7 @@ export class WebGl2Backend implements SpriteBackend {
     return context.surface;
   }
 
-  draw(view: ViewUniforms, draws: ReadonlyArray<Draw>): void {
+  draw(view: ViewUniforms, draws: ReadonlyArray<Draw | PictureDraw>): void {
     const context = this.#context;
     if (context === undefined || this.#lost) return;
     const gl = this.#gl;
@@ -615,12 +754,18 @@ export class WebGl2Backend implements SpriteBackend {
       program = undefined;
       group = undefined;
     };
-    if (context.surface && !draws.some((draw) => draw.composite !== undefined))
+    if (context.surface && !draws.some((draw) => !isPicture(draw) && draw.composite !== undefined))
       this.#releaseSurface(context);
     for (const draw of draws) {
+      if (isPicture(draw)) {
+        program = this.#picture(context, view, draw, program);
+        continue;
+      }
       const { buffer } = draw;
       if (!(buffer instanceof Buffer) || buffer.generation !== this.generation) continue;
-      if (buffer.count === 0) continue;
+      const first = draw.first ?? 0;
+      const count = draw.count ?? buffer.count - first;
+      if (count <= 0) continue;
       if (draw.composite !== group?.composite) {
         composite();
         if (draw.composite !== undefined) {
@@ -651,12 +796,47 @@ export class WebGl2Backend implements SpriteBackend {
         gl.uniform1f(at.u_snap, draw.snap ? 1 : 0);
         gl.uniform1f(at.u_masked, masked ? 1 : 0);
         gl.uniform1f(at.u_glideHides, draw.glideHides === true ? 1 : 0);
+        gl.uniform1f(at.u_fade, draw.fade ?? 1);
       }
       gl.bindVertexArray(buffer.vao);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, buffer.count);
+      if (buffer.first !== first) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer.buffer);
+        this.#pointers(buffer.kind, first);
+        buffer.first = first;
+      }
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     }
     composite();
     gl.bindVertexArray(null);
+  }
+
+  #picture(
+    context: Context,
+    view: ViewUniforms,
+    draw: PictureDraw,
+    current: Program | undefined,
+  ): Program | undefined {
+    const { texture } = draw;
+    if (!(texture instanceof Texture) || texture.generation !== this.generation) return current;
+    const gl = this.#gl;
+    const program = context.pictures;
+    if (current !== program) {
+      gl.useProgram(program.program);
+      this.#view(program.at, view);
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, context.quad);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    }
+    const { at } = program;
+    gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+    gl.uniform2f(at.u_at, draw.centre[0], draw.centre[1]);
+    gl.uniform2f(at.u_extent, draw.width, draw.height);
+    gl.uniform2f(at.u_turn, Math.cos(draw.rotation), Math.sin(draw.rotation));
+    gl.uniform1f(at.u_snap, draw.snap ? 1 : 0);
+    gl.uniform1f(at.u_opacity, draw.opacity);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return program;
   }
 
   #view(at: Locations, view: ViewUniforms): void {
@@ -685,6 +865,7 @@ export class WebGl2Backend implements SpriteBackend {
       gl.deleteProgram(context.lines.program);
       gl.deleteProgram(context.rings.program);
       gl.deleteProgram(context.composite.program);
+      gl.deleteProgram(context.pictures.program);
       gl.deleteBuffer(context.quad);
       gl.deleteTexture(context.blank);
     }

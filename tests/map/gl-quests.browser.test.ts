@@ -326,6 +326,40 @@ test("marks a level change brings fade in; marks it takes fade out", async () =>
   expect(layer.fades()).toEqual([]);
 });
 
+test("a fade under way goes on through the next level change", async () => {
+  const marks = markers(12);
+  const { gl } = await pair(marks.slice(0, 6));
+  const layer = glQuestLayer(gl.map)!;
+  const coming = (prefix: string) =>
+    layer
+      .fades()
+      .filter(
+        ({ direction, ids }) => direction === "in" && ids.some((id) => id.startsWith(prefix)),
+      );
+  const second = { ...marks[6]!, level: { number: 1, direction: "up" as const } };
+  const third = marks[7]!;
+  setObjectiveMarkers(gl.layer, [...marks.slice(0, 6), second]);
+  gl.map.renderSync();
+  await wait(QUEST_FADE_MS / 2);
+  gl.map.renderSync();
+  const [midway] = coming(second.quest);
+  expect(midway?.alpha).toBeGreaterThan(0);
+  expect(midway?.alpha).toBeLessThan(1);
+  // The next change keeps the fading mark, its badge now naming another level, and brings another.
+  setObjectiveMarkers(gl.layer, [
+    ...marks.slice(0, 6),
+    { ...second, level: { number: 2, direction: "up" as const } },
+    third,
+  ]);
+  gl.map.renderSync();
+  expect(coming(second.quest)[0]?.alpha).toBeGreaterThanOrEqual(midway!.alpha);
+  expect(coming(third.quest)[0]?.alpha).toBeLessThan(midway!.alpha);
+  await wait(QUEST_FADE_MS / 2 + 30);
+  gl.map.renderSync();
+  expect(coming(second.quest)).toEqual([]);
+  expect(coming(third.quest).length).toBeGreaterThan(0);
+});
+
 test("steps ahead are built at rest, and a wheel zoom draws them with no build in its frames", async () => {
   const { gl, canvas } = await pair(markers(40), { pins: true, resolution: 1 });
   const layer = glQuestLayer(gl.map)!;

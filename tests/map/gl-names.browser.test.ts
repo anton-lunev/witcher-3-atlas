@@ -460,6 +460,8 @@ test("an interrupted idle placement restarts even when the camera returns to the
 });
 
 test("keyboard pans, zooms and search flights cannot publish a pending placement", () => {
+  // A cancelled flight can advance past the label limit if the clock ticks during View.animate.
+  vi.spyOn(Date, "now").mockReturnValue(Date.now());
   const { map, target, layer } = mount([board], true, 1);
   map.addInteraction(new KeyboardPan());
   map.addInteraction(new KeyboardZoom());

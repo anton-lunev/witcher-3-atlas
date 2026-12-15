@@ -19,7 +19,7 @@ import { NAME_SCENE, type NameScene, PLACE_LABEL_OVERLAY } from "../place-labels
 import { NAME_KIND } from "../zoom-frozen-layer.ts";
 import { type Draw, type GpuBuffer, type GpuMask, MASK_HIDDEN, MASK_WIDTH } from "./backend.ts";
 import { whenIdle } from "./idle.ts";
-import { readSprites, type SpriteAt, SpriteWriter, type Template } from "./instances.ts";
+import { SpriteWriter, type Template } from "./instances.ts";
 
 // docs/ui.md section 7.6: names that come or go when a move comes to rest fade over this long.
 export const NAME_FADE_MS = 150;
@@ -71,7 +71,6 @@ interface Group {
   readonly names: ReadonlyArray<Name>;
   readonly first: number;
   readonly buffer: GpuBuffer;
-  readonly sprites: ReadonlyArray<SpriteAt> | undefined;
 }
 
 interface Batch {
@@ -117,7 +116,6 @@ export interface NameHost {
   readonly deleteMask: (mask: GpuMask) => void;
   // What a template depends on besides its image: the atlas, the context and the pixel ratio.
   readonly templateKey: () => string;
-  readonly probe: boolean;
 }
 
 const viewKey = (view: View): string =>
@@ -249,13 +247,7 @@ export class GlNames {
   }
 
   // A moving frame only draws the last resting placement.
-  frame(
-    map: OlMap,
-    frameState: FrameState,
-    moving: boolean,
-    draws: Array<Draw>,
-    sprites: Map<GpuBuffer, ReadonlyArray<SpriteAt> | undefined>,
-  ): void {
+  frame(map: OlMap, frameState: FrameState, moving: boolean, draws: Array<Draw>): void {
     this.#watch(map);
     const scenes = new Map<NameScene, { under?: State; over?: State }>();
     for (const state of frameState.layerStatesArray) {
@@ -304,7 +296,7 @@ export class GlNames {
         entry.job?.cancel();
         entry.job = undefined;
       } else this.#atRest(entry, frameState, view, states.under);
-      fading = this.#draws(entry, frameState, moving, states, draws, sprites) || fading;
+      fading = this.#draws(entry, frameState, moving, states, draws) || fading;
     }
     if (fading && !moving) frameState.animate = true;
   }
@@ -516,7 +508,6 @@ export class GlNames {
         names: group.names,
         first,
         buffer: this.#host.upload(bytes, writer.count),
-        sprites: this.#host.probe ? readSprites(bytes, false) : undefined,
       };
       first += group.names.length;
       return made;
@@ -530,7 +521,6 @@ export class GlNames {
     moving: boolean,
     states: { under?: State; over?: State },
     draws: Array<Draw>,
-    sprites: Map<GpuBuffer, ReadonlyArray<SpriteAt> | undefined>,
   ): boolean {
     // The hovered or selected name is drawn by its own layer over the quest marks.
     const lit = entry.scene.lit.getSource()?.getFeatures() ?? [];
@@ -583,7 +573,6 @@ export class GlNames {
         snap: !moving,
         mask: entry.mask,
       });
-      sprites.set(group.buffer, group.sprites);
     }
     if (kept.length !== entry.groups.length) entry.groups = kept;
     return fading;
@@ -623,12 +612,13 @@ export class GlNames {
     return undefined;
   }
 
-  // The names drawn now and not fading out, with their kind; for tests and the perf harness.
+  // The names drawn now and not fading out, with their kind; for tests.
   shown(): ReadonlyArray<{
     readonly id: FeatureId;
     readonly kind: Kind;
     readonly pin: FeatureLike;
   }> {
+    if (import.meta.env.PROD) return [];
     return [...this.#entries.values()].flatMap((entry) =>
       entry.groups
         .filter((group) => group.fade !== "out")
@@ -669,6 +659,7 @@ export class GlNames {
 
   // Runs the placement waiting in idle time to its end now; for tests.
   flush(): void {
+    if (import.meta.env.PROD) return;
     for (const entry of this.#entries.values()) {
       const job = entry.job;
       if (job === undefined) continue;

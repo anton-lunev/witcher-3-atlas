@@ -31,6 +31,8 @@ import {
   type GpuBuffer,
   GLIDE_STRIDE,
   type GpuMask,
+  MASK_FADE,
+  MASK_GLIDE,
   MASK_HIDDEN,
   MASK_WIDTH,
   RING_FLOATS,
@@ -38,7 +40,7 @@ import {
   type ViewUniforms,
 } from "./backend.ts";
 import { whenIdle } from "./idle.ts";
-import { readSprites, type SpriteAt, SpriteWriter, type Template } from "./instances.ts";
+import { SpriteWriter, type Template } from "./instances.ts";
 import { Templates } from "./templates.ts";
 import { WebGl2Backend } from "./webgl2.ts";
 
@@ -82,7 +84,6 @@ interface Build extends Parts {
   // Whether each sprite fades when it comes or goes; a glow follows the pointer at once.
   readonly fades: ReadonlyArray<boolean>;
   buffer: GpuBuffer | undefined;
-  probe: ReadonlyArray<SpriteAt> | undefined;
 }
 
 interface Group {
@@ -92,7 +93,6 @@ interface Group {
   readonly parts: Parts;
   readonly sprites: GpuBuffer;
   readonly circles: GpuBuffer | undefined;
-  readonly probe: ReadonlyArray<SpriteAt> | undefined;
 }
 
 // Parts the new build draws elsewhere than the last did: a start moved aside or back at another
@@ -102,8 +102,6 @@ interface Glide {
   readonly from: ReadonlyMap<string, readonly [number, number]>;
   readonly to: ReadonlyMap<string, readonly [number, number]>;
   readonly buffer: GpuBuffer;
-  readonly probe: ReadonlyArray<SpriteAt> | undefined;
-  readonly probeIds: ReadonlyArray<string>;
   start: number | undefined;
   t: number;
 }
@@ -253,8 +251,6 @@ export class GlQuestLayer extends Layer {
   readonly #atlas: Atlas;
   readonly #templates: Templates;
   readonly #entries = new Map<Objectives, Entry>();
-  // Kept only for the perf harness's pop-in counter.
-  readonly #probe = Reflect.has(window, "__atlasPopIn");
   #failed = false;
   #repacked = false;
   #bytes = 0;
@@ -469,7 +465,7 @@ export class GlQuestLayer extends Layer {
     } catch {
       return this.#fallback();
     }
-    if (this.#probe) this.#probeFrame(view, draws);
+    window.__atlasPopIn?.gl?.frame(view, draws, RENDER_BUFFER, MASK_FADE, MASK_GLIDE, MASK_HIDDEN);
     if (!moving && !fading)
       for (const entry of this.#entries.values()) this.#aheadAtRest(entry, map);
     return this.#backend.canvas;
@@ -679,7 +675,6 @@ export class GlQuestLayer extends Layer {
       rings: Float32Array.from(rings),
       ringIds,
       buffer: undefined,
-      probe: undefined,
     };
   }
 
@@ -784,24 +779,21 @@ export class GlQuestLayer extends Layer {
     if (ids.size === 0) return undefined;
     const bytes = new Uint8Array(next.ids.length * GLIDE_STRIDE);
     const f32 = new Float32Array(bytes.buffer);
-    const probeIds: Array<string> = [];
+    let count = 0;
     next.ids.forEach((id, owner) => {
       const from = now.get(id);
       if (!ids.has(id) || from === undefined) return;
-      const at = probeIds.length * GLIDE_STRIDE;
+      const at = count * GLIDE_STRIDE;
       bytes.set(next.bytes.subarray(owner * STATIC_STRIDE, (owner + 1) * STATIC_STRIDE), at);
       f32[at / 4 + 8] = from[0];
       f32[at / 4 + 9] = from[1];
-      probeIds.push(id);
+      count += 1;
     });
-    const used = bytes.subarray(0, probeIds.length * GLIDE_STRIDE);
     return {
       ids,
       from: now,
       to,
-      buffer: this.#upload("glide", used, probeIds.length),
-      probe: this.#probe ? readSprites(used, true) : undefined,
-      probeIds,
+      buffer: this.#upload("glide", bytes.subarray(0, count * GLIDE_STRIDE), count),
       start: undefined,
       t: 0,
     };
@@ -818,7 +810,6 @@ export class GlQuestLayer extends Layer {
         parts.ringIds.length === 0
           ? undefined
           : this.#upload("ring", ringBytes(parts.rings), parts.ringIds.length),
-      probe: this.#probe ? readSprites(parts.bytes, false) : undefined,
     };
   }
 
@@ -863,7 +854,6 @@ export class GlQuestLayer extends Layer {
   ): boolean {
     if (build.buffer === undefined) {
       build.buffer = this.#upload("static", build.bytes, build.ids.length);
-      build.probe = this.#probe ? readSprites(build.bytes, false) : undefined;
     }
     const time = frameState.time;
     const kept: Array<Group> = [];
@@ -925,7 +915,8 @@ export class GlQuestLayer extends Layer {
         buffer: group.sprites,
         t: 1,
         opacity,
-        alpha: group.alpha,
+        // As `fade`, which the pop-in counter reads, rather than `alpha`.
+        fade: group.alpha,
         composite,
         snap: !moving,
       });
@@ -990,7 +981,6 @@ export class GlQuestLayer extends Layer {
       );
       if (this.#base(entry, map) !== base || this.#atlas.full) return;
       build.buffer = this.#upload("static", build.bytes, build.ids.length);
-      build.probe = this.#probe ? readSprites(build.bytes, false) : undefined;
       entry.builds.set(drawn.key, build);
       this.#ahead += 1;
       this.changed();
@@ -1011,95 +1001,10 @@ export class GlQuestLayer extends Layer {
         if (this.#base(entry, map) !== base || this.#atlas.full) return;
         if (known !== undefined && known !== entry.drawn) this.#freeBuild(known);
         build.buffer = this.#upload("static", build.bytes, build.ids.length);
-        build.probe = this.#probe ? readSprites(build.bytes, false) : undefined;
         entry.builds.set(key, build);
         this.#ahead += 1;
         this.#trim(entry, rest);
       }
-  }
-
-  // The perf harness's pop-in counter reads drawImage calls; this layer reports its sprites, those
-  // fading in marked so.
-  #probeFrame(view: ViewUniforms, draws: ReadonlyArray<Draw>): void {
-    const state: unknown = Reflect.get(window, "__atlasPopIn");
-    const frames: unknown =
-      typeof state === "object" && state !== null ? Reflect.get(state, "frames") : undefined;
-    if (!Array.isArray(frames)) return;
-    const now = document.timeline.currentTime;
-    const time = typeof now === "number" ? now : performance.now();
-    const last: unknown = frames.at(-1);
-    const frame =
-      typeof last === "object" && last !== null && Reflect.get(last, "time") === time
-        ? last
-        : { time, sprites: [], tiles: [], width: view.width, height: view.height };
-    if (frame !== last) frames.push(frame);
-    const out: unknown = Reflect.get(frame, "sprites");
-    if (!Array.isArray(out)) return;
-    const listed = new Map<
-      GpuBuffer,
-      {
-        probe: ReadonlyArray<SpriteAt>;
-        ids: ReadonlyArray<string>;
-        skip: ReadonlySet<string>;
-        fading: boolean;
-      }
-    >();
-    for (const entry of this.#entries.values()) {
-      const build = entry.drawn;
-      if (build?.buffer !== undefined && build.probe !== undefined)
-        listed.set(build.buffer, {
-          probe: build.probe,
-          ids: build.ids,
-          skip: fadingIn(entry.groups),
-          fading: false,
-        });
-      for (const group of entry.groups)
-        if (group.probe !== undefined)
-          listed.set(group.sprites, {
-            probe: group.probe,
-            ids: group.parts.ids,
-            skip: new Set(),
-            fading: group.direction === "in",
-          });
-      const glide = entry.glide;
-      if (glide?.probe !== undefined)
-        listed.set(glide.buffer, {
-          probe: glide.probe.map((sprite) => ({
-            ...sprite,
-            x: sprite.fromX + (sprite.x - sprite.fromX) * glide.t,
-            y: sprite.fromY + (sprite.y - sprite.fromY) * glide.t,
-          })),
-          ids: glide.probeIds,
-          skip: new Set(),
-          fading: false,
-        });
-    }
-    const cos = Math.cos(view.rotation);
-    const sin = Math.sin(view.rotation);
-    const [cx, cy] = view.centre;
-    const scale = view.pixelRatio / view.resolution;
-    for (const draw of draws) {
-      const found = listed.get(draw.buffer);
-      if (found === undefined) continue;
-      found.probe.forEach((sprite, owner) => {
-        if (found.skip.has(found.ids[owner] ?? "")) return;
-        const dx = sprite.x - cx;
-        const dy = sprite.y - cy;
-        const px = view.width / 2 + (cos * dx + sin * dy) * scale + sprite.left;
-        const py = view.height / 2 - (-sin * dx + cos * dy) * scale + sprite.top;
-        const w = sprite.width;
-        const h = sprite.height;
-        if (px + w < 0 || py + h < 0 || px > view.width || py > view.height) return;
-        if (w > 4 && h > 4 && w <= 96 && h <= 96 && w <= 2.2 * h)
-          out.push({
-            x: px + w / 2,
-            y: py + h / 2,
-            w,
-            h,
-            ...(found.fading ? { fading: true } : {}),
-          });
-      });
-    }
   }
 
   #release(): void {

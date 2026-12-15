@@ -141,6 +141,10 @@ interface PinLayerState {
   dataVersion: number;
   // Bumped by what changes how a pin or group looks; a regroup alone leaves it.
   lookVersion: number;
+  // Bumped when level badges change; the GL layer draws them apart from its kept lists.
+  badgeVersion: number;
+  // The pins a level change showed last, and when, which the GL layer fades in.
+  entering: Entering | undefined;
   // Bumped by what changes which pins group: filters, found pins hidden, levels, the pins themselves.
   groupVersion: number;
   readonly styles: PinStyles;
@@ -148,6 +152,15 @@ interface PinLayerState {
     FeatureLike,
     { readonly feature: AtlasFeature; readonly order: number }
   >;
+}
+
+// docs/ui.md, 6.17.
+export const ENTER_FADE_MS = 150;
+export interface Entering {
+  readonly pins: ReadonlyMap<AtlasFeature, number>;
+  drawnAt?: number;
+  // Date.now(), the clock of OpenLayers' frames.
+  readonly at: number;
 }
 
 const isFound = (state: PinLayerState, id: FeatureId): boolean =>
@@ -199,6 +212,7 @@ function styleOf(
   cluster: FeatureLike,
   resting = false,
   unhovered = false,
+  withBadge = true,
 ): Style | Array<Style> {
   const { members, shared } = factsOf(cluster);
   const selected =
@@ -208,7 +222,7 @@ function styleOf(
   const hovered = !resting && !unhovered && cluster === state.hovered;
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
-    const { badge } = indoorShown(state.indoor, only);
+    const badge = withBadge ? indoorShown(state.indoor, only).badge : undefined;
     const pin = state.styles.pin(only.pinType, selected, hovered, badge, isFound(state, only.id));
     const text = state.separateLabels ? undefined : state.labels.get(only.id);
     if (text === undefined) return pin;
@@ -1017,6 +1031,8 @@ export function createFeatureLayer(
     hideFound: false,
     dataVersion: 0,
     lookVersion: 0,
+    badgeVersion: 0,
+    entering: undefined,
     groupVersion: 0,
     // The map's pixel ratio is fixed when it is made (section 7.3).
     styles: new PinStyles(
@@ -1325,6 +1341,14 @@ export function setPlaceNames(layer: BaseLayer, shown: boolean): void {
 
 export const layerDataVersion = (layer: BaseLayer): number => stateOf(layer).dataVersion;
 export const layerLookVersion = (layer: BaseLayer): number => stateOf(layer).lookVersion;
+export const layerBadgeVersion = (layer: BaseLayer): number => stateOf(layer).badgeVersion;
+export function enteringPins(layer: BaseLayer, time: number): Entering | undefined {
+  const state = stateOf(layer);
+  if (state.entering && (time - state.entering.at >= ENTER_FADE_MS || prefersReducedMotion()))
+    state.entering = undefined;
+  if (state.entering) state.entering.drawnAt = time;
+  return state.entering;
+}
 
 export const layerHovered = (layer: BaseLayer): FeatureLike | undefined => stateOf(layer).hovered;
 
@@ -1426,6 +1450,9 @@ export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins):
     prev.levelOf === indoor.levelOf ? nextPins : Array.from(new Set([...prevPins, ...nextPins]));
   let hiddenChanged = false;
   let badgeChanged = false;
+  const now = Date.now();
+  const shownNow = new Map<AtlasFeature, number>();
+  let latest = 0;
   for (let i = 0; i < affected.length; i++) {
     const feature = affected[i];
     if (feature === undefined) continue;
@@ -1434,15 +1461,21 @@ export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins):
     const beforeHidden = !prev.allLevels && before.hidden;
     const afterHidden = !indoor.allLevels && after.hidden;
     if (beforeHidden !== afterHidden) hiddenChanged = true;
+    const since = beforeHidden ? now : state.entering?.pins.get(feature);
+    if (!afterHidden && since !== undefined && now - since < ENTER_FADE_MS) {
+      shownNow.set(feature, since);
+      latest = Math.max(latest, since);
+    }
     if (!sameBadge(before.badge, after.badge)) badgeChanged = true;
-    if (hiddenChanged && badgeChanged) break;
   }
+  // Badges are drawn apart from the GL layer's kept lists, so a level change keeps those lists.
+  if (badgeChanged) state.badgeVersion += 1;
   if (hiddenChanged) {
-    if (badgeChanged) state.lookVersion += 1;
+    state.entering =
+      shownNow.size === 0 || prefersReducedMotion() ? undefined : { pins: shownNow, at: latest };
     recluster(layer);
   } else if (badgeChanged) {
     state.dataVersion += 1;
-    state.lookVersion += 1;
     layer.changed();
   }
 }
@@ -1680,6 +1713,15 @@ export function collapsePins(layer: BaseLayer): void {
 
 // What a hit test reads of a pin: a spread pin answers at its spot while it still eases there.
 export function hitStyles(layer: BaseLayer, pin: FeatureLike, resolution: number): Array<Style> {
+  const entering = stateOf(layer).entering;
+  if (
+    entering &&
+    layer instanceof ZoomFrozenLayer &&
+    layer.drawnByGl() &&
+    entering.drawnAt === entering.at &&
+    clusterFeatures(pin).every((member) => entering.pins.get(member) === entering.at)
+  )
+    return [];
   if (pinClusterOf(layer)?.spread?.leaders.has(pin) === true) {
     const styles = styleOf(stateOf(layer), pin);
     return Array.isArray(styles) ? styles : [styles];
@@ -1708,6 +1750,36 @@ export const baseStyles = (layer: BaseLayer, cluster: FeatureLike): Style | Arra
 
 export const hoverStyles = (layer: BaseLayer, cluster: FeatureLike): Style | Array<Style> =>
   styleOf(stateOf(layer), cluster);
+
+// The GL layer's kept lists draw each cluster without its level badge, which follows the drawn
+// levels and is drawn apart (gl/scene.ts).
+export const unbadgedStyles = (layer: BaseLayer, cluster: FeatureLike): Style | Array<Style> =>
+  styleOf(stateOf(layer), cluster, false, true, false);
+
+// A lone pin that has a floor, so it may carry a level badge.
+export function mayHaveBadge(layer: BaseLayer, cluster: FeatureLike): boolean {
+  const { members } = factsOf(cluster);
+  const [only] = members;
+  return (
+    members.length === 1 && only !== undefined && stateOf(layer).indoor.levelOf(only) !== undefined
+  );
+}
+
+// The level badge a lone indoor pin draws now, or undefined.
+export function levelBadgeStyle(layer: BaseLayer, cluster: FeatureLike): Style | undefined {
+  const state = stateOf(layer);
+  const { members } = factsOf(cluster);
+  const [only] = members;
+  if (members.length !== 1 || only === undefined) return undefined;
+  const { badge } = indoorShown(state.indoor, only);
+  if (badge === undefined) return undefined;
+  const selected = state.selected === only.id;
+  const styles = state.styles.pin(only.pinType, selected, false, badge, isFound(state, only.id));
+  return Array.isArray(styles) ? styles.at(-1) : undefined;
+}
+
+export const layerLevelOf = (layer: BaseLayer): IndoorPins["levelOf"] =>
+  stateOf(layer).indoor.levelOf;
 
 // The leader lines of an open spread, by the stand-in they lead from.
 export const spreadLeaders = (layer: BaseLayer): ReadonlyMap<FeatureLike, ReadonlyArray<Style>> =>

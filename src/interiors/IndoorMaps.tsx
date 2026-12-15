@@ -188,7 +188,7 @@ export function IndoorMaps(props: {
       );
     // The overlay gets every plan it may draw and applies the zoom limits on each frame, so a plan
     // appears during a zoom, not after it; the pins hide by the plans drawn once the view settles.
-    overlay.show(levelsOf(drawnBy(index, asked, true, true, on, hidden)), focus?.id);
+    overlay.show(levelsOf(drawnBy(index, asked, true, true, on, hidden)), focus?.id, asked?.id);
     const nextShown = levelsOf(drawnBy(index, asked, caves, buildings, on, hidden));
     setShownLevels((shown) =>
       shown.size === nextShown.size &&
