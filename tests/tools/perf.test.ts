@@ -1,5 +1,7 @@
-import { expect, it } from "vitest";
-import { countPopIns } from "../../tools/perf/popin.ts";
+import { expect, it, vi } from "vitest";
+import { SpriteWriter } from "../../src/map/gl/instances.ts";
+import { MASK_FADE, MASK_GLIDE, MASK_HIDDEN } from "../../src/map/gl/backend.ts";
+import { countPopIns, installPopIn, type Frame } from "../../tools/perf/popin.ts";
 import { type Result, summarise, workCounters } from "../../tools/perf/scenarios.ts";
 import { frameStats, layoutShiftScore } from "../../tools/perf/stats.ts";
 
@@ -126,4 +128,47 @@ it("resets every work counter on navigation, regardless of whether it grew", () 
   const after = { NavigationStart: 2, LayoutCount: 2, RecalcStyleCount: 8 };
   expect(workCounters(before, after)).toMatchObject({ layouts: 2, styleRecalcs: 8 });
   expect(workCounters(before, { ...after, NavigationStart: 1 }).styleRecalcs).toBe(1);
+});
+
+it("reads GL draw ranges and masks, including a fade interrupted by a glide", () => {
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("document", { timeline: { currentTime: 12 } });
+  vi.stubGlobal("CanvasRenderingContext2D", class {});
+  try {
+    installPopIn();
+    const frames: Frame[] = [];
+    const state = window.__atlasPopIn!;
+    Reflect.set(state, "frames", frames);
+    const probe = state.gl!;
+    const writer = new SpriteWriter(true);
+    const sprite = { left: -8, top: -8, width: 16, height: 16, x: 0, y: 0, page: 0, opacity: 1 };
+    for (let i = 0; i < 5; i++) writer.push(i * 20, 0, sprite, i, 0, 0);
+    const buffer = { kind: "glide" as const, count: 5, bytes: writer.bytes().byteLength };
+    probe.upload(buffer, writer.bytes());
+    const mask = { owners: 5 };
+    probe.mask(mask, new Uint8Array([0, MASK_HIDDEN, MASK_FADE, MASK_GLIDE, 0]));
+    probe.frame(
+      { width: 400, height: 400, centre: [0, 0], pixelRatio: 2, resolution: 1, rotation: 0 },
+      [
+        {
+          buffer,
+          mask,
+          first: 1,
+          count: 3,
+          t: 0.5,
+          opacity: 1,
+          snap: false,
+          glideHides: true,
+          fade: 0.5,
+        },
+      ],
+      0,
+      MASK_FADE,
+      MASK_GLIDE,
+      MASK_HIDDEN,
+    );
+    expect(frames[0]?.sprites).toEqual([{ x: 240, y: 200, w: 16, h: 16, fading: true }]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

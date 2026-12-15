@@ -6,11 +6,23 @@ import { afterEach, expect, test, vi } from "vitest";
 import { InteriorId, type InteriorIndex } from "../../src/data/schema.ts";
 import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
 import { createIndoorOverlay } from "../../src/interiors/overlay.ts";
-import { createFeatureLayer, setLayerIndoor } from "../../src/map/features.ts";
+import { pinAt } from "../../src/map/selection.ts";
+import {
+  createFeatureLayer,
+  drawnClusters,
+  setLayerHover,
+  setLayerIndoor,
+  setLayerSplitResolution,
+  pinClusterSource,
+  setLayerProgress,
+} from "../../src/map/features.ts";
 import { attachGlPins, glPinsLayer } from "../../src/map/gl/attach.ts";
 import { ENTER_FADE_MS } from "../../src/map/gl/scene.ts";
 import { PLAN_FADE_MS } from "../../src/map/gl/plans.ts";
 import { GL_DRAWS_PINS } from "../../src/map/zoom-frozen-layer.ts";
+import i18next from "i18next";
+import { EMPTY_ALIASES } from "../../src/state/feature-progress.ts";
+import { EMPTY_PROGRESS, featureProgressKey } from "../../src/state/progress-model.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
@@ -85,13 +97,18 @@ const LEVELS = new Map([
   [id("house"), 0],
 ]);
 
-const mount = (layers: ReadonlyArray<BaseLayer>, gl: boolean, resolution: number) => {
+const mount = (
+  layers: ReadonlyArray<BaseLayer>,
+  gl: boolean,
+  resolution: number,
+  pixelRatio = 1,
+) => {
   const target = document.createElement("div");
   target.style.cssText = `width:${WIDTH}px;height:${HEIGHT}px;position:absolute;left:0;top:0`;
   document.body.append(target);
   const map = new OlMap({
     target,
-    pixelRatio: 1,
+    pixelRatio,
     controls: [],
     interactions: [],
     layers: [...layers],
@@ -104,9 +121,9 @@ const mount = (layers: ReadonlyArray<BaseLayer>, gl: boolean, resolution: number
   return entry;
 };
 
-const plansOn = (gl: boolean, resolution = 0.125, plans = PLANS()) => {
+const plansOn = (gl: boolean, resolution = 0.125, plans = PLANS(), pixelRatio = 1) => {
   const overlay = createIndoorOverlay(plans, "", 0.0625);
-  const mountedMap = mount([overlay.layer], gl, resolution);
+  const mountedMap = mount([overlay.layer], gl, resolution, pixelRatio);
   overlay.show(LEVELS, id("house"));
   return { ...mountedMap, overlay };
 };
@@ -162,9 +179,13 @@ const settled = async (one: ReturnType<typeof plansOn>, other: ReturnType<typeof
 };
 
 test("the GL layer draws the indoor plans the canvas draws, a turned house over a cave, with its shade", async () => {
-  for (const resolution of [0.125, 0.1875]) {
-    const gl = plansOn(true, resolution);
-    const canvas = plansOn(false, resolution);
+  for (const [resolution, ratio] of [
+    [0.125, 1],
+    [0.1875, 1],
+    [0.1875, 2],
+  ] as const) {
+    const gl = plansOn(true, resolution, PLANS(), ratio);
+    const canvas = plansOn(false, resolution, PLANS(), ratio);
     expect(gl.map.get(GL_DRAWS_PINS)).toBe(true);
     expect(glPinsLayer(canvas.map)).toBeUndefined();
     await settled(gl, canvas);
@@ -175,6 +196,11 @@ test("the GL layer draws the indoor plans the canvas draws, a turned house over 
     const { plans } = glPinsLayer(gl.map)!.stats();
     expect(plans.textures).toBe(2);
     expect(plans.bytes).toBeGreaterThan(0);
+    for (const each of [gl, canvas]) each.overlay.show(LEVELS, id("cave"));
+    await expect
+      .poll(() => alphaAt(pixels(gl.map, gl.target), WIDTH / 2 - 21 / resolution, HEIGHT / 2))
+      .toBeGreaterThan(0);
+    await settled(gl, canvas);
   }
 });
 
@@ -278,6 +304,30 @@ test("a level change redraws the level badges and fades in the pins it shows, ne
   }
   expect(scene.stats().listsMade).toBe(lists);
   expect(scene.stats().badgesMade).toBeGreaterThan(badges);
+  const beforeProgress = scene.stats().badgesMade;
+  for (const layer of [glLayer, canvasLayer])
+    setLayerProgress(
+      layer,
+      {
+        ...EMPTY_PROGRESS,
+        entries: { [featureProgressKey(c.id)]: { manual: { source: "manual", state: "found" } } },
+      },
+      EMPTY_ALIASES,
+      false,
+    );
+  same();
+  expect(scene.stats().badgesMade).toBeGreaterThan(beforeProgress);
+  const beforeLanguage = scene.stats().badgesMade;
+  const original = i18next.language;
+  try {
+    i18next.language = "ar";
+    canvasLayer.changed();
+    same();
+    expect(scene.stats().badgesMade).toBeGreaterThan(beforeLanguage);
+  } finally {
+    i18next.language = original;
+    canvasLayer.changed();
+  }
 
   for (const layer of [glLayer, canvasLayer])
     setLayerIndoor(layer, { levelOf, shown: new Map([["house", 0]]) });
@@ -291,4 +341,184 @@ test("a level change redraws the level badges and fades in the pins it shows, ne
   await wait(ENTER_FADE_MS + 50);
   expect(alphaAt(pixels(gl.map, gl.target), ...at(b))).toBe(255);
   same();
+});
+
+test("a cold chosen plan appears whole while an ordinary late picture fades and a zoom can reverse it", async () => {
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const { map, target, overlay } = plansOn(true);
+  overlay.show(LEVELS, id("house"), id("house"));
+  await expect.poll(() => glPinsLayer(map)!.stats().plans.textures).toBe(2);
+  const alpha = (x: number) =>
+    alphaAt(pixels(map, target), WIDTH / 2 + x / map.getView().getResolution()!, HEIGHT / 2);
+  expect(alpha(10)).toBe(217);
+  expect(alpha(-8)).toBe(0);
+  now += PLAN_FADE_MS / 2;
+  expect(alpha(-8)).toBeCloseTo(191, 0);
+  map.getView().beginInteraction();
+  map.getView().setResolution(1.6);
+  expect(alpha(-8)).toBeCloseTo(191, 0);
+  now += PLAN_FADE_MS / 2;
+  expect(alpha(-8)).toBeCloseTo(48, 0);
+  map.getView().setResolution(1.4);
+  expect(alpha(-8)).toBeCloseTo(48, 0);
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  expect(alpha(-8)).toBe(255);
+  map.getView().endInteraction(0);
+});
+
+test("a shared picture loads once, and a hidden overlay cancels its outstanding fetch", async () => {
+  const plans = index(
+    ["house", "other"].map((name, i) =>
+      interior(name, [square(name + ".1", i * 12, 12, 5, "#c08040")]),
+    ),
+  );
+  const fetches = vi.spyOn(window, "fetch").mockImplementation(
+    (_url, options) =>
+      new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener("abort", () =>
+          reject(new DOMException("aborted", "AbortError")),
+        );
+      }),
+  );
+  const { map, overlay } = plansOn(true, 0.125, plans);
+  overlay.show(
+    new Map([
+      [id("house"), 0],
+      [id("other"), 0],
+    ]),
+    undefined,
+  );
+  map.renderSync();
+  expect(fetches).toHaveBeenCalledTimes(1);
+  overlay.layer.setVisible(false);
+  map.renderSync();
+  expect(fetches.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+});
+
+test("a transparent arrival takes no hit and hover, another level change and reduced motion respect its fade", async () => {
+  const art = await pinArtSet(["NoticeBoard"]);
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const a = feature("a", "NoticeBoard", -50, 0);
+  const b = feature("b", "NoticeBoard", 50, 0);
+  const layer = createFeatureLayer([a, b], DEFAULT, art);
+  const levelOf = (pin: AtlasFeature) => ({
+    plan: pin.id,
+    building: true,
+    unpictured: false,
+    levelNumbers: [1, 2],
+    level: 1,
+    number: 2,
+    place: "above" as const,
+  });
+  const show = (one: number, two: number) =>
+    setLayerIndoor(layer, {
+      levelOf,
+      shown: new Map([
+        [a.id, one],
+        [b.id, two],
+      ]),
+    });
+  show(0, 0);
+  const { map, target } = mount([layer], true, 1);
+  const alpha = (x: number) => alphaAt(pixels(map, target), WIDTH / 2 + x + 7, HEIGHT / 2);
+  show(1, 0);
+  expect(alpha(-50)).toBe(0);
+  expect(pinAt(map, [WIDTH / 2 - 50, HEIGHT / 2])).toBeUndefined();
+  now += ENTER_FADE_MS / 4;
+  expect(alpha(-50)).toBeCloseTo(64, 0);
+  expect(pinAt(map, [WIDTH / 2 - 50, HEIGHT / 2])).toBeDefined();
+  setLayerHover(layer, drawnClusters(layer)[0]);
+  expect(alpha(-50)).toBeLessThan(150);
+  setLayerHover(layer, undefined);
+  show(1, 1);
+  expect(alpha(-50)).toBeGreaterThan(50);
+  expect(alpha(-50)).toBeLessThan(80);
+  expect(alpha(50)).toBe(0);
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  expect(alpha(-50)).toBe(255);
+  expect(alpha(50)).toBe(255);
+});
+
+test("a zoom splitting a newly shown group does not reveal its gliding pins at full opacity", async () => {
+  const art = await pinArtSet(["NoticeBoard"]);
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const layer = createFeatureLayer(
+    [-12, 12].map((x) => feature(String(x), "NoticeBoard", x, 0)),
+    DEFAULT,
+    art,
+  );
+  setLayerSplitResolution(layer, 0.5);
+  const levelOf = () => ({
+    plan: "house",
+    building: true,
+    unpictured: false,
+    levelNumbers: [1, 2],
+    level: 1,
+    number: 2,
+    place: "above" as const,
+  });
+  const show = (level: number) =>
+    setLayerIndoor(layer, { levelOf, shown: new Map([["house", level]]) });
+  show(0);
+  const { map, target } = mount([layer], true, 1);
+  show(1);
+  map.renderSync();
+  now += ENTER_FADE_MS / 5;
+  map.getView().setResolution(0.5);
+  const data = pixels(map, target);
+  expect(pinClusterSource(layer)?.motion?.glides).toHaveLength(2);
+  expect(inked(data)).toBeGreaterThan(0);
+  expect(
+    data.reduce((peak, channel, i) => (i % 4 === 3 ? Math.max(peak, channel) : peak), 0),
+  ).toBeLessThan(130);
+});
+
+test("a joined cave level replaces its pieces, and the chosen next level draws immediately", async () => {
+  const cave = index([
+    cavePiece("cave", { ...square("cave_1", 0, 12, 0, "#ff0000"), level: 0 }),
+    cavePiece("east", { ...square("cave_2", 3, 12, 0, "#ff0000"), level: 0 }),
+    cavePiece("upper", { ...square("cave_3", 0, 12, 5, "#0000ff"), level: 1 }),
+  ]);
+  const plans: InteriorIndex = {
+    ...cave,
+    levelImages: [
+      {
+        interior: id("cave"),
+        level: 0,
+        image: { path: gridPicture(96, "#00ff00"), width: 96, height: 96 },
+        centre: cave.interiors[0]!.floors[0]!.centre,
+        metresPerPixel: 0.125,
+      },
+    ],
+  };
+  vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  const { map, target, overlay } = plansOn(true, 0.125, plans);
+  const centre = () => {
+    const at = (WIDTH * (HEIGHT / 2 + 8) + WIDTH / 2 + 8) * 4;
+    return [...pixels(map, target).slice(at, at + 4)];
+  };
+  const show = (level: number) =>
+    overlay.show(new Map([[id("cave"), level]]), undefined, id("cave"));
+  show(0);
+  await expect.poll(centre).toEqual([0, 255, 0, 255]);
+  expect(glPinsLayer(map)!.stats().plans.drawn).toBe(1);
+  show(1);
+  await expect.poll(centre).toEqual([0, 0, 255, 255]);
+  show(0);
+  expect(centre()).toEqual([0, 255, 0, 255]);
+  overlay.show(new Map(), undefined);
+  expect(centre()).toEqual([0, 0, 0, 0]);
+});
+
+test("the canvas and GL include a cave at its exact upper resolution limit", async () => {
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  for (const gl of [true, false]) {
+    const { map, target } = plansOn(gl, 1.5);
+    await expect.poll(() => inked(pixels(map, target))).toBeGreaterThan(100);
+    map.getView().setResolution(1.501);
+    expect(inked(pixels(map, target))).toBe(0);
+  }
 });

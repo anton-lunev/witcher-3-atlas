@@ -18,6 +18,7 @@ import {
   pinInkBox,
   pinsNear,
 } from "../map/features.ts";
+import { prefersReducedMotion } from "../map/motion.ts";
 import { OBJECTIVE_LAYER_Z } from "../map/layer-order.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
@@ -364,13 +365,16 @@ export function createObjectiveLayer(
     const fading = entering.get(layer);
     if (fading === undefined) return;
     const now = Date.now();
-    if (Array.from(fading.values()).every(({ at }) => now - at >= MARKER_FADE_MS))
+    if (
+      prefersReducedMotion() ||
+      Array.from(fading.values()).every(({ at }) => now - at >= MARKER_FADE_MS)
+    )
       entering.delete(layer);
     layer.changed();
   });
   if (art !== undefined) layerArt.set(layer, art);
   watchNudgeFrames(layer);
-  markerKeys.set(layer, markers.map(markerKey).join(";"));
+  if (markers.length > 0) markerKeys.set(layer, markerSet(markers));
   return layer;
 }
 
@@ -418,11 +422,11 @@ export function setObjectiveMarkers(
   const source = layer.getSource();
   if (source === null) return;
   // The region hands over equal markers on every render; skip clearing and rebuilding when unchanged.
-  const keys = markers.map(markerKey);
-  const key = keys.join(";");
+  const key = markers.map(markerKey).join(";");
   const before = markerKeys.get(layer);
-  if (before === key) return;
-  markerKeys.set(layer, key);
+  if ((before?.key ?? "") === key) return;
+  const next = markerSet(markers, key);
+  markerKeys.set(layer, next);
   const features = markers.map(featureOf);
   // A page's first markers stand at once; an indoor one shown later came with a level change. A
   // fade under way goes on through the next change, whose features are new.
@@ -430,13 +434,13 @@ export function setObjectiveMarkers(
   const started = new Map<string, number>();
   for (const { key: was, at } of entering.get(layer)?.values() ?? [])
     if (now - at < MARKER_FADE_MS) started.set(was, at);
-  const known = new Set(before?.split(";"));
   const fading = new Map<FeatureLike, { readonly key: string; readonly at: number }>();
   features.forEach((feature, at) => {
-    const own = keys[at] ?? "";
+    const own = next.ids[at];
+    if (own === undefined) return;
     const since =
       started.get(own) ??
-      (before !== undefined && markers[at]?.floorId !== undefined && !known.has(own)
+      (before !== undefined && markers[at]?.floorId !== undefined && !before.known.has(own)
         ? now
         : undefined);
     if (since !== undefined) fading.set(feature, { key: own, at: since });
@@ -466,13 +470,24 @@ function fadedIn(
 ): Style | Array<Style> | undefined {
   const fade = entering.get(layer)?.get(feature);
   if (styles === undefined || fade === undefined) return styles;
+  if (prefersReducedMotion()) {
+    entering.delete(layer);
+    return styles;
+  }
   const step = Math.ceil((Math.max(0, Date.now() - fade.at) / MARKER_FADE_MS) * FADE_STEPS);
   if (step >= FADE_STEPS) return styles;
   return [styles].flat().map((style) => fadedStyle(style, Math.max(step, 1) / FADE_STEPS));
 }
 
-// Icon.clone() would load a canvas icon again by its uid, so the copy is built from its parts; an
-// area's fill and outline stay whole.
+function fadeColour(paint: Fill | Stroke | undefined, alpha: number): void {
+  const colour = paint?.getColor();
+  if (!paint || !(typeof colour === "string" || Array.isArray(colour))) return;
+  const rgba = asArray(colour).slice();
+  rgba[3] = (rgba[3] ?? 1) * alpha;
+  paint.setColor(rgba);
+}
+
+// Icon.clone() would load a canvas icon again by its uid.
 function fadedStyle(style: Style, alpha: number): Style {
   let copies = fadedStyles.get(style);
   if (copies === undefined) {
@@ -494,16 +509,19 @@ function fadedStyle(style: Style, alpha: number): Style {
             scale: image.getScale(),
             rotation: image.getRotation(),
             rotateWithView: image.getRotateWithView(),
-            displacement: image.getDisplacement(),
             declutterMode: image.getDeclutterMode(),
             opacity,
           })
         : image?.clone();
     faded?.setOpacity(opacity);
+    const fill = style.getFill()?.clone();
+    const stroke = style.getStroke()?.clone();
+    fadeColour(fill, alpha);
+    fadeColour(stroke, alpha);
     copy = new Style({
       geometry: style.getGeometry() ?? undefined,
-      fill: style.getFill() ?? undefined,
-      stroke: style.getStroke() ?? undefined,
+      fill,
+      stroke,
       zIndex: style.getZIndex(),
       ...(faded === undefined ? {} : { image: faded }),
     });
@@ -512,7 +530,15 @@ function fadedStyle(style: Style, alpha: number): Style {
   return copy;
 }
 
-const markerKeys = new WeakMap<VectorLayer<VectorSource>, string>();
+// A badge or progress change repaints an existing marker without restarting its fade.
+function markerSet(markers: ReadonlyArray<Marker>, key = markers.map(markerKey).join(";")) {
+  const ids = markers.map(({ quest, floorId, source, kind, position, radius }) =>
+    [quest, floorId, source, kind, position.x, position.y, radius].join("|"),
+  );
+  return { key, ids, known: new Set(ids) };
+}
+
+const markerKeys = new WeakMap<VectorLayer<VectorSource>, ReturnType<typeof markerSet>>();
 const markerKey = ({
   quest,
   floorId,

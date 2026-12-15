@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type Browser, chromium, type Page } from "playwright";
+import type { PinReader } from "../../src/map/gl/scene.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { DESKTOP, showDenseFilters } from "./scenarios.ts";
@@ -97,7 +98,25 @@ async function open(build: Build, view: View): Promise<Page> {
 const probe = (page: Page): Promise<Array<Spot>> =>
   page.evaluate(() => {
     const read: unknown = Reflect.get(window, "__atlasPinsProbe");
-    return typeof read === "function" ? (read() as Array<Spot>) : [];
+    const spots: PinReader = (map, clusters, pointOf, clusterFeatures) => {
+      if (!map) return [];
+      return clusters.flatMap((cluster) => {
+        const at = pointOf(cluster);
+        if (!at) return [];
+        const [x, y] = map.getPixelFromCoordinate([...at]) ?? [];
+        if (x === undefined || y === undefined) return [];
+        const members = clusterFeatures(cluster);
+        return [
+          {
+            x,
+            y,
+            count: members.length,
+            mixed: new Set(members.map((pin) => pin.pinType)).size > 1,
+          },
+        ];
+      });
+    };
+    return typeof read === "function" ? (read(spots) as Array<Spot>) : [];
   });
 
 const centre = { x: DESKTOP.width / 2 + 200, y: DESKTOP.height / 2 };

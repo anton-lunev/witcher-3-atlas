@@ -16,7 +16,8 @@ export const MAX_PAGES = 4;
 // The mask texture's row length, in owners.
 export const MASK_WIDTH = 4096;
 // An owner's mask byte: drawn, fading in, hidden while a glide runs, or hidden (the hovered cluster).
-export const MASK_FADE = 64;
+// Bytes 1 through 127 carry the head start of a fade already running at the next level change.
+export const MASK_FADE = 1;
 export const MASK_GLIDE = 128;
 export const MASK_HIDDEN = 255;
 
@@ -46,8 +47,19 @@ export interface Draw {
   readonly mask?: GpuMask | undefined;
   // Whether owners marked MASK_GLIDE are hidden in this frame.
   readonly glideHides?: boolean;
-  // The opacity of owners marked MASK_FADE.
+  // Base opacity for fading owners, or the whole sprite draw without a mask.
   readonly fade?: number;
+}
+
+// Non-square mip levels can keep one side at a single texel for several halvings.
+export function mipBytes(width: number, height: number): number {
+  let bytes = 0;
+  for (;;) {
+    bytes += width * height * 4;
+    if (width === 1 && height === 1) return bytes;
+    width = Math.max(1, Math.floor(width / 2));
+    height = Math.max(1, Math.floor(height / 2));
+  }
 }
 
 export interface GpuTexture {
@@ -79,6 +91,26 @@ export interface ViewUniforms {
   readonly pixelRatio: number;
 }
 
+// Only the harness installs a reader. It sees the same masks and buffers as the shader.
+export interface GlProbe {
+  upload(buffer: GpuBuffer, bytes: Uint8Array): void;
+  mask(mask: GpuMask, flags: Uint8Array): void;
+  frame(
+    view: ViewUniforms,
+    draws: ReadonlyArray<Draw>,
+    renderBuffer: number,
+    fade: number,
+    glide: number,
+    hidden: number,
+  ): void;
+}
+
+declare global {
+  interface Window {
+    __atlasPopIn?: { gl?: GlProbe };
+  }
+}
+
 export interface SpriteBackend {
   readonly canvas: HTMLCanvasElement;
   // Bumped when a lost context comes back: every buffer, mask and page made before is gone.
@@ -92,7 +124,8 @@ export interface SpriteBackend {
   writeMask(mask: GpuMask, flags: Uint8Array): void;
   deleteMask(mask: GpuMask): void;
   // Mipmapped, for pictures drawn smaller than their texels.
-  createTexture(source: TexelSource): GpuTexture | undefined;
+  createTexture(width: number, height: number): GpuTexture | undefined;
+  uploadRows(texture: GpuTexture, source: TexelSource, first: number, rows: number): void;
   deleteTexture(texture: GpuTexture): void;
   draw(view: ViewUniforms, draws: ReadonlyArray<Draw | PictureDraw>): void;
   isLost(): boolean;

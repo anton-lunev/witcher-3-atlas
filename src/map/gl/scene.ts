@@ -19,6 +19,7 @@ import {
   drawnClusters,
   type Entering,
   enteringPins,
+  ENTER_FADE_MS,
   frameGlides,
   hoverStyles,
   layerBadgeVersion,
@@ -28,11 +29,11 @@ import {
   levelBadgeStyle,
   mayHaveBadge,
   pinArtEpoch,
+  PIN_RENDER_BUFFER,
   pinClusterSource,
   type PinClusterSource,
   spreadLeaders,
   unbadgedStyles,
-  PIN_RENDER_BUFFER,
 } from "../features.ts";
 import { drain, type Gradual, SLICE_ITEMS } from "../gradual.ts";
 import {
@@ -58,13 +59,7 @@ import {
 } from "./backend.ts";
 import { whenIdle } from "./idle.ts";
 import { GlNames } from "./names.ts";
-import {
-  LineWriter,
-  readSprites,
-  type SpriteAt,
-  SpriteWriter,
-  type Template,
-} from "./instances.ts";
+import { LineWriter, SpriteWriter, type Template } from "./instances.ts";
 import { PlanPictures, type PlanStats } from "./plans.ts";
 import { WebGl2Backend } from "./webgl2.ts";
 
@@ -76,8 +71,7 @@ const OTHER_SET = 100;
 // Steps and glide plans are prepared ahead within this many octaves of the step drawn now: one
 // zoom button press, or a few wheel notches.
 const AHEAD_OCTAVES = 1;
-// docs/ui.md, 6.17: pins a level change shows fade in, as the plans do at their limits.
-export const ENTER_FADE_MS = 150;
+export { ENTER_FADE_MS };
 
 type PinLayer = ZoomFrozenLayer<FeatureLike>;
 type Glides = PinMotion["glides"];
@@ -91,10 +85,8 @@ interface Range {
 
 // The level badges of a list or a glide, which follow the levels drawn and so change without it.
 interface Badges {
-  readonly key: string;
   readonly buffer: GpuBuffer;
   readonly ranges: ReadonlyArray<Range>;
-  readonly sprites: ReadonlyArray<SpriteAt> | undefined;
 }
 
 interface Built {
@@ -105,9 +97,9 @@ interface Built {
   readonly step: number | undefined;
   readonly buffer: GpuBuffer;
   readonly ranges: ReadonlyArray<Range>;
-  readonly sprites: ReadonlyArray<SpriteAt> | undefined;
   // The lone indoor pins of the list, by their place in it, for the levels of `levelOf`.
   indoor: { readonly levelOf: unknown; readonly owners: ReadonlyArray<number> } | undefined;
+  badgeKey?: number;
   badges: Badges | undefined;
 }
 
@@ -118,9 +110,9 @@ interface GlideBuilt {
   readonly list: ReadonlyArray<FeatureLike>;
   readonly from: number | undefined;
   readonly buffer: GpuBuffer;
+  badgeKey?: number;
   // One byte per owner of `list`: MASK_GLIDE for the clusters that show once the glide lands.
   readonly flags: Uint8Array;
-  readonly sprites: ReadonlyArray<SpriteAt> | undefined;
   badges: Badges | undefined;
 }
 
@@ -128,7 +120,6 @@ interface Small {
   readonly of: unknown;
   readonly key: string;
   readonly buffer: GpuBuffer;
-  readonly sprites: ReadonlyArray<SpriteAt> | undefined;
 }
 
 interface Entry {
@@ -137,10 +128,15 @@ interface Entry {
   readonly built: Map<ReadonlyArray<FeatureLike>, Built>;
   readonly glides: Map<Glides, GlideBuilt>;
   mask: GpuMask;
+  glideMask?: { mask: GpuMask; of: Entering; glides: Glides };
   masked: { list: unknown; glides: unknown; hovered: unknown; entering: unknown } | undefined;
   // The clusters of a list made only of pins a level change showed, while they fade in.
   entered:
-    | { readonly list: unknown; readonly of: Entering; readonly owners: ReadonlyArray<number> }
+    | {
+        readonly list: unknown;
+        readonly of: Entering;
+        readonly owners: ReadonlyMap<number, number>;
+      }
     | undefined;
   hover: Small | undefined;
   lines: Small | undefined;
@@ -204,20 +200,12 @@ const distance = (step: number | undefined, current: number | undefined): number
       : Number.POSITIVE_INFINITY
     : Math.abs(Math.log2(step / current));
 
-interface PopInFrame {
-  readonly time: number;
-  readonly sprites: Array<{ x: number; y: number; w: number; h: number; fading?: true }>;
-  readonly tiles: Array<unknown>;
-  readonly width: number;
-  readonly height: number;
-}
-
-const popInFrames = (): Array<PopInFrame> | undefined => {
-  const state: unknown = Reflect.get(window, "__atlasPopIn");
-  if (typeof state !== "object" || state === null) return undefined;
-  const frames: unknown = Reflect.get(state, "frames");
-  return Array.isArray(frames) ? (frames as Array<PopInFrame>) : undefined;
-};
+export type PinReader = (
+  map: OlMap | null,
+  clusters: ReadonlyArray<FeatureLike>,
+  point: typeof pointOf,
+  members: typeof clusterFeatures,
+) => unknown;
 
 // One canvas keeps every pin layer in the same frame during a throw (docs/ui.md 7.2).
 export class GlPinsLayer extends Layer {
@@ -228,8 +216,6 @@ export class GlPinsLayer extends Layer {
   readonly #styles = new WeakMap<FeatureLike, { stamp: string; styles: ReadonlyArray<Style> }>();
   readonly #waiting = new Map<ImageStyle, () => void>();
   #failed = false;
-  // Kept only for the perf harness's pop-in counter.
-  readonly #probe = Reflect.has(window, "__atlasPopIn");
   #pixelRatio = 1;
   #bytes = 0;
   #loads = 0;
@@ -269,38 +255,22 @@ export class GlPinsLayer extends Layer {
       writeMask: (mask, flags) => this.#backend.writeMask(mask, flags),
       deleteMask: (mask) => this.#backend.deleteMask(mask),
       templateKey: () => this.#templateKey(),
-      probe: this.#probe,
     });
     // The perf harness's screenshots (tools/perf/gl-shots.ts) hover and click pins it lists and
     // read what the layer keeps on the card.
     if (Reflect.has(window, "__atlasPinsProbe"))
-      Reflect.set(window, "__atlasPinsProbe", () => this.#spots());
+      Reflect.set(window, "__atlasPinsProbe", (read: PinReader) =>
+        read(
+          this.getMapInternal(),
+          [...this.#entries.values()].flatMap((entry) => entry.shown?.list ?? []),
+          pointOf,
+          clusterFeatures,
+        ),
+      );
     if (Reflect.has(window, "__atlasNamesProbe"))
       Reflect.set(window, "__atlasNamesProbe", this.#nameBoxes);
     if (Reflect.has(window, "__atlasGlStats"))
       Reflect.set(window, "__atlasGlStats", () => this.stats());
-  }
-
-  #spots(): Array<{ x: number; y: number; count: number; mixed: boolean }> {
-    const map = this.getMapInternal();
-    if (map === null) return [];
-    return [...this.#entries.values()].flatMap((entry) =>
-      (entry.shown?.list ?? []).flatMap((cluster) => {
-        const at = pointOf(cluster);
-        const pixel = at === undefined ? null : map.getPixelFromCoordinate([at[0], at[1]]);
-        const [x, y] = pixel ?? [];
-        return x === undefined || y === undefined
-          ? []
-          : [
-              {
-                x,
-                y,
-                count: clusterFeatures(cluster).length,
-                mixed: new Set(clusterFeatures(cluster).map((pin) => pin.pinType)).size > 1,
-              },
-            ];
-      }),
-    );
   }
 
   #cancelAhead(): void {
@@ -353,25 +323,31 @@ export class GlPinsLayer extends Layer {
       aheadMs: this.#aheadMs,
       badgesMade: this.#badgesMade,
       plans: this.#plans.stats(),
-      layers: [...this.#entries.values()].map((entry) => ({
-        steps: [...entry.built.values()]
-          .flatMap((built) =>
-            built.step === undefined || built.epoch !== entry.cluster.listEpoch ? [] : [built.step],
-          )
-          .toSorted((one, other) => one - other),
-        others: [...entry.built.values()].filter(
-          (built) => built.step !== undefined && built.epoch !== entry.cluster.listEpoch,
-        ).length,
-        live: [...entry.built.values()].filter((built) => built.step === undefined).length,
-        glides: entry.glides.size,
-        version: layerLookVersion(entry.layer),
-        epoch: entry.cluster.listEpoch,
-      })),
+      // Only browser tests inspect the individual steps behind the aggregate counters.
+      layers: import.meta.env.PROD
+        ? []
+        : [...this.#entries.values()].map((entry) => ({
+            steps: [...entry.built.values()]
+              .flatMap((built) =>
+                built.step === undefined || built.epoch !== entry.cluster.listEpoch
+                  ? []
+                  : [built.step],
+              )
+              .toSorted((one, other) => one - other),
+            others: [...entry.built.values()].filter(
+              (built) => built.step !== undefined && built.epoch !== entry.cluster.listEpoch,
+            ).length,
+            live: [...entry.built.values()].filter((built) => built.step === undefined).length,
+            glides: entry.glides.size,
+            version: layerLookVersion(entry.layer),
+            epoch: entry.cluster.listEpoch,
+          })),
     };
   }
 
   // Runs the work ahead to its end now; for tests.
   flushAhead(): void {
+    if (import.meta.env.PROD) return;
     const map = this.getMapInternal();
     if (map === null) return;
     this.#cancelAhead();
@@ -424,20 +400,15 @@ export class GlPinsLayer extends Layer {
     }
     for (const [layer, entry] of this.#entries)
       if (!states.some((state) => state.layer === layer)) this.#forget(entry);
-    const fading = layers.some(({ layer }) => this.#fading(layer, frameState.time) !== undefined);
-    if (gliding || fading) frameState.animate = true;
+    if (gliding) frameState.animate = true;
     if (moving || gliding) this.#cancelAhead();
     const pictures: Array<PictureDraw> = [];
     const indoor = frameState.layerStatesArray.find(
       (state) => state.layer.get("overlay") === INDOOR_OVERLAY,
     );
     const scene = indoor === undefined ? undefined : planScene(indoor.layer);
-    if (
-      indoor !== undefined &&
-      scene !== undefined &&
-      indoor.visible &&
-      this.#plans.frame(frameState, indoor, scene, moving, pictures)
-    )
+    if (indoor === undefined || scene === undefined || !indoor.visible) this.#plans.hide();
+    else if (this.#plans.frame(frameState, indoor, scene, moving, pictures))
       frameState.animate = true;
     // Idle labels share the pin atlas. Retry them once without speculative zoom steps.
     if (this.#nameOverflow && !moving) {
@@ -465,9 +436,7 @@ export class GlPinsLayer extends Layer {
       pins = 0;
     }
     if (!this.#trim()) return this.#fallback();
-    const nameSprites = new Map<GpuBuffer, ReadonlyArray<SpriteAt> | undefined>();
-    if (map.get(GL_DRAWS_NAMES) === true)
-      this.#names.frame(map, frameState, moving, draws, nameSprites);
+    if (map.get(GL_DRAWS_NAMES) === true) this.#names.frame(map, frameState, moving, draws);
     draws.push(...highlights);
     if (this.#nameOverflow) map.render();
     else if (this.#repackingNames && !moving && !gliding && !this.#names.busy())
@@ -485,7 +454,14 @@ export class GlPinsLayer extends Layer {
     } catch {
       return this.#fallback();
     }
-    if (this.#probe) this.#probeFrame(view, draws, nameSprites);
+    window.__atlasPopIn?.gl?.frame(
+      view,
+      draws,
+      PIN_RENDER_BUFFER,
+      MASK_FADE,
+      MASK_GLIDE,
+      MASK_HIDDEN,
+    );
     if (!this.#drawn && pins > 0) {
       this.#drawn = true;
       markMilestone("atlas:pins-drawn");
@@ -522,6 +498,7 @@ export class GlPinsLayer extends Layer {
     if (entry.hover !== undefined) this.#free(entry.hover.buffer);
     if (entry.lines !== undefined) this.#free(entry.lines.buffer);
     this.#backend.deleteMask(entry.mask);
+    if (entry.glideMask) this.#backend.deleteMask(entry.glideMask.mask);
     this.#entries.delete(entry.layer);
   }
 
@@ -591,7 +568,6 @@ export class GlPinsLayer extends Layer {
         step: entry.cluster.keptKey(list),
         buffer: this.#upload("static", made.bytes, made.count),
         ranges: made.ranges,
-        sprites: this.#probe ? readSprites(made.bytes, false) : undefined,
         indoor: undefined,
         badges: undefined,
       };
@@ -623,9 +599,11 @@ export class GlPinsLayer extends Layer {
     entry.gliding = glide;
     const hovered = layerHovered(layer);
     const at = hovered === undefined ? -1 : list.indexOf(hovered);
-    const entering = this.#fading(layer, frameState.time);
-    const entered = entering === undefined ? [] : this.#entered(entry, list, entering);
-    const masked = glide !== undefined || at >= 0 || entered.length > 0;
+    const entering = enteringPins(layer, frameState.time);
+    if (entering === undefined) entry.entered = undefined;
+    else frameState.animate = true;
+    const entered = entering === undefined ? undefined : this.#entered(entry, list, entering);
+    const masked = glide !== undefined || at >= 0 || (entered?.size ?? 0) > 0;
     const known = entry.masked;
     if (
       masked &&
@@ -635,9 +613,9 @@ export class GlPinsLayer extends Layer {
         known.entering !== entering)
     ) {
       let flags = glide?.flags;
-      if (at >= 0 || entered.length > 0) {
+      if (at >= 0 || entered?.size) {
         flags = flags === undefined ? padded(list.length) : flags.slice();
-        for (const owner of entered) if (flags[owner] === 0) flags[owner] = MASK_FADE;
+        for (const [owner, flag] of entered ?? []) if (flags[owner] === 0) flags[owner] = flag;
         if (at >= 0) flags[at] = MASK_HIDDEN;
       }
       this.#backend.writeMask(entry.mask, flags ?? padded(list.length));
@@ -653,7 +631,7 @@ export class GlPinsLayer extends Layer {
     const lines = this.#leaders(entry, key, frameState.viewState.resolution);
     if (lines !== undefined)
       draws.push({ buffer: lines.buffer, t: 1, opacity, composite, snap: false });
-    const badges = this.#listBadges(entry, built, key);
+    const badges = this.#listBadges(entry, built);
     const ranged: Draw = {
       buffer: built.buffer,
       t: 1,
@@ -662,7 +640,7 @@ export class GlPinsLayer extends Layer {
       snap: !moving,
       mask: masked ? entry.mask : undefined,
       glideHides: glide !== undefined && t < 1,
-      fade,
+      fade: masked ? fade : 1,
     };
     // Each z-index's pins, then its badges, as OpenLayers draws a z-index's styles together.
     const zs = [
@@ -689,20 +667,36 @@ export class GlPinsLayer extends Layer {
       this.#free(entry.hover.buffer);
       entry.hover = undefined;
     }
-    if (hover !== undefined)
-      draws.push({ buffer: hover.buffer, t: 1, opacity, composite, snap: !moving });
+    if (hover !== undefined) {
+      const flag = entered?.get(at);
+      const alpha =
+        flag === undefined ? 1 : Math.min(1, fade + (flag - MASK_FADE) / (MASK_GLIDE - MASK_FADE));
+      draws.push({ buffer: hover.buffer, t: 1, opacity, composite, snap: !moving, fade: alpha });
+    }
     if (glide !== undefined && t < 1) {
-      draws.push({ buffer: glide.buffer, t, opacity, snap: false });
-      const moved = this.#glideBadges(entry, glide, key);
-      if (moved !== undefined) draws.push({ buffer: moved.buffer, t, opacity, snap: false });
+      const mask = entering && this.#glideMask(entry, glide.glides, entering);
+      const draw = { t, opacity, snap: false, mask, fade };
+      draws.push({ buffer: glide.buffer, ...draw });
+      const moved = this.#glideBadges(entry, glide);
+      if (moved !== undefined) draws.push({ buffer: moved.buffer, ...draw });
+    } else if (entry.glideMask) {
+      this.#backend.deleteMask(entry.glideMask.mask);
+      delete entry.glideMask;
     }
     return built.buffer.count;
   }
 
-  // The pins a level change showed, while they fade in; undefined once faded.
-  #fading(layer: PinLayer, time: number): Entering | undefined {
-    const entering = enteringPins(layer);
-    return entering === undefined || time - entering.at >= ENTER_FADE_MS ? undefined : entering;
+  #glideMask(entry: Entry, glides: Glides, entering: Entering): GpuMask {
+    if (entry.glideMask?.of === entering && entry.glideMask.glides === glides)
+      return entry.glideMask.mask;
+    const mask = entry.glideMask?.mask ?? this.#backend.createMask();
+    const flags = padded(glides.length);
+    glides.forEach(({ feature }, index) => {
+      flags[index] = fadeFlag(feature, entering);
+    });
+    this.#backend.writeMask(mask, flags);
+    entry.glideMask = { mask, of: entering, glides };
+    return mask;
   }
 
   // The clusters of `list` made only of pins a level change showed: those fade in. A cluster that
@@ -711,26 +705,25 @@ export class GlPinsLayer extends Layer {
     entry: Entry,
     list: ReadonlyArray<FeatureLike>,
     entering: Entering,
-  ): ReadonlyArray<number> {
+  ): ReadonlyMap<number, number> {
     const known = entry.entered;
     if (known?.list === list && known.of === entering) return known.owners;
-    const owners: Array<number> = [];
-    for (let owner = 0; owner < list.length; owner++) {
-      const cluster = list[owner];
-      const members = cluster === undefined ? [] : clusterFeatures(cluster);
-      if (members.length > 0 && members.every((member) => entering.pins.has(member)))
-        owners.push(owner);
-    }
+    const owners = new Map<number, number>();
+    list.forEach((cluster, owner) => {
+      const flag = fadeFlag(cluster, entering);
+      if (flag) owners.set(owner, flag);
+    });
     entry.entered = { list, of: entering, owners };
     return owners;
   }
 
   // A list's level badges, made again only when the levels drawn change (setLayerIndoor), never the
   // list itself; only its lone indoor pins are looked at.
-  #listBadges(entry: Entry, built: Built, key: string): Badges | undefined {
+  #listBadges(entry: Entry, built: Built): Badges | undefined {
     const { layer } = entry;
-    const full = `${key}|${layerBadgeVersion(layer)}`;
-    if (built.badges?.key === full) return built.badges;
+    const full = layerBadgeVersion(layer);
+    if (built.badgeKey === full) return built.badges;
+    built.badgeKey = full;
     const levelOf = layerLevelOf(layer);
     if (built.indoor?.levelOf !== levelOf) {
       const owners: Array<number> = [];
@@ -765,38 +758,35 @@ export class GlPinsLayer extends Layer {
     if (made.count === 0) return undefined;
     this.#badgesMade += 1;
     built.badges = {
-      key: full,
       buffer: this.#upload("static", made.bytes, made.count),
       ranges: made.ranges,
-      sprites: this.#probe ? readSprites(made.bytes, false) : undefined,
     };
     return built.badges;
   }
 
-  #glideBadges(entry: Entry, glide: GlideBuilt, key: string): Badges | undefined {
+  #glideBadges(entry: Entry, glide: GlideBuilt): Badges | undefined {
     const { layer } = entry;
-    const full = `${key}|${layerBadgeVersion(layer)}`;
-    if (glide.badges?.key === full) return glide.badges;
+    const full = layerBadgeVersion(layer);
+    if (glide.badgeKey === full) return glide.badges;
+    glide.badgeKey = full;
     if (glide.badges !== undefined) this.#free(glide.badges.buffer);
     glide.badges = undefined;
     const writer = new SpriteWriter(true, 16);
-    for (const { feature, from, to } of glide.glides) {
+    for (const [index, { feature, from, to }] of glide.glides.entries()) {
       if (!mayHaveBadge(layer, feature)) continue;
       const image = levelBadgeStyle(layer, feature)?.getImage();
       const t = image == null ? undefined : this.#template(image);
       if (t === undefined) continue;
       const [fromX = 0, fromY = 0] = from;
       const [toX = 0, toY = 0] = to;
-      writer.push(toX, toY, t, 0, fromX, fromY);
+      writer.push(toX, toY, t, index, fromX, fromY);
     }
     if (writer.count === 0) return undefined;
     const bytes = writer.bytes();
     this.#badgesMade += 1;
     glide.badges = {
-      key: full,
       buffer: this.#upload("glide", bytes, writer.count),
       ranges: [],
-      sprites: this.#probe ? readSprites(bytes, true) : undefined,
     };
     return glide.badges;
   }
@@ -836,7 +826,7 @@ export class GlPinsLayer extends Layer {
       for (const style of styles) {
         const image = style.getImage();
         const t = image === null ? undefined : this.#template(image);
-        if (t !== undefined) writer.push(toX, toY, t, 0, fromX, fromY);
+        if (t !== undefined) writer.push(toX, toY, t, index, fromX, fromY);
       }
     }
     const flags = padded(list.length);
@@ -854,7 +844,6 @@ export class GlPinsLayer extends Layer {
       from,
       buffer: this.#upload("glide", bytes, writer.count),
       flags,
-      sprites: this.#probe ? readSprites(bytes, true) : undefined,
       badges: undefined,
     };
     entry.glides.set(motion.glides, made);
@@ -925,7 +914,6 @@ export class GlPinsLayer extends Layer {
       of: hovered,
       key,
       buffer: this.#upload("static", bytes, writer.count),
-      sprites: this.#probe ? readSprites(bytes, false) : undefined,
     };
     return entry.hover;
   }
@@ -978,7 +966,6 @@ export class GlPinsLayer extends Layer {
       of: leaders,
       key: full,
       buffer: this.#upload("line", writer.bytes(), writer.count),
-      sprites: undefined,
     };
     return entry.lines;
   }
@@ -1149,12 +1136,11 @@ export class GlPinsLayer extends Layer {
       step,
       buffer: this.#upload("static", made.bytes, made.count),
       ranges: made.ranges,
-      sprites: this.#probe ? readSprites(made.bytes, false) : undefined,
       indoor: undefined,
       badges: undefined,
     };
     entry.built.set(list, built);
-    this.#listBadges(entry, built, key);
+    this.#listBadges(entry, built);
     this.#trim();
   }
 
@@ -1211,84 +1197,6 @@ export class GlPinsLayer extends Layer {
     }
   }
 
-  // The perf harness's pop-in counter reads drawImage calls; the GL layer reports its sprites.
-  #probeFrame(
-    view: ViewUniforms,
-    draws: ReadonlyArray<Draw>,
-    names: ReadonlyMap<GpuBuffer, ReadonlyArray<SpriteAt> | undefined>,
-  ): void {
-    const frames = popInFrames();
-    if (frames === undefined) return;
-    const now = document.timeline.currentTime;
-    const time = typeof now === "number" ? now : performance.now();
-    let frame = frames.at(-1);
-    if (frame === undefined || frame.time !== time) {
-      frame = { time, sprites: [], tiles: [], width: view.width, height: view.height };
-      frames.push(frame);
-    }
-    const cos = Math.cos(view.rotation);
-    const sin = Math.sin(view.rotation);
-    const [cx, cy] = view.centre;
-    const scale = view.pixelRatio / view.resolution;
-    const flagsOf = new Map<GpuMask, Uint8Array | undefined>();
-    for (const entry of this.#entries.values()) {
-      const glide = entry.gliding;
-      const hovered = layerHovered(entry.layer);
-      const list = entry.shown?.list;
-      const at = hovered === undefined || list === undefined ? -1 : list.indexOf(hovered);
-      const entered = entry.entered?.list === list ? (entry.entered?.owners ?? []) : [];
-      const flags =
-        glide?.flags.slice() ??
-        (at >= 0 || entered.length > 0 ? padded(list?.length ?? 0) : undefined);
-      if (flags !== undefined)
-        for (const owner of entered) if (flags[owner] === 0) flags[owner] = MASK_FADE;
-      if (flags !== undefined && at >= 0) flags[at] = MASK_HIDDEN;
-      flagsOf.set(entry.mask, flags);
-    }
-    const sprites = new Map<GpuBuffer, ReadonlyArray<SpriteAt> | undefined>(names);
-    for (const entry of this.#entries.values()) {
-      for (const built of entry.built.values()) {
-        sprites.set(built.buffer, built.sprites);
-        if (built.badges !== undefined) sprites.set(built.badges.buffer, built.badges.sprites);
-      }
-      for (const glide of entry.glides.values()) {
-        sprites.set(glide.buffer, glide.sprites);
-        if (glide.badges !== undefined) sprites.set(glide.badges.buffer, glide.badges.sprites);
-      }
-      if (entry.hover !== undefined) sprites.set(entry.hover.buffer, entry.hover.sprites);
-    }
-    for (const draw of draws) {
-      const list = sprites.get(draw.buffer);
-      if (list === undefined) continue;
-      const flags = draw.mask === undefined ? undefined : flagsOf.get(draw.mask);
-      const first = draw.first ?? 0;
-      for (const sprite of list.slice(first, first + (draw.count ?? list.length))) {
-        const flag = flags?.[sprite.owner] ?? 0;
-        if (flag === MASK_HIDDEN || (flag === MASK_GLIDE && draw.glideHides === true)) continue;
-        const fading = flag === MASK_FADE && (draw.fade ?? 1) < 1;
-        const x = sprite.fromX + (sprite.x - sprite.fromX) * draw.t;
-        const y = sprite.fromY + (sprite.y - sprite.fromY) * draw.t;
-        const dx = x - cx;
-        const dy = y - cy;
-        const px = view.width / 2 + (cos * dx + sin * dy) * scale + sprite.left;
-        const py = view.height / 2 - (-sin * dx + cos * dy) * scale + sprite.top;
-        const w = sprite.width;
-        const h = sprite.height;
-        // Only what the canvas path would draw: the view and its render buffer.
-        const reach = PIN_RENDER_BUFFER * view.pixelRatio;
-        if (
-          px + w < -reach ||
-          py + h < -reach ||
-          px > view.width + reach ||
-          py > view.height + reach
-        )
-          continue;
-        if (w > 4 && h > 4 && w <= 96 && h <= 96 && w <= 2.2 * h)
-          frame.sprites.push({ x: px + w / 2, y: py + h / 2, w, h, ...(fading ? { fading } : {}) });
-      }
-    }
-  }
-
   #release(): void {
     this.#cancelAhead();
     this.#plans.release();
@@ -1305,6 +1213,18 @@ export class GlPinsLayer extends Layer {
     if (!this.#failed) this.#release();
     super.disposeInternal();
   }
+}
+
+function fadeFlag(cluster: FeatureLike, entering: Entering): number {
+  const members = clusterFeatures(cluster);
+  if (!members.length) return 0;
+  let since = entering.at;
+  for (const member of members) {
+    const at = entering.pins.get(member);
+    if (at === undefined) return 0;
+    since = Math.min(since, at);
+  }
+  return MASK_FADE + Math.floor(((entering.at - since) / ENTER_FADE_MS) * (MASK_GLIDE - MASK_FADE));
 }
 
 // Buckets by style z-index, lowest first, as one buffer and its runs.

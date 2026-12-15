@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { GlProbe, GpuBuffer, GpuMask } from "../../src/map/gl/backend.ts";
 import type { CDPSession, Page } from "playwright";
 
 // A pin that shows up away from the map's edges, where the frame before drew nothing near the spot
@@ -57,7 +58,114 @@ export function installPopIn(): void {
     }
     return id;
   };
-  const state: { frames: Array<Frame> | undefined } = { frames: undefined };
+  // Playwright serialises this function alone, so the GL reader lives inside it.
+  interface SpriteAt {
+    readonly x: number;
+    readonly y: number;
+    readonly fromX: number;
+    readonly fromY: number;
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+    readonly owner: number;
+  }
+
+  function readSprites(bytes: Uint8Array, glide: boolean, stride: number): Array<SpriteAt> {
+    const copy = bytes.slice();
+    const f32 = new Float32Array(copy.buffer);
+    const u16 = new Uint16Array(copy.buffer);
+    const u32 = new Uint32Array(copy.buffer);
+    const sprites: Array<SpriteAt> = [];
+    for (let at = 0; at < copy.byteLength; at += stride) {
+      const f = at / 4;
+      const h = at / 2;
+      const x = f32[f] ?? 0;
+      const y = f32[f + 1] ?? 0;
+      sprites.push({
+        x,
+        y,
+        fromX: glide ? (f32[f + 8] ?? 0) : x,
+        fromY: glide ? (f32[f + 9] ?? 0) : y,
+        left: f32[f + 2] ?? 0,
+        top: f32[f + 3] ?? 0,
+        width: u16[h + 8] ?? 0,
+        height: u16[h + 9] ?? 0,
+        owner: u32[f + 6] ?? 0,
+      });
+    }
+    return sprites;
+  }
+
+  const sprites = new WeakMap<GpuBuffer, Array<SpriteAt>>();
+  const flagsOf = new WeakMap<GpuMask, Uint8Array>();
+  const gl: GlProbe = {
+    upload(buffer, bytes) {
+      if (buffer.count > 0)
+        sprites.set(
+          buffer,
+          readSprites(bytes, buffer.kind === "glide", buffer.bytes / buffer.count),
+        );
+    },
+    mask(mask, flags) {
+      flagsOf.set(mask, flags.slice());
+    },
+    frame(view, draws, renderBuffer, MASK_FADE, MASK_GLIDE, MASK_HIDDEN) {
+      const frames = state.frames;
+      if (frames === undefined) return;
+      const now = document.timeline.currentTime;
+      const time = typeof now === "number" ? now : performance.now();
+      let frame = frames.at(-1);
+      if (frame === undefined || frame.time !== time) {
+        frame = { time, sprites: [], tiles: [], width: view.width, height: view.height };
+        frames.push(frame);
+      }
+      const cos = Math.cos(view.rotation);
+      const sin = Math.sin(view.rotation);
+      const [cx, cy] = view.centre;
+      const scale = view.pixelRatio / view.resolution;
+
+      for (const draw of draws) {
+        const list = sprites.get(draw.buffer);
+        if (list === undefined) continue;
+        const flags = draw.mask === undefined ? undefined : flagsOf.get(draw.mask);
+        const first = draw.first ?? 0;
+        for (const sprite of list.slice(first, first + (draw.count ?? list.length))) {
+          const flag = flags?.[sprite.owner] ?? 0;
+          if (flag === MASK_HIDDEN || (flag === MASK_GLIDE && draw.glideHides === true)) continue;
+          const fading =
+            (draw.mask === undefined || (flag >= MASK_FADE && flag < MASK_GLIDE)) &&
+            (draw.fade ?? 1) + (flag > 0 ? (flag - MASK_FADE) / (MASK_GLIDE - MASK_FADE) : 0) < 1;
+          const x = sprite.fromX + (sprite.x - sprite.fromX) * draw.t;
+          const y = sprite.fromY + (sprite.y - sprite.fromY) * draw.t;
+          const dx = x - cx;
+          const dy = y - cy;
+          const px = view.width / 2 + (cos * dx + sin * dy) * scale + sprite.left;
+          const py = view.height / 2 - (-sin * dx + cos * dy) * scale + sprite.top;
+          const w = sprite.width;
+          const h = sprite.height;
+          // Only what the canvas path would draw: the view and its render buffer.
+          const reach = renderBuffer * view.pixelRatio;
+          if (
+            px + w < -reach ||
+            py + h < -reach ||
+            px > view.width + reach ||
+            py > view.height + reach
+          )
+            continue;
+          if (w > 4 && h > 4 && w <= 96 && h <= 96 && w <= 2.2 * h)
+            frame.sprites.push({
+              x: px + w / 2,
+              y: py + h / 2,
+              w,
+              h,
+              ...(fading ? { fading } : {}),
+            });
+        }
+      }
+    },
+  };
+  const state: { frames: Array<Frame> | undefined; gl: GlProbe } = { frames: undefined, gl };
   Object.defineProperty(window, "__atlasPopIn", { value: state });
   const draw: unknown = Reflect.get(CanvasRenderingContext2D.prototype, "drawImage");
   if (typeof draw !== "function") return;

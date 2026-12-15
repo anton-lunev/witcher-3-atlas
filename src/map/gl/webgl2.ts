@@ -4,9 +4,12 @@ import {
   type GpuBuffer,
   type GpuMask,
   type GpuTexture,
+  mipBytes,
   GLIDE_STRIDE,
   LINE_FLOATS,
   MASK_WIDTH,
+  MASK_GLIDE,
+  MASK_FADE,
   MAX_PAGES,
   PAGE_SIZE,
   type PictureDraw,
@@ -58,12 +61,14 @@ void main() {
   vec2 corner0 = toDevice(mix(from, to, u_t)) + offset;
   if (u_snap > 0.5) corner0 = floor(corner0 + 0.5);
   bool hidden = false;
-  float fade = 1.0;
+  float fade = u_fade;
   if (u_masked > 0.5) {
     int o = int(owner);
     float m = texelFetch(u_mask, ivec2(o % ${MASK_WIDTH}, o / ${MASK_WIDTH}), 0).r;
-    hidden = m > 0.75 || (m > 0.375 && u_glideHides > 0.5);
-    if (m > 0.125 && m <= 0.375) fade = u_fade;
+    int flag = int(m * 255.0 + 0.5);
+    hidden = flag > ${MASK_GLIDE} || (flag == ${MASK_GLIDE} && u_glideHides > 0.5);
+    fade = flag >= ${MASK_FADE} && flag < ${MASK_GLIDE}
+      ? min(1.0, u_fade + float(flag - ${MASK_FADE}) / ${MASK_GLIDE - MASK_FADE}.0) : 1.0;
   }
   gl_Position = hidden ? vec4(2.0, 2.0, 2.0, 1.0) : toClip(corner0 + corner * size);
   v_uv = (texel + corner * size) / ${PAGE_SIZE}.0;
@@ -151,6 +156,7 @@ void main() {
   v_uv = corner;
 }`;
 
+// A half-level bias keeps outlines close to canvas downscaling.
 const PICTURE_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
@@ -158,7 +164,6 @@ uniform sampler2D u_picture;
 uniform float u_opacity;
 out vec4 colour;
 void main() {
-  // Biased toward the sharper level: canvas drawImage downscales closer to box filtering than trilinear.
   colour = texture(u_picture, v_uv, -0.5) * u_opacity;
 }`;
 
@@ -466,7 +471,9 @@ export class WebGl2Backend implements SpriteBackend {
       this.#pointers(kind, 0);
       gl.bindVertexArray(null);
     }
-    return new Buffer(kind, count, data.byteLength, this.generation, buffer, vao);
+    const made = new Buffer(kind, count, data.byteLength, this.generation, buffer, vao);
+    if (kind !== "line") window.__atlasPopIn?.gl?.upload(made, data);
+    return made;
   }
 
   // The instance attributes of the bound VAO and buffer, from instance `first` on: WebGL2 has no
@@ -516,29 +523,47 @@ export class WebGl2Backend implements SpriteBackend {
     this.#gl.deleteVertexArray(buffer.vao);
   }
 
-  createTexture(source: TexelSource): GpuTexture | undefined {
+  createTexture(width: number, height: number): GpuTexture | undefined {
     if (this.#context === undefined || this.#lost) return undefined;
     const gl = this.#gl;
-    const { width, height } = source;
     if (width <= 0 || height <= 0) return undefined;
     const levels = Math.floor(Math.log2(Math.max(width, height))) + 1;
     const texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + MAX_PAGES);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, width, height);
-    // Canvas sources honour the flag; an ImageBitmap is made premultiplied and ignores it.
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    // The mip chain adds a third to the base level.
-    const bytes = Math.round((width * height * 4 * 4) / 3);
-    return new Texture(width, height, bytes, this.generation, texture);
+    return new Texture(width, height, mipBytes(width, height), this.generation, texture);
+  }
+
+  uploadRows(texture: GpuTexture, source: TexelSource, first: number, rows: number): void {
+    if (!(texture instanceof Texture) || texture.generation !== this.generation || this.#lost)
+      return;
+    const gl = this.#gl;
+    gl.activeTexture(gl.TEXTURE0 + MAX_PAGES);
+    gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+    // ImageBitmap ignores the premultiply flag, so it is decoded premultiplied.
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, first);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      first,
+      texture.width,
+      rows,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      source,
+    );
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (first + rows === texture.height) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
   deleteTexture(texture: GpuTexture): void {
@@ -571,6 +596,7 @@ export class WebGl2Backend implements SpriteBackend {
     gl.bindTexture(gl.TEXTURE_2D, mask.texture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MASK_WIDTH, rows, gl.RED, gl.UNSIGNED_BYTE, rowsOf);
     mask.owners = flags.length;
+    window.__atlasPopIn?.gl?.mask(mask, flags);
   }
 
   deleteMask(mask: GpuMask): void {
@@ -606,7 +632,7 @@ export class WebGl2Backend implements SpriteBackend {
     return context.surface;
   }
 
-  draw(view: ViewUniforms, draws: ReadonlyArray<Draw>): void {
+  draw(view: ViewUniforms, draws: ReadonlyArray<Draw | PictureDraw>): void {
     const context = this.#context;
     if (context === undefined || this.#lost) return;
     const gl = this.#gl;
@@ -643,7 +669,7 @@ export class WebGl2Backend implements SpriteBackend {
       program = undefined;
       group = undefined;
     };
-    if (context.surface && !draws.some((draw) => draw.composite !== undefined))
+    if (context.surface && !draws.some((draw) => !isPicture(draw) && draw.composite !== undefined))
       this.#releaseSurface(context);
     for (const draw of draws) {
       if (isPicture(draw)) {

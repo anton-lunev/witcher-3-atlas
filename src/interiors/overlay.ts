@@ -153,6 +153,7 @@ export interface PlanShade {
 
 export interface ShownPicture {
   readonly picture: PlanPicture;
+  readonly chosen: boolean;
   // The focused cave's shade, once made; drawn under every cave.
   readonly shade: PlanShade | undefined;
 }
@@ -171,7 +172,11 @@ export interface IndoorOverlay {
   readonly layer: VectorLayer<VectorSource<Feature<Polygon>>>;
   // The level drawn of each plan, wherever its zoom limit is reached; a plan missing from the map
   // is not drawn.
-  readonly show: (levels: ReadonlyMap<InteriorId, number>, focus: InteriorId | undefined) => void;
+  readonly show: (
+    levels: ReadonlyMap<InteriorId, number>,
+    focus: InteriorId | undefined,
+    chosen?: InteriorId,
+  ) => void;
 }
 
 export function createIndoorOverlay(
@@ -269,6 +274,7 @@ export function createIndoorOverlay(
     );
   };
   let focus: InteriorId | undefined;
+  let chosen: InteriorId | undefined;
   const answer = (entry: Entry, resolution: number): Style | Array<Style> | undefined => {
     const { drawn, style } = entry;
     if (!drawnAt(drawn.plan, resolution)) return undefined;
@@ -289,7 +295,8 @@ export function createIndoorOverlay(
       // Without a spatial index the source hands the layer its features in the order added.
       source: new VectorSource({ features: shownFeatures, useSpatialIndex: false }),
       zIndex: INDOOR_LAYER_Z,
-      maxResolution: CAVE_MAX_RESOLUTION,
+      // OpenLayers excludes the upper bound, while drawnAt includes the cave limit.
+      maxResolution: CAVE_MAX_RESOLUTION + Number.EPSILON,
       updateWhileInteracting: true,
       renderBuffer: Math.ceil(reach / minResolution),
       style: (feature, resolution) => {
@@ -329,6 +336,7 @@ export function createIndoorOverlay(
         const shade = typeof entry.shade === "object" ? entry.shade : undefined;
         return {
           picture: entry.picture,
+          chosen: entry.drawn.plan.id === chosen,
           shade: shaded && shade !== undefined ? shade : undefined,
         };
       }),
@@ -338,7 +346,7 @@ export function createIndoorOverlay(
   });
   return {
     layer,
-    show: (levels, inFocus) => {
+    show: (levels, inFocus, selected) => {
       const wanted = ordered.filter(({ drawn }) => levels.get(drawn.plan.id) === drawn.level);
       const now = shownFeatures.getArray();
       if (wanted.length !== now.length || wanted.some(({ feature }, at) => now[at] !== feature)) {
@@ -348,8 +356,8 @@ export function createIndoorOverlay(
         // Drawn by the GL layer, the overlay draws nothing that would tell the map to render.
         layer.changed();
       }
-      // A changed collection redraws the layer itself; only a new focus changes the styles.
-      if (focus === inFocus) return;
+      if (focus === inFocus && chosen === selected) return;
+      chosen = selected;
       focus = inFocus;
       version += 1;
       layer.changed();

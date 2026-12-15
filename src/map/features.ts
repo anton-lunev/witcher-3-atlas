@@ -154,8 +154,11 @@ interface PinLayerState {
   >;
 }
 
+// docs/ui.md, 6.17.
+export const ENTER_FADE_MS = 150;
 export interface Entering {
-  readonly pins: ReadonlySet<AtlasFeature>;
+  readonly pins: ReadonlyMap<AtlasFeature, number>;
+  drawnAt?: number;
   // Date.now(), the clock of OpenLayers' frames.
   readonly at: number;
 }
@@ -1339,7 +1342,13 @@ export function setPlaceNames(layer: BaseLayer, shown: boolean): void {
 export const layerDataVersion = (layer: BaseLayer): number => stateOf(layer).dataVersion;
 export const layerLookVersion = (layer: BaseLayer): number => stateOf(layer).lookVersion;
 export const layerBadgeVersion = (layer: BaseLayer): number => stateOf(layer).badgeVersion;
-export const enteringPins = (layer: BaseLayer): Entering | undefined => stateOf(layer).entering;
+export function enteringPins(layer: BaseLayer, time: number): Entering | undefined {
+  const state = stateOf(layer);
+  if (state.entering && (time - state.entering.at >= ENTER_FADE_MS || prefersReducedMotion()))
+    state.entering = undefined;
+  if (state.entering) state.entering.drawnAt = time;
+  return state.entering;
+}
 
 export const layerHovered = (layer: BaseLayer): FeatureLike | undefined => stateOf(layer).hovered;
 
@@ -1441,7 +1450,9 @@ export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins):
     prev.levelOf === indoor.levelOf ? nextPins : Array.from(new Set([...prevPins, ...nextPins]));
   let hiddenChanged = false;
   let badgeChanged = false;
-  const shownNow = new Set<AtlasFeature>();
+  const now = Date.now();
+  const shownNow = new Map<AtlasFeature, number>();
+  let latest = 0;
   for (let i = 0; i < affected.length; i++) {
     const feature = affected[i];
     if (feature === undefined) continue;
@@ -1450,13 +1461,18 @@ export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins):
     const beforeHidden = !prev.allLevels && before.hidden;
     const afterHidden = !indoor.allLevels && after.hidden;
     if (beforeHidden !== afterHidden) hiddenChanged = true;
-    if (beforeHidden && !afterHidden) shownNow.add(feature);
+    const since = beforeHidden ? now : state.entering?.pins.get(feature);
+    if (!afterHidden && since !== undefined && now - since < ENTER_FADE_MS) {
+      shownNow.set(feature, since);
+      latest = Math.max(latest, since);
+    }
     if (!sameBadge(before.badge, after.badge)) badgeChanged = true;
   }
   // Badges are drawn apart from the GL layer's kept lists, so a level change keeps those lists.
   if (badgeChanged) state.badgeVersion += 1;
   if (hiddenChanged) {
-    state.entering = shownNow.size === 0 ? undefined : { pins: shownNow, at: Date.now() };
+    state.entering =
+      shownNow.size === 0 || prefersReducedMotion() ? undefined : { pins: shownNow, at: latest };
     recluster(layer);
   } else if (badgeChanged) {
     state.dataVersion += 1;
@@ -1697,6 +1713,15 @@ export function collapsePins(layer: BaseLayer): void {
 
 // What a hit test reads of a pin: a spread pin answers at its spot while it still eases there.
 export function hitStyles(layer: BaseLayer, pin: FeatureLike, resolution: number): Array<Style> {
+  const entering = stateOf(layer).entering;
+  if (
+    entering &&
+    layer instanceof ZoomFrozenLayer &&
+    layer.drawnByGl() &&
+    entering.drawnAt === entering.at &&
+    clusterFeatures(pin).every((member) => entering.pins.get(member) === entering.at)
+  )
+    return [];
   if (pinClusterOf(layer)?.spread?.leaders.has(pin) === true) {
     const styles = styleOf(stateOf(layer), pin);
     return Array.isArray(styles) ? styles : [styles];

@@ -7,7 +7,7 @@ import Point from "ol/geom/Point";
 import CircleStyle from "ol/style/Circle";
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { FloorId, ObjectiveId, QuestId, WorldPosition } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import { FOUND_OPACITY } from "../../src/map/pin-symbols.ts";
@@ -74,6 +74,7 @@ const sorted = (rows: ReadonlyArray<unknown>): ReadonlyArray<unknown> =>
   rows.toSorted((one, other) => (JSON.stringify(one) < JSON.stringify(other) ? -1 : 1));
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.documentElement.style.removeProperty("--w3-quest");
 });
 
@@ -345,4 +346,29 @@ test("a marker a level change shows fades in, and the map draws until it is whol
   expect(layer.getRevision()).toBe(settled);
   map.setTarget(undefined);
   target.remove();
+});
+
+test("initial indoor markers, progress and badge changes stay visible and new markers honour reduced motion", () => {
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const indoor = { ...marker("point", false, 0), floorId: Schema.decodeSync(FloorId)("floor") };
+  const layer = createObjectiveLayer([]);
+  const opacity = () => {
+    const feature = layer.getSource()!.getFeatures()[0]!;
+    return [layer.getStyleFunction()?.(feature, 1) ?? []].flat()[0]!.getImage()!.getOpacity();
+  };
+  setObjectiveMarkers(layer, [indoor]);
+  expect(opacity()).toBe(1);
+  setObjectiveMarkers(layer, [{ ...indoor, level: { number: 1, direction: "up" } }]);
+  expect(opacity()).toBe(1);
+  setObjectiveMarkers(layer, []);
+  setObjectiveMarkers(layer, [indoor]);
+  expect(opacity()).toBeLessThan(0.25);
+  now += MARKER_FADE_MS / 2;
+  setObjectiveMarkers(layer, [{ ...indoor, found: true }]);
+  expect(opacity()).toBe(0.5);
+  setObjectiveMarkers(layer, []);
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  setObjectiveMarkers(layer, [indoor]);
+  expect(opacity()).toBe(1);
 });
