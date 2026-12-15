@@ -694,16 +694,16 @@ async function framesOf(page: Page, cdp: CDPSession, action: Action) {
   };
 }
 
-export async function showAllFilters(page: Page): Promise<void> {
-  const tab = page.getByRole("tab", { name: en.filters.heading });
+export async function showAllFilters(page: Page, text: typeof en = en): Promise<void> {
+  const tab = page.getByRole("tab", { name: text.filters.heading });
   if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
-  await page.getByRole("button", { name: en.filters.actions, exact: true }).first().click();
-  await page.getByRole("menuitem", { name: en.filters.showAll, exact: true }).click();
+  await page.getByRole("button", { name: text.filters.actions, exact: true }).first().click();
+  await page.getByRole("menuitem", { name: text.filters.showAll, exact: true }).click();
 }
 
-export async function showDenseFilters(page: Page): Promise<void> {
-  await showAllFilters(page);
-  const allContainers = page.getByRole("button", { name: en.catalog.allContainers, exact: true });
+export async function showDenseFilters(page: Page, text: typeof en = en): Promise<void> {
+  await showAllFilters(page, text);
+  const allContainers = page.getByRole("button", { name: text.catalog.allContainers, exact: true });
   if (
     (await allContainers.isVisible().catch(() => false)) &&
     (await allContainers.getAttribute("aria-pressed")) !== "true"

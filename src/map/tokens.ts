@@ -63,9 +63,13 @@ export function readMapTokens(root: HTMLElement): MapTokens {
 export function refreshWhenMapTokensReady(refresh: () => void): () => void {
   let cancelled = false;
   void document.fonts.ready.then(() => {
-    if (!cancelled) refresh();
+    if (cancelled) return;
+    refresh();
+    // A later language or font subset can replace a fallback already cached on canvas.
+    document.fonts.addEventListener("loadingdone", refresh);
   });
   return () => {
     cancelled = true;
+    document.fonts.removeEventListener("loadingdone", refresh);
   };
 }

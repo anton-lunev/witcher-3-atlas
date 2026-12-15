@@ -2,6 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type Browser, chromium, type Page } from "playwright";
+import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { DESKTOP, showDenseFilters } from "./scenarios.ts";
 import { startStatic } from "./server.ts";
 import { readTargets } from "./targets.ts";
@@ -15,8 +17,12 @@ const { values } = parseArgs({
     port: { type: "string", default: "4398" },
     // Only the views whose names match, as "spread|hover".
     only: { type: "string", default: "" },
+    // The atlas's language, which the address names, as "ru".
+    lang: { type: "string", default: "en" },
+    // The crops' captions, base first.
+    captions: { type: "string", default: "main,GL pin layer" },
     // The indoor plans' views of the real extract (docs/performance.md, Indoor plans) instead of the
-    // pins' views.
+    // pins' and names' views.
     plans: { type: "boolean", default: false },
   },
 });
@@ -52,35 +58,37 @@ interface View {
   readonly dense: boolean;
   readonly ratio: number;
   readonly ungrouped?: boolean;
-  readonly act?: (page: Page) => Promise<void>;
-  // Another place than the largest region's middle.
   readonly at?: {
-    readonly region: string;
+    readonly region?: string;
     readonly x: number;
     readonly y: number;
     readonly floor?: string;
   };
+  readonly act?: (page: Page) => Promise<void>;
 }
 
 async function open(build: Build, view: View): Promise<Page> {
-  const context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: view.ratio });
+  const context = await browser.newContext({
+    viewport: DESKTOP,
+    deviceScaleFactor: view.ratio,
+    locale: values.lang,
+  });
   await context.addInitScript((ungrouped) => {
     Reflect.set(window, "__atlasPinsProbe", undefined);
     Reflect.set(window, "__atlasGlStats", undefined);
+    Reflect.set(window, "__atlasNamesProbe", undefined);
     if (ungrouped) localStorage.setItem("atlas.groupPins", "false");
   }, view.ungrouped === true);
   const page = await context.newPage();
   page.on("pageerror", (error) => console.log("[pageerror]", error.message));
-  const at = view.at ?? { region: targets.largest.id, x, y };
-  const floor = at.floor === undefined ? "" : `&floor=${encodeURIComponent(at.floor)}`;
   await page.goto(
-    `${servers[build].origin}/${at.region}?x=${at.x}&y=${at.y}&res=${view.res}${floor}`,
+    `${servers[build].origin}${values.lang === "en" ? "" : `/${values.lang}`}/${view.at?.region ?? targets.largest.id}?x=${view.at?.x ?? x}&y=${view.at?.y ?? y}&res=${view.res}${view.at?.floor === undefined ? "" : `&floor=${encodeURIComponent(view.at.floor)}`}`,
   );
   await page.waitForFunction(() => performance.getEntriesByName("atlas:pins-drawn").length > 0, {
     timeout: 60_000,
   });
   await page.waitForLoadState("networkidle").catch(() => undefined);
-  if (view.dense) await showDenseFilters(page);
+  if (view.dense) await showDenseFilters(page, values.lang === "ru" ? ru : en);
   await page.mouse.move(DESKTOP.width - 2, DESKTOP.height - 2);
   await page.waitForTimeout(3000);
   return page;
@@ -108,13 +116,14 @@ const alone = (spot: Spot, spots: ReadonlyArray<Spot>, room: number) =>
 const views: Array<View> = [];
 const crops: Array<{ name: string; view: string; x: number; y: number; w: number; h: number }> = [];
 
-// The pins' views at the middle and farthest zooms, and the spots the crops look at.
+// The pins' and names' views at the middle, farthest and a close zoom, and the spots the crops look at.
 async function pinViews() {
   for (const ratio of [1, 2]) {
     views.push({ name: `dense-mid-${ratio}x`, res: mid, dense: true, ratio });
     views.push({ name: `dense-low-${ratio}x`, res: coarsest, dense: true, ratio });
     views.push({ name: `default-mid-${ratio}x`, res: mid, dense: false, ratio });
     views.push({ name: `default-low-${ratio}x`, res: coarsest, dense: false, ratio });
+    views.push({ name: `default-close-${ratio}x`, res: finest * 2, dense: false, ratio });
   }
 
   // What the GL layer keeps on the card once the steps and glides ahead are done: polled until it
@@ -249,7 +258,72 @@ async function pinViews() {
     });
   }
 
-  return { memory, group, single, pile };
+  // Ordinary names are sparse, so centre the crop on the nearest placed name.
+  interface NameBox {
+    readonly kind: string;
+    readonly box: readonly [number, number, number, number];
+    readonly pin: readonly [number, number];
+  }
+  async function listNames(view: View): Promise<Array<NameBox>> {
+    const page = await open("gl", view);
+    const boxes = await page.evaluate(() => {
+      const read: unknown = Reflect.get(window, "__atlasNamesProbe");
+      return typeof read === "function" ? (read() as Array<NameBox>) : [];
+    });
+    await page.context().close();
+    return boxes;
+  }
+  const byCentre = (a: NameBox, b: NameBox) =>
+    Math.hypot(a.pin[0] - centre.x, a.pin[1] - centre.y) -
+    Math.hypot(b.pin[0] - centre.x, b.pin[1] - centre.y);
+  const seed = (await listNames({ name: "names", res: mid, dense: false, ratio: 1 }))
+    .filter(({ kind }) => kind === "under")
+    .toSorted(byCentre)[0];
+  const namesAt =
+    seed === undefined
+      ? undefined
+      : { x: x + (seed.pin[0] - centre.x) * mid, y: y + (centre.y - seed.pin[1]) * mid };
+  const named =
+    namesAt === undefined
+      ? []
+      : await listNames({ name: "names", res: mid, dense: false, ratio: 1, at: namesAt });
+  const shown = (name: NameBox) =>
+    inMap({ x: name.box[0], y: name.box[1], count: 1, mixed: false }) &&
+    inMap({ x: name.box[2], y: name.box[3], count: 1, mixed: false });
+  const place = named.filter((name) => name.kind === "under" && shown(name)).toSorted(byCentre)[0];
+  const travel = named.filter((name) => name.kind === "over" && shown(name)).toSorted(byCentre)[0];
+  const around = (name: NameBox, view: string, crop: string) => ({
+    name: crop,
+    view,
+    x: Math.floor(Math.min(name.box[0], name.pin[0]) - 12),
+    y: Math.floor(Math.min(name.box[1], name.pin[1]) - 12),
+    w: Math.ceil(Math.max(name.box[2], name.pin[0]) - Math.min(name.box[0], name.pin[0]) + 24),
+    h: Math.ceil(Math.max(name.box[3], name.pin[1]) - Math.min(name.box[1], name.pin[1]) + 24),
+  });
+  console.log(
+    `[shots] names at ${JSON.stringify(namesAt)}: ${named.length}, place ${JSON.stringify(place)} travel ${JSON.stringify(travel)}`,
+  );
+  if (namesAt !== undefined)
+    for (const ratio of [1, 2])
+      views.push({ name: `names-${ratio}x`, res: mid, dense: false, ratio, at: namesAt });
+  if (place !== undefined && namesAt !== undefined) {
+    crops.push(around(place, "names-1x", "place-name"));
+    views.push({
+      name: "lit-1x",
+      res: mid,
+      dense: false,
+      ratio: 1,
+      at: namesAt,
+      act: async (page) => {
+        await page.mouse.move(place.pin[0], place.pin[1]);
+        await page.waitForTimeout(900);
+      },
+    });
+    crops.push(around(place, "lit-1x", "lit-name"));
+  }
+  if (travel !== undefined) crops.push(around(travel, "names-1x", "travel-name"));
+
+  return { memory, group, single, pile, place, travel };
 }
 
 // docs/performance.md, GL renderer, Indoor plans: Novigrad's houses, a sewer under the town chosen
@@ -379,17 +453,27 @@ for (const crop of crops.filter((each) => chosen.some((view) => view.name === ea
     `<figure style="margin:0"><div style="width:${crop.w * 4}px;height:${crop.h * 4}px;overflow:hidden;position:relative">` +
     `<img src="${src(build)}" style="position:absolute;left:${-crop.x * 4}px;top:${-crop.y * 4}px;` +
     `width:${DESKTOP.width * ratio * zoom}px;image-rendering:pixelated"></div><figcaption>${caption}</figcaption></figure>`;
+  const [baseCaption = "base", glCaption = "GL"] = values.captions.split(",");
   await tool.setViewportSize({ width: crop.w * 8 + 48, height: crop.h * 4 + 48 });
   await tool.setContent(
     `<body style="margin:0;display:flex;gap:16px;padding:8px;background:#222;color:#ddd;font:14px sans-serif">` +
-      `${cell("base", "main")}${cell("gl", "GL pin layer")}</body>`,
+      `${cell("base", baseCaption)}${cell("gl", glCaption)}</body>`,
   );
   await tool.waitForTimeout(300);
   await tool.screenshot({ path: `${out}/crop-${crop.name}-4x.png` });
 }
 writeFileSync(
   `${out}/shots.json`,
-  JSON.stringify({ views: chosen.map((view) => view.name), crops, diffs, ...pinned }, null, 2),
+  JSON.stringify(
+    {
+      views: chosen.map((view) => view.name),
+      crops,
+      diffs,
+      ...pinned,
+    },
+    null,
+    2,
+  ),
 );
 console.log(JSON.stringify(diffs, null, 1));
 await browser.close();

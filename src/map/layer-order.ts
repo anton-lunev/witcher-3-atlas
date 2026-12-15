@@ -13,11 +13,11 @@ export const OBJECTIVE_LAYER_Z = FAST_TRAVEL_LABEL_LAYER_Z + 1;
 // The hovered or selected place name, over the quest marks so it always reads.
 export const HIGHLIGHT_LABEL_LAYER_Z = OBJECTIVE_LAYER_Z + 1;
 export const PLACE_LABEL_LAYER_Z = PIN_LAYER_Z - 1;
-// OpenLayers defers decluttered names until after the pins, so they sit above the GL canvas too.
+// GL draws base pins, both kinds of names, then highlight pins, below the canvas overlays.
 export const GL_PIN_LAYER_Z = PLACE_LABEL_LAYER_Z - 0.5;
 // The `overlay` property of the pin layers.
 export const PIN_OVERLAY = "pins";
-// Pins a view asks for (an item's sources) over the other pins, under the fast-travel names.
+// Highlight pins cover fast-travel names on GL. On the canvas path they sit below them.
 export const HIGHLIGHT_PIN_LAYER_Z = PIN_LAYER_Z + 0.5;
 // The save's player marker over every pin; in the names' overlap group, so drawn after them (docs/ui.md 6.26).
 export const PLAYER_LAYER_Z = HIGHLIGHT_PIN_LAYER_Z + 0.25;

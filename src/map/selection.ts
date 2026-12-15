@@ -47,6 +47,7 @@ import {
   withinRestingSprite,
 } from "./features.ts";
 import { PLACE_LABEL_OVERLAY } from "./place-labels.ts";
+import { glNameAt, ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
 import { overlapping, planSpread } from "./spread.ts";
 
 // docs/ui.md section 8.
@@ -114,7 +115,10 @@ const startFloor = (start: FeatureLike): FloorId | undefined => {
   const floor: unknown = start.get("floorId");
   return isFloorId(floor) ? floor : undefined;
 };
-const isPlaceLabelLayer = overlayIs(PLACE_LABEL_OVERLAY);
+// A restored GL context can leave a canvas renderer with the previous frame's hit boxes.
+const isPlaceLabelLayer = (layer: BaseLayer): boolean =>
+  layer.get("overlay") === PLACE_LABEL_OVERLAY &&
+  !(layer instanceof ZoomFrozenLayer && layer.drawnByGl());
 
 const DIALOG = 'dialog, [role="dialog"], [role="alertdialog"]';
 
@@ -571,7 +575,8 @@ export function attachMapInteractions(
       quest !== undefined
         ? undefined
         : (hit?.pin ??
-          map.forEachFeatureAtPixel(pixel, (name) => name, { layerFilter: isPlaceLabelLayer }));
+          map.forEachFeatureAtPixel(pixel, (name) => name, { layerFilter: isPlaceLabelLayer }) ??
+          glNameAt(map, pixel));
     return { hit, quest, pin, start };
   };
   // Pointer events report no click count, so the second click of a double click is told by time
