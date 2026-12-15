@@ -130,6 +130,11 @@ export function createPlayerLayer(): VectorLayer<VectorSource<Feature<Point>>> {
     updateWhileInteracting: true,
   });
   layer.set("overlay", PLAYER_OVERLAY);
+  // An empty canvas layer still costs a clear and a compose per frame (docs/performance.md, Lane 5).
+  const source = layer.getSource()!;
+  const show = () => layer.setVisible(source.getFeatures().length > 0);
+  source.on("change", show);
+  show();
   return layer;
 }
 

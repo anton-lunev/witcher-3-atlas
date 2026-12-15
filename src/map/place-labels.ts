@@ -687,6 +687,10 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
   const under = layerOf("under");
   const over = layerOf("over");
   const lit = layerOf("lit");
+  // An empty canvas layer still costs a clear and a compose per frame (docs/performance.md, Lane 5).
+  const showLit = () => lit.setVisible(litSource.getFeatures().length > 0);
+  litSource.on("change", showLit);
+  showLit();
   syncSources();
   source.on("change", () => {
     syncSources();

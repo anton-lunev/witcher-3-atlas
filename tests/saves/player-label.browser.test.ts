@@ -195,3 +195,13 @@ test("a place name that would meet the player or its label gives way to them", a
   setPlayer(layer, { x: 0, y: 0, yaw: 45 }, arrow, en.save.playerMarker);
   expect(red()).toBeGreaterThan(0);
 });
+
+test("the player layer is hidden while it holds no marker, so an empty canvas costs no frame", () => {
+  const layer = createPlayerLayer();
+  expect(layer.getVisible()).toBe(false);
+  const source = layer.getSource()!;
+  source.addFeature(new Feature(new Point([0, 0])));
+  expect(layer.getVisible()).toBe(true);
+  source.clear();
+  expect(layer.getVisible()).toBe(false);
+});
