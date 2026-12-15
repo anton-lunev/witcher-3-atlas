@@ -8,9 +8,7 @@ import { DESKTOP, showDenseFilters } from "./scenarios.ts";
 import { startStatic } from "./server.ts";
 import { readTargets } from "./targets.ts";
 
-// Two builds of the atlas at the same views, screenshotted at rest, with a pixel diff of the map
-// and 4× crops of a pin, a group badge, a hover spread and the selection's glow. `--base` is the
-// build to compare against, `--gl` the one with the GL pin layer (docs/performance.md, GL renderer).
+// Compare the same views at rest, with 4× crops for inspecting sprite edges (docs/performance.md).
 const { values } = parseArgs({
   options: {
     base: { type: "string", default: "dist-main" },

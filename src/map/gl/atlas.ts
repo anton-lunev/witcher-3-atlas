@@ -47,9 +47,7 @@ export class Atlas {
     this.generation += 1;
   }
 
-  // The source's crop at the drawn device size. A crop drawn scaled is rasterised through Canvas2D
-  // at that size first, so its pixels are the ones OpenLayers' drawImage gives. A canvas drawn into
-  // later (a portrait that loads) is copied again when `epoch` moves on.
+  // A late portrait changes a canvas in place. Copy it again when the art epoch changes.
   slot(
     image: ImageSource,
     crop: readonly [number, number, number, number],
@@ -57,8 +55,11 @@ export class Atlas {
     height: number,
     epoch: number,
   ): Slot | undefined {
-    if (width <= 0 || height <= 0 || width > PAGE_SIZE - 2 || height > PAGE_SIZE - 2)
+    if (width <= 0 || height <= 0) return undefined;
+    if (width > PAGE_SIZE - 2 || height > PAGE_SIZE - 2) {
+      this.full = true;
       return undefined;
+    }
     const key = `${crop.join(",")}|${width}x${height}`;
     let list = this.#entries.get(image);
     const known = list?.get(key);

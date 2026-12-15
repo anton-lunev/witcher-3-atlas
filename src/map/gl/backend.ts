@@ -36,6 +36,8 @@ export interface Draw {
   // A glide's eased progress, 0 to 1; 1 for sprites at rest.
   readonly t: number;
   readonly opacity: number;
+  // OpenLayers dims the combined layer, then draws its glides separately.
+  readonly composite?: object | undefined;
   readonly snap: boolean;
   readonly mask?: GpuMask | undefined;
   // Whether owners marked MASK_GLIDE are hidden in this frame.
@@ -56,6 +58,7 @@ export interface SpriteBackend {
   readonly canvas: HTMLCanvasElement;
   // Bumped when a lost context comes back: every buffer, mask and page made before is gone.
   readonly generation: number;
+  clearPages(): void;
   writeAtlas(page: number, x: number, y: number, source: TexelSource): void;
   createBuffer(kind: BufferKind, data: Uint8Array, count: number): GpuBuffer;
   deleteBuffer(buffer: GpuBuffer): void;

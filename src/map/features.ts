@@ -307,9 +307,7 @@ class PinCluster extends Cluster<PinFeature> {
   private sameDraw = false;
   private before: ReadonlyMap<PinFeature, Drawn> | undefined;
   motion: PinMotion | undefined;
-  // Each step's groups, its drawn list with the selection split out, and glides planned between two
-  // steps, kept for the last few pin sets, so a zoom that hides and shows an indoor plan's pins
-  // finds its steps again (docs/performance.md, GL renderer).
+  // An indoor plan can hide and show the same pins across a zoom limit (docs/performance.md).
   private sets: Array<PinSet> = [];
   private groupedAt = new Map<number, ReadonlyArray<Feature>>();
   private listAt = new Map<number, ReadonlyArray<Feature>>();
@@ -331,7 +329,7 @@ class PinCluster extends Cluster<PinFeature> {
   // The clusters in the order they draw; one of the kept lists unless a selection or spread changed it.
   private drawn: ReadonlyArray<Feature> = [];
   private drawnStale = false;
-  // The step the pins rest at as a zoom step starts, whose kept list `this.features` holds.
+  // A spread or a live selection can start away from the cached positions.
   private restFrom: number | undefined;
   private atList = false;
   // Overlapping pins spread out under the pointer (docs/ui.md section 7.2): the clusters taken out
@@ -525,8 +523,11 @@ class PinCluster extends Cluster<PinFeature> {
     let list: ReadonlyArray<Feature> = grouped;
     if (parts !== undefined) {
       const { original, rest, selected } = parts;
-      const kept = original === undefined ? grouped : grouped.filter((one) => one !== original);
-      list = rest === undefined ? [...kept, selected] : [...kept, rest, selected];
+      // Keep the remainder under fast travel, in the original group's position.
+      const kept = grouped.slice();
+      if (original !== undefined) kept.splice(kept.indexOf(original), 1, ...(rest ? [rest] : []));
+      kept.push(selected);
+      list = kept;
     }
     this.listAt.set(key, list);
     return list;
@@ -615,9 +616,9 @@ class PinCluster extends Cluster<PinFeature> {
   private ensureNormal(): void {
     if (this.normalBuilt) return;
     this.normal.clear();
-    for (let i = 0; i < this.features.length; i++) {
-      const cluster = this.features[i];
-      if (cluster === undefined) continue;
+    // A kept list can already have a selection split out. Always index the unsplit groups.
+    const grouped = this.groupedAt.get(this.currentKey() ?? 0) ?? [];
+    for (const cluster of grouped) {
       const members = factsOf(cluster).members;
       for (let j = 0; j < members.length; j++) {
         const member = members[j];
@@ -667,7 +668,10 @@ class PinCluster extends Cluster<PinFeature> {
     this.selection = next;
     if (next !== undefined) {
       if (next.original !== undefined) this.removeFeatureInternal(next.original);
-      if (next.rest !== undefined) this.addFeatureInternal(next.rest);
+      if (next.rest !== undefined) {
+        if (next.original !== undefined) births.set(next.rest, drawOrder(next.original));
+        this.addFeatureInternal(next.rest);
+      }
       this.addFeatureInternal(next.selected);
     }
     this.atList = false;
@@ -882,7 +886,9 @@ class PinCluster extends Cluster<PinFeature> {
       }
     }
     // Fast travel is made last, so it draws over the groups (docs/ui.md section 7.2).
+    let travel = 0;
     for (const i of aloneAt) {
+      if (++travel % SLICE_ITEMS === 0) yield;
       const pin = pins[i];
       if (pin !== undefined) out.push(this.makeSingleton(pin, allX[i] ?? 0, allY[i] ?? 0));
     }
@@ -1077,7 +1083,7 @@ export function createFeatureLayer(
       entry !== undefined &&
       cached.feature === entry.feature
     ) {
-      return stamped(cached.cluster);
+      return cached.cluster;
     }
     const feature = stamped(silentCluster(new Point([x, y])));
     clusterFacts.set(
@@ -1258,7 +1264,6 @@ export function setLayerProgress(
   if (wasHidden || hideFound) recluster(layer);
   else {
     state.dataVersion += 1;
-    state.lookVersion += 1;
     layer.changed();
   }
 }
@@ -1701,8 +1706,7 @@ export const drawnClusters = (layer: BaseLayer): ReadonlyArray<FeatureLike> =>
 export const baseStyles = (layer: BaseLayer, cluster: FeatureLike): Style | Array<Style> =>
   styleOf(stateOf(layer), cluster, false, true);
 
-// What a cluster draws as itself, hovered look included: a glide or the hovered cluster.
-export const glideStyles = (layer: BaseLayer, cluster: FeatureLike): Style | Array<Style> =>
+export const hoverStyles = (layer: BaseLayer, cluster: FeatureLike): Style | Array<Style> =>
   styleOf(stateOf(layer), cluster);
 
 // The leader lines of an open spread, by the stand-in they lead from.

@@ -625,14 +625,18 @@ async function prepareFlight(page: Page, targets: Targets): Promise<Action> {
 
 async function framesOf(page: Page, cdp: CDPSession, action: Action) {
   const t0 = await pageNow(page);
-  if (popInEnabled) await startPopIn(page);
+  if (popInEnabled) await startPopIn(page, cdp);
   await startFrames(page);
   await action(page, cdp);
   await afterPaint(page);
   const frames = await stopFrames(page);
   const popIns = popInEnabled ? await stopPopIn(page) : undefined;
-  if (popIns !== undefined && popIns.popIns > 0)
+  if (popIns !== undefined && popIns.popIns > 0) {
     console.log(`[perf] pop-ins by size ${JSON.stringify(popIns.bySize)}`);
+    console.log(`[perf] pop-ins by kind ${JSON.stringify(popIns.byKind)}`);
+    for (const sample of popIns.samples.filter((each) => each.kind !== "glide"))
+      console.log(`[perf] pop-in ${JSON.stringify(sample)}`);
+  }
   const record = await readRecord(page);
   const tasks = record.longtasks.filter((task) => task.t >= t0);
   const loafs = record.loafs.filter((frame) => frame.t >= t0);
@@ -642,7 +646,18 @@ async function framesOf(page: Page, cdp: CDPSession, action: Action) {
       longTasks: tasks.length,
       longestTask: round(Math.max(0, ...tasks.map((task) => task.d))),
       loafBlockingMs: round(sum(loafs.map((frame) => frame.blocking))),
-      ...(popIns === undefined ? {} : { popIns: popIns.popIns, popInFrames: popIns.compared }),
+      ...(popIns === undefined
+        ? {}
+        : {
+            popIns: popIns.popIns,
+            popInFrames: popIns.compared,
+            popInGlide: popIns.byKind.glide,
+            popInEdge: popIns.byKind.edge,
+            popInBlink: popIns.byKind.blink,
+            popInCovered: popIns.byKind.covered,
+            popInUntracked: popIns.byKind.untracked,
+            popInBare: popIns.byKind.bare,
+          }),
     },
   };
 }

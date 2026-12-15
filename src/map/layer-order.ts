@@ -11,9 +11,7 @@ export const OBJECTIVE_LAYER_Z = FAST_TRAVEL_LABEL_LAYER_Z + 1;
 // The hovered or selected place name, over the quest marks so it always reads.
 export const HIGHLIGHT_LABEL_LAYER_Z = OBJECTIVE_LAYER_Z + 1;
 export const PLACE_LABEL_LAYER_Z = PIN_LAYER_Z - 1;
-// The GL pin layer draws every pin layer into its own canvas just under the ordinary place names:
-// OpenLayers draws decluttered names after the pins in the canvas they share, so they stay over
-// the pins as before (docs/performance.md, GL renderer).
+// OpenLayers defers decluttered names until after the pins, so they sit above the GL canvas too.
 export const GL_PIN_LAYER_Z = PLACE_LABEL_LAYER_Z - 0.5;
 // The `overlay` property of the pin layers.
 export const PIN_OVERLAY = "pins";

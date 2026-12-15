@@ -9,9 +9,7 @@ import { GlPinsLayer } from "./scene.ts";
 // `?pins=canvas` keeps the pins on OpenLayers' canvas, to compare the two paths.
 const wanted = (): boolean => new URLSearchParams(location.search).get("pins") !== "canvas";
 
-// Draws the map's pin layers with WebGL2 once the first one is added, where the browser has
-// WebGL2; without it, or when it fails to start, the pins stay on OpenLayers' Canvas2D path.
-// Returns what detaches it.
+// Wait for the first pin layer so other maps never allocate a WebGL context.
 export function attachGlPins(map: OlMap): () => void {
   if (!wanted()) return () => {};
   let layer: GlPinsLayer | undefined;

@@ -127,6 +127,21 @@ void main() {
   colour = v_rgba * clamp(v_half + 0.5 - d, 0.0, 1.0);
 }`;
 
+const COMPOSITE_VERTEX = `#version 300 es
+void main() {
+  vec2 xy = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  gl_Position = vec4(xy * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const COMPOSITE_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D u_layer;
+uniform float u_opacity;
+out vec4 colour;
+void main() {
+  colour = texelFetch(u_layer, ivec2(gl_FragCoord.xy), 0) * u_opacity;
+}`;
+
 const UNIFORMS = [
   "u_centre",
   "u_res",
@@ -147,7 +162,16 @@ interface Program {
   readonly at: Locations;
 }
 
+interface Surface {
+  readonly texture: WebGLTexture;
+  readonly framebuffer: WebGLFramebuffer;
+  readonly width: number;
+  readonly height: number;
+}
+
 interface Context {
+  readonly composite: Program;
+  surface?: Surface | undefined;
   readonly sprites: Program;
   readonly lines: Program;
   readonly quad: WebGLBuffer;
@@ -218,9 +242,14 @@ export class WebGl2Backend implements SpriteBackend {
     this.#gl = gl;
     this.#onLost = onLost;
     this.#onRestored = onRestored;
+    try {
+      this.#context = this.#setUp();
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
     this.canvas.addEventListener("webglcontextlost", this.#lose);
     this.canvas.addEventListener("webglcontextrestored", this.#restore);
-    this.#context = this.#setUp();
   }
 
   readonly #lose = (event: Event): void => {
@@ -232,9 +261,14 @@ export class WebGl2Backend implements SpriteBackend {
   };
 
   readonly #restore = (): void => {
+    try {
+      this.#context = this.#setUp();
+    } catch {
+      // A failed restore leaves the canvas fallback in charge.
+      return;
+    }
     this.#lost = false;
     this.generation += 1;
-    this.#context = this.#setUp();
     this.#onRestored();
   };
 
@@ -243,20 +277,44 @@ export class WebGl2Backend implements SpriteBackend {
     const quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-    const sprites = this.#program(SPRITE_VERTEX, SPRITE_FRAGMENT);
-    const lines = this.#program(LINE_VERTEX, LINE_FRAGMENT);
-    gl.useProgram(sprites.program);
-    for (let page = 0; page < MAX_PAGES; page++)
-      gl.uniform1i(gl.getUniformLocation(sprites.program, `u_page${page}`), page);
-    gl.uniform1i(gl.getUniformLocation(sprites.program, "u_mask"), MAX_PAGES);
-    const blank = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, blank);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-    this.#parameters(gl.NEAREST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    return { sprites, lines, quad, pages: [], blank };
+    const made: Array<Program> = [];
+    try {
+      const sprites = this.#program(SPRITE_VERTEX, SPRITE_FRAGMENT);
+      made.push(sprites);
+      const lines = this.#program(LINE_VERTEX, LINE_FRAGMENT);
+      made.push(lines);
+      const composite = this.#program(COMPOSITE_VERTEX, COMPOSITE_FRAGMENT);
+      made.push(composite);
+      gl.useProgram(composite.program);
+      gl.uniform1i(gl.getUniformLocation(composite.program, "u_layer"), MAX_PAGES + 1);
+      gl.useProgram(sprites.program);
+      for (let page = 0; page < MAX_PAGES; page++)
+        gl.uniform1i(gl.getUniformLocation(sprites.program, `u_page${page}`), page);
+      gl.uniform1i(gl.getUniformLocation(sprites.program, "u_mask"), MAX_PAGES);
+      const blank = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, blank);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        1,
+        1,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        new Uint8Array(4),
+      );
+      this.#parameters(gl.NEAREST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      return { sprites, lines, composite, quad, pages: [], blank };
+    } catch (error) {
+      gl.useProgram(null);
+      gl.deleteBuffer(quad);
+      for (const { program } of made) gl.deleteProgram(program);
+      throw error;
+    }
   }
 
   #parameters(filter: number): void {
@@ -270,25 +328,39 @@ export class WebGl2Backend implements SpriteBackend {
   #program(vertex: string, fragment: string): Program {
     const gl = this.#gl;
     const program = gl.createProgram();
-    for (const [type, text] of [
-      [gl.VERTEX_SHADER, vertex],
-      [gl.FRAGMENT_SHADER, fragment],
-    ] as const) {
-      const shader = gl.createShader(type);
-      if (shader === null) throw new Error("no shader");
-      gl.shaderSource(shader, text);
-      gl.compileShader(shader);
-      if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true && !gl.isContextLost())
-        throw new Error(gl.getShaderInfoLog(shader) ?? "a shader did not compile");
-      gl.attachShader(program, shader);
+    try {
+      for (const [type, text] of [
+        [gl.VERTEX_SHADER, vertex],
+        [gl.FRAGMENT_SHADER, fragment],
+      ] as const) {
+        const shader = gl.createShader(type);
+        if (shader === null) throw new Error("no shader");
+        try {
+          gl.shaderSource(shader, text);
+          gl.compileShader(shader);
+          if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true && !gl.isContextLost())
+            throw new Error(gl.getShaderInfoLog(shader) ?? "a shader did not compile");
+          gl.attachShader(program, shader);
+        } finally {
+          gl.deleteShader(shader);
+        }
+      }
+      gl.linkProgram(program);
+      if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true && !gl.isContextLost())
+        throw new Error(gl.getProgramInfoLog(program) ?? "a program did not link");
+      const at = Object.fromEntries(
+        UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]),
+      ) as Locations;
+      return { program, at };
+    } catch (error) {
+      gl.deleteProgram(program);
+      throw error;
     }
-    gl.linkProgram(program);
-    if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true && !gl.isContextLost())
-      throw new Error(gl.getProgramInfoLog(program) ?? "a program did not link");
-    const at = Object.fromEntries(
-      UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]),
-    ) as Locations;
-    return { program, at };
+  }
+
+  clearPages(): void {
+    const pages = this.#context?.pages;
+    if (pages !== undefined) for (const texture of pages.splice(0)) this.#gl.deleteTexture(texture);
   }
 
   writeAtlas(page: number, x: number, y: number, source: TexelSource): void {
@@ -398,6 +470,32 @@ export class WebGl2Backend implements SpriteBackend {
     mask.rows = 0;
   }
 
+  #releaseSurface(context: Context): void {
+    if (!context.surface) return;
+    this.#gl.deleteTexture(context.surface.texture);
+    this.#gl.deleteFramebuffer(context.surface.framebuffer);
+    context.surface = undefined;
+  }
+
+  #surface(context: Context): Surface {
+    const gl = this.#gl;
+    const { width, height } = this.canvas;
+    if (context.surface?.width === width && context.surface.height === height)
+      return context.surface;
+    this.#releaseSurface(context);
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+    this.#parameters(gl.NEAREST);
+    const framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    context.surface = { width, height, texture, framebuffer };
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+      throw new Error("cannot composite a dimmed pin layer");
+    return context.surface;
+  }
+
   draw(view: ViewUniforms, draws: ReadonlyArray<Draw>): void {
     const context = this.#context;
     if (context === undefined || this.#lost) return;
@@ -420,10 +518,36 @@ export class WebGl2Backend implements SpriteBackend {
     }
     gl.activeTexture(gl.TEXTURE0 + MAX_PAGES);
     let program: Program | undefined;
+    let group: Draw | undefined;
+    const composite = () => {
+      if (!group || !context.surface) return;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.activeTexture(gl.TEXTURE0 + MAX_PAGES + 1);
+      gl.bindTexture(gl.TEXTURE_2D, context.surface.texture);
+      gl.bindVertexArray(null);
+      gl.useProgram(context.composite.program);
+      gl.uniform1f(context.composite.at.u_opacity, group.opacity);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0 + MAX_PAGES);
+      program = undefined;
+      group = undefined;
+    };
+    if (context.surface && !draws.some((draw) => draw.composite !== undefined))
+      this.#releaseSurface(context);
     for (const draw of draws) {
       const { buffer } = draw;
       if (!(buffer instanceof Buffer) || buffer.generation !== this.generation) continue;
       if (buffer.count === 0) continue;
+      if (draw.composite !== group?.composite) {
+        composite();
+        if (draw.composite !== undefined) {
+          group = draw;
+          const surface = this.#surface(context);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, surface.framebuffer);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        }
+      }
       const wanted = buffer.kind === "line" ? context.lines : context.sprites;
       if (wanted !== program) {
         program = wanted;
@@ -431,7 +555,7 @@ export class WebGl2Backend implements SpriteBackend {
         this.#view(program.at, view);
       }
       const { at } = program;
-      gl.uniform1f(at.u_opacity, draw.opacity);
+      gl.uniform1f(at.u_opacity, group === undefined ? draw.opacity : 1);
       if (buffer.kind !== "line") {
         const mask = draw.mask instanceof Mask ? draw.mask : undefined;
         const masked = mask?.texture !== undefined && mask.generation === this.generation;
@@ -444,6 +568,7 @@ export class WebGl2Backend implements SpriteBackend {
       gl.bindVertexArray(buffer.vao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, buffer.count);
     }
+    composite();
     gl.bindVertexArray(null);
   }
 
@@ -463,7 +588,19 @@ export class WebGl2Backend implements SpriteBackend {
   dispose(): void {
     this.canvas.removeEventListener("webglcontextlost", this.#lose);
     this.canvas.removeEventListener("webglcontextrestored", this.#restore);
-    this.#gl.getExtension("WEBGL_lose_context")?.loseContext();
+    const gl = this.#gl;
+    const context = this.#context;
+    if (context !== undefined) {
+      this.clearPages();
+      this.#releaseSurface(context);
+      gl.useProgram(null);
+      gl.deleteProgram(context.sprites.program);
+      gl.deleteProgram(context.lines.program);
+      gl.deleteProgram(context.composite.program);
+      gl.deleteBuffer(context.quad);
+      gl.deleteTexture(context.blank);
+    }
+    if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
     this.#context = undefined;
     this.canvas.width = 0;
     this.canvas.height = 0;

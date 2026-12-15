@@ -1,7 +1,11 @@
-import type { Page } from "playwright";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { CDPSession, Page } from "playwright";
 
 // A pin that shows up away from the map's edges, where the frame before drew nothing near the spot
 // it moved from, has popped in. Off by default: the drawImage hook costs frame time.
+// PERF_POPIN_DUMP=<folder> also writes each gesture's frames there, for a closer look, and with
+// PERF_POPIN_SHOTS=1 every frame the compositor shows, as JPEG named by its page time in ms.
 export const popInEnabled = process.env["PERF_POPIN"] === "1";
 
 interface Sprite {
@@ -13,7 +17,7 @@ interface Sprite {
 interface Tile extends Sprite {
   readonly id: number;
 }
-interface Frame {
+export interface Frame {
   readonly time: number;
   readonly sprites: Array<Sprite>;
   readonly tiles: Array<Tile>;
@@ -24,9 +28,18 @@ export interface PopIns {
   readonly frames: number;
   readonly compared: number;
   readonly popIns: number;
-  readonly samples: ReadonlyArray<{ frame: number; x: number; y: number; w: number; h: number }>;
+  readonly samples: ReadonlyArray<{
+    frame: number;
+    time: number;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    kind: PopInKind;
+  }>;
   // Pop-ins by the sprite's drawn size in whole px, which tells the kinds of pin apart.
   readonly bySize: Readonly<Record<string, number>>;
+  readonly byKind: Readonly<Record<PopInKind, number>>;
 }
 
 const KEY = "__atlasPopIn";
@@ -85,10 +98,38 @@ export function installPopIn(): void {
   } as CanvasRenderingContext2D["drawImage"];
 }
 
-export async function startPopIn(page: Page): Promise<void> {
+const dumpTo = process.env["PERF_POPIN_DUMP"] ?? "";
+let stopShots: (() => Promise<void>) | undefined;
+
+export async function startPopIn(page: Page, cdp?: CDPSession): Promise<void> {
   await page.evaluate((key) => {
     Reflect.set(Reflect.get(window, key) as object, "frames", []);
   }, KEY);
+  if (dumpTo !== "" && process.env["PERF_POPIN_SHOTS"] === "1" && cdp !== undefined)
+    stopShots = await startShots(page, cdp, join(dumpTo, `shots-${Date.now()}`));
+}
+
+// The screencast's timestamps are wall-clock seconds; the counter's frames are page ms.
+async function startShots(page: Page, cdp: CDPSession, folder: string) {
+  mkdirSync(folder, { recursive: true });
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  const writes: Array<Promise<unknown>> = [];
+  const take = (event: {
+    data: string;
+    sessionId: number;
+    metadata: { timestamp?: number };
+  }): void => {
+    const at = (event.metadata.timestamp ?? 0) * 1000 - origin;
+    writeFileSync(join(folder, `${at.toFixed(1).padStart(9, "0")}.jpg`), event.data, "base64");
+    writes.push(cdp.send("Page.screencastFrameAck", { sessionId: event.sessionId }));
+  };
+  cdp.on("Page.screencastFrame", take);
+  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 95, everyNthFrame: 1 });
+  return async () => {
+    await cdp.send("Page.stopScreencast");
+    cdp.off("Page.screencastFrame", take);
+    await Promise.allSettled(writes);
+  };
 }
 
 // How far, in canvas px, from the edges a spot counts as inside, and how near a drawn sprite must
@@ -103,52 +144,202 @@ export async function stopPopIn(page: Page): Promise<PopIns> {
     state.frames = undefined;
     return taken;
   }, KEY);
-  return countPopIns(frames);
+  await stopShots?.();
+  stopShots = undefined;
+  const cover = await coverOf(page);
+  if (dumpTo !== "") {
+    mkdirSync(dumpTo, { recursive: true });
+    const at = Date.now();
+    writeFileSync(join(dumpTo, `frames-${at}.json`), JSON.stringify(frames));
+    writeFileSync(join(dumpTo, `cover-${at}.json`), JSON.stringify(cover));
+  }
+  return countPopIns(frames, 40, coveredBy(cover));
 }
 
-export function countPopIns(frames: ReadonlyArray<Frame>): PopIns {
+// Which spots of the map, in device px, something else is drawn over, on a grid of COVER px; the
+// panels hold still during a gesture.
+const COVER = 8;
+export interface Cover {
+  readonly ratio: number;
+  readonly columns: number;
+  readonly open: ReadonlyArray<boolean>;
+}
+
+function coverOf(page: Page): Promise<Cover> {
+  return page.evaluate((cell) => {
+    const columns = Math.ceil(innerWidth / cell);
+    const open: Array<boolean> = [];
+    for (let y = 0; y < innerHeight; y += cell)
+      for (let x = 0; x < innerWidth; x += cell) {
+        const hit = document.elementFromPoint(x + cell / 2, y + cell / 2);
+        open.push(hit instanceof HTMLCanvasElement || hit?.closest(".ol-layers") != null);
+      }
+    return { ratio: devicePixelRatio, columns, open };
+  }, COVER);
+}
+
+export const coveredBy =
+  ({ ratio, columns, open }: Cover) =>
+  (x: number, y: number): boolean =>
+    open[Math.floor(y / ratio / COVER) * columns + Math.floor(x / ratio / COVER)] === false;
+
+// How each counted sprite came to be there, judged from the frames before it in the same terms on
+// both renderers, first match wins: `covered`, a panel or control lies over the spot, so nothing
+// shows; `glide`, a gliding sprite was near the spot in one of the last few frames (a landing, or a
+// group's badge where its members arrived); `blink`, the same-sized sprite was at the spot a few
+// frames earlier and missed only the frame before; `edge`, the spot was near the view's edge;
+// `untracked`, the frame before shares no tile with its own predecessor, so its glides are unseen;
+// `bare`, none of those, a pin that appeared with no motion near it.
+export type PopInKind = "glide" | "edge" | "blink" | "covered" | "untracked" | "bare";
+
+// Device px: a sprite at rest maps onto itself within REST between frames, a gliding one moves at
+// most MOVED in a frame; a glide's last drawn frame can stop short of its landing by GLIDE_NEAR
+// when frames drop; the look-backs in frames.
+const REST = 2;
+const MOVED = 192;
+const GLIDE_NEAR = 96;
+const GLIDE_BACK = 4;
+const BLINK_BACK = 12;
+const EDGE = 96;
+
+interface Fit {
+  readonly scale: number;
+  readonly tx: number;
+  readonly ty: number;
+}
+
+// The view's change between the frames, from the tiles both drew: a scale and a shift.
+function fitOf(before: Frame, now: Frame): Fit | undefined {
+  const tiles = new Map(before.tiles.map((tile) => [tile.id, tile]));
+  const fits = now.tiles.flatMap((tile) => {
+    const old = tiles.get(tile.id);
+    if (old === undefined || old.w === 0 || tile.w === 0) return [];
+    const scale = tile.w / old.w;
+    return [{ scale, tx: tile.x - scale * old.x, ty: tile.y - scale * old.y }];
+  });
+  if (fits.length === 0) return undefined;
+  const median = (values: Array<number>) =>
+    values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+  return {
+    scale: median(fits.map((fit) => fit.scale)),
+    tx: median(fits.map((fit) => fit.tx)),
+    ty: median(fits.map((fit) => fit.ty)),
+  };
+}
+
+const back = (fit: Fit, x: number, y: number): [number, number] => [
+  (x - fit.tx) / fit.scale,
+  (y - fit.ty) / fit.scale,
+];
+const sameSize = (one: Sprite, other: Sprite) =>
+  Math.abs(one.w - other.w) <= 1 && Math.abs(one.h - other.h) <= 1;
+const inside = (x: number, y: number, frame: Frame, inset: number) =>
+  x > inset && y > inset && x < frame.width - inset && y < frame.height - inset;
+
+export function countPopIns(
+  frames: ReadonlyArray<Frame>,
+  keep = 40,
+  covered: (x: number, y: number) => boolean = () => false,
+): PopIns {
+  // fits[i] maps frame i - 1 onto frame i.
+  const fits = frames.map((now, index) => {
+    const before = frames[index - 1];
+    return before === undefined ? undefined : fitOf(before, now);
+  });
+  // The sprites of each frame that moved against the map since the frame before, from a sprite
+  // within MOVED: glides. A sprite with nothing near it before appeared and does not count.
+  const moving = frames.map((now, index) => {
+    const before = frames[index - 1];
+    const fit = fits[index];
+    if (before === undefined || fit === undefined) return [];
+    return now.sprites.filter((sprite) => {
+      const [px, py] = back(fit, sprite.x, sprite.y);
+      const rest = before.sprites.some(
+        (old) => sameSize(old, sprite) && Math.hypot(old.x - px, old.y - py) <= REST,
+      );
+      return !rest && before.sprites.some((old) => Math.hypot(old.x - px, old.y - py) <= MOVED);
+    });
+  });
+  // Where a spot of frame `index` was in frame `to`, through the fits between them.
+  const trace = (index: number, to: number, x: number, y: number) => {
+    let at: [number, number] | undefined = [x, y];
+    for (let step = index; step > to && at !== undefined; step--) {
+      const fit = fits[step];
+      at = fit === undefined ? undefined : back(fit, at[0], at[1]);
+    }
+    return at;
+  };
   let compared = 0;
   const samples: Array<PopIns["samples"][number]> = [];
   for (let index = 1; index < frames.length; index++) {
     const before = frames[index - 1];
     const now = frames[index];
-    if (before === undefined || now === undefined) continue;
-    // The view's change between the frames, from the tiles both drew: a scale and a shift.
-    const tiles = new Map(before.tiles.map((tile) => [tile.id, tile]));
-    const fits = now.tiles.flatMap((tile) => {
-      const old = tiles.get(tile.id);
-      if (old === undefined || old.w === 0 || tile.w === 0) return [];
-      const scale = tile.w / old.w;
-      return [{ scale, tx: tile.x - scale * old.x, ty: tile.y - scale * old.y }];
-    });
-    if (fits.length === 0) continue;
-    const median = (values: Array<number>) =>
-      values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
-    const scale = median(fits.map((fit) => fit.scale));
-    const tx = median(fits.map((fit) => fit.tx));
-    const ty = median(fits.map((fit) => fit.ty));
+    const fit = fits[index];
+    if (before === undefined || now === undefined || fit === undefined) continue;
     compared++;
-    const inside = (x: number, y: number, frame: Frame) =>
-      x > INSET && y > INSET && x < frame.width - INSET && y < frame.height - INSET;
     for (const sprite of now.sprites) {
-      if (!inside(sprite.x, sprite.y, now)) continue;
-      const px = (sprite.x - tx) / scale;
-      const py = (sprite.y - ty) / scale;
-      if (!inside(px, py, before)) continue;
-      const near = before.sprites.some((old) => Math.hypot(old.x - px, old.y - py) <= NEAR);
-      if (!near) samples.push({ frame: index, x: sprite.x, y: sprite.y, w: sprite.w, h: sprite.h });
+      if (!inside(sprite.x, sprite.y, now, INSET)) continue;
+      const [px, py] = back(fit, sprite.x, sprite.y);
+      if (!inside(px, py, before, INSET)) continue;
+      if (before.sprites.some((old) => Math.hypot(old.x - px, old.y - py) <= NEAR)) continue;
+      const kind = ((): PopInKind => {
+        if (covered(sprite.x, sprite.y)) return "covered";
+        for (let earlier = index - 1; earlier >= Math.max(1, index - GLIDE_BACK); earlier--) {
+          const at = trace(index, earlier, sprite.x, sprite.y);
+          if (at === undefined) break;
+          if (
+            moving[earlier]?.some((old) => Math.hypot(old.x - at[0], old.y - at[1]) <= GLIDE_NEAR)
+          )
+            return "glide";
+        }
+        for (let earlier = index - 2; earlier >= Math.max(0, index - BLINK_BACK); earlier--) {
+          const at = trace(index, earlier, sprite.x, sprite.y);
+          const frame = frames[earlier];
+          if (at === undefined || frame === undefined) break;
+          if (
+            frame.sprites.some(
+              (old) => sameSize(old, sprite) && Math.hypot(old.x - at[0], old.y - at[1]) <= NEAR,
+            )
+          )
+            return "blink";
+        }
+        if (!inside(px, py, before, EDGE) || !inside(sprite.x, sprite.y, now, EDGE)) return "edge";
+        return fits[index - 1] === undefined ? "untracked" : "bare";
+      })();
+      samples.push({
+        frame: index,
+        time: now.time,
+        x: sprite.x,
+        y: sprite.y,
+        w: sprite.w,
+        h: sprite.h,
+        kind,
+      });
     }
   }
   const bySize: Record<string, number> = {};
-  for (const { w, h } of samples) {
+  const byKind: Record<PopInKind, number> = {
+    glide: 0,
+    edge: 0,
+    blink: 0,
+    covered: 0,
+    untracked: 0,
+    bare: 0,
+  };
+  for (const { w, h, kind } of samples) {
     const size = `${Math.round(w)}x${Math.round(h)}`;
     bySize[size] = (bySize[size] ?? 0) + 1;
+    byKind[kind] += 1;
   }
   return {
     frames: frames.length,
     compared,
     popIns: samples.length,
-    samples: samples.slice(0, 20),
+    samples: [
+      ...samples.filter((sample) => sample.kind !== "glide"),
+      ...samples.filter((sample) => sample.kind === "glide"),
+    ].slice(0, keep),
     bySize,
+    byKind,
   };
 }

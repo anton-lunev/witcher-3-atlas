@@ -211,9 +211,8 @@ interface GlideSprite {
   blits: ReadonlyArray<DirectBlit> | null;
 }
 
-// Each glide's path box and z-sorted styles, made at its first frame and kept by its glides array,
-// which `startedAt` carries over: a frame then sorts and allocates nothing per pin.
-const sprites = new WeakMap<ReadonlyArray<Glide>, ReadonlyArray<GlideSprite>>();
+// A step pair can replay after a change of look. Keep styles for one run of its glide.
+const sprites = new WeakMap<PinMotion, ReadonlyArray<GlideSprite>>();
 const point = new Point([0, 0]);
 
 const extractBlits = (
@@ -264,7 +263,7 @@ const spritesOf = (
   motion: PinMotion,
   styleOf: (feature: FeatureLike) => Style | Array<Style> | undefined,
 ): ReadonlyArray<GlideSprite> => {
-  const made = sprites.get(motion.glides);
+  const made = sprites.get(motion);
   if (made !== undefined) return made;
   const next = motion.glides.flatMap((glide) => {
     const styles = styleOf(glide.feature);
@@ -281,7 +280,7 @@ const spritesOf = (
       },
     ];
   });
-  sprites.set(motion.glides, next);
+  sprites.set(motion, next);
   return next;
 };
 
