@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import type Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import type VectorLayer from "ol/layer/Vector";
 import OlMap from "ol/Map";
@@ -460,6 +461,50 @@ test("a start moved aside at another nudge step glides there, and lands where th
   gl.map.renderSync();
   expect(layer.glides()).toEqual([]);
   expect(same(gl, canvas)).toBeLessThan(CLOSE);
+});
+
+test("on the canvas path a start moved aside at another nudge step glides there too", async () => {
+  const marks = markers(30, 90);
+  const { canvas } = await pair(marks, { pins: true, resolution: 2 });
+  const starts = canvas.layer
+    .getSource()!
+    .getFeatures()
+    .filter((mark) => mark.get("source") === "start");
+  // Where the layer's own style draws each start's pin now.
+  const drawn = () =>
+    starts.map((mark) => {
+      const resolution = canvas.map.getView().getResolution()!;
+      const styles = [canvas.layer.getStyleFunction()!(mark, resolution) ?? []].flat();
+      const point = styles.at(-1)!.getGeometryFunction()(mark);
+      return (point as Point).getCoordinates();
+    });
+  let resolution = 2;
+  let before = drawn();
+  let moved = -1;
+  for (let step = 0; step < 12 && moved < 0; step++) {
+    resolution *= 2 ** 0.25;
+    canvas.map.getView().setResolution(resolution);
+    canvas.map.renderSync();
+    const after = drawn();
+    moved = after.findIndex(([x, y], at) => x !== before[at]![0] || y !== before[at]![1]);
+    if (moved < 0) before = after;
+  }
+  expect(moved).toBeGreaterThanOrEqual(0);
+  // Right after the step the start still stands near where it was, then lands on its new spot.
+  const first = drawn()[moved]!;
+  await wait(GLIDE_MS / 2);
+  canvas.map.renderSync();
+  const halfway = drawn()[moved]!;
+  await wait(GLIDE_MS);
+  canvas.map.renderSync();
+  const landed = drawn()[moved]!;
+  const from = before[moved]!;
+  const span = Math.hypot(landed[0]! - from[0]!, landed[1]! - from[1]!);
+  expect(span).toBeGreaterThan(0);
+  expect(Math.hypot(first[0]! - from[0]!, first[1]! - from[1]!)).toBeLessThan(span / 2);
+  const along = Math.hypot(halfway[0]! - from[0]!, halfway[1]! - from[1]!);
+  expect(along).toBeGreaterThan(0);
+  expect(along).toBeLessThan(span);
 });
 
 test("a pinch draws the steps built ahead while the pins regroup, as OpenLayers keeps its replay", async () => {

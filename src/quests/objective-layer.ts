@@ -18,7 +18,9 @@ import {
   pinInkBox,
   pinsNear,
 } from "../map/features.ts";
+import { easeOut } from "ol/easing";
 import { prefersReducedMotion } from "../map/motion.ts";
+import { GLIDE_MS } from "../map/pin-motion.ts";
 import { OBJECTIVE_LAYER_Z, OBJECTIVE_OVERLAY } from "../map/layer-order.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
@@ -189,9 +191,67 @@ function litOf(layer: VectorLayer<VectorSource>, feature: FeatureLike): Lit {
 // A mark stands at its point or its area's centre, a start moved aside where it would cover a
 // group's badge, where the last nudgeStart for it put it.
 const markPoint = (feature: FeatureLike) => {
+  const glide = glides.get(feature);
+  const now = performance.now();
+  if (glide !== undefined && now - glide.start < GLIDE_MS) return new Point(glideAt(glide, now));
   const nudged = nudges.get(feature)?.last;
   return nudged === undefined ? (centreOf(feature) ?? feature.getGeometry()) : new Point(nudged);
 };
+
+// docs/ui.md §7.2: on the canvas path a start moved aside or back glides there from where the
+// build before drew it, as the GL layer's does.
+interface Glide {
+  readonly from: Coordinate;
+  readonly to: Coordinate;
+  readonly start: number;
+  // The map frame the start was last styled in.
+  readonly frame: number;
+}
+const glides = new WeakMap<FeatureLike, Glide>();
+const glidingUntil = new WeakMap<VectorLayer<VectorSource>, number>();
+// Frames counted on the map's precompose; `built` is the frame of the build before the one under way.
+interface Builds {
+  now: number;
+  current: number;
+  built: number;
+}
+const layerBuilds = new WeakMap<VectorLayer<VectorSource>, Builds>();
+
+const glideAt = ({ from, to, start }: Glide, time: number): Coordinate => {
+  const t = easeOut(Math.min(1, Math.max(0, (time - start) / GLIDE_MS)));
+  const [fromX = 0, fromY = 0] = from;
+  const [toX = 0, toY = 0] = to;
+  return [fromX + (toX - fromX) * t, fromY + (toY - fromY) * t];
+};
+
+function glideStart(layer: VectorLayer<VectorSource>, feature: FeatureLike): void {
+  let builds = layerBuilds.get(layer);
+  if (builds === undefined) {
+    builds = { now: 0, current: 0, built: -1 };
+    layerBuilds.set(layer, builds);
+  }
+  if (builds.current !== builds.now) {
+    builds.built = builds.current;
+    builds.current = builds.now;
+  }
+  const own = centreOf(feature) ?? feature.getGeometry();
+  const to = nudges.get(feature)?.last ?? (own instanceof Point ? own.getCoordinates() : undefined);
+  if (to === undefined) return;
+  const known = glides.get(feature);
+  const frame = builds.now;
+  // Only a start the last build drew glides; one coming back into view stands at its spot.
+  if (known === undefined || known.frame < builds.built || prefersReducedMotion()) {
+    glides.set(feature, { from: to, to, start: -Infinity, frame });
+    return;
+  }
+  if (known.to[0] === to[0] && known.to[1] === to[1]) {
+    glides.set(feature, { ...known, frame });
+    return;
+  }
+  const now = performance.now();
+  glides.set(feature, { from: glideAt(known, now), to, start: now, frame });
+  glidingUntil.set(layer, now + GLIDE_MS);
+}
 
 function isLevel(level: unknown): level is LevelBadge {
   return typeof level === "object" && level !== null && "number" in level && "direction" in level;
@@ -361,6 +421,7 @@ function styleOf(
 ): Style | Array<Style> | undefined {
   const parts = markParts(layer, feature, resolution);
   if (parts === undefined) return undefined;
+  if (feature.get("source") === "start") glideStart(layer, feature);
   const [only] = parts;
   return parts.length === 1 && only !== undefined ? only.style : parts.map(({ style }) => style);
 }
@@ -384,6 +445,8 @@ export function createObjectiveLayer(
   );
   // A fade draws again on every frame until its markers are whole.
   layer.on("postrender", () => {
+    // A glide builds the replay again on every frame until it lands.
+    if ((glidingUntil.get(layer) ?? 0) > performance.now()) layer.changed();
     const fading = entering.get(layer);
     if (fading === undefined) return;
     const now = Date.now();
@@ -718,6 +781,8 @@ function watchNudgeFrames(layer: VectorLayer<VectorSource>): void {
     let rest: number | undefined;
     listening = map.on("precompose", () => {
       nudgeFrames.delete(layer);
+      const builds = layerBuilds.get(layer);
+      if (builds !== undefined) builds.now += 1;
       const view = map.getView();
       const resolution = view.getResolution();
       if (resolution === undefined) return;

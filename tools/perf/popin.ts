@@ -14,7 +14,7 @@ interface Sprite {
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  // Reported by the GL layer for a pin fading in after a level change (gl/scene.ts).
+  // Drawn partly transparent: a fade, reported by the GL layers or the canvas's globalAlpha.
   readonly fading?: true;
 }
 interface Tile extends Sprite {
@@ -133,9 +133,19 @@ export function installPopIn(): void {
         for (const sprite of list.slice(first, first + (draw.count ?? list.length))) {
           const flag = flags?.[sprite.owner] ?? 0;
           if (flag === MASK_HIDDEN || (flag === MASK_GLIDE && draw.glideHides === true)) continue;
-          const fading =
-            (draw.mask === undefined || (flag >= MASK_FADE && flag < MASK_GLIDE)) &&
-            (draw.fade ?? 1) + (flag > 0 ? (flag - MASK_FADE) / (MASK_GLIDE - MASK_FADE) : 0) < 1;
+          // A fade's level: the draw's, with a running fade's head start; a name's fade sets the
+          // draw's opacity, which a dimmed layer's combined image sets too.
+          const own =
+            draw.mask === undefined || (flag >= MASK_FADE && flag < MASK_GLIDE)
+              ? (draw.fade ?? 1) + (flag > 0 ? (flag - MASK_FADE) / (MASK_GLIDE - MASK_FADE) : 0)
+              : 1;
+          const shown =
+            Math.min(1, own) *
+            (draw.alpha ?? 1) *
+            (draw.composite === undefined ? draw.opacity : 1);
+          // A sprite drawn fully transparent, a fade's first frame, shows nothing.
+          if (shown <= 0) continue;
+          const fading = shown < 1;
           const x = sprite.fromX + (sprite.x - sprite.fromX) * draw.t;
           const y = sprite.fromY + (sprite.y - sprite.fromY) * draw.t;
           const dx = x - cx;
@@ -199,10 +209,25 @@ export function installPopIn(): void {
         frame = { time: at, sprites: [], tiles: [], width: canvas.width, height: canvas.height };
         frames.push(frame);
       }
-      if (sw >= 200 && sh >= 200) frame.tiles.push({ id: idOf(source), x, y, w, h });
-      // Pins and their badges; a place name's label is far wider than tall.
-      else if (w > 4 && h > 4 && w <= 96 && h <= 96 && w <= 2.2 * h)
-        frame.sprites.push({ x, y, w, h });
+      if (sw >= 200 && sh >= 200) {
+        // OpenLayers draws a tile in clip rects where levels overlap: place the whole image.
+        const [sx = 0, sy = 0, cw = sw, ch = sh] = args.length >= 8 ? args : [];
+        const scaleX = cw === 0 ? 1 : dw / cw;
+        const scaleY = ch === 0 ? 1 : dh / ch;
+        const left = dx - sx * scaleX;
+        const top = dy - sy * scaleY;
+        frame.tiles.push({
+          id: idOf(source),
+          x: m.a * (left + (sw * scaleX) / 2) + m.c * (top + (sh * scaleY) / 2) + m.e,
+          y: m.b * (left + (sw * scaleX) / 2) + m.d * (top + (sh * scaleY) / 2) + m.f,
+          w: Math.abs(m.a * sw * scaleX),
+          h: Math.abs(m.d * sh * scaleY),
+        });
+      }
+      // Pins and their badges; a place name's label is far wider than tall. A sprite drawn fully
+      // transparent shows nothing; one drawn partly is fading.
+      else if (w > 4 && h > 4 && w <= 96 && h <= 96 && w <= 2.2 * h && this.globalAlpha > 0)
+        frame.sprites.push({ x, y, w, h, ...(this.globalAlpha < 1 ? { fading: true } : {}) });
     }
     Reflect.apply(draw, this, [source, ...args]);
   } as CanvasRenderingContext2D["drawImage"];
@@ -296,21 +321,24 @@ export const coveredBy =
 // How each counted sprite came to be there, judged from the frames before it in the same terms on
 // both renderers, first match wins: `covered`, a panel or control lies over the spot, so nothing
 // shows; `glide`, a gliding sprite was near the spot in one of the last few frames (a landing, or a
-// group's badge where its members arrived); `blink`, the same-sized sprite was at the spot a few
-// frames earlier and missed only the frame before; `edge`, the spot was near the view's edge;
+// group's badge where its members arrived); `blink`, the same-sized sprite was at the spot within
+// BLINK_MS and missed the frame before; `edge`, the spot was near the view's edge;
 // `untracked`, the frame before shares no tile with its own predecessor, so its glides are unseen;
 // `bare`, none of those, a pin that appeared with no motion near it. `fade` comes before all but
-// `covered`: the GL layer drew the sprite fading in.
+// `covered`: the sprite was drawn partly transparent, fading in or out, on either path. A sprite
+// drawn fully transparent is left out.
 export type PopInKind = "glide" | "fade" | "edge" | "blink" | "covered" | "untracked" | "bare";
 
 // Device px: a sprite at rest maps onto itself within REST between frames, a gliding one moves at
 // most MOVED in a frame; a glide's last drawn frame can stop short of its landing by GLIDE_NEAR
-// when frames drop; the look-backs in frames.
+// when frames drop; the glide look-back in frames.
 const REST = 2;
 const MOVED = 192;
 const GLIDE_NEAR = 96;
 const GLIDE_BACK = 4;
-const BLINK_BACK = 12;
+// Page ms a sprite missing from the frame before was last seen within to count as a blink: a count of
+// frames spans seconds of a rest between gestures, or a few ms of fade frames.
+const BLINK_MS = 250;
 const EDGE = 96;
 
 interface Fit {
@@ -319,22 +347,38 @@ interface Fit {
   readonly ty: number;
 }
 
-// The view's change between the frames, from the tiles both drew: a scale and a shift.
+// The view's change between the frames, from the tiles both drew: a scale and a shift. OpenLayers
+// rounds each tile's edges to a pixel, so one tile's width gives the scale to a pixel in its size
+// and the shift drifts by that times the distance from the origin; the spread of several tiles'
+// centres gives it to a pixel in the spread. The shift is the median of the tiles' own.
 function fitOf(before: Frame, now: Frame): Fit | undefined {
   const tiles = new Map(before.tiles.map((tile) => [tile.id, tile]));
-  const fits = now.tiles.flatMap((tile) => {
+  const pairs = now.tiles.flatMap((tile) => {
     const old = tiles.get(tile.id);
-    if (old === undefined || old.w === 0 || tile.w === 0) return [];
-    const scale = tile.w / old.w;
-    return [{ scale, tx: tile.x - scale * old.x, ty: tile.y - scale * old.y }];
+    return old === undefined || old.w === 0 || tile.w === 0 ? [] : [{ old, tile }];
   });
-  if (fits.length === 0) return undefined;
+  if (pairs.length === 0) return undefined;
   const median = (values: Array<number>) =>
     values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+  const mean = (values: Array<number>) =>
+    values.reduce((sum, value) => sum + value, 0) / values.length;
+  const ox = mean(pairs.map(({ old }) => old.x));
+  const oy = mean(pairs.map(({ old }) => old.y));
+  const nx = mean(pairs.map(({ tile }) => tile.x));
+  const ny = mean(pairs.map(({ tile }) => tile.y));
+  let along = 0;
+  let spread = 0;
+  for (const { old, tile } of pairs) {
+    along += (old.x - ox) * (tile.x - nx) + (old.y - oy) * (tile.y - ny);
+    spread += (old.x - ox) ** 2 + (old.y - oy) ** 2;
+  }
+  const widths = median(pairs.map(({ old, tile }) => tile.w / old.w));
+  // Tiles less than one apart tell the scale less well than their widths.
+  const scale = spread >= median(pairs.map(({ old }) => old.w)) ** 2 ? along / spread : widths;
   return {
-    scale: median(fits.map((fit) => fit.scale)),
-    tx: median(fits.map((fit) => fit.tx)),
-    ty: median(fits.map((fit) => fit.ty)),
+    scale,
+    tx: median(pairs.map(({ old, tile }) => tile.x - scale * old.x)),
+    ty: median(pairs.map(({ old, tile }) => tile.y - scale * old.y)),
   };
 }
 
@@ -404,10 +448,11 @@ export function countPopIns(
           )
             return "glide";
         }
-        for (let earlier = index - 2; earlier >= Math.max(0, index - BLINK_BACK); earlier--) {
-          const at = trace(index, earlier, sprite.x, sprite.y);
+        for (let earlier = index - 2; earlier >= 0; earlier--) {
           const frame = frames[earlier];
-          if (at === undefined || frame === undefined) break;
+          if (frame === undefined || now.time - frame.time > BLINK_MS) break;
+          const at = trace(index, earlier, sprite.x, sprite.y);
+          if (at === undefined) break;
           if (
             frame.sprites.some(
               (old) => sameSize(old, sprite) && Math.hypot(old.x - at[0], old.y - at[1]) <= NEAR,
