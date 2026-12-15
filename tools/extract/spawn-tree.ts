@@ -36,12 +36,14 @@ const OPERATORS: ReadonlyMap<string, Operator> = new Map([
 ]);
 
 // A creature definition: the template it spawns, the tree file that defines it (undefined for the
-// encounter's own), its `totalSpawnLimit` and the tags it gives the creatures it spawns.
+// encounter's own), its `totalSpawnLimit`, the tags it gives the creatures it spawns, and whether it
+// replaces an included tree's definition of its name (`override`).
 export interface Definition {
   readonly template: string;
   readonly spawnTree: string | undefined;
   readonly limit: number | undefined;
   readonly tags: ReadonlyArray<string>;
+  readonly override: boolean;
 }
 
 // A time slot of the day in seconds; `end` may be smaller than `begin` when it runs past midnight.
@@ -174,6 +176,7 @@ export function definitionsOf(
         spawnTree,
         limit: fields.finite("totalSpawnLimit"),
         tags: fields.strings("tags") ?? [],
+        override: fields.boolean("override") === true,
       });
     }
   }
@@ -287,13 +290,15 @@ export function walkSpawnTree(
 ): WalkedTree {
   const found = new Map<string, WalkedCreature>();
   const defined = new Map<string, { readonly name: string; readonly definition: Definition }>();
+  const keyOf = (name: string, definition: Definition): string =>
+    `${name}\u0000${definition.spawnTree ?? ""}`;
   const define = (all: ReadonlyMap<string, Definition>): void => {
     for (const [name, definition] of all) {
-      if (wanted(definition.template)) {
-        defined.set(`${name}\u0000${definition.spawnTree ?? ""}`, { name, definition });
-      }
+      if (wanted(definition.template)) defined.set(keyOf(name, definition), { name, definition });
     }
   };
+  // Definitions an included tree's own replaced: no spawn unless a node outside the tree names them.
+  const shadowed = new Set<string>();
   define(definitions);
   const onPath = new Set<string>();
   const visit = (file: Resource, index: number, context: WalkContext): void => {
@@ -350,8 +355,15 @@ export function walkSpawnTree(
         const treeRoot = tree?.chunks[0];
         if (tree !== undefined && treeRoot !== undefined) {
           const own = definitionsOf(tree, pointed(tree, treeRoot, "creatureDefinition"), path);
-          // The including tree's definitions win over the included tree's own.
-          const merged = new Map([...own, ...context.definitions]);
+          // The included tree's own definition wins unless the including one sets `override`
+          // (docs/data-sources.md, Merchants, Encounters).
+          const merged = new Map(context.definitions);
+          for (const [name, definition] of own) {
+            const outer = context.definitions.get(name);
+            if (outer?.override === true) continue;
+            if (outer !== undefined) shadowed.add(keyOf(name, outer));
+            merged.set(name, definition);
+          }
           define(merged);
           for (const node of pointed(tree, treeRoot, "rootNode")) {
             visit(tree, node.index, { ...context, definitions: merged });
@@ -390,7 +402,7 @@ export function walkSpawnTree(
         const name = fields.string("creatureDefinition");
         const definition = name === undefined ? undefined : context.definitions.get(name);
         if (name !== undefined && definition !== undefined && wanted(definition.template)) {
-          const key = `${name}\u0000${definition.spawnTree ?? ""}`;
+          const key = keyOf(name, definition);
           const entry = found.get(key) ?? { name, definition, occurrences: [] };
           found.set(key, entry);
           const level = levelChangeOf(file, chunk);
@@ -422,7 +434,7 @@ export function walkSpawnTree(
   return {
     creatures: [...found.values()].toSorted(byName),
     unnamed: [...defined]
-      .filter(([key]) => !found.has(key))
+      .filter(([key]) => !found.has(key) && !shadowed.has(key))
       .map(([, creature]) => creature)
       .toSorted(byName),
   };

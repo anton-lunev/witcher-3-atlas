@@ -27,6 +27,8 @@ export const QUEST_VENDOR = "fixtures/merchants/fixture_quest_vendor.w2ent";
 const QUEST_SCENE = "fixtures/scenes/fixture_quest_haggle.w2scene";
 export const UNUSED_VENDOR = "fixtures/merchants/fixture_unused_vendor.w2ent";
 const STALLS_TREE = "fixtures/merchants/fixture_stalls.spawntree";
+// A crowd template with no shop, which the market encounter names in a stale copy of the tree's `stall`.
+const STALL_HAND = "fixtures/merchants/fixture_stall_hand.w2ent";
 
 export const WILDS_LAYER = "levels/fixture_land/living_world/fixture_wilds/encounter.w2l";
 export const MARKET_LAYER = "levels/fixture_land/living_world/fixture_market/encounter.w2l";
@@ -140,12 +142,14 @@ const definition = (parent: number, name: string, template: number): FixtureChun
 });
 
 // Encounter 1: the smith at stalls by day and in bed by night (`market`), in the ruins after a fact
-// (`after_fire`). Encounter 14: the peddler, one unnamed phase, no action point, while a fact is 0.
+// (`after_fire`), and a copy of the stalls tree's `stall` without `override`, which the tree's own
+// replaces. Encounter 14: the peddler, one unnamed phase, no action point, while a fact is 0.
 function marketLayer(): Uint8Array {
   const imports: ReadonlyArray<FixtureImport> = [
     templateImport(SMITH),
     templateImport(PEDDLER),
     { path: STALLS_TREE, className: "CSpawnTree", flags: 0 },
+    templateImport(STALL_HAND),
   ];
   const at = { transform: { position: { x: 20, y: -60, z: 2 } } };
   const chunks: ReadonlyArray<FixtureChunk> = [
@@ -157,7 +161,7 @@ function marketLayer(): Uint8Array {
         prop("tags", "TagList", ["fixture_market_encounter"]),
         prop("transform", "EngineTransform", at),
         prop("spawnTree", "ptr:ISpawnTreeBaseNode", { chunk: 3 }),
-        prop("creatureDefinition", "array:2,0,ptr:CEncounterCreatureDefinition", handles([2])),
+        prop("creatureDefinition", "array:2,0,ptr:CEncounterCreatureDefinition", handles([2, 26])),
       ],
     },
     /* 2 */ definition(1, "smith", 0),
@@ -262,6 +266,7 @@ function marketLayer(): Uint8Array {
     /* 23 */ entry(21, "smith", [25]),
     /* 24 */ factCondition("fixture_peddler_gone", 0, "EO_Equal"),
     /* 25 */ spawner(23, ["fixture_smith_ruins_ap"]),
+    /* 26 */ definition(1, "stall", 3),
   ];
   return writeResource({ chunks, imports });
 }

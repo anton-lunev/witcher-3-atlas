@@ -163,7 +163,7 @@ test("the smith works at the middle one of his three stalls by day, and in the r
   ]);
 });
 
-test("the armorer of an included tree is an arch master, sourced to the encounter and the tree", () => {
+test("the armorer of an included tree is an arch master, sourced to the tree over the encounter's stale copy", () => {
   expect(merchant("fixture-land/Archmaster/fixture_stall_armorer")).toMatchObject({
     craftsman: [{ type: "Armorer", level: "ArchMaster" }],
     funds: "Avg",
