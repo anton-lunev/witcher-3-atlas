@@ -10,12 +10,10 @@ export const FAST_4G = {
 
 export const CPU_SLOWDOWN = 4;
 
-export async function throttle(session: CDPSession, network: boolean): Promise<void> {
+export async function throttle(session: CDPSession, cpu: boolean, network = cpu): Promise<void> {
   await session.send("Network.enable");
-  if (network) {
-    await session.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
-    await session.send("Network.emulateNetworkConditions", FAST_4G);
-  }
+  if (cpu) await session.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
+  if (network) await session.send("Network.emulateNetworkConditions", FAST_4G);
   await session.send("Performance.enable", { timeDomain: "timeTicks" });
 }
 
@@ -33,6 +31,10 @@ export interface RequestRecord {
 }
 
 // Every request of a page, from CDP's Network domain: start, end, bytes on the wire, initiator.
+// Chromium emits requestWillBeSent for dedicated worker scripts on the page session,
+// while responseReceived and loadingFinished fire only on the worker target.
+const WORKER_SCRIPT = /\.worker(?:-[^/?]+)?\.(?:js|ts)(?:$|\?)/;
+
 export class NetworkLog {
   readonly requests = new Map<string, RequestRecord>();
 
@@ -84,7 +86,12 @@ export class NetworkLog {
   inflight(): number {
     let count = 0;
     for (const record of this.requests.values()) {
-      if (record.end === undefined && !record.url.startsWith("data:")) count += 1;
+      if (
+        record.end === undefined &&
+        !record.url.startsWith("data:") &&
+        !WORKER_SCRIPT.test(record.url)
+      )
+        count += 1;
     }
     return count;
   }

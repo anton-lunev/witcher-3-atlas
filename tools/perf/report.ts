@@ -17,7 +17,7 @@ export interface Meta {
 const cell = (value: number | undefined): string =>
   value === undefined || Number.isNaN(value) ? "–" : String(value);
 
-const frameKeys = ["frames", "p50", "p95", "p99", "longest", "dropped"] as const;
+const frameKeys = ["frames", "p50", "p95", "p99", "longest", "longFrames", "dropped"] as const;
 
 function statusOf({ status, note, values }: Result): string {
   if (status !== "ok") {

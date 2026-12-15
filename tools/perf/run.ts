@@ -12,7 +12,7 @@ import { readTargets } from "./targets.ts";
 
 const USAGE = `usage: pnpm run perf -- --out <folder> [--dist dist] [--runs 3] [--only <regexp>]
   [--profile <scenario,…>] [--save <file.sav>]… [--query silver] [--use-seconds 120] [--port 4391]
-  [--label <dataset name>] [--server static|preview] [--gpu on|off]`;
+  [--label <dataset name>] [--server static|preview] [--gpu on|off] [--network on|off]`;
 
 const { values } = parseArgs({
   options: {
@@ -28,6 +28,7 @@ const { values } = parseArgs({
     label: { type: "string" },
     server: { type: "string", default: "static" },
     gpu: { type: "string", default: "on" },
+    network: { type: "string", default: "on" },
   },
 });
 
@@ -44,6 +45,7 @@ if (
   !Number.isFinite(useSeconds) ||
   useSeconds <= 0 ||
   !["on", "off"].includes(values.gpu) ||
+  !["on", "off"].includes(values.network) ||
   !["static", "preview"].includes(values.server) ||
   !values.query.trim()
 ) {
@@ -95,6 +97,7 @@ try {
     targets,
     out,
     runs,
+    network: values.network === "on",
     profile: new Set(values.profile.split(",").filter((name) => name !== "")),
     saves: saves.map((file) => resolve(file)),
     query: values.query,
@@ -124,7 +127,10 @@ const meta: Meta = {
   server: values.server,
   renderer,
   machineCpuPct: runLoad(),
-  network: `Fast 4G (${FAST_4G.latency} ms RTT, ${Math.round((FAST_4G.downloadThroughput * 8) / 1000)} kbit/s down)`,
+  network:
+    values.network === "on"
+      ? `Fast 4G (${FAST_4G.latency} ms RTT, ${Math.round((FAST_4G.downloadThroughput * 8) / 1000)} kbit/s down)`
+      : "unthrottled",
 };
 writeFileSync(join(out, "report.json"), `${JSON.stringify({ meta, results }, undefined, 2)}\n`);
 writeFileSync(join(out, "report.md"), markdown(meta, results));

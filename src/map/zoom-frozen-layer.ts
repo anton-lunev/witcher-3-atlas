@@ -2,24 +2,38 @@ import { buffer, containsExtent, type Extent, getCenter, getHeight, getWidth } f
 import type { FeatureLike } from "ol/Feature";
 import type { FrameState } from "ol/Map";
 import VectorLayer, { type Options } from "ol/layer/Vector";
+import type CanvasVectorLayerRenderer from "ol/renderer/canvas/VectorLayer";
 import type VectorSource from "ol/source/Vector";
 import ViewHint from "ol/ViewHint";
+import { FastPinRenderer } from "./fast-pin-renderer.ts";
+
+// Built ahead on a pan's exposed edges, in CSS px (docs/ui.md section 7.2).
+const PAN_LOOKAHEAD = 512;
 
 // Styled at the zoom's start resolution while it animates, or again each `step` octaves, but
-// drawn for the frame's extent, so a zoom out shows what it uncovers (docs/ui.md section 7.2).
+// drawn for the frame's extent, so a zoom out shows what it uncovers (docs/ui.md 7.2). A pinch
+// builds anew on every frame unless `regroup` gives both resolutions one key, which says a
+// build at either draws the same.
 export class ZoomFrozenLayer<
   Feature extends FeatureLike,
   Source extends VectorSource<Feature> = VectorSource<Feature>,
 > extends VectorLayer<Source, Feature> {
   readonly #step: number;
+  readonly #regroup: ((resolution: number) => number) | undefined;
   #built: number | undefined;
   #index = -1;
+  #last: number | undefined;
   // The extent the frozen build covers; a zoom out builds it twice the frame's size.
   #cover: Extent | undefined;
 
-  constructor(options: Options<Source, Feature>, step = Number.POSITIVE_INFINITY) {
+  constructor(
+    options: Options<Source, Feature>,
+    step = Number.POSITIVE_INFINITY,
+    regroup?: (resolution: number) => number,
+  ) {
     super(options);
     this.#step = step;
+    this.#regroup = regroup;
   }
 
   // The resolution the layer's features are styled and clustered at in this frame.
@@ -31,7 +45,11 @@ export class ZoomFrozenLayer<
     return true;
   }
 
-  // OpenLayers 10.11's Layer.render with a frozen resolution for prepareFrame: recheck on upgrade.
+  override createRenderer(): CanvasVectorLayerRenderer {
+    return this.getDeclutter() ? super.createRenderer() : new FastPinRenderer(this);
+  }
+
+  // OpenLayers 10.11.0's Layer.render with a frozen resolution for prepareFrame: recheck on upgrade.
   override render(frameState: FrameState | null, target: HTMLElement): HTMLElement | null {
     if (frameState === null) return super.render(frameState, target);
     const { viewState, viewHints, extent, index } = frameState;
@@ -39,18 +57,20 @@ export class ZoomFrozenLayer<
     // A layer out of its resolution range is not rendered, so its last build is stale.
     const skipped = index !== this.#index + 1;
     this.#index = index;
-    const panning =
-      !skipped &&
-      this.#built === resolution &&
-      ((viewHints[ViewHint.ANIMATING] ?? 0) > 0 || (viewHints[ViewHint.INTERACTING] ?? 0) > 0);
-    if (
-      this.#built === undefined ||
-      skipped ||
-      (viewHints[ViewHint.ANIMATING] ?? 0) === 0 ||
-      Math.abs(Math.log2(resolution / this.#built)) >= this.#step
-    ) {
-      this.#built = resolution;
-    }
+    const animating = (viewHints[ViewHint.ANIMATING] ?? 0) > 0;
+    const moving = animating || (viewHints[ViewHint.INTERACTING] ?? 0) > 0;
+    const built = this.#built;
+    const panning = !skipped && built === resolution && moving;
+    const kept =
+      built !== undefined &&
+      (built === resolution ||
+        (animating
+          ? Math.abs(Math.log2(resolution / built)) < this.#step
+          : this.#regroup !== undefined && this.#regroup(resolution) === this.#regroup(built)));
+    const frozen = skipped || !moving || !kept ? resolution : built;
+    this.#built = frozen;
+    const zoomingOut = moving && this.#last !== undefined && resolution > this.#last;
+    this.#last = resolution;
     const renderer = this.getRenderer();
     if (renderer === null || extent === null) return null;
     let prepared = frameState;
@@ -59,7 +79,7 @@ export class ZoomFrozenLayer<
       // edges, or every frame also replays a second buffer of pins behind the pan.
       const previous = this.#cover;
       if (previous === undefined || !containsExtent(previous, extent)) {
-        const ahead = buffer(extent, (this.getRenderBuffer() ?? 0) * resolution);
+        const ahead = buffer(extent, PAN_LOOKAHEAD * resolution);
         this.#cover = extent.map((edge, index) => {
           const old = previous?.[index] ?? edge;
           const exposed = index < 2 ? edge < old : edge > old;
@@ -67,9 +87,14 @@ export class ZoomFrozenLayer<
         });
       }
       prepared = { ...frameState, extent: this.#cover ?? extent };
-    } else if (this.#built === resolution) this.#cover = extent;
+    } else if (frozen === resolution && !zoomingOut) this.#cover = extent;
     else {
-      if (this.#cover === undefined || !containsExtent(this.#cover, extent)) {
+      // A zoom out built anew mid-gesture covers twice the frame too, or its next frame builds again.
+      if (
+        frozen === resolution ||
+        this.#cover === undefined ||
+        !containsExtent(this.#cover, extent)
+      ) {
         const [x = 0, y = 0] = getCenter(extent);
         const width = getWidth(extent);
         const height = getHeight(extent);
@@ -78,7 +103,7 @@ export class ZoomFrozenLayer<
       prepared = {
         ...frameState,
         extent: this.#cover,
-        viewState: { ...viewState, resolution: this.#built },
+        viewState: { ...viewState, resolution: frozen },
       };
     }
     if (!renderer.prepareFrame(prepared)) return null;

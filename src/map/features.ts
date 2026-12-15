@@ -14,10 +14,11 @@ import type RBush from "ol/structs/RBush";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
 import Style from "ol/style/Style";
+import { getUid } from "ol/util";
 import { plainGameText } from "../data/names.ts";
 import { markMilestone } from "../lib/milestones.ts";
 import type { FeatureId, Feature as AtlasFeature } from "../data/schema.ts";
-import { type IndoorAt, levelShown } from "../interiors/plans.ts";
+import { type IndoorAt, type LevelBadge, levelShown } from "../interiors/plans.ts";
 import type { Filters } from "../state/preferences.ts";
 import { EMPTY_ALIASES, progressKeyOf, type ProgressAliases } from "../state/feature-progress.ts";
 import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts";
@@ -115,6 +116,8 @@ interface PinLayerState {
   split: number;
   hovered: FeatureLike | undefined;
   indoor: IndoorPins;
+  indoorPins: ReadonlyArray<AtlasFeature> | undefined;
+  indoorLevelOf: IndoorPins["levelOf"] | undefined;
   progress: Progress;
   hasProgress: boolean;
   aliases: ProgressAliases;
@@ -157,6 +160,20 @@ const NO_FACTS: ClusterFacts = { members: [], pins: [], shared: undefined };
 
 const factsOf = (cluster: FeatureLike): ClusterFacts => clusterFacts.get(cluster) ?? NO_FACTS;
 
+// OpenLayers 10.11.0 draws by creation uid. Stamp reused singletons from its counter so they
+// sort as if just created among the other features.
+const births = new WeakMap<FeatureLike, number>();
+const stamped = <F extends FeatureLike>(cluster: F): F => {
+  births.set(cluster, Number(getUid({})));
+  return cluster;
+};
+
+export const drawOrder = (feature: FeatureLike): number =>
+  births.get(feature) ?? Number(getUid(feature));
+
+const byDrawOrder = (one: FeatureLike, other: FeatureLike): number =>
+  drawOrder(one) - drawOrder(other);
+
 function styleOf(
   state: PinLayerState,
   cluster: FeatureLike,
@@ -190,15 +207,44 @@ interface ClusterMode {
   readonly split: number;
 }
 
+// Flat cell key for cluster grids; exact IEEE 754 integers for coordinates within +/-2^20 cells.
+const GRID_OFFSET = 1_048_576;
+const GRID_STRIDE = 2_097_152;
+const gridKey = (cx: number, cy: number): number | string =>
+  cx >= -GRID_OFFSET && cx < GRID_OFFSET && cy >= -GRID_OFFSET && cy < GRID_OFFSET
+    ? (cx + GRID_OFFSET) * GRID_STRIDE + (cy + GRID_OFFSET)
+    : `${cx},${cy}`;
+
+// Cluster geometries never mutate after creation; silent set skips notify and point listeners.
+const silentCluster = (point: Point): Feature => {
+  const feature = new Feature();
+  feature.set("geometry", point, true);
+  return feature;
+};
+
+interface VisiblePins {
+  readonly version: number;
+  readonly sourceRevision: number | undefined;
+  readonly pins: ReadonlyArray<PinFeature>;
+  readonly xs: Float64Array;
+  readonly ys: Float64Array;
+  readonly alone: Uint8Array;
+}
+
 // The selected pin is its own cluster, drawn over its glow; its former cluster mates stay
 // together as one cluster rather than reclustering (docs/ui.md section 7.2).
 class PinCluster extends Cluster<PinFeature> {
   private readonly selectedPin: () => PinFeature | undefined;
   private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
+  private readonly makeSingleton: (pin: PinFeature, x: number, y: number) => Feature;
   private readonly mode: () => ClusterMode;
+  private readonly dataVersion: () => number;
   readonly dense: boolean;
   private readonly alone: (pin: FeatureLike) => boolean;
   private readonly normal = new Map<string | number, Feature>();
+  private normalBuilt = false;
+  private visibleCache: VisiblePins | undefined;
+  private suppressChange = false;
   private before: ReadonlyMap<PinFeature, Drawn> | undefined;
   motion: PinMotion | undefined;
   // Overlapping pins spread out under the pointer (docs/ui.md section 7.2): the clusters taken out
@@ -222,34 +268,58 @@ class PinCluster extends Cluster<PinFeature> {
     options: ClusterOptions<PinFeature>,
     selectedPin: () => PinFeature | undefined,
     makeCluster: (point: Point, members: Array<PinFeature>) => Feature,
+    makeSingleton: (pin: PinFeature, x: number, y: number) => Feature,
     mode: () => ClusterMode,
+    dataVersion: () => number,
     dense: boolean,
     alone: (pin: FeatureLike) => boolean,
   ) {
     super(options);
+    // Cluster features are immutable; skip per-feature listeners. Not @api: recheck past ol 10.11.0.
+    Object.defineProperty(this, "setupChangeEvents_", { value: () => {} });
     this.selectedPin = selectedPin;
     this.makeCluster = makeCluster;
+    this.makeSingleton = makeSingleton;
     this.mode = mode;
+    this.dataVersion = dataVersion;
     this.dense = dense;
     this.alone = alone;
   }
 
+  override changed(): void {
+    if (!this.suppressChange) super.changed();
+  }
+
+  override setSource(source: VectorSource<PinFeature> | null): void {
+    this.visibleCache = undefined;
+    super.setSource(source);
+  }
+
   // Clusters are reused across the frames of a zoom, in steps of a half or a quarter octave
   // (docs/ui.md section 7.2).
+  stepAt(resolution: number): number {
+    const { grouped, split } = this.mode();
+    if (this.dense) {
+      return resolution <= split * SPLIT_TOLERANCE
+        ? split
+        : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
+    }
+    if (!grouped || split <= 0) return resolution;
+    // From the split, so every zoom level but the farthest clusters at its own resolution; above
+    // the split never at the split itself, whose stacks only the split zoom shows.
+    const near = split * 2 ** (Math.round(4 * Math.log2(resolution / split)) / 4);
+    return resolution <= split * SPLIT_TOLERANCE ? near : Math.max(split * 2 ** 0.25, near);
+  }
+
+  // Ungrouped pins stand at their own spots at every resolution, so any two draw the same.
+  sameDrawKey(resolution: number): number {
+    const { grouped } = this.mode();
+    return this.dense || grouped ? this.stepAt(resolution) : 0;
+  }
+
   override loadFeatures(extent: Extent, resolution: number, projection: Projection): void {
     const { grouped, split } = this.mode();
-    let step = resolution;
-    if (this.dense) {
-      step =
-        resolution <= split * SPLIT_TOLERANCE
-          ? split
-          : Math.max(split * Math.SQRT2, 2 ** (Math.round(2 * Math.log2(resolution)) / 2));
-    } else if (grouped && split > 0) {
-      // From the split, so every zoom level but the farthest clusters at its own resolution; above
-      // the split never at the split itself, whose stacks only the split zoom shows.
-      const near = split * 2 ** (Math.round(4 * Math.log2(resolution / split)) / 4);
-      step = resolution <= split * SPLIT_TOLERANCE ? near : Math.max(split * 2 ** 0.25, near);
-    }
+    const step = this.stepAt(resolution);
     // Only a zoom step glides; ungrouped pins recluster on every frame and never change members.
     const glides =
       step !== this.resolution &&
@@ -266,10 +336,26 @@ class PinCluster extends Cluster<PinFeature> {
     }
   }
 
+  private ensureNormal(): void {
+    if (this.normalBuilt) return;
+    this.normal.clear();
+    for (let i = 0; i < this.features.length; i++) {
+      const cluster = this.features[i];
+      if (cluster === undefined) continue;
+      const members = factsOf(cluster).members;
+      for (let j = 0; j < members.length; j++) {
+        const member = members[j];
+        if (member !== undefined) this.normal.set(member.id, cluster);
+      }
+    }
+    this.normalBuilt = true;
+  }
+
   private selectedParts() {
     const pin = this.selectedPin();
     const geometry = pin?.getGeometry();
     if (pin === undefined || geometry === undefined) return undefined;
+    this.ensureNormal();
     const id = pin.getId();
     const original = id === undefined ? undefined : this.normal.get(id);
     if (original !== undefined && factsOf(original).pins.length === 1) return undefined;
@@ -372,7 +458,8 @@ class PinCluster extends Cluster<PinFeature> {
     this.changed();
   }
 
-  // Fast-clear drops old cluster features in O(1) instead of removing them one by one from the R-tree.
+  // Fast-clear drops old cluster features in O(1) instead of removing them one by one from the R-tree,
+  // and emits one change event after the new clusters are indexed.
   override refresh(): void {
     // A recluster during a glide, as the indoor levels change at `moveend`, carries the pins on from
     // where they are drawn instead of dropping them at their ends.
@@ -385,52 +472,81 @@ class PinCluster extends Cluster<PinFeature> {
         Date.now(),
       );
     }
+    this.suppressChange = true;
     try {
       this.clear(true);
       this.cluster();
-      this.addFeatures(this.features);
+      this.addFeaturesInternal(this.features);
     } finally {
+      this.suppressChange = false;
       if (carried) this.before = undefined;
     }
+    this.changed();
   }
 
-  // Exact-parity L∞ clustering using a 3×3 spatial hash grid instead of O(N) R-tree queries per pin.
-  private clusterBox(resolution: number, distance: number): void {
-    const mapDistance = resolution * distance;
+  private visiblePins(): VisiblePins {
+    const version = this.dataVersion();
+    const sourceRevision = this.source?.getRevision();
+    const cached = this.visibleCache;
+    if (cached?.version === version && cached.sourceRevision === sourceRevision) return cached;
     const sourcePins = this.source?.getFeatures() ?? [];
-    const eligible: Array<PinFeature> = [];
-    const xs: Array<number> = [];
-    const ys: Array<number> = [];
-    const aloneClusters: Array<Feature> = [];
-    const grid = new Map<number, Map<number, Array<number>>>();
-
+    const pins: Array<PinFeature> = [];
+    const rawX: Array<number> = [];
+    const rawY: Array<number> = [];
+    const rawAlone: Array<number> = [];
     for (let i = 0; i < sourcePins.length; i++) {
       const pin = sourcePins[i];
       if (pin === undefined) continue;
       const geometry = this.geometryFunction(pin);
       if (geometry === null) continue;
-      if (this.alone(pin)) {
-        aloneClusters.push(this.makeCluster(geometry.clone(), [pin]));
+      const flat = geometry.getFlatCoordinates();
+      pins.push(pin);
+      rawX.push(flat[0] ?? 0);
+      rawY.push(flat[1] ?? 0);
+      rawAlone.push(!this.dense && this.alone(pin) ? 1 : 0);
+    }
+    const next: VisiblePins = {
+      version,
+      sourceRevision,
+      pins,
+      xs: Float64Array.from(rawX),
+      ys: Float64Array.from(rawY),
+      alone: Uint8Array.from(rawAlone),
+    };
+    this.visibleCache = next;
+    return next;
+  }
+
+  // Exact-parity L∞ clustering using a 3×3 spatial hash grid instead of O(N) R-tree queries per pin.
+  private clusterBox(resolution: number, distance: number): void {
+    const mapDistance = resolution * distance;
+    const { pins, xs: allX, ys: allY, alone } = this.visiblePins();
+    const eligible: Array<PinFeature> = [];
+    const xs: Array<number> = [];
+    const ys: Array<number> = [];
+    const aloneClusters: Array<Feature> = [];
+    const grid = new Map<number | string, Array<number>>();
+
+    for (let i = 0; i < pins.length; i++) {
+      const pin = pins[i];
+      if (pin === undefined) continue;
+      const x = allX[i] ?? 0;
+      const y = allY[i] ?? 0;
+      if (alone[i] === 1) {
+        aloneClusters.push(this.makeSingleton(pin, x, y));
         continue;
       }
-      const [x = 0, y = 0] = geometry.getCoordinates();
       if (mapDistance <= 0) {
-        this.features.push(this.makeCluster(new Point([x, y]), [pin]));
+        this.features.push(this.makeSingleton(pin, x, y));
         continue;
       }
       const index = eligible.length;
       eligible.push(pin);
       xs.push(x);
       ys.push(y);
-      const cx = Math.floor(x / mapDistance);
-      const cy = Math.floor(y / mapDistance);
-      let col = grid.get(cx);
-      if (col === undefined) {
-        col = new Map<number, Array<number>>();
-        grid.set(cx, col);
-      }
-      const bucket = col.get(cy);
-      if (bucket === undefined) col.set(cy, [index]);
+      const key = gridKey(Math.floor(x / mapDistance), Math.floor(y / mapDistance));
+      const bucket = grid.get(key);
+      if (bucket === undefined) grid.set(key, [index]);
       else bucket.push(index);
     }
 
@@ -450,15 +566,13 @@ class PinCluster extends Cluster<PinFeature> {
         let sumY = 0;
         const members: Array<PinFeature> = [];
         // Division rounds monotonically, so the extent's cells hold every pin inside it.
-        for (let cx = Math.floor(left / mapDistance); cx <= Math.floor(right / mapDistance); cx++) {
-          const col = grid.get(cx);
-          if (col === undefined) continue;
-          for (
-            let cy = Math.floor(bottom / mapDistance);
-            cy <= Math.floor(top / mapDistance);
-            cy++
-          ) {
-            const bucket: ReadonlyArray<number> | undefined = col.get(cy);
+        const minCx = Math.floor(left / mapDistance);
+        const maxCx = Math.floor(right / mapDistance);
+        const minCy = Math.floor(bottom / mapDistance);
+        const maxCy = Math.floor(top / mapDistance);
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          for (let cy = minCy; cy <= maxCy; cy++) {
+            const bucket = grid.get(gridKey(cx, cy));
             if (bucket === undefined) continue;
             for (let k = 0; k < bucket.length; k++) {
               const j = bucket[k];
@@ -475,8 +589,12 @@ class PinCluster extends Cluster<PinFeature> {
             }
           }
         }
-        const point = new Point([sumX / members.length, sumY / members.length]);
-        this.features.push(this.makeCluster(point, members));
+        if (members.length === 1 && members[0] !== undefined) {
+          this.features.push(this.makeSingleton(members[0], sumX, sumY));
+        } else {
+          const point = new Point([sumX / members.length, sumY / members.length]);
+          this.features.push(this.makeCluster(point, members));
+        }
       }
     }
 
@@ -488,31 +606,34 @@ class PinCluster extends Cluster<PinFeature> {
 
   private clusterGrid(resolution: number, distance: number): void {
     const width = resolution * distance;
-    const grid = new Map<
-      number,
-      Map<number, { x: number; y: number; members: Array<PinFeature> }>
-    >();
-    for (const pin of this.source?.getFeatures() ?? []) {
-      const point = this.geometryFunction(pin);
-      if (point === null) continue;
-      const [x = 0, y = 0] = point.getCoordinates();
+    const { pins, xs, ys } = this.visiblePins();
+    // Column by column, as the clusters were always made: their order is the order they draw in.
+    type Cell = { x: number; y: number; members: Array<PinFeature> };
+    const grid = new Map<number, Map<number, Cell>>();
+    for (let i = 0; i < pins.length; i++) {
+      const pin = pins[i];
+      if (pin === undefined) continue;
+      const x = xs[i] ?? 0;
+      const y = ys[i] ?? 0;
       const cx = Math.floor(x / width);
       const cy = Math.floor(y / width);
-      let col = grid.get(cx);
-      if (col === undefined) {
-        col = new Map<number, { x: number; y: number; members: Array<PinFeature> }>();
-        grid.set(cx, col);
+      let column = grid.get(cx);
+      if (column === undefined) {
+        column = new Map<number, Cell>();
+        grid.set(cx, column);
       }
-      const cell = col.get(cy);
-      if (cell === undefined) col.set(cy, { x, y, members: [pin] });
+      const cell = column.get(cy);
+      if (cell === undefined) column.set(cy, { x, y, members: [pin] });
       else {
         cell.x += x;
         cell.y += y;
         cell.members.push(pin);
       }
     }
-    for (const col of grid.values()) {
-      for (const { x, y, members } of col.values()) {
+    for (const { x, y, members } of [...grid.values()].flatMap((column) => [...column.values()])) {
+      if (members.length === 1 && members[0] !== undefined) {
+        this.features.push(this.makeSingleton(members[0], x, y));
+      } else {
         const point = new Point([x / members.length, y / members.length]);
         this.features.push(this.makeCluster(point, members));
       }
@@ -528,19 +649,18 @@ class PinCluster extends Cluster<PinFeature> {
       const distance = this.resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
       this.clusterGrid(this.resolution, distance);
     } else if (!grouped) {
-      for (const pin of this.source?.getFeatures() ?? []) {
-        const geometry = this.geometryFunction(pin);
-        if (geometry !== null) this.features.push(this.makeCluster(geometry.clone(), [pin]));
+      const { pins, xs, ys } = this.visiblePins();
+      for (let i = 0; i < pins.length; i++) {
+        const pin = pins[i];
+        if (pin !== undefined) this.features.push(this.makeSingleton(pin, xs[i] ?? 0, ys[i] ?? 0));
       }
     } else {
       // At the split zoom only pins at about one spot stay together (docs/ui.md section 7.2).
       const distance = this.resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
       this.clusterBox(this.resolution, distance);
     }
-    this.normal.clear();
-    for (const cluster of this.features) {
-      for (const member of factsOf(cluster).members) this.normal.set(member.id, cluster);
-    }
+    this.normalBuilt = false;
+    if (this.normal.size > 0) this.normal.clear();
     const selection = this.selectedParts();
     this.selection = selection;
     if (selection !== undefined) {
@@ -583,6 +703,8 @@ export function createFeatureLayer(
     split: 0,
     hovered: undefined,
     indoor: NO_INDOOR,
+    indoorPins: undefined,
+    indoorLevelOf: undefined,
     progress: EMPTY_PROGRESS,
     hasProgress: false,
     aliases: EMPTY_ALIASES,
@@ -599,11 +721,21 @@ export function createFeatureLayer(
   };
   const pins = features.map((feature, order) => mapPin(state, feature, order));
   const orderOf = (member: FeatureLike): number => state.features.get(member)?.order ?? 0;
+  // Reusable singleton clusters: avoids allocating thousands of Features and Points across zoom steps.
+  const singletons = new WeakMap<
+    PinFeature,
+    {
+      readonly x: number;
+      readonly y: number;
+      readonly feature: AtlasFeature;
+      readonly cluster: Feature;
+    }
+  >();
   // The members in source order; every change to membership makes new clusters.
   const makeCluster = (point: Point, members: Array<PinFeature>): Feature => {
     if (members.length === 1) {
       const only = members[0];
-      const feature = new Feature({ geometry: point, features: members });
+      const feature = stamped(silentCluster(point));
       const entry = only === undefined ? undefined : state.features.get(only);
       clusterFacts.set(
         feature,
@@ -614,7 +746,7 @@ export function createFeatureLayer(
       return feature;
     }
     const ordered = members.toSorted((one, other) => orderOf(one) - orderOf(other));
-    const feature = new Feature({ geometry: point, features: ordered });
+    const feature = stamped(silentCluster(point));
     const atlas: Array<AtlasFeature> = [];
     let shared: string | undefined;
     let mixed = false;
@@ -631,6 +763,30 @@ export function createFeatureLayer(
       }
     }
     clusterFacts.set(feature, { members: atlas, pins: ordered, shared });
+    return feature;
+  };
+  const makeSingleton = (pin: PinFeature, x: number, y: number): Feature => {
+    const entry = state.features.get(pin);
+    const cached = singletons.get(pin);
+    if (
+      cached !== undefined &&
+      cached.x === x &&
+      cached.y === y &&
+      entry !== undefined &&
+      cached.feature === entry.feature
+    ) {
+      return stamped(cached.cluster);
+    }
+    const feature = stamped(silentCluster(new Point([x, y])));
+    clusterFacts.set(
+      feature,
+      entry === undefined
+        ? { members: [], pins: [pin], shared: undefined }
+        : { members: [entry.feature], pins: [pin], shared: entry.feature.pinType },
+    );
+    if (entry !== undefined) {
+      singletons.set(pin, { x, y, feature: entry.feature, cluster: feature });
+    }
     return feature;
   };
   const source = new VectorSource<PinFeature>({ features: pins });
@@ -654,30 +810,37 @@ export function createFeatureLayer(
         ? undefined
         : (source.getFeatureById(state.selected) ?? undefined),
     makeCluster,
+    makeSingleton,
     () => state,
+    () => state.dataVersion,
     dense,
     (pin) => {
       const entry = state.features.get(pin);
       return entry !== undefined && isFastTravel(entry.feature.pinType);
     },
   );
-  const layer = new ZoomFrozenLayer({
-    source: cluster,
-    zIndex: PIN_LAYER_Z,
-    properties: { overlay: PIN_OVERLAY },
-    // Drawn on every frame of a drag or a pan; an animated zoom keeps its start's clusters, drawn
-    // for the frame's extent, and the pins recluster once it lands (docs/ui.md section 7.2).
-    updateWhileInteracting: true,
-    renderBuffer: PIN_RENDER_BUFFER,
-    style: (feature) => {
-      if (cluster.motion?.hidden.has(feature) === true) return undefined;
-      const leader = cluster.spread?.leaders.get(feature);
-      const styles = styleOf(state, feature);
-      return leader === undefined
-        ? styles
-        : [...leader, ...(Array.isArray(styles) ? styles : [styles])];
+  const layer = new ZoomFrozenLayer(
+    {
+      source: cluster,
+      zIndex: PIN_LAYER_Z,
+      properties: { overlay: PIN_OVERLAY },
+      // Drawn on every frame of a drag or a pan; an animated zoom keeps its start's clusters, drawn
+      // for the frame's extent, and the pins recluster once it lands (docs/ui.md section 7.2).
+      updateWhileInteracting: true,
+      renderBuffer: PIN_RENDER_BUFFER,
+      renderOrder: byDrawOrder,
+      style: (feature) => {
+        if (cluster.motion?.hidden.has(feature) === true) return undefined;
+        const leader = cluster.spread?.leaders.get(feature);
+        const styles = styleOf(state, feature);
+        return leader === undefined
+          ? styles
+          : [...leader, ...(Array.isArray(styles) ? styles : [styles])];
+      },
     },
-  });
+    Number.POSITIVE_INFINITY,
+    (resolution) => cluster.sameDrawKey(resolution),
+  );
   const pinsDrawn = () => {
     if ((cluster.getSource()?.getFeatures().length ?? 0) === 0) return;
     layer.un("postrender", pinsDrawn);
@@ -725,6 +888,8 @@ export function setLayerFeatures(
   const source = cluster?.getSource();
   if (state.inventory === features || !cluster || !source) return;
   state.inventory = features;
+  state.indoorPins = undefined;
+  state.indoorLevelOf = undefined;
   state.hovered = undefined;
   state.dataVersion += 1;
   // Detached first, so a kept pin that moves does not recluster the layer.
@@ -901,19 +1066,58 @@ export function setLayerGrouping(layer: VectorLayer<Cluster>, grouped: boolean):
   recluster(layer);
 }
 
+const sameBadge = (a: LevelBadge | undefined, b: LevelBadge | undefined): boolean =>
+  a === b ||
+  (a !== undefined && b !== undefined && a.number === b.number && a.direction === b.direction);
+
+const indoorPinsOf = (
+  state: PinLayerState,
+  levelOf: IndoorPins["levelOf"],
+): ReadonlyArray<AtlasFeature> => {
+  if (state.indoorPins !== undefined && state.indoorLevelOf === levelOf) return state.indoorPins;
+  const list = state.inventory.filter((feature) => levelOf(feature) !== undefined);
+  state.indoorPins = list;
+  state.indoorLevelOf = levelOf;
+  return list;
+};
+
 export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins): void {
   const state = stateOf(layer);
-  const oldLevels = state.indoor.shown;
+  const prev = state.indoor;
+  const oldLevels = prev.shown;
   if (
-    state.indoor.levelOf === indoor.levelOf &&
-    state.indoor.allLevels === indoor.allLevels &&
+    prev.levelOf === indoor.levelOf &&
+    prev.allLevels === indoor.allLevels &&
     (oldLevels === indoor.shown ||
       (oldLevels.size === indoor.shown.size &&
         Array.from(oldLevels).every(([plan, level]) => indoor.shown.get(plan) === level)))
   )
     return;
+  const prevPins = indoorPinsOf(state, prev.levelOf);
+  const nextPins = prev.levelOf === indoor.levelOf ? prevPins : indoorPinsOf(state, indoor.levelOf);
   state.indoor = indoor;
-  recluster(layer);
+  const affected =
+    prev.levelOf === indoor.levelOf ? nextPins : Array.from(new Set([...prevPins, ...nextPins]));
+  let hiddenChanged = false;
+  let badgeChanged = false;
+  for (let i = 0; i < affected.length; i++) {
+    const feature = affected[i];
+    if (feature === undefined) continue;
+    const before = levelShown(prev.levelOf(feature), prev.shown);
+    const after = levelShown(indoor.levelOf(feature), indoor.shown);
+    const beforeHidden = !prev.allLevels && before.hidden;
+    const afterHidden = !indoor.allLevels && after.hidden;
+    if (beforeHidden !== afterHidden) {
+      hiddenChanged = true;
+      break;
+    }
+    if (!sameBadge(before.badge, after.badge)) badgeChanged = true;
+  }
+  if (hiddenChanged) recluster(layer);
+  else if (badgeChanged) {
+    state.dataVersion += 1;
+    layer.changed();
+  }
 }
 
 export function setLayerSplitResolution(layer: VectorLayer<Cluster>, resolution: number): void {

@@ -530,6 +530,11 @@ export interface LevelBadge {
   readonly direction: "down" | "up";
 }
 
+const OUTDOOR_SHOWN: { readonly hidden: boolean; readonly badge: LevelBadge | undefined } = {
+  hidden: false,
+  badge: undefined,
+};
+
 // Level hiding for anything with a floor, pins or not (docs/ui.md, 6.17): on a drawn plan it shows
 // only on the level drawn, and a floor without a picture, which the map never draws, shows with a
 // badge pointing from the level drawn; on a plan not drawn the surface is what the map shows, so
@@ -538,9 +543,9 @@ export function levelShown(
   at: IndoorAt | undefined,
   shown: ReadonlyMap<string, number>,
 ): { readonly hidden: boolean; readonly badge: LevelBadge | undefined } {
-  if (at === undefined) return { hidden: false, badge: undefined };
+  if (at === undefined) return OUTDOOR_SHOWN;
   const drawn = shown.get(at.plan);
-  if (drawn !== undefined && at.level === drawn) return { hidden: false, badge: undefined };
+  if (drawn !== undefined && at.level === drawn) return OUTDOOR_SHOWN;
   if (drawn !== undefined) {
     const from = at.levelNumbers[drawn] ?? drawn + 1;
     return {
@@ -551,7 +556,7 @@ export function levelShown(
   if (at.place === "below")
     return { hidden: false, badge: { number: at.number, direction: "down" } };
   if (at.place === "above") return { hidden: false, badge: { number: at.number, direction: "up" } };
-  return { hidden: false, badge: undefined };
+  return OUTDOOR_SHOWN;
 }
 
 // The picture level the map draws for a floor: its own, or for a floor without a picture the

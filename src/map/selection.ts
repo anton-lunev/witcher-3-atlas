@@ -12,7 +12,6 @@ import VectorLayer from "ol/layer/Vector";
 import Cluster from "ol/source/Cluster";
 import type VectorSource from "ol/source/Vector";
 import { unByKey } from "ol/Observable";
-import { getUid } from "ol/util";
 import type { Pixel } from "ol/pixel";
 import { getPixelIndexArray } from "ol/render/canvas/ExecutorGroup";
 import type ImageStyle from "ol/style/Image";
@@ -37,6 +36,7 @@ import {
   clusterFeatures,
   clusterMembers,
   collapsePins,
+  drawOrder,
   hitStyles,
   nameShown,
   pinsNear,
@@ -302,8 +302,8 @@ export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
       if (!withinRestingSprite(layer, pin, dx, dy, HIT_TOLERANCE)) continue;
       const styles = hitStyles(layer, pin, viewState.resolution);
       const zIndex = zIndexOf(styles);
-      // OpenLayers draws by z-index, then in creation order; on a tie the pin drawn on top wins.
-      const order = Number(getUid(pin));
+      // OpenLayers draws by z-index, then in draw order; on a tie the pin drawn on top wins.
+      const order = drawOrder(pin);
       if (
         distanceSq === nearestDistanceSq &&
         (nearest?.layer !== layer ||

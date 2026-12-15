@@ -1,8 +1,14 @@
 import { Schema } from "effect";
+import { AtomRegistry } from "effect/reactivity";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { App } from "../../src/App.tsx";
 import { FloorId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { shownLevelsAtom } from "../../src/interiors/indoor-state.ts";
+import { createAppRouter } from "../../src/router.tsx";
 import { fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
 import {
   cavePiece,
@@ -199,6 +205,20 @@ test("indoor maps are on by default", async () => {
   await page.getByRole("button", { name: en.filters.layers }).click();
   await expect.element(page.getByRole("checkbox", { name: en.interior.onMap })).toBeChecked();
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("reconnecting the indoor effects restores the floor used to hide upstairs pins", async () => {
+  serve(files());
+  history.replaceState(null, "", "/fixture-land?x=-100&y=-150&res=0.5");
+  const registry = AtomRegistry.make();
+  await render(
+    <StrictMode>
+      <App router={createAppRouter()} registry={registry} />
+    </StrictMode>,
+  );
+  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+  await quiet();
+  expect([...registry.get(shownLevelsAtom)]).toContainEqual(["house", 0]);
 });
 
 const mapCovers = () =>

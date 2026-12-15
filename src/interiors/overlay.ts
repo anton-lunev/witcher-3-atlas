@@ -2,12 +2,13 @@ import Collection from "ol/Collection";
 import Feature, { type FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
 import Polygon from "ol/geom/Polygon";
-import VectorLayer from "ol/layer/Vector";
+import type VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
 import Style from "ol/style/Style";
 import type { InteriorId, InteriorIndex } from "../data/schema.ts";
 import { INDOOR_LAYER_Z } from "../map/layer-order.ts";
 import { SameOriginIcon } from "../map/same-origin-icon.ts";
+import { ZoomFrozenLayer } from "../map/zoom-frozen-layer.ts";
 import { RADIANS_PER_DEGREE, type PlanePoint } from "./model.ts";
 import { isBuilding, pictureCorners, plansOf, settlementCaves, type Plan } from "./plans.ts";
 
@@ -216,25 +217,28 @@ export function createIndoorOverlay(
   };
   // Only the pictures of the levels shown are in the source; the layer collects nothing else.
   const shownFeatures = new Collection<Feature<Polygon>>();
-  const layer = new VectorLayer({
-    // Without a spatial index the source hands the layer its features in the order added.
-    source: new VectorSource({ features: shownFeatures, useSpatialIndex: false }),
-    zIndex: INDOOR_LAYER_Z,
-    maxResolution: CAVE_MAX_RESOLUTION,
-    updateWhileAnimating: true,
-    updateWhileInteracting: true,
-    renderBuffer: Math.ceil(reach / minResolution),
-    style: (feature, resolution) => {
-      const entry = entryOf.get(feature);
-      if (entry === undefined) return undefined;
-      if (entry.version !== version || entry.resolution !== resolution) {
-        entry.answer = answer(entry, resolution);
-        entry.version = version;
-        entry.resolution = resolution;
-      }
-      return entry.answer;
+  // Step 0 keeps zoom-frame picture scaling while reusing the pan replay across drag/fling frames.
+  const layer = new ZoomFrozenLayer(
+    {
+      // Without a spatial index the source hands the layer its features in the order added.
+      source: new VectorSource({ features: shownFeatures, useSpatialIndex: false }),
+      zIndex: INDOOR_LAYER_Z,
+      maxResolution: CAVE_MAX_RESOLUTION,
+      updateWhileInteracting: true,
+      renderBuffer: Math.ceil(reach / minResolution),
+      style: (feature, resolution) => {
+        const entry = entryOf.get(feature);
+        if (entry === undefined) return undefined;
+        if (entry.version !== version || entry.resolution !== resolution) {
+          entry.answer = answer(entry, resolution);
+          entry.version = version;
+          entry.resolution = resolution;
+        }
+        return entry.answer;
+      },
     },
-  });
+    0,
+  );
   // Left undefined, OpenLayers sorts the features by creation on every frame; its options take no
   // null, its setter does.
   layer.setRenderOrder(null);

@@ -40,6 +40,7 @@ export interface Settings {
   readonly targets: Targets;
   readonly out: string;
   readonly runs: number;
+  readonly network: boolean;
   readonly profile: ReadonlySet<string>;
   readonly saves: ReadonlyArray<string>;
   readonly query: string;
@@ -92,7 +93,7 @@ const named = (template: string) =>
 async function open(
   settings: Settings,
   viewport: typeof DESKTOP | typeof PHONE,
-  network = true,
+  throttled = true,
 ): Promise<Session> {
   const phone = viewport.width < 600;
   const context = await settings.browser.newContext({
@@ -108,7 +109,7 @@ async function open(
   page.setDefaultNavigationTimeout(120_000);
   const cdp = await context.newCDPSession(page);
   const log = new NetworkLog(cdp);
-  await throttle(cdp, network);
+  await throttle(cdp, throttled, throttled && settings.network);
   return { context, page, cdp, network: log };
 }
 
@@ -377,6 +378,7 @@ function medianFrames(runs: ReadonlyArray<FrameStats>): FrameStats {
     p95: mid("p95"),
     p99: mid("p99"),
     longest: mid("longest"),
+    longFrames: mid("longFrames"),
     dropped: mid("dropped"),
   };
 }
@@ -461,6 +463,52 @@ const pan: Action = async (page) => {
     await page.mouse.up();
     await waitForMove(page, before, dx === 0 ? "y" : "x");
   }
+};
+
+// Swift throws that trigger OpenLayers' kinetic inertia and coast until moveend.
+const fling: Action = async (page) => {
+  const box = await mapBox(page);
+  for (const [dx, dy] of [
+    [-280, -80],
+    [280, 100],
+    [-240, 140],
+  ] as const) {
+    const before = new URL(page.url()).searchParams;
+    await page.mouse.move(box.x, box.y);
+    await page.mouse.down();
+    for (let step = 1; step <= 6; step += 1) {
+      await page.mouse.move(box.x + (dx * step) / 6, box.y + (dy * step) / 6);
+      await sleep(10);
+    }
+    await page.mouse.up();
+    await waitForMove(page, before, "x");
+    await sleep(100);
+  }
+};
+
+const buttons: Action = async (page) => {
+  const zoomIn = page.locator(`button[aria-label="${en.overview.zoomIn}"]`);
+  const zoomOut = page.locator(`button[aria-label="${en.overview.zoomOut}"]`);
+  const press = async (button: Locator, clicks: number) => {
+    if (await button.isDisabled()) return;
+    const before = new URL(page.url()).searchParams;
+    for (let i = 0; i < clicks; i += 1) {
+      if (await button.isDisabled()) break;
+      await button.click();
+      await sleep(40);
+    }
+    await waitForMove(page, before, "res");
+    await sleep(150);
+  };
+  const atMin = await zoomOut.isDisabled();
+  const first = atMin ? zoomIn : zoomOut;
+  const second = atMin ? zoomOut : zoomIn;
+  await press(first, 1);
+  await press(first, 1);
+  await press(second, 1);
+  await press(second, 1);
+  await press(first, 3);
+  await press(second, 3);
 };
 
 const zoomGesture =
@@ -553,22 +601,43 @@ async function showAllFilters(page: Page): Promise<void> {
   await page.getByRole("menuitem", { name: en.filters.showAll, exact: true }).click();
 }
 
+async function showDenseFilters(page: Page): Promise<void> {
+  await showAllFilters(page);
+  const allContainers = page.getByRole("button", { name: en.catalog.allContainers, exact: true });
+  if (
+    (await allContainers.isVisible().catch(() => false)) &&
+    (await allContainers.getAttribute("aria-pressed")) !== "true"
+  ) {
+    await allContainers.click();
+  }
+  const monsters = page.getByRole("button", { name: en.monster.layer, exact: true });
+  if (
+    (await monsters.isVisible().catch(() => false)) &&
+    (await monsters.getAttribute("aria-pressed")) !== "true"
+  ) {
+    await monsters.click();
+  }
+}
+
 async function mapScenarios(settings: Settings): Promise<ReadonlyArray<Result>> {
   const { bounds, finest, coarsest } = settings.targets.largest;
   const x = (bounds.minX + bounds.maxX) / 2;
   const y = (bounds.minY + bounds.maxY) / 2;
   const zooms = { low: coarsest, mid: Math.sqrt(coarsest * finest), high: finest };
   const results: Array<Result> = [];
-  for (const mode of ["default", "all"] as const) {
+  for (const mode of ["default", "all", "dense"] as const) {
     for (const [zoom, res] of Object.entries(zooms)) {
       for (const [action, run] of [
         ["pan", pan],
+        ["fling", fling],
         ["pinch", zoomGesture(true)],
         ["wheel", wheel],
+        ["buttons", buttons],
         ["flyto", undefined],
       ] as const) {
         const name = `map-${action}-${zoom}-${mode}`;
         if (!selected(settings, name)) continue;
+        settings.log(name);
         const attempts: Array<Result> = [];
         for (let attempt = 0; attempt < settings.runs; attempt += 1) {
           const session = await open(settings, DESKTOP);
@@ -577,6 +646,9 @@ async function mapScenarios(settings: Settings): Promise<ReadonlyArray<Result>> 
             await settle(session, true);
             if (mode === "all") {
               await showAllFilters(session.page);
+              await settle(session, false);
+            } else if (mode === "dense") {
+              await showDenseFilters(session.page);
               await settle(session, false);
             }
             const gesture = run ?? (await prepareFlight(session.page, settings.targets));
