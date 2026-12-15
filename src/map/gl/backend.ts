@@ -15,7 +15,8 @@ export const PAGE_SIZE = 2048;
 export const MAX_PAGES = 4;
 // The mask texture's row length, in owners.
 export const MASK_WIDTH = 4096;
-// An owner's mask byte: drawn, hidden while a glide runs, or hidden (the hovered cluster).
+// An owner's mask byte: drawn, fading in, hidden while a glide runs, or hidden (the hovered cluster).
+export const MASK_FADE = 64;
 export const MASK_GLIDE = 128;
 export const MASK_HIDDEN = 255;
 
@@ -33,6 +34,9 @@ export interface GpuMask {
 
 export interface Draw {
   readonly buffer: GpuBuffer;
+  // A run of the buffer's instances; all of them when left out.
+  readonly first?: number;
+  readonly count?: number;
   // A glide's eased progress, 0 to 1; 1 for sprites at rest.
   readonly t: number;
   readonly opacity: number;
@@ -42,6 +46,27 @@ export interface Draw {
   readonly mask?: GpuMask | undefined;
   // Whether owners marked MASK_GLIDE are hidden in this frame.
   readonly glideHides?: boolean;
+  // The opacity of owners marked MASK_FADE.
+  readonly fade?: number;
+}
+
+export interface GpuTexture {
+  readonly width: number;
+  readonly height: number;
+  readonly bytes: number;
+}
+
+// A picture drawn whole round its centre, as OpenLayers draws a rotated icon.
+export interface PictureDraw {
+  readonly texture: GpuTexture;
+  readonly centre: readonly [number, number];
+  // Device px at this view.
+  readonly width: number;
+  readonly height: number;
+  // Clockwise on the screen, as an icon's rotation.
+  readonly rotation: number;
+  readonly opacity: number;
+  readonly snap: boolean;
 }
 
 export interface ViewUniforms {
@@ -66,7 +91,10 @@ export interface SpriteBackend {
   // `flags` holds one byte per owner, padded to whole rows of MASK_WIDTH.
   writeMask(mask: GpuMask, flags: Uint8Array): void;
   deleteMask(mask: GpuMask): void;
-  draw(view: ViewUniforms, draws: ReadonlyArray<Draw>): void;
+  // Mipmapped, for pictures drawn smaller than their texels.
+  createTexture(source: TexelSource): GpuTexture | undefined;
+  deleteTexture(texture: GpuTexture): void;
+  draw(view: ViewUniforms, draws: ReadonlyArray<Draw | PictureDraw>): void;
   isLost(): boolean;
   dispose(): void;
 }

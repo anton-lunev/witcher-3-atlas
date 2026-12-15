@@ -26,9 +26,17 @@ it("counts pins returning after a blank frame but ignores pins entering at the e
   expect(result.samples).toEqual([{ frame: 1, time: 16, ...pin, x: 180, kind: "untracked" }]);
 });
 
-it("tells glide landings, covered spots, blinks and edge entries from bare pop-ins", () => {
+it("tells glide landings, covered spots, fades, blinks and edge entries from bare pop-ins", () => {
   const tile = { id: 1, x: 300, y: 200, w: 256, h: 256 };
-  const at = (x: number, y: number) => ({ x, y, w: 20, h: 20 });
+  const at = (
+    x: number,
+    y: number,
+  ): { x: number; y: number; w: number; h: number; fading?: true } => ({
+    x,
+    y,
+    w: 20,
+    h: 20,
+  });
   const frame = (time: number, sprites: Array<ReturnType<typeof at>>) => ({
     width: 600,
     height: 400,
@@ -45,13 +53,23 @@ it("tells glide landings, covered spots, blinks and edge entries from bare pop-i
       frame(32, [a, at(320, 150), at(330, 170), at(100, 300)]),
       // One more appears under a panel, and `a` misses a frame.
       frame(48, [at(330, 150), at(330, 170), at(100, 300), at(450, 300)]),
-      frame(64, [a, at(330, 150), at(330, 170), at(100, 300), at(450, 300), at(60, 200)]),
+      // A pin a level change showed fades in, as the GL layer reports it.
+      frame(64, [
+        a,
+        at(330, 150),
+        at(330, 170),
+        at(100, 300),
+        at(450, 300),
+        at(60, 200),
+        { ...at(200, 320), fading: true },
+      ]),
     ],
     40,
     (x) => x > 400,
   );
   expect(result.byKind).toEqual({
     glide: 1,
+    fade: 1,
     edge: 1,
     blink: 1,
     covered: 1,

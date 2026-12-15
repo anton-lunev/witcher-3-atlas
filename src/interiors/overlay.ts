@@ -1,12 +1,13 @@
 import Collection from "ol/Collection";
 import Feature, { type FeatureLike } from "ol/Feature";
+import type BaseLayer from "ol/layer/Base";
 import Point from "ol/geom/Point";
 import Polygon from "ol/geom/Polygon";
 import type VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
 import Style from "ol/style/Style";
 import type { InteriorId, InteriorIndex } from "../data/schema.ts";
-import { INDOOR_LAYER_Z } from "../map/layer-order.ts";
+import { INDOOR_LAYER_Z, INDOOR_OVERLAY } from "../map/layer-order.ts";
 import { SameOriginIcon } from "../map/same-origin-icon.ts";
 import { ZoomFrozenLayer } from "../map/zoom-frozen-layer.ts";
 import { RADIANS_PER_DEGREE, type PlanePoint } from "./model.ts";
@@ -18,7 +19,7 @@ export const BUILDING_MAX_RESOLUTION = 0.5;
 // A building's storey lets the street around it show faintly; a cave hides the land above it, and
 // the cave in focus darkens a soft band round its passages (docs/ui.md, 6.17).
 const BUILDING_OPACITY = 0.85;
-const SHADE_OPACITY = 0.7;
+export const SHADE_OPACITY = 0.7;
 const SHADE_METRES = 16;
 // Caves under buildings, and the plan in focus over both, so no house hides under an opaque cave.
 const SHADE_Z = 0;
@@ -46,6 +47,8 @@ interface Drawn {
   readonly underground: boolean;
   readonly minZ: number;
   readonly src: string;
+  readonly width: number;
+  readonly height: number;
   readonly centre: PlanePoint;
   readonly yaw: number;
   readonly metresPerPixel: number;
@@ -68,6 +71,8 @@ function drawnPictures(index: InteriorIndex, baseUrl: string): ReadonlyArray<Dra
             underground,
             minZ: Math.min(...pieces.map(({ minZ }) => minZ)),
             src: baseUrl + joined.image.path,
+            width: joined.image.width,
+            height: joined.image.height,
             centre: joined.centre,
             yaw: 0,
             metresPerPixel: joined.metresPerPixel,
@@ -86,6 +91,8 @@ function drawnPictures(index: InteriorIndex, baseUrl: string): ReadonlyArray<Dra
         underground,
         minZ: floor.minZ,
         src: baseUrl + floor.image.path,
+        width: floor.image.width,
+        height: floor.image.height,
         centre: floor.centre,
         yaw: floor.yaw,
         metresPerPixel: floor.metresPerPixel,
@@ -123,6 +130,43 @@ async function shadeOf(
   return { canvas, perPixel };
 }
 
+// One picture as the GL layer draws it (src/map/gl/plans.ts): the icon the canvas path draws.
+export interface PlanPicture {
+  readonly src: string;
+  readonly width: number;
+  readonly height: number;
+  readonly centre: PlanePoint;
+  readonly metresPerPixel: number;
+  // Clockwise on the screen, as the icon's rotation.
+  readonly rotation: number;
+  readonly opacity: number;
+  readonly building: boolean;
+  // Metres from the centre to the farthest corner.
+  readonly reach: number;
+}
+
+export interface PlanShade {
+  readonly canvas: HTMLCanvasElement;
+  // Metres per pixel of the shade's canvas.
+  readonly perPixel: number;
+}
+
+export interface ShownPicture {
+  readonly picture: PlanPicture;
+  // The focused cave's shade, once made; drawn under every cave.
+  readonly shade: PlanShade | undefined;
+}
+
+// What the overlay shows, in drawing order; a new object whenever it changes.
+export interface PlanScene {
+  readonly shown: ReadonlyArray<ShownPicture>;
+}
+
+const scenes = new WeakMap<BaseLayer, () => PlanScene>();
+
+// The plans the indoor overlay shows now, for the GL layer that draws them instead of its canvas.
+export const planScene = (layer: BaseLayer): PlanScene | undefined => scenes.get(layer)?.();
+
 export interface IndoorOverlay {
   readonly layer: VectorLayer<VectorSource<Feature<Polygon>>>;
   // The level drawn of each plan, wherever its zoom limit is reached; a plan missing from the map
@@ -146,9 +190,13 @@ export function createIndoorOverlay(
   );
   interface Entry {
     readonly drawn: Drawn;
+    readonly picture: PlanPicture;
     readonly feature: Feature<Polygon>;
     readonly style: Style;
-    shade: { readonly style: Style; readonly perPixel: number } | "loading" | undefined;
+    shade:
+      | { readonly style: Style; readonly perPixel: number; readonly canvas: HTMLCanvasElement }
+      | "loading"
+      | undefined;
     // The last answer, kept while neither the overlay's state nor the resolution changed.
     version: number;
     resolution: number;
@@ -169,6 +217,19 @@ export function createIndoorOverlay(
     const style = new Style({ image: icon, geometry: centre });
     return {
       drawn,
+      picture: {
+        src: drawn.src,
+        width: drawn.width,
+        height: drawn.height,
+        centre: drawn.centre,
+        metresPerPixel: drawn.metresPerPixel,
+        rotation,
+        opacity: drawn.underground ? 1 : BUILDING_OPACITY,
+        building: !drawn.underground,
+        reach: Math.max(
+          ...drawn.corners.map(({ x, y }) => Math.hypot(x - drawn.centre.x, y - drawn.centre.y)),
+        ),
+      },
       feature,
       style,
       shade: undefined,
@@ -183,6 +244,7 @@ export function createIndoorOverlay(
   const ordered = entries.toSorted((a, b) => a.drawn.minZ - b.drawn.minZ);
   // Every change to what the style answers bumps the version, which drops the kept answers.
   let version = 0;
+  let shownVersion = 0;
   const startShade = (entry: Entry) => {
     entry.shade = "loading";
     shadeOf(entry.drawn).then(
@@ -194,7 +256,11 @@ export function createIndoorOverlay(
           opacity: SHADE_OPACITY,
         });
         const geometry = new Point([entry.drawn.centre.x, entry.drawn.centre.y]);
-        entry.shade = { style: new Style({ image, geometry, zIndex: SHADE_Z }), perPixel };
+        entry.shade = {
+          style: new Style({ image, geometry, zIndex: SHADE_Z }),
+          perPixel,
+          canvas,
+        };
         version += 1;
         layer.changed();
       },
@@ -242,6 +308,34 @@ export function createIndoorOverlay(
   // Left undefined, OpenLayers sorts the features by creation on every frame; its options take no
   // null, its setter does.
   layer.setRenderOrder(null);
+  layer.set("overlay", INDOOR_OVERLAY);
+  // OpenLayers' order: by z-index, then in the source's order, which `ordered` already holds.
+  let scene:
+    | { readonly version: number; readonly shownVersion: number; readonly made: PlanScene }
+    | undefined;
+  scenes.set(layer, () => {
+    if (scene?.version === version && scene.shownVersion === shownVersion) return scene.made;
+    const shown = shownFeatures.getArray().flatMap((feature) => {
+      const entry = entryOf.get(feature);
+      return entry === undefined ? [] : [entry];
+    });
+    const zOf = ({ drawn }: Entry) =>
+      drawn.plan.id === focus ? FOCUS_Z : drawn.underground ? CAVE_Z : BUILDING_Z;
+    const sorted = shown.toSorted((a, b) => zOf(a) - zOf(b));
+    const made: PlanScene = {
+      shown: sorted.map((entry) => {
+        const shaded = entry.drawn.underground && entry.drawn.plan.id === focus;
+        if (shaded && entry.shade === undefined) startShade(entry);
+        const shade = typeof entry.shade === "object" ? entry.shade : undefined;
+        return {
+          picture: entry.picture,
+          shade: shaded && shade !== undefined ? shade : undefined,
+        };
+      }),
+    };
+    scene = { version, shownVersion, made };
+    return made;
+  });
   return {
     layer,
     show: (levels, inFocus) => {
@@ -250,6 +344,9 @@ export function createIndoorOverlay(
       if (wanted.length !== now.length || wanted.some(({ feature }, at) => now[at] !== feature)) {
         shownFeatures.clear();
         shownFeatures.extend(wanted.map(({ feature }) => feature));
+        shownVersion += 1;
+        // Drawn by the GL layer, the overlay draws nothing that would tell the map to render.
+        layer.changed();
       }
       // A changed collection redraws the layer itself; only a new focus changes the styles.
       if (focus === inFocus) return;

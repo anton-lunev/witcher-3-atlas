@@ -105,6 +105,8 @@ async function open(
     locale: "en-US",
   });
   await context.addInitScript(installCollector);
+  // The GL layer publishes its counters only where the page asks for them (src/map/gl/scene.ts).
+  await context.addInitScript(() => Reflect.set(window, "__atlasGlStats", undefined));
   if (popInEnabled) await context.addInitScript(installPopIn);
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
@@ -623,14 +625,35 @@ async function prepareFlight(page: Page, targets: Targets): Promise<Action> {
   };
 }
 
+// The GL layer's list counters, where the build has them.
+const glCounters = (page: Page) =>
+  page.evaluate(() => {
+    const stats: unknown = Reflect.get(window, "__atlasGlStats");
+    if (typeof stats !== "function") return undefined;
+    const read: unknown = stats();
+    if (typeof read !== "object" || read === null || !("listsMade" in read)) return undefined;
+    const count = (name: string): number => {
+      const value: unknown = Reflect.get(read, name);
+      return typeof value === "number" ? value : 0;
+    };
+    return {
+      listsMade: count("listsMade"),
+      listMs: count("listMs"),
+      badgesMade: count("badgesMade"),
+      aheadMs: count("aheadMs"),
+    };
+  });
+
 async function framesOf(page: Page, cdp: CDPSession, action: Action) {
   const t0 = await pageNow(page);
+  const before = await glCounters(page);
   if (popInEnabled) await startPopIn(page, cdp);
   await startFrames(page);
   await action(page, cdp);
   await afterPaint(page);
   const frames = await stopFrames(page);
   const popIns = popInEnabled ? await stopPopIn(page) : undefined;
+  const after = await glCounters(page);
   if (popIns !== undefined && popIns.popIns > 0) {
     console.log(`[perf] pop-ins by size ${JSON.stringify(popIns.bySize)}`);
     console.log(`[perf] pop-ins by kind ${JSON.stringify(popIns.byKind)}`);
@@ -646,12 +669,21 @@ async function framesOf(page: Page, cdp: CDPSession, action: Action) {
       longTasks: tasks.length,
       longestTask: round(Math.max(0, ...tasks.map((task) => task.d))),
       loafBlockingMs: round(sum(loafs.map((frame) => frame.blocking))),
+      ...(before === undefined || after === undefined
+        ? {}
+        : {
+            glListsMade: after.listsMade - before.listsMade,
+            glListMs: round(after.listMs - before.listMs),
+            glBadgesMade: after.badgesMade - before.badgesMade,
+            glAheadMs: round(after.aheadMs - before.aheadMs),
+          }),
       ...(popIns === undefined
         ? {}
         : {
             popIns: popIns.popIns,
             popInFrames: popIns.compared,
             popInGlide: popIns.byKind.glide,
+            popInFade: popIns.byKind.fade,
             popInEdge: popIns.byKind.edge,
             popInBlink: popIns.byKind.blink,
             popInCovered: popIns.byKind.covered,

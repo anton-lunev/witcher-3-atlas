@@ -3,7 +3,16 @@ import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { DOOR, PLACES, param } from "../agent/fixture.ts";
-import { expectHover, fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
+import {
+  expectHover,
+  fill,
+  layerOf,
+  manifestOf,
+  quiet,
+  recordImages,
+  requestedUrls,
+  serve,
+} from "../browser.ts";
 import { FIXTURE_INTERIORS } from "../builders.ts";
 import {
   card,
@@ -73,6 +82,7 @@ const FILES: Readonly<Record<string, unknown>> = {
 };
 
 let images: Array<string> = [];
+let served: ReturnType<typeof serve> | undefined;
 beforeEach(async () => {
   saveUrl();
   localStorage.clear();
@@ -81,7 +91,7 @@ beforeEach(async () => {
   // "Go inside" draws its plan even with indoor maps off, which only stops drawing by zoom.
   localStorage.setItem("atlas.interiorsOnMap", "false");
   await page.viewport(1280, 800);
-  serve(FILES);
+  served = serve(FILES);
   images = recordImages();
 });
 afterEach(async () => {
@@ -92,7 +102,11 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 // OpenLayers caches a picture by its URL across tests, so only a picture no earlier test drew counts.
-const drawn = (name: string) => images.some((src) => src.endsWith(`/${name}.webp`));
+// The GL layer fetches the pictures it draws instead.
+const drawn = (name: string) =>
+  [...images, ...(served === undefined ? [] : requestedUrls(served))].some((src) =>
+    src.endsWith(`/${name}.webp`),
+  );
 const GROUND = fill(en.interior.levelGround, { number: 1 });
 const UPPER = fill(en.interior.levelAbove, { number: 2 });
 const goInside = () => card().getByRole("button", { name: en.feature.goInside });

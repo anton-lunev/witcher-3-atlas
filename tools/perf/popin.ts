@@ -13,6 +13,8 @@ interface Sprite {
   readonly y: number;
   readonly w: number;
   readonly h: number;
+  // Reported by the GL layer for a pin fading in after a level change (gl/scene.ts).
+  readonly fading?: true;
 }
 interface Tile extends Sprite {
   readonly id: number;
@@ -189,8 +191,9 @@ export const coveredBy =
 // group's badge where its members arrived); `blink`, the same-sized sprite was at the spot a few
 // frames earlier and missed only the frame before; `edge`, the spot was near the view's edge;
 // `untracked`, the frame before shares no tile with its own predecessor, so its glides are unseen;
-// `bare`, none of those, a pin that appeared with no motion near it.
-export type PopInKind = "glide" | "edge" | "blink" | "covered" | "untracked" | "bare";
+// `bare`, none of those, a pin that appeared with no motion near it. `fade` comes before all but
+// `covered`: the GL layer drew the sprite fading in.
+export type PopInKind = "glide" | "fade" | "edge" | "blink" | "covered" | "untracked" | "bare";
 
 // Device px: a sprite at rest maps onto itself within REST between frames, a gliding one moves at
 // most MOVED in a frame; a glide's last drawn frame can stop short of its landing by GLIDE_NEAR
@@ -284,6 +287,7 @@ export function countPopIns(
       if (before.sprites.some((old) => Math.hypot(old.x - px, old.y - py) <= NEAR)) continue;
       const kind = ((): PopInKind => {
         if (covered(sprite.x, sprite.y)) return "covered";
+        if (sprite.fading === true) return "fade";
         for (let earlier = index - 1; earlier >= Math.max(1, index - GLIDE_BACK); earlier--) {
           const at = trace(index, earlier, sprite.x, sprite.y);
           if (at === undefined) break;
@@ -320,6 +324,7 @@ export function countPopIns(
   const bySize: Record<string, number> = {};
   const byKind: Record<PopInKind, number> = {
     glide: 0,
+    fade: 0,
     edge: 0,
     blink: 0,
     covered: 0,

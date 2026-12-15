@@ -5,6 +5,8 @@
 export const MIRROR_LAYER_Z = -1;
 // Indoor plans: over the artwork, under the pins.
 export const INDOOR_LAYER_Z = 10;
+// The `overlay` property of the indoor plans' layer, which the GL layer draws (gl/plans.ts).
+export const INDOOR_OVERLAY = "indoor";
 export const PIN_LAYER_Z = 20;
 export const FAST_TRAVEL_LABEL_LAYER_Z = PIN_LAYER_Z + 1;
 export const OBJECTIVE_LAYER_Z = FAST_TRAVEL_LABEL_LAYER_Z + 1;
