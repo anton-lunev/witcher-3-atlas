@@ -209,11 +209,14 @@ export function installPopIn(): void {
         frame = { time: at, sprites: [], tiles: [], width: canvas.width, height: canvas.height };
         frames.push(frame);
       }
-      if (sw >= 200 && sh >= 200) {
-        // OpenLayers draws a tile in clip rects where levels overlap: place the whole image.
-        const [sx = 0, sy = 0, cw = sw, ch = sh] = args.length >= 8 ? args : [];
-        const scaleX = cw === 0 ? 1 : dw / cw;
-        const scaleY = ch === 0 ? 1 : dh / ch;
+      // OpenLayers draws a tile in clip rects where levels overlap, some of them empty: an empty
+      // one draws nothing, and the others place the whole image.
+      const [sx = 0, sy = 0, cw = sw, ch = sh] = args.length >= 8 ? args : [];
+      if (cw === 0 || ch === 0 || dw === 0 || dh === 0) {
+        // Nothing drawn.
+      } else if (sw >= 200 && sh >= 200) {
+        const scaleX = dw / cw;
+        const scaleY = dh / ch;
         const left = dx - sx * scaleX;
         const top = dy - sy * scaleY;
         frame.tiles.push({

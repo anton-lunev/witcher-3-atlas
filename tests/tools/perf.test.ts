@@ -229,10 +229,14 @@ it("follows tiles drawn in clip rects and rounded to a pixel, so pins at rest st
         const top = Math.round(at(-212 + Math.floor(index / 2) * 512, 300));
         const right = Math.round(at(400 + (index % 2) * 512, 400));
         const bottom = Math.round(at(300 + Math.floor(index / 2) * 512, 300));
-        // A coarser tile under loading finer ones is drawn in the rects they leave, which change.
+        // A coarser tile under loading finer ones is drawn in the rects they leave, which change;
+        // some are empty, a zero-width strip at the tile's right edge.
         const rects =
           step % 2 === 0
-            ? [[left, top, right, Math.round((top + bottom) / 2)]]
+            ? [
+                [left, top, right, Math.round((top + bottom) / 2)],
+                [right, top, right, bottom],
+              ]
             : [[Math.round((left + right) / 2), top, right, bottom]];
         for (const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] of rects) {
           const sx = 512 / (right - left);
