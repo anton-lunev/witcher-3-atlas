@@ -180,7 +180,6 @@ export function IndoorMaps(props: {
   }, [map, overlay]);
 
   const floor = search.floor;
-  const lastShown = useRef<ReadonlyMap<InteriorId, number>>(new Map());
   useEffect(() => {
     const levelsOf = (drawn: (plan: Plan) => boolean) =>
       new Map<InteriorId, number>(
@@ -190,14 +189,12 @@ export function IndoorMaps(props: {
     // appears during a zoom, not after it; the pins hide by the plans drawn once the view settles.
     overlay.show(levelsOf(drawnBy(index, asked, true, true, on, hidden)), focus?.id);
     const nextShown = levelsOf(drawnBy(index, asked, caves, buildings, on, hidden));
-    const prevShown = lastShown.current;
-    const sameShown =
-      prevShown.size === nextShown.size &&
-      Array.from(prevShown).every(([plan, lvl]) => nextShown.get(plan) === lvl);
-    if (!sameShown) {
-      lastShown.current = nextShown;
-      setShownLevels(nextShown);
-    }
+    setShownLevels((shown) =>
+      shown.size === nextShown.size &&
+      Array.from(shown).every(([plan, level]) => nextShown.get(plan) === level)
+        ? shown
+        : nextShown,
+    );
     setFocused(focus?.id);
   }, [
     overlay,

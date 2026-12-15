@@ -49,7 +49,7 @@ export class ZoomFrozenLayer<
     return this.getDeclutter() ? super.createRenderer() : new FastPinRenderer(this);
   }
 
-  // OpenLayers 10.11's Layer.render with a frozen resolution for prepareFrame: recheck on upgrade.
+  // OpenLayers 10.11.0's Layer.render with a frozen resolution for prepareFrame: recheck on upgrade.
   override render(frameState: FrameState | null, target: HTMLElement): HTMLElement | null {
     if (frameState === null) return super.render(frameState, target);
     const { viewState, viewHints, extent, index } = frameState;

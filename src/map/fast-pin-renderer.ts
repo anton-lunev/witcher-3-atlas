@@ -60,7 +60,7 @@ function isPositiveScale(value: unknown): value is readonly [number, number] {
   );
 }
 
-// OpenLayers 10.11 ExecutorGroup internals: extract flat upright point-image blits, or null
+// OpenLayers 10.11.0 ExecutorGroup internals: extract flat upright point-image blits, or null
 // whenever a replay has non-Image builders, rotation, flip, or label backgrounds.
 function compileFastPins(executorGroup: ExecutorGroup): ReadonlyArray<FastPin> | null {
   const byZIndex = (executorGroup as unknown as ExecutorGroupLike).executorsByZIndex_;
@@ -208,7 +208,9 @@ export class FastPinRenderer extends CanvasVectorLayerRenderer {
       declutterable === undefined &&
       rotation === 0 &&
       this.context !== null &&
-      !(layer.getExtent() !== undefined && this.clipping) &&
+      !(
+        frameState.layerStatesArray[frameState.layerIndex]?.extent !== undefined && this.clipping
+      ) &&
       !(source !== null && source.getWrapX() && projection.canWrapX());
     const pins = canFastDraw ? fastPinsOf(executorGroup) : null;
     if (pins === null || this.context === null) {

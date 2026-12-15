@@ -1,3 +1,4 @@
+import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
 import OlMap from "ol/Map";
 import { Projection } from "ol/proj";
@@ -165,4 +166,26 @@ test("dense clusters are made, and so drawn, column by column of their grid", as
     .toSorted((one, other) => drawOrder(one) - drawOrder(other))
     .flatMap((cluster) => clusterMembers(cluster));
   expect(drawn).toEqual([pins[0]!.id, pins[2]!.id, pins[1]!.id]);
+});
+
+test("a changed source moves and removes cached singletons without listeners on immutable clusters", async () => {
+  const pin = feature("a", "NoticeBoard", 0, 0);
+  const layer = createFeatureLayer([pin], DEFAULT, await colouredArt());
+  setLayerGrouping(layer, false);
+  const { map } = mountMap([layer]);
+  const clusters = layer.getSource()!;
+  const source = clusters.getSource()!;
+  const singleton = clusters.getFeatures()[0]!;
+  expect(singleton.hasListener("change")).toBe(false);
+  expect(singleton.hasListener("propertychange")).toBe(false);
+  map.getView().setResolution(0.5);
+  map.renderSync();
+  expect(clusters.getFeatures()[0]).toBe(singleton);
+  const raw = source.getFeatures()[0]!;
+  raw.setGeometry(new Point([25, 0]));
+  map.renderSync();
+  expect(pinAt(map, [150, 150])).toBeUndefined();
+  expect(pinAt(map, [200, 150])?.pin).toBe(clusters.getFeatures()[0]);
+  source.removeFeature(raw);
+  expect(clusters.getFeatures()).toHaveLength(0);
 });

@@ -8,7 +8,12 @@ import Style from "ol/style/Style";
 import View from "ol/View";
 import ViewHint from "ol/ViewHint";
 import { afterEach, expect, test, vi } from "vitest";
+import { createFeatureLayer, setLayerGrouping } from "../../src/map/features.ts";
+import { zoomBy } from "../../src/map/motion.ts";
+import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import { ZoomFrozenLayer } from "../../src/map/zoom-frozen-layer.ts";
+import { createObjectiveLayer } from "../../src/quests/objective-layer.ts";
+import "../../src/index.css";
 
 const targets: Array<HTMLElement> = [];
 afterEach(() => {
@@ -146,4 +151,50 @@ test("a pinch builds on every frame, as a drag does, unless a build at either re
   expect(grouped.styled.slice(0, -1)).toEqual([1, 1.1, 1.3]);
   // The interaction ends without an animation and the layer is built at the view's resolution.
   expect(grouped.styled.at(-1)).toBe(1.4);
+});
+
+test("only pin layers reuse a pinch step, and button and keyboard zoom both rebuild on landing", async () => {
+  const advance = clock();
+  const { map, view } = mount(1);
+  const pins = createFeatureLayer([], { hiddenCategories: [], hiddenExpansions: [] }, undefined);
+  setLayerGrouping(pins, false);
+  const names = createPlaceLabels(pins);
+  const quests = createObjectiveLayer([]);
+  map.addLayer(pins);
+  map.addLayer(names.group);
+  map.addLayer(quests);
+  map.renderSync();
+  const built = (layer: unknown) =>
+    layer instanceof ZoomFrozenLayer ? layer.builtResolution() : undefined;
+  const labels = names.group.getLayers().getArray();
+  view.beginInteraction();
+  for (const resolution of [0.95, 0.9]) {
+    view.setResolution(resolution);
+    map.renderSync();
+    expect(built(pins)).toBe(1);
+    expect(built(quests)).toBe(resolution);
+    expect(labels.map(built)).toEqual([resolution, resolution, resolution]);
+  }
+  view.endInteraction();
+  map.renderSync();
+  expect(built(pins)).toBe(0.9);
+  for (const action of ["button", "keyboard"]) {
+    const start = view.getResolution();
+    if (action === "button") zoomBy(view, 1);
+    else
+      map
+        .getTargetElement()!
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "-", bubbles: true }));
+    await advance(32);
+    expect(view.getAnimating()).toBe(true);
+    expect(view.getResolution()).not.toBe(start);
+    expect(built(pins)).toBe(start);
+    expect(built(quests)).toBe(view.getResolution());
+    await advance(300);
+    expect(view.getAnimating()).toBe(false);
+    expect(built(pins)).toBe(view.getResolution());
+    expect(built(quests)).toBe(view.getResolution());
+  }
+  names.dispose();
+  map.setTarget(undefined);
 });

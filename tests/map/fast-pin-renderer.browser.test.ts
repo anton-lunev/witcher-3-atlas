@@ -1,6 +1,7 @@
 import Feature, { type FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
+import LayerGroup from "ol/layer/Group";
 import VectorLayer from "ol/layer/Vector";
 import OlMap from "ol/Map";
 import { Projection } from "ol/proj";
@@ -137,4 +138,91 @@ test("the fast pin renderer draws what OpenLayers draws: at rest, moving, dimmed
   expect(renderWorlds.mock.contexts.some((context) => context instanceof FastPinRenderer)).toBe(
     false,
   );
+});
+
+test("decluttered names preserve the parent group's clip on the pin layer", async () => {
+  const img = await square("red", 24, 30);
+  const pin = new Feature(new Point([0, 0]));
+  const options = {
+    source: new VectorSource({ features: [pin] }),
+    style: new Style({ image: new Icon({ img }) }),
+  };
+  const clipped = (layer: BaseLayer) =>
+    mountMap([
+      new LayerGroup({ layers: [layer], extent: [-50, -50, 0, 50] }),
+      new VectorLayer({ declutter: true, source: new VectorSource() }),
+    ]);
+  const fast = clipped(new ZoomFrozenLayer(options));
+  const plain = clipped(new VectorLayer(options));
+  const alpha = (target: HTMLElement) =>
+    [145, 155].map(
+      (x) => target.querySelector("canvas")!.getContext("2d")!.getImageData(x, 150, 1, 1).data[3],
+    );
+  expect(alpha(plain.target)).toEqual([255, 0]);
+  expect(alpha(fast.target)).toEqual(alpha(plain.target));
+});
+
+test("late icons, changed pixel ratios, text and rotation keep OpenLayers pixels and hit targets", async () => {
+  const pin = new Feature(new Point([0, 0]));
+  const image = new Icon({ src: (await square("#ffcc00", 32, 16)).src });
+  const style = new Style({ image });
+  const source = new VectorSource({ features: [pin] });
+  const fast = new ZoomFrozenLayer({ source, style });
+  const plain = new VectorLayer({ source, style });
+  const a = mountMap([fast]);
+  const b = mountMap([plain]);
+  const compare = () => {
+    for (const { map } of [a, b]) map.renderSync();
+    const bitmap = (target: HTMLElement) => target.querySelector("canvas")!.toDataURL();
+    expect(bitmap(a.target) === bitmap(b.target)).toBe(true);
+    const hits = (map: OlMap) =>
+      [
+        [150, 150],
+        [163, 150],
+        [150, 163],
+        [180, 180],
+      ].map((pixel) => map.getFeaturesAtPixel(pixel).includes(pin));
+    expect(hits(a.map)).toEqual(hits(b.map));
+    return hits(a.map);
+  };
+  expect(compare()).toEqual([false, false, false, false]);
+  await image.ready();
+  expect(compare()).toEqual([true, true, false, false]);
+  for (const { map } of [a, b]) map.setPixelRatio(1.5);
+  expect(compare()).toEqual([true, true, false, false]);
+  const fallback = vi.spyOn(CanvasVectorLayerRenderer.prototype, "renderWorlds");
+  for (const kind of ["rotated", "labelled", "upright"]) {
+    fallback.mockClear();
+    image.setRotation(kind === "rotated" ? Math.PI / 2 : 0);
+    style.setText(kind === "labelled" ? new Text({ text: "Name" }) : null);
+    fast.changed();
+    plain.changed();
+    const hits = compare();
+    expect(fallback.mock.contexts.includes(fast.getRenderer()!)).toBe(kind !== "upright");
+    if (kind === "rotated") expect(hits).toEqual([true, false, true, false]);
+  }
+});
+
+test("the first frame past either lookahead edge already draws and hits the entering pin", async () => {
+  const img = await square("red", 24, 30);
+  const positions = [0, -400, 400];
+  const pins = positions.map((x) => new Feature(new Point([x, 0])));
+  const layer = new ZoomFrozenLayer({
+    source: new VectorSource({ features: pins }),
+    updateWhileInteracting: true,
+    style: new Style({ image: new Icon({ img }) }),
+  });
+  const { map, target } = mountMap([layer]);
+  const view = map.getView();
+  view.setResolution(0.25);
+  map.renderSync();
+  view.beginInteraction();
+  for (const x of [400, -400, 0, 400]) {
+    view.setCenter([x, 0]);
+    map.renderSync();
+    expect(map.getFeaturesAtPixel([150, 150])[0]).toBe(pins[positions.indexOf(x)]);
+    const canvas = target.querySelector("canvas")!;
+    expect(canvas.getContext("2d")!.getImageData(150, 150, 1, 1).data[3]).toBe(255);
+  }
+  view.endInteraction();
 });

@@ -160,8 +160,8 @@ const NO_FACTS: ClusterFacts = { members: [], pins: [], shared: undefined };
 
 const factsOf = (cluster: FeatureLike): ClusterFacts => clusterFacts.get(cluster) ?? NO_FACTS;
 
-// OpenLayers draws by creation, its uid; a kept singleton takes a fresh uid each time a clustering
-// would have made it, from OpenLayers' own counter so it sorts among the layer's other features.
+// OpenLayers 10.11.0 draws by creation uid. Stamp reused singletons from its counter so they
+// sort as if just created among the other features.
 const births = new WeakMap<FeatureLike, number>();
 const stamped = <F extends FeatureLike>(cluster: F): F => {
   births.set(cluster, Number(getUid({})));
@@ -224,6 +224,7 @@ const silentCluster = (point: Point): Feature => {
 
 interface VisiblePins {
   readonly version: number;
+  readonly sourceRevision: number | undefined;
   readonly pins: ReadonlyArray<PinFeature>;
   readonly xs: Float64Array;
   readonly ys: Float64Array;
@@ -485,8 +486,9 @@ class PinCluster extends Cluster<PinFeature> {
 
   private visiblePins(): VisiblePins {
     const version = this.dataVersion();
+    const sourceRevision = this.source?.getRevision();
     const cached = this.visibleCache;
-    if (cached !== undefined && cached.version === version) return cached;
+    if (cached?.version === version && cached.sourceRevision === sourceRevision) return cached;
     const sourcePins = this.source?.getFeatures() ?? [];
     const pins: Array<PinFeature> = [];
     const rawX: Array<number> = [];
@@ -505,6 +507,7 @@ class PinCluster extends Cluster<PinFeature> {
     }
     const next: VisiblePins = {
       version,
+      sourceRevision,
       pins,
       xs: Float64Array.from(rawX),
       ys: Float64Array.from(rawY),
