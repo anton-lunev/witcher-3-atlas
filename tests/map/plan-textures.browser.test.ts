@@ -35,7 +35,7 @@ function cache() {
     const wanted = new Map<string, Need>();
     sources.forEach((src, far) => wanted.set(src, { src, width: size, height: size, far }));
     const busy = textures.frame(wanted, moving);
-    expect(textures.stats().bytes).toBe(allocated);
+    expect(textures.stats!().bytes).toBe(allocated);
     return busy;
   };
   return { textures, frame, changed, uploads };
@@ -62,15 +62,15 @@ test("failed requests yield their slots and queued images upload once across fra
   frame(files, 800);
   await expect.poll(() => changed.mock.calls.length).toBe(7);
   expect(frame(files, 800)).toBe(true);
-  expect(textures.stats().textures).toBe(1);
+  expect(textures.stats!().textures).toBe(1);
   expect(textures.best("f", 800)).toBeUndefined();
   expect(frame(files, 800)).toBe(false);
-  expect(textures.stats().textures).toBe(3);
+  expect(textures.stats!().textures).toBe(3);
   expect(fetches).toHaveBeenCalledTimes(7);
   expect(decode).toHaveBeenCalledTimes(3);
   expect(uploads).toHaveBeenCalledTimes(4);
   textures.release();
-  expect(textures.stats().bytes).toBe(0);
+  expect(textures.stats!().bytes).toBe(0);
 });
 
 test("a departed picture aborts its fetch, closes a late decode and frees a partial upload", async () => {
@@ -95,10 +95,10 @@ test("a departed picture aborts its fetch, closes a late decode and frees a part
   frame(["house"], 2048);
   await expect.poll(() => changed.mock.calls.length).toBe(1);
   expect(frame(["house"], 2048)).toBe(true);
-  expect(textures.stats().bytes).toBeGreaterThan(0);
+  expect(textures.stats!().bytes).toBeGreaterThan(0);
   expect(textures.best("house", 2048)).toBeUndefined();
   frame([]);
-  expect(textures.stats().bytes).toBe(0);
+  expect(textures.stats!().bytes).toBe(0);
   expect(fetches).toHaveBeenCalledTimes(1);
 });
 
@@ -111,14 +111,14 @@ test("a view larger than the budget still draws every plan, then evicts unused l
   await expect.poll(() => changed.mock.calls.length).toBe(3);
   for (let count = 0; count < 48 && frame(files, 4096); count++) {}
   for (const src of files) expect(textures.best(src, 4096)).toBeDefined();
-  expect(textures.stats().textures).toBe(3);
+  expect(textures.stats!().textures).toBe(3);
   frame(["d"], 4096);
   await expect.poll(() => changed.mock.calls.length).toBe(4);
   for (let count = 0; count < 16 && frame(["d"], 4096); count++) {}
   expect(textures.best("d", 4096)?.width).toBe(4096);
-  expect(textures.stats().textures).toBeLessThan(4);
+  expect(textures.stats!().textures).toBeLessThan(4);
   textures.release();
-  expect(textures.stats().bytes).toBe(0);
+  expect(textures.stats!().bytes).toBe(0);
 });
 
 test("separate row uploads preserve both ends of a non-power-of-two bitmap and its mip chain", async () => {

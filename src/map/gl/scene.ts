@@ -4,7 +4,6 @@ import type { FeatureLike } from "ol/Feature";
 import Circle from "ol/geom/Circle";
 import LineString from "ol/geom/LineString";
 import Point from "ol/geom/Point";
-import ImageState from "ol/ImageState";
 import type BaseLayer from "ol/layer/Base";
 import Layer, { inView, type State } from "ol/layer/Layer";
 import type OlMap from "ol/Map";
@@ -44,8 +43,9 @@ import {
 } from "../layer-order.ts";
 import { glideProgress, type PinMotion } from "../pin-motion.ts";
 import { GL_DRAWS_NAMES, GL_DRAWS_PINS, ZoomFrozenLayer } from "../zoom-frozen-layer.ts";
-import { Atlas, type ImageSource } from "./atlas.ts";
+import { Atlas } from "./atlas.ts";
 import {
+  GL_DIAGNOSTICS,
   type Draw,
   type GpuBuffer,
   type GpuMask,
@@ -61,6 +61,7 @@ import { whenIdle } from "./idle.ts";
 import { GlNames } from "./names.ts";
 import { LineWriter, SpriteWriter, type Template } from "./instances.ts";
 import { PlanPictures, type PlanStats } from "./plans.ts";
+import { Templates } from "./templates.ts";
 import { WebGl2Backend } from "./webgl2.ts";
 
 // docs/performance.md, GL renderer: the instance buffers kept on the graphics card for steps and
@@ -212,13 +213,11 @@ export class GlPinsLayer extends Layer {
   readonly #backend: SpriteBackend;
   readonly #atlas: Atlas;
   readonly #entries = new Map<BaseLayer, Entry>();
-  readonly #templates = new WeakMap<ImageStyle, { t: Template; at: string }>();
+  readonly #templates: Templates;
   readonly #styles = new WeakMap<FeatureLike, { stamp: string; styles: ReadonlyArray<Style> }>();
-  readonly #waiting = new Map<ImageStyle, () => void>();
   #failed = false;
   #pixelRatio = 1;
   #bytes = 0;
-  #loads = 0;
   #resets = 0;
   #drawn = false;
   #ahead: { readonly signature: string; cancel: () => void } | undefined;
@@ -230,7 +229,7 @@ export class GlPinsLayer extends Layer {
   readonly #names: GlNames;
   #nameOverflow = false;
   #repackingNames = false;
-  readonly #nameBoxes = () => this.#names.boxes();
+  #removeProbes: (() => void) | undefined;
 
   constructor() {
     super({ zIndex: GL_PIN_LAYER_Z, properties: { overlay: "gl-pins" } });
@@ -239,6 +238,7 @@ export class GlPinsLayer extends Layer {
       () => this.#restored(),
     );
     this.#atlas = new Atlas(this.#backend);
+    this.#templates = new Templates(this.#atlas, this.#backend, () => this.changed());
     this.#plans = new PlanPictures(this.#backend, () => this.changed());
     this.#names = new GlNames({
       template: (image) => {
@@ -256,21 +256,25 @@ export class GlPinsLayer extends Layer {
       deleteMask: (mask) => this.#backend.deleteMask(mask),
       templateKey: () => this.#templateKey(),
     });
-    // The perf harness's screenshots (tools/perf/gl-shots.ts) hover and click pins it lists and
-    // read what the layer keeps on the card.
-    if (Reflect.has(window, "__atlasPinsProbe"))
-      Reflect.set(window, "__atlasPinsProbe", (read: PinReader) =>
-        read(
-          this.getMapInternal(),
-          [...this.#entries.values()].flatMap((entry) => entry.shown?.list ?? []),
-          pointOf,
-          clusterFeatures,
-        ),
-      );
-    if (Reflect.has(window, "__atlasNamesProbe"))
-      Reflect.set(window, "__atlasNamesProbe", this.#nameBoxes);
-    if (Reflect.has(window, "__atlasGlStats"))
-      Reflect.set(window, "__atlasGlStats", () => this.stats());
+    if (GL_DIAGNOSTICS) {
+      const probes = {
+        __atlasPinsProbe: (read: PinReader) =>
+          read(
+            this.getMapInternal(),
+            [...this.#entries.values()].flatMap((entry) => entry.shown?.list ?? []),
+            pointOf,
+            clusterFeatures,
+          ),
+        __atlasNamesProbe: this.#names.debug?.boxes,
+        __atlasGlStats: this.debug?.stats,
+      };
+      for (const [key, probe] of Object.entries(probes))
+        if (Reflect.has(window, key)) Reflect.set(window, key, probe);
+      this.#removeProbes = () => {
+        for (const [key, probe] of Object.entries(probes))
+          if (Reflect.get(window, key) === probe) Reflect.deleteProperty(window, key);
+      };
+    }
   }
 
   #cancelAhead(): void {
@@ -313,52 +317,56 @@ export class GlPinsLayer extends Layer {
     return this.#names;
   }
 
-  stats(): GlStats {
-    return {
-      bytes: this.#bytes,
-      pages: this.#atlas.pages,
-      resets: this.#resets,
-      listsMade: this.#listsMade,
-      listMs: this.#listMs,
-      aheadMs: this.#aheadMs,
-      badgesMade: this.#badgesMade,
-      plans: this.#plans.stats(),
-      // Only browser tests inspect the individual steps behind the aggregate counters.
-      layers: import.meta.env.PROD
-        ? []
-        : [...this.#entries.values()].map((entry) => ({
-            steps: [...entry.built.values()]
-              .flatMap((built) =>
-                built.step === undefined || built.epoch !== entry.cluster.listEpoch
-                  ? []
-                  : [built.step],
-              )
-              .toSorted((one, other) => one - other),
-            others: [...entry.built.values()].filter(
-              (built) => built.step !== undefined && built.epoch !== entry.cluster.listEpoch,
-            ).length,
-            live: [...entry.built.values()].filter((built) => built.step === undefined).length,
-            glides: entry.glides.size,
-            version: layerLookVersion(entry.layer),
-            epoch: entry.cluster.listEpoch,
-          })),
-    };
-  }
-
-  // Runs the work ahead to its end now; for tests.
-  flushAhead(): void {
-    if (import.meta.env.PROD) return;
-    const map = this.getMapInternal();
-    if (map === null) return;
-    this.#cancelAhead();
-    for (const job of this.#jobs(map)) {
-      drain(job());
-      if (this.#atlas.full) {
-        this.#atlas.full = false;
-        break;
+  readonly debug = GL_DIAGNOSTICS
+    ? {
+        names: () => this.#names.debug!,
+        stats: (): GlStats => {
+          return {
+            bytes: this.#bytes,
+            pages: this.#atlas.pages,
+            resets: this.#resets,
+            listsMade: this.#listsMade,
+            listMs: this.#listMs,
+            aheadMs: this.#aheadMs,
+            badgesMade: this.#badgesMade,
+            plans: this.#plans.stats!(),
+            // Only browser tests inspect the individual steps behind the aggregate counters.
+            layers: import.meta.env.PROD
+              ? []
+              : [...this.#entries.values()].map((entry) => ({
+                  steps: [...entry.built.values()]
+                    .flatMap((built) =>
+                      built.step === undefined || built.epoch !== entry.cluster.listEpoch
+                        ? []
+                        : [built.step],
+                    )
+                    .toSorted((one, other) => one - other),
+                  others: [...entry.built.values()].filter(
+                    (built) => built.step !== undefined && built.epoch !== entry.cluster.listEpoch,
+                  ).length,
+                  live: [...entry.built.values()].filter((built) => built.step === undefined)
+                    .length,
+                  glides: entry.glides.size,
+                  version: layerLookVersion(entry.layer),
+                  epoch: entry.cluster.listEpoch,
+                })),
+          };
+        },
+        flushAhead: (): void => {
+          if (import.meta.env.PROD) return;
+          const map = this.getMapInternal();
+          if (map === null) return;
+          this.#cancelAhead();
+          for (const job of this.#jobs(map)) {
+            drain(job());
+            if (this.#atlas.full) {
+              this.#atlas.full = false;
+              break;
+            }
+          }
+        },
       }
-    }
-  }
+    : undefined;
 
   override render(frameState: FrameState | null): HTMLElement | null {
     const map = this.getMapInternal();
@@ -369,6 +377,7 @@ export class GlPinsLayer extends Layer {
       return null;
     }
     this.#pixelRatio = frameState.pixelRatio;
+    this.#templates.pixelRatio = frameState.pixelRatio;
     const { viewState, viewHints } = frameState;
     const moving =
       (viewHints[ViewHint.ANIMATING] ?? 0) > 0 || (viewHints[ViewHint.INTERACTING] ?? 0) > 0;
@@ -454,14 +463,15 @@ export class GlPinsLayer extends Layer {
     } catch {
       return this.#fallback();
     }
-    window.__atlasPopIn?.gl?.frame(
-      view,
-      draws,
-      PIN_RENDER_BUFFER,
-      MASK_FADE,
-      MASK_GLIDE,
-      MASK_HIDDEN,
-    );
+    if (GL_DIAGNOSTICS)
+      window.__atlasPopIn?.gl?.frame(
+        view,
+        draws,
+        PIN_RENDER_BUFFER,
+        MASK_FADE,
+        MASK_GLIDE,
+        MASK_HIDDEN,
+      );
     if (!this.#drawn && pins > 0) {
       this.#drawn = true;
       markMilestone("atlas:pins-drawn");
@@ -522,7 +532,7 @@ export class GlPinsLayer extends Layer {
   // Every atlas page is full: every sprite is placed again, once.
   #startOver(): void {
     this.#cancelAhead();
-    this.#resets += 1;
+    if (GL_DIAGNOSTICS) this.#resets += 1;
     this.#backend.clearPages();
     for (const entry of [...this.#entries.values()]) this.#forget(entry);
     this.#names.reset();
@@ -530,12 +540,12 @@ export class GlPinsLayer extends Layer {
   }
 
   #templateKey(): string {
-    return `${this.#atlas.generation}|${this.#backend.generation}|${pinArtEpoch()}|${this.#pixelRatio}`;
+    return this.#templates.key();
   }
 
   // What a list's buffer depends on besides the list: the styles, the art and the atlas.
   #key(layer: PinLayer): string {
-    return `${layerLookVersion(layer)}|${i18next.language}|${pinArtEpoch()}|${this.#atlas.generation}|${this.#backend.generation}|${this.#pixelRatio}|${this.#loads}`;
+    return `${layerLookVersion(layer)}|${i18next.language}|${pinArtEpoch()}|${this.#atlas.generation}|${this.#backend.generation}|${this.#pixelRatio}|${this.#templates.loads}`;
   }
 
   #usable(entry: Entry, built: Built | undefined, key: string): boolean {
@@ -756,7 +766,7 @@ export class GlPinsLayer extends Layer {
     }
     const made = joined(buckets);
     if (made.count === 0) return undefined;
-    this.#badgesMade += 1;
+    if (GL_DIAGNOSTICS) this.#badgesMade += 1;
     built.badges = {
       buffer: this.#upload("static", made.bytes, made.count),
       ranges: made.ranges,
@@ -783,7 +793,7 @@ export class GlPinsLayer extends Layer {
     }
     if (writer.count === 0) return undefined;
     const bytes = writer.bytes();
-    this.#badgesMade += 1;
+    if (GL_DIAGNOSTICS) this.#badgesMade += 1;
     glide.badges = {
       buffer: this.#upload("glide", bytes, writer.count),
       ranges: [],
@@ -855,15 +865,15 @@ export class GlPinsLayer extends Layer {
   *#makeList(entry: Entry, list: ReadonlyArray<FeatureLike>): Gradual<Made> {
     const { layer } = entry;
     // The time spent making it, without the idle waits between slices.
-    let resumed = performance.now();
+    let resumed = GL_DIAGNOSTICS ? performance.now() : 0;
     let spent = 0;
     const stamp = `${layerLookVersion(layer)}|${i18next.language}|${pinArtEpoch()}`;
     const buckets = new Map<number, SpriteWriter>();
     for (let owner = 0; owner < list.length; owner++) {
       if (owner % SLICE_ITEMS === SLICE_ITEMS - 1) {
-        spent += performance.now() - resumed;
+        if (GL_DIAGNOSTICS) spent += performance.now() - resumed;
         yield;
-        resumed = performance.now();
+        resumed = GL_DIAGNOSTICS ? performance.now() : 0;
       }
       const feature = list[owner];
       if (feature === undefined) continue;
@@ -889,8 +899,8 @@ export class GlPinsLayer extends Layer {
       }
     }
     const made = joined(buckets);
-    this.#listsMade += 1;
-    this.#listMs += spent + performance.now() - resumed;
+    if (GL_DIAGNOSTICS) this.#listsMade += 1;
+    if (GL_DIAGNOSTICS) this.#listMs += spent + performance.now() - resumed;
     return made;
   }
 
@@ -970,54 +980,8 @@ export class GlPinsLayer extends Layer {
     return entry.lines;
   }
 
-  // As OpenLayers' Executor draws an image style (pin-motion.ts extractBlits), in device px.
   #template(image: ImageStyle): Template | undefined {
-    const at = this.#templateKey();
-    const known = this.#templates.get(image);
-    if (known?.at === at) return known.t;
-    if (image.getImageState() === ImageState.ERROR) return undefined;
-    if (image.getImageState() !== ImageState.LOADED) {
-      if (!this.#waiting.has(image)) {
-        const loaded = () => {
-          if (image.getImageState() === ImageState.LOADING) return;
-          image.unlistenImageChange(loaded);
-          this.#waiting.delete(image);
-          this.#loads += 1;
-          this.changed();
-        };
-        this.#waiting.set(image, loaded);
-        image.listenImageChange(loaded);
-        image.load();
-      }
-      return undefined;
-    }
-    const pr = this.#pixelRatio;
-    const source = image.getImage(pr) as ImageSource;
-    const ratio = image.getPixelRatio(pr);
-    const [scaleX = 1, scaleY = 1] = image.getScaleArray();
-    const [sizeX = 0, sizeY = 0] = image.getSize() ?? [];
-    const [anchorX = 0, anchorY = 0] = image.getAnchor() ?? [];
-    const [originX = 0, originY = 0] = image.getOrigin() ?? [];
-    const sx = (scaleX * pr) / ratio;
-    const sy = (scaleY * pr) / ratio;
-    const w = sizeX * ratio;
-    const h = sizeY * ratio;
-    const width = Math.round(w * sx);
-    const height = Math.round(h * sy);
-    const slot = this.#atlas.slot(source, [originX, originY, w, h], width, height, pinArtEpoch());
-    if (slot === undefined) return undefined;
-    const t: Template = {
-      left: -anchorX * ratio * sx,
-      top: -anchorY * ratio * sy,
-      width,
-      height,
-      page: slot.page,
-      x: slot.x,
-      y: slot.y,
-      opacity: image.getOpacity(),
-    };
-    this.#templates.set(image, { t, at });
-    return t;
+    return this.#templates.of(image);
   }
 
   // At rest, the steps a zoom reaches next are grouped and put on the graphics card in idle time,
@@ -1045,7 +1009,7 @@ export class GlPinsLayer extends Layer {
     let job: Gradual<void> | undefined;
     const ahead = { signature, cancel: () => {} };
     const slice = (left: () => number) => {
-      const start = performance.now();
+      const start = GL_DIAGNOSTICS ? performance.now() : 0;
       try {
         if (signature !== this.#signature(map)) {
           this.#cancelAhead();
@@ -1067,7 +1031,7 @@ export class GlPinsLayer extends Layer {
         }
         ahead.cancel = whenIdle(slice);
       } finally {
-        this.#aheadMs += performance.now() - start;
+        if (GL_DIAGNOSTICS) this.#aheadMs += performance.now() - start;
       }
     };
     ahead.cancel = whenIdle(slice);
@@ -1202,10 +1166,8 @@ export class GlPinsLayer extends Layer {
     this.#plans.release();
     for (const entry of [...this.#entries.values()]) this.#forget(entry);
     this.#names.dispose();
-    if (Reflect.get(window, "__atlasNamesProbe") === this.#nameBoxes)
-      Reflect.deleteProperty(window, "__atlasNamesProbe");
-    for (const [image, listener] of this.#waiting) image.unlistenImageChange(listener);
-    this.#waiting.clear();
+    this.#removeProbes?.();
+    this.#templates.release();
     this.#backend.dispose();
   }
 

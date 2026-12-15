@@ -1,7 +1,7 @@
 import type OlMap from "ol/Map";
 import type BaseLayer from "ol/layer/Base";
 import type { CollectionEvent } from "ol/Collection";
-import { OBJECTIVE_OVERLAY } from "../quests/objective-layer.ts";
+import { OBJECTIVE_OVERLAY } from "./layer-order.ts";
 import { PIN_OVERLAY } from "./features.ts";
 
 // docs/ui.md section 6.22: the other pins stay readable for orientation, the asked-for ones lead.

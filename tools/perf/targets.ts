@@ -28,6 +28,8 @@ export interface Targets {
       | { readonly query: string; readonly spot: number; readonly sel: string }
       | undefined;
     readonly pins: ReadonlyArray<{ readonly id: string; readonly x: number; readonly y: number }>;
+    // The quest with the most placed objectives, and the middle of them: a tracked quest's view.
+    readonly quest: { readonly id: string; readonly x: number; readonly y: number } | undefined;
     // The interior with the most levels, where the map shows its level picker when near.
     readonly floors:
       | {
@@ -130,6 +132,29 @@ export function readTargets(
     return file === undefined ? undefined : `/${type}/${file.replace(/\.html$/, "")}`;
   };
   const floors = storeyed[0];
+  const questsFile = text(field(largest.files, "quests"));
+  const quest =
+    questsFile === ""
+      ? undefined
+      : list(field(readJson(join(dist, largest.base, questsFile)), "quests"))
+          .map((each) => {
+            const spots = list(field(each, "objectives"))
+              .flatMap((objective) => list(field(objective, "locations")))
+              .map((location) => field(location, "position"))
+              .filter((position) => position !== undefined);
+            const middle = (axis: string) =>
+              spots.map((spot) => num(field(spot, axis))).toSorted((a, b) => a - b)[
+                Math.floor(spots.length / 2)
+              ] ?? 0;
+            return {
+              id: text(field(each, "id")),
+              x: middle("x"),
+              y: middle("y"),
+              count: spots.length,
+            };
+          })
+          .toSorted((a, b) => b.count - a.count)
+          .map(({ id, x, y }) => ({ id, x, y }))[0];
   return {
     regions: ranked.map((region) => region.id),
     aliases: new Map(ranked.map((region, index) => [region.id, `R${index + 1}`])),
@@ -147,6 +172,7 @@ export function readTargets(
       coarsest: zoomOutLimit(manifest, [viewport.width, viewport.height]),
       destination,
       pins,
+      quest,
       floors,
     },
   };

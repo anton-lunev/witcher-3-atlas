@@ -119,12 +119,12 @@ async function open(
 
 const regionUrl = (
   settings: Settings,
-  camera?: { x: number; y: number; res: number; floor?: string },
+  camera?: { x: number; y: number; res: number; floor?: string; quest?: string },
 ) =>
   `${settings.origin}/${settings.targets.largest.id}${
     camera === undefined
       ? ""
-      : `?x=${camera.x}&y=${camera.y}&res=${camera.res}${camera.floor === undefined ? "" : "&floor=" + encodeURIComponent(camera.floor)}`
+      : `?x=${camera.x}&y=${camera.y}&res=${camera.res}${camera.floor === undefined ? "" : "&floor=" + encodeURIComponent(camera.floor)}${camera.quest === undefined ? "" : "&quest=" + camera.quest}`
   }`;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -720,12 +720,14 @@ export async function showDenseFilters(page: Page, text: typeof en = en): Promis
 }
 
 async function mapScenarios(settings: Settings): Promise<ReadonlyArray<Result>> {
-  const { bounds, finest, coarsest } = settings.targets.largest;
-  const x = (bounds.minX + bounds.maxX) / 2;
-  const y = (bounds.minY + bounds.maxY) / 2;
+  const { bounds, finest, coarsest, quest } = settings.targets.largest;
+  const middle = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
   const zooms = { low: coarsest, mid: Math.sqrt(coarsest * finest), high: finest };
   const results: Array<Result> = [];
-  for (const mode of ["default", "all", "dense"] as const) {
+  // `tracked`: default filters over the objectives of the quest with the most, tracked.
+  for (const mode of ["default", "all", "dense", "tracked"] as const) {
+    if (mode === "tracked" && quest === undefined) continue;
+    const { x, y } = mode === "tracked" && quest !== undefined ? quest : middle;
     for (const [zoom, res] of Object.entries(zooms)) {
       for (const [action, run] of [
         ["pan", pan],
@@ -742,7 +744,14 @@ async function mapScenarios(settings: Settings): Promise<ReadonlyArray<Result>> 
         for (let attempt = 0; attempt < settings.runs; attempt += 1) {
           const session = await open(settings, DESKTOP);
           try {
-            await session.page.goto(regionUrl(settings, { x, y, res }));
+            await session.page.goto(
+              regionUrl(settings, {
+                x,
+                y,
+                res,
+                ...(mode === "tracked" && quest !== undefined ? { quest: quest.id } : {}),
+              }),
+            );
             await settle(session, true);
             if (mode === "all") {
               await showAllFilters(session.page);

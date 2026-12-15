@@ -665,12 +665,15 @@ test("a selected name keeps its canvas side without replanning during a zoom", (
   view.endInteraction();
 });
 
-test("the opt-in name probe and GL textures are released on detach", () => {
-  expect(Reflect.has(window, "__atlasNamesProbe")).toBe(false);
-  Reflect.set(window, "__atlasNamesProbe", undefined);
+test("the opt-in probes and GL textures are released on detach", () => {
+  const keys = ["__atlasNamesProbe", "__atlasPinsProbe", "__atlasGlStats"];
+  for (const key of keys) {
+    expect(Reflect.has(window, key)).toBe(false);
+    Reflect.set(window, key, undefined);
+  }
   const { map, target } = mount([board], true, 1);
   placeNow(map);
-  expect(typeof Reflect.get(window, "__atlasNamesProbe")).toBe("function");
+  for (const key of keys) expect(typeof Reflect.get(window, key)).toBe("function");
   const gl = [...target.querySelectorAll("canvas")]
     .map((c) => c.getContext("webgl2"))
     .find((context) => context !== null)!;
@@ -683,5 +686,5 @@ test("the opt-in name probe and GL textures are released on detach", () => {
   entry.detach = () => {};
   expect(release.mock.calls.length).toBeGreaterThanOrEqual(pages + 2);
   expect(layer.stats().bytes).toBe(0);
-  expect(Reflect.has(window, "__atlasNamesProbe")).toBe(false);
+  for (const key of keys) expect(Reflect.has(window, key)).toBe(false);
 });
