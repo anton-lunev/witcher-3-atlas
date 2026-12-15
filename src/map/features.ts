@@ -23,15 +23,20 @@ import type { Filters } from "../state/preferences.ts";
 import { EMPTY_ALIASES, progressKeyOf, type ProgressAliases } from "../state/feature-progress.ts";
 import { EMPTY_PROGRESS, found, type Progress } from "../state/progress-model.ts";
 import { isVisible } from "./filters.ts";
-import { PIN_LAYER_Z } from "./layer-order.ts";
+import { PIN_LAYER_Z, PIN_OVERLAY } from "./layer-order.ts";
 import { prefersReducedMotion } from "./motion.ts";
 import type { MapArt } from "./pin-art.ts";
+import { drain, type Gradual, SLICE_ITEMS } from "./gradual.ts";
 import {
   drawGlides,
   drawnPins,
+  drawnPinsGradually,
+  GLIDE_MS,
   glidesAt,
   moveGlides,
   planGlides,
+  planGlidesGradually,
+  restarted,
   startedAt,
   type Drawn,
   type PinMotion,
@@ -40,7 +45,7 @@ import { type LabelSide, PinStyles, type RestingBox } from "./symbols.ts";
 import { readMapTokens } from "./tokens.ts";
 import { ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
 
-export const PIN_OVERLAY = "pins";
+export { PIN_OVERLAY };
 
 // The pin layers' sources change when the pins load, change or regroup.
 export const pinRevision = (layers: ReadonlyArray<BaseLayer>): string =>
@@ -134,6 +139,8 @@ interface PinLayerState {
   aliases: ProgressAliases;
   hideFound: boolean;
   dataVersion: number;
+  // Bumped by what changes which pins group: filters, found pins hidden, levels, the pins themselves.
+  groupVersion: number;
   readonly styles: PinStyles;
   readonly features: WeakMap<
     FeatureLike,
@@ -189,13 +196,14 @@ function styleOf(
   state: PinLayerState,
   cluster: FeatureLike,
   resting = false,
+  unhovered = false,
 ): Style | Array<Style> {
   const { members, shared } = factsOf(cluster);
   const selected =
     !resting &&
     state.selected !== undefined &&
     members.some((member) => member.id === state.selected);
-  const hovered = !resting && cluster === state.hovered;
+  const hovered = !resting && !unhovered && cluster === state.hovered;
   const [only] = members;
   if (members.length === 1 && only !== undefined) {
     const { badge } = indoorShown(state.indoor, only);
@@ -216,6 +224,13 @@ function styleOf(
 interface ClusterMode {
   readonly grouped: boolean;
   readonly split: number;
+  readonly groupVersion: number;
+}
+
+interface SelectionParts {
+  readonly original: Feature | undefined;
+  readonly rest: Feature | undefined;
+  readonly selected: Feature;
 }
 
 // Flat cell key for cluster grids; exact IEEE 754 integers for coordinates within +/-2^20 cells.
@@ -249,7 +264,6 @@ class PinCluster extends Cluster<PinFeature> {
   private readonly makeCluster: (point: Point, members: Array<PinFeature>) => Feature;
   private readonly makeSingleton: (pin: PinFeature, x: number, y: number) => Feature;
   private readonly mode: () => ClusterMode;
-  private readonly dataVersion: () => number;
   readonly dense: boolean;
   private readonly alone: (pin: FeatureLike) => boolean;
   private readonly normal = new Map<string | number, Feature>();
@@ -260,6 +274,25 @@ class PinCluster extends Cluster<PinFeature> {
   private sameDraw = false;
   private before: ReadonlyMap<PinFeature, Drawn> | undefined;
   motion: PinMotion | undefined;
+  // Each step's groups, its drawn list with the selection split out, and glides planned between two
+  // steps, kept while the grouping and the selection stay (docs/performance.md, GL renderer).
+  private readonly groupedAt = new Map<number, ReadonlyArray<Feature>>();
+  private readonly listAt = new Map<number, ReadonlyArray<Feature>>();
+  private readonly partsAt = new Map<number, SelectionParts | undefined>();
+  private readonly plannedAt = new Map<string, PinMotion | null>();
+  private groupedKey = "";
+  private selectedKey: PinFeature | undefined | null = null;
+  private grouping:
+    | { readonly step: number; readonly out: Array<Feature>; job: Gradual<void> }
+    | undefined;
+  // Bumped whenever the kept lists are dropped.
+  listEpoch = 0;
+  // The clusters in the order they draw; one of the kept lists unless a selection or spread changed it.
+  private drawn: ReadonlyArray<Feature> = [];
+  private drawnStale = false;
+  // The step the pins rest at as a zoom step starts, whose kept list `this.features` holds.
+  private restFrom: number | undefined;
+  private atList = false;
   // Overlapping pins spread out under the pointer (docs/ui.md section 7.2): the clusters taken out
   // and their stand-ins at the spread spots, each with its leader line.
   spread:
@@ -283,7 +316,6 @@ class PinCluster extends Cluster<PinFeature> {
     makeCluster: (point: Point, members: Array<PinFeature>) => Feature,
     makeSingleton: (pin: PinFeature, x: number, y: number) => Feature,
     mode: () => ClusterMode,
-    dataVersion: () => number,
     dense: boolean,
     alone: (pin: FeatureLike) => boolean,
   ) {
@@ -294,7 +326,6 @@ class PinCluster extends Cluster<PinFeature> {
     this.makeCluster = makeCluster;
     this.makeSingleton = makeSingleton;
     this.mode = mode;
-    this.dataVersion = dataVersion;
     this.dense = dense;
     this.alone = alone;
   }
@@ -333,6 +364,7 @@ class PinCluster extends Cluster<PinFeature> {
   }
 
   override loadFeatures(extent: Extent, resolution: number, projection: Projection): void {
+    this.syncKept();
     const { grouped, split } = this.mode();
     const step = this.stepAt(resolution);
     // Only a zoom step glides; ungrouped pins recluster on every frame and never change members.
@@ -341,17 +373,183 @@ class PinCluster extends Cluster<PinFeature> {
       this.resolution !== undefined &&
       (this.dense || (grouped && split > 0)) &&
       !prefersReducedMotion();
-    this.before = glides
-      ? drawnPins(this.features, this.motion, (cluster) => factsOf(cluster).pins, Date.now())
-      : undefined;
+    const resting = this.motion === undefined && this.spread === undefined && this.atList;
+    this.restFrom =
+      glides && resting && this.resolution !== undefined
+        ? this.sameDrawKey(this.resolution)
+        : undefined;
+    // A glide planned ahead from rest needs no picture of where the pins are drawn now.
+    const ahead =
+      this.restFrom !== undefined &&
+      this.plannedAt.has(`${this.restFrom}>${this.sameDrawKey(step)}`);
+    this.before =
+      glides && !ahead
+        ? drawnPins(this.features, this.motion, (cluster) => factsOf(cluster).pins, Date.now())
+        : undefined;
     this.sameDraw =
       this.resolution !== undefined && this.sameDrawKey(step) === this.sameDrawKey(this.resolution);
     try {
       super.loadFeatures(extent, step, projection);
     } finally {
       this.before = undefined;
+      this.restFrom = undefined;
       this.sameDraw = false;
     }
+  }
+
+  // The key of the step drawn now.
+  currentKey(): number | undefined {
+    return this.resolution === undefined ? undefined : this.sameDrawKey(this.resolution);
+  }
+
+  // The step key whose kept list `list` is, if it is one.
+  keptKey(list: ReadonlyArray<FeatureLike>): number | undefined {
+    for (const [key, kept] of this.listAt) if (kept === list) return key;
+    return undefined;
+  }
+
+  // The clusters as they draw now, bottom first.
+  drawList(): ReadonlyArray<Feature> {
+    if (this.drawnStale) {
+      this.drawn = this.getFeatures().toSorted(byDrawOrder);
+      this.drawnStale = false;
+    }
+    return this.drawn;
+  }
+
+  private syncKept(): void {
+    const { grouped, split, groupVersion } = this.mode();
+    const source = this.source;
+    const key = `${groupVersion}|${source === null ? "" : getUid(source)}|${source?.getRevision()}|${grouped}|${split}`;
+    const selected = this.selectedPin();
+    if (key === this.groupedKey && selected === this.selectedKey) return;
+    if (key !== this.groupedKey) {
+      this.groupedAt.clear();
+      this.grouping = undefined;
+      this.groupedKey = key;
+    }
+    this.selectedKey = selected;
+    this.listAt.clear();
+    this.partsAt.clear();
+    this.plannedAt.clear();
+    this.listEpoch += 1;
+  }
+
+  // The groups at a step's key; `resolution` groups it when it is not kept yet.
+  private *groupedGradually(key: number, resolution: number): Gradual<ReadonlyArray<Feature>> {
+    const kept = this.groupedAt.get(key);
+    if (kept !== undefined) return kept;
+    let current = this.grouping;
+    if (current?.step !== key) {
+      const out: Array<Feature> = [];
+      current = { step: key, out, job: this.group(resolution, out) };
+      this.grouping = current;
+    }
+    for (;;) {
+      if (current.job.next().done === true) break;
+      yield;
+    }
+    if (this.grouping === current) this.grouping = undefined;
+    this.groupedAt.set(key, current.out);
+    return current.out;
+  }
+
+  private listOf(key: number, grouped: ReadonlyArray<Feature>): ReadonlyArray<Feature> {
+    const known = this.listAt.get(key);
+    if (known !== undefined) return known;
+    let parts = this.partsAt.get(key);
+    if (!this.partsAt.has(key)) {
+      parts = this.partsIn(grouped);
+      this.partsAt.set(key, parts);
+    }
+    let list: ReadonlyArray<Feature> = grouped;
+    if (parts !== undefined) {
+      const { original, rest, selected } = parts;
+      const kept = original === undefined ? grouped : grouped.filter((one) => one !== original);
+      list = rest === undefined ? [...kept, selected] : [...kept, rest, selected];
+    }
+    this.listAt.set(key, list);
+    return list;
+  }
+
+  // The list a step draws, grouped in slices; `resolution` is any resolution of that step.
+  *stepGradually(resolution: number): Gradual<ReadonlyArray<Feature>> {
+    this.syncKept();
+    const key = this.sameDrawKey(resolution);
+    const known = this.listAt.get(key);
+    if (known !== undefined) return known;
+    const epoch = this.listEpoch;
+    const grouped = yield* this.groupedGradually(
+      key,
+      this.dense || this.mode().grouped ? key : resolution,
+    );
+    this.syncKept();
+    if (epoch !== this.listEpoch) return yield* this.stepGradually(resolution);
+    return this.listOf(key, grouped);
+  }
+
+  // The glide from one step's rest to another's, planned in slices; undefined when nothing glides.
+  *glideGradually(from: number, to: number): Gradual<PinMotion | undefined> {
+    this.syncKept();
+    const key = `${this.sameDrawKey(from)}>${this.sameDrawKey(to)}`;
+    const known = this.plannedAt.get(key);
+    if (known !== undefined) return known ?? undefined;
+    const epoch = this.listEpoch;
+    const before = yield* this.stepGradually(from);
+    const after = yield* this.stepGradually(to);
+    const pinsOf = (cluster: FeatureLike) => factsOf(cluster).pins;
+    const drawn = yield* drawnPinsGradually(before, undefined, pinsOf, 0);
+    const motion = yield* planGlidesGradually(
+      drawn,
+      after,
+      pinsOf,
+      (at, pins) => this.makeCluster(new Point(at), pins),
+      0,
+    );
+    if (epoch === this.listEpoch) this.plannedAt.set(key, motion ?? null);
+    return motion;
+  }
+
+  // The glides kept for a step pair, or undefined when none is planned yet.
+  plannedGlide(from: number, to: number): PinMotion | null | undefined {
+    this.syncKept();
+    return this.plannedAt.get(`${this.sameDrawKey(from)}>${this.sameDrawKey(to)}`);
+  }
+
+  // Every step key a resolution between the two reaches, finest first.
+  ladder(finest: number, coarsest: number): ReadonlyArray<number> {
+    const { grouped, split } = this.mode();
+    if (!this.dense && grouped && split <= 0) return [];
+    const steps = new Set<number>();
+    for (let resolution = finest; resolution <= coarsest * 1.0001; resolution *= 2 ** (1 / 32))
+      steps.add(this.sameDrawKey(resolution));
+    steps.add(this.sameDrawKey(coarsest));
+    return [...steps].toSorted((one, other) => one - other);
+  }
+
+  // The selected pin split out of its group in a step's list, as `selectedParts` does for the live one.
+  private partsIn(grouped: ReadonlyArray<Feature>): SelectionParts | undefined {
+    const pin = this.selectedPin();
+    const geometry = pin?.getGeometry();
+    if (pin === undefined || geometry === undefined) return undefined;
+    let original: Feature | undefined;
+    for (const cluster of grouped) if (factsOf(cluster).pins.includes(pin)) original = cluster;
+    if (original !== undefined && factsOf(original).pins.length === 1) return undefined;
+    const members =
+      original === undefined ? [] : factsOf(original).pins.filter((member) => member !== pin);
+    const rest =
+      members.length === 0
+        ? undefined
+        : this.createCluster(
+            members,
+            boundingExtent(
+              members.flatMap((member) => {
+                const point = member.getGeometry();
+                return point === undefined ? [] : [point.getCoordinates()];
+              }),
+            ),
+          );
+    return { original, rest, selected: this.makeCluster(geometry.clone(), [pin]) };
   }
 
   private ensureNormal(): void {
@@ -412,6 +610,8 @@ class PinCluster extends Cluster<PinFeature> {
       if (next.rest !== undefined) this.addFeatureInternal(next.rest);
       this.addFeatureInternal(next.selected);
     }
+    this.atList = false;
+    this.drawnStale = true;
     this.changed();
   }
 
@@ -454,6 +654,8 @@ class PinCluster extends Cluster<PinFeature> {
           Date.now(),
         )
       : undefined;
+    this.atList = false;
+    this.drawnStale = true;
     this.changed();
     return moved;
   }
@@ -473,6 +675,8 @@ class PinCluster extends Cluster<PinFeature> {
         : [];
     });
     this.motion = glide ? moveGlides(glides, Date.now()) : undefined;
+    this.atList = false;
+    this.drawnStale = true;
     this.changed();
   }
 
@@ -503,7 +707,7 @@ class PinCluster extends Cluster<PinFeature> {
   }
 
   private visiblePins(): VisiblePins {
-    const version = this.dataVersion();
+    const version = this.mode().groupVersion;
     const sourceRevision = this.source?.getRevision();
     const cached = this.visibleCache;
     if (cached?.version === version && cached.sourceRevision === sourceRevision) return cached;
@@ -536,26 +740,23 @@ class PinCluster extends Cluster<PinFeature> {
   }
 
   // Exact-parity L∞ clustering using a 3×3 spatial hash grid instead of O(N) R-tree queries per pin.
-  private clusterBox(resolution: number, distance: number): void {
+  private *clusterBox(resolution: number, distance: number, out: Array<Feature>): Gradual<void> {
     const mapDistance = resolution * distance;
     const { pins, xs: allX, ys: allY, alone } = this.visiblePins();
     const eligible: Array<PinFeature> = [];
     const xs: Array<number> = [];
     const ys: Array<number> = [];
-    const aloneClusters: Array<Feature> = [];
     const grid = new Map<number | string, Array<number>>();
 
+    // In the order they are made, which OpenLayers draws them in: fast travel under the groups.
     for (let i = 0; i < pins.length; i++) {
+      if (i % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
       const pin = pins[i];
       if (pin === undefined) continue;
       const x = allX[i] ?? 0;
       const y = allY[i] ?? 0;
-      if (alone[i] === 1) {
-        aloneClusters.push(this.makeSingleton(pin, x, y));
-        continue;
-      }
-      if (mapDistance <= 0) {
-        this.features.push(this.makeSingleton(pin, x, y));
+      if (alone[i] === 1 || mapDistance <= 0) {
+        out.push(this.makeSingleton(pin, x, y));
         continue;
       }
       const index = eligible.length;
@@ -571,6 +772,7 @@ class PinCluster extends Cluster<PinFeature> {
     if (eligible.length > 0) {
       const visited = new Uint8Array(eligible.length);
       for (let i = 0; i < eligible.length; i++) {
+        if (i % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
         if (visited[i] === 1) continue;
         const px = xs[i] ?? 0;
         const py = ys[i] ?? 0;
@@ -608,27 +810,23 @@ class PinCluster extends Cluster<PinFeature> {
           }
         }
         if (members.length === 1 && members[0] !== undefined) {
-          this.features.push(this.makeSingleton(members[0], sumX, sumY));
+          out.push(this.makeSingleton(members[0], sumX, sumY));
         } else {
           const point = new Point([sumX / members.length, sumY / members.length]);
-          this.features.push(this.makeCluster(point, members));
+          out.push(this.makeCluster(point, members));
         }
       }
     }
-
-    for (let i = 0; i < aloneClusters.length; i++) {
-      const cluster = aloneClusters[i];
-      if (cluster !== undefined) this.features.push(cluster);
-    }
   }
 
-  private clusterGrid(resolution: number, distance: number): void {
+  private *clusterGrid(resolution: number, distance: number, out: Array<Feature>): Gradual<void> {
     const width = resolution * distance;
     const { pins, xs, ys } = this.visiblePins();
     // Column by column, as the clusters were always made: their order is the order they draw in.
     type Cell = { x: number; y: number; members: Array<PinFeature> };
     const grid = new Map<number, Map<number, Cell>>();
     for (let i = 0; i < pins.length; i++) {
+      if (i % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
       const pin = pins[i];
       if (pin === undefined) continue;
       const x = xs[i] ?? 0;
@@ -648,13 +846,36 @@ class PinCluster extends Cluster<PinFeature> {
         cell.members.push(pin);
       }
     }
-    for (const { x, y, members } of [...grid.values()].flatMap((column) => [...column.values()])) {
-      if (members.length === 1 && members[0] !== undefined) {
-        this.features.push(this.makeSingleton(members[0], x, y));
-      } else {
-        const point = new Point([x / members.length, y / members.length]);
-        this.features.push(this.makeCluster(point, members));
+    let index = 0;
+    for (const column of grid.values()) {
+      for (const { x, y, members } of column.values()) {
+        if (index++ % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
+        if (members.length === 1 && members[0] !== undefined) {
+          out.push(this.makeSingleton(members[0], x, y));
+        } else {
+          const point = new Point([x / members.length, y / members.length]);
+          out.push(this.makeCluster(point, members));
+        }
       }
+    }
+  }
+
+  private *group(resolution: number, out: Array<Feature>): Gradual<void> {
+    const { grouped, split } = this.mode();
+    if (this.dense) {
+      const distance = resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
+      yield* this.clusterGrid(resolution, distance, out);
+    } else if (!grouped) {
+      const { pins, xs, ys } = this.visiblePins();
+      for (let i = 0; i < pins.length; i++) {
+        if (i % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
+        const pin = pins[i];
+        if (pin !== undefined) out.push(this.makeSingleton(pin, xs[i] ?? 0, ys[i] ?? 0));
+      }
+    } else {
+      // At the split zoom only pins at about one spot stay together (docs/ui.md section 7.2).
+      const distance = resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
+      yield* this.clusterBox(resolution, distance, out);
     }
   }
 
@@ -662,43 +883,35 @@ class PinCluster extends Cluster<PinFeature> {
     // The pins come back to their own spots; selection.ts sees the spread gone.
     this.spread = undefined;
     if (this.resolution === undefined) return;
-    const { grouped, split } = this.mode();
-    if (this.dense) {
-      const distance = this.resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
-      this.clusterGrid(this.resolution, distance);
-    } else if (!grouped) {
-      const { pins, xs, ys } = this.visiblePins();
-      for (let i = 0; i < pins.length; i++) {
-        const pin = pins[i];
-        if (pin !== undefined) this.features.push(this.makeSingleton(pin, xs[i] ?? 0, ys[i] ?? 0));
-      }
-    } else {
-      // At the split zoom only pins at about one spot stay together (docs/ui.md section 7.2).
-      const distance = this.resolution <= split * SPLIT_TOLERANCE ? STACK_DISTANCE : this.distance;
-      this.clusterBox(this.resolution, distance);
-    }
     this.normalBuilt = false;
     if (this.normal.size > 0) this.normal.clear();
-    const selection = this.selectedParts();
-    this.selection = selection;
-    if (selection !== undefined) {
-      if (selection.original !== undefined) {
-        const at = this.features.indexOf(selection.original);
-        this.features.splice(at, 1);
-      }
-      if (selection.rest !== undefined) this.features.push(selection.rest);
-      this.features.push(selection.selected);
-    }
-    this.motion =
-      this.before === undefined
+    // A kept step comes back as it was made, stamped again in order so it draws as made.
+    const list = drain(this.stepGradually(this.resolution));
+    for (const cluster of list) this.features.push(stamped(cluster));
+    this.selection = this.partsAt.get(this.sameDrawKey(this.resolution));
+    this.drawn = list;
+    this.drawnStale = false;
+    this.atList = true;
+    const from = this.restFrom;
+    const ahead =
+      from === undefined
         ? undefined
-        : planGlides(
-            this.before,
-            this.features,
-            (cluster) => factsOf(cluster).pins,
-            (from, pins) => this.makeCluster(new Point(from), pins),
-            Date.now(),
-          );
+        : this.plannedAt.get(`${from}>${this.sameDrawKey(this.resolution)}`);
+    if (ahead !== undefined)
+      this.motion = ahead === null ? undefined : restarted(ahead, Date.now());
+    else if (this.before === undefined) this.motion = undefined;
+    else {
+      this.motion = planGlides(
+        this.before,
+        this.features,
+        (cluster) => factsOf(cluster).pins,
+        (at, pins) => this.makeCluster(new Point(at), pins),
+        Date.now(),
+      );
+      // From rest the plan is the one a step pair keeps, so the way back reuses it.
+      if (from !== undefined)
+        this.plannedAt.set(`${from}>${this.sameDrawKey(this.resolution)}`, this.motion ?? null);
+    }
   }
 }
 
@@ -728,6 +941,7 @@ export function createFeatureLayer(
     aliases: EMPTY_ALIASES,
     hideFound: false,
     dataVersion: 0,
+    groupVersion: 0,
     // The map's pixel ratio is fixed when it is made (section 7.3).
     styles: new PinStyles(
       art,
@@ -830,7 +1044,6 @@ export function createFeatureLayer(
     makeCluster,
     makeSingleton,
     () => state,
-    () => state.dataVersion,
     dense,
     (pin) => {
       const entry = state.features.get(pin);
@@ -894,6 +1107,7 @@ const recluster = (layer: VectorLayer<Cluster>): void => {
   const state = stateOf(layer);
   state.hovered = undefined;
   state.dataVersion += 1;
+  state.groupVersion += 1;
   layer.getSource()?.refresh();
 };
 
@@ -910,6 +1124,7 @@ export function setLayerFeatures(
   state.indoorLevelOf = undefined;
   state.hovered = undefined;
   state.dataVersion += 1;
+  state.groupVersion += 1;
   // Detached first, so a kept pin that moves does not recluster the layer.
   cluster.setSource(null);
   // Pins whose ids stay are kept, so toggling one herb kind does not rebuild every herb pin.
@@ -991,6 +1206,16 @@ export function setLayerSelection(
   if (cluster instanceof PinCluster) cluster.select();
   layer.changed();
 }
+
+let artEpoch = 0;
+
+// A late portrait drew into a canvas the pins already use: the GL atlas copies it again.
+export function pinArtLoaded(layer: BaseLayer): void {
+  artEpoch += 1;
+  layer.changed();
+}
+
+export const pinArtEpoch = (): number => artEpoch;
 
 export function setLayerArt(layer: VectorLayer<Cluster>, art: MapArt | undefined): void {
   const state = stateOf(layer);
@@ -1380,4 +1605,41 @@ export function hitStyles(layer: BaseLayer, pin: FeatureLike, resolution: number
 // The clusters drawn spread out now, or empty.
 export function spreadClusters(layer: BaseLayer): ReadonlyArray<FeatureLike> {
   return pinClusterOf(layer)?.spread?.moved ?? [];
+}
+
+// What the GL pin layer (gl/scene.ts) reads of a pin layer.
+export const pinClusterSource = (layer: BaseLayer): PinCluster | undefined => pinClusterOf(layer);
+
+export type PinClusterSource = PinCluster;
+
+// The clusters as they draw now, bottom first, and the epoch of the kept step lists they come from.
+export const drawnClusters = (layer: BaseLayer): ReadonlyArray<FeatureLike> =>
+  pinClusterOf(layer)?.drawList() ?? [];
+
+// A cluster's own look, the selection's glow included; the hovered look is drawn over it.
+export const baseStyles = (layer: BaseLayer, cluster: FeatureLike): Style | Array<Style> =>
+  styleOf(stateOf(layer), cluster, false, true);
+
+// What a cluster draws as itself, hovered look included: a glide or the hovered cluster.
+export const glideStyles = (layer: BaseLayer, cluster: FeatureLike): Style | Array<Style> =>
+  styleOf(stateOf(layer), cluster);
+
+// The leader lines of an open spread, by the stand-in they lead from.
+export const spreadLeaders = (layer: BaseLayer): ReadonlyMap<FeatureLike, ReadonlyArray<Style>> =>
+  pinClusterOf(layer)?.spread?.leaders ?? new Map();
+
+// The GL pin layer's hold on a layer's glides: the clock starts with the frame, and a glide that
+// has ended is cleared and its layer restyled, as the canvas path's postrender does.
+export function frameGlides(layer: BaseLayer, time: number): PinMotion | undefined {
+  const source = pinClusterOf(layer);
+  const motion = source?.motion;
+  if (source === undefined || motion === undefined) return undefined;
+  const started = startedAt(motion, time);
+  if (Number.isFinite(started.start) && time - started.start >= GLIDE_MS) {
+    source.motion = undefined;
+    layer.changed();
+    return undefined;
+  }
+  source.motion = started;
+  return started;
 }

@@ -47,3 +47,55 @@ Except for memory, Chromium uses 4× CPU slowdown and Fast 4G (165 ms latency, 9
 ## Tiles
 
 A base tile is fetched and decoded into an `ImageBitmap` from its bytes (`src/map/layers.ts`), which Chromium does off the main thread, before OpenLayers shows the tile. An `<img>` decoded with `decode()` was decoded once more on the main thread the first time a GPU-backed canvas drew it (`Decode LazyPixelRef` in the trace), and a bitmap made from the `<img>` decodes on the main thread as well. On Velen·Novigrad with dense filters, 4× CPU, the zoom-button scenario's main-thread decode fell from 935 ms to none; the decoding moved to a worker thread (2026-12-14). Each tile owns its bitmap. OpenLayers aborts its loader signal on eviction, and the atlas clears the tile caches when closing either map. An abort closes the bitmap, even if decoding finishes after eviction. Its pixels differ from the `<img>` path's by at most 2 per channel at 1:1 and by up to 12 where the tile is drawn scaled. Browsers without `createImageBitmap` or `ImageBitmap.close` use an `<img>` directly. A failed fetch or decode falls back to the same image path unless the tile has been discarded. The browser decides which thread runs the decode.
+
+## GL renderer
+
+Every pin layer of the map is drawn by one WebGL2 layer, `GlPinsLayer` (`src/map/gl/scene.ts`), in a canvas of its own inside OpenLayers. The pin layers keep their sources, styles, clustering, selection, hover, spread and hit testing; `ZoomFrozenLayer` hands its drawing to the GL layer (`GL_DRAWS_PINS`) and still builds the clusters each frame asks for. Two ideas come from deck.gl's clustering, without the library: every zoom step is grouped ahead of time, and the glides between steps are planned ahead.
+
+- **Sprites.** Each style image a pin, badge, glow, tick, count box or label draws is rasterised once at its drawn device size through Canvas2D, so its pixels are the ones OpenLayers' `drawImage` gives, and packed into atlas pages of 2048 × 2048 texels with a one-texel gutter (`src/map/gl/atlas.ts`). A full page opens the next, up to 4; when all four are full the atlas and every buffer start over once, never every frame. A pin is an instanced quad: 32 bytes at rest (position, offset and size in device px, page and texel rectangle, opacity, owner), 40 bytes in a glide (its start too). A layer's list is drawn in OpenLayers' order: by style z-index, then in draw order, then each cluster's styles in turn.
+- **Steps grouped ahead.** Once the map rests after its first frame, idle callbacks (`requestIdleCallback`, `setTimeout` where Safari lacks it) group every zoom step of each pin layer, from the current step outward, the neighbours within an octave first, in slices of at most 8 ms (`SLICE_MS`) of 512 pins each (`SLICE_ITEMS`). A step's list and its selection split are kept by the cluster source (`PinCluster`); its instance buffer is kept on the graphics card. A filter, a layer toggle, a floor, the save's progress, the language's names, the selection or new pins start the work over (the group key or the layer's data version changes); a step not yet ready is grouped and uploaded in the frame that needs it, as before, so nothing is ever blank.
+- **Glides planned ahead.** The glides from the current step to every step within an octave (two notches), and from the two neighbouring steps to theirs, are planned in the same idle slices and uploaded once. During the zoom the frame only sets uniforms: the view, the eased progress and the opacity. A pin hidden while a glide runs is masked through an 8-bit texture indexed by its list position. A jump farther than two notches, or a step not yet planned, plans its glide when it lands, as before.
+- **Memory budget.** Instance buffers on the card stay under 48 MiB (`BUDGET_BYTES`); past it the buffers farthest in zoom from the current step go first, never the one drawn. Velen·Novigrad with All containers on keeps all 23 steps of each of its three pin layers and 60 glides in 4.0 MB at ratio 1 (3.1 MB at ratio 2 from the farthest zoom) and one atlas page; a page is 16 MiB of texture (2048² × 4 bytes), outside the budget, which counts instance buffers.
+- **High DPI.** The canvas is the map's size times the map's pixel ratio; sprites are rasterised at that ratio, and positions snap to whole device px at rest as OpenLayers snaps them.
+- **Context loss.** On `webglcontextlost` the GL layer drops its buffers, and the pins go back to OpenLayers' canvas for as long as the context is gone; on `webglcontextrestored` it rebuilds its programs, pages and buffers and takes the pins back.
+- **Fallback.** Without WebGL2, or when the context fails to start, the pins stay on OpenLayers' Canvas2D path (`src/map/fast-pin-renderer.ts`). `?pins=canvas` forces that path, to compare the two. The GL layer is added only once a map gets its first pin layer, so routes without the map load no GL code at run time.
+- **Stacking.** The GL canvas sits at z 18.5 (`GL_PIN_LAYER_Z`), between the indoor plans and the place names. OpenLayers draws the decluttered names (ordinary place names, the player marker, fast-travel and lit names) after the pins into the canvas they share, so they stay over the pins, as on the canvas path. The fast-travel names and the highlight pins (z 21 and 20.5) and the quest objective layer (z 22) draw over the GL canvas, as before. Measured against main at rest (1440 × 900, ratios 1 and 2, `tools/perf/gl-shots.ts`): at the middle and farthest zooms with default filters and with All containers on, at most 0.014% of the map's pixels differ by more than 24 of 255 in a channel, along sprite edges; the pin, badge, hovered group, hover spread and selection glow crops are alike. Within a layer the pins stack as on main: fast-travel pins, made first in each step, draw under the groups, although section 7.2 of `docs/ui.md` says they draw above.
+
+`node tools/perf/gl-shots.ts --base <main dist> --gl <dist> --out <folder> [--port 4398] [--only <regexp>]` screenshots both builds at rest at the same views and writes the pixel diff of the map (`shots.json`) and 4× crops of a pin, a group badge, a hovered group, a hover spread and the selection glow. With `PERF_POPIN=1`, the GL layer reports the sprites it draws to the pop-in counter, as the canvas path's `drawImage` calls are.
+
+Measured on 2026-12-14 on the real extract (Velen·Novigrad, game build 5.0.0.1145604) with the harness's defaults (4× CPU, Fast 4G, ANGLE D3D11 on an RTX 3080), one run per scenario, main (`0d0834a9`) and the GL build alternating: four rounds of main and three of the GL build, medians below. The machine was 43–69% busy in every run, so every run counts as contended; read the numbers as a comparison, not as absolutes. Pop-ins come from one extra pass of each build with `PERF_POPIN=1`.
+
+| Scenario | Script ms, main | Script ms, GL | Dropped, main | Dropped, GL | Pop-ins, main | Pop-ins, GL |
+|---|---:|---:|---:|---:|---:|---:|
+| pan-low-default | 2056.8 | 1373 | 25 | 23 | 1 | 1 |
+| fling-low-default | 1700.3 | 1077.6 | 18 | 11 | 2 | 2 |
+| pinch-low-default | 2427.8 | 1667 | 79 | 32 | 672 | 452 |
+| wheel-low-default | 3145.2 | 3069 | 124 | 91 | 712 | 831 |
+| buttons-low-default | 3126.9 | 2894.4 | 157 | 118 | 706 | 777 |
+| pan-mid-default | 1079.9 | 811.5 | 8 | 6 | 0 | 0 |
+| fling-mid-default | 1027.2 | 846.6 | 17 | 18 | 0 | 0 |
+| pinch-mid-default | 2152.7 | 2651.8 | 62 | 58 | 15 | 15 |
+| wheel-mid-default | 2340.9 | 2729.4 | 72 | 67 | 23 | 23 |
+| buttons-mid-default | 3277.7 | 2888.7 | 151 | 118 | 523 | 640 |
+| pan-low-dense | 3261.5 | 1609.7 | 113 | 19 | 0 | 0 |
+| fling-low-dense | 2098.4 | 1377.4 | 99 | 16 | 0 | 0 |
+| pinch-low-dense | 5025.7 | 3868 | 292 | 104 | 1610 | 1407 |
+| wheel-low-dense | 6688.6 | 5248.5 | 410 | 239 | 1015 | 1159 |
+| buttons-low-dense | 6001.5 | 4754.4 | 376 | 244 | 2206 | 2017 |
+| pan-mid-dense | 1765 | 1180.9 | 14 | 14 | 0 | 0 |
+| fling-mid-dense | 1581.8 | 1120.3 | 26 | 20 | 0 | 0 |
+| pinch-mid-dense | 3727.4 | 4438.9 | 179 | 162 | 59 | 45 |
+| wheel-mid-dense | 3888.6 | 4651.4 | 179 | 165 | 144 | 139 |
+| buttons-mid-dense | 5617.6 | 4641.4 | 338 | 229 | 1347 | 1580 |
+
+Pans and throws drop far fewer frames where the pins are many (low zoom, All containers on: 113 to 19 and 99 to 16) and pop in no more pins than main: none, but for one name-sized sprite in both builds at the farthest zoom with default filters. Zooms drop fewer frames in every scenario, but pinch and wheel at the middle zoom cost about 20% more script than main; the cause is not yet found. Zoom pop-in counts stay in main's range: the counter counts the groups that split or join at a step. The dropped frames that remain at zoom come mostly from the layers still drawn by the canvas: the prototype measured 47–105 dropped only with the indoor plans, quest marks and names left out, and lanes 2 to 4 move them.
+
+## GL renderer, lanes 1–5
+
+The map's canvas drawing moves to WebGL2 in five lanes:
+
+1. Pins, groups and glides: this section's renderer.
+2. Place names on GL, fading in over about 150 ms after a zoom lands.
+3. Indoor plans and level badges on GL.
+4. Quest markers on GL.
+5. Routing, the agent bridge, and a pixel-diff screenshot test in CI.

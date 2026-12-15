@@ -6,6 +6,10 @@ import type CanvasVectorLayerRenderer from "ol/renderer/canvas/VectorLayer";
 import type VectorSource from "ol/source/Vector";
 import ViewHint from "ol/ViewHint";
 import { FastPinRenderer } from "./fast-pin-renderer.ts";
+import { PIN_OVERLAY } from "./layer-order.ts";
+
+// The map property set while the GL pin layer draws the pin layers (gl/scene.ts).
+export const GL_DRAWS_PINS = "atlas:gl-pins";
 
 // Built ahead on a pan's exposed edges, in CSS px (docs/ui.md section 7.2).
 const PAN_LOOKAHEAD = 512;
@@ -47,10 +51,20 @@ export class ZoomFrozenLayer<
     return this.getDeclutter() ? super.createRenderer() : new FastPinRenderer(this);
   }
 
-  // OpenLayers 10.11.0's Layer.render with a frozen resolution for prepareFrame: recheck on upgrade.
-  override render(frameState: FrameState | null, target: HTMLElement): HTMLElement | null {
-    if (frameState === null) return super.render(frameState, target);
-    const { viewState, viewHints, extent, index } = frameState;
+  // Drawn by the GL pin layer instead of OpenLayers' canvas.
+  drawnByGl(): boolean {
+    return (
+      this.get("overlay") === PIN_OVERLAY && this.getMapInternal()?.get(GL_DRAWS_PINS) === true
+    );
+  }
+
+  // The resolution the frame styles and groups at, as `render` freezes it; the GL layer draws with it.
+  glResolution(frameState: FrameState): number {
+    return this.#freeze(frameState).frozen;
+  }
+
+  #freeze(frameState: FrameState) {
+    const { viewState, viewHints, index } = frameState;
     const { resolution } = viewState;
     // A layer out of its resolution range is not rendered, so its last build is stale.
     const skipped = index !== this.#index + 1;
@@ -68,6 +82,16 @@ export class ZoomFrozenLayer<
     this.#built = frozen;
     const zoomingOut = moving && this.#last !== undefined && resolution > this.#last;
     this.#last = resolution;
+    return { frozen, panning, zoomingOut };
+  }
+
+  // OpenLayers 10.11.0's Layer.render with a frozen resolution for prepareFrame: recheck on upgrade.
+  override render(frameState: FrameState | null, target: HTMLElement): HTMLElement | null {
+    if (frameState === null) return super.render(frameState, target);
+    if (this.drawnByGl()) return null;
+    const { viewState, extent } = frameState;
+    const { resolution } = viewState;
+    const { frozen, panning, zoomingOut } = this.#freeze(frameState);
     const renderer = this.getRenderer();
     if (renderer === null || extent === null) return null;
     let prepared = frameState;
