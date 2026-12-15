@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { asArray } from "ol/color";
 import type { FeatureLike } from "ol/Feature";
 import Circle from "ol/geom/Circle";
@@ -17,7 +18,7 @@ import {
   clusterFeatures,
   drawnClusters,
   frameGlides,
-  glideStyles,
+  hoverStyles,
   layerLookVersion,
   layerHovered,
   pinArtEpoch,
@@ -70,8 +71,6 @@ interface Built {
   // The step key it was made for ahead of time; undefined for a list made live.
   readonly step: number | undefined;
   readonly buffer: GpuBuffer;
-  // The art loads counted when a picture was still missing from it, which a later load fixes.
-  readonly missing: number | undefined;
   readonly sprites: ReadonlyArray<SpriteAt> | undefined;
 }
 
@@ -111,7 +110,6 @@ interface Entry {
 interface Made {
   readonly bytes: Uint8Array;
   readonly count: number;
-  readonly missing: boolean;
 }
 
 export interface GlStats {
@@ -171,16 +169,15 @@ const popInFrames = (): Array<PopInFrame> | undefined => {
   return Array.isArray(frames) ? (frames as Array<PopInFrame>) : undefined;
 };
 
-// Every pin layer of the map, its groups, glides, hover look and spread leaders, as instanced quads
-// from one atlas in one WebGL2 canvas. Each zoom step's list is grouped and put on the graphics card
-// once, ahead of time while the map rests; a moving frame then only sets uniforms (docs/ui.md 7.2).
+// One canvas keeps every pin layer in the same frame during a throw (docs/ui.md 7.2).
 export class GlPinsLayer extends Layer {
   readonly #backend: SpriteBackend;
   readonly #atlas: Atlas;
   readonly #entries = new Map<BaseLayer, Entry>();
   readonly #templates = new WeakMap<ImageStyle, { t: Template; at: string }>();
   readonly #styles = new WeakMap<FeatureLike, { stamp: string; styles: ReadonlyArray<Style> }>();
-  readonly #waiting = new WeakSet<ImageStyle>();
+  readonly #waiting = new Map<ImageStyle, () => void>();
+  #failed = false;
   // Kept only for the perf harness's pop-in counter.
   readonly #probe = Reflect.has(window, "__atlasPopIn");
   #pixelRatio = 1;
@@ -188,7 +185,7 @@ export class GlPinsLayer extends Layer {
   #loads = 0;
   #resets = 0;
   #drawn = false;
-  #ahead: { readonly signature: string; cancel: () => void; done: boolean } | undefined;
+  #ahead: { readonly signature: string; cancel: () => void } | undefined;
 
   constructor() {
     super({ zIndex: GL_PIN_LAYER_Z, properties: { overlay: "gl-pins" } });
@@ -227,10 +224,21 @@ export class GlPinsLayer extends Layer {
     );
   }
 
-  // Drawing hands back to OpenLayers' canvas while the context is lost.
-  #lost(): void {
+  #cancelAhead(): void {
     this.#ahead?.cancel();
     this.#ahead = undefined;
+  }
+
+  #fallback(): null {
+    this.#failed = true;
+    this.#release();
+    this.#lost();
+    return null;
+  }
+
+  // Drawing hands back to OpenLayers' canvas while the context is lost.
+  #lost(): void {
+    this.#cancelAhead();
     this.#entries.clear();
     this.#bytes = 0;
     const map = this.getMapInternal();
@@ -271,16 +279,24 @@ export class GlPinsLayer extends Layer {
   flushAhead(): void {
     const map = this.getMapInternal();
     if (map === null) return;
-    this.#ahead?.cancel();
-    this.#ahead = undefined;
-    for (const job of this.#jobs(map)) drain(job());
+    this.#cancelAhead();
+    for (const job of this.#jobs(map)) {
+      drain(job());
+      if (this.#atlas.full) {
+        this.#atlas.full = false;
+        break;
+      }
+    }
   }
 
   override render(frameState: FrameState | null): HTMLElement | null {
     const map = this.getMapInternal();
-    if (frameState === null || map === null || this.#backend.isLost()) return null;
+    if (frameState === null || map === null || this.#failed) return null;
+    if (this.#backend.isLost()) {
+      map.set(GL_DRAWS_PINS, false);
+      return null;
+    }
     this.#pixelRatio = frameState.pixelRatio;
-    if (this.#atlas.full) this.#startOver();
     const { viewState, viewHints } = frameState;
     const moving =
       (viewHints[ViewHint.ANIMATING] ?? 0) > 0 || (viewHints[ViewHint.INTERACTING] ?? 0) > 0;
@@ -290,6 +306,12 @@ export class GlPinsLayer extends Layer {
     const draws: Array<Draw> = [];
     let gliding = false;
     let pins = 0;
+    const layers: Array<{
+      layer: PinLayer;
+      cluster: PinClusterSource;
+      state: State;
+      motion: PinMotion | undefined;
+    }> = [];
     for (const state of states) {
       const layer = state.layer;
       const cluster = isPinLayer(layer) ? pinClusterSource(layer) : undefined;
@@ -299,14 +321,32 @@ export class GlPinsLayer extends Layer {
         layer.glResolution(frameState),
         viewState.projection,
       );
-      const entry = this.#entry(layer, cluster);
       const motion = frameGlides(layer, frameState.time);
       gliding ||= motion !== undefined;
-      pins += this.#layerDraws(entry, state, motion, frameState, moving, draws);
+      layers.push({ layer, cluster, state, motion });
     }
     for (const [layer, entry] of this.#entries)
       if (!states.some((state) => state.layer === layer)) this.#forget(entry);
     if (gliding) frameState.animate = true;
+    if (moving || gliding) this.#cancelAhead();
+    // Repack only the current frame. If even that cannot fit, let the canvas layers draw it.
+    for (let attempt = 0; ; attempt++) {
+      for (const { layer, cluster, state, motion } of layers)
+        pins += this.#layerDraws(
+          this.#entry(layer, cluster),
+          state,
+          motion,
+          frameState,
+          moving,
+          draws,
+        );
+      if (!this.#atlas.full) break;
+      if (attempt > 0) return this.#fallback();
+      this.#startOver();
+      draws.length = 0;
+      pins = 0;
+    }
+    if (!this.#trim()) return this.#fallback();
     const view: ViewUniforms = {
       centre: [viewState.center[0] ?? 0, viewState.center[1] ?? 0],
       resolution: viewState.resolution,
@@ -315,7 +355,11 @@ export class GlPinsLayer extends Layer {
       height: Math.round((frameState.size[1] ?? 0) * frameState.pixelRatio),
       pixelRatio: frameState.pixelRatio,
     };
-    this.#backend.draw(view, draws);
+    try {
+      this.#backend.draw(view, draws);
+    } catch {
+      return this.#fallback();
+    }
     if (this.#probe) this.#probeFrame(view, draws);
     if (!this.#drawn && pins > 0) {
       this.#drawn = true;
@@ -368,21 +412,22 @@ export class GlPinsLayer extends Layer {
 
   // Every atlas page is full: every sprite is placed again, once.
   #startOver(): void {
+    this.#cancelAhead();
     this.#resets += 1;
+    this.#backend.clearPages();
     for (const entry of [...this.#entries.values()]) this.#forget(entry);
     this.#atlas.reset();
   }
 
   // What a list's buffer depends on besides the list: the styles, the art and the atlas.
   #key(layer: PinLayer): string {
-    return `${layerLookVersion(layer)}|${pinArtEpoch()}|${this.#atlas.generation}|${this.#backend.generation}|${this.#pixelRatio}`;
+    return `${layerLookVersion(layer)}|${i18next.language}|${pinArtEpoch()}|${this.#atlas.generation}|${this.#backend.generation}|${this.#pixelRatio}|${this.#loads}`;
   }
 
   #usable(entry: Entry, built: Built | undefined, key: string): boolean {
     return (
       built !== undefined &&
       built.key === key &&
-      (built.missing === undefined || built.missing === this.#loads) &&
       (built.step === undefined || built.epoch === entry.cluster.listEpoch)
     );
   }
@@ -408,7 +453,6 @@ export class GlPinsLayer extends Layer {
         epoch: entry.cluster.listEpoch,
         step: entry.cluster.keptKey(list),
         buffer: this.#upload("static", made.bytes, made.count),
-        missing: made.missing ? this.#loads : undefined,
         sprites: this.#probe ? readSprites(made.bytes, false) : undefined,
       };
       entry.built.set(list, built);
@@ -455,18 +499,29 @@ export class GlPinsLayer extends Layer {
     }
     const t = motion === undefined ? 1 : glideProgress(motion, frameState.time);
     const opacity = state.opacity;
+    const composite = opacity === 1 ? undefined : entry;
     const lines = this.#leaders(entry, key, frameState.viewState.resolution);
-    if (lines !== undefined) draws.push({ buffer: lines.buffer, t: 1, opacity, snap: false });
+    if (lines !== undefined)
+      draws.push({ buffer: lines.buffer, t: 1, opacity, composite, snap: false });
     draws.push({
       buffer: built.buffer,
       t: 1,
       opacity,
+      composite,
       snap: !moving,
       mask: masked ? entry.mask : undefined,
       glideHides: glide !== undefined && t < 1,
     });
-    const hover = at >= 0 && hovered !== undefined ? this.#hover(entry, hovered, key) : undefined;
-    if (hover !== undefined) draws.push({ buffer: hover.buffer, t: 1, opacity, snap: !moving });
+    const hover =
+      at >= 0 && hovered !== undefined && !motion?.hidden.has(hovered)
+        ? this.#hover(entry, hovered, key)
+        : undefined;
+    if (hover === undefined && entry.hover !== undefined) {
+      this.#free(entry.hover.buffer);
+      entry.hover = undefined;
+    }
+    if (hover !== undefined)
+      draws.push({ buffer: hover.buffer, t: 1, opacity, composite, snap: !moving });
     if (glide !== undefined && t < 1) draws.push({ buffer: glide.buffer, t, opacity, snap: false });
     return built.buffer.count;
   }
@@ -500,7 +555,7 @@ export class GlPinsLayer extends Layer {
       if (glide === undefined) continue;
       const [fromX = 0, fromY = 0] = glide.from;
       const [toX = 0, toY = 0] = glide.to;
-      const styles = stylesOf(glideStyles(entry.layer, glide.feature)).toSorted(
+      const styles = stylesOf(baseStyles(entry.layer, glide.feature)).toSorted(
         (one, other) => zOf(one) - zOf(other),
       );
       for (const style of styles) {
@@ -511,7 +566,7 @@ export class GlPinsLayer extends Layer {
     }
     const flags = padded(list.length);
     for (let index = 0; index < list.length; index++) {
-      if (index % (SLICE_ITEMS * 8) === SLICE_ITEMS * 8 - 1) yield;
+      if (index % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
       const cluster = list[index];
       if (cluster !== undefined && motion.hidden.has(cluster)) flags[index] = MASK_GLIDE;
     }
@@ -534,9 +589,8 @@ export class GlPinsLayer extends Layer {
   // order and each cluster's styles in turn. Each sprite carries its cluster's index for the mask.
   *#makeList(entry: Entry, list: ReadonlyArray<FeatureLike>): Gradual<Made> {
     const { layer } = entry;
-    const stamp = `${layerLookVersion(layer)}|${pinArtEpoch()}`;
+    const stamp = `${layerLookVersion(layer)}|${i18next.language}|${pinArtEpoch()}`;
     const buckets = new Map<number, SpriteWriter>();
-    let missing = false;
     for (let owner = 0; owner < list.length; owner++) {
       if (owner % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
       const feature = list[owner];
@@ -551,10 +605,7 @@ export class GlPinsLayer extends Layer {
         const geometry = style.getGeometryFunction()(feature);
         if (image === null || !(geometry instanceof Point)) continue;
         const t = this.#template(image);
-        if (t === undefined) {
-          missing = true;
-          continue;
-        }
+        if (t === undefined) continue;
         const z = zOf(style);
         let bucket = buckets.get(z);
         if (bucket === undefined) {
@@ -568,13 +619,13 @@ export class GlPinsLayer extends Layer {
     const zs = [...buckets.keys()].toSorted((one, other) => one - other);
     const first = buckets.get(zs[0] ?? 0);
     if (zs.length <= 1)
-      return { bytes: first?.bytes() ?? new Uint8Array(), count: first?.count ?? 0, missing };
+      return { bytes: first?.bytes() ?? new Uint8Array(), count: first?.count ?? 0 };
     const all = new SpriteWriter(false, 1);
     for (const z of zs) {
       const bucket = buckets.get(z);
       if (bucket !== undefined) all.append(bucket);
     }
-    return { bytes: all.bytes(), count: all.count, missing };
+    return { bytes: all.bytes(), count: all.count };
   }
 
   #hover(entry: Entry, hovered: FeatureLike, key: string): Small | undefined {
@@ -584,7 +635,7 @@ export class GlPinsLayer extends Layer {
     const at = pointOf(hovered);
     if (at === undefined) return undefined;
     const writer = new SpriteWriter(false, 4);
-    const styles = stylesOf(glideStyles(entry.layer, hovered)).toSorted(
+    const styles = stylesOf(hoverStyles(entry.layer, hovered)).toSorted(
       (one, other) => zOf(one) - zOf(other),
     );
     for (const style of styles) {
@@ -660,13 +711,18 @@ export class GlPinsLayer extends Layer {
     const at = `${this.#atlas.generation}|${this.#backend.generation}|${pinArtEpoch()}|${this.#pixelRatio}`;
     const known = this.#templates.get(image);
     if (known?.at === at) return known.t;
+    if (image.getImageState() === ImageState.ERROR) return undefined;
     if (image.getImageState() !== ImageState.LOADED) {
       if (!this.#waiting.has(image)) {
-        this.#waiting.add(image);
-        image.listenImageChange(() => {
+        const loaded = () => {
+          if (image.getImageState() === ImageState.LOADING) return;
+          image.unlistenImageChange(loaded);
+          this.#waiting.delete(image);
           this.#loads += 1;
           this.changed();
-        });
+        };
+        this.#waiting.set(image, loaded);
+        image.listenImageChange(loaded);
         image.load();
       }
       return undefined;
@@ -678,7 +734,6 @@ export class GlPinsLayer extends Layer {
     const [sizeX = 0, sizeY = 0] = image.getSize() ?? [];
     const [anchorX = 0, anchorY = 0] = image.getAnchor() ?? [];
     const [originX = 0, originY = 0] = image.getOrigin() ?? [];
-    const [dx = 0, dy = 0] = image.getDisplacement();
     const sx = (scaleX * pr) / ratio;
     const sy = (scaleY * pr) / ratio;
     const w = sizeX * ratio;
@@ -688,8 +743,8 @@ export class GlPinsLayer extends Layer {
     const slot = this.#atlas.slot(source, [originX, originY, w, h], width, height, pinArtEpoch());
     if (slot === undefined) return undefined;
     const t: Template = {
-      left: -anchorX * ratio * sx + dx * pr,
-      top: -anchorY * ratio * sy - dy * pr,
+      left: -anchorX * ratio * sx,
+      top: -anchorY * ratio * sy,
       width,
       height,
       page: slot.page,
@@ -703,9 +758,9 @@ export class GlPinsLayer extends Layer {
 
   // At rest, the steps a zoom reaches next are grouped and put on the graphics card in idle time,
   // nearest first, then the glides from this step to those within an octave (docs/performance.md).
-  #aheadAtRest(map: OlMap): void {
+  #signature(map: OlMap): string {
     const view = map.getView();
-    const signature = [
+    return [
       view.getMinResolution(),
       view.getMaxResolution(),
       this.#backend.generation,
@@ -715,23 +770,34 @@ export class GlPinsLayer extends Layer {
           `${entry.cluster.currentKey()}|${this.#key(entry.layer)}|${entry.cluster.listEpoch}`,
       ),
     ].join(";");
+  }
+
+  #aheadAtRest(map: OlMap): void {
+    const view = map.getView();
+    const signature = this.#signature(map);
     if (this.#ahead?.signature === signature) return;
     this.#ahead?.cancel();
     const jobs = this.#jobs(map);
     let job: Gradual<void> | undefined;
-    const ahead = { signature, cancel: () => {}, done: false };
+    const ahead = { signature, cancel: () => {} };
     const slice = (left: () => number) => {
+      if (signature !== this.#signature(map)) {
+        this.#cancelAhead();
+        return;
+      }
       // A gesture's frames come first: the work waits until the view rests again.
       while (left() > 0 && !view.getAnimating() && !view.getInteracting()) {
         if (job === undefined) {
           const next = jobs.next();
-          if (next.done === true) {
-            ahead.done = true;
-            return;
-          }
+          if (next.done === true) return;
           job = next.value();
         }
         if (job.next().done === true) job = undefined;
+        if (this.#atlas.full) {
+          // A speculative step must not force a repack on every frame at rest.
+          this.#atlas.full = false;
+          return;
+        }
       }
       ahead.cancel = whenIdle(slice);
     };
@@ -784,21 +850,25 @@ export class GlPinsLayer extends Layer {
     const list = yield* entry.cluster.stepGradually(step);
     const key = this.#key(entry.layer);
     if (this.#usable(entry, entry.built.get(list), key)) return;
-    if (!this.#room(entry, distance(step, current))) return;
     const made = yield* this.#makeList(entry, list);
-    if (key !== this.#key(entry.layer) || epoch !== entry.cluster.listEpoch) return;
+    if (this.#atlas.full || key !== this.#key(entry.layer) || epoch !== entry.cluster.listEpoch)
+      return;
     if (this.#usable(entry, entry.built.get(list), key)) return;
     const old = entry.built.get(list);
-    if (old !== undefined) this.#free(old.buffer);
+    if (old !== undefined) {
+      this.#free(old.buffer);
+      entry.built.delete(list);
+    }
+    if (!this.#trim(made.bytes.byteLength, distance(step, current))) return;
     entry.built.set(list, {
       list,
       key,
       epoch,
       step,
       buffer: this.#upload("static", made.bytes, made.count),
-      missing: made.missing ? this.#loads : undefined,
       sprites: this.#probe ? readSprites(made.bytes, false) : undefined,
     });
+    this.#trim();
   }
 
   *#prepareGlide(entry: Entry, from: number, to: number): Gradual<void> {
@@ -809,19 +879,23 @@ export class GlPinsLayer extends Layer {
     const key = this.#key(entry.layer);
     const known = entry.glides.get(motion.glides);
     if (known !== undefined && known.key === key && known.list === list) return;
-    if (!this.#room(entry, 0)) return;
     if (known !== undefined) {
       this.#free(known.buffer);
       entry.glides.delete(motion.glides);
     }
-    yield* this.#makeGlide(entry, motion, list, key, from);
+    const made = yield* this.#makeGlide(entry, motion, list, key, from);
+    if (this.#atlas.full || epoch !== entry.cluster.listEpoch || key !== this.#key(entry.layer)) {
+      this.#free(made.buffer);
+      entry.glides.delete(motion.glides);
+    }
+    this.#trim();
   }
 
   // Frees the buffers farthest from what each layer draws now until the budget has room for work
   // at `reach` octaves; false when everything kept is nearer.
-  #room(entry: Entry, reach: number): boolean {
+  #trim(incoming = 0, reach = -1): boolean {
     for (;;) {
-      if (this.#bytes <= BUDGET_BYTES) return true;
+      if (this.#bytes + incoming <= BUDGET_BYTES) return true;
       let worst: { entry: Entry; built?: Built; glide?: GlideBuilt; far: number } | undefined;
       for (const each of this.#entries.values()) {
         const current = each.cluster.currentKey();
@@ -839,7 +913,7 @@ export class GlPinsLayer extends Layer {
           if (worst === undefined || far > worst.far) worst = { entry: each, glide, far };
         }
       }
-      if (worst === undefined || (worst.far <= reach && worst.entry === entry)) return false;
+      if (worst === undefined || worst.far <= reach) return false;
       if (worst.built !== undefined) {
         this.#free(worst.built.buffer);
         worst.entry.built.delete(worst.built.list);
@@ -911,11 +985,16 @@ export class GlPinsLayer extends Layer {
     }
   }
 
-  override disposeInternal(): void {
-    this.#ahead?.cancel();
-    this.#ahead = undefined;
+  #release(): void {
+    this.#cancelAhead();
     for (const entry of [...this.#entries.values()]) this.#forget(entry);
+    for (const [image, listener] of this.#waiting) image.unlistenImageChange(listener);
+    this.#waiting.clear();
     this.#backend.dispose();
+  }
+
+  override disposeInternal(): void {
+    if (!this.#failed) this.#release();
     super.disposeInternal();
   }
 }

@@ -38,6 +38,7 @@ import {
   collapsePins,
   drawOrder,
   hitStyles,
+  isFastTravel,
   nameShown,
   pinsNear,
   setLayerHover,
@@ -268,6 +269,14 @@ function drawnNear(
 const zIndexOf = (styles: ReadonlyArray<Style>): number =>
   Math.max(0, ...styles.map((style) => style.getZIndex() ?? 0));
 
+function travelOrder(one: FeatureLike, other: FeatureLike): number {
+  const a = clusterFeatures(one);
+  const b = clusterFeatures(other);
+  if (a.length === 1 && b.length > 1 && isFastTravel(a[0]!.pinType)) return 1;
+  if (b.length === 1 && a.length > 1 && isFastTravel(b[0]!.pinType)) return -1;
+  return 0;
+}
+
 // A hit counts only within the unselected sprite: the selected one also holds the glow,
 // and a click on that glow is meant for whatever lies under it (docs/ui.md section 12).
 export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
@@ -298,13 +307,16 @@ export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
       if (offset === undefined) continue;
       const [dx, dy] = offset;
       const distanceSq = dx * dx + dy * dy;
-      if (distanceSq > nearestDistanceSq) continue;
+      // A fast-travel pin takes the overlap even on the group's side of centre (docs/ui.md 7.2).
+      const priority = nearest?.layer === layer ? travelOrder(pin, nearest.pin) : 0;
+      if (priority < 0 || (priority === 0 && distanceSq > nearestDistanceSq)) continue;
       if (!withinRestingSprite(layer, pin, dx, dy, HIT_TOLERANCE)) continue;
       const styles = hitStyles(layer, pin, viewState.resolution);
       const zIndex = zIndexOf(styles);
       // OpenLayers draws by z-index, then in draw order; on a tie the pin drawn on top wins.
       const order = drawOrder(pin);
       if (
+        priority === 0 &&
         distanceSq === nearestDistanceSq &&
         (nearest?.layer !== layer ||
           zIndex < nearest.zIndex ||
