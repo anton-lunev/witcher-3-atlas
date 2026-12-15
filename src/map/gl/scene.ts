@@ -14,6 +14,7 @@ import ViewHint from "ol/ViewHint";
 import { markMilestone } from "../../lib/milestones.ts";
 import { planScene } from "../../interiors/overlay.ts";
 import {
+  canvasArtEpoch,
   clusterFeatures,
   drawnClusters,
   type Entering,
@@ -378,6 +379,7 @@ export class GlPinsLayer extends Layer {
     }
     this.#pixelRatio = frameState.pixelRatio;
     this.#templates.pixelRatio = frameState.pixelRatio;
+    this.#atlas.redraw(pinArtEpoch(), canvasArtEpoch);
     const { viewState, viewHints } = frameState;
     const moving =
       (viewHints[ViewHint.ANIMATING] ?? 0) > 0 || (viewHints[ViewHint.INTERACTING] ?? 0) > 0;
@@ -545,7 +547,7 @@ export class GlPinsLayer extends Layer {
 
   // What a list's buffer depends on besides the list: the styles, the art and the atlas.
   #key(layer: PinLayer): string {
-    return `${layerLookVersion(layer)}|${i18next.language}|${pinArtEpoch()}|${this.#atlas.generation}|${this.#backend.generation}|${this.#pixelRatio}|${this.#templates.loads}`;
+    return `${layerLookVersion(layer)}|${i18next.language}|${this.#atlas.generation}|${this.#backend.generation}|${this.#pixelRatio}|${this.#templates.loads}`;
   }
 
   #usable(entry: Entry, built: Built | undefined, key: string): boolean {

@@ -6,6 +6,7 @@ import type Geometry from "ol/geom/Geometry";
 import Point from "ol/geom/Point";
 import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
+import RBush from "ol/structs/RBush";
 import CircleStyle from "ol/style/Circle";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
@@ -851,6 +852,33 @@ const groupObstacles = new WeakMap<
   { readonly key: string; readonly obstacle: Obstacle | undefined }
 >();
 
+// Only a group of two or more pins moves a start aside. In a dense layer most groups are one pin, so
+// the starts search a tree of the others alone, made once per regrouping.
+const groupTrees = new WeakMap<
+  BaseLayer,
+  { readonly key: string; readonly tree: RBush<Feature> }
+>();
+
+function groupTree(pins: BaseLayer, key: string): RBush<Feature> | undefined {
+  const known = groupTrees.get(pins);
+  if (known?.key === key) return known.tree;
+  const source = pins instanceof VectorLayer ? pins.getSource() : null;
+  if (!(source instanceof VectorSource)) return undefined;
+  const extents: Array<Extent> = [];
+  const groups: Array<Feature> = [];
+  for (const group of source.getFeatures()) {
+    const geometry = group.getGeometry();
+    if (!(group instanceof Feature) || !(geometry instanceof Point)) continue;
+    if (clusterFeatures(group).length < 2) continue;
+    extents.push(geometry.getExtent());
+    groups.push(group);
+  }
+  const tree = new RBush<Feature>();
+  tree.load(extents, groups);
+  groupTrees.set(pins, { key, tree });
+  return tree;
+}
+
 function groupsNear(
   { pinLayers, key }: NudgeFrame,
   at: Coordinate,
@@ -859,7 +887,7 @@ function groupsNear(
   reach: number,
 ): Array<Obstacle> {
   return pinLayers.flatMap((pins) =>
-    pinsNear(pins, at, resolution, rotation, reach).flatMap((group) => {
+    pinsNear(pins, at, resolution, rotation, reach, groupTree(pins, key)).flatMap((group) => {
       const known = groupObstacles.get(group);
       if (known?.key === key) return known.obstacle === undefined ? [] : [known.obstacle];
       const geometry = group.getGeometry();

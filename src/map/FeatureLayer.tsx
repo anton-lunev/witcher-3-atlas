@@ -110,7 +110,7 @@ export function FeatureLayer(props: {
   }, [layer, props.selected, props.features]);
   useEffect(() => {
     setLayerArt(layer, props.art);
-    return props.art?.onImageLoad?.(() => pinArtLoaded(layer));
+    return props.art?.onImageLoad?.((image) => pinArtLoaded(layer, image));
   }, [layer, props.art]);
   const { labels } = props;
   useEffect(() => {

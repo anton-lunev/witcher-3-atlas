@@ -82,13 +82,13 @@ const platesOf = memoize((bestiary: BestiaryFile) => {
     const known = scales.get(scale);
     if (known !== undefined) return known;
     const images = new Map<string, HTMLCanvasElement>();
-    const listeners = new Set<() => void>();
+    const listeners = new Set<(image: HTMLCanvasElement) => void>();
     const art: MonsterArt = {
       symbols,
       images,
       loadImage: (type) => {
         const plate = plateImage(icons.get(type), scale, () => {
-          for (const listener of listeners) listener();
+          for (const listener of listeners) listener(plate);
         });
         images.set(type, plate);
         return plate;

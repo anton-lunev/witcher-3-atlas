@@ -1303,14 +1303,18 @@ export function setLayerSelection(
 }
 
 let artEpoch = 0;
+const artEpochs = new WeakMap<HTMLCanvasElement, number>();
 
 // A late portrait drew into a canvas the pins already use: the GL atlas copies it again.
-export function pinArtLoaded(layer: BaseLayer): void {
+export function pinArtLoaded(layer: BaseLayer, image: HTMLCanvasElement): void {
   artEpoch += 1;
+  artEpochs.set(image, artEpoch);
   layer.changed();
 }
 
 export const pinArtEpoch = (): number => artEpoch;
+// The epoch a canvas last changed in, 0 for one drawn whole at once.
+export const canvasArtEpoch = (image: HTMLCanvasElement): number => artEpochs.get(image) ?? 0;
 
 export function setLayerArt(layer: VectorLayer<Cluster>, art: MapArt | undefined): void {
   const state = stateOf(layer);

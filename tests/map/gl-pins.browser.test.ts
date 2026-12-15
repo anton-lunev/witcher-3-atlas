@@ -596,7 +596,7 @@ test("the atlas accepts four pages, reuses existing slots and reports overflow",
       image.height = 1024;
       return image;
     });
-    const slot = (i: number) => atlas.slot(images[i]!, [0, 0, 1024, 1024], 1024, 1024, 0);
+    const slot = (i: number) => atlas.slot(images[i]!, [0, 0, 1024, 1024], 1024, 1024);
     expect(images.map((_, i) => slot(i)?.page)).toEqual([0, 1, 2, 3, undefined]);
     expect(atlas.full).toBe(true);
     expect(slot(1)?.page).toBe(1);
@@ -604,6 +604,38 @@ test("the atlas accepts four pages, reuses existing slots and reports overflow",
     atlas.reset();
     expect(slot(4)?.page).toBe(0);
     expect(atlas.full).toBe(false);
+  } finally {
+    backend.dispose();
+  }
+});
+
+test("a new art epoch copies a changed canvas again into its own slot, once", () => {
+  const backend = new WebGl2Backend(
+    () => {},
+    () => {},
+  );
+  try {
+    const upload = vi.spyOn(backend, "writeAtlas").mockImplementation(() => {});
+    const atlas = new Atlas(backend);
+    const canvas = () => {
+      const made = document.createElement("canvas");
+      made.width = 8;
+      made.height = 8;
+      return made;
+    };
+    const [late, whole] = [canvas(), canvas()];
+    const placed = atlas.slot(late, [0, 0, 8, 8], 8, 8);
+    atlas.slot(whole, [0, 0, 8, 8], 8, 8);
+    atlas.slot(new Image(8, 8), [0, 0, 8, 8], 8, 8);
+    upload.mockClear();
+    const changed = (each: HTMLCanvasElement) => (each === late ? 1 : 0);
+    atlas.redraw(0, changed);
+    expect(upload).not.toHaveBeenCalled();
+    atlas.redraw(1, changed);
+    atlas.redraw(1, changed);
+    expect(upload).toHaveBeenCalledOnce();
+    expect(upload.mock.calls[0]?.slice(0, 3)).toEqual([placed?.page, placed?.x, placed?.y]);
+    expect(atlas.slot(late, [0, 0, 8, 8], 8, 8)).toBe(placed);
   } finally {
     backend.dispose();
   }
