@@ -1,5 +1,6 @@
 import { buffer, containsExtent, type Extent, getCenter, getHeight, getWidth } from "ol/extent";
 import type { FeatureLike } from "ol/Feature";
+import type OlMap from "ol/Map";
 import type { FrameState } from "ol/Map";
 import VectorLayer, { type Options } from "ol/layer/Vector";
 import type CanvasVectorLayerRenderer from "ol/renderer/canvas/VectorLayer";
@@ -10,6 +11,19 @@ import { PIN_OVERLAY } from "./layer-order.ts";
 
 // The map property set while the GL pin layer draws the pin layers (gl/scene.ts).
 export const GL_DRAWS_PINS = "atlas:gl-pins";
+// The map property set while the GL layer draws the ordinary and fast-travel names (gl/names.ts).
+export const GL_DRAWS_NAMES = "atlas:gl-names";
+// A name layer's kind: "under" (ordinary), "over" (fast travel) or "lit" (hovered or selected).
+export const NAME_KIND = "atlas:name-kind";
+// The map property holding the GL layer's hit test of the names it draws.
+export const GL_NAME_AT = "atlas:gl-name-at";
+
+// The place name the GL layer draws under a CSS px of the map, while it draws the names.
+export function glNameAt(map: OlMap, pixel: ReadonlyArray<number>): FeatureLike | undefined {
+  const at: unknown = map.get(GL_NAME_AT);
+  if (map.get(GL_DRAWS_NAMES) !== true || typeof at !== "function") return undefined;
+  return (at as (pixel: ReadonlyArray<number>) => FeatureLike | undefined)(pixel);
+}
 
 // Built ahead on a pan's exposed edges, in CSS px (docs/ui.md section 7.2).
 const PAN_LOOKAHEAD = 512;
@@ -53,9 +67,10 @@ export class ZoomFrozenLayer<
 
   // Drawn by the GL pin layer instead of OpenLayers' canvas.
   drawnByGl(): boolean {
-    return (
-      this.get("overlay") === PIN_OVERLAY && this.getMapInternal()?.get(GL_DRAWS_PINS) === true
-    );
+    const map = this.getMapInternal();
+    if (this.get("overlay") === PIN_OVERLAY) return map?.get(GL_DRAWS_PINS) === true;
+    const kind: unknown = this.get(NAME_KIND);
+    return (kind === "under" || kind === "over") && map?.get(GL_DRAWS_NAMES) === true;
   }
 
   // The resolution the frame styles and groups at, as `render` freezes it; the GL layer draws with it.

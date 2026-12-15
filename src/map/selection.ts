@@ -46,6 +46,7 @@ import {
   withinRestingSprite,
 } from "./features.ts";
 import { PLACE_LABEL_OVERLAY } from "./place-labels.ts";
+import { glNameAt } from "./zoom-frozen-layer.ts";
 import { overlapping, planSpread } from "./spread.ts";
 
 // docs/ui.md section 8.
@@ -559,7 +560,8 @@ export function attachMapInteractions(
       quest !== undefined
         ? undefined
         : (hit?.pin ??
-          map.forEachFeatureAtPixel(pixel, (name) => name, { layerFilter: isPlaceLabelLayer }));
+          map.forEachFeatureAtPixel(pixel, (name) => name, { layerFilter: isPlaceLabelLayer }) ??
+          glNameAt(map, pixel));
     return { hit, quest, pin, start };
   };
   // Pointer events report no click count, so the second click of a double click is told by time

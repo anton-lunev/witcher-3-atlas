@@ -1,0 +1,372 @@
+import { containsCoordinate } from "ol/extent";
+import type { FeatureLike } from "ol/Feature";
+import Point from "ol/geom/Point";
+import type BaseLayer from "ol/layer/Base";
+import type VectorLayer from "ol/layer/Vector";
+import OlMap from "ol/Map";
+import { Projection } from "ol/proj";
+import type Cluster from "ol/source/Cluster";
+import View from "ol/View";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
+import type { Feature as AtlasFeature, FeatureId } from "../../src/data/schema.ts";
+import {
+  clusterMembers,
+  createFeatureLayer,
+  refreshLayerTokens,
+  setLayerFilters,
+  setLayerHover,
+  setLayerLabels,
+  setLayerSelection,
+  setLayerSplitResolution,
+  splitResolution,
+} from "../../src/map/features.ts";
+import { attachGlPins, glPinsLayer } from "../../src/map/gl/attach.ts";
+import { NAME_FADE_MS } from "../../src/map/gl/names.ts";
+import { NAME_DECLUTTER } from "../../src/map/layer-order.ts";
+import { GLIDE_MS } from "../../src/map/pin-motion.ts";
+import { createPlaceLabels, PLACE_LABEL_OVERLAY } from "../../src/map/place-labels.ts";
+import { readMapTokens } from "../../src/map/tokens.ts";
+import { GL_DRAWS_NAMES, glNameAt } from "../../src/map/zoom-frozen-layer.ts";
+import type { Filters } from "../../src/state/preferences.ts";
+import "../../src/index.css";
+import { pinArtSet } from "../browser.ts";
+import { feature } from "../builders.ts";
+
+const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
+const SIZE = 400;
+const FINEST = 0.125;
+const COARSEST = 8;
+const ART = await pinArtSet(["NoticeBoard", "Whetstone", "RoadSign"]);
+// Both maps rasterise their names in the loaded face, not a fallback that the face replaces.
+await document.fonts.load(`23px ${readMapTokens(document.documentElement).font}`, "Oxenfurt");
+await document.fonts.ready;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const mounted: Array<{ readonly map: OlMap; readonly target: HTMLElement; detach: () => void }> =
+  [];
+beforeEach(async () => {
+  await page.viewport(1280, 800);
+});
+afterEach(async () => {
+  await page.viewport(414, 896);
+  for (const { map, target, detach } of mounted.splice(0)) {
+    detach();
+    map.setTarget(undefined);
+    target.remove();
+  }
+  document.documentElement.style.removeProperty("--w3-map-label-scale");
+});
+
+// Named pins over the view from a fixed seed: signposts named at every zoom, notice boards and
+// grindstones named close in, near enough to each other that some names give way.
+const town = (count: number, reach = 170): ReadonlyArray<AtlasFeature> => {
+  let seed = 11;
+  const next = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  return Array.from({ length: count }, (_, at) =>
+    feature(
+      `n${at}`,
+      at % 7 === 0 ? "RoadSign" : at % 3 === 0 ? "Whetstone" : "NoticeBoard",
+      Math.round((next() * 2 - 1) * reach),
+      Math.round((next() * 2 - 1) * reach),
+    ),
+  );
+};
+const WORDS = ["Oxenfurt", "Crow's Perch", "Hanged Man's Tree", "Mire", "Blackbough", "Lindenvale"];
+const labelsOf = (pins: ReadonlyArray<AtlasFeature>, suffix = ""): ReadonlyMap<FeatureId, string> =>
+  new Map(pins.map((pin, at) => [pin.id, `${WORDS[at % WORDS.length]} ${at}${suffix}`]));
+
+const mount = (pins: ReadonlyArray<AtlasFeature>, gl: boolean, resolution = 0.5, ratio = 1) => {
+  const target = document.createElement("div");
+  target.style.cssText = `width:${SIZE}px;height:${SIZE}px;position:absolute;left:0;top:0`;
+  document.body.append(target);
+  const layer = createFeatureLayer(pins, DEFAULT, ART, false, true);
+  setLayerSplitResolution(layer, splitResolution(FINEST));
+  setLayerLabels(layer, labelsOf(pins));
+  const names = createPlaceLabels(layer);
+  const map = new OlMap({
+    target,
+    pixelRatio: ratio,
+    controls: [],
+    interactions: [],
+    layers: [layer as BaseLayer, names.group],
+    view: new View({
+      projection: new Projection({
+        code: "atlas:test",
+        units: "m",
+        extent: [-512, -512, 512, 512],
+      }),
+      center: [0, 0],
+      resolution,
+      minResolution: FINEST,
+      maxResolution: COARSEST,
+    }),
+  });
+  const restyle = () => names.restyle();
+  layer.on("change", restyle);
+  const entry = { map, target, detach: gl ? attachGlPins(map) : () => {} };
+  mounted.push(entry);
+  map.renderSync();
+  return { map, target, layer, names };
+};
+
+// Renders, lets the pins' glides end, runs the placement waiting in idle time and renders again,
+// as the map does at rest.
+const rest = async (map: OlMap) => {
+  map.renderSync();
+  await wait(GLIDE_MS + 30);
+  map.renderSync();
+  glPinsLayer(map)?.names().flush();
+  map.renderSync();
+};
+
+// Only the names whose pins lie in the view: the canvas path draws those within its render
+// buffer, the GL layer those of the whole region or a view's width round it.
+const inView = (map: OlMap) => {
+  const extent = map.getView().calculateExtent(map.getSize());
+  return (pin: FeatureLike): boolean => {
+    const geometry = pin.getGeometry();
+    return geometry instanceof Point && containsCoordinate(extent, geometry.getCoordinates());
+  };
+};
+const idsOf = (map: OlMap, pins: ReadonlyArray<FeatureLike>): Array<string> =>
+  pins
+    .filter(inView(map))
+    .flatMap((pin) => clusterMembers(pin))
+    .toSorted();
+// The names the canvas path draws: OpenLayers' overlap group after a frame.
+const canvasPins = (map: OlMap): Array<FeatureLike> => {
+  let pins: Array<FeatureLike> = [];
+  map.once("postrender", ({ frameState }) => {
+    pins = (frameState?.declutter?.[NAME_DECLUTTER]?.all() ?? []).map(
+      ({ value }) => value as FeatureLike,
+    );
+  });
+  map.renderSync();
+  return pins;
+};
+const canvasNames = (map: OlMap): Array<string> => idsOf(map, canvasPins(map));
+// The names a GL map draws: the GL layer's, and the hovered or selected one its canvas draws.
+// Every name the GL layer draws, wherever its pin.
+const glAll = (map: OlMap): Array<string> =>
+  (glPinsLayer(map)?.names().shown() ?? []).map(({ id }) => id as string).toSorted();
+const glNames = (map: OlMap): Array<string> =>
+  idsOf(map, [
+    ...(glPinsLayer(map)?.names().shown() ?? []).map(({ pin }) => pin),
+    ...canvasPins(map),
+  ]);
+
+// The map's canvases composed as the page shows them, read in the task that drew them.
+const pixels = (map: OlMap, target: HTMLElement): Uint8ClampedArray => {
+  map.renderSync();
+  const out = new OffscreenCanvas(SIZE, SIZE).getContext("2d")!;
+  for (const canvas of target.querySelectorAll("canvas")) {
+    if (canvas.width === 0) continue;
+    out.drawImage(canvas, 0, 0, SIZE, SIZE);
+  }
+  return out.getImageData(0, 0, SIZE, SIZE).data;
+};
+const differing = (one: Uint8ClampedArray, other: Uint8ClampedArray): number => {
+  let count = 0;
+  for (let i = 0; i < one.length; i += 4) {
+    const d = Math.max(
+      Math.abs(one[i]! - other[i]!),
+      Math.abs(one[i + 1]! - other[i + 1]!),
+      Math.abs(one[i + 2]! - other[i + 2]!),
+      Math.abs(one[i + 3]! - other[i + 3]!),
+    );
+    if (d > 24) count += 1;
+  }
+  return count;
+};
+const inked = (data: Uint8ClampedArray): number => {
+  let count = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) count += 1;
+  return count;
+};
+
+const pair = async (pins: ReadonlyArray<AtlasFeature>, resolution = 0.5, ratio = 1) => {
+  const gl = mount(pins, true, resolution, ratio);
+  const canvas = mount(pins, false, resolution, ratio);
+  await rest(gl.map);
+  await rest(canvas.map);
+  return { gl, canvas };
+};
+
+test("the GL layer draws the names the canvas path draws, placed by the same rules", async () => {
+  const pins = town(60);
+  const { gl, canvas } = await pair(pins);
+  expect(gl.map.get(GL_DRAWS_NAMES)).toBe(true);
+  // The name layers under and over the pins leave their drawing to the GL layer.
+  expect(canvasNames(gl.map)).toEqual([]);
+  expect(glPinsLayer(gl.map)!.names().shown().length).toBeGreaterThan(0);
+  for (const resolution of [0.25, 0.5, 1, 2, 4]) {
+    gl.map.getView().setResolution(resolution);
+    canvas.map.getView().setResolution(resolution);
+    await rest(gl.map);
+    const reference = canvasNames(canvas.map);
+    expect(reference.length, `${resolution}`).toBeGreaterThan(0);
+    expect(glNames(gl.map), `${resolution}`).toEqual(reference);
+  }
+});
+
+test("names at rest look as on the canvas, at pixel ratios 1 and 2", async () => {
+  for (const ratio of [1, 2]) {
+    const { gl, canvas } = await pair(town(40), 0.5, ratio);
+    const drawn = pixels(gl.map, gl.target);
+    const reference = pixels(canvas.map, canvas.target);
+    expect(inked(reference)).toBeGreaterThan(4000);
+    expect(differing(drawn, reference) / (SIZE * SIZE), `ratio ${ratio}`).toBeLessThan(0.005);
+  }
+});
+
+test("no name comes, goes or moves off its pin while the map moves; the landing fades them", async () => {
+  const pins = town(60);
+  const { gl } = await pair(pins, 1);
+  const view = gl.map.getView();
+  const names = glPinsLayer(gl.map)!.names();
+  const before = glAll(gl.map);
+  expect(before.length).toBeGreaterThan(0);
+  view.beginInteraction();
+  for (const [resolution, x] of [
+    [0.9, 10],
+    [0.7, 30],
+    [0.5, 60],
+    [0.3, 90],
+  ] as const) {
+    view.setResolution(resolution);
+    view.setCenter([x, 0]);
+    gl.map.renderSync();
+    names.flush();
+    expect(glAll(gl.map)).toEqual(before);
+  }
+  view.endInteraction();
+  await rest(gl.map);
+  // Closer in more names have room: they fade in over NAME_FADE_MS from the first frame drawn,
+  // so each frame comes nearer the picture the fade ends on.
+  expect(glAll(gl.map).length).toBeGreaterThan(before.length);
+  expect(names.busy()).toBe(true);
+  const start = pixels(gl.map, gl.target);
+  await wait(NAME_FADE_MS / 2);
+  const middle = pixels(gl.map, gl.target);
+  await wait(NAME_FADE_MS);
+  const end = pixels(gl.map, gl.target);
+  expect(names.busy()).toBe(false);
+  expect(differing(middle, end)).toBeLessThan(differing(start, end));
+  expect(differing(start, end)).toBeGreaterThan(500);
+  const after = glNames(gl.map);
+  const canvas = mount(pins, false, 0.3);
+  canvas.map.getView().setCenter([90, 0]);
+  await rest(canvas.map);
+  expect(after).toEqual(canvasNames(canvas.map));
+  expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
+    SIZE * SIZE * 0.005,
+  );
+});
+
+test("names leaving at a zoom out fade out after the landing, never during it", async () => {
+  const pins = town(60);
+  const { gl } = await pair(pins, 0.25);
+  const view = gl.map.getView();
+  const names = glPinsLayer(gl.map)!.names();
+  const close = glAll(gl.map);
+  view.beginInteraction();
+  view.setResolution(2);
+  gl.map.renderSync();
+  expect(glAll(gl.map)).toEqual(close);
+  view.endInteraction();
+  await rest(gl.map);
+  const far = glAll(gl.map);
+  expect(far.length).toBeLessThan(close.length);
+  // The names that left still draw, fading, in the frames right after the landing.
+  expect(names.busy()).toBe(true);
+  await wait(NAME_FADE_MS + 50);
+  gl.map.renderSync();
+  expect(names.busy()).toBe(false);
+});
+
+test("a language, a font or a filter change places and draws the names again at rest", async () => {
+  const pins = town(40);
+  const { gl, canvas } = await pair(pins);
+  for (const change of [
+    (layer: VectorLayer<Cluster>) => setLayerLabels(layer, labelsOf(pins, " (ru)")),
+    (layer: VectorLayer<Cluster>) => {
+      document.documentElement.style.setProperty("--w3-map-label-scale", "0.8");
+      refreshLayerTokens(layer);
+    },
+    (layer: VectorLayer<Cluster>) =>
+      setLayerFilters(layer, { ...DEFAULT, pinTypeOverrides: { NoticeBoard: false } }),
+    (layer: VectorLayer<Cluster>) => setLayerSelection(layer, pins[3]!.id),
+  ]) {
+    change(gl.layer);
+    change(canvas.layer);
+    await rest(gl.map);
+    await rest(canvas.map);
+    expect(glNames(gl.map)).toEqual(canvasNames(canvas.map));
+    expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
+      SIZE * SIZE * 0.005,
+    );
+  }
+});
+
+test("a click on a drawn name finds its pin as on the canvas, and a hovered name is drawn once", async () => {
+  const pins = town(40);
+  const ids = (hit: FeatureLike | undefined) => (hit === undefined ? [] : clusterMembers(hit));
+  const pairs = [await pair(pins, 0.5, 2), await pair(pins)];
+  for (const { gl, canvas } of pairs) {
+    let found = 0;
+    for (let x = 1; x < SIZE; x += 3)
+      for (let y = 1; y < SIZE; y += 3) {
+        const one = glNameAt(gl.map, [x, y]);
+        const other = canvas.map.forEachFeatureAtPixel([x, y], (name) => name, {
+          layerFilter: (layer) => layer.get("overlay") === PLACE_LABEL_OVERLAY,
+        });
+        if (other !== undefined) found += 1;
+        expect(ids(one), `${x},${y}`).toEqual(ids(other));
+      }
+    expect(found).toBeGreaterThan(200);
+  }
+  const { gl, canvas } = pairs[1]!;
+  const hovered = gl.layer.getSource()!.getFeatures()[2]!;
+  setLayerHover(gl.layer, hovered);
+  setLayerHover(canvas.layer, canvas.layer.getSource()!.getFeatures()[2]!);
+  gl.names.restyle();
+  canvas.names.restyle();
+  await rest(gl.map);
+  await rest(canvas.map);
+  expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
+    SIZE * SIZE * 0.005,
+  );
+});
+
+test("without the GL layer, or once its context is lost, the canvas draws the names", async () => {
+  const pins = town(40);
+  const search = location.search;
+  history.replaceState(null, "", "?pins=canvas");
+  const forced = mount(pins, true);
+  history.replaceState(null, "", search === "" ? location.pathname : search);
+  await rest(forced.map);
+  expect(forced.map.get(GL_DRAWS_NAMES)).not.toBe(true);
+  expect(canvasNames(forced.map).length).toBeGreaterThan(0);
+  const gl = mount(pins, true);
+  await rest(gl.map);
+  const drawn = glNames(gl.map);
+  const glCanvas = [...gl.target.querySelectorAll("canvas")].find(
+    (element) => element.getContext("webgl2") !== null,
+  )!;
+  const extension = glCanvas.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
+  extension.loseContext();
+  await wait(50);
+  gl.map.renderSync();
+  expect(gl.map.get(GL_DRAWS_NAMES)).toBe(false);
+  expect(canvasNames(gl.map)).toEqual(drawn);
+  extension.restoreContext();
+  await wait(50);
+  await rest(gl.map);
+  expect(gl.map.get(GL_DRAWS_NAMES)).toBe(true);
+  expect(glNames(gl.map)).toEqual(drawn);
+});

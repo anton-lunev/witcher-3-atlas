@@ -2,6 +2,7 @@ import OlFeature, { type FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
 import LayerGroup from "ol/layer/Group";
 import type OlMap from "ol/Map";
+import type { FrameState } from "ol/Map";
 import { unByKey } from "ol/Observable";
 import VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
@@ -35,11 +36,16 @@ import {
   yieldsToName,
   clusterFeatures,
 } from "./features.ts";
-import { ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
+import { drain, type Gradual } from "./gradual.ts";
+import { NAME_KIND, ZoomFrozenLayer } from "./zoom-frozen-layer.ts";
 import { coverBoxes, COVERS } from "./covers.ts";
 import { imageBox, LABEL_ROOM, type LabelSide, type RestingBox } from "./symbols.ts";
 
 export const PLACE_LABEL_OVERLAY = "place-labels";
+// The layer property that holds a name layer's `NameScene`, which the GL layer draws from.
+export const NAME_SCENE = "atlas:name-scene";
+// Travel names placed between two yields when the placement runs in idle slices.
+const TRAVEL_SLICE = 24;
 
 // docs/ui.md section 7.6.
 const MAX_RESOLUTION = 1;
@@ -153,6 +159,21 @@ interface Plan {
   readonly underSide: (id: FeatureId) => LabelSide | undefined;
 }
 
+// What the GL layer reads to draw the ordinary and fast-travel names itself (gl/names.ts).
+export interface NameScene {
+  readonly pins: VectorLayer<Cluster>;
+  readonly under: VectorLayer<VectorSource>;
+  readonly over: VectorLayer<VectorSource>;
+  readonly lit: VectorLayer<VectorSource>;
+  // The watching `over` does before each frame on the canvas path: rotation, marks, panels.
+  readonly frame: (frameState: FrameState | null | undefined) => void;
+  // Grows with every change that can change a name's place or look, the view's aside.
+  readonly revision: () => number;
+  // Whether the names are planned for this resolution already.
+  readonly ready: (resolution: number) => boolean;
+  readonly prepare: (resolution: number) => Gradual<void>;
+}
+
 export interface PlaceLabels {
   readonly group: LayerGroup;
   readonly restyle: () => void;
@@ -199,8 +220,10 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     return suppressed;
   }
 
-  const source = pins.getSource();
-  if (source === null) throw new Error("a pin layer without a source");
+  const maybeSource = pins.getSource();
+  if (maybeSource === null) throw new Error("a pin layer without a source");
+  // Narrowed once: the generators below are hoisted out of the check's flow.
+  const source: Cluster = maybeSource;
   let version = 0;
   let lastDataVersion = layerDataVersion(pins);
   let lastHovered:
@@ -321,7 +344,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     return { boxes, obstacles };
   };
 
-  const placeTravelNames = (
+  function* placeTravelNames(
     travel: ReadonlyArray<{ readonly pin: FeatureLike; readonly place: Place }>,
     resolution: number,
     covered: Covered,
@@ -329,8 +352,9 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     player: ReadonlyArray<RestingBox>,
     suppressed: ReadonlySet<FeatureId>,
     { scores, top }: PlaceRanks,
-  ): Plan["sides"] => {
+  ): Gradual<Plan["sides"]> {
     const sides = new Map<FeatureId, LabelSide>();
+    let count = 0;
     const inks = new Map<FeatureLike, RestingBox>();
     const placed: Array<RestingBox> = [];
     const ranked = rankOrder(scores);
@@ -340,6 +364,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     for (const beyond of [false, true])
       for (const { pin, place } of travel) {
         if (sides.has(place.feature.id)) continue;
+        if (++count % TRAVEL_SLICE === 0) yield;
         const { boxes, obstacles } = around.get(pin) ?? sidesOf(pin, place, resolution, inks);
         around.set(pin, { boxes, obstacles });
         // A harbour and its signpost are one destination with one name: the other's pin is its own.
@@ -401,7 +426,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
         sides.set(place.feature.id, side);
       }
     return sides;
-  };
+  }
 
   // Ordinary names don't claim space from each other until decluttering. Only measure and draw
   // their sprites when they enter the render buffer, keeping the plan's original obstacles.
@@ -449,19 +474,23 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     };
   };
 
-  const planFor = (resolution: number): Plan => {
+  const fresh = (resolution: number): Plan | undefined =>
+    plan?.resolution === resolution &&
+    plan.rotation === rotation &&
+    plan.sourceRevision === source.getRevision() &&
+    plan.version === version &&
+    plan.cover === cover &&
+    plan.ranks === placeRanks(pins)
+      ? plan
+      : undefined;
+
+  // Yields between slices of pins when the GL layer places the names in idle time.
+  function* planGradually(resolution: number): Gradual<Plan> {
+    const known = fresh(resolution);
+    if (known !== undefined) return known;
     const close = resolution <= MAX_RESOLUTION;
     const sourceRevision = source.getRevision();
     const ranks = placeRanks(pins);
-    if (
-      plan?.resolution === resolution &&
-      plan.rotation === rotation &&
-      plan.sourceRevision === sourceRevision &&
-      plan.version === version &&
-      plan.cover === cover &&
-      plan.ranks === ranks
-    )
-      return plan;
     // A pinch keeps the resting placement within a tier. Crossing into the close tier needs
     // ordinary names immediately, before the gesture ends.
     const view = over.getMapInternal()?.getView();
@@ -476,10 +505,14 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     )
       return plan;
     const clusters = source.getFeatures();
-    const candidates = clusters.flatMap((pin) => {
-      const place = placeOf(pins, pin);
-      return place !== undefined && eligible(place, close) ? [{ pin, place }] : [];
-    });
+    const candidates: Array<{ readonly pin: OlFeature; readonly place: Place }> = [];
+    for (let at = 0; at < clusters.length; at++) {
+      if (at % 512 === 511) yield;
+      const pin = clusters[at];
+      const place = pin === undefined ? undefined : placeOf(pins, pin);
+      if (pin !== undefined && place !== undefined && eligible(place, close))
+        candidates.push({ pin, place });
+    }
     // The duplicate decisions hold for a zoom tier; only the sides follow the resolution.
     const suppressed =
       plan?.close === close && plan.sourceRevision === sourceRevision && plan.version === version
@@ -504,6 +537,15 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     const covered = coveredAt(resolution, view?.getCenter() ?? cover.centre);
     const marks = marksAt(resolution);
     const player = playerAt(resolution);
+    const sides = yield* placeTravelNames(
+      travel,
+      resolution,
+      covered,
+      marks,
+      player,
+      suppressed,
+      ranks,
+    );
     plan = {
       close,
       resolution,
@@ -515,11 +557,12 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
       ranks,
       player,
       suppressed,
-      sides: placeTravelNames(travel, resolution, covered, marks, player, suppressed, ranks),
+      sides,
       underSide: placeOtherNames(others, clusters, resolution, covered, marks, player),
     };
     return plan;
-  };
+  }
+  const planFor = (resolution: number): Plan => drain(planGradually(resolution));
 
   // Ordinary names under the pins, fast-travel names over them and under the quest marks, and the
   // hovered or selected name over the marks too, so it always reads.
@@ -632,6 +675,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     );
     // Fast-travel names are placed non-overlapping and `lit` holds at most one active name, so skip OpenLayers' default UID sort.
     if (kind !== "under") layer.setRenderOrder(null);
+    layer.set(NAME_KIND, kind);
     return layer;
   };
 
@@ -767,8 +811,9 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     watched = { map, stop };
   };
 
-  // Style functions learn the resolution, not the rotation; a turn places the names again.
-  over.on("prerender", ({ frameState }) => {
+  // Style functions learn the resolution, not the rotation; a turn places the names again. The GL
+  // layer calls this in each frame while it draws the names, since `over` then renders nothing.
+  const watchFrame = (frameState: FrameState | null | undefined): void => {
     const turned = frameState?.viewState.rotation ?? 0;
     // The quest marks change with the quest chosen and the floor drawn.
     const objectives = objectivesOf();
@@ -794,7 +839,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     if (map !== null) watch(map);
     const target = map?.getTargetElement();
     const hints = frameState?.viewHints ?? [];
-    if (!(target instanceof HTMLElement) || frameState === undefined) return;
+    if (!(target instanceof HTMLElement) || frameState === undefined || frameState === null) return;
     if ((hints[ViewHint.ANIMATING] ?? 0) > 0 || (hints[ViewHint.INTERACTING] ?? 0) > 0) return;
     const [x = 0, y = 0] = frameState.viewState.center;
     const [width = 0, height = 0] = frameState.size;
@@ -828,7 +873,26 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     under.changed();
     over.changed();
     lit.changed();
-  });
+  };
+  over.on("prerender", ({ frameState }) => watchFrame(frameState));
+  const scene: NameScene = {
+    pins,
+    under,
+    over,
+    lit,
+    frame: watchFrame,
+    revision: () =>
+      under.getRevision() +
+      over.getRevision() +
+      lit.getRevision() +
+      underSource.getRevision() +
+      overSource.getRevision(),
+    ready: (resolution) => fresh(resolution) !== undefined,
+    prepare: function* (resolution) {
+      yield* planGradually(resolution);
+    },
+  };
+  for (const layer of [under, over, lit]) layer.set(NAME_SCENE, scene);
   const group = new LayerGroup({ layers: [under, over, lit] });
   group.on("change:visible", () => {
     if (!group.getVisible()) watched?.stop();
