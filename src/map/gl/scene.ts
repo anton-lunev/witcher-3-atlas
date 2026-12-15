@@ -4,7 +4,6 @@ import type { FeatureLike } from "ol/Feature";
 import Circle from "ol/geom/Circle";
 import LineString from "ol/geom/LineString";
 import Point from "ol/geom/Point";
-import ImageState from "ol/ImageState";
 import type BaseLayer from "ol/layer/Base";
 import Layer, { inView, type State } from "ol/layer/Layer";
 import type OlMap from "ol/Map";
@@ -31,7 +30,7 @@ import { drain, type Gradual, SLICE_ITEMS } from "../gradual.ts";
 import { GL_PIN_LAYER_Z, HIGHLIGHT_PIN_LAYER_Z, PIN_OVERLAY } from "../layer-order.ts";
 import { glideProgress, type PinMotion } from "../pin-motion.ts";
 import { GL_DRAWS_NAMES, GL_DRAWS_PINS, ZoomFrozenLayer } from "../zoom-frozen-layer.ts";
-import { Atlas, type ImageSource } from "./atlas.ts";
+import { Atlas } from "./atlas.ts";
 import {
   type Draw,
   type GpuBuffer,
@@ -51,6 +50,7 @@ import {
   SpriteWriter,
   type Template,
 } from "./instances.ts";
+import { Templates } from "./templates.ts";
 import { WebGl2Backend } from "./webgl2.ts";
 
 // docs/performance.md, GL renderer: the instance buffers kept on the graphics card for steps and
@@ -175,15 +175,13 @@ export class GlPinsLayer extends Layer {
   readonly #backend: SpriteBackend;
   readonly #atlas: Atlas;
   readonly #entries = new Map<BaseLayer, Entry>();
-  readonly #templates = new WeakMap<ImageStyle, { t: Template; at: string }>();
+  readonly #templates: Templates;
   readonly #styles = new WeakMap<FeatureLike, { stamp: string; styles: ReadonlyArray<Style> }>();
-  readonly #waiting = new Map<ImageStyle, () => void>();
   #failed = false;
   // Kept only for the perf harness's pop-in counter.
   readonly #probe = Reflect.has(window, "__atlasPopIn");
   #pixelRatio = 1;
   #bytes = 0;
-  #loads = 0;
   #resets = 0;
   #drawn = false;
   #ahead: { readonly signature: string; cancel: () => void } | undefined;
@@ -199,6 +197,7 @@ export class GlPinsLayer extends Layer {
       () => this.#restored(),
     );
     this.#atlas = new Atlas(this.#backend);
+    this.#templates = new Templates(this.#atlas, this.#backend, () => this.changed());
     this.#names = new GlNames({
       template: (image) => {
         const template = this.#template(image);
@@ -332,6 +331,7 @@ export class GlPinsLayer extends Layer {
       return null;
     }
     this.#pixelRatio = frameState.pixelRatio;
+    this.#templates.pixelRatio = frameState.pixelRatio;
     const { viewState, viewHints } = frameState;
     const moving =
       (viewHints[ViewHint.ANIMATING] ?? 0) > 0 || (viewHints[ViewHint.INTERACTING] ?? 0) > 0;
@@ -472,12 +472,12 @@ export class GlPinsLayer extends Layer {
   }
 
   #templateKey(): string {
-    return `${this.#atlas.generation}|${this.#backend.generation}|${pinArtEpoch()}|${this.#pixelRatio}`;
+    return this.#templates.key();
   }
 
   // What a list's buffer depends on besides the list: the styles, the art and the atlas.
   #key(layer: PinLayer): string {
-    return `${layerLookVersion(layer)}|${i18next.language}|${pinArtEpoch()}|${this.#atlas.generation}|${this.#backend.generation}|${this.#pixelRatio}|${this.#loads}`;
+    return `${layerLookVersion(layer)}|${i18next.language}|${pinArtEpoch()}|${this.#atlas.generation}|${this.#backend.generation}|${this.#pixelRatio}|${this.#templates.loads}`;
   }
 
   #usable(entry: Entry, built: Built | undefined, key: string): boolean {
@@ -762,54 +762,8 @@ export class GlPinsLayer extends Layer {
     return entry.lines;
   }
 
-  // As OpenLayers' Executor draws an image style (pin-motion.ts extractBlits), in device px.
   #template(image: ImageStyle): Template | undefined {
-    const at = this.#templateKey();
-    const known = this.#templates.get(image);
-    if (known?.at === at) return known.t;
-    if (image.getImageState() === ImageState.ERROR) return undefined;
-    if (image.getImageState() !== ImageState.LOADED) {
-      if (!this.#waiting.has(image)) {
-        const loaded = () => {
-          if (image.getImageState() === ImageState.LOADING) return;
-          image.unlistenImageChange(loaded);
-          this.#waiting.delete(image);
-          this.#loads += 1;
-          this.changed();
-        };
-        this.#waiting.set(image, loaded);
-        image.listenImageChange(loaded);
-        image.load();
-      }
-      return undefined;
-    }
-    const pr = this.#pixelRatio;
-    const source = image.getImage(pr) as ImageSource;
-    const ratio = image.getPixelRatio(pr);
-    const [scaleX = 1, scaleY = 1] = image.getScaleArray();
-    const [sizeX = 0, sizeY = 0] = image.getSize() ?? [];
-    const [anchorX = 0, anchorY = 0] = image.getAnchor() ?? [];
-    const [originX = 0, originY = 0] = image.getOrigin() ?? [];
-    const sx = (scaleX * pr) / ratio;
-    const sy = (scaleY * pr) / ratio;
-    const w = sizeX * ratio;
-    const h = sizeY * ratio;
-    const width = Math.round(w * sx);
-    const height = Math.round(h * sy);
-    const slot = this.#atlas.slot(source, [originX, originY, w, h], width, height, pinArtEpoch());
-    if (slot === undefined) return undefined;
-    const t: Template = {
-      left: -anchorX * ratio * sx,
-      top: -anchorY * ratio * sy,
-      width,
-      height,
-      page: slot.page,
-      x: slot.x,
-      y: slot.y,
-      opacity: image.getOpacity(),
-    };
-    this.#templates.set(image, { t, at });
-    return t;
+    return this.#templates.of(image);
   }
 
   // At rest, the steps a zoom reaches next are grouped and put on the graphics card in idle time,
@@ -1051,8 +1005,7 @@ export class GlPinsLayer extends Layer {
     this.#names.dispose();
     if (Reflect.get(window, "__atlasNamesProbe") === this.#nameBoxes)
       Reflect.deleteProperty(window, "__atlasNamesProbe");
-    for (const [image, listener] of this.#waiting) image.unlistenImageChange(listener);
-    this.#waiting.clear();
+    this.#templates.release();
     this.#backend.dispose();
   }
 

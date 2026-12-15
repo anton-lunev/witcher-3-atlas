@@ -8,6 +8,8 @@ export const INDOOR_LAYER_Z = 10;
 export const PIN_LAYER_Z = 20;
 export const FAST_TRAVEL_LABEL_LAYER_Z = PIN_LAYER_Z + 1;
 export const OBJECTIVE_LAYER_Z = FAST_TRAVEL_LABEL_LAYER_Z + 1;
+// The `overlay` property of the quest marks' layer, which the pointer handling finds it by.
+export const OBJECTIVE_OVERLAY = "objectives";
 // The hovered or selected place name, over the quest marks so it always reads.
 export const HIGHLIGHT_LABEL_LAYER_Z = OBJECTIVE_LAYER_Z + 1;
 export const PLACE_LABEL_LAYER_Z = PIN_LAYER_Z - 1;

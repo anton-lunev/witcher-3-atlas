@@ -8,6 +8,7 @@ import {
   MASK_WIDTH,
   MAX_PAGES,
   PAGE_SIZE,
+  RING_FLOATS,
   type SpriteBackend,
   STATIC_STRIDE,
   type TexelSource,
@@ -61,7 +62,7 @@ void main() {
     hidden = m > 0.75 || (m > 0.25 && u_glideHides > 0.5);
   }
   gl_Position = hidden ? vec4(2.0, 2.0, 2.0, 1.0) : toClip(corner0 + corner * size);
-  v_uv = (texel + corner * size) / ${PAGE_SIZE}.0;
+  v_uv = (texel + corner * size) / PAGE_SIDE;
   v_alpha = alpha * u_opacity;
   v_page = int(page + 0.5);
 }`;
@@ -127,6 +128,74 @@ void main() {
   colour = v_rgba * clamp(v_half + 0.5 - d, 0.0, 1.0);
 }`;
 
+// A quest area's circle as a distance field: its radius in map units, so a zoom only changes the
+// uniforms. A dashed line follows canvas lineDash with round caps, from angle 0 anticlockwise, as
+// OpenLayers' executor strokes a circle.
+const RING_VERTEX = `#version 300 es
+layout(location = 0) in vec2 corner;
+layout(location = 1) in vec3 circle;
+layout(location = 2) in float half_width;
+layout(location = 3) in vec2 dash;
+layout(location = 4) in vec4 rgba;
+${VIEW}
+out vec2 v_p;
+flat out vec2 v_c;
+flat out float v_r;
+flat out float v_half;
+flat out vec2 v_dash;
+flat out vec4 v_rgba;
+void main() {
+  vec2 c = toDevice(circle.xy);
+  float r = circle.z / u_res * u_pr;
+  float e = r + max(half_width, 0.0) + 1.0;
+  vec2 p = c + (corner * 2.0 - 1.0) * e;
+  gl_Position = toClip(p);
+  v_p = p;
+  v_c = c;
+  v_r = r;
+  v_half = half_width;
+  v_dash = dash;
+  v_rgba = rgba * u_opacity;
+}`;
+
+const RING_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_p;
+flat in vec2 v_c;
+flat in float v_r;
+flat in float v_half;
+flat in vec2 v_dash;
+flat in vec4 v_rgba;
+out vec4 colour;
+const float TAU = 6.283185307179586;
+vec2 onCircle(float s) {
+  float a = s / max(v_r, 1e-3);
+  return v_c + v_r * vec2(cos(a), -sin(a));
+}
+void main() {
+  vec2 d = v_p - v_c;
+  float dist = length(d);
+  if (v_half <= 0.0) {
+    colour = v_rgba * clamp(v_r + 0.5 - dist, 0.0, 1.0);
+    return;
+  }
+  float off = abs(dist - v_r);
+  float period = v_dash.x + v_dash.y;
+  if (v_dash.y > 0.0 && period > 0.0) {
+    float angle = atan(-d.y, d.x);
+    if (angle < 0.0) angle += TAU;
+    float s = angle * v_r;
+    float local = mod(s, period);
+    if (local > v_dash.x) {
+      // In a gap: the nearer round cap, of the dash before or the next; past the end, the first.
+      float before = s - (local - v_dash.x);
+      float next = min(s + period - local, TAU * v_r);
+      off = min(distance(v_p, onCircle(before)), distance(v_p, onCircle(next)));
+    }
+  }
+  colour = v_rgba * clamp(v_half + 0.5 - off, 0.0, 1.0);
+}`;
+
 const COMPOSITE_VERTEX = `#version 300 es
 void main() {
   vec2 xy = vec2(gl_VertexID & 1, gl_VertexID >> 1);
@@ -174,6 +243,7 @@ interface Context {
   surface?: Surface | undefined;
   readonly sprites: Program;
   readonly lines: Program;
+  readonly rings: Program;
   readonly quad: WebGLBuffer;
   readonly pages: Array<WebGLTexture>;
   // Bound where a page or the mask is missing, so every sampler has a complete texture.
@@ -225,7 +295,10 @@ export class WebGl2Backend implements SpriteBackend {
   readonly #onLost: () => void;
   readonly #onRestored: () => void;
 
-  constructor(onLost: () => void, onRestored: () => void) {
+  readonly pageSize: number;
+
+  constructor(onLost: () => void, onRestored: () => void, pageSize = PAGE_SIZE) {
+    this.pageSize = pageSize;
     this.canvas = document.createElement("canvas");
     this.canvas.style.position = "absolute";
     this.canvas.style.left = "0";
@@ -283,6 +356,8 @@ export class WebGl2Backend implements SpriteBackend {
       made.push(sprites);
       const lines = this.#program(LINE_VERTEX, LINE_FRAGMENT);
       made.push(lines);
+      const rings = this.#program(RING_VERTEX, RING_FRAGMENT);
+      made.push(rings);
       const composite = this.#program(COMPOSITE_VERTEX, COMPOSITE_FRAGMENT);
       made.push(composite);
       gl.useProgram(composite.program);
@@ -308,7 +383,7 @@ export class WebGl2Backend implements SpriteBackend {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      return { sprites, lines, composite, quad, pages: [], blank };
+      return { sprites, lines, rings, composite, quad, pages: [], blank };
     } catch (error) {
       gl.useProgram(null);
       gl.deleteBuffer(quad);
@@ -336,7 +411,8 @@ export class WebGl2Backend implements SpriteBackend {
         const shader = gl.createShader(type);
         if (shader === null) throw new Error("no shader");
         try {
-          gl.shaderSource(shader, text);
+          // The atlas page's side, which differs between backends.
+          gl.shaderSource(shader, text.replace("\n", `\n#define PAGE_SIDE ${this.pageSize}.0\n`));
           gl.compileShader(shader);
           if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true && !gl.isContextLost())
             throw new Error(gl.getShaderInfoLog(shader) ?? "a shader did not compile");
@@ -371,7 +447,7 @@ export class WebGl2Backend implements SpriteBackend {
     if (texture === undefined) {
       texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, PAGE_SIZE, PAGE_SIZE);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.pageSize, this.pageSize);
       this.#parameters(gl.LINEAR);
       context.pages[page] = texture;
     }
@@ -393,7 +469,13 @@ export class WebGl2Backend implements SpriteBackend {
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-      if (kind === "line") {
+      if (kind === "ring") {
+        const stride = RING_FLOATS * 4;
+        this.#attribute(1, 3, gl.FLOAT, false, stride, 0);
+        this.#attribute(2, 1, gl.FLOAT, false, stride, 12);
+        this.#attribute(3, 2, gl.FLOAT, false, stride, 16);
+        this.#attribute(4, 4, gl.FLOAT, false, stride, 24);
+      } else if (kind === "line") {
         const stride = LINE_FLOATS * 4;
         this.#attribute(1, 4, gl.FLOAT, false, stride, 0);
         this.#attribute(2, 1, gl.FLOAT, false, stride, 16);
@@ -548,15 +630,20 @@ export class WebGl2Backend implements SpriteBackend {
           gl.clear(gl.COLOR_BUFFER_BIT);
         }
       }
-      const wanted = buffer.kind === "line" ? context.lines : context.sprites;
+      const wanted =
+        buffer.kind === "line"
+          ? context.lines
+          : buffer.kind === "ring"
+            ? context.rings
+            : context.sprites;
       if (wanted !== program) {
         program = wanted;
         gl.useProgram(program.program);
         this.#view(program.at, view);
       }
       const { at } = program;
-      gl.uniform1f(at.u_opacity, group === undefined ? draw.opacity : 1);
-      if (buffer.kind !== "line") {
+      gl.uniform1f(at.u_opacity, (group === undefined ? draw.opacity : 1) * (draw.alpha ?? 1));
+      if (buffer.kind !== "line" && buffer.kind !== "ring") {
         const mask = draw.mask instanceof Mask ? draw.mask : undefined;
         const masked = mask?.texture !== undefined && mask.generation === this.generation;
         gl.bindTexture(gl.TEXTURE_2D, masked ? (mask?.texture ?? context.blank) : context.blank);
@@ -596,6 +683,7 @@ export class WebGl2Backend implements SpriteBackend {
       gl.useProgram(null);
       gl.deleteProgram(context.sprites.program);
       gl.deleteProgram(context.lines.program);
+      gl.deleteProgram(context.rings.program);
       gl.deleteProgram(context.composite.program);
       gl.deleteBuffer(context.quad);
       gl.deleteTexture(context.blank);

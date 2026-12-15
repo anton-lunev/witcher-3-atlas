@@ -24,12 +24,8 @@ import {
 import { Schema } from "effect";
 import { QuestId, type Feature as AtlasFeature, type FeatureId, FloorId } from "../data/schema.ts";
 import type { PlanePoint } from "../interiors/model.ts";
-import {
-  nudgeStart,
-  OBJECTIVE_OVERLAY,
-  setStartFocus,
-  startPinStyle,
-} from "../quests/objective-layer.ts";
+import { nudgeStart, setStartFocus, startPinStyle } from "../quests/objective-layer.ts";
+import { OBJECTIVE_OVERLAY } from "./layer-order.ts";
 import {
   CLUSTER_DISTANCE,
   PIN_OVERLAY,

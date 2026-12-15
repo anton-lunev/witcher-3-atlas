@@ -10,7 +10,10 @@ export const STATIC_STRIDE = 32;
 export const GLIDE_STRIDE = 40;
 // Floats per line: a x, y; b x, y (map units); half width (device px); premultiplied r, g, b, a.
 export const LINE_FLOATS = 9;
-// Atlas pages are square; up to four are bound at once.
+// Floats per ring: centre x, y and radius (map units); half the line's width (device px, 0 fills
+// the disc); dash and gap (device px, 0 for a solid line); premultiplied r, g, b, a.
+export const RING_FLOATS = 10;
+// Atlas pages are square; up to four are bound at once. A backend may take smaller pages.
 export const PAGE_SIZE = 2048;
 export const MAX_PAGES = 4;
 // The mask texture's row length, in owners.
@@ -19,7 +22,7 @@ export const MASK_WIDTH = 4096;
 export const MASK_GLIDE = 128;
 export const MASK_HIDDEN = 255;
 
-export type BufferKind = "static" | "glide" | "line";
+export type BufferKind = "static" | "glide" | "line" | "ring";
 
 export interface GpuBuffer {
   readonly kind: BufferKind;
@@ -36,6 +39,8 @@ export interface Draw {
   // A glide's eased progress, 0 to 1; 1 for sprites at rest.
   readonly t: number;
   readonly opacity: number;
+  // Multiplies the draw's own pixels, inside a dimmed layer's combined image too: a fade.
+  readonly alpha?: number;
   // OpenLayers dims the combined layer, then draws its glides separately.
   readonly composite?: object | undefined;
   readonly snap: boolean;
@@ -56,6 +61,8 @@ export interface ViewUniforms {
 
 export interface SpriteBackend {
   readonly canvas: HTMLCanvasElement;
+  // The side of an atlas page, in texels.
+  readonly pageSize: number;
   // Bumped when a lost context comes back: every buffer, mask and page made before is gone.
   readonly generation: number;
   clearPages(): void;

@@ -1,4 +1,4 @@
-import { MAX_PAGES, PAGE_SIZE, type SpriteBackend, type TexelSource } from "./backend.ts";
+import { MAX_PAGES, type SpriteBackend, type TexelSource } from "./backend.ts";
 
 export type ImageSource = HTMLCanvasElement | HTMLImageElement | ImageBitmap;
 
@@ -56,7 +56,8 @@ export class Atlas {
     epoch: number,
   ): Slot | undefined {
     if (width <= 0 || height <= 0) return undefined;
-    if (width > PAGE_SIZE - 2 || height > PAGE_SIZE - 2) {
+    const side = this.#backend.pageSize;
+    if (width > side - 2 || height > side - 2) {
       this.full = true;
       return undefined;
     }
@@ -86,18 +87,19 @@ export class Atlas {
   }
 
   #place(width: number, height: number): Slot | undefined {
+    const side = this.#backend.pageSize;
     for (let page = 0; page < MAX_PAGES; page++) {
       let shelf = this.#shelves[page];
       if (shelf === undefined) {
         shelf = { x: 0, y: 0, height: 0 };
         this.#shelves[page] = shelf;
       }
-      if (shelf.x + width + 2 > PAGE_SIZE) {
+      if (shelf.x + width + 2 > side) {
         shelf.x = 0;
         shelf.y += shelf.height + 2;
         shelf.height = 0;
       }
-      if (shelf.y + height + 2 > PAGE_SIZE) continue;
+      if (shelf.y + height + 2 > side) continue;
       const slot = { page, x: shelf.x + 1, y: shelf.y + 1, width, height };
       shelf.x += width + 2;
       shelf.height = Math.max(shelf.height, height);

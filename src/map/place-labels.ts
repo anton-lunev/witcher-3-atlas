@@ -12,12 +12,13 @@ import type Style from "ol/style/Style";
 import ViewHint from "ol/ViewHint";
 import { plainGameText } from "../data/names.ts";
 import type { Feature, FeatureId } from "../data/schema.ts";
-import { markRevision, OBJECTIVE_OVERLAY, restingMark } from "../quests/objective-layer.ts";
+import { markRevision, restingMark } from "../quests/objective-layer.ts";
 import { PLAYER_OVERLAY, playerBox } from "../saves/player-layer.ts";
 import {
   FAST_TRAVEL_LABEL_LAYER_Z,
   HIGHLIGHT_LABEL_LAYER_Z,
   NAME_DECLUTTER,
+  OBJECTIVE_OVERLAY,
   PLACE_LABEL_LAYER_Z,
 } from "./layer-order.ts";
 import {

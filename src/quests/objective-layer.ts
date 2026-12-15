@@ -17,7 +17,7 @@ import {
   pinInkBox,
   pinsNear,
 } from "../map/features.ts";
-import { OBJECTIVE_LAYER_Z } from "../map/layer-order.ts";
+import { OBJECTIVE_LAYER_Z, OBJECTIVE_OVERLAY } from "../map/layer-order.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
 import type { LevelBadge } from "../interiors/plans.ts";
@@ -47,9 +47,6 @@ const LINE_WIDTH = 2;
 const LINE_DASH = [6, 4];
 // Drawn over the other starts, as a chosen pin is over the other pins.
 const FOCUS_Z = 1;
-
-// The tag the map's pointer handling finds this layer by.
-export const OBJECTIVE_OVERLAY = "objectives";
 
 type ObjectiveStyles = Readonly<Record<Marker["kind"], readonly [Style, Style]>>;
 
@@ -187,9 +184,9 @@ function litOf(layer: VectorLayer<VectorSource>, feature: FeatureLike): Lit {
 }
 
 // A mark stands at its point or its area's centre, a start moved aside where it would cover a
-// group's badge.
+// group's badge, where the last nudgeStart for it put it.
 const markPoint = (feature: FeatureLike) => {
-  const nudged = nudges.get(feature)?.at;
+  const nudged = nudges.get(feature)?.last;
   return nudged === undefined ? (centreOf(feature) ?? feature.getGeometry()) : new Point(nudged);
 };
 
@@ -295,6 +292,8 @@ export function startPinStyle(
   return feature.get("source") === "start" ? pinStyle(layer, feature, "rest") : undefined;
 }
 
+const focusRevisions = new WeakMap<VectorLayer<VectorSource>, number>();
+
 export function setStartFocus(layer: VectorLayer<VectorSource>, focus: Partial<StartFocus>): void {
   const current = layerFocus.get(layer) ?? {
     chosen: undefined,
@@ -309,7 +308,47 @@ export function setStartFocus(layer: VectorLayer<VectorSource>, focus: Partial<S
   )
     return;
   layerFocus.set(layer, next);
+  focusRevisions.set(layer, (focusRevisions.get(layer) ?? 0) + 1);
   layer.changed();
+}
+
+// What a mark's style draws, by part: the GL layer fades a part that comes or goes, but never a glow.
+export type MarkRole = "shape" | "glow" | "pin" | "mark" | "badge";
+export interface MarkPart {
+  readonly role: MarkRole;
+  readonly style: Style;
+}
+
+// A mark's styles in drawing order, as the layer's style function draws them at `resolution`.
+export function markParts(
+  layer: VectorLayer<VectorSource>,
+  feature: FeatureLike,
+  resolution: number,
+): ReadonlyArray<MarkPart> | undefined {
+  const kind: unknown = feature.get("kind");
+  if (!isKind(kind)) return undefined;
+  nudgeStart(layer, feature, resolution);
+  const parts: Array<MarkPart> = [];
+  const lit = litOf(layer, feature);
+  const pin = pinStyle(layer, feature, lit);
+  if (pin === undefined) {
+    // A chosen objective takes the pins' selection glow over its shape (docs/ui.md §6.13).
+    const glow = glowStyle(layer, feature, lit);
+    if (glow !== undefined) parts.push({ role: "glow", style: glow });
+    parts.push({ role: "shape", style: shapeStyle(layer, feature, kind) });
+  } else {
+    // An area start draws its shape under its pin.
+    if (kind === "area") parts.push({ role: "shape", style: shapeStyle(layer, feature, kind) });
+    const glow = glowStyle(layer, feature, lit);
+    if (glow !== undefined) parts.push({ role: "glow", style: glow });
+    parts.push({ role: "pin", style: pin });
+    const whole = layer.getMapInternal()?.getView().getMaxResolution() ?? Infinity;
+    const mark = resolution * MARK_STEP > whole ? undefined : markStyle(layer, feature);
+    if (mark !== undefined) parts.push({ role: "mark", style: mark });
+  }
+  const level: unknown = feature.get("level");
+  if (isLevel(level)) parts.push({ role: "badge", style: badgeStyle(layer, level) });
+  return parts;
 }
 
 export function createObjectiveLayer(
@@ -324,34 +363,12 @@ export function createObjectiveLayer(
       // Drawn on every frame of a drag or zoom, as the pins are.
       updateWhileInteracting: true,
       style: (feature: FeatureLike, resolution: number): Style | Array<Style> | undefined => {
-        const kind: unknown = feature.get("kind");
-        if (!isKind(kind)) return undefined;
-        nudgeStart(layer, feature, resolution);
-        // An area start draws its shape under its pin.
-        const lit = litOf(layer, feature);
-        const pin = pinStyle(layer, feature, lit);
-        const glow = pin === undefined ? undefined : glowStyle(layer, feature, lit);
-        const pinned = pin === undefined ? [] : glow === undefined ? [pin] : [glow, pin];
-        // A chosen objective takes the pins' selection glow over its shape (docs/ui.md §6.13).
-        const objectiveGlow = pin === undefined ? glowStyle(layer, feature, lit) : undefined;
-        const shapes =
-          pin === undefined
-            ? objectiveGlow === undefined
-              ? [shapeStyle(layer, feature, kind)]
-              : [objectiveGlow, shapeStyle(layer, feature, kind)]
-            : kind === "area"
-              ? [shapeStyle(layer, feature, kind), ...pinned]
-              : pinned;
-        const whole = layer.getMapInternal()?.getView().getMaxResolution() ?? Infinity;
-        const mark =
-          pin === undefined || resolution * MARK_STEP > whole
-            ? undefined
-            : markStyle(layer, feature);
-        const marked = mark === undefined ? shapes : [...shapes, mark];
-        const level: unknown = feature.get("level");
-        if (isLevel(level)) return [...marked, badgeStyle(layer, level)];
-        if (marked.length !== shapes.length) return marked;
-        return shapes.length === 1 ? shapes[0] : shapes;
+        const parts = markParts(layer, feature, resolution);
+        if (parts === undefined) return undefined;
+        const [only] = parts;
+        return parts.length === 1 && only !== undefined
+          ? only.style
+          : parts.map(({ style }) => style);
       },
     },
     0,
@@ -455,6 +472,12 @@ export function markRevision(layer: VectorLayer<VectorSource>): number {
   return markRevisions.get(layer) ?? 0;
 }
 
+// Counts every change to what the marks draw but the view: the marks, their art and tokens, and the
+// chosen, hovered and focused marks.
+export function markLookRevision(layer: VectorLayer<VectorSource>): string {
+  return `${markRevision(layer)}|${focusRevisions.get(layer) ?? 0}`;
+}
+
 // What a mark draws at rest round its point or its area's centre, in CSS px: a start's pin by its
 // ink, its type letter and level badge, or an objective's dot. An area's circle is no mark.
 function markBox(
@@ -517,11 +540,14 @@ const NUDGE_GAP = 2;
 // docs/ui.md §7.2: how many times the new spot is checked again for a group or another start.
 const NUDGE_TRIES = 4;
 
-interface Nudge {
-  readonly key: string;
-  readonly at: Coordinate | undefined;
+// The GL layer works out the zoom steps round the view ahead (gl/quests.ts), so a start keeps the
+// spots of a few resolutions; `last` is the one its geometry draws at.
+const NUDGES_KEPT = 12;
+interface Nudges {
+  readonly spots: Map<string, Coordinate | undefined>;
+  last: Coordinate | undefined;
 }
-const nudges = new WeakMap<FeatureLike, Nudge>();
+const nudges = new WeakMap<FeatureLike, Nudges>();
 
 // The visible pin layers and what the nudges depend on, read once a frame rather than per start.
 interface NudgeFrame {
@@ -574,7 +600,7 @@ function watchNudgeFrames(layer: VectorLayer<VectorSource>): void {
         const at =
           rest !== undefined && nudgeStep(layer, rest) === step
             ? rest
-            : view.getMinResolution() * 2 ** (step / NUDGES_PER_OCTAVE);
+            : nudgeStepResolution(layer, step);
         movingResolutions.set(layer, at);
         return;
       }
@@ -592,7 +618,7 @@ const NUDGES_PER_OCTAVE = 4;
 
 const finestOf = (layer: VectorLayer<VectorSource>) =>
   layer.getMapInternal()?.getView().getMinResolution() ?? 1;
-const nudgeStep = (layer: VectorLayer<VectorSource>, resolution: number) =>
+export const nudgeStep = (layer: VectorLayer<VectorSource>, resolution: number): number =>
   Math.round(NUDGES_PER_OCTAVE * Math.log2(resolution / finestOf(layer)));
 
 // Where a start is drawn when a group lies under it: undefined where it stands at its own point.
@@ -606,12 +632,25 @@ export function nudgeStart(
   const frame = nudgeFrameOf(layer);
   const at = movingResolutions.get(layer) ?? resolution;
   const key = `${at},${frame.key}`;
-  const known = nudges.get(feature);
-  if (known?.key === key) return known.at;
-  const spot = nudgedPoint(layer, feature, at, frame, key);
-  nudges.set(feature, { key, at: spot });
+  let known = nudges.get(feature);
+  if (known === undefined) {
+    known = { spots: new Map(), last: undefined };
+    nudges.set(feature, known);
+  }
+  let spot = known.spots.get(key);
+  if (!known.spots.has(key)) {
+    spot = nudgedPoint(layer, feature, at, frame, key);
+    known.spots.set(key, spot);
+    const [oldest] = known.spots.keys();
+    if (known.spots.size > NUDGES_KEPT && oldest !== undefined) known.spots.delete(oldest);
+  }
+  known.last = spot;
   return spot;
 }
+
+// The resolution a zoom moves the starts aside at in a nudge step.
+export const nudgeStepResolution = (layer: VectorLayer<VectorSource>, step: number): number =>
+  finestOf(layer) * 2 ** (step / NUDGES_PER_OCTAVE);
 
 // What a moved start must keep clear of: a group's ink or another start's mark, round its point.
 interface Obstacle {
