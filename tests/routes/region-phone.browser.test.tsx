@@ -5,7 +5,6 @@ import { Schema } from "effect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { QuestIndex } from "../../src/data/schema.ts";
-import { clusterMembers } from "../../src/map/features.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import i18n from "../../src/i18n/i18n.ts";
@@ -27,7 +26,7 @@ import {
 } from "../open-app.ts";
 import { index } from "../quests/data.ts";
 import { resultOption } from "../search-box.tsx";
-import { watchRegionMap } from "./atlas.ts";
+import { drawnNames, watchRegionMap } from "./atlas.ts";
 
 const FEATURE_FILE = "/data/regions/fixture-land/features.0000000000000000.json";
 const QUEST_FILE = "/data/regions/fixture-land/quests.0123456789abcdef.json";
@@ -581,9 +580,7 @@ test("in the upright sheet names keep clear of the half-height sheet and are pla
   expect(postY).toBeLessThan(sheet.top);
   let named: ReadonlyArray<string> = [];
   olMap.on("postrender", ({ frameState }) => {
-    named =
-      frameState?.declutter?.["place-names"]?.all().flatMap(({ value }) => clusterMembers(value)) ??
-      [];
+    named = drawnNames(olMap, frameState ?? undefined);
   });
   olMap.render();
   await expect.poll(() => named).toContain(POST);

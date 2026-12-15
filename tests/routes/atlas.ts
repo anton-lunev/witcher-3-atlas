@@ -1,4 +1,6 @@
-import OlMap from "ol/Map";
+import OlMap, { type FrameState } from "ol/Map";
+import { clusterMembers } from "../../src/map/features.ts";
+import { glPinsLayer } from "../../src/map/gl/attach.ts";
 import { onTestFinished, vi } from "vitest";
 import { map } from "../open-app.ts";
 
@@ -38,3 +40,15 @@ export const watchRegionMap = () => {
     return region;
   };
 };
+
+// The pins whose names a frame draws: OpenLayers' declutter tree holds the names on its canvas
+// (all of them on the canvas path, the hovered or selected one beside the GL layer), and the GL
+// layer lists the ordinary and fast-travel names it shows.
+export const drawnNames = (olMap: OlMap, frameState: FrameState | undefined): Array<string> => [
+  ...(frameState?.declutter?.["place-names"]?.all().flatMap(({ value }) => clusterMembers(value)) ??
+    []),
+  ...(glPinsLayer(olMap)
+    ?.names()
+    .shown()
+    .map(({ id }) => id) ?? []),
+];
