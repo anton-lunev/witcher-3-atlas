@@ -65,9 +65,9 @@ const limits = {
   home: { js: 370800, css: 19900 },
   about: { js: 324450, css: 19200 },
   index: { js: 326510, css: 19200 },
-  region: { js: 699370, css: 19400 },
-  items: { js: 708640, css: 19400 },
-  bestiary: { js: 703490, css: 19400 },
+  region: { js: 725120, css: 19400 },
+  items: { js: 735420, css: 19400 },
+  bestiary: { js: 729240, css: 19400 },
 } as const satisfies Record<InitialRoute, { js: number; css: number }>;
 
 export function checkBundle(dist: string): Array<string> {

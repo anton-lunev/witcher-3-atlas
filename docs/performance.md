@@ -173,6 +173,46 @@ A second WebGL2 layer, `GlQuestLayer` (`src/map/gl/quests.ts`), draws the quest 
 - **Context loss and fallback.** A lost context unsets `GL_DRAWS_QUESTS`, and OpenLayers draws the marks until the context comes back. A page that fills twice hands the marks to OpenLayers for the map's lifetime. Without WebGL2 or with `?pins=canvas`, no quest layer is made.
 - **Pop-in counter.** The layer hands its draws to the harness's `GlProbe` as the pins' layer does; its fading groups draw with `fade` below 1 and its main buffer masks what fades in or glides, so the counter files a fading mark under `fade`.
 
+**Measured on 2026-12-15** on the real extract (Velen·Novigrad, game build 5.0.0.1145604) with the harness's defaults (4× CPU, Fast 4G, ANGLE D3D11 on an RTX 3080): main (`c8a81eb4`, lane 3 merged) and lane 4 (`330d0f12`) alternating, one run per scenario, three rounds each, medians below. The machine was 31–43% busy (median of runs 33.2–33.6% for both builds). Pop-ins (`popInBare` + `popInUntracked`, with `popInFade` in brackets) come from one extra pass of each build with `PERF_POPIN=1`. `tracked` runs over the objectives of the quest with the most (DB024D36-4E9AE35E-FB098D89-C8E7AB0F), tracked.
+
+|---|---:|---:|---:|---:|---:|---:|
+| pan-low-default | 1231.3 | 630.3 | 13 | 12 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-low-default | 1079.4 | 626.4 | 4 | 3 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pinch-low-default | 1880.2 | 1328.6 | 16 | 6 | 57+31 (fade 0) | 20+8 (fade 29) |
+| wheel-low-default | 2224 | 2004.9 | 37 | 31 | 119+0 (fade 0) | 47+1 (fade 103) |
+| buttons-low-default | 1898.6 | 1806.3 | 46 | 39 | 63+15 (fade 0) | 21+0 (fade 84) |
+| pinch-mid-default | 1511 | 1606.6 | 26 | 26 | 6+0 (fade 0) | 4+0 (fade 0) |
+| wheel-mid-default | 1347.9 | 1446.8 | 20 | 21 | 4+0 (fade 0) | 5+0 (fade 0) |
+| buttons-mid-default | 1934.7 | 1599.2 | 39 | 32 | 17+6 (fade 0) | 5+4 (fade 44) |
+| pan-low-dense | 1285.2 | 722.5 | 11 | 4 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-low-dense | 1272.9 | 850.8 | 6 | 4 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pinch-low-dense | 3647.3 | 2857.6 | 75 | 29 | 66+25 (fade 0) | 11+7 (fade 20) |
+| wheel-low-dense | 4024.6 | 3678.4 | 120 | 102 | 151+7 (fade 0) | 115+0 (fade 144) |
+| buttons-low-dense | 3376.9 | 3239 | 141 | 131 | 62+124 (fade 0) | 35+81 (fade 129) |
+| pinch-mid-dense | 3153.4 | 3162 | 68 | 61 | 10+0 (fade 0) | 8+0 (fade 0) |
+| wheel-mid-dense | 3191.5 | 3247.1 | 92 | 89 | 32+0 (fade 0) | 18+0 (fade 0) |
+| buttons-mid-dense | 3092.7 | 2760.2 | 124 | 102 | 45+10 (fade 0) | 5+3 (fade 77) |
+| pan-mid-tracked | 595.7 | 578.8 | 1 | 2 | 0+0 (fade 0) | 0+0 (fade 0) |
+| fling-mid-tracked | 561.8 | 534.6 | 2 | 2 | 0+0 (fade 0) | 0+0 (fade 0) |
+| pinch-mid-tracked | 1327.3 | 1277.7 | 12 | 12 | 0+1 (fade 2) | 0+1 (fade 2) |
+| wheel-mid-tracked | 1189.8 | 1176.5 | 16 | 16 | 0+0 (fade 2) | 0+0 (fade 2) |
+| buttons-mid-tracked | 1137 | 1107.8 | 13 | 14 | 12+1 (fade 0) | 12+0 (fade 0) |
+
+Pans and throws at the farthest zoom take about half of main's script: the quest marks no longer redraw on OpenLayers' canvas in every frame. Zooms at the farthest zoom cost the same or less; pinch and wheel at the middle zoom with default filters cost 6–7% more script, and the dense ones 0–2%; the builds made in the frames of a zoom are the likely cause. A first measurement made those builds 1.5 views wide either way, about nine times the visible area, and spent about 1 s of buttons-low-dense nudging starts (39% more script than main); a frame build now holds the view and a quarter view more.
+
+Bare pop-ins at zoom, sorted frame by frame (the dumps of `PERF_POPIN_DUMP` and lane 3's sorting by what lay before each hit, one pass of each build over the zooms at the farthest zoom and the dense middle zoom): main has 51, of which 17 are quest starts that appear whole as a zoom crosses a nudge step (lane 3's open bug), 20 tile-fit drift, 13 level badges redrawn in place and one split that ended in one long frame; lane 4 has 13, none a quest mark: 7 pin groups gliding together (83 × 92 sprites converging on one spot), 5 badges redrawn in place with no visible change and one long frame. Frame captures (`PERF_POPIN_SHOTS=1`) of pinch-low-default and wheel-mid-dense on lane 4 show no quest mark appearing: the type marks and indoor quest marks fade (`popInFade`), and the starts glide.
+
+At rest the GL marks match main's within edge pixels, 1440 × 900, `node tools/perf/gl-quest-shots.ts`:
+
+| View | Pixels differing, ratio 1 | Ratio 2 |
+|---|---:|---:|
+| Quest starts, farthest zoom | 415 (0.052%) | 617 (0.019%) |
+| Quest starts, middle zoom | 47 (0.006%) | 95 (0.003%) |
+| Tracked quest's objectives | 53 (0.007%) | 144 (0.005%) |
+| Selected start | 47 (0.006%) | 111 (0.004%) |
+
+The 4× crops of a start, the selected start's glow and a tracked quest's objectives with their level badges show no difference by eye.
+
 **What is left on OpenLayers' canvas.** By layer (`src/map/layer-order.ts`): the base tiles and the mirror layer under them (z −1), the player marker and its label (z 20.75) and the hovered or selected name (z 23, `HIGHLIGHT_LABEL_LAYER_Z`). Lane 5 takes the player marker and label, the hovered or selected name, and routing; the tiles stay with OpenLayers.
 
 ## GL renderer, lanes 1–5
