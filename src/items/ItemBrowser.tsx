@@ -54,6 +54,7 @@ import {
 } from "./browse.ts";
 import { categoryName } from "./category-name.ts";
 import { type CardTotal, CatalogFacts, BrowseRowButton } from "./browse-row.tsx";
+import { AutoLevelChoice } from "./auto-level.ts";
 import { expansionName, qualityName, schoolName } from "./item-words.ts";
 import { type RowWords, distinctionLine, levelText, localizedNames } from "./row-label.ts";
 import { type RowName, rowId, rowNames, tabRows } from "./row-names.ts";
@@ -74,6 +75,7 @@ import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
 const EXPANSIONS: ReadonlyArray<Expansion> = ["base", "hearts-of-stone", "blood-and-wine"];
 const isQuality = Schema.is(QualityChoice);
 const isSource = Schema.is(ItemSource);
+const isAutoLevel = Schema.is(AutoLevelChoice);
 
 // Owned needs the loot file to name the save's items: until it loads the filter waits, and
 // without it the filter can't apply.
@@ -611,6 +613,19 @@ function Tools(props: {
           }}
         />
       )}
+      <BrowseChoice
+        label={t("items.browse.autoLevel")}
+        value={filters.autoLevel ?? "all"}
+        options={[
+          { value: "all", label: t("items.browse.autoLevelAll") },
+          { value: "only", label: t("items.browse.autoLevelOnly") },
+          { value: "fixed", label: t("items.browse.autoLevelFixed") },
+        ]}
+        onChange={(choice) => {
+          const { autoLevel: _, ...rest } = filters;
+          props.onReplace(isAutoLevel(choice) ? { ...rest, autoLevel: choice } : rest);
+        }}
+      />
       <div className="grid grid-cols-2 gap-w3-tools">
         <BrowseChoice
           label={t("items.browse.category")}

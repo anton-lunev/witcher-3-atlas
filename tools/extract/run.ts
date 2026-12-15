@@ -351,6 +351,7 @@ async function buildItems(
     icons,
     details,
     quests: quests.quests,
+    scales: details.browse,
     titles,
     // A quest-placed table is in a container yet given by its quest.
     givers: new Map([

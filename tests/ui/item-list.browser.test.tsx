@@ -23,6 +23,7 @@ import i18n, { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import "../../src/index.css";
+import { AutoLevelCard } from "../../src/items/AutoLevelMark.tsx";
 import { OpenItem } from "../../src/items/open-item.ts";
 import type { SaveSource } from "../../src/saves/progress.ts";
 import { saveChoiceAtom, saveSourceAtom } from "../../src/saves/save-store.ts";
@@ -473,6 +474,9 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   await expect.element(tip.getByText(level(150, 170))).toBeVisible();
   await expect.element(tip.getByText(level(30, 34))).toBeVisible();
   expect(tip.getByText(en.catalog.scalesWithLevel).query()).toBeNull();
+  // The auto-level sentence (docs/ui.md 6.25.2): found, held to its levels.
+  const range = en.items.autoLevel.explainRange.replace("{{from}}", "30").replace("{{to}}", "34");
+  await expect.element(tip.getByText(range)).toBeVisible();
   await userEvent.keyboard("{Escape}");
   // A stat the player's level sets has no number anywhere.
   trigger("Fixture Gloves").element().focus();
@@ -480,6 +484,7 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   const gloves = page.getByRole("dialog", { name: "Fixture Gloves" });
   await expect.element(gloves.getByText("Armor")).toBeVisible();
   await expect.element(gloves.getByText(en.catalog.scalesWithLevel).nth(1)).toBeVisible();
+  await expect.element(gloves.getByText(en.items.autoLevel.explainEverywhere)).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await found.unmount();
   await render(lines(undefined, true));
@@ -491,6 +496,7 @@ test("a level-drawn item shows its ranges, and in a merchant's stock that it sca
   await expect.element(sold.getByText(en.catalog.scalesWithLevel).nth(1)).toBeVisible();
   expect(sold.getByText(level(150, 170)).query()).toBeNull();
   expect(sold.getByText(level(30, 34)).query()).toBeNull();
+  await expect.element(sold.getByText(en.items.autoLevel.explainBought)).toBeVisible();
   await userEvent.keyboard("{Escape}");
 });
 
@@ -746,3 +752,83 @@ test("Manual marks only and the save's own inventory show no marks", async () =>
   unmount();
   localStorage.removeItem("atlas.saveChoice");
 });
+
+test("a single found level reads as one number alongside the buying rule", async () => {
+  await render(
+    <AutoLevelCard
+      detail={{ level: 30, scaling: { where: "merchants" }, stats: [] }}
+      stock={false}
+    />,
+  );
+  await expect
+    .element(page.getByText(en.items.autoLevel.explainSingle.replace("{{level}}", "30")))
+    .toBeVisible();
+});
+
+test("the card uses the definition's bounds even with a wider or missing list range", async () => {
+  const item = loot.items.find((entry) => entry.id === "Fixture Armor")!;
+  for (const span of [{ level: 1, levelMax: 50 }, {}]) {
+    const view = await render(
+      <RegistryContext.Provider value={registry()}>
+        <ItemTip id={item.id} item={item} strings={strings} span={span} secondary />
+      </RegistryContext.Provider>,
+    );
+    const range = en.items.autoLevel.explainRange.replace("{{from}}", "30").replace("{{to}}", "34");
+    await expect.element(page.getByText(range)).toBeVisible();
+    await view.unmount();
+  }
+});
+
+test.each([
+  ["en", 1440, 900],
+  ["ru", 1440, 900],
+  ["en", 390, 844],
+  ["ru", 390, 844],
+] as const)(
+  "a long stock line keeps the framed icon in the row in %s at %i px",
+  async (language, width, height) => {
+    await page.viewport(width, height);
+    await i18n.changeLanguage(language);
+    const name =
+      language === "en"
+        ? "Fixture Greaves of the Northern Kingdoms and the Isles"
+        : "Поножи из Северных королевств и с островов Скеллиге";
+    const labels = Schema.decodeSync(StringsFile)({
+      locale: language,
+      strings: { "9000722": name },
+    });
+    const armor = loot.items.find((item) => item.id === "Fixture Armor")!;
+    try {
+      await render(
+        <RegistryContext.Provider value={registry()}>
+          <div className="w-80">
+            <ItemTipsProvider stock>
+              <ul>
+                {[armor, { ...armor, scales: "range" as const }].map((item) => (
+                  <ItemLine
+                    key={item.scales ?? "plain"}
+                    id={item.id}
+                    item={item}
+                    loot={loot}
+                    strings={labels}
+                    section={item.scales ?? "plain"}
+                  />
+                ))}
+              </ul>
+            </ItemTipsProvider>
+          </div>
+        </RegistryContext.Provider>,
+      );
+      await document.fonts.ready;
+      const [plain, marked] = page.getByRole("listitem").elements();
+      const box = (el: Element) => el.getBoundingClientRect();
+      const icon = marked!.querySelector("svg")!;
+      expect(box(marked!).height).toBe(box(plain!).height);
+      expect(box(icon).width).toBeGreaterThan(0);
+      expect(box(icon.parentElement!).right).toBeLessThanOrEqual(box(marked!).right);
+    } finally {
+      await i18n.changeLanguage("en");
+      await page.viewport(1920, 1080);
+    }
+  },
+);

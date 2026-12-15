@@ -327,10 +327,21 @@ export default interface Resources {
     },
     "items": {
       "account": "An account or platform reward, not found in the game world.",
+      "autoLevel": {
+        "explainBought": "Merchants offer it at your level or up to 2 levels higher.",
+        "explainEverywhere": "Its level depends on yours when you find it. Merchants offer it at your level or up to 2 levels higher.",
+        "explainRange": "When you find it, its required level scales with yours within {{from}}–{{to}}. Merchants offer it at your level or up to 2 levels higher.",
+        "explainSingle": "When found, it requires level {{level}}. Merchants offer it at your level or up to 2 levels higher.",
+        "word": "Auto-level"
+      },
       "browse": {
         "allCategories": "All categories",
         "allExpansions": "All expansions",
         "anyQuality": "Any quality",
+        "autoLevel": "Auto-levelling",
+        "autoLevelAll": "All",
+        "autoLevelFixed": "Fixed level only",
+        "autoLevelOnly": "Only auto-levelling",
         "catalogDetails": "Catalog details: {{name}}",
         "catalogFailed": "The items with no place on the map could not load. Try again later.",
         "catalogLoading": "Loading the items with no place on the map…",

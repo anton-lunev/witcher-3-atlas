@@ -547,6 +547,7 @@ test("an agent reaches every control of the tab and of the set view, each named 
     en.items.browse.expansion,
     en.items.browse.sort,
     en.items.browse.source,
+    en.items.browse.autoLevel,
     en.items.browse.levelFrom,
     en.items.browse.levelTo,
     en.items.browse.showOnMap,
@@ -561,6 +562,11 @@ test("an agent reaches every control of the tab and of the set view, each named 
   await act(en.items.browse.source, "setValue", ["none"]);
   await expect.poll(() => rowNames().length).toBe(0);
   await act(en.items.browse.source, "setValue", ["all"]);
+  await expect.poll(() => rowNames().length).toBe(ROWS_PER_PAGE);
+  // Auto-levelling: no fixture item scales, so "only" lists none and "all" lists them again.
+  await act(en.items.browse.autoLevel, "setValue", ["only"]);
+  await expect.poll(() => rowNames().length).toBe(0);
+  await act(en.items.browse.autoLevel, "setValue", ["all"]);
   await expect.poll(() => rowNames().length).toBe(ROWS_PER_PAGE);
   await act(more, "press");
   await expect.poll(() => rowNames().length).toBe(total);

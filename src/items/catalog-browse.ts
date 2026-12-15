@@ -23,6 +23,7 @@ import {
   matchesLevel,
   matchesQuality,
 } from "./browse.ts";
+import { matchesAutoLevel } from "./auto-level.ts";
 
 // docs/ui.md section 6.25, Source: every item, the items with places on the map (a search row,
 // its own places or a placed diagram's), or the catalogue's items without one.
@@ -45,6 +46,7 @@ export interface CatalogEntry {
   readonly level: number | undefined;
   readonly levelMax: number | undefined;
   readonly setTag: ItemSetTag | undefined;
+  readonly scales: CatalogItem["scales"];
   readonly expansion: Expansion | undefined;
   // Each definition's expansion, undefined for the base game.
   readonly expansions: ReadonlyArray<Expansion | undefined>;
@@ -132,6 +134,11 @@ const entriesOf = memoize((catalog: ItemCatalogFile) => {
       level: low,
       levelMax: high === undefined || high === low ? undefined : high,
       setTag: items.find((item) => item.setTag !== undefined)?.setTag,
+      scales: items.some((item) => item.scales === "everywhere")
+        ? "everywhere"
+        : items.some((item) => item.scales === "range")
+          ? "range"
+          : undefined,
       expansion: first.expansion,
       expansions: single
         ? [first.expansion]
@@ -235,6 +242,7 @@ export function catalogRows(
       return [];
     if (!matchesQuality(entry, filters.quality)) return [];
     if (!matchesLevel(entry, filters.levelFrom, filters.levelTo)) return [];
+    if (!matchesAutoLevel(entry, filters.autoLevel)) return [];
     const name = matchingName(entry.nameStringId);
     if (name === undefined) return [];
     return [{ entry, name }];
