@@ -9,6 +9,7 @@ import VectorSource from "ol/source/Vector";
 import CircleStyle from "ol/style/Circle";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
+import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
 import {
   clusterFeatures,
@@ -17,6 +18,7 @@ import {
   pinInkBox,
   pinsNear,
 } from "../map/features.ts";
+import { prefersReducedMotion } from "../map/motion.ts";
 import { OBJECTIVE_LAYER_Z } from "../map/layer-order.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
@@ -36,6 +38,7 @@ import {
   type RestingBox,
 } from "../map/symbols.ts";
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
+import { SameOriginIcon } from "../map/same-origin-icon.ts";
 import { ZoomFrozenLayer } from "../map/zoom-frozen-layer.ts";
 import type { Marker } from "./model.ts";
 import { TYPE_MARK_KEYS } from "./QuestTypeFilter.tsx";
@@ -323,43 +326,55 @@ export function createObjectiveLayer(
       properties: { overlay: OBJECTIVE_OVERLAY },
       // Drawn on every frame of a drag or zoom, as the pins are.
       updateWhileInteracting: true,
-      style: (feature: FeatureLike, resolution: number): Style | Array<Style> | undefined => {
-        const kind: unknown = feature.get("kind");
-        if (!isKind(kind)) return undefined;
-        nudgeStart(layer, feature, resolution);
-        // An area start draws its shape under its pin.
-        const lit = litOf(layer, feature);
-        const pin = pinStyle(layer, feature, lit);
-        const glow = pin === undefined ? undefined : glowStyle(layer, feature, lit);
-        const pinned = pin === undefined ? [] : glow === undefined ? [pin] : [glow, pin];
-        // A chosen objective takes the pins' selection glow over its shape (docs/ui.md §6.13).
-        const objectiveGlow = pin === undefined ? glowStyle(layer, feature, lit) : undefined;
-        const shapes =
-          pin === undefined
-            ? objectiveGlow === undefined
-              ? [shapeStyle(layer, feature, kind)]
-              : [objectiveGlow, shapeStyle(layer, feature, kind)]
-            : kind === "area"
-              ? [shapeStyle(layer, feature, kind), ...pinned]
-              : pinned;
-        const whole = layer.getMapInternal()?.getView().getMaxResolution() ?? Infinity;
-        const mark =
-          pin === undefined || resolution * MARK_STEP > whole
-            ? undefined
-            : markStyle(layer, feature);
-        const marked = mark === undefined ? shapes : [...shapes, mark];
-        const level: unknown = feature.get("level");
-        if (isLevel(level)) return [...marked, badgeStyle(layer, level)];
-        if (marked.length !== shapes.length) return marked;
-        return shapes.length === 1 ? shapes[0] : shapes;
-      },
+      style: (feature: FeatureLike, resolution: number) =>
+        fadedIn(layer, feature, styleOf(feature, resolution)),
     },
     0,
     (resolution) => nudgeStep(layer, resolution),
   );
+  function styleOf(feature: FeatureLike, resolution: number): Style | Array<Style> | undefined {
+    const kind: unknown = feature.get("kind");
+    if (!isKind(kind)) return undefined;
+    nudgeStart(layer, feature, resolution);
+    // An area start draws its shape under its pin.
+    const lit = litOf(layer, feature);
+    const pin = pinStyle(layer, feature, lit);
+    const glow = pin === undefined ? undefined : glowStyle(layer, feature, lit);
+    const pinned = pin === undefined ? [] : glow === undefined ? [pin] : [glow, pin];
+    // A chosen objective takes the pins' selection glow over its shape (docs/ui.md §6.13).
+    const objectiveGlow = pin === undefined ? glowStyle(layer, feature, lit) : undefined;
+    const shapes =
+      pin === undefined
+        ? objectiveGlow === undefined
+          ? [shapeStyle(layer, feature, kind)]
+          : [objectiveGlow, shapeStyle(layer, feature, kind)]
+        : kind === "area"
+          ? [shapeStyle(layer, feature, kind), ...pinned]
+          : pinned;
+    const whole = layer.getMapInternal()?.getView().getMaxResolution() ?? Infinity;
+    const mark =
+      pin === undefined || resolution * MARK_STEP > whole ? undefined : markStyle(layer, feature);
+    const marked = mark === undefined ? shapes : [...shapes, mark];
+    const level: unknown = feature.get("level");
+    if (isLevel(level)) return [...marked, badgeStyle(layer, level)];
+    if (marked.length !== shapes.length) return marked;
+    return shapes.length === 1 ? shapes[0] : shapes;
+  }
+  // A fade draws again on every frame until its markers are whole.
+  layer.on("postrender", () => {
+    const fading = entering.get(layer);
+    if (fading === undefined) return;
+    const now = Date.now();
+    if (
+      prefersReducedMotion() ||
+      Array.from(fading.values()).every(({ at }) => now - at >= MARKER_FADE_MS)
+    )
+      entering.delete(layer);
+    layer.changed();
+  });
   if (art !== undefined) layerArt.set(layer, art);
   watchNudgeFrames(layer);
-  markerKeys.set(layer, markers.map(markerKey).join(";"));
+  if (markers.length > 0) markerKeys.set(layer, markerSet(markers));
   return layer;
 }
 
@@ -408,15 +423,122 @@ export function setObjectiveMarkers(
   if (source === null) return;
   // The region hands over equal markers on every render; skip clearing and rebuilding when unchanged.
   const key = markers.map(markerKey).join(";");
-  if (markerKeys.get(layer) === key) return;
-  markerKeys.set(layer, key);
+  const before = markerKeys.get(layer);
+  if ((before?.key ?? "") === key) return;
+  const next = markerSet(markers, key);
+  markerKeys.set(layer, next);
+  const features = markers.map(featureOf);
+  // A page's first markers stand at once; an indoor one shown later came with a level change. A
+  // fade under way goes on through the next change, whose features are new.
+  const now = Date.now();
+  const started = new Map<string, number>();
+  for (const { key: was, at } of entering.get(layer)?.values() ?? [])
+    if (now - at < MARKER_FADE_MS) started.set(was, at);
+  const fading = new Map<FeatureLike, { readonly key: string; readonly at: number }>();
+  features.forEach((feature, at) => {
+    const own = next.ids[at];
+    if (own === undefined) return;
+    const since =
+      started.get(own) ??
+      (before !== undefined && markers[at]?.floorId !== undefined && !before.known.has(own)
+        ? now
+        : undefined);
+    if (since !== undefined) fading.set(feature, { key: own, at: since });
+  });
+  if (fading.size > 0) entering.set(layer, fading);
+  else entering.delete(layer);
   // Batch the repaint because OpenLayers emits a change when the new markers are added.
   source.clear(true);
-  source.addFeatures(markers.map(featureOf));
+  source.addFeatures(features);
   marksChanged(layer);
 }
 
-const markerKeys = new WeakMap<VectorLayer<VectorSource>, string>();
+// docs/ui.md, 6.17: a marker a level change shows fades in over the pins' fade time.
+export const MARKER_FADE_MS = 150;
+// Steps of a fade's opacity, so its copies of a style stay few.
+const FADE_STEPS = 8;
+const entering = new WeakMap<
+  VectorLayer<VectorSource>,
+  ReadonlyMap<FeatureLike, { readonly key: string; readonly at: number }>
+>();
+const fadedStyles = new WeakMap<Style, Map<number, Style>>();
+
+function fadedIn(
+  layer: VectorLayer<VectorSource>,
+  feature: FeatureLike,
+  styles: Style | Array<Style> | undefined,
+): Style | Array<Style> | undefined {
+  const fade = entering.get(layer)?.get(feature);
+  if (styles === undefined || fade === undefined) return styles;
+  if (prefersReducedMotion()) {
+    entering.delete(layer);
+    return styles;
+  }
+  const step = Math.ceil((Math.max(0, Date.now() - fade.at) / MARKER_FADE_MS) * FADE_STEPS);
+  if (step >= FADE_STEPS) return styles;
+  return [styles].flat().map((style) => fadedStyle(style, Math.max(step, 1) / FADE_STEPS));
+}
+
+function fadeColour(paint: Fill | Stroke | undefined, alpha: number): void {
+  const colour = paint?.getColor();
+  if (!paint || !(typeof colour === "string" || Array.isArray(colour))) return;
+  const rgba = asArray(colour).slice();
+  rgba[3] = (rgba[3] ?? 1) * alpha;
+  paint.setColor(rgba);
+}
+
+// Icon.clone() would load a canvas icon again by its uid.
+function fadedStyle(style: Style, alpha: number): Style {
+  let copies = fadedStyles.get(style);
+  if (copies === undefined) {
+    copies = new Map();
+    fadedStyles.set(style, copies);
+  }
+  let copy = copies.get(alpha);
+  if (copy === undefined) {
+    const image = style.getImage();
+    const opacity = (image?.getOpacity() ?? 1) * alpha;
+    const faded =
+      image instanceof Icon
+        ? new SameOriginIcon({
+            img: image.getImage(1),
+            size: image.getSize() ?? undefined,
+            anchor: image.getAnchor() ?? undefined,
+            anchorXUnits: "pixels",
+            anchorYUnits: "pixels",
+            scale: image.getScale(),
+            rotation: image.getRotation(),
+            rotateWithView: image.getRotateWithView(),
+            declutterMode: image.getDeclutterMode(),
+            opacity,
+          })
+        : image?.clone();
+    faded?.setOpacity(opacity);
+    const fill = style.getFill()?.clone();
+    const stroke = style.getStroke()?.clone();
+    fadeColour(fill, alpha);
+    fadeColour(stroke, alpha);
+    copy = new Style({
+      geometry: style.getGeometry() ?? undefined,
+      fill,
+      stroke,
+      zIndex: style.getZIndex(),
+      ...(faded === undefined ? {} : { image: faded }),
+    });
+    copies.set(alpha, copy);
+  }
+  return copy;
+}
+
+// A badge or progress change repaints an existing marker without restarting its fade.
+function markerSet(markers: ReadonlyArray<Marker>, key = markers.map(markerKey).join(";")) {
+  const ids = markers.map(({ quest, floorId, source, kind, position, radius }) =>
+    [quest, floorId, source, kind, position.x, position.y, radius].join("|"),
+  );
+  return { key, ids, known: new Set(ids) };
+}
+
+const markerKeys = new WeakMap<VectorLayer<VectorSource>, ReturnType<typeof markerSet>>();
 const markerKey = ({
   quest,
   floorId,

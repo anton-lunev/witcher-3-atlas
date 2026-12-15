@@ -2,20 +2,22 @@ import type { CollectionEvent } from "ol/Collection";
 import type BaseLayer from "ol/layer/Base";
 import type OlMap from "ol/Map";
 import { unByKey } from "ol/Observable";
-import { PIN_OVERLAY } from "../layer-order.ts";
+import { INDOOR_OVERLAY, PIN_OVERLAY } from "../layer-order.ts";
 import { GL_DRAWS_NAMES, GL_DRAWS_PINS, GL_NAME_AT } from "../zoom-frozen-layer.ts";
 import { GlPinsLayer } from "./scene.ts";
 
 // `?pins=canvas` keeps the pins on OpenLayers' canvas, to compare the two paths.
 const wanted = (): boolean => new URLSearchParams(location.search).get("pins") !== "canvas";
 
-// Wait for the first pin layer so other maps never allocate a WebGL context.
+// Wait for the first pin layer or indoor plans so other maps never allocate a WebGL context.
 export function attachGlPins(map: OlMap): () => void {
   if (!wanted()) return () => {};
   let layer: GlPinsLayer | undefined;
   let failed = false;
   const start = (added: BaseLayer) => {
-    if (layer !== undefined || failed || added.get("overlay") !== PIN_OVERLAY) return;
+    const overlay: unknown = added.get("overlay");
+    if (layer !== undefined || failed || (overlay !== PIN_OVERLAY && overlay !== INDOOR_OVERLAY))
+      return;
     try {
       layer = new GlPinsLayer();
     } catch {

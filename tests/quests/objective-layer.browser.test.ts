@@ -7,16 +7,18 @@ import Point from "ol/geom/Point";
 import CircleStyle from "ol/style/Circle";
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
-import { afterEach, expect, test } from "vitest";
-import { ObjectiveId, QuestId, WorldPosition } from "../../src/data/schema.ts";
+import { afterEach, expect, test, vi } from "vitest";
+import { FloorId, ObjectiveId, QuestId, WorldPosition } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import { FOUND_OPACITY } from "../../src/map/pin-symbols.ts";
 import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
 import type { Marker } from "../../src/quests/model.ts";
 import {
   createObjectiveLayer,
+  MARKER_FADE_MS,
   refreshObjectiveTokens,
   setObjectiveArt,
+  setObjectiveMarkers,
   setStartFocus,
   startPinStyle,
 } from "../../src/quests/objective-layer.ts";
@@ -72,6 +74,7 @@ const sorted = (rows: ReadonlyArray<unknown>): ReadonlyArray<unknown> =>
   rows.toSorted((one, other) => (JSON.stringify(one) < JSON.stringify(other) ? -1 : 1));
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.documentElement.style.removeProperty("--w3-quest");
 });
 
@@ -272,4 +275,100 @@ test("a start carries its quest type's letter from the first zoom step in, not a
     expect(icons(whole / 2)).toBe(2);
     map.setLayers([]);
   }
+});
+
+test("a marker a level change shows fades in, and the map draws until it is whole", async () => {
+  const art = await pinArtSet(["QuestAvailable"], [360, 360]);
+  const outdoor = {
+    ...marker("point", false, 0),
+    pin: "QuestAvailable" as const,
+    questType: "main" as const,
+  };
+  const indoor = {
+    ...marker("point", false, 50),
+    floorId: Schema.decodeSync(FloorId)("floor"),
+    pin: "QuestAvailable" as const,
+    questType: "contract" as const,
+  };
+  const layer = createObjectiveLayer([], art);
+  const target = document.createElement("div");
+  target.style.cssText = "width:200px;height:200px";
+  document.body.append(target);
+  const map = new OlMap({
+    target,
+    layers: [layer],
+    view: new View({ center: [25, 0], resolutions: [4, 2, 1], resolution: 1 }),
+  });
+  const images = (x: number) => {
+    const feature = layer
+      .getSource()!
+      .getFeatures()
+      .find((one) => (one.getGeometry() as Point).getCoordinates()[0] === x)!;
+    return [layer.getStyleFunction()?.(feature, 1) ?? []].flat().map((style) => style.getImage());
+  };
+  const opacities = (x: number) => images(x).map((image) => image?.getOpacity());
+  // Where and how big an icon draws, which a faded copy keeps.
+  const placed = (x: number) =>
+    images(x).map((image) =>
+      image instanceof Icon
+        ? [image.getAnchor(), image.getSize(), image.getScale(), image.getDisplacement()]
+        : undefined,
+    );
+  // The first markers a page shows stand at once.
+  setObjectiveMarkers(layer, [outdoor]);
+  expect(opacities(0)).toEqual([1, 1]);
+  setObjectiveMarkers(layer, [outdoor, indoor]);
+  expect(opacities(0)).toEqual([1, 1]);
+  const first = opacities(50);
+  expect(first).toHaveLength(2);
+  expect(first.every((opacity) => opacity !== undefined && opacity < 0.5)).toBe(true);
+  const fading = placed(50);
+  const revision = layer.getRevision();
+  // Another level change during the fade makes new features; the fade goes on, not over again.
+  await new Promise((resolve) => setTimeout(resolve, MARKER_FADE_MS / 2));
+  setObjectiveMarkers(layer, [
+    outdoor,
+    indoor,
+    { ...indoor, position: marker("point", false, 80).position },
+  ]);
+  const half = opacities(50);
+  expect(half.every((opacity) => opacity !== undefined && opacity > 0.25 && opacity < 1)).toBe(
+    true,
+  );
+  expect(opacities(80).every((opacity) => opacity !== undefined && opacity < 0.5)).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, MARKER_FADE_MS + 60));
+  expect(opacities(50)).toEqual([1, 1]);
+  expect(fading).toEqual(placed(50));
+  // Drawn on every frame of the fade, then once more whole.
+  expect(layer.getRevision() - revision).toBeGreaterThan(3);
+  const settled = layer.getRevision();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(layer.getRevision()).toBe(settled);
+  map.setTarget(undefined);
+  target.remove();
+});
+
+test("initial indoor markers, progress and badge changes stay visible and new markers honour reduced motion", () => {
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const indoor = { ...marker("point", false, 0), floorId: Schema.decodeSync(FloorId)("floor") };
+  const layer = createObjectiveLayer([]);
+  const opacity = () => {
+    const feature = layer.getSource()!.getFeatures()[0]!;
+    return [layer.getStyleFunction()?.(feature, 1) ?? []].flat()[0]!.getImage()!.getOpacity();
+  };
+  setObjectiveMarkers(layer, [indoor]);
+  expect(opacity()).toBe(1);
+  setObjectiveMarkers(layer, [{ ...indoor, level: { number: 1, direction: "up" } }]);
+  expect(opacity()).toBe(1);
+  setObjectiveMarkers(layer, []);
+  setObjectiveMarkers(layer, [indoor]);
+  expect(opacity()).toBeLessThan(0.25);
+  now += MARKER_FADE_MS / 2;
+  setObjectiveMarkers(layer, [{ ...indoor, found: true }]);
+  expect(opacity()).toBe(0.5);
+  setObjectiveMarkers(layer, []);
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  setObjectiveMarkers(layer, [indoor]);
+  expect(opacity()).toBe(1);
 });

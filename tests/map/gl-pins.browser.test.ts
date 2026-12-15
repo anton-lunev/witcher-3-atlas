@@ -29,7 +29,7 @@ import { attachGlPins, glPinsLayer } from "../../src/map/gl/attach.ts";
 import { Atlas } from "../../src/map/gl/atlas.ts";
 import { WebGl2Backend } from "../../src/map/gl/webgl2.ts";
 import { whenIdle } from "../../src/map/gl/idle.ts";
-import { BUDGET_BYTES } from "../../src/map/gl/scene.ts";
+import { BUDGET_BYTES, ENTER_FADE_MS } from "../../src/map/gl/scene.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
 import { pinAt } from "../../src/map/selection.ts";
 import { GL_DRAWS_PINS } from "../../src/map/zoom-frozen-layer.ts";
@@ -576,6 +576,8 @@ test("hiding found pins, unloading progress and switching floors update drawing 
   });
   for (const level of [0, 1, 0]) {
     setLayerIndoor(glLayer, { levelOf, shown: new Map([["house", level]]) });
+    // The pin a level shows fades in first.
+    await new Promise((resolve) => setTimeout(resolve, ENTER_FADE_MS + 20));
     check([level === 0 ? a : b]);
   }
 });
