@@ -313,6 +313,7 @@ class PinCluster extends Cluster<PinFeature> {
   private readonly mode: () => ClusterMode;
   readonly dense: boolean;
   private readonly alone: (pin: FeatureLike) => boolean;
+  private readonly orderOf: (pin: FeatureLike) => number;
   private readonly normal = new Map<string | number, Feature>();
   private normalBuilt = false;
   private visibleCache: VisiblePins | undefined;
@@ -371,6 +372,7 @@ class PinCluster extends Cluster<PinFeature> {
     mode: () => ClusterMode,
     dense: boolean,
     alone: (pin: FeatureLike) => boolean,
+    orderOf: (pin: FeatureLike) => number,
   ) {
     super(options);
     // Cluster features are immutable; skip per-feature listeners. Not @api: recheck past ol 10.11.0.
@@ -381,6 +383,7 @@ class PinCluster extends Cluster<PinFeature> {
     this.mode = mode;
     this.dense = dense;
     this.alone = alone;
+    this.orderOf = orderOf;
   }
 
   override changed(): void {
@@ -789,7 +792,13 @@ class PinCluster extends Cluster<PinFeature> {
     const sourceRevision = this.source?.getRevision();
     const cached = this.visibleCache;
     if (cached?.version === version && cached.sourceRevision === sourceRevision) return cached;
-    const sourcePins = this.source?.getFeatures() ?? [];
+    // The source hands pins back in its spatial index's order, which follows what was added and
+    // removed before; data order keeps the groups and their stacking the same on every load.
+    const unordered = this.source?.getFeatures() ?? [];
+    const orders = unordered.map((pin) => this.orderOf(pin));
+    const sourcePins = [...unordered.keys()]
+      .sort((one, other) => (orders[one] ?? 0) - (orders[other] ?? 0))
+      .map((at) => unordered[at]);
     const pins: Array<PinFeature> = [];
     const rawX: Array<number> = [];
     const rawY: Array<number> = [];
@@ -1141,6 +1150,7 @@ export function createFeatureLayer(
       const entry = state.features.get(pin);
       return entry !== undefined && isFastTravel(entry.feature.pinType);
     },
+    orderOf,
   );
   const layer = new ZoomFrozenLayer(
     {

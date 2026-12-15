@@ -18,7 +18,9 @@ import {
   pinInkBox,
   pinsNear,
 } from "../map/features.ts";
+import { easeOut } from "ol/easing";
 import { prefersReducedMotion } from "../map/motion.ts";
+import { GLIDE_MS } from "../map/pin-motion.ts";
 import { OBJECTIVE_LAYER_Z, OBJECTIVE_OVERLAY } from "../map/layer-order.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
@@ -193,6 +195,55 @@ const markPoint = (feature: FeatureLike) => {
   const nudged = nudges.get(feature)?.last;
   return nudged === undefined ? (centreOf(feature) ?? feature.getGeometry()) : new Point(nudged);
 };
+
+interface Glide {
+  readonly from: Coordinate;
+  readonly to: Coordinate;
+  readonly start: number;
+  readonly drawn: Coordinate;
+}
+
+interface Builds {
+  time: number;
+  reduced: boolean | undefined;
+  previous: Map<FeatureLike, Glide>;
+  current: Map<FeatureLike, Glide>;
+  moving: Map<FeatureLike, Coordinate>;
+}
+const layerBuilds = new WeakMap<VectorLayer<VectorSource>, Builds>();
+
+// A large zoom can put the indexed point far outside the hit box of its gliding pin.
+export function glidingStarts(
+  layer: VectorLayer<VectorSource>,
+): ReadonlyMap<FeatureLike, Coordinate> | undefined {
+  return layerBuilds.get(layer)?.moving;
+}
+
+function glideStart(layer: VectorLayer<VectorSource>, feature: FeatureLike): void {
+  const builds = layerBuilds.get(layer);
+  const nudge = nudges.get(feature);
+  if (builds === undefined || nudge === undefined) return;
+  builds.reduced ??= prefersReducedMotion();
+  const own = centreOf(feature) ?? feature.getGeometry();
+  const to = nudge.last ?? (own instanceof Point ? own.getCoordinates() : undefined);
+  if (to === undefined) return;
+  const known = builds.previous.get(feature);
+  // Restart from the last painted frame, even when a slow frame outlasts the glide.
+  const same = known !== undefined && known.to[0] === to[0] && known.to[1] === to[1];
+  const from = same ? known.from : (known?.drawn ?? to);
+  const start = same ? known.start : builds.time;
+  const elapsed = builds.time - start;
+  if (known === undefined || builds.reduced || elapsed >= GLIDE_MS) {
+    builds.current.set(feature, { from: to, to, start: -Infinity, drawn: to });
+    return;
+  }
+  const t = easeOut(Math.max(0, elapsed / GLIDE_MS));
+  const [x = 0, y = 0] = from;
+  const drawn = [x + ((to[0] ?? 0) - x) * t, y + ((to[1] ?? 0) - y) * t];
+  builds.current.set(feature, { from, to, start, drawn });
+  builds.moving.set(feature, drawn);
+  nudge.last = drawn;
+}
 
 function isLevel(level: unknown): level is LevelBadge {
   return typeof level === "object" && level !== null && "number" in level && "direction" in level;
@@ -374,6 +425,7 @@ function styleOf(
 ): Style | Array<Style> | undefined {
   const parts = markParts(layer, feature, resolution);
   if (parts === undefined) return undefined;
+  if (feature.get("source") === "start") glideStart(layer, feature);
   const [only] = parts;
   return parts.length === 1 && only !== undefined ? only.style : parts.map(({ style }) => style);
 }
@@ -395,8 +447,16 @@ export function createObjectiveLayer(
     0,
     (resolution) => nudgeStep(layer, resolution),
   );
-  // A fade draws again on every frame until its markers are whole.
   layer.on("postrender", () => {
+    const builds = layerBuilds.get(layer);
+    // OpenLayers can reuse a replay or build an empty one. Neither calls the style function.
+    if (builds !== undefined && layer.getRenderer()?.replayGroupChanged) {
+      const old = builds.previous;
+      builds.previous = builds.current;
+      old.clear();
+      builds.current = old;
+      if (builds.moving.size > 0) layer.changed();
+    }
     const fading = entering.get(layer);
     if (fading === undefined) return;
     const now = Date.now();
@@ -729,12 +789,27 @@ function watchNudgeFrames(layer: VectorLayer<VectorSource>): void {
     if (key !== "map") return;
     if (listening !== undefined) unByKey(listening);
     movingResolutions.delete(layer);
+    layerBuilds.delete(layer);
     nudgeFrames.delete(layer);
     const map = layer.getMapInternal();
     if (map === null) return;
     let rest: number | undefined;
-    listening = map.on("precompose", () => {
+    listening = map.on("precompose", ({ frameState }) => {
       nudgeFrames.delete(layer);
+      if (layer instanceof ZoomFrozenLayer && layer.drawnByGl()) layerBuilds.delete(layer);
+      else {
+        const builds: Builds = layerBuilds.get(layer) ?? {
+          previous: new Map(),
+          current: new Map(),
+          moving: new Map(),
+          reduced: undefined,
+          time: 0,
+        };
+        builds.reduced = undefined;
+        builds.time = frameState?.time ?? Date.now();
+        builds.moving.clear();
+        layerBuilds.set(layer, builds);
+      }
       const view = map.getView();
       const resolution = view.getResolution();
       if (resolution === undefined) return;

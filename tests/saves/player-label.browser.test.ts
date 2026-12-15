@@ -195,3 +195,19 @@ test("a place name that would meet the player or its label gives way to them", a
   setPlayer(layer, { x: 0, y: 0, yaw: 45 }, arrow, en.save.playerMarker);
   expect(red()).toBeGreaterThan(0);
 });
+
+test("the player draws on the first frame after a save loads or the layer remounts", () => {
+  const { map, layer, ink } = mount();
+  const spot = { x: 0, y: 0, yaw: 0 };
+  map.renderSync();
+  expect(layer.getVisible()).toBe(false);
+  setPlayer(layer, spot, undefined, en.save.playerMarker);
+  expect(ink().bottom).toBeGreaterThan(0);
+  setPlayer(layer, undefined, undefined, en.save.playerMarker);
+  map.renderSync();
+  expect(layer.getVisible()).toBe(false);
+  map.removeLayer(layer);
+  setPlayer(layer, spot, undefined, ru.save.playerMarker);
+  map.addLayer(layer);
+  expect(ink().bottom).toBeGreaterThan(0);
+});

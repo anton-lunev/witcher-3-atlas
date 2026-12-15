@@ -14,6 +14,7 @@ import { indoorAt } from "../../src/interiors/plans.ts";
 import {
   clusterMembers,
   createFeatureLayer,
+  drawnClusters,
   pinInkBox,
   placeRanks,
   refreshLayerTokens,
@@ -1215,6 +1216,23 @@ test("changing the pin list updates group membership and order", async () => {
   expect(groups(layer)).toEqual(["ch", "f", "gab"]);
   await redraw(() => setLayerFeatures(layer, [h]));
   expect(groups(layer)).toEqual(["h"]);
+});
+
+test("pins group and stack in data order, whatever order the source was filled in", async () => {
+  const { layer, redraw } = await mount(DEFAULT, FEATURES);
+  await redraw(() => setLayerGrouping(layer, false));
+  const order = () => drawnClusters(layer).flatMap((cluster) => clusterMembers(cluster));
+  const before = order();
+  // e is a hidden category
+  expect(before).toEqual(FEATURES.map(({ id }) => id).filter((id) => !id.endsWith("/e")));
+  const source = layer.getSource()!.getSource()!;
+  const pins = source.getFeatures();
+  await redraw(() => {
+    source.clear(true);
+    for (const pin of pins.toReversed()) source.addFeature(pin);
+  });
+  expect(source.getFeatures()).not.toEqual(pins);
+  expect(order()).toEqual(before);
 });
 
 test("a drag styles pins ahead once and skips pins behind until the direction reverses", async () => {

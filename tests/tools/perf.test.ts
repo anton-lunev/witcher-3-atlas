@@ -172,3 +172,169 @@ it("reads GL draw ranges and masks, including a fade interrupted by a glide", ()
     vi.unstubAllGlobals();
   }
 });
+
+it("counts a sprite missing for a few frames as a blink by time, not by frame count", () => {
+  const tile = { id: 1, x: 300, y: 200, w: 256, h: 256 };
+  const pin = { x: 200, y: 200, w: 20, h: 20 };
+  const frame = (time: number, sprites: Array<typeof pin>) => ({
+    width: 600,
+    height: 400,
+    time,
+    tiles: [tile],
+    sprites,
+  });
+  const quick = [
+    frame(0, [pin]),
+    ...Array.from({ length: 16 }, (_, at) => frame(8 + at * 8, [])),
+    frame(140, [pin]),
+  ];
+  expect(countPopIns(quick).byKind.blink).toBe(1);
+  const slow = [frame(0, [pin]), frame(16, []), frame(2000, []), frame(2016, [pin])];
+  expect(countPopIns(slow).byKind).toMatchObject({ blink: 0, bare: 1 });
+});
+
+it("follows tiles drawn in clip rects and rounded to a pixel, so pins at rest stay unseen", () => {
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("document", { timeline: { currentTime: 0 } });
+  class Context {
+    readonly canvas = { isConnected: true, width: 800, height: 600 };
+    globalAlpha = 1;
+    getTransform() {
+      return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    }
+    drawImage(..._args: Array<unknown>) {}
+  }
+  vi.stubGlobal("CanvasRenderingContext2D", Context);
+  vi.stubGlobal("HTMLImageElement", class {});
+  vi.stubGlobal("SVGImageElement", class {});
+  vi.stubGlobal("VideoFrame", class {});
+  try {
+    installPopIn();
+    const state = window.__atlasPopIn!;
+    const frames: Frame[] = [];
+    Reflect.set(state, "frames", frames);
+    const context = new Context() as unknown as CanvasRenderingContext2D;
+    const tiles = [0, 1, 2, 3].map(() => ({ width: 512, height: 512 }) as unknown as ImageBitmap);
+    const pin = { width: 20, height: 20 } as unknown as ImageBitmap;
+    for (let step = 0; step < 30; step++) {
+      Reflect.set(document.timeline, "currentTime", step * 16);
+      const scale = 1 + step * 0.013;
+      const at = (value: number, centre: number) => centre + (value - centre) * scale;
+      tiles.forEach((tile, index) => {
+        const left = Math.round(at(-112 + (index % 2) * 512, 400));
+        const top = Math.round(at(-212 + Math.floor(index / 2) * 512, 300));
+        const right = Math.round(at(400 + (index % 2) * 512, 400));
+        const bottom = Math.round(at(300 + Math.floor(index / 2) * 512, 300));
+        // A coarser tile under loading finer ones is drawn in the rects they leave, which change;
+        // some are empty, a zero-width strip at the tile's right edge.
+        const rects =
+          step % 2 === 0
+            ? [
+                [left, top, right, Math.round((top + bottom) / 2)],
+                [right, top, right, bottom],
+              ]
+            : [[Math.round((left + right) / 2), top, right, bottom]];
+        for (const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] of rects) {
+          const sx = 512 / (right - left);
+          const sy = 512 / (bottom - top);
+          context.drawImage(
+            tile,
+            (x0 - left) * sx,
+            (y0 - top) * sy,
+            (x1 - x0) * sx,
+            (y1 - y0) * sy,
+            x0,
+            y0,
+            x1 - x0,
+            y1 - y0,
+          );
+        }
+      });
+      for (const [x, y] of [
+        [100, 100],
+        [700, 500],
+        [150, 520],
+      ] as const)
+        context.drawImage(pin, at(x, 400) - 10, at(y, 300) - 10, 20, 20);
+    }
+    expect(frames).toHaveLength(30);
+    const result = countPopIns(frames);
+    expect(result.compared).toBe(29);
+    expect(result.popIns).toBe(0);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("leaves out sprites drawn fully transparent and files partly transparent ones as fades", () => {
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("document", { timeline: { currentTime: 12 } });
+  class Context {
+    readonly canvas = { isConnected: true, width: 800, height: 600 };
+    globalAlpha = 1;
+    getTransform() {
+      return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    }
+    drawImage(..._args: Array<unknown>) {}
+  }
+  vi.stubGlobal("CanvasRenderingContext2D", Context);
+  vi.stubGlobal("HTMLImageElement", class {});
+  vi.stubGlobal("SVGImageElement", class {});
+  vi.stubGlobal("VideoFrame", class {});
+  try {
+    installPopIn();
+    const state = window.__atlasPopIn!;
+    const frames: Frame[] = [];
+    Reflect.set(state, "frames", frames);
+    const context = new Context() as unknown as CanvasRenderingContext2D;
+    const pin = { width: 20, height: 20 } as unknown as ImageBitmap;
+    for (const alpha of [0, 0.4, 1]) {
+      context.globalAlpha = alpha;
+      context.drawImage(pin, 100 * alpha, 0, 20, 20);
+    }
+    const writer = new SpriteWriter(false);
+    const name = { left: -20, top: -10, width: 40, height: 20, x: 0, y: 0, page: 0, opacity: 1 };
+    writer.push(0, 0, name, 0, 0, 0);
+    writer.push(50, 0, { ...name, opacity: 0 }, 1);
+    writer.push(100, 0, { ...name, opacity: 0.4 }, 2);
+    const buffer = {
+      kind: "static" as const,
+      count: writer.count,
+      bytes: writer.bytes().byteLength,
+    };
+    state.gl!.upload(buffer, writer.bytes());
+    const view = {
+      width: 800,
+      height: 600,
+      centre: [0, 0] as const,
+      pixelRatio: 1,
+      resolution: 1,
+      rotation: 0,
+    };
+    for (const opacity of [0, 0.5])
+      state.gl!.frame(
+        view,
+        [{ buffer, t: 1, opacity, snap: true, count: 1, composite: {} }],
+        0,
+        MASK_FADE,
+        MASK_GLIDE,
+        MASK_HIDDEN,
+      );
+    state.gl!.frame(
+      view,
+      [{ buffer, t: 1, opacity: 1, snap: true, first: 1 }],
+      0,
+      MASK_FADE,
+      MASK_GLIDE,
+      MASK_HIDDEN,
+    );
+    expect(frames[0]?.sprites).toEqual([
+      { x: 50, y: 10, w: 20, h: 20, fading: true },
+      { x: 110, y: 10, w: 20, h: 20 },
+      { x: 400, y: 300, w: 40, h: 20, fading: true },
+      { x: 500, y: 300, w: 40, h: 20, fading: true },
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

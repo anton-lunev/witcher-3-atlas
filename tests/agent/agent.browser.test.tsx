@@ -780,6 +780,45 @@ test("with a phone held sideways an agent uses the side panel's tabs and search,
   await expect.element(field()).not.toBeInTheDocument();
 });
 
+const glCanvases = () =>
+  [...document.querySelectorAll(".ol-layers canvas")].filter(
+    (canvas) => canvas instanceof HTMLCanvasElement && canvas.getContext("webgl2") !== null,
+  ).length;
+
+test("with WebGL2 drawing the map, an agent chooses a pin, its name and a quest and reads them back", async () => {
+  Reflect.set(window, "__atlasGlStats", undefined);
+  onTestFinished(() => {
+    Reflect.deleteProperty(window, "__atlasGlStats");
+  });
+  await openRegion("/fixture-land?x=100&y=50&res=0.5");
+  await expect.poll(glCanvases).toBe(2);
+  const drawn = () => {
+    const stats: unknown = Reflect.get(window, "__atlasGlStats");
+    return typeof stats === "function" ? (stats() as { bytes: number }).bytes : 0;
+  };
+  await expect.poll(drawn).toBeGreaterThan(0);
+  expectNames(en.search.label, en.filters.layers);
+  await act(
+    { ref: en.search.label, action: "setValue", args: ["Crossing"] },
+    { ref: en.search.label, action: "setValue", args: ["Fixture Crossing"] },
+  );
+  await expect.poll(() => param("sel")).toBe(CROSSING);
+  await expect.element(card().getByRole("heading", { name: "Fixture Crossing" })).toBeVisible();
+  expectNames(en.feature.close);
+  await press(en.feature.close);
+  await expect.poll(() => param("sel")).toBeNull();
+  await act(
+    { ref: en.search.label, action: "setValue", args: ["Errand"] },
+    { ref: en.search.label, action: "setValue", args: ["The Fixture Errand"] },
+  );
+  await expect.poll(() => param("quest")).toBe(Q1);
+  await expect
+    .element(questPanel().getByRole("heading", { name: "The Fixture Errand" }))
+    .toBeVisible();
+  expectNames(en.quests.back);
+  expect(glCanvases()).toBe(2);
+});
+
 test("an agent searches for a place and chooses it", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   await act(
