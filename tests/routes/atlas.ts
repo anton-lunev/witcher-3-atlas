@@ -1,6 +1,7 @@
 import OlMap, { type FrameState } from "ol/Map";
 import { clusterMembers } from "../../src/map/features.ts";
 import { glPinsLayer } from "../../src/map/gl/attach.ts";
+import { pinsInExtent, startsInExtent } from "../../src/map/selection.ts";
 import { onTestFinished, vi } from "vitest";
 import { map } from "../open-app.ts";
 
@@ -39,6 +40,16 @@ export const watchRegionMap = () => {
     if (!region) throw new Error("No region map for the current viewport");
     return region;
   };
+};
+
+// What N steps through: the quest starts and pins drawn in the view. A key pressed before they are
+// drawn finds nothing to step to.
+export const drawnStops = (olMap: OlMap): Array<string> => {
+  const extent = olMap.getView().calculateExtent(olMap.getSize());
+  return [
+    ...startsInExtent(olMap, extent).map(({ quest }) => quest),
+    ...pinsInExtent(olMap, extent).map(({ id }) => id),
+  ].toSorted();
 };
 
 // OpenLayers' declutter tree includes only the names left on canvas.

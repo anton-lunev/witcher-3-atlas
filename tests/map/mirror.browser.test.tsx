@@ -85,7 +85,7 @@ const colourAt = (canvas: HTMLCanvasElement, [x, y]: ReadonlyArray<number>) => {
 };
 
 const drawn = async (map: OlMap): Promise<HTMLCanvasElement> => {
-  await expect.poll(() => mirrorOf(map), { timeout: 5000 }).not.toBeNull();
+  await expect.poll(() => mirrorOf(map)).not.toBeNull();
   return mirrorOf(map)!;
 };
 

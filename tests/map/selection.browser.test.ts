@@ -134,6 +134,8 @@ const mount = async ({
   });
   const settled = (): Promise<void> =>
     new Promise<void>((resolve) => map.once("rendercomplete", () => resolve()));
+  // OpenLayers sends its first movestart and moveend with the second frame, whenever that comes.
+  const firstMove = new Promise<void>((resolve) => map.once("moveend", () => resolve()));
   await settled();
   const log: Array<string> = [];
   // the cluster card's requests, apart from the log: "hover:ab", "hover:none", "pin:ab", "pin:none"
@@ -226,6 +228,7 @@ const mount = async ({
     detach,
     pins,
     settled,
+    firstMove,
     map,
   };
 };
@@ -337,9 +340,10 @@ test("hovering an entrance asks only for its name: nothing opens and nothing is 
 
 const stack = [feature("one", "NoticeBoard", 100, 100), feature("two", "PlayerStash", 100, 100)];
 const pinStackCard = async () => {
-  const { view, cards, tap } = await mount({ features: stack });
-  // The first moveend can still be on its way, and a moving map closes the card.
-  await wait(300);
+  const { view, cards, tap, map, firstMove } = await mount({ features: stack });
+  // A moving map closes the card, and the map's first move is still to come.
+  map.render();
+  await firstMove;
   cards.length = 0;
   tap(100, 100);
   await expect.poll(() => cards).toEqual(["pin:onetwo"]);

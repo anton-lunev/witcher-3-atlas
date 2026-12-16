@@ -708,7 +708,7 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
   await press(en.save.link);
   await expect.element(settings.getByRole("button", { name: en.save.unlink })).toBeVisible();
   // Latest save (follow) reads the newest save that decodes.
-  await expect.poll(() => Effect.runPromise(readSaveSource), { timeout: 10_000 }).toBeDefined();
+  await expect.poll(() => Effect.runPromise(readSaveSource)).toBeDefined();
   const picker = () => onPage().find((entry) => entry.label === en.save.picker);
   await expect.poll(() => picker()?.items?.length).toBe(4);
   // Latest names the save it resolves to.

@@ -20,6 +20,7 @@ import {
   use,
   useDeferredValue,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -373,6 +374,18 @@ export function SearchBox({
     ],
   }));
   const shownRows = groups.flatMap(({ rows }) => rows.map(({ row }) => row));
+  // Enter can arrive before the deferred query or its worker results. Only that query may use it.
+  const answered = query === deferredQuery && matched !== undefined;
+  const enterWaits = useRef(false);
+  const chooseWaiting = useEffectEvent(() => {
+    if (!enterWaits.current) return;
+    enterWaits.current = false;
+    const first = shownRows[0];
+    if (first !== undefined) choose(first);
+  });
+  useEffect(() => {
+    if (answered) chooseWaiting();
+  }, [answered]);
   // What the lists reach: a group's rows past the limit are only counted in its note.
   const count = results.reduce((sum, [, , rows]) => sum + Math.min(rows.length, EXPANDED_LIMIT), 0);
   const shown = open && groups.length > 0 && typed;
@@ -586,6 +599,7 @@ export function SearchBox({
           details.cancel();
           return;
         }
+        enterWaits.current = false;
         if (details.source === "agent") {
           setStatusDismissed(false);
           if (index !== undefined) void agentChoice(text, index);
@@ -644,11 +658,19 @@ export function SearchBox({
             setStatusDismissed(false);
           }}
           onBlur={() => {
+            enterWaits.current = false;
             setStatusDismissed(true);
             setOpen(false);
           }}
           onKeyDown={(event) => {
+            if (event.key === "Enter" && typed && !answered) {
+              // Safari can send the confirming Enter after compositionend with keyCode 229.
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+              enterWaits.current = true;
+              return;
+            }
             if (!isDismissKey(event.nativeEvent)) return;
+            enterWaits.current = false;
             if (query === "" && !shown) return;
             event.stopPropagation();
             setQuery("");

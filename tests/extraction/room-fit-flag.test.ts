@@ -56,47 +56,43 @@ const furnishedRoom = (x: number) => {
   });
 };
 
-test(
-  "only --room-fit reports conflicting furniture for a Toussaint room",
-  { timeout: 60_000 },
-  async () => {
-    const world = "levels/bob/bob.w2w";
-    const resource = (path: string, bytes: Uint8Array) => ({
-      bundle: "startup.bundle",
-      path,
-      bytes,
-      compression: 0 as const,
-    });
-    const gameRoot = fixtureGame(undefined, [
-      tilesPart,
-      {
-        resources: [
-          resource("game/world.w2am", areaFile([areaRecord(1, "AN_FixtureLand", world)])),
-          resource(world, emptyResource(WORLD_CLASS)),
-          resource("rooms/a.w2ent", furnishedRoom(1)),
-          resource("rooms/b.w2ent", furnishedRoom(2)),
-        ],
-        textures: [],
-        strings: [],
-      },
-    ]);
-    const collisions = async (flags: ReadonlyArray<string>) => {
-      const out = emptyDir();
-      await command(["--game-root", gameRoot, "--out", out, ...flags]);
-      return loadAtlas(out).coverage.unresolved.filter(
-        ({ kind }) => kind === "interior-furniture-guid",
-      );
-    };
-    expect(await collisions([])).toEqual([]);
-    expect(await collisions(["--room-fit"])).toEqual([
-      {
-        kind: "interior-furniture-guid",
-        reference: "templates",
-        reason: expect.stringContaining("1 area GUIDs"),
-      },
-    ]);
-  },
-);
+test("only --room-fit reports conflicting furniture for a Toussaint room", async () => {
+  const world = "levels/bob/bob.w2w";
+  const resource = (path: string, bytes: Uint8Array) => ({
+    bundle: "startup.bundle",
+    path,
+    bytes,
+    compression: 0 as const,
+  });
+  const gameRoot = fixtureGame(undefined, [
+    tilesPart,
+    {
+      resources: [
+        resource("game/world.w2am", areaFile([areaRecord(1, "AN_FixtureLand", world)])),
+        resource(world, emptyResource(WORLD_CLASS)),
+        resource("rooms/a.w2ent", furnishedRoom(1)),
+        resource("rooms/b.w2ent", furnishedRoom(2)),
+      ],
+      textures: [],
+      strings: [],
+    },
+  ]);
+  const collisions = async (flags: ReadonlyArray<string>) => {
+    const out = emptyDir();
+    await command(["--game-root", gameRoot, "--out", out, ...flags]);
+    return loadAtlas(out).coverage.unresolved.filter(
+      ({ kind }) => kind === "interior-furniture-guid",
+    );
+  };
+  expect(await collisions([])).toEqual([]);
+  expect(await collisions(["--room-fit"])).toEqual([
+    {
+      kind: "interior-furniture-guid",
+      reference: "templates",
+      reason: expect.stringContaining("1 area GUIDs"),
+    },
+  ]);
+});
 
 test("--help lists --room-fit", async () => {
   const lines: Array<string> = [];

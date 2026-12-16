@@ -412,16 +412,14 @@ test(
     await settings().getByRole("button", { name: en.save.link }).click();
     await expect.element(settings().getByRole("button", { name: en.save.unlink })).toBeVisible();
     await userEvent.keyboard("{Escape}");
-    await expect.element(chip().getByText(en.save.notRead), { timeout: 10_000 }).toBeVisible();
+    await expect.element(chip().getByText(en.save.notRead)).toBeVisible();
     await openSettings();
     await userEvent.upload(
       saveInput(),
       new File([new Uint8Array(writeSave(FIXTURE_SAVE))], "QuickSave_good.sav"),
     );
     await expect
-      .element(settings().getByText(fill(en.save.synced, { when: "now" }), { exact: false }), {
-        timeout: 10_000,
-      })
+      .element(settings().getByText(fill(en.save.synced, { when: "now" }), { exact: false }))
       .toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect.element(chip().getByText(fill(en.save.synced, { when: "now" }))).toBeVisible();
@@ -742,9 +740,7 @@ test("importing a save sends nothing over the network", { timeout: 45_000 }, asy
   performance.clearResourceTimings();
   await upload("QuickSave_fixture.sav");
   await expect
-    .poll(() => Effect.runPromise(readSaveSource).then((source) => source?.label.file), {
-      timeout: 10_000,
-    })
+    .poll(() => Effect.runPromise(readSaveSource).then((source) => source?.label.file))
     .toBe("QuickSave_fixture.sav");
   await expect
     .element(settings().getByText(fill(en.save.synced, { when: "now" }), { exact: false }))

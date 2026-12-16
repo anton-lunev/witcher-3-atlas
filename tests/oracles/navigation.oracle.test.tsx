@@ -9,6 +9,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { MapInteractions } from "../../src/map/MapInteractions.tsx";
 import { CATALOG_FILES, CROSSING, DOOR, FILES, PLACES, param, prepare } from "../agent/fixture.ts";
 import { answerArtImages, artIndexFiles, quiet, serve, urlOf } from "../browser.ts";
+import { drawnStops, watchRegionMap } from "../routes/atlas.ts";
 import { featureJson } from "../builders.ts";
 import { card, historyIndex, inOpenMap, map, openApp, restoreUrl, row } from "../open-app.ts";
 import { Q1, Q2, index } from "../quests/data.ts";
@@ -258,6 +259,7 @@ test("an open quest's linked start frames once without waiting for unrelated pin
 test.each(["link", "keyboard", "click"])(
   "a multi-start card keeps the chosen floor after a level change via %s",
   async (via) => {
+    const regionMap = watchRegionMap();
     const { entry, ...art } = artIndexFiles(["QuestAvailable"], []);
     const outdoor = quests.quests[0]!;
     serve({
@@ -275,7 +277,7 @@ test.each(["link", "keyboard", "click"])(
     answerArtImages();
     await visit(via === "link" ? "start=" + Q1 + "&floor=house.2" : room + "&floor=house.2");
     await expect.element(levels()).toBeVisible();
-    if (via !== "link") await quiet();
+    if (via !== "link") await expect.poll(() => drawnStops(regionMap())).toContain(Q1);
     if (via === "keyboard") {
       map().element().focus();
       await userEvent.keyboard("n");

@@ -35,7 +35,7 @@ import {
 import { resultOption } from "../search-box.tsx";
 import { param, CROSSING } from "../agent/fixture.ts";
 import { index as quests } from "../quests/data.ts";
-import { ATLAS } from "./atlas.ts";
+import { ATLAS, watchRegionMap } from "./atlas.ts";
 
 const UPSTAIRS = "fixture-land/RoadSign/fixture_upstairs";
 const GATE = "fixture-land/Entrance/fixture_sewer_gate";
@@ -517,7 +517,7 @@ test("an indoor pin chosen while its building is not drawn keeps its level for w
   await expect.poll(() => param("sel")).toBe(UPSTAIRS);
   // The fly inside writes its camera when it lands; a camera from elsewhere before that (this
   // test's) stops it, as Back does.
-  await expect.poll(() => param("x"), { timeout: 3000 }).not.toBe("0");
+  await expect.poll(() => param("x")).not.toBe("0");
   await quiet();
   expect(param("floor")).toBe("house.2");
   await router.navigate({
@@ -582,7 +582,7 @@ test("a plan an entrance drew hides when a place outside it is selected, and Bac
   await chooseCrossing();
   // The move to the crossing writes its camera when it lands; Back before that would land it on
   // the entrance's entry, as a player's Back mid-move does.
-  await expect.poll(() => param("x"), { timeout: 3000 }).not.toBe(atMouth);
+  await expect.poll(() => param("x")).not.toBe(atMouth);
   expect(param("floor")).toBeNull();
   await expect.element(planDrawn()).not.toBeInTheDocument();
   // Clearing replaces the entry, so Back returns to the entrance's: its selection and its plan.
@@ -642,6 +642,7 @@ test("a plan whose level the player chose stays when the selection is cleared", 
 });
 
 test("a deselected plan stays hidden while the view is on it and returns after the view leaves it", async () => {
+  const regionMap = watchRegionMap();
   const { router } = await open("/fixture-land?x=100&y=50&res=4");
   await chooseMouth();
   await card().getByRole("button", { name: en.feature.close, exact: true }).click();
@@ -651,17 +652,31 @@ test("a deselected plan stays hidden while the view is on it and returns after t
   await userEvent.keyboard("{ArrowLeft}");
   await quiet();
   await expect.element(planDrawn()).not.toBeInTheDocument();
-  const move = (res: number) =>
-    router.navigate({
+  // The plan's choice is kept or forgotten on the map's moveend, so each move waits for the one at
+  // its centre; the view clamps the resolution.
+  const move = async (res: number) => {
+    const atlas = regionMap();
+    const view = atlas.getView();
+    const landed = new Promise<void>((resolve) => {
+      const moved = () => {
+        const [x, y] = view.getCenter() ?? [];
+        if (view.getAnimating() || x !== -80 || y !== -100) return;
+        atlas.un("moveend", moved);
+        resolve();
+      };
+      atlas.on("moveend", moved);
+    });
+    await router.navigate({
       to: "/$region",
       params: { region: "fixture-land" },
       search: (prev) => ({ ...prev, x: -80, y: -100, res }),
       state: (prev) => prev,
       replace: true,
     });
+    await landed;
+  };
   // Zooming out past the cave limit forgets the choice, so the next visit shows the plan.
   await move(4);
-  await quiet();
   await move(0.5);
   await expect.element(planDrawn()).toBeVisible();
 });

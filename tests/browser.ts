@@ -191,10 +191,7 @@ export const fill = (text: string, values: Readonly<Record<string, string | numb
 /** Waits long enough for a late frame, request or navigation to show up. */
 export const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300));
 
-/**
- * Waits until `element`'s top reads the same twice, 50 ms apart: a sheet that reports its snap point
- * while it still settles has come to rest. A loaded run takes longer than the poll's default second.
- */
+// A sheet can report its snap point while it is still settling.
 export const atRest = async (element: Element): Promise<void> => {
   let last = Number.NaN;
   await expect
@@ -208,7 +205,7 @@ export const atRest = async (element: Element): Promise<void> => {
         last = top;
         return still;
       },
-      { interval: 50, timeout: 5000 },
+      { interval: 50 },
     )
     .toBe(true);
 };

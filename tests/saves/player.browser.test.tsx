@@ -30,10 +30,6 @@ afterEach(async () => {
   await page.viewport(1920, 1080);
 });
 
-// A snapshot goes through IndexedDB and the decoder worker before Follow flies the camera there,
-// which a loaded run stretches past the poll's default second.
-const FOLLOWED = { timeout: 10_000 };
-
 // The noninteractive overview can add its layer after the player map.
 const regionMap = (): OlMap =>
   (added.mock.contexts as OlMap[]).findLast((map) => map.getInteractions().getLength() > 0)!;
@@ -53,9 +49,7 @@ const follow = () => page.getByRole("button", { name: en.save.followPlayer });
 
 test("the marker sits on the player, turned by the save's yaw as the game's map turns it", async () => {
   await openWithPlayer();
-  await expect
-    .poll(() => marker()?.getGeometry()?.getCoordinates(), FOLLOWED)
-    .toEqual([PLAYER.x, PLAYER.y]);
+  await expect.poll(() => marker()?.getGeometry()?.getCoordinates()).toEqual([PLAYER.x, PLAYER.y]);
   const style = marker()?.getStyle();
   const image = style instanceof Style ? style.getImage() : undefined;
   // A yaw of 90 faces west: the game draws its pin at -yaw, clockwise.
@@ -79,7 +73,7 @@ test("the marker remeasures the label when a pending map font arrives", async ()
   try {
     await storeSave();
     await openRegion("/fixture-land?x=0&y=0&res=1");
-    await expect.poll(font, FOLLOWED).toContain("monospace");
+    await expect.poll(font).toContain("monospace");
   } finally {
     root.style.removeProperty("--font-w3");
     loaded();
@@ -97,35 +91,33 @@ test("the marker waits for the game's Player art, so no stand-in shows first", a
   const answer = holdFile(fetched, symbols);
   await storeSave();
   await openApp("/fixture-land?x=0&y=0&res=1");
-  await expect.poll(() => playerLayer(), FOLLOWED).toBeDefined();
+  await expect.poll(() => playerLayer()).toBeDefined();
   await quiet();
   expect(marker()).toBeUndefined();
   // A failed file settles it: the stand-in triangle then shows.
   answer(new Response("no", { status: 404 }));
-  await expect
-    .poll(() => marker()?.getGeometry()?.getCoordinates(), FOLLOWED)
-    .toEqual([PLAYER.x, PLAYER.y]);
+  await expect.poll(() => marker()?.getGeometry()?.getCoordinates()).toEqual([PLAYER.x, PLAYER.y]);
 });
 
 test("a world the atlas doesn't map draws no marker and offers no Follow player", async () => {
   const { region: _, ...unplaced } = saveSource().player;
   await openWithPlayer();
-  await expect.poll(marker, FOLLOWED).toBeDefined();
+  await expect.poll(marker).toBeDefined();
   await expect.element(follow()).toBeVisible();
   await storeSave(saveSource({ syncedAt: 2, player: unplaced }));
   await expect.element(follow()).not.toBeInTheDocument();
-  await expect.poll(marker, FOLLOWED).toBeUndefined();
+  await expect.poll(marker).toBeUndefined();
   expect(playerLayer()).toBeDefined();
 });
 
 test("Manual marks only hides the marker", async () => {
   await openWithPlayer();
-  await expect.poll(marker, FOLLOWED).toBeDefined();
+  await expect.poll(marker).toBeDefined();
   const picker = page.getByRole("combobox", { name: en.save.pickerCompact });
   await picker.click();
   await page.getByRole("option", { name: en.save.manualOnly }).click();
   await expect.element(picker).toHaveTextContent(en.save.manualOnly);
-  await expect.poll(marker, FOLLOWED).toBeUndefined();
+  await expect.poll(marker).toBeUndefined();
 });
 
 test("Follow player centres the map, the zoom buttons keep it, and a pan turns it off", async () => {
@@ -133,9 +125,7 @@ test("Follow player centres the map, the zoom buttons keep it, and a pan turns i
   await openRegion("/fixture-land?x=0&y=0&res=0.25");
   await expect.element(follow()).toHaveAttribute("aria-pressed", "false");
   await follow().click();
-  await expect
-    .poll(() => [param("x"), param("y")], FOLLOWED)
-    .toEqual([String(PLAYER.x), String(PLAYER.y)]);
+  await expect.poll(() => [param("x"), param("y")]).toEqual([String(PLAYER.x), String(PLAYER.y)]);
   expect(localStorage.getItem("atlas.followPlayer")).toBe("true");
   // Zoomed in already: Follow only centres.
   expect(param("res")).toBe("0.25");
@@ -152,7 +142,7 @@ test("Follow player centres the map, the zoom buttons keep it, and a pan turns i
   expect(below).toBeGreaterThan(0);
   // A zoom about the centre leaves the player in the middle.
   zoomBy(regionMap().getView(), 1);
-  await expect.poll(() => param("res"), FOLLOWED).not.toBe("0.25");
+  await expect.poll(() => param("res")).not.toBe("0.25");
   await quiet();
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
   expect(label()?.getOffsetX()).toBe(across);
@@ -171,9 +161,7 @@ test("the first follow from the whole region zooms in to a middle level, never t
   const view = regionMap().getView();
   expect(view.getZoom()).toBe(0);
   await follow().click();
-  await expect
-    .poll(() => [param("x"), param("y")], FOLLOWED)
-    .toEqual([String(PLAYER.x), String(PLAYER.y)]);
+  await expect.poll(() => [param("x"), param("y")]).toEqual([String(PLAYER.x), String(PLAYER.y)]);
   await quiet();
   expect(view.getZoom()).toBe(2);
   expect(view.getZoom()).toBeLessThan(view.getMaxZoom());
@@ -189,9 +177,9 @@ test("the first follow from the whole region zooms in to a middle level, never t
 test("a new snapshot moves a following map, and a selection stops it", async () => {
   localStorage.setItem("atlas.followPlayer", "true");
   await openWithPlayer();
-  await expect.poll(() => param("x"), FOLLOWED).toBe(String(PLAYER.x));
+  await expect.poll(() => param("x")).toBe(String(PLAYER.x));
   await storeSave(saveSource({ syncedAt: 2, player: { ...saveSource().player, x: -60, y: 10 } }));
-  await expect.poll(() => [param("x"), param("y")], FOLLOWED).toEqual(["-60", "10"]);
+  await expect.poll(() => [param("x"), param("y")]).toEqual(["-60", "10"]);
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
   const url = new URL(location.href);
   url.searchParams.set("sel", "fixture-land/RoadSign/fixture_crossing");
@@ -209,15 +197,11 @@ test("a following map switches to the region the player is in", async () => {
   );
   const before = historyIndex();
   await openApp("/fixture-land?x=0&y=0&res=1");
-  await expect.poll(() => location.pathname, FOLLOWED).toBe("/other-land");
+  await expect.poll(() => location.pathname).toBe("/other-land");
   // The switch replaces the entry: Back doesn't return to a region Follow left.
   expect(historyIndex()).toBe(before);
-  await expect
-    .poll(() => [param("x"), param("y")], FOLLOWED)
-    .toEqual([String(PLAYER.x), String(PLAYER.y)]);
-  await expect
-    .poll(() => marker()?.getGeometry()?.getCoordinates(), FOLLOWED)
-    .toEqual([PLAYER.x, PLAYER.y]);
+  await expect.poll(() => [param("x"), param("y")]).toEqual([String(PLAYER.x), String(PLAYER.y)]);
+  await expect.poll(() => marker()?.getGeometry()?.getCoordinates()).toEqual([PLAYER.x, PLAYER.y]);
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -247,8 +231,8 @@ test("on a phone Follow puts the player in the map above the sheet, not under it
   const ends = restingMoveEnds();
   await storeSave(saveSource({ syncedAt: 2 }));
   // The raised sheet covers the lower half; the window's middle is at its top edge.
-  await expect.poll(() => playerPixel()[1], FOLLOWED).toBeLessThan(innerHeight / 2 - 100);
-  await expect.poll(() => ends.value, FOLLOWED).toBeGreaterThan(0);
+  await expect.poll(() => playerPixel()[1]).toBeLessThan(innerHeight / 2 - 100);
+  await expect.poll(() => ends.value).toBeGreaterThan(0);
   expect(playerPixel()[1]).toBeGreaterThan(0);
   expect(localStorage.getItem("atlas.followPlayer")).toBe("true");
 });
@@ -260,7 +244,7 @@ test("in a landscape phone Follow stays on and puts the player clear of the cont
   // Turned on once the page has settled: the side layout resizes the map while it opens.
   const ends = restingMoveEnds();
   await follow().click();
-  await expect.poll(() => ends.value, FOLLOWED).toBeGreaterThan(0);
+  await expect.poll(() => ends.value).toBeGreaterThan(0);
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
   const box = overMap();
   const [x = 0, y = 0] = playerPixel();

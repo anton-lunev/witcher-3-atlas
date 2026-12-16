@@ -44,7 +44,7 @@ class AtlasSequencer extends BaseSequencer {
     return files.filter((_, index) => shards[index] === shard.index - 1);
   }
 }
-// Main-thread and frame budgets that miss on a loaded machine; these run alone, one after
+// Main-thread, frame and delay budgets that miss on a loaded machine; these run alone, one after
 // another, after the rest (about 25 s). Storage needs no such care: see tests/setup/fresh-storage.ts.
 const TIMING = [
   "tests/data/full-size-manifests.browser.test.ts",
@@ -54,6 +54,7 @@ const TIMING = [
   "tests/map/glide-draw.browser.test.ts",
   "tests/map/pin-motion.browser.test.ts",
   "tests/quests/objective-layer.browser.test.ts",
+  "tests/ui/card-hover-speed.browser.test.tsx",
 ];
 const browserProject = (
   name: string,
@@ -118,7 +119,11 @@ const browserProject = (
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
   test: {
     name,
-    setupFiles: ["./tests/setup/ui-sdk-strict.ts", "./tests/setup/fresh-storage.ts"],
+    setupFiles: [
+      "./tests/setup/ui-sdk-strict.ts",
+      "./tests/setup/fresh-storage.ts",
+      ...(alone ? [] : ["./tests/setup/poll-deadline.ts"]),
+    ],
     include,
     exclude,
     ...(alone ? { fileParallelism: false, sequence: { groupOrder: TIMING_GROUP } } : {}),
@@ -155,9 +160,9 @@ export default defineConfig({
           isolate: false,
           // Oracles runs a second campaign alongside fixedSeeds. Keep it repeatable and replayable.
           env: { ORACLE_SEED: process.env["ORACLE_SEED"] ?? "5307" },
-          // The extractor and validator tests take 0.1 to 0.8 s alone, but run beside Chromium
-          // projects on the same cores; a loaded run stretches them past the default 5 s.
-          testTimeout: 30_000,
+          // A hang guard, not a speed check: the extractor tests only compute, and beside Chromium
+          // projects on a busy machine one took 43 s that takes 4 s alone.
+          testTimeout: 120_000,
           include: ["tests/**/*.test.ts"],
           exclude: ["tests/**/*.browser.test.ts"],
         },

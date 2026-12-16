@@ -305,7 +305,9 @@ export function ItemPopover(props: {
       collisionPadding={8}
       {...(listed && open === "hover"
         ? { initialFocus: "none", finalFocus: "none" }
-        : { initialFocus: SCROLL_BOX })}
+        : // A press after the hover preview leaves the open card's return target where focus
+          // was when the preview opened; the press belongs to the trigger.
+          { initialFocus: SCROLL_BOX, finalFocus: () => trigger.current })}
       className={`z-50 flex max-h-[calc(100dvh-1rem)] max-w-[min(var(--available-width),calc(100vw-2rem))] flex-col text-w3-body w3-type-counter ${layout} ${paired ? "" : "w3-frame w3-glass p-3"} ${props.tips ? "" : "data-[side=top]:max-h-(--available-height) data-[side=bottom]:max-h-(--available-height)"}`}
     >
       {besides ? (

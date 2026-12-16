@@ -74,9 +74,7 @@ const answerImages = (fails: (url: string) => boolean): Array<string> => {
   return requested;
 };
 
-// Every set waits on several fetches and picture decodes, 0.1 s a set alone, which a loaded test
-// run stretches past the poll's default second and, over a test's three sets, the default 5 s.
-const DECODED = { timeout: 10_000 };
+// A loaded run can stretch three sets of fetches and picture decodes past the browser test timeout.
 vi.setConfig({ testTimeout: 30_000 });
 
 const registry = AtomRegistry.make();
@@ -88,7 +86,7 @@ afterEach(() => {
 const loaded = async (ratio: number): Promise<PinArtSet | undefined> => {
   const atom = pinArtAtom(REGION, ratio);
   registry.mount(atom);
-  await expect.poll(() => AsyncResult.isSuccess(registry.get(atom)), DECODED).toBe(true);
+  await expect.poll(() => AsyncResult.isSuccess(registry.get(atom))).toBe(true);
   return AsyncResult.getOrThrow(registry.get(atom));
 };
 
@@ -157,17 +155,15 @@ test("while a ratio change's new files load, the pins keep the old set", async (
     initialProps: 1,
     wrapper,
   });
-  await expect.poll(() => result.current, DECODED).toBeDefined();
+  await expect.poll(() => result.current).toBeDefined();
   const first = result.current;
   // From here on, every picture finishes decoding only once released.
   vi.spyOn(HTMLImageElement.prototype, "decode").mockReturnValue(until);
   await rerender(2);
-  await expect
-    .poll(() => requested, DECODED)
-    .toContain("/data/pins/RoadSign-map-2.0000000000000000.svg");
+  await expect.poll(() => requested).toContain("/data/pins/RoadSign-map-2.0000000000000000.svg");
   expect(result.current).toBe(first);
   release();
-  await expect.poll(() => result.current, DECODED).not.toBe(first);
+  await expect.poll(() => result.current).not.toBe(first);
   expect(result.current?.images.get("RoadSign")).not.toBe(first?.images.get("RoadSign"));
 });
 
