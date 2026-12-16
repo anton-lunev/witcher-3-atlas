@@ -595,3 +595,13 @@ Found 2026-12-16 by full runs at 12 and 14 workers, some with extra busy threads
 - **Keys pressed before the map could answer them.** N steps through the quest starts and pins drawn in view, and the region-quests and navigation-oracle tests pressed it once the page looked quiet, sometimes before the cluster sources had drawn anything. They now wait until the stops they step through are drawn. `region-phone` measured the controls while the sheet was still settling (43.99998 px); it measures once the sheet is at rest.
 - **A closed tab's lock request outlived `close()`.** `progress.spec` releases its held progress lock once the other tab is closed. Under load Chromium dropped the closed tab's queued request seconds later (6–31 ms idle, 4–25 s with eight workers and sixteen busy threads), so the lock went to the closed tab and the open tab's write waited past the 5 s expectation. The mark was never lost. The test now waits for the queue to hold no other tab's request before it releases.
 - **The unit project's timeout is a hang guard.** The extractor tests only compute; beside Chromium projects on a busy machine one took 43 s that takes 4 s alone. The unit `testTimeout` is 120 s, and the 30 and 60 s overrides are gone.
+
+Full runs after the fixes, each with four extra busy threads on the 16-thread machine and no other worktree's suite running:
+
+| Workers | Runs in a row | Failures | Wall time |
+| ------: | ------------: | -------: | --------- |
+| 12 | 4 | 0 | 151–158 s |
+| 10 | 3 | 0 | 156–158 s |
+
+Two cold runs at 2 workers, with `node_modules/.vite/vitest` removed first, passed too. Vite's dependency log reported that its first scan found every dependency in all three browser projects, so a "Frame was detached" seen once on a cold cache did not come back. The bestiary "northwest fit" failure reported from a run beside other suites did not come back in 20 repeats with sixteen busy threads.
+`full-size-manifests`, in the `timing` project, missed its main-thread budgets in one early run at 12 workers with busy threads beside it, and in another lane while other suites ran; it passed in all seven runs above, so its budgets stay.
