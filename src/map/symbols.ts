@@ -64,6 +64,10 @@ const SELECTED_Z = 1;
 // docs/ui.md section 7.2: a hovered pin shows the selection glow at this strength.
 export const HOVER_GLOW_OPACITY = 0.5;
 
+// The styles that draw a group's count, which a glide's landing cross-fades (docs/ui.md 7.2).
+const COUNT_STYLES = new WeakSet<Style>();
+export const carriesCount = (style: Style): boolean => COUNT_STYLES.has(style);
+
 const fontOf = (size: number, tokens: MapTokens): string =>
   `400 ${size * tokens.fontScale}px ${tokens.font}`;
 
@@ -466,15 +470,19 @@ export class PinStyles {
           pinType === undefined ? undefined : this.symbolStyles(pinType, selected, hovered, found);
         if (symbol === undefined || base === undefined) {
           const badge = this.badgeStyles(this.badge(count), selected, hovered, found);
+          const [disc] = (Array.isArray(badge) ? badge : [badge]).slice(-1);
+          if (disc !== undefined) COUNT_STYLES.add(disc);
           return this.withTick(badge, undefined, selected || hovered, found);
         }
         const above = countBoxAbove(symbol.viewBox[1], this.pixelRatio);
         const text = formatNumber(count, this.language());
         const ticked = this.withTick(base, pinType, selected || hovered, found);
-        return [
-          ...(Array.isArray(ticked) ? ticked : [ticked]),
-          this.style(countSprite(above, text, this.tokens, this.pixelRatio), selected || hovered),
-        ];
+        const label = this.style(
+          countSprite(above, text, this.tokens, this.pixelRatio),
+          selected || hovered,
+        );
+        COUNT_STYLES.add(label);
+        return [...(Array.isArray(ticked) ? ticked : [ticked]), label];
       },
     );
   }

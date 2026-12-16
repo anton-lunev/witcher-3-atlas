@@ -2281,6 +2281,7 @@ function RegionPage(): ReactNode {
           {features === undefined ? null : (
             <FeatureLayer
               features={mapPins}
+              stack="map"
               regionPins={features}
               filters={filters}
               selected={mapSelection(search.sel, mapPins, gwent, filters, features)}
@@ -2293,6 +2294,7 @@ function RegionPage(): ReactNode {
           {catalog.herbPins.length === 0 ? null : (
             <FeatureLayer
               features={catalog.herbPins}
+              stack="herbs"
               filters={DEFAULT_FILTERS}
               selected={search.sel}
               art={art}
@@ -2304,6 +2306,7 @@ function RegionPage(): ReactNode {
           {catalog.extraContainers.length === 0 ? null : (
             <FeatureLayer
               features={catalog.extraContainers}
+              stack="containers"
               filters={ownSwitchFilters(filters.hiddenExpansions)}
               selected={search.sel}
               art={art}
@@ -2315,6 +2318,7 @@ function RegionPage(): ReactNode {
           {monsters.pins.length === 0 ? null : (
             <FeatureLayer
               features={monsters.pins}
+              stack="monsters"
               filters={ownSwitchFilters(filters.hiddenExpansions)}
               selected={search.sel}
               art={monsterArt}
@@ -2325,6 +2329,7 @@ function RegionPage(): ReactNode {
           {monsters.selectionPins.length === 0 ? null : (
             <FeatureLayer
               features={monsters.selectionPins}
+              stack="monsterPick"
               filters={EVERY_PIN}
               selected={search.sel}
               art={monsterArt}
@@ -2335,6 +2340,7 @@ function RegionPage(): ReactNode {
           {catalog.selectionPins.length === 0 ? null : (
             <FeatureLayer
               features={catalog.selectionPins}
+              stack="catalogPick"
               filters={filters}
               selected={search.sel}
               art={art}
@@ -2352,7 +2358,7 @@ function RegionPage(): ReactNode {
               labels={catalog.herbLabels}
               indoor={monsterId === undefined ? indoor.pins : NO_INDOOR}
               forceGrouping
-              highlight
+              stack="highlight"
             />
           )}
           {quests === undefined ? null : (

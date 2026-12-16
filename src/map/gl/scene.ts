@@ -12,6 +12,8 @@ import type ImageStyle from "ol/style/Image";
 import type Style from "ol/style/Style";
 import ViewHint from "ol/ViewHint";
 import { markMilestone } from "../../lib/milestones.ts";
+import { prefersReducedMotion } from "../motion.ts";
+import { carriesCount } from "../symbols.ts";
 import { planScene } from "../../interiors/overlay.ts";
 import {
   canvasArtEpoch,
@@ -42,7 +44,7 @@ import {
   INDOOR_OVERLAY,
   PIN_OVERLAY,
 } from "../layer-order.ts";
-import { glideProgress, type PinMotion } from "../pin-motion.ts";
+import { GLIDE_MS, glideProgress, type PinMotion } from "../pin-motion.ts";
 import { GL_DRAWS_NAMES, GL_DRAWS_PINS, ZoomFrozenLayer } from "../zoom-frozen-layer.ts";
 import { Atlas } from "./atlas.ts";
 import {
@@ -59,7 +61,7 @@ import {
   type ViewUniforms,
 } from "./backend.ts";
 import { whenIdle } from "./idle.ts";
-import { GlNames } from "./names.ts";
+import { GlNames, NAME_FADE_MS } from "./names.ts";
 import { LineWriter, SpriteWriter, type Template } from "./instances.ts";
 import { PlanPictures, type PlanStats } from "./plans.ts";
 import { Templates } from "./templates.ts";
@@ -116,6 +118,21 @@ interface GlideBuilt {
   // One byte per owner of `list`: MASK_GLIDE for the clusters that show once the glide lands.
   readonly flags: Uint8Array;
   badges: Badges | undefined;
+  // The counts of groups whose count the glide changes: the old one fading out, the new one in.
+  readonly countsOut: GpuBuffer | undefined;
+  readonly countsIn: GpuBuffer | undefined;
+}
+
+// The groups a glide joined, for the 150 ms after it lands: drawn apart from their list, with the
+// counts that glided in fading out under their own count fading in (docs/ui.md 7.2).
+interface Landing {
+  readonly list: ReadonlyArray<FeatureLike>;
+  readonly key: string;
+  readonly at: number;
+  readonly owners: ReadonlyArray<number>;
+  readonly base: GpuBuffer | undefined;
+  readonly old: GpuBuffer | undefined;
+  readonly fresh: GpuBuffer | undefined;
 }
 
 interface Small {
@@ -131,7 +148,9 @@ interface Entry {
   readonly glides: Map<Glides, GlideBuilt>;
   mask: GpuMask;
   glideMask?: { mask: GpuMask; of: Entering; glides: Glides };
-  masked: { list: unknown; glides: unknown; hovered: unknown; entering: unknown } | undefined;
+  masked:
+    | { list: unknown; glides: unknown; hovered: unknown; entering: unknown; landing: unknown }
+    | undefined;
   // The clusters of a list made only of pins a level change showed, while they fade in.
   entered:
     | {
@@ -145,6 +164,9 @@ interface Entry {
   // What the last frame drew, which eviction keeps.
   shown: Built | undefined;
   gliding: GlideBuilt | undefined;
+  // The glide drawn last frame, and the landing that followed it.
+  glided: { readonly motion: PinMotion; readonly list: ReadonlyArray<FeatureLike> } | undefined;
+  landing: Landing | undefined;
 }
 
 interface Made {
@@ -498,6 +520,8 @@ export class GlPinsLayer extends Layer {
         lines: undefined,
         shown: undefined,
         gliding: undefined,
+        glided: undefined,
+        landing: undefined,
       };
       this.#entries.set(layer, entry);
     }
@@ -509,13 +533,21 @@ export class GlPinsLayer extends Layer {
     for (const glide of entry.glides.values()) this.#drop(glide);
     if (entry.hover !== undefined) this.#free(entry.hover.buffer);
     if (entry.lines !== undefined) this.#free(entry.lines.buffer);
+    this.#dropLanding(entry);
     this.#backend.deleteMask(entry.mask);
     if (entry.glideMask) this.#backend.deleteMask(entry.glideMask.mask);
     this.#entries.delete(entry.layer);
   }
 
-  #drop(made: { readonly buffer: GpuBuffer; badges: Badges | undefined }): void {
+  #drop(made: {
+    readonly buffer: GpuBuffer;
+    badges: Badges | undefined;
+    readonly countsOut?: GpuBuffer | undefined;
+    readonly countsIn?: GpuBuffer | undefined;
+  }): void {
     this.#free(made.buffer);
+    if (made.countsOut !== undefined) this.#free(made.countsOut);
+    if (made.countsIn !== undefined) this.#free(made.countsIn);
     if (made.badges !== undefined) this.#free(made.badges.buffer);
     made.badges = undefined;
   }
@@ -615,23 +647,27 @@ export class GlPinsLayer extends Layer {
     if (entering === undefined) entry.entered = undefined;
     else frameState.animate = true;
     const entered = entering === undefined ? undefined : this.#entered(entry, list, entering);
-    const masked = glide !== undefined || at >= 0 || (entered?.size ?? 0) > 0;
+    const landing = this.#landing(entry, motion, list, key, frameState.time);
+    const masked =
+      glide !== undefined || at >= 0 || (entered?.size ?? 0) > 0 || landing !== undefined;
     const known = entry.masked;
     if (
       masked &&
       (known?.list !== list ||
         known.glides !== glide?.glides ||
         known.hovered !== hovered ||
-        known.entering !== entering)
+        known.entering !== entering ||
+        known.landing !== landing)
     ) {
       let flags = glide?.flags;
-      if (at >= 0 || entered?.size) {
+      if (at >= 0 || entered?.size || landing !== undefined) {
         flags = flags === undefined ? padded(list.length) : flags.slice();
         for (const [owner, flag] of entered ?? []) if (flags[owner] === 0) flags[owner] = flag;
+        for (const owner of landing?.owners ?? []) flags[owner] = MASK_HIDDEN;
         if (at >= 0) flags[at] = MASK_HIDDEN;
       }
       this.#backend.writeMask(entry.mask, flags ?? padded(list.length));
-      entry.masked = { list, glides: glide?.glides, hovered, entering };
+      entry.masked = { list, glides: glide?.glides, hovered, entering, landing };
     }
     const t = motion === undefined ? 1 : glideProgress(motion, frameState.time);
     const fade =
@@ -671,6 +707,18 @@ export class GlPinsLayer extends Layer {
               count: range.count,
             });
     }
+    if (landing !== undefined) {
+      frameState.animate = true;
+      const into = Math.min(1, Math.max(0, (frameState.time - landing.at) / NAME_FADE_MS));
+      const draw = { t: 1, opacity, composite, snap: !moving };
+      // The new count covers the old at full strength by half time, so the label never thins.
+      for (const [buffer, fade] of [
+        [landing.base, 1],
+        [landing.old, Math.min(1, 2 * (1 - into))],
+        [landing.fresh, Math.min(1, 2 * into)],
+      ] as const)
+        if (buffer !== undefined) draws.push({ buffer, ...draw, fade });
+    }
     const hover =
       at >= 0 && hovered !== undefined && !motion?.hidden.has(hovered)
         ? this.#hover(entry, hovered, `${key}|${layerBadgeVersion(layer)}`)
@@ -689,6 +737,12 @@ export class GlPinsLayer extends Layer {
       const mask = entering && this.#glideMask(entry, glide.glides, entering);
       const draw = { t, opacity, snap: false, mask, fade };
       draws.push({ buffer: glide.buffer, ...draw });
+      // Over the glide, the new count covers the old at full strength by half time.
+      const into = Math.min(1, Math.max(0, (frameState.time - (motion?.start ?? 0)) / GLIDE_MS));
+      if (glide.countsOut !== undefined)
+        draws.push({ buffer: glide.countsOut, ...draw, fade: fade * Math.min(1, 2 * (1 - into)) });
+      if (glide.countsIn !== undefined)
+        draws.push({ buffer: glide.countsIn, ...draw, fade: fade * Math.min(1, 2 * into) });
       const moved = this.#glideBadges(entry, glide);
       if (moved !== undefined) draws.push({ buffer: moved.buffer, ...draw });
     } else if (entry.glideMask) {
@@ -696,6 +750,97 @@ export class GlPinsLayer extends Layer {
       delete entry.glideMask;
     }
     return built.buffer.count;
+  }
+
+  // The landing a glide that ended last frame starts, held for NAME_FADE_MS.
+  #landing(
+    entry: Entry,
+    motion: PinMotion | undefined,
+    list: ReadonlyArray<FeatureLike>,
+    key: string,
+    time: number,
+  ): Landing | undefined {
+    if (motion !== undefined) {
+      entry.glided = { motion, list };
+      this.#dropLanding(entry);
+      return undefined;
+    }
+    const glided = entry.glided;
+    entry.glided = undefined;
+    if (glided !== undefined && glided.list === list && !prefersReducedMotion()) {
+      this.#dropLanding(entry);
+      entry.landing = this.#makeLanding(entry, glided.motion, list, key, time);
+    }
+    const landing = entry.landing;
+    if (
+      landing !== undefined &&
+      (landing.list !== list || landing.key !== key || time - landing.at >= NAME_FADE_MS)
+    ) {
+      this.#dropLanding(entry);
+      return undefined;
+    }
+    return landing;
+  }
+
+  // The groups the glide hid that no glide drew as themselves, which so show a count only now.
+  #makeLanding(
+    entry: Entry,
+    motion: PinMotion,
+    list: ReadonlyArray<FeatureLike>,
+    key: string,
+    at: number,
+  ): Landing | undefined {
+    const { layer } = entry;
+    const drawnAs = new Set<FeatureLike>(motion.glides.map(({ feature }) => feature));
+    const arriving = new Map<string, Array<FeatureLike>>();
+    for (const { feature, to } of motion.glides) {
+      const spot = `${to[0]},${to[1]}`;
+      const known = arriving.get(spot);
+      if (known === undefined) arriving.set(spot, [feature]);
+      else known.push(feature);
+    }
+    const sorted = (feature: FeatureLike) =>
+      stylesOf(unbadgedStyles(layer, feature)).toSorted((one, other) => zOf(one) - zOf(other));
+    const base = new SpriteWriter(false, 16);
+    const old = new SpriteWriter(false, 16);
+    const fresh = new SpriteWriter(false, 16);
+    const owners: Array<number> = [];
+    const push = (writer: SpriteWriter, style: Style, x: number, y: number) => {
+      const image = style.getImage();
+      const t = image === null ? undefined : this.#template(image);
+      if (t !== undefined) writer.push(x, y, t, 0);
+    };
+    list.forEach((cluster, owner) => {
+      if (!motion.hidden.has(cluster) || drawnAs.has(cluster)) return;
+      const spot = pointOf(cluster);
+      const styles = sorted(cluster);
+      if (spot === undefined || !styles.some(carriesCount)) return;
+      const [x, y] = spot;
+      owners.push(owner);
+      for (const style of styles) push(carriesCount(style) ? fresh : base, style, x, y);
+      for (const ghost of arriving.get(`${x},${y}`) ?? [])
+        for (const style of sorted(ghost)) if (carriesCount(style)) push(old, style, x, y);
+    });
+    if (owners.length === 0) return undefined;
+    const upload = (writer: SpriteWriter) =>
+      writer.count === 0 ? undefined : this.#upload("static", writer.bytes(), writer.count);
+    return {
+      list,
+      key,
+      at,
+      owners,
+      base: upload(base),
+      old: upload(old),
+      fresh: upload(fresh),
+    };
+  }
+
+  #dropLanding(entry: Entry): void {
+    const landing = entry.landing;
+    if (landing === undefined) return;
+    for (const buffer of [landing.base, landing.old, landing.fresh])
+      if (buffer !== undefined) this.#free(buffer);
+    entry.landing = undefined;
   }
 
   #glideMask(entry: Entry, glides: Glides, entering: Entering): GpuMask {
@@ -826,20 +971,32 @@ export class GlPinsLayer extends Layer {
     from: number | undefined,
   ): Gradual<GlideBuilt> {
     const writer = new SpriteWriter(true);
+    const countsOut = new SpriteWriter(true, 16);
+    const countsIn = new SpriteWriter(true, 16);
+    const sorted = (feature: FeatureLike) =>
+      stylesOf(unbadgedStyles(entry.layer, feature)).toSorted(
+        (one, other) => zOf(one) - zOf(other),
+      );
     for (let index = 0; index < motion.glides.length; index++) {
       if (index % SLICE_ITEMS === SLICE_ITEMS - 1) yield;
       const glide = motion.glides[index];
       if (glide === undefined) continue;
       const [fromX = 0, fromY = 0] = glide.from;
       const [toX = 0, toY = 0] = glide.to;
-      const styles = stylesOf(unbadgedStyles(entry.layer, glide.feature)).toSorted(
-        (one, other) => zOf(one) - zOf(other),
-      );
-      for (const style of styles) {
+      const push = (into: SpriteWriter, style: Style) => {
         const image = style.getImage();
         const t = image === null ? undefined : this.#template(image);
-        if (t !== undefined) writer.push(toX, toY, t, index, fromX, fromY);
-      }
+        if (t !== undefined) into.push(toX, toY, t, index, fromX, fromY);
+      };
+      const styles = sorted(glide.feature);
+      // A group whose count differs from the one its pins left cross-fades the two on its way.
+      const was = glide.was === undefined ? [] : sorted(glide.was).filter(carriesCount);
+      const counts = styles.filter(carriesCount);
+      const changed =
+        glide.was !== undefined &&
+        (was.length !== counts.length || counts.some((style, at) => style !== was[at]));
+      for (const style of styles) push(changed && carriesCount(style) ? countsIn : writer, style);
+      if (changed) for (const style of was) push(countsOut, style);
     }
     const flags = padded(list.length);
     for (let index = 0; index < list.length; index++) {
@@ -857,6 +1014,12 @@ export class GlPinsLayer extends Layer {
       buffer: this.#upload("glide", bytes, writer.count),
       flags,
       badges: undefined,
+      countsOut:
+        countsOut.count === 0
+          ? undefined
+          : this.#upload("glide", countsOut.bytes(), countsOut.count),
+      countsIn:
+        countsIn.count === 0 ? undefined : this.#upload("glide", countsIn.bytes(), countsIn.count),
     };
     entry.glides.set(motion.glides, made);
     return made;

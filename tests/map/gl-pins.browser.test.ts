@@ -29,6 +29,7 @@ import { attachGlPins, glPinsLayer } from "../../src/map/gl/attach.ts";
 import { Atlas } from "../../src/map/gl/atlas.ts";
 import { WebGl2Backend } from "../../src/map/gl/webgl2.ts";
 import { whenIdle } from "../../src/map/gl/idle.ts";
+import { NAME_FADE_MS } from "../../src/map/gl/names.ts";
 import { BUDGET_BYTES, ENTER_FADE_MS } from "../../src/map/gl/scene.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
 import { pinAt } from "../../src/map/selection.ts";
@@ -711,4 +712,89 @@ test("a throw exposes already drawn pins without an upload or a blank frame", as
   }
   view.endInteraction(0);
   expect(uploads).not.toHaveBeenCalled();
+});
+
+// docs/ui.md 7.2: the count a joined group shows only once its pins land fades in over the names'
+// fade, from the first frame after the landing; at rest and under reduced motion it stands at once.
+test.each([false, true])(
+  "a group's count cross-fades in when a glide lands (reduced motion %s)",
+  async (reduced) => {
+    const art = await pinArtSet(["NoticeBoard"]);
+    const layer = createFeatureLayer(
+      [-12, 12].map((x) => feature(String(x), "NoticeBoard", x, 0)),
+      DEFAULT,
+      art,
+    );
+    setLayerSplitResolution(layer, 0.5);
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const { map, target } = mount([layer], true, 0.5);
+    glPinsLayer(map)?.flushAhead();
+    map.getView().setResolution(2);
+    map.renderSync();
+    now += 1;
+    const start = now;
+    map.renderSync();
+    expect(pinClusterSource(layer)?.motion?.glides).toHaveLength(2);
+    if (reduced)
+      vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    now = start + GLIDE_MS;
+    const landed = pixels(map, target);
+    expect(pinClusterSource(layer)?.motion).toBeUndefined();
+    now = start + GLIDE_MS + NAME_FADE_MS / 4;
+    const early = pixels(map, target);
+    now = start + GLIDE_MS + NAME_FADE_MS;
+    const rest = pixels(map, target);
+    now += 1000;
+    expect(differing(pixels(map, target), rest)).toBe(0);
+    if (reduced) {
+      expect(differing(landed, rest)).toBe(0);
+      return;
+    }
+    expect(differing(landed, rest)).toBeGreaterThan(20);
+    const distance = (one: Uint8ClampedArray, other: Uint8ClampedArray) =>
+      one.reduce((total, v, i) => total + Math.abs(v - other[i]!), 0);
+    expect(distance(early, rest)).toBeGreaterThan(0);
+    expect(distance(early, rest)).toBeLessThan(distance(landed, rest) * 0.75);
+    // The pin under the count stays whole throughout: only the count's own pixels change.
+    expect(Math.abs(inked(landed) - inked(rest))).toBeLessThan(differing(landed, rest) + 1);
+  },
+);
+
+// docs/ui.md 7.2: a group that splits keeps showing the count it had as its parts set off, and
+// each part's own count fades in over the glide.
+test("a split group's count cross-fades over the glide", async () => {
+  const art = await pinArtSet(["NoticeBoard"]);
+  const layer = createFeatureLayer(
+    [
+      feature("a", "NoticeBoard", -2, -15),
+      feature("b", "NoticeBoard", 2, -15),
+      feature("c", "NoticeBoard", 0, 30),
+    ],
+    DEFAULT,
+    art,
+  );
+  setLayerSplitResolution(layer, 0.25);
+  let now = 1_000_000;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const { map, target } = mount([layer], true, 2);
+  glPinsLayer(map)?.flushAhead();
+  expect(drawnClusters(layer)).toHaveLength(1);
+  const rest = pixels(map, target);
+  map.getView().setResolution(0.5);
+  const start = pixels(map, target);
+  expect(pinClusterSource(layer)?.motion?.glides.length).toBeGreaterThan(0);
+  now += 1;
+  pixels(map, target);
+  now += GLIDE_MS / 2;
+  const halfway = pixels(map, target);
+  now += GLIDE_MS;
+  const landed = pixels(map, target);
+  expect(drawnClusters(layer)).toHaveLength(2);
+  // Both parts set off from the old group's spot, the view's centre: in the count's box above the
+  // pin the old count still shows and the new one not yet; below it the glide draws unsnapped.
+  const box = (data: Uint8ClampedArray) => data.slice(0, 140 * SIZE * 4);
+  expect(differing(box(start), box(rest))).toBe(0);
+  expect(differing(halfway, rest)).toBeGreaterThan(0);
+  expect(differing(landed, rest)).toBeGreaterThan(0);
 });
