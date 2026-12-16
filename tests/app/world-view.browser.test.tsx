@@ -162,6 +162,8 @@ beforeEach(async () => {
   recordImages();
   localStorage.removeItem("atlas.progress");
   await page.viewport(1920, 1080);
+  // The pointer stays where an earlier test left it: on a hub, that hub's card opens by itself.
+  await userEvent.hover(document.documentElement, { position: { x: 2, y: 2 } });
 });
 afterEach(async () => {
   vi.restoreAllMocks();
