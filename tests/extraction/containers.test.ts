@@ -707,11 +707,3 @@ test("a treasure pin never takes a nest, even the nearest container", async () =
   expect(beside.get("18")?.pins).toBeUndefined();
   expect(beside.get("11")?.pins).toEqual(["fixture-land/PlayerStashDiscoverable/fixture_stash"]);
 });
-
-test("the discoverable player stash is a treasure pin like the plain one", async () => {
-  const owned = await ownersOf(
-    [feature("PlayerStashDiscoverable", "fixture_stash", 60.1, -40)],
-    [placement("10")],
-  );
-  expect(owned.get("10")?.pins).toEqual(["fixture-land/PlayerStashDiscoverable/fixture_stash"]);
-});

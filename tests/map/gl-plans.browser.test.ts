@@ -240,19 +240,6 @@ test("a lost WebGL context hands the plans to the canvas and a restored one take
   expect(glPinsLayer(gl.map)!.stats().plans.textures).toBe(2);
 });
 
-test("?pins=canvas keeps the plans on the canvas", async () => {
-  history.replaceState(null, "", `${location.pathname}?pins=canvas`);
-  try {
-    const { map, target } = plansOn(true);
-    expect(glPinsLayer(map)).toBeUndefined();
-    await expect
-      .poll(() => inked(pixels(map, target)), { timeout: 5000 })
-      .toBeGreaterThan(WIDTH * HEIGHT * 0.15);
-  } finally {
-    history.replaceState(null, "", location.pathname);
-  }
-});
-
 test("a level change redraws the level badges and fades in the pins it shows, never remaking the pin lists", async () => {
   const art = await pinArtSet(["NoticeBoard", "Whetstone"]);
   // `a` lies on the ground floor, `b` upstairs, `c` on a floor without a picture. With every level

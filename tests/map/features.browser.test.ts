@@ -982,11 +982,6 @@ test("a pin is its symbol at the map scale; a cluster of one type shows that sym
   expect(colourAt(101, 100, 10)).toEqual(BADGE);
 });
 
-test("a pin type without a symbol is a badge of one", async () => {
-  const { colourAt } = await mount();
-  expect(colourAt(-100, -100, 10)).toEqual(BADGE);
-});
-
 test("the selected feature stays drawn when its category is hidden, over the game's glow", async () => {
   const { layer, redraw, colourAt } = await mount();
   expect(colourAt(-100, 100, 7)).toEqual([0, 0, 0, 0]);

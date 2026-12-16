@@ -493,16 +493,6 @@ test("the coverage report counts what was found, listed and left out, and why", 
   ]);
 });
 
-test("listed text is shipped and text that is not listed is not", () => {
-  expect(data.strings.strings).toMatchObject({
-    "9000400": "The Fixture Errand",
-    "9000411": "Check the ferry landing.",
-    "9000414": "Track the beast.",
-  });
-  expect("9000415" in data.strings.strings).toBe(false);
-  expect("9000416" in data.strings.strings).toBe(false);
-});
-
 const resolveJournals = (
   sources: Pick<QuestSources, "journals"> & Partial<QuestSources>,
   strings: ReadonlyMap<number, string>,

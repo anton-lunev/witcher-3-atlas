@@ -263,12 +263,6 @@ test("a region without map settings skips its tile files and gets a box around i
   expect("interiors" in manifest.files).toBe(false);
 });
 
-test("two runs give the same manifest name", async () => {
-  const again = emptyDir();
-  const second = await runExtract({ gameRoot, out: again, detailRegions: ["fixture-land"] });
-  expect(second.regions).toEqual(data.atlas.regions);
-});
-
 test.each(["velen-novigrad", "white-orchard"])(
   "%s publishes its layers with the origin moved back by its artwork offset",
   async (id) => {

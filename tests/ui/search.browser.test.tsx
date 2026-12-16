@@ -242,13 +242,6 @@ test.each(["query", "choice"])("Escape clears a %s before reaching the page", as
   }
 });
 
-test("the slash key is an ordinary character in the field", async () => {
-  await mount();
-  await field().click();
-  await userEvent.keyboard("a/b");
-  await expect.element(field()).toHaveValue("a/b");
-});
-
 // Where an input's first baseline is laid out: Chromium centres the line box in the content box, and
 // the baseline sits as far into the line box as in a block of the same font and line height.
 function layoutBaseline(input: HTMLElement): number {

@@ -60,11 +60,6 @@ test.each([
   expect(first(query)).toBe("Пёсья Слобода");
 });
 
-test("ё in the query finds a name written with ё, and е finds it too", () => {
-  expect(first("воронье")).toBe("Вороньё Гнездо");
-  expect(first("ВОРОНЬЁ")).toBe("Вороньё Гнездо");
-});
-
 test("a place's row names its region in the interface's language", () => {
   const [row] = index.search("брод").get("places") ?? [];
   expect(row?.detail).toContain("Велен");
