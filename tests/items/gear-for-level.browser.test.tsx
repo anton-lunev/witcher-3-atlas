@@ -619,6 +619,22 @@ test("in RTL the candidate stays nearest the panel and Tab reaches the equipped 
   await expect.element(trigger).toHaveFocus();
 });
 
+test("a card pressed open after its hover preview gives focus back to its button on Escape", async () => {
+  await compareSave();
+  await open(gearFiles(generated));
+  await page.viewport(1280, 900);
+  await expect.element(button("Gear for my level")).toHaveFocus();
+  await row("Sentinel").hover();
+  const tip = card("Sentinel");
+  await expect.element(tip).toBeVisible();
+  const trigger = button("Item details: Sentinel");
+  await trigger.click();
+  await expect.element(tip.getByRole("region", { name: "Item details" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(tip).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+});
+
 test("a diagram's card pairs with the equipped piece its crafted item compares against", async () => {
   await compareSave();
   await open(gearFiles(generated));
