@@ -156,18 +156,54 @@ test.each([1, 2, 3])(
   },
 );
 
+test("the box covers the label between device pixels at fractional ratios", async () => {
+  await document.fonts.load(
+    "20px 'Sofia Sans Condensed Variable'",
+    en.save.playerMarker + ru.save.playerMarker,
+  );
+  const arrow = playerArt(await svg(`<path d="${ARROW}"/>`), picture)!;
+  const blank = { ...arrow, image: await svg("") };
+  for (const ratio of [0.8, 1.25, 2.25]) {
+    const { map, layer, ink } = mount(ratio);
+    for (const label of [en.save.playerMarker, ru.save.playerMarker]) {
+      setPlayer(layer, { x: 0, y: 0, yaw: 0 }, blank, label);
+      const box = playerBox(layer.getSource()!.getFeatures()[0]!)!;
+      for (const rotation of [0, Math.PI / 2, Math.PI]) {
+        map.getView().setRotation(rotation);
+        for (const offset of [0.01, 0.49, 0.51, 0.99]) {
+          map.getView().setCenter([-offset / ratio, offset / ratio]);
+          const text = ink();
+          expect(text.left).toBeLessThan(text.right);
+          expect(text.left).toBeGreaterThanOrEqual(box[0]);
+          expect(text.right).toBeLessThanOrEqual(box[2]);
+          expect(text.bottom).toBeLessThanOrEqual(box[3]);
+        }
+      }
+    }
+  }
+});
+
 test("a canvas that denies pixel reads falls back to the triangle", async () => {
+  const { layer, ink } = mount();
   const image = await svg(`<path d="${ARROW}"/>`);
   const read = vi
     .spyOn(OffscreenCanvasRenderingContext2D.prototype, "getImageData")
-    .mockImplementationOnce(() => {
+    .mockImplementation(() => {
       throw new DOMException("Canvas is tainted", "SecurityError");
     });
   try {
-    expect(playerArt(image, picture)).toBeUndefined();
+    const art = playerArt(image, picture);
+    expect(art).toBeUndefined();
+    setPlayer(layer, { x: 0, y: 0, yaw: 0 }, art, en.save.playerMarker);
   } finally {
     read.mockRestore();
   }
+  const text = ink();
+  const box = playerBox(layer.getSource()!.getFeatures()[0]!)!;
+  expect(text.bottom).toBeGreaterThan(0);
+  expect(text.left).toBeGreaterThanOrEqual(box[0]);
+  expect(text.right).toBeLessThanOrEqual(box[2]);
+  expect(text.bottom).toBeLessThanOrEqual(box[3]);
 });
 
 test("a place name that would meet the player or its label gives way to them", async () => {

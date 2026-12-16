@@ -1,6 +1,7 @@
 import Feature, { type FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
 import VectorLayer from "ol/layer/Vector";
+import { measureTextHeight } from "ol/render/canvas";
 import VectorSource from "ol/source/Vector";
 import Fill from "ol/style/Fill";
 import RegularShape from "ol/style/RegularShape";
@@ -29,20 +30,25 @@ export interface PlayerArt {
   readonly reach: number;
 }
 
+function pixels(context: OffscreenCanvasRenderingContext2D): Uint8ClampedArray | undefined {
+  const { width, height } = context.canvas;
+  try {
+    return context.getImageData(0, 0, width, height).data;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "SecurityError") return undefined;
+    throw error;
+  }
+}
+
 export function playerArt(image: HTMLImageElement, picture: PinPicture): PlayerArt | undefined {
   const width = Math.ceil(picture.width * REACH_SAMPLES);
   const height = Math.ceil(picture.height * REACH_SAMPLES);
   const context = new OffscreenCanvas(width, height).getContext("2d");
   if (context === null) return undefined;
   context.drawImage(image, 0, 0, width, height);
-  let data: Uint8ClampedArray;
-  try {
-    data = context.getImageData(0, 0, width, height).data;
-  } catch (error) {
-    // A tainted image would also taint the map's shared canvas.
-    if (error instanceof DOMException && error.name === "SecurityError") return undefined;
-    throw error;
-  }
+  // A tainted image would also taint the map's shared canvas.
+  const data = pixels(context);
+  if (data === undefined) return undefined;
   const [anchorX = 0, anchorY = 0] = picture.anchor.map((value) => value * REACH_SAMPLES);
   let farthest = 0;
   for (let y = 0; y < height; y += 1) {
@@ -56,42 +62,53 @@ export function playerArt(image: HTMLImageElement, picture: PinPicture): PlayerA
   return { picture, image, reach: farthest / REACH_SAMPLES };
 }
 
-// The label's ink, outline included, in CSS px either side of where OpenLayers' label canvas
-// centres the text. Chromium on Linux rounds measureText's ink box to whole pixels.
+// OpenLayers draws directly on the map, so leave room for ink outside its nominal label rectangle.
 function labelInk(
+  context: OffscreenCanvasRenderingContext2D,
   label: string,
   font: string,
   width: number,
-  half: number,
   ratio: number,
-): { readonly left: number; readonly right: number } | undefined {
-  const centre = (width + LABEL_LINE) / 2;
-  const middle = half + LABEL_LINE;
+): { readonly left: number; readonly right: number; readonly bottom: number } | undefined {
+  const height = measureTextHeight(font) + LABEL_LINE;
   const columns = Math.ceil((width + LABEL_LINE + 2) * ratio);
-  const rows = Math.ceil(2 * middle * ratio);
-  if (columns === 0 || rows === 0) return undefined;
-  const context = new OffscreenCanvas(columns, rows).getContext("2d");
-  if (context === null) return undefined;
+  const rows = Math.ceil(height * ratio);
+  const margin = Math.ceil(LABEL_LINE * ratio);
+  const canvas = context.canvas;
+  canvas.width = columns + 2 * margin;
+  canvas.height = rows + 2 * margin;
+  context.translate(margin, margin);
   context.scale(ratio, ratio);
   context.font = font;
   context.textBaseline = "middle";
   context.textAlign = "center";
   context.lineWidth = LABEL_LINE;
   context.lineJoin = "round";
-  context.strokeText(label, centre, middle);
-  context.fillText(label, centre, middle);
-  const { data } = context.getImageData(0, 0, columns, rows);
-  let first = columns;
+  const centre = (width + LABEL_LINE) / 2;
+  context.strokeText(label, centre, height / 2);
+  context.fillText(label, centre, height / 2);
+  const data = pixels(context);
+  if (data === undefined) return undefined;
+  const { width: stride, height: lines } = canvas;
+  let first = stride;
   let last = 0;
-  for (let y = 0; y < rows; y += 1) {
-    for (let x = 0; x < columns; x += 1) {
-      if (data[(y * columns + x) * 4 + 3] === 0) continue;
+  let bottom = 0;
+  for (let y = 0; y < lines; y += 1) {
+    for (let x = 0; x < stride; x += 1) {
+      if (data[(y * stride + x) * 4 + 3] === 0) continue;
       first = Math.min(first, x);
       last = Math.max(last, x + 1);
+      bottom = y + 1;
     }
   }
-  if (first >= last) return { left: 0, right: 0 };
-  return { left: centre - first / ratio, right: last / ratio - centre };
+  if (first >= last) return undefined;
+  // OpenLayers leaves the extra 2 px out of the anchor (docs/ui.md §6.26).
+  const anchor = margin + columns / 2 - ratio;
+  return {
+    left: (anchor - first) / ratio,
+    right: (last - anchor) / ratio,
+    bottom: (bottom - margin - rows / 2) / ratio,
+  };
 }
 
 // The label's ink starts LABEL_GAP below the farthest the arrow reaches at any heading. The box
@@ -120,20 +137,17 @@ function labelPlace(
   const right = metrics?.actualBoundingBoxRight ?? left;
   const width = metrics?.width ?? left + right;
   const x = Math.trunc(left - right) / 2;
-  const ink = labelInk(label, font, width, Math.max(ascent, descent), ratio) ?? {
+  const ink = context === null ? undefined : labelInk(context, label, font, width, ratio);
+  const bounds = ink ?? {
     left: left + LABEL_LINE / 2,
     right: right + LABEL_LINE / 2,
+    bottom: descent + LABEL_LINE / 2,
   };
-  // OpenLayers anchors its label canvas at a whole-pixel width, then snaps it to a device pixel
-  // (docs/ui.md §6.26).
-  const centre =
-    x + (width + LABEL_LINE + 2 - Math.ceil((width + LABEL_LINE + 2) * ratio) / ratio) / 2;
   const y = reach + LABEL_GAP + Math.ceil((ascent + LABEL_LINE / 2) * ratio) / ratio;
-  const side = Math.max(
-    reach,
-    Math.ceil(Math.max(ink.left - centre, ink.right + centre) + 0.5 / ratio),
-  );
-  const bottom = Math.ceil(y + descent + LABEL_LINE / 2 + 0.5 / ratio);
+  // Half a device pixel for snapping and one for rotated text (docs/ui.md §6.26).
+  const allowance = 1.5 / ratio;
+  const side = Math.max(reach, Math.ceil(Math.max(bounds.left - x, bounds.right + x) + allowance));
+  const bottom = Math.ceil(y + bounds.bottom + allowance);
   // Include the arrow in the label obstacle. Rotating the whole image would reserve its transparent corners.
   const extra = Math.max(0, reach + Math.abs(x) - width / 2);
   return {
