@@ -107,9 +107,10 @@ describe("the decoder worker", { timeout: 30_000 }, () => {
       expect(Cause.hasFails(exit.cause)).toBe(false);
       expect(Cause.squash(exit.cause)).toMatchObject({ _tag: "RpcClientError" });
     }
-    // The pool retries every second; past the limit no Worker is created and every one is gone.
+    // The pool retries every second. The spawn past the limit terminates the last Worker and
+    // creates none.
     await vi.waitFor(() => expect(workers.created).toBe(SPAWN_LIMIT), { timeout: 8000 });
-    await wait(1500);
+    await vi.waitFor(() => expect(workers.terminated).toBe(SPAWN_LIMIT), { timeout: 8000 });
     expect([workers.created, workers.terminated]).toEqual([SPAWN_LIMIT, SPAWN_LIMIT]);
     await broken.dispose();
     URL.revokeObjectURL(url);
@@ -149,6 +150,7 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     const bBytes = second();
     const b = decodeGated(bBytes);
     await vi.waitFor(() => expect(events).toEqual([`start ${A}`]), EVENT);
+    // Kept: a call waiting for the decode before it leaves no mark to wait for.
     await wait(100);
     expect(events).toEqual([`start ${A}`]);
     expect(bBytes.byteLength).toBeGreaterThan(0);
@@ -172,6 +174,7 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     await gated.runPromise(Fiber.interrupt(stale));
     const bBytes = second();
     const b = decodeGated(bBytes);
+    // Kept: a call waiting for the decode before it leaves no mark to wait for.
     await wait(100);
     expect(events).toEqual([`start ${A}`]);
     expect(bBytes.byteLength).toBeGreaterThan(0);
@@ -193,6 +196,7 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     const queued = gated.runFork(
       Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(queuedBytes)),
     );
+    // Kept: a call waiting for the decode before it leaves no mark to wait for.
     await wait(100);
     await gated.runPromise(Fiber.interrupt(queued));
     const b = decodeGated(second());
