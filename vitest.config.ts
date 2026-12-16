@@ -5,6 +5,11 @@ import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
+import { assignShards, DURATIONS_FILE, readDurations, shardKey } from "./tools/test-shards.ts";
+
+// All runners must cost the timing group alike, even if Vitest detects different CPU counts.
+const CI_WORKERS = 3;
+const TIMING_GROUP = 1;
 
 // Headless Chromium hides scrollbars. Only the "scrollbars" project shows them as a user's browser
 // does, since a track takes room from every box that scrolls and the other tests measure without it.
@@ -12,12 +17,30 @@ const SCROLLBARS = "tests/**/scrollbars.browser.test.{ts,tsx}";
 // The first label-placement test needs a fresh browser tab, so this file is queued first; a project
 // of its own would also work, but Vitest then halves the main project's pages while it runs.
 const REGION_PINS = "tests/routes/region-pins.browser.test.tsx";
-class RegionPinsFirst extends BaseSequencer {
+class AtlasSequencer extends BaseSequencer {
   override async sort(files: Array<TestSpecification>): Promise<Array<TestSpecification>> {
     const sorted = await super.sort(files);
     const first = (spec: TestSpecification) =>
       spec.moduleId.replaceAll("\\", "/").endsWith(REGION_PINS);
     return [...sorted.filter(first), ...sorted.filter((spec) => !first(spec))];
+  }
+
+  // Vitest splits by file count; this splits by the CI durations in tests/shard-durations.json.
+  override async shard(files: Array<TestSpecification>): Promise<Array<TestSpecification>> {
+    const { root, shard } = this.ctx.config;
+    if (!shard) return files;
+    const durations = readDurations(path.join(root, DURATIONS_FILE));
+    const shards = assignShards(
+      files.map((spec) => ({
+        key: shardKey(spec.project.name, root, spec.moduleId),
+        project: spec.project.name,
+        serial: spec.project.config.sequence.groupOrder === TIMING_GROUP,
+      })),
+      durations,
+      shard.count,
+      CI_WORKERS,
+    );
+    return files.filter((_, index) => shards[index] === shard.index - 1);
   }
 }
 // Main-thread and frame budgets that miss on a loaded machine; these run alone, one after
@@ -97,7 +120,7 @@ const browserProject = (
     setupFiles: ["./tests/setup/ui-sdk-strict.ts", "./tests/setup/fresh-storage.ts"],
     include,
     exclude,
-    ...(alone ? { fileParallelism: false, sequence: { groupOrder: 1 } } : {}),
+    ...(alone ? { fileParallelism: false, sequence: { groupOrder: TIMING_GROUP } } : {}),
     browser: {
       enabled: true,
       provider: playwright({ launchOptions }),
@@ -112,7 +135,7 @@ export default defineConfig({
   test: {
     // Concurrent cold transforms and Chromium pages can starve even a single hover for seconds.
     ...(availableParallelism() > 8 ? { maxWorkers: 8 } : {}),
-    sequence: { sequencer: RegionPinsFirst },
+    sequence: { sequencer: AtlasSequencer },
     projects: [
       {
         resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
