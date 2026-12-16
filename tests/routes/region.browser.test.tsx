@@ -17,7 +17,7 @@ import {
   manifestOf,
   NO_ARTWORK,
   POINT_BOUNDS,
-  quiet,
+  settled,
   recordImages,
   requestedUrls,
   serve,
@@ -115,7 +115,7 @@ test("a URL with a view opens at that view, and a link from before the one base 
   await expect.element(map()).toBeVisible();
   // the map echoes the same view back, without the retired layer
   await expect.poll(() => location.search).toBe("?x=100&y=50&res=4");
-  await quiet();
+  await settled();
   expect(location.search).toBe("?x=100&y=50&res=4");
 });
 
@@ -147,7 +147,7 @@ test("a camera outside the region is clamped once in the URL", async () => {
     router.history.subscribe(({ location: written }) => writes.push(written.search));
   });
   await expect.poll(() => location.search).toBe("?x=256&y=10&res=8");
-  await quiet();
+  await settled();
   expect(writes).toEqual(["?x=256&y=10&res=8"]);
   expect(location.search).toBe("?x=256&y=10&res=8");
 });
@@ -401,7 +401,7 @@ test("while the retry of a failed load is in flight the page shows the loading s
     failedBefore(Cause.fail(new ManifestRequestError({ url: MANIFEST, status: 500 }))),
   );
   await expect.element(page.getByText(en.region.loading)).toBeVisible();
-  await quiet();
+  await settled();
   expect(failedHeading().query()).toBeNull();
 });
 
@@ -434,7 +434,7 @@ test("while the home page asks again for a failed entry manifest it shows neithe
   });
   await openApp("/", registry);
   await expect.poll(() => spy.mock.calls.length).toBeGreaterThan(0);
-  await quiet();
+  await settled();
   expect(page.getByText(en.home.noData).query()).toBeNull();
   // The list form would flash before the world view.
   expect(page.getByText(en.home.intro).query()).toBeNull();

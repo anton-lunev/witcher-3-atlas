@@ -1,6 +1,7 @@
 // Shared pieces of the browser tests. Runs in the browser: no `node:` imports.
 // App-free: the app's own helpers are in `open-app.ts`.
 import { Schema } from "effect";
+import OlMap from "ol/Map";
 import { expect, vi } from "vitest";
 import { userEvent, type Locator } from "vitest/browser";
 import { PinArt, PinPicture, UiSymbolArt } from "../src/data/schema.ts";
@@ -188,8 +189,87 @@ export const recordImages = (answer = PIXEL): Array<string> => {
 export const fill = (text: string, values: Readonly<Record<string, string | number>>): string =>
   text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]));
 
-/** Waits long enough for a late frame, request or navigation to show up. */
-export const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300));
+// Every map the page has drawn, for `settled`. OpenLayers adds this method as the map's target
+// listener in its constructor, so a map made after this module loads is always watched.
+interface Drawn {
+  frame: number | undefined;
+  complete: number | undefined;
+}
+const drawn = new Map<OlMap, Drawn>();
+const mapMethods = OlMap.prototype as unknown as { handleTargetChanged_: (this: OlMap) => void };
+const targetChanged = mapMethods.handleTargetChanged_;
+mapMethods.handleTargetChanged_ = function (this: OlMap) {
+  if (!drawn.has(this)) {
+    const state: Drawn = { frame: undefined, complete: undefined };
+    drawn.set(this, state);
+    this.on("postrender", ({ frameState }) => {
+      state.frame = frameState?.index;
+    });
+    // A listener also makes OpenLayers work out whether each frame showed everything it wanted.
+    this.on("rendercomplete", ({ frameState }) => {
+      state.complete = frameState?.index;
+    });
+  }
+  targetChanged.call(this);
+};
+const atRestMaps = (): boolean =>
+  [...drawn].every(([olMap, { frame, complete }]) => {
+    if (olMap.getTargetElement()?.isConnected !== true) return true;
+    const view = olMap.getView();
+    // A map with no size draws no frame.
+    if (frame === undefined) return true;
+    return !view.getAnimating() && !view.getInteracting() && frame === complete;
+  });
+const drawnFrames = (): string => [...drawn.values()].map(({ frame }) => frame).join();
+
+// Taken at load: a test may stub it to hold the app's own frames.
+const nextFrame = window.requestAnimationFrame.bind(window);
+// A task after those already queued. Not an idle callback: a busy machine can hold those back for
+// seconds while the page has nothing left to do.
+const nextTask = (): Promise<void> =>
+  new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(undefined);
+  });
+
+/**
+ * Waits until the page has nothing left to show: every map at rest with its last frame complete,
+ * then two frames and a task in which no map drew, no element changed and the URL stayed.
+ * An absence checked after this had its chance to appear.
+ */
+export const settled = async (): Promise<void> => {
+  let changed = false;
+  const observer = new MutationObserver(() => {
+    changed = true;
+  });
+  observer.observe(document, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+  try {
+    await expect
+      .poll(
+        async () => {
+          changed = false;
+          const [frames, url] = [drawnFrames(), location.href];
+          await new Promise((resolve) => nextFrame(resolve));
+          await new Promise((resolve) => nextFrame(resolve));
+          await nextTask();
+          return !changed && drawnFrames() === frames && location.href === url && atRestMaps();
+        },
+        { interval: 0, message: "the page kept changing" },
+      )
+      .toBe(true);
+  } finally {
+    observer.disconnect();
+  }
+};
 
 // A sheet can report its snap point while it is still settling.
 export const atRest = async (element: Element): Promise<void> => {
@@ -265,3 +345,7 @@ export const expectHover = async (
     )
     .toBe(true);
 };
+
+/** The map's next frame that shows everything it wants to. */
+export const renderComplete = (olMap: OlMap): Promise<void> =>
+  new Promise((resolve) => olMap.once("rendercomplete", () => resolve()));

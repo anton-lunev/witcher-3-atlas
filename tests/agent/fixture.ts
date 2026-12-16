@@ -16,7 +16,7 @@ import {
   StringsFile,
 } from "../../src/data/schema.ts";
 import { searchIndex, type SearchSources } from "../../tools/extract/search-index.ts";
-import { layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
+import { layerOf, manifestOf, settled, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import { counted, openApp, saveUrl } from "../open-app.ts";
 import { merchantStrings, merchants } from "../merchants/data.ts";
@@ -411,7 +411,7 @@ export const prepare = async (): Promise<void> => {
 export const openRegion = async (url: string): Promise<void> => {
   await openApp(url);
   await expect.element(counted()).toBeVisible();
-  await quiet();
+  await settled();
 };
 
 export const param = (name: string): string | null =>

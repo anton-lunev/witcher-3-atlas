@@ -8,7 +8,7 @@ import {
   fill,
   layerOf,
   manifestOf,
-  quiet,
+  settled,
   recordImages,
   requestedUrls,
   serve,
@@ -114,7 +114,7 @@ const goInside = () => card().getByRole("button", { name: en.feature.goInside })
 const open = async (url: string) => {
   const opened = await openApp(url);
   await expect.element(showing(3, 3)).toBeVisible();
-  await quiet();
+  await settled();
   return opened;
 };
 
@@ -180,10 +180,10 @@ test("Enter on the map goes inside the selected entrance's floor", async () => {
 test("a pointer over a plan shows no preview and a click there selects and opens nothing", async () => {
   await open("/fixture-land?x=-80&y=-100&res=0.5");
   await map().hover();
-  await quiet();
+  await settled();
   await expect.element(page.getByRole("figure")).not.toBeInTheDocument();
   await map().click();
-  await quiet();
+  await settled();
   expect([param("floor"), param("sel")]).toEqual([null, null]);
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
@@ -211,7 +211,7 @@ test("on a phone the level picker's buttons are 48 px, a touch target", async ()
 
 test("a floor without any picture draws nothing and shows no picker", async () => {
   await open("/fixture-land?x=-180&y=-180&res=0.5&floor=lost.t");
-  await quiet();
+  await settled();
   await expect
     .element(page.getByRole("group", { name: en.interior.levels }))
     .not.toBeInTheDocument();

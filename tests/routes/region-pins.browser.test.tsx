@@ -15,7 +15,7 @@ import {
   fill,
   layerOf,
   manifestOf,
-  quiet,
+  settled,
   recordImages,
   serve,
   urlOf,
@@ -190,7 +190,7 @@ test("collapsing the legend while the map rests brings back the names it covered
   // The crossing lands about 330 px from the map's left edge, under the legend, with every side of its name.
   await open("/fixture-land?x=270&y=50&res=0.5");
   await expect.element(showing(5, 6)).toBeVisible();
-  await quiet();
+  await settled();
   const olMap = regionMap();
   let named: ReadonlyArray<string> | undefined;
   olMap.on("postrender", ({ frameState }) => {
@@ -490,7 +490,7 @@ test("a desktop selection link shows the unnamed pin type without scrolling, and
   await open(`/fixture-land?x=0&y=-100&res=2&sel=${MILL}`);
   await expect.element(card().getByRole("heading", { level: 3, name: "Signpost" })).toBeVisible();
   expect(sel()).toBe(MILL);
-  await quiet();
+  await settled();
   expect(document.documentElement.scrollHeight).toBeGreaterThan(innerHeight);
   expect([scrollX, scrollY]).toEqual(before);
   await clickMapUntil(() => sel() === null);
@@ -504,7 +504,7 @@ test("a pin of a hidden type cannot be clicked, and can again once its type is s
   await expect.poll(sel).toBeNull();
   await pinFilter("Signpost", "RoadSign").click();
   await expect.element(showing(3, 6)).toBeVisible();
-  await quiet();
+  await settled();
   await map().click();
   await wait(500);
   expect(sel()).toBeNull();
@@ -625,7 +625,7 @@ test("a link's pin that resolves after the player chose another place stays unch
   const release = holdContainers();
   const { router } = await openApp(`/fixture-land?sel=${LATE_BARREL}`);
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
-  await quiet();
+  await settled();
   // A choice that moves nothing, as a click on a pin does.
   await router.navigate({
     to: "/$region",
@@ -633,7 +633,7 @@ test("a link's pin that resolves after the player chose another place stays unch
     search: (prev) => ({ ...prev, sel: Schema.decodeSync(FeatureId)(CROSSING) }),
   });
   await expect.poll(sel).toBe(CROSSING);
-  await quiet();
+  await settled();
   const chosen = location.search;
   release();
   await wait(500);
@@ -646,13 +646,13 @@ test("a link's pin that resolves after the player panned leaves the view where t
   const barrel = LATE_BARREL;
   await openApp(`/fixture-land?sel=${barrel}`);
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
-  await quiet();
+  await settled();
   map().element().focus();
   const linked = viewParam("x");
   await userEvent.keyboard("{ArrowRight}");
   // The URL takes the camera when the pan lands, which on a loaded run can be after a short pause.
   await expect.poll(() => viewParam("x")).toBeGreaterThan(linked);
-  await quiet();
+  await settled();
   const panned = location.search;
   const barrelTitle = card().getByRole("heading", {
     level: 3,
@@ -661,7 +661,7 @@ test("a link's pin that resolves after the player panned leaves the view where t
   expect(barrelTitle.query()).toBeNull();
   release();
   await expect.element(barrelTitle).toBeVisible();
-  await quiet();
+  await settled();
   expect(camera(location.search)).toEqual(camera(panned));
 });
 
@@ -670,19 +670,19 @@ test("a link's pin that resolves after a resize changed the zoom through the con
   await page.viewport(414, 700);
   await openApp(`/fixture-land?sel=${LATE_BARREL}`);
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
-  await quiet();
+  await settled();
   const before = viewParam("res");
   // A taller map, as when a phone's URL bar slides away, lowers the zoom-out limit under the view.
   await page.viewport(414, 896);
   await expect.poll(() => viewParam("res")).toBeLessThan(before);
-  await quiet();
+  await settled();
   const resized = location.search;
   release();
   await expect
     .element(card().getByRole("heading", { level: 3, name: new RegExp(en.catalog.kind.barrel) }))
     .toBeVisible();
   await expect.poll(() => camera(location.search)).not.toEqual(camera(resized));
-  await quiet();
+  await settled();
   expect(inOpenMap(-101, -150)).toBe(true);
 });
 
@@ -790,7 +790,7 @@ test("hovering a pin without a label shows its name at once, and a labelled or s
     `/fixture-land?x=0&y=0&res=2&sel=${encodeURIComponent("fixture-land/Harbor/old_quay")}`,
   );
   await expect.element(showing(5, 6)).toBeVisible();
-  await quiet();
+  await settled();
   const { width, height } = map().element().getBoundingClientRect();
   // the view is centred on (0, 0) at 2 m per pixel
   const at = (x: number, y: number) => ({

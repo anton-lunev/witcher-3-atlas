@@ -9,7 +9,7 @@ import { FloorId, QuestIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { shownLevelsAtom } from "../../src/interiors/indoor-state.ts";
 import { createAppRouter } from "../../src/router.tsx";
-import { fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
+import { fill, layerOf, manifestOf, settled, recordImages, serve } from "../browser.ts";
 import {
   cavePiece,
   entrance,
@@ -192,7 +192,7 @@ const open = async (url: string, interiors?: ReadonlyArray<unknown>) => {
   serve(files(interiors));
   const opened = await openApp(url);
   await expect.element(showing(5, 5)).toBeVisible();
-  await quiet();
+  await settled();
   return opened;
 };
 const GROUND = fill(en.interior.levelGround, { number: 1 });
@@ -218,7 +218,7 @@ test("reconnecting the indoor effects restores the floor used to hide upstairs p
     </StrictMode>,
   );
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
-  await quiet();
+  await settled();
   expect([...registry.get(shownLevelsAtom)]).toContainEqual(["house", 0]);
 });
 
@@ -274,7 +274,7 @@ test.each([
   await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
   await userEvent.keyboard("{ArrowDown}{Enter}");
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
-  await quiet();
+  await settled();
   const button = levelButton(GROUND).element() as HTMLElement;
   button.focus();
   const forwarded = vi.fn();
@@ -417,7 +417,7 @@ test("Go inside fits the named floor clear of panels and returns to the card on 
   await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
   await expect.element(goInside).not.toBeInTheDocument();
   await expect.poll(() => Number(param("res"))).toBeLessThan(0.5);
-  await quiet();
+  await settled();
   const { left, right, top, bottom } = houseOnScreen();
   const covers = mapCovers();
   expect(covers.length).toBeGreaterThan(2);
@@ -435,12 +435,12 @@ test("on a phone, the card's Go inside lowers the sheet first, so the plan lands
   await openApp(`/fixture-land?x=-100&y=-149&res=0.5&sel=${UPSTAIRS}`);
   const handle = page.getByRole("button", { name: en.layout.handle });
   await expect.poll(() => handle.element().getAttribute("data-snap-point")).toBe("0.5");
-  await quiet();
+  await settled();
   await card().getByRole("button", { name: en.feature.goInside, exact: true }).click();
   await expect.poll(() => param("floor")).toBe("house.2");
   await expect.poll(() => handle.element().getAttribute("data-snap-point")).toBe("6.5rem");
   await expect.poll(() => Number(param("res"))).toBeLessThan(0.5);
-  await quiet();
+  await settled();
   const box = map().element().getBoundingClientRect();
   const { top, bottom } = houseOnScreen();
   const covers = mapCovers();
@@ -487,7 +487,7 @@ test("a cave under a settlement is drawn only when its floor is chosen", async (
   await expect.poll(() => drawn("fixture_sewer")).toBe(true);
   // Zoomed in over a house the chosen sewer keeps the focus, so its floor stays.
   await move({ x: 0, y: 200, res: 0.25 });
-  await quiet();
+  await settled();
   expect(param("floor")).toBe("sewer.t");
 });
 
@@ -518,7 +518,7 @@ test("an indoor pin chosen while its building is not drawn keeps its level for w
   // The fly inside writes its camera when it lands; a camera from elsewhere before that (this
   // test's) stops it, as Back does.
   await expect.poll(() => param("x")).not.toBe("0");
-  await quiet();
+  await settled();
   expect(param("floor")).toBe("house.2");
   await router.navigate({
     to: "/$region",
@@ -548,7 +548,7 @@ const chooseMouth = async () => {
   await expect.poll(() => [param("sel"), param("floor")]).toEqual([MOUTH, "cave.t"]);
   await expect.poll(() => Number(param("res"))).toBeLessThanOrEqual(1.5);
   await expect.element(planDrawn()).toBeVisible();
-  await quiet();
+  await settled();
 };
 
 const chooseCrossing = async () => {
@@ -616,10 +616,10 @@ test("a plan the card's Go inside opened stays when the selection is cleared", a
   await card().getByRole("button", { name: en.feature.goInside, exact: true }).click();
   await expect.poll(() => param("floor")).toBe("cave.t");
   await expect.element(planDrawn()).toBeVisible();
-  await quiet();
+  await settled();
   await card().getByRole("button", { name: en.feature.close, exact: true }).click();
   await expect.poll(() => param("sel")).toBeNull();
-  await quiet();
+  await settled();
   expect(param("floor")).toBe("cave.t");
   await expect.element(planDrawn()).toBeVisible();
 });
@@ -631,12 +631,12 @@ test("a plan whose level the player chose stays when the selection is cleared", 
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => param("floor")).toBe("house.2");
   await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
-  await quiet();
+  await settled();
   await levelButton(GROUND).click();
   await expect.poll(() => param("floor")).toBe("house.1");
   await card().getByRole("button", { name: en.feature.close, exact: true }).click();
   await expect.poll(() => param("sel")).toBeNull();
-  await quiet();
+  await settled();
   expect(param("floor")).toBe("house.1");
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
 });
@@ -650,7 +650,7 @@ test("a deselected plan stays hidden while the view is on it and returns after t
   mapFocused();
   // A small pan keeps the view on the plan: still hidden.
   await userEvent.keyboard("{ArrowLeft}");
-  await quiet();
+  await settled();
   await expect.element(planDrawn()).not.toBeInTheDocument();
   // The plan's choice is kept or forgotten on the map's moveend, so each move waits for the one at
   // its centre; the view clamps the resolution.

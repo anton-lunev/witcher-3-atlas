@@ -50,7 +50,7 @@ import {
   pinAt,
   type ClusterTarget,
 } from "../../src/map/selection.ts";
-import { pinArtSet, wait } from "../browser.ts";
+import { pinArtSet, renderComplete, wait } from "../browser.ts";
 import { feature } from "../builders.ts";
 
 const FEATURES = [
@@ -132,8 +132,7 @@ const mount = async ({
     controls: [],
     layers: starts === undefined ? [pins] : [pins, createObjectiveLayer(starts, START_ART)],
   });
-  const settled = (): Promise<void> =>
-    new Promise<void>((resolve) => map.once("rendercomplete", () => resolve()));
+  const settled = () => renderComplete(map);
   // OpenLayers sends its first movestart and moveend with the second frame, whenever that comes.
   const firstMove = new Promise<void>((resolve) => map.once("moveend", () => resolve()));
   await settled();

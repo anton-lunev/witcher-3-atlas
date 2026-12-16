@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vite
 import { page, userEvent } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { MONSTER_PIN_SIZE } from "../../src/map/monsters.ts";
-import { fill, quiet, recordImages } from "../browser.ts";
+import { fill, settled, recordImages } from "../browser.ts";
 import { openRegion, prepare } from "../agent/fixture.ts";
 import { card, counted, HIDDEN, restoreUrl, SHOWN } from "../open-app.ts";
 import { DROWNER_ICON, DROWNERS, WOLF_ICON, WOLVES } from "./data.ts";
@@ -89,7 +89,7 @@ test("a spawn in the URL opens its card while the layer is off", async () => {
   await expect.element(layerRow()).toHaveAttribute(...HIDDEN);
   // The selected spawn is drawn alone, as a selected container is.
   await expect.poll(drawn).toStrictEqual([WOLVES]);
-  await quiet();
+  await settled();
   // Closing the card leaves no monster pin behind.
   await card().getByRole("button", { name: en.feature.close }).click();
   await expect.element(card()).not.toBeInTheDocument();

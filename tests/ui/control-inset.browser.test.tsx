@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { cdp, page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { prepare } from "../agent/fixture.ts";
-import { quiet } from "../browser.ts";
+import { settled } from "../browser.ts";
 import { openApp, openView, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 
@@ -68,7 +68,7 @@ test.each([
     await openApp(`/fixture-land?x=-100&y=-150&res=0.5&start=${Q1}`);
     const card = page.getByRole("region", { name: en.quests.startCard });
     await expect.element(card.getByText(en.quests.type.secondary)).toBeVisible();
-    await quiet();
+    await settled();
     await document.fonts.ready;
     const open = card.getByRole("button", { name: en.quests.openInJournal }).element();
     const check = card.getByRole("checkbox").element().closest("label")!.getBoundingClientRect();
@@ -96,7 +96,7 @@ test("the journal's check row, its switches and an open quest's back button shar
   await page.getByRole("tab", { name: en.quests.heading }).click();
   const panel = page.getByRole("region", { name: en.quests.heading });
   await expect.element(panel.getByRole("button", { name: en.quests.back })).toBeVisible();
-  await quiet();
+  await settled();
   await document.fonts.ready;
   expectInsets(panel.getByRole("button", { name: en.quests.back }).element(), "All quests");
   const check = panel
@@ -134,7 +134,7 @@ test("a dense found box in a journal row sits in the middle of its frame", async
 test("the Filters tab's disclosures share the controls' inset", async () => {
   await page.viewport(1440, 900);
   await openApp("/fixture-land");
-  await quiet();
+  await settled();
   await document.fonts.ready;
   await openView();
   const disclosure = page.getByRole("button", { name: en.completion.details, exact: true });

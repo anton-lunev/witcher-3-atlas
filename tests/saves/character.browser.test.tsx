@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CHEST, LOOT_REQUEST, openRegion, prepare, SMITH } from "../agent/fixture.ts";
-import { fill, quiet, requestedUrls, serve } from "../browser.ts";
+import { fill, settled, requestedUrls, serve } from "../browser.ts";
 import { card, field, openApp, openGroup, restoreUrl } from "../open-app.ts";
 import { Schema } from "effect";
 import { SaveSnapshot } from "../../src/data/schema.ts";
@@ -50,7 +50,7 @@ const openCharacter = async () => {
   await storeSave();
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await page.getByRole("button", { name: en.progress.settings }).click();
-  await quiet();
+  await settled();
   expect(catalogAsked()).toBe(false);
   await character().click();
 };
@@ -102,7 +102,7 @@ test("Manual marks only hides the panel", async () => {
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await page.getByRole("button", { name: en.progress.settings }).click();
   await expect.element(dialog()).toBeVisible();
-  await quiet();
+  await settled();
   await expect.element(character()).not.toBeInTheDocument();
 });
 

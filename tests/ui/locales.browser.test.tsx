@@ -4,7 +4,7 @@ import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { readMapTokens } from "../../src/map/tokens.ts";
-import { fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
+import { fill, layerOf, manifestOf, settled, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
@@ -104,7 +104,7 @@ const open = async (url = "/fixture-land?x=100&y=50&res=0.5") => {
   serve(files);
   const opened = await openApp(url);
   await expect.element(page.getByRole("heading", { name: "Fixture Land" })).toBeInTheDocument();
-  await quiet();
+  await settled();
   return opened;
 };
 const trigger = (name: string, label: string) =>
@@ -176,7 +176,7 @@ test("a fast switch keeps the last pick: English picked while Russian loads wins
     .toHaveAttribute("aria-busy", "false");
   release();
   await landed;
-  await quiet();
+  await settled();
   expect(document.documentElement.lang).toBe("en");
   expect(i18n.language).toBe("en");
   await expect.element(page.getByRole("tab", { name: en.filters.heading })).toBeVisible();
@@ -298,11 +298,11 @@ test.each([
   await open();
   expect(overflowing(document.body)).toEqual([]);
   await toRussian();
-  await quiet();
+  await settled();
   expect(overflowing(document.body)).toEqual([]);
   for (const tab of [width < 1024 ? ru.layout.quests : ru.quests.heading]) {
     await page.getByRole("tab", { name: tab }).click();
-    await quiet();
+    await settled();
     expect(overflowing(document.body)).toEqual([]);
   }
 });
@@ -310,12 +310,12 @@ test.each([
 test("in Russian both map layers fit in the popover, and the region name's tooltip shows while it is cut", async () => {
   await open();
   await toRussian();
-  await quiet();
+  await settled();
   const layers = page.getByRole("button", { name: ru.filters.layers });
   await layers.click();
   const popup = page.getByRole("dialog", { name: ru.filters.layers });
   await expect.element(popup).toBeVisible();
-  await quiet();
+  await settled();
   expect(overflowing(popup.element())).toEqual([]);
   for (const name of [ru.interior.onMap, ru.filters.placeNames]) {
     const row = popup.getByRole("checkbox", { name }).element().closest("label")!;

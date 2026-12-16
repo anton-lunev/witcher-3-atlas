@@ -8,7 +8,7 @@ import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { GWENT_CARD_PART_NAMES } from "../../src/ui/ui-element-names.ts";
-import { fill, gameSymbols, layerOf, manifestOf, quiet, serve } from "../browser.ts";
+import { fill, gameSymbols, layerOf, manifestOf, settled, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { FILES, PLACES, param, prepare } from "../agent/fixture.ts";
 import { card, inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
@@ -205,7 +205,7 @@ const openRegion = async (url: string) => {
   const { screen } = await openApp(url);
   unmount = () => screen.unmount();
   await expect.element(map()).toBeVisible();
-  await quiet();
+  await settled();
 };
 
 const act = async (...steps: Array<{ ref: string; action: string; args?: Array<unknown> }>) => {

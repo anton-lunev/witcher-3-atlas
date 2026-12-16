@@ -4,7 +4,7 @@ import { agent } from "../../src/agent.ts";
 import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
-import { fill, quiet, requestedUrls, serve } from "../browser.ts";
+import { fill, settled, requestedUrls, serve } from "../browser.ts";
 import {
   card,
   categoryFilter,
@@ -609,7 +609,7 @@ test("an agent chooses a place from the card of pins at one spot, and no two nam
   });
   await openApp("/fixture-land?x=0&y=60&res=0.5");
   await expect.element(showing(11, 11)).toBeVisible();
-  await quiet();
+  await settled();
   const stack = page.getByRole("region", {
     name: fill(en.map.cluster.label_other, { formatted: 2 }),
   });

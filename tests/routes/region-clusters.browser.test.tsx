@@ -6,7 +6,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CLUSTER_CARD_ROWS } from "../../src/map/ClusterCard.tsx";
 import { CLUSTER_CARD_GRACE_MS } from "../../src/map/MapInteractions.tsx";
 import { HOVER_DELAY_MS } from "../../src/map/selection.ts";
-import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
+import { fill, layerOf, manifestOf, settled, recordImages, serve, wait } from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
 import { card, map, openApp, openView, restoreUrl, saveUrl, showing } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
@@ -86,7 +86,7 @@ const groupPins = () => page.getByRole("checkbox", { name: en.filters.groupPins 
 const open = async (res: number) => {
   await openApp(`/fixture-land?x=0&y=0&res=${res}`);
   await expect.element(showing(12, 12)).toBeVisible();
-  await quiet();
+  await settled();
 };
 /** The position inside the map element of a world point, with the view centred on (0, 0). */
 const at = (x: number, y: number, res: number) => {
@@ -194,7 +194,7 @@ test("with grouping off, at the place-name zoom the two pins at one spot stay on
   localStorage.setItem("atlas.groupPins", "false");
   await openApp("/fixture-land?x=200&y=200&res=1");
   await expect.element(showing(12, 12)).toBeVisible();
-  await quiet();
+  await settled();
   const { width, height } = map().element().getBoundingClientRect();
   await userEvent.click(map(), {
     position: { x: Math.round(width / 2), y: Math.round(height / 2) },
@@ -206,7 +206,7 @@ test("Escape closes only the card, with the focus on the map or in the card", as
   const west = "fixture-land/PlayerStash/west_0";
   await openApp(`/fixture-land?x=0&y=0&res=2&sel=${west}`);
   await expect.element(showing(12, 12)).toBeVisible();
-  await quiet();
+  await settled();
   const shown = cluster(2);
   await userEvent.click(map(), at(200, 200, 2));
   await expect.element(shown).toBeVisible();
@@ -304,7 +304,7 @@ test("near the map's right edge the card flips to the point's left and stays ins
   await page.viewport(900, 600);
   const { router } = await openApp("/fixture-land?x=-256&y=0&res=2");
   await expect.element(map()).toBeVisible();
-  await quiet();
+  await settled();
   // The spot of two pins at (200, 200) moves to 228 px right of the map's centre and near its top.
   const area = map().element().getBoundingClientRect();
   const y = 200 - (area.height / 2 - 30) * 2;
@@ -315,7 +315,7 @@ test("near the map's right edge the card flips to the point's left and stays ins
     replace: true,
   });
   await expect.poll(() => new URLSearchParams(location.search).get("y")).not.toBe("0");
-  await quiet();
+  await settled();
   // Where the camera ended, which the region's edge may hold back.
   const ended = Number(new URLSearchParams(location.search).get("y"));
   const point = {

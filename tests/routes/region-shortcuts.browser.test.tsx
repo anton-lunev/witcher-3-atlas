@@ -7,7 +7,15 @@ import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { createAppRouter } from "../../src/router.tsx";
 import { CROSSING, DOOR, PLACES, param } from "../agent/fixture.ts";
-import { expectHover, fill, layerOf, manifestOf, quiet, recordImages, serve } from "../browser.ts";
+import {
+  expectHover,
+  fill,
+  layerOf,
+  manifestOf,
+  settled,
+  recordImages,
+  serve,
+} from "../browser.ts";
 import { FIXTURE_INTERIORS, PICTURELESS_INTERIORS } from "../builders.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import {
@@ -85,7 +93,7 @@ const open = async (url: string): Promise<void> => {
     </HotkeysProvider>,
   );
   await expect.element(showing(3, 3)).toBeVisible();
-  await quiet();
+  await settled();
 };
 
 // The level picker's buttons, named in words: these fixture buildings have their ground floor at
@@ -121,7 +129,7 @@ test.each([
     expect(param("floor")).toBe(floor);
     blur();
     await userEvent.keyboard("[[");
-    await quiet();
+    await settled();
     expect(param("floor")).toBe(floor);
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   },
@@ -332,7 +340,7 @@ test("with indoor maps [ and ] leave the level alone while the shortcut list is 
   await userEvent.keyboard("?");
   await expect.element(page.getByRole("dialog", { name: en.shortcuts.heading })).toBeVisible();
   await userEvent.keyboard("]");
-  await quiet();
+  await settled();
   expect(param("floor")).toBeNull();
 });
 
@@ -456,14 +464,14 @@ test("below the desktop layout Space scrolls the page and stays off the World Ma
   allowPageScroll();
   await openApp("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(map()).toBeVisible();
-  await quiet();
+  await settled();
   const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
   await expect.element(back).toBeVisible();
   expect(back.element().hasAttribute("aria-keyshortcuts")).toBe(false);
   blur();
   const before = scrollY;
   await userEvent.keyboard(" ");
-  await quiet();
+  await settled();
   expect(location.pathname).toBe("/fixture-land");
   await expect.poll(() => scrollY).toBeGreaterThan(before);
 });
@@ -487,7 +495,7 @@ test("the back control goes home, first in the header, with no key of its own", 
   await expectHover(back);
   map().element().focus();
   await userEvent.keyboard(" ");
-  await quiet();
+  await settled();
   expect(location.pathname).toBe("/fixture-land");
   await back.click();
   await expect.poll(() => location.pathname).toBe("/");
@@ -503,11 +511,11 @@ test("+ and - zoom one level from anywhere but a text field, once on the focused
   map().element().focus();
   await userEvent.keyboard("+");
   await expect.poll(() => param("res")).toBe("0.5");
-  await quiet();
+  await settled();
   expect(param("res")).toBe("0.5");
   await field().click();
   await userEvent.keyboard("-");
-  await quiet();
+  await settled();
   expect(param("res")).toBe("0.5");
   const zoomOut = page.getByRole("button", { name: en.overview.zoomOut });
   const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });

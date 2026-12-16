@@ -16,7 +16,7 @@ import {
 } from "../../src/map/features.ts";
 import { spreadClusters } from "../../src/map/features.ts";
 import { HOVER_DELAY_MS, attachMapInteractions } from "../../src/map/selection.ts";
-import { wait } from "../browser.ts";
+import { renderComplete, wait } from "../browser.ts";
 import { feature } from "../builders.ts";
 
 // a, b and c drawn over one another round the origin; the lone pin far from them.
@@ -61,8 +61,7 @@ const mount = async ({ grouped = false }: { grouped?: boolean } = {}) => {
     maxResolution: 4,
   });
   const map = new OlMap({ target, view, controls: [], layers: [pins] });
-  const settled = (): Promise<void> =>
-    new Promise<void>((resolve) => map.once("rendercomplete", () => resolve()));
+  const settled = () => renderComplete(map);
   await settled();
   const log: Array<string> = [];
   const detach = attachMapInteractions(map, {

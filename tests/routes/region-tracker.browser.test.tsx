@@ -6,7 +6,7 @@ import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, prepare, SMITH } from "../agent/fixture.ts";
 import { Q1 } from "../quests/data.ts";
-import { quiet, serve } from "../browser.ts";
+import { settled, serve } from "../browser.ts";
 import { openApp, restoreUrl } from "../open-app.ts";
 
 beforeEach(async () => {
@@ -44,7 +44,7 @@ test("the quest tracker and the merchant card never overlap at 1024 x 600, compa
   await openApp(`/fixture-land?x=0&y=0&res=1&quest=${Q1}&sel=${SMITH}`);
   await expect.element(page.getByRole("region", { name: en.quests.tracker })).toBeVisible();
   await expect.element(page.getByRole("button", { name: en.feature.expand })).toBeVisible();
-  await quiet();
+  await settled();
   expect(overlaps()).toBe(false);
   await page.getByRole("button", { name: en.feature.expand }).click();
   await expect.element(page.getByRole("button", { name: en.feature.collapse })).toBeVisible();
@@ -55,7 +55,7 @@ test("a window wide enough for both leaves the card its full height beside the t
   await page.viewport(2560, 1080);
   await openApp(`/fixture-land?x=0&y=0&res=1&quest=${Q1}&sel=${SMITH}`);
   await expect.element(page.getByRole("region", { name: en.quests.tracker })).toBeVisible();
-  await quiet();
+  await settled();
   expect(boxOf("[data-map-cover=bottom]").getAttribute("style") ?? "").not.toContain(
     "--tracker-bottom",
   );

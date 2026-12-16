@@ -10,7 +10,7 @@ import { AtlasEntry, SearchFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
-import { fill, quiet, serve } from "../browser.ts";
+import { fill, settled, serve } from "../browser.ts";
 import { card, field, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { watchItemMap } from "./item-map.ts";
@@ -153,7 +153,7 @@ test("Back undoes opening an item, Forward brings it back, and Escape closes it"
   await expect.element(heading()).toBeVisible();
   await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   await page.getByRole("application").click({ position: { x: 5, y: 5 } });
-  await quiet();
+  await settled();
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => param("item")).toBeNull();
 });

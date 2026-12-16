@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { prepare, param } from "../agent/fixture.ts";
-import { atRest, fill, quiet, serve } from "../browser.ts";
+import { atRest, fill, settled, serve } from "../browser.ts";
 import { openApp, restoreUrl } from "../open-app.ts";
 import { capsOffset } from "../ui/caps.ts";
 import { FULL_ENTRY_FILES } from "./browser-fixture.ts";
@@ -172,7 +172,7 @@ test("the pointer can cross the information button into the preview and leave it
   await row().hover();
   const card = page.getByRole("dialog", { name: preview });
   await expect.element(card).toBeVisible();
-  await quiet();
+  await settled();
   const line = row().element().getBoundingClientRect();
   const box = card.element().getBoundingClientRect();
   expect(Math.abs(box.left - line.right)).toBeLessThanOrEqual(0.5);
@@ -201,7 +201,7 @@ test("Escape closes an item popover before the journal, which keeps map shortcut
   await expect.element(tip).not.toBeInTheDocument();
   await expect.element(item).toHaveFocus();
   await userEvent.keyboard("?");
-  await quiet();
+  await settled();
   expect(page.getByRole("dialog", { name: en.shortcuts.heading }).query()).toBeNull();
   expect(location.pathname).toBe(`/${entity}`);
   await userEvent.keyboard("{Escape}");
@@ -309,7 +309,7 @@ test("Escape dismisses the picture and manual copy one layer at a time", async (
   await userEvent.keyboard("{Escape}");
   await expect.element(enlarge).toHaveFocus();
   await userEvent.keyboard("q");
-  await quiet();
+  await settled();
   expect(location.pathname).toBe(`/${entity}`);
   await button(full.copy).click();
   await expect.element(page.getByRole("textbox", { name: en.share.manual })).toHaveFocus();
@@ -392,7 +392,7 @@ test.each([
       expect(label.left).toBeGreaterThanOrEqual(weakness.getBoundingClientRect().left);
       expect(getComputedStyle(weakness.lastElementChild ?? weakness).clip).toBe("auto");
     }
-    await quiet();
+    await settled();
     expect(getComputedStyle(card.element()).backdropFilter).toBe("blur(8px)");
     expect(card.element().parentElement?.closest(".w3-glass")).toBeNull();
     const bounds = card.element().getBoundingClientRect();
@@ -485,7 +485,7 @@ test.each([
     expect(getComputedStyle(dialog().element()).backdropFilter).toBe("none");
     expect(getComputedStyle(header.parentElement!).backgroundColor).toBe("rgb(14, 13, 12)");
     body.scrollTop = 100;
-    await quiet();
+    await settled();
     near(body.scrollTop, 100);
     near(body.getBoundingClientRect().top, title.bottom);
     near(header.getBoundingClientRect().top, title.top);

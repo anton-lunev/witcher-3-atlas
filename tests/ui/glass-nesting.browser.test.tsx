@@ -4,7 +4,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, CHEST, prepare, SMITH } from "../agent/fixture.ts";
 import { serve } from "../browser.ts";
 import { counted, field, map, openApp, restoreUrl } from "../open-app.ts";
-import { quiet } from "../browser.ts";
+import { settled } from "../browser.ts";
 
 beforeEach(prepare);
 afterEach(restoreUrl);
@@ -24,7 +24,7 @@ const nested = () =>
 const open = async (url: string) => {
   await openApp(url);
   await expect.element(counted()).toBeVisible();
-  await quiet();
+  await settled();
 };
 
 test("on a desktop no glass sits inside glass: a merchant's card, its stock and the search status", async () => {
@@ -48,7 +48,7 @@ test("below 64 rem the sheet's tab row and panels take no blur of their own", as
   await page.viewport(390, 844);
   await openApp(`/fixture-land?sel=${SMITH}`);
   await expect.element(map()).toBeVisible();
-  await quiet();
+  await settled();
   await expect.poll(nested).toEqual([]);
   await page.getByRole("tab").first().click();
   await expect.poll(nested).toEqual([]);

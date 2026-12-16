@@ -18,12 +18,10 @@ import { firstTile } from "../../src/map/first-tile.ts";
 import { createBaseLayers } from "../../src/map/layers.ts";
 import { useMap } from "../../src/map/MapContext.ts";
 import { layerExtent, projectionFor, viewExtent } from "../../src/map/region.ts";
-import { layerOf, quiet, recordImages } from "../browser.ts";
+import { layerOf, recordImages, renderComplete, settled } from "../browser.ts";
 import { BOTH, FINER, FINER_LAYERS, NONE, POINT, regionOf } from "./atlas-map-fixture.ts";
 import "../../src/i18n/i18n.ts";
 
-const settled = (map: OlMap): Promise<void> =>
-  new Promise((resolve) => map.once("rendercomplete", () => resolve()));
 /** Centres the view on `center` and waits until the map reports the move. */
 const moveTo = (map: OlMap, center: Array<number>): Promise<void> => {
   const moved = new Promise<void>((resolve) => map.once("moveend", () => resolve()));
@@ -63,7 +61,7 @@ const mount = async (props: Partial<AtlasMapProps> = {}) => {
   await expect.poll(() => map).toBeDefined();
   // With no tiles, OpenLayers reports the initial camera one frame after rendercomplete.
   if (map!.getLayers().getLength() === 0) await expect.poll(() => moves.length).toBeGreaterThan(0);
-  else await settled(map!);
+  else await renderComplete(map!);
   return { map: map!, moves, screen, base };
 };
 
@@ -205,7 +203,7 @@ test("evicting a tile during decode closes only its bitmap, even if its URL is r
   const next = loadTile(source);
   await expect.poll(() => next.getState()).toBe(TileState.LOADED);
   finish(late);
-  await quiet();
+  await settled();
   expect(late.width).toBe(0);
   expect(first.getData()).toBeNull();
   const current = next.getData();
@@ -228,7 +226,7 @@ test("an aborted tile fetch never retries as an image", async () => {
   const tile = loadTile(tileSource());
   tile.dispose();
   expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
-  await quiet();
+  await settled();
   expect(requested).toEqual([]);
 });
 
@@ -262,7 +260,7 @@ test("a cell the manifest does not list stays empty in every frame: no request, 
   const frames: Array<number> = [];
   const sample = map.on("postrender", () => frames.push(alphaAt(map, [128, 128])));
   map.getView().setResolution(4);
-  await settled(map);
+  await renderComplete(map);
   unByKey(sample);
   expect(frames.length).toBeGreaterThan(0);
   expect(frames.filter((alpha) => alpha !== 0)).toEqual([]);
@@ -276,7 +274,7 @@ test("a cell the manifest does not list stays empty in every frame: no request, 
   // a tile marked loaded by hand must not keep the map asking for frames
   let later = 0;
   const count = map.on("postrender", () => later++);
-  await quiet();
+  await settled();
   unByKey(count);
   expect(later).toBe(0);
 });
@@ -293,7 +291,7 @@ test("the minimap draws over the regional art from where its pixels are finer, w
   ).toEqual([Infinity, 4]);
   expect(requested.some((url) => url.includes("/tiles/outdoor-"))).toBe(false);
   map.getView().setResolution(2);
-  await settled(map);
+  await renderComplete(map);
   expect(requested.filter((url) => url.includes("/tiles/outdoor-"))).toContain(
     "/data/regions/fixture-land/tiles/outdoor-0000000000000000/2/0/0.webp",
   );

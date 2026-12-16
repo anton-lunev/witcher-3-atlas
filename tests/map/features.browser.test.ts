@@ -54,7 +54,7 @@ import type { Filters } from "../../src/state/preferences.ts";
 import { EMPTY_ALIASES } from "../../src/state/feature-progress.ts";
 import { EMPTY_PROGRESS, featureProgressKey, setFound } from "../../src/state/progress-model.ts";
 import "../../src/index.css";
-import { pinArtSet } from "../browser.ts";
+import { pinArtSet, renderComplete } from "../browser.ts";
 import { feature, FIXTURE_INTERIORS, index } from "../builders.ts";
 
 const FEATURES = [
@@ -83,8 +83,6 @@ afterEach(async () => {
   }
   document.documentElement.style.removeProperty("--w3-row");
 });
-const settled = (map: OlMap): Promise<void> =>
-  new Promise((resolve) => map.once("rendercomplete", () => resolve()));
 const mount = async (
   filters: Filters = DEFAULT,
   features: ReadonlyArray<AtlasFeature> = FEATURES,
@@ -102,10 +100,10 @@ const mount = async (
   });
   const map = new OlMap({ target, view, controls: [], layers: [layer] });
   mounted.push({ map, target });
-  await settled(map);
+  await renderComplete(map);
   const redraw = async (change: () => void): Promise<void> => {
     change();
-    await settled(map);
+    await renderComplete(map);
   };
   /** The colour, with alpha, drawn `right` CSS pixels to the right of a world position. */
   const colourAt = (x: number, y: number, right: number): Array<number> => {
@@ -1243,7 +1241,7 @@ test.each([
     const drawnAt = (resolution: number) => new Map(resolution <= 0.5 ? [[house, 1]] : []);
     const heard: Array<ReadonlyMap<InteriorId, number>> = [];
     onTestFinished(watchShownLevels(map, drawnAt, (shown) => heard.push(shown)));
-    await settled(map);
+    await renderComplete(map);
     expect([groups(layer), marks.getSource()!.getFeatures().length]).toEqual([["a", "l", "u"], 1]);
     const source = layer.getSource()!;
     const refresh = vi.spyOn(source, "refresh");
@@ -1523,7 +1521,7 @@ test("a name placed while its pin is hovered draws again after the pointer leave
   map.addLayer(names.group);
   const restyle = () => names.restyle();
   layer.on("change", restyle);
-  await settled(map);
+  await renderComplete(map);
   const [under] = names.group.getLayers().getArray();
   if (!(under instanceof VectorLayer)) throw new Error("no name layer");
   const pin = layer.getSource()!.getFeatures()[0]!;
@@ -1556,7 +1554,7 @@ test("a quest start over a group is drawn beside it, clear of the group's count,
     await pinArtSet(["QuestAvailable"]),
   );
   map.addLayer(marks);
-  await settled(map);
+  await renderComplete(map);
   const [onGroup, alone] = ["12", "200"].map((x) =>
     marks
       .getSource()!
@@ -1704,7 +1702,7 @@ test("a pinch reuses a quest start within a step and lands exactly like a fresh 
   setLayerSplitResolution(layer, 0.5);
   const marks = createObjectiveLayer([questStart(12, 0)], await pinArtSet(["QuestAvailable"]));
   map.addLayer(marks);
-  await settled(map);
+  await renderComplete(map);
   const view = map.getView();
   const start = startAtX(marks, 12);
   const spot = () => nudgeStart(marks, start, view.getResolution()!);
@@ -1790,14 +1788,14 @@ test("the player marker leaves both pins and quest starts clickable", async () =
   map.addLayer(marks);
   const player = createPlayerLayer();
   map.addLayer(player);
-  await settled(map);
+  await renderComplete(map);
   expect(colourAt(100, 0, 5)).toEqual(ORANGE);
   setPlayer(player, { x: 0, y: 0, yaw: 0 }, undefined, "Player");
-  await settled(map);
+  await renderComplete(map);
   expect(pinAt(map, map.getPixelFromCoordinate([0, 0]))?.layer).toBe(layer);
   expect(colourAt(0, 0, 5)).not.toEqual(ORANGE);
   setPlayer(player, { x: 100, y: 0, yaw: 0 }, undefined, "Player");
-  await settled(map);
+  await renderComplete(map);
   expect(startAt(map, map.getPixelFromCoordinate([100, 0]))?.layer).toBe(marks);
   expect(colourAt(100, 0, 5)).toEqual(ORANGE);
 });
@@ -1807,13 +1805,13 @@ test("a quest start moved off a group passes another start it would land on", as
   const art = await pinArtSet(["QuestAvailable"]);
   const alone = createObjectiveLayer([questStart(12, 0)], art);
   map.addLayer(alone);
-  await settled(map);
+  await renderComplete(map);
   const [spot = 0] = nudgeStart(alone, startAtX(alone, 12), 1) ?? [];
   map.removeLayer(alone);
   // A second start where the first would go: it covers no group, so it stays.
   const marks = createObjectiveLayer([questStart(12, 0), questStart(spot, 0)], art);
   map.addLayer(marks);
-  await settled(map);
+  await renderComplete(map);
   expect(nudgeStart(marks, startAtX(marks, spot), 1)).toBeUndefined();
   const [, movedRight] = markEdges(marks, 12);
   const [standingLeft] = markEdges(marks, spot);
@@ -1832,7 +1830,7 @@ test("a quest start moved off a group passes a second group it would land on", a
   expect(groups(layer)).toEqual(expect.arrayContaining(["ab", "gh"]));
   const marks = createObjectiveLayer([questStart(12, 0)], await pinArtSet(["QuestAvailable"]));
   map.addLayer(marks);
-  await settled(map);
+  await renderComplete(map);
   const second = layer
     .getSource()!
     .getFeatures()

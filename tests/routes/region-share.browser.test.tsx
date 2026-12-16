@@ -7,7 +7,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { readCamera } from "../../src/map/camera.ts";
 import { COPY_TIMING } from "../../src/state/useCopyLink.ts";
 import { CATALOG_FILES, CROSSING, DOOR, param, prepare } from "../agent/fixture.ts";
-import { quiet, serve } from "../browser.ts";
+import { settled, serve } from "../browser.ts";
 import { card, counted, openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 import { expectControlRow, expectHeaderRow } from "../ui/header-geometry.ts";
@@ -48,7 +48,7 @@ const openPage = async (url: string) => {
 const openRegion = async (url: string) => {
   await openPage(url);
   await expect.element(counted()).toBeVisible();
-  await quiet();
+  await settled();
 };
 
 const SHOWN_MS = COPY_TIMING.shownMs;
@@ -171,7 +171,7 @@ test("the map's control copies the view without the selection, at the sender's c
   stubClipboard();
   const regionMap = watchRegionMap();
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}&quest=${Q1}`);
-  // The quest fit can outlast quiet(), and the URL only takes the camera on moveend.
+  // The URL only takes the camera on moveend, which ends the quest fit.
   const view = regionMap().getView();
   await expect
     .poll(() => {
