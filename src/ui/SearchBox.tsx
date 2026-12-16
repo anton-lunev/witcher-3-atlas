@@ -374,8 +374,7 @@ export function SearchBox({
     ],
   }));
   const shownRows = groups.flatMap(({ rows }) => rows.map(({ row }) => row));
-  // A key can reach the field before the results answer its text, from a fast typist or on a busy
-  // machine. An Enter then waits for them and takes their first result, as it would have.
+  // Enter can arrive before the deferred query or its worker results. Only that query may use it.
   const answered = query === deferredQuery && matched !== undefined;
   const enterWaits = useRef(false);
   const chooseWaiting = useEffectEvent(() => {
@@ -600,6 +599,7 @@ export function SearchBox({
           details.cancel();
           return;
         }
+        enterWaits.current = false;
         if (details.source === "agent") {
           setStatusDismissed(false);
           if (index !== undefined) void agentChoice(text, index);
@@ -607,7 +607,6 @@ export function SearchBox({
           else void loadIndex().then((loaded) => agentChoice(text, loaded));
           return;
         }
-        enterWaits.current = false;
         setQuery(text);
         setExpanded([]);
       }}
@@ -665,6 +664,8 @@ export function SearchBox({
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && typed && !answered) {
+              // Safari can send the confirming Enter after compositionend with keyCode 229.
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
               enterWaits.current = true;
               return;
             }

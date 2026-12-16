@@ -111,7 +111,7 @@ test.each(["small", "large"])(
   },
 );
 
-test("an Enter before the results catch up with the typing chooses the first result of the typed text", async () => {
+const refineAndEnter = async (text: string, key: KeyboardEventInit = {}) => {
   await mount();
   await field().fill("fixture");
   await expect.element(option("Fixture Mill")).toHaveAttribute("aria-selected", "true");
@@ -119,17 +119,49 @@ test("an Enter before the results catch up with the typing chooses the first res
   if (!(input instanceof HTMLInputElement)) throw new Error("The search field is not an input");
   // The last key and Enter in one task, as a busy machine delivers them: the field shows the new
   // text, and the results still answer the old one.
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-    input,
-    "fixture cro",
-  );
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
   input.dispatchEvent(new InputEvent("input", { bubbles: true }));
   await Promise.resolve();
   input.dispatchEvent(
-    new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }),
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      code: "Enter",
+      bubbles: true,
+      cancelable: true,
+      ...key,
+    }),
   );
+};
+
+test("an Enter before the results catch up with the typing chooses the first result of the typed text", async () => {
+  await refineAndEnter("fixture cro");
   await expect.poll(picked).toEqual(["fixture-land/RoadSign/fixture_crossing"]);
   await expect.element(field()).toHaveValue("Fixture Crossing");
+});
+
+test.each([{ isComposing: true }, { keyCode: 229 }])(
+  "confirming composition with Enter (%o) leaves the pending results open",
+  async (key) => {
+    await refineAndEnter("fixture cro", key);
+    await expect.element(option("Fixture Crossing")).toHaveAttribute("aria-selected", "true");
+    await expect.element(field()).toHaveValue("fixture cro");
+    expect(picked()).toEqual([]);
+  },
+);
+
+test("an Enter before an empty result never chooses the old match or the next query", async () => {
+  await refineAndEnter("zzzz");
+  await expect.element(page.getByText(en.search.noResults)).toBeVisible();
+  await field().fill("quay");
+  await expect.element(option("Old Quay")).toHaveAttribute("aria-selected", "true");
+  expect(picked()).toEqual([]);
+});
+
+test("an agent replacing the pending query cancels its Enter", async () => {
+  await refineAndEnter("fixture cro");
+  await agentSearch("quay");
+  await expect.element(option("Old Quay")).toHaveAttribute("aria-selected", "true");
+  expect(picked()).toEqual([]);
 });
 
 test("Down and Up move through the results without leaving them, and Enter chooses", async () => {

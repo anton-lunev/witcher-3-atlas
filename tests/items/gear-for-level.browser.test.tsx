@@ -635,6 +635,24 @@ test("a card pressed open after its hover preview gives focus back to its button
   await expect.element(trigger).toHaveFocus();
 });
 
+test("dismissing a preview or moving focus outside a pressed card leaves focus outside", async () => {
+  await compareSave();
+  await open(gearFiles(generated));
+  await page.viewport(1280, 900);
+  const outside = button("Gear for my level");
+  const tip = card("Sentinel");
+  await row("Sentinel").hover();
+  await expect.element(tip).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(tip).not.toBeInTheDocument();
+  await expect.element(outside).toHaveFocus();
+  await button("Item details: Sentinel").click();
+  await expect.element(tip.getByRole("region", { name: "Item details" })).toHaveFocus();
+  outside.element().focus();
+  await expect.element(tip).not.toBeInTheDocument();
+  await expect.element(outside).toHaveFocus();
+});
+
 test("a diagram's card pairs with the equipped piece its crafted item compares against", async () => {
   await compareSave();
   await open(gearFiles(generated));
