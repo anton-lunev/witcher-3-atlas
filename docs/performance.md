@@ -571,3 +571,15 @@ The `region-share` view link test clicked Copy while the opened quest was still 
 `maxWorkers` is 10 since 2026-12-16, by the owner's choice. Ten passed eight runs in a row once `region-share` waited, and saved 9–12 s (6%) of a full run. These runs were not measured with a game using cores beside them. A test outside the `timing` project that fails only on a busier machine is treated as a test bug to fix, not a reason to lower the cap; the failures at 12 are being fixed that way.
 
 Local runs do not shard: two shard processes on one machine open Chromium pages side by side, the same as more workers, so the worker count is the one lever.
+
+### Changed tests
+
+Use `pnpm test:changed` for local iteration. It runs `vitest run --changed main` on tests affected by commits since the merge base with `main` plus staged, unstaged and untracked files. Pass filters directly, e.g. `pnpm test:changed --project unit`. For another base use `pnpm exec vitest run --changed <ref>`. Both `pnpm check` and CI still run the full suite.
+
+Vitest follows imports. Three cases need extra rules in `vitest.config.ts` and `tools/changed-graph.ts`.
+
+- Vitest 5.1.2 walks browser tests in SSR. The browser projects add an uncalled dynamic import there for each literal `new Worker(new URL(..., import.meta.url))` so changes inside workers reach their callers. Chromium runs the unchanged client modules.
+- Two tests read files directly. Vitest's `experimental.vcsProvider` wraps its Git provider to include `simple-values` for `src/**/*.{css,ts,tsx}` and `test-shards` for `tests/shard-durations.json`, even on deletion.
+- Changes to `tsconfig.json`, `pnpm-lock.yaml` or `pnpm-workspace.yaml` trigger the full suite alongside Vitest's defaults and imports of the Vitest config.
+
+When upgrading Vitest, check `pnpm exec vitest list --changed HEAD --filesOnly` with one change at a time. Editing `src/saves/decode.ts` should include `saves/folder` and `agent-panels`. A new TypeScript file under `src/` should include `simple-values` even with a warm cache.
