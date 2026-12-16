@@ -27,7 +27,12 @@ export default class ShardDurationsReporter implements Reporter {
   }
 
   onTestRunEnd(): void {
-    const out = process.env["SHARD_DURATIONS_OUT"] ?? "shard-durations.json";
-    writeFileSync(out, `${JSON.stringify(Object.fromEntries(this.seconds), null, 2)}\n`);
+    const out = process.env["SHARD_DURATIONS_OUT"];
+    if (!out) return;
+    try {
+      writeFileSync(out, `${JSON.stringify(Object.fromEntries(this.seconds), null, 2)}\n`);
+    } catch (error) {
+      console.warn("Could not write shard durations", error);
+    }
   }
 }

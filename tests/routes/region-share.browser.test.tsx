@@ -4,12 +4,14 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { readCamera } from "../../src/map/camera.ts";
 import { COPY_TIMING } from "../../src/state/useCopyLink.ts";
 import { CATALOG_FILES, CROSSING, DOOR, param, prepare } from "../agent/fixture.ts";
 import { quiet, serve } from "../browser.ts";
 import { card, counted, openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 import { expectControlRow, expectHeaderRow } from "../ui/header-geometry.ts";
+import { watchRegionMap } from "./atlas.ts";
 
 const SWORD = "9000702";
 const MAP = "9000703";
@@ -167,9 +169,22 @@ test("the item view copies its item, and the item set its items", async () => {
 
 test("the map's control copies the view without the selection, at the sender's camera", async () => {
   stubClipboard();
+  const regionMap = watchRegionMap();
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}&quest=${Q1}`);
-  // The opened quest is fitted into view; a loaded run can still be flying when quiet() ends.
-  await expect.poll(() => param("x")).not.toBe("-100");
+  // The quest fit can outlast quiet(), and the URL only takes the camera on moveend.
+  const view = regionMap().getView();
+  await expect
+    .poll(() => {
+      const { x, y, res } = readCamera(view);
+      return (
+        !view.getAnimating() &&
+        x !== -100 &&
+        param("x") === String(x) &&
+        param("y") === String(y) &&
+        param("res") === String(res)
+      );
+    })
+    .toBe(true);
   await button(en.share.view).click();
   await expect.poll(() => written.length).toBe(1);
   const url = lastLink();

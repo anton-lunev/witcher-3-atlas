@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "vitest";
 import {
   assignShards,
   DURATIONS_FILE,
   mergeDurations,
+  readDurations,
   shardKey,
   type ShardFile,
 } from "../../tools/test-shards.ts";
@@ -66,11 +65,31 @@ test("a serial file weighs one page per worker, since its shard waits for it alo
   ]);
 });
 
-test("durations are keyed by project and root-relative path, and runs merge to their mean", () => {
-  const root = join("/", "repo");
-  expect(shardKey("browser (chromium)", root, join(root, "tests", "a.browser.test.ts"))).toBe(
-    "browser (chromium):tests/a.browser.test.ts",
-  );
+test("one path in two projects gets two stable keys on Windows and POSIX", () => {
+  const keys = (root: string, path: string) =>
+    ["browser (chromium)", "unit"].map((project) => shardKey(project, root, path));
+  const expected = ["browser (chromium):tests/a.test.ts", "unit:tests/a.test.ts"];
+  expect(keys("/repo", "/repo/tests/a.test.ts")).toEqual(expected);
+  expect(keys("C:\\repo", "C:/repo/tests/a.test.ts")).toEqual(expected);
+  const files = keys("C:/repo", "C:\\repo\\tests\\a.test.ts").map((key) => file(key));
+  expect(files.map(({ key }) => key)).toEqual(expected);
+  expect(assignShards(files, {}, 2, 3)).toEqual([0, 1]);
+  expect(assignShards(files.toReversed(), {}, 2, 3)).toEqual([1, 0]);
+});
+
+test("new files use the midpoint of the two middle project times, then the overall median", () => {
+  const durations = { "unit:a": 2, "unit:b": 10, "browser:c": 7, "browser:d": 9, "browser:e": 9 };
+  const files = [file("unit:new"), file("browser:c"), file("new:unknown")];
+  expect(assignShards(files, durations, 3, 3)).toEqual([2, 1, 0]);
+});
+
+test("even files that round to zero fill every available shard", () => {
+  const durations = { "unit:a": 0, "unit:b": 0, "unit:c": 0 };
+  const files = Object.keys(durations).map((key) => file(key));
+  expect(assignShards(files, durations, 3, 3)).toEqual([0, 1, 2]);
+});
+
+test("runs merge to their mean", () => {
   expect(
     Object.entries(mergeDurations([{ "unit:b": 1 }, { "unit:a": 2 }, { "unit:b": 2 }])),
   ).toEqual([
@@ -79,12 +98,12 @@ test("durations are keyed by project and root-relative path, and runs merge to t
   ]);
 });
 
-test("the committed durations file lists positive seconds per project and path", () => {
-  const durations = JSON.parse(readFileSync(DURATIONS_FILE, "utf8")) as Record<string, unknown>;
+test("the committed durations file lists nonnegative seconds per project and path", () => {
+  const durations = readDurations(DURATIONS_FILE);
   const entries = Object.entries(durations);
   expect(entries.length).toBeGreaterThan(0);
   for (const [key, seconds] of entries) {
     expect(key).toMatch(/^[^:]+:tests\/\S+\.test\.tsx?$/);
-    expect(typeof seconds === "number" && seconds >= 0).toBe(true);
+    expect(seconds).toBeGreaterThanOrEqual(0);
   }
 });

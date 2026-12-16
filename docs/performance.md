@@ -524,7 +524,9 @@ Measured 2026-12-16 on GitHub's `ubuntu-latest` runners (4 vCPU, so Vitest runs 
 
 Vitest's own `--shard` sorts files by a hash of their path and gives each shard the same number of files (`BaseSequencer.shard`, `vitest` `dist/chunks/index.6pLw0FLK.js` 7900–7912). It ignores how long a file takes, so on `main` shard 1 drew `gear-for-level` (about 120 s), `agent-entries` and `spacing-scale` together and ran 4.6 min while shard 3 ran 2.4.
 
-`AtlasSequencer.shard` in `vitest.config.ts` packs files instead: longest first, each onto the shard with the least work so far, by the seconds in `tests/shard-durations.json`. A `timing` file counts `maxWorkers` times its time, since its shard's other pages wait while it runs alone. A file that is not in the list (new or renamed) counts as its project's median. Every shard process computes the same split from the same list, and each file lands in exactly one shard (`tests/tools/test-shards.test.ts`; on CI the four shards ran 259 files, each once).
+`AtlasSequencer.shard` in `vitest.config.ts` takes the longest file first and puts each file on the shard with the least work so far. It breaks ties by project and root-relative path, then by shard index. The four CI shards ran 259 files, each once.
+
+`tests/shard-durations.json` records seconds to the nearest tenth. A file that rounds to zero counts as 0.05 s so those files spread across shards. A new or renamed file counts as its project's median, or the overall median for a new project. A `timing` file counts three times its duration because the other pages wait while it runs alone. Every process uses the same three-worker estimate from Linux CI, even when Vitest detects a different CPU count. Otherwise runners could disagree about which shard owns a file.
 
 The matrix has four shards. Three balanced shards ran 3.1–4.1 min of Vitest in the run measured, so the slowest test job still ended a minute after the 3–3.5 min `check` job. Four bring the slowest to 3.0–3.2 min, about when `check` ends; a fifth would wait for `check` anyway. Each job also spends about 0.6 min on setup, so the fourth runner costs about one more minute of runner time: 12.2–14.2 job minutes against 12.0–13.3 for three.
 
@@ -543,14 +545,14 @@ Job and Vitest step minutes per shard. "Count" is Vitest's split. The balanced 3
 
 A runner's speed varies by a quarter from run to run, more than the gap between shards, so the list holds the mean of several runs.
 
-To refresh `tests/shard-durations.json` after files have moved or grown, take two or more green CI runs and run:
+To refresh `tests/shard-durations.json` after files have moved or grown, start with an empty `.shard-durations/` and download two or more green Linux CI runs. Use one complete attempt per run so a rerun gets the same weight as the others.
 
 ```sh
-gh run download <run-id> -p 'shard-durations-*' -D .shard-durations/<run-id>   # once per run
-node tools/test-shards.ts .shard-durations/*/*/*.json
+gh run download <run-id> -p 'shard-durations-*-attempt-<attempt>' -D .shard-durations/<run-id>
+node tools/test-shards.ts
 ```
 
-Every test job runs `tools/shard-durations-reporter.ts` and uploads what it measured (environment setup, import and tests, per file) as `shard-durations-<shard>`. Take runs from Linux CI, not from a development machine, whose files take a different share of the time. A missing file costs only balance, never coverage.
+The tool averages the JSON files under `.shard-durations/*/*/` or the files passed as arguments. It refuses to replace the table with an empty result. The reporter writes only when `SHARD_DURATIONS_OUT` is set. After a successful test step, each job uploads its measurements (environment setup, import and tests, per file) as `shard-durations-<shard>-attempt-<attempt>`. A failed write or upload leaves the test result intact. A missing measurement affects only the balance.
 
 ### Worker count
 
@@ -564,7 +566,7 @@ Measured 2026-12-16 on the development machine above, one run at a time, at leas
 | 10 | after | 168, 169, 166, 168 | 154, 155, 154, 150 |
 | 12 | after | 159 (wheel zoom, navigation oracle), 159 | 148 (wheel zoom, `region-shortcuts` Space scroll), 149 |
 
-The `region-share` view link test clicked Copy while the opened quest was still being fitted into view, so the link held the new camera and the URL the old one. It now waits for the URL to leave the opening camera first. At 12 workers three other timing tests failed in two of four runs, so 12 and above were not tried further.
+The `region-share` view link test clicked Copy while the opened quest was still being fitted into view, so the link held the new camera and the URL the old one. It now waits for the camera to move, the animation to finish and the URL to match the camera before clicking Copy. At 12 workers three other timing tests failed in two of four runs, so 12 and above were not tried further.
 
 `maxWorkers` stays at 8. Ten passed eight runs in a row once `region-share` waited, and saved 9–12 s (6%) of a full run. The runs that set 8 had a game using about 2.5 cores during many of them; these ran with no other test run but were not measured under that load, and 12 shows how little headroom the timing tests have past 10. Ten seconds are not worth a flaky run.
 

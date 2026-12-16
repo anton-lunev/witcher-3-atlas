@@ -5,8 +5,11 @@ import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
-import { readJson } from "./tools/read-json.ts";
-import { assignShards, DURATIONS_FILE, type Durations, shardKey } from "./tools/test-shards.ts";
+import { assignShards, DURATIONS_FILE, readDurations, shardKey } from "./tools/test-shards.ts";
+
+// All runners must cost the timing group alike, even if Vitest detects different CPU counts.
+const CI_WORKERS = 3;
+const TIMING_GROUP = 1;
 
 // Headless Chromium hides scrollbars. Only the "scrollbars" project shows them as a user's browser
 // does, since a track takes room from every box that scrolls and the other tests measure without it.
@@ -24,18 +27,18 @@ class AtlasSequencer extends BaseSequencer {
 
   // Vitest splits by file count; this splits by the CI durations in tests/shard-durations.json.
   override async shard(files: Array<TestSpecification>): Promise<Array<TestSpecification>> {
-    const { root, maxWorkers, shard } = this.ctx.config;
+    const { root, shard } = this.ctx.config;
     if (!shard) return files;
-    const durations = readJson(path.join(root, DURATIONS_FILE)) as Durations;
+    const durations = readDurations(path.join(root, DURATIONS_FILE));
     const shards = assignShards(
       files.map((spec) => ({
         key: shardKey(spec.project.name, root, spec.moduleId),
         project: spec.project.name,
-        serial: spec.project.config.maxWorkers === 1,
+        serial: spec.project.config.sequence.groupOrder === TIMING_GROUP,
       })),
       durations,
       shard.count,
-      maxWorkers,
+      CI_WORKERS,
     );
     return files.filter((_, index) => shards[index] === shard.index - 1);
   }
@@ -117,7 +120,7 @@ const browserProject = (
     setupFiles: ["./tests/setup/ui-sdk-strict.ts", "./tests/setup/fresh-storage.ts"],
     include,
     exclude,
-    ...(alone ? { fileParallelism: false, sequence: { groupOrder: 1 } } : {}),
+    ...(alone ? { fileParallelism: false, sequence: { groupOrder: TIMING_GROUP } } : {}),
     browser: {
       enabled: true,
       provider: playwright({ launchOptions }),
