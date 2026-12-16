@@ -558,9 +558,9 @@ The tool averages the JSON files under `.shard-durations/*/*/` or the files pass
 
 Measured 2026-12-16 on `ubuntu-latest` (Ubuntu 26.04) with Playwright 1.66.0.
 
-Every job ran `playwright install --with-deps --only-shell chromium`. Its apt part adds 10 packages (fonts and `dbus-broker`) and upgrades 20 the image already has (D-Bus, Mesa, Pango, ALSA, CUPS). The Azure mirror served them at 0.04 to 15 MB/s: in run 49900352351 one 7.9 MB font package took 88 s. The step took 13 s to 7.0 min per job, and one earlier run stalled on a 403 from `packages.microsoft.com`.
+Every job ran `playwright install --with-deps --only-shell chromium`. On image 20261129.15.1, apt added 10 packages (fonts and `dbus-broker`) and upgraded 20 already on the image (D-Bus, Mesa, Pango, ALSA, CUPS). The Azure mirror served them at 0.04 to 15 MB/s: in run 49900352351 one 7.9 MB font package took 88 s. The step took 13 s to 7.0 min per job, and one earlier run stalled on a 403 from `packages.microsoft.com`.
 
-The jobs share `.github/actions/setup`. On a miss, `playwright install-deps chromium` fills a 34.5 MiB cache of `.deb` files keyed by image OS, image version, runner architecture and locked Playwright version. A hit replays that snapshot, even if the mirror has changed. The action checks the file list and hashes, installs with apt against an empty index to stay offline, then checks package configuration and dependencies. The headless shell still downloads. All branches can read `main` caches. Pull requests write only to their own merge ref.
+The shared action `.github/actions/setup` caches the `.deb` files from `playwright install-deps chromium`. The key includes image OS and version, runner architecture and locked Playwright version. Run 49921631749 cached 34.5 MiB on 20261129.15.1 and 21.1 MiB on 20261214.36.1. On a hit, the action verifies the file list and hashes. Apt uses an empty index to install that snapshot offline. Both paths check package configuration and dependencies. The headless shell still downloads. All branches can read `main` caches. Pull requests write only to their own merge ref.
 
 | Setup | Runs | Browser setup per job | Jobs (min) | Green runs |
 | --- | --- | --- | --- | --- |
