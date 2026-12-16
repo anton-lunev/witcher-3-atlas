@@ -25,8 +25,9 @@ import { EMPTY_ALIASES } from "../../src/state/feature-progress.ts";
 import { EMPTY_PROGRESS, featureProgressKey } from "../../src/state/progress-model.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
-import { pinArtSet } from "../browser.ts";
+import { holdClock, pinArtSet, settled } from "../browser.ts";
 import { cavePiece, feature, floor, index, interior, rect } from "../builders.ts";
+import { differing, inked, mapPixels } from "./gl-pixels.ts";
 
 const id = Schema.decodeSync(InteriorId);
 const WIDTH = 400;
@@ -128,45 +129,14 @@ const plansOn = (gl: boolean, resolution = 0.125, plans = PLANS(), pixelRatio = 
   return { ...mountedMap, overlay };
 };
 
-// The map's canvases composed as the page shows them, read in the task that drew them, since
-// a WebGL canvas without preserveDrawingBuffer is cleared once the page composites it.
-const pixels = (map: OlMap, target: HTMLElement): Uint8ClampedArray => {
-  map.renderSync();
-  const out = new OffscreenCanvas(WIDTH, HEIGHT).getContext("2d")!;
-  for (const canvas of target.querySelectorAll("canvas")) {
-    if (canvas.width === 0) continue;
-    out.drawImage(canvas, 0, 0, WIDTH, HEIGHT);
-  }
-  return out.getImageData(0, 0, WIDTH, HEIGHT).data;
-};
-
-const differing = (one: Uint8ClampedArray, other: Uint8ClampedArray): number => {
-  let count = 0;
-  for (let i = 0; i < one.length; i += 4) {
-    const d = Math.max(
-      Math.abs(one[i]! - other[i]!),
-      Math.abs(one[i + 1]! - other[i + 1]!),
-      Math.abs(one[i + 2]! - other[i + 2]!),
-      Math.abs(one[i + 3]! - other[i + 3]!),
-    );
-    if (d > 24) count += 1;
-  }
-  return count;
-};
-
-const inked = (data: Uint8ClampedArray): number => {
-  let count = 0;
-  for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) count += 1;
-  return count;
-};
+const pixels = (map: OlMap, target: HTMLElement): Uint8ClampedArray =>
+  mapPixels(map, target, WIDTH, HEIGHT);
 
 const alphaAt = (data: Uint8ClampedArray, x: number, y: number): number =>
   data[(Math.round(y) * WIDTH + Math.round(x)) * 4 + 3]!;
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 // Both maps draw every picture once it has loaded; the canvas loads its images as it draws.
-const settled = async (one: ReturnType<typeof plansOn>, other: ReturnType<typeof plansOn>) => {
+const drawnAlike = async (one: ReturnType<typeof plansOn>, other: ReturnType<typeof plansOn>) => {
   for (const { map, target } of [one, other])
     await expect.poll(() => inked(pixels(map, target))).toBeGreaterThan(WIDTH * HEIGHT * 0.15);
   await expect
@@ -184,7 +154,7 @@ test("the GL layer draws the indoor plans the canvas draws, a turned house over 
     const canvas = plansOn(false, resolution, PLANS(), ratio);
     expect(gl.map.get(GL_DRAWS_PINS)).toBe(true);
     expect(glPinsLayer(canvas.map)).toBeUndefined();
-    await settled(gl, canvas);
+    await drawnAlike(gl, canvas);
     const drawn = pixels(gl.map, gl.target);
     expect(inked(drawn)).toBeGreaterThan(WIDTH * HEIGHT * 0.15);
     // Within a few edge pixels: the card filters the picture where the canvas resamples it.
@@ -196,7 +166,7 @@ test("the GL layer draws the indoor plans the canvas draws, a turned house over 
     await expect
       .poll(() => alphaAt(pixels(gl.map, gl.target), WIDTH / 2 - 21 / resolution, HEIGHT / 2))
       .toBeGreaterThan(0);
-    await settled(gl, canvas);
+    await drawnAlike(gl, canvas);
   }
 });
 
@@ -207,10 +177,11 @@ test("a plan crossing its zoom limit fades in instead of appearing at once", asy
   await expect.poll(() => scene.stats().plans.textures).toBe(2);
   const house = [WIDTH / 2 + 10 / 0.4, HEIGHT / 2] as const;
   expect(alphaAt(pixels(map, target), ...house)).toBe(0);
+  const advance = holdClock();
   map.getView().setResolution(0.4);
   const first = alphaAt(pixels(map, target), ...house);
   expect(first).toBeLessThan(200);
-  await wait(PLAN_FADE_MS + 50);
+  await advance(PLAN_FADE_MS);
   expect(alphaAt(pixels(map, target), ...house)).toBeGreaterThan(first);
   expect(alphaAt(pixels(map, target), ...house)).toBe(Math.round(255 * 0.85));
 });
@@ -218,21 +189,21 @@ test("a plan crossing its zoom limit fades in instead of appearing at once", asy
 test("a lost WebGL context hands the plans to the canvas and a restored one takes them back", async () => {
   const gl = plansOn(true);
   const canvas = plansOn(false);
-  await settled(gl, canvas);
+  await drawnAlike(gl, canvas);
   const glCanvas = [...gl.target.querySelectorAll("canvas")].find(
     (each) => each.getContext("webgl2") !== null,
   )!;
   const lose = glCanvas.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
   lose.loseContext();
   await expect.poll(() => gl.map.get(GL_DRAWS_PINS)).toBe(false);
-  await settled(gl, canvas);
+  await drawnAlike(gl, canvas);
   const restored = new Promise((resolve) =>
     glCanvas.addEventListener("webglcontextrestored", resolve, { once: true }),
   );
   lose.restoreContext();
   await restored;
   expect(gl.map.get(GL_DRAWS_PINS)).toBe(true);
-  await settled(gl, canvas);
+  await drawnAlike(gl, canvas);
   expect(glPinsLayer(gl.map)!.stats().plans.textures).toBe(2);
 });
 
@@ -261,7 +232,7 @@ test("a level change redraws the level badges and fades in the pins it shows, ne
   const canvasLayer = make();
   const gl = mount([glLayer], true, 1);
   const canvas = mount([canvasLayer], false, 1);
-  await wait(50);
+  await settled();
   const scene = glPinsLayer(gl.map)!;
   scene.flushAhead();
   const at = (pin: AtlasFeature): readonly [number, number] => [
@@ -316,12 +287,13 @@ test("a level change redraws the level badges and fades in the pins it shows, ne
     setLayerIndoor(layer, { levelOf, shown: new Map([["house", 0]]) });
   same();
   // Upstairs shows `b`, which fades in, while `a` is gone at once.
+  const advance = holdClock();
   for (const layer of [glLayer, canvasLayer])
     setLayerIndoor(layer, { levelOf, shown: new Map([["house", 1]]) });
   const first = pixels(gl.map, gl.target);
   expect(alphaAt(first, ...at(a))).toBe(0);
   expect(alphaAt(first, ...at(b))).toBeLessThan(128);
-  await wait(ENTER_FADE_MS + 50);
+  await advance(ENTER_FADE_MS);
   expect(alphaAt(pixels(gl.map, gl.target), ...at(b))).toBe(255);
   same();
 });
