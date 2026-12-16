@@ -554,6 +554,29 @@ node tools/test-shards.ts
 
 The tool averages the JSON files under `.shard-durations/*/*/` or the files passed as arguments. It refuses to replace the table with an empty result. The reporter writes only when `SHARD_DURATIONS_OUT` is set. After a successful test step, each job uploads its measurements (environment setup, import and tests, per file) as `shard-durations-<shard>-attempt-<attempt>`. A failed write or upload leaves the test result intact. A missing measurement affects only the balance.
 
+### CI browsers
+
+Measured 2026-12-16 on `ubuntu-latest` (Ubuntu 26.04) with Playwright 1.66.0.
+
+Every job ran `playwright install --with-deps --only-shell chromium`. On image 20261129.15.1, apt added 10 packages (fonts and `dbus-broker`) and upgraded 20 already on the image (D-Bus, Mesa, Pango, ALSA, CUPS). The Azure mirror served them at 0.04 to 15 MB/s: in run 49900352351 one 7.9 MB font package took 88 s. The step took 13 s to 7.0 min per job, and one earlier run stalled on a 403 from `packages.microsoft.com`.
+
+The shared action `.github/actions/setup` caches the `.deb` files from `playwright install-deps chromium`. The key includes image OS and version, runner architecture and locked Playwright version. Run 49921631749 cached 34.5 MiB on 20261129.15.1 and 21.1 MiB on 20261214.36.1. On a hit, the action verifies the file list and hashes. Apt uses an empty index to install that snapshot offline. Both paths check package configuration and dependencies. The headless shell still downloads. All branches can read `main` caches. Pull requests write only to their own merge ref.
+
+| Setup | Runs | Browser setup per job | Jobs (min) | Green runs |
+| --- | --- | --- | --- | --- |
+| `--with-deps`, as before | 49906339483, 49906386074, 49906433794 | 13–39 s | 2.8–3.8 | 3 of 3 |
+| `--with-deps` in the shared action | 49909337366, 49909372835, 49909402964 | 27–49 s, whole action | 3.0–3.8 | 2 of 3 |
+| Cached `.deb` files, miss | 49912976003 | 11–19 s apt + 3–4 s shell | 2.7–3.4 | 1 of 1 |
+| Cached `.deb` files, initial `dpkg` trial | 49915319805 to 49919734553, 11 runs | 2.2–19.7 s `dpkg` + 2.9–7.0 s shell | 2.4–3.9 | 7 of 11 |
+| Shell only, no system packages | 49902707540, 49909323861, 49909360830, 49909392580, and 8 with the shared action | 3–5 s | 2.2–3.6 | 4 of 12 |
+| `mcr.microsoft.com/playwright:v1.66.0-resolute` container | 49902702732, 49909350400, 49909382709, 49909413977 | 21–32 s pull, once 452 s | 2.8–11 | 0 of 4 |
+
+Rejected:
+
+- **Shell only.** The image already holds every library the shell links. Without the extra fonts, though, fallback glyphs change and a mixed test string measures 267.31 px instead of 275.31 px. The older D-Bus also stays in place. With that setup, 8 of 12 full runs failed a timing-sensitive browser test, such as the world-view hub card or the agent's item entry. Runs with the packages failed one less often, 5 of 18, so those tests race either way. Each of those files passed alone with and without the packages, so only a full shard shows the difference.
+- **Playwright's container.** The image is 1.07 GB compressed, and its pull was no steadier than apt. All four runs failed a browser test.
+- **Caching `~/.cache/ms-playwright`.** The shell downloads in a few seconds, and that cache leaves apt in place. Playwright's CI page advises against it for the same reasons: a restore takes about as long as the download, and the system packages cannot be cached that way.
+
 ### Worker count
 
 Measured 2026-12-16 on the development machine above, one run at a time, at least two cold and two warm runs per setting. Seconds of wall time; a failed run lists its failed tests.

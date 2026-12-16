@@ -1,0 +1,53 @@
+name: Setup
+description: Installs pnpm, Node, the locked dependencies, and Chromium's headless shell with the system packages it needs. The workflow checks out the repository first, since this action lives in it.
+runs:
+  using: composite
+  steps:
+    # Installs the pnpm version named in devEngines.packageManager in package.json. It comes
+    # before setup-node, whose pnpm cache runs `pnpm store path`.
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: package.json
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+    # apt's downloads made this step take 0.3 to 7 minutes, so the packages it fetched are kept
+    # per runner image, whose installed set they fit (docs/performance.md, CI browsers).
+    - id: system-packages
+      run: |
+        version=$(node -p 'require("playwright/package.json").version')
+        echo "key=playwright-debs-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH:?}-$version" >> "$GITHUB_OUTPUT"
+      shell: bash
+    - id: debs
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/playwright-debs
+        key: ${{ steps.system-packages.outputs.key }}
+    # An empty index keeps apt offline while it orders upgrades such as the ALSA pair.
+    - if: steps.debs.outputs.cache-hit == 'true'
+      run: |
+        cd ~/playwright-debs
+        sha256sum *.deb | diff - SHA256SUMS
+        sudo DEBIAN_FRONTEND=noninteractive apt-get -o Dir::State::lists="$(mktemp -d)" \
+          install -y --no-remove --no-install-recommends ./*.deb
+      shell: bash
+    # cp fails when apt kept no .deb file, so an empty set is never cached.
+    - if: steps.debs.outputs.cache-hit != 'true'
+      run: |
+        sudo apt-get clean
+        pnpm exec playwright install-deps chromium
+        if [[ -d ~/playwright-debs ]]; then mv ~/playwright-debs "$(mktemp -d)/"; fi
+        mkdir ~/playwright-debs
+        cd ~/playwright-debs
+        cp /var/cache/apt/archives/*.deb .
+        sha256sum *.deb > SHA256SUMS
+      shell: bash
+    # dpkg --audit can report unconfigured packages with a zero exit status.
+    - run: |
+        sudo dpkg --audit | diff - /dev/null
+        sudo apt-get check
+      shell: bash
+    # Every test runs headless, so the headed Chromium build is not downloaded.
+    - run: pnpm exec playwright install --only-shell chromium
+      shell: bash
