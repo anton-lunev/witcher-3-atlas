@@ -1,12 +1,11 @@
 import { Schema } from "effect";
 import { memoize } from "effect/Function";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import {
   atlasRuntime,
   bestiaryAtom,
   DEFAULT_LOCALE,
   fetchJson,
-  isSettledFailure,
   MANIFEST_IDLE,
   searchAtom,
   stringsAtom,
@@ -86,7 +85,9 @@ const publishedKeys = memoize((published: PublishedSlugs) => ({
 export function useEntityKeys(type: EntityType, enabled: boolean): EntityKeys | undefined {
   const publishedResult = useOptionalDataAtom(enabled, publishedSlugsAtom);
   const published = successOf(publishedResult);
-  const fallback = enabled && isSettledFailure(publishedResult);
+  // A reader that mounts after the failure asks again (useDataAtom); while that request runs, the
+  // English names still name the entries others show.
+  const fallback = enabled && AsyncResult.isFailure(publishedResult);
   const english = successOf(useOptionalDataAtom(fallback, stringsAtom(DEFAULT_LOCALE)));
   const bestiary = successOf(useOptionalDataAtom(fallback && type === "bestiary", bestiaryAtom));
   const search = successOf(useOptionalDataAtom(fallback && type === "items", searchAtom));
