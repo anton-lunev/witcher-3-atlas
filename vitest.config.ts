@@ -44,7 +44,7 @@ class AtlasSequencer extends BaseSequencer {
     return files.filter((_, index) => shards[index] === shard.index - 1);
   }
 }
-// Main-thread and frame budgets that miss on a loaded machine; these run alone, one after
+// Main-thread, frame and delay budgets that miss on a loaded machine; these run alone, one after
 // another, after the rest (about 25 s). Storage needs no such care: see tests/setup/fresh-storage.ts.
 const TIMING = [
   "tests/data/full-size-manifests.browser.test.ts",
@@ -54,6 +54,7 @@ const TIMING = [
   "tests/map/glide-draw.browser.test.ts",
   "tests/map/pin-motion.browser.test.ts",
   "tests/quests/objective-layer.browser.test.ts",
+  "tests/ui/card-hover-speed.browser.test.tsx",
 ];
 const browserProject = (
   name: string,
@@ -118,7 +119,11 @@ const browserProject = (
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
   test: {
     name,
-    setupFiles: ["./tests/setup/ui-sdk-strict.ts", "./tests/setup/fresh-storage.ts"],
+    setupFiles: [
+      "./tests/setup/ui-sdk-strict.ts",
+      "./tests/setup/fresh-storage.ts",
+      ...(alone ? [] : ["./tests/setup/poll-deadline.ts"]),
+    ],
     include,
     exclude,
     ...(alone ? { fileParallelism: false, sequence: { groupOrder: TIMING_GROUP } } : {}),

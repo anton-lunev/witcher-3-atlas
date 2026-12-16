@@ -473,7 +473,7 @@ test("an objective's move lands in the open map when the URL takes its camera la
   const orchard = panel().getByRole("button", { name: "Search the old orchard." });
   await expectObjectivePush(() => orchard.click(), "120", "-80");
   router.commitLocation = commit;
-  await expect.poll(() => [param("x"), param("y")], { timeout: 3000 }).not.toEqual(["120", "-80"]);
+  await expect.poll(() => [param("x"), param("y")]).not.toEqual(["120", "-80"]);
   await quiet();
   expect(inOpenMap(120, -80)).toBe(true);
 });

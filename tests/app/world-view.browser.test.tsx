@@ -220,19 +220,16 @@ test("the home page is the world view: a link per hub of a region in the build, 
   expect(document.querySelector('img[src*="hover"]')).toBeNull();
 });
 
-// A hover or a focus starts a CSS transition, and a loaded run delays it and the page's first
-// paint past the poll's default second. The test takes 0.7 s alone.
-const LOOKED = { timeout: 10_000 };
 test("a hub brightens on hover and keyboard focus, and Escape closes its card without moving focus", async () => {
   await openHome();
   const land = regions().getByRole("link", { name: "Fixture Land" });
-  await expect.element(land, LOOKED).toBeVisible();
-  await expect.poll(() => look("Fixture Land"), LOOKED).toEqual(RESTING);
+  await expect.element(land).toBeVisible();
+  await expect.poll(() => look("Fixture Land")).toEqual(RESTING);
   await userEvent.hover(land);
-  await expect.poll(() => look("Fixture Land"), LOOKED).toEqual(LIFTED);
+  await expect.poll(() => look("Fixture Land")).toEqual(LIFTED);
   await userEvent.unhover(land);
   await userEvent.hover(document.documentElement, { position: { x: 2, y: 2 } });
-  await expect.poll(() => look("Fixture Land"), LOOKED).toEqual(RESTING);
+  await expect.poll(() => look("Fixture Land")).toEqual(RESTING);
   for (
     let presses = 0;
     presses < 8 && document.activeElement?.textContent !== "Fixture Land";
@@ -241,7 +238,7 @@ test("a hub brightens on hover and keyboard focus, and Escape closes its card wi
     await userEvent.keyboard("{Tab}");
   }
   expect(document.activeElement?.matches(":focus-visible")).toBe(true);
-  await expect.poll(() => look("Fixture Land"), LOOKED).toEqual(LIFTED);
+  await expect.poll(() => look("Fixture Land")).toEqual(LIFTED);
   // The ring goes round the icon and its label, which hangs outside the link's box.
   const link = linkOf("Fixture Land");
   const ring = getComputedStyle(link, "::after");
@@ -747,7 +744,7 @@ test("choosing a quest in the world view opens its region and journal in play or
 
 test("the desktop stage stays put when the hint font loads in either language", async () => {
   await openHome(COMPLETED);
-  await expect.element(meter(en.completion.gameMeter), LOOKED).toBeVisible();
+  await expect.element(meter(en.completion.gameMeter)).toBeVisible();
   const stage = document.querySelector(".w3-world-stage")!;
   try {
     for (const [locale, labels] of [

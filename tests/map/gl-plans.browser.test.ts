@@ -168,13 +168,9 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // Both maps draw every picture once it has loaded; the canvas loads its images as it draws.
 const settled = async (one: ReturnType<typeof plansOn>, other: ReturnType<typeof plansOn>) => {
   for (const { map, target } of [one, other])
-    await expect
-      .poll(() => inked(pixels(map, target)), { timeout: 5000 })
-      .toBeGreaterThan(WIDTH * HEIGHT * 0.15);
+    await expect.poll(() => inked(pixels(map, target))).toBeGreaterThan(WIDTH * HEIGHT * 0.15);
   await expect
-    .poll(() => differing(pixels(one.map, one.target), pixels(other.map, other.target)), {
-      timeout: 5000,
-    })
+    .poll(() => differing(pixels(one.map, one.target), pixels(other.map, other.target)))
     .toBeLessThan(WIDTH * HEIGHT * 0.01);
 };
 
@@ -208,7 +204,7 @@ test("a plan crossing its zoom limit fades in instead of appearing at once", asy
   const { map, target } = plansOn(true, 0.75);
   const scene = glPinsLayer(map)!;
   // Within an octave of the limit the textures load ahead, so the fade starts on the crossing.
-  await expect.poll(() => scene.stats().plans.textures, { timeout: 5000 }).toBe(2);
+  await expect.poll(() => scene.stats().plans.textures).toBe(2);
   const house = [WIDTH / 2 + 10 / 0.4, HEIGHT / 2] as const;
   expect(alphaAt(pixels(map, target), ...house)).toBe(0);
   map.getView().setResolution(0.4);

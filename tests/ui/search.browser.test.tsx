@@ -383,13 +383,9 @@ test("an agent picks an unseen option by its full accessible name", async () => 
 test("the result count is announced in the page's language once typing pauses", async () => {
   await mount();
   await field().fill("fixture");
-  await expect
-    .poll(announced, { timeout: 2000 })
-    .toEqual([en.search.resultCount_other.replace("{{formatted}}", "2")]);
+  await expect.poll(announced).toEqual([en.search.resultCount_other.replace("{{formatted}}", "2")]);
   await field().fill("quay");
-  await expect
-    .poll(announced, { timeout: 2000 })
-    .toEqual([en.search.resultCount_one.replace("{{formatted}}", "1")]);
+  await expect.poll(announced).toEqual([en.search.resultCount_one.replace("{{formatted}}", "1")]);
 });
 
 test("an agent cannot choose an ambiguous name just because a type query hides the other pin", async () => {
@@ -498,7 +494,7 @@ test("Show all announces the 200 reachable results and reports the omitted place
   await mount();
   await field().fill("p");
   await expect
-    .poll(announced, { timeout: 2000 })
+    .poll(announced)
     .toEqual([en.search.resultCount_other.replace("{{formatted}}", "200")]);
   await option(fill(en.search.more.places, { formatted: count })).click();
   const note = option(fill(en.search.limited, { shown: 200, total: count }));

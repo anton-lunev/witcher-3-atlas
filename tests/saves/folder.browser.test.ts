@@ -230,8 +230,6 @@ const listingOf = (harness: Harness, file: string): SaveListing => {
   if (listing === undefined) throw new Error(`${file} is not listed`);
   return listing;
 };
-// Allow the retry schedule to finish on a loaded machine.
-const LOADED = 10_000;
 const readsOf = (file: string) => reads.filter((name) => name === file).length;
 const settled = (harness: Harness) =>
   expect
@@ -239,9 +237,6 @@ const settled = (harness: Harness) =>
       () =>
         harness.listing().length > 0 &&
         harness.listing().every((row) => row.read._tag !== "Pending"),
-      {
-        timeout: 5000,
-      },
     )
     .toBe(true);
 const linked = async (harness: Harness) => {
@@ -285,7 +280,7 @@ describe("latest mode", () => {
     await wait(300);
     expect(listed).not.toHaveBeenCalled();
     setVisibility("visible");
-    await expect.poll(() => synced(harness.events), { timeout: LOADED }).toEqual([file, file]);
+    await expect.poll(() => synced(harness.events)).toEqual([file, file]);
     expect(Object.keys(await Effect.runPromise(readSaveLabels))).toHaveLength(1);
   });
 
@@ -314,13 +309,11 @@ describe("latest mode", () => {
     await dir.removeEntry(missing);
     await writeFile(dir, replaced, truncated(save({ padding: 200 })));
     changed();
-    await expect.poll(() => harness.events.at(-1)?._tag, { timeout: LOADED }).toBe("KeptLast");
+    await expect.poll(() => harness.events.at(-1)?._tag).toBe("KeptLast");
     expect(await Effect.runPromise(readSaveLabels)).toEqual(before);
     await writeFile(dir, replaced, save({ padding: 300 }));
     changed();
-    await expect
-      .poll(() => synced(harness.events), { timeout: LOADED })
-      .toEqual([replaced, replaced]);
+    await expect.poll(() => synced(harness.events)).toEqual([replaced, replaced]);
     const after = Object.keys(await Effect.runPromise(readSaveLabels));
     expect(after).toHaveLength(2);
     expect(after.filter((key) => key in before)).toEqual([expect.stringContaining(missing)]);
@@ -349,9 +342,7 @@ describe("latest mode", () => {
     await writeFile(dir, "AutoSave_1.sav", save({ padding: 100 }));
     await writeFile(dir, "QuickSave_2.sav", truncated(save({ padding: 200 })));
     changed();
-    await expect
-      .poll(() => synced(harness.events), { timeout: 3000 })
-      .toEqual(["AutoSave_0.sav", "AutoSave_1.sav"]);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_0.sav", "AutoSave_1.sav"]);
     // One read and three retries; the label reads leave a truncated save alone.
     expect(readsOf("QuickSave_2.sav")).toBe(4);
     await wait(200);
@@ -372,7 +363,7 @@ describe("latest mode", () => {
     await writeFile(dir, "QuickSave_2.sav", truncated(save({ padding: 200 })));
     changed();
     await expect
-      .poll(() => harness.events.at(-1), { timeout: LOADED })
+      .poll(() => harness.events.at(-1))
       .toEqual({ _tag: "KeptLast", reason: "other-playthrough" });
     expect(synced(harness.events)).toEqual(["AutoSave_0.sav"]);
     expect((await storedSource())?.label.file).toBe("AutoSave_0.sav");
@@ -385,7 +376,7 @@ describe("latest mode", () => {
     await expectFirstSync(harness, "AutoSave_1.sav");
     await writeFile(dir, "AutoSave_2.sav", save({ saveVersion: 70 }));
     changed();
-    await expect.poll(() => harness.events.length, { timeout: 3000 }).toBe(2);
+    await expect.poll(() => harness.events.length).toBe(2);
     expect(harness.events[1]).toMatchObject({
       _tag: "Skipped",
       file: "AutoSave_2.sav",
@@ -413,15 +404,11 @@ describe("follow the newest save", () => {
     expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_3.sav", level: 12 });
     await writeFile(dir, "AutoSave_4.sav", atLevel(13));
     changed();
-    await expect
-      .poll(() => synced(harness.events), { timeout: 3000 })
-      .toEqual(["AutoSave_3.sav", "AutoSave_4.sav"]);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_3.sav", "AutoSave_4.sav"]);
     expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_4.sav", level: 13 });
     await writeFile(dir, "QuickSave_5.sav", atLevel(14));
     changed();
-    await expect
-      .poll(async () => (await storedSource())?.label.file, { timeout: LOADED })
-      .toBe("QuickSave_5.sav");
+    await expect.poll(async () => (await storedSource())?.label.file).toBe("QuickSave_5.sav");
     expect((await storedSource())?.label.level).toBe(14);
   });
 
@@ -453,9 +440,7 @@ describe("follow the newest save", () => {
     expect(harness.status()).toEqual({ _tag: "Watching", name: dir.name, mode: "poll" });
     await expectFirstSync(harness, "AutoSave_1.sav");
     await writeFile(dir, "QuickSave_2.sav", save({ padding: 100 }));
-    await expect
-      .poll(() => synced(harness.events), { timeout: LOADED })
-      .toEqual(["AutoSave_1.sav", "QuickSave_2.sav"]);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_1.sav", "QuickSave_2.sav"]);
   });
 
   test("window focus checks the folder at once", async () => {
@@ -490,7 +475,7 @@ describe("follow the newest save", () => {
 
     await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 }));
     const harness = await start();
-    await expect.poll(() => harness.status()?._tag, { timeout: 3000 }).toBe("Watching");
+    await expect.poll(() => harness.status()?._tag).toBe("Watching");
     await expectFirstSync(harness, "AutoSave_2.sav");
     expect(storedChoice()).toEqual({ mode: "latest" });
   });
@@ -506,7 +491,7 @@ describe("follow the newest save", () => {
 
     await writeFile(dir, "AutoSave_3.sav", save({ padding: 200 }));
     const harness = await start();
-    await expect.poll(() => harness.status()?._tag, { timeout: 3000 }).toBe("Watching");
+    await expect.poll(() => harness.status()?._tag).toBe("Watching");
     await settled(harness);
     expect(harness.listing().map((row) => row.file)).toContain("AutoSave_3.sav");
     expect(synced(harness.events)).toEqual([]);
@@ -534,9 +519,7 @@ describe("choose", () => {
 
     await writeFile(dir, "AutoSave_3.sav", save({ padding: 200 }));
     changed();
-    await expect
-      .poll(() => harness.listing().map((row) => row.file), { timeout: 3000 })
-      .toContain("AutoSave_3.sav");
+    await expect.poll(() => harness.listing().map((row) => row.file)).toContain("AutoSave_3.sav");
     await wait(200);
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
     expect(synced(harness.events)).not.toContain("AutoSave_3.sav");
@@ -544,7 +527,7 @@ describe("choose", () => {
     await dir.removeEntry("AutoSave_1.sav");
     changed();
     await expect
-      .poll(() => harness.events.at(-1), { timeout: 3000 })
+      .poll(() => harness.events.at(-1))
       .toEqual({ _tag: "KeptLast", reason: "pinned-file-gone" });
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
   });
@@ -558,18 +541,14 @@ describe("choose", () => {
     expect(storedChoice()).toEqual({ mode: "manual" });
     await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 }));
     changed();
-    await expect
-      .poll(() => harness.listing().map((row) => row.file), { timeout: 3000 })
-      .toContain("AutoSave_2.sav");
+    await expect.poll(() => harness.listing().map((row) => row.file)).toContain("AutoSave_2.sav");
     await wait(200);
     expect(synced(harness.events)).toEqual(["AutoSave_1.sav"]);
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
 
     await harness.run(harness.folder.choose("latest"));
     expect(storedChoice()).toEqual({ mode: "latest" });
-    await expect
-      .poll(() => synced(harness.events), { timeout: 3000 })
-      .toEqual(["AutoSave_1.sav", "AutoSave_2.sav"]);
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_1.sav", "AutoSave_2.sav"]);
   });
 });
 
@@ -672,9 +651,7 @@ describe("list", () => {
 
     await writeFile(dir, "ManualSave_2.sav", save({ padding: 300 }));
     changed();
-    await expect
-      .poll(() => listingOf(harness, "ManualSave_2.sav").read._tag, { timeout: 3000 })
-      .toBe("Read");
+    await expect.poll(() => listingOf(harness, "ManualSave_2.sav").read._tag).toBe("Read");
     expect(reads).toEqual(["ManualSave_2.sav"]);
   });
 
@@ -742,9 +719,7 @@ describe("permission", () => {
 
     setPermission("queryPermission", "prompt");
     const harness = await start();
-    await expect
-      .poll(() => harness.status(), { timeout: 3000 })
-      .toEqual({ _tag: "NeedsPermission", name: dir.name });
+    await expect.poll(() => harness.status()).toEqual({ _tag: "NeedsPermission", name: dir.name });
     expect(harness.listing()).toEqual([]);
     const registry = AtomRegistry.make();
     registry.mount(saveSourceAtom);
@@ -772,7 +747,7 @@ describe("permission", () => {
     expect(await get(SAVE_FOLDER_KEY)).toBeInstanceOf(FileSystemDirectoryHandle);
     setPermission("queryPermission", "denied");
     changed();
-    await expect.poll(() => harness.status(), { timeout: 3000 }).toEqual({ _tag: "Unlinked" });
+    await expect.poll(() => harness.status()).toEqual({ _tag: "Unlinked" });
     expect(harness.listing()).toEqual([]);
     expect(StubObserver.current?.observed).toBe(false);
     expect(await get(SAVE_FOLDER_KEY)).toBeUndefined();
@@ -875,12 +850,10 @@ describe("one decode at a time", () => {
       await writeFile(dir, "AutoSave_2.sav", newer);
       const harness = await start({ decoder: gatedDecoder() });
       await linked(harness);
-      await expect.poll(() => control.started, { timeout: LOADED }).toEqual([newer.length]);
+      await expect.poll(() => control.started).toEqual([newer.length]);
       control.open();
       // The label read of the older save starts and is held.
-      await expect
-        .poll(() => control.started, { timeout: LOADED })
-        .toEqual([newer.length, older.length]);
+      await expect.poll(() => control.started).toEqual([newer.length, older.length]);
       // The game writes the .json beside the .sav: the observer fires and the refresh restarts.
       await writeFile(dir, "AutoSave_2.json", new TextEncoder().encode("{}"));
       changed();
@@ -891,9 +864,7 @@ describe("one decode at a time", () => {
         setVisibility("visible");
       }
       control.openAll();
-      await expect
-        .poll(() => listingOf(harness, "AutoSave_1.sav").read._tag, { timeout: 3000 })
-        .toBe("Read");
+      await expect.poll(() => listingOf(harness, "AutoSave_1.sav").read._tag).toBe("Read");
       expect(control.started).toEqual([newer.length, older.length, older.length]);
       control.close();
     },
@@ -915,7 +886,7 @@ describe("one decode at a time", () => {
     control.open();
     await expectFirstSync(harness, "AutoSave_4.sav");
     // The label reads start with the next newest and hold it.
-    await expect.poll(() => control.started, { timeout: LOADED }).toEqual([sizes[3], sizes[2]]);
+    await expect.poll(() => control.started).toEqual([sizes[3], sizes[2]]);
     const chosen = harness.run(harness.folder.choose(listingOf(harness, "AutoSave_1.sav")));
     await wait(100);
     control.openAll();

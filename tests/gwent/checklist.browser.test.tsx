@@ -771,7 +771,7 @@ test("while a save is shown, the cards it holds are checked and counted, and man
     await openCards();
     const far = page.getByRole("checkbox", { name: owned("Fixture Far Card") });
     const hero = page.getByRole("checkbox", { name: owned("Fixture Hero") });
-    await expect.element(far, { timeout: 10_000 }).toBeChecked();
+    await expect.element(far).toBeChecked();
     // The box says the count's truth: the save's card, not the manual mark the save overrides.
     await expect.element(total(1)).toBeVisible();
     await expect.element(hero).not.toBeChecked();

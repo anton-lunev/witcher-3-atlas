@@ -193,7 +193,7 @@ export const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(re
 
 /**
  * Waits until `element`'s top reads the same twice, 50 ms apart: a sheet that reports its snap point
- * while it still settles has come to rest. A loaded run takes longer than the poll's default second.
+ * while it still settles has come to rest.
  */
 export const atRest = async (element: Element): Promise<void> => {
   let last = Number.NaN;
@@ -208,7 +208,7 @@ export const atRest = async (element: Element): Promise<void> => {
         last = top;
         return still;
       },
-      { interval: 50, timeout: 5000 },
+      { interval: 50 },
     )
     .toBe(true);
 };

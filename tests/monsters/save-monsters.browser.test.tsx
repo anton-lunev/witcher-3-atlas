@@ -30,8 +30,6 @@ const WITH_DROPS = {
   [`/${BESTIARY}`]: bestiaryWithDropsJson,
   [LOOT]: { ...loot, tables: [...loot.tables, ...dropTables] },
 };
-// Its loading run stretches the IndexedDB read and the re-join past the default second.
-const SAVED = { timeout: 10_000 };
 
 beforeEach(async () => {
   await prepare();
@@ -124,10 +122,7 @@ test("with a save the card shows the paragraphs it unlocked, its known line and 
   await openWolfCard();
   // Level 5 to 7 against a level 6 player: upscaling raises the weakest to 6.
   await expect
-    .element(
-      entry().getByText(fill(en.monster.levelUpscaled, { level: "5–7", upscaled: "6–7" })),
-      SAVED,
-    )
+    .element(entry().getByText(fill(en.monster.levelUpscaled, { level: "5–7", upscaled: "6–7" })))
     .toBeVisible();
   await expect.element(entry().getByText(en.monster.known)).toBeVisible();
   await openText();
@@ -160,7 +155,7 @@ test("the monster view and the Bestiary tab read the same save as the card", asy
   const view = page.getByRole("region", {
     name: fill(en.monster.view.heading, { name: "Fixture Wolf" }),
   });
-  await expect.element(view.getByText(/; 30 with enemy upscaling$/u), SAVED).toBeVisible();
+  await expect.element(view.getByText(/; 30 with enemy upscaling$/u)).toBeVisible();
   await expect.element(view.getByText(en.monster.known)).toBeVisible();
   await expect.element(view.getByText("They fear fire.")).toBeVisible();
   expect(view.getByText("Wolves hunt in packs.").query()).toBeNull();
@@ -197,10 +192,7 @@ test("a save whose player is above the monster raises it to the player's level",
   await storeSave(savedWith([{ guid: PARAGRAPH_GUIDS[0], parent: WOLF, status: "active" }], 30));
   await openWolfCard();
   await expect
-    .element(
-      entry().getByText(fill(en.monster.levelUpscaled, { level: "5–7", upscaled: 30 })),
-      SAVED,
-    )
+    .element(entry().getByText(fill(en.monster.levelUpscaled, { level: "5–7", upscaled: 30 })))
     .toBeVisible();
   // The wolf's own entry is not in this journal, so the save does not know it.
   expect(entry().getByText(en.monster.known).query()).toBeNull();
@@ -209,9 +201,7 @@ test("a save whose player is above the monster raises it to the player's level",
 test("a save whose player is below the monster shows the base level alone, and one that unlocked no paragraph shows none", async () => {
   await storeSave(savedWith([], 4));
   await openWolfCard();
-  await expect
-    .element(entry().getByText(fill(en.monster.level, { level: "5–7" })), SAVED)
-    .toBeVisible();
+  await expect.element(entry().getByText(fill(en.monster.level, { level: "5–7" }))).toBeVisible();
   await openText();
   await expect.element(hidden(3)).toBeVisible();
   for (const paragraph of [
