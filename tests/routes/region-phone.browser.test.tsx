@@ -618,6 +618,8 @@ describe.each([
       handle().element().focus();
       await userEvent.keyboard("{End}");
       await expect.poll(snapOf).toBe("1");
+      // Measured once the sheet has stopped: an easing sheet reads a hair under 44 px.
+      await atRest();
     }
     await quiet();
     const panel = filtersPanel().element();
