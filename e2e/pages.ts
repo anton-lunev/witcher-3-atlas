@@ -7,7 +7,9 @@ export const param = (page: Page, name: string): string | null =>
 
 /** Opens Progress settings from the left panel's Filters tab and returns its dialog. */
 export const settings = async (page: Page) => {
-  await page.getByRole("tab", { name: en.filters.heading, exact: true }).click();
+  const filters = page.getByRole("tab", { name: en.filters.heading, exact: true });
+  // Pressing the open tab again closes the panel.
+  if ((await filters.getAttribute("aria-selected")) !== "true") await filters.click();
   await page.getByRole("button", { name: en.progress.settings, exact: true }).click();
   return page.getByRole("dialog", { name: en.progress.title });
 };
