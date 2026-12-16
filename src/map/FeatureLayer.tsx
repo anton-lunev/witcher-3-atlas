@@ -28,6 +28,7 @@ import { HIGHLIGHT_PIN_LAYER_Z } from "./layer-order.ts";
 import { useMap } from "./MapContext.ts";
 import type { MapArt } from "./pin-art.ts";
 import { createPlaceLabels } from "./place-labels.ts";
+import { shownLevelsOf } from "./shown-levels.ts";
 import { refreshWhenMapTokensReady } from "./tokens.ts";
 
 export function FeatureLayer(props: {
@@ -38,7 +39,8 @@ export function FeatureLayer(props: {
   readonly labels: ReadonlyMap<FeatureId, string>;
   readonly forceGrouping?: boolean;
   readonly placeNames?: boolean;
-  readonly indoor: IndoorPins;
+  // The levels drawn come from the map as each frame at rest starts (shown-levels.ts).
+  readonly indoor: Pick<IndoorPins, "levelOf">;
   readonly regionPins?: ReadonlyArray<Feature>;
   // Pins a view asks for: drawn over the other pins, which dim while this layer is on the map.
   readonly highlight?: boolean;
@@ -127,8 +129,10 @@ export function FeatureLayer(props: {
   useEffect(() => {
     setLayerProgress(layer, progress, aliases, hideFound && !highlight);
   }, [layer, progress, aliases, hideFound, highlight]);
+  const { levelOf } = props.indoor;
   useEffect(() => {
-    setLayerIndoor(layer, highlight ? { ...props.indoor, allLevels: true } : props.indoor);
-  }, [layer, props.indoor, highlight]);
+    const shown = shownLevelsOf(map);
+    setLayerIndoor(layer, highlight ? { levelOf, shown, allLevels: true } : { levelOf, shown });
+  }, [map, layer, levelOf, highlight]);
   return null;
 }

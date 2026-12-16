@@ -6,7 +6,6 @@ import type Geometry from "ol/geom/Geometry";
 import Point from "ol/geom/Point";
 import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
-import RBush from "ol/structs/RBush";
 import CircleStyle from "ol/style/Circle";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
@@ -17,7 +16,7 @@ import {
   PIN_OVERLAY,
   pinGroupRevision,
   pinInkBox,
-  pinsNear,
+  pinsNearExtent,
 } from "../map/features.ts";
 import { easeOut } from "ol/easing";
 import { prefersReducedMotion } from "../map/motion.ts";
@@ -25,8 +24,8 @@ import { GLIDE_MS } from "../map/pin-motion.ts";
 import { OBJECTIVE_LAYER_Z, OBJECTIVE_OVERLAY } from "../map/layer-order.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { FOUND_OPACITY } from "../map/pin-symbols.ts";
-import type { LevelBadge } from "../interiors/plans.ts";
-import type { QuestId } from "../data/schema.ts";
+import type { IndoorAt, LevelBadge } from "../interiors/plans.ts";
+import type { FloorId, QuestId } from "../data/schema.ts";
 import type { Extent } from "ol/extent";
 import type { Coordinate } from "ol/coordinate";
 import type { EventsKey } from "ol/events";
@@ -44,7 +43,7 @@ import {
 import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import { SameOriginIcon } from "../map/same-origin-icon.ts";
 import { ZoomFrozenLayer } from "../map/zoom-frozen-layer.ts";
-import type { Marker } from "./model.ts";
+import { markersOnLevels, type Marker } from "./model.ts";
 import { TYPE_MARK_KEYS } from "./QuestTypeFilter.tsx";
 
 // The map's radius-circle fill comes from the game art in docs/ui.md section 7.2.
@@ -511,10 +510,54 @@ export function refreshObjectiveTokens(layer: VectorLayer<VectorSource>): void {
   layer.changed();
 }
 
+// How the region's markers follow the indoor levels: the floor's level, and the quest whose
+// markers show on every level (docs/ui.md, 6.17).
+export interface MarkerLevels {
+  readonly levelOf: (floor: FloorId) => IndoorAt | undefined;
+  readonly quest: QuestId | undefined;
+}
+const regionMarkers = new WeakMap<
+  VectorLayer<VectorSource>,
+  { readonly markers: ReadonlyArray<Marker>; readonly levels: MarkerLevels }
+>();
+const shownLevels = new WeakMap<VectorLayer<VectorSource>, ReadonlyMap<string, number>>();
+
+// With `levels`, the markers on a level the map does not draw wait until it does.
 export function setObjectiveMarkers(
   layer: VectorLayer<VectorSource>,
   markers: ReadonlyArray<Marker>,
+  levels?: MarkerLevels,
 ): void {
+  if (levels === undefined) {
+    regionMarkers.delete(layer);
+    drawMarkers(layer, markers);
+    return;
+  }
+  regionMarkers.set(layer, { markers, levels });
+  drawMarkers(
+    layer,
+    markersOnLevels(markers, levels.levelOf, shownLevels.get(layer) ?? new Map(), levels.quest),
+  );
+}
+
+// The levels a frame draws, set as it starts (src/map/shown-levels.ts), so the markers of a level
+// show in the same frame as its plan and pins.
+export function setObjectiveShownLevels(
+  layer: BaseLayer,
+  shown: ReadonlyMap<string, number>,
+): void {
+  if (!isMarkerLayer(layer)) return;
+  shownLevels.set(layer, shown);
+  const region = regionMarkers.get(layer);
+  if (region === undefined) return;
+  const { markers, levels } = region;
+  drawMarkers(layer, markersOnLevels(markers, levels.levelOf, shown, levels.quest));
+}
+
+const isMarkerLayer = (layer: BaseLayer): layer is VectorLayer<VectorSource> =>
+  layer instanceof VectorLayer && layer.getSource() instanceof VectorSource;
+
+function drawMarkers(layer: VectorLayer<VectorSource>, markers: ReadonlyArray<Marker>): void {
   const source = layer.getSource();
   if (source === null) return;
   // The region hands over equal markers on every render; skip clearing and rebuilding when unchanged.
@@ -921,39 +964,76 @@ function placementOf(
   };
 }
 
-// Neighbouring starts can try the same group several times in one step.
-const groupObstacles = new WeakMap<
-  FeatureLike,
-  { readonly key: string; readonly obstacle: Obstacle | undefined }
->();
-
-// Only a group of two or more pins moves a start aside. In a dense layer most groups are one pin, so
-// the starts search a tree of the others alone, made once per regrouping.
-const groupTrees = new WeakMap<
-  BaseLayer,
-  { readonly key: string; readonly tree: RBush<Feature> }
->();
-
-function groupTree(pins: BaseLayer, key: string): RBush<Feature> | undefined {
-  const known = groupTrees.get(pins);
-  if (known?.key === key) return known.tree;
-  const source = pins instanceof VectorLayer ? pins.getSource() : null;
-  if (!(source instanceof VectorSource)) return undefined;
-  const extents: Array<Extent> = [];
-  const groups: Array<Feature> = [];
-  for (const group of source.getFeatures()) {
-    const geometry = group.getGeometry();
-    if (!(group instanceof Feature) || !(geometry instanceof Point)) continue;
-    if (clusterFeatures(group).length < 2) continue;
-    extents.push(geometry.getExtent());
-    groups.push(group);
-  }
-  const tree = new RBush<Feature>();
-  tree.load(extents, groups);
-  groupTrees.set(pins, { key, tree });
-  return tree;
+// Only a group of two or more pins moves a start aside; its ink box is read once per regrouping.
+interface GroupSpot {
+  readonly x: number;
+  readonly y: number;
+  readonly group: Feature;
+  obstacle: Obstacle | undefined;
 }
 
+// The groups of one pin layer in square cells, made in one pass per regrouping and nudge step, so a
+// start looks only in the cells its search box touches (docs/performance.md, Zoom against the
+// prototype).
+interface GroupGrid {
+  readonly cell: number;
+  readonly cells: Map<number, Map<number, Array<GroupSpot>>>;
+}
+
+const GRID_CELL_PX = 128;
+// Steps of one regrouping kept: a zoom's frames and the idle builds either way of the rest.
+const GRIDS_KEPT = 12;
+
+const groupGrids = new WeakMap<
+  BaseLayer,
+  {
+    readonly key: string;
+    readonly spots: ReadonlyArray<GroupSpot>;
+    readonly grids: Map<number, GroupGrid>;
+  }
+>();
+
+function groupGrid(pins: BaseLayer, key: string, resolution: number): GroupGrid | undefined {
+  let known = groupGrids.get(pins);
+  if (known?.key !== key) {
+    const source = pins instanceof VectorLayer ? pins.getSource() : null;
+    if (!(source instanceof VectorSource)) return undefined;
+    const spots: Array<GroupSpot> = [];
+    for (const group of source.getFeatures()) {
+      const geometry = group.getGeometry();
+      if (!(group instanceof Feature) || !(geometry instanceof Point)) continue;
+      if (clusterFeatures(group).length < 2) continue;
+      const [x = 0, y = 0] = geometry.getCoordinates();
+      spots.push({ x, y, group, obstacle: undefined });
+    }
+    known = { key, spots, grids: new Map() };
+    groupGrids.set(pins, known);
+  }
+  let grid = known.grids.get(resolution);
+  if (grid === undefined) {
+    const cell = GRID_CELL_PX * resolution;
+    const cells = new Map<number, Map<number, Array<GroupSpot>>>();
+    for (const spot of known.spots) {
+      const cx = Math.floor(spot.x / cell);
+      const cy = Math.floor(spot.y / cell);
+      let column = cells.get(cx);
+      if (column === undefined) {
+        column = new Map();
+        cells.set(cx, column);
+      }
+      const list = column.get(cy);
+      if (list === undefined) column.set(cy, [spot]);
+      else list.push(spot);
+    }
+    grid = { cell, cells };
+    known.grids.set(resolution, grid);
+    const [oldest] = known.grids.keys();
+    if (known.grids.size > GRIDS_KEPT && oldest !== undefined) known.grids.delete(oldest);
+  }
+  return grid;
+}
+
+// The groups whose points lie in the box `pinsNear` searches, compared as its tree compares them.
 function groupsNear(
   { pinLayers, key }: NudgeFrame,
   at: Coordinate,
@@ -961,19 +1041,38 @@ function groupsNear(
   rotation: number,
   reach: number,
 ): Array<Obstacle> {
-  return pinLayers.flatMap((pins) =>
-    pinsNear(pins, at, resolution, rotation, reach, groupTree(pins, key)).flatMap((group) => {
-      const known = groupObstacles.get(group);
-      if (known?.key === key) return known.obstacle === undefined ? [] : [known.obstacle];
-      const geometry = group.getGeometry();
-      const obstacle =
-        clusterFeatures(group).length < 2 || !(geometry instanceof Point)
-          ? undefined
-          : { at: geometry.getCoordinates(), box: pinInkBox(pins, group) };
-      groupObstacles.set(group, { key, obstacle });
-      return obstacle === undefined ? [] : [obstacle];
-    }),
-  );
+  const found: Array<Obstacle> = [];
+  for (const pins of pinLayers) {
+    const extent = pinsNearExtent(pins, at, resolution, rotation, reach);
+    const grid = extent === undefined ? undefined : groupGrid(pins, key, resolution);
+    if (extent === undefined || grid === undefined) continue;
+    const [minX = 0, minY = 0, maxX = 0, maxY = 0] = extent;
+    const { cell, cells } = grid;
+    for (let cx = Math.floor(minX / cell); cx <= Math.floor(maxX / cell); cx++) {
+      const column = cells.get(cx);
+      if (column === undefined) continue;
+      for (let cy = Math.floor(minY / cell); cy <= Math.floor(maxY / cell); cy++) {
+        for (const spot of column.get(cy) ?? []) {
+          if (spot.x < minX || spot.x > maxX || spot.y < minY || spot.y > maxY) continue;
+          spot.obstacle ??= { at: [spot.x, spot.y], box: pinInkBox(pins, spot.group) };
+          found.push(spot.obstacle);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+// The points of the groups of two or more pins that a mark at `at`, reaching `reach` CSS px, may
+// cover.
+export function groupPointsNear(
+  layer: VectorLayer<VectorSource>,
+  at: Coordinate,
+  resolution: number,
+  reach: number,
+): Array<Coordinate> {
+  const frame = nudgeFrameOf(layer);
+  return groupsNear(frame, at, resolution, frame.rotation, reach).map((group) => group.at);
 }
 
 // A start at its own point and the groups round it, read once a frame for it and its neighbours.
@@ -1017,31 +1116,33 @@ function nudgedPoint(
   const own = standingOf(layer, feature, resolution, frame, key);
   if (own.placement === undefined || !own.onGroup) return undefined;
   const { reach, right, pointAt, offset, covers } = own.placement;
-  const passing = (obstacles: ReadonlyArray<Obstacle>, shift: number) =>
-    obstacles
-      .filter((obstacle) => covers(obstacle, shift))
-      .reduce(
-        (most, obstacle) =>
-          Math.min(most, obstacle.box[0] - NUDGE_GAP - (offset(obstacle) + right)),
-        shift,
-      );
+  // The farthest left the obstacles covering the mark at `shift` push it, `most` at most.
+  const passing = (obstacles: ReadonlyArray<Obstacle>, shift: number, most: number) => {
+    let left = most;
+    for (const obstacle of obstacles)
+      if (covers(obstacle, shift))
+        left = Math.min(left, obstacle.box[0] - NUDGE_GAP - (offset(obstacle) + right));
+    return left;
+  };
   // Other starts where they stand; one on a group moves aside as well, so it is no obstacle.
   const startsNear = ([ax = 0, ay = 0]: Coordinate): Array<Obstacle> => {
     const radius = 2 * Math.hypot(reach, reach) * resolution;
     const near = layer
       .getSource()
       ?.getFeaturesInExtent([ax - radius, ay - radius, ax + radius, ay + radius]);
-    return (near ?? []).flatMap((other) => {
-      if (other === feature || other.get("source") !== "start") return [];
+    const found: Array<Obstacle> = [];
+    for (const other of near ?? []) {
+      if (other === feature || other.get("source") !== "start") continue;
       const { placement, onGroup } = standingOf(layer, other, resolution, frame, key);
-      return placement === undefined || onGroup ? [] : [placement];
-    });
+      if (placement !== undefined && !onGroup) found.push(placement);
+    }
+    return found;
   };
-  let shift = passing(own.groups, 0);
+  let shift = passing(own.groups, 0, 0);
   for (let tries = 0; tries < NUDGE_TRIES; tries++) {
     const at = pointAt(shift);
     const groups = groupsNear(frame, at, resolution, frame.rotation, reach);
-    const next = passing([...groups, ...startsNear(at)], shift);
+    const next = passing(startsNear(at), shift, passing(groups, shift, shift));
     if (next === shift) break;
     shift = next;
   }

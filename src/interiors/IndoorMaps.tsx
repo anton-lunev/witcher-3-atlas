@@ -20,6 +20,7 @@ import { formatNumber } from "../i18n/numbers.ts";
 import { pinRevision } from "../map/features.ts";
 import { useMap } from "../map/MapContext.ts";
 import { pinsInExtent } from "../map/selection.ts";
+import { updateShownLevels, watchShownLevels } from "../map/shown-levels.ts";
 import { passWheelToMap } from "../map/wheel-zoom.ts";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch } from "../state/url.ts";
@@ -87,6 +88,17 @@ function levelIn(plan: Plan, chosen: Plan | undefined, floor: FloorId | undefine
 
 // What the view shows of the plans: the one in focus, and which kinds are drawn at its zoom. A
 // string, so the snapshot compares by value.
+// The level drawn of each plan `drawn` keeps.
+const levelsOf = (
+  plans: ReadonlyArray<Plan>,
+  drawn: (plan: Plan) => boolean,
+  asked: Plan | undefined,
+  floor: FloorId | undefined,
+) =>
+  new Map<InteriorId, number>(
+    plans.flatMap((plan) => (drawn(plan) ? [[plan.id, levelIn(plan, asked, floor)]] : [])),
+  );
+
 function viewSnapshot(
   map: OlMap,
   index: InteriorIndex,
@@ -168,7 +180,7 @@ export function IndoorMaps(props: {
   useEffect(() => {
     recheck();
   }, [props.panels]);
-  const { focusId, caves, buildings } = parseSnapshot(snapshot);
+  const { focusId } = parseSnapshot(snapshot);
   const focus = focusId === undefined ? undefined : plans.find(({ id }) => id === focusId);
   const lastFocus = useRef(focusId);
   const level = focus === undefined ? 0 : levelIn(focus, asked, search.floor);
@@ -181,43 +193,30 @@ export function IndoorMaps(props: {
   }, [map, overlay]);
 
   const floor = search.floor;
-  useEffect(() => {
-    const levelsOf = (drawn: (plan: Plan) => boolean) =>
-      new Map<InteriorId, number>(
-        plans.flatMap((plan) => (drawn(plan) ? [[plan.id, levelIn(plan, asked, floor)]] : [])),
-      );
-    // The overlay gets every plan it may draw and applies the zoom limits on each frame, so a plan
-    // appears during a zoom, not after it; the pins hide by the plans drawn once the view settles.
-    overlay.show(levelsOf(drawnBy(index, asked, true, true, on, hidden)), focus?.id, asked?.id);
-    const nextShown = levelsOf(drawnBy(index, asked, caves, buildings, on, hidden));
-    setShownLevels((shown) =>
-      shown.size === nextShown.size &&
-      Array.from(shown).every(([plan, level]) => nextShown.get(plan) === level)
-        ? shown
-        : nextShown,
+  // The pins and quest marks hide by the plans drawn at rest, worked out as the frame a view
+  // settles in starts (src/map/shown-levels.ts).
+  const levelsNow = useEffectEvent(() => {
+    const now = parseSnapshot(viewSnapshot(map, index, asked, on, hidden));
+    return levelsOf(
+      plans,
+      drawnBy(index, asked, now.caves, now.buildings, on, hidden),
+      asked,
+      floor,
     );
+  });
+  useEffect(() => watchShownLevels(map, () => levelsNow(), setShownLevels), [map, setShownLevels]);
+  useEffect(() => {
+    // The overlay gets every plan it may draw and applies the zoom limits on each frame, so a plan
+    // appears during a zoom, not after it.
+    overlay.show(
+      levelsOf(plans, drawnBy(index, asked, true, true, on, hidden), asked, floor),
+      focus?.id,
+      asked?.id,
+    );
+    updateShownLevels(map);
     setFocused(focus?.id);
-  }, [
-    overlay,
-    index,
-    plans,
-    asked,
-    floor,
-    focus,
-    caves,
-    buildings,
-    on,
-    hidden,
-    setShownLevels,
-    setFocused,
-  ]);
-  useEffect(
-    () => () => {
-      setShownLevels(new Map());
-      setFocused(undefined);
-    },
-    [setShownLevels, setFocused],
-  );
+  }, [map, overlay, index, plans, asked, floor, focus, on, hidden, setFocused]);
+  useEffect(() => () => setFocused(undefined), [setFocused]);
 
   // Only a bare floor link needs a fit. Go inside and card links place the camera themselves.
   const pendingFit = useRef(props.fitOnArrival);

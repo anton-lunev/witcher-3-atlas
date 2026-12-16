@@ -310,31 +310,37 @@ The prototype left out the quest marks, the indoor plans and the mirror layers (
 What changed:
 
 - **A late portrait no longer voids every build.** Each monster portrait that loads after its plate is drawn bumped one art epoch, and both GL layers keyed their builds on it: a zoom that brings monsters into view loaded about 20 portraits, and each threw away every quest build (made again live, up to 8 times in one landing) and every pin list. The quest marks hold no portrait. The atlas now copies a changed canvas again into its own slot (`Atlas.redraw`, the canvas named by `pinArtLoaded`), and neither layer's key holds the epoch. Per wheel-low-dense run: pin lists 485 → 258 ms, the copies 6 ms.
-- **Starts search only the groups that can move them.** A start moves aside of a group of two or more pins. The nudge searched the pin layer's whole index, most of it single pins in a dense layer; it now searches a tree of the larger groups alone, made once per regrouping. Quest builds per run 1154 → 887 ms. The spots are the same: the pixel diff below is 0.
+- **Starts search only the groups that can move them.** A start moves aside of a group of two or more pins. The nudge searched the pin layer's whole index, most of it single pins in a dense layer, once per start and try. It now builds, once per regrouping and quarter-octave step, a grid of the groups of two or more pins (128 px cells, twelve steps kept per layer), and every start's tries read the cells their box touches; each group's ink box is measured the first time a start reaches it. The rule of docs/ui.md 7.2 is unchanged: once per quarter octave, the same spots. A scratch build ran the old `nudgedPoint` over the whole index beside the new one on the real extract, live in wheel-low, wheel-high, pinch-mid and buttons-mid (all) and wheel-low (default), and in a sweep over all 22 steps of every start in view: 0 spots differed, compared exactly, in about 24,000 live and 17,000 swept nudges. `tests/map/features.browser.test.ts` holds the grid to the pin index's own answer on seeded pins, at two rotations, three resolutions and reaches, with groups on the box's edges. Quest builds per wheel-low-dense run 1154 → 887 ms (the tree) → 784 ms (the grid).
+- **A landing that changes indoor levels groups the pins once.** The levels the indoor plans draw are worked out as a frame at rest starts, before its layers draw (`src/map/shown-levels.ts`, a `precompose` listener that runs when the view has changed), and handed to the pin layers and the quest marks there. The zoom step's grouping takes the new levels in the same pass (`PinCluster.regroupNextFrame`), so the landing frame draws the new levels at the new zoom, grouped once; before, the frame landed with the old levels and `moveend` grouped the pins again a frame later. `Region` no longer reads the levels: the quest marks are filtered by level in the objective layer (`setObjectiveMarkers` with `MarkerLevels`), and only Go inside on the card and the legend's count read the atom, through `WithShownLevels`, so a landing renders those two instead of the region page. `tests/map/features.browser.test.ts` fails if a landing, set at once or animated, groups the pins twice, or if a frame at the new zoom draws the old levels or the quest mark on the hidden level.
 
-Main (`48e5898e`) and this build alternating, one run per scenario, three rounds each, medians; machine 39–51% busy (all but two runs contended). Prototype: its three rounds from the brief.
+Main (`7ab4dc7a`, with lane 5) and this build alternating, one run per scenario, three rounds each, medians; then the prototype (`dist-gl`), three rounds in the same session. The machine was quiet this time (15–23% busy), so every build dropped fewer frames than in the brief's contended runs.
 
-| Scenario | Script ms, main | Script ms, branch | Dropped, main | Dropped, branch | Dropped, prototype |
-|---|---:|---:|---:|---:|---:|
-| pan-low-dense | 776.3 | 729.3 | 15 | 13 | 12 |
-| pan-mid-dense | 668.5 | 693.9 | 4 | 3 | |
-| fling-low-dense | 904.2 | 848.1 | 4 | 4 | 15 |
-| fling-mid-dense | 866.1 | 879.6 | 14 | 13 | 8 |
-| pinch-low-dense | 3269.9 | 2592.3 | 40 | 15 | 47 |
-| pinch-mid-dense | 3307.9 | 3304.6 | 80 | 79 | 48 |
-| wheel-low-dense | 3921.6 | 3717.9 | 113 | 100 | 49 |
-| wheel-mid-dense | 3375.2 | 3300.6 | 93 | 93 | 54 |
-| buttons-low-dense | 3641.6 | 3478.2 | 160 | 139 | 105 |
-| buttons-mid-dense | 3039.1 | 3113.5 | 118 | 119 | 83 |
+| Scenario | Script ms, main | Script ms, branch | Script ms, prototype | Dropped, main | Dropped, branch | Dropped, prototype |
+|---|---:|---:|---:|---:|---:|---:|
+| pan-low-dense | 555.3 | 542.6 | 386.3 | 8 | 8 | 1 |
+| pan-mid-dense | 529.7 | 548.7 | 369.0 | 2 | 1 | 2 |
+| fling-low-dense | 710.6 | 707.5 | 341.7 | 2 | 2 | 2 |
+| fling-mid-dense | 676.9 | 691.7 | 302.8 | 9 | 9 | 1 |
+| pinch-low-dense | 2944.2 | 1604.6 | 929.6 | 21 | 4 | 11 |
+| pinch-mid-dense | 2745.4 | 2505.6 | 1068.1 | 43 | 44 | 16 |
+| wheel-low-dense | 3397.8 | 2502.5 | 787.9 | 78 | 38 | 23 |
+| wheel-mid-dense | 2722.0 | 2188.5 | 860.6 | 68 | 39 | 29 |
+| buttons-low-dense | 2641.2 | 2051.2 | 890.6 | 89 | 58 | 29 |
+| buttons-mid-dense | 2199.1 | 1880.4 | 749.0 | 71 | 47 | 23 |
 
-Pop-ins (`popInBare` + `popInUntracked`), one pass of each build with `PERF_POPIN=1`: pans and throws 0 in both; pinch-low 18 and 18, wheel-low 97 and 74, pinch-mid 15 and 14, buttons-mid 65 and 16. buttons-low-dense and wheel-mid-dense came out higher on the branch and got three more passes each: wheel-mid-dense 11, 11, 19, 10 on main against 23, 22, 10, 11, the same hits by size; buttons-low-dense 111, 167, 161, 142 against 211, 144, 160, 183, and in four more dumped passes 134, 150, 121, 191 against 207, 225, 179, 203. Frame captures (`PERF_POPIN_SHOTS=1`) of a branch pass put 70 of its 110 bare hits in two frames whose shots show no change: one where the tiles drawn went from 5 to 9 with the same 1713 sprites (tile-fit drift), one where a zoom's glide buffers started; most of the rest are group counts that change number as groups recluster, as on main. No pin appears in those captures. The counter's frames shift with the build's timing, so its count of these artefacts moves with it.
+Pop-ins (`popInBare` + `popInUntracked`), three passes of each build with `PERF_POPIN=1`, lane 5's counter: pans and throws 0 in both; pinch-low 2, 5, 2 on main against 2, 2, 2; pinch-mid 8, 8, 8 against 9, 9, 10; wheel-low 79, 69, 82 against 53, 60, 51; wheel-mid 32, 32, 34 against 13, 5, 13; buttons-low 8, 7, 3 against 4, 12, 7; buttons-mid 16, 13, 10 against 8, 10, 10. Three captured passes of buttons-low-dense on this build (`PERF_POPIN_SHOTS=1`) leave 4, 2 and 6 bare hits, each compared with the shot of the frame before, one frame later, as the screencast lags a frame:
 
-At rest against main, `tools/perf/gl-shots.ts` and `tools/perf/gl-quest-shots.ts`: 0 pixels differ in every view at ratios 1 and 2. One view (default-close at ratio 2) differed in one pass in a 186 × 34 px band and by 0 in two repeats.
+- At a glide's landing, the count label of a group the landing formed appears or changes number ("2" beside two portraits that merged, "24" becoming "26"), the same five spots each pass; the pins glided there.
+- After a 65–85 ms frame, an unchanged spot: the shots show no change.
+- In one pass of three, a quest start ("T" and "!") beside a group of four is drawn at its new spot for one frame, gone for the next, then glides there from its old spot. The other two passes and main's three file the same start as a glide; main's captures put this moment inside a 180 ms frame. The spots are the oracle's, so the order in which the step's builds reach the frame decides it (`GlQuestLayer.#show`); not fixed here.
 
-**What is left against the prototype.** pinch-mid, wheel and buttons still drop 20–50 frames more than the prototype, all from the two features it left out:
+At rest against main (`tools/perf/gl-shots.ts`, `tools/perf/gl-quest-shots.ts`): the quest views differ by 0 at ratios 1 and 2, and the pin views by 0 but for the dense ones, which differ by 0 to 183,345 px between passes of the same pair. There the monster layer and the All containers layer, both at the pins' z-index, stack in the order their data arrived: main against itself in `gl-shots.ts` matched, but main opened by another script drew the containers over the portraits exactly as this build did.
 
-- *Quest marks in a zoom.* The nudge rule (docs/ui.md 7.2) moves starts aside once per quarter octave, and a wheel zoom from the closest to the farthest zoom crosses about 13 of them, so a fast zoom makes a build in most of its frames (20–50 ms each with the starts in view). Idle time between zooms builds four steps either way ahead, but a zoom across the whole range goes past them, and the scenario's zooms follow each other about a second apart. Making these frames cheap needs either a cheaper nudge (one pass over the groups near the view per step instead of a search per start) or a rule that nudges less often in a fast zoom, which changes how the starts move.
-- *Landings that change indoor levels.* A landing that shows or hides a plan's level regroups the pins twice in that frame (the zoom step's own grouping, then the level change at `moveend`) and renders the region page again for the new levels (`shownLevelsAtom` is read by `Region` and `useIndoorFloor`), 230–420 ms a landing in wheel-low-dense. Folding it into one would need the shown levels known before the landing frame is drawn, and the page's quest markers and Go inside moved out of the region page's render.
+**What is left against the prototype.** In the same session the prototype still drops fewer frames in every zoom but pinch-low (wheel-low 23 against 38, buttons-low 29 against 58, pinch-mid 16 against 44) and runs a half to a third of the script. Its builds leave out the quest marks, the indoor plans and the mirrors, which the profiles above put at the whole gap:
+
+- *Quest marks in a zoom.* A fast zoom crosses more nudge steps than idle time builds ahead, so the frames of a step still build marks; each build is cheaper now, but the count of builds is the rule's.
+- *Pin lists and groups made again* when a zoom outruns the steps grouped ahead (`#makeList`, 258 ms a wheel-low-dense run in the first profile after the portrait fix).
+- *Pinch-mid*, where a two-finger zoom changes step in most frames: this build runs 9% less script there than main and drops as many frames.
 
 ### Lane 5: what stays on the canvas, the look test and the final comparison, 2026-12-15
 

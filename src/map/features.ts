@@ -320,6 +320,8 @@ class PinCluster extends Cluster<PinFeature> {
   private suppressChange = false;
   groupRevision = 0;
   private sameDraw = false;
+  // A level change made before a frame draws: that frame's grouping takes it, once.
+  private regroupPending = false;
   private before: ReadonlyMap<PinFeature, Drawn> | undefined;
   motion: PinMotion | undefined;
   // An indoor plan can hide and show the same pins across a zoom limit (docs/performance.md).
@@ -419,7 +421,13 @@ class PinCluster extends Cluster<PinFeature> {
     return this.dense || grouped ? this.stepAt(resolution) : 0;
   }
 
+  // The pins regroup in the next frame, whose own step change, if any, groups them too.
+  regroupNextFrame(): void {
+    this.regroupPending = true;
+  }
+
   override loadFeatures(extent: Extent, resolution: number, projection: Projection): void {
+    const regroup = this.regroupPending;
     this.syncKept();
     const { grouped, split } = this.mode();
     const step = this.stepAt(resolution);
@@ -430,8 +438,9 @@ class PinCluster extends Cluster<PinFeature> {
       (this.dense || (grouped && split > 0)) &&
       !prefersReducedMotion();
     const resting = this.motion === undefined && this.spread === undefined && this.atList;
+    // A glide planned ahead holds the pins of the levels drawn before, so a regroup plans it live.
     this.restFrom =
-      glides && resting && this.resolution !== undefined
+      glides && resting && !regroup && this.resolution !== undefined
         ? this.sameDrawKey(this.resolution)
         : undefined;
     // A glide planned ahead from rest needs no picture of where the pins are drawn now.
@@ -443,9 +452,13 @@ class PinCluster extends Cluster<PinFeature> {
         ? drawnPins(this.features, this.motion, (cluster) => factsOf(cluster).pins, Date.now())
         : undefined;
     this.sameDraw =
-      this.resolution !== undefined && this.sameDrawKey(step) === this.sameDrawKey(this.resolution);
+      !regroup &&
+      this.resolution !== undefined &&
+      this.sameDrawKey(step) === this.sameDrawKey(this.resolution);
     try {
       super.loadFeatures(extent, step, projection);
+      // The step did not change, so OpenLayers kept the groups.
+      if (this.regroupPending) this.refresh();
     } finally {
       this.before = undefined;
       this.restFrom = undefined;
@@ -764,6 +777,7 @@ class PinCluster extends Cluster<PinFeature> {
   // Fast-clear drops old cluster features in O(1) instead of removing them one by one from the R-tree,
   // and emits one change event after the new clusters are indexed.
   override refresh(): void {
+    this.regroupPending = false;
     // A recluster during a glide, as the indoor levels change at `moveend`, carries the pins on from
     // where they are drawn instead of dropping them at their ends.
     const carried = this.before === undefined && this.motion !== undefined;
@@ -1445,7 +1459,12 @@ const indoorPinsOf = (
   return list;
 };
 
-export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins): void {
+// `inFrame`: called as a frame starts, before the layers draw, so the frame groups the pins once.
+export function setLayerIndoor(
+  layer: VectorLayer<Cluster>,
+  indoor: IndoorPins,
+  inFrame = false,
+): void {
   const state = stateOf(layer);
   const prev = state.indoor;
   const oldLevels = prev.shown;
@@ -1487,12 +1506,27 @@ export function setLayerIndoor(layer: VectorLayer<Cluster>, indoor: IndoorPins):
   if (hiddenChanged) {
     state.entering =
       shownNow.size === 0 || prefersReducedMotion() ? undefined : { pins: shownNow, at: latest };
-    recluster(layer);
+    const cluster = layer.getSource();
+    if (inFrame && cluster instanceof PinCluster) {
+      state.hovered = undefined;
+      state.dataVersion += 1;
+      state.groupVersion += 1;
+      cluster.regroupNextFrame();
+      layer.changed();
+    } else recluster(layer);
   } else if (badgeChanged) {
     state.dataVersion += 1;
     layer.changed();
   }
 }
+
+// The levels a frame draws, set as it starts (src/map/shown-levels.ts).
+export function setLayerShownLevels(layer: BaseLayer, shown: ReadonlyMap<string, number>): void {
+  if (isClusterLayer(layer)) setLayerIndoor(layer, { ...stateOf(layer).indoor, shown }, true);
+}
+
+const isClusterLayer = (layer: BaseLayer): layer is VectorLayer<Cluster> =>
+  layer instanceof VectorLayer && layer.getSource() instanceof Cluster;
 
 export function setLayerSplitResolution(layer: VectorLayer<Cluster>, resolution: number): void {
   stateOf(layer).split = resolution;
@@ -1639,6 +1673,33 @@ export function withinRestingSprite(
   });
 }
 
+// Where a pin's point must lie for its sprite to come within `tolerance` CSS px of `coordinate`;
+// undefined for a layer that does not group.
+export function pinsNearExtent(
+  layer: BaseLayer,
+  coordinate: Coordinate,
+  resolution: number,
+  rotation: number,
+  tolerance: number,
+): Extent | undefined {
+  const source = layer instanceof VectorLayer ? layer.getSource() : null;
+  if (!(source instanceof Cluster)) return undefined;
+  const [left, top, right, bottom] = stateOf(layer).styles.reach();
+  const [x = 0, y = 0] = coordinate;
+  if (rotation !== 0) {
+    // Sprites stay upright on a turned map, so their box reaches its farthest corner any way.
+    const radius =
+      (Math.hypot(Math.max(-left, right), Math.max(-top, bottom)) + tolerance) * resolution;
+    return [x - radius, y - radius, x + radius, y + radius];
+  }
+  return [
+    x - (right + tolerance) * resolution,
+    y + (top - tolerance) * resolution,
+    x + (tolerance - left) * resolution,
+    y + (bottom + tolerance) * resolution,
+  ];
+}
+
 // Candidates from the spatial index, not OpenLayers' canvas read per pin in the render buffer.
 export function pinsNear(
   layer: BaseLayer,
@@ -1649,23 +1710,9 @@ export function pinsNear(
   snapshot?: RBush<Feature>,
 ): Array<FeatureLike> {
   const source = layer instanceof VectorLayer ? layer.getSource() : null;
-  if (!(source instanceof Cluster)) return [];
-  const near = (extent: Extent) =>
-    snapshot?.getInExtent(extent) ?? source.getFeaturesInExtent(extent);
-  const [left, top, right, bottom] = stateOf(layer).styles.reach();
-  const [x = 0, y = 0] = coordinate;
-  if (rotation !== 0) {
-    // Sprites stay upright on a turned map, so their box reaches its farthest corner any way.
-    const radius =
-      (Math.hypot(Math.max(-left, right), Math.max(-top, bottom)) + tolerance) * resolution;
-    return near([x - radius, y - radius, x + radius, y + radius]);
-  }
-  return near([
-    x - (right + tolerance) * resolution,
-    y + (top - tolerance) * resolution,
-    x + (tolerance - left) * resolution,
-    y + (bottom + tolerance) * resolution,
-  ]);
+  const extent = pinsNearExtent(layer, coordinate, resolution, rotation, tolerance);
+  if (!(source instanceof Cluster) || extent === undefined) return [];
+  return snapshot?.getInExtent(extent) ?? source.getFeaturesInExtent(extent);
 }
 
 const pinClusterOf = (layer: BaseLayer): PinCluster | undefined => {

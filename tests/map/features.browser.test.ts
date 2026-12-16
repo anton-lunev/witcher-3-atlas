@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import type { FeatureLike } from "ol/Feature";
 import OlMap from "ol/Map";
+import { unByKey } from "ol/Observable";
 import View from "ol/View";
 import VectorLayer from "ol/layer/Vector";
 import Point from "ol/geom/Point";
@@ -9,13 +10,15 @@ import { Style } from "ol/style";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import { FeatureId, FloorId, QuestId, WorldPosition } from "../../src/data/schema.ts";
+import { FeatureId, FloorId, InteriorId, QuestId, WorldPosition } from "../../src/data/schema.ts";
 import { indoorAt } from "../../src/interiors/plans.ts";
 import {
   clusterMembers,
   createFeatureLayer,
   drawnClusters,
   pinInkBox,
+  pinsNear,
+  pinsNearExtent,
   placeRanks,
   refreshLayerTokens,
   setLayerArt,
@@ -32,8 +35,15 @@ import {
   splitResolution,
 } from "../../src/map/features.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
+import { watchShownLevels } from "../../src/map/shown-levels.ts";
 import type { Marker } from "../../src/quests/model.ts";
-import { createObjectiveLayer, nudgeStart, restingMark } from "../../src/quests/objective-layer.ts";
+import {
+  createObjectiveLayer,
+  groupPointsNear,
+  nudgeStart,
+  restingMark,
+  setObjectiveMarkers,
+} from "../../src/quests/objective-layer.ts";
 import { createPlayerLayer, setPlayer } from "../../src/saves/player-layer.ts";
 import { pinAt, startAt } from "../../src/map/selection.ts";
 import type { Feature as AtlasFeature } from "../../src/data/schema.ts";
@@ -1206,6 +1216,82 @@ test("an indoor pin shows only on its plan's drawn level, and with its floor bad
   expect(badged).toBe(styles() + 1);
 });
 
+test.each([
+  ["set at once", false],
+  ["animated", true],
+])(
+  "a landing that changes the levels drawn regroups the pins once, and its frame draws the new levels (%s)",
+  async (_, animated) => {
+    const indoorFeatures = [
+      feature("a", "NoticeBoard", 0, 0),
+      feature("u", "NoticeBoard", 60, 60, { floorId: "house.2" }),
+      feature("l", "NoticeBoard", -60, 60, { floorId: "house.1" }),
+    ];
+    const { map, layer } = await mount(DEFAULT, indoorFeatures);
+    const levels = new Map([
+      [indoorFeatures[1]!.id, { ...HOUSE_AT, level: 1, number: 2, place: "above" as const }],
+      [indoorFeatures[2]!.id, { ...HOUSE_AT, level: 0, number: 1, place: "ground" as const }],
+    ]);
+    setLayerIndoor(layer, { levelOf: (pin) => levels.get(pin.id), shown: new Map() });
+    const marks = createObjectiveLayer([]);
+    const lower = Schema.decodeSync(FloorId)("house.1");
+    setObjectiveMarkers(marks, [{ ...questStart(-60, -60), floorId: lower }], {
+      levelOf: (floor) => (floor === lower ? levels.get(indoorFeatures[2]!.id) : undefined),
+      quest: undefined,
+    });
+    map.addLayer(marks);
+    // As indoor maps do: the house draws its upper level once the view is zoomed in to 0.5.
+    const house = Schema.decodeSync(InteriorId)("house");
+    const drawnAt = (resolution: number) => new Map(resolution <= 0.5 ? [[house, 1]] : []);
+    const heard: Array<ReadonlyMap<InteriorId, number>> = [];
+    onTestFinished(
+      watchShownLevels(
+        map,
+        () => drawnAt(map.getView().getResolution()!),
+        (shown) => heard.push(shown),
+      ),
+    );
+    await settled(map);
+    expect([groups(layer), marks.getSource()!.getFeatures().length]).toEqual([["a", "l", "u"], 1]);
+    const source = layer.getSource()!;
+    const refresh = vi.spyOn(source, "refresh");
+    const frames: Array<{
+      resolution: number;
+      pins: Array<string>;
+      marks: number;
+      regroups: number;
+    }> = [];
+    const record = map.on("postrender", ({ frameState }) => {
+      frames.push({
+        resolution: frameState!.viewState.resolution,
+        pins: groups(layer),
+        marks: marks.getSource()!.getFeatures().length,
+        regroups: refresh.mock.calls.length,
+      });
+    });
+    onTestFinished(() => unByKey(record));
+    if (animated) map.getView().animate({ resolution: 0.5, duration: 120 });
+    else map.getView().setResolution(0.5);
+    await vi.waitUntil(() => frames.some(({ resolution }) => resolution === 0.5));
+    // A level change after the landing would draw in a later frame.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+
+    const landed = frames.filter(({ resolution }) => resolution === 0.5);
+    expect(landed.length).toBeGreaterThan(0);
+    // Every frame at the new zoom draws the new levels: the lower pin and its quest mark hide.
+    expect(landed.map(({ pins, marks: count }) => [pins, count])).toEqual(
+      landed.map(() => [["a", "u"], 0]),
+    );
+    const before = frames.filter(({ resolution }) => resolution > 0.5);
+    expect(before.map(({ pins, marks: count }) => [pins.length, count])).toEqual(
+      before.map(() => [3, 1]),
+    );
+    // The landing's step change and its new levels group the pins together.
+    expect(landed.at(-1)!.regroups - (before.at(-1)?.regroups ?? 0)).toBe(1);
+    expect(heard).toEqual([new Map([[house, 1]])]);
+  },
+);
+
 test("changing the pin list updates group membership and order", async () => {
   const { layer, redraw } = await mount(DEFAULT, WITH_STACK);
   const tagged = (tag: string) => WITH_STACK.find(({ id }) => id.endsWith(`/${tag}`))!;
@@ -1492,6 +1578,75 @@ const markEdges = (marks: ReturnType<typeof createObjectiveLayer>, x: number) =>
   const { at, box } = restingMark(marks, startAtX(marks, x), 1)!;
   return [at[0]! + box[0], at[0]! + box[2]] as const;
 };
+
+test("the starts' grid of groups finds exactly the groups the pin index finds", async () => {
+  // A fixed sequence, so a failure repeats.
+  let seed = 7;
+  const next = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const pins = Array.from({ length: 400 }, (_, at) =>
+    feature(
+      `p${at}`,
+      "NoticeBoard",
+      Math.round(next() * 480 - 240),
+      Math.round(next() * 480 - 240),
+    ),
+  );
+  const { map, layer } = await mount(DEFAULT, pins);
+  const marks = createObjectiveLayer([questStart(0, 0)], await pinArtSet(["QuestAvailable"]));
+  map.addLayer(marks);
+  const view = map.getView();
+  const sorted = (points: ReadonlyArray<ReadonlyArray<number>>) =>
+    points.map((point) => point.join(",")).toSorted();
+  let compared = 0;
+  for (const rotation of [0, 0.5]) {
+    for (const resolution of [0.5, 1, 2]) {
+      view.setRotation(rotation);
+      view.setResolution(resolution);
+      map.renderSync();
+      const multi = layer
+        .getSource()!
+        .getFeatures()
+        .filter((group) => clusterMembers(group).length >= 2);
+      expect(multi.length).toBeGreaterThan(10);
+      // Random spots, the groups' own points and spots on the grid's cell lines.
+      const spots = [
+        ...Array.from({ length: 200 }, () => [next() * 520 - 260, next() * 520 - 260]),
+        ...multi.map((group) => (group.getGeometry() as Point).getCoordinates()),
+        ...[-2, -1, 0, 1, 2].map((k) => [128 * resolution * k, 128 * resolution * k]),
+      ];
+      for (const reach of [0, 9.5, 30]) {
+        // Spots that put a group's point on each edge of the box searched round them.
+        const [left = 0, bottom = 0, right = 0, top = 0] = pinsNearExtent(
+          layer,
+          [0, 0],
+          resolution,
+          rotation,
+          reach,
+        )!;
+        const edges = multi.flatMap((group) => {
+          const [x = 0, y = 0] = (group.getGeometry() as Point).getCoordinates();
+          return [
+            [x - left, y],
+            [x - right, y],
+            [x, y - bottom],
+            [x, y - top],
+          ];
+        });
+        for (const at of [...spots, ...edges]) {
+          const expected = pinsNear(layer, at, resolution, rotation, reach)
+            .filter((group) => clusterMembers(group).length >= 2)
+            .map((group) => (group.getGeometry() as Point).getCoordinates());
+          expect(sorted(groupPointsNear(marks, at, resolution, reach))).toEqual(sorted(expected));
+          compared += expected.length;
+        }
+      }
+    }
+  }
+  expect(compared).toBeGreaterThan(1000);
+});
 
 test("a pinch reuses a quest start within a step and lands exactly like a fresh draw", async () => {
   const { map, layer } = await mount(DEFAULT, [
