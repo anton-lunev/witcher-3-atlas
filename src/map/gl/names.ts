@@ -25,13 +25,15 @@ import {
   MASK_HIDDEN,
   MASK_WIDTH,
 } from "./backend.ts";
-import { whenIdle } from "./idle.ts";
+import { SLICE_MS, whenIdle } from "./idle.ts";
 import { SpriteWriter, type Template } from "./instances.ts";
 
 // docs/ui.md section 7.6: names that come or go when a move comes to rest fade over this long.
 export const NAME_FADE_MS = 150;
 // Names styled between two yields when the placement runs in idle slices.
 const NAME_SLICE = 32;
+// After three busy frames at 60 Hz, make progress even without an idle period.
+const NAME_IDLE = { timeout: 50 };
 
 type Kind = "under" | "over";
 
@@ -95,6 +97,7 @@ interface Obstacles {
 
 interface Job {
   readonly key: string;
+  readonly inFrame: boolean;
   readonly work: Gradual<Styled>;
   readonly done: (styled: Styled) => void;
   cancel: () => void;
@@ -321,7 +324,11 @@ export class GlNames {
       entry.job.cancel();
       entry.job = undefined;
     }
-    if (pinsGliding(scene.pins) || entry.job !== undefined) return;
+    if (pinsGliding(scene.pins)) return;
+    if (entry.job !== undefined) {
+      if (entry.job.inFrame) this.#advance(entry, entry.job, frameState);
+      return;
+    }
     const obstacles = this.#obstacles?.view === viewKey(view) ? this.#obstacles.key : "";
     if (entry.styled?.key === key && entry.styled.obstacles === obstacles) {
       if (entry.placed?.key !== key || entry.placed.obstacles !== obstacles)
@@ -339,18 +346,20 @@ export class GlNames {
       // A gesture may start between an idle callback and the next frame. Publish only at rest.
       this.#map?.render();
     };
-    // Planned already for this view (a hover, a source refilled): styled within this frame.
-    if (scene.ready(view.resolution)) {
-      entry.styled = drain(work);
-      this.#apply(entry, entry.styled);
+    // A font can load after an empty placement. Until there are names to keep drawing,
+    // start in this frame and carry any overflow into the next resting frame.
+    const inFrame = entry.groups.length === 0 || scene.ready(view.resolution);
+    const job: Job = { key, inFrame, work, done, cancel: () => {} };
+    entry.job = job;
+    if (inFrame) {
+      this.#advance(entry, job, frameState);
       return;
     }
-    const job: Job = { key, work, done, cancel: () => {} };
     const mapView = this.#map?.getView();
     const revision = scene.revision();
     // A gesture's frames come first; a change while the work waits starts it over at rest.
     const slice = (left: () => number) => {
-      while (left() > 0) {
+      do {
         if (entry.job !== job) return;
         if (
           mapView?.getAnimating() === true ||
@@ -366,11 +375,24 @@ export class GlNames {
           done(step.value);
           return;
         }
-      }
-      job.cancel = whenIdle(slice);
+      } while (left() > 0);
+      job.cancel = whenIdle(slice, NAME_IDLE);
     };
-    job.cancel = whenIdle(slice);
-    entry.job = job;
+    job.cancel = whenIdle(slice, NAME_IDLE);
+  }
+
+  #advance(entry: Entry, job: Job, frameState: FrameState): void {
+    const until = performance.now() + SLICE_MS;
+    do {
+      const step = job.work.next();
+      if (step.done === true) {
+        entry.job = undefined;
+        entry.styled = step.value;
+        this.#apply(entry, step.value);
+        return;
+      }
+    } while (performance.now() < until);
+    frameState.animate = true;
   }
 
   // Each name's style from its layer's style function, as OpenLayers' prepareFrame asks for it.

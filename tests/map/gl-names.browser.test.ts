@@ -396,6 +396,34 @@ const placeNow = (map: OlMap) => {
 
 const board = feature("board", "NoticeBoard", 0, 0);
 
+// Speculative zoom steps share the queue. Only the name placement asks for a timeout.
+const watchNameSlices = () => {
+  const idle = vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
+  return () => {
+    const timed = idle.mock.calls.filter(([, options]) => options?.timeout !== undefined);
+    expect(timed).toHaveLength(1);
+    const [slice, options] = timed[0]!;
+    expect(options!.timeout).toBeGreaterThan(0);
+    idle.mockClear();
+    return slice;
+  };
+};
+
+// Keep one placed signpost outside the view while the remaining labels wait for idle time.
+const previous = feature("previous", "RoadSign", -480, -480);
+const pending = (pins: ReadonlyArray<AtlasFeature>, resolution = 1) => {
+  const all = [...pins, previous];
+  const mounted = mount(all, true, resolution, 1, false);
+  setLayerLabels(mounted.layer, labelsOf([previous]));
+  mounted.map.renderSync();
+  expect(glAll(mounted.map)).toEqual([previous.id]);
+  setLayerLabels(mounted.layer, labelsOf(all));
+  mounted.map.renderSync();
+  expect(glPinsLayer(mounted.map)!.names().busy()).toBe(true);
+  expect(glAll(mounted.map)).toEqual([previous.id]);
+  return mounted;
+};
+
 test("a gesture pauses a fade and a quick return reverses it from the last drawn opacity", () => {
   let now = Date.now();
   vi.spyOn(Date, "now").mockImplementation(() => now);
@@ -446,29 +474,79 @@ test("transparent arrivals take no clicks and switching to reduced motion finish
   expect(hit()).toBe(false);
 });
 
+test("the first placement draws the names with their pins though no idle time comes", async () => {
+  vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
+  const pins = town(40);
+  const gl = mount(pins, true);
+  const canvas = mount(pins, false);
+  for (const { map } of [gl, canvas]) {
+    await wait(GLIDE_MS + 30);
+    map.renderSync();
+  }
+  expect(glNames(gl.map).length).toBeGreaterThan(0);
+  expect(glNames(gl.map)).toEqual(canvasNames(canvas.map));
+});
+
+test("labels arriving after an empty frame and names shown again need no idle time", () => {
+  vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
+  const { map, layer, names } = mount([board], true, 1, 1, false);
+  setLayerLabels(layer, new Map());
+  map.renderSync();
+  expect(glAll(map)).toEqual([]);
+  setLayerLabels(layer, labelsOf([board]));
+  map.renderSync();
+  expect(glAll(map)).toEqual([board.id]);
+  names.group.setVisible(false);
+  map.renderSync();
+  expect(glAll(map)).toEqual([]);
+  setLayerLabels(layer, labelsOf([board], " translated"));
+  names.group.setVisible(true);
+  map.renderSync();
+  expect(glAll(map)).toEqual([board.id]);
+});
+
+test("a costly first placement yields between batches and finishes without idle time", async () => {
+  vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
+  let time = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (time += 10));
+  // The larger region's feature count and extent in tools/fixtures/scale-profile.ts.
+  const { map } = mount(town(833, 3000), true);
+  const names = glPinsLayer(map)!.names();
+  expect(names.busy()).toBe(true);
+  for (let frame = 0; frame < 60 && names.busy(); frame++) await new Promise(requestAnimationFrame);
+  expect(names.busy()).toBe(false);
+  expect(glAll(map).length).toBeGreaterThan(0);
+});
+
+test("a later placement progresses when its idle callback times out", () => {
+  const nextSlice = watchNameSlices();
+  const { map } = pending([board]);
+  nextSlice()({ timeRemaining: () => 0, didTimeout: true });
+  map.renderSync();
+  expect(glAll(map)).toEqual([board.id, previous.id]);
+});
+
 test("an interrupted idle placement restarts even when the camera returns to the same spot", () => {
-  const idle = vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
-  const { map } = mount([board], true, 1);
+  const nextSlice = watchNameSlices();
+  const { map } = pending([board]);
   const view = map.getView();
-  const slice = idle.mock.calls[0]![0];
+  const slice = nextSlice();
   view.beginInteraction();
   map.renderSync();
   slice({ timeRemaining: () => 8, didTimeout: false });
-  expect(glAll(map)).toEqual([]);
-  idle.mockClear();
+  expect(glAll(map)).toEqual([previous.id]);
+  expect(glPinsLayer(map)!.names().busy()).toBe(false);
   view.endInteraction();
   map.renderSync();
-  expect(idle.mock.calls.length).toBeGreaterThan(0);
-  for (const [resume] of idle.mock.calls.slice())
-    resume({ timeRemaining: () => 8, didTimeout: false });
+  nextSlice()({ timeRemaining: () => 8, didTimeout: false });
   map.renderSync();
-  expect(glAll(map)).toEqual([board.id]);
+  expect(glAll(map)).toEqual([board.id, previous.id]);
 });
 
 test("keyboard pans, zooms and search flights cannot publish a pending placement", () => {
   // A cancelled flight can advance past the label limit if the clock ticks during View.animate.
   vi.spyOn(Date, "now").mockReturnValue(Date.now());
-  const { map, target, layer } = mount([board], true, 1);
+  const { map, target, layer } = pending([board]);
   map.addInteraction(new KeyboardPan());
   map.addInteraction(new KeyboardZoom());
   const view = map.getView();
@@ -479,28 +557,29 @@ test("keyboard pans, zooms and search flights cannot publish a pending placement
     () => key("+"),
     () => moveAndZoomTo(view, [50, 50], 2),
   ]) {
-    setLayerLabels(layer, labelsOf([board]));
+    setLayerLabels(layer, labelsOf([board, previous]));
     map.renderSync();
+    expect(glPinsLayer(map)!.names().busy()).toBe(true);
     start();
     expect(view.getAnimating()).toBe(true);
     placeNow(map);
-    expect(glAll(map)).toEqual([]);
+    expect(glAll(map)).toEqual([previous.id]);
     view.cancelAnimations();
   }
   placeNow(map);
-  expect(glAll(map)).toEqual([board.id]);
+  expect(glAll(map)).toEqual([board.id, previous.id]);
 });
 
-test("found and floor filters remove hidden names before idle placement finishes", () => {
+test("found and floor filters hide and restore the only name without idle time", () => {
+  vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
   const { map, layer } = mount([board], true, 1);
-  placeNow(map);
   expect(glAll(map)).toEqual([board.id]);
   const progress = setFound(EMPTY_PROGRESS, featureProgressKey(board.id), true);
   setLayerProgress(layer, progress, EMPTY_ALIASES, true);
   map.renderSync();
   expect(glAll(map)).toEqual([]);
   setLayerProgress(layer, progress, EMPTY_ALIASES, false);
-  placeNow(map);
+  map.renderSync();
   expect(glAll(map)).toEqual([board.id]);
   const levelOf = () => ({
     plan: "house",
@@ -515,7 +594,7 @@ test("found and floor filters remove hidden names before idle placement finishes
   map.renderSync();
   expect(glAll(map)).toEqual([]);
   setLayerIndoor(layer, { levelOf, shown: new Map([["house", 1]]) });
-  placeNow(map);
+  map.renderSync();
   expect(glAll(map)).toEqual([board.id]);
 });
 
@@ -570,16 +649,16 @@ test("a highlight pin covers the fast-travel name beneath it", () => {
 });
 
 test("a language switch between idle slices discards the old plan", () => {
-  const idle = vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
+  const nextSlice = watchNameSlices();
   const pins = town(100);
-  const { map, layer, target } = mount(pins, true);
-  let work = 1;
-  idle.mock.calls[0]![0]({ timeRemaining: () => work--, didTimeout: false });
-  const resume = idle.mock.calls.at(-1)![0];
+  const { map, layer, target } = pending(pins, 0.5);
+  nextSlice()({ timeRemaining: () => 0, didTimeout: false });
+  const resume = nextSlice();
   const labels = labelsOf(pins, " (new)");
   setLayerLabels(layer, labels);
   resume({ timeRemaining: () => 8, didTimeout: false });
-  expect(glAll(map)).toEqual([]);
+  expect(glAll(map)).toEqual([previous.id]);
+  expect(glPinsLayer(map)!.names().busy()).toBe(false);
   placeNow(map);
   const canvas = mount(pins, false);
   setLayerLabels(canvas.layer, labels);
