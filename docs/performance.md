@@ -490,7 +490,7 @@ A cold full run on `main` (`3335bc57`) took 374–382 s. The node `unit` project
 - **`unit` runs with `isolate: false`.** Imports were 59% of the project's cold time. No unit file uses `vi.mock`, and every global stub or fake timer is undone in the file that sets it. The project passed with shuffled files on one worker with three seeds, and with shuffled files and tests on the default workers with two more. Alone and cold it fell from 23.7 to 16.3 s; in a full run it is done by about 29 s instead of 41–52 s. Browser files keep isolation: the agent bridge, i18n and the atoms are module singletons.
 - **The agent test is three files.** `agent.browser.test.tsx` (map, filters, search), `agent-panels` (merchants, Gwent, catalogue, journal, saves, language) and `agent-entries` (links, monsters, items, the bridge's names), split by measured time, with shared helpers in `tests/agent/bridge.ts` and the 13 snapshots moved unchanged. Each file has a bridge of its own; the tests already ignored what earlier tests had removed (`offPage`).
 - **Tests that read a moving state now wait for it.** Each read a value before the app had settled, which only a loaded run exposed; no assertion, tolerance or timeout changed. `atRest` reads once per drawn frame, since a starved renderer can draw nothing in 50 ms and a sheet it has not moved reads still. The navigation oracle and a `region-pins` test wait until the URL takes the camera after Go inside or a keyboard pan; `save-status` waits until focus is on the list before pressing End; `region-item-browser` centres and hovers again until the list holds still; `spacing-scale` measures the sheet at rest; `region-corner` polls the eased colour; `auto-level` waits for the filter to drop an item; `region-deferred-data` runs idle work that registered after the first flush. One agent test toggled all twelve Filters groups in a row and outran the 15 s test time when loaded; it is now one test for the order and View plus one test per group, the same presses and assertions.
-- **`maxWorkers` stays at 8.** Six pages had fewer flaky tests before the fixes above but cost 15–20 s; with them, 8 passed six full runs in a row.
+- **`maxWorkers` stayed at 8** (10 since 2026-12-16, see Worker count). Six pages had fewer flaky tests before the fixes above but cost 15–20 s; with them, 8 passed six full runs in a row.
 - **CI shards the tests over runners.** Each shard's job fails on its own, so no merged report is needed. On `main` the test step took 643 s of a 4-core runner. How the files are split, and over how many runners, is in [CI shards](#ci-shards).
 
 Checked and left alone: `optimizeDeps.include` already lists the late dependencies, and no run logged "optimized dependencies changed"; Vitest adds every test file to `optimizeDeps.entries` itself. `vitest doctor`'s isolation advice skips browser projects. `fsModuleCache` (on by default, `node_modules/.vitest-cache`) is what makes a warm run 15–25 s faster; agents who clear only `node_modules/.vite/vitest` keep it.
@@ -560,14 +560,14 @@ Measured 2026-12-16 on the development machine above, one run at a time, at leas
 
 | Workers | `region-share` fix | Cold | Warm |
 | --- | --- | --- | --- |
-| 8 (default) | before | 185, 179 (`region-share` view link) | 166, 166 |
-| 8 (default) | after | 178, 176 | 169, 165 |
-| 10 | before | 168 (`region-share`), 167 (`region-share`) | 155, 156 |
-| 10 | after | 168, 169, 166, 168 | 154, 155, 154, 150 |
+| 8 | before | 185, 179 (`region-share` view link) | 166, 166 |
+| 8 | after | 178, 176 | 169, 165 |
+| 10 (default) | before | 168 (`region-share`), 167 (`region-share`) | 155, 156 |
+| 10 (default) | after | 168, 169, 166, 168 | 154, 155, 154, 150 |
 | 12 | after | 159 (wheel zoom, navigation oracle), 159 | 148 (wheel zoom, `region-shortcuts` Space scroll), 149 |
 
 The `region-share` view link test clicked Copy while the opened quest was still being fitted into view, so the link held the new camera and the URL the old one. It now waits for the camera to move, the animation to finish and the URL to match the camera before clicking Copy. At 12 workers three other timing tests failed in two of four runs, so 12 and above were not tried further.
 
-`maxWorkers` stays at 8. Ten passed eight runs in a row once `region-share` waited, and saved 9–12 s (6%) of a full run. The runs that set 8 had a game using about 2.5 cores during many of them; these ran with no other test run but were not measured under that load, and 12 shows how little headroom the timing tests have past 10. Ten seconds are not worth a flaky run.
+`maxWorkers` is 10 since 2026-12-16, by the owner's choice. Ten passed eight runs in a row once `region-share` waited, and saved 9–12 s (6%) of a full run. These runs were not measured with a game using cores beside them. A test outside the `timing` project that fails only on a busier machine is treated as a test bug to fix, not a reason to lower the cap; the failures at 12 are being fixed that way.
 
 Local runs do not shard: two shard processes on one machine open Chromium pages side by side, the same as more workers, so the worker count is the one lever.

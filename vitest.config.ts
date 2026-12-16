@@ -133,8 +133,8 @@ const browserProject = (
 
 export default defineConfig({
   test: {
-    // Concurrent cold transforms and Chromium pages can starve even a single hover for seconds.
-    ...(availableParallelism() > 8 ? { maxWorkers: 8 } : {}),
+    // Measured fastest without failures on the 16-thread machine (docs/performance.md, Worker count).
+    ...(availableParallelism() > 10 ? { maxWorkers: 10 } : {}),
     sequence: { sequencer: AtlasSequencer },
     projects: [
       {
