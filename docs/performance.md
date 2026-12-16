@@ -508,3 +508,11 @@ Wall time and the sum of test time (seconds) of the full suite, three runs each.
 At 8 workers the summed test time rises a little, since the files that ran alone now share the CPU and the twelve per-group tests open the region each; at 2 it falls. Before, five of the six default runs had two to four failed tests, all of them timing (GL budgets, sheets measured while moving, a scrolled list); the six at 2 workers passed. After, all twelve runs above passed, six of them in a row at the default.
 
 The files that left the serial projects, and the tests changed above, ran five times together with six extra busy threads started for it and stopped by their process id. Four runs passed. In one, the keyboard search in `region-pins` flew to the result but the URL did not catch up within the default one-second poll. The test now listens before Enter for the map's `moveend` at a changed centre, then checks that the URL matches the landed camera. The original visibility, history and Back checks still run.
+
+### Browser tests that need no browser
+
+The 2026-12-16 review of `27214346` moved 19 tests to `unit` with their assertions unchanged. Eleven read `AtlasData` through a stubbed `fetch`. Their small responses decode inline in both Node and Chromium. The two projects share `tests/data/atlas-data-fixture.ts` and the fetch helpers in `tests/serve.ts`. Eight more came from files that also render in the browser. They check the cluster split resolution, wheel easing, card position, tile URLs, idle timer fallback, artwork scale, Gwent banners and paired player pins. The timer test explicitly disables `requestIdleCallback` in either environment.
+
+The quest marker badge stays in Chromium because its style reads the page's colours and draws a canvas icon. Large manifest tests also stay there. When `Worker` is unavailable, `decodeManifest` falls back to inline decoding, so matching values alone would miss the worker path.
+
+For the initial move of 11 service tests, three cold runs of the same 3,925 tests took 181–183 s before and 171–173 s after at 8 workers, and 375–379 s before and 358–361 s after at 2 workers. CPU load at the start of the runs fell from about 20% to 8%. That likely accounts for most of the difference, since the 11 tests took only about 0.6 s in Chromium.

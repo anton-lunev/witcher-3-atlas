@@ -2,12 +2,13 @@ import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { GwentCard, UiSymbolArt } from "../../src/data/schema.ts";
+import { type GwentCard, UiSymbolArt } from "../../src/data/schema.ts";
 import "../../src/index.css";
-import { cardParts, GwentCardFace } from "../../src/gwent/GwentCardFace.tsx";
+import { GwentCardFace } from "../../src/gwent/GwentCardFace.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { GWENT_CARD_PART_NAMES } from "../../src/ui/ui-element-names.ts";
 import { answerArtImages, gameSymbols, PIXEL } from "../browser.ts";
+import { cardOf } from "./data.ts";
 
 beforeEach(() => answerArtImages());
 afterEach(() => vi.restoreAllMocks());
@@ -16,19 +17,6 @@ afterEach(() => vi.restoreAllMocks());
 const symbols = gameSymbols(
   Object.fromEntries(GWENT_CARD_PART_NAMES.map((name) => [name, [197, 362] as const])),
 );
-
-const cardOf = (fields: Partial<typeof GwentCard.Encoded>) =>
-  Schema.decodeSync(GwentCard)({
-    id: "fixture_card",
-    index: 1,
-    faction: "Nilfgaard",
-    power: 7,
-    types: ["Creature", "Melee"],
-    origins: [],
-    sources: [],
-    source: 0,
-    ...fields,
-  });
 
 const show = async (card: GwentCard) => {
   if (card.face === undefined) throw new Error("the fixture card has no face");
@@ -173,13 +161,4 @@ test("a weather or special card shows its badge without a number, and a neutral 
   );
   expect(parts(horn)).toEqual(["gwentDescDefault", "gwentBadgeHorn"]);
   expect(strength(horn)).toBeNull();
-});
-
-test("the parts follow the card's faction", () => {
-  const face = { badge: "Default", row: "Siege" } as const;
-  expect(cardParts(cardOf({ faction: "Skellige" }), face)).toContain("gwentBannerSkellige");
-  expect(cardParts(cardOf({ faction: "Monsters" }), face)).toContain("gwentBannerMonsters");
-  expect(cardParts(cardOf({ faction: "Neutral" }), face)).not.toContain(
-    expect.stringMatching(/^gwentBanner/u),
-  );
 });
