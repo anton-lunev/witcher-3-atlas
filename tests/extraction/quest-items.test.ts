@@ -50,7 +50,7 @@ test("else to the one quest whose code a folder of its file starts with", () => 
   );
 });
 
-test("a code two quests share, a reward with no item and a reward of no quest give nothing", () => {
+test("a shared quest code and an empty reward map yield no item links", () => {
   const rewards = rewardsOf(new Map([["q503_gift", ["Gift C"]]]));
   expect(rewards.size).toBe(0);
   expect(rewardsOf(new Map()).size).toBe(0);

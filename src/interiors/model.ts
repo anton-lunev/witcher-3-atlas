@@ -2,7 +2,6 @@ import type {
   FeatureId,
   FloorId,
   FloorImage,
-  Interior,
   InteriorEntrance,
   InteriorFloor,
   InteriorIndex,
@@ -80,22 +79,6 @@ export function worldToFloor(floor: MappedFloor, point: PlanePoint): FloorPixel 
   const a = dx * Math.cos(yaw) + dy * Math.sin(yaw);
   const b = -dx * Math.sin(yaw) + dy * Math.cos(yaw);
   return { u: image.width / 2 + a / metresPerPixel, v: image.height / 2 - b / metresPerPixel };
-}
-
-export function findFloor(
-  index: InteriorIndex,
-  floor: FloorId,
-):
-  | { readonly interior: Interior; readonly floor: InteriorFloor; readonly number: number }
-  | undefined {
-  for (const interior of index.interiors) {
-    const at = interior.floors.findIndex((candidate) => candidate.id === floor);
-    const found = interior.floors[at];
-    if (found !== undefined) {
-      return { interior, floor: found, number: at + 1 };
-    }
-  }
-  return undefined;
 }
 
 const compareLinks = (a: InteriorEntrance, b: InteriorEntrance): number =>

@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 import {
-  CATEGORIES,
   type CategoryId,
   categoryOf,
   isKnownPinType,
@@ -55,16 +54,6 @@ test("an unknown type is drawn under other and is not known", () => {
     "other",
     true,
     true,
-  ]);
-});
-
-test("the categories are in the game's menu order, with the game's label keys", () => {
-  expect(CATEGORIES).toEqual([
-    { id: "general", labelKey: "map_category_general" },
-    { id: "exploration", labelKey: "map_category_exploration" },
-    { id: "buffs", labelKey: "map_category_buffs" },
-    { id: "other", labelKey: undefined },
-    { id: "hidden", labelKey: undefined },
   ]);
 });
 

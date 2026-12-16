@@ -101,7 +101,6 @@
   "browser (chromium):tests/ui/pseudo-locale.browser.test.tsx": 21.2,
   "browser (chromium):tests/ui/search-chunk.browser.test.tsx": 2,
   "browser (chromium):tests/ui/search.browser.test.tsx": 9.8,
-  "browser (chromium):tests/ui/shadcn.browser.test.tsx": 0.6,
   "browser (chromium):tests/ui/spacing-scale.browser.test.tsx": 92.8,
   "scrollbars (chromium):tests/ui/scrollbars.browser.test.tsx": 7.3,
   "timing (chromium):tests/data/full-size-manifests.browser.test.ts": 5.5,

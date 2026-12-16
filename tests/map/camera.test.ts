@@ -17,13 +17,6 @@ test("the camera is rounded for the URL, and applying the rounded values back do
   expect(view.getResolution()).toBe(0.33333);
 });
 
-test("a different camera moves the view", () => {
-  const view = new View({ projection, center: [0, 0], resolution: 1 });
-  applyCamera(view, { x: 100, y: 50, res: 0.5 });
-  expect(view.getCenter()).toEqual([100, 50]);
-  expect(view.getResolution()).toBe(0.5);
-});
-
 test("a camera from elsewhere stops a running move, so the move's end does not pull the view back", () => {
   // Node has no frames; the move only has to be running.
   onTestFinished(() => {
@@ -36,4 +29,5 @@ test("a camera from elsewhere stops a running move, so the move's end does not p
   applyCamera(view, { x: 100, y: 50, res: 0.5 });
   expect(view.getAnimating()).toBe(false);
   expect(view.getCenter()).toEqual([100, 50]);
+  expect(view.getResolution()).toBe(0.5);
 });

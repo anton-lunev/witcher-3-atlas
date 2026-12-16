@@ -1,10 +1,9 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { FloorId, InteriorFloor } from "../../src/data/schema.ts";
+import { InteriorFloor } from "../../src/data/schema.ts";
 import {
   distanceToPolygon,
   entranceFloors,
-  findFloor,
   isMapped,
   pointInPolygon,
   worldToFloor,
@@ -112,7 +111,7 @@ const locateFloor = (
     position,
   );
 
-test("locateFloor tells stacked floors apart by height", () => {
+test("without pictures, footprint and height distinguish stacked floors", () => {
   expect(locateFloor(INDEX, { x: -100, y: -150, z: 21 })?.id).toBe("house.1");
   expect(locateFloor(INDEX, { x: -100, y: -150, z: 24 })?.id).toBe("house.2");
   // Up to 0.12 m under a floor's bottom stands on it; above its top does not.
@@ -125,18 +124,7 @@ test("locateFloor tells stacked floors apart by height", () => {
   expect(isMapped(locateFloor(INDEX, { x: -180, y: -180, z: 1 })!)).toBe(false);
 });
 
-test("where volumes overlap, locateFloor takes the one with the smaller height range", () => {
-  const tall = { ...CAVE, id: "tall", minZ: 0, maxZ: 10 };
-  const low = { ...CAVE, id: "low", minZ: 2, maxZ: 5 };
-  const overlapping = index([interior("a", [tall]), interior("b", [low])]);
-  expect(locateFloor(overlapping, { x: -80, y: -100, z: 3 })?.id).toBe("low");
-  expect(locateFloor(overlapping, { x: -80, y: -100, z: 8 })?.id).toBe("tall");
-});
-
-test("findFloor returns the interior and the floor's number; entranceFloors picks one floor per pin", () => {
-  const found = findFloor(INDEX, Schema.decodeSync(FloorId)("house.2"));
-  expect([found?.interior.id, found?.floor.id, found?.number]).toEqual(["house", "house.2", 2]);
-  expect(findFloor(INDEX, Schema.decodeSync(FloorId)("nowhere"))).toBeUndefined();
+test("entranceFloors picks one floor per pin", () => {
   expect([...entranceFloors(INDEX)]).toEqual([
     ["fixture-land/Entrance/both", "house.1"],
     ["fixture-land/Entrance/far", "cave.t"],

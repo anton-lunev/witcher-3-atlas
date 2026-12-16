@@ -25,7 +25,7 @@ import { Q1, index } from "../quests/data.ts";
 
 const id = Schema.decodeSync(StringId);
 
-test("a long map tooltip wraps inside the map at its lower right corner", async () => {
+test("MapTip keeps a long name inside the viewport at the lower right corner", async () => {
   await page.viewport(390, 844);
   const name = "Вход в пещеру у переправы через реку около разрушенной крепости";
   await render(

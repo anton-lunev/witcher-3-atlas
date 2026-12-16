@@ -132,7 +132,7 @@ test("the journal row names the quest and clipped details supply their own toolt
   }
 });
 
-test("the journal toggle and the return action are individually named", async () => {
+test("the journal toggle, back, reveal and objective buttons respond to hover", async () => {
   await show(q1);
   for (const name of [
     en.quests.heading,
