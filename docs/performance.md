@@ -491,7 +491,7 @@ A cold full run on `main` (`3335bc57`) took 374–382 s. The node `unit` project
 - **The agent test is three files.** `agent.browser.test.tsx` (map, filters, search), `agent-panels` (merchants, Gwent, catalogue, journal, saves, language) and `agent-entries` (links, monsters, items, the bridge's names), split by measured time, with shared helpers in `tests/agent/bridge.ts` and the 13 snapshots moved unchanged. Each file has a bridge of its own; the tests already ignored what earlier tests had removed (`offPage`).
 - **Tests that read a moving state now wait for it.** Each read a value before the app had settled, which only a loaded run exposed; no assertion, tolerance or timeout changed. `atRest` reads once per drawn frame, since a starved renderer can draw nothing in 50 ms and a sheet it has not moved reads still. The navigation oracle and a `region-pins` test wait until the URL takes the camera after Go inside or a keyboard pan; `save-status` waits until focus is on the list before pressing End; `region-item-browser` centres and hovers again until the list holds still; `spacing-scale` measures the sheet at rest; `region-corner` polls the eased colour; `auto-level` waits for the filter to drop an item; `region-deferred-data` runs idle work that registered after the first flush. One agent test toggled all twelve Filters groups in a row and outran the 15 s test time when loaded; it is now one test for the order and View plus one test per group, the same presses and assertions.
 - **`maxWorkers` stays at 8.** Six pages had fewer flaky tests before the fixes above but cost 15–20 s; with them, 8 passed six full runs in a row.
-- **CI shards the tests over three runners.** `vitest run --shard=i/3` splits files by a hash of their path (7900–7912), and each shard's job fails on its own, so no merged report is needed. On `main` the test step took 643 s of a 4-core runner. Not measured on CI before merging.
+- **CI shards the tests over runners.** Each shard's job fails on its own, so no merged report is needed. On `main` the test step took 643 s of a 4-core runner. How the files are split, and over how many runners, is in [CI shards](#ci-shards).
 
 Checked and left alone: `optimizeDeps.include` already lists the late dependencies, and no run logged "optimized dependencies changed"; Vitest adds every test file to `optimizeDeps.entries` itself. `vitest doctor`'s isolation advice skips browser projects. `fsModuleCache` (on by default, `node_modules/.vitest-cache`) is what makes a warm run 15–25 s faster; agents who clear only `node_modules/.vite/vitest` keep it.
 
@@ -517,3 +517,55 @@ The 2026-12-16 review of `27214346` moved 19 tests to `unit` with their assertio
 The quest marker badge stays in Chromium because its style reads the page's colours and draws a canvas icon. Large manifest tests also stay there. When `Worker` is unavailable, `decodeManifest` falls back to inline decoding, so matching values alone would miss the worker path.
 
 For the initial move of 11 service tests, three cold runs of the same 3,925 tests took 181–183 s before and 171–173 s after at 8 workers, and 375–379 s before and 358–361 s after at 2 workers. CPU load at the start of the runs fell from about 20% to 8%. That likely accounts for most of the difference, since the 11 tests took only about 0.6 s in Chromium.
+
+### CI shards
+
+Measured 2026-12-16 on GitHub's `ubuntu-latest` runners (4 vCPU, so Vitest runs 3 workers).
+
+Vitest's own `--shard` sorts files by a hash of their path and gives each shard the same number of files (`BaseSequencer.shard`, `vitest` `dist/chunks/index.6pLw0FLK.js` 7900–7912). It ignores how long a file takes, so on `main` shard 1 drew `gear-for-level` (about 120 s), `agent-entries` and `spacing-scale` together and ran 4.6 min while shard 3 ran 2.4.
+
+`AtlasSequencer.shard` in `vitest.config.ts` packs files instead: longest first, each onto the shard with the least work so far, by the seconds in `tests/shard-durations.json`. A `timing` file counts `maxWorkers` times its time, since its shard's other pages wait while it runs alone. A file that is not in the list (new or renamed) counts as its project's median. Every shard process computes the same split from the same list, and each file lands in exactly one shard (`tests/tools/test-shards.test.ts`; on CI the four shards ran 259 files, each once).
+
+The matrix has four shards. Three balanced shards ran 3.1–4.1 min of Vitest in the run measured, so the slowest test job still ended a minute after the 3–3.5 min `check` job. Four bring the slowest to 3.0–3.2 min, about when `check` ends; a fifth would wait for `check` anyway. Each job also spends about 0.6 min on setup, so the fourth runner costs about one more minute of runner time: 12.2–14.2 job minutes against 12.0–13.3 for three.
+
+Job and Vitest step minutes per shard. "Count" is Vitest's split. The balanced 3-shard run and the first two 4-shard runs used one probe run's durations; the last three use the committed list, the mean of six runs.
+
+| Run | Split | Shard 1 | Shard 2 | Shard 3 | Shard 4 | Jobs, first start to last end |
+| --- | --- | --- | --- | --- | --- | --- |
+| 49781927482 (`main`) | count, 3 | 5.3 / 4.6 | 3.6 / 3.1 | 3.1 / 2.4 | | 5.3 |
+| 49858717372 | count, 3 | 5.2 / 4.6 | 4.7 / 4.0 | 3.1 / 2.4 | | 5.2 |
+| 49860844776 | balanced, 3 | 8.7 / 3.8 | 3.8 / 3.1 | 5.1 / 4.1 | | 8.7 (apt stalled in setup) |
+| 49860833191 | balanced, 4 | 3.5 / 2.8 | 4.0 / 3.5 | 3.0 / 2.4 | 3.2 / 2.5 | 4.1 |
+| 49860838082 | balanced, 4 | 3.9 / 3.2 | 3.0 / 2.5 | 2.9 / 2.1 | 3.3 / 2.7 | 3.9 |
+| 49867057555 | balanced, 4 | 3.1 / 2.5 | 3.6 / 3.0 | 3.3 / 2.7 | 3.6 / 3.0 | 3.6 |
+| 49868181706 | balanced, 4 | 3.9 / 3.2 | 3.4 / 2.3 | 3.3 / 2.1 | 3.6 / 3.0 | 3.9 |
+| 49868765622 | balanced, 4 | 3.3 / 2.2 | 3.6 / 3.0 | 2.5 / 1.9 | 2.8 / 2.2 | 3.7 |
+
+A runner's speed varies by a quarter from run to run, more than the gap between shards, so the list holds the mean of several runs.
+
+To refresh `tests/shard-durations.json` after files have moved or grown, take two or more green CI runs and run:
+
+```sh
+gh run download <run-id> -p 'shard-durations-*' -D .shard-durations/<run-id>   # once per run
+node tools/test-shards.ts .shard-durations/*/*/*.json
+```
+
+Every test job runs `tools/shard-durations-reporter.ts` and uploads what it measured (environment setup, import and tests, per file) as `shard-durations-<shard>`. Take runs from Linux CI, not from a development machine, whose files take a different share of the time. A missing file costs only balance, never coverage.
+
+### Worker count
+
+Measured 2026-12-16 on the development machine above, one run at a time, at least two cold and two warm runs per setting. Seconds of wall time; a failed run lists its failed tests.
+
+| Workers | `region-share` fix | Cold | Warm |
+| --- | --- | --- | --- |
+| 8 (default) | before | 185, 179 (`region-share` view link) | 166, 166 |
+| 8 (default) | after | 178, 176 | 169, 165 |
+| 10 | before | 168 (`region-share`), 167 (`region-share`) | 155, 156 |
+| 10 | after | 168, 169, 166, 168 | 154, 155, 154, 150 |
+| 12 | after | 159 (wheel zoom, navigation oracle), 159 | 148 (wheel zoom, `region-shortcuts` Space scroll), 149 |
+
+The `region-share` view link test clicked Copy while the opened quest was still being fitted into view, so the link held the new camera and the URL the old one. It now waits for the URL to leave the opening camera first. At 12 workers three other timing tests failed in two of four runs, so 12 and above were not tried further.
+
+`maxWorkers` stays at 8. Ten passed eight runs in a row once `region-share` waited, and saved 9–12 s (6%) of a full run. The runs that set 8 had a game using about 2.5 cores during many of them; these ran with no other test run but were not measured under that load, and 12 shows how little headroom the timing tests have past 10. Ten seconds are not worth a flaky run.
+
+Local runs do not shard: two shard processes on one machine open Chromium pages side by side, the same as more workers, so the worker count is the one lever.

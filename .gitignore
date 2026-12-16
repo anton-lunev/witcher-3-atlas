@@ -11,3 +11,4 @@ playwright-report/
 seo-slugs.json
 .taste-skill/
 /shard-durations*.json
+/.shard-durations/
