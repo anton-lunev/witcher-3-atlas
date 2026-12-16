@@ -1720,13 +1720,20 @@ test("a pinch reuses a quest start within a step and lands exactly like a fresh 
   map.renderSync();
   const moving = spot();
   expect(moving).not.toEqual(initial);
-  view.endInteraction(0);
-  map.renderSync();
-  const canvas = map.getViewport()!.querySelector("canvas")!;
-  const landed = canvas.toDataURL();
-  marks.changed();
-  map.renderSync();
-  expect(canvas.toDataURL() === landed).toBe(true);
+  // The landing glides the start to its new spot by Date.now(): a held clock draws both frames at
+  // one instant of the glide, which a loaded run would otherwise split across milliseconds.
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  try {
+    view.endInteraction(0);
+    map.renderSync();
+    const canvas = map.getViewport()!.querySelector("canvas")!;
+    const landed = canvas.toDataURL();
+    marks.changed();
+    map.renderSync();
+    expect(canvas.toDataURL() === landed).toBe(true);
+  } finally {
+    clock.mockRestore();
+  }
   expect(spot()).not.toEqual(moving);
   expect(startAt(map, map.getPixelFromCoordinate(spot()!))?.start).toBe(start);
 });

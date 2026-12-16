@@ -234,8 +234,15 @@ test("an item line's popover opens the item's sources, keeps the card, and fits 
   await expect.poll(itemMap.highlighted).toEqual(expect.arrayContaining([CHEST, FAR]));
   await expect.poll(() => shows(-230, -230)).toBe(true);
   expect(shows(30, 30)).toBe(true);
-  // Choosing the same item again, after the map moved away, fits again.
-  map.getView().setCenter([200, 200]);
+  // The fit's flight lands with every source still in view. A move made while it flies cuts it
+  // short wherever it then is.
+  await expect.poll(() => map.getView().getAnimating()).toBe(false);
+  expect(shows(-230, -230)).toBe(true);
+  expect(shows(30, 30)).toBe(true);
+  // Choosing the same item again, after the map moved back to the link's camera, fits again. At
+  // the fit's zoom a pan alone keeps the far smith in a large window.
+  map.getView().setCenter([30, 30]);
+  map.getView().setResolution(0.25);
   await expect.poll(() => shows(-230, -230)).toBe(false);
   await line.click();
   await where.click();

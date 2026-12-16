@@ -56,6 +56,44 @@ export function playerArt(image: HTMLImageElement, picture: PinPicture): PlayerA
   return { picture, image, reach: farthest / REACH_SAMPLES };
 }
 
+// The label's ink, outline included, in CSS px either side of where OpenLayers' label canvas
+// centres the text. Chromium on Linux rounds measureText's ink box to whole pixels.
+function labelInk(
+  label: string,
+  font: string,
+  width: number,
+  half: number,
+  ratio: number,
+): { readonly left: number; readonly right: number } | undefined {
+  const centre = (width + LABEL_LINE) / 2;
+  const middle = half + LABEL_LINE;
+  const columns = Math.ceil((width + LABEL_LINE + 2) * ratio);
+  const rows = Math.ceil(2 * middle * ratio);
+  if (columns === 0 || rows === 0) return undefined;
+  const context = new OffscreenCanvas(columns, rows).getContext("2d");
+  if (context === null) return undefined;
+  context.scale(ratio, ratio);
+  context.font = font;
+  context.textBaseline = "middle";
+  context.textAlign = "center";
+  context.lineWidth = LABEL_LINE;
+  context.lineJoin = "round";
+  context.strokeText(label, centre, middle);
+  context.fillText(label, centre, middle);
+  const { data } = context.getImageData(0, 0, columns, rows);
+  let first = columns;
+  let last = 0;
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      if (data[(y * columns + x) * 4 + 3] === 0) continue;
+      first = Math.min(first, x);
+      last = Math.max(last, x + 1);
+    }
+  }
+  if (first >= last) return { left: 0, right: 0 };
+  return { left: centre - first / ratio, right: last / ratio - centre };
+}
+
 // The label's ink starts LABEL_GAP below the farthest the arrow reaches at any heading. The box
 // holds the arrow at every heading and the label, in CSS px round the spot.
 function labelPlace(
@@ -78,15 +116,21 @@ function labelPlace(
   const metrics = context?.measureText(label);
   const ascent = metrics?.actualBoundingBoxAscent ?? LABEL_SIZE / 2;
   const descent = metrics?.actualBoundingBoxDescent ?? LABEL_SIZE / 2;
-  const left = metrics?.actualBoundingBoxLeft ?? (label.length * LABEL_SIZE) / 2;
-  const right = metrics?.actualBoundingBoxRight ?? left;
-  // OpenLayers snaps the label to a device pixel (docs/ui.md §6.26).
-  const x = Math.trunc(left - right) / 2;
+  const width = metrics?.width ?? label.length * LABEL_SIZE;
+  const ink = labelInk(label, font, width, Math.max(ascent, descent), ratio) ?? {
+    left: width / 2 + LABEL_LINE / 2,
+    right: width / 2 + LABEL_LINE / 2,
+  };
+  // OpenLayers anchors its label canvas at a whole-pixel width, then snaps it to a device pixel
+  // (docs/ui.md §6.26).
+  const anchorShift =
+    (width + LABEL_LINE + 2 - Math.ceil((width + LABEL_LINE + 2) * ratio) / ratio) / 2;
+  const x = (ink.left - ink.right) / 2 - anchorShift;
   const y = reach + LABEL_GAP + Math.ceil((ascent + LABEL_LINE / 2) * ratio) / ratio;
-  const side = Math.max(reach, Math.ceil(Math.max(left - x, right + x) + LABEL_LINE / 2));
+  const side = Math.max(reach, Math.ceil((ink.left + ink.right) / 2 + 0.5 / ratio));
   const bottom = Math.ceil(y + descent + LABEL_LINE / 2 + 0.5 / ratio);
   // Include the arrow in the label obstacle. Rotating the whole image would reserve its transparent corners.
-  const extra = Math.max(0, reach + Math.abs(x) - (metrics?.width ?? 0) / 2);
+  const extra = Math.max(0, reach + Math.abs(x) - width / 2);
   return {
     x,
     y,
