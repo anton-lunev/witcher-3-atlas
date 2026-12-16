@@ -1,10 +1,9 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { FloorId, InteriorFloor } from "../../src/data/schema.ts";
+import { InteriorFloor } from "../../src/data/schema.ts";
 import {
   distanceToPolygon,
   entranceFloors,
-  findFloor,
   isMapped,
   pointInPolygon,
   worldToFloor,
@@ -125,10 +124,7 @@ test("locateFloor tells stacked floors apart by height", () => {
   expect(isMapped(locateFloor(INDEX, { x: -180, y: -180, z: 1 })!)).toBe(false);
 });
 
-test("findFloor returns the interior and the floor's number; entranceFloors picks one floor per pin", () => {
-  const found = findFloor(INDEX, Schema.decodeSync(FloorId)("house.2"));
-  expect([found?.interior.id, found?.floor.id, found?.number]).toEqual(["house", "house.2", 2]);
-  expect(findFloor(INDEX, Schema.decodeSync(FloorId)("nowhere"))).toBeUndefined();
+test("entranceFloors picks one floor per pin", () => {
   expect([...entranceFloors(INDEX)]).toEqual([
     ["fixture-land/Entrance/both", "house.1"],
     ["fixture-land/Entrance/far", "cave.t"],

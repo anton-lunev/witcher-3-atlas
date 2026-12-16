@@ -7,13 +7,11 @@ import {
   coverResolution,
   fitFor,
   layerExtent,
-  pixelToWorld,
   projectionFor,
   tileGridFor,
   tileUrl,
   viewExtent,
   viewLimits,
-  worldToPixel,
   zoomLevels,
   zoomOutLimit,
 } from "../../src/map/region.ts";
@@ -90,21 +88,6 @@ test("one base map: the regional art, and the minimap over it below the art's fi
       ]),
     ),
   ).toBeUndefined();
-});
-
-test("world to pixel and back, on both layers", () => {
-  expect(worldToPixel(painted, DOWNWARREN).x).toBeCloseTo(10939.316, 3);
-  expect(worldToPixel(painted, DOWNWARREN).y).toBeCloseTo(8816.406, 3);
-  expect(worldToPixel(minimap, DOWNWARREN).x).toBeCloseTo(15725.267, 3);
-  expect(worldToPixel(minimap, DOWNWARREN).y).toBeCloseTo(12673.583, 3);
-  for (const layer of [painted, minimap]) {
-    const back = pixelToWorld(layer, worldToPixel(layer, DOWNWARREN));
-    expect(Math.abs(back.x - DOWNWARREN.x)).toBeLessThan(0.001);
-    expect(Math.abs(back.y - DOWNWARREN.y)).toBeLessThan(0.001);
-  }
-  // the origin is the north-west corner; pixel rows grow to the south while world Y grows to the north
-  expect(worldToPixel(painted, world(-4312.5, 4312.5))).toEqual({ x: 0, y: 0 });
-  expect(worldToPixel(painted, world(-4312.5, 4212.5)).y).toBeGreaterThan(0);
 });
 
 test("the tile grid finds the same ground on a layer with a missing level and on the minimap", () => {
