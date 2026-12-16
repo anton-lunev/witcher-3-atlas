@@ -339,8 +339,9 @@ export class GlNames {
       // A gesture may start between an idle callback and the next frame. Publish only at rest.
       this.#map?.render();
     };
-    // Planned already for this view (a hover, a source refilled): styled within this frame.
-    if (scene.ready(view.resolution)) {
+    // Planned already for this view (a hover, a source refilled), or the first placement, which
+    // must not wait for idle time a loading page may not give: styled within this frame.
+    if (entry.placed === undefined || scene.ready(view.resolution)) {
       entry.styled = drain(work);
       this.#apply(entry, entry.styled);
       return;

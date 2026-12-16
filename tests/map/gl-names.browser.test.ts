@@ -396,6 +396,17 @@ const placeNow = (map: OlMap) => {
 
 const board = feature("board", "NoticeBoard", 0, 0);
 
+// The first placement is made in its frame, so the labels arrive after it: their placement waits
+// for idle time.
+const pending = (pins: ReadonlyArray<AtlasFeature>, labels = labelsOf(pins), resolution = 1) => {
+  const mounted = mount(pins, true, resolution, 1, false);
+  setLayerLabels(mounted.layer, new Map());
+  mounted.map.renderSync();
+  setLayerLabels(mounted.layer, labels);
+  mounted.map.renderSync();
+  return mounted;
+};
+
 test("a gesture pauses a fade and a quick return reverses it from the last drawn opacity", () => {
   let now = Date.now();
   vi.spyOn(Date, "now").mockImplementation(() => now);
@@ -446,14 +457,27 @@ test("transparent arrivals take no clicks and switching to reduced motion finish
   expect(hit()).toBe(false);
 });
 
+test("the first placement draws the names with their pins though no idle time comes", async () => {
+  vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
+  const pins = town(40);
+  const gl = mount(pins, true);
+  const canvas = mount(pins, false);
+  for (const { map } of [gl, canvas]) {
+    await wait(GLIDE_MS + 30);
+    map.renderSync();
+  }
+  expect(glNames(gl.map).length).toBeGreaterThan(0);
+  expect(glNames(gl.map)).toEqual(canvasNames(canvas.map));
+});
+
 test("an interrupted idle placement restarts even when the camera returns to the same spot", () => {
   const idle = vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
-  const { map } = mount([board], true, 1);
+  const { map } = pending([board]);
   const view = map.getView();
-  const slice = idle.mock.calls[0]![0];
+  const slices = idle.mock.calls.slice();
   view.beginInteraction();
   map.renderSync();
-  slice({ timeRemaining: () => 8, didTimeout: false });
+  for (const [slice] of slices) slice({ timeRemaining: () => 8, didTimeout: false });
   expect(glAll(map)).toEqual([]);
   idle.mockClear();
   view.endInteraction();
@@ -468,7 +492,7 @@ test("an interrupted idle placement restarts even when the camera returns to the
 test("keyboard pans, zooms and search flights cannot publish a pending placement", () => {
   // A cancelled flight can advance past the label limit if the clock ticks during View.animate.
   vi.spyOn(Date, "now").mockReturnValue(Date.now());
-  const { map, target, layer } = mount([board], true, 1);
+  const { map, target, layer } = pending([board]);
   map.addInteraction(new KeyboardPan());
   map.addInteraction(new KeyboardZoom());
   const view = map.getView();
@@ -572,9 +596,9 @@ test("a highlight pin covers the fast-travel name beneath it", () => {
 test("a language switch between idle slices discards the old plan", () => {
   const idle = vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
   const pins = town(100);
-  const { map, layer, target } = mount(pins, true);
+  const { map, layer, target } = pending(pins, labelsOf(pins), 0.5);
   let work = 1;
-  idle.mock.calls[0]![0]({ timeRemaining: () => work--, didTimeout: false });
+  idle.mock.calls.at(-1)![0]({ timeRemaining: () => work--, didTimeout: false });
   const resume = idle.mock.calls.at(-1)![0];
   const labels = labelsOf(pins, " (new)");
   setLayerLabels(layer, labels);
