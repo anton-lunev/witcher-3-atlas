@@ -5,6 +5,7 @@ import { mapSelection, withoutPairedPlayers } from "../../src/gwent/pairing.ts";
 import { DEFAULT_FILTERS } from "../../src/state/preferences.ts";
 import { feature } from "../builders.ts";
 import { merchants } from "../merchants/data.ts";
+import { gwent } from "./data.ts";
 
 const PLAYER = feature("fixture_innkeeper", "GwentPlayer", 60, -40, { floorId: "inn.1" });
 const MERCHANT = feature("fixture_innkeeper", "Innkeeper", 60, -40, { floorId: "inn.1" });
@@ -73,4 +74,15 @@ test("the merchant represents its Gwent player even before the card list loads",
   expect(mapSelection(pairedPlayer.id, [MERCHANT, OTHER], undefined, DEFAULT_FILTERS, pins)).toBe(
     MERCHANT.id,
   );
+});
+
+test("a Gwent pin hides while its merchant's layer shows, and shows when that layer is off", () => {
+  const pin = feature("fixture_innkeeper", "GwentPlayer", 60, -40);
+  const loner = feature("zoltan", "GwentPlayer");
+  const pins = [pin, loner];
+  expect(withoutPairedPlayers(pins, gwent, merchants, DEFAULT_FILTERS)).toEqual([loner]);
+  const innkeepersOff = { ...DEFAULT_FILTERS, pinTypeOverrides: { Innkeeper: false } };
+  expect(withoutPairedPlayers(pins, gwent, merchants, innkeepersOff)).toEqual([pin, loner]);
+  // Until the files load, every pin shows.
+  expect(withoutPairedPlayers(pins, undefined, merchants, DEFAULT_FILTERS)).toEqual([pin, loner]);
 });

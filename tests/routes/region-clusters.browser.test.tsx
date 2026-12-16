@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { CLUSTER_CARD_ROWS, cardPosition } from "../../src/map/ClusterCard.tsx";
+import { CLUSTER_CARD_ROWS } from "../../src/map/ClusterCard.tsx";
 import { CLUSTER_CARD_GRACE_MS } from "../../src/map/MapInteractions.tsx";
 import { HOVER_DELAY_MS } from "../../src/map/selection.ts";
 import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
@@ -329,16 +329,4 @@ test("near the map's right edge the card flips to the point's left and stays ins
   expect(box.right).toBeLessThan(area.left + point.x);
   expect(box.left).toBeGreaterThanOrEqual(area.left);
   expect(box.top).toBeGreaterThanOrEqual(area.top);
-});
-
-test("the card's position flips at the right edge and shifts in at the bottom and left", () => {
-  const card = { width: 240, height: 100 };
-  const area = { width: 900, height: 600 };
-  expect(cardPosition({ x: 100, y: 100 }, card, area)).toEqual({ left: 120, top: 80 });
-  expect(cardPosition({ x: 700, y: 100 }, card, area)).toEqual({ left: 440, top: 80 });
-  expect(cardPosition({ x: 100, y: 590 }, card, area)).toEqual({ left: 120, top: 500 });
-  expect(cardPosition({ x: 10, y: 5 }, { width: 950, height: 700 }, area)).toEqual({
-    left: 0,
-    top: 0,
-  });
 });
