@@ -109,6 +109,25 @@ test("each family gets a total row with the expected count for a known build", (
   expect(() => Schema.encodeSync(CoverageReport)(report)).not.toThrow();
 });
 
+test("the report includes the documented tile, interior and quest counts for a known build", () => {
+  const counts = {
+    "regional-tiles": 838,
+    "outdoor-tiles": 1610,
+    "interior-textures": 1025,
+    quests: 416,
+    "quest-objectives": 3380,
+    "quest-pins": 4715,
+    "quest-starts": 326,
+  };
+  const report = buildCoverage({
+    ...input,
+    sources: Object.keys(counts).map((family) => ({ family, found: 0, emitted: 0 })),
+  });
+  expect(
+    Object.fromEntries(report.sources.map(({ family, expected }) => [family, expected])),
+  ).toEqual(counts);
+});
+
 test("an unknown build has no expected counts", () => {
   const report = buildCoverage({ ...input, gameBuild: "0.0.0.1" });
   expect(report.sources.every((source) => !("expected" in source))).toBe(true);

@@ -189,6 +189,7 @@
   "unit:tests/fidelity/manifest.test.ts": 0.1,
   "unit:tests/fidelity/metrics.test.ts": 0.1,
   "unit:tests/fidelity/run.test.ts": 0.9,
+  "unit:tests/gwent/card-face.test.ts": 0.2,
   "unit:tests/gwent/checklist.test.ts": 0.1,
   "unit:tests/gwent/pairing.test.ts": 0.1,
   "unit:tests/i18n/locales.test.ts": 0.2,

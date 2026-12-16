@@ -25,7 +25,7 @@ import { Q1, index } from "../quests/data.ts";
 
 const id = Schema.decodeSync(StringId);
 
-test("a long map tooltip wraps inside the map at its lower right corner", async () => {
+test("MapTip keeps a long name inside the viewport at the lower right corner", async () => {
   await page.viewport(390, 844);
   const name = "Вход в пещеру у переправы через реку около разрушенной крепости";
   await render(
@@ -142,4 +142,24 @@ test("an indoor pin's card says its floor in words, also in its description, and
   expect(card.element().getAttribute("aria-description")).toBe("Floor 1 (underground)");
   await card.getByRole("button", { name: en.feature.goInside }).click();
   expect(inside).toEqual(["in"]);
+});
+
+test("Expand is offered only while the card's natural height passes half the window", async () => {
+  await i18nReady;
+  await page.viewport(1920, 500);
+  await render(
+    <FeatureCard
+      title="Fixture Chest"
+      floating
+      onGoInside={undefined}
+      onClose={() => {}}
+      details={<div className="h-57.5" />}
+    />,
+  );
+  const expand = page.getByRole("button", { name: en.feature.expand });
+  // 230 px of details and the header pass half of 500 px, so the card is offered a larger size.
+  await expect.element(expand).toBeVisible();
+  // At 640 px half is 320: the card fits.
+  await page.viewport(1920, 640);
+  await expect.element(expand).not.toBeInTheDocument();
 });

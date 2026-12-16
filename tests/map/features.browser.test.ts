@@ -1046,6 +1046,7 @@ test("after a token change the layer redraws its badges with the new colour; pic
     hiddenCategories: ["hidden", "buffs"],
     hiddenExpansions: [],
   });
+  expect(colourAt(-100, -100, 10)).toEqual(BADGE);
   const ring = colourAt(102, 100, 7);
   document.documentElement.style.setProperty("--w3-row", "#00ff00");
   await redraw(() => refreshLayerTokens(layer));

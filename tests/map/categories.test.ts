@@ -1,5 +1,51 @@
 import { expect, test } from "vitest";
-import { categoryOf, isKnownPinType, pinTypeLabelKey } from "../../src/map/categories.ts";
+import {
+  type CategoryId,
+  categoryOf,
+  isKnownPinType,
+  pinTypeLabelKey,
+} from "../../src/map/categories.ts";
+
+const GROUPS: Readonly<Record<CategoryId, ReadonlyArray<string>>> = {
+  general: ["RoadSign", "NoticeBoard", "Harbor", "PlayerStash", "PlayerStashDiscoverable"],
+  exploration: [
+    "TreasureHuntMappin",
+    "Entrance",
+    "BossAndTreasure",
+    "Contraband",
+    "BanditCampfire",
+    "MonsterNest",
+    "RescuingTown",
+    "DungeonCrawl",
+    "BanditCamp",
+    "SpoilsOfWar",
+    "InfestedVineyard",
+    "Plegmund",
+    "WineContract",
+    "Hideout",
+    "KnightErrant",
+    "SignalingStake",
+  ],
+  buffs: [
+    "Whetstone",
+    "ArmorRepairTable",
+    "PlaceOfPower",
+    "AlchemyTable",
+    "Bookshelf",
+    "MutagenDismantle",
+  ],
+  other: ["MagicLamp", "Bed", "WitcherHouse"],
+  hidden: ["Rift", "Teleport"],
+};
+
+test("each of the game's 32 pin types has its category", () => {
+  for (const [category, types] of Object.entries(GROUPS)) {
+    for (const type of types) expect([type, categoryOf(type)]).toEqual([type, category]);
+  }
+  const types = Object.values(GROUPS).flat();
+  expect(new Set(types).size).toBe(32);
+  expect(types.every(isKnownPinType)).toBe(true);
+});
 
 test("an unknown type is drawn under other and is not known", () => {
   expect([categoryOf("Zeppelin"), isKnownPinType("Zeppelin")]).toEqual(["other", false]);
