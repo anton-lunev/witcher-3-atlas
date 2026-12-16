@@ -206,6 +206,8 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     open();
     expect((await b).saveVersion).toBe(64);
     expect(queuedBytes.byteLength).toBeGreaterThan(0);
+    // "end" can land after the result; a late one would leak into the next test's events.
+    await vi.waitFor(() => expect(events).toContain(`end ${B}`), EVENT);
   });
 });
 
