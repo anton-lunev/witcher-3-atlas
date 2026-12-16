@@ -160,9 +160,9 @@ export default defineConfig({
           isolate: false,
           // Oracles runs a second campaign alongside fixedSeeds. Keep it repeatable and replayable.
           env: { ORACLE_SEED: process.env["ORACLE_SEED"] ?? "5307" },
-          // The extractor and validator tests take 0.1 to 0.8 s alone, but run beside Chromium
-          // projects on the same cores; a loaded run stretches them past the default 5 s.
-          testTimeout: 30_000,
+          // A hang guard, not a speed check: the extractor tests only compute, and beside Chromium
+          // projects on a busy machine one took 43 s that takes 4 s alone.
+          testTimeout: 120_000,
           include: ["tests/**/*.test.ts"],
           exclude: ["tests/**/*.browser.test.ts"],
         },
