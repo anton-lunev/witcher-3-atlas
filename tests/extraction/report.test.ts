@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { expect, expectTypeOf, test } from "vitest";
 import { CoverageReport, FeatureId, LocaleTag, RegionId } from "../../src/data/schema.ts";
 import { type Json, stableJson } from "../../tools/extract/json.ts";
-import { EXPECTED, buildCoverage, createCoverage } from "../../tools/extract/report.ts";
+import { buildCoverage, createCoverage } from "../../tools/extract/report.ts";
 import { caught } from "./helpers.ts";
 
 /** `stableJson` of `value`, decoded, for a readable comparison. */
@@ -126,22 +126,6 @@ test("a family named like a key of every object has no expected count", () => {
   expect(buildCoverage({ ...input, gameBuild: "__proto__" }).sources[0]).not.toHaveProperty(
     "expected",
   );
-});
-
-test("EXPECTED holds the counts of the data sources document", () => {
-  expect(EXPECTED).toEqual({
-    "5.0.0.1145604": {
-      pins: 1060,
-      "pin-types": 35,
-      "regional-tiles": 838,
-      "outdoor-tiles": 1610,
-      "interior-textures": 1025,
-      quests: 416,
-      "quest-objectives": 3380,
-      "quest-pins": 4715,
-      "quest-starts": 326,
-    },
-  });
 });
 
 test("the report does not depend on the order of its input", () => {

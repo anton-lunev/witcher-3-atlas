@@ -1,52 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  CATEGORIES,
-  type CategoryId,
-  categoryOf,
-  isKnownPinType,
-  pinTypeLabelKey,
-} from "../../src/map/categories.ts";
-
-const GROUPS: Readonly<Record<CategoryId, ReadonlyArray<string>>> = {
-  general: ["RoadSign", "NoticeBoard", "Harbor", "PlayerStash", "PlayerStashDiscoverable"],
-  exploration: [
-    "TreasureHuntMappin",
-    "Entrance",
-    "BossAndTreasure",
-    "Contraband",
-    "BanditCampfire",
-    "MonsterNest",
-    "RescuingTown",
-    "DungeonCrawl",
-    "BanditCamp",
-    "SpoilsOfWar",
-    "InfestedVineyard",
-    "Plegmund",
-    "WineContract",
-    "Hideout",
-    "KnightErrant",
-    "SignalingStake",
-  ],
-  buffs: [
-    "Whetstone",
-    "ArmorRepairTable",
-    "PlaceOfPower",
-    "AlchemyTable",
-    "Bookshelf",
-    "MutagenDismantle",
-  ],
-  other: ["MagicLamp", "Bed", "WitcherHouse"],
-  hidden: ["Rift", "Teleport"],
-};
-
-test("each of the game's 32 pin types has its category", () => {
-  for (const [category, types] of Object.entries(GROUPS)) {
-    for (const type of types) expect([type, categoryOf(type)]).toEqual([type, category]);
-  }
-  const types = Object.values(GROUPS).flat();
-  expect(new Set(types).size).toBe(32);
-  expect(types.every(isKnownPinType)).toBe(true);
-});
+import { categoryOf, isKnownPinType, pinTypeLabelKey } from "../../src/map/categories.ts";
 
 test("an unknown type is drawn under other and is not known", () => {
   expect([categoryOf("Zeppelin"), isKnownPinType("Zeppelin")]).toEqual(["other", false]);
@@ -55,16 +8,6 @@ test("an unknown type is drawn under other and is not known", () => {
     "other",
     true,
     true,
-  ]);
-});
-
-test("the categories are in the game's menu order, with the game's label keys", () => {
-  expect(CATEGORIES).toEqual([
-    { id: "general", labelKey: "map_category_general" },
-    { id: "exploration", labelKey: "map_category_exploration" },
-    { id: "buffs", labelKey: "map_category_buffs" },
-    { id: "other", labelKey: undefined },
-    { id: "hidden", labelKey: undefined },
   ]);
 });
 

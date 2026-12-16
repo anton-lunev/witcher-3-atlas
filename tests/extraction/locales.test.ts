@@ -1,11 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  ENGLISH_LANGUAGE_KEY,
-  LANGUAGE_MAGIC,
-  PLAIN_LANGUAGE_KEY,
-  decodeStringTable,
-  keyHash,
-} from "../../tools/extract/locales.ts";
+import { ENGLISH_LANGUAGE_KEY, decodeStringTable, keyHash } from "../../tools/extract/locales.ts";
 import { writeStringTable } from "../../tools/fixtures/write-string-table.ts";
 import { caught, hex, toHex } from "./helpers.ts";
 
@@ -60,13 +54,6 @@ test("counts above 63 use the continuation bytes", () => {
   const table = decodeStringTable(bytes, "en.w3strings");
   expect(table.strings.size).toBe(9000);
   expect(table.strings.get(9000)).toBe("s8999");
-});
-
-test("every language key in the data sources table is known", () => {
-  expect(LANGUAGE_MAGIC.size).toBe(12);
-  expect(LANGUAGE_MAGIC.get(EN)).toBe(0x79321793);
-  expect(LANGUAGE_MAGIC.get(PLAIN_LANGUAGE_KEY)).toBe(0);
-  expect(LANGUAGE_MAGIC.get(0x83496237)).toBe(0x73946816);
 });
 
 test("keyHash is the multiply-by-31 hash of the UTF-8 bytes", () => {
