@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
+import { changedGraph } from "./tools/changed-graph.ts";
 import { assignShards, DURATIONS_FILE, readDurations, shardKey } from "./tools/test-shards.ts";
 
 // All runners must cost the timing group alike, even if Vitest detects different CPU counts.
@@ -61,7 +62,7 @@ const browserProject = (
   launchOptions: { readonly ignoreDefaultArgs?: Array<string> },
   alone = false,
 ) => ({
-  plugins: [react({ compiler: true }), tailwindcss()],
+  plugins: [react({ compiler: true }), tailwindcss(), changedGraph(import.meta.dirname)],
   define: { "import.meta.env.VITE_CI": JSON.stringify(process.env["CI"] ?? "") },
   optimizeDeps: {
     include: [
@@ -135,9 +136,19 @@ export default defineConfig({
   test: {
     // Measured fastest without failures on the 16-thread machine (docs/performance.md, Worker count).
     ...(availableParallelism() > 10 ? { maxWorkers: 10 } : {}),
+    // `--changed` runs everything when one of these changes: Vitest's two defaults, then what sets how
+    // every file transforms and which package versions load (docs/performance.md, Changed tests).
+    forceRerunTriggers: [
+      "**/package.json",
+      "**/{vitest,vite}.config.*",
+      "**/tsconfig.json",
+      "**/pnpm-lock.yaml",
+      "**/pnpm-workspace.yaml",
+    ],
     sequence: { sequencer: AtlasSequencer },
     projects: [
       {
+        plugins: [changedGraph(import.meta.dirname)],
         resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
         test: {
           name: "unit",

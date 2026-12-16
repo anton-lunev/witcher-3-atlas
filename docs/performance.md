@@ -571,3 +571,28 @@ The `region-share` view link test clicked Copy while the opened quest was still 
 `maxWorkers` is 10 since 2026-12-16, by the owner's choice. Ten passed eight runs in a row once `region-share` waited, and saved 9–12 s (6%) of a full run. These runs were not measured with a game using cores beside them. A test outside the `timing` project that fails only on a busier machine is treated as a test bug to fix, not a reason to lower the cap; the failures at 12 are being fixed that way.
 
 Local runs do not shard: two shard processes on one machine open Chromium pages side by side, the same as more workers, so the worker count is the one lever.
+
+### Changed tests
+
+`pnpm test:changed` runs `vitest run --changed main`: the test files that import, directly or through other modules, a file changed since the merge base with `main`, staged, unstaged or untracked. Extra arguments pass through, such as `--project unit`. For another base, run `pnpm exec vitest run --changed <ref>`; a second `--changed` is refused. It is for iterating only: `pnpm check` and CI still run everything.
+
+Vitest walks imports, so three kinds of dependency were invisible to it. Each was found by breaking it on 2026-12-16 and comparing the selection with what failed:
+
+- **Web Workers.** `new Worker(new URL(...))` is no import. With `decodeSave` throwing, `--changed` picked 4 files and missed `saves/folder` (30 tests failed) and `agent-panels`. `tools/changed-graph.ts`, a Vite plugin in every project, appends each worker entry as a dynamic import that never runs, so the walk reaches its imports: the same change now picks 65 files, both included.
+- **Files read with `fs`.** `simple-values` scans `src/**/*.{css,ts,tsx}` and `test-shards` reads `tests/shard-durations.json`. A new file with `w-[13px]` picked nothing and failed `simple-values`. The plugin adds those files as watched files of the two tests and keeps the two out of `fsModuleCache`, whose cached transform would keep the old file list.
+- **Settings outside the graph.** A `jsxImportSource` in `tsconfig.json` failed every TSX test and picked none; the lockfile and `pnpm-workspace.yaml` choose which package versions load. They join Vitest's two defaults in `forceRerunTriggers`, which run everything. So does any file `vitest.config.ts` imports, `tools/changed-graph.ts` and `tools/test-shards.ts` included.
+
+Checked and covered already: the browser setup files (a change picks all 112 browser files), locale JSON (the dynamic import in `src/i18n/i18n.ts`), `src/index.css`, snapshots, and the two scripts tests start as child processes (`tools/extract/cli.ts`, `tools/fixtures/build.ts`), which the same tests import. No Vitest test reads the generated `public/` data or `.fixture-game`: the suite passed with both moved aside, apart from the files a planted break failed, and those passed again without the data.
+
+`experimental.recordDependencies` records what each test loaded instead of walking imports, but it recorded no file of the three browser projects, so every browser file runs on any change: 116 files for the `decodeSave` change against 65. It is not used.
+
+Measured 2026-12-16 at the default 10 workers with a warm cache, one run at a time, on the development machine while other work held 60% of its CPU; seconds of wall time. Each change was one appended comment.
+
+| Change | Files | Their test time in `tests/shard-durations.json` | Wall |
+| --- | --- | --- | --- |
+| full `pnpm test` | 259 | 1925 s | 253, 209 (`cli` typed failure timed out) |
+| `src/map/gl/names.ts` | 67 | 1548 s | 135, 187 (`filters` hover timed out) |
+| `src/saves/decode.ts` | 65 | 1551 s | 179, 158 |
+| `tools/extract/merchants.ts` | 65, all `unit` | 179 s | 15, 15 |
+
+A change under `tools/` or in a model the app shell does not import runs in seconds. A change the app shell reaches picks the whole-app journeys (`gear-for-level`, the agent files, `spacing-scale`, `region-*`), 80% of the suite's measured time, so it saves about a fifth of a full run. Each timeout passed in the other run; Worker count says how such load failures are handled.
