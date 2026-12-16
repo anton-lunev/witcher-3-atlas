@@ -1,8 +1,7 @@
 import { easeOut } from "ol/easing";
-import DragPan from "ol/interaction/DragPan";
+import type DragPan from "ol/interaction/DragPan";
 import KeyboardPan from "ol/interaction/KeyboardPan";
 import PinchZoom from "ol/interaction/PinchZoom";
-import Kinetic from "ol/Kinetic";
 import OlMap from "ol/Map";
 import View from "ol/View";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
@@ -101,16 +100,6 @@ test("a thrown map leaves the finger at the finger's speed and goes as far as Op
   expect(moves.at(-1)).toBeCloseTo(390, 6);
   // 3 × 390 ÷ 2 = 585 ms, in 8 ms frames.
   expect(moves.length).toBe(Math.ceil(585 / 8));
-});
-
-test("OpenLayers' own throw lurches ahead of the finger, which this pan fixes", async () => {
-  hold();
-  const { map, view } = mount(new DragPan({ kinetic: new Kinetic(-0.005, 0.05, 100) }));
-  throwMap(map, 20);
-  const moves = await frames(map, view);
-  // 500 ms for 390 px: it leaves at 3 × 390 ÷ 500 = 2.34 px per ms.
-  expect(moves[0]! / 8).toBeCloseTo((390 * easeOut(8 / 500)) / 8, 6);
-  expect(moves[0]! / 8).toBeGreaterThan(2.25);
 });
 
 test("a gentle throw glides for no less than the shortest fling", async () => {
