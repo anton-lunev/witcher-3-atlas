@@ -15,25 +15,38 @@ runs:
     # apt's downloads made this step take 0.3 to 7 minutes, so the packages it fetched are kept
     # per runner image, whose installed set they fit (docs/performance.md, CI browsers).
     - id: system-packages
-      run: echo "key=playwright-debs-${ImageOS:?}-${ImageVersion:?}-$(node -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
+      run: |
+        version=$(node -p 'require("playwright/package.json").version')
+        echo "key=playwright-debs-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH:?}-$version" >> "$GITHUB_OUTPUT"
       shell: bash
     - id: debs
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/playwright-debs
         key: ${{ steps.system-packages.outputs.key }}
-    # dpkg, not apt, which would resolve against the image's stale lists and fetch more; the set
-    # upgrades libasound2t64 along with libasound2-data, which breaks the old one.
+    # An empty index keeps apt offline while it orders upgrades such as the ALSA pair.
     - if: steps.debs.outputs.cache-hit == 'true'
-      run: sudo DEBIAN_FRONTEND=noninteractive dpkg -i --auto-deconfigure ~/playwright-debs/*.deb
+      run: |
+        cd ~/playwright-debs
+        sha256sum *.deb | diff - SHA256SUMS
+        sudo DEBIAN_FRONTEND=noninteractive apt-get -o Dir::State::lists="$(mktemp -d)" \
+          install -y --no-remove --no-install-recommends ./*.deb
       shell: bash
     # cp fails when apt kept no .deb file, so an empty set is never cached.
     - if: steps.debs.outputs.cache-hit != 'true'
       run: |
         sudo apt-get clean
         pnpm exec playwright install-deps chromium
-        mkdir -p ~/playwright-debs
-        cp /var/cache/apt/archives/*.deb ~/playwright-debs/
+        if [[ -d ~/playwright-debs ]]; then mv ~/playwright-debs "$(mktemp -d)/"; fi
+        mkdir ~/playwright-debs
+        cd ~/playwright-debs
+        cp /var/cache/apt/archives/*.deb .
+        sha256sum *.deb > SHA256SUMS
+      shell: bash
+    # dpkg --audit can report unconfigured packages with a zero exit status.
+    - run: |
+        sudo dpkg --audit | diff - /dev/null
+        sudo apt-get check
       shell: bash
     # Every test runs headless, so the headed Chromium build is not downloaded.
     - run: pnpm exec playwright install --only-shell chromium

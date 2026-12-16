@@ -560,14 +560,14 @@ Measured 2026-12-16 on `ubuntu-latest` (Ubuntu 26.04) with Playwright 1.66.0.
 
 Every job ran `playwright install --with-deps --only-shell chromium`. Its apt part adds 10 packages (fonts and `dbus-broker`) and upgrades 20 the image already has (D-Bus, Mesa, Pango, ALSA, CUPS). The Azure mirror served them at 0.04 to 15 MB/s: in run 49900352351 one 7.9 MB font package took 88 s. The step took 13 s to 7.0 min per job, and one earlier run stalled on a 403 from `packages.microsoft.com`.
 
-The jobs now share `.github/actions/setup`. It caches the `.deb` files that apt fetched (34.5 MiB), keyed on the runner image version and the Playwright version. On a hit, `dpkg -i` installs them with no network in 2.2–19.7 s. The headless shell still downloads, in 2.9–7.0 s. A new image or Playwright version makes one run pay for apt again. GitHub served two image versions at once (20261129.15.1 and 20261214.36.1), and each one gets its own key. Caches written on `main` serve every branch.
+The jobs share `.github/actions/setup`. On a miss, `playwright install-deps chromium` fills a 34.5 MiB cache of `.deb` files keyed by image OS, image version, runner architecture and locked Playwright version. A hit replays that snapshot, even if the mirror has changed. The action checks the file list and hashes, installs with apt against an empty index to stay offline, then checks package configuration and dependencies. The headless shell still downloads. All branches can read `main` caches. Pull requests write only to their own merge ref.
 
 | Setup | Runs | Browser setup per job | Jobs (min) | Green runs |
 | --- | --- | --- | --- | --- |
 | `--with-deps`, as before | 49906339483, 49906386074, 49906433794 | 13–39 s | 2.8–3.8 | 3 of 3 |
 | `--with-deps` in the shared action | 49909337366, 49909372835, 49909402964 | 27–49 s, whole action | 3.0–3.8 | 2 of 3 |
 | Cached `.deb` files, miss | 49912976003 | 11–19 s apt + 3–4 s shell | 2.7–3.4 | 1 of 1 |
-| Cached `.deb` files, hit | 49915319805 to 49919734553, 11 runs | 2.2–19.7 s `dpkg` + 2.9–7.0 s shell | 2.4–3.9 | 7 of 11 |
+| Cached `.deb` files, initial `dpkg` trial | 49915319805 to 49919734553, 11 runs | 2.2–19.7 s `dpkg` + 2.9–7.0 s shell | 2.4–3.9 | 7 of 11 |
 | Shell only, no system packages | 49902707540, 49909323861, 49909360830, 49909392580, and 8 with the shared action | 3–5 s | 2.2–3.6 | 4 of 12 |
 | `mcr.microsoft.com/playwright:v1.66.0-resolute` container | 49902702732, 49909350400, 49909382709, 49909413977 | 21–32 s pull, once 452 s | 2.8–11 | 0 of 4 |
 
