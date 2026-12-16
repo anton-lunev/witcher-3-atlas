@@ -13,15 +13,15 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # The Vitest suite is most of the run, so it is split by file across runners that start at once
-  # (docs/performance.md, Test speed). Each shard fails on its own; no merged report is needed.
+  # The Vitest suite is most of the run, so it is split by measured file time across runners that
+  # start at once (docs/performance.md, Test speed). Each shard fails on its own.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Installs the pnpm version named in devEngines.packageManager in package.json. It comes
@@ -34,7 +34,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Every test runs headless, so the headed Chromium build is not downloaded.
       - run: pnpm exec playwright install --with-deps --only-shell chromium
-      - run: pnpm test --shard=${{ matrix.shard }}/3
+      # The reporter's file is how tests/shard-durations.json is refreshed.
+      - run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default --reporter=./tools/shard-durations-reporter.ts
+        env:
+          SHARD_DURATIONS_OUT: shard-durations-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shard-durations-${{ matrix.shard }}
+          path: shard-durations-${{ matrix.shard }}.json
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
