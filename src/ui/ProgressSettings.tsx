@@ -46,8 +46,9 @@ export function ProgressSettings(props: {
     <GameDialog
       open={props.open}
       mount="body"
-      onOpenChange={(open) => {
-        if (!pending) props.onOpenChange(open);
+      onOpenChange={(open, details) => {
+        if (pending) details.cancel();
+        else props.onOpenChange(open);
       }}
       trigger={
         <DialogTrigger
@@ -109,6 +110,8 @@ function ProgressDialog({
   const [confirmReset, setConfirmReset] = useState(false);
   const [saveImportState, setSaveImportState] = useState<ImportState>({ kind: "idle" });
   const [queuedSave, setQueuedSave] = useState<File>();
+  // A progress import can roll back the save list, so the two imports must not overlap.
+  const busy = pending || queuedSave !== undefined;
   const saveUi = useSaveUi(true);
   const [file] = files;
   const exportRaw =
@@ -162,7 +165,6 @@ function ProgressDialog({
         await putBack();
         return { kind: "unavailable" };
       }
-      setFiles([]);
       return {
         kind: "imported",
         imported: result.imported,
@@ -175,7 +177,7 @@ function ProgressDialog({
     }
   };
   const importFile = async (replace: boolean): Promise<void> => {
-    if (!(file instanceof File) || pending || !writable) return;
+    if (!(file instanceof File) || busy || !writable) return;
     if (file.size > IMPORT_LIMIT) {
       setStatus({ kind: "tooLarge" });
       return;
@@ -183,12 +185,13 @@ function ProgressDialog({
     setPending(true);
     setStatus(undefined);
     const next = await applyImport(file, replace, edit);
-    // One commit: the result never shows while Close is still disabled.
+    // A promise callback between these updates can show the result with Close still disabled.
+    if (next.kind === "imported") setFiles([]);
     setPending(false);
     setStatus(next);
   };
   const clear = async (): Promise<void> => {
-    if (!resettable || pending) return;
+    if (!resettable || busy) return;
     setPending(true);
     setStatus(undefined);
     const cleared = await edit("reset");
@@ -212,11 +215,12 @@ function ProgressDialog({
       case "reset":
         return t("progress.resetDone");
       default:
-        return pending && !confirmReset ? t("progress.importing") : undefined;
+        return pending && !confirmReset && saveImportState.kind !== "importing"
+          ? t("progress.importing")
+          : undefined;
     }
   }
   const message = importMessage();
-  const savePending = saveImportState.kind === "importing";
   return (
     <GameDialogPanel
       size="message"
@@ -225,7 +229,7 @@ function ProgressDialog({
       <FileInput
         aria-label={t("save.importFile")}
         accept=".sav"
-        disabled={savePending}
+        disabled={busy}
         value={[]}
         onValueChange={([dropped], details) => {
           // The input never holds the file: the import reads it at once.
@@ -245,11 +249,14 @@ function ProgressDialog({
         }}
       >
         <FileInputDropzone className="contents">
-          <SaveImportContext value={{ state: saveImportState, pending: savePending }}>
+          <SaveImportContext value={{ state: saveImportState, pending: busy }}>
             {saveUi === undefined ? null : (
               <saveUi.SaveImportWorker
                 file={queuedSave}
-                onStateChange={setSaveImportState}
+                onStateChange={(next) => {
+                  setPending(next.kind === "importing");
+                  setSaveImportState(next);
+                }}
                 onHandled={() => setQueuedSave(undefined)}
               />
             )}
@@ -296,14 +303,14 @@ function ProgressDialog({
               {file === undefined ? null : <p className="break-all w3-type-counter">{file.name}</p>}
               <div className="flex flex-wrap gap-2.5">
                 <Button
-                  disabled={!writable || file === undefined || pending || confirmReset}
+                  disabled={!writable || file === undefined || busy || confirmReset}
                   aria-describedby={file === undefined ? fileHint : undefined}
                   onClick={() => void importFile(false)}
                 >
                   {t("progress.merge")}
                 </Button>
                 <Button
-                  disabled={!writable || file === undefined || pending || confirmReset}
+                  disabled={!writable || file === undefined || busy || confirmReset}
                   data-agent-confirm={t("progress.confirmReplace")}
                   aria-describedby={file === undefined ? fileHint : undefined}
                   onClick={() => void importFile(true)}
@@ -357,7 +364,7 @@ function ProgressDialog({
                       </Button>
                       <Button
                         data-agent-confirm={t("progress.confirmReset")}
-                        disabled={!resettable || pending}
+                        disabled={!resettable || busy}
                         onClick={() => void clear()}
                       >
                         {t("progress.clear")}
@@ -365,15 +372,12 @@ function ProgressDialog({
                     </>
                   ) : (
                     <>
-                      <Button
-                        disabled={!resettable || pending}
-                        onClick={() => setConfirmReset(true)}
-                      >
+                      <Button disabled={!resettable || busy} onClick={() => setConfirmReset(true)}>
                         {t("progress.reset")}
                       </Button>
                       {saveUi === undefined ? null : (
                         <saveUi.ForgetSaveProgress
-                          disabled={pending}
+                          disabled={busy}
                           onDone={() => setStatus(undefined)}
                         />
                       )}

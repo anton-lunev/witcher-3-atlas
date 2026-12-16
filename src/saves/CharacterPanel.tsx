@@ -29,6 +29,7 @@ import {
 } from "../ui/ItemList.tsx";
 import { type CharacterGroup, type CharacterRow, characterGroups, rowName } from "./character.ts";
 import { GEAR_SLOTS, HORSE_SLOTS, type ShownSlot, slotItems } from "./owned.ts";
+import { SaveImportContext } from "./save-import-context.ts";
 import { shownSaveAtom } from "./save-view.ts";
 import { slotName } from "./slot-name.ts";
 
@@ -45,6 +46,7 @@ export function CharacterPanel(props: { readonly onLeave: () => void }): ReactNo
   const inventory = useAtomValue(shownSaveAtom)?.snapshot?.inventory;
   const [open, setOpen] = useState(false);
   const openItem = use(OpenItem);
+  const { pending } = use(SaveImportContext);
   if (inventory === undefined) return null;
   return (
     <Disclosure open={open} onOpenChange={setOpen} className="w3-frame-input-area grid gap-2 p-1">
@@ -53,7 +55,7 @@ export function CharacterPanel(props: { readonly onLeave: () => void }): ReactNo
         {open ? (
           <OpenItem
             value={
-              openItem === undefined
+              pending || openItem === undefined
                 ? undefined
                 : (name) => {
                     props.onLeave();
