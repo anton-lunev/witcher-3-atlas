@@ -16,6 +16,7 @@ import {
   splitResolution,
 } from "../../src/map/features.ts";
 import { attachGlPins, glQuestLayer } from "../../src/map/gl/attach.ts";
+import { NAME_FADE_MS } from "../../src/map/gl/names.ts";
 import { QUEST_FADE_MS } from "../../src/map/gl/quests.ts";
 import { HIGHLIGHT_LABEL_LAYER_Z } from "../../src/map/layer-order.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
@@ -152,6 +153,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const settle = () => wait(50);
 // Within a few edge pixels: the GL layer samples the same rasters and draws the circles itself.
 const CLOSE = SIZE * SIZE * 0.005;
+// Until the pins' glide has landed and the counts it brought have faded in (docs/ui.md 7.2).
+const LANDED_MS = GLIDE_MS + NAME_FADE_MS + 100;
 
 let art: PinArtSet | undefined;
 const questArt = async () => {
@@ -384,7 +387,7 @@ test("steps ahead are built at rest, and a wheel zoom draws them with no build i
   expect(during.length).toBeGreaterThan(2);
   expect(during.every((count) => count === live)).toBe(true);
   canvas.map.getView().setResolution(target);
-  await wait(Math.max(QUEST_FADE_MS, GLIDE_MS) + 100);
+  await wait(LANDED_MS);
   expect(same(gl, canvas)).toBeLessThan(CLOSE);
 });
 
@@ -565,7 +568,7 @@ test("a pinch draws the steps built ahead while the pins regroup, as OpenLayers 
   expect(layer.stats().live).toBe(live);
   view.setHint(1, -1);
   canvas.map.getView().setResolution(2 * factors.at(-1)!);
-  await wait(Math.max(QUEST_FADE_MS, GLIDE_MS) + 100);
+  await wait(LANDED_MS);
   expect(same(gl, canvas)).toBeLessThan(CLOSE);
 });
 
@@ -604,6 +607,31 @@ test("hit tests and N follow the drawn start through a fade, including a reversa
   check(true);
   tick(151);
   check(false);
+});
+
+// docs/ui.md 7.2: a landing's frame regroups the pins after OpenLayers read its clock, so the glide
+// it starts would be over by the next frame; it holds its start until then.
+test("a glide shown in a slow frame starts from its first spot on the next frame", async () => {
+  const tick = clock();
+  const { gl } = await pair(markers(30, 90), { pins: true, resolution: 2 });
+  const layer = glQuestLayer(gl.map)!;
+  const slow = () => tick(100);
+  gl.map.on("precompose", slow);
+  let resolution = 2;
+  for (let step = 0; step < 12 && layer.glides().length === 0; step++) {
+    resolution *= 2 ** 0.25;
+    gl.map.getView().setResolution(resolution);
+    gl.map.renderSync();
+  }
+  gl.map.un("precompose", slow);
+  expect(layer.glides()[0]?.t).toBe(0);
+  tick(16);
+  gl.map.renderSync();
+  expect(layer.glides()[0]?.t).toBe(0);
+  tick(GLIDE_MS / 4);
+  gl.map.renderSync();
+  expect(layer.glides()[0]?.t).toBeGreaterThan(0);
+  expect(layer.glides()[0]?.t).toBeLessThan(1);
 });
 
 test("hit tests and N follow a glide, including a start removed on the way", async () => {
@@ -662,6 +690,26 @@ test("a gesture keeps the current look and fade clock through same-step rebuilds
   vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
   map.renderSync();
   expect(scene.fades()).toEqual([]);
+});
+
+test("consecutive slow rebuilds hold a new fade and glide for just one frame", async () => {
+  const tick = clock();
+  const { gl } = await pair(markers(2, 0), { pins: true, resolution: 2 });
+  const scene = glQuestLayer(gl.map)!;
+  const one = markers(1, 0);
+  gl.map.getView().setResolution(0.5);
+  setObjectiveMarkers(gl.layer, one);
+  gl.map.on("precompose", () => tick(30));
+  for (let frame = 0; frame < 3; frame++) {
+    setStartFocus(gl.layer, { chosen: frame % 2 ? one[0]!.quest : undefined });
+    gl.map.renderSync();
+    if (frame < 2) {
+      expect(scene.glides()[0]?.t).toBe(0);
+      expect(scene.fades()[0]?.alpha).toBe(1);
+    }
+  }
+  expect(scene.fades()[0]?.alpha).toBeCloseTo(1 - 30 / QUEST_FADE_MS);
+  expect(scene.glides()[0]?.t).toBeGreaterThan(0);
 });
 
 test("reduced motion ends an active glide and fade without another build", async () => {

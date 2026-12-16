@@ -5,7 +5,7 @@ import { memoize } from "effect/Function";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
 import { useRegionSearch, type RegionHistory, type RegionSearch } from "../state/url.ts";
 import { flyInside } from "./go-inside.ts";
-import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
+import { focusedPlanAtom } from "./indoor-state.ts";
 import { entranceFloors } from "./model.ts";
 import {
   findPlan,
@@ -40,7 +40,6 @@ export function useIndoorFloor(args: {
 }) {
   const focusId = useAtomValue(focusedPlanAtom);
   const indoorMaps = useAtomValue(interiorsOnMapAtom);
-  const shown = useAtomValue(shownLevelsAtom);
   const { search, historyState, setSearch, writeSearch } = useRegionSearch();
   const { index, map } = args;
   const focus =
@@ -97,8 +96,7 @@ export function useIndoorFloor(args: {
   };
 
   return {
-    // What the pin layers need to hide a pin whose level is not drawn.
-    pins: { levelOf: index === undefined ? noLevel : levelsOf(index), shown },
+    pins: { levelOf: index === undefined ? noLevel : levelsOf(index) },
     choosing,
     byChoosing,
     leaving,

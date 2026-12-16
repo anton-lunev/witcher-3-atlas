@@ -7,19 +7,23 @@ import { refreshWhenMapTokensReady } from "../map/tokens.ts";
 import type { QuestId } from "../data/schema.ts";
 import { useRegionParam } from "../state/url.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
+import { shownLevelsOf } from "../map/shown-levels.ts";
 import type { Marker } from "./model.ts";
 import {
   createObjectiveLayer,
   refreshObjectiveTokens,
   setObjectiveArt,
   setObjectiveMarkers,
+  setObjectiveShownLevels,
   setStartFocus,
+  type MarkerLevels,
 } from "./objective-layer.ts";
 
 const NONE: ReadonlyArray<string> = [];
 
 export function ObjectiveLayer(props: {
   readonly markers: ReadonlyArray<Marker>;
+  readonly levels: MarkerLevels;
   // The quest whose start pin was chosen on the map.
   readonly chosen?: QuestId | undefined;
   // The objectives of the journal line chosen last.
@@ -30,6 +34,7 @@ export function ObjectiveLayer(props: {
   const art = usePinArt(useRegionParam(), usePixelRatio());
 
   useEffect(() => {
+    setObjectiveShownLevels(layer, shownLevelsOf(map));
     map.addLayer(layer);
     const cancelRefresh = refreshWhenMapTokensReady(() => refreshObjectiveTokens(layer));
     // A start moves aside of a group under it, so the starts are drawn again when the pins regroup.
@@ -47,9 +52,10 @@ export function ObjectiveLayer(props: {
     };
   }, [map, layer]);
 
+  const { levelOf, quest } = props.levels;
   useEffect(() => {
-    setObjectiveMarkers(layer, props.markers);
-  }, [layer, props.markers]);
+    setObjectiveMarkers(layer, props.markers, { levelOf, quest });
+  }, [layer, props.markers, levelOf, quest]);
 
   useEffect(() => {
     setObjectiveArt(layer, art);

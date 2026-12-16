@@ -18,6 +18,7 @@ interface Glide {
   readonly feature: Feature;
   readonly from: Coordinate;
   readonly to: Coordinate;
+  readonly was?: Feature;
 }
 
 // Clusters whose members changed with a zoom step: drawn by `drawGlides`, hidden from the layer.
@@ -109,7 +110,7 @@ export function* planGlidesGradually<Pin>(
         (old.cluster === cluster || pinsOf(old.cluster).length === 1)
       )
         continue;
-      glides.push({ feature: cluster, from, to });
+      glides.push({ feature: cluster, from, to, was: old.cluster });
       hidden.add(cluster);
       continue;
     }
@@ -127,7 +128,7 @@ export function* planGlidesGradually<Pin>(
       const [fromX, fromY] = from;
       const [toX, toY] = to;
       if (pinsOf(old).length === group.length && fromX === toX && fromY === toY) continue;
-      glides.push({ feature: cluster, from, to });
+      glides.push({ feature: cluster, from, to, was: old });
       hidden.add(cluster);
       continue;
     }

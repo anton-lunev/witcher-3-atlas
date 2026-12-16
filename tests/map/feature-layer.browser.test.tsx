@@ -8,6 +8,7 @@ import { render } from "vitest-browser-react";
 import { NO_INDOOR, clusterMembers } from "../../src/map/features.ts";
 import { FeatureLayer } from "../../src/map/FeatureLayer.tsx";
 import { MapContext } from "../../src/map/MapContext.ts";
+import { pinAt } from "../../src/map/selection.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
 import { feature } from "../builders.ts";
@@ -58,6 +59,7 @@ test.each([
           art={ART}
           labels={new Map()}
           indoor={NO_INDOOR}
+          stack="map"
         />
       </MapContext.Provider>,
     );
@@ -85,3 +87,65 @@ test.each([
     ready.mockRestore();
   }
 });
+
+// The containers' data can arrive after the monsters' or before: the stacking stays the panel's.
+test.each([
+  ["containers first", false],
+  ["monsters first", true],
+])(
+  "pin layers stack by their place in the filter panel, whatever order they mount in (%s)",
+  async (_, reversed) => {
+    const target = document.createElement("div");
+    target.style.cssText = "width:400px;height:400px;position:absolute;left:0;top:0";
+    document.body.append(target);
+    targets.push(target);
+    const map = new OlMap({
+      target,
+      controls: [],
+      view: new View({
+        projection: new Projection({
+          code: "atlas:test",
+          units: "m",
+          extent: [-256, -256, 256, 256],
+        }),
+        center: [0, 0],
+        resolution: 1,
+      }),
+    });
+    const layer = (stack: "containers" | "monsters") => (
+      <FeatureLayer
+        key={stack}
+        features={[feature(stack, "RoadSign", 0, 0)]}
+        filters={{ hiddenCategories: [], hiddenExpansions: [] }}
+        selected={undefined}
+        art={ART}
+        labels={new Map()}
+        indoor={NO_INDOOR}
+        stack={stack}
+      />
+    );
+    const layers = reversed
+      ? [layer("monsters"), layer("containers")]
+      : [layer("containers"), layer("monsters")];
+    const screen = await render(<MapContext.Provider value={map}>{layers}</MapContext.Provider>);
+    await new Promise((resolve) => map.once("rendercomplete", resolve));
+    const drawnBottomUp = map
+      .getLayerGroup()
+      .getLayerStatesArray()
+      .toSorted((one, other) => (one.zIndex ?? 0) - (other.zIndex ?? 0))
+      .flatMap(({ layer: each }) =>
+        each instanceof VectorLayer
+          ? each
+              .getSource()
+              .getSource()
+              .getFeatures()
+              .map((pin: FeatureLike) => String(pin.getId()).split("/").at(-1))
+          : [],
+      );
+    expect(drawnBottomUp).toEqual(["containers", "monsters"]);
+    const hit = pinAt(map, map.getPixelFromCoordinate([0, 0]));
+    expect(clusterMembers(hit!.pin).map((id) => id.split("/").at(-1))).toEqual(["monsters"]);
+    await screen.unmount();
+    map.setTarget(undefined);
+  },
+);

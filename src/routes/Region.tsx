@@ -67,6 +67,7 @@ import {
   type Feature,
   type FeatureId,
   type FloorId,
+  type InteriorId,
   type ObjectiveId,
   type Quest,
   type RegionId,
@@ -80,7 +81,6 @@ import type { ItemSetState } from "../items/ItemSetPanel.tsx";
 import { OpenItem } from "../items/open-item.ts";
 import { findSources, regionSourcePins } from "../items/sources.ts";
 import { IndoorMaps, planInView } from "../interiors/IndoorMaps.tsx";
-import { shownLevelsAtom } from "../interiors/indoor-state.ts";
 import { levelWords } from "../interiors/level-words.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "../interiors/overlay.ts";
 import {
@@ -92,6 +92,7 @@ import {
   type Plan,
 } from "../interiors/plans.ts";
 import { openPlace, showInOpen } from "../interiors/go-inside.ts";
+import { WithShownLevels } from "../interiors/WithShownLevels.tsx";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { coveredBoxes, fitOpen, levelAtLeast, showOpen } from "../interiors/go-inside.ts";
 import { entranceFloors } from "../interiors/model.ts";
@@ -383,7 +384,6 @@ function RegionPage(): ReactNode {
     found(progress, objectiveProgressKey(objective));
   const editProgress = useAtomValue(editProgressAtom);
   const placeNames = useAtomValue(placeNamesAtom);
-  const shownLevels = useAtomValue(shownLevelsAtom);
   const spoilers = useAtomValue(spoilersAtom);
   const setLastView = useAtomSet(lastViewAtom(id));
   const viewStored = useAtomValue(lastViewAtom(id), isStored);
@@ -1114,17 +1114,12 @@ function RegionPage(): ReactNode {
   const drawnMarkers =
     quests === undefined
       ? []
-      : markersOnLevels(
-          mapMarkers(
-            quests.quests,
-            search.quest,
-            spoilers,
-            filters.hiddenQuestTypes ?? [],
-            objectiveDone,
-          ),
-          (floor) => indoorAt(index, floor),
-          shownLevels,
+      : mapMarkers(
+          quests.quests,
           search.quest,
+          spoilers,
+          filters.hiddenQuestTypes ?? [],
+          objectiveDone,
         ).flatMap((marker) => {
           const key =
             marker.source === "start"
@@ -1145,25 +1140,24 @@ function RegionPage(): ReactNode {
   const shownPin = (pin: Feature, pinFilters: Filters) =>
     isVisible(pin, pinFilters) &&
     !(filters.hideFound === true && found(progress, featureKey(pin.id)));
-  const drawn = filtersShown
-    ? {
-        visible:
-          mapPins.filter((pin) => shownPin(pin, filters)).length +
-          catalog.herbPins.length +
-          catalog.extraContainers.filter((pin) =>
-            shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)),
-          ).length +
-          monsters.pins.filter((pin) => shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)))
-            .length +
-          drawnMarkers.length,
-        total:
-          allMapPins.length +
-          catalog.herbPins.length +
-          catalog.extraContainers.length +
-          monsters.pins.length +
-          (quests === undefined ? 0 : mapMarkers(quests.quests, search.quest, spoilers, []).length),
-      }
-    : undefined;
+  const markerLevels = { levelOf: (floor: FloorId) => indoorAt(index, floor), quest: search.quest };
+  const drawnOn = (shown: ReadonlyMap<InteriorId, number>) => ({
+    visible:
+      mapPins.filter((pin) => shownPin(pin, filters)).length +
+      catalog.herbPins.length +
+      catalog.extraContainers.filter((pin) =>
+        shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)),
+      ).length +
+      monsters.pins.filter((pin) => shownPin(pin, ownSwitchFilters(filters.hiddenExpansions)))
+        .length +
+      markersOnLevels(drawnMarkers, markerLevels.levelOf, shown, search.quest).length,
+    total:
+      allMapPins.length +
+      catalog.herbPins.length +
+      catalog.extraContainers.length +
+      monsters.pins.length +
+      (quests === undefined ? 0 : mapMarkers(quests.quests, search.quest, spoilers, []).length),
+  });
   const questLoadFailed = isSettledFailure(questsResult);
   const interiors = index?.interiors ?? [];
   // docs/ui.md §6.13, Quest camera: an opened quest is fitted into the open map once the journal
@@ -1278,11 +1272,11 @@ function RegionPage(): ReactNode {
         };
   // Go inside leaves the card once the user is in the place's plan at its level; a plan drawn by
   // zoom alone keeps it, as Go inside still fits the plan and writes the floor.
-  const inside =
+  const insideOn = (shown: ReadonlyMap<InteriorId, number>) =>
     selectedPlan !== undefined &&
     selectedFloor !== undefined &&
     chosenPlan?.id === selectedPlan.id &&
-    shownLevels.get(selectedPlan.id) === nearestLevel(selectedPlan, selectedFloor);
+    shown.get(selectedPlan.id) === nearestLevel(selectedPlan, selectedFloor);
   const selectPin = (feature: Pick<Feature, "id" | "position" | "floorId">, move = true) => {
     const { patch, state } = indoor.choosing(feature);
     setSearch(
@@ -1617,30 +1611,34 @@ function RegionPage(): ReactNode {
   const saveChip = <SaveStatusChip onOpenSettings={() => setProgressOpen(true)} />;
   // Mount the legend rows in the map-ready transition, after OpenLayers sizes its target.
   const filterPanel = (
-    <MapFilters
-      legend={legend}
-      strings={strings}
-      counts={regionFeatureCounts(features ?? EMPTY_PINS)(filters)(progress)(
-        catalog.progressAliases,
-      )}
-      art={art}
-      quests={quests}
-      settings={
-        <ProgressSettings
-          atlas={successOf(entry)}
-          open={progressOpen}
-          onOpenChange={setProgressOpen}
+    <WithShownLevels>
+      {(shown) => (
+        <MapFilters
+          legend={legend}
+          strings={strings}
+          counts={regionFeatureCounts(features ?? EMPTY_PINS)(filters)(progress)(
+            catalog.progressAliases,
+          )}
+          art={art}
+          quests={quests}
+          settings={
+            <ProgressSettings
+              atlas={successOf(entry)}
+              open={progressOpen}
+              onOpenChange={setProgressOpen}
+            />
+          }
+          status={saveChip}
+          catalog={catalog.filterState}
+          monsters={<MonsterFilters monsters={monsters} strings={strings} />}
+          summary={<RegionCompletion region={id} legend={legend} strings={strings} />}
+          details={<CompletionDetails region={id} legend={legend} strings={strings} />}
+          onResetCatalog={catalog.reset}
+          onHideCatalog={catalog.hide}
+          {...(filtersShown ? { drawn: drawnOn(shown) } : {})}
         />
-      }
-      status={saveChip}
-      catalog={catalog.filterState}
-      monsters={<MonsterFilters monsters={monsters} strings={strings} />}
-      summary={<RegionCompletion region={id} legend={legend} strings={strings} />}
-      details={<CompletionDetails region={id} legend={legend} strings={strings} />}
-      onResetCatalog={catalog.reset}
-      onHideCatalog={catalog.hide}
-      {...(drawn === undefined ? {} : { drawn })}
-    />
+      )}
+    </WithShownLevels>
   );
   const chosenCard =
     listSelected && !selectedSet && gwent?.cards.some((card) => card.nameStringId === itemName)
@@ -1891,46 +1889,50 @@ function RegionPage(): ReactNode {
   const featureCard =
     selectedLabel === undefined && !pinPending ? null : (
       <OpenQuest value={questOpener}>
-        <FeatureCard
-          title={title ?? selectedLabel ?? t("feature.card")}
-          level={
-            selectedLevel === undefined || containerPlanPlace === undefined
-              ? selectedLevel
-              : t("interior.levelAtPlan", {
-                  level: selectedLevel,
-                  plan: t("interior.planNear", { place: containerPlanPlace }),
-                })
-          }
-          levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
-          feature={selected === undefined ? undefined : { pin: selected, region: id }}
-          entrance={entrance}
-          floating={desktop}
-          onSelectPlace={(place) =>
-            setSearch({ sel: place }, { replace: true, state: { focusedObjective: undefined } })
-          }
-          merchant={vendor === undefined ? undefined : { id: vendor.id, region: id }}
-          guideTitle={guideTitle}
-          progressKey={selectedKey}
-          progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
-          details={
-            <>
-              {pinPending ? (
-                <p role="status" className="w3-wait p-w3-inset text-w3-body w3-type-counter">
-                  {t("loading")}
-                </p>
-              ) : null}
-              {otherDetails}
-              {monsterDetails}
-            </>
-          }
-          onGoInside={
-            selectedFloor === undefined || inside
-              ? undefined
-              : () => goInsideSelected(selectedFloor)
-          }
-          onCopyLink={(opener) => copyLink.copy({ sel: search.sel, floor: pinFloor }, opener)}
-          onClose={clearSelection}
-        />
+        <WithShownLevels>
+          {(shown) => (
+            <FeatureCard
+              title={title ?? selectedLabel ?? t("feature.card")}
+              level={
+                selectedLevel === undefined || containerPlanPlace === undefined
+                  ? selectedLevel
+                  : t("interior.levelAtPlan", {
+                      level: selectedLevel,
+                      plan: t("interior.planNear", { place: containerPlanPlace }),
+                    })
+              }
+              levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
+              feature={selected === undefined ? undefined : { pin: selected, region: id }}
+              entrance={entrance}
+              floating={desktop}
+              onSelectPlace={(place) =>
+                setSearch({ sel: place }, { replace: true, state: { focusedObjective: undefined } })
+              }
+              merchant={vendor === undefined ? undefined : { id: vendor.id, region: id }}
+              guideTitle={guideTitle}
+              progressKey={selectedKey}
+              progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
+              details={
+                <>
+                  {pinPending ? (
+                    <p role="status" className="w3-wait p-w3-inset text-w3-body w3-type-counter">
+                      {t("loading")}
+                    </p>
+                  ) : null}
+                  {otherDetails}
+                  {monsterDetails}
+                </>
+              }
+              onGoInside={
+                selectedFloor === undefined || insideOn(shown)
+                  ? undefined
+                  : () => goInsideSelected(selectedFloor)
+              }
+              onCopyLink={(opener) => copyLink.copy({ sel: search.sel, floor: pinFloor }, opener)}
+              onClose={clearSelection}
+            />
+          )}
+        </WithShownLevels>
       </OpenQuest>
     );
   const startCard =
@@ -2278,6 +2280,7 @@ function RegionPage(): ReactNode {
           {features === undefined ? null : (
             <FeatureLayer
               features={mapPins}
+              stack="map"
               regionPins={features}
               filters={filters}
               selected={mapSelection(search.sel, mapPins, gwent, filters, features)}
@@ -2290,6 +2293,7 @@ function RegionPage(): ReactNode {
           {catalog.herbPins.length === 0 ? null : (
             <FeatureLayer
               features={catalog.herbPins}
+              stack="herbs"
               filters={DEFAULT_FILTERS}
               selected={search.sel}
               art={art}
@@ -2301,6 +2305,7 @@ function RegionPage(): ReactNode {
           {catalog.extraContainers.length === 0 ? null : (
             <FeatureLayer
               features={catalog.extraContainers}
+              stack="containers"
               filters={ownSwitchFilters(filters.hiddenExpansions)}
               selected={search.sel}
               art={art}
@@ -2312,6 +2317,7 @@ function RegionPage(): ReactNode {
           {monsters.pins.length === 0 ? null : (
             <FeatureLayer
               features={monsters.pins}
+              stack="monsters"
               filters={ownSwitchFilters(filters.hiddenExpansions)}
               selected={search.sel}
               art={monsterArt}
@@ -2322,6 +2328,7 @@ function RegionPage(): ReactNode {
           {monsters.selectionPins.length === 0 ? null : (
             <FeatureLayer
               features={monsters.selectionPins}
+              stack="monsterPick"
               filters={EVERY_PIN}
               selected={search.sel}
               art={monsterArt}
@@ -2332,6 +2339,7 @@ function RegionPage(): ReactNode {
           {catalog.selectionPins.length === 0 ? null : (
             <FeatureLayer
               features={catalog.selectionPins}
+              stack="catalogPick"
               filters={filters}
               selected={search.sel}
               art={art}
@@ -2349,12 +2357,13 @@ function RegionPage(): ReactNode {
               labels={catalog.herbLabels}
               indoor={monsterId === undefined ? indoor.pins : NO_INDOOR}
               forceGrouping
-              highlight
+              stack="highlight"
             />
           )}
           {quests === undefined ? null : (
             <ObjectiveLayer
               markers={drawnMarkers}
+              levels={markerLevels}
               chosen={startQuest?.id}
               focused={focusedRow?.ids}
             />

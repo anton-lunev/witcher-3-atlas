@@ -11,9 +11,11 @@ export interface Slot {
   readonly height: number;
 }
 
-interface Entry {
+interface Canvas {
+  readonly image: WeakRef<HTMLCanvasElement>;
+  readonly crop: readonly [number, number, number, number];
   readonly slot: Slot;
-  epoch: number;
+  copied: number;
 }
 
 interface Shelf {
@@ -26,7 +28,9 @@ interface Shelf {
 // opens the next; when every page is full the atlas reports it and the scene starts over once.
 export class Atlas {
   readonly #backend: SpriteBackend;
-  #entries = new WeakMap<object, Map<string, Entry>>();
+  #entries = new WeakMap<object, Map<string, Slot>>();
+  #canvases: Array<Canvas> = [];
+  #epoch = 0;
   #shelves: Array<Shelf> = [];
   // Bumped when the atlas starts over; every sprite placed before must be placed again.
   generation = 0;
@@ -42,18 +46,37 @@ export class Atlas {
 
   reset(): void {
     this.#entries = new WeakMap();
+    this.#canvases = [];
     this.#shelves = [];
     this.full = false;
     this.generation += 1;
   }
 
-  // A late portrait changes a canvas in place. Copy it again when the art epoch changes.
+  // Reusing the slot keeps every prepared zoom step valid when a portrait decodes.
+  redraw(epoch: number, changedIn: (canvas: HTMLCanvasElement) => number): void {
+    if (epoch === this.#epoch) return;
+    this.#epoch = epoch;
+    this.#canvases = this.#canvases.filter((each) => {
+      const canvas = each.image.deref();
+      if (canvas === undefined) return false;
+      if (changedIn(canvas) <= each.copied) return true;
+      const { slot } = each;
+      this.#backend.writeAtlas(
+        slot.page,
+        slot.x,
+        slot.y,
+        rasterOf(canvas, each.crop, slot.width, slot.height),
+      );
+      each.copied = epoch;
+      return true;
+    });
+  }
+
   slot(
     image: ImageSource,
     crop: readonly [number, number, number, number],
     width: number,
     height: number,
-    epoch: number,
   ): Slot | undefined {
     if (width <= 0 || height <= 0) return undefined;
     const side = this.#backend.pageSize;
@@ -64,14 +87,7 @@ export class Atlas {
     const key = `${crop.join(",")}|${width}x${height}`;
     let list = this.#entries.get(image);
     const known = list?.get(key);
-    if (known !== undefined) {
-      if (known.epoch !== epoch && image instanceof HTMLCanvasElement) {
-        const { page, x, y } = known.slot;
-        this.#backend.writeAtlas(page, x, y, rasterOf(image, crop, width, height));
-      }
-      known.epoch = epoch;
-      return known.slot;
-    }
+    if (known !== undefined) return known;
     const placed = this.#place(width, height);
     if (placed === undefined) {
       this.full = true;
@@ -82,7 +98,9 @@ export class Atlas {
       list = new Map();
       this.#entries.set(image, list);
     }
-    list.set(key, { slot: placed, epoch });
+    list.set(key, placed);
+    if (image instanceof HTMLCanvasElement)
+      this.#canvases.push({ image: new WeakRef(image), crop, slot: placed, copied: this.#epoch });
     return placed;
   }
 

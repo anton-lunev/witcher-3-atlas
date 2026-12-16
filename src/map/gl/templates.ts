@@ -1,6 +1,5 @@
 import ImageState from "ol/ImageState";
 import type ImageStyle from "ol/style/Image";
-import { pinArtEpoch } from "../features.ts";
 import type { Atlas, ImageSource } from "./atlas.ts";
 import type { SpriteBackend } from "./backend.ts";
 import type { Template } from "./instances.ts";
@@ -23,9 +22,8 @@ export class Templates {
     this.#loaded = loaded;
   }
 
-  // What a template depends on besides its image: the atlas, the context, the art and the ratio.
   key(): string {
-    return `${this.#atlas.generation}|${this.#backend.generation}|${pinArtEpoch()}|${this.pixelRatio}`;
+    return `${this.#atlas.generation}|${this.#backend.generation}|${this.pixelRatio}`;
   }
 
   of(image: ImageStyle): Template | undefined {
@@ -61,7 +59,7 @@ export class Templates {
     const h = sizeY * ratio;
     const width = Math.round(w * sx);
     const height = Math.round(h * sy);
-    const slot = this.#atlas.slot(source, [originX, originY, w, h], width, height, pinArtEpoch());
+    const slot = this.#atlas.slot(source, [originX, originY, w, h], width, height);
     if (slot === undefined) return undefined;
     const t: Template = {
       left: -anchorX * ratio * sx,

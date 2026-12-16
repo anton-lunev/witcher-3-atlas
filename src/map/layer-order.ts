@@ -21,6 +21,11 @@ export const GL_PIN_LAYER_Z = PLACE_LABEL_LAYER_Z - 0.5;
 export const PIN_OVERLAY = "pins";
 // Highlight pins cover fast-travel names on GL. On the canvas path they sit below them.
 export const HIGHLIGHT_PIN_LAYER_Z = PIN_LAYER_Z + 0.5;
+// Equal z-indices would give the last layer to load the top hit (docs/ui.md 7.2).
+const PIN_STACK = ["map", "containers", "herbs", "monsters", "monsterPick", "catalogPick"] as const;
+export type PinStack = (typeof PIN_STACK)[number] | "highlight";
+export const pinStackZ = (stack: PinStack): number =>
+  stack === "highlight" ? HIGHLIGHT_PIN_LAYER_Z : PIN_LAYER_Z + PIN_STACK.indexOf(stack) / 100;
 // The save's player marker over every pin; in the names' overlap group, so drawn after them (docs/ui.md 6.26).
 export const PLAYER_LAYER_Z = HIGHLIGHT_PIN_LAYER_Z + 0.25;
 // The overlap group of the place names and the player marker, which names give way to.
