@@ -94,3 +94,31 @@ export const manifestOf = (
   controlPoints: [],
   files: { features: "features.0000000000000000.json" },
 });
+
+// The map fixture: a 512 m square region whose layers have 64 px tiles at 8
+// and 4 m per pixel. Level 1 lists four cells and marks 1/0 (the north-east
+// quarter) absent.
+export const LEVELS = [
+  { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
+  { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 0 }] },
+];
+
+/** An available layer of the fixture, encoded as the manifest holds it. */
+export const layerOf = (kind: string) => ({
+  _tag: "Available",
+  kind,
+  urlTemplate: `tiles/${kind}-0000000000000000/{z}/{x}/{y}.webp`,
+  tileSize: 64,
+  origin: { x: -256, y: 256 },
+  resolutions: [8, 4],
+  levels: LEVELS,
+});
+
+/** Both layers unavailable: a region without artwork. */
+export const NO_ARTWORK = [
+  { _tag: "Unavailable", kind: "regional", reason: "not-extracted" },
+  { _tag: "Unavailable", kind: "outdoor", reason: "not-extracted" },
+];
+
+/** A settings row with an empty visible rectangle: the bounds are a point. */
+export const POINT_BOUNDS = { minX: 100, minY: 50, maxX: 100, maxY: 50 };

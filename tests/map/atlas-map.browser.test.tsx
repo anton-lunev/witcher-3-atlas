@@ -1,4 +1,3 @@
-import { Schema } from "effect";
 import DataTile from "ol/DataTile";
 import TileLayer from "ol/layer/Tile";
 import { unByKey } from "ol/Observable";
@@ -12,34 +11,16 @@ import { Suspense } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { cdp, page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import type { LoadedRegion } from "../../src/data/atlas-data.ts";
-import { RegionManifest } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
 import type { Camera } from "../../src/map/camera.ts";
-import { adjacentTiles } from "../../src/map/first-frame.ts";
 import { firstTile } from "../../src/map/first-tile.ts";
 import { createBaseLayers } from "../../src/map/layers.ts";
 import { useMap } from "../../src/map/MapContext.ts";
 import { layerExtent, projectionFor, viewExtent } from "../../src/map/region.ts";
-import {
-  layerOf,
-  LEVELS,
-  manifestOf,
-  NO_ARTWORK,
-  POINT_BOUNDS,
-  quiet,
-  recordImages,
-} from "../browser.ts";
+import { layerOf, quiet, recordImages } from "../browser.ts";
+import { BOTH, FINER, FINER_LAYERS, NONE, POINT, regionOf } from "./atlas-map-fixture.ts";
 import "../../src/i18n/i18n.ts";
-
-const regionOf = (layers: ReadonlyArray<unknown>, bounds?: typeof POINT_BOUNDS): LoadedRegion => ({
-  baseUrl: "/data/regions/fixture-land/",
-  manifest: Schema.decodeUnknownSync(RegionManifest)(manifestOf("fixture-land", layers, bounds)),
-});
-const BOTH = regionOf([layerOf("regional"), layerOf("outdoor")]);
-const NONE = regionOf(NO_ARTWORK);
-const POINT = regionOf(NO_ARTWORK, POINT_BOUNDS);
 
 const settled = (map: OlMap): Promise<void> =>
   new Promise((resolve) => map.once("rendercomplete", () => resolve()));
@@ -139,19 +120,6 @@ test("without a camera the map fits the bounds, and children get the map", async
   expect(map.getView().getProjection().getCode()).toBe("atlas:fixture-land");
   expect(visibleKinds(map)).toEqual(["regional"]);
   expect(moves.at(-1)).toEqual({ x: 0, y: 0, res: 1 });
-});
-
-test("the overview and adjacent zooms respect the manifest and the two-tile idle limit", () => {
-  expect(firstTile(NONE)).toBeUndefined();
-  expect(firstTile(BOTH)).toBe(
-    "/data/regions/fixture-land/tiles/regional-0000000000000000/0/0/0.webp",
-  );
-  expect(adjacentTiles(NONE, [0, 0], 8)).toEqual([]);
-  expect(adjacentTiles(BOTH, [128, 128], 8)).toEqual([]);
-  expect(adjacentTiles(BOTH, [-128, 128], 8)).toEqual([
-    "/data/regions/fixture-land/tiles/regional-0000000000000000/1/0/0.webp",
-  ]);
-  expect(adjacentTiles(FINER, [0, 0], 2)).toHaveLength(1);
 });
 
 test("the coarsest view draws its tile once and live reduced motion disables new fades", async () => {
@@ -312,17 +280,6 @@ test("a cell the manifest does not list stays empty in every frame: no request, 
   unByKey(count);
   expect(later).toBe(0);
 });
-
-// A minimap with one finer level than the regional art, 2 m per pixel, over all four cells.
-const FINER_LAYERS = [
-  layerOf("regional"),
-  {
-    ...layerOf("outdoor"),
-    resolutions: [8, 4, 2],
-    levels: [...LEVELS, { z: 2, minX: 0, maxX: 3, minY: 0, maxY: 3, absent: [] }],
-  },
-];
-const FINER = regionOf(FINER_LAYERS);
 
 test("the minimap draws over the regional art from where its pixels are finer, with no switch", async () => {
   const requested = recordImages();

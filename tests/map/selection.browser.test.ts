@@ -28,7 +28,6 @@ import {
 import type { Marker } from "../../src/quests/model.ts";
 import { createObjectiveLayer } from "../../src/quests/objective-layer.ts";
 import {
-  CLUSTER_DISTANCE,
   PIN_OVERLAY,
   clusterMembers,
   createFeatureLayer,
@@ -45,7 +44,6 @@ import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import {
-  separatingResolution,
   HIT_TOLERANCE,
   HOVER_DELAY_MS,
   attachMapInteractions,
@@ -310,13 +308,6 @@ test("a click or a tap on a cluster opens its card where it is: the view stays a
   tap(12, 0);
   await expect.poll(() => cards.at(-1)).toBe("pin:ab");
   expect(log).toEqual([]);
-});
-
-test("the resolution that parts a group is its closest pair's distance on either axis over the grouping distance", () => {
-  const at = (x: number, y: number) => ({ position: { x, y } });
-  expect(separatingResolution([at(0, 0), at(30, 4), at(100, 100)])).toBe(30 / CLUSTER_DISTANCE);
-  expect(separatingResolution([at(0, 0), at(0, 0), at(0, 20)])).toBe(20 / CLUSTER_DISTANCE);
-  expect(separatingResolution([at(5, 5), at(5, 5)])).toBeUndefined();
 });
 
 test("with reduced motion a move is not animated", async () => {

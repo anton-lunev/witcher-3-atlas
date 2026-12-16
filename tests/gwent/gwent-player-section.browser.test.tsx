@@ -7,90 +7,19 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { DEFAULT_LOCALE, merchantsAtom, stringsAtom } from "../../src/data/atlas-data.ts";
-import {
-  FeatureId,
-  GwentFile,
-  MerchantId,
-  type QuestId,
-  StringsFile,
-} from "../../src/data/schema.ts";
+import { FeatureId, MerchantId, type QuestId, StringsFile } from "../../src/data/schema.ts";
 import { CardFactList, cardFacts } from "../../src/gwent/GwentCardView.tsx";
 import { GwentPlayerSection } from "../../src/gwent/GwentPlayerSection.tsx";
 import { gwentAtom } from "../../src/gwent/gwent-data.ts";
-import { withoutPairedPlayers } from "../../src/gwent/pairing.ts";
 import i18next, { i18nReady } from "../../src/i18n/i18n.ts";
 import { OpenQuest } from "../../src/quests/open-quest.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
-import { DEFAULT_FILTERS } from "../../src/state/preferences.ts";
 import { feature } from "../builders.ts";
 import { merchants } from "../merchants/data.ts";
-import { Q1, Q2 } from "../quests/data.ts";
+import { Q1 } from "../quests/data.ts";
+import { gwent, MERCHANT, PIN } from "./data.ts";
 
-const block = { bundle: "content0.bundle", depotPath: "quests/fixture.w2phase", chunk: 3 };
-const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
-const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
-const gwent = Schema.decodeSync(GwentFile)({
-  files: [
-    { bundle: "content0.bundle", depotPath: "gameplay/items/def_gwint.xml", contentHash: "0" },
-  ],
-  factions: [{ faction: "NorthernRealms", nameStringId: "9000900" }],
-  cards: [
-    {
-      id: "fixture_hero",
-      index: 1,
-      nameStringId: "9000901",
-      faction: "NorthernRealms",
-      power: 10,
-      types: ["Creature", "Hero", "Melee"],
-      picture: {
-        small: "data/gwent/fixture_hero-small.0000000000000000.webp",
-        large: "data/gwent/fixture_hero.0000000000000000.webp",
-      },
-      descriptionStringId: "9000903",
-      abilityStringId: "9000905",
-      abilityTitleStringId: "9000904",
-      origins: [],
-      sources: [{ _tag: "Won", player: "innkeeper", deck: "FixtureDeck" }],
-      source: 0,
-    },
-    {
-      id: "fixture_lute_card",
-      index: 2,
-      nameStringId: "9000902",
-      faction: "NorthernRealms",
-      power: 4,
-      types: ["Melee"],
-      origins: [],
-      sources: [{ _tag: "Stock", table: "fixture_coins", merchants: [MERCHANT] }],
-      source: 0,
-    },
-  ],
-  decks: [{ id: "FixtureDeck", faction: "NorthernRealms", source: 0 }],
-  players: [
-    {
-      id: "innkeeper",
-      templates: ["fixtures/merchants/fixture_innkeeper.w2ent"],
-      games: [
-        {
-          deck: "FixtureDeck",
-          rewards: ["fixture_hero"],
-          randomReward: true,
-          quest: Q1,
-          opponentInferred: true,
-          source: block,
-        },
-        { deck: "FixtureDeck", rewards: [], randomReward: false, quest: Q2, source: block },
-      ],
-      features: [PIN],
-      merchants: [{ feature: PIN, merchant: MERCHANT }],
-    },
-  ],
-  games: [],
-  labels: { faction: "9000910", strength: "9000911", range: "9000912", close: "9000913" },
-  // Q2 has no journal title, so the card says so.
-  quests: [{ id: Q1, titleStringId: "9000400" }, { id: Q2 }],
-});
 const strings = Schema.decodeSync(StringsFile)({
   locale: "en",
   strings: {
@@ -254,15 +183,4 @@ test("the merchant's card shows the same Gwent section, without pointing at itse
     </RegistryContext.Provider>,
   );
   await expect.element(section).not.toBeInTheDocument();
-});
-
-test("a Gwent pin hides while its merchant's layer shows, and shows when that layer is off", () => {
-  const pin = feature("fixture_innkeeper", "GwentPlayer", 60, -40);
-  const loner = feature("zoltan", "GwentPlayer");
-  const pins = [pin, loner];
-  expect(withoutPairedPlayers(pins, gwent, merchants, DEFAULT_FILTERS)).toEqual([loner]);
-  const innkeepersOff = { ...DEFAULT_FILTERS, pinTypeOverrides: { Innkeeper: false } };
-  expect(withoutPairedPlayers(pins, gwent, merchants, innkeepersOff)).toEqual([pin, loner]);
-  // Until the files load, every pin shows.
-  expect(withoutPairedPlayers(pins, undefined, merchants, DEFAULT_FILTERS)).toEqual([pin, loner]);
 });

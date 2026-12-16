@@ -28,7 +28,6 @@ import {
 import { attachGlPins, glPinsLayer } from "../../src/map/gl/attach.ts";
 import { Atlas } from "../../src/map/gl/atlas.ts";
 import { WebGl2Backend } from "../../src/map/gl/webgl2.ts";
-import { whenIdle } from "../../src/map/gl/idle.ts";
 import { NAME_FADE_MS } from "../../src/map/gl/names.ts";
 import { BUDGET_BYTES, ENTER_FADE_MS } from "../../src/map/gl/scene.ts";
 import { pinStackZ } from "../../src/map/layer-order.ts";
@@ -562,25 +561,6 @@ test("a gesture pauses idle grouping, a filter replaces the job, and detach canc
   detach();
   expect(callbacks.size).toBe(0);
   expect(scene.stats().bytes).toBe(0);
-});
-
-test("the timer fallback yields on its deadline and can be cancelled", () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-  vi.stubGlobal("requestIdleCallback", undefined);
-  try {
-    const run = vi.fn((left: () => number) => {
-      expect(left()).toBe(8);
-      vi.advanceTimersByTime(8);
-      expect(left()).toBeLessThanOrEqual(0);
-    });
-    whenIdle(run)();
-    whenIdle(run);
-    vi.advanceTimersByTime(32);
-    expect(run).toHaveBeenCalledTimes(1);
-  } finally {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  }
 });
 
 test("hiding found pins, unloading progress and switching floors update drawing and hits", async () => {

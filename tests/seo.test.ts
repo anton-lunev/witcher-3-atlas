@@ -23,7 +23,6 @@ import {
   splitLocale,
   type SiteConfig,
 } from "../src/seo/site.ts";
-import { siteRewrite } from "../src/seo/site-rewrite.ts";
 import { EMPTY_BOOK, aliasesOf, assignSlugs, slugOf } from "../src/seo/slugs.ts";
 import { createWorker, entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
 import { runExtract } from "../tools/extract/run.ts";
@@ -148,7 +147,11 @@ test("addresses name one language, and English is unprefixed unless the build sa
   expect(shardOf("griffins", "items")).toBe(0xdbecf25d % SHARDS.items);
 });
 
-test("the router sees a region with the entry open, and the address bar the entry's own path", () => {
+test("the router sees a region with the entry open, and the address bar the entry's own path", async () => {
+  // Give the fallback check its own session without resetting the prerenderer's lazy imports.
+  const { siteRewrite } = await vi.importActual<typeof import("../src/seo/site-rewrite.ts")>(
+    `../src/seo/site-rewrite.ts?session=${crypto.randomUUID()}`,
+  );
   let lang: "en" | "ru" = "en";
   const rewrite = siteRewrite(
     DEFAULT_SITE,
