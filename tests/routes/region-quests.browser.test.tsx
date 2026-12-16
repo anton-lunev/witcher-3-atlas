@@ -34,7 +34,7 @@ import {
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { Q1, Q2, errand, index, strings, vaultFloor } from "../quests/data.ts";
-import { ATLAS, composedMap, watchRegionMap } from "./atlas.ts";
+import { ATLAS, composedMap, drawnStops, watchRegionMap } from "./atlas.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
 const VAULT = interior("vault", [
@@ -942,11 +942,14 @@ test("N and Shift+N step through the quest starts the map draws with the pins, e
     },
   });
   answerArtImages();
+  const regionMap = watchRegionMap();
   await open("/fixture-land?x=100&y=-90&res=1");
   await expect.element(map()).toBeVisible();
+  await expect
+    .poll(() => drawnStops(regionMap()))
+    .toEqual(expect.arrayContaining([Q1, Q2, "fixture-land/RoadSign/south"]));
   map().element().focus();
   const status = page.getByRole("status").filter({ hasText: /in view$/ });
-  await quiet();
   await userEvent.keyboard("n");
   await expect.poll(() => param("start")).toBe(Q1);
   await expect.element(status).toHaveTextContent("The Fixture Errand: quest start 1 of 3 in view");
