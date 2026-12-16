@@ -62,7 +62,7 @@ const featured = Schema.decodeUnknownSync(ContainersFile)({
 });
 const sources = { features, featured, quests: index, merchants };
 
-test("linking and unlinking a save invalidates counts without changing manual marks", () => {
+test("a discovered sign counts as found only while its save is shown", () => {
   const groups = completionKeys(sources);
   const key = featureProgressKey(sign.id);
   const source = progressFileSource({

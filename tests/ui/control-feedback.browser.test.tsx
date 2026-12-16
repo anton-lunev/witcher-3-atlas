@@ -64,7 +64,7 @@ test("the quest level clears the title's focus outline", async () => {
   expect(Math.abs(gap - 4)).toBeLessThanOrEqual(0.5);
 });
 
-test("a row flush with a scroll edge keeps its focus outline inside", async () => {
+test("the picture button keeps its focus outline inside the bottom scroll edge", async () => {
   await openApp("/fixture-land?entity=bestiary/fixture-wolf");
   const enlarge = page.getByRole("button", { name: /Enlarge picture/ });
   await expect.element(enlarge).toBeVisible();

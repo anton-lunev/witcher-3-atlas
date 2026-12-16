@@ -327,7 +327,7 @@ test("a cloaked creature joins what its death spawns; a quest template joins the
   );
 });
 
-test("two scripts that declare one class keep the later path", () => {
+test("a later declaration extending CActor removes the class from the NPCs", () => {
   const root = tempDir();
   const scripts = join(root, "content", "content0", "scripts");
   mkdirSync(join(scripts, "a"), { recursive: true });
