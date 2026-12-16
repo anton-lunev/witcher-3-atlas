@@ -2,6 +2,7 @@ import {
   Dialog as EntryDialog,
   DialogBackdrop,
   DialogContent as EntryDialogContent,
+  type DialogOpenChangeDetails,
 } from "@ui-sdk/react/dialog";
 import type { ReactNode } from "react";
 import { Dialog, DialogContent } from "../components/ui/dialog.tsx";
@@ -25,7 +26,7 @@ const PANEL_SIZE = {
 
 export function GameDialog(props: {
   readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  readonly onOpenChange: (open: boolean, details: DialogOpenChangeDetails) => void;
   readonly mount?: "inline" | "body";
   readonly trigger?: ReactNode;
   readonly initialFocus?: "content";

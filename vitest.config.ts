@@ -122,6 +122,7 @@ const browserProject = (
     setupFiles: [
       "./tests/setup/ui-sdk-strict.ts",
       "./tests/setup/fresh-storage.ts",
+      "./tests/setup/reset-pointer.ts",
       ...(alone ? [] : ["./tests/setup/poll-deadline.ts"]),
     ],
     include,

@@ -752,6 +752,64 @@ test("importing a save sends nothing over the network", { timeout: 45_000 }, asy
   expect(performance.getEntriesByType("resource")).toEqual([]);
 });
 
+test("Close is enabled as soon as the progress import reports its result", async () => {
+  await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
+  await openSettings();
+  await chooseProgress("invalid");
+  const close = settings().getByRole("button", { name: en.progress.closeLabel });
+  const disabled: Array<boolean> = [];
+  const observer = new MutationObserver(() => {
+    if (settings().element().textContent.includes(en.progress.invalid)) {
+      disabled.push(close.element().matches(":disabled"));
+    }
+  });
+  observer.observe(settings().element(), { subtree: true, characterData: true, childList: true });
+  onTestFinished(() => observer.disconnect());
+  // A file read that finishes during the click lets React commit between promise callbacks.
+  vi.spyOn(File.prototype, "text").mockResolvedValueOnce("invalid");
+  await settings().getByRole("button", { name: en.progress.merge, exact: true }).click();
+  await expect.element(settings().getByText(en.progress.invalid)).toBeVisible();
+  expect(disabled[0]).toBe(false);
+});
+
+test("a progress import blocks another import and dismissal until the save is written", async () => {
+  await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
+  await openSettings();
+  await chooseProgress(progressText([`quest:${Q1}`], true));
+  const button = (name: string) => settings().getByRole("button", { name, exact: true });
+  await navigator.locks.request("atlas.saveSource", async () => {
+    await button(en.progress.merge).click();
+    await expect.element(settings().getByText(en.progress.importing)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(settings()).toBeVisible();
+    await expect.element(button(en.progress.closeLabel)).toBeDisabled();
+    await expect.element(button(en.progress.merge)).toBeDisabled();
+    await expect.element(button(en.progress.replace)).toBeDisabled();
+    await expect.element(button(en.save.import)).toBeDisabled();
+  });
+  await expect.element(button(en.progress.closeLabel)).toBeEnabled();
+  await expect.element(button(en.save.import)).toBeEnabled();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(settings()).not.toBeInTheDocument();
+});
+
+test("a save import blocks a progress import until the save is written", async () => {
+  await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
+  await openSettings();
+  await chooseProgress(progressText([`quest:${Q1}`], true));
+  const merge = settings().getByRole("button", { name: en.progress.merge, exact: true });
+  await expect.element(merge).toBeEnabled();
+  await navigator.locks.request("atlas.saveSource", async () => {
+    await userEvent.upload(saveInput(), new File(["save"], "QuickSave_fixture.sav"));
+    await expect.element(settings().getByText(en.save.syncing)).toBeVisible();
+    await expect
+      .element(settings().getByRole("button", { name: en.progress.closeLabel }))
+      .toBeDisabled();
+    await expect.element(merge).toBeDisabled();
+  });
+  await expect.element(merge).toBeEnabled();
+});
+
 test("a progress file whose save cannot be stored imports no marks and says so", async () => {
   const stub = folderStub({ _tag: "Unlinked" });
   await open("/fixture-land", stub);
