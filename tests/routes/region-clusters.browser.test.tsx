@@ -17,16 +17,7 @@ import {
   settled,
 } from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
-import {
-  card,
-  map,
-  openApp,
-  openView,
-  restoreUrl,
-  saveUrl,
-  sel,
-  showing,
-} from "../open-app.ts";
+import { card, map, openApp, openView, restoreUrl, saveUrl, sel, showing } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { ATLAS, watchRegionMap } from "./atlas.ts";
 
