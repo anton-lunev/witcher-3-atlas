@@ -1,5 +1,12 @@
 import { writeFile } from "node:fs/promises";
-import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type Page,
+  type Request,
+  type TestInfo,
+} from "@playwright/test";
 import { en } from "./catalog.ts";
 
 const VIEWPORT = { width: 1280, height: 800 };
@@ -87,6 +94,11 @@ async function open(browser: Browser, view: View, mode: Mode, ratio: number): Pr
     if (ungrouped) localStorage.setItem("atlas.groupPins", "false");
   }, view.ungrouped === true);
   const page = await context.newPage();
+  const pending = new Set<Request>();
+  page.on("request", (request) => pending.add(request));
+  page.on("requestfinished", (request) => pending.delete(request));
+  page.on("requestfailed", (request) => pending.delete(request));
+  requests.set(page, pending);
   const url = `/fixture-land?${view.query}${mode === "canvas" ? "&pins=canvas" : ""}`;
   await page.goto(url);
   await page.waitForFunction(() => performance.getEntriesByName("atlas:pins-drawn").length > 0);
@@ -122,15 +134,24 @@ const glCanvases = (page: Page) =>
       ).length,
   );
 
+// The requests each page has in flight, for `still`.
+const requests = new WeakMap<Page, ReadonlySet<Request>>();
+
+// At rest: nothing is loading, and the map looks the same two frames later.
 async function still(page: Page, clip = CLIP): Promise<Buffer> {
-  let last = await page.screenshot({ clip, style: ONLY_MAP });
-  for (let tries = 0; tries < 20; tries++) {
-    await page.waitForTimeout(250);
-    const next = await page.screenshot({ clip, style: ONLY_MAP });
-    if (next.equals(last)) return next;
+  const shoot = () => page.screenshot({ clip, style: ONLY_MAP });
+  let last = await shoot();
+  await expect(async () => {
+    await expect.poll(() => requests.get(page)?.size ?? 0).toBe(0);
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    const next = await shoot();
+    const same = next.equals(last);
     last = next;
-  }
-  throw new Error("the map did not come to rest");
+    expect(same, "the map came to rest").toBe(true);
+  }).toPass({ intervals: [0], timeout: 5000 });
+  return last;
 }
 
 async function keep(info: TestInfo, name: string, body: Buffer): Promise<void> {

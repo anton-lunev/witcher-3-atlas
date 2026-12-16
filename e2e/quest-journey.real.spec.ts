@@ -1,4 +1,4 @@
-import { type Page, type Request, expect, test } from "@playwright/test";
+import { type Page, type Request, errors, expect, test } from "@playwright/test";
 import { en } from "./catalog.ts";
 import { type JourneyStage, levelButton, param, questJourney } from "./quest-journey.ts";
 
@@ -79,10 +79,10 @@ async function settle(
 ): Promise<void> {
   if (newPictures === "required")
     await expect.poll(() => pictures.started(), { timeout: 15_000 }).toBeGreaterThan(mark);
-  if (newPictures === "optional") {
-    const deadline = Date.now() + 1000;
-    while (pictures.started() <= mark && Date.now() < deadline)
-      await new Promise((resolve) => setTimeout(resolve, 50));
+  if (newPictures === "optional" && pictures.started() <= mark) {
+    await page.waitForRequest(isPicture, { timeout: 1000 }).catch((error: unknown) => {
+      if (!(error instanceof errors.TimeoutError)) throw error;
+    });
   }
   await expect.poll(() => pictures.inFlight(), { timeout: 15_000 }).toBe(0);
   await twoFrames(page);
