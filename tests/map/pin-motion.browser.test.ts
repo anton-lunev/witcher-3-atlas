@@ -331,7 +331,7 @@ test("a split pin's name stays out while it glides and comes back from the same 
     return read();
   };
   const revision = under.getRevision();
-  await expect.poll(gliders, { timeout: GLIDE_MS * 8 }).toHaveLength(0);
+  await expect.poll(gliders).toHaveLength(0);
   expect(under.getRevision()).toBeGreaterThan(revision);
   map.renderSync();
   expect(reads).toBe(0);

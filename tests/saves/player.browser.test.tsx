@@ -102,22 +102,22 @@ test("the marker waits for the game's Player art, so no stand-in shows first", a
 test("a world the atlas doesn't map draws no marker and offers no Follow player", async () => {
   const { region: _, ...unplaced } = saveSource().player;
   await openWithPlayer();
-  await expect.poll(marker, FOLLOWED).toBeDefined();
+  await expect.poll(marker).toBeDefined();
   await expect.element(follow()).toBeVisible();
   await storeSave(saveSource({ syncedAt: 2, player: unplaced }));
   await expect.element(follow()).not.toBeInTheDocument();
-  await expect.poll(marker, FOLLOWED).toBeUndefined();
+  await expect.poll(marker).toBeUndefined();
   expect(playerLayer()).toBeDefined();
 });
 
 test("Manual marks only hides the marker", async () => {
   await openWithPlayer();
-  await expect.poll(marker, FOLLOWED).toBeDefined();
+  await expect.poll(marker).toBeDefined();
   const picker = page.getByRole("combobox", { name: en.save.pickerCompact });
   await picker.click();
   await page.getByRole("option", { name: en.save.manualOnly }).click();
   await expect.element(picker).toHaveTextContent(en.save.manualOnly);
-  await expect.poll(marker, FOLLOWED).toBeUndefined();
+  await expect.poll(marker).toBeUndefined();
 });
 
 test("Follow player centres the map, the zoom buttons keep it, and a pan turns it off", async () => {

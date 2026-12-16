@@ -132,7 +132,7 @@ const mount = async ({ grouped = false }: { grouped?: boolean } = {}) => {
       });
   const openOnHover = async () => {
     await move([0, 0]);
-    await expect.poll(spread, { timeout: HOVER_DELAY_MS + 1000 }).toEqual(PILE);
+    await expect.poll(spread).toEqual(PILE);
   };
   return {
     target,
@@ -173,7 +173,7 @@ test("hovering a pin that overlaps others spreads them after the hover delay, ap
   await move([0, 0]);
   await wait(HOVER_DELAY_MS / 2);
   expect(spread()).toEqual([]);
-  await expect.poll(spread, { timeout: HOVER_DELAY_MS + 1000 }).toEqual(PILE);
+  await expect.poll(spread).toEqual(PILE);
   const pixels = PILE.map((tag) => map.getPixelFromCoordinate(spotOf(spreadPin(tag)!)));
   for (const [index, [x = 0, y = 0]] of pixels.entries()) {
     for (const [otherX = 0, otherY = 0] of pixels.slice(index + 1)) {
