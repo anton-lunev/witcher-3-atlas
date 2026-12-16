@@ -574,25 +574,12 @@ Local runs do not shard: two shard processes on one machine open Chromium pages 
 
 ### Changed tests
 
-`pnpm test:changed` runs `vitest run --changed main`: the test files that import, directly or through other modules, a file changed since the merge base with `main`, staged, unstaged or untracked. Extra arguments pass through, such as `--project unit`. For another base, run `pnpm exec vitest run --changed <ref>`; a second `--changed` is refused. It is for iterating only: `pnpm check` and CI still run everything.
+Use `pnpm test:changed` for local iteration. It runs `vitest run --changed main` on tests affected by commits since the merge base with `main` plus staged, unstaged and untracked files. Pass filters directly, e.g. `pnpm test:changed --project unit`. For another base use `pnpm exec vitest run --changed <ref>`. Both `pnpm check` and CI still run the full suite.
 
-Vitest walks imports, so three kinds of dependency were invisible to it. Each was found by breaking it on 2026-12-16 and comparing the selection with what failed:
+Vitest follows imports. Three cases need extra rules in `vitest.config.ts` and `tools/changed-graph.ts`.
 
-- **Web Workers.** `new Worker(new URL(...))` is no import. With `decodeSave` throwing, `--changed` picked 4 files and missed `saves/folder` (30 tests failed) and `agent-panels`. `tools/changed-graph.ts`, a Vite plugin in every project, appends each worker entry as a dynamic import that never runs, so the walk reaches its imports: the same change now picks 65 files, both included.
-- **Files read with `fs`.** `simple-values` scans `src/**/*.{css,ts,tsx}` and `test-shards` reads `tests/shard-durations.json`. A new file with `w-[13px]` picked nothing and failed `simple-values`. The plugin adds those files as watched files of the two tests and keeps the two out of `fsModuleCache`, whose cached transform would keep the old file list.
-- **Settings outside the graph.** A `jsxImportSource` in `tsconfig.json` failed every TSX test and picked none; the lockfile and `pnpm-workspace.yaml` choose which package versions load. They join Vitest's two defaults in `forceRerunTriggers`, which run everything. So does any file `vitest.config.ts` imports, `tools/changed-graph.ts` and `tools/test-shards.ts` included.
+- Vitest 5.1.2 walks browser tests in SSR. The browser projects add an uncalled dynamic import there for each literal `new Worker(new URL(..., import.meta.url))` so changes inside workers reach their callers. Chromium runs the unchanged client modules.
+- Two tests read files directly. Vitest's `experimental.vcsProvider` wraps its Git provider to include `simple-values` for `src/**/*.{css,ts,tsx}` and `test-shards` for `tests/shard-durations.json`, even on deletion.
+- Changes to `tsconfig.json`, `pnpm-lock.yaml` or `pnpm-workspace.yaml` trigger the full suite alongside Vitest's defaults and imports of the Vitest config.
 
-Checked and covered already: the browser setup files (a change picks all 112 browser files), locale JSON (the dynamic import in `src/i18n/i18n.ts`), `src/index.css`, snapshots, and the two scripts tests start as child processes (`tools/extract/cli.ts`, `tools/fixtures/build.ts`), which the same tests import. No Vitest test reads the generated `public/` data or `.fixture-game`: the suite passed with both moved aside, apart from the files a planted break failed, and those passed again without the data.
-
-`experimental.recordDependencies` records what each test loaded instead of walking imports, but it recorded no file of the three browser projects, so every browser file runs on any change: 116 files for the `decodeSave` change against 65. It is not used.
-
-Measured 2026-12-16 at the default 10 workers with a warm cache, one run at a time, on the development machine while other work held 60% of its CPU; seconds of wall time. Each change was one appended comment.
-
-| Change | Files | Their test time in `tests/shard-durations.json` | Wall |
-| --- | --- | --- | --- |
-| full `pnpm test` | 259 | 1925 s | 253, 209 (`cli` typed failure timed out) |
-| `src/map/gl/names.ts` | 67 | 1548 s | 135, 187 (`filters` hover timed out) |
-| `src/saves/decode.ts` | 65 | 1551 s | 179, 158 |
-| `tools/extract/merchants.ts` | 65, all `unit` | 179 s | 15, 15 |
-
-A change under `tools/` or in a model the app shell does not import runs in seconds. A change the app shell reaches picks the whole-app journeys (`gear-for-level`, the agent files, `spacing-scale`, `region-*`), 80% of the suite's measured time, so it saves about a fifth of a full run. Each timeout passed in the other run; Worker count says how such load failures are handled.
+When upgrading Vitest, check `pnpm exec vitest list --changed HEAD --filesOnly` with one change at a time. Editing `src/saves/decode.ts` should include `saves/folder` and `agent-panels`. A new TypeScript file under `src/` should include `simple-values` even with a warm cache.

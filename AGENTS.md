@@ -1,7 +1,7 @@
 # The Witcher 3 Atlas
 
 - `pnpm check` must pass before a commit. CI runs the same checks, then the build and the end-to-end tests.
-- While iterating, run `pnpm test:changed`: only the test files your changes since `main` reach. It is not a gate; `pnpm check` must still pass before a commit.
+- Use `pnpm test:changed` while iterating to run tests affected by changes since `main`.
 - Relative imports carry their `.ts` or `.tsx` extension because Node runs the files in `tools/` directly; `lint` enforces it.
 - Read `docs/superpowers/plans/2026-12-07-atlas.md` before changing a schema.
 - Comments follow the `ui-sdk` skill's rule: no JSDoc on app code; a comment names a browser quirk or a trade-off in one or two lines. Where a number would otherwise look arbitrary, a one-line pointer to its `docs/ui.md` section is allowed; the derivation itself lives in `docs/ui.md`.
