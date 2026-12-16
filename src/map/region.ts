@@ -1,36 +1,12 @@
-import { Array as Arr, Schema } from "effect";
+import { Array as Arr } from "effect";
 import { Projection } from "ol/proj.js";
 import TileGrid from "ol/tilegrid/TileGrid.js";
-import {
-  ControlPoint,
-  TileLayer,
-  WorldPoint,
-  type LayerPixels,
-  type RegionManifest,
-} from "../data/schema.ts";
-import { layerPixel, worldAtPixel } from "./layer-pixel.ts";
+import { TileLayer, type RegionManifest } from "../data/schema.ts";
 import { isListedTile, tilePath } from "./tile-path.ts";
 
 export type AvailableLayer = Extract<TileLayer, { readonly _tag: "Available" }>;
 
 const isAvailable = TileLayer.isAnyOf(["Available"]);
-
-const decodePixel = Schema.decodeSync(ControlPoint.fields.pixel);
-const decodeWorld = Schema.decodeSync(WorldPoint);
-
-export function worldToPixel(
-  layer: AvailableLayer,
-  point: WorldPoint,
-): { readonly x: LayerPixels; readonly y: LayerPixels } {
-  return decodePixel(layerPixel(layer, point));
-}
-
-export function pixelToWorld(
-  layer: AvailableLayer,
-  pixel: { readonly x: LayerPixels; readonly y: LayerPixels },
-): WorldPoint {
-  return decodeWorld(worldAtPixel(layer, pixel));
-}
 
 // No extent: `tileUrl` decides which tiles exist.
 export function tileGridFor(layer: AvailableLayer, overview = false): TileGrid {
