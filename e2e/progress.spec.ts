@@ -148,8 +148,8 @@ async function holdLock(page: Page) {
 const othersQueued = (page: Page) =>
   page.evaluate(async (key) => {
     const { held, pending } = await navigator.locks.query();
-    const own = held.find((lock) => lock.name === key)?.clientId;
-    return pending.some((lock) => lock.name === key && lock.clientId !== own);
+    const own = held?.find((lock) => lock.name === key)?.clientId;
+    return (pending ?? []).some((lock) => lock.name === key && lock.clientId !== own);
   }, KEY);
 
 test("a mark survives closing its tab before the progress lock is granted", async ({
