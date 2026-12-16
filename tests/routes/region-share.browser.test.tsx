@@ -168,6 +168,8 @@ test("the item view copies its item, and the item set its items", async () => {
 test("the map's control copies the view without the selection, at the sender's camera", async () => {
   stubClipboard();
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}&quest=${Q1}`);
+  // The opened quest is fitted into view; a loaded run can still be flying when quiet() ends.
+  await expect.poll(() => param("x")).not.toBe("-100");
   await button(en.share.view).click();
   await expect.poll(() => written.length).toBe(1);
   const url = lastLink();

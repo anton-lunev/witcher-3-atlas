@@ -50,11 +50,18 @@ export function assignShards(
   return shards;
 }
 
-// Merges the reporter's files from every shard of one run, sorted so a refresh diffs cleanly.
-export const mergeDurations = (parts: ReadonlyArray<Durations>): Record<string, number> =>
-  Object.fromEntries(
-    parts.flatMap((part) => Object.entries(part)).toSorted(([a], [b]) => byKey(a, b)),
+// Merges the reporter's files from the shards of one or more runs. A file seen in several runs
+// gets its mean, since one runner's time varies by a quarter from run to run.
+export function mergeDurations(parts: ReadonlyArray<Durations>): Record<string, number> {
+  const seen = new Map<string, Array<number>>();
+  for (const [key, seconds] of parts.flatMap((part) => Object.entries(part)))
+    seen.set(key, [...(seen.get(key) ?? []), seconds]);
+  return Object.fromEntries(
+    [...seen]
+      .toSorted(([a], [b]) => byKey(a, b))
+      .map(([key, all]) => [key, Math.round((all.reduce((x, y) => x + y) / all.length) * 10) / 10]),
   );
+}
 
 if (import.meta.main) {
   const durations = mergeDurations(

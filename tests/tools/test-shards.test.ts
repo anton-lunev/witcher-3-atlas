@@ -66,14 +66,16 @@ test("a serial file weighs one page per worker, since its shard waits for it alo
   ]);
 });
 
-test("a duration key is the project and the root-relative path with forward slashes", () => {
+test("durations are keyed by project and root-relative path, and runs merge to their mean", () => {
   const root = join("/", "repo");
   expect(shardKey("browser (chromium)", root, join(root, "tests", "a.browser.test.ts"))).toBe(
     "browser (chromium):tests/a.browser.test.ts",
   );
-  expect(Object.keys(mergeDurations([{ "unit:b": 1 }, { "unit:a": 2 }]))).toEqual([
-    "unit:a",
-    "unit:b",
+  expect(
+    Object.entries(mergeDurations([{ "unit:b": 1 }, { "unit:a": 2 }, { "unit:b": 2 }])),
+  ).toEqual([
+    ["unit:a", 2],
+    ["unit:b", 1.5],
   ]);
 });
 
