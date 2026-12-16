@@ -556,6 +556,6 @@ test("wheel zoom starts immediately, stacks rapid notches, and obeys reduced mot
   expect(view.getInteracting()).toBe(true);
   await expect.poll(() => view.getInteracting()).toBe(false);
   await expect.poll(() => moves.length).toBe(reported + 1);
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  await settled();
   expect(moves).toHaveLength(reported + 1);
 });

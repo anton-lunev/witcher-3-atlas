@@ -14,23 +14,13 @@ import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import { ZoomFrozenLayer } from "../../src/map/zoom-frozen-layer.ts";
 import { createObjectiveLayer } from "../../src/quests/objective-layer.ts";
 import "../../src/index.css";
+import { holdClock } from "../browser.ts";
 
 const targets: Array<HTMLElement> = [];
 afterEach(() => {
   vi.restoreAllMocks();
   for (const target of targets.splice(0)) target.remove();
 });
-
-// OpenLayers' animation reads Date.now(), so a held clock makes its frames exact.
-const clock = () => {
-  let now = 1_000_000;
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  return async (ms: number) => {
-    now += ms;
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-  };
-};
 
 // One point at the centre records the resolution used to draw its symbol.
 const mount = (
@@ -80,7 +70,7 @@ const zoom = async (
 };
 
 test("a zoom reuses pin styles until it lands or uncovers more of the map", async () => {
-  const advance = clock();
+  const advance = holdClock();
   const { view, styled } = mount(1);
   styled.length = 0;
   await zoom(view, advance, 0.25, 192);
@@ -94,7 +84,7 @@ test("a zoom reuses pin styles until it lands or uncovers more of the map", asyn
 });
 
 test("symbols change size at half-octave steps during a zoom and finish at the target scale", async () => {
-  const advance = clock();
+  const advance = holdClock();
   const { view, styled } = mount(1, 0.5);
   styled.length = 0;
   await zoom(view, advance, 0.25);
@@ -108,7 +98,7 @@ test("symbols change size at half-octave steps during a zoom and finish at the t
 });
 
 test("a layer that was out of its resolutions starts a zoom at the resolution it comes back at", async () => {
-  const advance = clock();
+  const advance = holdClock();
   const { map, view, styled } = mount(0.8, undefined, 1);
   expect(styled).toEqual([0.8]);
   // Out of range at rest: the layer is not rendered and keeps its last build.
@@ -154,7 +144,7 @@ test("a pinch builds on every frame, as a drag does, unless a build at either re
 });
 
 test("pins and quest marks reuse a zoom step, and button and keyboard zoom both rebuild on landing", async () => {
-  const advance = clock();
+  const advance = holdClock();
   const { map, view } = mount(1);
   const pins = createFeatureLayer([], { hiddenCategories: [], hiddenExpansions: [] }, undefined);
   setLayerGrouping(pins, false);

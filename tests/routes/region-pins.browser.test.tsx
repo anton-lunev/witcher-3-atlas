@@ -10,6 +10,7 @@ import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
 import {
   allLoaded,
   answerArtImages,
+  clickTold,
   artImages,
   artIndexFiles,
   fill,
@@ -19,13 +20,13 @@ import {
   recordImages,
   serve,
   urlOf,
-  wait,
 } from "../browser.ts";
 import { CATALOG_FILES, FULL_REQUEST } from "../agent/fixture.ts";
 import { featureJson as pin } from "../builders.ts";
 import {
   card,
   categoryFilter,
+  counted,
   openView,
   viewButton,
   clickMapUntil,
@@ -39,6 +40,7 @@ import {
   restoreUrl,
   row,
   saveUrl,
+  sel,
   SHOWN,
   showing,
 } from "../open-app.ts";
@@ -181,7 +183,6 @@ afterEach(async () => {
   await cdp().send("Emulation.setEmulatedMedia", { features: [] });
 });
 const open = async (url: string) => (await openApp(url)).screen;
-const sel = (): string | null => new URLSearchParams(location.search).get("sel");
 const storedView = (): unknown =>
   JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
 
@@ -498,6 +499,7 @@ test("a desktop selection link shows the unnamed pin type without scrolling, and
 });
 
 test("a pin of a hidden type cannot be clicked, and can again once its type is shown", async () => {
+  const regionMap = watchRegionMap();
   await open("/fixture-land?x=100&y=50&res=2");
   await clickMapUntil(() => sel() === CROSSING);
   await card().getByRole("button", { name: en.feature.close }).click();
@@ -505,8 +507,10 @@ test("a pin of a hidden type cannot be clicked, and can again once its type is s
   await pinFilter("Signpost", "RoadSign").click();
   await expect.element(showing(3, 6)).toBeVisible();
   await settled();
+  const told = clickTold(regionMap());
   await map().click();
-  await wait(500);
+  await told;
+  await settled();
   expect(sel()).toBeNull();
   await pinFilter("Signpost", "RoadSign").click();
   await clickMapUntil(() => sel() === CROSSING);
@@ -635,8 +639,11 @@ test("a link's pin that resolves after the player chose another place stays unch
   await expect.poll(sel).toBe(CROSSING);
   await settled();
   const chosen = location.search;
+  const counts = counted().element().textContent;
   release();
-  await wait(500);
+  // The held file's containers are counted once it is in.
+  await expect.poll(() => counted().element().textContent).not.toBe(counts);
+  await settled();
   expect(sel()).toBe(CROSSING);
   expect(camera(location.search)).toEqual(camera(chosen));
 });
@@ -807,7 +814,7 @@ test("hovering a pin without a label shows its name at once, and a labelled or s
   await expect.poll(() => map().element().hasAttribute("data-over-pin")).toBe(true);
   await userEvent.hover(map(), at(200, 150));
   await expect.poll(() => map().element().hasAttribute("data-over-pin")).toBe(true);
-  await wait(100);
+  await settled();
   expect(tooltip.elements()).toHaveLength(0);
   expect(sel()).toBe("fixture-land/Harbor/old_quay");
 });

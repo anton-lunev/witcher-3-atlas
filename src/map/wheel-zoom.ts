@@ -15,7 +15,7 @@ const DELTA_PER_ZOOM = 300;
 const MAX_DELTA = 2;
 const TRACKPAD_THRESHOLD = 4;
 const TRACKPAD_GAP_MS = 400;
-const TRACKPAD_IDLE_MS = 80;
+export const TRACKPAD_IDLE_MS = 80;
 // easeOut's slope at its start; a steeper start would overshoot the target (docs/ui.md section 8).
 const MAX_SLOPE = 3;
 

@@ -4,7 +4,8 @@ import View from "ol/View";
 import { Projection } from "ol/proj";
 import { afterEach, expect, test, vi } from "vitest";
 import { ZOOM_DURATION_MS } from "../../src/map/motion.ts";
-import { WheelZoom } from "../../src/map/wheel-zoom.ts";
+import { TRACKPAD_IDLE_MS, WheelZoom } from "../../src/map/wheel-zoom.ts";
+import { holdClock, holdTimers } from "../browser.ts";
 
 const targets: Array<HTMLElement> = [];
 afterEach(() => {
@@ -44,13 +45,14 @@ const mount = (limits: { readonly minResolution?: number } = {}) => {
 
 test("removing the wheel zoom mid-scroll ends the interaction it held", async () => {
   const { map, view, wheelZoom, scroll } = mount();
+  const idle = holdTimers(TRACKPAD_IDLE_MS);
   scroll();
   expect(view.getInteracting()).toBe(true);
   map.removeInteraction(wheelZoom);
   expect(view.getInteracting()).toBe(false);
   // Its idle timer is gone too: an interaction begun elsewhere is not ended by it.
   view.beginInteraction();
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  idle.run();
   expect(view.getInteracting()).toBe(true);
   view.endInteraction();
 });
@@ -125,19 +127,8 @@ const record = (map: OlMap, anchor: ReadonlyArray<number>) => {
   return samples;
 };
 
-// OpenLayers' animation reads Date.now(), so a held clock makes its steps exact.
-const clock = () => {
-  let now = 1_000_000;
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  return async (ms: number) => {
-    now += ms;
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-  };
-};
-
 test("a notch mid-zoom carries on from where the view is, at the speed it had", async () => {
-  const advance = clock();
+  const advance = holdClock();
   const { map, view } = mount();
   const notch = notches(map, [300, 120]);
   const start = view.getZoom()!;
@@ -161,7 +152,7 @@ test("a notch mid-zoom carries on from where the view is, at the speed it had", 
 });
 
 test("a reversal mid-zoom turns the view round without a jump", async () => {
-  const advance = clock();
+  const advance = holdClock();
   const { map, view } = mount();
   const notch = notches(map, [120, 300]);
   const start = view.getZoom()!;
@@ -191,7 +182,7 @@ test("a reversal mid-zoom turns the view round without a jump", async () => {
 
 test("the point under the pointer stays put through a burst that reverses", async () => {
   // Its own clock: on a busy machine one real frame can outlast the whole ease after the burst.
-  const advance = clock();
+  const advance = holdClock();
   const { map, view } = mount();
   const pixel = [320, 80] as const;
   const notch = notches(map, pixel);
@@ -213,7 +204,7 @@ test("the point under the pointer stays put through a burst that reverses", asyn
 });
 
 test("a reversal at the zoom-in limit turns back without passing it", async () => {
-  const advance = clock();
+  const advance = holdClock();
   // A zoom level in, where OpenLayers puts limits; three notches stop at it, at full speed.
   const minResolution = 0.5;
   const { map, view } = mount({ minResolution });

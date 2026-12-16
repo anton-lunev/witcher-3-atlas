@@ -54,7 +54,7 @@ import type { Filters } from "../../src/state/preferences.ts";
 import { EMPTY_ALIASES } from "../../src/state/feature-progress.ts";
 import { EMPTY_PROGRESS, featureProgressKey, setFound } from "../../src/state/progress-model.ts";
 import "../../src/index.css";
-import { pinArtSet, renderComplete } from "../browser.ts";
+import { pinArtSet, renderComplete, settled } from "../browser.ts";
 import { feature, FIXTURE_INTERIORS, index } from "../builders.ts";
 
 const FEATURES = [
@@ -673,7 +673,6 @@ test("a harbour with more pins within 250 m places its name before a pinless sig
   expect(hubDown).toBeGreaterThan(20);
 });
 
-const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
 const coverPanel = (): HTMLElement => {
   // The right half of the 400 px map.
   const panel = document.createElement("div");
@@ -711,11 +710,11 @@ test("a name follows a panel that moves without resizing and reuses its bounds o
   expect(await drawn()).toEqual([east.id]);
   document.body.append(wrapper);
   try {
-    await pause();
+    await settled();
     await drawn();
     expect(await drawn()).toEqual([]);
     panel.style.left = "0px";
-    await pause();
+    await settled();
     await drawn();
     expect(await drawn()).toEqual([east.id]);
     const bounds = vi.spyOn(panel, "getBoundingClientRect");

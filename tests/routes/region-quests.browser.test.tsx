@@ -17,7 +17,6 @@ import {
   recordImages,
   requestedUrls,
   serve,
-  wait,
 } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
@@ -467,7 +466,7 @@ test("an objective's move lands in the open map when the URL takes its camera la
   // during the move would stop it short on the objective, under the journal.
   const commit = router.commitLocation;
   router.commitLocation = async (next) => {
-    await wait(150);
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
     return commit(next);
   };
   const orchard = panel().getByRole("button", { name: "Search the old orchard." });
