@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { settings } from "./pages.ts";
 
 const PIN = "fixture-land/RoadSign/fixture_crossing";
 const QUEST = "A0000000-00000000-00000000-00000001";
@@ -11,12 +12,6 @@ const quest = (page: Page) =>
   page.getByRole("checkbox", { name: "Mark quest as done: The Fixture Errand" });
 const URL = `/fixture-land?x=100&y=50&res=0.5&sel=${encodeURIComponent(PIN)}`;
 const stored = (page: Page) => page.evaluate((key) => localStorage.getItem(key), KEY);
-const settings = async (page: Page) => {
-  // The settings live in the left panel's Filters tab, which these tests leave for the journal.
-  await page.getByRole("tab", { name: "Filters", exact: true }).click();
-  await page.getByRole("button", { name: "Progress settings", exact: true }).click();
-  return page.getByRole("dialog", { name: "Atlas progress" });
-};
 
 // The quest checkboxes live in the journal, the left panel's second tab (docs/ui.md 9.2).
 test.beforeEach(({ context }) =>

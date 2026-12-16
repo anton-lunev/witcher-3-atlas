@@ -14,6 +14,7 @@ import { FILES, PLACES, param, prepare } from "../agent/fixture.ts";
 import { card, inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
 import { watchItemMap } from "../routes/item-map.ts";
 import { clearSaves, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
+import { act } from "../agent/bridge.ts";
 
 const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
 const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
@@ -208,10 +209,6 @@ const openRegion = async (url: string) => {
   await settled();
 };
 
-const act = async (...steps: Array<{ ref: string; action: string; args?: Array<unknown> }>) => {
-  const result = await agent.act({ steps });
-  expect(result.ok, result.error?.message).toBe(true);
-};
 const HERO = "9000952";
 const FOG = "9000955";
 const panel = () => page.getByRole("region", { name: en.gwent.checklist.heading });

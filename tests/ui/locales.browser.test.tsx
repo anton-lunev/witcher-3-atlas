@@ -6,7 +6,7 @@ import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { readMapTokens } from "../../src/map/tokens.ts";
 import { fill, layerOf, manifestOf, settled, recordImages, serve } from "../browser.ts";
 import { featureJson, FIXTURE_INTERIORS } from "../builders.ts";
-import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { openApp, param, restoreUrl, saveUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 
 const UPSTAIRS = "fixture-land/RoadSign/fixture_upstairs";
@@ -99,7 +99,6 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 
-const param = (name: string): string | null => new URLSearchParams(location.search).get(name);
 const open = async (url = "/fixture-land?x=100&y=50&res=0.5") => {
   serve(files);
   const opened = await openApp(url);

@@ -7,7 +7,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { capsOffset } from "./caps.ts";
 import { CROSSING, prepare, SMITH } from "../agent/fixture.ts";
 import { SAVE_FILES } from "../saves/save-fixture.ts";
-import { atRest, fill, settled, serve } from "../browser.ts";
+import { atRest, fill, near, serve, settled } from "../browser.ts";
 import { FULL_ENTRY_FILES } from "../monsters/browser-fixture.ts";
 import { WOLF } from "../monsters/data.ts";
 import { card, field, openApp, restoreUrl } from "../open-app.ts";
@@ -32,11 +32,6 @@ afterEach(async () => {
 });
 
 const box = (element: Element) => element.getBoundingClientRect();
-const near = (actual: number, expected: number, label: string) =>
-  expect(
-    Math.abs(actual - expected),
-    `${label}: ${actual} px, not ${expected} px`,
-  ).toBeLessThanOrEqual(0.5);
 
 const openTab = async (name: string): Promise<HTMLElement> => {
   const tab = page.getByRole("tab", { name });

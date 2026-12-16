@@ -4,6 +4,7 @@ import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { expectHover, fill, serve } from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { press } from "../agent/bridge.ts";
 
 const agent = createAgent({ allow: () => true });
 const ENTRY: Readonly<Record<string, unknown>> = {
@@ -47,11 +48,6 @@ const pressable = () =>
     .map((entry) => entry.label ?? "");
 const contains = (name: string, other: string): boolean =>
   ` ${name.toLowerCase()} `.includes(` ${other.toLowerCase()} `);
-
-const press = async (ref: string) => {
-  const result = await agent.act({ steps: [{ ref, action: "press" }] });
-  expect(result.ok, result.error?.message).toBe(true);
-};
 
 beforeEach(() => {
   saveUrl();

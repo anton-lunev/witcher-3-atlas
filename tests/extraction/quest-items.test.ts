@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { readQuestItems } from "../../tools/extract/quest-items.ts";
-import { prop, writeResource } from "../../tools/fixtures/write-resource.ts";
+import { questGraph } from "../../tools/fixtures/quests.ts";
+import { prop } from "../../tools/fixtures/write-resource.ts";
 import { gameWith } from "./helpers.ts";
 
 const guid = (n: number) => `A0000000-00000000-00000000-0000000${n}`;
@@ -18,17 +19,13 @@ const journals = [
 
 // A graph that names no quest, holding one reward block.
 const graphWith = (reward: string) =>
-  writeResource({
-    chunks: [
-      { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
-      { className: "CQuestGraph", parent: 0, properties: [] },
-      {
-        className: "CQuestRewardBlock",
-        parent: 1,
-        properties: [prop("rewardName", "CName", reward)],
-      },
-    ],
-  });
+  questGraph([
+    {
+      className: "CQuestRewardBlock",
+      parent: 1,
+      properties: [prop("rewardName", "CName", reward)],
+    },
+  ]);
 
 const game = gameWith({
   "gameplay/misc/free.w2phase": graphWith("q501_gift"),

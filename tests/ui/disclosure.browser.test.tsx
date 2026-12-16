@@ -5,16 +5,11 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../../src/ui/Disclosure.tsx";
+import { near } from "../browser.ts";
 
 afterEach(async () => {
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false, maxTouchPoints: 1 });
 });
-
-const near = (actual: number, expected: number, label: string) =>
-  expect(
-    Math.abs(actual - expected),
-    `${label}: ${actual} px, not ${expected} px`,
-  ).toBeLessThanOrEqual(0.5);
 
 const VARIANTS = ["action", "toolbar", "row", "group", "card"] as const;
 

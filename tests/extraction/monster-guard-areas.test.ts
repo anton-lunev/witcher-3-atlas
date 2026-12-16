@@ -23,12 +23,11 @@ import { spawnTreesFor } from "../../tools/extract/spawn-tree.ts";
 import { journalBlock, journalPath } from "../../tools/fixtures/quests.ts";
 import {
   type FixtureChunk,
-  type FixtureValue,
   prop,
   vector,
   writeResource,
 } from "../../tools/fixtures/write-resource.ts";
-import { emptyDir, fixtureRegion, gameWith, sourceRow } from "./helpers.ts";
+import { at, emptyDir, fixtureRegion, gameWith, handles, sourceRow } from "./helpers.ts";
 
 // An invented living-world encounter, as `gf_poe_02` holds Velen's guarded treasures: branches
 // whose initializers name the area their creatures guard, which other layers place by tag.
@@ -50,9 +49,6 @@ const JOINS: ReadonlyMap<string, MonsterJoin> = new Map<string, MonsterJoin>([
 ]);
 const join: JoinTemplate = (template) => JOINS.get(template);
 
-const handles = (indices: ReadonlyArray<number>): FixtureValue =>
-  indices.map((chunk) => ({ chunk }));
-const at = (x: number, y: number) => ({ transform: { position: { x, y, z: 0 } } });
 const box = (
   className: string,
   parent: number,

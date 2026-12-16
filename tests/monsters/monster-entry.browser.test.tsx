@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { prepare, param } from "../agent/fixture.ts";
-import { atRest, fill, settled, serve } from "../browser.ts";
+import { atRest, fill, near, serve, settled } from "../browser.ts";
 import { openApp, restoreUrl } from "../open-app.ts";
 import { capsOffset } from "../ui/caps.ts";
 import { FULL_ENTRY_FILES } from "./browser-fixture.ts";
@@ -350,7 +350,6 @@ test.each([
       await atRest(page.getByRole("dialog", { name: en.layout.panels }).element());
     }
     await expect.element(row()).toBeVisible();
-    const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(0.5);
     expect(open().query()).toBeNull();
     const info = trigger().element().getBoundingClientRect();
     const main = row().element().getBoundingClientRect();

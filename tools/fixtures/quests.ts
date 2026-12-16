@@ -11,6 +11,7 @@ import { type JournalEntry, writeJournal } from "./write-journal.ts";
 import { type Triple, writeLayer } from "./write-layer.ts";
 import {
   type FixtureChunk,
+  type FixtureImport,
   type FixtureProperty,
   type FixtureValue,
   optionalProp,
@@ -413,6 +414,20 @@ const graphBlocks = (blocks: ReadonlyArray<number>): FixtureProperty =>
     "array:2,0,ptr:CGraphBlock",
     blocks.map((chunk) => ({ chunk })),
   );
+
+/** A quest graph file: its phase points at chunk 1, the graph, and `chunks` follow. */
+export const questGraph = (
+  chunks: ReadonlyArray<FixtureChunk>,
+  imports: ReadonlyArray<FixtureImport> = [],
+) =>
+  writeResource({
+    imports,
+    chunks: [
+      { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
+      { className: "CQuestGraph", parent: 0, properties: [] },
+      ...chunks,
+    ],
+  });
 
 /** A `CJournalPath` with `guid`, and `child` when given. */
 export const journalPath = (parent: number, value: string, child?: number): FixtureChunk => ({

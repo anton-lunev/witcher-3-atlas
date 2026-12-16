@@ -4,16 +4,11 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import "../../src/index.css";
 import { ListAction, type ListRowKind, listLine, listRow } from "../../src/ui/ListRow.tsx";
+import { near } from "../browser.ts";
 
 afterEach(async () => {
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false, maxTouchPoints: 1 });
 });
-
-const near = (actual: number, expected: number, label: string) =>
-  expect(
-    Math.abs(actual - expected),
-    `${label}: ${actual} px, not ${expected} px`,
-  ).toBeLessThanOrEqual(0.5);
 
 const KINDS = ["browse", "action", "item", "disclosure", "cluster", "result"] as const;
 

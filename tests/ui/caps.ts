@@ -23,3 +23,13 @@ export const capsOffset = (control: Element, label: Element = control): number |
   const bounds = box(control);
   return baseline - (CAP_HEIGHT * size) / 2 - (bounds.top + bounds.height / 2);
 };
+
+/** Where an element's last line has its baseline: an empty inline block sits on it. */
+export function baseline(element: Element): number {
+  const mark = document.createElement("span");
+  mark.style.display = "inline-block";
+  element.append(mark);
+  const top = mark.getBoundingClientRect().top;
+  mark.remove();
+  return top;
+}

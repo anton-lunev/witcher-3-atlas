@@ -13,6 +13,7 @@ import { fill, serve, urlOf } from "../browser.ts";
 import { openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 import { choose, openTab, panel, watchItemMap, openItemDetails } from "./item-map.ts";
+import { act, press } from "../agent/bridge.ts";
 
 const CATALOG = "data/items/catalog.eeeeeeeeeeeeeeee.json";
 const ITEM_STRINGS = "data/strings/items-en.ffffffffffffffff.json";
@@ -389,12 +390,6 @@ test("the view of an item with no search row says when the catalogue fails", asy
 
 test("an agent reaches Source, a catalogue row, its diagram and its quest, each named once", async () => {
   await openRegion("/fixture-land");
-  const act = async (ref: string, action: string, args?: Array<unknown>) => {
-    const result = await agent.act({
-      steps: [{ ref, action, ...(args === undefined ? {} : { args }) }],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-  };
   const labels = () =>
     agent
       .snapshot()
@@ -404,37 +399,37 @@ test("an agent reaches Source, a catalogue row, its diagram and its quest, each 
     const named = labels().filter((label) => label !== "");
     expect(named.filter((label, at) => named.indexOf(label) !== at)).toEqual([]);
   };
-  await act(en.layout.choose, "setValue", ["items"]);
+  await act({ ref: en.layout.choose, action: "setValue", args: ["items"] });
   await expect.element(panel()).toBeVisible();
   await expect.poll(labels).toContain(en.items.browse.source);
-  await act(en.items.browse.source, "setValue", ["none"]);
+  await act({ ref: en.items.browse.source, action: "setValue", args: ["none"] });
   await expect.poll(() => rowNames().length).toBe(5);
   const crossbow = fill(en.items.browse.chooseCatalog, { name: "Fixture Crossbow" });
   const errand = fill(en.items.browse.chooseCatalog, { name: "Fixture Errand Blade" });
   expect(labels()).toEqual(expect.arrayContaining([crossbow, errand]));
   unique();
-  await act(crossbow, "press");
+  await press(crossbow);
   await expect.poll(() => param("item")).toBe(CROSSBOW);
-  await act(crossbow, "press");
+  await press(crossbow);
   await expect.poll(() => param("item")).toBeNull();
-  await act(fill(en.items.browse.catalogDetails, { name: "Fixture Crossbow" }), "press");
-  await act(fill(en.items.openLabel, { name: "Fixture Crossbow" }), "press");
+  await press(fill(en.items.browse.catalogDetails, { name: "Fixture Crossbow" }));
+  await press(fill(en.items.openLabel, { name: "Fixture Crossbow" }));
   const diagram = fill(en.items.craftedFromItem, { name: "Diagram: Fixture Crossbow" });
   await expect.poll(labels).toContain(diagram);
   unique();
-  await act(diagram, "press");
+  await press(diagram);
   await expect.poll(() => param("item")).toBe(DIAGRAM);
   history.back();
   await expect.poll(() => param("item")).toBe(CROSSBOW);
   history.back();
   await expect.poll(() => param("item")).toBeNull();
   await expect.poll(labels).toContain(errand);
-  await act(fill(en.items.browse.catalogDetails, { name: "Fixture Errand Blade" }), "press");
-  await act(fill(en.items.openLabel, { name: "Fixture Errand Blade" }), "press");
+  await press(fill(en.items.browse.catalogDetails, { name: "Fixture Errand Blade" }));
+  await press(fill(en.items.openLabel, { name: "Fixture Errand Blade" }));
   const quest = fill(en.catalog.questLink, { name: "The Fixture Errand" });
   await expect.poll(labels).toContain(quest);
   unique();
-  await act(quest, "press");
+  await press(quest);
   await expect.poll(() => param("quest")).toBe(Q1);
 });
 

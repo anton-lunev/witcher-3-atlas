@@ -2,7 +2,8 @@
 // App-free: the app's own helpers are in `open-app.ts`.
 import { Schema } from "effect";
 import OlMap from "ol/Map";
-import { expect, vi } from "vitest";
+import { unByKey } from "ol/Observable";
+import { expect, onTestFinished, vi } from "vitest";
 import { userEvent, type Locator } from "vitest/browser";
 import { PinArt, PinPicture, UiSymbolArt } from "../src/data/schema.ts";
 import type { PinArtSet } from "../src/map/pin-art.ts";
@@ -222,8 +223,9 @@ const atRestMaps = (): boolean =>
   });
 const drawnFrames = (): string => [...drawn.values()].map(({ frame }) => frame).join();
 
-// Taken at load: a test may stub it to hold the app's own frames.
+// Taken at load: a test may stub them to hold the app's own frames or timers.
 const nextFrame = window.requestAnimationFrame.bind(window);
+const native = { set: window.setTimeout.bind(window), clear: window.clearTimeout.bind(window) };
 // A task after those already queued. Not an idle callback: a busy machine can hold those back for
 // seconds while the page has nothing left to do.
 const nextTask = (): Promise<void> =>
@@ -290,6 +292,13 @@ export const atRest = async (element: Element): Promise<void> => {
     .toBe(true);
 };
 
+/** Two layout lengths in px agree to half a pixel. */
+export const near = (actual: number, expected: number, label?: string): void =>
+  expect(
+    Math.abs(actual - expected),
+    label === undefined ? undefined : `${label}: ${actual} px, not ${expected} px`,
+  ).toBeLessThanOrEqual(0.5);
+
 /** Waits `ms` milliseconds: for a reaction that comes after a known delay. */
 export const wait = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
@@ -346,6 +355,98 @@ export const expectHover = async (
     .toBe(true);
 };
 
+/**
+ * The map's next event of `type`. Ask before the step that causes it: OpenLayers sends `singleclick`
+ * about 250 ms after a click that no second click turns into a `dblclick`.
+ */
+export const mapEvent = (
+  olMap: OlMap,
+  type: "singleclick" | "dblclick" | "moveend" | "rendercomplete",
+): Promise<void> =>
+  new Promise((resolve) => {
+    olMap.once(type as "singleclick", () => resolve());
+  });
+
+/**
+ * Resolves once OpenLayers has told the next click apart: a `singleclick` about 250 ms after it, or
+ * at once a `dblclick` when it was a second click within that time. Ask before the click.
+ */
+export const clickTold = (olMap: OlMap): Promise<void> =>
+  Promise.race([mapEvent(olMap, "singleclick"), mapEvent(olMap, "dblclick")]);
+
+/**
+ * Runs `step`, then waits until each map has told apart every click it got there (`clickTold`) and
+ * the page has settled. A click that never reached a map leaves nothing to wait for.
+ */
+export const afterClicks = async (step: () => unknown): Promise<void> => {
+  const told: Array<Promise<void>> = [];
+  const keys = [...drawn.keys()]
+    .filter((olMap) => olMap.getTargetElement()?.isConnected === true)
+    .map((olMap) =>
+      olMap.on("click", () => {
+        told.push(clickTold(olMap));
+      }),
+    );
+  try {
+    await step();
+  } finally {
+    unByKey(keys);
+  }
+  await Promise.all(told);
+  await settled();
+};
+
+/**
+ * Holds `Date.now()`, which OpenLayers' animations read, so their frames are exact; the returned
+ * step moves it on by `ms` and lets two frames draw.
+ */
+export const holdClock = () => {
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  return async (ms: number): Promise<void> => {
+    now += ms;
+    await new Promise((resolve) => nextFrame(resolve));
+    await new Promise((resolve) => nextFrame(resolve));
+  };
+};
+
 /** The map's next frame that shows everything it wants to. */
-export const renderComplete = (olMap: OlMap): Promise<void> =>
-  new Promise((resolve) => olMap.once("rendercomplete", () => resolve()));
+export const renderComplete = (olMap: OlMap): Promise<void> => mapEvent(olMap, "rendercomplete");
+
+/**
+ * Holds the page's timers of `ms` until the test runs them: a delay the app waits out, such as the
+ * hover delay, ends when the test says, not when a loaded machine gets round to it.
+ */
+export const holdTimers = (ms: number) => {
+  const held = new Map<number, () => void>();
+  // Below zero, so a held timer's id is never one the browser gave out.
+  let next = -1;
+  const set = vi.spyOn(window, "setTimeout").mockImplementation(((
+    handler: TimerHandler,
+    delay?: number,
+    ...args: Array<unknown>
+  ) => {
+    if (delay !== ms || typeof handler !== "function") return native.set(handler, delay, ...args);
+    const id = next--;
+    held.set(id, () => {
+      handler(...args);
+    });
+    return id;
+  }) as typeof setTimeout);
+  const clear = vi.spyOn(window, "clearTimeout").mockImplementation((id) => {
+    if (typeof id === "number" && held.delete(id)) return;
+    native.clear(id);
+  });
+  onTestFinished(() => {
+    set.mockRestore();
+    clear.mockRestore();
+  });
+  return {
+    pending: (): number => held.size,
+    run: (): void => {
+      const due = [...held.values()];
+      held.clear();
+      for (const run of due) run();
+    },
+  };
+};

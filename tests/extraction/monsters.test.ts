@@ -25,7 +25,7 @@ import {
   vector,
   writeResource,
 } from "../../tools/fixtures/write-resource.ts";
-import { gameWith } from "./helpers.ts";
+import { at, gameWith, handles } from "./helpers.ts";
 
 // An invented layer: wolves of two templates and a bandit at night (A), a disabled encounter of the
 // same tag that spawns a bat through an included tree (B), a bandit camp (C), drowners (D), and
@@ -66,9 +66,6 @@ const guidBytes = (guid: string): Array<number> =>
 const struct = (properties: ReadonlyArray<FixtureProperty>): FixtureValue => ({
   struct: properties,
 });
-const handles = (indices: ReadonlyArray<number>): FixtureValue =>
-  indices.map((chunk) => ({ chunk }));
-const at = (x: number, y: number) => ({ transform: { position: { x, y, z: 0 } } });
 const gameTime = (seconds: number): FixtureValue => struct([prop("m_seconds", "Int32", seconds)]);
 
 const definition = (

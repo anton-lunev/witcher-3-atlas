@@ -414,5 +414,4 @@ export const openRegion = async (url: string): Promise<void> => {
   await settled();
 };
 
-export const param = (name: string): string | null =>
-  new URLSearchParams(location.search).get(name);
+export { param } from "../open-app.ts";

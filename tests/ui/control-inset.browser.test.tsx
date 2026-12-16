@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { cdp, page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { prepare } from "../agent/fixture.ts";
-import { settled } from "../browser.ts";
+import { near, settled } from "../browser.ts";
 import { openApp, openView, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 
@@ -17,12 +17,6 @@ afterEach(async () => {
   restoreUrl();
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
 });
-
-const near = (actual: number, expected: number, label: string) =>
-  expect(
-    Math.abs(actual - expected),
-    `${label}: ${actual} px, not ${expected} px`,
-  ).toBeLessThanOrEqual(0.5);
 
 const textBox = (element: Node) => {
   const range = document.createRange();

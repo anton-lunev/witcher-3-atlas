@@ -5,7 +5,6 @@ import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { agent } from "../../src/agent.ts";
 import { DEFAULT_LOCALE, lootAtom, stringsAtom } from "../../src/data/atlas-data.ts";
 import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
 import { itemDetailsAtom } from "../../src/data/item-details-data.ts";
@@ -32,6 +31,7 @@ import { OpenQuest } from "../../src/quests/open-quest.ts";
 import { Entries } from "../../src/ui/LootEntries.tsx";
 import { ItemLine, ItemTip, ItemTipsProvider, lineContexts } from "../../src/ui/ItemList.tsx";
 import { Q1 } from "../quests/data.ts";
+import { press } from "../agent/bridge.ts";
 
 const SWORD_ICON = "data/items/fixture_sword_64x128.0000000000000000.webp";
 const shards = Array.from(
@@ -422,15 +422,11 @@ test("a line's Where to get it and a diagram's craft lines open the item view an
 test("an agent presses a diagram's crafted line by its own name", async () => {
   const opened: Array<StringId> = [];
   await render(lines(undefined, false, (name) => opened.push(name)));
-  const act = async (ref: string) => {
-    const result = await agent.act({ steps: [{ ref, action: "press" }] });
-    expect(result.ok, result.error?.message).toBe(true);
-  };
-  await act(
+  await press(
     en.catalog.itemIn.replace("{{name}}", "Diagram: Fixture Sword").replace("{{section}}", SECTION),
   );
   await expect.element(page.getByRole("dialog", { name: "Diagram: Fixture Sword" })).toBeVisible();
-  await act(en.items.openLabel.replace("{{name}}", "Fixture Bolt"));
+  await press(en.items.openLabel.replace("{{name}}", "Fixture Bolt"));
   expect(opened).toEqual(["9000707"]);
 });
 
