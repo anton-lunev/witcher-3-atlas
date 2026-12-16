@@ -75,6 +75,7 @@ const browserProject = (
       "ol/interaction/PinchZoom",
       "ol/layer/Group",
       "ol/layer/Layer",
+      "ol/render/canvas",
       "ol/render/canvas/ExecutorGroup",
       "ol/render/Feature",
       "ol/render/canvas/Instruction",

@@ -34,11 +34,13 @@ import {
   setLayerSplitResolution,
   splitResolution,
 } from "../../src/map/features.ts";
+import { GLIDE_MS } from "../../src/map/pin-motion.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import { shownLevelsOf, updateShownLevels, watchShownLevels } from "../../src/map/shown-levels.ts";
 import type { Marker } from "../../src/quests/model.ts";
 import {
   createObjectiveLayer,
+  glidingStarts,
   groupPointsNear,
   nudgeStart,
   restingMark,
@@ -1719,14 +1721,31 @@ test("a pinch reuses a quest start within a step and lands exactly like a fresh 
   view.setResolution(0.9);
   map.renderSync();
   const moving = spot();
+  expect(moving).toBeDefined();
   expect(moving).not.toEqual(initial);
-  view.endInteraction(0);
-  map.renderSync();
-  const canvas = map.getViewport()!.querySelector("canvas")!;
-  const landed = canvas.toDataURL();
-  marks.changed();
-  map.renderSync();
-  expect(canvas.toDataURL() === landed).toBe(true);
+  // Finish the step's glide before release so a pending redraw cannot hide a stale landing.
+  let now = Date.now() + GLIDE_MS;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  try {
+    map.renderSync();
+    view.endInteraction(0);
+    map.renderSync();
+    expect(glidingStarts(marks)?.get(start)).toEqual(moving);
+    const pixels = () => map.getViewport()!.querySelector("canvas")!.toDataURL();
+    const released = pixels();
+    marks.changed();
+    map.renderSync();
+    expect(pixels() === released).toBe(true);
+    now += GLIDE_MS;
+    map.renderSync();
+    const landed = pixels();
+    expect(landed === released).toBe(false);
+    marks.changed();
+    map.renderSync();
+    expect(pixels() === landed).toBe(true);
+  } finally {
+    clock.mockRestore();
+  }
   expect(spot()).not.toEqual(moving);
   expect(startAt(map, map.getPixelFromCoordinate(spot()!))?.start).toBe(start);
 });

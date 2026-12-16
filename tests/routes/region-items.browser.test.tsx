@@ -232,14 +232,17 @@ test("an item line's popover opens the item's sources, keeps the card, and fits 
   await expect.element(card()).toBeVisible();
   // The fit runs after layout and shows every source, the far smith and the chest.
   await expect.poll(itemMap.highlighted).toEqual(expect.arrayContaining([CHEST, FAR]));
-  await expect.poll(() => shows(-230, -230)).toBe(true);
-  expect(shows(30, 30)).toBe(true);
-  // Choosing the same item again, after the map moved away, fits again.
-  map.getView().setCenter([200, 200]);
+  // A move during the flight cuts it short. Wait for both sources at rest on each choice.
+  const fitted = () => !map.getView().getAnimating() && shows(-230, -230) && shows(30, 30);
+  await expect.poll(fitted).toBe(true);
+  // Choosing the same item again, after the map moved back to the link's camera, fits again. At
+  // the fit's zoom a pan alone keeps the far smith in a large window.
+  map.getView().setCenter([30, 30]);
+  map.getView().setResolution(0.25);
   await expect.poll(() => shows(-230, -230)).toBe(false);
   await line.click();
   await where.click();
-  await expect.poll(() => shows(-230, -230)).toBe(true);
+  await expect.poll(fitted).toBe(true);
 });
 
 test("when the herbs file fails, the other sources are still drawn and fitted", async () => {
