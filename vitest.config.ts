@@ -4,30 +4,32 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
+import { BaseSequencer, type TestSpecification } from "vitest/node";
 
 // Headless Chromium hides scrollbars. Only the "scrollbars" project shows them as a user's browser
 // does, since a track takes room from every box that scrolls and the other tests measure without it.
 const SCROLLBARS = "tests/**/scrollbars.browser.test.{ts,tsx}";
-// The first label-placement test depends on a fresh browser tab, even when files run serially.
+// The first label-placement test needs a fresh browser tab, so this file is queued first; a project
+// of its own would also work, but Vitest then halves the main project's pages while it runs.
 const REGION_PINS = "tests/routes/region-pins.browser.test.tsx";
-// Test files share one origin, so a save one file stores shows in every other open file's
-// progress; timing-sensitive long-task tests also need uncontended CPU. These files run alone, one
-// after another, after the rest.
-const SAVES = [
-  "tests/agent/agent.browser.test.tsx",
-  "tests/gwent/checklist.browser.test.tsx",
-  "tests/items/auto-level.browser.test.tsx",
-  "tests/items/gear-for-level.browser.test.tsx",
-  "tests/items/where-else.browser.test.tsx",
+class RegionPinsFirst extends BaseSequencer {
+  override async sort(files: Array<TestSpecification>): Promise<Array<TestSpecification>> {
+    const sorted = await super.sort(files);
+    const first = (spec: TestSpecification) =>
+      spec.moduleId.replaceAll("\\", "/").endsWith(REGION_PINS);
+    return [...sorted.filter(first), ...sorted.filter((spec) => !first(spec))];
+  }
+}
+// Main-thread and frame budgets that miss on a loaded machine; these run alone, one after
+// another, after the rest (about 25 s). Storage needs no such care: see tests/setup/fresh-storage.ts.
+const TIMING = [
   "tests/data/full-size-manifests.browser.test.ts",
-  "tests/monsters/save-monsters.browser.test.tsx",
-  "tests/oracles/navigation.oracle.test.tsx",
-  "tests/routes/region-corner.browser.test.tsx",
-  "tests/saves/character.browser.test.tsx",
-  "tests/saves/folder.browser.test.ts",
-  "tests/saves/player.browser.test.tsx",
-  "tests/saves/save-status.browser.test.tsx",
-  "tests/saves/save-store.browser.test.ts",
+  "tests/map/gl-names.browser.test.ts",
+  "tests/map/gl-pins.browser.test.ts",
+  "tests/map/gl-quests.browser.test.ts",
+  "tests/map/glide-draw.browser.test.ts",
+  "tests/map/pin-motion.browser.test.ts",
+  "tests/quests/objective-layer.browser.test.ts",
 ];
 const browserProject = (
   name: string,
@@ -91,7 +93,7 @@ const browserProject = (
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
   test: {
     name,
-    setupFiles: ["./tests/setup/ui-sdk-strict.ts"],
+    setupFiles: ["./tests/setup/ui-sdk-strict.ts", "./tests/setup/fresh-storage.ts"],
     include,
     exclude,
     ...(alone ? { fileParallelism: false, sequence: { groupOrder: 1 } } : {}),
@@ -109,12 +111,16 @@ export default defineConfig({
   test: {
     // Concurrent cold transforms and Chromium pages can starve even a single hover for seconds.
     ...(availableParallelism() > 8 ? { maxWorkers: 8 } : {}),
+    sequence: { sequencer: RegionPinsFirst },
     projects: [
       {
         resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
         test: {
           name: "unit",
           environment: "node",
+          // No unit file leaves module or global state behind (shuffled order on one worker passed),
+          // so a worker reuses its module graph; imports were 59% of this project's cold time.
+          isolate: false,
           // Oracles runs a second campaign alongside fixedSeeds. Keep it repeatable and replayable.
           env: { ORACLE_SEED: process.env["ORACLE_SEED"] ?? "5307" },
           // The extractor and validator tests take 0.1 to 0.8 s alone, but run beside Chromium
@@ -127,11 +133,10 @@ export default defineConfig({
       browserProject(
         "browser",
         ["tests/**/*.browser.test.{ts,tsx}", "tests/oracles/**/*.oracle.test.tsx"],
-        [SCROLLBARS, REGION_PINS, ...SAVES],
+        [SCROLLBARS, ...TIMING],
         {},
       ),
-      browserProject("pins", [REGION_PINS], [], {}, true),
-      browserProject("saves", SAVES, [], {}, true),
+      browserProject("timing", TIMING, [], {}, true),
       browserProject("scrollbars", [SCROLLBARS], [], { ignoreDefaultArgs: ["--hide-scrollbars"] }),
     ],
   },

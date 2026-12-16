@@ -97,10 +97,14 @@ describe("deferred herbs.json and gwent.json loading", () => {
     expect(requestedUrls(spy)).not.toContain(HERBS_URL);
     expect(requestedUrls(spy)).not.toContain(GWENT_URL);
 
-    // Once idle runs, both prefetch in the background.
-    idle.flush();
-    await expect.poll(() => requestedUrls(spy)).toContain(HERBS_URL);
-    await expect.poll(() => requestedUrls(spy)).toContain(GWENT_URL);
+    // Once idle runs, both prefetch in the background. A loaded run can register one of the two
+    // callbacks after the first flush, so each poll runs whatever idle work is pending.
+    const flushed = () => {
+      idle.flush();
+      return requestedUrls(spy);
+    };
+    await expect.poll(flushed).toContain(HERBS_URL);
+    await expect.poll(flushed).toContain(GWENT_URL);
   });
 
   test("a short touch keeps its pressed state through the next paint without selecting the tab", async () => {

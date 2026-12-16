@@ -305,6 +305,10 @@ test("the picker lists the modes, then the saves by playthrough with their reaso
     .toBeVisible();
   const quick = page.getByRole("option", { name: new RegExp(`^${en.save.kindQuick}`, "u") });
   const earlierSave = page.getByRole("option").last();
+  // The list takes keys once focus is on its option; a loaded run gets there after the click returns.
+  await expect
+    .poll(() => document.activeElement?.closest('[role="listbox"]') ?? null)
+    .not.toBeNull();
   await userEvent.keyboard("{End}");
   await expect.element(earlierSave).toHaveAttribute("data-highlighted");
   await userEvent.keyboard("{Home}");

@@ -13,6 +13,28 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # The Vitest suite is most of the run, so it is split by file across runners that start at once
+  # (docs/performance.md, Test speed). Each shard fails on its own; no merged report is needed.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Installs the pnpm version named in devEngines.packageManager in package.json. It comes
+      # before setup-node, whose pnpm cache runs `pnpm store path`.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Every test runs headless, so the headed Chromium build is not downloaded.
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test --shard=${{ matrix.shard }}/3
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -26,15 +48,13 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # From here to the tests: the `check` script of package.json, one step each so a failure
-      # names its step. A check added there is added here.
+      # From here on: the `check` script of package.json without its tests, which the test job
+      # runs, one step each so a failure names its step. A check added there is added here.
       - run: pnpm run typecheck
       - run: pnpm run lint
       - run: pnpm run format:check
       - run: pnpm run i18n:check
-      # Every test runs headless, so the headed Chromium build is not downloaded.
       - run: pnpm exec playwright install --with-deps --only-shell chromium
-      - run: pnpm test
       - run: pnpm run data:fixtures
       - run: pnpm run build
       - run: node tools/validate-dist.ts

@@ -644,12 +644,17 @@ test("changing the selected item keeps a scrolled list in place", async () => {
   const second = rows.nth(49);
   await expect.element(first).toBeVisible();
   // Playwright scrolls a partially visible second row to the centre before sending its click.
-  first.element().scrollIntoView({ block: "center" });
-  await atRest(first.element());
-  // Chromium replaces offscreen rows' intrinsic heights when the scroll brings them into view.
-  first.element().scrollIntoView({ block: "center" });
-  await first.hover();
   const tab = panel().element().closest(".w3-scroll")!;
+  // Chromium replaces offscreen rows' intrinsic heights when the scroll brings them into view, on a
+  // loaded run also after the next scroll, and a hover over a row that moved scrolls it to the
+  // edge; centre and hover again until the list holds still.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    first.element().scrollIntoView({ block: "center" });
+    await atRest(first.element());
+    await first.hover();
+    await atRest(first.element());
+    if (second.element().getBoundingClientRect().bottom < tab.getBoundingClientRect().bottom) break;
+  }
   expect(second.element().getBoundingClientRect().bottom).toBeLessThan(
     tab.getBoundingClientRect().bottom,
   );

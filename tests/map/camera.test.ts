@@ -1,6 +1,6 @@
 import View from "ol/View";
 import { Projection } from "ol/proj";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { applyCamera, readCamera } from "../../src/map/camera.ts";
 
 const projection = new Projection({
@@ -26,6 +26,9 @@ test("a different camera moves the view", () => {
 
 test("a camera from elsewhere stops a running move, so the move's end does not pull the view back", () => {
   // Node has no frames; the move only has to be running.
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
   vi.stubGlobal("requestAnimationFrame", () => 0);
   vi.stubGlobal("cancelAnimationFrame", () => undefined);
   const view = new View({ projection, center: [0, 0], resolution: 1 });
@@ -33,5 +36,4 @@ test("a camera from elsewhere stops a running move, so the move's end does not p
   applyCamera(view, { x: 100, y: 50, res: 0.5 });
   expect(view.getAnimating()).toBe(false);
   expect(view.getCenter()).toEqual([100, 50]);
-  vi.unstubAllGlobals();
 });

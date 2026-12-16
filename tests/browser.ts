@@ -295,7 +295,10 @@ export const atRest = async (element: Element): Promise<void> => {
   let last = Number.NaN;
   await expect
     .poll(
-      () => {
+      async () => {
+        // A starved renderer can draw no frame in 50 ms, and a slide it has not drawn reads still.
+        await new Promise(requestAnimationFrame);
+        if (!element.isConnected) return false;
         const top = element.getBoundingClientRect().top;
         const still = top === last;
         last = top;

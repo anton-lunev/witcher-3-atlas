@@ -293,8 +293,12 @@ test.each([0, 1, 4])(
   "Copy view survives %i pans after Go inside",
   async (moves) => {
     await visit(room + "&sel=" + DOOR);
+    const atDoor = camera();
     await row(en.feature.goInside).click();
     await expect.element(levels()).toBeVisible();
+    // Go inside flies to the plan, and the URL takes the camera when the flight ends, which on a
+    // loaded run can be after a short pause.
+    await expect.poll(() => camera()).not.toEqual(atDoor);
     await quiet();
     map().element().focus();
     for (let i = 0; i < moves; i++) {
