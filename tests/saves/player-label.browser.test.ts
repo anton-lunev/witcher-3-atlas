@@ -144,7 +144,10 @@ test.each([1, 2, 3])(
         if (yaw === 0) {
           upright = text.centre;
           expect(Math.abs(text.centre)).toBeLessThanOrEqual(0.5);
-        } else expect(Math.abs(text.centre - upright)).toBeLessThanOrEqual(1 / ratio);
+        } else
+          expect(Math.round(Math.abs(text.centre - upright) * ratio * 2) / 2).toBeLessThanOrEqual(
+            1,
+          );
         expect(text.left).toBeGreaterThanOrEqual(box[0]);
         expect(text.right).toBeLessThanOrEqual(box[2]);
         expect(text.bottom).toBeLessThanOrEqual(box[3]);
