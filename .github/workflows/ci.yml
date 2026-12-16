@@ -14,8 +14,11 @@ permissions:
   contents: read
 jobs:
   # The Vitest suite is most of the run, so it is split by measured file time across runners that
-  # start at once (docs/performance.md, Test speed). Each shard fails on its own.
+  # start at once (docs/performance.md, Test speed). Each shard fails on its own. A push to main
+  # skips it: work is merged locally after the full check, so only pull requests and runs started
+  # by hand need it.
   test:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -46,6 +49,9 @@ jobs:
       - run: pnpm run lint
       - run: pnpm run format:check
       - run: pnpm run i18n:check
+      # The node tests are quick and need no browser, so a push to main keeps them.
+      - if: github.event_name == 'push'
+        run: pnpm exec vitest run --project unit
       - run: pnpm run data:fixtures
       - run: pnpm run build
       - run: node tools/validate-dist.ts

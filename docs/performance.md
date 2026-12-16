@@ -520,6 +520,8 @@ For the initial move of 11 service tests, three cold runs of the same 3,925 test
 
 ### CI shards
 
+Since 2026-12-16 the test jobs run on pull requests and on runs started by hand (`gh workflow run CI --ref <branch>`), not on a push to `main`: work reaches `main` through a local merge after the full check, so on `main` the browser suite only repeated it. A push to `main` runs the `check` job, with the node `unit` project added after `i18n:check`, the build and the end-to-end tests. To get fresh measurements for the list below, start a run by hand.
+
 Measured 2026-12-16 on GitHub's `ubuntu-latest` runners (4 vCPU, so Vitest runs 3 workers).
 
 Vitest's own `--shard` sorts files by a hash of their path and gives each shard the same number of files (`BaseSequencer.shard`, `vitest` `dist/chunks/index.6pLw0FLK.js` 7900–7912). It ignores how long a file takes, so on `main` shard 1 drew `gear-for-level` (about 120 s), `agent-entries` and `spacing-scale` together and ran 4.6 min while shard 3 ran 2.4.
