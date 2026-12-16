@@ -286,6 +286,10 @@ test("a press anywhere on a card's row ticks Owned, and the row's pin is its own
   await row("Fixture Hero").getByText("Fixture Hero", { exact: true }).click();
   await expect.element(check).toBeChecked();
   await expect.element(total(1)).toBeVisible();
+  expect(where.element().hasAttribute("aria-current")).toBe(false);
+  await where.click();
+  await expect.poll(() => param("item")).toBe(HERO);
+  await where.click();
   await expect.poll(() => param("item")).toBeNull();
   // A press on the box itself toggles once, not twice through its row.
   await check.click();
@@ -781,6 +785,7 @@ test("while a save is shown, the cards it holds are checked and counted, and man
     await row("Fixture Far Card").getByText("Fixture Far Card", { exact: true }).click();
     await expect.element(far).toBeChecked();
     await expect.element(row("Fixture Far Card")).toHaveAttribute("data-current");
+    await expect.poll(() => param("item")).toBe("9000953");
     await act({ ref: en.gwent.checklist.hideOwned, action: "setChecked", args: [true] });
     await expect.element(far).not.toBeInTheDocument();
     await expect.element(hero).toBeVisible();

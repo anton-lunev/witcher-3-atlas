@@ -302,6 +302,11 @@ test("a region without art has no mirrors", async () => {
     { x: 0, y: 0, res: 8 },
     regionOf(NO_ARTWORK),
   );
-  await quiet();
+  const layerCount = new Promise<number | undefined>((resolve) =>
+    map.once("rendercomplete", (event) => resolve(event.frameState?.layerStatesArray.length)),
+  );
+  map.renderSync();
+  // The mirror is unmanaged, so it would appear in the frame even before its canvas was ready.
+  expect(await layerCount).toBe(0);
   expect(mirrorOf(map)).toBeNull();
 });

@@ -3,10 +3,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { quiet, serve } from "../browser.ts";
+import { serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { FILES, PLACES, param, prepare } from "../agent/fixture.ts";
-import { card, openApp, restoreUrl, showing } from "../open-app.ts";
+import { card, field, openApp, restoreUrl, showing } from "../open-app.ts";
 
 const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
 const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
@@ -60,7 +60,13 @@ afterEach(() => {
 test("a Gwent player who trades at a merchant's pin is found as the merchant, whose card has its Gwent section", async () => {
   await openApp("/fixture-land?x=60&y=-40&res=0.5");
   await expect.element(showing(9, 9)).toBeVisible();
-  await quiet();
+  await field().fill("Innkeeper");
+  const results = page.getByRole("listbox", { name: en.search.results });
+  await expect.element(results).toBeVisible();
+  await expect
+    .element(results.getByRole("option", { name: /^Fixture Innkeeper, Innkeeper/u }))
+    .toBeVisible();
+  expect(results.getByRole("option").elements()).toHaveLength(1);
   const result = await agent.act({
     steps: [{ ref: en.search.label, action: "setValue", args: ["Fixture Innkeeper"] }],
   });
@@ -75,6 +81,4 @@ test("a Gwent player who trades at a merchant's pin is found as the merchant, wh
   await expect
     .element(page.getByText("Also trades here", { exact: false }))
     .not.toBeInTheDocument();
-  // The player's own pin has no result of its own.
-  await expect.poll(() => page.getByRole("option").elements()).toEqual([]);
 });
