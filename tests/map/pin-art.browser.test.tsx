@@ -74,8 +74,7 @@ const answerImages = (fails: (url: string) => boolean): Array<string> => {
   return requested;
 };
 
-// Every set waits on several fetches and picture decodes, 0.1 s a set alone, which a loaded test
-// run stretches, over a test's three sets, past the default 5 s.
+// A loaded run can stretch three sets of fetches and picture decodes past the browser test timeout.
 vi.setConfig({ testTimeout: 30_000 });
 
 const registry = AtomRegistry.make();

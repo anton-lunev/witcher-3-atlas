@@ -1,15 +1,33 @@
-import { beforeEach, expect } from "vitest";
+import { aroundEach, expect, TestRunner } from "vitest";
 
-// expect.element waits until the test's own timeout, but expect.poll gave up after 1 s: a speed
-// check that only the timing project means to make (docs/performance.md, Test speed).
-let deadline = Number.POSITIVE_INFINITY;
-beforeEach(({ task }) => {
-  deadline = performance.now() + task.timeout;
-});
-const poll = expect.poll;
-// A poll ends just before the test would, so a state that never comes fails with its own message.
-expect.poll = (actual, options) =>
-  poll(actual, {
-    ...options,
-    timeout: options?.timeout ?? Math.max(1_000, deadline - performance.now() - 250),
+const now = performance.now.bind(performance);
+let deadline: number | undefined;
+
+// Vitest times each hook separately. With stack order these run last before the test body and
+// first after it, including on retries. Hooks keep their own poll settings.
+aroundEach(async (run, { task }, suite) => {
+  if (task.concurrent || task.timeout <= 0 || !Number.isFinite(task.timeout)) return run();
+  const hooks = TestRunner.getSuiteHooks(suite);
+  hooks.beforeEach.push(() => {
+    deadline = now() + task.timeout;
   });
+  hooks.afterEach.push(() => {
+    deadline = undefined;
+  });
+  try {
+    await run();
+  } finally {
+    hooks.beforeEach.pop();
+    hooks.afterEach.pop();
+    deadline = undefined;
+  }
+});
+
+const poll = expect.poll;
+expect.poll = (actual, options) => {
+  if (deadline === undefined) return poll(actual, options);
+  // Leave time for the assertion's error before Vitest reports a generic test timeout.
+  const remaining = Math.floor(deadline - now());
+  if (options?.timeout !== undefined && options.timeout < remaining) return poll(actual, options);
+  return poll(actual, { ...options, timeout: Math.max(1, remaining - 250) });
+};

@@ -621,7 +621,6 @@ describe.each([
       // Measured once the sheet has stopped: an easing sheet reads a hair under 44 px.
       await atRest();
     }
-    await quiet();
     const panel = filtersPanel().element();
     const controls = [
       openSearch().element(),

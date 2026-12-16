@@ -145,11 +145,13 @@ async function holdLock(page: Page) {
   );
 }
 
-const othersQueued = (page: Page) =>
+const onlyOurTabQueued = (page: Page) =>
   page.evaluate(async (key) => {
     const { held, pending } = await navigator.locks.query();
     const own = held?.find((lock) => lock.name === key)?.clientId;
-    return (pending ?? []).some((lock) => lock.name === key && lock.clientId !== own);
+    return (
+      own !== undefined && pending?.every((lock) => lock.name !== key || lock.clientId === own)
+    );
   }, KEY);
 
 test("a mark survives closing its tab before the progress lock is granted", async ({
@@ -164,7 +166,7 @@ test("a mark survives closing its tab before the progress lock is granted", asyn
   await other.close();
   // close() returns before Chromium drops the closed tab's lock request: on a busy machine that
   // takes seconds, and a release before then grants the lock to the closed tab until it goes.
-  await expect.poll(() => othersQueued(page), { timeout: 0 }).toBe(false);
+  await expect.poll(() => onlyOurTabQueued(page), { timeout: 0 }).toBe(true);
   expect(await stored(page)).toBeNull();
   await page.evaluate(() => window.dispatchEvent(new Event("release-progress-test-lock")));
   await expect(quest(page)).toBeChecked();
