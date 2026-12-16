@@ -132,6 +132,7 @@ test.each([1, 2, 3])(
     // The tip turned straight down reaches 22 px.
     expect(lowest).toBeCloseTo(22, 0);
     for (const label of [en.save.playerMarker, ru.save.playerMarker, "Игрок Игрок Игрок"]) {
+      let upright = 0;
       for (const yaw of [0, 90, 180]) {
         map.getView().setRotation((yaw * Math.PI) / 180);
         setPlayer(layer, { x: 0, y: 0, yaw }, blank, label);
@@ -139,7 +140,11 @@ test.each([1, 2, 3])(
         const box = playerBox(layer.getSource()!.getFeatures()[0]!)!;
         expect(text.top - lowest).toBeGreaterThanOrEqual(1.5);
         expect(text.top - lowest).toBeLessThanOrEqual(2.5);
-        expect(Math.abs(text.centre)).toBeLessThanOrEqual(0.5);
+        // A turned map draws the text rotated, up to a device pixel off the upright text (docs/ui.md §6.26).
+        if (yaw === 0) {
+          upright = text.centre;
+          expect(Math.abs(text.centre)).toBeLessThanOrEqual(0.5);
+        } else expect(Math.abs(text.centre - upright)).toBeLessThanOrEqual(1 / ratio);
         expect(text.left).toBeGreaterThanOrEqual(box[0]);
         expect(text.right).toBeLessThanOrEqual(box[2]);
         expect(text.bottom).toBeLessThanOrEqual(box[3]);
