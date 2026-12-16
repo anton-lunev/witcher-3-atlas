@@ -20,6 +20,7 @@ import {
   use,
   useDeferredValue,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -373,6 +374,19 @@ export function SearchBox({
     ],
   }));
   const shownRows = groups.flatMap(({ rows }) => rows.map(({ row }) => row));
+  // A key can reach the field before the results answer its text, from a fast typist or on a busy
+  // machine. An Enter then waits for them and takes their first result, as it would have.
+  const answered = query === deferredQuery && matched !== undefined;
+  const enterWaits = useRef(false);
+  const chooseWaiting = useEffectEvent(() => {
+    if (!enterWaits.current) return;
+    enterWaits.current = false;
+    const first = shownRows[0];
+    if (first !== undefined) choose(first);
+  });
+  useEffect(() => {
+    if (answered) chooseWaiting();
+  }, [answered]);
   // What the lists reach: a group's rows past the limit are only counted in its note.
   const count = results.reduce((sum, [, , rows]) => sum + Math.min(rows.length, EXPANDED_LIMIT), 0);
   const shown = open && groups.length > 0 && typed;
@@ -593,6 +607,7 @@ export function SearchBox({
           else void loadIndex().then((loaded) => agentChoice(text, loaded));
           return;
         }
+        enterWaits.current = false;
         setQuery(text);
         setExpanded([]);
       }}
@@ -644,11 +659,17 @@ export function SearchBox({
             setStatusDismissed(false);
           }}
           onBlur={() => {
+            enterWaits.current = false;
             setStatusDismissed(true);
             setOpen(false);
           }}
           onKeyDown={(event) => {
+            if (event.key === "Enter" && typed && !answered) {
+              enterWaits.current = true;
+              return;
+            }
             if (!isDismissKey(event.nativeEvent)) return;
+            enterWaits.current = false;
             if (query === "" && !shown) return;
             event.stopPropagation();
             setQuery("");
