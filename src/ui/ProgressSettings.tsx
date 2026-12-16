@@ -133,13 +133,10 @@ function ProgressDialog({
     file: File,
     replace: boolean,
     write: NonNullable<typeof edit>,
-  ): Promise<void> => {
+  ): Promise<ImportStatus> => {
     try {
       const incoming = decodeProgressFile(await file.text());
-      if (incoming === undefined) {
-        setStatus({ kind: "invalid" });
-        return;
-      }
+      if (incoming === undefined) return { kind: "invalid" };
       const result = await validate(incoming);
       // Each source takes its own half of the file; neither touches the other source. The save,
       // the larger write, goes first, and a marks write that fails puts the saves and the pin back.
@@ -163,19 +160,18 @@ function ProgressDialog({
       }
       if (!written) {
         await putBack();
-        setStatus({ kind: "unavailable" });
-        return;
+        return { kind: "unavailable" };
       }
       setFiles([]);
-      setStatus({
+      return {
         kind: "imported",
         imported: result.imported,
         skipped: result.skipped,
         skippedCount: result.skippedCount,
         differentBuild: atlasBuild !== undefined && incoming.atlasBuild !== atlasBuild,
-      });
+      };
     } catch {
-      setStatus({ kind: "unavailable" });
+      return { kind: "unavailable" };
     }
   };
   const importFile = async (replace: boolean): Promise<void> => {
@@ -186,7 +182,10 @@ function ProgressDialog({
     }
     setPending(true);
     setStatus(undefined);
-    await applyImport(file, replace, edit).finally(() => setPending(false));
+    const next = await applyImport(file, replace, edit);
+    // One commit: the result never shows while Close is still disabled.
+    setPending(false);
+    setStatus(next);
   };
   const clear = async (): Promise<void> => {
     if (!resettable || pending) return;
