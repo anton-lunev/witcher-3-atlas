@@ -35,7 +35,7 @@ import {
   splitResolution,
 } from "../../src/map/features.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
-import { watchShownLevels } from "../../src/map/shown-levels.ts";
+import { shownLevelsOf, updateShownLevels, watchShownLevels } from "../../src/map/shown-levels.ts";
 import type { Marker } from "../../src/quests/model.ts";
 import {
   createObjectiveLayer,
@@ -1244,13 +1244,7 @@ test.each([
     const house = Schema.decodeSync(InteriorId)("house");
     const drawnAt = (resolution: number) => new Map(resolution <= 0.5 ? [[house, 1]] : []);
     const heard: Array<ReadonlyMap<InteriorId, number>> = [];
-    onTestFinished(
-      watchShownLevels(
-        map,
-        () => drawnAt(map.getView().getResolution()!),
-        (shown) => heard.push(shown),
-      ),
-    );
+    onTestFinished(watchShownLevels(map, drawnAt, (shown) => heard.push(shown)));
     await settled(map);
     expect([groups(layer), marks.getSource()!.getFeatures().length]).toEqual([["a", "l", "u"], 1]);
     const source = layer.getSource()!;
@@ -1291,6 +1285,36 @@ test.each([
     expect(heard).toEqual([new Map([[house, 1]])]);
   },
 );
+
+test("an indoor update during a pinch cannot leave the wrong level when it returns to its start", async () => {
+  const { map, layer } = await mount(DEFAULT, [feature("u", "NoticeBoard", 0, 0)]);
+  const house = Schema.decodeSync(InteriorId)("house");
+  const view = map.getView();
+  const original = view.getResolution()!;
+  setLayerIndoor(layer, {
+    levelOf: () => ({ ...HOUSE_AT, level: 1, number: 2, place: "above" }),
+    shown: new Map(),
+  });
+  const changed = vi.fn();
+  onTestFinished(
+    watchShownLevels(
+      map,
+      (resolution) => new Map(resolution < original ? [[house, 0]] : []),
+      changed,
+    ),
+  );
+  map.renderSync();
+  view.beginInteraction();
+  view.setResolution(original / 2);
+  updateShownLevels(map);
+  map.renderSync();
+  view.setResolution(original);
+  view.endInteraction(0);
+  map.renderSync();
+  expect(shownLevelsOf(map).size).toBe(0);
+  expect(groups(layer)).toEqual(["u"]);
+  expect(changed).toHaveBeenLastCalledWith(new Map());
+});
 
 test("changing the pin list updates group membership and order", async () => {
   const { layer, redraw } = await mount(DEFAULT, WITH_STACK);
@@ -1646,6 +1670,32 @@ test("the starts' grid of groups finds exactly the groups the pin index finds", 
     }
   }
   expect(compared).toBeGreaterThan(1000);
+});
+
+test("the nudge grid follows an empty step, new groups and a layer toggled back on", async () => {
+  const { map, layer } = await mount(DEFAULT, []);
+  const marks = createObjectiveLayer([questStart(-128, 0)], await pinArtSet(["QuestAvailable"]));
+  map.addLayer(marks);
+  const at = [-128, 0];
+  const pins = ["a", "b"].map((id) => feature(id, "NoticeBoard", -128, 0));
+  const check = (grouped: boolean) => {
+    map.renderSync();
+    expect(groupPointsNear(marks, at, 1, 30)).toEqual(grouped ? [at] : []);
+    const spot = nudgeStart(marks, startAtX(marks, -128), 1);
+    if (grouped) expect(spot?.[0]).toBeLessThan(-128);
+    else expect(spot).toBeUndefined();
+  };
+  check(false);
+  setLayerFeatures(layer, pins);
+  check(true);
+  layer.setVisible(false);
+  check(false);
+  layer.setVisible(true);
+  check(true);
+  setLayerFeatures(layer, pins.slice(0, 1));
+  check(false);
+  setLayerFeatures(layer, pins);
+  check(true);
 });
 
 test("a pinch reuses a quest start within a step and lands exactly like a fresh draw", async () => {

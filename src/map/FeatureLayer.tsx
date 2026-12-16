@@ -7,7 +7,6 @@ import { filtersAtom, groupPinsAtom, type Filters } from "../state/preferences.t
 import { progressAtom } from "../state/progress-storage.ts";
 import {
   createFeatureLayer,
-  pinArtLoaded,
   refreshLayerTokens,
   setLayerArt,
   setLayerFilters,
@@ -39,11 +38,8 @@ export function FeatureLayer(props: {
   readonly labels: ReadonlyMap<FeatureId, string>;
   readonly forceGrouping?: boolean;
   readonly placeNames?: boolean;
-  // The levels drawn come from the map as each frame at rest starts (shown-levels.ts).
   readonly indoor: Pick<IndoorPins, "levelOf">;
   readonly regionPins?: ReadonlyArray<Feature>;
-  // Where the layer stacks among the pin layers. "highlight": pins a view asks for, drawn over the
-  // other pins, which dim while this layer is on the map.
   readonly stack: PinStack;
 }): null {
   const map = useMap();
@@ -114,7 +110,7 @@ export function FeatureLayer(props: {
   }, [layer, props.selected, props.features]);
   useEffect(() => {
     setLayerArt(layer, props.art);
-    return props.art?.onImageLoad?.((image) => pinArtLoaded(layer, image));
+    return props.art?.onImageLoad?.(() => layer.changed());
   }, [layer, props.art]);
   const { labels } = props;
   useEffect(() => {

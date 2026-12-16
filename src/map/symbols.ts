@@ -64,9 +64,10 @@ const SELECTED_Z = 1;
 // docs/ui.md section 7.2: a hovered pin shows the selection glow at this strength.
 export const HOVER_GLOW_OPACITY = 0.5;
 
-// The styles that draw a group's count, which a glide's landing cross-fades (docs/ui.md 7.2).
-const COUNT_STYLES = new WeakSet<Style>();
+// A count disc replaces the whole pin, so its fade needs the incoming icons behind it.
+const COUNT_STYLES = new WeakMap<Style, "disc" | "label">();
 export const carriesCount = (style: Style): boolean => COUNT_STYLES.has(style);
+export const isCountDisc = (style: Style): boolean => COUNT_STYLES.get(style) === "disc";
 
 const fontOf = (size: number, tokens: MapTokens): string =>
   `400 ${size * tokens.fontScale}px ${tokens.font}`;
@@ -470,8 +471,8 @@ export class PinStyles {
           pinType === undefined ? undefined : this.symbolStyles(pinType, selected, hovered, found);
         if (symbol === undefined || base === undefined) {
           const badge = this.badgeStyles(this.badge(count), selected, hovered, found);
-          const [disc] = (Array.isArray(badge) ? badge : [badge]).slice(-1);
-          if (disc !== undefined) COUNT_STYLES.add(disc);
+          const disc = Array.isArray(badge) ? badge.at(-1) : badge;
+          if (disc !== undefined) COUNT_STYLES.set(disc, "disc");
           return this.withTick(badge, undefined, selected || hovered, found);
         }
         const above = countBoxAbove(symbol.viewBox[1], this.pixelRatio);
@@ -481,7 +482,7 @@ export class PinStyles {
           countSprite(above, text, this.tokens, this.pixelRatio),
           selected || hovered,
         );
-        COUNT_STYLES.add(label);
+        COUNT_STYLES.set(label, "label");
         return [...(Array.isArray(ticked) ? ticked : [ticked]), label];
       },
     );

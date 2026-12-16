@@ -89,10 +89,13 @@ interface Build extends Parts {
   buffer: GpuBuffer | undefined;
 }
 
+// A held clock survives a rebuild so a second slow frame cannot postpone the same start again.
+type Clock = number | "held" | undefined;
+
 interface Group {
   readonly direction: "in" | "out";
   alpha: number;
-  last: number | undefined;
+  last: Clock;
   readonly parts: Parts;
   readonly sprites: GpuBuffer;
   readonly circles: GpuBuffer | undefined;
@@ -105,7 +108,7 @@ interface Glide {
   readonly from: ReadonlyMap<string, Spot>;
   readonly to: ReadonlyMap<string, Spot>;
   buffer: GpuBuffer | undefined;
-  start: number | undefined;
+  start: Clock;
   t: number;
 }
 
@@ -120,7 +123,6 @@ interface Entry {
   drawn: Build | undefined;
   groups: Array<Group>;
   glide: Glide | undefined;
-  // A build was shown in this frame (LATE_MS).
   fresh: boolean;
   // The drawn build's circles less those fading in, and the mask that hides its sprites fading in.
   steady: GpuBuffer | undefined;
@@ -937,8 +939,9 @@ export class GlQuestLayer extends Layer {
         ? 1
         : still
           ? 0
-          : Math.max(0, time - (group.last ?? time)) / QUEST_FADE_MS;
-      group.last = still || (held && group.last === undefined) ? undefined : time;
+          : Math.max(0, time - (typeof group.last === "number" ? group.last : time)) /
+            QUEST_FADE_MS;
+      group.last = still ? undefined : held && group.last === undefined ? "held" : time;
       group.alpha =
         group.direction === "in"
           ? Math.min(1, group.alpha + step)
@@ -952,12 +955,9 @@ export class GlQuestLayer extends Layer {
     if (kept.length !== entry.groups.length) entry.groups = kept;
     const glide = entry.glide;
     if (glide !== undefined) {
-      if (!held) glide.start ??= time;
-      const progress = reduced
-        ? 1
-        : glide.start === undefined
-          ? 0
-          : (time - glide.start) / GLIDE_MS;
+      if (typeof glide.start !== "number")
+        glide.start = held && glide.start === undefined ? "held" : time;
+      const progress = reduced ? 1 : glide.start === "held" ? 0 : (time - glide.start) / GLIDE_MS;
       glide.t = easeOut(Math.min(1, Math.max(0, progress)));
       if (progress >= 1) {
         this.#free(glide.buffer);

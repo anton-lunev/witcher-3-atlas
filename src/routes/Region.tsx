@@ -1140,7 +1140,6 @@ function RegionPage(): ReactNode {
   const shownPin = (pin: Feature, pinFilters: Filters) =>
     isVisible(pin, pinFilters) &&
     !(filters.hideFound === true && found(progress, featureKey(pin.id)));
-  // The quest layer hides marks on levels not drawn (shown-levels.ts); the count does the same.
   const markerLevels = { levelOf: (floor: FloorId) => indoorAt(index, floor), quest: search.quest };
   const drawnOn = (shown: ReadonlyMap<InteriorId, number>) => ({
     visible:

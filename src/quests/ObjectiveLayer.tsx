@@ -23,7 +23,6 @@ const NONE: ReadonlyArray<string> = [];
 
 export function ObjectiveLayer(props: {
   readonly markers: ReadonlyArray<Marker>;
-  // A marker on a level the map does not draw waits until it does (src/map/shown-levels.ts).
   readonly levels: MarkerLevels;
   // The quest whose start pin was chosen on the map.
   readonly chosen?: QuestId | undefined;

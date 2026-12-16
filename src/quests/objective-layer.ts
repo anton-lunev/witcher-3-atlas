@@ -510,8 +510,6 @@ export function refreshObjectiveTokens(layer: VectorLayer<VectorSource>): void {
   layer.changed();
 }
 
-// How the region's markers follow the indoor levels: the floor's level, and the quest whose
-// markers show on every level (docs/ui.md, 6.17).
 export interface MarkerLevels {
   readonly levelOf: (floor: FloorId) => IndoorAt | undefined;
   readonly quest: QuestId | undefined;
@@ -522,7 +520,6 @@ const regionMarkers = new WeakMap<
 >();
 const shownLevels = new WeakMap<VectorLayer<VectorSource>, ReadonlyMap<string, number>>();
 
-// With `levels`, the markers on a level the map does not draw wait until it does.
 export function setObjectiveMarkers(
   layer: VectorLayer<VectorSource>,
   markers: ReadonlyArray<Marker>,
@@ -540,8 +537,6 @@ export function setObjectiveMarkers(
   );
 }
 
-// The levels a frame draws, set as it starts (src/map/shown-levels.ts), so the markers of a level
-// show in the same frame as its plan and pins.
 export function setObjectiveShownLevels(
   layer: BaseLayer,
   shown: ReadonlyMap<string, number>,
@@ -964,7 +959,6 @@ function placementOf(
   };
 }
 
-// Only a group of two or more pins moves a start aside; its ink box is read once per regrouping.
 interface GroupSpot {
   readonly x: number;
   readonly y: number;
@@ -972,9 +966,7 @@ interface GroupSpot {
   obstacle: Obstacle | undefined;
 }
 
-// The groups of one pin layer in square cells, made in one pass per regrouping and nudge step, so a
-// start looks only in the cells its search box touches (docs/performance.md, Zoom against the
-// prototype).
+// Index just the groups so a dense layer's single pins cost one scan per regrouping.
 interface GroupGrid {
   readonly cell: number;
   readonly cells: Map<number, Map<number, Array<GroupSpot>>>;
@@ -1033,7 +1025,6 @@ function groupGrid(pins: BaseLayer, key: string, resolution: number): GroupGrid 
   return grid;
 }
 
-// The groups whose points lie in the box `pinsNear` searches, compared as its tree compares them.
 function groupsNear(
   { pinLayers, key }: NudgeFrame,
   at: Coordinate,
@@ -1063,8 +1054,6 @@ function groupsNear(
   return found;
 }
 
-// The points of the groups of two or more pins that a mark at `at`, reaching `reach` CSS px, may
-// cover.
 export function groupPointsNear(
   layer: VectorLayer<VectorSource>,
   at: Coordinate,
@@ -1116,7 +1105,6 @@ function nudgedPoint(
   const own = standingOf(layer, feature, resolution, frame, key);
   if (own.placement === undefined || !own.onGroup) return undefined;
   const { reach, right, pointAt, offset, covers } = own.placement;
-  // The farthest left the obstacles covering the mark at `shift` push it, `most` at most.
   const passing = (obstacles: ReadonlyArray<Obstacle>, shift: number, most: number) => {
     let left = most;
     for (const obstacle of obstacles)

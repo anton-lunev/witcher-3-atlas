@@ -28,19 +28,12 @@ import { PANEL_GLASS } from "../ui/classes.ts";
 import { coveredRoom, flyInside, openMiddle } from "./go-inside.ts";
 import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
 import { levelWords } from "./level-words.ts";
-import {
-  BUILDING_MAX_RESOLUTION,
-  CAVE_MAX_RESOLUTION,
-  createIndoorOverlay,
-  drawnAt,
-  hiddenUnderTown,
-} from "./overlay.ts";
+import { createIndoorOverlay, drawnAt, hiddenUnderTown } from "./overlay.ts";
 import {
   findPlan,
   indoorAt,
   type IndoorAt,
   levelFloors,
-  isBuilding,
   nearestLevel,
   planAt,
   planExtent,
@@ -48,21 +41,16 @@ import {
   type Plan,
 } from "./plans.ts";
 
-// Which plans a zoom draws: buildings and caves by their thresholds, but a cave under a settlement
-// only when chosen, that is when the URL's floor is in it. With indoor maps off only the chosen plan
-// is drawn, the one "Go inside" asked for (docs/ui.md, 6.17). A plan the player deselected away
-// stays hidden, though the zoom would draw it, until the view leaves it (Ruling: a plan follows its
-// selection).
+// The overlay applies its own zoom limits during a gesture. Pins wait for the landing.
 function drawnBy(
   index: InteriorIndex,
   chosen: Plan | undefined,
-  caves: boolean,
-  buildings: boolean,
   on: boolean,
   hidden: Plan | undefined,
+  resolution?: number,
 ): (plan: Plan) => boolean {
   return (plan) =>
-    (isBuilding(plan) ? buildings : caves) &&
+    (resolution === undefined || drawnAt(plan, resolution)) &&
     (plan === chosen || (on && plan !== hidden && !hiddenUnderTown(index, plan, chosen)));
 }
 
@@ -86,9 +74,6 @@ function levelIn(plan: Plan, chosen: Plan | undefined, floor: FloorId | undefine
   return plan === chosen && floor !== undefined ? nearestLevel(plan, floor) : 0;
 }
 
-// What the view shows of the plans: the one in focus, and which kinds are drawn at its zoom. A
-// string, so the snapshot compares by value.
-// The level drawn of each plan `drawn` keeps.
 const levelsOf = (
   plans: ReadonlyArray<Plan>,
   drawn: (plan: Plan) => boolean,
@@ -99,36 +84,24 @@ const levelsOf = (
     plans.flatMap((plan) => (drawn(plan) ? [[plan.id, levelIn(plan, asked, floor)]] : [])),
   );
 
-function viewSnapshot(
+function focusedPlan(
   map: OlMap,
   index: InteriorIndex,
   chosen: Plan | undefined,
   on: boolean,
   hidden: Plan | undefined,
-): string {
+): InteriorId | undefined {
   const view = map.getView();
   const [x, y] = view.getCenter() ?? [];
   const resolution = view.getResolution();
-  if (x === undefined || y === undefined || resolution === undefined) return "";
-  if (!on && chosen === undefined) return "";
-  const caves = resolution <= CAVE_MAX_RESOLUTION;
-  const buildings = resolution <= BUILDING_MAX_RESOLUTION;
-  const drawn = drawnBy(index, chosen, caves, buildings, on, hidden);
+  if (x === undefined || y === undefined || resolution === undefined) return undefined;
+  if (!on && chosen === undefined) return undefined;
+  const drawn = drawnBy(index, chosen, on, hidden, resolution);
   // The chosen plan keeps the focus while it holds the view; so a chosen settlement cave stays in
   // focus over the houses above it.
   const kept = chosen !== undefined && drawn(chosen) && holdsView(map, chosen);
   const focus = kept ? chosen : planAt(plansOf(index), { x, y }, drawn);
-  return JSON.stringify([focus?.id ?? null, caves, buildings]);
-}
-
-function parseSnapshot(snapshot: string): {
-  readonly focusId: InteriorId | undefined;
-  readonly caves: boolean;
-  readonly buildings: boolean;
-} {
-  if (snapshot === "") return { focusId: undefined, caves: false, buildings: false };
-  const [focusId, caves, buildings] = JSON.parse(snapshot) as [InteriorId | null, boolean, boolean];
-  return { focusId: focusId ?? undefined, caves, buildings };
+  return focus?.id;
 }
 
 // Indoor maps the way a street map shows them: zoomed in, each plan is drawn in place, one level at
@@ -169,18 +142,17 @@ export function IndoorMaps(props: {
   const asked = search.floor === undefined ? undefined : findPlan(index, search.floor);
   const hiddenFloor = historyState?.hiddenFloor;
   const hidden = hiddenFloor === undefined ? undefined : findPlan(index, hiddenFloor);
-  const snapshot = useSyncExternalStore(
+  const focusId = useSyncExternalStore(
     (changed) => {
       map.on("moveend", changed);
       return () => map.un("moveend", changed);
     },
-    () => viewSnapshot(map, index, asked, on, hidden),
+    () => focusedPlan(map, index, asked, on, hidden),
   );
   const [, recheck] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
     recheck();
   }, [props.panels]);
-  const { focusId } = parseSnapshot(snapshot);
   const focus = focusId === undefined ? undefined : plans.find(({ id }) => id === focusId);
   const lastFocus = useRef(focusId);
   const level = focus === undefined ? 0 : levelIn(focus, asked, search.floor);
@@ -193,23 +165,18 @@ export function IndoorMaps(props: {
   }, [map, overlay]);
 
   const floor = search.floor;
-  // The pins and quest marks hide by the plans drawn at rest, worked out as the frame a view
-  // settles in starts (src/map/shown-levels.ts).
-  const levelsNow = useEffectEvent(() => {
-    const now = parseSnapshot(viewSnapshot(map, index, asked, on, hidden));
-    return levelsOf(
-      plans,
-      drawnBy(index, asked, now.caves, now.buildings, on, hidden),
-      asked,
-      floor,
-    );
-  });
-  useEffect(() => watchShownLevels(map, () => levelsNow(), setShownLevels), [map, setShownLevels]);
+  const levelsNow = useEffectEvent((resolution: number) =>
+    levelsOf(plans, drawnBy(index, asked, on, hidden, resolution), asked, floor),
+  );
+  useEffect(
+    () => watchShownLevels(map, (resolution) => levelsNow(resolution), setShownLevels),
+    [map, setShownLevels],
+  );
   useEffect(() => {
     // The overlay gets every plan it may draw and applies the zoom limits on each frame, so a plan
     // appears during a zoom, not after it.
     overlay.show(
-      levelsOf(plans, drawnBy(index, asked, true, true, on, hidden), asked, floor),
+      levelsOf(plans, drawnBy(index, asked, on, hidden), asked, floor),
       focus?.id,
       asked?.id,
     );
@@ -236,7 +203,7 @@ export function IndoorMaps(props: {
   // A view animation ends in one moveend, which is the fly's landing whether or not it changed plan.
   // A selected pin's floor stays while the pin is selected.
   const forgetStaleFloor = useEffectEvent(() => {
-    const now = parseSnapshot(viewSnapshot(map, index, asked, on, hidden)).focusId;
+    const now = focusedPlan(map, index, asked, on, hidden);
     const was = lastFocus.current;
     lastFocus.current = now;
     if (flying.current) {

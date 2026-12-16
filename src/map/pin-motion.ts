@@ -18,7 +18,6 @@ interface Glide {
   readonly feature: Feature;
   readonly from: Coordinate;
   readonly to: Coordinate;
-  // The one cluster its pins left, whose count it cross-fades from on the GL layer.
   readonly was?: Feature;
 }
 
@@ -111,7 +110,7 @@ export function* planGlidesGradually<Pin>(
         (old.cluster === cluster || pinsOf(old.cluster).length === 1)
       )
         continue;
-      glides.push({ feature: cluster, from, to });
+      glides.push({ feature: cluster, from, to, was: old.cluster });
       hidden.add(cluster);
       continue;
     }

@@ -28,9 +28,21 @@ export interface MapArt {
   readonly symbols: ReadonlyMap<string, MapSymbol>;
   readonly images: ReadonlyMap<string, HTMLImageElement | HTMLCanvasElement>;
   readonly loadImage?: (id: string) => HTMLCanvasElement | undefined;
-  readonly onImageLoad?: (redraw: (image: HTMLCanvasElement) => void) => () => void;
+  readonly onImageLoad?: (redraw: () => void) => () => void;
   readonly glow: { readonly picture: PinPicture; readonly image: HTMLImageElement } | undefined;
 }
+
+let artEpoch = 0;
+const artEpochs = new WeakMap<HTMLCanvasElement, number>();
+
+// A portrait can finish while its layer is off. Its atlas slots outlive the layer's listeners.
+export function pinArtLoaded(image: HTMLCanvasElement): void {
+  artEpoch += 1;
+  artEpochs.set(image, artEpoch);
+}
+
+export const pinArtEpoch = (): number => artEpoch;
+export const canvasArtEpoch = (image: HTMLCanvasElement): number => artEpochs.get(image) ?? 0;
 
 export interface PinArtSet extends MapArt {
   readonly symbols: ReadonlyMap<string, PinArt>;

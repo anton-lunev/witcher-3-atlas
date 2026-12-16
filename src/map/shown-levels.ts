@@ -5,23 +5,19 @@ import { setObjectiveShownLevels } from "../quests/objective-layer.ts";
 import { setLayerShownLevels } from "./features.ts";
 import { OBJECTIVE_OVERLAY, PIN_OVERLAY } from "./layer-order.ts";
 
-// The level drawn of each indoor plan the map draws. They are set as a frame at rest starts, before
-// its layers draw, so the frame a zoom lands in shows the new levels with the new zoom, and the pins
-// group once in it. The region page does not render again for them.
 export type ShownLevels = ReadonlyMap<InteriorId, number>;
 
 const NONE: ShownLevels = new Map();
 
 interface Watch {
-  readonly compute: () => ShownLevels;
+  readonly compute: (resolution: number) => ShownLevels;
   readonly changed: (shown: ShownLevels) => void;
 }
 
 interface State {
   shown: ShownLevels;
   watch: Watch | undefined;
-  // The view the levels were last worked out for.
-  view: string;
+  resolution: number | undefined;
 }
 
 const states = new WeakMap<OlMap, State>();
@@ -29,7 +25,7 @@ const states = new WeakMap<OlMap, State>();
 function stateOf(map: OlMap): State {
   let state = states.get(map);
   if (state === undefined) {
-    state = { shown: NONE, watch: undefined, view: "" };
+    state = { shown: NONE, watch: undefined, resolution: undefined };
     states.set(map, state);
   }
   return state;
@@ -52,25 +48,24 @@ function apply(map: OlMap, next: ShownLevels): void {
   state.watch?.changed(next);
 }
 
-// `compute` works the levels out from the view as it is; `changed` hears each new set.
+// OpenLayers fires moveend after drawing. Precompose lets the landing regroup just once.
 export function watchShownLevels(
   map: OlMap,
-  compute: () => ShownLevels,
+  compute: Watch["compute"],
   changed: (shown: ShownLevels) => void,
 ): () => void {
   const state = stateOf(map);
   state.watch = { compute, changed };
-  state.view = "";
+  state.resolution = undefined;
   const key = map.on("precompose", (event) => {
     const frame = event.frameState;
     if (frame === null || frame === undefined) return;
     const [animating = 0, interacting = 0] = frame.viewHints;
     if (animating > 0 || interacting > 0) return;
-    const { center, resolution, rotation } = frame.viewState;
-    const view = `${resolution},${center.join(",")},${rotation},${frame.size.join(",")}`;
-    if (view === state.view) return;
-    state.view = view;
-    apply(map, compute());
+    const { resolution } = frame.viewState;
+    if (resolution === state.resolution) return;
+    state.resolution = resolution;
+    apply(map, compute(resolution));
   });
   return () => {
     unByKey(key);
@@ -79,10 +74,11 @@ export function watchShownLevels(
   };
 }
 
-// For a change the view does not make, such as the floor in the URL or indoor maps turned off.
 export function updateShownLevels(map: OlMap): void {
-  const { watch } = stateOf(map);
-  if (watch === undefined) return;
-  apply(map, watch.compute());
+  const state = stateOf(map);
+  if (state.watch === undefined) return;
+  // A mid-gesture change can sample a different zoom and land back at the last resting view.
+  state.resolution = map.getView().getResolution();
+  apply(map, state.watch.compute(state.resolution ?? Infinity));
   map.render();
 }

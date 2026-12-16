@@ -21,8 +21,7 @@ export const GL_PIN_LAYER_Z = PLACE_LABEL_LAYER_Z - 0.5;
 export const PIN_OVERLAY = "pins";
 // Highlight pins cover fast-travel names on GL. On the canvas path they sit below them.
 export const HIGHLIGHT_PIN_LAYER_Z = PIN_LAYER_Z + 0.5;
-// The pin layers stack in the filter panel's order, earlier under later, whatever order their data
-// arrives in, on GL and on the canvas alike (docs/ui.md 7.2); one selected spot's pin on top.
+// Equal z-indices would give the last layer to load the top hit (docs/ui.md 7.2).
 const PIN_STACK = ["map", "containers", "herbs", "monsters", "monsterPick", "catalogPick"] as const;
 export type PinStack = (typeof PIN_STACK)[number] | "highlight";
 export const pinStackZ = (stack: PinStack): number =>

@@ -320,7 +320,6 @@ class PinCluster extends Cluster<PinFeature> {
   private suppressChange = false;
   groupRevision = 0;
   private sameDraw = false;
-  // A level change made before a frame draws: that frame's grouping takes it, once.
   private regroupPending = false;
   private before: ReadonlyMap<PinFeature, Drawn> | undefined;
   motion: PinMotion | undefined;
@@ -421,7 +420,6 @@ class PinCluster extends Cluster<PinFeature> {
     return this.dense || grouped ? this.stepAt(resolution) : 0;
   }
 
-  // The pins regroup in the next frame, whose own step change, if any, groups them too.
   regroupNextFrame(): void {
     this.regroupPending = true;
   }
@@ -1326,20 +1324,6 @@ export function setLayerSelection(
   layer.changed();
 }
 
-let artEpoch = 0;
-const artEpochs = new WeakMap<HTMLCanvasElement, number>();
-
-// A late portrait drew into a canvas the pins already use: the GL atlas copies it again.
-export function pinArtLoaded(layer: BaseLayer, image: HTMLCanvasElement): void {
-  artEpoch += 1;
-  artEpochs.set(image, artEpoch);
-  layer.changed();
-}
-
-export const pinArtEpoch = (): number => artEpoch;
-// The epoch a canvas last changed in, 0 for one drawn whole at once.
-export const canvasArtEpoch = (image: HTMLCanvasElement): number => artEpochs.get(image) ?? 0;
-
 export function setLayerArt(layer: VectorLayer<Cluster>, art: MapArt | undefined): void {
   const state = stateOf(layer);
   state.styles.setArt(art);
@@ -1459,7 +1443,6 @@ const indoorPinsOf = (
   return list;
 };
 
-// `inFrame`: called as a frame starts, before the layers draw, so the frame groups the pins once.
 export function setLayerIndoor(
   layer: VectorLayer<Cluster>,
   indoor: IndoorPins,
@@ -1520,7 +1503,6 @@ export function setLayerIndoor(
   }
 }
 
-// The levels a frame draws, set as it starts (src/map/shown-levels.ts).
 export function setLayerShownLevels(layer: BaseLayer, shown: ReadonlyMap<string, number>): void {
   if (isClusterLayer(layer)) setLayerIndoor(layer, { ...stateOf(layer).indoor, shown }, true);
 }
@@ -1673,8 +1655,6 @@ export function withinRestingSprite(
   });
 }
 
-// Where a pin's point must lie for its sprite to come within `tolerance` CSS px of `coordinate`;
-// undefined for a layer that does not group.
 export function pinsNearExtent(
   layer: BaseLayer,
   coordinate: Coordinate,
@@ -1853,7 +1833,7 @@ export function frameGlides(layer: BaseLayer, time: number): PinMotion | undefin
   const motion = source?.motion;
   if (source === undefined || motion === undefined) return undefined;
   const started = startedAt(motion, time);
-  if (Number.isFinite(started.start) && time - started.start >= GLIDE_MS) {
+  if (prefersReducedMotion() || time - started.start >= GLIDE_MS) {
     source.motion = undefined;
     layer.changed();
     return undefined;

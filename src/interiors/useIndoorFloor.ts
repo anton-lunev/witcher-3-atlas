@@ -96,8 +96,6 @@ export function useIndoorFloor(args: {
   };
 
   return {
-    // What the pin layers need to hide a pin whose level is not drawn; the levels drawn come from
-    // the map (src/map/shown-levels.ts).
     pins: { levelOf: index === undefined ? noLevel : levelsOf(index) },
     choosing,
     byChoosing,

@@ -13,10 +13,9 @@ import type Style from "ol/style/Style";
 import ViewHint from "ol/ViewHint";
 import { markMilestone } from "../../lib/milestones.ts";
 import { prefersReducedMotion } from "../motion.ts";
-import { carriesCount } from "../symbols.ts";
+import { carriesCount, isCountDisc } from "../symbols.ts";
 import { planScene } from "../../interiors/overlay.ts";
 import {
-  canvasArtEpoch,
   clusterFeatures,
   drawnClusters,
   type Entering,
@@ -30,7 +29,6 @@ import {
   layerHovered,
   levelBadgeStyle,
   mayHaveBadge,
-  pinArtEpoch,
   PIN_RENDER_BUFFER,
   pinClusterSource,
   type PinClusterSource,
@@ -44,6 +42,7 @@ import {
   INDOOR_OVERLAY,
   PIN_OVERLAY,
 } from "../layer-order.ts";
+import { canvasArtEpoch, pinArtEpoch } from "../pin-art.ts";
 import { GLIDE_MS, glideProgress, type PinMotion } from "../pin-motion.ts";
 import { GL_DRAWS_NAMES, GL_DRAWS_PINS, ZoomFrozenLayer } from "../zoom-frozen-layer.ts";
 import { Atlas } from "./atlas.ts";
@@ -118,13 +117,11 @@ interface GlideBuilt {
   // One byte per owner of `list`: MASK_GLIDE for the clusters that show once the glide lands.
   readonly flags: Uint8Array;
   badges: Badges | undefined;
-  // The counts of groups whose count the glide changes: the old one fading out, the new one in.
   readonly countsOut: GpuBuffer | undefined;
   readonly countsIn: GpuBuffer | undefined;
 }
 
-// The groups a glide joined, for the 150 ms after it lands: drawn apart from their list, with the
-// counts that glided in fading out under their own count fading in (docs/ui.md 7.2).
+// Separate draws keep the fading counts above other pins without rebuilding the list.
 interface Landing {
   readonly list: ReadonlyArray<FeatureLike>;
   readonly key: string;
@@ -164,7 +161,6 @@ interface Entry {
   // What the last frame drew, which eviction keeps.
   shown: Built | undefined;
   gliding: GlideBuilt | undefined;
-  // The glide drawn last frame, and the landing that followed it.
   glided: { readonly motion: PinMotion; readonly list: ReadonlyArray<FeatureLike> } | undefined;
   landing: Landing | undefined;
 }
@@ -737,12 +733,11 @@ export class GlPinsLayer extends Layer {
       const mask = entering && this.#glideMask(entry, glide.glides, entering);
       const draw = { t, opacity, snap: false, mask, fade };
       draws.push({ buffer: glide.buffer, ...draw });
-      // Over the glide, the new count covers the old at full strength by half time.
       const into = Math.min(1, Math.max(0, (frameState.time - (motion?.start ?? 0)) / GLIDE_MS));
       if (glide.countsOut !== undefined)
-        draws.push({ buffer: glide.countsOut, ...draw, fade: fade * Math.min(1, 2 * (1 - into)) });
+        draws.push({ buffer: glide.countsOut, ...draw, alpha: Math.min(1, 2 * (1 - into)) });
       if (glide.countsIn !== undefined)
-        draws.push({ buffer: glide.countsIn, ...draw, fade: fade * Math.min(1, 2 * into) });
+        draws.push({ buffer: glide.countsIn, ...draw, alpha: Math.min(1, 2 * into) });
       const moved = this.#glideBadges(entry, glide);
       if (moved !== undefined) draws.push({ buffer: moved.buffer, ...draw });
     } else if (entry.glideMask) {
@@ -752,7 +747,6 @@ export class GlPinsLayer extends Layer {
     return built.buffer.count;
   }
 
-  // The landing a glide that ended last frame starts, held for NAME_FADE_MS.
   #landing(
     entry: Entry,
     motion: PinMotion | undefined,
@@ -774,7 +768,10 @@ export class GlPinsLayer extends Layer {
     const landing = entry.landing;
     if (
       landing !== undefined &&
-      (landing.list !== list || landing.key !== key || time - landing.at >= NAME_FADE_MS)
+      (landing.list !== list ||
+        landing.key !== key ||
+        prefersReducedMotion() ||
+        time - landing.at >= NAME_FADE_MS)
     ) {
       this.#dropLanding(entry);
       return undefined;
@@ -782,7 +779,6 @@ export class GlPinsLayer extends Layer {
     return landing;
   }
 
-  // The groups the glide hid that no glide drew as themselves, which so show a count only now.
   #makeLanding(
     entry: Entry,
     motion: PinMotion,
@@ -818,8 +814,9 @@ export class GlPinsLayer extends Layer {
       const [x, y] = spot;
       owners.push(owner);
       for (const style of styles) push(carriesCount(style) ? fresh : base, style, x, y);
+      const disc = styles.some(isCountDisc);
       for (const ghost of arriving.get(`${x},${y}`) ?? [])
-        for (const style of sorted(ghost)) if (carriesCount(style)) push(old, style, x, y);
+        for (const style of sorted(ghost)) if (disc || carriesCount(style)) push(old, style, x, y);
     });
     if (owners.length === 0) return undefined;
     const upload = (writer: SpriteWriter) =>
@@ -973,6 +970,7 @@ export class GlPinsLayer extends Layer {
     const writer = new SpriteWriter(true);
     const countsOut = new SpriteWriter(true, 16);
     const countsIn = new SpriteWriter(true, 16);
+    const splits = new Map<FeatureLike, number | undefined>();
     const sorted = (feature: FeatureLike) =>
       stylesOf(unbadgedStyles(entry.layer, feature)).toSorted(
         (one, other) => zOf(one) - zOf(other),
@@ -989,14 +987,33 @@ export class GlPinsLayer extends Layer {
         if (t !== undefined) into.push(toX, toY, t, index, fromX, fromY);
       };
       const styles = sorted(glide.feature);
-      // A group whose count differs from the one its pins left cross-fades the two on its way.
-      const was = glide.was === undefined ? [] : sorted(glide.was).filter(carriesCount);
+      if (glide.was === undefined || clusterFeatures(glide.feature).length === 1) {
+        for (const style of styles) push(writer, style);
+        if (glide.was && clusterFeatures(glide.was).length > 1 && !splits.has(glide.was))
+          splits.set(glide.was, index);
+        continue;
+      }
+      splits.set(glide.was, undefined);
+      const was = sorted(glide.was).filter(carriesCount);
       const counts = styles.filter(carriesCount);
-      const changed =
-        glide.was !== undefined &&
-        (was.length !== counts.length || counts.some((style, at) => style !== was[at]));
+      const changed = was.length !== counts.length || counts.some((style, at) => style !== was[at]);
       for (const style of styles) push(changed && carriesCount(style) ? countsIn : writer, style);
       if (changed) for (const style of was) push(countsOut, style);
+    }
+    // When only singles remain, fade one count at the split instead of duplicating it on every pin.
+    let visited = 0;
+    for (const [group, index] of splits) {
+      if (++visited % SLICE_ITEMS === 0) yield;
+      if (index === undefined) continue;
+      const glide = motion.glides[index];
+      if (glide === undefined) continue;
+      const [x = 0, y = 0] = glide.from;
+      for (const style of sorted(group)) {
+        if (!carriesCount(style)) continue;
+        const image = style.getImage();
+        const t = image === null ? undefined : this.#template(image);
+        if (t !== undefined) countsOut.push(x, y, t, index, x, y);
+      }
     }
     const flags = padded(list.length);
     for (let index = 0; index < list.length; index++) {
@@ -1032,7 +1049,7 @@ export class GlPinsLayer extends Layer {
     // The time spent making it, without the idle waits between slices.
     let resumed = GL_DIAGNOSTICS ? performance.now() : 0;
     let spent = 0;
-    const stamp = `${layerLookVersion(layer)}|${i18next.language}|${pinArtEpoch()}`;
+    const stamp = `${layerLookVersion(layer)}|${i18next.language}`;
     const buckets = new Map<number, SpriteWriter>();
     for (let owner = 0; owner < list.length; owner++) {
       if (owner % SLICE_ITEMS === SLICE_ITEMS - 1) {

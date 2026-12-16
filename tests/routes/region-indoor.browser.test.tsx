@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { App } from "../../src/App.tsx";
-import { FloorId } from "../../src/data/schema.ts";
+import { FloorId, QuestIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { shownLevelsAtom } from "../../src/interiors/indoor-state.ts";
 import { createAppRouter } from "../../src/router.tsx";
@@ -34,6 +34,7 @@ import {
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { param, CROSSING } from "../agent/fixture.ts";
+import { index as quests } from "../quests/data.ts";
 import { ATLAS } from "./atlas.ts";
 
 const UPSTAIRS = "fixture-land/RoadSign/fixture_upstairs";
@@ -343,6 +344,48 @@ test("the level picker draws the level chosen and keeps one history entry", asyn
     .map((button) => button.getAttribute("aria-label"));
   expect(order).toEqual([UPPER, GROUND]);
   expect(historyIndex()).toBe(before);
+});
+
+test("the legend follows an indoor start across landings and manual level changes", async () => {
+  const data = files();
+  const sample = Schema.encodeSync(QuestIndex)(quests);
+  const quest = sample.quests[0]!;
+  const start = quest.starts[0]!;
+  const location = { ...start.location, floorId: "house.2" };
+  serve({
+    ...data,
+    "/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json": {
+      ...manifest,
+      files: {
+        ...manifest.files,
+        interiors: "interiors.9999999999999999.json",
+        quests: "quests.0123456789abcdef.json",
+      },
+    },
+    "/data/regions/fixture-land/quests.0123456789abcdef.json": {
+      ...sample,
+      quests: [{ ...quest, starts: [{ ...start, location }] }],
+    },
+  });
+  const { router } = await openApp("/fixture-land?x=-100&y=-150&res=1");
+  await expect.element(showing(6, 6)).toBeVisible();
+  const zoom = (res: number) =>
+    router.navigate({
+      to: "/$region",
+      params: { region: "fixture-land" },
+      search: (prev) => ({ ...prev, res }),
+      replace: true,
+    });
+  await zoom(0.5);
+  await expect.element(showing(5, 6)).toBeVisible();
+  await levelButton(UPPER).click();
+  await expect.element(showing(6, 6)).toBeVisible();
+  expect(param("floor")).toBe("house.2");
+  await levelButton(GROUND).click();
+  await expect.element(showing(5, 6)).toBeVisible();
+  await zoom(1);
+  await expect.element(showing(6, 6)).toBeVisible();
+  await expect.poll(() => param("floor")).toBeNull();
 });
 
 test("a link to a floor without a picture draws its nearest pictured level and keeps the floor", async () => {

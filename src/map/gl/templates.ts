@@ -22,7 +22,6 @@ export class Templates {
     this.#loaded = loaded;
   }
 
-  // What a template depends on besides its image: the atlas, the context and the ratio.
   key(): string {
     return `${this.#atlas.generation}|${this.#backend.generation}|${this.pixelRatio}`;
   }

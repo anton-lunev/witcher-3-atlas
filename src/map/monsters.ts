@@ -1,7 +1,13 @@
 import { memoize } from "effect/Function";
 import type { BestiaryArtFile, BestiaryFile, BestiaryId } from "../data/schema.ts";
 import { artScale } from "../ui/gameUi.tsx";
-import { decodePinImage, type MapArt, type MapSymbol, type PinArtSet } from "./pin-art.ts";
+import {
+  decodePinImage,
+  pinArtLoaded,
+  type MapArt,
+  type MapSymbol,
+  type PinArtSet,
+} from "./pin-art.ts";
 import { MAP_SCALE, TWIPS_PER_PIXEL } from "./pin-symbols.ts";
 
 // docs/ui.md section 6.28: the plate's size in CSS px, the white pins' largest side of 320 twips
@@ -82,13 +88,14 @@ const platesOf = memoize((bestiary: BestiaryFile) => {
     const known = scales.get(scale);
     if (known !== undefined) return known;
     const images = new Map<string, HTMLCanvasElement>();
-    const listeners = new Set<(image: HTMLCanvasElement) => void>();
+    const listeners = new Set<() => void>();
     const art: MonsterArt = {
       symbols,
       images,
       loadImage: (type) => {
         const plate = plateImage(icons.get(type), scale, () => {
-          for (const listener of listeners) listener(plate);
+          pinArtLoaded(plate);
+          for (const listener of listeners) listener();
         });
         images.set(type, plate);
         return plate;

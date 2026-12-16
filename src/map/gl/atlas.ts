@@ -52,8 +52,7 @@ export class Atlas {
     this.generation += 1;
   }
 
-  // A late portrait changes a canvas in place: the canvas is copied again into its own slot, so the
-  // lists that draw it stay as they are. `changedIn` names the epoch a canvas last changed in.
+  // Reusing the slot keeps every prepared zoom step valid when a portrait decodes.
   redraw(epoch: number, changedIn: (canvas: HTMLCanvasElement) => number): void {
     if (epoch === this.#epoch) return;
     this.#epoch = epoch;

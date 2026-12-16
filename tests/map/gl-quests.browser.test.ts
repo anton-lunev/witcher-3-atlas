@@ -692,6 +692,26 @@ test("a gesture keeps the current look and fade clock through same-step rebuilds
   expect(scene.fades()).toEqual([]);
 });
 
+test("consecutive slow rebuilds hold a new fade and glide for just one frame", async () => {
+  const tick = clock();
+  const { gl } = await pair(markers(2, 0), { pins: true, resolution: 2 });
+  const scene = glQuestLayer(gl.map)!;
+  const one = markers(1, 0);
+  gl.map.getView().setResolution(0.5);
+  setObjectiveMarkers(gl.layer, one);
+  gl.map.on("precompose", () => tick(30));
+  for (let frame = 0; frame < 3; frame++) {
+    setStartFocus(gl.layer, { chosen: frame % 2 ? one[0]!.quest : undefined });
+    gl.map.renderSync();
+    if (frame < 2) {
+      expect(scene.glides()[0]?.t).toBe(0);
+      expect(scene.fades()[0]?.alpha).toBe(1);
+    }
+  }
+  expect(scene.fades()[0]?.alpha).toBeCloseTo(1 - 30 / QUEST_FADE_MS);
+  expect(scene.glides()[0]?.t).toBeGreaterThan(0);
+});
+
 test("reduced motion ends an active glide and fade without another build", async () => {
   const tick = clock();
   const { gl } = await pair(markers(2, 0), { pins: true, resolution: 2 });
