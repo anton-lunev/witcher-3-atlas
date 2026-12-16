@@ -9,6 +9,7 @@ await Promise.all(
         if (name === undefined) return resolve();
         const request = indexedDB.deleteDatabase(name);
         request.onsuccess = () => resolve();
+        request.onblocked = () => reject(new Error(`open connection blocked deletion of ${name}`));
         request.onerror = () => reject(request.error ?? new Error(`could not delete ${name}`));
       }),
   ),

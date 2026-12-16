@@ -209,9 +209,9 @@ One runner, Vitest, plus Playwright Test for whole-app journeys. No jsdom, no ha
 | `browser` | Vitest Browser Mode, headless Chromium through the Playwright provider | Every React component, the OpenLayers map, routing, IndexedDB and folder handles |
 | `scrollbars` | The same, with scrollbars drawn | Boxes that must not show a scrollbar track |
 | `timing` | The same, one file at a time after the rest | Main-thread and frame budgets that miss on a loaded machine |
+| Playwright Test | Chromium against `vite preview` and the deployed site | Journeys that reload or leave the page, the performance benchmark, the release smoke test |
 
 How the run is split, and why each setting is safe, is in `docs/performance.md`, Test speed.
-| Playwright Test | Chromium against `vite preview` and the deployed site | Journeys that reload or leave the page, the performance benchmark, the release smoke test |
 
 - A simulated DOM cannot test this app. Under jsdom the OpenLayers test failed with `ResizeObserver is not defined`, and the folder-handle test failed because `navigator.storage` does not exist.
 - Checked in Browser Mode, each as a passing test:

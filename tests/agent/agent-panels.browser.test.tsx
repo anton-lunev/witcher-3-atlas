@@ -510,9 +510,11 @@ test.each(FILTER_GROUPS)(
     const ref = categoryFilterName(name, id);
     await act({ ref, action: "setPressed", args: [shown !== "true"] });
     await expect.element(eye).toHaveAttribute("aria-pressed", String(shown !== "true"));
-    if (shown === "mixed") return;
-    await act({ ref, action: "setPressed", args: [shown === "true"] });
-    await expect.element(eye).toHaveAttribute("aria-pressed", shown);
+    if (shown !== "mixed") {
+      await act({ ref, action: "setPressed", args: [shown === "true"] });
+      await expect.element(eye).toHaveAttribute("aria-pressed", shown);
+    }
+    expectNames();
   },
 );
 

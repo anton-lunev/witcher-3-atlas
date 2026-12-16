@@ -15,7 +15,8 @@ const REGION_PINS = "tests/routes/region-pins.browser.test.tsx";
 class RegionPinsFirst extends BaseSequencer {
   override async sort(files: Array<TestSpecification>): Promise<Array<TestSpecification>> {
     const sorted = await super.sort(files);
-    const first = (spec: TestSpecification) => spec.moduleId.endsWith(REGION_PINS);
+    const first = (spec: TestSpecification) =>
+      spec.moduleId.replaceAll("\\", "/").endsWith(REGION_PINS);
     return [...sorted.filter(first), ...sorted.filter((spec) => !first(spec))];
   }
 }

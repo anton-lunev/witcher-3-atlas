@@ -1,10 +1,11 @@
 /// <reference types="@vitest/browser-playwright" />
 import { Schema } from "effect";
 import { FeatureId } from "../../src/data/schema.ts";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { readCamera } from "../../src/map/camera.ts";
 import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
 import {
   allLoaded,
@@ -536,19 +537,34 @@ test("a link that names a view is not replaced by the stored view, and a view st
   await expect.poll(() => location.search).toBe("?x=100&y=50&res=4");
 });
 
-const chooseCrossing = async (): Promise<void> => {
+const findCrossing = async (): Promise<void> => {
   await expect.element(showing(5, 6)).toBeVisible();
   await searchField().fill("crossing");
   await expect.element(resultOption("Fixture Crossing")).toBeVisible();
-  await userEvent.keyboard("{Enter}");
 };
 
 test("choosing a search result with the keyboard selects the place and brings it to the open map", async () => {
+  const regionMap = watchRegionMap();
   await open("/fixture-land?x=-100&y=-100&res=2");
   const before = historyIndex();
-  await chooseCrossing();
+  await findCrossing();
+  // Listen before Enter so even a fast flight is observed. Ignore the initial map's moveend.
+  const atlas = regionMap();
+  const view = atlas.getView();
+  const start = readCamera(view);
+  const landed = new Promise<void>((resolve) => {
+    const moved = () => {
+      if (!view.getAnimating() && readCamera(view).x !== start.x) resolve();
+    };
+    atlas.on("moveend", moved);
+    onTestFinished(() => atlas.un("moveend", moved));
+  });
+  await userEvent.keyboard("{Enter}");
   await expect.poll(sel).toBe(CROSSING);
+  await landed;
   // It ends in the middle of the part of the map no panel covers (docs/ui.md section 9.5).
+  const { x, y } = readCamera(view);
+  await expect.poll(() => camera(location.search)).toEqual([String(x), String(y), "2"]);
   await expect.poll(() => location.search.startsWith("?x=-100&")).toBe(false);
   await expect.poll(() => inOpenMap(100, 50)).toBe(true);
   expect(new URLSearchParams(location.search).get("res")).toBe("2");
@@ -568,7 +584,8 @@ test("with reduced motion the map also ends on the chosen place", async () => {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],
   });
   await open("/fixture-land?x=-100&y=-100&res=2");
-  await chooseCrossing();
+  await findCrossing();
+  await userEvent.keyboard("{Enter}");
   await expect.poll(sel).toBe(CROSSING);
   await expect.poll(() => inOpenMap(100, 50)).toBe(true);
 });
@@ -631,10 +648,10 @@ test("a link's pin that resolves after the player panned leaves the view where t
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
   await quiet();
   map().element().focus();
-  const linked = location.search;
+  const linked = viewParam("x");
   await userEvent.keyboard("{ArrowRight}");
   // The URL takes the camera when the pan lands, which on a loaded run can be after a short pause.
-  await expect.poll(() => location.search).not.toBe(linked);
+  await expect.poll(() => viewParam("x")).toBeGreaterThan(linked);
   await quiet();
   const panned = location.search;
   const barrelTitle = card().getByRole("heading", {
@@ -815,7 +832,8 @@ test("a place at the edge of a region that covers the map comes to the middle of
     },
   });
   await open("/fixture-land");
-  await chooseCrossing();
+  await findCrossing();
+  await userEvent.keyboard("{Enter}");
   await expect.poll(sel).toBe(CROSSING);
   await expect.poll(() => inOpenMap(8100, 0)).toBe(true);
 });

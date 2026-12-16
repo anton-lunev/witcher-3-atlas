@@ -14,13 +14,14 @@ import { setImmediate } from "node:timers/promises";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { AtomRegistry } from "effect/reactivity";
+import { afterAll, beforeAll, vi } from "vitest";
+import { PROGRESS_KEY } from "../../src/state/progress-model.ts";
 
-// The browser surface the storage atoms read, installed before they load.
+// Install the browser surface before loading the atoms and restore Node's globals for the next file.
 const data = new Map<string, string>();
-// Node 26 has a warning getter for localStorage, so it is defined rather than assigned.
-Object.defineProperty(globalThis, "localStorage", {
-  configurable: true,
-  value: {
+let storage: typeof import("../../src/state/progress-storage.ts");
+beforeAll(async () => {
+  vi.stubGlobal("localStorage", {
     getItem: (k: string) => data.get(k) ?? null,
     setItem: (k: string, v: string) => void data.set(k, String(v)),
     removeItem: (k: string) => void data.delete(k),
@@ -29,17 +30,12 @@ Object.defineProperty(globalThis, "localStorage", {
     get length() {
       return data.size;
     },
-  },
-});
-Object.assign(globalThis, {
-  window: globalThis,
-  addEventListener: () => {},
-  removeEventListener: () => {},
-});
-let chain: Promise<unknown> = Promise.resolve();
-Object.defineProperty(globalThis, "navigator", {
-  configurable: true,
-  value: {
+  });
+  vi.stubGlobal("window", globalThis);
+  vi.stubGlobal("addEventListener", () => {});
+  vi.stubGlobal("removeEventListener", () => {});
+  let chain: Promise<unknown> = Promise.resolve();
+  vi.stubGlobal("navigator", {
     locks: {
       request: (_name: string, run: () => unknown) => {
         const next = chain.then(run);
@@ -47,10 +43,12 @@ Object.defineProperty(globalThis, "navigator", {
         return next;
       },
     },
-  },
+  });
+  storage = await import("../../src/state/progress-storage.ts");
 });
-const storage = await import("../../src/state/progress-storage.ts");
-const { PROGRESS_KEY } = await import("../../src/state/progress-model.ts");
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 const BACKUP_KEY = `${PROGRESS_KEY}.unreadable-backup`;
 
 const KEYS = ["feature:a", "feature:b", "quest:c", "container:d"] as const;
