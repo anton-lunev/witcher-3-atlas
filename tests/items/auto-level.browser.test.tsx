@@ -142,6 +142,8 @@ test("the filter lists only the auto-levelling items, or only those with a fixed
   await open();
   await choose(en.items.browse.autoLevel, en.items.browse.autoLevelOnly);
   await expect.poll(names).toEqual(expect.arrayContaining(["Fixture Sword", "North Wind"]));
+  // The unfiltered list holds those too; on a loaded run the filter can land after them.
+  await expect.poll(() => names().includes("Sentinel")).toBe(false);
   const only = names();
   expect(only).toContain("Fixture Greaves");
   expect(only).not.toContain("Sentinel");

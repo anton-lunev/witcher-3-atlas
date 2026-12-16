@@ -631,7 +631,10 @@ test("a link's pin that resolves after the player panned leaves the view where t
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
   await quiet();
   map().element().focus();
+  const linked = location.search;
   await userEvent.keyboard("{ArrowRight}");
+  // The URL takes the camera when the pan lands, which on a loaded run can be after a short pause.
+  await expect.poll(() => location.search).not.toBe(linked);
   await quiet();
   const panned = location.search;
   const barrelTitle = card().getByRole("heading", {

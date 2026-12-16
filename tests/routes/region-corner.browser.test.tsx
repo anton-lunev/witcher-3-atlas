@@ -272,8 +272,8 @@ test.each([
     const names = panel.getByRole("checkbox", { name: en.filters.placeNames });
     await expect.element(indoor).toHaveFocus();
     await expect.element(layers).toHaveAttribute("aria-expanded", "true");
-    await quiet();
-    expect(getComputedStyle(layers.element()).color).toBe("rgb(255, 153, 0)");
+    // The colour eases in; a loaded run can still be mid-transition after a short pause.
+    await expect.poll(() => getComputedStyle(layers.element()).color).toBe("rgb(255, 153, 0)");
     const anchor = box(layers.element());
     const rect = box(panel.element());
     expectClose(anchor.left - rect.right, 8, "layers gap");

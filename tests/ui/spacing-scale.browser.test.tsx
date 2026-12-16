@@ -686,11 +686,13 @@ for (const [width, height, size] of [
         await expect.element(item).toBeVisible();
         near(box(item.element()).height, size, name);
       }
+      // A loaded run can still be moving the sheet after the language switch; measure it at rest.
+      await atRest(actions.element());
       const shownAt = box(actions.element()).top;
       await userEvent.keyboard("{Escape}");
       await expect.element(actions).toHaveAttribute("aria-expanded", "false");
       await expect.element(actions).toHaveFocus();
-      await quiet();
+      await atRest(actions.element());
       near(box(actions.element()).top, shownAt, "Escape keeps the sheet where it was");
     },
   );

@@ -9,13 +9,6 @@ exports[`a Guarded Treasure shows its guardians above Contents, each quest-bound
 ]
 `;
 
-exports[`an agent links the save folder, chooses saves, imports one and reaches every save control > save-controlled place 1`] = `
-[
-  "checkbox From your save: Fixture Crossing",
-  "checkbox My mark: Fixture Crossing",
-]
-`;
-
 exports[`an agent ranks gear, expands a slot and maps the visible items > gear for my level 1`] = `
 [
   "autocomplete Search the atlas",
