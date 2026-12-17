@@ -323,7 +323,7 @@ test("the legend has two columns on desktop and a single column on phones", asyn
   await expect.poll(() => x(signpost().element())).toBe(x(harbor().element()));
 });
 
-test("all the legend controls visibly respond to hover", async () => {
+test("legend actions, view options and groups visibly respond to hover", async () => {
   await page.viewport(1280, 900);
   await mount();
   await action(en.filters.viewOptions).click();
@@ -338,6 +338,15 @@ test("all the legend controls visibly respond to hover", async () => {
       exact: true,
     }),
     general(),
+  ]) {
+    await expectHover(control, { paint: "background" });
+  }
+});
+
+test("legend pin, expansion and quest filters visibly respond to hover", async () => {
+  await page.viewport(1280, 900);
+  await mount();
+  for (const control of [
     rift(),
     signpost(),
     harbor(),

@@ -54,7 +54,7 @@ const mount = async (
   region = FULL,
   image = QUARTERS,
 ) => {
-  recordImages(image);
+  const requested = recordImages(image);
   let map: OlMap | undefined;
   const screen = await render(
     <Suspense fallback={null}>
@@ -69,7 +69,7 @@ const mount = async (
     </Suspense>,
   );
   await expect.poll(() => map).toBeDefined();
-  return { map: map!, screen };
+  return { map: map!, screen, requested };
 };
 
 const mirrorOf = (map: OlMap) =>
@@ -90,6 +90,29 @@ const drawn = async (map: OlMap): Promise<HTMLCanvasElement> => {
 };
 
 afterEach(() => vi.restoreAllMocks());
+
+test("the mirrors draw the tiles the map fetched, without fetching them again", async () => {
+  const bytes = await (await fetch(QUARTERS)).blob();
+  const fetched = vi
+    .spyOn(window, "fetch")
+    .mockImplementation(
+      async () => new Response(bytes, { headers: { "content-type": "image/png" } }),
+    );
+  // 4 m per pixel: the map draws the finest level, the one the mirrors copy.
+  const { map, requested } = await mount({ width: 1600, height: 1000 }, { x: 0, y: 0, res: 4 });
+  const canvas = await drawn(map);
+  const tiles = fetched.mock.calls.map(([url]) => (typeof url === "string" ? url : ""));
+  expect(tiles.toSorted()).toEqual(
+    ["0/0", "0/1", "1/0", "1/1"].map(
+      (cell) => `/data/regions/fixture-land/tiles/regional-0000000000000000/1/${cell}.webp`,
+    ),
+  );
+  expect(requested).toEqual([]);
+  // The mirror beside the west edge at the top copies the red quarter.
+  const [west = 0, north = 0] = map.getPixelFromCoordinate([-256, 256]);
+  const { r, g, b } = colourAt(canvas, [west - 4, north + 4]);
+  expect(r).toBeGreaterThan(Math.max(g, b));
+});
 
 test("a contained region zoomed out shows its mirrors on every side, without an empty band", async () => {
   // 512 m on a 1600 × 1000 map: covering would enlarge the finest art past its pixels, so it

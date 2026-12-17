@@ -7,7 +7,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { readCamera } from "../../src/map/camera.ts";
 import { COPY_TIMING } from "../../src/state/useCopyLink.ts";
 import { CATALOG_FILES, CROSSING, DOOR, param, prepare } from "../agent/fixture.ts";
-import { settled, serve } from "../browser.ts";
+import { holdTimers, settled, serve } from "../browser.ts";
 import { card, counted, openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 import { expectControlRow, expectHeaderRow } from "../ui/header-geometry.ts";
@@ -202,6 +202,7 @@ test("each copy is announced in a live region that was there before, a second on
   stubClipboard();
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${CROSSING}`);
   const before = statuses();
+  const dismissal = holdTimers(COPY_TIMING.shownMs);
   await button(en.share.place).click();
   await expect.element(copiedStatus()).toBeInTheDocument();
   // The region that speaks was already in the accessibility tree, empty, before the copy.
@@ -220,6 +221,8 @@ test("each copy is announced in a live region that was there before, a second on
     .toBe(true);
   expect(statuses()).toHaveLength(before.length);
   // It leaves on its own, and the empty region stays.
+  await expect.poll(dismissal.scheduled).toBe(2);
+  dismissal.run();
   await expect.poll(() => region.textContent).toBe("");
   expect(region.isConnected).toBe(true);
 });
