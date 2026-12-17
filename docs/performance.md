@@ -50,17 +50,6 @@ A base tile is fetched and decoded into an `ImageBitmap` from its bytes (`src/ma
 
 Each tile URL is fetched once per map (`src/map/tile-bytes.ts`). The base layers, the overview inset and the mirrors share a request in flight, and the mirrors hold their tiles' bytes from the moment the map is made until they have drawn them. Each reader still decodes its own bitmap, so the mirrors never draw a bitmap the tile layer may close. A shared request is aborted only when every reader has aborted. Before, the inset fetched the regional level 0 tile while the mirrors loaded it again through an `<img>`, and both downloaded it: on Velen·Novigrad (Fast 4G, HTTP cache cold, the production cache headers) that was 187 KB a second time on every region load.
 
-A regional tile the minimap hides waits until the tiles in view have loaded (`src/map/layers.ts`, `RegionalLayer`). It is hidden when the minimap's opaque tiles cover it, at the level drawn now and at the end of the current zoom, reaching two pixels past it, as each layer rounds its tile edges on its own. Only the manifest's `translucent` list says which tiles are opaque (an extract before 2026-12-17 has none, and nothing waits). A waiting tile sits in OpenLayers' error state, so it is not requested and does not hold back `rendercomplete`. Once nothing is queued or loading and the view is still, it loads. Without `canPrefetch` (Save-Data or a slow connection) it waits until a view shows it. A first version never loaded a hidden tile until a zoom showed it: a fast zoom out from 0.18 m per pixel in Novigrad then showed the map black for about 1.5 s on Fast 4G. Measured 2026-12-17 on the real extract with the `translucent` lists computed from its tiles and served in place of the manifest (Fast 4G, cold cache, 1440 × 900), before and after:
-
-| View | Tile requests | Tile KB | KB started before the tiles in view finished |
-| --- | --- | --- | --- |
-| Velen·Novigrad default | 12 → 11 | 3,761 → 3,574 | 3,173 → 3,173 |
-| Novigrad, 0.37 or 0.18 m per px | 11 → 10 | 1,692 → 1,505 | 1,398 → 719 |
-
-With Save-Data on (`Emulation.setDataSaverOverride`), at 0.37 m per pixel, the shared fetch in both builds: 9 → 7 tile requests and 1,398 → 719 KB, as the hidden tiles wait for a zoom out.
-
-The tiles in view finished at the same time within noise (3.56 s before, 3.62 s after); the two hidden regional tiles (679 KB) now start after them. At rest the map is the same as before to one pixel off by one (default view, Novigrad, the region's north-west edge, and Novigrad with `?pins=canvas`). Through a wheel zoom out of four notches from 0.18 m per pixel, frames differ only where pins are mid-fade, as between two runs of the old build.
-
 ## GL renderer
 
 Every pin layer of the map is drawn by one WebGL2 layer, `GlPinsLayer` (`src/map/gl/scene.ts`), in a canvas of its own inside OpenLayers. The pin layers keep their sources, styles, clustering, selection, hover, spread and hit testing; `ZoomFrozenLayer` hands its drawing to the GL layer (`GL_DRAWS_PINS`) and still builds the clusters each frame asks for. Two ideas come from deck.gl's clustering, without the library: every zoom step is grouped ahead of time, and the glides between steps are planned ahead.

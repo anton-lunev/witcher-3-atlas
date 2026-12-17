@@ -88,13 +88,3 @@ export function isTransparent(rgba: Uint8Array): boolean {
   }
   return true;
 }
-
-/** Whether every pixel of an RGBA image is fully opaque. */
-export function isOpaque(rgba: Uint8Array): boolean {
-  for (let at = 3; at < rgba.length; at += 4) {
-    if (rgba[at] !== 255) {
-      return false;
-    }
-  }
-  return true;
-}

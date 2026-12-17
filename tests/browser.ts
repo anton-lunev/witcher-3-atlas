@@ -381,7 +381,7 @@ export const expectHover = async (
 // Subscribe before the action, since some map events arrive synchronously.
 export const mapEvent = (
   olMap: OlMap,
-  type: "singleclick" | "dblclick" | "moveend" | "rendercomplete" | "postrender",
+  type: "singleclick" | "dblclick" | "moveend" | "rendercomplete",
 ): Promise<void> =>
   new Promise((resolve) => {
     olMap.once([type], () => resolve());

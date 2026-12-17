@@ -50,7 +50,7 @@ const near = (actual: ReadonlyArray<number>, expected: Colour): void => {
 const rootOf = (dir: string, urlTemplate: string): string =>
   join(dir, urlTemplate.slice(0, urlTemplate.indexOf("/{z}")));
 
-test("the transparent tile has no file and is listed as absent, a partly transparent one as translucent; the coarser level is built by halving", async () => {
+test("the transparent tile has no file and is listed as absent; the coarser level is built by halving", async () => {
   const dir = tempDir();
   const built = await buildTileLayer(source(), dir);
   const layer = built.layer!;
@@ -66,16 +66,8 @@ test("the transparent tile has no file and is listed as absent, a partly transpa
     resolutions: [8, 4],
   });
   expect(layer.levels).toEqual([
-    { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [], translucent: [{ x: 0, y: 0 }] },
-    {
-      z: 1,
-      minX: 0,
-      maxX: 1,
-      minY: 0,
-      maxY: 1,
-      absent: [{ x: 1, y: 0 }],
-      translucent: [{ x: 1, y: 1 }],
-    },
+    { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
+    { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [{ x: 1, y: 0 }] },
   ]);
   expect(built).toMatchObject({
     sourceTiles: 3,
@@ -87,11 +79,6 @@ test("the transparent tile has no file and is listed as absent, a partly transpa
     filesOf(root).reduce((sum, file) => sum + readFileSync(join(root, file)).length, 0),
   );
 
-  // a tile left off the translucent list decodes with every pixel opaque, though its WebP is lossy
-  for (const file of ["1/0/0.webp", "1/0/1.webp"]) {
-    const { rgba } = await decodeWebp(join(root, file));
-    expect(rgba.filter((_, at) => at % 4 === 3 && rgba[at] !== 255)).toHaveLength(0);
-  }
   const half = await readTile(join(root, "1/1/1.webp"));
   const overview = await readTile(join(root, "0/0/0.webp"));
   // the half tile: opaque magenta on the west, alpha 0 on the east
@@ -147,19 +134,8 @@ test("a level built by halving is itself halved for the next coarser level", asy
     "2/2/1.webp",
   ]);
   expect(built.layer!.levels).toEqual([
-    { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [], translucent: [{ x: 0, y: 0 }] },
-    {
-      z: 1,
-      minX: 0,
-      maxX: 1,
-      minY: 0,
-      maxY: 0,
-      absent: [],
-      translucent: [
-        { x: 0, y: 0 },
-        { x: 1, y: 0 },
-      ],
-    },
+    { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
+    { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 0, absent: [] },
     {
       z: 2,
       minX: 0,
@@ -172,7 +148,6 @@ test("a level built by halving is itself halved for the next coarser level", asy
         { x: 1, y: 1 },
         { x: 2, y: 0 },
       ],
-      translucent: [],
     },
   ]);
   // two tiles at z = 1 and one at z = 0
@@ -214,9 +189,7 @@ test("a layer with one resolution writes its one level and builds nothing by hal
   const root = rootOf(dir, built.layer!.urlTemplate);
   expect(filesOf(root)).toEqual(["0/0/0.webp"]);
   expect(built.layer).toMatchObject({ resolutions: [4] });
-  expect(built.layer!.levels).toEqual([
-    { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [], translucent: [] },
-  ]);
+  expect(built.layer!.levels).toEqual([{ z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] }]);
   expect(built).toMatchObject({ sourceTiles: 1, transparentTiles: 0, overviewTiles: 0 });
   const overview = await readTile(join(root, "0/0/0.webp"));
   near(overview(16, 16), YELLOW);

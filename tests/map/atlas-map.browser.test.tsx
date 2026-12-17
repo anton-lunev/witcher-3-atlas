@@ -18,8 +18,8 @@ import { firstTile } from "../../src/map/first-tile.ts";
 import { createBaseLayers } from "../../src/map/layers.ts";
 import { useMap } from "../../src/map/MapContext.ts";
 import { layerExtent, projectionFor, viewExtent } from "../../src/map/region.ts";
-import { layerOf, mapEvent, recordImages, renderComplete, settled } from "../browser.ts";
-import { BOTH, COVERED, FINER, FINER_LAYERS, NONE, POINT, regionOf } from "./atlas-map-fixture.ts";
+import { layerOf, recordImages, renderComplete, settled } from "../browser.ts";
+import { BOTH, FINER, FINER_LAYERS, NONE, POINT, regionOf } from "./atlas-map-fixture.ts";
 import "../../src/i18n/i18n.ts";
 
 /** Centres the view on `center` and waits until the map reports the move. */
@@ -295,86 +295,6 @@ test("the minimap draws over the regional art from where its pixels are finer, w
   expect(requested.filter((url) => url.includes("/tiles/outdoor-"))).toContain(
     "/data/regions/fixture-land/tiles/outdoor-0000000000000000/2/0/0.webp",
   );
-});
-
-// Every tile the base layers start to load: its layer (regional tiles are 64 px, the minimap's 128),
-// its coordinates, the resolution then and how many tiles that started before were still loading.
-const recordLoads = () => {
-  const loads: Array<{ regional: boolean; tile: string; res: number | undefined; busy: number }> =
-    [];
-  const started: Array<DataTile> = [];
-  const state: { map: OlMap | undefined } = { map: undefined };
-  const load: (this: DataTile) => void = Reflect.get(DataTile.prototype, "load");
-  vi.spyOn(DataTile.prototype, "load").mockImplementation(function (this: DataTile) {
-    if (this.getState() === TileState.IDLE) {
-      loads.push({
-        regional: this.getSize()[0] === 64,
-        tile: this.tileCoord.join("/"),
-        res: state.map?.getView().getResolution(),
-        busy: started.filter((tile) => tile.getState() === TileState.LOADING).length,
-      });
-      started.push(this);
-    }
-    load.call(this);
-  });
-  return { loads, state };
-};
-
-test("with Save-Data a regional tile that opaque minimap tiles hide loads only when a zoom will show it", async () => {
-  recordImages(RED);
-  Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true } });
-  try {
-    const { loads, state } = recordLoads();
-    const { map } = await mount({ region: COVERED, camera: { x: 0, y: 0, res: 1 } });
-    state.map = map;
-    // the frame after the map came to rest, where a waiting tile would be queued
-    const layer = map
-      .getLayers()
-      .getArray()
-      .find((each) => each.get("kind") === "regional");
-    await expect.poll(() => Reflect.get(layer ?? {}, "rested")).toBeDefined();
-    map.render();
-    await mapEvent(map, "postrender");
-    const regional = () => loads.filter((load) => load.regional).map(({ tile }) => tile);
-    // 1/0/1 lies partly over the missing minimap cell, 1/1/1 partly over the transparent one
-    expect(regional().toSorted()).toEqual(["1/0/1", "1/1/1"]);
-    // the minimap draws where the regional tile waits
-    expect(alphaAt(map, [-128, 128])).toBe(255);
-    // Zooming out to where the minimap is not drawn requests it as the zoom starts, though the
-    // minimap covers it at the 2 m per pixel the zoom passes through, and draws it.
-    map.getView().animate({ resolution: 4, duration: 300 });
-    await expect.poll(() => regional()).toContain("1/0/0");
-    await renderComplete(map);
-    expect(loads.find(({ regional, tile }) => regional && tile === "1/0/0")?.res).toBeLessThan(1.5);
-    expect(map.getView().getResolution()).toBe(4);
-    expect(alphaAt(map, [-128, 128])).toBe(255);
-  } finally {
-    Reflect.deleteProperty(navigator, "connection");
-  }
-});
-
-test("regional tiles that opaque minimap tiles hide load after the tiles in view, so a zoom out has them", async () => {
-  recordImages(RED);
-  const { loads } = recordLoads();
-  // At 2 m per pixel the minimap is opaque over the whole region.
-  await mount({ region: COVERED, camera: { x: 0, y: 0, res: 2 } });
-  await expect.poll(() => loads.filter(({ regional }) => regional)).toHaveLength(3);
-  const firstRegional = loads.findIndex(({ regional }) => regional);
-  expect(firstRegional).toBeGreaterThan(0);
-  expect(
-    loads
-      .slice(0, firstRegional)
-      .map(({ tile }) => tile)
-      .toSorted(),
-  ).toEqual(["1/0/0", "1/0/1", "1/1/0", "1/1/1"]);
-  // the regional tiles start once every minimap tile in view has loaded
-  expect(loads[firstRegional]?.busy).toBe(0);
-  expect(
-    loads
-      .slice(firstRegional)
-      .map(({ regional, tile }) => `${regional ? "regional" : "minimap"} ${tile}`)
-      .toSorted(),
-  ).toEqual(["regional 1/0/0", "regional 1/0/1", "regional 1/1/1"]);
 });
 
 test("a region without artwork opens at its bounds with usable zoom limits", async () => {
