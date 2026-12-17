@@ -9,6 +9,9 @@ interface Request {
 const inFlight = new Map<string, Request>();
 const held = new Map<string, { count: number; bytes: Blob | undefined }>();
 
+// An idle <img> can download the same tile again while fetch is still running.
+export const hasTileRequest = (url: string): boolean => inFlight.has(url) || held.has(url);
+
 // Keeps the bytes of these URLs once fetched, for a reader that comes after the tile layers.
 export function holdTileBytes(urls: Iterable<string>): () => void {
   const mine = [...new Set(urls)];
@@ -35,14 +38,13 @@ function request(url: string): Request {
     return response.blob();
   });
   const started: Request = { bytes, controller, waiting: 0 };
-  const done = () => {
-    if (inFlight.get(url) === started) inFlight.delete(url);
-  };
-  bytes.then((blob) => {
-    done();
+  const done = (blob?: Blob) => {
+    if (inFlight.get(url) !== started) return;
+    inFlight.delete(url);
     const entry = held.get(url);
-    if (entry !== undefined) entry.bytes = blob;
-  }, done);
+    if (entry !== undefined && blob !== undefined) entry.bytes = blob;
+  };
+  bytes.then(done, () => done());
   inFlight.set(url, started);
   return started;
 }

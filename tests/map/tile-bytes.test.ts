@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, test, vi } from "vitest";
 import { holdTileBytes, tileBytes } from "../../src/map/tile-bytes.ts";
 
@@ -39,6 +40,36 @@ test("readers of one URL share a request that only the last of them to abort can
   expect(spy.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
 });
 
+test("a late body from an aborted request cannot replace a new map's held bytes", async () => {
+  const response = new Response();
+  let finish!: (blob: Blob) => void;
+  const body = new Promise<Blob>((resolve) => {
+    finish = resolve;
+  });
+  const read = vi.spyOn(response, "blob").mockReturnValue(body);
+  const fetches = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(response)
+    .mockResolvedValueOnce(new Response("new"));
+  const previous = new AbortController();
+  const first = tileBytes(URL_A, previous.signal);
+  await setImmediate();
+  expect(read).toHaveBeenCalledOnce();
+  previous.abort(new Error("closed"));
+  const release = holdTileBytes([URL_A]);
+  try {
+    const next = tileBytes(URL_A, new AbortController().signal);
+    await expect(first).rejects.toThrow("closed");
+    const bytes = await next;
+    finish(new Blob(["old"]));
+    await setImmediate();
+    expect(await tileBytes(URL_A, new AbortController().signal)).toBe(bytes);
+    expect(fetches).toHaveBeenCalledTimes(2);
+  } finally {
+    release();
+  }
+});
+
 test("held bytes serve a later reader without a request until released", async () => {
   const { spy, answer } = pendingFetch();
   const release = holdTileBytes([URL_A]);
@@ -48,9 +79,10 @@ test("held bytes serve a later reader without a request until released", async (
   expect(await (await tileBytes(URL_A, new AbortController().signal)).text()).toBe("bytes");
   expect(spy).toHaveBeenCalledTimes(1);
   release();
-  void tileBytes(URL_A, new AbortController().signal);
+  const next = tileBytes(URL_A, new AbortController().signal);
   expect(spy).toHaveBeenCalledTimes(2);
   answer();
+  await next;
 });
 
 test("a failed response rejects every reader and is not kept", async () => {

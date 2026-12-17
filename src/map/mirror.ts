@@ -79,14 +79,16 @@ async function coarseArt(
   await Promise.all(
     tiles.map(({ url, extent: [tileWest, tileSouth, tileEast, tileNorth] }) =>
       tileBitmap(url, signal).then(
-        (image) =>
+        (image) => {
+          if (signal.aborted) return;
           drawing.drawImage(
             image,
             (tileWest - west) / metresPerPx,
             (north - tileNorth) / metresPerPx,
             (tileEast - tileWest) / metresPerPx,
             (tileNorth - tileSouth) / metresPerPx,
-          ),
+          );
+        },
         () => {},
       ),
     ),
@@ -272,6 +274,10 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
   // Held from the start: the tile layers or the overview inset may fetch the same tiles first.
   const release = holdTileBytes(source.tiles.map(({ url }) => url));
   const loading = new AbortController();
+  const finish = () => {
+    loading.abort();
+    release();
+  };
   const layer = new MirrorLayer(extent);
   layer.setMap(map);
   const art = map.getAllLayers().filter((base) => base instanceof TileLayer);
@@ -285,26 +291,21 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
   let removed = false;
   // After the first complete frame, like the next zoom levels (docs/ui.md section 6.6): no blurred
   // image shows before the map, and the coarsest tiles are in the cache by then.
-  map.once("rendercomplete", () => {
+  const ready = map.once("rendercomplete", () => {
     if (removed) return;
-    coarseArt(extent, source, loading.signal).then(
-      (art) => {
-        // Closes the bitmaps.
-        loading.abort();
-        release();
-        if (removed) return;
-        const block = mirroredBlock(art);
-        layer.show(block, { width: art.width, height: art.height });
-        art.width = 0;
-        block.width = 0;
-      },
-      () => {},
-    );
+    coarseArt(extent, source, loading.signal).then((art) => {
+      finish();
+      if (removed) return;
+      const block = mirroredBlock(art);
+      layer.show(block, { width: art.width, height: art.height });
+      art.width = 0;
+      block.width = 0;
+    }, finish);
   });
   return () => {
     removed = true;
-    loading.abort();
-    release();
+    finish();
+    unByKey(ready);
     unByKey(fades);
     layer.setMap(null);
     layer.release();

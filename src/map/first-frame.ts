@@ -3,6 +3,7 @@ import type { LoadedRegion } from "../data/atlas-data.ts";
 import { canPrefetch } from "../data/prefetch.ts";
 import { firstTile } from "./first-tile.ts";
 import { baseMap, tileGridFor, tileUrl } from "./region.ts";
+import { hasTileRequest } from "./tile-bytes.ts";
 
 export function adjacentTiles(
   region: LoadedRegion,
@@ -38,7 +39,7 @@ export function warmNextTiles(map: OlMap, region: LoadedRegion) {
       const resolution = view.getResolution();
       if (!canPrefetch() || center === undefined || resolution === undefined) return;
       for (const url of adjacentTiles(region, center, resolution)) {
-        if (url === firstTile(region)) continue;
+        if (url === firstTile(region) || hasTileRequest(url)) continue;
         const image = new Image();
         image.fetchPriority = "low";
         image.src = url;

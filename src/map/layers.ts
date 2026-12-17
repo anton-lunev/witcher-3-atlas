@@ -10,21 +10,21 @@ import { baseMap, layerExtent, tileGridFor, tileUrl, type AvailableLayer } from 
 import { tileBytes } from "./tile-bytes.ts";
 import { isListedTile } from "./tile-path.ts";
 
-export const decodeTile = async (url: string, signal?: AbortSignal): Promise<HTMLImageElement> => {
-  if (signal?.aborted) throw signal.reason;
+const decodeTile = async (url: string, signal: AbortSignal): Promise<HTMLImageElement> => {
+  if (signal.aborted) throw signal.reason;
   const image = new Image();
   image.src = url;
   const cancel = () => image.removeAttribute("src");
-  signal?.addEventListener("abort", cancel);
+  signal.addEventListener("abort", cancel);
   try {
     if (typeof image.decode === "function") await image.decode();
     else await load(image);
   } catch (error) {
     if (!image.complete || image.naturalWidth === 0) throw error;
   } finally {
-    signal?.removeEventListener("abort", cancel);
+    signal.removeEventListener("abort", cancel);
   }
-  if (signal?.aborted) throw signal.reason;
+  if (signal.aborted) throw signal.reason;
   return image;
 };
 
@@ -41,6 +41,7 @@ export const tileBitmap = async (
     return decodeTile(url, signal);
   try {
     const bytes = await tileBytes(url, signal);
+    if (signal.aborted) throw signal.reason;
     const bitmap = await createImageBitmap(bytes);
     // OpenLayers aborts on eviction, but createImageBitmap cannot be cancelled.
     if (signal.aborted) {
