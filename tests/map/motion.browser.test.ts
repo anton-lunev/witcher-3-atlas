@@ -1,31 +1,22 @@
 import View from "ol/View";
 import { afterEach, expect, test, vi } from "vitest";
 import { MOVE_DURATION_MS, ZOOM_DURATION_MS, moveTo, zoomBy } from "../../src/map/motion.ts";
+import { holdClock } from "../browser.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// OpenLayers reads Date.now(). A delayed frame can otherwise finish the zoom before cancellation.
-const clock = () => {
-  let now = Date.now();
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  return async (ms: number) => {
-    now += ms;
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-  };
-};
-
 const view = () => new View({ center: [0, 0], zoom: 2, minZoom: 0, maxZoom: 4 });
 
 test("a zoom button after a cancelled zoom steps from where the view stopped", async () => {
-  const advance = clock();
+  const advance = holdClock();
   const camera = view();
   zoomBy(camera, 1);
   await advance(ZOOM_DURATION_MS / 2);
   camera.cancelAnimations();
-  // OpenLayers reports the cancel on a later task.
-  await new Promise((resolve) => setTimeout(resolve));
+  // The animating hint that clears the zoom target drops synchronously.
+  expect(camera.getAnimating()).toBe(false);
   const stopped = camera.getZoom()!;
   expect(stopped).toBeGreaterThan(2);
   expect(stopped).toBeLessThan(3);
@@ -37,7 +28,7 @@ test("a zoom button after a cancelled zoom steps from where the view stopped", a
 });
 
 test("a zoom button at the limit leaves a pan in flight alone", async () => {
-  const advance = clock();
+  const advance = holdClock();
   const camera = view();
   camera.setZoom(4);
   moveTo(camera, [10, 0]);
@@ -51,7 +42,7 @@ test("a zoom button at the limit leaves a pan in flight alone", async () => {
 });
 
 test("a second press during a zoom stacks onto its target", async () => {
-  const advance = clock();
+  const advance = holdClock();
   const camera = view();
   zoomBy(camera, 1);
   zoomBy(camera, 1);

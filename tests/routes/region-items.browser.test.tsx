@@ -10,10 +10,11 @@ import { AtlasEntry, SearchFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
-import { fill, quiet, serve } from "../browser.ts";
+import { fill, settled, serve } from "../browser.ts";
 import { card, field, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { watchItemMap } from "./item-map.ts";
+import { press } from "../agent/bridge.ts";
 
 const itemChunk = vi.hoisted(() => ({ ready: undefined as Promise<void> | undefined }));
 vi.mock("../../src/items/lazy-panels.ts", async (load) => {
@@ -153,7 +154,7 @@ test("Back undoes opening an item, Forward brings it back, and Escape closes it"
   await expect.element(heading()).toBeVisible();
   await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   await page.getByRole("application").click({ position: { x: 5, y: 5 } });
-  await quiet();
+  await settled();
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => param("item")).toBeNull();
 });
@@ -295,17 +296,8 @@ test("an agent opens an item from a card, fits its sources, and every control ha
     },
   });
   await openRegion(`/fixture-land?x=0&y=0&res=1&sel=${CHEST}`);
-  const act = async (ref: string, action: string, args?: Array<unknown>) => {
-    const result = await agent.act({
-      steps: [{ ref, action, ...(args === undefined ? {} : { args }) }],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-  };
-  await act(
-    fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.catalog.always }),
-    "press",
-  );
-  await act(fill(en.items.openLabel, { name: "Fixture Sword" }), "press");
+  await press(fill(en.catalog.itemIn, { name: "Fixture Sword", section: en.catalog.always }));
+  await press(fill(en.items.openLabel, { name: "Fixture Sword" }));
   await expect.poll(() => param("item")).toBe(SWORD);
   const labels = agent
     .snapshot()
@@ -324,16 +316,15 @@ test("an agent opens an item from a card, fits its sources, and every control ha
   expect(labels).not.toContain(en.filters.heading);
   for (const label of own) expect(labels).toContain(label);
   expect(labels.filter((label) => own.includes(label))).toHaveLength(own.length);
-  await act(en.feature.close, "press");
+  await press(en.feature.close);
   await expect.poll(() => param("sel")).toBeNull();
-  await act(en.items.fit, "press");
+  await press(en.items.fit);
   await expect.poll(() => inOpenMap(30, 30)).toBe(true);
-  await act(own[3]!, "press");
+  await press(own[3]!);
   await expect.poll(() => param("item")).toBe("9000703");
   await expect.element(heading("Fixture Map")).toBeVisible();
-  await act(
+  await press(
     fill(en.items.closeLabel, { heading: fill(en.items.heading, { name: "Fixture Map" }) }),
-    "press",
   );
   await expect.poll(() => param("item")).toBeNull();
   expect(agent.snapshot().map((entry) => entry.label)).toContain(en.layout.choose);

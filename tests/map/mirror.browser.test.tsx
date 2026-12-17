@@ -12,7 +12,7 @@ import type { LoadedRegion } from "../../src/data/atlas-data.ts";
 import { RegionManifest } from "../../src/data/schema.ts";
 import { AtlasMap } from "../../src/map/AtlasMap.tsx";
 import type { Camera } from "../../src/map/camera.ts";
-import { LEVELS, layerOf, manifestOf, NO_ARTWORK, quiet, recordImages } from "../browser.ts";
+import { LEVELS, layerOf, manifestOf, NO_ARTWORK, settled, recordImages } from "../browser.ts";
 import "../../src/i18n/i18n.ts";
 
 // Every cell listed, so the art the mirrors copy has no empty quarter.
@@ -277,7 +277,7 @@ test("the mirrors take no hits and stay out of the layers and the accessibility 
   const canvas = await drawn(map);
   const pin = new Feature(new Point([-240, 0]));
   map.addLayer(new VectorLayer({ source: new VectorSource({ features: [pin] }) }));
-  await quiet();
+  await settled();
   const hits = (point: Array<number>) =>
     map.getFeaturesAtPixel(map.getPixelFromCoordinate(point), { hitTolerance: 2 });
   expect(hits([-240, 0])).toEqual([pin]);

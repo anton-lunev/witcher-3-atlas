@@ -1,7 +1,10 @@
 // Shared pieces of the browser tests. Runs in the browser: no `node:` imports.
 // App-free: the app's own helpers are in `open-app.ts`.
 import { Schema } from "effect";
-import { expect, vi } from "vitest";
+import type { EventsKey } from "ol/events";
+import OlMap from "ol/Map";
+import { unByKey } from "ol/Observable";
+import { expect, onTestFinished, vi } from "vitest";
 import { userEvent, type Locator } from "vitest/browser";
 import { PinArt, PinPicture, UiSymbolArt } from "../src/data/schema.ts";
 import type { PinArtSet } from "../src/map/pin-art.ts";
@@ -188,8 +191,110 @@ export const recordImages = (answer = PIXEL): Array<string> => {
 export const fill = (text: string, values: Readonly<Record<string, string | number>>): string =>
   text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => String(values[key]));
 
-/** Waits long enough for a late frame, request or navigation to show up. */
-export const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300));
+// Every map the page has drawn, for `settled`. OpenLayers adds this method as the map's target
+// listener in its constructor, so a map made after this module loads is always watched.
+interface Drawn {
+  keys: Array<EventsKey>;
+  frame: number | undefined;
+  complete: number | undefined;
+}
+const drawn = new Map<OlMap, Drawn>();
+const mapMethods = OlMap.prototype as unknown as { handleTargetChanged_: (this: OlMap) => void };
+const targetChanged = mapMethods.handleTargetChanged_;
+mapMethods.handleTargetChanged_ = function (this: OlMap) {
+  targetChanged.call(this);
+  if (!this.getTargetElement()) {
+    const state = drawn.get(this);
+    if (state) unByKey(state.keys);
+    drawn.delete(this);
+  } else if (!drawn.has(this)) {
+    const state: Drawn = { frame: undefined, complete: undefined, keys: [] };
+    drawn.set(this, state);
+    state.keys.push(
+      this.on("postrender", ({ frameState }) => {
+        state.frame = frameState?.index;
+      }),
+    );
+    // A listener also makes OpenLayers work out whether each frame showed everything it wanted.
+    state.keys.push(
+      this.on("rendercomplete", ({ frameState }) => {
+        state.complete = frameState?.index;
+      }),
+    );
+  }
+};
+const atRestMaps = (): boolean =>
+  [...drawn].every(([olMap, { frame, complete }]) => {
+    if (olMap.getTargetElement()?.isConnected !== true) return true;
+    const view = olMap.getView();
+    // A map with no size draws no frame.
+    if (frame === undefined) return !olMap.getSize()?.every((length) => length > 0);
+    return !view.getAnimating() && !view.getInteracting() && frame === complete;
+  });
+const drawnFrames = (): string => [...drawn.values()].map(({ frame }) => frame).join();
+
+// Taken at load: a test may stub them to hold the app's own frames or timers.
+const nextFrame = window.requestAnimationFrame.bind(window);
+const native = { set: window.setTimeout.bind(window), clear: window.clearTimeout.bind(window) };
+// A task after those already queued. Not an idle callback: a busy machine can hold those back for
+// seconds while the page has nothing left to do.
+const nextTask = (): Promise<void> =>
+  new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(undefined);
+  });
+
+// A CSS transition can move a panel without changing the DOM. Ignore perpetual animations.
+const animating = () =>
+  document
+    .getAnimations()
+    .some(
+      (animation) =>
+        animation.playState === "running" &&
+        Number.isFinite(animation.effect?.getComputedTiming().endTime),
+    );
+
+// Wait for a stable layout and complete map frames. Callers first wait for the event, data or
+// lazy content they need, since pending work can leave the page unchanged.
+export const settled = async (): Promise<void> => {
+  let changed = false;
+  const observer = new MutationObserver(() => {
+    changed = true;
+  });
+  observer.observe(document, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+  try {
+    await expect
+      .poll(
+        async () => {
+          changed = false;
+          const [frames, url] = [drawnFrames(), location.href];
+          await new Promise((resolve) => nextFrame(resolve));
+          await new Promise((resolve) => nextFrame(resolve));
+          await nextTask();
+          return (
+            !changed &&
+            drawnFrames() === frames &&
+            location.href === url &&
+            atRestMaps() &&
+            !animating()
+          );
+        },
+        { interval: 0, message: "the page kept changing" },
+      )
+      .toBe(true);
+  } finally {
+    observer.disconnect();
+  }
+};
 
 // A sheet can report its snap point while it is still settling.
 export const atRest = async (element: Element): Promise<void> => {
@@ -209,6 +314,13 @@ export const atRest = async (element: Element): Promise<void> => {
     )
     .toBe(true);
 };
+
+// Two layout lengths in px agree to half a pixel.
+export const near = (actual: number, expected: number, label?: string): void =>
+  expect(
+    Math.abs(actual - expected),
+    label === undefined ? undefined : `${label}: ${actual} px, not ${expected} px`,
+  ).toBeLessThanOrEqual(0.5);
 
 /** Waits `ms` milliseconds: for a reaction that comes after a known delay. */
 export const wait = (ms: number): Promise<void> =>
@@ -264,4 +376,97 @@ export const expectHover = async (
       },
     )
     .toBe(true);
+};
+
+// Subscribe before the action, since some map events arrive synchronously.
+export const mapEvent = (
+  olMap: OlMap,
+  type: "singleclick" | "dblclick" | "moveend" | "rendercomplete",
+): Promise<void> =>
+  new Promise((resolve) => {
+    olMap.once([type], () => resolve());
+  });
+
+// OpenLayers delays singleclick to distinguish it from dblclick. Remove both listeners together.
+export const clickTold = (olMap: OlMap): Promise<void> =>
+  new Promise((resolve) => {
+    const done = () => {
+      unByKey(keys);
+      resolve();
+    };
+    const keys = olMap.on(["singleclick", "dblclick"], done);
+  });
+
+// A click intercepted by an overlay never reaches the map and has no singleclick to wait for.
+export const afterClicks = async (step: () => unknown): Promise<void> => {
+  const told: Array<Promise<void>> = [];
+  const keys = [...drawn.keys()]
+    .filter((olMap) => olMap.getTargetElement()?.isConnected === true)
+    .map((olMap) =>
+      olMap.on("click", () => {
+        told.push(clickTold(olMap));
+      }),
+    );
+  try {
+    await step();
+  } finally {
+    unByKey(keys);
+  }
+  await Promise.all(told);
+  await settled();
+};
+
+// OpenLayers reads Date.now for animation progress. Give each step two frames to draw.
+export const holdClock = () => {
+  let now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  onTestFinished(() => clock.mockRestore());
+  return async (ms: number): Promise<void> => {
+    now += ms;
+    await new Promise((resolve) => nextFrame(resolve));
+    await new Promise((resolve) => nextFrame(resolve));
+  };
+};
+
+// The map's next frame that shows everything it wants to.
+export const renderComplete = (olMap: OlMap): Promise<void> => mapEvent(olMap, "rendercomplete");
+
+// Hold one delay for one action. Other delays still use the browser clock.
+export const holdTimers = (ms: number) => {
+  const held = new Map<number, () => void>();
+  // Below zero, so a held timer's id is never one the browser gave out.
+  let scheduled = 0;
+  const set = vi.spyOn(window, "setTimeout").mockImplementation(((
+    handler: TimerHandler,
+    delay?: number,
+    ...args: Array<unknown>
+  ) => {
+    if (delay !== ms || typeof handler !== "function") return native.set(handler, delay, ...args);
+    scheduled += 1;
+    const id = -scheduled;
+    held.set(id, () => {
+      handler(...args);
+    });
+    return id;
+  }) as typeof setTimeout);
+  const clear = vi.spyOn(window, "clearTimeout").mockImplementation((id) => {
+    if (typeof id === "number" && held.delete(id)) return;
+    native.clear(id);
+  });
+  const restore = () => {
+    set.mockRestore();
+    clear.mockRestore();
+  };
+  onTestFinished(restore);
+  return {
+    scheduled: (): number => scheduled,
+    pending: (): number => held.size,
+    run: (): void => {
+      restore();
+      expect(held.size, "ambiguous held timers").toBeLessThanOrEqual(1);
+      const [run] = held.values();
+      held.clear();
+      run?.();
+    },
+  };
 };

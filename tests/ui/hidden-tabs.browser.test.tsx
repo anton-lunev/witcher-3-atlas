@@ -5,6 +5,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { fill, serve } from "../browser.ts";
 import { CATALOG_FILES, openRegion, prepare } from "../agent/fixture.ts";
 import { restoreUrl } from "../open-app.ts";
+import { act } from "../agent/bridge.ts";
 
 // A hidden tab sits under a hidden <Activity>: kept, but inert (docs/ui.md 9.2, Hidden tabs).
 beforeEach(async () => {
@@ -17,10 +18,6 @@ afterEach(async () => {
   await page.viewport(1920, 1080);
 });
 
-const act = async (...steps: Array<{ ref: string; action: string; args?: Array<unknown> }>) => {
-  const result = await agent.act({ steps });
-  expect(result.ok, result.error?.message).toBe(true);
-};
 const tab = (name: string) => page.getByRole("tab", { name, exact: true });
 const panels = () => [...document.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
 const journal = () => page.getByRole("region", { name: en.quests.heading });

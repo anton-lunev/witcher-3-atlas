@@ -5,7 +5,7 @@ import type { SearchFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { SavePicker } from "../../src/saves/SavePicker.tsx";
 import { openRegion, prepare } from "../agent/fixture.ts";
-import { fill, serve } from "../browser.ts";
+import { fill, near, serve } from "../browser.ts";
 import { BESTIARY_BROWSER_FILES } from "../monsters/browser-fixture.ts";
 import { WOLF, WOLVES } from "../monsters/data.ts";
 import { field, openApp, openView, restoreUrl } from "../open-app.ts";
@@ -30,8 +30,6 @@ const assertControl = (surface: Element, label = surface) => {
 };
 
 const box = (element: Element) => element.getBoundingClientRect();
-const near = (actual: number, expected: number) =>
-  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(0.5);
 const labelX = (element: Element, text: string) => {
   const label = textElement(element, text);
   const node = [...label.childNodes].find((child) => child.textContent?.trim() === text)!;

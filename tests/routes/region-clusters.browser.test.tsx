@@ -6,11 +6,20 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CLUSTER_CARD_ROWS } from "../../src/map/ClusterCard.tsx";
 import { CLUSTER_CARD_GRACE_MS } from "../../src/map/MapInteractions.tsx";
 import { HOVER_DELAY_MS } from "../../src/map/selection.ts";
-import { fill, layerOf, manifestOf, quiet, recordImages, serve, wait } from "../browser.ts";
+import {
+  clickTold,
+  fill,
+  holdTimers,
+  layerOf,
+  manifestOf,
+  recordImages,
+  serve,
+  settled,
+} from "../browser.ts";
 import { featureJson as pin } from "../builders.ts";
-import { card, map, openApp, openView, restoreUrl, saveUrl, showing } from "../open-app.ts";
+import { card, map, openApp, openView, restoreUrl, saveUrl, sel, showing } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
-import { ATLAS } from "./atlas.ts";
+import { ATLAS, watchRegionMap } from "./atlas.ts";
 
 // The artwork's 8 and 4 m per pixel let the view range from 8 down to 2; clusters split from 4
 // (twice the finest view), so they form only between 4 and 8, where 40 px span 160 to 320 m.
@@ -76,7 +85,6 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 
-const sel = (): string | null => new URLSearchParams(location.search).get("sel");
 const cluster = (count: number) =>
   page.getByRole("region", { name: fill(en.map.cluster.label_other, { formatted: count }) });
 const row = (name: string) => fill(en.map.cluster.row, { name });
@@ -86,7 +94,7 @@ const groupPins = () => page.getByRole("checkbox", { name: en.filters.groupPins 
 const open = async (res: number) => {
   await openApp(`/fixture-land?x=0&y=0&res=${res}`);
   await expect.element(showing(12, 12)).toBeVisible();
-  await quiet();
+  await settled();
 };
 /** The position inside the map element of a world point, with the view centred on (0, 0). */
 const at = (x: number, y: number, res: number) => {
@@ -118,9 +126,12 @@ test("hovering a cluster shows a card of its pins by type, capped, and choosing 
   await expect
     .element(shown.getByText(fill(en.map.cluster.more_other, { formatted: 2 })))
     .toBeVisible();
-  // the pointer moves onto the card, which stays, and a row selects its pin
+  // the pointer moves onto the card, which stays past the grace, and a row selects its pin
+  const grace = holdTimers(CLUSTER_CARD_GRACE_MS);
   await userEvent.hover(shown.getByRole("button", { name: row("Grindstone 1") }));
-  await wait(CLUSTER_CARD_GRACE_MS + 100);
+  await settled();
+  grace.run();
+  await settled();
   await shown.getByRole("button", { name: row("Grindstone 1") }).click();
   await expect.poll(sel).toBe("fixture-land/Whetstone/west_1");
   await expect.element(shown).not.toBeInTheDocument();
@@ -142,9 +153,12 @@ test("a click on a cluster opens its card in place, and a chosen pin zooms in no
 
 test("the card waits for the hover delay and leaves after the grace once the pointer goes", async () => {
   await open(8);
+  const delay = holdTimers(HOVER_DELAY_MS);
   await userEvent.hover(map(), at(-110, -200, 8));
-  await wait(HOVER_DELAY_MS / 2);
+  await expect.poll(delay.pending).toBe(1);
+  await settled();
   expect(cluster(10).elements()).toHaveLength(0);
+  delay.run();
   await expect.element(cluster(10)).toBeVisible();
   await userEvent.hover(map(), at(0, 1800, 8));
   await expect.element(cluster(10)).not.toBeInTheDocument();
@@ -156,8 +170,11 @@ test("a click on pins at one spot opens their card at the deepest zoom, and it s
   await userEvent.click(map(), at(200, 200, 2));
   const shown = cluster(2);
   await expect.element(shown).toBeVisible();
+  const grace = holdTimers(CLUSTER_CARD_GRACE_MS);
   await userEvent.hover(map(), at(0, 0, 2));
-  await wait(CLUSTER_CARD_GRACE_MS + 100);
+  await settled();
+  grace.run();
+  await settled();
   await expect.element(shown).toBeVisible();
   expect(sel()).toBeNull();
   await shown.getByRole("button", { name: row("Notice board") }).click();
@@ -167,8 +184,11 @@ test("a click on pins at one spot opens their card at the deepest zoom, and it s
 
 test("at the deepest zoom pins near each other are drawn alone: hovering one shows no card", async () => {
   await open(2);
+  const delay = holdTimers(HOVER_DELAY_MS);
   await userEvent.hover(map(), at(-180, -200, 2));
-  await wait(HOVER_DELAY_MS + 150);
+  await expect.poll(delay.pending).toBe(1);
+  delay.run();
+  await settled();
   expect(page.getByRole("region", { name: /places here/ }).elements()).toHaveLength(0);
 });
 
@@ -180,8 +200,11 @@ test("Group nearby pins, on by default, turns grouping off and is remembered", a
   await expect.element(groupPins()).not.toBeChecked();
   expect(localStorage.getItem("atlas.groupPins")).toBe("false");
   // the ten pins are drawn alone, and the two at one spot too: a click selects one of them
+  const delay = holdTimers(HOVER_DELAY_MS);
   await userEvent.hover(map(), at(-110, -200, 8));
-  await wait(HOVER_DELAY_MS + 150);
+  await expect.poll(delay.pending).toBe(1);
+  delay.run();
+  await settled();
   expect(page.getByRole("region", { name: /places here/ }).elements()).toHaveLength(0);
   await userEvent.click(map(), at(200, 200, 8));
   await expect.poll(sel).toBeOneOf([CROSSING, BOARD]);
@@ -194,7 +217,7 @@ test("with grouping off, at the place-name zoom the two pins at one spot stay on
   localStorage.setItem("atlas.groupPins", "false");
   await openApp("/fixture-land?x=200&y=200&res=1");
   await expect.element(showing(12, 12)).toBeVisible();
-  await quiet();
+  await settled();
   const { width, height } = map().element().getBoundingClientRect();
   await userEvent.click(map(), {
     position: { x: Math.round(width / 2), y: Math.round(height / 2) },
@@ -204,10 +227,12 @@ test("with grouping off, at the place-name zoom the two pins at one spot stay on
 
 test("Escape closes only the card, with the focus on the map or in the card", async () => {
   const west = "fixture-land/PlayerStash/west_0";
+  const regionMap = watchRegionMap();
   await openApp(`/fixture-land?x=0&y=0&res=2&sel=${west}`);
   await expect.element(showing(12, 12)).toBeVisible();
-  await quiet();
+  await settled();
   const shown = cluster(2);
+  const told = clickTold(regionMap());
   await userEvent.click(map(), at(200, 200, 2));
   await expect.element(shown).toBeVisible();
   expect(document.activeElement).toBe(map().element());
@@ -221,7 +246,7 @@ test("Escape closes only the card, with the focus on the map or in the card", as
   await expect.element(shown).not.toBeInTheDocument();
   expect(sel()).toBe(west);
   // A second click on the same spot within 250 ms is the second half of a double click.
-  await wait(300);
+  await told;
   await userEvent.click(map(), at(200, 200, 2));
   await expect.element(shown).toBeVisible();
   shown
@@ -261,8 +286,10 @@ test("with a card open, Escape in the search field goes to the field first", asy
 });
 
 test("Tab moves from the map into the card, Escape takes the focus back, and Enter chooses a row", async () => {
+  const regionMap = watchRegionMap();
   await open(2);
   const shown = cluster(2);
+  const told = clickTold(regionMap());
   await userEvent.click(map(), at(200, 200, 2));
   await expect.element(shown).toBeVisible();
   expect(document.activeElement).toBe(map().element());
@@ -273,7 +300,7 @@ test("Tab moves from the map into the card, Escape takes the focus back, and Ent
   await userEvent.keyboard("{Escape}");
   await expect.element(shown).not.toBeInTheDocument();
   expect(document.activeElement).toBe(map().element());
-  await wait(300);
+  await told;
   await userEvent.click(map(), at(200, 200, 2));
   await expect.element(shown).toBeVisible();
   await userEvent.keyboard("{Tab}");
@@ -292,8 +319,11 @@ test("a hover card that holds the focus stays when the pointer leaves, until Esc
     .getByRole("button", { name: row("Grindstone 1") })
     .element()
     .focus();
+  const grace = holdTimers(CLUSTER_CARD_GRACE_MS);
   await userEvent.hover(map(), at(0, 1800, 8));
-  await wait(CLUSTER_CARD_GRACE_MS + 100);
+  await expect.poll(grace.pending).toBe(1);
+  grace.run();
+  await settled();
   await expect.element(shown).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(shown).not.toBeInTheDocument();
@@ -304,7 +334,7 @@ test("near the map's right edge the card flips to the point's left and stays ins
   await page.viewport(900, 600);
   const { router } = await openApp("/fixture-land?x=-256&y=0&res=2");
   await expect.element(map()).toBeVisible();
-  await quiet();
+  await settled();
   // The spot of two pins at (200, 200) moves to 228 px right of the map's centre and near its top.
   const area = map().element().getBoundingClientRect();
   const y = 200 - (area.height / 2 - 30) * 2;
@@ -315,7 +345,7 @@ test("near the map's right edge the card flips to the point's left and stays ins
     replace: true,
   });
   await expect.poll(() => new URLSearchParams(location.search).get("y")).not.toBe("0");
-  await quiet();
+  await settled();
   // Where the camera ended, which the region's edge may hold back.
   const ended = Number(new URLSearchParams(location.search).get("y"));
   const point = {

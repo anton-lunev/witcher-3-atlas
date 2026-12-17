@@ -11,7 +11,15 @@ import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { HIGHLIGHT_PIN_LAYER_Z } from "../../src/map/layer-order.ts";
 import { knownBestiaryAtom } from "../../src/saves/save-view.ts";
 import { param, prepare } from "../agent/fixture.ts";
-import { answerArtImages, artIndexFiles, atRest, fill, layerOf, quiet, serve } from "../browser.ts";
+import {
+  answerArtImages,
+  artIndexFiles,
+  atRest,
+  fill,
+  layerOf,
+  settled,
+  serve,
+} from "../browser.ts";
 import { inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 import { BESTIARY_BROWSER_FILES } from "./browser-fixture.ts";
@@ -84,7 +92,7 @@ test("the picture owns the keyboard until Escape returns focus to the monster vi
   const glass = dialog.element().querySelector(".w3-frame-dialog")!;
   expect(getComputedStyle(glass).backdropFilter).not.toBe("none");
   await userEvent.keyboard("q");
-  await quiet();
+  await settled();
   await expect.element(dialog).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(picture).toHaveFocus();
@@ -112,8 +120,7 @@ test("a monster contract opens its journal and Back restores the view", async ()
   router.history.back();
   await expect.element(view).toBeVisible();
   expect(param("quest")).toBeNull();
-  await quiet();
-  await quiet();
+  await settled();
   expect([param("x"), param("y"), param("res")]).toEqual(["-100", "-150", "0.5"]);
 });
 
@@ -248,7 +255,7 @@ test("search returns one monster across regions and opens the same shareable vie
   await expect
     .poll(() => new URL(write.mock.lastCall?.[0] ?? location.origin).searchParams.get("monster"))
     .toBe(WOLF);
-  await quiet();
+  await settled();
   await view.getByText("Other Land", { exact: true }).click();
   await expect.poll(() => location.pathname).toBe("/other-land");
   await expect.element(view.getByText("1 spawn site in this region")).toBeVisible();
@@ -348,7 +355,7 @@ test("the filters stay through a visit to another region's view", async () => {
   await expect.element(row(en.monster.browse.unnamed)).not.toBeInTheDocument();
   await row(wolf).click();
   const view = page.getByRole("region", { name: heading(wolf) });
-  await quiet();
+  await settled();
   await view.getByText("Other Land", { exact: true }).click();
   await expect.poll(() => location.pathname).toBe("/other-land");
   await view

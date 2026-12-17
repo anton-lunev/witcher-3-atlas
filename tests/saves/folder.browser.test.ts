@@ -26,7 +26,7 @@ import {
   saveSourceAtom,
 } from "../../src/saves/save-store.ts";
 import { FIXTURE_SAVE, type SaveSpec, writeSave } from "../../tools/fixtures/save.ts";
-import { wait } from "../browser.ts";
+import { holdTimers, wait } from "../browser.ts";
 import { readListing } from "./folder-stub.ts";
 
 const FIXTURE_WORLD = "levels/fixture_land/fixture_land.w2w";
@@ -59,13 +59,15 @@ const save = (overrides: Partial<SaveSpec> = {}): Uint8Array =>
   writeSave({ ...FIXTURE_SAVE, ...overrides });
 const truncated = (bytes: Uint8Array): Uint8Array => bytes.slice(0, bytes.length - 16);
 
-// File.lastModified has millisecond resolution; a gap keeps "newest" unambiguous.
+// File.lastModified has millisecond resolution: the next write lands on a later millisecond, so
+// "newest" stays unambiguous.
 const writeFile = async (dir: FileSystemDirectoryHandle, name: string, bytes: Uint8Array) => {
   const handle = await dir.getFileHandle(name, { create: true });
   const writable = await handle.createWritable();
   await writable.write(new Uint8Array(bytes));
   await writable.close();
-  await wait(20);
+  const { lastModified } = await handle.getFile();
+  await expect.poll(() => Date.now(), { interval: 1 }).toBeGreaterThan(lastModified);
   return handle;
 };
 
@@ -112,8 +114,9 @@ const setVisibility = (state: DocumentVisibilityState) => {
   document.dispatchEvent(new Event("visibilitychange"));
 };
 
+const DEBOUNCE_MS = 100;
 const TIMINGS = {
-  debounce: "100 millis",
+  debounce: `${DEBOUNCE_MS} millis`,
   retryDelay: "30 millis",
   retryCount: 3,
   pollInterval: "10 seconds",
@@ -205,7 +208,8 @@ const start = async (
   });
   runtime.runFork(Stream.runForEach(folder.status, (next) => Effect.sync(() => (status = next))));
   runtime.runFork(Stream.runForEach(folder.list, (next) => Effect.sync(() => lists.push(next))));
-  await wait(0);
+  // The status and the listing give a new subscriber their current values.
+  await expect.poll(() => status !== undefined && lists.length > 0).toBe(true);
   return {
     folder,
     firstSync,
@@ -239,6 +243,11 @@ const settled = (harness: Harness) =>
         harness.listing().every((row) => row.read._tag !== "Pending"),
     )
     .toBe(true);
+// Each wait for the page to become visible again adds a fresh `visibilitychange` listener.
+const visibilityWaits = () => {
+  const added = vi.spyOn(document, "addEventListener");
+  return () => added.mock.calls.filter(([type]) => type === "visibilitychange").length;
+};
 const linked = async (harness: Harness) => {
   await harness.run(harness.folder.link);
   await expect.poll(() => harness.status()?._tag).toBe("Watching");
@@ -261,6 +270,7 @@ describe("latest mode", () => {
     await writeFile(dir, "AutoSave_1.sav", save());
     setVisibility("visible");
     window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    // Kept: an unlinked folder has no listener left to show that it saw the event.
     await wait(300);
     expect(listed).not.toHaveBeenCalled();
     expect(harness.listing()).toEqual([]);
@@ -277,6 +287,7 @@ describe("latest mode", () => {
     await writeFile(dir, file, save({ padding: 100 }));
     const listed = vi.spyOn(dir, "values");
     for (let i = 0; i < 100; i++) changed();
+    // Kept: a hidden observer drops the change and leaves nothing to wait for.
     await wait(300);
     expect(listed).not.toHaveBeenCalled();
     setVisibility("visible");
@@ -324,12 +335,17 @@ describe("latest mode", () => {
     await linked(harness);
     expect(harness.status()).toEqual({ _tag: "Watching", name: dir.name, mode: "observe" });
     const temporary = await writeFile(dir, "AutoSave_1.sav.tmp", save());
+    const debounce = holdTimers(DEBOUNCE_MS);
     changed();
+    await expect.poll(debounce.pending).toBe(1);
     if (!isMovable(temporary)) throw new Error("this browser cannot move an origin-private file");
     await temporary.move("AutoSave_1.sav");
     changed();
+    // The rename replaces the first timer. Only one refresh can follow the two changes.
+    await expect.poll(debounce.scheduled).toBe(2);
+    expect(debounce.pending()).toBe(1);
+    debounce.run();
     await expectFirstSync(harness, "AutoSave_1.sav");
-    await wait(300);
     expect(harness.events).toHaveLength(1);
     expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_1.sav", level: 12 });
   });
@@ -339,13 +355,15 @@ describe("latest mode", () => {
     const harness = await start();
     await linked(harness);
     await expectFirstSync(harness, "AutoSave_0.sav");
+    await writeFile(dir, "ManualSave_0.sav", save());
     await writeFile(dir, "AutoSave_1.sav", save({ padding: 100 }));
     await writeFile(dir, "QuickSave_2.sav", truncated(save({ padding: 200 })));
     changed();
     await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_0.sav", "AutoSave_1.sav"]);
     // One read and three retries; the label reads leave a truncated save alone.
     expect(readsOf("QuickSave_2.sav")).toBe(4);
-    await wait(200);
+    // Labels are read newest first, so reaching this older save proves the reader passed it.
+    await expect.poll(() => listingOf(harness, "ManualSave_0.sav").read._tag).toBe("Read");
     expect(readsOf("QuickSave_2.sav")).toBe(4);
     expect(harness.events[1]).toMatchObject({
       _tag: "Skipped",
@@ -370,10 +388,14 @@ describe("latest mode", () => {
   });
 
   test("an unsupported newest save is skipped once and never retried", async () => {
+    const older = await writeFile(dir, "ManualSave_0.sav.tmp", save());
     await writeFile(dir, "AutoSave_1.sav", save());
     const harness = await start();
     await linked(harness);
     await expectFirstSync(harness, "AutoSave_1.sav");
+    // A rename preserves the older timestamp, so only the label pass will read this file.
+    if (!isMovable(older)) throw new Error("this browser cannot move an origin-private file");
+    await older.move("ManualSave_0.sav");
     await writeFile(dir, "AutoSave_2.sav", save({ saveVersion: 70 }));
     changed();
     await expect.poll(() => harness.events.length).toBe(2);
@@ -382,7 +404,7 @@ describe("latest mode", () => {
       file: "AutoSave_2.sav",
       error: { _tag: "UnsupportedSaveVersion", saveVersion: 70 },
     });
-    await wait(300);
+    await expect.poll(() => listingOf(harness, "ManualSave_0.sav").read._tag).toBe("Read");
     expect(harness.events).toHaveLength(2);
     expect(readsOf("AutoSave_2.sav")).toBe(1);
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
@@ -421,12 +443,10 @@ describe("follow the newest save", () => {
     await linked(harness);
     await expectFirstSync(harness, "AutoSave_2.sav");
     await settled(harness);
-    await wait(100);
     const before = [...reads];
     const scans = listed.mock.calls.length;
     window.dispatchEvent(new Event("focus"));
-    await wait(400);
-    expect(listed.mock.calls.length).toBeGreaterThan(scans + 3);
+    await expect.poll(() => listed.mock.calls.length).toBeGreaterThan(scans + 3);
     expect(reads).toEqual(before);
     expect(synced(harness.events)).toEqual(["AutoSave_2.sav"]);
   });
@@ -520,7 +540,8 @@ describe("choose", () => {
     await writeFile(dir, "AutoSave_3.sav", save({ padding: 200 }));
     changed();
     await expect.poll(() => harness.listing().map((row) => row.file)).toContain("AutoSave_3.sav");
-    await wait(200);
+    // The refresh reads the new save's label after its sync step.
+    await settled(harness);
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
     expect(synced(harness.events)).not.toContain("AutoSave_3.sav");
 
@@ -542,7 +563,8 @@ describe("choose", () => {
     await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 }));
     changed();
     await expect.poll(() => harness.listing().map((row) => row.file)).toContain("AutoSave_2.sav");
-    await wait(200);
+    // The refresh reads the new save's label after its sync step.
+    await settled(harness);
     expect(synced(harness.events)).toEqual(["AutoSave_1.sav"]);
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
 
@@ -567,7 +589,9 @@ describe("forget", () => {
       await harness.run(
         harness.folder.choose(mode === "pinned" ? listingOf(harness, "AutoSave_1.sav") : mode),
       );
+      expect(StubObserver.current?.observed).toBe(true);
       await harness.run(harness.folder.forget);
+      expect(StubObserver.current?.observed).toBe(false);
       expect(harness.status()).toEqual({ _tag: "Unlinked" });
       expect(harness.events.at(-1)).toEqual({ _tag: "Cleared" });
       expect(await storedSource()).toBeUndefined();
@@ -579,6 +603,7 @@ describe("forget", () => {
       const events = harness.events.length;
       await writeFile(dir, "AutoSave_2.sav", save());
       changed();
+      // Kept: a forgotten folder has no observer left to show that it saw the change.
       await wait(300);
       expect(harness.events).toHaveLength(events);
       expect(await storedSource()).toBeUndefined();
@@ -646,6 +671,8 @@ describe("list", () => {
 
     await linked(harness);
     await settled(harness);
+    // Kept: the stored labels settle the listing at once, and the sync that reads nothing after
+    // it leaves no mark.
     await wait(200);
     expect(reads).toEqual([]);
 
@@ -760,16 +787,16 @@ describe("polling", () => {
     vi.stubGlobal("FileSystemObserver", undefined);
     const harness = await start({ timings: { pollInterval: "50 millis" } });
     const listed = vi.spyOn(dir, "values");
+    const waits = visibilityWaits();
     setVisibility("hidden");
     await linked(harness);
     expect(harness.status()).toEqual({ _tag: "Watching", name: dir.name, mode: "poll" });
-    await expect.poll(() => listed.mock.calls.length).toBeGreaterThan(0);
-    await wait(100);
-    const before = listed.mock.calls.length;
-    await wait(400);
-    expect(listed.mock.calls.length).toBe(before);
+    await expect.poll(() => listed.mock.calls.length).toBe(1);
+    // The visibility check and the hidden poll both wait for the page to show again.
+    await expect.poll(waits).toBe(2);
+    expect(listed.mock.calls.length).toBe(1);
     setVisibility("visible");
-    await expect.poll(() => listed.mock.calls.length).toBeGreaterThan(before);
+    await expect.poll(() => listed.mock.calls.length).toBeGreaterThan(1);
   });
 
   test("becoming visible polls once, and a poll finds a new save", async () => {
@@ -830,12 +857,16 @@ describe("one decode at a time", () => {
     await control.firstStart;
     expect(control.started).toEqual([older.length]);
     await writeFile(dir, "AutoSave_2.sav", newer);
+    const debounce = holdTimers(DEBOUNCE_MS);
     changed();
-    await wait(300);
+    // The debounced refresh replaces the sync, whose decode is then dropped.
+    await expect.poll(debounce.pending).toBe(1);
+    debounce.run();
     control.openAll();
     await expectFirstSync(harness, "AutoSave_2.sav");
     expect(control.started.slice(0, 2)).toEqual([older.length, newer.length]);
-    await wait(200);
+    // The label read of the older save comes after the sync and ends the refresh.
+    await settled(harness);
     expect(synced(harness.events)).toEqual(["AutoSave_2.sav"]);
     control.close();
   });
@@ -849,6 +880,7 @@ describe("one decode at a time", () => {
       await writeFile(dir, "AutoSave_1.sav", older);
       await writeFile(dir, "AutoSave_2.sav", newer);
       const harness = await start({ decoder: gatedDecoder() });
+      const waits = visibilityWaits();
       await linked(harness);
       await expect.poll(() => control.started).toEqual([newer.length]);
       control.open();
@@ -856,10 +888,16 @@ describe("one decode at a time", () => {
       await expect.poll(() => control.started).toEqual([newer.length, older.length]);
       // The game writes the .json beside the .sav: the observer fires and the refresh restarts.
       await writeFile(dir, "AutoSave_2.json", new TextEncoder().encode("{}"));
+      const debounce = holdTimers(DEBOUNCE_MS);
       changed();
       if (hide) setVisibility("hidden");
-      await wait(300);
+      // The debounced refresh replaces the one holding the label read.
+      await expect.poll(debounce.pending).toBe(1);
+      const before = waits();
+      debounce.run();
       if (hide) {
+        // After the debounce the hidden refresh waits for the page to show again.
+        await expect.poll(waits).toBe(before + 1);
         expect(control.started).toEqual([newer.length, older.length]);
         setVisibility("visible");
       }
@@ -887,8 +925,8 @@ describe("one decode at a time", () => {
     await expectFirstSync(harness, "AutoSave_4.sav");
     // The label reads start with the next newest and hold it.
     await expect.poll(() => control.started).toEqual([sizes[3], sizes[2]]);
+    // A choose raises its priority as it starts, before `run` returns.
     const chosen = harness.run(harness.folder.choose(listingOf(harness, "AutoSave_1.sav")));
-    await wait(100);
     control.openAll();
     await chosen;
     expect(control.started.slice(0, 3)).toEqual([sizes[3], sizes[2], sizes[0]]);

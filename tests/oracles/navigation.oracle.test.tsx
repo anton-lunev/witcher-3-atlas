@@ -4,11 +4,21 @@ import { Schema } from "effect";
 import fc from "fast-check";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { featuresAtom, interiorsAtom } from "../../src/data/atlas-data.ts";
 import { FeatureId, FloorId, QuestId, QuestIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { MapInteractions } from "../../src/map/MapInteractions.tsx";
-import { CATALOG_FILES, CROSSING, DOOR, FILES, PLACES, param, prepare } from "../agent/fixture.ts";
-import { answerArtImages, artIndexFiles, quiet, serve, urlOf } from "../browser.ts";
+import {
+  CATALOG_FILES,
+  CROSSING,
+  DOOR,
+  FILES,
+  FIXTURE_LAND,
+  PLACES,
+  param,
+  prepare,
+} from "../agent/fixture.ts";
+import { answerArtImages, artIndexFiles, settled, serve, urlOf } from "../browser.ts";
 import { drawnStops, watchRegionMap } from "../routes/atlas.ts";
 import { featureJson } from "../builders.ts";
 import { card, historyIndex, inOpenMap, map, openApp, restoreUrl, row } from "../open-app.ts";
@@ -142,7 +152,7 @@ test("a bare indoor start discovers its level and releases it on close", async (
 
 test("a linked camera wins even if a different viewport leaves the plan outside", async () => {
   await visit("x=100&y=50&res=0.125&floor=house.2");
-  await quiet();
+  await settled();
   expect(camera()).toEqual({ x: "100", y: "50", res: "0.125" });
   expect((await copy(en.share.view)).has("floor")).toBe(false);
 });
@@ -150,7 +160,7 @@ test("a linked camera wins even if a different viewport leaves the plan outside"
 test("returning to the arrival floor with a new camera does not replay its first fit", async () => {
   const router = await visit("floor=house.2");
   await expect.element(levels()).toBeVisible();
-  await quiet();
+  await settled();
   const away = { x: 100, y: 50, res: 0.125 };
   for (const floor of [undefined, Schema.decodeSync(FloorId)("house.2")]) {
     await router.navigate({
@@ -158,7 +168,7 @@ test("returning to the arrival floor with a new camera does not replay its first
       params: { region: "fixture-land" },
       search: (prev) => ({ ...prev, ...away, floor }),
     });
-    await quiet();
+    await settled();
   }
   expect(camera()).toEqual({ x: "100", y: "50", res: "0.125" });
 });
@@ -171,7 +181,7 @@ test("a copied view reopens above the phone sheet without fitting its quest or i
   expect(Object.fromEntries(link)).toEqual({ ...expected, quest: Q1, item: "9000702" });
   await page.viewport(390, 844);
   await visit(link.toString());
-  await quiet();
+  await settled();
   expect(camera()).toEqual(expected);
 });
 
@@ -249,7 +259,8 @@ test("an open quest's linked start frames once without waiting for unrelated pin
     await expect.poll(() => param("x")).not.toBe(before);
     const moved = camera();
     gate.release();
-    await quiet();
+    await expect.poll(() => app?.registry.get(featuresAtom(FIXTURE_LAND))._tag).toBe("Success");
+    await settled();
     expect(camera()).toEqual(moved);
   } finally {
     gate.release();
@@ -301,7 +312,7 @@ test.each([0, 1, 4])(
     // Go inside flies to the plan, and the URL takes the camera when the flight ends, which on a
     // loaded run can be after a short pause.
     await expect.poll(() => camera()).not.toEqual(atDoor);
-    await quiet();
+    await settled();
     map().element().focus();
     for (let i = 0; i < moves; i++) {
       const x = param("x");
@@ -316,7 +327,7 @@ test.each([0, 1, 4])(
     const expected = { ...before, ...(shown ? { floor: "house.1" } : {}) };
     storeView(recipients[1]!);
     await visit(link.toString());
-    await quiet();
+    await settled();
     expect({ link: Object.fromEntries(link), reopened: camera() }).toEqual({
       link: expected,
       reopened: before,
@@ -356,7 +367,7 @@ test.each([true, false])(
     expect(historyIndex()).toBe(initial);
     router.history.forward();
     await expect.poll(() => param("sel")).toBeNull();
-    await quiet();
+    await settled();
     expect([param("start"), param("item"), param("items"), historyIndex()]).toEqual([
       null,
       null,
@@ -400,7 +411,9 @@ test.each(
     const expected = selection ? [null, "house.1"] : ["house.1", undefined];
     expect(left()).toEqual(expected);
     gate?.release();
-    await quiet();
+    if (gate)
+      await expect.poll(() => app?.registry.get(interiorsAtom(FIXTURE_LAND))._tag).toBe("Success");
+    await settled();
     expect(param("floor")).toBe(expected[0]);
   } finally {
     gate?.release();

@@ -9,7 +9,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import i18n from "../../src/i18n/i18n.ts";
 import { FILES } from "../agent/fixture.ts";
-import { atRest as elementAtRest, fill, quiet, recordImages, serve } from "../browser.ts";
+import { atRest as elementAtRest, fill, settled, recordImages, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import {
   card,
@@ -233,7 +233,7 @@ describe.each([
     expect(snapOf()).toBe("0.5");
     expectScrollsInside(journal().element());
     await questsTab().click();
-    await quiet();
+    await settled();
     expect(snapOf()).toBe("0.5");
   });
 
@@ -323,7 +323,7 @@ describe.each([
     // The crossing at (100, 50) shows 250 px below the middle, open while the sheet rests at its peek.
     const { router } = await openApp("/fixture-land?x=100&y=175&res=0.5");
     await expect.element(map()).toBeVisible();
-    await quiet();
+    await settled();
     const box = bounds(map().element());
     await repeatUntil(
       () => userEvent.click(map(), { position: { x: box.width / 2, y: box.height / 2 + 250 } }),
@@ -347,7 +347,7 @@ describe.each([
     await handle().click();
     await expect.poll(snapOf).toBe("1");
     await placeTab().click();
-    await quiet();
+    await settled();
     expect(location.search).toBe(panned);
   });
 
@@ -358,7 +358,7 @@ describe.each([
     await expect.element(filtersTab()).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("f");
     await expect.poll(snapOf).toBe(PEEK);
-    await quiet();
+    await settled();
     const cover = page
       .getByRole("button", { name: en.overview.show })
       .element()
@@ -379,7 +379,7 @@ describe.each([
       }),
       replace: true,
     });
-    await quiet();
+    await settled();
     expect(inOpenMap(100, 50)).toBe(true);
     const before = location.search;
     await userEvent.keyboard("f");
@@ -501,7 +501,7 @@ test.each([
     await elementAtRest(page.getByRole("dialog", { name: en.layout.panels }).element());
     for (const language of ["en", "ru"]) {
       await i18n.changeLanguage(language);
-      await quiet();
+      await settled();
       const actions = document.querySelector("[data-card-actions]")!;
       const targets = [
         ...actions.querySelectorAll<HTMLElement>(":scope > button, :scope > label, nav a"),

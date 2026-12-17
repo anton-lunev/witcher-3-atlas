@@ -1,14 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import en from "../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../src/i18n/locales/ru/ui.json" with { type: "json" };
+import { fill } from "./catalog.ts";
 
 // Run behind the Worker (`wrangler dev` over a fixture `pnpm run build`): ATLAS_SEO=1 makes the
 // Playwright config start it. An entry's address is a deep link that opens the map with the entry.
 test.skip(process.env["ATLAS_SEO"] !== "1", "Requires the fixture build behind the Worker");
 test.use({ deviceScaleFactor: 2, viewport: { width: 1920, height: 1080 } });
 const origin = "https://atlas.example";
-const fill = (text: string, values: Record<string, string>) =>
-  text.replaceAll(/\{\{(\w+)\}\}/gu, (_, key: string) => values[key] ?? "");
 
 // Hydration mismatches and failed requests show as console errors.
 const watchErrors = (page: Page): Array<string> => {

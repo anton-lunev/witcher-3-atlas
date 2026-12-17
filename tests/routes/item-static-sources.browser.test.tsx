@@ -3,7 +3,7 @@
 // known from the start, an account reward, an item the files say nothing gives, a herb the map
 // does not place, a person's carried item, a New Game+ diagram at its base diagram's places, and
 // what quests hand over or put in the world (docs/data-sources.md, Quest givers).
-import { openItemDetails } from "./item-map.ts";
+import { openItemDetails, openTab, panel } from "./item-map.ts";
 import { Schema } from "effect";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
@@ -190,11 +190,6 @@ afterEach(() => {
   restoreUrl();
 });
 
-const panel = () => page.getByRole("region", { name: en.items.browse.heading });
-const openTab = async () => {
-  await page.getByRole("tab", { name: en.items.browse.heading }).click();
-  await expect.element(panel()).toBeVisible();
-};
 const catalogRow = (name: string) =>
   panel().getByRole("button", { name: fill(en.items.browse.chooseCatalog, { name }) });
 const mapRow = (name: string) =>

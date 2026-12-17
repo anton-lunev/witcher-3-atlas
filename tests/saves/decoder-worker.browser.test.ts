@@ -10,7 +10,6 @@ import {
   decoderLayer,
 } from "../../src/saves/decoder-client.ts";
 import { FIXTURE_SAVE, fixtureSaves, writeSave } from "../../tools/fixtures/save.ts";
-import { wait } from "../browser.ts";
 
 // The same bytes `pnpm data:fixtures` writes under .fixture-game/saves/, built in the page.
 const FIXTURES = new Map(fixtureSaves().map(({ name, bytes }) => [name, bytes]));
@@ -107,9 +106,10 @@ describe("the decoder worker", { timeout: 30_000 }, () => {
       expect(Cause.hasFails(exit.cause)).toBe(false);
       expect(Cause.squash(exit.cause)).toMatchObject({ _tag: "RpcClientError" });
     }
-    // The pool retries every second; past the limit no Worker is created and every one is gone.
+    // The pool retries every second. The spawn past the limit terminates the last Worker and
+    // creates none.
     await vi.waitFor(() => expect(workers.created).toBe(SPAWN_LIMIT), { timeout: 8000 });
-    await wait(1500);
+    await vi.waitFor(() => expect(workers.terminated).toBe(SPAWN_LIMIT), { timeout: 8000 });
     expect([workers.created, workers.terminated]).toEqual([SPAWN_LIMIT, SPAWN_LIMIT]);
     await broken.dispose();
     URL.revokeObjectURL(url);
@@ -130,6 +130,10 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
   );
   const decodeGated = (bytes: Uint8Array<ArrayBuffer>) =>
     gated.runPromise(Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(bytes)));
+  // The decoder forks its request on the caller's dispatcher. Flush that start so the child
+  // reaches the permit before we inspect the buffer or interrupt the caller.
+  const queueDecode = (bytes: Uint8Array<ArrayBuffer>) =>
+    gated.runFork(Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(bytes)));
   // The gated worker boots on its first request, which a loaded run stretches past waitFor's
   // default second; a test that gives up there leaves its calls pending for the dispose to interrupt.
   const EVENT = { timeout: 15_000 };
@@ -147,16 +151,16 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     events.length = 0;
     const a = decodeGated(first());
     const bBytes = second();
-    const b = decodeGated(bBytes);
+    const b = queueDecode(bBytes);
     await vi.waitFor(() => expect(events).toEqual([`start ${A}`]), EVENT);
-    await wait(100);
+    b.currentDispatcher.flush();
     expect(events).toEqual([`start ${A}`]);
     expect(bBytes.byteLength).toBeGreaterThan(0);
     open();
     expect((await a).playthrough).toBe("0123456789abcdef");
     await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]), EVENT);
     open();
-    expect((await b).saveVersion).toBe(64);
+    expect((await gated.runPromise(Fiber.join(b))).saveVersion).toBe(64);
     // The channel and the RPC reply are separate queues, so "end" may land after the result.
     await vi.waitFor(
       () => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`, `end ${B}`]),
@@ -171,14 +175,14 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     // The interrupt returns at once: the decode already sent is left to finish.
     await gated.runPromise(Fiber.interrupt(stale));
     const bBytes = second();
-    const b = decodeGated(bBytes);
-    await wait(100);
+    const b = queueDecode(bBytes);
+    b.currentDispatcher.flush();
     expect(events).toEqual([`start ${A}`]);
     expect(bBytes.byteLength).toBeGreaterThan(0);
     open();
     await vi.waitFor(() => expect(events).toEqual([`start ${A}`, `end ${A}`, `start ${B}`]), EVENT);
     open();
-    expect((await b).saveVersion).toBe(64);
+    expect((await gated.runPromise(Fiber.join(b))).saveVersion).toBe(64);
     const staleExit = await gated.runPromise(Fiber.await(stale));
     expect(Exit.hasInterrupts(staleExit)).toBe(true);
     // "end" can land after the result; a late one would leak into the next test's events.
@@ -190,10 +194,9 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     const a = decodeGated(first());
     await vi.waitFor(() => expect(events).toEqual([`start ${A}`]), EVENT);
     const queuedBytes = fixture("fixture-66.sav");
-    const queued = gated.runFork(
-      Effect.flatMap(SaveDecoder, (decoder) => decoder.decode(queuedBytes)),
-    );
-    await wait(100);
+    const queued = queueDecode(queuedBytes);
+    queued.currentDispatcher.flush();
+    expect(queuedBytes.byteLength).toBeGreaterThan(0);
     await gated.runPromise(Fiber.interrupt(queued));
     const b = decodeGated(second());
     open();
@@ -202,6 +205,8 @@ describe("one decode at a time", { timeout: 30_000 }, () => {
     open();
     expect((await b).saveVersion).toBe(64);
     expect(queuedBytes.byteLength).toBeGreaterThan(0);
+    // "end" can land after the result; a late one would leak into the next test's events.
+    await vi.waitFor(() => expect(events).toContain(`end ${B}`), EVENT);
   });
 });
 

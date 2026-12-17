@@ -27,9 +27,9 @@ import {
   withPlacedTables,
 } from "../../tools/extract/quest-placed.ts";
 import { lootTemplate } from "../../tools/fixtures/loot.ts";
-import { param, scriptBlock } from "../../tools/fixtures/quests.ts";
+import { param, questGraph, scriptBlock } from "../../tools/fixtures/quests.ts";
 import { writeLayer } from "../../tools/fixtures/write-layer.ts";
-import { prop, writeResource } from "../../tools/fixtures/write-resource.ts";
+import { prop } from "../../tools/fixtures/write-resource.ts";
 import { containerFixture } from "./container-fixture.ts";
 import { gameWith, readJson, withStageContext } from "./helpers.ts";
 
@@ -38,19 +38,10 @@ const Q2 = "A0000000-00000000-00000000-00000002";
 const CAMP = "quests/fixture_camp/fixture_camp.w2phase";
 const EVENT = "living_world/fixture_event.w2phase";
 
-const graph = (blocks: ReturnType<typeof scriptBlock>[]) =>
-  writeResource({
-    chunks: [
-      { className: "CQuestPhase", properties: [] },
-      { className: "CQuestGraph", parent: 0, properties: [] },
-      ...blocks,
-    ],
-  });
-
 // A camp graph no quest plays: it fills the camp chest, hands Geralt a sword and moves Geralt's
 // own sword into the chest. A living-world event outside the quest folders fills another chest.
 const quests = gameWith({
-  [CAMP]: graph([
+  [CAMP]: questGraph([
     scriptBlock(1, "AddItemQuest", [
       param("targetTag", "CName", "camp_chest"),
       param("itemName", "CName", "Fixture root"),
@@ -79,7 +70,7 @@ const quests = gameWith({
       param("itemName", "CName", "Fixture Sword"),
     ]),
   ]),
-  [EVENT]: graph([
+  [EVENT]: questGraph([
     scriptBlock(1, "AddItemQuest", [
       param("targetTag", "CName", "event_chest"),
       param("itemName", "CName", "Fixture root"),

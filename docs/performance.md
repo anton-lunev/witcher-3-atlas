@@ -631,3 +631,41 @@ Full runs after the fixes, each with four extra busy threads on the 16-thread ma
 
 Two cold runs at 2 workers, with `node_modules/.vite/vitest` removed first, passed too. Vite's dependency log reported that its first scan found every dependency in all three browser projects, so a "Frame was detached" seen once on a cold cache did not come back. The bestiary "northwest fit" failure reported from a run beside other suites did not come back in 20 repeats with sixteen busy threads.
 `full-size-manifests`, in the `timing` project, missed its main-thread budgets in one early run at 12 workers with busy threads beside it, and in another lane while other suites ran; it passed in all seven runs above, so its budgets stay.
+
+### Fixed sleeps
+
+Done 2026-12-16 outside the `timing` project. Each fixed wait in a test now waits for the state it stood for:
+
+- **`quiet()`'s 300 ms** became `settled()` in `tests/browser.ts`. It waits for two frames and a task with no DOM, URL or map-frame change, each visible map at rest with a complete frame, and finite animations finished. The test first waits for its own signal, such as a lazy panel's controls or a released file reaching its data atom. A quiet page alone cannot show that a worker, fetch or idle callback has finished. Chromium held an idle callback back for 14 s under load even with the page visible and focused.
+- **Clicks on the map** wait for OpenLayers to send `singleclick` or `dblclick` (`clickTold`, `afterClicks`), instead of sleeping past its 250 ms double-click window.
+- **Hover, grace and trackpad delays** are held timers (`holdTimers`) that the test runs once the app has started them. **GL fades and the zoom clock** are a held `Date.now` (`holdClock`) that the test moves forward.
+- **The save folder:**
+  - Each write waits for the clock to pass the file's `lastModified`.
+  - The rename replaces one held debounce timer with another. The test runs the survivor.
+  - The label pass reads newest first. A label on an older save shows that the reader has passed a truncated or unsupported save.
+  - A refresh that waits for the page to show again is detected by the new `visibilitychange` listener it adds.
+- **The decoder** waits for the last Worker to be terminated at the spawn limit. The gated tests flush the caller's dispatcher so the queued request starts before they check for a transfer or interrupt the caller.
+- **End-to-end:**
+  - The GL look check compares screenshots across two frames and checks that no request was in flight or started during the sample.
+  - The real journey waits for an optional picture request rather than polling every 50 ms.
+
+Four waits remain in `saves/folder`. Each checks for an absence after a trigger with no completion signal. The unlinked and forgotten folders no longer listen, the hidden observer drops the change, and the second link can publish stored labels before its scan finishes without any reads.
+
+Proof before review, with four extra busy threads:
+
+- Every changed file passed `--repeats 10`. The only exceptions were tests that cannot repeat in one page:
+  - Chromium keeps at most 50 history entries, which breaks the history-index tests after about 50 navigations.
+  - A cached load skips its loading text.
+  - A GL portrait is already decoded on the second pass.
+  - The pin-image warning is given once per page.
+- The seven files holding those tests passed ten separate runs (194 tests each).
+- The decoder test's queued-call case now waits for its last `end` event, which had leaked into the next repeat.
+
+Full runs without busy threads, 10 workers (the default), warm, one at a time:
+
+| Commit | Runs | Failures | Vitest duration |
+| ------ | ---: | -------: | --------------- |
+| `6b83341e` (before) | 4 | 0 | 154–176 s |
+| this change | 3 | 0 | 163–182 s |
+
+The sleeps were short, and most fell on the serial tail, so the run-to-run spread is wider than any saving.

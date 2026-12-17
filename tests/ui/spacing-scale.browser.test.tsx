@@ -7,7 +7,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { capsOffset } from "./caps.ts";
 import { CROSSING, prepare, SMITH } from "../agent/fixture.ts";
 import { SAVE_FILES } from "../saves/save-fixture.ts";
-import { atRest, fill, quiet, serve } from "../browser.ts";
+import { atRest, fill, near, serve, settled } from "../browser.ts";
 import { FULL_ENTRY_FILES } from "../monsters/browser-fixture.ts";
 import { WOLF } from "../monsters/data.ts";
 import { card, field, openApp, restoreUrl } from "../open-app.ts";
@@ -32,11 +32,6 @@ afterEach(async () => {
 });
 
 const box = (element: Element) => element.getBoundingClientRect();
-const near = (actual: number, expected: number, label: string) =>
-  expect(
-    Math.abs(actual - expected),
-    `${label}: ${actual} px, not ${expected} px`,
-  ).toBeLessThanOrEqual(0.5);
 
 const openTab = async (name: string): Promise<HTMLElement> => {
   const tab = page.getByRole("tab", { name });
@@ -207,7 +202,7 @@ test("an item view's controls are 40 px tall with their caps on the middle", asy
   await openApp("/fixture-land?item=9000704");
   const heading = fill(en.items.heading, { name: "Fixture Coin" });
   await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
-  await quiet();
+  await settled();
   await document.fonts.ready;
   const view = page.getByRole("region", { name: heading });
   await expect.element(view.getByRole("button", { name: en.items.fit })).toBeVisible();
@@ -225,7 +220,7 @@ test.each([
   await page.getByRole("button", { name: open }).click();
   const dialog = page.getByRole("dialog", { name: title });
   await expect.element(dialog).toBeVisible();
-  await quiet();
+  await settled();
   await document.fonts.ready;
   expectControls(dialog.element(), title);
 });
@@ -256,7 +251,7 @@ test.each(["en", "ru"])("the item filters stay inside the phone sheet in %s", as
   await expect
     .element(page.getByRole("combobox", { name: labels.items.browse.source }))
     .toBeVisible();
-  await quiet();
+  await settled();
   await document.fonts.ready;
   const tools = toolsOf(panel);
   near(
@@ -283,7 +278,7 @@ test.each(["en", "ru"])("the item filters stay inside the phone sheet in %s", as
   await userEvent.keyboard("{Enter}");
   const options = page.getByRole("listbox");
   await expect.element(options).toBeVisible();
-  await quiet();
+  await settled();
   expect(box(options.element()).right).toBeLessThanOrEqual(innerWidth);
   await userEvent.keyboard("{Escape}");
   await expect.element(category).toHaveFocus();
@@ -302,7 +297,7 @@ test("all six Russian phone tabs fit whole words and take a full touch target", 
     i18n.addResource("ru", "ui", "filters.heading", heading, { silent: true });
   });
   await i18n.changeLanguage("ru");
-  await quiet();
+  await settled();
   await expect.element(page.getByRole("tab", { name: "Фильтры фикстуры" })).toBeVisible();
   await document.fonts.ready;
   const tabs = page.getByRole("tab").elements();
@@ -401,7 +396,7 @@ test.each([1024, 1440, 1920])(
     const search = field().element().parentElement!;
     for (const language of ["en", "ru"]) {
       await i18n.changeLanguage(language);
-      await quiet();
+      await settled();
       await document.fonts.ready;
       near(box(menu).right, box(panel).right, "region to panel");
       near(box(menu).right, box(search).right, "region to search");
@@ -442,7 +437,7 @@ test.each([
       await openTab(tab);
       for (const [width, height] of panelSizes) {
         await page.viewport(width, height);
-        await quiet();
+        await settled();
         const visible = page.getByText(title, { exact: true });
         await expect.element(visible).toBeVisible();
         const text = visible.element();
@@ -561,7 +556,7 @@ test.each(sizes)(
     const list = page.getByRole("listbox", { name: en.search.results });
     await expect.element(list).toBeVisible();
     await document.fonts.ready;
-    await quiet();
+    await settled();
     const popup = list.element();
     const style = getComputedStyle(popup);
     expect(style.borderBottomStyle).toBe("solid");
@@ -632,7 +627,7 @@ for (const [width, height, size] of [
       const view = page.getByRole("button", { name: labels.filters.viewOptions, exact: true });
       const actions = page.getByRole("button", { name: labels.filters.actions, exact: true });
       await expect.element(view).toBeVisible();
-      await quiet();
+      await settled();
       await document.fonts.ready;
       if (width === 1440) {
         for (const tab of page.getByRole("tab").elements()) {
@@ -733,7 +728,7 @@ test.each([
     await userEvent.keyboard("{Enter}");
     const popup = page.getByRole(role === "option" ? "listbox" : "menu");
     await expect.element(popup).toBeVisible();
-    await quiet();
+    await settled();
     const style = getComputedStyle(popup.element());
     expect(style.padding, `${name} popup padding`).toBe("4px");
     if (role !== "menuitemradio") {

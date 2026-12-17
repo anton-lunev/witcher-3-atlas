@@ -1,10 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { en } from "./catalog.ts";
+import { param } from "./pages.ts";
 
 const MOUTH = "fixture-land/Entrance/fixture_cave_mouth";
 const CAVE_FLOOR = "C0000000-00000000-00000000-00000001.F0000000-00000000-00000000-000000FF";
-const param = (url: string, name: string): string | null => new URL(url).searchParams.get(name);
-
 test("Go inside on an entrance's card draws the cave on the map with a real picture, and a reload and Escape behave", async ({
   page,
 }) => {
@@ -23,8 +22,8 @@ test("Go inside on an entrance's card draws the cave on the map with a real pict
   await card.getByRole("button", { name: en.feature.goInside }).click();
   // The cave has one level, so no level picker shows (docs/ui.md 6.17).
   const levels = page.getByRole("group", { name: en.interior.levels });
-  await expect.poll(() => param(page.url(), "floor")).toBe(CAVE_FLOOR);
-  await expect.poll(() => Number(param(page.url(), "res"))).toBeLessThanOrEqual(1.5);
+  await expect.poll(() => param(page, "floor")).toBe(CAVE_FLOOR);
+  await expect.poll(() => Number(param(page, "res"))).toBeLessThanOrEqual(1.5);
   await expect.poll(() => pictures.length).toBeGreaterThan(0);
   expect(pictures.every((status) => status === 200 || status === 304)).toBe(true);
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -33,13 +32,13 @@ test("Go inside on an entrance's card draws the cave on the map with a real pict
   pictures.length = 0;
   await page.reload();
   await expect.poll(() => pictures.length).toBeGreaterThan(0);
-  expect(param(page.url(), "floor")).toBe(CAVE_FLOOR);
+  expect(param(page, "floor")).toBe(CAVE_FLOOR);
   expect(pictures.every((status) => status === 200 || status === 304)).toBe(true);
 
   // Escape closes the card; the cave stays drawn while it is in view.
   await page.getByRole("application", { name: en.map.label }).focus();
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
-  expect(param(page.url(), "sel")).toBeNull();
-  expect(param(page.url(), "floor")).toBe(CAVE_FLOOR);
+  expect(param(page, "sel")).toBeNull();
+  expect(param(page, "floor")).toBe(CAVE_FLOOR);
 });

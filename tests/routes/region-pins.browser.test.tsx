@@ -10,22 +10,23 @@ import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
 import {
   allLoaded,
   answerArtImages,
+  clickTold,
   artImages,
   artIndexFiles,
   fill,
   layerOf,
   manifestOf,
-  quiet,
+  settled,
   recordImages,
   serve,
   urlOf,
-  wait,
 } from "../browser.ts";
 import { CATALOG_FILES, FULL_REQUEST } from "../agent/fixture.ts";
 import { featureJson as pin } from "../builders.ts";
 import {
   card,
   categoryFilter,
+  counted,
   openView,
   viewButton,
   clickMapUntil,
@@ -39,6 +40,7 @@ import {
   restoreUrl,
   row,
   saveUrl,
+  sel,
   SHOWN,
   showing,
 } from "../open-app.ts";
@@ -181,7 +183,6 @@ afterEach(async () => {
   await cdp().send("Emulation.setEmulatedMedia", { features: [] });
 });
 const open = async (url: string) => (await openApp(url)).screen;
-const sel = (): string | null => new URLSearchParams(location.search).get("sel");
 const storedView = (): unknown =>
   JSON.parse(localStorage.getItem("atlas.view.fixture-land") ?? "null");
 
@@ -190,7 +191,7 @@ test("collapsing the legend while the map rests brings back the names it covered
   // The crossing lands about 330 px from the map's left edge, under the legend, with every side of its name.
   await open("/fixture-land?x=270&y=50&res=0.5");
   await expect.element(showing(5, 6)).toBeVisible();
-  await quiet();
+  await settled();
   const olMap = regionMap();
   let named: ReadonlyArray<string> | undefined;
   olMap.on("postrender", ({ frameState }) => {
@@ -490,7 +491,7 @@ test("a desktop selection link shows the unnamed pin type without scrolling, and
   await open(`/fixture-land?x=0&y=-100&res=2&sel=${MILL}`);
   await expect.element(card().getByRole("heading", { level: 3, name: "Signpost" })).toBeVisible();
   expect(sel()).toBe(MILL);
-  await quiet();
+  await settled();
   expect(document.documentElement.scrollHeight).toBeGreaterThan(innerHeight);
   expect([scrollX, scrollY]).toEqual(before);
   await clickMapUntil(() => sel() === null);
@@ -498,15 +499,18 @@ test("a desktop selection link shows the unnamed pin type without scrolling, and
 });
 
 test("a pin of a hidden type cannot be clicked, and can again once its type is shown", async () => {
+  const regionMap = watchRegionMap();
   await open("/fixture-land?x=100&y=50&res=2");
   await clickMapUntil(() => sel() === CROSSING);
   await card().getByRole("button", { name: en.feature.close }).click();
   await expect.poll(sel).toBeNull();
   await pinFilter("Signpost", "RoadSign").click();
   await expect.element(showing(3, 6)).toBeVisible();
-  await quiet();
+  await settled();
+  const told = clickTold(regionMap());
   await map().click();
-  await wait(500);
+  await told;
+  await settled();
   expect(sel()).toBeNull();
   await pinFilter("Signpost", "RoadSign").click();
   await clickMapUntil(() => sel() === CROSSING);
@@ -625,7 +629,7 @@ test("a link's pin that resolves after the player chose another place stays unch
   const release = holdContainers();
   const { router } = await openApp(`/fixture-land?sel=${LATE_BARREL}`);
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
-  await quiet();
+  await settled();
   // A choice that moves nothing, as a click on a pin does.
   await router.navigate({
     to: "/$region",
@@ -633,10 +637,13 @@ test("a link's pin that resolves after the player chose another place stays unch
     search: (prev) => ({ ...prev, sel: Schema.decodeSync(FeatureId)(CROSSING) }),
   });
   await expect.poll(sel).toBe(CROSSING);
-  await quiet();
+  await settled();
   const chosen = location.search;
+  const counts = counted().element().textContent;
   release();
-  await wait(500);
+  // The held file's containers are counted once it is in.
+  await expect.poll(() => counted().element().textContent).not.toBe(counts);
+  await settled();
   expect(sel()).toBe(CROSSING);
   expect(camera(location.search)).toEqual(camera(chosen));
 });
@@ -646,13 +653,13 @@ test("a link's pin that resolves after the player panned leaves the view where t
   const barrel = LATE_BARREL;
   await openApp(`/fixture-land?sel=${barrel}`);
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
-  await quiet();
+  await settled();
   map().element().focus();
   const linked = viewParam("x");
   await userEvent.keyboard("{ArrowRight}");
   // The URL takes the camera when the pan lands, which on a loaded run can be after a short pause.
   await expect.poll(() => viewParam("x")).toBeGreaterThan(linked);
-  await quiet();
+  await settled();
   const panned = location.search;
   const barrelTitle = card().getByRole("heading", {
     level: 3,
@@ -661,7 +668,7 @@ test("a link's pin that resolves after the player panned leaves the view where t
   expect(barrelTitle.query()).toBeNull();
   release();
   await expect.element(barrelTitle).toBeVisible();
-  await quiet();
+  await settled();
   expect(camera(location.search)).toEqual(camera(panned));
 });
 
@@ -670,19 +677,19 @@ test("a link's pin that resolves after a resize changed the zoom through the con
   await page.viewport(414, 700);
   await openApp(`/fixture-land?sel=${LATE_BARREL}`);
   await expect.poll(() => new URLSearchParams(location.search).get("x")).not.toBeNull();
-  await quiet();
+  await settled();
   const before = viewParam("res");
   // A taller map, as when a phone's URL bar slides away, lowers the zoom-out limit under the view.
   await page.viewport(414, 896);
   await expect.poll(() => viewParam("res")).toBeLessThan(before);
-  await quiet();
+  await settled();
   const resized = location.search;
   release();
   await expect
     .element(card().getByRole("heading", { level: 3, name: new RegExp(en.catalog.kind.barrel) }))
     .toBeVisible();
   await expect.poll(() => camera(location.search)).not.toEqual(camera(resized));
-  await quiet();
+  await settled();
   expect(inOpenMap(-101, -150)).toBe(true);
 });
 
@@ -790,7 +797,7 @@ test("hovering a pin without a label shows its name at once, and a labelled or s
     `/fixture-land?x=0&y=0&res=2&sel=${encodeURIComponent("fixture-land/Harbor/old_quay")}`,
   );
   await expect.element(showing(5, 6)).toBeVisible();
-  await quiet();
+  await settled();
   const { width, height } = map().element().getBoundingClientRect();
   // the view is centred on (0, 0) at 2 m per pixel
   const at = (x: number, y: number) => ({
@@ -807,7 +814,7 @@ test("hovering a pin without a label shows its name at once, and a labelled or s
   await expect.poll(() => map().element().hasAttribute("data-over-pin")).toBe(true);
   await userEvent.hover(map(), at(200, 150));
   await expect.poll(() => map().element().hasAttribute("data-over-pin")).toBe(true);
-  await wait(100);
+  await settled();
   expect(tooltip.elements()).toHaveLength(0);
   expect(sel()).toBe("fixture-land/Harbor/old_quay");
 });

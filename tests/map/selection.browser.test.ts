@@ -50,7 +50,7 @@ import {
   pinAt,
   type ClusterTarget,
 } from "../../src/map/selection.ts";
-import { pinArtSet, wait } from "../browser.ts";
+import { clickTold, holdTimers, pinArtSet, renderComplete } from "../browser.ts";
 import { feature } from "../builders.ts";
 
 const FEATURES = [
@@ -132,8 +132,7 @@ const mount = async ({
     controls: [],
     layers: starts === undefined ? [pins] : [pins, createObjectiveLayer(starts, START_ART)],
   });
-  const settled = (): Promise<void> =>
-    new Promise<void>((resolve) => map.once("rendercomplete", () => resolve()));
+  const settled = () => renderComplete(map);
   // OpenLayers sends its first movestart and moveend with the second frame, whenever that comes.
   const firstMove = new Promise<void>((resolve) => map.once("moveend", () => resolve()));
   await settled();
@@ -241,26 +240,29 @@ test("a tap on a pin selects it at once, without a press ring or the double-clic
 });
 
 test("a double click on a pin chooses it once, and one on empty map keeps the selection", async () => {
-  const { target, log, at } = await mount();
+  const { target, log, at, map } = await mount();
+  let told = clickTold(map);
   await userEvent.dblClick(target, at(100, 100));
-  await wait(400);
+  await told;
   expect(log).toEqual([`select:${SIGN}`]);
+  told = clickTold(map);
   await userEvent.dblClick(target, at(0, 60));
-  await wait(400);
+  await told;
   expect(log).toEqual([`select:${SIGN}`]);
 });
 
 test("a click on a pin selects it, and on an entrance with a floor goes inside with the entrance", async () => {
-  const { target, log, at } = await mount();
+  const { target, log, at, map } = await mount();
+  const told = clickTold(map);
   await userEvent.click(target, at(100, 100));
   await expect.poll(() => log).toEqual([`select:${SIGN}`]);
-  await wait(300);
+  await told;
   await userEvent.click(target, at(-100, -100));
   await expect.poll(() => log).toEqual([`select:${SIGN}`, `inside:cave.t:${DOOR}`]);
 });
 
 test("a pin under a quest start keeps the click and the hover; a start alone takes them, an area start only on its pin", async () => {
-  const { target, log, tips, startTips, at, outside } = await mount({
+  const { target, log, tips, startTips, at, outside, map } = await mount({
     starts: [
       startMarker("point", 100, 100),
       startMarker("point", 100, -100),
@@ -271,21 +273,24 @@ test("a pin under a quest start keeps the click and the hover; a start alone tak
   await userEvent.hover(target, at(100, 100));
   await expect.poll(() => tips.length).toBeGreaterThan(0);
   expect(startTips).toEqual([]);
+  let told = clickTold(map);
   await userEvent.click(target, at(100, 100));
   await expect.poll(() => log).toEqual([`select:${SIGN}`]);
-  await wait(300);
+  await told;
   await userEvent.hover(target, at(100, -100));
   await expect.poll(() => startTips).toEqual([`start:${QUEST}`]);
   expect(target.hasAttribute("data-over-pin")).toBe(true);
+  told = clickTold(map);
   await userEvent.click(target, at(100, -100));
   await expect.poll(() => log).toEqual([`select:${SIGN}`, `start:${QUEST}`]);
   await userEvent.hover(outside);
   await expect.poll(() => startTips).toEqual([`start:${QUEST}`, "start:none"]);
-  await wait(300);
+  await told;
   // Inside the circle but well off its pin: the empty map.
+  told = clickTold(map);
   await userEvent.click(target, at(-140, 100));
   await expect.poll(() => log).toEqual([`select:${SIGN}`, `start:${QUEST}`, "select:none"]);
-  await wait(300);
+  await told;
   await userEvent.click(target, at(-100, 100));
   await expect
     .poll(() => log)
@@ -299,13 +304,16 @@ test("a touch tap on an entrance goes inside as a click does", async () => {
 });
 
 test("a click or a tap on a cluster opens its card where it is: the view stays and nothing is selected", async () => {
-  const { target, view, log, at, cards, tap, groups } = await mount();
+  const { target, view, log, at, cards, tap, groups, map } = await mount();
   expect(groups()).toEqual(["ab", "door", "sign"]);
   const before = [view.getCenter(), view.getResolution()];
   cards.length = 0;
+  const told = clickTold(map);
   await userEvent.click(target, at(12, 0));
   await expect.poll(() => cards.at(-1)).toBe("pin:ab");
-  await wait(MOVE_DURATION_MS + 50);
+  await told;
+  // A move the click started has ended by now.
+  await expect.poll(() => view.getAnimating()).toBe(false);
   expect([view.getCenter(), view.getResolution()]).toEqual(before);
   cards.length = 0;
   tap(12, 0);
@@ -332,9 +340,10 @@ test("without reduced motion a move is animated and ends at the target", async (
 
 test("hovering an entrance asks only for its name: nothing opens and nothing is drawn round it", async () => {
   const { target, log, tips, at } = await mount();
+  const delay = holdTimers(HOVER_DELAY_MS);
   await userEvent.hover(target, at(-100, -100));
   await expect.poll(() => tips).toEqual(["tip:door"]);
-  await wait(HOVER_DELAY_MS + 150);
+  delay.run();
   expect(log).toEqual([]);
 });
 
@@ -373,7 +382,7 @@ test("a click on the empty map clears the selection", async () => {
 });
 
 test("detaching stops reporting map events", async () => {
-  const { target, log, at, detach } = await mount();
+  const { target, log, at, detach, map } = await mount();
   const prevented: Array<boolean> = [];
   target.addEventListener("keydown", (event) => prevented.push(event.defaultPrevented));
   target.focus();
@@ -382,15 +391,16 @@ test("detaching stops reporting map events", async () => {
   expect(prevented).toEqual([true]);
   detach();
   await userEvent.keyboard("{Enter}");
+  const told = clickTold(map);
   await userEvent.click(target, at(100, 100));
-  await wait(400);
+  await told;
   expect(log).toEqual(["enter"]);
   expect(prevented).toEqual([true, false]);
 });
 
 test("a click on a pin beside the selected one selects that pin, not the selected pin's glow", async () => {
   // 42 px apart at 1 m per pixel: two pins, not a cluster
-  const { target, log, at, pins, settled } = await mount({
+  const { target, log, at, pins, settled, map } = await mount({
     features: [feature("chosen", "NoticeBoard", 0, 0), feature("next", "NoticeBoard", 42, 0)],
     art: ART,
   });
@@ -398,9 +408,10 @@ test("a click on a pin beside the selected one selects that pin, not the selecte
   await settled();
   // the glow, drawn above the other pin, reaches 35.7 px right of the selected pin, over the
   // other pin's ring, which spans 32 to 38 px; the click lands on both
+  const told = clickTold(map);
   await userEvent.click(target, at(34, 0));
   await expect.poll(() => log).toEqual(["select:fixture-land/NoticeBoard/next"]);
-  await wait(300);
+  await told;
   // the resting ring's sprite reaches 18 px, so a click 25 px away, in the glow, is on empty map
   await userEvent.click(target, at(-25, 0));
   await expect.poll(() => log).toEqual(["select:fixture-land/NoticeBoard/next", "select:none"]);
@@ -442,13 +453,14 @@ test("clicking a place name selects its pin without hitting the pin sprite", asy
 });
 
 test("a click on pins at one position pins their card instead of zooming or selecting", async () => {
-  const { target, view, log, cards, at, groups } = await mount({ features: stack });
+  const { target, view, log, cards, at, groups, map } = await mount({ features: stack });
   expect(groups()).toEqual(["onetwo"]);
+  const told = clickTold(map);
   await userEvent.click(target, at(100, 100));
   await expect.poll(() => cards).toContain("pin:onetwo");
   expect([view.getResolution(), view.getAnimating()]).toEqual([1, false]);
   expect(log).toEqual([]);
-  await wait(300);
+  await told;
   await userEvent.click(target, at(150, -150));
   await expect.poll(() => cards.at(-1)).toBe("pin:none");
 });
@@ -646,6 +658,7 @@ test("Enter on a control inside the map is not reported and not prevented", asyn
 
 test("a press and a move within the drag tolerance hover nothing, and the release goes inside", async () => {
   const { target, log, at } = await mount();
+  const delay = holdTimers(HOVER_DELAY_MS);
   const { position } = at(-100, -100);
   const init = {
     bubbles: true,
@@ -661,7 +674,10 @@ test("a press and a move within the drag tolerance hover nothing, and the releas
   viewport.dispatchEvent(new PointerEvent("pointerdown", { ...init, buttons: 1 }));
   // a move within the drag tolerance, with the button down: not a drag, yet no hover
   viewport.dispatchEvent(new PointerEvent("pointermove", { ...init, buttons: 1 }));
-  await wait(HOVER_DELAY_MS + 150);
+  // A hover lands on the next animation frame, and the hover delay starts there.
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
+  delay.run();
   expect(target.hasAttribute("data-over-pin")).toBe(false);
   expect(log).toEqual([]);
   document.dispatchEvent(new PointerEvent("pointerup", { ...init, buttons: 0 }));
@@ -811,12 +827,15 @@ test("with grouping off, of pins at one spot the top one is hit, and a hovered o
 }, 60_000);
 
 // 17 px right of the anchor: inside the image and the resting box, 7 px past the ring's ink
+let rings = 0;
 const offRing = async (tag = "") => {
   const lone = feature("lone", "NoticeBoard", 0, 0);
   const art = await pinArtSet(["NoticeBoard"]);
-  // OpenLayers shares an icon by its image's URL, so a tagged copy gets a mask of its own.
+  // OpenLayers shares an icon by its image's URL, so a tagged copy gets a mask of its own, a
+  // repeated test too.
+  rings += 1;
   const image = new Image();
-  image.src = `${art.images.get("NoticeBoard")?.src}${encodeURIComponent(`<!--${tag}-->`)}`;
+  image.src = `${art.images.get("NoticeBoard")?.src}${encodeURIComponent(`<!--${tag}${rings}-->`)}`;
   await image.decode();
   const { map } = await mount({
     features: [lone],

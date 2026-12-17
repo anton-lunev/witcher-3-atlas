@@ -1,5 +1,8 @@
 import { type Page, expect } from "@playwright/test";
 import { en } from "./catalog.ts";
+import { param } from "./pages.ts";
+
+export { param };
 
 /** The journey's stages, in order; `after` is called once at the end of each. */
 export type JourneyStage =
@@ -23,10 +26,6 @@ export interface JourneyValues {
   /** The fixture's entrance the indoor objective sends the map to, and where it is. */
   readonly entrance?: { readonly id: string; readonly x: number; readonly y: number };
 }
-
-/** The value of a search parameter of the page's current URL. */
-export const param = (page: Page, name: string): string | null =>
-  new URL(page.url()).searchParams.get(name);
 
 /** Whether the URL's camera draws the world point (x, y) on the map where no panel lies over it. */
 const inOpenMap = (page: Page, x: number, y: number): Promise<boolean> =>

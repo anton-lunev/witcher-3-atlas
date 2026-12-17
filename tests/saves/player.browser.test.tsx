@@ -13,7 +13,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { zoomBy } from "../../src/map/motion.ts";
 import { markerRotation, PLAYER_OVERLAY } from "../../src/saves/player-layer.ts";
 import { openRegion, param, prepare } from "../agent/fixture.ts";
-import { atRest, quiet, serve } from "../browser.ts";
+import { atRest, settled, serve } from "../browser.ts";
 import { historyIndex, openApp, restoreUrl } from "../open-app.ts";
 import { clearSaves, holdFile, PLAYER, SAVE_FILES, saveSource, storeSave } from "./save-fixture.ts";
 
@@ -92,7 +92,7 @@ test("the marker waits for the game's Player art, so no stand-in shows first", a
   await storeSave();
   await openApp("/fixture-land?x=0&y=0&res=1");
   await expect.poll(() => playerLayer()).toBeDefined();
-  await quiet();
+  await settled();
   expect(marker()).toBeUndefined();
   // A failed file settles it: the stand-in triangle then shows.
   answer(new Response("no", { status: 404 }));
@@ -143,7 +143,7 @@ test("Follow player centres the map, the zoom buttons keep it, and a pan turns i
   // A zoom about the centre leaves the player in the middle.
   zoomBy(regionMap().getView(), 1);
   await expect.poll(() => param("res")).not.toBe("0.25");
-  await quiet();
+  await settled();
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
   expect(label()?.getOffsetX()).toBe(across);
   expect(label()?.getOffsetY()).toBe(below);
@@ -162,14 +162,15 @@ test("the first follow from the whole region zooms in to a middle level, never t
   expect(view.getZoom()).toBe(0);
   await follow().click();
   await expect.poll(() => [param("x"), param("y")]).toEqual([String(PLAYER.x), String(PLAYER.y)]);
-  await quiet();
+  await settled();
   expect(view.getZoom()).toBe(2);
   expect(view.getZoom()).toBeLessThan(view.getMaxZoom());
   // A later snapshot keeps the user's zoom, even zoomed back out.
   zoomBy(view, -1);
-  await quiet();
-  await storeSave(saveSource({ syncedAt: 2 }));
-  await quiet();
+  await settled();
+  await storeSave(saveSource({ syncedAt: 2, player: { ...saveSource().player, x: -60 } }));
+  await expect.poll(() => param("x")).toBe("-60");
+  await settled();
   expect(view.getZoom()).toBe(1);
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
 });
@@ -240,7 +241,7 @@ test("on a phone Follow puts the player in the map above the sheet, not under it
 test("in a landscape phone Follow stays on and puts the player clear of the controls over the map", async () => {
   await page.viewport(844, 390);
   await openWithPlayer();
-  await quiet();
+  await settled();
   // Turned on once the page has settled: the side layout resizes the map while it opens.
   const ends = restingMoveEnds();
   await follow().click();

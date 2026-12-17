@@ -16,7 +16,7 @@ import {
 } from "../../src/map/features.ts";
 import { spreadClusters } from "../../src/map/features.ts";
 import { HOVER_DELAY_MS, attachMapInteractions } from "../../src/map/selection.ts";
-import { wait } from "../browser.ts";
+import { clickTold, holdTimers, renderComplete } from "../browser.ts";
 import { feature } from "../builders.ts";
 
 // a, b and c drawn over one another round the origin; the lone pin far from them.
@@ -61,8 +61,7 @@ const mount = async ({ grouped = false }: { grouped?: boolean } = {}) => {
     maxResolution: 4,
   });
   const map = new OlMap({ target, view, controls: [], layers: [pins] });
-  const settled = (): Promise<void> =>
-    new Promise<void>((resolve) => map.once("rendercomplete", () => resolve()));
+  const settled = () => renderComplete(map);
   await settled();
   const log: Array<string> = [];
   const detach = attachMapInteractions(map, {
@@ -170,10 +169,12 @@ test("at rest every pin is drawn at its own spot, and after a spread closes agai
 
 test("hovering a pin that overlaps others spreads them after the hover delay, apart and round their middle", async () => {
   const { move, spread, spreadPin, spotOf, map } = await mount();
+  const delay = holdTimers(HOVER_DELAY_MS);
   await move([0, 0]);
-  await wait(HOVER_DELAY_MS / 2);
+  await expect.poll(delay.pending).toBe(1);
   expect(spread()).toEqual([]);
-  await expect.poll(spread).toEqual(PILE);
+  delay.run();
+  expect(spread()).toEqual(PILE);
   const pixels = PILE.map((tag) => map.getPixelFromCoordinate(spotOf(spreadPin(tag)!)));
   for (const [index, [x = 0, y = 0]] of pixels.entries()) {
     for (const [otherX = 0, otherY = 0] of pixels.slice(index + 1)) {
@@ -184,25 +185,31 @@ test("hovering a pin that overlaps others spreads them after the hover delay, ap
 
 test("a lone pin never spreads", async () => {
   const { move, spread, pins } = await mount();
+  const delay = holdTimers(HOVER_DELAY_MS);
   await move([120, 120]);
-  await wait(HOVER_DELAY_MS + 200);
+  await expect.poll(delay.pending).toBe(1);
+  delay.run();
   expect(layerHovered(pins)).toBeDefined();
   expect(spread()).toEqual([]);
 });
 
 test("with grouping on, the pile stays one group and nothing spreads", async () => {
-  const { move, spread } = await mount({ grouped: true });
+  const { move, spread, pins } = await mount({ grouped: true });
+  const delay = holdTimers(HOVER_DELAY_MS);
   await move([0, 0]);
-  await wait(HOVER_DELAY_MS + 200);
+  await expect.poll(() => layerHovered(pins)).toBeDefined();
+  delay.run();
   expect(spread()).toEqual([]);
 });
 
 test("moving onto an outer pin keeps the spread open and lights that pin", async () => {
   const { openOnHover, move, spread, spreadPin, spotOf, pins } = await mount();
   await openOnHover();
+  const delay = holdTimers(HOVER_DELAY_MS);
   const outer = spreadPin("b")!;
   await move(spotOf(outer));
-  await wait(HOVER_DELAY_MS + 100);
+  await expect.poll(() => layerHovered(pins)).toBe(outer);
+  delay.run();
   expect(spread()).toEqual(PILE);
   expect(layerHovered(pins)).toBe(outer);
 });
@@ -218,10 +225,11 @@ for (const tag of PILE) {
 }
 
 test("a click inside an open spread that hits no pin keeps it open and the selection", async () => {
-  const { openOnHover, pixelOf, target, log, spread } = await mount();
+  const { openOnHover, pixelOf, target, log, spread, map } = await mount();
   await openOnHover();
+  const told = clickTold(map);
   await userEvent.click(target, { position: pixelOf([0, 0]) });
-  await wait(400);
+  await told;
   expect(log).toEqual([]);
   expect(spread()).toEqual(PILE);
 });
@@ -268,11 +276,12 @@ test("a tap on a pile spreads it without choosing, a tap on a spread pin chooses
 });
 
 test("a tap elsewhere closes the spread and chooses nothing", async () => {
-  const { tap, spread, log } = await mount();
+  const { tap, spread, log, map } = await mount();
   tap([0, 0]);
   expect(spread()).toEqual(PILE);
+  const told = clickTold(map);
   tap([-150, 150]);
-  await wait(400);
+  await told;
   expect(spread()).toEqual([]);
   expect(log).toEqual([]);
 });

@@ -12,7 +12,7 @@ import {
   readSaveSource,
   writeSaveSource,
 } from "../../src/saves/save-store.ts";
-import { fill, quiet, serve } from "../browser.ts";
+import { fill, settled, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { card, counted, openApp, openView, restoreUrl, showing } from "../open-app.ts";
 import { FILES, CROSSING, prepare, PLACES } from "../agent/fixture.ts";
@@ -106,7 +106,7 @@ const day = (at: number) =>
 const open = async (url: string, stub: FolderStub, registry = stubbedRegistry(stub)) => {
   await openApp(url, registry);
   await expect.element(counted()).toBeVisible();
-  await quiet();
+  await settled();
 };
 
 const box = (element: Element) => element.getBoundingClientRect();
@@ -470,7 +470,7 @@ test("a save-decided entrance keeps the compact guide reachable on the phone she
   const tip = page.getByRole("tooltip", { name: en.guides.fandom });
   await expect.element(mark).toBeVisible();
   await document.fonts.ready;
-  await quiet();
+  await settled();
   const first = inside.element().getBoundingClientRect();
   for (const target of [mark.element().closest("label")!, link.element()]) {
     expect(Math.abs(target.getBoundingClientRect().top - first.top)).toBeLessThanOrEqual(0.5);
@@ -732,7 +732,7 @@ test("importing a save sends nothing over the network", { timeout: 45_000 }, asy
       timeout: 30_000,
     })
     .toBe("QuickSave_warm.sav");
-  await quiet();
+  await settled();
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   fetchSpy.mockClear();
   const xhr = vi.spyOn(XMLHttpRequest.prototype, "open");
@@ -745,7 +745,7 @@ test("importing a save sends nothing over the network", { timeout: 45_000 }, asy
   await expect
     .element(settings().getByText(fill(en.save.synced, { when: "now" }), { exact: false }))
     .toBeVisible();
-  await quiet();
+  await settled();
   expect(fetchSpy).not.toHaveBeenCalled();
   expect(xhr).not.toHaveBeenCalled();
   expect(beacon).not.toHaveBeenCalled();

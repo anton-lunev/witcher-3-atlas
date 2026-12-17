@@ -6,7 +6,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { parseRegionSearch } from "../../src/state/url.ts";
 import { CROSSING, prepare } from "../agent/fixture.ts";
-import { atRest, fill, quiet, serve } from "../browser.ts";
+import { atRest, fill, settled, serve } from "../browser.ts";
 import { card, counted, openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 import { clearSaves, SAVE_FILES, storeSave } from "../saves/save-fixture.ts";
@@ -62,7 +62,7 @@ function describeDesktop() {
       await expect.element(follow).toBeVisible();
       await expect.element(overviewCentre).toBeVisible();
       await expect.element(shortcuts).toBeVisible();
-      await quiet();
+      await settled();
 
       const followRect = box(follow.element());
       const layersRect = box(layers.element());
@@ -134,7 +134,7 @@ function describeDesktop() {
         replace: true,
       });
       await expect.element(card()).toBeVisible();
-      await quiet();
+      await settled();
       const cardRect = box(card().element());
       expect(cardRect.right).toBeLessThanOrEqual(box(zoomIn.element()).left - 10 + TOLERANCE);
       for (const control of [
@@ -173,7 +173,7 @@ for (const [width, height] of [
       replace: true,
     });
     await expect.element(card()).toBeVisible();
-    await quiet();
+    await settled();
     const cardRect = box(card().element());
     const column = [follow, layers, shortcuts, zoomIn, zoomOut, copyView, overviewToggle].map(
       (control) => box(control.element()),
@@ -201,7 +201,7 @@ test("on a phone at 390 × 844 the corner column aligns and rides the sheet from
   const sheet = handle.element().closest('[role="dialog"]')!;
   const corner = overviewToggle.element().closest("[data-map-cover]")!;
   await expect.element(follow).toBeVisible();
-  await quiet();
+  await settled();
 
   const checkColumnAboveSheet = (label: string, expectedSheetTop: number) => {
     const sheetRect = box(sheet);
@@ -352,7 +352,7 @@ test.each([
       await atRest(layers.element());
       expect(box(follow.element()).top).toBeGreaterThanOrEqual(68 - TOLERANCE);
     }
-    await quiet();
+    await settled();
     const anchor = box(layers.element());
     expect(box(tracker.element()).right).toBeLessThanOrEqual(anchor.left - 10 + TOLERANCE);
     const inset = box(overview.element().closest(".w3-frame")!);
@@ -365,7 +365,7 @@ test.each([
     await layers.click();
     const panel = page.getByRole("dialog", { name: en.filters.layers });
     await expect.element(panel).toBeVisible();
-    await quiet();
+    await settled();
     const rect = box(panel.element());
     expect(intersects(rect, inset)).toBe(false);
     expect(intersects(rect, box(zoomIn.element()))).toBe(false);
@@ -389,7 +389,7 @@ test.each([
   const { layers, shortcuts, zoomIn } = cornerButtons();
   await expect.element(layers).toBeVisible();
   await expect.element(shortcuts).not.toBeInTheDocument();
-  await quiet();
+  await settled();
   const anchor = box(layers.element());
   expectClose(anchor.width, 44, "touch width");
   expectClose(anchor.height, 44, "touch height");
@@ -398,7 +398,7 @@ test.each([
   await layers.click();
   const panel = page.getByRole("dialog", { name: en.filters.layers });
   await expect.element(panel).toBeVisible();
-  await quiet();
+  await settled();
   const rect = box(panel.element());
   expectClose(anchor.left - rect.right, 8, "touch popover gap");
   for (const name of [en.interior.onMap, en.filters.placeNames]) {
@@ -421,7 +421,7 @@ test("on a phone a full-height sheet takes the corner column out of sight and th
   await expect.element(tracker).toBeVisible();
   await expect.element(follow).toBeVisible();
   const sheet = handle.element().closest('[role="dialog"]')!;
-  await quiet();
+  await settled();
   const corner = overviewToggle.element().closest("[data-map-cover]")!;
   expect(corner.hasAttribute("inert")).toBe(false);
   const controls = [follow, layers, shortcuts, zoomIn, zoomOut, copyView, overviewToggle].map(
@@ -473,7 +473,7 @@ test("the tracker's bottom limit tracks the corner column's top with and without
 
   await openApp("/fixture-land?x=100&y=50&res=0.5");
   await expect.element(overviewCentre).toBeVisible();
-  await quiet();
+  await settled();
   await expect.element(follow).not.toBeInTheDocument();
   const gutter = 10;
   expectClose(
@@ -492,7 +492,7 @@ test("the tracker's bottom limit tracks the corner column's top with and without
 
   await storeSave();
   await expect.element(follow).toBeVisible();
-  await quiet();
+  await settled();
   expectClose(
     trackerBottom(),
     1080 - box(follow.element()).top + gutter,

@@ -8,7 +8,7 @@ import { App } from "../src/App.tsx";
 import en from "../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../src/index.css";
 import { createAppRouter } from "../src/router.tsx";
-import { fill, wait } from "./browser.ts";
+import { afterClicks, fill } from "./browser.ts";
 
 // Vitest reuses a tab across test iframes. A push discards its forward entries, so the tab's
 // history.length can stay the same or shrink even as this frame moves forward one step.
@@ -36,6 +36,12 @@ export const expectObjectivePush = async (choose: () => Promise<unknown>, x: str
   }
 };
 
+// A parameter of the page's URL.
+export const param = (name: string): string | null =>
+  new URLSearchParams(location.search).get(name);
+// The selected place in the page's URL.
+export const sel = (): string | null => param("sel");
+
 let savedUrl = "";
 /** Remembers the page's URL; call from `beforeEach`. */
 export const saveUrl = (): void => {
@@ -59,7 +65,7 @@ export const openApp = async (
   const router = createAppRouter();
   beforeRender?.(router);
   const screen = await render(createElement(App, { router, registry }));
-  return { router, screen };
+  return { router, screen, registry };
 };
 
 /** The expansion filter named `name`; its found / total badge is its description (docs/ui.md §6.5). */
@@ -109,12 +115,9 @@ export const levelButton = (name: string) =>
   page.getByRole("group", { name: en.interior.levels }).getByRole("button", { name });
 export const card = () => page.getByRole("region", { name: en.feature.card });
 
-/** Retries an action after allowing tiles, overlays and OpenLayers singleclick to settle. */
+// Retries a click on the map until `done`, each once OpenLayers has told the last one apart.
 export const repeatUntil = async (act: () => Promise<void> | void, done: () => boolean) => {
-  for (let attempt = 0; attempt < 5 && !done(); attempt++) {
-    await act();
-    await wait(500);
-  }
+  for (let attempt = 0; attempt < 5 && !done(); attempt++) await afterClicks(act);
   expect(done()).toBe(true);
 };
 

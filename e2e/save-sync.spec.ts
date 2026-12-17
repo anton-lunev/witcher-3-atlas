@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { settings } from "./pages.ts";
 
 const PIN = "fixture-land/RoadSign/fixture_crossing";
 // An entrance the save gives evidence for but does not hold: its manual mark hides behind the save.
@@ -24,8 +25,7 @@ test("an imported save shows its progress, sends nothing, survives a reload and 
   await page.goto(at(PIN));
   await expect(meter(page)).toBeVisible();
   const before = await found(page);
-  await page.getByRole("button", { name: "Progress settings", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Atlas progress" });
+  const dialog = await settings(page);
   await expect(dialog.getByRole("button", { name: "Import a save" })).toBeVisible();
   // The decoder worker and the files the join reads load with the dialog, before a file is chosen.
   await page.waitForLoadState("networkidle");

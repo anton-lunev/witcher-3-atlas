@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { merchantsAtom } from "../../src/data/atlas-data.ts";
 import { agent } from "../../src/agent.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { fill, quiet, requestedUrls, serve, urlOf } from "../browser.ts";
+import { fill, settled, requestedUrls, serve, urlOf } from "../browser.ts";
 import {
   card,
   categoryFilterName,
@@ -26,6 +27,7 @@ import {
   CROSSING,
   DOOR,
   FILES,
+  FIXTURE_LAND,
   FULL_REQUEST,
   LOOT_REQUEST,
   openRegion,
@@ -152,7 +154,7 @@ test("an agent pans with the overview and changes map display preferences", asyn
   await expect.element(overview).toBeVisible();
   await press(en.overview.centre);
   await expect.poll(() => param("x")).toBe("0");
-  await quiet();
+  await settled();
   await press(en.overview.zoomOut);
   await expect.poll(() => param("res")).toBe("1");
   await press(en.overview.zoomIn);
@@ -324,11 +326,12 @@ test("on a phone the Filters tab starts with the region's completion, which a fo
 test("a counted file that fails takes the region's figure away rather than drop its groups", async () => {
   const merchantsUrl = "/data/regions/fixture-land/merchants.fedcba9876543210.json";
   const spy = serve(FILES, { [merchantsUrl]: 500 });
-  await openApp("/fixture-land?x=100&y=50&res=0.5");
-  // The legend has counted its rows from the features file, so the figure would show by now.
+  const { registry } = await openApp("/fixture-land?x=100&y=50&res=0.5");
   await expect.element(page.getByRole("button", { name: en.filters.actions })).toBeVisible();
   await expect.poll(() => requestedUrls(spy).includes(merchantsUrl)).toBe(true);
-  await quiet();
+  await expect.poll(() => registry.get(merchantsAtom(FIXTURE_LAND))._tag).toBe("Failure");
+  await settled();
+  await showView();
   expect(regionMeter().query()).toBeNull();
   expect(page.getByRole("button", { name: en.completion.details }).query()).toBeNull();
 });
@@ -347,11 +350,11 @@ test("panning keeps container and herb filters active with found places hidden",
   });
   await showView();
   await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
-  await quiet();
+  await settled();
   map().element().focus();
   await userEvent.keyboard("{ArrowRight}");
   await expect.poll(() => param("x")).not.toBe("-100");
-  await quiet();
+  await settled();
   await expect
     .element(page.getByRole("button", { name: en.catalog.allContainers }))
     .toHaveAttribute(...SHOWN);
@@ -552,7 +555,7 @@ test("an agent turns indoor maps on, picks a level and turns them off", async ()
   await act({ ref: en.filters.layers, action: "setOpen", args: [false] });
   await expect.element(levels()).not.toBeInTheDocument();
   await expect.poll(() => param("floor")).toBeNull();
-  await quiet();
+  await settled();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 

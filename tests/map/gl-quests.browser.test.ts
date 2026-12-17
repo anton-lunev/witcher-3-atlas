@@ -35,6 +35,7 @@ import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
 import { feature } from "../builders.ts";
+import { differing, inked, mapPixels } from "./gl-pixels.ts";
 
 const SIZE = 300;
 const FINEST = 0.25;
@@ -118,36 +119,7 @@ const mount = (layers: ReadonlyArray<BaseLayer>, gl: boolean, resolution = 1, pi
   return { map, target };
 };
 
-// The map's canvases composed as the page shows them, read in the task that drew them.
-const pixels = (map: OlMap, target: HTMLElement): Uint8ClampedArray => {
-  map.renderSync();
-  const out = new OffscreenCanvas(SIZE, SIZE).getContext("2d")!;
-  for (const canvas of target.querySelectorAll("canvas")) {
-    if (canvas.width === 0) continue;
-    out.drawImage(canvas, 0, 0, SIZE, SIZE);
-  }
-  return out.getImageData(0, 0, SIZE, SIZE).data;
-};
-
-const differing = (one: Uint8ClampedArray, other: Uint8ClampedArray): number => {
-  let count = 0;
-  for (let i = 0; i < one.length; i += 4) {
-    const d = Math.max(
-      Math.abs(one[i]! - other[i]!),
-      Math.abs(one[i + 1]! - other[i + 1]!),
-      Math.abs(one[i + 2]! - other[i + 2]!),
-      Math.abs(one[i + 3]! - other[i + 3]!),
-    );
-    if (d > 24) count += 1;
-  }
-  return count;
-};
-
-const inked = (data: Uint8ClampedArray): number => {
-  let count = 0;
-  for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) count += 1;
-  return count;
-};
+const pixels = (map: OlMap, target: HTMLElement): Uint8ClampedArray => mapPixels(map, target, SIZE);
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const settle = () => wait(50);

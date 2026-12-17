@@ -15,6 +15,7 @@ import { atRest, fill, serve } from "../browser.ts";
 import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
 import { card, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { choose, openTab, panel, watchItemMap } from "./item-map.ts";
+import { act, press } from "../agent/bridge.ts";
 
 const SWORD = "9000702";
 const MOSS = "9000701";
@@ -520,12 +521,6 @@ test("the map limit describes 101 filtered items in Russian and stays keyboard a
 test("an agent reaches every control of the tab and of the set view, each named once", async () => {
   serve(AGENT_FILES);
   await openRegion("/fixture-land");
-  const act = async (ref: string, action: string, args?: Array<unknown>) => {
-    const result = await agent.act({
-      steps: [{ ref, action, ...(args === undefined ? {} : { args }) }],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-  };
   const labels = () =>
     agent
       .snapshot()
@@ -535,7 +530,7 @@ test("an agent reaches every control of the tab and of the set view, each named 
     const named = labels().filter((label) => label !== "");
     expect(named.filter((label, at) => named.indexOf(label) !== at)).toEqual([]);
   };
-  await act(en.layout.choose, "setValue", ["items"]);
+  await act({ ref: en.layout.choose, action: "setValue", args: ["items"] });
   await expect.element(panel()).toBeVisible();
   const total = 5 + MAP_ITEMS_MAX;
   await expect.element(panel().getByText(count(total))).toBeVisible();
@@ -559,27 +554,27 @@ test("an agent reaches every control of the tab and of the set view, each named 
   expect(Array.isArray(found) ? found.map((entry) => entry.label) : found).toEqual([more]);
   unique();
   // Source: no item here lacks a place, so "No place on the map" lists none.
-  await act(en.items.browse.source, "setValue", ["none"]);
+  await act({ ref: en.items.browse.source, action: "setValue", args: ["none"] });
   await expect.poll(() => rowNames().length).toBe(0);
-  await act(en.items.browse.source, "setValue", ["all"]);
+  await act({ ref: en.items.browse.source, action: "setValue", args: ["all"] });
   await expect.poll(() => rowNames().length).toBe(ROWS_PER_PAGE);
   // Auto-levelling: no fixture item scales, so "only" lists none and "all" lists them again.
-  await act(en.items.browse.autoLevel, "setValue", ["only"]);
+  await act({ ref: en.items.browse.autoLevel, action: "setValue", args: ["only"] });
   await expect.poll(() => rowNames().length).toBe(0);
-  await act(en.items.browse.autoLevel, "setValue", ["all"]);
+  await act({ ref: en.items.browse.autoLevel, action: "setValue", args: ["all"] });
   await expect.poll(() => rowNames().length).toBe(ROWS_PER_PAGE);
-  await act(more, "press");
+  await press(more);
   await expect.poll(() => rowNames().length).toBe(total);
-  await act(en.layout.choose, "setValue", ["filters"]);
-  await act(en.layout.choose, "setValue", ["items"]);
+  await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
+  await act({ ref: en.layout.choose, action: "setValue", args: ["items"] });
   await expect.poll(() => rowNames().length).toBe(total);
-  await act(en.items.browse.category, "setValue", ["alchemy_ingredient"]);
-  await act(en.items.browse.filter, "setValue", ["moss"]);
+  await act({ ref: en.items.browse.category, action: "setValue", args: ["alchemy_ingredient"] });
+  await act({ ref: en.items.browse.filter, action: "setValue", args: ["moss"] });
   await expect.poll(rowNames).toEqual(["Fixture Moss"]);
   const moss = fill(en.items.browse.choose, { name: "Fixture Moss" });
   expect(labels()).toContain(moss);
   unique();
-  await act(en.items.browse.showOnMap, "press");
+  await press(en.items.browse.showOnMap);
   await expect.poll(() => param("items")).toBe(JSON.stringify([Number(MOSS)]));
   // The set view: Clear, fit, the other region and each shown item, once each.
   const heading = fill(en.items.set.heading_one, { formatted: 1 });
@@ -593,14 +588,14 @@ test("an agent reaches every control of the tab and of the set view, each named 
   for (const label of own)
     expect(labels(), `${label} is missing from the snapshot`).toContain(label);
   unique();
-  await act(en.items.fit, "press");
-  await act(mapped, "press");
+  await press(en.items.fit);
+  await press(mapped);
   await expect.poll(() => param("item")).toBe(MOSS);
   expect(param("items")).toBeNull();
   history.back();
   await expect.poll(() => param("items")).toBe(JSON.stringify([Number(MOSS)]));
   await expect.poll(labels).toContain(other);
-  await act(other, "press");
+  await press(other);
   await expect.poll(() => location.pathname).toBe("/other-land");
   expect(param("items")).toBe(JSON.stringify([Number(MOSS)]));
 });

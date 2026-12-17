@@ -13,11 +13,10 @@ import {
   layerOf,
   manifestOf,
   NO_ARTWORK,
-  quiet,
+  settled,
   recordImages,
   requestedUrls,
   serve,
-  wait,
 } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
@@ -176,13 +175,13 @@ test("translating a long quest detail keeps the journal scrolled", async () => {
   const last = panel().getByRole("button", { name: "Read notice 29." });
   await expect.element(last).toBeInTheDocument();
   last.element().scrollIntoView({ block: "center" });
-  await quiet();
+  await settled();
   expect(questScrollArea().scrollTop).toBeGreaterThan(0);
   try {
     await i18n.changeLanguage("ru");
     const journal = page.getByRole("region", { name: ru.quests.heading });
     await expect.element(journal).toBeVisible();
-    await quiet();
+    await settled();
     expect(journal.element().querySelector("[data-part=quest-scroll]")!.scrollTop).toBeGreaterThan(
       0,
     );
@@ -206,7 +205,7 @@ test("a translated journal returns to the chosen row and Forward restores a long
     await expect.element(last).toBeInTheDocument();
     last.element().scrollIntoView({ block: "center" });
     const scroll = () => journal.element().querySelector("[data-part=quest-scroll]")!;
-    await quiet();
+    await settled();
     const detail = scroll().scrollTop;
     expect(detail).toBeGreaterThan(0);
     history.back();
@@ -449,7 +448,7 @@ test("quest search and objective focus each push a URL that Back can restore", a
   expect(param("quest")).toBe(Q1);
   // Choosing the quest fits the map to it, replacing the new entry's camera; wait for that fit.
   await expect.poll(() => [param("x"), param("y")]).not.toEqual(["0", "0"]);
-  await quiet();
+  await settled();
   const fitted = [param("x"), param("y")];
   const orchard = panel().getByRole("button", { name: "Search the old orchard." });
   await expectObjectivePush(() => orchard.click(), "120", "-80");
@@ -462,19 +461,19 @@ test("quest search and objective focus each push a URL that Back can restore", a
 test("an objective's move lands in the open map when the URL takes its camera late", async () => {
   const { router } = await openApp(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
-  await quiet();
+  await settled();
   // The URL commits after the two frames a move waits for its card: a camera the map applies
   // during the move would stop it short on the objective, under the journal.
   const commit = router.commitLocation;
   router.commitLocation = async (next) => {
-    await wait(150);
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
     return commit(next);
   };
   const orchard = panel().getByRole("button", { name: "Search the old orchard." });
   await expectObjectivePush(() => orchard.click(), "120", "-80");
   router.commitLocation = commit;
   await expect.poll(() => [param("x"), param("y")]).not.toEqual(["120", "-80"]);
-  await quiet();
+  await settled();
   expect(inOpenMap(120, -80)).toBe(true);
 });
 
@@ -524,7 +523,7 @@ test("a tall tracker scrolls inside its frame above Map layers on a short deskto
   const layers = page.getByRole("button", { name: en.filters.layers });
   const showAll = tracker.getByRole("button", { name: en.quests.showAll });
   await expect.element(showAll).toBeInTheDocument();
-  await quiet();
+  await settled();
   const frame = bounds(tracker.element());
   expect(bounds(layers.element()).top - frame.bottom).toBe(10);
   expect(bounds(showAll.element()).bottom).toBeGreaterThan(frame.bottom);
@@ -893,7 +892,7 @@ const showAt = async (
     }),
     replace: true,
   });
-  await quiet();
+  await settled();
   const [shownX, shownY] = screenOf([x, y]);
   expect(shownX).toBeCloseTo(left, 0);
   expect(shownY).toBeCloseTo(top, 0);
@@ -913,7 +912,7 @@ const openEastern = async () => {
   const opened = await openApp(`/fixture-land?x=320&y=-60&res=1&sel=${eastern.id}`);
   await expect.element(card()).toBeVisible();
   await expect.element(page.getByRole("button", { name: en.overview.show })).toBeVisible();
-  await quiet();
+  await settled();
   return opened.router;
 };
 
@@ -924,7 +923,7 @@ test("a selected place under the overview inset stays there when Q opens the jou
   const before = location.search;
   await userEvent.keyboard("q");
   await expect.element(panel()).toBeVisible();
-  await quiet();
+  await settled();
   expect(location.search).toBe(before);
 });
 
@@ -984,10 +983,12 @@ test("N leaves out the open quest's own start, which the journal holds, and keep
     },
   });
   answerArtImages();
+  const regionMap = watchRegionMap();
   await open(`/fixture-land?quest=${Q1}&x=100&y=-90&res=1`);
   await expect.element(map()).toBeVisible();
+  await expect.poll(() => drawnStops(regionMap())).toContain("fixture-land/RoadSign/south");
   map().element().focus();
-  await quiet();
+  await settled();
   await userEvent.keyboard("n");
   await expect.poll(() => param("sel")).toBe("fixture-land/RoadSign/south");
   await expect

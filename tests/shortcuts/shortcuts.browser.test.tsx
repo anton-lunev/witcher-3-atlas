@@ -20,6 +20,7 @@ import { resetHotkeys } from "../hotkeys.tsx";
 import { PLACES } from "../agent/fixture.ts";
 import { field } from "../open-app.ts";
 import { regionRouter, serveSearch } from "../search-box.tsx";
+import { baseline } from "../ui/caps.ts";
 
 const calls: Array<ShortcutId> = [];
 const record = (id: ShortcutId) => (): void => {
@@ -225,16 +226,6 @@ test("on macOS Mod+K is Command+K, and the help shows it so", async () => {
   await userEvent.keyboard("{Meta>}k{/Meta}");
   expect(calls).toEqual(["searchPalette"]);
 });
-
-/** Where an element's last line has its baseline: an empty inline block sits on it. */
-function baseline(element: Element): number {
-  const mark = document.createElement("span");
-  mark.style.display = "inline-block";
-  element.append(mark);
-  const top = mark.getBoundingClientRect().top;
-  mark.remove();
-  return top;
-}
 
 /**
  * The declarations the stylesheet gives `element` under `@supports not (…)`: what a browser

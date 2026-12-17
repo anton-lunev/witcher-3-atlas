@@ -21,6 +21,7 @@ import {
   journalBlock,
   journalPath,
   param,
+  questGraph,
   scriptBlock,
 } from "../../tools/fixtures/quests.ts";
 import { type FixtureChunk, prop, writeResource } from "../../tools/fixtures/write-resource.ts";
@@ -507,14 +508,7 @@ test("a graph several phase blocks play returns only to the block that entered i
 /** A graph file that plays `SHARED_PHASE`, with `chunks` after its phase and graph. */
 const SHARED_PHASE = "gameplay/quests/shared.w2phase";
 const playing = (chunks: ReadonlyArray<FixtureChunk>) =>
-  writeResource({
-    imports: [{ path: SHARED_PHASE, className: "CQuestPhase", flags: 0 }],
-    chunks: [
-      { className: "CQuestPhase", properties: [prop("graph", "ptr:CQuestGraph", { chunk: 1 })] },
-      { className: "CQuestGraph", parent: 0, properties: [] },
-      ...chunks,
-    ],
-  });
+  questGraph(chunks, [{ path: SHARED_PHASE, className: "CQuestPhase", flags: 0 }]);
 const playsShared = (next: number, socket: string): FixtureChunk => ({
   className: "CQuestPhaseBlock",
   parent: 1,

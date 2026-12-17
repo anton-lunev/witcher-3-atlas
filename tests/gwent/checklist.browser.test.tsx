@@ -8,12 +8,13 @@ import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { GWENT_CARD_PART_NAMES } from "../../src/ui/ui-element-names.ts";
-import { fill, gameSymbols, layerOf, manifestOf, quiet, serve } from "../browser.ts";
+import { fill, gameSymbols, layerOf, manifestOf, settled, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { FILES, PLACES, param, prepare } from "../agent/fixture.ts";
 import { card, inOpenMap, map, openApp, restoreUrl } from "../open-app.ts";
 import { watchItemMap } from "../routes/item-map.ts";
 import { clearSaves, saveSource, snapshot, storeSave } from "../saves/save-fixture.ts";
+import { act } from "../agent/bridge.ts";
 
 const PIN = "fixture-land/GwentPlayer/fixture_innkeeper";
 const MERCHANT = "fixture-land/Innkeeper/fixture_innkeeper";
@@ -205,13 +206,9 @@ const openRegion = async (url: string) => {
   const { screen } = await openApp(url);
   unmount = () => screen.unmount();
   await expect.element(map()).toBeVisible();
-  await quiet();
+  await settled();
 };
 
-const act = async (...steps: Array<{ ref: string; action: string; args?: Array<unknown> }>) => {
-  const result = await agent.act({ steps });
-  expect(result.ok, result.error?.message).toBe(true);
-};
 const HERO = "9000952";
 const FOG = "9000955";
 const panel = () => page.getByRole("region", { name: en.gwent.checklist.heading });
