@@ -101,7 +101,9 @@ interface AppRouterOptions {
 
 export const createAppRouter = (options: AppRouterOptions = {}) => {
   let shownPath: string | undefined;
-  return createRouter({
+  // Unset while the constructor reads the first address: no entry of this router lies behind it.
+  let history: RouterHistory | undefined;
+  const router = createRouter({
     routeTree,
     parseSearch: parseAtlasSearch,
     // The public URL names the language and an entity's own path (src/seo/site-rewrite.ts).
@@ -110,6 +112,8 @@ export const createAppRouter = (options: AppRouterOptions = {}) => {
       FALLBACK_REGION,
       currentLocale,
       options.onLocale,
+      // Every region write keeps this state; a link pushed or pasted from outside has none.
+      () => history?.location.state.atlasRegion !== undefined,
     ),
     defaultPendingComponent: Pending,
     ...(options.dehydrate === undefined ? {} : { dehydrate: options.dehydrate }),
@@ -128,6 +132,8 @@ export const createAppRouter = (options: AppRouterOptions = {}) => {
         }
       : { history: options.history }),
   });
+  history = router.history;
+  return router;
 };
 
 // Prerender must wait for every lazy route before rendering the initial page.

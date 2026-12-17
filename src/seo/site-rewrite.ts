@@ -14,9 +14,21 @@ import {
 // map opens. A path not seen in this session opens over the last region shown.
 const mapRegions = new Map<string, string>();
 // The view behind each entry this session wrote an address for: reading the address back (the
-// router does, after every navigation) keeps the selection under the entry.
+// router does, after every navigation, and on Back and Forward) keeps the selection under the
+// entry. Other links build these addresses too, so only a history entry the app wrote reads it.
 const behindEntries = new Map<string, string>();
 let lastRegion: string | undefined;
+let sharing = false;
+
+// Builds a link to hand out: its address is not a view behind the entry.
+export function buildShared<T>(build: () => T): T {
+  sharing = true;
+  try {
+    return build();
+  } finally {
+    sharing = false;
+  }
+}
 
 export function rememberEntityRegion(key: string, region: string): void {
   mapRegions.set(key, region);
@@ -37,6 +49,8 @@ export function siteRewrite(
   fallbackRegion: string,
   currentLocale: () => Locale,
   onLocale: (lang: Locale) => void = () => {},
+  // Whether the address being read is a history entry the app wrote, not one pushed from outside.
+  appWrote: () => boolean = () => false,
 ): LocationRewrite {
   return {
     input: ({ url }) => {
@@ -46,7 +60,7 @@ export function siteRewrite(
       const address = parseEntityPath(url.pathname, site);
       if (address !== undefined) {
         const key = entityKey(address.type, address.slug);
-        const behind = behindEntries.get(key);
+        const behind = appWrote() ? behindEntries.get(key) : undefined;
         if (behind !== undefined) return new URL(behind, url.origin);
         const next = new URL(url.origin);
         next.pathname = `/${mapRegions.get(key) ?? lastRegion ?? fallbackRegion}`;
@@ -73,7 +87,8 @@ export function siteRewrite(
       if (entity !== undefined && isRegionPath(url.pathname)) {
         next.search = "";
         next.pathname = entityPath({ lang, ...entity }, site);
-        behindEntries.set(entityKey(entity.type, entity.slug), url.pathname + url.search);
+        if (!sharing)
+          behindEntries.set(entityKey(entity.type, entity.slug), url.pathname + url.search);
       } else {
         next.pathname = localePath(lang, url.pathname, site);
       }
