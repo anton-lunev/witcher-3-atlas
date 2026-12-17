@@ -268,10 +268,11 @@ test("the view keeps its selection under the entry, and Copy link reopens only t
   expect(link.pathname + link.search).toBe(`/${entity}`);
   await close().click();
   await expect.element(open()).toHaveFocus();
+  await expect.element(dialog()).not.toBeInTheDocument();
   expect(param("monster")).toBe(WOLF);
   router.history.push(link.pathname + link.search);
   await expect.element(dialog()).toBeVisible();
-  expect(router.state.location.search.monster).toBeUndefined();
+  await expect.poll(() => router.state.location.search.monster).toBeUndefined();
   await button(fill(full.mapOf, { name: wolf })).click();
   await expect.poll(() => param("monster")).toBe(WOLF);
   expect(param("entity")).toBeNull();

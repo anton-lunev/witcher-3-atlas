@@ -7,28 +7,29 @@ import Tile from "ol/Tile";
 import TileState from "ol/TileState";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { baseMap, layerExtent, tileGridFor, tileUrl, type AvailableLayer } from "./region.ts";
+import { tileBytes } from "./tile-bytes.ts";
 import { isListedTile } from "./tile-path.ts";
 
-export const decodeTile = async (url: string, signal?: AbortSignal): Promise<HTMLImageElement> => {
-  if (signal?.aborted) throw signal.reason;
+const decodeTile = async (url: string, signal: AbortSignal): Promise<HTMLImageElement> => {
+  if (signal.aborted) throw signal.reason;
   const image = new Image();
   image.src = url;
   const cancel = () => image.removeAttribute("src");
-  signal?.addEventListener("abort", cancel);
+  signal.addEventListener("abort", cancel);
   try {
     if (typeof image.decode === "function") await image.decode();
     else await load(image);
   } catch (error) {
     if (!image.complete || image.naturalWidth === 0) throw error;
   } finally {
-    signal?.removeEventListener("abort", cancel);
+    signal.removeEventListener("abort", cancel);
   }
-  if (signal?.aborted) throw signal.reason;
+  if (signal.aborted) throw signal.reason;
   return image;
 };
 
 // Chromium can decode an <img> again on first draw. A bitmap from bytes avoids that stall.
-const tileBitmap = async (
+export const tileBitmap = async (
   url: string,
   signal: AbortSignal,
 ): Promise<ImageBitmap | HTMLImageElement> => {
@@ -39,9 +40,7 @@ const tileBitmap = async (
   )
     return decodeTile(url, signal);
   try {
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error(`tile ${url}: ${response.status}`);
-    const bytes = await response.blob();
+    const bytes = await tileBytes(url, signal);
     if (signal.aborted) throw signal.reason;
     const bitmap = await createImageBitmap(bytes);
     // OpenLayers aborts on eviction, but createImageBitmap cannot be cancelled.
