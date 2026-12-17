@@ -65,10 +65,16 @@ class ListedTiles extends ImageTile {
   readonly #layer: AvailableLayer;
   readonly #alpha: Tile["getAlpha"];
 
-  constructor(layer: AvailableLayer, baseUrl: string, projection: Projection, overview = false) {
+  constructor(
+    layer: AvailableLayer,
+    baseUrl: string,
+    projection: Projection,
+    overview = false,
+    pixelRatio?: () => number,
+  ) {
     super({
       projection,
-      tileGrid: tileGridFor(layer, overview),
+      tileGrid: tileGridFor(layer, overview, pixelRatio),
       transition: overview ? 0 : 150,
       wrapX: false,
       loader: (z, x, y, { signal }) => {
@@ -113,6 +119,7 @@ export function createOverviewLayer(
 export function createBaseLayers(
   region: LoadedRegion,
   projection: Projection,
+  pixelRatio?: () => number,
 ): ReadonlyArray<TileLayer<ImageTile>> {
   const extent = layerExtent(region.manifest);
   const map = baseMap(region.manifest);
@@ -121,7 +128,7 @@ export function createBaseLayers(
     new TileLayer({
       extent,
       properties: { [KIND]: layer.kind },
-      source: new ListedTiles(layer, region.baseUrl, projection),
+      source: new ListedTiles(layer, region.baseUrl, projection, false, pixelRatio),
       ...(maxResolution === undefined ? {} : { maxResolution }),
     });
   return map.detail === undefined

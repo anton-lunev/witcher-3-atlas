@@ -6,7 +6,14 @@ import { RegionId } from "../../src/data/schema.ts";
 import { type RegionSource, discoverRegions } from "../../tools/extract/regions.ts";
 import { runExtract } from "../../tools/extract/run.ts";
 import { pinsPart } from "../../tools/fixtures/pins.ts";
-import { CLEAR, YELLOW, image, texture, tilesPart } from "../../tools/fixtures/tiles.ts";
+import {
+  CLEAR,
+  MAP_SETTINGS_TEXT,
+  YELLOW,
+  image,
+  texture,
+  tilesPart,
+} from "../../tools/fixtures/tiles.ts";
 import { artworkOffsetOf } from "../../tools/tiles/calibration.ts";
 import { buildRegionTiles } from "../../tools/tiles/stage.ts";
 import {
@@ -101,10 +108,44 @@ test("the coverage report counts the tiles and records the encoding", () => {
   expect(
     report.encodings.map((encoding) => [encoding.region, encoding.layer, encoding.setting]),
   ).toEqual([
-    ["fixture-land", "outdoor", "webp q90"],
-    ["fixture-land", "regional", "webp q90"],
+    ["fixture-land", "outdoor", "webp q80 effort 6"],
+    ["fixture-land", "regional", "webp q80 effort 6"],
   ]);
   expect(report.encodings.every((encoding) => encoding.bytes > 0)).toBe(true);
+});
+
+test("the tile stage fills a gap left by a blank painted level and keeps the minimap grid", async () => {
+  const maps = "gameplay/gui_new/maps/fixture_land";
+  const root = fixtureGame(undefined, [
+    pinsPart,
+    {
+      ...tilesPart,
+      resources: tilesPart.resources.map((resource) => ({
+        ...resource,
+        bytes: new TextEncoder().encode(MAP_SETTINGS_TEXT.replace(";0;1;<jpg>", ";0;2;<jpg>")),
+      })),
+      textures: [
+        ...tilesPart.textures.filter(({ path }) => !path.includes("/level1/")),
+        texture(`${maps}/level1/tile0x0.jpg`, CLEAR),
+        texture(`${maps}/level2/tile3x0.jpg`, YELLOW),
+      ],
+    },
+  ]);
+  const target = emptyDir();
+  await runExtract({ gameRoot: root, out: target, detailRegions: ["fixture-land"] });
+  const { manifest, regionDir } = loadAtlas(target);
+  const [painted, outdoor] = manifest.layers;
+  expect(outdoor).toEqual(data.manifest.layers[1]);
+  expect(painted).toMatchObject({
+    resolutions: [8, 4, 2],
+    levels: [
+      { z: 0, minX: 0, minY: 0 },
+      { z: 1, minX: 1, minY: 1 },
+      { z: 2, minX: 3, minY: 3 },
+    ],
+  });
+  if (painted?._tag !== "Available") throw new Error("Missing painted map");
+  expect(existsSync(tileFile(regionDir, painted, 1, 1, 1))).toBe(true);
 });
 
 test("a region outside the detail list gets its bounds but no tiles", async () => {
