@@ -1,13 +1,21 @@
+import { buffer, getIntersection } from "ol/extent";
 import { load } from "ol/Image";
 import TileLayer from "ol/layer/Tile";
+import type { EventsKey } from "ol/events";
 import type OlMap from "ol/Map";
+import type { FrameState } from "ol/Map";
+import { unByKey } from "ol/Observable";
 import type { Projection } from "ol/proj";
+import CanvasTileLayerRenderer from "ol/renderer/canvas/TileLayer";
 import ImageTile from "ol/source/ImageTile";
 import Tile from "ol/Tile";
 import TileState from "ol/TileState";
+import ViewHint from "ol/ViewHint";
 import type { LoadedRegion } from "../data/atlas-data.ts";
+import { canPrefetch } from "../data/prefetch.ts";
 import { baseMap, layerExtent, tileGridFor, tileUrl, type AvailableLayer } from "./region.ts";
-import { isListedTile } from "./tile-path.ts";
+import { tileBytes } from "./tile-bytes.ts";
+import { isListedTile, opaqueOver } from "./tile-path.ts";
 
 export const decodeTile = async (url: string, signal?: AbortSignal): Promise<HTMLImageElement> => {
   if (signal?.aborted) throw signal.reason;
@@ -28,7 +36,7 @@ export const decodeTile = async (url: string, signal?: AbortSignal): Promise<HTM
 };
 
 // Chromium can decode an <img> again on first draw. A bitmap from bytes avoids that stall.
-const tileBitmap = async (
+export const tileBitmap = async (
   url: string,
   signal: AbortSignal,
 ): Promise<ImageBitmap | HTMLImageElement> => {
@@ -39,10 +47,7 @@ const tileBitmap = async (
   )
     return decodeTile(url, signal);
   try {
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error(`tile ${url}: ${response.status}`);
-    const bytes = await response.blob();
-    if (signal.aborted) throw signal.reason;
+    const bytes = await tileBytes(url, signal);
     const bitmap = await createImageBitmap(bytes);
     // OpenLayers aborts on eviction, but createImageBitmap cannot be cancelled.
     if (signal.aborted) {
@@ -97,6 +102,106 @@ class ListedTiles extends ImageTile {
   }
 }
 
+type Extent = [number, number, number, number];
+type HiddenOf = (z: number, x: number, y: number, frameState: FrameState) => boolean;
+
+const viewKey = ({ viewState: { center, resolution } }: FrameState) =>
+  `${center.join(",")} ${resolution}`;
+
+const still = ({ viewHints }: FrameState) =>
+  viewHints[ViewHint.ANIMATING] === 0 && viewHints[ViewHint.INTERACTING] === 0;
+
+// A hidden tile waits in the error state: OpenLayers neither requests it nor counts it as loading,
+// and draws a coarser cached tile there. It loads once the tiles in view have loaded and the view
+// rests, so a zoom out finds it there; never skipped for good, as a fast zoom out showed blank map.
+class WaitingTilesRenderer<Layer extends RegionalLayer> extends CanvasTileLayerRenderer<Layer> {
+  readonly #waiting = new WeakSet<Tile>();
+
+  protected override getTile(z: number, x: number, y: number, frameState: FrameState) {
+    const tile = super.getTile(z, x, y, frameState);
+    const state = tile?.getState();
+    if (tile === null || (state !== TileState.IDLE && state !== TileState.ERROR)) return tile;
+    const layer = this.getLayer();
+    const load =
+      (layer.rested === viewKey(frameState) && still(frameState) && canPrefetch()) ||
+      !layer.hidden(z, x, y, frameState);
+    if (!load && state === TileState.IDLE) {
+      this.#waiting.add(tile);
+      tile.setState(TileState.ERROR);
+    } else if (load && this.#waiting.delete(tile)) tile.setState(TileState.IDLE);
+    return tile;
+  }
+}
+
+class RegionalLayer extends TileLayer<ImageTile> {
+  readonly hidden: HiddenOf;
+  // The view of the last frame after which no tile was queued or loading and the view stood still.
+  // Read in the frame after: by then every layer has queued its tiles for that view.
+  rested: string | undefined;
+  #listener: EventsKey | undefined;
+
+  constructor(options: ConstructorParameters<typeof TileLayer<ImageTile>>[0], hidden: HiddenOf) {
+    super(options);
+    this.hidden = hidden;
+  }
+
+  override setMapInternal(map: OlMap | null): void {
+    if (this.#listener !== undefined) unByKey(this.#listener);
+    super.setMapInternal(map);
+    this.#listener = map?.on("postrender", ({ frameState }) => {
+      if (frameState === null) return;
+      const { tileQueue } = frameState;
+      const rested =
+        still(frameState) && tileQueue.getTilesLoading() === 0 && tileQueue.getCount() === 0
+          ? viewKey(frameState)
+          : undefined;
+      if (rested === this.rested) return;
+      this.rested = rested;
+      // One more frame, which queues the waiting tiles.
+      if (rested !== undefined) this.changed();
+    });
+  }
+
+  override createRenderer() {
+    return new WaitingTilesRenderer(this, { cacheSize: this.getCacheSize() });
+  }
+}
+
+// Each layer rounds its tile edges to whole pixels on its own, so the minimap must reach past the
+// tile. The two layers share their clip, so not past the region's edge.
+const EDGE_PIXELS = 2;
+
+// Hidden where the minimap draws opaque tiles over it, now and at the end of the current zoom.
+// Only the manifest's list of opaque tiles counts, never pixels read at runtime.
+function hiddenUnder(
+  base: AvailableLayer,
+  detail: AvailableLayer,
+  below: number,
+  extent: Extent,
+): HiddenOf {
+  const baseGrid = tileGridFor(base);
+  const detailGrid = tileGridFor(detail);
+  return (z, x, y, { viewState }) => {
+    const tile = baseGrid.getTileCoordExtent([z, x, y]);
+    const hides = (resolution: number) => {
+      if (resolution >= below) return false;
+      const level = detailGrid.getZForResolution(resolution);
+      const margin = EDGE_PIXELS * Math.max(resolution, detailGrid.getResolution(level));
+      const [west = 0, south = 0, east = 0, north = 0] = getIntersection(
+        buffer(tile, margin),
+        extent,
+      );
+      return opaqueOver(detail, level, [west, south, east, north]);
+    };
+    // NaN when no animation runs.
+    const { resolution, nextResolution } = viewState;
+    return (
+      hides(resolution) &&
+      (nextResolution === undefined || !Number.isFinite(nextResolution) || hides(nextResolution))
+    );
+  };
+}
+
 export function createOverviewLayer(
   region: LoadedRegion,
   projection: Projection,
@@ -118,16 +223,18 @@ export function createBaseLayers(
   const extent = layerExtent(region.manifest);
   const map = baseMap(region.manifest);
   if (map === undefined) return [];
-  const layerOf = (layer: AvailableLayer, maxResolution?: number) =>
-    new TileLayer({
-      extent,
-      properties: { [KIND]: layer.kind },
-      source: new ListedTiles(layer, region.baseUrl, projection),
-      ...(maxResolution === undefined ? {} : { maxResolution }),
-    });
-  return map.detail === undefined
-    ? [layerOf(map.base)]
-    : [layerOf(map.base), layerOf(map.detail.layer, map.detail.below)];
+  const optionsOf = (layer: AvailableLayer, maxResolution?: number) => ({
+    extent,
+    properties: { [KIND]: layer.kind },
+    source: new ListedTiles(layer, region.baseUrl, projection),
+    ...(maxResolution === undefined ? {} : { maxResolution }),
+  });
+  if (map.detail === undefined) return [new TileLayer(optionsOf(map.base))];
+  const { layer, below } = map.detail;
+  return [
+    new RegionalLayer(optionsOf(map.base), hiddenUnder(map.base, layer, below, extent)),
+    new TileLayer(optionsOf(layer, below)),
+  ];
 }
 
 export function disposeMap(map: OlMap): void {

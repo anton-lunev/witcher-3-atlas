@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { RegionManifest, WorldPoint } from "../../src/data/schema.ts";
+import { RegionManifest, TileLayer, WorldPoint } from "../../src/data/schema.ts";
 import {
   availableLayers,
   baseMap,
@@ -15,6 +15,7 @@ import {
   zoomLevels,
   zoomOutLimit,
 } from "../../src/map/region.ts";
+import { opaqueOver } from "../../src/map/tile-path.ts";
 
 const PAINTED = {
   _tag: "Available",
@@ -275,4 +276,45 @@ test("zoom levels run from the limit to the finest view, every step at least √
   expect(zoomLevels(1, 5)).toEqual([5, 2, 1]);
   expect(zoomLevels(1, 6)).toEqual([6, 4, 2, 1]);
   expect(zoomLevels(2, 8)).toEqual([8, 4, 2]);
+});
+
+// Four 100 m tiles in a row from x = 0; tile 1 is translucent and tile 3 is not listed.
+const stripOf = (translucent?: ReadonlyArray<{ x: number; y: number }>) =>
+  Schema.decodeSync(TileLayer.cases.Available)({
+    _tag: "Available",
+    kind: "outdoor",
+    urlTemplate: "tiles/outdoor-0123456789abcdef/{z}/{x}/{y}.webp",
+    tileSize: 100,
+    origin: { x: 0, y: 100 },
+    resolutions: [1],
+    levels: [
+      {
+        z: 0,
+        minX: 0,
+        maxX: 3,
+        minY: 0,
+        maxY: 0,
+        absent: [{ x: 3, y: 0 }],
+        ...(translucent === undefined ? {} : { translucent }),
+      },
+    ],
+  });
+const STRIP = stripOf();
+const STRIP_KNOWN = stripOf([{ x: 1, y: 0 }]);
+
+test("only listed opaque tiles cover an extent, and only where the manifest says which are opaque", () => {
+  // inside tile 0, and exactly tile 2: both opaque
+  expect(opaqueOver(STRIP_KNOWN, 0, [10, 10, 90, 90])).toBe(true);
+  expect(opaqueOver(STRIP_KNOWN, 0, [200, 0, 300, 100])).toBe(true);
+  // partly over the translucent tile, partly over the unlisted one
+  expect(opaqueOver(STRIP_KNOWN, 0, [50, 10, 150, 90])).toBe(false);
+  expect(opaqueOver(STRIP_KNOWN, 0, [250, 10, 350, 90])).toBe(false);
+  // a millimetre over the edge of tile 2 reaches its neighbours
+  expect(opaqueOver(STRIP_KNOWN, 0, [199.999, 10, 290, 90])).toBe(false);
+  expect(opaqueOver(STRIP_KNOWN, 0, [210, 10, 300.001, 90])).toBe(false);
+  // above the strip, and at a level the layer does not have
+  expect(opaqueOver(STRIP_KNOWN, 0, [10, 110, 90, 190])).toBe(false);
+  expect(opaqueOver(STRIP_KNOWN, 1, [10, 10, 90, 90])).toBe(false);
+  // an extract without the list: nothing is known to be opaque
+  expect(opaqueOver(STRIP, 0, [10, 10, 90, 90])).toBe(false);
 });

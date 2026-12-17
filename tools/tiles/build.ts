@@ -9,7 +9,7 @@ import type { DecodedTexture } from "../extract/textures.ts";
 import { encodesInFlight, forEachLimited } from "../concurrency.ts";
 import { contentHash, publishHashedDir } from "../hash.ts";
 import type { LayerPlan, PlannedTile } from "./calibration.ts";
-import { type Quarters, assemble, isTransparent, reduce } from "./downsample.ts";
+import { type Quarters, assemble, isOpaque, isTransparent, reduce } from "./downsample.ts";
 
 /** The WebP quality of a lossy tile. */
 export const TILE_QUALITY = 90;
@@ -51,12 +51,18 @@ const keyOf = (x: number, y: number): string => `${x},${y}`;
 
 /**
  * The range of a level: the bounding box of its written tiles and the cells
- * inside it without a file, sorted by `x`, then `y`. A level without any tile
- * has the empty box from 0 to -1.
+ * inside it without a file, sorted by `x`, then `y`, and the written tiles that
+ * are not fully opaque, in the same order. A level without any tile has the
+ * empty box from 0 to -1.
  */
-function levelOf(z: number, cells: ReadonlyArray<Cell>): typeof TileLevel.Encoded {
+function levelOf(
+  z: number,
+  cells: ReadonlyArray<Cell>,
+  translucentCells: ReadonlyArray<Cell>,
+): typeof TileLevel.Encoded {
+  const translucent = translucentCells.toSorted((a, b) => a.x - b.x || a.y - b.y);
   if (cells.length === 0) {
-    return { z, minX: 0, maxX: -1, minY: 0, maxY: -1, absent: [] };
+    return { z, minX: 0, maxX: -1, minY: 0, maxY: -1, absent: [], translucent };
   }
   let minX = Infinity;
   let maxX = -Infinity;
@@ -77,7 +83,7 @@ function levelOf(z: number, cells: ReadonlyArray<Cell>): typeof TileLevel.Encode
       }
     }
   }
-  return { z, minX, maxX, minY, maxY, absent };
+  return { z, minX, maxX, minY, maxY, absent, translucent };
 }
 
 /**
@@ -109,6 +115,7 @@ export async function buildTileLayer(
     planned[tile.z]!.push(tile);
   }
   const written = plan.resolutions.map(() => new Array<Cell>());
+  const translucent = plan.resolutions.map(() => new Array<Cell>());
   const members: Array<{ readonly path: string; readonly hash: string }> = [];
   let sourceTiles = 0;
   let transparentTiles = 0;
@@ -131,6 +138,9 @@ export async function buildTileLayer(
     writeFileSync(file, encoded);
     members.push({ path, hash: contentHash(encoded) });
     written[z]!.push({ x: cell.x, y: cell.y });
+    if (!isOpaque(rgba)) {
+      translucent[z]!.push({ x: cell.x, y: cell.y });
+    }
     bytes += encoded.length;
   };
 
@@ -201,7 +211,7 @@ export async function buildTileLayer(
     tileSize: size,
     origin: plan.origin,
     resolutions: plan.resolutions,
-    levels: written.map((cells, z) => levelOf(z, cells)),
+    levels: written.map((cells, z) => levelOf(z, cells, translucent[z]!)),
   });
   return { layer, ...counts };
 }

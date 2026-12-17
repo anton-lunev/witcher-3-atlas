@@ -24,3 +24,28 @@ export const FINER_LAYERS = [
   },
 ];
 export const FINER = regionOf(FINER_LAYERS);
+
+// A minimap of 128 px tiles at 4, 2 and 1 m per pixel. At 2 m per pixel it is opaque over the whole
+// region; at 1 m per pixel its cell 0/3 is missing and its cell 3/3 has transparent pixels, so of the
+// regional cells there only 1/0/0 is covered by opaque tiles.
+export const COVERED = regionOf([
+  layerOf("regional"),
+  {
+    ...layerOf("outdoor"),
+    tileSize: 128,
+    resolutions: [4, 2, 1],
+    levels: [
+      { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [], translucent: [{ x: 0, y: 0 }] },
+      { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [], translucent: [] },
+      {
+        z: 2,
+        minX: 0,
+        maxX: 3,
+        minY: 0,
+        maxY: 3,
+        absent: [{ x: 0, y: 3 }],
+        translucent: [{ x: 3, y: 3 }],
+      },
+    ],
+  },
+]);

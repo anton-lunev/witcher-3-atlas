@@ -6,8 +6,9 @@ import { unByKey } from "ol/Observable";
 import type RenderEvent from "ol/render/Event";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { MIRROR_LAYER_Z } from "./layer-order.ts";
-import { decodeTile } from "./layers.ts";
+import { tileBitmap } from "./layers.ts";
 import { baseMap, layerExtent, tileGridFor, tileUrl } from "./region.ts";
+import { holdTileBytes } from "./tile-bytes.ts";
 
 // The blur as a share of the art's longer side, baked in so it grows with the zoom like the art.
 // Weaker blurs left mirrored coasts recognisable (docs/ui.md section 6.6, Calmer mirrors).
@@ -39,10 +40,14 @@ const context = (canvas: HTMLCanvasElement): CanvasRenderingContext2D => {
   return drawing;
 };
 
-// A tile that fails to load leaves its part of the art empty.
-async function coarseArt(region: LoadedRegion, extent: Extent): Promise<HTMLCanvasElement> {
+interface ArtTile {
+  readonly url: string;
+  readonly extent: Extent;
+}
+
+function coarseTiles(region: LoadedRegion, extent: Extent) {
   const base = baseMap(region.manifest)?.base;
-  if (base === undefined) throw new Error("No artwork to mirror");
+  if (base === undefined) return undefined;
   const [west, south, east, north] = extent;
   const grid = tileGridFor(base);
   const longest = Math.max(east - west, north - south);
@@ -50,27 +55,42 @@ async function coarseArt(region: LoadedRegion, extent: Extent): Promise<HTMLCanv
   const z = found === -1 ? base.resolutions.length - 1 : found;
   const resolution = grid.getResolution(z);
   const scale = Math.min(1, BAKED_SIDE / (longest / resolution));
-  const metresPerPx = resolution / scale;
-  const art = canvasOf((east - west) / metresPerPx, (north - south) / metresPerPx);
-  const drawing = context(art);
-  const tiles: Array<Promise<void>> = [];
+  const tiles: Array<ArtTile> = [];
   grid.forEachTileCoord([...extent], z, (tileCoord) => {
     const [, x = 0, y = 0] = tileCoord;
     const url = tileUrl(base, region.baseUrl, z, x, y);
-    if (url === undefined) return;
     const [tileWest = 0, tileSouth = 0, tileEast = 0, tileNorth = 0] =
       grid.getTileCoordExtent(tileCoord);
-    const draw = (image: HTMLImageElement) =>
-      drawing.drawImage(
-        image,
-        (tileWest - west) / metresPerPx,
-        (north - tileNorth) / metresPerPx,
-        (tileEast - tileWest) / metresPerPx,
-        (tileNorth - tileSouth) / metresPerPx,
-      );
-    tiles.push(decodeTile(url).then(draw, () => {}));
+    if (url !== undefined) tiles.push({ url, extent: [tileWest, tileSouth, tileEast, tileNorth] });
   });
-  await Promise.all(tiles);
+  return { tiles, metresPerPx: resolution / scale };
+}
+
+// A tile that fails to load leaves its part of the art empty. Each tile is decoded into a bitmap of
+// the mirror's own, closed once drawn: the tile layers may close theirs at any time.
+async function coarseArt(
+  extent: Extent,
+  { tiles, metresPerPx }: { readonly tiles: ReadonlyArray<ArtTile>; readonly metresPerPx: number },
+  signal: AbortSignal,
+): Promise<HTMLCanvasElement> {
+  const [west, south, east, north] = extent;
+  const art = canvasOf((east - west) / metresPerPx, (north - south) / metresPerPx);
+  const drawing = context(art);
+  await Promise.all(
+    tiles.map(({ url, extent: [tileWest, tileSouth, tileEast, tileNorth] }) =>
+      tileBitmap(url, signal).then(
+        (image) =>
+          drawing.drawImage(
+            image,
+            (tileWest - west) / metresPerPx,
+            (north - tileNorth) / metresPerPx,
+            (tileEast - tileWest) / metresPerPx,
+            (tileNorth - tileSouth) / metresPerPx,
+          ),
+        () => {},
+      ),
+    ),
+  );
   return art;
 }
 
@@ -246,8 +266,12 @@ class MirrorLayer extends Layer {
 // Unmanaged, so the mirrors stay out of the map's layer list, its hits and the accessibility tree
 // (docs/ui.md section 6.6, Mirrors). Returns the function that removes them.
 export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
-  if (baseMap(region.manifest) === undefined) return () => {};
   const extent = layerExtent(region.manifest);
+  const source = coarseTiles(region, extent);
+  if (source === undefined) return () => {};
+  // Held from the start: the tile layers or the overview inset may fetch the same tiles first.
+  const release = holdTileBytes(source.tiles.map(({ url }) => url));
+  const loading = new AbortController();
   const layer = new MirrorLayer(extent);
   layer.setMap(map);
   const art = map.getAllLayers().filter((base) => base instanceof TileLayer);
@@ -263,8 +287,11 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
   // image shows before the map, and the coarsest tiles are in the cache by then.
   map.once("rendercomplete", () => {
     if (removed) return;
-    coarseArt(region, extent).then(
+    coarseArt(extent, source, loading.signal).then(
       (art) => {
+        // Closes the bitmaps.
+        loading.abort();
+        release();
         if (removed) return;
         const block = mirroredBlock(art);
         layer.show(block, { width: art.width, height: art.height });
@@ -276,6 +303,8 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
   });
   return () => {
     removed = true;
+    loading.abort();
+    release();
     unByKey(fades);
     layer.setMap(null);
     layer.release();

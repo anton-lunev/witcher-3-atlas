@@ -94,6 +94,8 @@ export const TileLevel = Schema.Struct({
   minY: TileCoord,
   maxY: TileCoord,
   absent: Schema.Array(Schema.Struct({ x: TileCoord, y: TileCoord })),
+  // The written tiles with a pixel that is not fully opaque. Absent before 2026-12-17: unknown.
+  translucent: Schema.optionalKey(Schema.Array(Schema.Struct({ x: TileCoord, y: TileCoord }))),
 });
 export type TileLevel = typeof TileLevel.Type;
 
