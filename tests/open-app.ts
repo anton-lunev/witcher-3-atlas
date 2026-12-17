@@ -19,17 +19,16 @@ import { afterClicks, fill } from "./browser.ts";
 
 // Each test file starts with no modules loaded. On a busy machine the app's lazy chunks take
 // seconds to load, which would come out of the first test's own time.
-let warmChunks = true;
-// For a file that holds a chunk back to test its loading state.
-export const keepChunksCold = (): void => {
-  warmChunks = false;
+let warmItemPanels = true;
+// Both loading tests hold the item panels back while the rest of the app loads.
+export const keepItemPanelsCold = (): void => {
+  warmItemPanels = false;
 };
 beforeAll(async () => {
-  if (!warmChunks) return;
   await Promise.all([
     import("../src/routes/RegionRoute.tsx"),
     loadMap(),
-    loadItemPanels(),
+    warmItemPanels ? loadItemPanels() : undefined,
     loadBestiary(),
     loadEntry(),
     loadItemDialog(),

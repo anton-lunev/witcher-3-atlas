@@ -95,6 +95,7 @@ const browserProject = (
       "ol/color",
       "ol/events/condition",
       "ol/geom/Circle",
+      "ol/has.js",
       "ol/interaction/KeyboardPan",
       "ol/interaction/KeyboardZoom",
       "ol/interaction/PinchZoom",

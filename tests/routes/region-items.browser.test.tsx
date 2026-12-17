@@ -11,16 +11,29 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, settled, serve } from "../browser.ts";
-import { card, field, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
+import {
+  card,
+  field,
+  historyIndex,
+  inOpenMap,
+  keepItemPanelsCold,
+  openApp,
+  restoreUrl,
+} from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { watchItemMap } from "./item-map.ts";
 import { press } from "../agent/bridge.ts";
 
-const itemChunk = vi.hoisted(() => ({ ready: undefined as Promise<void> | undefined }));
+const itemChunk = vi.hoisted(() => ({
+  ready: undefined as Promise<void> | undefined,
+  held: false,
+}));
 vi.mock("../../src/items/lazy-panels.ts", async (load) => {
+  itemChunk.held = itemChunk.ready !== undefined;
   await itemChunk.ready;
   return load();
 });
+keepItemPanelsCold();
 
 const SWORD = "9000702";
 const MOSS = "9000701";
@@ -112,6 +125,7 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   expect(historyIndex()).toBe(before + 1);
   const loading = page.getByText(en.items.loading);
   await expect.element(loading).toBeVisible();
+  await expect.poll(() => itemChunk.held).toBe(true);
   expect(getComputedStyle(loading.element()).padding).toBe("8px");
   expect(getComputedStyle(loading.element()).backdropFilter).toBe("blur(8px)");
   expect(getComputedStyle(loading.element(), "::before").content).not.toBe("none");
