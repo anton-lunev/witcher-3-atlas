@@ -13,7 +13,7 @@ import { cdp, page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
-import type { Camera } from "../../src/map/camera.ts";
+import { readCamera, type Camera } from "../../src/map/camera.ts";
 import { firstTile } from "../../src/map/first-tile.ts";
 import { createBaseLayers } from "../../src/map/layers.ts";
 import { useMap } from "../../src/map/MapContext.ts";
@@ -541,6 +541,8 @@ test("wheel zoom starts immediately, stacks rapid notches, and obeys reduced mot
   await expect.poll(() => view.getAnimating()).toBe(false);
   // 450 px of wheel delta is 1.5 zoom levels (each level is a factor of 2 here: 8 / 2^1.5 ≈ 2.83).
   expect(view.getResolution()!).toBeLessThan(3.5);
+  // OpenLayers reports the move on the frame after the animation ends.
+  await expect.poll(() => moves.at(-1)).toEqual(readCamera(view));
 
   await cdp().send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],

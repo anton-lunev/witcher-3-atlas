@@ -206,7 +206,7 @@ const catalogRow = (name: string) =>
 const viewHeading = (name: string) =>
   page.getByRole("heading", { name: fill(en.items.heading, { name }) });
 
-test("the tab adds the items with no place, marked so, and Source and the filters narrow them", async () => {
+test("the tab marks items with no place and Source selects them without a map action", async () => {
   await openRegion("/fixture-land");
   await openTab();
   // The map's five items, then the catalogue's four: levels first, then by name.
@@ -262,6 +262,12 @@ test("the tab adds the items with no place, marked so, and Source and the filter
   await expect
     .element(panel().getByRole("button", { name: en.items.browse.showOnMap }))
     .not.toBeInTheDocument();
+});
+
+test("category, quality and expansion narrow the items with no place", async () => {
+  await openRegion("/fixture-land");
+  await openTab();
+  await choose(en.items.browse.source, en.items.browse.sourceNone);
   await choose(en.items.browse.category, "Steel sword");
   await expect.poll(rowNames).toEqual(["Fixture Errand Blade", "Fixture Blade"]);
   await choose(en.items.browse.quality, en.items.browse.school.WolfSet);
@@ -271,6 +277,13 @@ test("the tab adds the items with no place, marked so, and Source and the filter
   await expect.poll(rowNames).toEqual(["Fixture Errand Blade"]);
   await choose(en.items.browse.expansion, en.items.browse.allExpansions);
   await choose(en.items.browse.category, en.items.browse.allCategories);
+  await expect.poll(rowNames).toHaveLength(5);
+});
+
+test("level and name narrow items with no place, and Source switches to items on the map", async () => {
+  await openRegion("/fixture-land");
+  await openTab();
+  await choose(en.items.browse.source, en.items.browse.sourceNone);
   await panel().getByRole("textbox", { name: en.items.browse.levelFrom }).fill("6");
   await expect.poll(rowNames).toEqual(["Fixture Crossbow"]);
   await panel().getByRole("textbox", { name: en.items.browse.levelFrom }).fill("");
