@@ -47,10 +47,12 @@ test("removing the wheel zoom mid-scroll ends the interaction it held", async ()
   const { map, view, wheelZoom, scroll } = mount();
   const idle = holdTimers(TRACKPAD_IDLE_MS);
   scroll();
+  expect(idle.pending()).toBe(1);
   expect(view.getInteracting()).toBe(true);
   map.removeInteraction(wheelZoom);
   expect(view.getInteracting()).toBe(false);
   // Its idle timer is gone too: an interaction begun elsewhere is not ended by it.
+  expect(idle.pending()).toBe(0);
   view.beginInteraction();
   idle.run();
   expect(view.getInteracting()).toBe(true);

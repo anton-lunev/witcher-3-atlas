@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/index.css";
+import { interiorsAtom } from "../../src/data/atlas-data.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { DOOR, PLACES, param } from "../agent/fixture.ts";
+import { DOOR, FIXTURE_LAND, PLACES, param } from "../agent/fixture.ts";
 import {
+  clickTold,
   expectHover,
   fill,
   layerOf,
@@ -25,7 +27,7 @@ import {
   saveUrl,
   showing,
 } from "../open-app.ts";
-import { ATLAS } from "./atlas.ts";
+import { ATLAS, watchRegionMap } from "./atlas.ts";
 
 // Not the shared fixture: levels of 1 and 0.5 m per pixel, so the view may go down to 0.25. At 0.5 a cluster spans 20 m and the two entrances, 52 m apart, stay separate.
 const FINE_LEVELS = [
@@ -114,6 +116,7 @@ const goInside = () => card().getByRole("button", { name: en.feature.goInside })
 const open = async (url: string) => {
   const opened = await openApp(url);
   await expect.element(showing(3, 3)).toBeVisible();
+  await expect.poll(() => opened.registry.get(interiorsAtom(FIXTURE_LAND))._tag).toBe("Success");
   await settled();
   return opened;
 };
@@ -178,11 +181,14 @@ test("Enter on the map goes inside the selected entrance's floor", async () => {
 });
 
 test("a pointer over a plan shows no preview and a click there selects and opens nothing", async () => {
+  const regionMap = watchRegionMap();
   await open("/fixture-land?x=-80&y=-100&res=0.5");
   await map().hover();
   await settled();
   await expect.element(page.getByRole("figure")).not.toBeInTheDocument();
+  const told = clickTold(regionMap());
   await map().click();
+  await told;
   await settled();
   expect([param("floor"), param("sel")]).toEqual([null, null]);
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();

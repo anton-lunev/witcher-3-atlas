@@ -95,10 +95,14 @@ async function open(browser: Browser, view: View, mode: Mode, ratio: number): Pr
   }, view.ungrouped === true);
   const page = await context.newPage();
   const pending = new Set<Request>();
-  page.on("request", (request) => pending.add(request));
+  let started = 0;
+  page.on("request", (request) => {
+    started += 1;
+    pending.add(request);
+  });
   page.on("requestfinished", (request) => pending.delete(request));
   page.on("requestfailed", (request) => pending.delete(request));
-  requests.set(page, pending);
+  requests.set(page, () => (pending.size === 0 ? started : undefined));
   const url = `/fixture-land?${view.query}${mode === "canvas" ? "&pins=canvas" : ""}`;
   await page.goto(url);
   await page.waitForFunction(() => performance.getEntriesByName("atlas:pins-drawn").length > 0);
@@ -134,21 +138,24 @@ const glCanvases = (page: Page) =>
       ).length,
   );
 
-// The requests each page has in flight, for `still`.
-const requests = new WeakMap<Page, ReadonlySet<Request>>();
+// A request can start and finish between two screenshots. Count starts even when none are pending.
+const requests = new WeakMap<Page, () => number | undefined>();
 
 // At rest: nothing is loading, and the map looks the same two frames later.
 async function still(page: Page, clip = CLIP): Promise<Buffer> {
   const shoot = () => page.screenshot({ clip, style: ONLY_MAP });
+  const idle = requests.get(page)!;
   let last = await shoot();
   await expect(async () => {
-    await expect.poll(() => requests.get(page)?.size ?? 0).toBe(0);
+    const before = idle();
+    expect(before).toBeDefined();
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
     const next = await shoot();
     const same = next.equals(last);
     last = next;
+    expect(idle()).toBe(before);
     expect(same, "the map came to rest").toBe(true);
   }).toPass({ intervals: [0], timeout: 5000 });
   return last;

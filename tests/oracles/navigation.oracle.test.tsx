@@ -4,10 +4,20 @@ import { Schema } from "effect";
 import fc from "fast-check";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { featuresAtom, interiorsAtom } from "../../src/data/atlas-data.ts";
 import { FeatureId, FloorId, QuestId, QuestIndex } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { MapInteractions } from "../../src/map/MapInteractions.tsx";
-import { CATALOG_FILES, CROSSING, DOOR, FILES, PLACES, param, prepare } from "../agent/fixture.ts";
+import {
+  CATALOG_FILES,
+  CROSSING,
+  DOOR,
+  FILES,
+  FIXTURE_LAND,
+  PLACES,
+  param,
+  prepare,
+} from "../agent/fixture.ts";
 import { answerArtImages, artIndexFiles, settled, serve, urlOf } from "../browser.ts";
 import { drawnStops, watchRegionMap } from "../routes/atlas.ts";
 import { featureJson } from "../builders.ts";
@@ -249,6 +259,7 @@ test("an open quest's linked start frames once without waiting for unrelated pin
     await expect.poll(() => param("x")).not.toBe(before);
     const moved = camera();
     gate.release();
+    await expect.poll(() => app?.registry.get(featuresAtom(FIXTURE_LAND))._tag).toBe("Success");
     await settled();
     expect(camera()).toEqual(moved);
   } finally {
@@ -400,6 +411,8 @@ test.each(
     const expected = selection ? [null, "house.1"] : ["house.1", undefined];
     expect(left()).toEqual(expected);
     gate?.release();
+    if (gate)
+      await expect.poll(() => app?.registry.get(interiorsAtom(FIXTURE_LAND))._tag).toBe("Success");
     await settled();
     expect(param("floor")).toBe(expected[0]);
   } finally {

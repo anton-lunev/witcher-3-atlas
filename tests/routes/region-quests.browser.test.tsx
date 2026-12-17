@@ -983,8 +983,10 @@ test("N leaves out the open quest's own start, which the journal holds, and keep
     },
   });
   answerArtImages();
+  const regionMap = watchRegionMap();
   await open(`/fixture-land?quest=${Q1}&x=100&y=-90&res=1`);
   await expect.element(map()).toBeVisible();
+  await expect.poll(() => drawnStops(regionMap())).toContain("fixture-land/RoadSign/south");
   map().element().focus();
   await settled();
   await userEvent.keyboard("n");

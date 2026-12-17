@@ -335,13 +335,17 @@ describe("latest mode", () => {
     await linked(harness);
     expect(harness.status()).toEqual({ _tag: "Watching", name: dir.name, mode: "observe" });
     const temporary = await writeFile(dir, "AutoSave_1.sav.tmp", save());
+    const debounce = holdTimers(DEBOUNCE_MS);
     changed();
+    await expect.poll(debounce.pending).toBe(1);
     if (!isMovable(temporary)) throw new Error("this browser cannot move an origin-private file");
     await temporary.move("AutoSave_1.sav");
     changed();
+    // The rename replaces the first timer. Only one refresh can follow the two changes.
+    await expect.poll(debounce.scheduled).toBe(2);
+    expect(debounce.pending()).toBe(1);
+    debounce.run();
     await expectFirstSync(harness, "AutoSave_1.sav");
-    // Kept: nothing marks that no second refresh is coming after the debounce.
-    await wait(300);
     expect(harness.events).toHaveLength(1);
     expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_1.sav", level: 12 });
   });
@@ -351,14 +355,15 @@ describe("latest mode", () => {
     const harness = await start();
     await linked(harness);
     await expectFirstSync(harness, "AutoSave_0.sav");
+    await writeFile(dir, "ManualSave_0.sav", save());
     await writeFile(dir, "AutoSave_1.sav", save({ padding: 100 }));
     await writeFile(dir, "QuickSave_2.sav", truncated(save({ padding: 200 })));
     changed();
     await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_0.sav", "AutoSave_1.sav"]);
     // One read and three retries; the label reads leave a truncated save alone.
     expect(readsOf("QuickSave_2.sav")).toBe(4);
-    // Kept: nothing marks that the label reads after the sync have passed the truncated save.
-    await wait(200);
+    // Labels are read newest first, so reaching this older save proves the reader passed it.
+    await expect.poll(() => listingOf(harness, "ManualSave_0.sav").read._tag).toBe("Read");
     expect(readsOf("QuickSave_2.sav")).toBe(4);
     expect(harness.events[1]).toMatchObject({
       _tag: "Skipped",
@@ -383,10 +388,14 @@ describe("latest mode", () => {
   });
 
   test("an unsupported newest save is skipped once and never retried", async () => {
+    const older = await writeFile(dir, "ManualSave_0.sav.tmp", save());
     await writeFile(dir, "AutoSave_1.sav", save());
     const harness = await start();
     await linked(harness);
     await expectFirstSync(harness, "AutoSave_1.sav");
+    // A rename preserves the older timestamp, so only the label pass will read this file.
+    if (!isMovable(older)) throw new Error("this browser cannot move an origin-private file");
+    await older.move("ManualSave_0.sav");
     await writeFile(dir, "AutoSave_2.sav", save({ saveVersion: 70 }));
     changed();
     await expect.poll(() => harness.events.length).toBe(2);
@@ -395,8 +404,7 @@ describe("latest mode", () => {
       file: "AutoSave_2.sav",
       error: { _tag: "UnsupportedSaveVersion", saveVersion: 70 },
     });
-    // Kept: a save that is never retried leaves nothing to wait for.
-    await wait(300);
+    await expect.poll(() => listingOf(harness, "ManualSave_0.sav").read._tag).toBe("Read");
     expect(harness.events).toHaveLength(2);
     expect(readsOf("AutoSave_2.sav")).toBe(1);
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
@@ -581,7 +589,9 @@ describe("forget", () => {
       await harness.run(
         harness.folder.choose(mode === "pinned" ? listingOf(harness, "AutoSave_1.sav") : mode),
       );
+      expect(StubObserver.current?.observed).toBe(true);
       await harness.run(harness.folder.forget);
+      expect(StubObserver.current?.observed).toBe(false);
       expect(harness.status()).toEqual({ _tag: "Unlinked" });
       expect(harness.events.at(-1)).toEqual({ _tag: "Cleared" });
       expect(await storedSource()).toBeUndefined();
@@ -839,7 +849,6 @@ describe("one decode at a time", () => {
 
   test("a change during a decode drops the stale result", async () => {
     const control = gate();
-    const debounce = holdTimers(DEBOUNCE_MS);
     const older = save();
     const newer = save({ padding: 100 });
     await writeFile(dir, "AutoSave_1.sav", older);
@@ -848,6 +857,7 @@ describe("one decode at a time", () => {
     await control.firstStart;
     expect(control.started).toEqual([older.length]);
     await writeFile(dir, "AutoSave_2.sav", newer);
+    const debounce = holdTimers(DEBOUNCE_MS);
     changed();
     // The debounced refresh replaces the sync, whose decode is then dropped.
     await expect.poll(debounce.pending).toBe(1);
@@ -865,7 +875,6 @@ describe("one decode at a time", () => {
     "a label read resumes after a change, hidden during debounce: %s",
     async (hide) => {
       const control = gate();
-      const debounce = holdTimers(DEBOUNCE_MS);
       const older = save();
       const newer = save({ padding: 100 });
       await writeFile(dir, "AutoSave_1.sav", older);
@@ -879,6 +888,7 @@ describe("one decode at a time", () => {
       await expect.poll(() => control.started).toEqual([newer.length, older.length]);
       // The game writes the .json beside the .sav: the observer fires and the refresh restarts.
       await writeFile(dir, "AutoSave_2.json", new TextEncoder().encode("{}"));
+      const debounce = holdTimers(DEBOUNCE_MS);
       changed();
       if (hide) setVisibility("hidden");
       // The debounced refresh replaces the one holding the label read.

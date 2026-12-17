@@ -50,7 +50,7 @@ export const PLACES = [
 const worldArt = (stem: string) =>
   [1, 2, 3].map((ratio) => `data/ui/${stem}.${String(ratio).repeat(16)}.svg`);
 
-const FIXTURE_LAND = Schema.decodeSync(RegionId)("fixture-land");
+export const FIXTURE_LAND = Schema.decodeSync(RegionId)("fixture-land");
 const fixtureFeatures = () =>
   Schema.decodeSync(FeaturesFile)({ region: "fixture-land", features: PLACES }).features;
 // The search index the extractor would write for these files; `FILES` has the one `serve` makes.

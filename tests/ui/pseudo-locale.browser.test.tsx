@@ -71,7 +71,12 @@ test.each([
         await userEvent.keyboard("{End}");
         await atRest(page.getByRole("dialog", { name: pseudo(en.layout.panels) }).element());
       }
-      await fits(`the ${tab.element().textContent ?? ""} tab`);
+      const name = tab.element().textContent;
+      if (name === pseudo(en.items.browse.tab) || name === pseudo(en.monster.browse.tab))
+        await expect
+          .element(page.getByRole("tabpanel", { name }).getByRole("searchbox"))
+          .toBeVisible();
+      await fits(`the ${name ?? ""} tab`);
     }
 
     if (phone) await page.getByRole("button", { name: pseudo(en.layout.openSearch) }).click();

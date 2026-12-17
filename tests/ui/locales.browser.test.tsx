@@ -301,6 +301,7 @@ test.each([
   expect(overflowing(document.body)).toEqual([]);
   for (const tab of [width < 1024 ? ru.layout.quests : ru.quests.heading]) {
     await page.getByRole("tab", { name: tab }).click();
+    await expect.element(page.getByRole("region", { name: ru.quests.heading })).toBeVisible();
     await settled();
     expect(overflowing(document.body)).toEqual([]);
   }

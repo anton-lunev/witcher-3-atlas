@@ -121,7 +121,6 @@ test("a monster contract opens its journal and Back restores the view", async ()
   await expect.element(view).toBeVisible();
   expect(param("quest")).toBeNull();
   await settled();
-  await settled();
   expect([param("x"), param("y"), param("res")]).toEqual(["-100", "-150", "0.5"]);
 });
 

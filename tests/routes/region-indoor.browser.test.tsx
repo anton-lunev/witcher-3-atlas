@@ -649,7 +649,9 @@ test("a deselected plan stays hidden while the view is on it and returns after t
   await expect.element(planDrawn()).not.toBeInTheDocument();
   mapFocused();
   // A small pan keeps the view on the plan: still hidden.
+  const before = param("x");
   await userEvent.keyboard("{ArrowLeft}");
+  await expect.poll(() => param("x")).not.toBe(before);
   await settled();
   await expect.element(planDrawn()).not.toBeInTheDocument();
   // The plan's choice is kept or forgotten on the map's moveend, so each move waits for the one at

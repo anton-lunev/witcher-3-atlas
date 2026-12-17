@@ -186,7 +186,7 @@ test("at the deepest zoom pins near each other are drawn alone: hovering one sho
   await open(2);
   const delay = holdTimers(HOVER_DELAY_MS);
   await userEvent.hover(map(), at(-180, -200, 2));
-  await settled();
+  await expect.poll(delay.pending).toBe(1);
   delay.run();
   await settled();
   expect(page.getByRole("region", { name: /places here/ }).elements()).toHaveLength(0);
@@ -202,7 +202,7 @@ test("Group nearby pins, on by default, turns grouping off and is remembered", a
   // the ten pins are drawn alone, and the two at one spot too: a click selects one of them
   const delay = holdTimers(HOVER_DELAY_MS);
   await userEvent.hover(map(), at(-110, -200, 8));
-  await settled();
+  await expect.poll(delay.pending).toBe(1);
   delay.run();
   await settled();
   expect(page.getByRole("region", { name: /places here/ }).elements()).toHaveLength(0);

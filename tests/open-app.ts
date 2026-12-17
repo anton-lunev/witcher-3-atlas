@@ -36,10 +36,10 @@ export const expectObjectivePush = async (choose: () => Promise<unknown>, x: str
   }
 };
 
-/** A parameter of the page's URL. */
+// A parameter of the page's URL.
 export const param = (name: string): string | null =>
   new URLSearchParams(location.search).get(name);
-/** The selected place in the page's URL. */
+// The selected place in the page's URL.
 export const sel = (): string | null => param("sel");
 
 let savedUrl = "";
@@ -65,7 +65,7 @@ export const openApp = async (
   const router = createAppRouter();
   beforeRender?.(router);
   const screen = await render(createElement(App, { router, registry }));
-  return { router, screen };
+  return { router, screen, registry };
 };
 
 /** The expansion filter named `name`; its found / total badge is its description (docs/ui.md §6.5). */
@@ -115,7 +115,7 @@ export const levelButton = (name: string) =>
   page.getByRole("group", { name: en.interior.levels }).getByRole("button", { name });
 export const card = () => page.getByRole("region", { name: en.feature.card });
 
-/** Retries a click on the map until `done`, each once OpenLayers has told the last one apart. */
+// Retries a click on the map until `done`, each once OpenLayers has told the last one apart.
 export const repeatUntil = async (act: () => Promise<void> | void, done: () => boolean) => {
   for (let attempt = 0; attempt < 5 && !done(); attempt++) await afterClicks(act);
   expect(done()).toBe(true);

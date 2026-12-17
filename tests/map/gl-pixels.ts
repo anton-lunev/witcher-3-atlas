@@ -18,7 +18,7 @@ export const mapPixels = (
   return out.getImageData(0, 0, width, height).data;
 };
 
-/** The pixels whose colour or alpha differ by more than 24 in any channel. */
+// The pixels whose colour or alpha differ by more than 24 in any channel.
 export const differing = (one: Uint8ClampedArray, other: Uint8ClampedArray): number => {
   let count = 0;
   for (let i = 0; i < one.length; i += 4) {
@@ -33,7 +33,7 @@ export const differing = (one: Uint8ClampedArray, other: Uint8ClampedArray): num
   return count;
 };
 
-/** The pixels with any alpha. */
+// The pixels with any alpha.
 export const inked = (data: Uint8ClampedArray): number => {
   let count = 0;
   for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) count += 1;

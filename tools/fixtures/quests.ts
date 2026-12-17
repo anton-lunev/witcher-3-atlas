@@ -415,7 +415,7 @@ const graphBlocks = (blocks: ReadonlyArray<number>): FixtureProperty =>
     blocks.map((chunk) => ({ chunk })),
   );
 
-/** A quest graph file: its phase points at chunk 1, the graph, and `chunks` follow. */
+// A quest graph file: its phase points at chunk 1, the graph, and `chunks` follow.
 export const questGraph = (
   chunks: ReadonlyArray<FixtureChunk>,
   imports: ReadonlyArray<FixtureImport> = [],

@@ -50,6 +50,7 @@ const openCharacter = async () => {
   await storeSave();
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await page.getByRole("button", { name: en.progress.settings }).click();
+  await expect.element(character()).toBeVisible();
   await settled();
   expect(catalogAsked()).toBe(false);
   await character().click();
@@ -102,6 +103,9 @@ test("Manual marks only hides the panel", async () => {
   await openRegion("/fixture-land?x=0&y=0&res=1");
   await page.getByRole("button", { name: en.progress.settings }).click();
   await expect.element(dialog()).toBeVisible();
+  await expect
+    .element(dialog().getByRole("combobox", { name: en.save.picker }))
+    .toHaveTextContent(en.save.manualOnly);
   await settled();
   await expect.element(character()).not.toBeInTheDocument();
 });

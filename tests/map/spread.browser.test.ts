@@ -187,8 +187,9 @@ test("a lone pin never spreads", async () => {
   const { move, spread, pins } = await mount();
   const delay = holdTimers(HOVER_DELAY_MS);
   await move([120, 120]);
-  await expect.poll(() => layerHovered(pins)).toBeDefined();
+  await expect.poll(delay.pending).toBe(1);
   delay.run();
+  expect(layerHovered(pins)).toBeDefined();
   expect(spread()).toEqual([]);
 });
 

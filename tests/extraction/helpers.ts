@@ -25,10 +25,10 @@ import { FIXTURE_PARTS, type FixturePart, buildFixtureGame } from "../../tools/f
 import type { FixtureValue } from "../../tools/fixtures/write-resource.ts";
 import { contentHash } from "../../tools/hash.ts";
 
-/** Handles to the chunks at `indices`. */
+// Handles to the chunks at `indices`.
 export const handles = (indices: ReadonlyArray<number>): FixtureValue =>
   indices.map((chunk) => ({ chunk }));
-/** An entity placed at `x`, `y` on the ground. */
+// An entity placed at `x`, `y` on the ground.
 export const at = (x: number, y: number) => ({ transform: { position: { x, y, z: 0 } } });
 
 /** What `run` throws, or `undefined` when it returns. */

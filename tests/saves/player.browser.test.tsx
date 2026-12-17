@@ -168,7 +168,8 @@ test("the first follow from the whole region zooms in to a middle level, never t
   // A later snapshot keeps the user's zoom, even zoomed back out.
   zoomBy(view, -1);
   await settled();
-  await storeSave(saveSource({ syncedAt: 2 }));
+  await storeSave(saveSource({ syncedAt: 2, player: { ...saveSource().player, x: -60 } }));
+  await expect.poll(() => param("x")).toBe("-60");
   await settled();
   expect(view.getZoom()).toBe(1);
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");

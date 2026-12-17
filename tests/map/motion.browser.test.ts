@@ -7,8 +7,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// OpenLayers reads Date.now(). A delayed frame could otherwise finish the zoom before cancellation.
-
 const view = () => new View({ center: [0, 0], zoom: 2, minZoom: 0, maxZoom: 4 });
 
 test("a zoom button after a cancelled zoom steps from where the view stopped", async () => {
@@ -17,8 +15,8 @@ test("a zoom button after a cancelled zoom steps from where the view stopped", a
   zoomBy(camera, 1);
   await advance(ZOOM_DURATION_MS / 2);
   camera.cancelAnimations();
-  // OpenLayers reports the cancel on a later task.
-  await new Promise((resolve) => setTimeout(resolve));
+  // The animating hint that clears the zoom target drops synchronously.
+  expect(camera.getAnimating()).toBe(false);
   const stopped = camera.getZoom()!;
   expect(stopped).toBeGreaterThan(2);
   expect(stopped).toBeLessThan(3);
