@@ -11,8 +11,11 @@ import { contentHash, publishHashedDir } from "../hash.ts";
 import type { LayerPlan, PlannedTile } from "./calibration.ts";
 import { type Quarters, assemble, isTransparent, reduce } from "./downsample.ts";
 
-/** The WebP quality of a lossy tile. */
-export const TILE_QUALITY = 90;
+// The smaller tiles trade some detail for fewer bytes (docs/performance.md, Tiles).
+export const TILE_QUALITY = 80;
+export const TILE_EFFORT = 6;
+
+export const ART_QUALITY = 90;
 
 /** A layer's plan and the decoder of its textures. */
 export interface TileSource {
@@ -32,7 +35,7 @@ export interface BuiltLayer {
   readonly overviewTiles: number;
   /** The size of every written file together. */
   readonly bytes: number;
-  /** `"webp q90"` or `"webp lossless"`. */
+  /** `"webp q80 effort 6"` or `"webp lossless"`. */
   readonly setting: string;
 }
 
@@ -96,8 +99,8 @@ export async function buildTileLayer(
   const { plan } = source;
   const size = plan.tileSize;
   const lossless = options?.lossless === true;
-  const setting = lossless ? "webp lossless" : `webp q${TILE_QUALITY}`;
-  const webp = lossless ? { lossless: true } : { quality: TILE_QUALITY };
+  const setting = lossless ? "webp lossless" : `webp q${TILE_QUALITY} effort ${TILE_EFFORT}`;
+  const webp = lossless ? { lossless: true } : { quality: TILE_QUALITY, effort: TILE_EFFORT };
   const limit = encodesInFlight();
   const tilesDir = join(regionDir, "tiles");
   const temporary = join(tilesDir, `${plan.kind}.tmp`);

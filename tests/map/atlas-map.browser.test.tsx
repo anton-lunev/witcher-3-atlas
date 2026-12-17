@@ -139,6 +139,37 @@ test("the coarsest view draws its tile once and live reduced motion disables new
   expect(source.getTile(1, 0, 1, 1, map.getView().getProjection())?.getAlpha("test", 1)).toBe(1);
 });
 
+test("moving to a denser display redraws finer tiles without moving the camera", async () => {
+  const ratio = vi.spyOn(window, "devicePixelRatio", "get");
+  const media = window.matchMedia.bind(window);
+  const display = media("(resolution: 1dppx)");
+  vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+    query.startsWith("(resolution:") ? display : media(query),
+  );
+  const move = (value: number) => {
+    ratio.mockReturnValue(value);
+    display.dispatchEvent(new Event("change"));
+  };
+  recordImages(RED);
+  const camera = { x: 0, y: 0, res: 7 };
+  const { map } = await mount({ camera });
+  const layer = map.getLayers().item(0);
+  const source: unknown = layer instanceof TileLayer ? layer.getSource() : undefined;
+  if (!(source instanceof ImageTile)) throw new Error("Expected a tile source");
+  const grid = source.getTileGrid()!;
+  expect(grid.getZForResolution(camera.res)).toBe(0);
+  expect(alphaAt(map, [128, 128])).toBe(255);
+  move(1.5);
+  await expect.poll(() => map.getPixelRatio()).toBe(1.5);
+  expect(grid.getZForResolution(camera.res)).toBe(1);
+  await expect.poll(() => alphaAt(map, [128, 128])).toBe(0);
+  await expect.poll(() => alphaAt(map, [-128, 128])).toBe(255);
+  expect(readCamera(map.getView())).toEqual(camera);
+  move(1);
+  await expect.poll(() => map.getPixelRatio()).toBe(1);
+  expect(grid.getZForResolution(camera.res)).toBe(0);
+});
+
 test("only tiles the manifest lists are requested", async () => {
   const requested = recordImages();
   await mount({ camera: { x: 0, y: 0, res: 4 } });

@@ -13,5 +13,6 @@ test("the overview and adjacent zooms respect the manifest and the two-tile idle
   expect(adjacentTiles(BOTH, [-128, 128], 8)).toEqual([
     "/data/regions/fixture-land/tiles/regional-0000000000000000/1/0/0.webp",
   ]);
+  expect(adjacentTiles(BOTH, [-128, 128], 8, () => 2)).toEqual([firstTile(BOTH)]);
   expect(adjacentTiles(FINER, [0, 0], 2)).toHaveLength(1);
 });

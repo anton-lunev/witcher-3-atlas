@@ -218,6 +218,22 @@ export function withoutBlankLevels(
     : { plan: undefined, blankTiles };
 }
 
+// Leaving this level without source tiles makes the builder halve the next finer level.
+export function withScreenLevel(plan: LayerPlan): LayerPlan {
+  const [first, second, ...finer] = plan.resolutions;
+  if (second === undefined || first <= 2 * second * LEVEL_ROUNDING) {
+    return plan;
+  }
+  return {
+    ...plan,
+    resolutions: [first, 2 * second, second, ...finer],
+    tiles: plan.tiles.map((tile) => (tile.z === 0 ? tile : { ...tile, z: tile.z + 1 })),
+  };
+}
+
+// Two levels within a rounding error of twice apart are twice apart.
+const LEVEL_ROUNDING = 1 + 1e-9;
+
 /** The visibility rectangle of `settings` in metres, clamped to the world square. */
 export function boundsOf(settings: MapSettings): {
   readonly minX: number;
