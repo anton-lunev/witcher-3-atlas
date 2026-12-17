@@ -1,34 +1,24 @@
 // Opens the whole app in the browser tests, and keeps their URL changes from leaking.
 import { AtomRegistry } from "effect/reactivity";
 import { createElement } from "react";
-import { beforeAll, expect } from "vitest";
+import { beforeAll, expect, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { App } from "../src/App.tsx";
 import en from "../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../src/index.css";
-import { createAppRouter } from "../src/router.tsx";
-import {
-  loadBestiary,
-  loadEntry,
-  loadItemDialog,
-  loadItemPanels,
-  loadMap,
-} from "../src/ui/prepare.ts";
+import { createAppRouter, regionRoute } from "../src/router.tsx";
+import { loadBestiary, loadEntry, loadItemDialog } from "../src/ui/prepare.ts";
 import { afterClicks, fill } from "./browser.ts";
 
 // Each test file starts with no modules loaded. On a busy machine the app's lazy chunks take
 // seconds to load, which would come out of the first test's own time.
-let warmItemPanels = true;
-// Both loading tests hold the item panels back while the rest of the app loads.
-export const keepItemPanelsCold = (): void => {
-  warmItemPanels = false;
-};
 beforeAll(async () => {
   await Promise.all([
-    import("../src/routes/RegionRoute.tsx"),
-    loadMap(),
-    warmItemPanels ? loadItemPanels() : undefined,
+    regionRoute.options.component?.preload?.(),
+    // Loading tests release their mocks during or after the test, so the warm-up bypasses them.
+    // Browser mode resolves importActual from the project root, not from this file.
+    vi.importActual("/src/items/lazy-panels.ts"),
     loadBestiary(),
     loadEntry(),
     loadItemDialog(),

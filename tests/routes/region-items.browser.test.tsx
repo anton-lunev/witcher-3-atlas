@@ -11,15 +11,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, settled, serve } from "../browser.ts";
-import {
-  card,
-  field,
-  historyIndex,
-  inOpenMap,
-  keepItemPanelsCold,
-  openApp,
-  restoreUrl,
-} from "../open-app.ts";
+import { card, field, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { watchItemMap } from "./item-map.ts";
 import { press } from "../agent/bridge.ts";
@@ -33,7 +25,6 @@ vi.mock("../../src/items/lazy-panels.ts", async (load) => {
   await itemChunk.ready;
   return load();
 });
-keepItemPanelsCold();
 
 const SWORD = "9000702";
 const MOSS = "9000701";

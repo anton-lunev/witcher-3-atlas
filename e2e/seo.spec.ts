@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import en from "../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { fill } from "./catalog.ts";
+import { param } from "./pages.ts";
 
 // Run behind the Worker (`wrangler dev` over a fixture `pnpm run build`): ATLAS_SEO=1 makes the
 // Playwright config start it. An entry's address is a deep link that opens the map with the entry.
@@ -134,7 +135,7 @@ test("a new tab and a reload open the public entry without the map selection", a
     await expect(target.getByRole("dialog")).toBeVisible();
     await target.keyboard.press("Escape");
     await expect(target).toHaveURL(/\/fixture-land(?:\?|$)/u);
-    expect(new URL(target.url()).searchParams.get("sel")).toBeNull();
+    expect(param(target, "sel")).toBeNull();
   };
   await closePublicEntry(tab);
   await tab.close();

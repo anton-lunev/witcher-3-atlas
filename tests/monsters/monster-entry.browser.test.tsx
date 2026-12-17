@@ -293,7 +293,7 @@ test("the view keeps its selection under the entry, and Copy link reopens only t
   await expect.element(open()).toHaveFocus();
   await expect.element(dialog()).not.toBeInTheDocument();
   expect(param("monster")).toBe(WOLF);
-  // The copied address is not the view behind the entry: Forward reopens the entry over it.
+  // Forward reopens the entry over this visit's selection; the copied address opens it alone.
   router.history.forward();
   await expect.element(dialog()).toBeVisible();
   expect(router.state.location.search.monster).toBe(WOLF);

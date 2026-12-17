@@ -62,7 +62,6 @@ export type RegionSearch = {
 export interface RegionHistory {
   // A multi-start quest can have an outdoor marker (null) and markers on different floors.
   readonly startFloor?: FloorId | null | undefined;
-  readonly entitySession?: number | undefined;
   readonly listedItem?: StringId | undefined;
   readonly listedSet?: ReadonlyArray<StringId> | undefined;
   readonly listedEquipped?: boolean | undefined;
@@ -74,13 +73,22 @@ export interface RegionHistory {
   readonly hiddenFloor?: FloorId | undefined;
 }
 
-// Two visits to the same public address can cover different selections. Reload keeps history
-// state but changes the time origin, so the new document uses the server's map instead.
-export interface EntryView {
+// An open entry's history state: the map under its public address, since two visits to one
+// address can cover different selections.
+interface EntryView {
   readonly session: number;
-  readonly region: RegionId;
-  readonly search: RegionSearch;
+  readonly entity: string;
+  readonly mapHref: string;
+  // Opened over the map by this visit, so closing it steps back.
+  readonly pushed: boolean;
 }
+
+// History state survives reload, while this document's time origin does not.
+export const liveEntryView = (
+  view: EntryView | undefined,
+  entity: string | undefined,
+): EntryView | undefined =>
+  view?.session === performance.timeOrigin && view.entity === entity ? view : undefined;
 
 interface SearchWriteOptions {
   readonly replace?: boolean;
@@ -208,16 +216,11 @@ export function useRegionSearch(): {
   };
   const navigate = regionApi.useNavigate();
   const region = useRegionParam();
+  const router = useRouter();
   // Every write spreads a new state object, a camera write too, so each key is selected alone.
   const historyState: RegionHistory = {
     startFloor: useRouterState({
       select: ({ location }) => location.state.atlasRegion?.startFloor,
-    }),
-    entitySession: useRouterState({
-      select: ({ location }) =>
-        location.state.atlasEntry?.search.entity === location.search.entity
-          ? location.state.atlasRegion?.entitySession
-          : undefined,
     }),
     listedItem: useRouterState({
       select: ({ location }) => location.state.atlasRegion?.listedItem,
@@ -237,26 +240,27 @@ export function useRegionSearch(): {
 
   const navigateSearch = (patch: Partial<RegionSearch>, options?: SearchWriteOptions) => {
     // TanStack resolves search before state, including earlier writes in the same tick.
-    let atlasEntry: EntryView | undefined;
+    let nextSearch: RegionSearch | undefined;
+    const replace = options?.replace ?? false;
     return navigate({
       search: (prev) => {
-        const next = parseRegionSearch({ ...prev, ...oneSelection(patch) });
-        if (next.entity !== undefined)
-          atlasEntry = { session: performance.timeOrigin, region, search: next };
-        return next;
+        nextSearch = parseRegionSearch({ ...prev, ...oneSelection(patch) });
+        return nextSearch;
       },
-      replace: options?.replace ?? false,
-      state: (prev) => ({
-        atlasEntry,
-        atlasRegion: {
-          ...prev.atlasRegion,
-          entitySession:
-            atlasEntry !== undefined && prev.atlasEntry?.search.entity === atlasEntry.search.entity
-              ? prev.atlasRegion?.entitySession
-              : undefined,
-          ...options?.state,
-        },
-      }),
+      replace,
+      state: (prev) => {
+        let atlasEntry: EntryView | undefined;
+        if (nextSearch?.entity !== undefined)
+          atlasEntry = {
+            session: performance.timeOrigin,
+            entity: nextSearch.entity,
+            mapHref: `/${region}${router.options.stringifySearch(nextSearch)}`,
+            pushed:
+              (patch.entity !== undefined && !replace) ||
+              liveEntryView(prev.atlasEntry, nextSearch.entity)?.pushed === true,
+          };
+        return { atlasEntry, atlasRegion: { ...prev.atlasRegion, ...options?.state } };
+      },
     });
   };
 

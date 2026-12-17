@@ -1,5 +1,5 @@
 import { useAtom, useAtomMount, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import type { SnapPoint } from "@ui-sdk/react/drawer";
 import { cn } from "cn";
 import { memoize } from "effect/Function";
@@ -168,6 +168,7 @@ import {
   itemsOf,
   itemParam,
   itemsParam,
+  liveEntryView,
   parseRegionSearch,
   useHasCamera,
   useReadCamera,
@@ -694,7 +695,7 @@ function RegionPage(): ReactNode {
     // A bridge press need not focus its link, leaving the dialog no focus to restore.
     if (document.activeElement === document.body) opener.focus({ preventScroll: true });
     setEntryOpener(opener);
-    setSearch({ entity }, { state: { entitySession: performance.timeOrigin } });
+    setSearch({ entity });
   };
   const guideText =
     guide?.body === undefined ? undefined : (
@@ -710,10 +711,12 @@ function RegionPage(): ReactNode {
         }}
       />
     );
-  // History state survives reload, while this document's time origin does not.
-  const pushedEntry = historyState?.entitySession === performance.timeOrigin;
+  const entryPushed = useRouterState({
+    select: ({ location: { state, search } }) =>
+      liveEntryView(state.atlasEntry, search.entity)?.pushed === true,
+  });
   const closeEntry = () => {
-    if (pushedEntry) router.history.back();
+    if (entryPushed) router.history.back();
     else setSearch({ entity: undefined }, { replace: true });
   };
 
@@ -2441,7 +2444,7 @@ function RegionPage(): ReactNode {
                 regions={successOf(entry)?.regions ?? []}
                 strings={strings}
                 actions={{
-                  opener: pushedEntry ? entryOpener : undefined,
+                  opener: entryPushed ? entryOpener : undefined,
                   onMonsterMap: (monster) => openMonster(monster, true),
                   onItemFit: (name) => openItem(name, "search"),
                   onOpenItem: (name) => openItem(name),

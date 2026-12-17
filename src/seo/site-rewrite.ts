@@ -1,6 +1,5 @@
-import { defaultStringifySearch, type LocationRewrite } from "@tanstack/react-router";
+import type { LocationRewrite } from "@tanstack/react-router";
 import type { Locale } from "../i18n/locales.ts";
-import type { EntryView } from "../state/url.ts";
 import {
   entityKey,
   entityPath,
@@ -34,7 +33,7 @@ export function siteRewrite(
   fallbackRegion: string,
   currentLocale: () => Locale,
   onLocale: (lang: Locale) => void = () => {},
-  entryView: () => EntryView | undefined = () => undefined,
+  mapBehindEntry: (key: string) => string | undefined = () => undefined,
 ): LocationRewrite {
   return {
     input: ({ url }) => {
@@ -44,13 +43,9 @@ export function siteRewrite(
       const address = parseEntityPath(url.pathname, site);
       if (address !== undefined) {
         const key = entityKey(address.type, address.slug);
+        const behind = mapBehindEntry(key);
+        if (behind !== undefined) return new URL(behind, url.origin);
         const next = new URL(url.origin);
-        const view = entryView();
-        if (view?.session === performance.timeOrigin && view.search.entity === key) {
-          next.pathname = `/${view.region}`;
-          next.search = defaultStringifySearch(view.search);
-          return next;
-        }
         next.pathname = `/${mapRegions.get(key) ?? lastRegion ?? fallbackRegion}`;
         next.searchParams.set("entity", key);
         return next;
