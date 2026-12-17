@@ -367,7 +367,7 @@ Vitest Browser Mode loads `tests/setup/ui-sdk-strict.ts` to turn UI SDK accessib
   - `sharp(buffer).raw()` returned three channels for a fully opaque WebP; `sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true })` always returns RGBA;
   - at quality 90 a flat colour came back within 1 per channel, but pixels beside a colour edge or an alpha edge moved by up to 139 levels on a synthetic image with hard edges (chroma subsampling). Tests sample the middle of a flat area.
 - Measured on Velen's tiles on 2026-12-08, quality 90 against the decoded source: 36.7 to 39.4 dB over a whole tile and 35.6 to 38.5 dB on 256-pixel crops at a road fork, a town and a coastline; about 325 kB per 1,024-pixel painted tile and 86 kB per 512-pixel minimap tile. Lossless is 3.6 times larger (1.19 MB and 0.29 MB). Every Velen, Skellige and Toussaint map and minimap tile is fully opaque.
-- Since 2026-12-17 the map tiles are WebP at quality 80 and effort 6 (`TILE_QUALITY`, `TILE_EFFORT`); icons and art stay at 90 (`ART_QUALITY`). The measurements are in docs/performance.md, Tiles.
+- Since 2026-12-17 the map tiles are WebP at quality 80 and effort 6 (`TILE_QUALITY`, `TILE_EFFORT`) and item icons, bestiary art and the world backdrop stay at 90 (`ART_QUALITY`). The measurements are in docs/performance.md, Tiles.
 - Alternatives looked up and not prototyped: `@napi-rs/image` 1.16.1 (2022), `jimp` 2.3.0 (2014, JavaScript only) and `@jsquash/webp` 1.5.0 (WebAssembly, no release since 2025-08).
 - Not verified: output on Linux, and whether a different Sharp version produces the same bytes. The content hashes depend on it, so Sharp is upgraded deliberately.
 

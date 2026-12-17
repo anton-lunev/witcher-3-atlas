@@ -119,20 +119,28 @@ test("the tile grid picks the level by device pixels, at most two per CSS pixel"
   // Velen-Novigrad's default view on a 1440 × 900 window.
   const view = 4.12;
   const levelAt = (layer: typeof screen, resolution: number, ratio: number) =>
-    tileGridFor(layer, false, ratio).getZForResolution(resolution);
+    tileGridFor(layer, false, () => ratio).getZForResolution(resolution);
   expect([1, 1.5, 2, 3].map((ratio) => levelAt(screen, view, ratio))).toEqual([1, 2, 2, 2]);
   expect([1, 1.5, 2, 3].map((ratio) => levelAt(screen, 8.4, ratio))).toEqual([0, 1, 1, 1]);
   expect([1, 1.5, 2, 3].map((ratio) => levelAt(screen, 1.05, ratio))).toEqual([3, 3, 3, 3]);
+  const grid = tileGridFor(screen, false, () => 1.25);
+  const midpoint = ((grid.getResolution(1) + grid.getResolution(2)) / 2) * 1.25;
+  expect(grid.getZForResolution(midpoint + 0.0001)).toBe(1);
+  expect(grid.getZForResolution(midpoint)).toBe(2);
+  expect(grid.getZForResolution(midpoint, 1)).toBe(1);
+  expect(grid.getZForResolution(midpoint, -1)).toBe(2);
+  expect(grid.getZForResolution(grid.getResolution(1) * 1.25)).toBe(1);
+  expect(levelAt(screen, 7, 2.5)).toBe(1);
   // The minimap's 512 px tiles follow the same rule.
   expect([1, 1.5, 2, 3].map((ratio) => levelAt(minimap, 1.46, ratio))).toEqual([4, 5, 5, 5]);
   expect([1, 1.5, 2, 3].map((ratio) => levelAt(minimap, 0.37, ratio))).toEqual([6, 6, 6, 6]);
   // A zoomed-out browser draws fewer pixels than CSS pixels and takes a coarser level.
   expect(levelAt(screen, view, 0.5)).toBe(0);
   // The overview has one level whatever the screen.
-  expect(tileGridFor(screen, true, 3).getZForResolution(view)).toBe(0);
+  expect(tileGridFor(screen, true, () => 3).getZForResolution(view)).toBe(0);
   // A tile's coordinates do not depend on the screen.
   const point = [DOWNWARREN.x, DOWNWARREN.y];
-  expect(tileGridFor(screen, false, 2).getTileCoordForCoordAndZ(point, 2)).toEqual([2, 2, 2]);
+  expect(tileGridFor(screen, false, () => 2).getTileCoordForCoordAndZ(point, 2)).toEqual([2, 2, 2]);
 });
 
 test("a tile URL exists only inside a level's range and outside its absent list", () => {

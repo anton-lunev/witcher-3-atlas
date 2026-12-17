@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
+import { usePixelRatio } from "../ui/gameUi.tsx";
 import "./atlas-map.css";
 import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
 import { warmNextTiles } from "./first-frame.ts";
@@ -56,6 +57,7 @@ function retainSprites(): () => void {
 export function AtlasMap(props: AtlasMapProps): ReactNode {
   const { t } = useTranslation();
   const target = useRef<HTMLDivElement>(null);
+  const pixelRatio = usePixelRatio();
   const [map, setMap] = useState<OlMap | null>(null);
   // Cameras this map wrote, oldest first, waiting for their URL echo. Applying an
   // echo after a newer gesture would pull the view back.
@@ -107,8 +109,10 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       view,
       controls: [],
       interactions,
-      layers: [...createBaseLayers(props.region, projection)],
+      pixelRatio: window.devicePixelRatio,
     });
+    const layers = createBaseLayers(props.region, projection, () => created.getPixelRatio());
+    for (const layer of layers) created.addLayer(layer);
     // After the target is set: the fit needs the map's size.
     if (contain) {
       view.fit(extent, { size: created.getSize() });
@@ -156,6 +160,11 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       releaseSprites();
     };
   }, [props.region]);
+
+  // OpenLayers snapshots the ratio at import, even across browser zoom and display changes.
+  useEffect(() => {
+    map?.setPixelRatio(pixelRatio);
+  }, [map, pixelRatio]);
 
   // On the numbers, not the object: a camera of equal value is never applied again.
   const x = props.camera?.x;

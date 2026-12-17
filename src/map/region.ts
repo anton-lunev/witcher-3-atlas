@@ -12,29 +12,29 @@ const isAvailable = TileLayer.isAnyOf(["Available"]);
 // Past 2 device pixels per CSS pixel finer tiles cost more bytes than the eye gains (docs/performance.md, Tiles).
 const MAX_TILE_PIXEL_RATIO = 2;
 
-// OpenLayers picks the level nearest the CSS pixel's resolution, so a 1× screen loaded tiles twice
-// as fine as it shows and a 3× phone a level stretched 4×: pick by the canvas's own pixels instead.
+// OpenLayers uses CSS pixels for the view even when the canvas draws more pixels.
 class ScreenTileGrid extends TileGrid {
-  readonly #pixelRatio: number;
+  readonly #pixelRatio: () => number;
 
-  constructor(options: ConstructorParameters<typeof TileGrid>[0], pixelRatio: number) {
+  constructor(options: ConstructorParameters<typeof TileGrid>[0], pixelRatio: () => number) {
     super(options);
-    this.#pixelRatio = Math.min(pixelRatio, MAX_TILE_PIXEL_RATIO);
+    this.#pixelRatio = pixelRatio;
   }
 
   override getZForResolution(
     resolution: number,
     direction?: Parameters<TileGrid["getZForResolution"]>[1],
   ): number {
-    return super.getZForResolution(resolution / this.#pixelRatio, direction);
+    const ratio = Math.min(this.#pixelRatio(), MAX_TILE_PIXEL_RATIO);
+    return super.getZForResolution(resolution / ratio, direction);
   }
 }
 
-// No extent: `tileUrl` decides which tiles exist. OpenLayers draws at the ratio it read at start.
+// No extent: `tileUrl` decides which tiles exist.
 export function tileGridFor(
   layer: AvailableLayer,
   overview = false,
-  pixelRatio = DEVICE_PIXEL_RATIO,
+  pixelRatio = () => DEVICE_PIXEL_RATIO,
 ): TileGrid {
   return new ScreenTileGrid(
     {

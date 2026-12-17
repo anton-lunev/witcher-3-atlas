@@ -145,32 +145,32 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   expect(tiles.every(arrived)).toBe(true);
 });
 
-// The fixture's painted map has 8 and 4 m per pixel; 7 m per CSS pixel is nearer 8 on a 1× screen and
-// nearer 4 in device pixels from 1.5×, and a 3× screen takes the 2× level. The overview inset always
-// shows level 0.
-for (const [ratio, level, levels] of [
-  [1, "0", ["0"]],
-  [2, "1", ["0", "1"]],
-  [3, "1", ["0", "1"]],
+// At 7 m per CSS pixel the fixture's 8 m tiles win at 1× and its 4 m tiles at 1.25× and up.
+for (const [ratio, level] of [
+  [1, 0],
+  [1.25, 1],
+  [2, 1],
+  [3, 1],
 ] as const) {
-  test(`a screen at ratio ${ratio} draws level ${level} of the painted map`, async ({
-    browser,
-  }) => {
-    const context = await browser.newContext({
-      viewport: { width: 1280, height: 720 },
-      deviceScaleFactor: ratio,
+  test.describe(`a screen at ratio ${ratio}`, () => {
+    test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: ratio });
+    test(`draws level ${level} of the painted map`, async ({ page }) => {
+      await page.goto("/fixture-land?x=0&y=0&res=7");
+      await page.waitForFunction(
+        () => performance.getEntriesByName("atlas:map-complete").length > 0,
+      );
+      // The inset can load level 0 too. The mirror fetches level 1 after the first frame.
+      const finest = await page.evaluate(() => {
+        const first = performance.getEntriesByName("atlas:first-tile")[0]!.startTime;
+        const levels = performance.getEntriesByType("resource").flatMap((entry) => {
+          const z = /\/tiles\/regional-[0-9a-f]{16}\/(\d+)\//u.exec(entry.name)?.[1];
+          return z !== undefined && entry.startTime < first ? [Number(z)] : [];
+        });
+        return Math.max(...levels);
+      });
+      expect(finest).toBe(level);
+      expect(new URL(page.url()).searchParams.get("res")).toBe("7");
     });
-    const page = await context.newPage();
-    const fetched = new Set<string>();
-    page.on("request", (request) => {
-      const z = /\/tiles\/regional-[0-9a-f]{16}\/(\d)\//u.exec(request.url())?.[1];
-      // The map fetches its tiles; the idle warm-up of the next levels loads images.
-      if (z !== undefined && request.resourceType() === "fetch") fetched.add(z);
-    });
-    await page.goto("/fixture-land?x=0&y=0&res=7");
-    await page.waitForFunction(() => performance.getEntriesByName("atlas:map-complete").length > 0);
-    expect([...fetched].toSorted()).toEqual(levels);
-    await context.close();
   });
 }
 

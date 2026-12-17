@@ -11,13 +11,10 @@ import { contentHash, publishHashedDir } from "../hash.ts";
 import type { LayerPlan, PlannedTile } from "./calibration.ts";
 import { type Quarters, assemble, isTransparent, reduce } from "./downsample.ts";
 
-/** The WebP quality of a lossy tile; docs/performance.md, Tiles. */
+// The smaller tiles trade some detail for fewer bytes (docs/performance.md, Tiles).
 export const TILE_QUALITY = 80;
-
-/** Sharp's WebP effort for a lossy tile, its slowest and smallest. */
 export const TILE_EFFORT = 6;
 
-/** The WebP quality of the extractor's other lossy pictures: icons, bestiary art and the backdrop. */
 export const ART_QUALITY = 90;
 
 /** A layer's plan and the decoder of its textures. */

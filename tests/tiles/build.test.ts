@@ -181,9 +181,18 @@ test("a level the plan supplies is written from its own tile, not by halving", a
 
 test("a tile is WebP at quality 80 and effort 6", async () => {
   const dir = tempDir();
-  const built = await buildTileLayer(source(), dir);
+  // A solid tile encodes identically at effort 4 and 6.
+  const pixels = image(CYAN);
+  for (let i = 0; i < SIZE * SIZE; i++) pixels[4 * i] = (i * 31) % 256;
+  const built = await buildTileLayer(
+    {
+      plan: PLAN,
+      decode: () => ({ width: SIZE, height: SIZE, rgba: pixels }),
+    },
+    dir,
+  );
   const root = rootOf(dir, built.layer!.urlTemplate);
-  const expected = await sharp(PIXELS["cyan"]!, { raw: { width: SIZE, height: SIZE, channels: 4 } })
+  const expected = await sharp(pixels, { raw: { width: SIZE, height: SIZE, channels: 4 } })
     .webp({ quality: 80, effort: 6 })
     .toBuffer();
   expect(readFileSync(join(root, "1/0/0.webp")).equals(expected)).toBe(true);

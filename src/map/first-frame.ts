@@ -9,6 +9,7 @@ export function adjacentTiles(
   region: LoadedRegion,
   center: number[],
   resolution: number,
+  pixelRatio?: () => number,
 ): string[] {
   const layers = baseMap(region.manifest);
   if (layers === undefined) return [];
@@ -16,7 +17,7 @@ export function adjacentTiles(
     layers.detail !== undefined && resolution < layers.detail.below
       ? layers.detail.layer
       : layers.base;
-  const grid = tileGridFor(layer);
+  const grid = tileGridFor(layer, false, pixelRatio);
   const z = grid.getZForResolution(resolution);
   return [z - 1, z + 1].flatMap((next) => {
     if (next < 0 || next > grid.getMaxZoom()) return [];
@@ -38,7 +39,7 @@ export function warmNextTiles(map: OlMap, region: LoadedRegion) {
       const center = view.getCenter();
       const resolution = view.getResolution();
       if (!canPrefetch() || center === undefined || resolution === undefined) return;
-      for (const url of adjacentTiles(region, center, resolution)) {
+      for (const url of adjacentTiles(region, center, resolution, () => map.getPixelRatio())) {
         if (url === firstTile(region) || hasTileRequest(url)) continue;
         const image = new Image();
         image.fetchPriority = "low";
