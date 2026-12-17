@@ -218,6 +218,29 @@ export function withoutBlankLevels(
     : { plan: undefined, blankTiles };
 }
 
+/**
+ * `plan` with a level at twice the metres per pixel of its second level when
+ * its first is coarser than that, the finer levels moved down. The level has
+ * no tile of its own: `buildTileLayer` builds it by halving the level below.
+ * A screen then finds a level within 2× of its own pixels where the game
+ * jumps 4× (Velen-Novigrad 8.42 to 2.11 m/px; docs/performance.md, Tiles).
+ * `plan` itself otherwise.
+ */
+export function withScreenLevel(plan: LayerPlan): LayerPlan {
+  const [first, second, ...finer] = plan.resolutions;
+  if (second === undefined || first <= 2 * second * LEVEL_ROUNDING) {
+    return plan;
+  }
+  return {
+    ...plan,
+    resolutions: [first, 2 * second, second, ...finer],
+    tiles: plan.tiles.map((tile) => (tile.z === 0 ? tile : { ...tile, z: tile.z + 1 })),
+  };
+}
+
+// Two levels within a rounding error of twice apart are twice apart.
+const LEVEL_ROUNDING = 1 + 1e-9;
+
 /** The visibility rectangle of `settings` in metres, clamped to the world square. */
 export function boundsOf(settings: MapSettings): {
   readonly minX: number;

@@ -135,17 +135,18 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
     return 10 * Math.log10(255 ** 2 / (squaredError / (CROP * CROP * 3)));
   };
 
-  test("the painted map has the game's four levels", () => {
+  test("the painted map has the game's four levels and one built between the first two", () => {
     expect(manifest.bounds).toEqual(VELEN_BOUNDS);
     expect(layer("regional")).toMatchObject({
       tileSize: 1024,
       origin: shifted("regional"),
-      resolutions: [8.4228515625, 2.105712890625, 1.0528564453125, 0.52642822265625],
+      resolutions: [8.4228515625, 4.21142578125, 2.105712890625, 1.0528564453125, 0.52642822265625],
       levels: [
         { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, absent: [] },
-        { z: 1, minX: 1, maxX: 3, minY: 0, maxY: 2, absent: [] },
-        { z: 2, minX: 2, maxX: 7, minY: 0, maxY: 5, absent: [] },
-        { z: 3, minX: 5, maxX: 15, minY: 1, maxY: 11, absent: [] },
+        { z: 1, minX: 0, maxX: 1, minY: 0, maxY: 1, absent: [] },
+        { z: 2, minX: 1, maxX: 3, minY: 0, maxY: 2, absent: [] },
+        { z: 3, minX: 2, maxX: 7, minY: 0, maxY: 5, absent: [] },
+        { z: 4, minX: 5, maxX: 15, minY: 1, maxY: 11, absent: [] },
       ],
     });
   });
@@ -185,8 +186,8 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
         .filter((encoding) => encoding.region === REGION)
         .map((encoding) => [encoding.layer, encoding.setting]),
     ).toEqual([
-      ["outdoor", "webp q90"],
-      ["regional", "webp q90"],
+      ["outdoor", "webp q80 effort 6"],
+      ["regional", "webp q80 effort 6"],
     ]);
     // every region reports its tile files, so the totals are the texture cache's counts
     expect(sourceRow(report, "regional-tiles", undefined)).toMatchObject({
@@ -225,7 +226,7 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
     }
   });
 
-  test("a published tile is the game's tile, unmoved, at quality 90", async () => {
+  test("a published tile is the game's tile, unmoved, at quality 80", async () => {
     const textures = openTextureCache(gamePaths(root!).textureCache);
     try {
       // crossroads_inn (a road fork), oxenfurt_west (a town), reef_fort (a coastline)
@@ -238,7 +239,8 @@ describe.skipIf(root === undefined)("Velen's tiles from the installed game", () 
         ["reef_fort", "outdoor"],
       ] as const) {
         const psnr = await cropPsnr(textures, name, kind);
-        expect(psnr, `${name} ${kind}`).toBeGreaterThan(34);
+        // 32.8 to 35.2 dB at quality 80; a tile moved by one pixel scores 27.3 at most (docs/performance.md, Tiles).
+        expect(psnr, `${name} ${kind}`).toBeGreaterThan(31);
       }
     } finally {
       textures.close();

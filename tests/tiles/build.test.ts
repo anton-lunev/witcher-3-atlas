@@ -2,8 +2,9 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { CLEAR, CYAN, type Colour, MAGENTA, YELLOW, image } from "../../tools/fixtures/tiles.ts";
+import sharp from "sharp";
 import { buildTileLayer, type TileSource } from "../../tools/tiles/build.ts";
-import type { LayerPlan } from "../../tools/tiles/calibration.ts";
+import { type LayerPlan, withScreenLevel } from "../../tools/tiles/calibration.ts";
 import { contentsOf, decodeWebp, filesOf, tempDir } from "../extraction/helpers.ts";
 
 const SIZE = 64;
@@ -73,7 +74,7 @@ test("the transparent tile has no file and is listed as absent; the coarser leve
     sourceTiles: 3,
     transparentTiles: 1,
     overviewTiles: 1,
-    setting: "webp q90",
+    setting: "webp q80 effort 6",
   });
   expect(built.bytes).toBe(
     filesOf(root).reduce((sum, file) => sum + readFileSync(join(root, file)).length, 0),
@@ -176,6 +177,50 @@ test("a level the plan supplies is written from its own tile, not by halving", a
   near(overview(16, 16), YELLOW);
   near(overview(48, 16), YELLOW);
   expect(built).toMatchObject({ sourceTiles: 4, overviewTiles: 0 });
+});
+
+test("a tile is WebP at quality 80 and effort 6", async () => {
+  const dir = tempDir();
+  const built = await buildTileLayer(source(), dir);
+  const root = rootOf(dir, built.layer!.urlTemplate);
+  const expected = await sharp(PIXELS["cyan"]!, { raw: { width: SIZE, height: SIZE, channels: 4 } })
+    .webp({ quality: 80, effort: 6 })
+    .toBuffer();
+  expect(readFileSync(join(root, "1/0/0.webp")).equals(expected)).toBe(true);
+});
+
+test("the level the plan adds between the painted map's first two is built by halving the level below", async () => {
+  const plan = withScreenLevel({
+    ...PLAN,
+    kind: "regional",
+    resolutions: [16, 4],
+    tiles: [{ z: 0, x: 0, y: 0, path: "yellow" }, ...PLAN.tiles],
+  });
+  expect(plan.resolutions).toEqual([16, 8, 4]);
+  const dir = tempDir();
+  const built = await buildTileLayer(source(plan), dir);
+  const root = rootOf(dir, built.layer!.urlTemplate);
+  expect(filesOf(root)).toEqual([
+    "0/0/0.webp",
+    "1/0/0.webp",
+    "2/0/0.webp",
+    "2/0/1.webp",
+    "2/1/1.webp",
+  ]);
+  expect(
+    built.layer!.levels.map(({ z, minX, maxX, minY, maxY }) => [z, minX, maxX, minY, maxY]),
+  ).toEqual([
+    [0, 0, 0, 0, 0],
+    [1, 0, 0, 0, 0],
+    [2, 0, 1, 0, 1],
+  ]);
+  expect(built).toMatchObject({ sourceTiles: 4, transparentTiles: 1, overviewTiles: 1 });
+  near((await readTile(join(root, "0/0/0.webp")))(48, 48), YELLOW);
+  const between = await readTile(join(root, "1/0/0.webp"));
+  near(between(16, 16), CYAN);
+  near(between(16, 48), YELLOW);
+  near(between(40, 48), MAGENTA);
+  expect(between(48, 16)[3]).toBe(0);
 });
 
 test("a layer with one resolution writes its one level and builds nothing by halving", async () => {

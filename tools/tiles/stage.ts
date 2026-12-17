@@ -20,6 +20,7 @@ import {
   planOutdoor,
   planRegional,
   withoutBlankLevels,
+  withScreenLevel,
 } from "./calibration.ts";
 import { controlPointsFor } from "./control-points.ts";
 import { isBlank } from "./downsample.ts";
@@ -63,7 +64,8 @@ function featureBounds(features: ReadonlyArray<Feature>): RegionManifest["bounds
  *
  * A level of a `detail` region whose every tile is blank, black or
  * transparent, is not published: the game's level 0 of `wyzima_castle` is a
- * black square.
+ * black square. The regional layer then gets the level between its first two
+ * that `withScreenLevel` adds.
  *
  * Adds a source row per layer kind, whose skipped tile files are the planner's
  * `outside-grid` and `outside-lod-range`, then `blank-level` and `transparent`
@@ -109,7 +111,7 @@ export async function buildRegionTiles(
     const onTheWorld =
       planned === undefined ? undefined : onWorld(planned, artworkOffsetOf(region.id, kind));
     // Only a region whose tiles are decoded checks for blank levels.
-    const { plan, blankTiles } =
+    const { plan: kept, blankTiles } =
       onTheWorld === undefined || !detail
         ? { plan: onTheWorld, blankTiles: 0 }
         : withoutBlankLevels(onTheWorld, (path) => {
@@ -117,6 +119,7 @@ export async function buildRegionTiles(
             // Leave malformed tiles for buildTileLayer to report with their path and dimensions.
             return width === onTheWorld.tileSize && height === onTheWorld.tileSize && isBlank(rgba);
           });
+    const plan = kept === undefined || kind !== "regional" ? kept : withScreenLevel(kept);
     if (onTheWorld === undefined) {
       const reason = settings === undefined ? "no-map-settings" : "no-tile-in-grid";
       report(0, [{ reason, count: found }]);

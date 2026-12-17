@@ -48,6 +48,32 @@ Except for memory, Chromium uses 4× CPU slowdown and Fast 4G (165 ms latency, 9
 
 A base tile is fetched and decoded into an `ImageBitmap` from its bytes (`src/map/layers.ts`), which Chromium does off the main thread, before OpenLayers shows the tile. An `<img>` decoded with `decode()` was decoded once more on the main thread the first time a GPU-backed canvas drew it (`Decode LazyPixelRef` in the trace), and a bitmap made from the `<img>` decodes on the main thread as well. On Velen·Novigrad with dense filters, 4× CPU, the zoom-button scenario's main-thread decode fell from 935 ms to none; the decoding moved to a worker thread (2026-12-14). Each tile owns its bitmap. OpenLayers aborts its loader signal on eviction, and the atlas clears the tile caches when closing either map. An abort closes the bitmap, even if decoding finishes after eviction. Its pixels differ from the `<img>` path's by at most 2 per channel at 1:1 and by up to 12 where the tile is drawn scaled. Browsers without `createImageBitmap` or `ImageBitmap.close` use an `<img>` directly. A failed fetch or decode falls back to the same image path unless the tile has been discarded. The browser decides which thread runs the decode.
 
+### Tile levels and encoding, 2026-12-17
+
+OpenLayers picks a tile level by the view's resolution in CSS pixels and ignores the screen's pixel ratio, and the painted map jumps 4× between its first two levels (Velen-Novigrad 8.42 to 2.11 m/px). So a 1× desktop at Velen-Novigrad's default 4.12 m/px loaded nine 1,024 px tiles drawn at half size, and a 3× phone drew level 0 stretched 4×. Three changes (owner's option B):
+
+- **Encoding.** Map tiles are WebP at quality 80 and Sharp's effort 6 (`TILE_QUALITY`, `TILE_EFFORT` in `tools/tiles/build.ts`), not quality 90 at effort 4. `smartSubsample` gave no gain and is not used. Icons and art stay at 90 (`ART_QUALITY`).
+- **A level between the painted map's first two.** Where those are more than twice apart, the plan gets a level at twice the second's metres per pixel with no tiles of its own, which the builder makes by halving the level below (`withScreenLevel`): 4 tiles in Velen-Novigrad (4.21 m/px), Toussaint (3.91), Kaer Morhen (1.95) and Isle of Mist (0.91). Kaer Morhen still steps 4× from level 0 to the new level, as its game levels are 0, 3 and 4.
+- **Levels by device pixels.** The tile grid takes the level nearest `resolution / min(pixelRatio, 2)` (`tileGridFor` in `src/map/region.ts`), with OpenLayers' own pixel ratio, read once at start like its canvas. A 1× screen now gets the new level, a 2× or 3× screen the level 2× screens got before, and a phone no longer draws level 0 stretched. The mirror art, the overview and the coordinates of a tile do not change.
+
+All tiles of the eight regions: 3,118 files and 273.9 MB before, 3,134 files and 128.4 MB after. SSIM at 1:1, mean over each layer's tiles (the minimap every eighth tile): against the quality 90 tiles 0.993 on every painted layer (lowest tile 0.986) and 0.977 on the minimap (Velen-Novigrad 0.977, lowest tile 0.954; Toussaint, Skellige and White Orchard 0.977 to 0.979). Against the game's own textures at the finest level, painted 0.994 (quality 90: 0.998) and minimap 0.980 (quality 90: 0.993), 35.6 dB. On the same minimap sample quality 85 gives 0.988 at 47 kB a tile, against 35 kB at 80 and 66 kB at 90. On the six 256 px crops of `tests/tiles/real-game.test.ts` quality 80 scores 32.8 to 35.2 dB against the game's textures (quality 90: 35.6 to 38.6), and the same crops moved by one pixel 22.4 to 27.3 dB, so the test's floor is 31 dB.
+
+Cold load over Fast 4G (165 ms, about 8 Mbit/s), HTTP/2 with Brotli, real data: the tiles' bytes and the time to `atlas:map-complete`. Desktop is 1440 × 900, the phone 393 × 852 at ratio 3.
+
+| View | Ratio | Before | After |
+|---|---|---|---|
+| Velen-Novigrad default | 1 | 12 tiles, 3.67 MB, 6.1 s | 7 tiles, 0.84 MB, 3.2 s |
+| Toussaint default | 1 | 15 tiles, 3.59 MB, 5.5 s | 7 tiles, 0.90 MB, 2.9 s |
+| Novigrad at 0.5 m/px | 1 | 25 tiles, 2.74 MB, 9.4 s | 25 tiles, 1.53 MB, 4.3 s |
+| Velen-Novigrad default | 2 | 12 tiles, 3.67 MB, 6.2 s | 13 tiles, 2.22 MB, 4.6 s |
+| Toussaint default | 2 | 15 tiles, 3.59 MB, 5.7 s | 16 tiles, 2.01 MB, 4.4 s |
+| Novigrad at 0.5 m/px | 2 | 25 tiles, 2.74 MB, 11.6 s | 25 tiles, 1.53 MB, 4.4 s |
+| Velen-Novigrad default | 3, phone | 3 tiles, 0.79 MB, 3.2 s, level 0 stretched | 6 tiles, 0.75 MB, 3.7 s |
+| Toussaint default | 3, phone | 3 tiles, 0.86 MB, 3.6 s, level 0 stretched | 9 tiles, 1.56 MB, 3.7 s |
+| Novigrad at 0.5 m/px | 3, phone | 9 tiles, 1.16 MB, 4.2 s | 9 tiles, 0.69 MB, 3.8 s |
+
+The counts include the idle warm-up of the neighbouring levels and level 0 for the overview. One run each. Some 3× phone runs stalled after the HTML in both builds, every request at 0 bytes, and were run again.
+
 ## GL renderer
 
 Every pin layer of the map is drawn by one WebGL2 layer, `GlPinsLayer` (`src/map/gl/scene.ts`), in a canvas of its own inside OpenLayers. The pin layers keep their sources, styles, clustering, selection, hover, spread and hit testing; `ZoomFrozenLayer` hands its drawing to the GL layer (`GL_DRAWS_PINS`) and still builds the clusters each frame asks for. Two ideas come from deck.gl's clustering, without the library: every zoom step is grouped ahead of time, and the glides between steps are planned ahead.

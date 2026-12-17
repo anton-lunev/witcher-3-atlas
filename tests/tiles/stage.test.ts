@@ -101,8 +101,8 @@ test("the coverage report counts the tiles and records the encoding", () => {
   expect(
     report.encodings.map((encoding) => [encoding.region, encoding.layer, encoding.setting]),
   ).toEqual([
-    ["fixture-land", "outdoor", "webp q90"],
-    ["fixture-land", "regional", "webp q90"],
+    ["fixture-land", "outdoor", "webp q80 effort 6"],
+    ["fixture-land", "regional", "webp q80 effort 6"],
   ]);
   expect(report.encodings.every((encoding) => encoding.bytes > 0)).toBe(true);
 });

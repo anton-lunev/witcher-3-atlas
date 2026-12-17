@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { Schema } from "effect";
 import { BestiaryArtFile } from "../../src/data/schema.ts";
 import { contentHash, writeHashed } from "../hash.ts";
-import { TILE_QUALITY } from "../tiles/build.ts";
+import { ART_QUALITY } from "../tiles/build.ts";
 import type { BestiaryCreature } from "./bestiary.ts";
 import { normalizeDepotPath } from "./game.ts";
 import type { ExtractContext } from "./run.ts";
@@ -101,7 +101,7 @@ export async function writeBestiaryArt(
       await sharp(bitmap.rgba, {
         raw: { width: bitmap.width, height: bitmap.height, channels: 4 },
       })
-        .webp({ quality: TILE_QUALITY, alphaQuality: 100 })
+        .webp({ quality: ART_QUALITY, alphaQuality: 100 })
         .toBuffer(),
     );
     const hash = contentHash(bytes);

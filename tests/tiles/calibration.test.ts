@@ -10,6 +10,7 @@ import {
   planOutdoor,
   planRegional,
   withoutBlankLevels,
+  withScreenLevel,
 } from "../../tools/tiles/calibration.ts";
 
 const VELEN: MapSettings = {
@@ -199,4 +200,26 @@ test("the minimap's levels built by halving have no tile of their own and are ke
   const plan = planOutdoor(VELEN, [outdoor(20, 10), outdoor(21, 10)])!;
   expect(withoutBlankLevels(plan, () => false).plan).toBe(plan);
   expect(withoutBlankLevels(plan, (path) => path === "tile20x10.jpg").plan).toBe(plan);
+});
+
+test("a painted map whose first two levels are four times apart gets a level between them without tiles", () => {
+  const plan = planRegional(VELEN, [regional(0, 0, 0), regional(2, 1, 1), regional(3, 2, 2)])!;
+  expect(withScreenLevel(plan)).toEqual({
+    ...plan,
+    resolutions: [8.4228515625, 4.21142578125, 2.105712890625, 1.0528564453125],
+    tiles: [
+      { z: 0, x: 0, y: 0, path: "level0/tile0x0.jpg" },
+      { z: 2, x: 1, y: 2, path: "level2/tile1x1.jpg" },
+      { z: 3, x: 2, y: 5, path: "level3/tile2x2.jpg" },
+    ],
+  });
+  // Skellige and White Orchard have level 1, Spiral and Vizima one level: nothing to add.
+  const twice = planRegional({ ...VELEN, minLod: 1 }, [
+    regional(0, 0, 0),
+    regional(1, 0, 0),
+    regional(2, 1, 1),
+  ])!;
+  expect(withScreenLevel(twice)).toBe(twice);
+  const single = planRegional(VELEN, [regional(3, 2, 2)])!;
+  expect(withScreenLevel(single)).toBe(single);
 });

@@ -145,6 +145,35 @@ test("the fixture region loads real tiles and a deep link keeps its view", async
   expect(tiles.every(arrived)).toBe(true);
 });
 
+// The fixture's painted map has 8 and 4 m per pixel; 7 m per CSS pixel is nearer 8 on a 1× screen and
+// nearer 4 in device pixels from 1.5×, and a 3× screen takes the 2× level. The overview inset always
+// shows level 0.
+for (const [ratio, level, levels] of [
+  [1, "0", ["0"]],
+  [2, "1", ["0", "1"]],
+  [3, "1", ["0", "1"]],
+] as const) {
+  test(`a screen at ratio ${ratio} draws level ${level} of the painted map`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 720 },
+      deviceScaleFactor: ratio,
+    });
+    const page = await context.newPage();
+    const fetched = new Set<string>();
+    page.on("request", (request) => {
+      const z = /\/tiles\/regional-[0-9a-f]{16}\/(\d)\//u.exec(request.url())?.[1];
+      // The map fetches its tiles; the idle warm-up of the next levels loads images.
+      if (z !== undefined && request.resourceType() === "fetch") fetched.add(z);
+    });
+    await page.goto("/fixture-land?x=0&y=0&res=7");
+    await page.waitForFunction(() => performance.getEntriesByName("atlas:map-complete").length > 0);
+    expect([...fetched].toSorted()).toEqual(levels);
+    await context.close();
+  });
+}
+
 // Needs Cloudflare's _headers and its 404 for unmatched paths: under vite preview the 404 and
 // cache tests fail by design; they are written for the deployed origin.
 test.describe("deployed origin", () => {

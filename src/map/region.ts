@@ -1,4 +1,5 @@
 import { Array as Arr } from "effect";
+import { DEVICE_PIXEL_RATIO } from "ol/has.js";
 import { Projection } from "ol/proj.js";
 import TileGrid from "ol/tilegrid/TileGrid.js";
 import { TileLayer, type RegionManifest } from "../data/schema.ts";
@@ -8,13 +9,41 @@ export type AvailableLayer = Extract<TileLayer, { readonly _tag: "Available" }>;
 
 const isAvailable = TileLayer.isAnyOf(["Available"]);
 
-// No extent: `tileUrl` decides which tiles exist.
-export function tileGridFor(layer: AvailableLayer, overview = false): TileGrid {
-  return new TileGrid({
-    origin: [layer.origin.x, layer.origin.y],
-    resolutions: overview ? [layer.resolutions[0]] : [...layer.resolutions],
-    tileSize: layer.tileSize,
-  });
+// Past 2 device pixels per CSS pixel finer tiles cost more bytes than the eye gains (docs/performance.md, Tiles).
+const MAX_TILE_PIXEL_RATIO = 2;
+
+// OpenLayers picks the level nearest the CSS pixel's resolution, so a 1× screen loaded tiles twice
+// as fine as it shows and a 3× phone a level stretched 4×: pick by the canvas's own pixels instead.
+class ScreenTileGrid extends TileGrid {
+  readonly #pixelRatio: number;
+
+  constructor(options: ConstructorParameters<typeof TileGrid>[0], pixelRatio: number) {
+    super(options);
+    this.#pixelRatio = Math.min(pixelRatio, MAX_TILE_PIXEL_RATIO);
+  }
+
+  override getZForResolution(
+    resolution: number,
+    direction?: Parameters<TileGrid["getZForResolution"]>[1],
+  ): number {
+    return super.getZForResolution(resolution / this.#pixelRatio, direction);
+  }
+}
+
+// No extent: `tileUrl` decides which tiles exist. OpenLayers draws at the ratio it read at start.
+export function tileGridFor(
+  layer: AvailableLayer,
+  overview = false,
+  pixelRatio = DEVICE_PIXEL_RATIO,
+): TileGrid {
+  return new ScreenTileGrid(
+    {
+      origin: [layer.origin.x, layer.origin.y],
+      resolutions: overview ? [layer.resolutions[0]] : [...layer.resolutions],
+      tileSize: layer.tileSize,
+    },
+    pixelRatio,
+  );
 }
 
 // Without artwork, each side of the view is at least 512 m, so the coarsest
