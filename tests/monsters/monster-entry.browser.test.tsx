@@ -248,6 +248,29 @@ test("focus previews the row, keyboard opening traps focus and Escape goes back 
   await expect.element(trigger()).toHaveFocus();
 });
 
+test("two visits to the same entry keep their own selections on Back and Forward", async () => {
+  const { router } = await openApp(`/fixture-land?monster=${WOLF}`);
+  await open().click();
+  await expect.element(dialog()).toBeVisible();
+  router.history.push("/fixture-land");
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await tab().click();
+  await trigger().click();
+  await fromPreview().click();
+  await expect.element(dialog()).toBeVisible();
+  expect(router.state.location.search.monster).toBeUndefined();
+  router.history.back();
+  await expect.element(dialog()).not.toBeInTheDocument();
+  router.history.back();
+  await expect.element(dialog()).toBeVisible();
+  expect(router.state.location.search.monster).toBe(WOLF);
+  router.history.forward();
+  await expect.element(dialog()).not.toBeInTheDocument();
+  router.history.forward();
+  await expect.element(dialog()).toBeVisible();
+  expect(router.state.location.search.monster).toBeUndefined();
+});
+
 test("the view keeps its selection under the entry, and Copy link reopens only the full entry", async () => {
   const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   const { router } = await openApp(`/fixture-land?monster=${WOLF}`);
@@ -270,9 +293,15 @@ test("the view keeps its selection under the entry, and Copy link reopens only t
   await expect.element(open()).toHaveFocus();
   await expect.element(dialog()).not.toBeInTheDocument();
   expect(param("monster")).toBe(WOLF);
+  // The copied address is not the view behind the entry: Forward reopens the entry over it.
+  router.history.forward();
+  await expect.element(dialog()).toBeVisible();
+  expect(router.state.location.search.monster).toBe(WOLF);
+  await close().click();
+  await expect.element(open()).toHaveFocus();
   router.history.push(link.pathname + link.search);
   await expect.element(dialog()).toBeVisible();
-  await expect.poll(() => router.state.location.search.monster).toBeUndefined();
+  expect(router.state.location.search.monster).toBeUndefined();
   await button(fill(full.mapOf, { name: wolf })).click();
   await expect.poll(() => param("monster")).toBe(WOLF);
   expect(param("entity")).toBeNull();

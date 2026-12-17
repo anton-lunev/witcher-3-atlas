@@ -3,7 +3,7 @@ import { page } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { CATALOG_FILES, prepare } from "../agent/fixture.ts";
 import { serve } from "../browser.ts";
-import { openApp, restoreUrl } from "../open-app.ts";
+import { keepItemPanelsCold, openApp, restoreUrl } from "../open-app.ts";
 
 const chunk = vi.hoisted(() => {
   let release!: () => void;
@@ -16,6 +16,7 @@ vi.mock("../../src/items/lazy-panels.ts", async (load) => {
   await chunk.promise;
   return load();
 });
+keepItemPanelsCold();
 
 test("the loading message shares the landscape panel's frame and inset", async ({
   onTestFinished,

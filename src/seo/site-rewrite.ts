@@ -1,5 +1,6 @@
-import type { LocationRewrite } from "@tanstack/react-router";
+import { defaultStringifySearch, type LocationRewrite } from "@tanstack/react-router";
 import type { Locale } from "../i18n/locales.ts";
+import type { EntryView } from "../state/url.ts";
 import {
   entityKey,
   entityPath,
@@ -13,14 +14,10 @@ import {
 // Entity → the region behind its entry: from the page the server sent, and from each entry the
 // map opens. A path not seen in this session opens over the last region shown.
 const mapRegions = new Map<string, string>();
-// The view behind each entry this session wrote an address for: reading the address back (the
-// router does, after every navigation) keeps the selection under the entry.
-const behindEntries = new Map<string, string>();
 let lastRegion: string | undefined;
 
 export function rememberEntityRegion(key: string, region: string): void {
   mapRegions.set(key, region);
-  behindEntries.delete(key);
 }
 
 const REGION_PATH = /^\/([a-z][a-z0-9-]*)$/u;
@@ -37,6 +34,7 @@ export function siteRewrite(
   fallbackRegion: string,
   currentLocale: () => Locale,
   onLocale: (lang: Locale) => void = () => {},
+  entryView: () => EntryView | undefined = () => undefined,
 ): LocationRewrite {
   return {
     input: ({ url }) => {
@@ -46,9 +44,13 @@ export function siteRewrite(
       const address = parseEntityPath(url.pathname, site);
       if (address !== undefined) {
         const key = entityKey(address.type, address.slug);
-        const behind = behindEntries.get(key);
-        if (behind !== undefined) return new URL(behind, url.origin);
         const next = new URL(url.origin);
+        const view = entryView();
+        if (view?.session === performance.timeOrigin && view.search.entity === key) {
+          next.pathname = `/${view.region}`;
+          next.search = defaultStringifySearch(view.search);
+          return next;
+        }
         next.pathname = `/${mapRegions.get(key) ?? lastRegion ?? fallbackRegion}`;
         next.searchParams.set("entity", key);
         return next;
@@ -73,7 +75,6 @@ export function siteRewrite(
       if (entity !== undefined && isRegionPath(url.pathname)) {
         next.search = "";
         next.pathname = entityPath({ lang, ...entity }, site);
-        behindEntries.set(entityKey(entity.type, entity.slug), url.pathname + url.search);
       } else {
         next.pathname = localePath(lang, url.pathname, site);
       }
