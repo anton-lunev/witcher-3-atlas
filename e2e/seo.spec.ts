@@ -120,6 +120,31 @@ test("an entry opened from the map takes its own address and steps back on close
   expect(errors).toEqual([]);
 });
 
+test("a new tab and a reload open the public entry without the map selection", async ({ page }) => {
+  await page.goto("/fixture-land?sel=fixture-land/Entrance/fixture_cave_mouth");
+  await page.getByRole("tab", { name: en.seo.guide.tab }).click();
+  const wolf = page.getByRole("tabpanel").getByRole("link", { name: /Fixture Wolf/ });
+  const opened = page.context().waitForEvent("page");
+  await wolf.click({ modifiers: ["ControlOrMeta"] });
+  const tab = await opened;
+  const closePublicEntry = async (target: Page) => {
+    await expect(target).toHaveURL(/\/bestiary\/fixture-wolf$/u);
+    await expect(target.locator(".atlas-map")).toBeVisible();
+    await expect(target.locator("#atlas-entry")).toHaveCount(0);
+    await expect(target.getByRole("dialog")).toBeVisible();
+    await target.keyboard.press("Escape");
+    await expect(target).toHaveURL(/\/fixture-land(?:\?|$)/u);
+    expect(new URL(target.url()).searchParams.get("sel")).toBeNull();
+  };
+  await closePublicEntry(tab);
+  await tab.close();
+  await expect(page.getByRole("region", { name: en.feature.card })).toBeVisible();
+  await wolf.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.reload();
+  await closePublicEntry(page);
+});
+
 test("hubs hydrate without a mismatch, in each language", async ({ page }) => {
   const errors = watchErrors(page);
   for (const [path, lang] of [

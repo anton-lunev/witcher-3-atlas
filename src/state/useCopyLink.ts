@@ -1,7 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { RegionId } from "../data/schema.ts";
-import { buildShared } from "../seo/site-rewrite.ts";
 import { parseRegionSearch, type RegionSearch } from "./url.ts";
 
 export type CopyLinkState =
@@ -18,13 +17,11 @@ export function useShareUrl(region: RegionId): (search: Partial<RegionSearch>) =
   const router = useRouter();
   return (search) => {
     // The public address: the language's and an open entry's own (src/seo/site-rewrite.ts).
-    const { publicHref } = buildShared(() =>
-      router.buildLocation({
-        to: "/$region",
-        params: { region },
-        search: parseRegionSearch(search),
-      }),
-    );
+    const { publicHref } = router.buildLocation({
+      to: "/$region",
+      params: { region },
+      search: parseRegionSearch(search),
+    });
     return `${location.origin}${router.history.createHref(publicHref)}`;
   };
 }

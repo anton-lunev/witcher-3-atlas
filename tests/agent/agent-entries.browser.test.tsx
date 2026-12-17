@@ -745,7 +745,9 @@ test("an agent can distinguish two entries with the same name in one index secti
 
 test("an agent reads an item's entry over the map and closes it, each name once", async () => {
   serve(CATALOG_FILES);
-  await openApp("/fixture-land?entity=items/fixture-sword");
+  const { router } = await openApp(
+    `/fixture-land?entity=items/fixture-sword&quest=${Q1}&sel=${CROSSING}`,
+  );
   const dialog = page.getByRole("dialog", {
     name: fill(en.items.dialog, { name: "Fixture Sword" }),
   });
@@ -760,9 +762,18 @@ test("an agent reads an item's entry over the map and closes it, each name once"
   await press(en.share.item);
   await expect.poll(() => copy.mock.lastCall?.[0]).toBe(location.origin + "/items/fixture-sword");
   expectNames();
+  // LanguageSwitch replaces only the public URL, carrying this visit's state.
+  router.history.replace("/ru/items/fixture-sword", router.history.location.state);
+  await expect.poll(() => router.state.location.publicHref).toBe("/ru/items/fixture-sword");
+  expect(router.state.location.search).toMatchObject({ quest: Q1, sel: CROSSING });
   await press(close);
   await expect.element(dialog).not.toBeInTheDocument();
   await expect.poll(() => location.pathname).toBe("/fixture-land");
+  expect([param("quest"), param("sel")]).toEqual([Q1, CROSSING]);
+  history.replaceState(history.state, "", "/items/fixture-sword");
+  await expect.element(dialog).toBeVisible();
+  expect(router.state.location.search.quest).toBeUndefined();
+  expect(router.state.location.search.sel).toBeUndefined();
 });
 
 test("an agent shows an item's sources on the map from its entry", async () => {

@@ -112,8 +112,7 @@ export const createAppRouter = (options: AppRouterOptions = {}) => {
       FALLBACK_REGION,
       currentLocale,
       options.onLocale,
-      // Every region write keeps this state; a link pushed or pasted from outside has none.
-      () => history?.location.state.atlasRegion !== undefined,
+      () => history?.location.state.atlasEntry,
     ),
     defaultPendingComponent: Pending,
     ...(options.dehydrate === undefined ? {} : { dehydrate: options.dehydrate }),

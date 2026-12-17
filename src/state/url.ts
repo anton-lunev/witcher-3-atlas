@@ -74,6 +74,14 @@ export interface RegionHistory {
   readonly hiddenFloor?: FloorId | undefined;
 }
 
+// Two visits to the same public address can cover different selections. Reload keeps history
+// state but changes the time origin, so the new document uses the server's map instead.
+export interface EntryView {
+  readonly session: number;
+  readonly region: RegionId;
+  readonly search: RegionSearch;
+}
+
 interface SearchWriteOptions {
   readonly replace?: boolean;
   readonly state?: RegionHistory;
@@ -82,6 +90,7 @@ interface SearchWriteOptions {
 declare module "@tanstack/react-router" {
   interface HistoryState {
     readonly atlasRegion?: RegionHistory;
+    readonly atlasEntry?: EntryView | undefined;
   }
 }
 
@@ -198,13 +207,17 @@ export function useRegionSearch(): {
     layer: undefined,
   };
   const navigate = regionApi.useNavigate();
+  const region = useRegionParam();
   // Every write spreads a new state object, a camera write too, so each key is selected alone.
   const historyState: RegionHistory = {
     startFloor: useRouterState({
       select: ({ location }) => location.state.atlasRegion?.startFloor,
     }),
     entitySession: useRouterState({
-      select: ({ location }) => location.state.atlasRegion?.entitySession,
+      select: ({ location }) =>
+        location.state.atlasEntry?.search.entity === location.search.entity
+          ? location.state.atlasRegion?.entitySession
+          : undefined,
     }),
     listedItem: useRouterState({
       select: ({ location }) => location.state.atlasRegion?.listedItem,
@@ -222,13 +235,30 @@ export function useRegionSearch(): {
     }),
   };
 
-  const navigateSearch = (patch: Partial<RegionSearch>, options?: SearchWriteOptions) =>
-    navigate({
-      // Parsing writes keys in SEARCH_FIELDS order, however the URL got here.
-      search: (prev) => parseRegionSearch({ ...prev, ...oneSelection(patch) }),
+  const navigateSearch = (patch: Partial<RegionSearch>, options?: SearchWriteOptions) => {
+    // TanStack resolves search before state, including earlier writes in the same tick.
+    let atlasEntry: EntryView | undefined;
+    return navigate({
+      search: (prev) => {
+        const next = parseRegionSearch({ ...prev, ...oneSelection(patch) });
+        if (next.entity !== undefined)
+          atlasEntry = { session: performance.timeOrigin, region, search: next };
+        return next;
+      },
       replace: options?.replace ?? false,
-      state: (prev) => ({ atlasRegion: { ...prev.atlasRegion, ...options?.state } }),
+      state: (prev) => ({
+        atlasEntry,
+        atlasRegion: {
+          ...prev.atlasRegion,
+          entitySession:
+            atlasEntry !== undefined && prev.atlasEntry?.search.entity === atlasEntry.search.entity
+              ? prev.atlasRegion?.entitySession
+              : undefined,
+          ...options?.state,
+        },
+      }),
     });
+  };
 
   return {
     search,

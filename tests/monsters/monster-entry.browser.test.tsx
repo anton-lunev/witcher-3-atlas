@@ -248,6 +248,29 @@ test("focus previews the row, keyboard opening traps focus and Escape goes back 
   await expect.element(trigger()).toHaveFocus();
 });
 
+test("two visits to the same entry keep their own selections on Back and Forward", async () => {
+  const { router } = await openApp(`/fixture-land?monster=${WOLF}`);
+  await open().click();
+  await expect.element(dialog()).toBeVisible();
+  router.history.push("/fixture-land");
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await tab().click();
+  await trigger().click();
+  await fromPreview().click();
+  await expect.element(dialog()).toBeVisible();
+  expect(router.state.location.search.monster).toBeUndefined();
+  router.history.back();
+  await expect.element(dialog()).not.toBeInTheDocument();
+  router.history.back();
+  await expect.element(dialog()).toBeVisible();
+  expect(router.state.location.search.monster).toBe(WOLF);
+  router.history.forward();
+  await expect.element(dialog()).not.toBeInTheDocument();
+  router.history.forward();
+  await expect.element(dialog()).toBeVisible();
+  expect(router.state.location.search.monster).toBeUndefined();
+});
+
 test("the view keeps its selection under the entry, and Copy link reopens only the full entry", async () => {
   const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   const { router } = await openApp(`/fixture-land?monster=${WOLF}`);
