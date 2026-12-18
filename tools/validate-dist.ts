@@ -30,6 +30,8 @@ import {
 } from "../src/data/schema.ts";
 import type { AvailableLayer } from "../src/map/region.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
+import { PLACEHOLDER_ORIGIN } from "../src/seo/page-html.ts";
+import { siteUrl } from "../src/seo/shards.ts";
 import { checkBundle } from "./initial-assets.ts";
 import { contentHash } from "./hash.ts";
 import { type PageOptions, routePages } from "./route-pages.ts";
@@ -777,6 +779,16 @@ export function checkWorkerConfig(configFile: string): string | undefined {
   return checkWorkerName(config["name"]);
 }
 
+// site.json holds the origin the Worker serves and that the canonical links and sitemaps are checked against.
+export function checkSiteOrigin(distDir: string, deploy: boolean): string | undefined {
+  if (!deploy) return undefined;
+  const site = readJson(join(distDir, siteUrl("")));
+  const origin = Predicate.isObject(site) ? site["origin"] : undefined;
+  if (typeof origin !== "string" || origin === PLACEHOLDER_ORIGIN || !origin.startsWith("https://"))
+    return "site origin: set ATLAS_SITE_ORIGIN to the deployed https origin";
+  return undefined;
+}
+
 if (import.meta.main) {
   const { values, positionals } = parseArgs({
     args: process.argv.slice(2),
@@ -792,6 +804,8 @@ if (import.meta.main) {
     problems.push(...checkBundle(dist));
     const routes = checkWorkerRoutes(dist, "wrangler.json");
     if (routes !== undefined) problems.push(routes);
+    const origin = checkSiteOrigin(dist, values.deploy);
+    if (origin !== undefined) problems.push(origin);
   }
   const workerProblem = values.deploy ? checkWorkerConfig("wrangler.json") : undefined;
   if (workerProblem !== undefined) problems.push(workerProblem);

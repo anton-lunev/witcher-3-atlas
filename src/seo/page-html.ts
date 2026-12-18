@@ -11,6 +11,9 @@ export const escapeHtml = (text: string): string =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 
+// Builds without ATLAS_SITE_ORIGIN use it; `validate-dist --deploy` refuses it.
+export const PLACEHOLDER_ORIGIN = "https://atlas.example";
+
 export function siteOrigin(value: string): string {
   const url = new URL(value);
   if (

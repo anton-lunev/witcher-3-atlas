@@ -14,6 +14,7 @@ import { writeRoutePages } from "../../tools/route-pages.ts";
 import {
   HOSTING_LIMITS,
   UNDEFINED_STOCK,
+  checkSiteOrigin,
   checkWorkerConfig,
   checkWorkerName,
   validateDist,
@@ -487,6 +488,23 @@ test("a deployment needs a configuration that states an allowed name", () => {
   expect(checkWorkerConfig(config({ name: "witcher-3-atlas" }))).toMatch(/^worker name: /);
   expect(checkWorkerConfig(config("{ // a comment\n }"))).toMatch(/^worker name: /);
   expect(checkWorkerConfig(join(dir, "absent.json"))).toMatch(/^worker name: /);
+});
+
+test("a deployment needs the deployed https origin, while a fixture build may keep the placeholder", () => {
+  const dist = (origin: string): string => {
+    const dir = tempDir("atlas-origin-");
+    mkdirSync(join(dir, "pages"));
+    writeFileSync(join(dir, "pages/site.json"), JSON.stringify({ origin }));
+    return dir;
+  };
+  expect(checkSiteOrigin(dist("https://atlas.example"), true)).toMatch(/^site origin: /);
+  expect(checkSiteOrigin(dist("http://continent-atlas.example.workers.dev"), true)).toMatch(
+    /^site origin: /,
+  );
+  expect(
+    checkSiteOrigin(dist("https://continent-atlas.example.workers.dev"), true),
+  ).toBeUndefined();
+  expect(checkSiteOrigin(dist("https://atlas.example"), false)).toBeUndefined();
 });
 
 test("a container name the strings file lacks and a featured total that is not the full count are reported", () => {

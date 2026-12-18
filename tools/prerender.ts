@@ -14,6 +14,7 @@ import {
   FRAME_SLOTS,
   fontLinks,
   headTags,
+  PLACEHOLDER_ORIGIN,
   siteMeta,
   siteOrigin,
 } from "../src/seo/page-html.ts";
@@ -373,7 +374,7 @@ if (import.meta.main) {
       ssr: { type: "string", default: "dist-ssr/entry-server.js" },
       origin: {
         type: "string",
-        default: process.env["ATLAS_SITE_ORIGIN"] ?? "https://atlas.example",
+        default: process.env["ATLAS_SITE_ORIGIN"] ?? PLACEHOLDER_ORIGIN,
       },
       // Git-ignored: slugs come from game names (SEO plan section 5).
       slugs: { type: "string", default: "seo-slugs.json" },

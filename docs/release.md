@@ -18,7 +18,8 @@ Only the owner signs in and deploys. CI and agents never deploy.
 1. To turn off usage metrics, set `WRANGLER_SEND_METRICS=false` before signing in or deploying. In PowerShell, run `$env:WRANGLER_SEND_METRICS = "false"`. Wrangler 4.171.1 checks this variable before its configuration and cached permission. `DO_NOT_TRACK=1` also turns off usage metrics.
 2. Run `pnpm exec wrangler login` once.
 3. Run `pnpm run extract --game-root "<game root>"` to generate the data.
-4. Run `pnpm run deploy` to build, validate and publish the atlas.
+4. Set `ATLAS_SITE_ORIGIN` to the deployed origin, `https://<name>.<account subdomain>.workers.dev` or a custom domain. The build writes it into canonical links, sitemaps and `robots.txt`, and the deploy refuses the placeholder `https://atlas.example` and origins without `https`. In PowerShell, run `$env:ATLAS_SITE_ORIGIN = "https://<origin>"`.
+5. Run `pnpm run deploy` to build, validate and publish the atlas.
 
 ## Check
 
