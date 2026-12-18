@@ -584,24 +584,25 @@ test("an agent expands a journal group and focuses a contract objective", async 
   await expectObjectivePush(() => act({ ref: "Track the beast.", action: "press" }), "130", "-140");
 });
 
-test("an agent turns Group nearby pins off and on", async () => {
+test("an agent turns Group nearby pins on and off", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   await showView();
   const groupPins = page.getByRole("checkbox", { name: en.filters.groupPins });
-  await expect.element(groupPins).toBeChecked();
-  await act({ ref: en.filters.groupPins, action: "setChecked", args: [false] });
   await expect.element(groupPins).not.toBeChecked();
-  expect(localStorage.getItem("atlas.groupPins")).toBe("false");
   await act({ ref: en.filters.groupPins, action: "setChecked", args: [true] });
   await expect.element(groupPins).toBeChecked();
   expect(localStorage.getItem("atlas.groupPins")).toBe("true");
+  await act({ ref: en.filters.groupPins, action: "setChecked", args: [false] });
+  await expect.element(groupPins).not.toBeChecked();
+  expect(localStorage.getItem("atlas.groupPins")).toBe("false");
 });
 
 const TWIN = "fixture-land/Entrance/door_two";
 
 test("an agent chooses a place from the card of pins at one spot, and no two names clash", async () => {
   // Two doors at one spot: at the deepest zoom a click on the spot opens their card. Signposts
-  // never stack (docs/ui.md section 7.2).
+  // never stack (docs/ui.md section 7.2). Grouping starts off.
+  localStorage.setItem("atlas.groupPins", "true");
   serve({
     ...FILES,
     [FEATURES]: {

@@ -91,7 +91,8 @@ async function open(browser: Browser, view: View, mode: Mode, ratio: number): Pr
   await context.addInitScript((ungrouped) => {
     localStorage.setItem("atlas.leftTab", '"filters"');
     localStorage.setItem("atlas.legendOpen", "true");
-    if (ungrouped) localStorage.setItem("atlas.groupPins", "false");
+    // Grouping starts off; most views compare groups, so each view sets it.
+    localStorage.setItem("atlas.groupPins", ungrouped ? "false" : "true");
   }, view.ungrouped === true);
   const page = await context.newPage();
   const pending = new Set<Request>();

@@ -46,7 +46,7 @@ export const singleKeyShortcutsAtom = preference(
   () => true,
 );
 
-export const interiorsOnMapAtom = preference("atlas.interiorsOnMap", Schema.Boolean, () => true);
+export const interiorsOnMapAtom = preference("atlas.interiorsOnMap", Schema.Boolean, () => false);
 
 export const overviewAtom = preference(
   "atlas.overview",
@@ -122,7 +122,7 @@ export const lastViewAtom = Atom.family((region: RegionId) =>
 
 export const spoilersAtom = preference("atlas.spoilers", Schema.Array(QuestId), () => []);
 
-export const groupPinsAtom = preference("atlas.groupPins", Schema.Boolean, () => true);
+export const groupPinsAtom = preference("atlas.groupPins", Schema.Boolean, () => false);
 
 export const GuideSite = Schema.Literals(["fandom", "fextralife"]);
 export type GuideSite = typeof GuideSite.Type;

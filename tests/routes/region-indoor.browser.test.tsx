@@ -179,6 +179,8 @@ beforeEach(async () => {
   localStorage.clear();
   // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
   localStorage.setItem("atlas.legendOpen", "true");
+  // Most tests draw plans by zoom, which needs indoor maps on; they start off (docs/ui.md 6.17).
+  localStorage.setItem("atlas.interiorsOnMap", "true");
   await page.viewport(1280, 800);
   images = recordImages();
 });
@@ -201,11 +203,29 @@ const UNDER = fill(en.interior.levelBelow, { number: 1 });
 // OpenLayers caches a picture by its URL across tests, so only a picture no earlier test drew counts.
 const drawn = (name: string) => images.some((src) => src.endsWith(`/${name}.webp`));
 
-test("indoor maps are on by default", async () => {
-  await open("/fixture-land?x=-100&y=-150&res=0.5");
+test("indoor maps are off by default: zoom draws no plan, a click on an indoor pin keeps the surface, Go inside draws it", async () => {
+  localStorage.removeItem("atlas.interiorsOnMap");
+  await open("/fixture-land?x=-100&y=-149&res=0.5");
   await page.getByRole("button", { name: en.filters.layers }).click();
-  await expect.element(page.getByRole("checkbox", { name: en.interior.onMap })).toBeChecked();
-  await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByRole("checkbox", { name: en.interior.onMap })).not.toBeChecked();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(levelButton(GROUND)).not.toBeInTheDocument();
+  await clickMapUntil(() => param("sel") === UPSTAIRS);
+  await expect.element(card()).toHaveAttribute("aria-description", UPPER);
+  expect(param("floor")).toBeNull();
+  await expect.element(levelButton(UPPER)).not.toBeInTheDocument();
+  await card().getByRole("button", { name: en.feature.goInside, exact: true }).click();
+  await expect.poll(() => param("floor")).toBe("house.2");
+  await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
+  expect(localStorage.getItem("atlas.interiorsOnMap")).toBe("false");
+});
+
+test("with indoor maps off, a click on an entrance goes inside", async () => {
+  localStorage.setItem("atlas.interiorsOnMap", "false");
+  await open("/fixture-land?x=-108&y=-100&res=1");
+  await clickMapUntil(() => param("sel") === MOUTH);
+  await expect.poll(() => param("floor")).toBe("cave.t");
+  await expect.element(page.getByText(PLAN_NAME, { exact: true })).toBeVisible();
 });
 
 test("reconnecting the indoor effects restores the floor used to hide upstairs pins", async () => {
