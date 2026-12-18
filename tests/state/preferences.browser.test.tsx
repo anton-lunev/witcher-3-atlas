@@ -1,14 +1,19 @@
 import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import { Schema } from "effect";
-import { AtomRegistry } from "effect/reactivity";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { RegionId } from "../../src/data/schema.ts";
 import { browserLocale } from "../../src/i18n/locales.ts";
 import { defaultLocale, locales } from "../../src/i18n/settings.ts";
+import { followPlayerAtom } from "../../src/saves/save-view.ts";
+import { saveChoiceAtom } from "../../src/saves/save-store.ts";
+import * as preferences from "../../src/state/preferences.ts";
 import {
   filtersAtom,
+  groupPinsAtom,
+  interiorsOnMapAtom,
   lastViewAtom,
   localeAtom,
   spoilersAtom,
@@ -133,4 +138,27 @@ test("stored values with the right shape are read", async () => {
   await expect.element(page.getByText(`locale: ${shipped}`)).toBeVisible();
   await expect.element(page.getByText("spoilers: 2")).toBeVisible();
   await expect.element(page.getByText("hidden: / blood-and-wine")).toBeVisible();
+});
+
+// Atom.kvs stored a default on its first read, so a later change of default never reached a
+// returning visitor (docs/ui.md 6.17).
+test("reading every stored preference writes nothing; a change writes only its own key", async () => {
+  const registry = AtomRegistry.make();
+  const atoms: Array<Atom.Atom<unknown>> = [
+    ...Object.values(preferences).flatMap((value: unknown) => (Atom.isAtom(value) ? [value] : [])),
+    lastViewAtom(FIXTURE),
+    saveChoiceAtom,
+    followPlayerAtom,
+  ];
+  const unsubscribe = atoms.map((atom) => registry.subscribe(atom, () => {}));
+  for (const atom of atoms) registry.get(atom);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(Object.keys(localStorage)).toEqual([]);
+  expect(registry.get(interiorsOnMapAtom)).toBe(false);
+  expect(registry.get(groupPinsAtom)).toBe(false);
+  registry.set(groupPinsAtom, true);
+  expect(registry.get(groupPinsAtom)).toBe(true);
+  expect(Object.keys(localStorage)).toEqual(["atlas.groupPins.2"]);
+  expect(localStorage.getItem("atlas.groupPins.2")).toBe("true");
+  for (const stop of unsubscribe) stop();
 });

@@ -73,7 +73,7 @@ beforeEach(async () => {
   saveUrl();
   localStorage.clear();
   // A floor in the URL opens its plan in the dialog while indoor maps are off.
-  localStorage.setItem("atlas.interiorsOnMap", "false");
+  localStorage.setItem("atlas.interiorsOnMap.2", "false");
   serve(PHONE_FILES);
   recordImages();
   // Instant moves, so each check sees where the sheet and the camera end.

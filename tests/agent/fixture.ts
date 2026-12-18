@@ -401,7 +401,7 @@ export const prepare = async (): Promise<void> => {
   // A save source another test file left behind would decide found places and owned cards.
   await clear();
   // A floor in the URL opens its plan in the dialog while indoor maps are off.
-  localStorage.setItem("atlas.interiorsOnMap", "false");
+  localStorage.setItem("atlas.interiorsOnMap.2", "false");
   await page.viewport(1920, 1080);
   serve(FILES);
   recordImages();

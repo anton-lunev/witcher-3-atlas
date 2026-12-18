@@ -177,7 +177,7 @@ test("an agent presses Skip to map, which puts the focus on the map", async () =
 });
 
 test("legend rows have no previous or next buttons, and a row still toggles through the bridge", async () => {
-  localStorage.setItem("atlas.interiorsOnMap", "true");
+  localStorage.setItem("atlas.interiorsOnMap.2", "true");
   await openRegion("/fixture-land?x=100&y=50&res=0.5");
   const stepper = /^(previous|next) .*\b(pin|start)\b/i;
   expect(expectNames().filter((label) => stepper.test(label))).toEqual([]);
@@ -542,7 +542,7 @@ test("an agent turns indoor maps on, picks a level and turns them off", async ()
   await act({ ref: en.interior.onMap, action: "setChecked", args: [true] });
   await act({ ref: en.filters.layers, action: "setOpen", args: [false] });
   await expect.element(levels()).toBeVisible();
-  expect(localStorage.getItem("atlas.interiorsOnMap")).toBe("true");
+  expect(localStorage.getItem("atlas.interiorsOnMap.2")).toBe("true");
   expectNames();
 
   const upstairs = fill(en.interior.levelAbove, { number: 2 });

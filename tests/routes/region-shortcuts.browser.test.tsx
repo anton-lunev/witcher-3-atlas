@@ -73,7 +73,7 @@ beforeEach(async () => {
   // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
   localStorage.setItem("atlas.legendOpen", "true");
   // Indoor maps off: only a floor chosen in the URL is drawn.
-  localStorage.setItem("atlas.interiorsOnMap", "false");
+  localStorage.setItem("atlas.interiorsOnMap.2", "false");
   await page.viewport(1280, 800);
   serve(FILES);
   recordImages();
@@ -317,7 +317,7 @@ test("deselecting a place with the keyboard returns focus to the map", async () 
 });
 
 test("with indoor maps [ and ] step the levels of the plan in view, without a dialog", async () => {
-  localStorage.setItem("atlas.interiorsOnMap", "true");
+  localStorage.setItem("atlas.interiorsOnMap.2", "true");
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
   blur();
@@ -333,7 +333,7 @@ test("with indoor maps [ and ] step the levels of the plan in view, without a di
 });
 
 test("with indoor maps [ and ] leave the level alone while the shortcut list is open", async () => {
-  localStorage.setItem("atlas.interiorsOnMap", "true");
+  localStorage.setItem("atlas.interiorsOnMap.2", "true");
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(ground(1)).toHaveAttribute("aria-pressed", "true");
   map().element().focus();
@@ -345,7 +345,7 @@ test("with indoor maps [ and ] leave the level alone while the shortcut list is 
 });
 
 test("with indoor maps a pan off the plan drops its level from the URL", async () => {
-  localStorage.setItem("atlas.interiorsOnMap", "true");
+  localStorage.setItem("atlas.interiorsOnMap.2", "true");
   await open("/fixture-land?x=-100&y=-150&res=0.5&floor=house.2");
   await expect.element(upstairs(2)).toHaveAttribute("aria-pressed", "true");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
@@ -359,7 +359,7 @@ test("with indoor maps a pan off the plan drops its level from the URL", async (
 });
 
 test("with indoor maps a link to a level flies to its plan and shows that level", async () => {
-  localStorage.setItem("atlas.interiorsOnMap", "true");
+  localStorage.setItem("atlas.interiorsOnMap.2", "true");
   await open("/fixture-land?floor=house.2");
   await expect.element(upstairs(2)).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => Math.abs(Number(param("x")) + 100)).toBeLessThan(30);
