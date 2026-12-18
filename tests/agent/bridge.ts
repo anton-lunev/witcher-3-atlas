@@ -29,8 +29,14 @@ export const expectNames = (...expected: string[]) => {
 export const filterAction = (name: string) =>
   act({ ref: en.filters.actions, action: "press" }, { ref: name, action: "press" });
 
-export const setHideCounts = (checked: boolean) =>
-  act({ ref: en.filters.hideCounts, action: "setChecked", args: [checked] });
+// View's check boxes lie in its dropdown, which the agent opens first, as it opens Map layers
+// (docs/ui.md section 6.5).
+export const setViewOption = (ref: string, checked: boolean) =>
+  act(
+    { ref: en.filters.viewOptions, action: "setOpen", args: [true] },
+    { ref, action: "setChecked", args: [checked] },
+  );
+export const setHideCounts = (checked: boolean) => setViewOption(en.filters.hideCounts, checked);
 
 export const act = async (
   ...steps: Array<{ ref: string; action: string; args?: Array<unknown> }>
@@ -42,7 +48,7 @@ export const act = async (
 
 export const press = (ref: string) => act({ ref, action: "press" });
 
-// The Filters tab's View options stand behind its button (docs/ui.md section 6.5).
+// The Filters tab's View options open in a dropdown from its button (docs/ui.md section 6.5).
 export const viewTrigger = () =>
   page.getByRole("button", { name: en.filters.viewOptions, exact: true });
 export const showView = async () => {

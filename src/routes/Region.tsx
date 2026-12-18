@@ -189,7 +189,7 @@ import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
-import { CompletionDetails, RegionCompletion } from "../ui/RegionCompletion.tsx";
+import { RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
 import { SaveStatusChip } from "../saves/SaveStatusChip.tsx";
 import {
@@ -1634,7 +1634,6 @@ function RegionPage(): ReactNode {
           catalog={catalog.filterState}
           monsters={<MonsterFilters monsters={monsters} strings={strings} />}
           summary={<RegionCompletion region={id} legend={legend} strings={strings} />}
-          details={<CompletionDetails region={id} legend={legend} strings={strings} />}
           onResetCatalog={catalog.reset}
           onHideCatalog={catalog.hide}
           {...(filtersShown ? { drawn: drawnOn(shown) } : {})}

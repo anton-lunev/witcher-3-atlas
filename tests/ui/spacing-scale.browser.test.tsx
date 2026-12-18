@@ -60,13 +60,19 @@ const tops = (panel: HTMLElement, from: number) =>
     .filter((bounds) => bounds.height > 0 && bounds.top >= from)
     .map((bounds) => bounds.top);
 
-// A panel's tools are the controls above its first heading, count line or list.
+// A panel's tools are the controls above its first heading, count line or list. The completion
+// card's trigger lies over the completion figure, which is no tool.
 const toolsOf = (panel: HTMLElement): ReadonlyArray<HTMLElement> => {
   const end = Math.min(Infinity, ...tops(panel, -Infinity));
   const tool = "label:has([role=checkbox]), button, .w3-frame-input, [role=radiogroup]";
   return [...panel.querySelectorAll<HTMLElement>(tool)].filter((element) => {
     const bounds = box(element);
-    return bounds.height > 0 && bounds.top < end && element.parentElement?.closest(tool) === null;
+    return (
+      bounds.height > 0 &&
+      bounds.top < end &&
+      element.parentElement?.closest(tool) === null &&
+      element.getAttribute("aria-label") !== en.completion.details
+    );
   });
 };
 
@@ -701,7 +707,10 @@ for (const [width, height, size] of [
         RULE,
         "rule to group",
       );
-      const topControls = [...top.querySelectorAll("button")].filter((e) => box(e).height > 0);
+      // The completion row's card trigger lies over the meter, not beside it.
+      const topControls = [...top.querySelectorAll(":scope > button, :scope > * > button")].filter(
+        (e) => box(e).height > 0 && e.getAttribute("aria-label") !== labels.completion.details,
+      );
       expect(topControls).toHaveLength(size === 44 ? 2 : 1);
       // The footer: Progress settings, Actions and Guide links share a row 4 px under its rule.
       const row = actions.element().parentElement!;

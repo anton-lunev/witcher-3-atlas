@@ -322,14 +322,16 @@ for (const [width, height] of [
       ];
       for (const control of controls) await expect.element(control).toBeVisible();
       await document.fonts.ready;
+      // View lies in the panel; its dropdown opens over the page and may hang below a short panel.
       const panel = viewButton().element().closest(".overflow-y-auto")!.getBoundingClientRect();
-      for (const control of controls) {
+      for (const [index, control] of controls.entries()) {
+        const bounds = index === 0 ? panel : new DOMRect(0, 0, innerWidth, innerHeight);
         const { top, right, bottom, left } = control.element().getBoundingClientRect();
         const name = control.element().getAttribute("aria-label") ?? control.element().textContent;
-        expect(left, `${name} left`).toBeGreaterThanOrEqual(Math.max(panel.left, 0));
-        expect(right, `${name} right`).toBeLessThanOrEqual(Math.min(panel.right, innerWidth));
-        expect(top, `${name} top`).toBeGreaterThanOrEqual(Math.max(panel.top, 0));
-        expect(bottom, `${name} bottom`).toBeLessThanOrEqual(Math.min(panel.bottom, innerHeight));
+        expect(left, `${name} left`).toBeGreaterThanOrEqual(Math.max(bounds.left, 0));
+        expect(right, `${name} right`).toBeLessThanOrEqual(Math.min(bounds.right, innerWidth));
+        expect(top, `${name} top`).toBeGreaterThanOrEqual(Math.max(bounds.top, 0));
+        expect(bottom, `${name} bottom`).toBeLessThanOrEqual(Math.min(bounds.bottom, innerHeight));
       }
     } finally {
       await page.viewport(414, 896);

@@ -1,10 +1,10 @@
 /// <reference types="@vitest/browser-playwright" />
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { cdp, page } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { prepare } from "../agent/fixture.ts";
 import { near, settled } from "../browser.ts";
-import { openApp, openView, restoreUrl } from "../open-app.ts";
+import { openApp, openView, restoreUrl, viewButton } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
 
 // Every framed control with a label shares one side inset and one box-to-label gap
@@ -125,16 +125,82 @@ test("a dense found box in a journal row sits in the middle of its frame", async
   near(check.left - frame.left, frame.right - check.right, "found box centred");
 });
 
-test("the Filters tab's disclosures share the controls' inset", async () => {
+test("the completion card and the View dropdown open on the edges of what opens them", async () => {
   await page.viewport(1440, 900);
   await openApp("/fixture-land");
   await settled();
   await document.fonts.ready;
+  const trigger = page.getByRole("button", { name: en.completion.details, exact: true });
+  viewButton().element().focus();
+  await trigger.hover();
+  const card = page.getByRole("dialog", { name: en.completion.details });
+  await expect.element(card).toBeVisible();
+  await expect.element(viewButton()).toHaveFocus();
+  const surface = getComputedStyle(card.element());
+  expect(surface.backgroundColor).toBe("rgba(14, 13, 12, 0.85)");
+  expect(surface.backdropFilter).toBe("blur(8px)");
+  const frame = surface.border;
+  const row = trigger.element().getBoundingClientRect();
+  const view = page.getByRole("button", { name: en.filters.viewOptions, exact: true });
+  const outer = card.element().getBoundingClientRect();
+  // The card spans the top row from the completion line to View, 4 px under it, its text on the
+  // caption's inset.
+  near(outer.left, row.left, "card start");
+  near(outer.right, view.element().getBoundingClientRect().right, "card end");
+  near(outer.top - view.element().getBoundingClientRect().bottom, 4, "card gap");
+  const caption = textBox(page.getByRole("meter").element().querySelector("span > span")!);
+  const title = textBox(card.element().querySelector("h2")!);
+  const term = textBox(card.element().querySelector("dt")!);
+  near(title.left - outer.left, caption.left - row.left, "card title inset");
+  near(term.left - outer.left, caption.left - row.left, "card row inset");
+  await userEvent.unhover(trigger);
+  await expect.element(card).not.toBeInTheDocument();
   await openView();
-  const disclosure = page.getByRole("button", { name: en.completion.details, exact: true });
-  await expect.element(disclosure).toBeVisible();
-  const outer = disclosure.element().getBoundingClientRect();
-  const range = document.createRange();
-  range.selectNodeContents(disclosure.element().firstChild ?? disclosure.element());
-  near(range.getBoundingClientRect().left - outer.left, INSET, "Completion by category start");
+  const dropdown = page.getByRole("dialog", { name: en.filters.viewOptions });
+  const button = view.element().getBoundingClientRect();
+  expect(frame).toBe(getComputedStyle(dropdown.element()).border);
+  const list = dropdown.element().getBoundingClientRect();
+  near(list.right, button.right, "dropdown end");
+  near(list.top - button.bottom, 4, "dropdown gap");
+  for (const name of [en.filters.groupPins, en.progress.hideFound, en.filters.hideCounts]) {
+    const line = page.getByRole("checkbox", { name }).element().closest("label")!;
+    near(line.getBoundingClientRect().left - list.left, 5, `${name} start`);
+    near(list.right - line.getBoundingClientRect().right, 5, `${name} end`);
+  }
+});
+
+test("Tab passes the completion card, Enter and Space open it, and View stays open for toggles", async () => {
+  await page.viewport(1440, 900);
+  await openApp("/fixture-land");
+  const trigger = page.getByRole("button", { name: en.completion.details, exact: true });
+  const card = page.getByRole("dialog", { name: en.completion.details });
+  await expect.element(trigger).toBeVisible();
+  page.getByRole("tab", { name: en.filters.heading }).element().focus();
+  await userEvent.tab();
+  await expect.element(trigger).toHaveFocus();
+  await expect.element(card).not.toBeInTheDocument();
+  await userEvent.tab();
+  await expect.element(viewButton()).toHaveFocus();
+  await userEvent.tab({ shift: true });
+  await expect.element(trigger).toHaveFocus();
+  for (const key of ["{Enter}", " "]) {
+    await userEvent.keyboard(key);
+    await expect.element(card).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(card).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
+  }
+  await userEvent.keyboard("{Enter}");
+  await expect.element(card).toHaveFocus();
+  await userEvent.tab();
+  await expect.element(viewButton()).toHaveFocus();
+  await expect.element(card).not.toBeInTheDocument();
+  await openView();
+  const hideFound = page.getByRole("checkbox", { name: en.progress.hideFound });
+  await hideFound.click();
+  await expect.element(hideFound).toBeChecked();
+  await expect.element(viewButton()).toHaveAttribute("aria-expanded", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(viewButton()).toHaveAttribute("aria-expanded", "false");
+  await expect.element(hideFound).not.toBeInTheDocument();
 });
