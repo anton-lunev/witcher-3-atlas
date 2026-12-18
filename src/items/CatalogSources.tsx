@@ -6,7 +6,7 @@ import type { StringId, StringsFile } from "../data/schema.ts";
 import { SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import type { Owned } from "../saves/owned.ts";
 import { ownedItemsAtom } from "../saves/save-view.ts";
-import { ownedLine } from "../saves/owned-words.ts";
+import { useOwnedBadges } from "../saves/owned-words.ts";
 import { ItemIcon, type ItemLook, LINE_TEXT, OWNED_MARK, QUALITY } from "../ui/ItemList.tsx";
 import { ListAction, listLine } from "../ui/ListRow.tsx";
 import type { CatalogEntry } from "./catalog-browse.ts";
@@ -85,9 +85,10 @@ export function DiagramLine(props: {
   readonly owned: Owned | undefined;
   readonly onOpenItem: (name: StringId) => void;
 }): ReactNode {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { diagram, name } = props;
-  const mark = ownedLine(props.owned, t, i18n.language);
+  const { line: ownedLine } = useOwnedBadges();
+  const mark = ownedLine(props.owned, diagram.category);
   const named = diagram.nameStringId;
   const label = t("items.craftedFromItem", { name: name ?? t("items.unnamed") });
   const content = (

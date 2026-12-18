@@ -9,6 +9,10 @@ export interface FeatureCounts {
   readonly visible: number;
   readonly pinTypes: ReadonlyMap<string, number>;
   readonly expansions: Readonly<Record<Expansion, number>>;
+  readonly unknown?: {
+    readonly pinTypes: ReadonlySet<string>;
+    readonly expansions: ReadonlySet<Expansion>;
+  };
   readonly found?: {
     readonly pinTypes: ReadonlyMap<string, number>;
     readonly expansions: ReadonlyMap<Expansion, number>;
@@ -43,9 +47,11 @@ export function isVisible(feature: Feature, filters: Filters): boolean {
 export function countFeatures(
   features: ReadonlyArray<Feature>,
   filters: Filters,
-  found?: (id: FeatureId) => boolean,
+  found?: (id: FeatureId) => boolean | undefined,
 ): FeatureCounts {
   const pinTypes = new Map<string, number>();
+  const unknownTypes = new Set<string>();
+  const unknownExpansions = new Set<Expansion>();
   const foundTypes = new Map<string, number>();
   const foundExpansions = new Map<Expansion, number>();
   const expansions: Record<Expansion, number> = {
@@ -58,7 +64,11 @@ export function countFeatures(
     const { id, pinType, expansion } = feature;
     pinTypes.set(pinType, (pinTypes.get(pinType) ?? 0) + 1);
     expansions[expansion] += 1;
-    const marked = found?.(id) === true;
+    const marked = found ? found(id) : false;
+    if (marked === undefined) {
+      unknownTypes.add(pinType);
+      unknownExpansions.add(expansion);
+    }
     if (marked) {
       foundTypes.set(pinType, (foundTypes.get(pinType) ?? 0) + 1);
       foundExpansions.set(expansion, (foundExpansions.get(expansion) ?? 0) + 1);
@@ -70,6 +80,9 @@ export function countFeatures(
     visible,
     pinTypes,
     expansions,
+    ...(unknownTypes.size
+      ? { unknown: { pinTypes: unknownTypes, expansions: unknownExpansions } }
+      : {}),
     ...(foundTypes.size === 0
       ? {}
       : { found: { pinTypes: foundTypes, expansions: foundExpansions } }),

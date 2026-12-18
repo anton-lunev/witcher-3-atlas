@@ -18,7 +18,7 @@ import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { rowNames } from "./row-names.ts";
 import { Facts, ItemIcon, OWNED_MARK, QUALITY } from "../ui/ItemList.tsx";
 import { ownedOfNames } from "../saves/owned.ts";
-import { ownedLine } from "../saves/owned-words.ts";
+import { useOwnedBadges } from "../saves/owned-words.ts";
 import { ownedNamesAtom } from "../saves/save-view.ts";
 import { detailPath, equippedAtom } from "./equipped-gear.ts";
 import { ViewHeader } from "../ui/ViewHeader.tsx";
@@ -34,7 +34,7 @@ import {
   sourceRegions,
   sourceStatus,
 } from "./SourceRegions.tsx";
-import { type ItemSources, regionTotals } from "./sources.ts";
+import { type ItemSources, itemsByName, regionTotals } from "./sources.ts";
 import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
 
 function ItemComparison(props: {
@@ -163,8 +163,9 @@ export function ItemSourcesPanel(
   const given = (how: "sold" | "found" | "may" | "picked") =>
     totals.some((total) => total[how] > 0);
   const baseName = namedItemText(strings, found?.ngPlusOf);
-  const listing = file?.items.find((item) => item.nameStringId === props.name);
+  const listing = file && itemsByName(file.items).get(props.name);
   const category = entry?.category ?? listing?.category;
+  const { line: ownedLine } = useOwnedBadges();
   const ownedNames = useAtomValue(ownedNamesAtom);
   const names =
     file && props.loot && ownedNames.size > 0
@@ -175,7 +176,7 @@ export function ItemSourcesPanel(
           strings,
         ).of(props.name).names
       : [props.name];
-  const owned = ownedLine(ownedOfNames(ownedNames, names), t, i18n.language);
+  const owned = ownedLine(ownedOfNames(ownedNames, names), category);
 
   function status(): string | undefined {
     if (state._tag === "loading") return t("items.loading");

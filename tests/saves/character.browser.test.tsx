@@ -119,6 +119,47 @@ const openItemsWithSave = async () => {
   await page.getByRole("tab", { name: en.items.browse.tab }).click();
 };
 
+test("an unread inventory says unknown in Character and on items, even with a learned recipe", async () => {
+  const { inventory: _, ...rest } = Schema.encodeSync(SaveSnapshot)(snapshot);
+  await storeSave(
+    saveSource({
+      snapshot: Schema.decodeSync(SaveSnapshot)({
+        ...rest,
+        knownRecipes: ["fixture_coin"],
+        unread: [{ part: "inventory", reason: "damaged" }],
+      }),
+    }),
+  );
+  await openRegion("/fixture-land");
+  await page.getByRole("button", { name: en.progress.settings }).click();
+  await character().click();
+  await expect.element(dialog().getByText("Inventory unknown", { exact: true })).toBeVisible();
+  await expect.element(dialog().getByText(en.save.emptySlot)).not.toBeInTheDocument();
+  await dialog().getByRole("button", { name: en.progress.closeLabel, exact: true }).click();
+  await page.getByRole("tab", { name: en.items.browse.tab }).click();
+  await expect.element(itemRow("Fixture Sword")).toHaveAccessibleDescription("Inventory unknown");
+  await expect
+    .element(itemRow("Fixture Coin"))
+    .toHaveAccessibleDescription("Inventory unknown · Learned");
+  await expect.element(owned()).not.toBeInTheDocument();
+});
+
+test("an unread recipe list preserves inventory badges and suspends the combined Owned filter", async () => {
+  await openItemsWithSave();
+  await owned().click();
+  await expect.element(itemRow("Fixture Moss")).not.toBeInTheDocument();
+  await storeSave(
+    saveSource({
+      syncedAt: 2,
+      snapshot: { ...snapshot, unread: [{ part: "recipes", reason: "damaged" }] },
+    }),
+  );
+  await expect.element(page.getByText(en.save.recipesUnknown)).toBeVisible();
+  await expect.element(itemRow("Fixture Moss")).toBeVisible();
+  await expect.element(itemRow("Fixture Root")).toHaveAccessibleDescription(en.items.inStash);
+  await expect.element(owned()).not.toBeInTheDocument();
+});
+
 test("the Items tab badges what the save holds, and Owned lists only those items", async () => {
   await openItemsWithSave();
   await expect

@@ -21,11 +21,13 @@ function useFoundState(key: string) {
   const decides = useAtomValue(saveDecidesAtom, (decide) => decide(key));
   const skips = useAtomValue(saveSkipsAtom, (skip) => skip(key));
   const manual = useAtomValue(progressStorageAtom, (storage) => found(storage.progress, key));
+  const unknown = useAtomValue(progressAtom, (progress) => progress.unknown?.(key) === true);
   const saved = useAtomValue(shownSaveAtom, (source) =>
     decides ? savedStateOf(source, key) : undefined,
   );
   return {
     saved,
+    unknown,
     editable: writable && edit !== undefined,
     decides,
     skips,
@@ -38,10 +40,11 @@ function useFoundState(key: string) {
 // the source"): the save, your mark, or your mark where a shown save can't record the key.
 function useSourceText(
   done: boolean,
-  { decides, skips, manual, saved }: ReturnType<typeof useFoundState>,
+  { decides, skips, manual, saved, unknown }: ReturnType<typeof useFoundState>,
 ): string {
   const { t } = useTranslation();
   if (decides) return t("progress.source.save", { state: t(saveStateWord(saved, done)) });
+  if (unknown) return t("save.unknownSource");
   if (skips) return t("progress.source.untracked");
   const state = manual
     ? t(done ? "progress.done" : "progress.found")
@@ -75,7 +78,13 @@ export function FoundHeaderCheck(props: {
       })}
     >
       <GameCheckbox
-        label={decides ? t("progress.savedFor", { name: props.name }) : props.label}
+        label={
+          decides
+            ? t("progress.savedFor", { name: props.name })
+            : state.unknown
+              ? t("save.unknownMark", { label: props.label })
+              : props.label
+        }
         description={source}
         keyShortcut={readOnly ? undefined : props.keyShortcut}
         checked={decides ? shown : manual}
@@ -105,13 +114,19 @@ export function FoundToggle(props: {
 }): ReactNode {
   const { t } = useTranslation();
   const key = props.progressKey;
-  const { editable, decides, manual, mark, saved } = useFoundState(key);
+  const { editable, decides, manual, mark, saved, unknown } = useFoundState(key);
   const density = use(ActionDensityContext);
   const toggle = (
     <CheckControl
       variant="action"
       size={density}
-      label={decides ? t("save.myMarkFor", { name: props.name ?? props.label }) : props.label}
+      label={
+        decides
+          ? t("save.myMarkFor", { name: props.name ?? props.label })
+          : unknown
+            ? t("save.unknownMark", { label: props.label })
+            : props.label
+      }
       description={decides ? t("save.myMarkHint") : undefined}
       text={
         decides
@@ -152,8 +167,8 @@ export function FoundCheck(props: {
     <CheckControl
       variant="dense"
       tooltip={source}
-      label={props.label}
-      description={decides ? t("save.decides") : undefined}
+      label={state.unknown ? t("save.unknownMark", { label: props.label }) : props.label}
+      description={decides ? t("save.decides") : state.unknown ? source : undefined}
       checked={decides ? shown : manual}
       disabled={!editable || decides}
       onChange={mark}

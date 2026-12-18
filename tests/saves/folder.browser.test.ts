@@ -372,6 +372,11 @@ describe("latest mode", () => {
       file: "QuickSave_2.sav",
       error: { _tag: "CorruptSave", truncated: true },
     });
+    expect(listingOf(harness, "QuickSave_2.sav").read._tag).toBe("Pending");
+    await writeFile(dir, "QuickSave_2.sav", save({ padding: 200, gameVersion: 30 }));
+    changed();
+    await expect.poll(() => synced(harness.events).at(-1)).toBe("QuickSave_2.sav");
+    expect(listingOf(harness, "QuickSave_2.sav").read._tag).toBe("Read");
   });
 
   test("a truncated newest save over another playthrough's save keeps the last source", async () => {

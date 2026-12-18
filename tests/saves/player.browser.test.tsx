@@ -110,6 +110,21 @@ test("a world the atlas doesn't map draws no marker and offers no Follow player"
   expect(playerLayer()).toBeDefined();
 });
 
+test("an unread player removes the previous marker and Follow player", async () => {
+  await openWithPlayer();
+  await expect.poll(marker).toBeDefined();
+  await expect.element(follow()).toBeVisible();
+  const { player: _, snapshot, ...source } = saveSource();
+  const { player: _player, ...rest } = snapshot!;
+  await storeSave({
+    ...source,
+    syncedAt: 2,
+    snapshot: { ...rest, unread: [{ part: "player", reason: "damaged" }] },
+  });
+  await expect.element(follow()).not.toBeInTheDocument();
+  await expect.poll(marker).toBeUndefined();
+});
+
 test("Manual marks only hides the marker", async () => {
   await openWithPlayer();
   await expect.poll(marker).toBeDefined();

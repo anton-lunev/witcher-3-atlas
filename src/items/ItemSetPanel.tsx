@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { namedItemText } from "../data/names.ts";
 import type { SearchFile, StringId, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { ownedLine, ownedWords } from "../saves/owned-words.ts";
+import { useOwnedBadges } from "../saves/owned-words.ts";
 import { ownedNamesAtom } from "../saves/save-view.ts";
 import { PANEL_GLASS, SECTION_HEADING, SUB_COUNTER } from "../ui/classes.ts";
 import { BrowseRowButton } from "./browse-row.tsx";
@@ -20,7 +20,7 @@ import {
 } from "./SourceRegions.tsx";
 import { distinctionLine, localizedNames } from "./row-label.ts";
 import { rowNames } from "./row-names.ts";
-import { findSources, regionTotals } from "./sources.ts";
+import { findSources, itemsByName, regionTotals } from "./sources.ts";
 
 export type ItemSetState =
   | { readonly _tag: "loading" }
@@ -41,6 +41,7 @@ export function ItemSetPanel(
   const headingId = useId();
   const { state, strings } = props;
   const owned = useAtomValue(ownedNamesAtom);
+  const marks = useOwnedBadges();
   const heading = t("items.set.heading", {
     count: props.names.length,
     formatted: formatNumber(props.names.length, i18n.language),
@@ -65,8 +66,9 @@ export function ItemSetPanel(
     const found = file === undefined ? undefined : findSources(file, name);
     if (text === undefined || words === undefined || named === undefined) return [];
     const row = named.of(name);
-    const item = words.file.items.find((entry) => entry.nameStringId === name) ?? {
+    const item = itemsByName(words.file.items).get(name) ?? {
       nameStringId: name,
+      category: undefined,
       icon: found?.icon,
       quality: found?.quality,
     };
@@ -106,7 +108,7 @@ export function ItemSetPanel(
                     words={words}
                     current={props.chosen === name}
                     onChoose={props.onChoose}
-                    badges={ownedWords(owned.get(name), t, i18n.language)}
+                    badges={marks.badges(owned.get(name), item.category)}
                   >
                     {distinction ? <span className={SUB_COUNTER}>{distinction}</span> : null}
                   </BrowseRowButton>
@@ -123,10 +125,13 @@ export function ItemSetPanel(
 // What the selected place gives of the shown items (docs/ui.md section 6.25).
 export function SetItemsNote(props: {
   readonly given: ReadonlyArray<GivenThing>;
+  readonly file: SearchFile | undefined;
   readonly strings: StringsFile | undefined;
 }): ReactNode {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const owned = useAtomValue(ownedNamesAtom);
+  const marks = useOwnedBadges();
+  const items = props.file && itemsByName(props.file.items);
   const line = ({ name, how }: GivenThing): string => {
     const item = namedItemText(props.strings, name) ?? t("items.unnamed");
     switch (how) {
@@ -146,7 +151,7 @@ export function SetItemsNote(props: {
     <div data-details className="mt-3.25 grid gap-1 px-3.5 text-w3-quest w3-type-counter">
       {props.given.map((thing) => (
         <p key={`${thing.name} ${thing.how}`}>
-          {[line(thing), ownedLine(owned.get(thing.name), t, i18n.language)]
+          {[line(thing), marks.line(owned.get(thing.name), items?.get(thing.name)?.category)]
             .filter(Boolean)
             .join(" · ")}
         </p>

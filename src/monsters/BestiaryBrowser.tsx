@@ -7,8 +7,8 @@ import { namedItemText, regionName } from "../data/names.ts";
 import type { AtlasEntry, BestiaryId, BestiaryWeakness, StringsFile } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { BestiaryRow, type OpenEntry } from "./BestiaryRow.tsx";
-import { knownBestiaryAtom, ownedItemsAtom } from "../saves/save-view.ts";
-import { ownedLine } from "../saves/owned-words.ts";
+import { knownBestiaryAtom, ownedItemsAtom, unreadPartsAtom } from "../saves/save-view.ts";
+import { useOwnedBadges } from "../saves/owned-words.ts";
 import { fold } from "../search/normalize.ts";
 import { bestiaryBrowseAtom, type BestiaryFilters } from "../state/preferences.ts";
 import { BrowseChoice } from "../ui/BrowseChoice.tsx";
@@ -47,6 +47,7 @@ export function BestiaryBrowser(props: {
   const { t, i18n } = useTranslation();
   const knownWhy = useId();
   const known = useAtomValue(knownBestiaryAtom);
+  const unread = useAtomValue(unreadPartsAtom);
   const [filters, setFilters] = useAtom(bestiaryBrowseAtom);
   const { query, family, weakness, region, from, to, knownOnly } = filters;
   const onChoose = usePanelAction(props.onChoose);
@@ -139,7 +140,9 @@ export function BestiaryBrowser(props: {
             />
             {known === undefined ? (
               <p className="text-w3-sub" id={knownWhy}>
-                {t("monster.browse.knownUnavailable")}
+                {unread.has("journal")
+                  ? t("save.unknownProgress")
+                  : t("monster.browse.knownUnavailable")}
               </p>
             ) : null}
           </div>
@@ -191,6 +194,7 @@ function WeaknessChoice(props: {
     ),
   );
   const ids = weaknessItems([...all.values()]);
+  const { line: ownedLine } = useOwnedBadges();
   const owned = useAtomValue(ownedItemsAtom);
   const { items, strings } = useNamedItems(
     ids,
@@ -201,7 +205,7 @@ function WeaknessChoice(props: {
   const options = [...all].map(([value, each]) => {
     return {
       value,
-      note: each._tag === "Item" ? ownedLine(owned.get(each.item), t, i18n.language) : undefined,
+      note: each._tag === "Item" ? ownedLine(owned.get(each.item)) : undefined,
       label:
         each._tag === "Sign"
           ? signName(each, props.strings, t)

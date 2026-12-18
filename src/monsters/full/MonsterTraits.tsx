@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { useAtomValue } from "@effect/atom-react";
 import { ownedItemsAtom } from "../../saves/save-view.ts";
-import { ownedLine } from "../../saves/owned-words.ts";
+import { useOwnedBadges } from "../../saves/owned-words.ts";
 import { use, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { namedItemText } from "../../data/names.ts";
@@ -22,6 +22,7 @@ export function MonsterTraits(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const open = use(OpenItem);
+  const { line: ownedLine } = useOwnedBadges();
   const owned = useAtomValue(ownedItemsAtom);
   const { entry, catalog } = props;
   const health = healthLabel(entry, props.names, t, i18n.language);
@@ -37,7 +38,7 @@ export function MonsterTraits(props: {
             key,
             name,
             color: QUALITY.get(item?.quality ?? 1),
-            mark: ownedLine(owned.get(id), t, i18n.language),
+            mark: ownedLine(owned.get(id)),
           },
         ];
   });

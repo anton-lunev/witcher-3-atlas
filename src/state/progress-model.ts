@@ -57,6 +57,8 @@ type ProgressEntry = {
   readonly save?: NonNullable<typeof StoredEntry.Type.save>;
 };
 export interface Progress {
+  // Only the displayed progress has a save overlay. Stored marks stay in the version 1 format.
+  readonly unknown?: (key: string) => boolean;
   readonly version: 1;
   readonly entries: Readonly<Record<string, ProgressEntry>>;
 }
@@ -120,6 +122,9 @@ export function found(progress: Progress, key: string): boolean {
   if (entry?.manual !== undefined) return true;
   return entry?.save?.state === "discovered" || entry?.save?.state === "completed";
 }
+
+export const progressOf = (progress: Progress, key: string): boolean | undefined =>
+  found(progress, key) || (progress.unknown?.(key) ? undefined : false);
 
 export function toggleFound(progress: Progress, key: string): Progress {
   return setFound(progress, key, !found(progress, key));

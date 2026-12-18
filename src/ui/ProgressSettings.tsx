@@ -12,7 +12,7 @@ import {
 } from "../components/ui/dialog.tsx";
 import type { AtlasEntry } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { isProgressFileSource, progressFileOf, splitProgress } from "../saves/progress.ts";
+import { progressFileOf, splitProgress } from "../saves/progress.ts";
 import { SaveImportContext, type ImportState } from "../saves/save-import-context.ts";
 import { onIntent } from "../data/prefetch.ts";
 import { warm } from "./prepare.ts";
@@ -148,13 +148,8 @@ function ProgressDialog({
       const putBack = () => restoreSaves(prior).catch(() => undefined);
       let written = false;
       try {
-        const previous = prior.imported.find(isProgressFileSource);
-        const keepPrevious =
-          replace &&
-          previous &&
-          result.preserve &&
-          Object.keys(previous.entries).some(result.preserve);
-        if (Object.keys(save).length > 0 || keepPrevious) {
+        // A partial save can have no positive entries and still carry unread parts.
+        if (Object.keys(save).length > 0 || result.preserve !== undefined) {
           await storeSave({
             save,
             label: incoming.save,

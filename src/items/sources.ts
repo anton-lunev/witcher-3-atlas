@@ -74,7 +74,7 @@ export function findSources(file: SearchFile, name: StringId): ItemSources | und
   return found;
 }
 
-const itemsByName = memoize((items: SearchFile["items"]) =>
+export const itemsByName = memoize((items: SearchFile["items"]) =>
   firstBy(items, ({ nameStringId }) => nameStringId),
 );
 const cardsByName = memoize((cards: SearchFile["cards"]) =>

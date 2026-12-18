@@ -28,20 +28,22 @@ import {
   containerProgressKey,
   featureProgressKey,
   found,
+  progressOf,
   type Progress,
   regionContainerPrefix,
 } from "../state/progress-model.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { ownedItemsAtom } from "../saves/save-view.ts";
-import { ownedLine } from "../saves/owned-words.ts";
+import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
+import { useOwnedBadges } from "../saves/owned-words.ts";
 import { FilterGrid, FilterHeader, FilterRow, LegendIcon } from "./FilterRow.tsx";
 import { FilterSection, groupShown } from "./FilterSection.tsx";
 
-type Count = { total: number; marked: number };
-function tally<K>(counts: Map<K, Count>, kind: K, marked: boolean): void {
+type Count = { total: number; marked: number | null };
+function tally<K>(counts: Map<K, Count>, kind: K, marked: boolean | undefined): void {
   const count = counts.get(kind) ?? { total: 0, marked: 0 };
   count.total += 1;
-  if (marked) count.marked += 1;
+  if (marked === undefined) count.marked = null;
+  else if (marked && count.marked !== null) count.marked += 1;
   counts.set(kind, count);
 }
 
@@ -51,7 +53,7 @@ export const merchantCounts = memoize((file: MerchantsFile) =>
     // Only merchants the map can place, so the badge counts the pins the map draws.
     for (const merchant of file.merchants) {
       if (merchantPosition(merchant.location) === undefined) continue;
-      tally(counts, merchant.pinType, found(progress, featureProgressKey(merchant.id)));
+      tally(counts, merchant.pinType, progressOf(progress, featureProgressKey(merchant.id)));
     }
     return counts;
   }),
@@ -72,7 +74,7 @@ const containerProgress = memoize((file: ContainersFile) =>
     const counts = new Map<ContainerFilter, Count>();
     let markedTotal = 0;
     for (const container of file.containers) {
-      const marked = found(progress, containerProgressKey(container.id));
+      const marked = progressOf(progress, containerProgressKey(container.id));
       tally(counts, filterKind(container.kind), marked);
       if (marked) markedTotal += 1;
     }
@@ -82,21 +84,32 @@ const containerProgress = memoize((file: ContainersFile) =>
 
 // Either file knows which containers are notable, so the count shows before the full file loads.
 const notableMarks = memoize((file: ContainersFile) =>
-  memoize(
-    (progress: Progress) =>
-      file.containers.filter(
-        (container) => isFeatured(container) && found(progress, containerProgressKey(container.id)),
-      ).length,
-  ),
+  memoize((progress: Progress) => {
+    let marked = 0;
+    for (const container of file.containers) {
+      if (!isFeatured(container)) continue;
+      const state = progressOf(progress, containerProgressKey(container.id));
+      if (state === undefined) return null;
+      if (state) marked += 1;
+    }
+    return marked;
+  }),
 );
 
 const herbCounts = memoize((rows: HerbRows) =>
   memoize((progress: Progress) => {
-    const counts = new Map<ItemId, number>();
+    const counts = new Map<ItemId, number | null>();
     for (const [kind, points] of rows.byKind) {
-      let marked = 0;
-      for (const { id } of points) if (found(progress, featureProgressKey(id))) marked += 1;
-      if (marked > 0) counts.set(kind, marked);
+      let marked: number | null = 0;
+      for (const { id } of points) {
+        const state = progressOf(progress, featureProgressKey(id));
+        if (state === undefined) {
+          marked = null;
+          break;
+        }
+        if (state) marked += 1;
+      }
+      counts.set(kind, marked);
     }
     return counts;
   }),
@@ -119,11 +132,19 @@ export function ContainerFilters(props: {
   const progress = useAtomValue(progressAtom);
   const { catalog } = props;
   const iconOf = iconFor(props.art);
+  const unknown = useAtomValue(shownSaveAtom, (source) => {
+    const region = catalog.containers?.region;
+    const prefix = region && regionContainerPrefix(region);
+    return source?.unreadContainers?.some(
+      (key) => (!prefix || key.startsWith(prefix)) && !found(progress, key),
+    );
+  });
   if (!catalog.hasContainers) return null;
   const containers =
     catalog.containers === undefined ? undefined : containerProgress(catalog.containers)(progress);
-  const containersFound =
-    catalog.containers === undefined
+  const containersFound = unknown
+    ? null
+    : catalog.containers === undefined
       ? 0
       : catalog.allContainersLoaded
         ? (containers?.markedTotal ?? 0)
@@ -220,7 +241,8 @@ export function HerbFilters(props: {
   readonly strings: StringsFile | undefined;
   readonly art: PinArtSet | undefined;
 }): ReactNode {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const { line: ownedLine } = useOwnedBadges();
   const owned = useAtomValue(ownedItemsAtom);
   const setPicked = useAtomSet(pickedHerbsAtom);
   const hideCounts = useAtomValue(hideLegendCountsAtom);
@@ -239,7 +261,9 @@ export function HerbFilters(props: {
         ? {}
         : {
             count: {
-              found: kinds.reduce((sum, kind) => sum + (herbs.get(kind.item) ?? 0), 0),
+              found: [...herbs.values()].includes(null)
+                ? null
+                : kinds.reduce((sum, kind) => sum + (herbs.get(kind.item) ?? 0), 0),
               total: kinds.reduce((sum, kind) => sum + kind.count, 0),
             },
           })}
@@ -266,7 +290,7 @@ export function HerbFilters(props: {
         <FilterGrid>
           {kinds.map((kind) => {
             const name = herbName(kind, strings);
-            const mark = ownedLine(owned.get(kind.item), t, i18n.language);
+            const mark = ownedLine(owned.get(kind.item));
             const label = t("catalog.herbFilter", { name });
             return (
               <FilterRow
@@ -275,7 +299,7 @@ export function HerbFilters(props: {
                 ariaLabel={mark ? t("items.withOwned", { label, owned: mark }) : label}
                 note={mark}
                 number={kind.count}
-                found={herbs.get(kind.item) ?? 0}
+                found={herbs.get(kind.item)}
                 hideCount={hideCounts}
                 icon={iconOf("Herb")}
                 shown={catalog.pickedHerbs.includes(kind.item)}

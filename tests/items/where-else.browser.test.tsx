@@ -323,6 +323,16 @@ test("a learned diagram says so and draws no diagram pins", async () => {
   expect(itemMap.highlighted()).toEqual([]);
 });
 
+test("unread recipes keep diagram sources visible and their learned state unknown", async () => {
+  await storeSave(
+    saveSource({ snapshot: { ...snapshot, unread: [{ part: "recipes", reason: "damaged" }] } }),
+  );
+  await select("Fixture Blade");
+  await expect.element(row("Fixture Map")).toHaveAccessibleDescription(/Learned recipes unknown/u);
+  await expect.element(shown("Fixture Map", merchant)).toBeVisible();
+  await expect.poll(itemMap.highlighted).toEqual([SMITH]);
+});
+
 test("manual marks ignore a saved recipe", async () => {
   await learn();
   localStorage.setItem("atlas.saveChoice", JSON.stringify({ mode: "manual" }));

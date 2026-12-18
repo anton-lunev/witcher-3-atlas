@@ -23,7 +23,9 @@ const HEADER_BUTTON = `${FILTER_CONTROL} w3-sel-map relative bg-transparent`;
 export function FilterSection(props: {
   readonly id: string;
   readonly name: string;
-  readonly count?: { readonly found?: number | undefined; readonly total: number } | undefined;
+  readonly count?:
+    | { readonly found?: number | null | undefined; readonly total: number }
+    | undefined;
   readonly shown: GroupShown;
   readonly onShownChange: (shown: boolean) => void;
   readonly disabled?: boolean;
@@ -36,13 +38,15 @@ export function FilterSection(props: {
   const { id, name, count } = props;
   const open = !collapsed.includes(id);
   const total = count === undefined ? undefined : formatNumber(count.total, i18n.language);
-  const found = count?.found === undefined ? undefined : formatNumber(count.found, i18n.language);
+  const found = count?.found == null ? undefined : formatNumber(count.found, i18n.language);
   const figure =
     hideCounts || total === undefined
       ? undefined
-      : found === undefined
-        ? total
-        : t("progress.foundCount", { found, total });
+      : count?.found === null
+        ? t("save.unknownProgress")
+        : found === undefined
+          ? total
+          : t("progress.foundCount", { found, total });
   return (
     <Collapsible
       open={open}
@@ -59,7 +63,9 @@ export function FilterSection(props: {
             aria-label={t("filters.groupRows", { name })}
             aria-description={
               figure === undefined || found === undefined || total === undefined
-                ? undefined
+                ? count?.found === null
+                  ? figure
+                  : undefined
                 : t("progress.foundDescription", { found, total })
             }
             className={`${HEADER_BUTTON} flex min-h-8.75 min-w-0 grow items-center gap-1 ps-2 pe-1 text-start text-w3-label lg:min-h-7.5 lg:gap-0.5 lg:pe-0.5`}
