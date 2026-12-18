@@ -30,6 +30,8 @@ import {
 } from "../src/data/schema.ts";
 import type { AvailableLayer } from "../src/map/region.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
+import { PLACEHOLDER_ORIGIN, siteOrigin } from "../src/seo/page-html.ts";
+import { siteUrl } from "../src/seo/shards.ts";
 import { checkBundle } from "./initial-assets.ts";
 import { contentHash } from "./hash.ts";
 import { type PageOptions, routePages } from "./route-pages.ts";
@@ -775,6 +777,22 @@ export function checkWorkerConfig(configFile: string): string | undefined {
   return checkWorkerName(config["name"]);
 }
 
+export function checkSiteOrigin(distDir: string, deploy: boolean): string | undefined {
+  if (!deploy) return undefined;
+  const problem = "site origin: set ATLAS_SITE_ORIGIN to the deployed https origin";
+  try {
+    const site = readJson(join(distDir, siteUrl("")));
+    if (!Predicate.isObject(site) || typeof site["origin"] !== "string") return problem;
+    const url = new URL(siteOrigin(site["origin"]));
+    const host = url.hostname.replace(/\.$/u, "");
+    return url.protocol === "https:" && host !== new URL(PLACEHOLDER_ORIGIN).hostname
+      ? undefined
+      : problem;
+  } catch {
+    return problem;
+  }
+}
+
 if (import.meta.main) {
   const { values, positionals } = parseArgs({
     args: process.argv.slice(2),
@@ -790,6 +808,8 @@ if (import.meta.main) {
     problems.push(...checkBundle(dist));
     const routes = checkWorkerRoutes(dist, "wrangler.json");
     if (routes !== undefined) problems.push(routes);
+    const origin = checkSiteOrigin(dist, values.deploy);
+    if (origin !== undefined) problems.push(origin);
   }
   const workerProblem = values.deploy ? checkWorkerConfig("wrangler.json") : undefined;
   if (workerProblem !== undefined) problems.push(workerProblem);

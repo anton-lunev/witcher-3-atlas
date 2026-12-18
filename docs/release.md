@@ -9,16 +9,19 @@
 
 1. Choose a `name` for `wrangler.json`. It becomes the first part of `<name>.<account>.workers.dev`.
 2. Use 1 to 63 lowercase letters `a`–`z`, digits `0`–`9`, or hyphens. Start and end with a letter or digit. The owner chose `witcher3-map` on 2026-12-18. [Distribution review](distribution.md#decisions-for-the-owner)
-3. Run `node tools/validate-dist.ts --deploy` against the build to check the name. Wrangler falls back to the project folder's name when the field is absent, so the validator requires it explicitly.
+
+The deploy validator requires an explicit name because Wrangler falls back to the project folder's name when the field is absent.
 
 ## Deploy
 
-Only the owner signs in and deploys. CI and agents never deploy.
+The owner signs in. Since 2026-12-18 an agent may deploy when the owner asks. CI never deploys.
 
 1. To turn off usage metrics, set `WRANGLER_SEND_METRICS=false` before signing in or deploying. In PowerShell, run `$env:WRANGLER_SEND_METRICS = "false"`. Wrangler 4.171.1 checks this variable before its configuration and cached permission. `DO_NOT_TRACK=1` also turns off usage metrics.
 2. Run `pnpm exec wrangler login` once.
 3. Run `pnpm run extract --game-root "<game root>"` to generate the data.
-4. Run `pnpm run deploy` to build, validate and publish the atlas.
+4. Set `ATLAS_SITE_ORIGIN` to the deployed origin, `https://<name>.<account subdomain>.workers.dev` or a custom domain. The build writes it into canonical links, sitemaps and `robots.txt`, and the deploy refuses the placeholder `https://atlas.example` and origins without `https`. In PowerShell, run `$env:ATLAS_SITE_ORIGIN = "https://<origin>"`.
+5. To check the origin and Worker name before publishing, optionally run `pnpm run build` followed by `node tools/validate-dist.ts --deploy`.
+6. Run `pnpm run deploy` to build, validate and publish the atlas.
 
 ## Check
 
