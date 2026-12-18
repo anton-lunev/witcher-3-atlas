@@ -89,7 +89,9 @@ function useSaveOptions(): {
       const reason =
         read._tag === "Unsupported"
           ? t("save.unsupported", { version: read.saveVersion })
-          : t("save.corrupt");
+          : read._tag === "NewerGame"
+            ? t("save.newerGame")
+            : t("save.corrupt");
       return { value: valueOf(listing), label: [base, reason].join(" · "), disabled: true };
     }
     const { level, region } = read.label;

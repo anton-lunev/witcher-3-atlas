@@ -4,6 +4,7 @@ import {
   ItemId,
   PlaythroughId,
   type SaveDecodeResult,
+  SaveFromNewerGame,
   type SaveInventory,
   type SaveSnapshot,
   UnsupportedSaveVersion,
@@ -45,63 +46,95 @@ const inventory = ({
 const supported = (version: number): version is SaveSnapshot["saveVersion"] =>
   version === 64 || version === 66 || version === 68;
 
-const unsupported = (versions: SaveVersions): SaveDecodeResult => ({
-  _tag: "UnsupportedVersion",
-  error: new UnsupportedSaveVersion({
+// The newest game the decoder is known to read; moves when the decoder is updated for a new game version.
+export const NEWEST_KNOWN: SaveVersions = {
+  saveVersion: 68,
+  gameVersion: 29,
+  resourceVersion: 164,
+};
+
+const newer = (versions: SaveVersions): boolean =>
+  versions.saveVersion > NEWEST_KNOWN.saveVersion ||
+  versions.gameVersion > NEWEST_KNOWN.gameVersion ||
+  versions.resourceVersion > NEWEST_KNOWN.resourceVersion;
+
+const fromNewerGame = (versions: SaveVersions, error?: CorruptSave): SaveDecodeResult => ({
+  _tag: "NewerGame",
+  error: new SaveFromNewerGame({
     saveVersion: versions.saveVersion,
     gameVersion: versions.gameVersion,
+    ...(error === undefined ? {} : { reason: error.reason, offset: error.offset }),
   }),
 });
 
+const unsupported = (versions: SaveVersions): SaveDecodeResult =>
+  newer(versions)
+    ? fromNewerGame(versions)
+    : {
+        _tag: "UnsupportedVersion",
+        error: new UnsupportedSaveVersion({
+          saveVersion: versions.saveVersion,
+          gameVersion: versions.gameVersion,
+        }),
+      };
+
+// A file still being written stays truncated, so it is read again whatever its versions.
+const corrupt = (error: CorruptSave, versions: SaveVersions | undefined): SaveDecodeResult =>
+  versions !== undefined && !error.truncated && newer(versions)
+    ? fromNewerGame(versions, error)
+    : { _tag: "Corrupt", error };
+
 // A defect, such as a bug that throws something else, is rethrown and never reported as corrupt.
 export function decodeSave(bytes: Uint8Array): SaveDecodeResult {
+  let versions: SaveVersions | undefined;
   try {
     const body = readContainer(bytes);
-    const versions = readVersions(body);
-    const { saveVersion } = versions;
-    if (!supported(saveVersion)) return unsupported(versions);
-    const save = readBody(body, saveVersion);
-    if (save.playthrough === undefined) {
-      // Version 64 from game version 18 has no playthrough ID, so a switch could not be detected.
-      if (saveVersion === 64) return unsupported(versions);
-      return new SaveReader(body, SAVE_HEADER_SIZE).fail("saveInfo has no playthroughId", 0);
-    }
-    if (!/^[0-9a-f]{16}$/.test(save.playthrough)) {
-      return new SaveReader(body, SAVE_HEADER_SIZE).fail(
-        "the playthroughId is not 16 hex digits",
-        0,
-      );
-    }
-    const { x, y, z, yaw, level } = save.player;
-    const snapshot: SaveSnapshot = {
-      saveVersion,
-      playthrough: decodePlaythrough(save.playthrough),
-      world: save.world.replaceAll("\\", "/"),
-      player: {
-        x: decodeMetres(x),
-        y: decodeMetres(y),
-        z: decodeMetres(z),
-        yaw,
-        ...(level === undefined ? {} : { level }),
-      },
-      known: save.known,
-      discovered: save.discovered,
-      disabled: save.disabled,
-      journal: save.journal.map(({ guid, parent, status }) =>
-        parent === undefined ? { guid, status } : { guid, parent, status },
-      ),
-      opened: save.containers.flatMap((container) => (container.dynamic ? [] : [container.guid])),
-      gwent: save.gwent,
-      ...(save.trackedQuest === undefined ? {} : { trackedQuest: save.trackedQuest }),
-      ...(save.knownRecipes.length === 0
-        ? {}
-        : { knownRecipes: save.knownRecipes.map((item) => decodeItem(item)) }),
-      ...(save.inventory === undefined ? {} : { inventory: inventory(save.inventory) }),
-      ...(save.facts === undefined ? {} : { facts: save.facts }),
-    };
-    return { _tag: "Decoded", snapshot };
+    versions = readVersions(body);
+    return readSnapshot(body, versions);
   } catch (error) {
-    if (error instanceof CorruptSave) return { _tag: "Corrupt", error };
+    if (error instanceof CorruptSave) return corrupt(error, versions);
     throw error;
   }
+}
+
+function readSnapshot(body: Uint8Array, versions: SaveVersions): SaveDecodeResult {
+  const { saveVersion } = versions;
+  if (!supported(saveVersion)) return unsupported(versions);
+  const save = readBody(body, saveVersion);
+  if (save.playthrough === undefined) {
+    // Version 64 from game version 18 has no playthrough ID, so a switch could not be detected.
+    if (saveVersion === 64) return unsupported(versions);
+    return new SaveReader(body, SAVE_HEADER_SIZE).fail("saveInfo has no playthroughId", 0);
+  }
+  if (!/^[0-9a-f]{16}$/.test(save.playthrough)) {
+    return new SaveReader(body, SAVE_HEADER_SIZE).fail("the playthroughId is not 16 hex digits", 0);
+  }
+  const { x, y, z, yaw, level } = save.player;
+  const snapshot: SaveSnapshot = {
+    saveVersion,
+    playthrough: decodePlaythrough(save.playthrough),
+    world: save.world.replaceAll("\\", "/"),
+    player: {
+      x: decodeMetres(x),
+      y: decodeMetres(y),
+      z: decodeMetres(z),
+      yaw,
+      ...(level === undefined ? {} : { level }),
+    },
+    known: save.known,
+    discovered: save.discovered,
+    disabled: save.disabled,
+    journal: save.journal.map(({ guid, parent, status }) =>
+      parent === undefined ? { guid, status } : { guid, parent, status },
+    ),
+    opened: save.containers.flatMap((container) => (container.dynamic ? [] : [container.guid])),
+    gwent: save.gwent,
+    ...(save.trackedQuest === undefined ? {} : { trackedQuest: save.trackedQuest }),
+    ...(save.knownRecipes.length === 0
+      ? {}
+      : { knownRecipes: save.knownRecipes.map((item) => decodeItem(item)) }),
+    ...(save.inventory === undefined ? {} : { inventory: inventory(save.inventory) }),
+    ...(save.facts === undefined ? {} : { facts: save.facts }),
+  };
+  return { _tag: "Decoded", snapshot };
 }

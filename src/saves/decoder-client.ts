@@ -1,7 +1,7 @@
 import { BrowserWorker } from "@effect/platform-browser";
 import { Context, Effect, Fiber, Layer, Semaphore } from "effect";
 import { RpcClient } from "effect/rpc";
-import type { CorruptSave, SaveSnapshot, UnsupportedSaveVersion } from "../data/schema.ts";
+import type { SaveDecodeError, SaveSnapshot } from "../data/schema.ts";
 import { SaveRpcs } from "./rpc.ts";
 
 export class SaveDecoder extends Context.Service<
@@ -11,7 +11,7 @@ export class SaveDecoder extends Context.Service<
     // still runs to the end before the next one is sent, unless the layer closes first.
     readonly decode: (
       bytes: Uint8Array<ArrayBuffer>,
-    ) => Effect.Effect<SaveSnapshot, UnsupportedSaveVersion | CorruptSave>;
+    ) => Effect.Effect<SaveSnapshot, SaveDecodeError>;
   }
 >()("atlas/saves/SaveDecoder") {}
 

@@ -905,6 +905,8 @@
     "keptLast": "Kept the last save read; no newer save could be read.",
     "unsupported": "Unsupported save version ({{version}})",
     "corrupt": "Damaged save",
+    "newerGame": "From a newer game version",
+    "newerGameNotRead": "Saved by a newer game version that the atlas can't read yet",
     "notSave": "Not a save file: choose a .sav file",
     "tooLarge": "Choose a save no larger than {{size}} MiB.",
     "notRead": "Save not read",
