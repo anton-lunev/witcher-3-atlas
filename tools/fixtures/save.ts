@@ -16,6 +16,10 @@ export type SaveFault =
   | { readonly _tag: "NoUniverse" }
   | { readonly _tag: "PlayerRotation" }
   | { readonly _tag: "ManagerType" }
+  | { readonly _tag: "ManagerTypeIndex" }
+  | { readonly _tag: "RecipeTypeIndex" }
+  | { readonly _tag: "SlotsTypeIndex" }
+  | { readonly _tag: "SlotsOverrun" }
   | { readonly _tag: "LevelType" }
   | { readonly _tag: "LevelSize" }
   | { readonly _tag: "LevelTrailer" }
@@ -119,7 +123,13 @@ export interface SaveSpec {
   readonly alchemyRecipes?: ReadonlyArray<string>;
   readonly craftingSchematics?: ReadonlyArray<string>;
   readonly extraFields?: boolean;
-  readonly extraStore?: { readonly before: "player" | "horse"; readonly payload: Uint8Array };
+  readonly splitProperties?: boolean;
+  readonly inlineProperties?: boolean;
+  readonly extraStore?: {
+    readonly before: "player" | "horse";
+    readonly payload: Uint8Array;
+    readonly size?: number;
+  };
   // Geralt's inventory, in the store with the level manager, which needs a level.
   readonly inventory: SaveFixtureInventory | undefined;
   // The horse manager's inventory, which holds the stash.
@@ -224,7 +234,7 @@ type SaveNode =
       readonly value: Uint8Array;
       readonly nameId?: number;
     }
-  | { readonly kind: "SS"; readonly payload: Uint8Array };
+  | { readonly kind: "SS"; readonly payload: Uint8Array; readonly size?: number };
 
 const block = (name: string, children: ReadonlyArray<SaveNode>): SaveNode => ({
   kind: "BS",
@@ -337,8 +347,8 @@ function slotsProperty(
     writer
       .ascii("PORP")
       .u16(names.id("itemSlots"))
-      .u16(names.id("array:2,0,SItemUniqueId"))
-      .u32(value.length)
+      .u16(spec.fault._tag === "SlotsTypeIndex" ? 0 : names.id("array:2,0,SItemUniqueId"))
+      .u32(spec.fault._tag === "SlotsOverrun" ? 0xffffffff : value.length)
       .bytes(value),
   );
 }
@@ -393,18 +403,24 @@ function entityStore(
     sxap(spec, writer);
     if (store === "horse" && spec.fault._tag === "HorseHeader") writer.setU32(0, 0);
     if (spec.extraFields) {
-      const nested = build((value) => sxap(spec, value).u16(0));
+      const nested = build((value) =>
+        sxap(spec, value)
+          .bytes(porp(names, "itemSlots", "array:2,0,SItemUniqueId", u32Value(0)))
+          .u16(0),
+      );
       writer.ascii("ROTS").u32(nested.length).bytes(nested).ascii("STOR");
       const decoy = porp(names, "itemSlots", "array:2,0,SItemUniqueId", u32Value(0));
       writer.bytes(porp(names, "futureData", "FutureType", decoy));
     }
     const slots = slotsProperty(spec, names, inventory.slots);
     const entity = build((value) => {
-      if (spec.extraFields) value.bytes(slots).bytes(properties);
+      if (spec.splitProperties)
+        value.bytes(recordBlock(names, "Equipment", slots)).bytes(properties);
+      else if (spec.extraFields) value.bytes(slots).bytes(properties);
       else value.bytes(properties).bytes(slots);
-      value.u16(0);
+      if (!spec.inlineProperties) value.u16(0);
     });
-    writer.ascii("BLCK").u16(names.id("Entity")).u32(entity.length).bytes(entity);
+    writer.bytes(spec.inlineProperties ? entity : recordBlock(names, "Entity", entity));
     const size = spec.fault._tag === "EntityRecordOverrun" ? 0xffffffff : 1;
     writer.ascii("AVAL").u16(names.id("a")).u16(names.id("Bool")).u32(size).u8(0);
     const state = inventory.state === undefined ? 0 : names.id(inventory.state);
@@ -426,9 +442,22 @@ function entityStore(
   });
 }
 
-const porp = (names: Names, name: string, type: string, value: Uint8Array): Uint8Array =>
+const recordBlock = (names: Names, name: string, children: Uint8Array): Uint8Array =>
+  build((writer) => writer.ascii("BLCK").u16(names.id(name)).u32(children.length).bytes(children));
+
+const porp = (
+  names: Names,
+  name: string,
+  type: string | undefined,
+  value: Uint8Array,
+): Uint8Array =>
   build((writer) =>
-    writer.ascii("PORP").u16(names.id(name)).u16(names.id(type)).u32(value.length).bytes(value),
+    writer
+      .ascii("PORP")
+      .u16(names.id(name))
+      .u16(type === undefined ? 0 : names.id(type))
+      .u32(value.length)
+      .bytes(value),
   );
 
 function recipeProperty(
@@ -441,7 +470,8 @@ function recipeProperty(
     writer.u32(fault._tag === "RecipeCount" ? fault.count : items.length);
     for (const item of items) writer.u16(fault._tag === "RecipeNameZero" ? 0 : names.id(item));
   });
-  return porp(names, name, fault._tag === "RecipeType" ? "Bool" : "array:2,0,CName", value);
+  const type = fault._tag === "RecipeType" ? "Bool" : "array:2,0,CName";
+  return porp(names, name, fault._tag === "RecipeTypeIndex" ? undefined : type, value);
 }
 
 // The decoy's opaque value can contain the bytes of a property without being one.
@@ -459,8 +489,7 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
       .u8(0);
   });
   const stores: Array<SaveNode> = [{ kind: "SS", payload: decoy }];
-  if (spec.extraStore?.before === "player")
-    stores.push({ kind: "SS", payload: spec.extraStore.payload });
+  if (spec.extraStore?.before === "player") stores.push({ kind: "SS", ...spec.extraStore });
   if (spec.player.level !== undefined) {
     const handle = build((value) => {
       value.u8(0).u8(1).u32(5).u16(names.id("W3LevelManager")).u8(0);
@@ -477,11 +506,20 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
     });
     const properties = build((writer) => {
       const type = spec.fault._tag === "ManagerType" ? "Bool" : "handle:W3LevelManager";
-      writer.bytes(porp(names, "levelManager", type, handle));
+      writer.bytes(
+        porp(
+          names,
+          "levelManager",
+          spec.fault._tag === "ManagerTypeIndex" ? undefined : type,
+          handle,
+        ),
+      );
       if (spec.extraFields) writer.bytes(porp(names, "futurePlayer", "Bool", Uint8Array.of(1)));
       for (const name of ["alchemyRecipes", "craftingSchematics"] as const) {
         const items = spec[name];
-        if (items !== undefined) writer.bytes(recipeProperty(names, name, items, spec.fault));
+        if (items === undefined) continue;
+        const recipes = recipeProperty(names, name, items, spec.fault);
+        writer.bytes(spec.splitProperties ? recordBlock(names, "Recipes", recipes) : recipes);
       }
     });
     stores.push({
@@ -492,8 +530,7 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
           : entityStore(spec, names, properties, spec.inventory, "player"),
     });
   }
-  if (spec.extraStore?.before === "horse")
-    stores.push({ kind: "SS", payload: spec.extraStore.payload });
+  if (spec.extraStore?.before === "horse") stores.push({ kind: "SS", ...spec.extraStore });
   if (spec.horse !== undefined) {
     const type = spec.fault._tag === "HorseType" ? "Bool" : "array:2,0,CName";
     const properties = build((writer) =>
@@ -683,7 +720,10 @@ function writeNode(
         .bytes(node.value);
       break;
     case "SS":
-      writer.ascii("SS").u32(node.payload.length).bytes(node.payload);
+      writer
+        .ascii("SS")
+        .u32(node.size ?? node.payload.length)
+        .bytes(node.payload);
       break;
   }
   index.push([start, writer.length - start]);

@@ -7,7 +7,7 @@ import {
 import { decodeLz4Into } from "./lz4.ts";
 import { SaveReader } from "./reader.ts";
 import {
-  findPropertyGroup,
+  findStoreProperty,
   propertiesEnd,
   SAVE_LIST_LIMIT,
   type SaveRecord,
@@ -505,15 +505,16 @@ function readPlayer(tree: SaveTree, universe: number, manager: SaveRecord | unde
 }
 
 function checkType(reader: SaveReader, record: SaveRecord, expected: string): void {
-  if (record.type !== expected) {
-    reader.fail(`${record.name} has type ${record.type}, expected ${expected}`, record.at);
+  const type = record.type;
+  if (type !== expected) {
+    reader.fail(`${record.name} has type ${type}, expected ${expected}`, record.at);
   }
 }
 
 interface EntityStore {
   readonly stream: number;
   readonly marker: SaveRecord;
-  readonly properties: ReadonlyArray<SaveRecord>;
+  readonly groupEnd: number;
 }
 
 function findStore(
@@ -524,11 +525,13 @@ function findStore(
   if (!tree.hasName(name)) return undefined;
   for (const stream of streams) {
     const end = stream + tree.size(stream);
-    if (end === stream + 6 && tree.reader.u32(stream + 2) === 0) continue;
+    if (stream + 6 > end || tree.reader.u32(stream + 2) !== end - stream - 6)
+      tree.reader.fail("the entity store's size disagrees with the index", stream);
+    if (end === stream + 6) continue;
     if (stream + 22 > end) tree.reader.fail("a stream header runs past its block", stream);
     tree.reader.expect(stream + 6, "SXAP");
-    const group = findPropertyGroup(tree, stream + 22, end, name);
-    if (group) return { stream, ...group };
+    const marker = findStoreProperty(tree, stream + 22, end, name);
+    if (marker) return { stream, marker: marker.property, groupEnd: marker.groupEnd };
   }
   return undefined;
 }
@@ -573,9 +576,6 @@ interface EntityInventory {
 // Only the single-component layout is known. A store can also have no inventory component.
 function findInventory(tree: SaveTree, stream: number, end: number): number | undefined {
   const reader: SaveReader = tree.reader;
-  if (reader.u32(stream + 2) !== end - stream - 6)
-    reader.fail("the entity store's size disagrees with the index", stream);
-
   const { end: at } = walkRecords(tree, stream + 22, end);
   if (at >= end) reader.fail("the entity store has no component list", stream);
   const count = reader.u8(at);
@@ -654,7 +654,12 @@ function readSlots(
   items: ReadonlyArray<StoredItem>,
 ): EntityInventory["equipped"] {
   const reader: SaveReader = tree.reader;
-  const slots = store.properties.find(({ name }) => name === "itemSlots");
+  const slots = findStoreProperty(
+    tree,
+    store.stream + 22,
+    store.stream + tree.size(store.stream),
+    "itemSlots",
+  )?.property;
   if (!slots) reader.fail("the inventory has no itemSlots", store.stream);
   checkType(reader, slots, "array:2,0,SItemUniqueId");
   const start = slots.value;
@@ -702,8 +707,10 @@ function readKnownRecipes(tree: SaveTree, store: EntityStore | undefined): Reado
   if (store === undefined) return [];
   const reader: SaveReader = tree.reader;
   const recipes: Array<string> = [];
+  // The complete entity block can precede damage in the component list.
   for (const name of ["alchemyRecipes", "craftingSchematics"]) {
-    const property = store.properties.find((entry) => entry.name === name);
+    if (!tree.hasName(name)) continue;
+    const property = findStoreProperty(tree, store.stream + 22, store.groupEnd, name)?.property;
     if (!property) continue;
     checkType(reader, property, "array:2,0,CName");
     const { value: start, size, at } = property;
@@ -975,7 +982,7 @@ export function readBody(body: Uint8Array, saveVersion: number): SaveBody {
     }
   }
 
-  // Share the store scan but keep a missing universe inside each dependent part's boundary.
+  // Share the store lookup but keep a missing universe inside each dependent part's boundary.
   let store: ReturnType<typeof findPlayerStore> | undefined;
   const playerStore = () => (store ??= findPlayerStore(tree));
   return {

@@ -60,23 +60,32 @@ function* recordEntries(
     } else {
       const name = tree.nameAt(at + 4);
       if (tag === "BLCK") yield { tag, name, at, value, size };
-      else yield { tag, name, type: tree.nameAt(at + 6), at, value, size };
+      else {
+        // Resolve the type only in the part using the value. Its index can be bad even when the size fits.
+        const typeAt = at + 6;
+        yield {
+          tag,
+          name,
+          at,
+          value,
+          size,
+          get type() {
+            return tree.nameAt(typeAt);
+          },
+        };
+      }
       at = next;
     }
   }
   return at;
 }
 
-// Visit blocks in file order. A complete group of properties can precede damaged component data.
-export function findPropertyGroup(tree: RecordTree, start: number, end: number, name: string) {
-  const list = (from: number, to: number) => ({
-    entries: recordEntries(tree, from, to),
-    properties: new Array<SaveRecord>(),
-  });
-  const stack = [list(start, end)];
+// The outermost block can contain several child blocks with properties of the same entity.
+export function findStoreProperty(tree: RecordTree, start: number, end: number, name: string) {
+  const stack = [recordEntries(tree, start, end)];
+  let groupEnd = end;
   while (stack.length) {
-    const { entries, properties } = stack.at(-1)!;
-    const next = entries.next();
+    const next = stack.at(-1)!.next();
     if (next.done) {
       stack.pop();
       continue;
@@ -84,14 +93,10 @@ export function findPropertyGroup(tree: RecordTree, start: number, end: number, 
     const entry = next.value;
     if (entry.tag === "BLCK") {
       if (stack.length >= SAVE_LIST_LIMIT) tree.reader.fail("too many nested blocks", entry.at);
-      stack.push(list(entry.value, entry.value + entry.size));
-    } else if (entry.tag === "PORP") {
-      properties.push(entry);
-      if (entry.name !== name) continue;
-      for (const sibling of entries) {
-        if (sibling.tag === "PORP") properties.push(sibling);
-      }
-      return { marker: entry, properties };
+      if (stack.length === 1) groupEnd = entry.value + entry.size;
+      stack.push(recordEntries(tree, entry.value, entry.value + entry.size));
+    } else if (entry.tag === "PORP" && entry.name === name) {
+      return { property: entry, groupEnd: stack.length === 1 ? end : groupEnd };
     }
   }
   return undefined;

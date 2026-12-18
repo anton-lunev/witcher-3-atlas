@@ -149,6 +149,7 @@ const decode = (overrides: Partial<SaveSpec>) => decodeSave(writeSave({ ...SPEC,
 const parts = [
   ["player", { _tag: "PlayerRotation" }, ["player"]],
   ["player", { _tag: "ManagerType" }, ["player"]],
+  ["player", { _tag: "ManagerTypeIndex" }, ["player"]],
   ["player", { _tag: "LevelType" }, ["player"]],
   ["player", { _tag: "LevelSize" }, ["player"]],
   ["player", { _tag: "LevelTrailer" }, ["player"]],
@@ -158,6 +159,9 @@ const parts = [
   ["containers", { _tag: "ContainerCount", count: 1 }, ["opened"]],
   ["gwent", { _tag: "ListSize", list: "leaders", size: 0 }, ["gwent"]],
   ["recipes", { _tag: "RecipeType" }, ["knownRecipes"]],
+  ["recipes", { _tag: "RecipeTypeIndex" }, ["knownRecipes"]],
+  ["inventory", { _tag: "SlotsTypeIndex" }, ["inventory"]],
+  ["inventory", { _tag: "SlotsOverrun" }, ["inventory"]],
   ["inventory", { _tag: "ItemTrailer" }, ["inventory"]],
   ["inventory", { _tag: "HorseHeader" }, ["inventory"]],
   ["inventory", { _tag: "HorseType" }, ["inventory"]],
@@ -173,6 +177,7 @@ describe.each([64, 66, 68])("part isolation in version %i", (saveVersion) => {
   const spec = {
     saveVersion,
     alchemyRecipes: ["Fixture tonic"],
+    craftingSchematics: ["Fixture armor"],
     facts: [{ name: "opened", entries: 1 }],
   };
   test.each(parts.filter(([part]) => part !== "facts" || saveVersion !== 64))(
@@ -200,10 +205,36 @@ describe.each([64, 66, 68])("part isolation in version %i", (saveVersion) => {
       snapshot: {
         player: SNAPSHOT.player,
         inventory: SNAPSHOT.inventory,
-        knownRecipes: spec.alchemyRecipes,
+        knownRecipes: [...spec.alchemyRecipes, ...spec.craftingSchematics],
       },
     });
     expect(decode({ ...spec, extraFields: true })).toStrictEqual(clean);
+    expect(decode({ ...spec, splitProperties: true })).toStrictEqual(clean);
+    expect(decode({ ...spec, inlineProperties: true })).toStrictEqual(clean);
+  });
+
+  test("an invalid type index on a top-level recipe leaves the inventory intact", () => {
+    const result = decode({ ...spec, inlineProperties: true, fault: { _tag: "RecipeTypeIndex" } });
+    expect(result).toMatchObject({
+      _tag: "Decoded",
+      snapshot: { inventory: SNAPSHOT.inventory, unread: [{ part: "recipes", reason: "damaged" }] },
+    });
+  });
+
+  test("a record overrun after the only recipe list keeps it when the other name is absent", () => {
+    const result = decode({
+      saveVersion,
+      alchemyRecipes: spec.alchemyRecipes,
+      horse: undefined,
+      fault: { _tag: "SlotsOverrun" },
+    });
+    expect(result).toMatchObject({
+      _tag: "Decoded",
+      snapshot: {
+        knownRecipes: spec.alchemyRecipes,
+        unread: [{ part: "inventory", reason: "damaged" }],
+      },
+    });
   });
 
   test.each(["player", "horse"] as const)(
@@ -217,7 +248,7 @@ describe.each([64, 66, 68])("part isolation in version %i", (saveVersion) => {
         snapshot: {
           player: SNAPSHOT.player,
           inventory: SNAPSHOT.inventory,
-          knownRecipes: spec.alchemyRecipes,
+          knownRecipes: [...spec.alchemyRecipes, ...spec.craftingSchematics],
         },
       });
       expect(
@@ -653,14 +684,18 @@ describe("damage checks", () => {
     expect(error.reason).toBe("a stream header runs past its block");
   });
 
-  test("a six-byte store that declares a nonempty payload is damaged", () => {
+  test.each([
+    [0, 1],
+    [19, 0],
+    [19, 18],
+    [19, 20],
+  ])("a %i-byte store payload declaring %i bytes is damaged", (length, size) => {
+    const payload = new Uint8Array(length);
+    if (length) payload.set(Buffer.from("SXAP"));
     const body = writeBody({
       ...SPEC,
-      extraStore: { before: "horse", payload: new Uint8Array(0) },
+      extraStore: { before: "horse", payload, size },
     });
-    const stream = Buffer.from(body).indexOf("SS\0\0\0\0");
-    expect(stream).toBeGreaterThan(0);
-    body[stream + 2] = 1;
     expect(readBody(body, SPEC.saveVersion).failures.map(({ part }) => part)).toEqual([
       "inventory",
     ]);

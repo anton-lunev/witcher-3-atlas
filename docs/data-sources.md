@@ -2925,7 +2925,9 @@ A block's children follow one another with no gap, so the decoder steps from a c
   - `ROTS` has no name. A u32 gives the size of the nested `SXAP` stream. The reader skips the stream and checks the four bytes `STOR` that follow it.
 - A `PORP` of a `handle:` type holds 9 bytes (a u8, a u8, a u32, the u16 class name, a u8) and then a CR2W property list. Each property has a u16 name, a u16 type and a u32 size that includes the four bytes of the size itself. A size of 8 therefore leaves four bytes for the value. A u16 name of 0 ends the list. The level manager and each equipment slot use this list layout.
 
-The reader visits indexed streams in file order inside `universe` and follows the sizes of the records inside each stream. It enters `BLCK` children at their record boundaries. Bytes spelling `PORP` inside a value cannot identify a store. Unknown names are skipped by size, and every header and value must fit its enclosing list. The part using a known field checks its type and size.
+The reader visits indexed streams in file order inside `universe`. Each stream it visits must agree with the index about its payload size. It enters `BLCK` children at their record boundaries. Bytes spelling `PORP` inside a value or a separate `ROTS` stream cannot identify the enclosing store. Unknown names are skipped by size, and every header and value must fit its enclosing list.
+
+The first `PORP levelManager` identifies Geralt's store by name. The player reader checks its type and reads the handle. The inventory and recipe readers look up their own properties independently, including in nested blocks. A bad type index on a property therefore costs only the part using it. A bad record size that prevents reaching another required field also makes that field unreadable. The reader never guesses where the next record starts.
 
 **Values.**
 
@@ -2947,7 +2949,7 @@ The counts are from the newest save.
 | Playthrough | `saveInfo/playthroughId` | `String`, 16 hex digits | present in 68, 66 and in 64 from game version 23; absent in game version 18 |
 | World | `worldInfo/world` | `String`, a depot path with `\`; the snapshot writes `/` | |
 | Player | `universe/Player/position`, `rotation` | `Vector` x, y, z, w in metres; `EulerAngles` pitch, yaw, roll in degrees | |
-| Level | the first `PORP levelManager` of type `handle:W3LevelManager` inside `universe`, in a world's entity store | class `W3LevelManager`; its CR2W property `level`, `Int32` | present |
+| Level | the first `PORP levelManager` inside `universe`, in a world's entity store | `handle:W3LevelManager`, class `W3LevelManager`, CR2W property `level` of type `Int32` | present |
 | Journal | `CJournalManager/JActiveEntries`: `Size`, then `SJournalEntryStatus` × `Size` | each holds `path` (the chain of `guid` `CGUID`, `resource` `String`, `flags` `Uint8` from the journal group down to the entry), `status` `EJournalStatus` (`JS_Inactive`, `JS_Active`, `JS_Success`, `JS_Failed`), `JEntryUnread` `Bool` | 2,264 entries |
 | Tracked quest | `CWitcherJournalManager/JTrackedQuest/guid` | `CGUID`; all zero when nothing is tracked | present |
 | Map pins | `CCommonMapManager/KnownMapPinTags`, `DiscoveredMapPinTags`, `DisabledMapPinTags` | `Size`, then `MapPinTag` `CName` × `Size`, 8 bytes each | 190, 283, 107 |
@@ -2956,7 +2958,7 @@ The counts are from the newest save.
 | Inventory | the entity store (`SS`) around the level manager's `PORP`: Geralt's | see Inventory below | 959 items, 17 of 32 slots filled |
 | Learned recipes | `PORP alchemyRecipes` and `PORP craftingSchematics` in Geralt's store | `array:2,0,CName` | 145 formulas, 191 diagrams |
 | Facts | `facts` → `SS` → `SXAP` | `SBDF`, u32 count, the facts, `EBDF` (Facts below); version 66 and 68 only | 12,192 facts, 4,790 with an entry, in the owner's newest save of 2026-12-14 |
-| Stash | the entity store around the first `PORP horseAbilities` inside `universe`: the horse manager's | see Inventory below | 4 items, all of them the horse's gear, so the stash is empty |
+| Stash | the horse manager's store around the first `PORP horseAbilities` inside `universe` | `array:2,0,CName` with a u32 count and two bytes per ability. See Inventory below. | 4 items, all of them the horse's gear, so the stash is empty |
 
 ### Gwent collection and card items
 
