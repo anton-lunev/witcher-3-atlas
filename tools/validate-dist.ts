@@ -42,7 +42,6 @@ export interface DistLimits {
 }
 
 export const HOSTING_LIMITS: DistLimits = { maxFiles: 20000, maxFileBytes: 26214400 };
-export const FORBIDDEN_NAME = /witcher|wiedzmin|cd-?projekt|cdpr|gwent|cyberpunk/i;
 
 const GAME_FILE_EXTENSIONS = new Set([
   ".bundle",
@@ -757,7 +756,6 @@ export function validateDist(
 }
 
 export function checkWorkerName(name: string): string | undefined {
-  if (FORBIDDEN_NAME.test(name)) return "worker name: remove game and company names";
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) {
     return "worker name: use 1 to 63 lowercase letters, digits or hyphens, with a letter or digit at each end";
   }

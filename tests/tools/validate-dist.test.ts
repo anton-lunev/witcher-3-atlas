@@ -437,20 +437,9 @@ test("a missing floor picture is reported relative to the region manifest's fold
   expect(validateDist(dist)).toEqual([`missing file: ${path}`]);
 });
 
-test("the worker name may not contain the game's or the company's name", () => {
-  expect(checkWorkerName("continent-atlas")).toBeUndefined();
-  for (const name of [
-    "witcher-atlas",
-    "TheWitcher3",
-    "cdpr-map",
-    "cd-projekt-atlas",
-    "cdprojektred",
-    "gwent-map",
-    "wiedzmin",
-    "Atlas Map",
-    "atlas_map",
-    "",
-  ]) {
+test("the worker name is lowercase letters, digits and hyphens", () => {
+  expect(checkWorkerName("witcher3-map")).toBeUndefined();
+  for (const name of ["TheWitcher3", "Atlas Map", "atlas_map", ""]) {
     expect(checkWorkerName(name), name).toMatch(/^worker name: /);
   }
 });
@@ -462,7 +451,7 @@ test("the worker name is one DNS label: no leading or trailing dash, at most 63 
   expect(checkWorkerName("a".repeat(63))).toBeUndefined();
 });
 
-test("a deployment needs a configuration that states an allowed name", () => {
+test("a deployment needs a configuration that states a valid name", () => {
   const dir = tempDir("atlas-worker-");
   const config = (value: unknown): string => {
     const file = join(dir, "wrangler.json");
@@ -472,7 +461,7 @@ test("a deployment needs a configuration that states an allowed name", () => {
   expect(
     checkWorkerConfig(
       config({
-        name: "continent-atlas",
+        name: "witcher3-map",
         compatibility_date: "2026-12-07",
         assets: { directory: "./dist" },
       }),
@@ -484,7 +473,7 @@ test("a deployment needs a configuration that states an allowed name", () => {
     ),
   ).toMatch(/^worker name: /);
   expect(checkWorkerConfig(config({ name: 7 }))).toMatch(/^worker name: /);
-  expect(checkWorkerConfig(config({ name: "witcher-3-atlas" }))).toMatch(/^worker name: /);
+  expect(checkWorkerConfig(config({ name: "Witcher 3 Atlas" }))).toMatch(/^worker name: /);
   expect(checkWorkerConfig(config("{ // a comment\n }"))).toMatch(/^worker name: /);
   expect(checkWorkerConfig(join(dir, "absent.json"))).toMatch(/^worker name: /);
 });

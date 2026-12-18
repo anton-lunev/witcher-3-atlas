@@ -36,7 +36,7 @@ The Guidelines also say: "Please don't do or say anything which could make anyon
 |---|---|---|
 | No commercial use | "you cannot do anything with our games for any commercial purpose" | No ads, payments, sponsorship or accounts |
 | No paywall | "you're not allowed to make people pay for it or have it behind any sort of paywall". Reasonable donations are allowed | No donations either, to keep it simple |
-| Domain names | "any domains do not include any of our game or company names, trade marks or anything similar" | The hosted address must not contain `witcher`, `cdpr` or similar. This applies to the Cloudflare Worker name, because it becomes part of the address |
+| Domain names | "any domains do not include any of our game or company names, trade marks or anything similar" | The Worker name becomes part of the address. On 2026-12-18 the owner chose `witcher3-map`, which contains the game's name, knowing this rule; the build validator no longer refuses game names |
 | No mobile app | "Please do not make a video game or any mobile app that uses, is related to, or is based on our games" | A website only. No app-store package, no install manifest, no service worker |
 | Stand on its own | "it should not be incorporated into a third-party game or product" | Nothing to do |
 | No endorsement | See Required notice | The notice, and no CDPR or game logos in the site chrome |
@@ -69,5 +69,5 @@ The Guidelines also say: "Please don't do or say anything which could make anyon
 |---|---|
 | Whether to ask CDPR before publishing | Recommended. Contact: `legal@cdprojektred.com` |
 | What to do while waiting | Build and test locally; deploy only to an address that is not shared |
-| The hosted address | A name without the game or company name. The repository name is not a domain, and the Guidelines do not address it |
+| The hosted address | Decided 2026-12-18: `witcher3-map.antonylunev.workers.dev`, public. The owner chose to publish without waiting for an answer from CDPR |
 | A fallback if artwork may not be published | An atlas with coordinates and names over a plain background, with the artwork loaded from the visitor's own game files. Not designed; raise it only if needed |

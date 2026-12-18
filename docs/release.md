@@ -3,12 +3,12 @@
 ## Before the first public deployment
 
 1. Review the open question about publishing extracted artwork and text. [Distribution review](distribution.md)
-2. Keep the address private until the owner has an answer.
+2. Keep the address private until the owner has an answer. On 2026-12-18 the owner decided to deploy publicly without waiting for one.
 
 ## The Worker name
 
 1. Choose a `name` for `wrangler.json`. It becomes the first part of `<name>.<account>.workers.dev`.
-2. Use 1 to 63 lowercase letters `a`–`z`, digits `0`–`9`, or hyphens. Start and end with a letter or digit. Omit the game's and company's names.
+2. Use 1 to 63 lowercase letters `a`–`z`, digits `0`–`9`, or hyphens. Start and end with a letter or digit. The owner chose `witcher3-map` on 2026-12-18. [Distribution review](distribution.md#decisions-for-the-owner)
 3. Run `node tools/validate-dist.ts --deploy` against the build to check the name. Wrangler falls back to the project folder's name when the field is absent, so the validator requires it explicitly.
 
 ## Deploy
