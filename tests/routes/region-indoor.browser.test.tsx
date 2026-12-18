@@ -180,7 +180,7 @@ beforeEach(async () => {
   // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
   localStorage.setItem("atlas.legendOpen", "true");
   // Most tests draw plans by zoom, which needs indoor maps on; they start off (docs/ui.md 6.17).
-  localStorage.setItem("atlas.interiorsOnMap", "true");
+  localStorage.setItem("atlas.interiorsOnMap.2", "true");
   await page.viewport(1280, 800);
   images = recordImages();
 });
@@ -204,7 +204,7 @@ const UNDER = fill(en.interior.levelBelow, { number: 1 });
 const drawn = (name: string) => images.some((src) => src.endsWith(`/${name}.webp`));
 
 test("indoor maps are off by default: zoom draws no plan, a click on an indoor pin keeps the surface, Go inside draws it", async () => {
-  localStorage.removeItem("atlas.interiorsOnMap");
+  localStorage.removeItem("atlas.interiorsOnMap.2");
   await open("/fixture-land?x=-100&y=-149&res=0.5");
   await page.getByRole("button", { name: en.filters.layers }).click();
   await expect.element(page.getByRole("checkbox", { name: en.interior.onMap })).not.toBeChecked();
@@ -217,11 +217,11 @@ test("indoor maps are off by default: zoom draws no plan, a click on an indoor p
   await card().getByRole("button", { name: en.feature.goInside, exact: true }).click();
   await expect.poll(() => param("floor")).toBe("house.2");
   await expect.element(levelButton(UPPER)).toHaveAttribute("aria-pressed", "true");
-  expect(localStorage.getItem("atlas.interiorsOnMap")).toBe("false");
+  expect(localStorage.getItem("atlas.interiorsOnMap.2")).toBeNull();
 });
 
 test("with indoor maps off, a click on an entrance goes inside", async () => {
-  localStorage.setItem("atlas.interiorsOnMap", "false");
+  localStorage.setItem("atlas.interiorsOnMap.2", "false");
   await open("/fixture-land?x=-108&y=-100&res=1");
   await clickMapUntil(() => param("sel") === MOUTH);
   await expect.poll(() => param("floor")).toBe("cave.t");
@@ -419,7 +419,7 @@ test("a link to a floor without a picture draws its nearest pictured level and k
 });
 
 test("with indoor maps off, an entrance chosen in search goes inside until a place elsewhere is chosen", async () => {
-  localStorage.setItem("atlas.interiorsOnMap", "false");
+  localStorage.setItem("atlas.interiorsOnMap.2", "false");
   await open("/fixture-land?x=100&y=50&res=4");
   await chooseMouth();
   await chooseCrossing();

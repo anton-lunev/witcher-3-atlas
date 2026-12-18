@@ -187,7 +187,7 @@ What is stored where:
 | Data | Where | How |
 |---|---|---|
 | Region, camera, layer, selection, floor, quest | URL | TanStack Router search params |
-| Locale, last view per region, filters, revealed spoilers | `localStorage` | `Atom.kvs` over `BrowserKeyValueStore.layerLocalStorage`, one schema per key |
+| Locale, last view per region, filters, revealed spoilers | `localStorage` | `preference` (`src/state/preferences.ts`) over `BrowserKeyValueStore.layerLocalStorage`, one schema per key; it reads as `Atom.kvs` does but writes only a change, never a default it read (2026-12-18) |
 | Save-folder handle | IndexedDB | `idb-keyval`, wrapped in the save-folder service |
 | Decoded save progress | Memory | An atom fed by the save-sync stream |
 | Manifests, game strings, search index | Memory | Atoms; refetching is served by the HTTP cache |

@@ -91,7 +91,7 @@ beforeEach(async () => {
   // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
   localStorage.setItem("atlas.legendOpen", "true");
   // "Go inside" draws its plan even with indoor maps off, which only stops drawing by zoom.
-  localStorage.setItem("atlas.interiorsOnMap", "false");
+  localStorage.setItem("atlas.interiorsOnMap.2", "false");
   await page.viewport(1280, 800);
   served = serve(FILES);
   images = recordImages();

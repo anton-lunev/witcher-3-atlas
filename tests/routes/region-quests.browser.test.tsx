@@ -85,7 +85,7 @@ beforeEach(async () => {
   // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
   localStorage.setItem("atlas.legendOpen", "true");
   // Indoor maps off: only a floor chosen in the URL is drawn.
-  localStorage.setItem("atlas.interiorsOnMap", "false");
+  localStorage.setItem("atlas.interiorsOnMap.2", "false");
   // These tests start on the left panel's Quest journal tab (docs/ui.md 9.2).
   localStorage.setItem("atlas.leftTab", '"quests"');
   await page.viewport(1280, 800);

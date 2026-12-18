@@ -1,6 +1,7 @@
 import { BrowserKeyValueStore } from "@effect/platform-browser";
-import { Schema } from "effect";
-import { Atom } from "effect/reactivity";
+import { Effect, Option, Schema } from "effect";
+import { KeyValueStore, toSchemaStore } from "effect/persistence/KeyValueStore";
+import { Atom, AsyncResult } from "effect/reactivity";
 import { containerFilters } from "../data/catalog.ts";
 import { Expansion, ItemId, QuestId, QuestType, type RegionId } from "../data/schema.ts";
 import { browserLocale } from "../i18n/locales.ts";
@@ -34,11 +35,40 @@ export type StoredView = typeof StoredView.Type;
 
 const runtime = Atom.runtime(BrowserKeyValueStore.layerLocalStorage);
 
-const preference = <S extends Schema.ConstraintCodec<unknown>>(
+// Atom.kvs writes the default on its first read, so a default once read was stored as if chosen
+// and a later change of default never reached that visitor. This reads as it does and writes only
+// on a change.
+export const preference = <S extends Schema.ConstraintCodec<unknown>>(
   key: string,
   schema: S,
   defaultValue: () => S["Type"],
-) => Atom.kvs({ runtime, key, schema, defaultValue });
+): Atom.Writable<S["Type"]> => {
+  const read = runtime.atom(
+    Effect.flatMap(KeyValueStore, (store) => toSchemaStore(store, schema).get(key)),
+  );
+  const persisted = Atom.writable(
+    (get) => get(read),
+    (ctx, value: S["Type"]) => ctx.setSelf(AsyncResult.success(Option.some(value))),
+  );
+  const write = runtime.fn((value: S["Type"], get) =>
+    Effect.flatMap(KeyValueStore, (store) =>
+      Effect.map(toSchemaStore(store, schema).set(key, value), () => get.set(persisted, value)),
+    ),
+  );
+  return Atom.writable(
+    (get): S["Type"] => {
+      get.mount(write);
+      const result = get(persisted);
+      return AsyncResult.isSuccess(result) && Option.isSome(result.value)
+        ? result.value.value
+        : defaultValue();
+    },
+    (ctx, value: S["Type"]) => {
+      ctx.set(write, value);
+      ctx.setSelf(value);
+    },
+  );
+};
 
 export const singleKeyShortcutsAtom = preference(
   "atlas.singleKeyShortcuts",
@@ -46,7 +76,9 @@ export const singleKeyShortcutsAtom = preference(
   () => true,
 );
 
-export const interiorsOnMapAtom = preference("atlas.interiorsOnMap", Schema.Boolean, () => false);
+// New keys since both went off by default (docs/ui.md 6.17, 6.5): the old ones mostly held the
+// on default that Atom.kvs had stored, not a choice.
+export const interiorsOnMapAtom = preference("atlas.interiorsOnMap.2", Schema.Boolean, () => false);
 
 export const overviewAtom = preference(
   "atlas.overview",
@@ -86,6 +118,12 @@ export function migrateJournalKey(storage: Pick<Storage, "getItem" | "setItem" |
   storage.removeItem("atlas.questJournal");
 }
 
+// Keys no setting reads any more.
+const RETIRED_KEYS = ["atlas.interiorsOnMap", "atlas.groupPins"];
+export function removeRetiredKeys(storage: Pick<Storage, "removeItem">) {
+  for (const key of RETIRED_KEYS) storage.removeItem(key);
+}
+
 export const filtersAtom = preference("atlas.filters", Filters, () => DEFAULT_FILTERS);
 
 // The catalogue's legend choices, kept like the other filters (docs/ui.md section 6.5).
@@ -122,7 +160,7 @@ export const lastViewAtom = Atom.family((region: RegionId) =>
 
 export const spoilersAtom = preference("atlas.spoilers", Schema.Array(QuestId), () => []);
 
-export const groupPinsAtom = preference("atlas.groupPins", Schema.Boolean, () => false);
+export const groupPinsAtom = preference("atlas.groupPins.2", Schema.Boolean, () => false);
 
 export const GuideSite = Schema.Literals(["fandom", "fextralife"]);
 export type GuideSite = typeof GuideSite.Type;

@@ -203,7 +203,7 @@ test("the empty map dismisses an indoor start and its plan together", async () =
 
 test("opening the journal from an indoor start dismisses the selection's plan", async () => {
   serve(indoors);
-  localStorage.setItem("atlas.interiorsOnMap", "true");
+  localStorage.setItem("atlas.interiorsOnMap.2", "true");
   const router = await visit("start=" + Q1 + "&floor=house.2");
   await expect.element(levels()).toBeVisible();
   await row(en.quests.openInJournal).click();

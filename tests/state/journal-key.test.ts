@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { migrateJournalKey } from "../../src/state/preferences.ts";
+import { migrateJournalKey, removeRetiredKeys } from "../../src/state/preferences.ts";
 
 const storage = (entries: Record<string, string>) => {
   const map = new Map(Object.entries(entries));
@@ -26,4 +26,18 @@ test("an open journal from before the tabs opens the left panel on its tab once,
   const closed = storage({ "atlas.questJournal": "false", "atlas.legendOpen": "false" });
   migrateJournalKey(closed);
   expect(Object.fromEntries(closed.map)).toEqual({ "atlas.legendOpen": "false" });
+});
+
+test("the keys of settings that moved to new keys go, and nothing else", () => {
+  const old = storage({
+    "atlas.interiorsOnMap": "true",
+    "atlas.groupPins": "true",
+    "atlas.interiorsOnMap.2": "true",
+    "atlas.legendOpen": "false",
+  });
+  removeRetiredKeys(old);
+  expect(Object.fromEntries(old.map)).toEqual({
+    "atlas.interiorsOnMap.2": "true",
+    "atlas.legendOpen": "false",
+  });
 });
