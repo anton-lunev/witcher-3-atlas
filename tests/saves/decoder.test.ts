@@ -354,22 +354,40 @@ describe("a supported save decodes to the spec's values", () => {
     ["no inventory component", { inventory: undefined }],
     ["no itemSlots", { fault: { _tag: "NoSlots" } }],
     ["a different component", { fault: { _tag: "OtherComponent" } }],
+    ["a record past the store's end", { fault: { _tag: "EntityRecordOverrun" } }],
     [
       "a name outside the table after the entity's records",
-      { fault: { _tag: "StateOutsideTable" } },
+      { fault: { _tag: "StateOutsideTable", store: "player" } },
+    ],
+    [
+      "a valid state followed by a count of two but only one component",
+      {
+        inventory: { ...SPEC.inventory, state: "breathing" },
+        fault: { _tag: "ComponentCount", count: 2 },
+      },
     ],
   ])("with %s the rest of the save still decodes", (_description, overrides) => {
     const { inventory: _, ...snapshot } = SNAPSHOT;
     expect(decode(overrides)).toStrictEqual({ _tag: "Decoded", snapshot });
   });
 
-  test("a name after the entity's records, as game version 29 writes, keeps the inventory", () => {
-    const state = "breathing";
-    const result = decode({
-      inventory: { ...SPEC.inventory, state },
-      horse: { ...SPEC.horse, state },
-    });
+  test("game version 29 writes breathing for Geralt and None for the horse", () => {
+    const result = decode({ inventory: { ...SPEC.inventory, state: "breathing" } });
     expect(result).toStrictEqual({ _tag: "Decoded", snapshot: SNAPSHOT });
+  });
+
+  test("the horse's state can be any name in the table", () => {
+    const result = decode({ horse: { ...SPEC.horse, state: "other state" } });
+    expect(result).toStrictEqual({ _tag: "Decoded", snapshot: SNAPSHOT });
+  });
+
+  test("an invalid horse state loses only the stash and the horse's gear", () => {
+    const { items, equipped } = SNAPSHOT.inventory;
+    const inventory = { items, equipped: equipped.filter(({ slot }) => slot !== "horseBlinders") };
+    expect(decode({ fault: { _tag: "StateOutsideTable", store: "horse" } })).toStrictEqual({
+      _tag: "Decoded",
+      snapshot: { ...SNAPSHOT, inventory },
+    });
   });
 
   test("each of the 31 slots names its own place, in the game's order", () => {
@@ -521,6 +539,11 @@ describe("a damaged save is corrupt", () => {
       "roots over their limit",
       { _tag: "RootCount", count: SAVE_ROOT_LIMIT + 1 },
       /^1025 roots exceed the limit of 1024$/,
+    ],
+    [
+      "a store ending immediately after the inventory class name",
+      { _tag: "MissingItemCount" },
+      /^the inventory header runs past its stream$/,
     ],
     [
       "an item count larger than the bytes left",

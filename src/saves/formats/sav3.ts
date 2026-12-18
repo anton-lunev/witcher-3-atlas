@@ -558,40 +558,26 @@ interface EntityInventory {
   readonly equipped: ReadonlyArray<EquippedCopy>;
 }
 
-// An entity store: `SS`, u32 size, `SXAP` and three u32, records (BLCK, AVAL, PORP), then a u16
-// name (None in older saves, `breathing` in game version 29), then the entity's components.
-// Returns where the components start.
-function entityComponents(tree: SaveTree, stream: number, end: number): number {
-  const reader: SaveReader = tree.reader;
-  if (reader.u32(stream + 2) !== end - stream - 6)
-    reader.fail("an entity stream's size disagrees with the index", stream);
-  reader.expect(stream + 6, "SXAP");
-  for (let at = stream + 22; ;) {
-    if (at + 2 > end) reader.fail("an entity's records have no end", at);
-    let size = 0;
-    if (reader.is(at, "BLCK")) size = 10 + reader.u32(at + 6);
-    else if (reader.is(at, "AVAL") || reader.is(at, "PORP")) size = 12 + reader.u32(at + 8);
-    else {
-      if (reader.u16(at) !== 0) tree.nameAt(at);
-      return at + 2;
-    }
-    if (at + size > end) reader.fail("an entity record runs past its stream", at);
-    at += size;
-  }
-}
-
-// Where the inventory's item count is, or undefined without one. A store that fails a check
-// before the inventory is found costs the inventory, not the save (docs/data-sources.md, Save
-// files, Checks).
+// Only the single-component layout is known. Recovery ends at the inventory class name.
 function findInventory(tree: SaveTree, stream: number, end: number): number | undefined {
-  try {
-    const start = entityComponents(tree, stream, end);
-    if (start + 11 > end || tree.reader.u8(start) === 0) return undefined;
-    return tree.nameAt(start + 5) === "CInventoryComponent" ? start + 9 : undefined;
-  } catch (error) {
-    if (error instanceof CorruptSave) return undefined;
-    throw error;
+  const reader = tree.reader;
+  if (stream + 22 > end || reader.u32(stream + 2) !== end - stream - 6) return undefined;
+  if (!reader.is(stream + 6, "SXAP")) return undefined;
+
+  // The state name, component count, four unknown bytes and class name need nine bytes.
+  let at = stream + 22;
+  while (at + 9 <= end) {
+    let header: number;
+    if (reader.is(at, "BLCK")) header = 10;
+    else if (reader.is(at, "AVAL") || reader.is(at, "PORP")) header = 12;
+    else {
+      if (reader.u16(at) > tree.names.length || reader.u8(at + 2) !== 1) return undefined;
+      return tree.names[reader.u16(at + 7) - 1] === "CInventoryComponent" ? at + 11 : undefined;
+    }
+    if (at + header > end) return undefined;
+    at += header + reader.u32(at + header - 4);
   }
+  return undefined;
 }
 
 // docs/data-sources.md, Save files, Inventory.
@@ -602,6 +588,7 @@ function readItems(
   saveVersion: number,
 ): ReadonlyArray<StoredItem> {
   const reader: SaveReader = tree.reader;
+  if (countAt + 2 > end) reader.fail("the inventory header runs past its stream", countAt - 2);
   const count = reader.u16(countAt);
   const first = countAt + 2;
   // The least an item takes (docs/data-sources.md, Inventory): 28 bytes in version 64, 30 later.
