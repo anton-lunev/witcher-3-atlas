@@ -329,13 +329,11 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
       const labels = new Map(Object.entries(yield* store.labels));
       // Label reads tried in this page that gave no label (truncated, gone, or changed meanwhile).
       const attempted = new Set<string>();
-      // Labels written in this page. A failure stored by an earlier visit is read once more, since
-      // an app update may have fixed the decoder; until then it still shows.
-      const fresh = new Set<string>();
-      const failed = (key: string): boolean => {
-        const read = labels.get(key);
-        return read !== undefined && read._tag !== "Read";
-      };
+      // An app update may have fixed the decoder. Keep the stored failure visible until it does.
+      const staleFailures = new Set<string>();
+      for (const [key, read] of labels) {
+        if (read._tag !== "Read") staleFailures.add(key);
+      }
 
       const emit = (event: SyncEvent) => PubSub.publish(syncs, event);
       const publish = Effect.suspend(() =>
@@ -357,17 +355,23 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           // A missing or half-written file can return. Retire its old label with the replacement.
           const removed = [...labels.keys()].filter((other) => supersedesLabel(file, other));
           yield* store.writeLabels({ [key]: read }, removed);
-          for (const other of removed) labels.delete(other);
+          for (const other of removed) {
+            labels.delete(other);
+            staleFailures.delete(other);
+          }
           labels.set(key, read);
-          fresh.add(key);
+          staleFailures.delete(key);
           yield* publish;
         });
 
       // A truncated save gets no label: it is still being written, and its next size reads again.
       const recordFailure = (file: SaveFileInfo, error: UnsupportedSaveVersion | CorruptSave) =>
-        error._tag === "CorruptSave" && error.truncated
-          ? Effect.sync(() => attempted.add(saveLabelKey(file)))
-          : record(file, readOf(error));
+        Effect.gen(function* () {
+          const key = saveLabelKey(file);
+          if (staleFailures.delete(key)) return;
+          if (error._tag === "CorruptSave" && error.truncated) attempted.add(key);
+          else yield* record(file, readOf(error));
+        });
 
       const withPriority = <A, E>(effect: Effect.Effect<A, E>) =>
         Effect.acquireUseRelease(
@@ -443,15 +447,21 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
 
       const readEntry = (
         folder: FileSystemDirectoryHandle,
-        name: string,
+        entry: SaveFileInfo,
         retry: boolean,
       ): Effect.Effect<
         { readonly file: File; readonly snapshot: SaveSnapshot },
         UnsupportedSaveVersion | CorruptSave | FileGone
       > => {
-        const once = Effect.flatMap(fileOf(folder, name), (file) =>
-          Effect.map(decodeFile(file), (snapshot) => ({ file, snapshot })),
-        );
+        const once = Effect.gen(function* () {
+          const file = yield* fileOf(folder, entry.file);
+          // A replacement belongs to the next scan, even if the observer has yet to fire.
+          if (file.size !== entry.size || file.lastModified !== entry.modified) {
+            return yield* new FileGone();
+          }
+          const snapshot = yield* decodeFile(file);
+          return { file, snapshot };
+        });
         return retry
           ? Effect.retry(once, {
               while: (error) => error._tag === "CorruptSave" && error.truncated,
@@ -493,9 +503,10 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
             }
             // Reported when it was first read; its label still says why.
             const key = saveLabelKey(entry);
-            const reported = failed(key);
-            if (reported && fresh.has(key)) continue;
-            const read = yield* Effect.result(readEntry(folder, entry.file, true));
+            const known = labels.get(key);
+            const reported = known !== undefined && known._tag !== "Read";
+            if (reported && !staleFailures.has(key)) continue;
+            const read = yield* Effect.result(readEntry(folder, entry, !reported));
             if (Result.isFailure(read)) {
               const error = read.failure;
               if (error._tag === "FileGone") continue;
@@ -539,19 +550,25 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           }
         });
 
-      // Newest first, one at a time, each after the syncs and chooses waiting for the decoder.
-      // Unlabelled saves come first, then the stale failures.
+      const nextLabel = () => {
+        let stale: Entry | undefined;
+        for (const entry of entries) {
+          const key = saveLabelKey(entry);
+          if (attempted.has(key)) continue;
+          if (!labels.has(key)) return entry;
+          if (stale === undefined && staleFailures.has(key)) stale = entry;
+        }
+        return stale;
+      };
+
+      // A choose can finish a label while we wait, so pick the next one only once idle.
       const readLabels = (folder: FileSystemDirectoryHandle) =>
         Effect.gen(function* () {
           for (;;) {
-            const keys = entries.map((entry) => [entry, saveLabelKey(entry)] as const);
-            const next = (
-              keys.find(([, key]) => !attempted.has(key) && !labels.has(key)) ??
-              keys.find(([, key]) => !attempted.has(key) && failed(key) && !fresh.has(key))
-            )?.[0];
-            if (next === undefined) return;
             yield* idle;
-            const read = yield* Effect.result(readEntry(folder, next.file, false));
+            const next = nextLabel();
+            if (next === undefined) return;
+            const read = yield* Effect.result(readEntry(folder, next, false));
             if (Result.isSuccess(read)) {
               yield* recordRead(read.success.file, read.success.snapshot);
             } else if (read.failure._tag !== "FileGone") {
@@ -772,7 +789,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
 
       const pinFolderSave = (folder: FileSystemDirectoryHandle, listing: SaveListing) =>
         Effect.gen(function* () {
-          const read = yield* Effect.result(readEntry(folder, listing.file, true));
+          const read = yield* Effect.result(readEntry(folder, listing, true));
           if (Result.isFailure(read)) {
             const error = read.failure;
             if (error._tag === "FileGone") {
@@ -827,7 +844,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           Effect.gen(function* () {
             labels.clear();
             attempted.clear();
-            fresh.clear();
+            staleFailures.clear();
             synced = undefined;
             pinnedPresent = true;
             yield* store.forget;
