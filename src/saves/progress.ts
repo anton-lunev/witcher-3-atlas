@@ -6,7 +6,9 @@ import {
   PlaythroughId,
   QuestId,
   RegionId,
+  type SavePart,
   SaveSnapshot,
+  UnreadPart,
 } from "../data/schema.ts";
 import {
   gwentProgressKey,
@@ -41,6 +43,7 @@ export const SaveLabel = Schema.Struct({
   // Absent for a world the atlas doesn't map.
   region: Schema.optionalKey(RegionId),
   saveVersion: Schema.Literals([64, 66, 68]),
+  unread: Schema.optionalKey(Schema.Array(UnreadPart)),
   imported: Schema.optionalKey(Schema.Literal(true)),
 });
 export type SaveLabel = typeof SaveLabel.Type;
@@ -244,6 +247,7 @@ function completeLabel(
     ...(level === undefined ? {} : { level }),
     ...(region === undefined ? {} : { region }),
     saveVersion: snapshot.saveVersion,
+    ...(snapshot.unread === undefined ? {} : { unread: snapshot.unread }),
   };
 }
 
@@ -400,7 +404,7 @@ export function joinSnapshot(
     ...(tracked === undefined ? {} : { trackedQuest: tracked }),
     knownTags: [...knownTags].sort(),
     journalQuests: [...journalQuests].sort(),
-    untracked: untrackedForJoin(snapshot, index),
+    untracked: untrackedKeys({ snapshot, label: full, entries }, index),
   };
 }
 
@@ -420,19 +424,14 @@ export function recordable(
   const last = recordedBy.get(source);
   if (last?.evidence === evidence) return last.records;
   const untracked = new Set(source.untracked);
-  const { snapshot } = source;
-  const records = (key: string) => {
-    if (!evidence(key) || untracked.has(key)) return false;
-    if (!snapshot?.unread?.length) return true;
-    if (key.startsWith("quest:") || key.startsWith("objective:"))
-      return snapshot.journal !== undefined;
-    if (key.startsWith("gwent:")) return snapshot.gwent !== undefined;
-    if (key.startsWith("feature:"))
-      return key.includes("/W3Herb/")
-        ? snapshot.opened !== undefined
-        : snapshot.known !== undefined;
-    return true;
-  };
+  const unread = unreadParts(source);
+  // An imported backup can retain individual entries from a previous import.
+  const records = (key: string) =>
+    evidence(key) &&
+    !untracked.has(key) &&
+    (unread.size === 0 ||
+      !missingPart(unread, key) ||
+      (source.snapshot === undefined && Object.hasOwn(source.entries, key)));
   recordedBy.set(source, { evidence, records });
   return records;
 }
@@ -477,7 +476,7 @@ export const savedStateOf = (source: SaveSource | undefined, key: string): SaveS
 export const failedOf = (source: SaveSource | undefined, key: string): boolean =>
   savedStateOf(source, key) === "failed";
 
-const decodeLabel = Schema.decodeUnknownOption(SaveLabel);
+export const decodeLabel = Schema.decodeUnknownOption(SaveLabel);
 const encodeLabel = Schema.encodeSync(SaveLabel);
 const playthroughId = Schema.decodeSync(PlaythroughId);
 
@@ -522,20 +521,27 @@ export function splitProgress(incoming: Progress): {
 export const isProgressFileSource = (source: SaveSource): boolean =>
   source.label.file === PROGRESS_FILE_SOURCE;
 
-// "From a progress file": Merge adds to the last such source, Replace starts it afresh. It has no
-// snapshot, so it is never re-joined, and no position.
+// A progress file has no snapshot to re-join. Replace keeps only earlier states at unread keys.
 export function progressFileSource(options: {
   readonly save: Readonly<Record<string, SaveState>>;
   readonly label: unknown;
   readonly previous: SaveSource | undefined;
   readonly replace: boolean;
+  readonly index?: SaveJoinIndex | undefined;
   readonly atlasBuild: string;
   readonly now: number;
 }): SaveSource {
   const { previous } = options;
-  const label = Option.getOrUndefined(decodeLabel(options.label)) ?? previous?.label;
+  const incoming = Option.getOrUndefined(decodeLabel(options.label));
+  const label = incoming ?? previous?.label;
   // Merge keeps the higher state, so an old backup never lowers progress (owner, 2026-12-12, D2).
   const entries: Record<string, SaveState> = options.replace ? {} : { ...previous?.entries };
+  if (options.replace && previous && incoming?.unread?.length) {
+    const preserve = preserveUnread(unreadParts({ label: incoming }), options.index);
+    for (const [key, state] of Object.entries(previous.entries)) {
+      if (preserve(key)) entries[key] = state;
+    }
+  }
   for (const [key, state] of Object.entries(options.save)) {
     const had = entries[key];
     if (had === undefined || RANK[state] > RANK[had]) entries[key] = state;
@@ -543,7 +549,7 @@ export function progressFileSource(options: {
   const journalQuests = Object.keys(entries).flatMap((key) =>
     key.startsWith("quest:") ? [questId(key.slice("quest:".length))] : [],
   );
-  return {
+  const source: SaveSource = {
     version: 1,
     atlasBuild: options.atlasBuild,
     label: {
@@ -554,6 +560,7 @@ export function progressFileSource(options: {
       playthrough: label?.playthrough ?? playthroughId(""),
       ...(label?.level === undefined ? {} : { level: label.level }),
       saveVersion: label?.saveVersion ?? 68,
+      ...(incoming?.unread === undefined ? {} : { unread: incoming.unread }),
       imported: true,
     },
     syncedAt: options.now,
@@ -563,38 +570,62 @@ export function progressFileSource(options: {
     knownTags: [],
     journalQuests: journalQuests.sort(),
   };
+  return options.index ? fillUntracked(source, options.index) : source;
 }
 
-const untrackedKeys = (
-  snapshot: SaveSnapshot | undefined,
-  index: Pick<SaveJoinIndex, "untracked" | "factOnly">,
-) =>
-  snapshot !== undefined && snapshot.facts === undefined
-    ? [...index.untracked, ...index.factOnly].sort()
-    : [...index.untracked].sort();
+export const unreadParts = ({ snapshot, label }: Pick<SaveSource, "snapshot" | "label">) =>
+  new Set((snapshot?.unread ?? label.unread)?.map(({ part }) => part));
 
-function untrackedForJoin(snapshot: SaveSnapshot, index: SaveJoinIndex) {
-  const keys = untrackedKeys(snapshot, index);
-  if (snapshot.known !== undefined && snapshot.opened !== undefined) return keys;
-  const untracked = new Set(keys);
-  // A container may still have evidence from a pin, its IdTag or a fact.
-  const pins = new Set<string>();
-  for (const group of index.featuresByTag.values()) {
-    for (const { key } of group) if (key.startsWith("container:")) pins.add(key);
+function missingPart(unread: ReadonlySet<SavePart>, key: string) {
+  if (key.startsWith("quest:") || key.startsWith("objective:")) return unread.has("journal");
+  if (key.startsWith("gwent:")) return unread.has("gwent");
+  return (
+    key.startsWith("feature:") && unread.has(key.includes("/W3Herb/") ? "containers" : "mapPins")
+  );
+}
+
+type ContainerIndex = Pick<SaveJoinIndex, "featuresByTag" | "containersByTag" | "containersByFact">;
+
+function missingContainers(unread: ReadonlySet<SavePart>, index: ContainerIndex) {
+  const keys = new Set<string>();
+  if (unread.has("mapPins")) {
+    for (const group of index.featuresByTag.values()) {
+      for (const { key } of group) if (key.startsWith("container:")) keys.add(key);
+    }
   }
-  const tags = new Set(index.containersByTag.values());
-  if (snapshot.known === undefined) for (const key of pins) untracked.add(key);
-  if (snapshot.opened === undefined) for (const key of tags) untracked.add(key);
-  if (snapshot.known !== undefined) for (const key of pins) untracked.delete(key);
-  if (snapshot.opened !== undefined) for (const key of tags) untracked.delete(key);
-  if (snapshot.facts !== undefined)
-    for (const key of index.containersByFact.values()) untracked.delete(key);
+  if (unread.has("containers")) for (const key of index.containersByTag.values()) keys.add(key);
+  if (unread.has("facts")) for (const key of index.containersByFact.values()) keys.add(key);
+  return keys;
+}
+
+export function preserveUnread(unread: ReadonlySet<SavePart>, index: SaveJoinIndex | undefined) {
+  const containers = index && missingContainers(unread, index);
+  return (key: string) =>
+    index?.evidence(key) !== false && (missingPart(unread, key) || containers?.has(key) === true);
+}
+
+type TrackingIndex = ContainerIndex & Pick<SaveJoinIndex, "untracked" | "factOnly">;
+function untrackedKeys(
+  source: Pick<SaveSource, "snapshot" | "label" | "entries">,
+  index: TrackingIndex,
+) {
+  const { snapshot, entries } = source;
+  const untracked = new Set(index.untracked);
+  if (snapshot !== undefined && snapshot.facts === undefined)
+    for (const key of index.factOnly) untracked.add(key);
+  const unread = unreadParts(source);
+  if (unread.size > 0) {
+    // Another part can prove a container was opened. Silence cannot rule it out.
+    for (const key of missingContainers(unread, index)) {
+      if (entries[key] !== "completed" && entries[key] !== "discovered") untracked.add(key);
+    }
+  }
   return [...untracked].sort();
 }
 
 // A source stored before 2026-12-12, or made from a progress file, gets the build's untracked keys
 // from the join index (the re-join step).
-export const fillUntracked = (
-  source: SaveSource,
-  index: Pick<SaveJoinIndex, "untracked" | "factOnly">,
-): SaveSource => ({ ...source, untracked: untrackedKeys(source.snapshot, index) });
+export const fillUntracked = (source: SaveSource, index: TrackingIndex): SaveSource => ({
+  ...source,
+  untracked: untrackedKeys(source, index),
+});

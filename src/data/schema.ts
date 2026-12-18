@@ -2284,6 +2284,7 @@ export const SaveSnapshot = Schema.Struct({
   Schema.makeFilter((snapshot) => {
     const unread = new Set(snapshot.unread?.map(({ part }) => part));
     if (unread.size !== (snapshot.unread?.length ?? 0)) return "duplicate unread part";
+    if (snapshot.saveVersion === 64 && unread.has("facts")) return "version 64 skips facts";
     for (const [part, fields] of requiredParts) {
       for (const field of fields) {
         if ((snapshot[field] === undefined) !== unread.has(part)) {

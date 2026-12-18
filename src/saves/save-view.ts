@@ -8,7 +8,13 @@ import type { Filters } from "../state/preferences.ts";
 import { questProgressKey } from "../state/progress-model.ts";
 import { knownEntries, saveBestiaryOf } from "./bestiary.ts";
 import { type Owned, nameIndex, ownedItemsOf, ownedNamesOf, shownSaveOf } from "./owned.ts";
-import { ACTIVITY_PIN_TYPES, recordable, type SaveSource, type SaveState } from "./progress.ts";
+import {
+  ACTIVITY_PIN_TYPES,
+  recordable,
+  type SaveSource,
+  type SaveState,
+  unreadParts,
+} from "./progress.ts";
 import { saveChoiceAtom, saveSourceAtom } from "./save-store.ts";
 
 // The chosen save while one is shown; undefined in "Manual marks only" and before any import.
@@ -130,9 +136,9 @@ export const saveKnowsOf = (
   filters: Pick<Filters, "onlyKnown">,
 ): SaveKnows | undefined => {
   if (source === undefined || filters.onlyKnown !== true) return undefined;
-  const tags = source.snapshot && !source.snapshot.known ? undefined : new Set(source.knownTags);
-  const quests =
-    source.snapshot && !source.snapshot.journal ? undefined : new Set<string>(source.journalQuests);
+  const unread = unreadParts(source);
+  const tags = unread.has("mapPins") ? undefined : new Set(source.knownTags);
+  const quests = unread.has("journal") ? undefined : new Set<string>(source.journalQuests);
   return {
     pin: ({ pinType, sourceTag }) =>
       tags === undefined || !ACTIVITY_PIN_TYPES.has(pinType) || tags.has(sourceTag),

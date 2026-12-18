@@ -258,6 +258,15 @@ test("large saves give the same progress even if the worker fails or is blocked"
   const result = await Effect.runPromise(joinSave(snapshot, label, index, "test", 3));
   expect(result.entries["container:chest"]).toBe("completed");
   expect(result).toEqual(joinSnapshot(snapshot, label, index, "test", 3));
+  const { journal: _, ...rest } = snapshot;
+  const partial = {
+    ...rest,
+    unread: [{ part: "journal", reason: "damaged" }] as const,
+    facts: Array<string>(8192).fill("chest_opened"),
+  };
+  expect(await Effect.runPromise(joinSave(partial, label, index, "test", 3))).toEqual(
+    joinSnapshot(partial, label, index, "test", 3),
+  );
   const broken = URL.createObjectURL(
     new Blob(["throw Error('load failed')"], { type: "text/javascript" }),
   );

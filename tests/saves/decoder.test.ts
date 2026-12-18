@@ -200,6 +200,13 @@ test("missing universe loses only the parts that depend on it", () => {
 
 test("old snapshots need no unread list, but missing required parts must be listed", () => {
   expect(Schema.decodeUnknownSync(SaveSnapshot)(SNAPSHOT)).toStrictEqual(SNAPSHOT);
+  expect(
+    Schema.is(SaveSnapshot)({
+      ...SNAPSHOT,
+      saveVersion: 64,
+      unread: [{ part: "facts", reason: "damaged" }],
+    }),
+  ).toBe(false);
   const { known: _, ...partial } = SNAPSHOT;
   expect(Schema.is(SaveSnapshot)(partial)).toBe(false);
   expect(
