@@ -844,6 +844,40 @@ test("the bridge identifies unknown save progress separately from an editable ma
     .not.toBeChecked();
 });
 
+test("the bridge names editable quest, objective and card marks when their save parts are unknown", async () => {
+  await resetSaves();
+  onTestFinished(clearSaves);
+  serve(CATALOG_FILES);
+  await storeSave(
+    saveSource(
+      {},
+      {
+        unread: [
+          { part: "journal", reason: "damaged" },
+          { part: "gwent", reason: "damaged" },
+        ],
+      },
+    ),
+  );
+  await openRegion("/fixture-land");
+  const mark = async (name: string) => {
+    const label = fill(en.save.unknownMark, { label: name });
+    const checkbox = page.getByRole("checkbox", { name: label, exact: true });
+    await expect.element(checkbox).toBeEnabled();
+    expectNames(label);
+    await act({ ref: label, action: "setChecked", args: [true] });
+    await expect.element(checkbox).toBeChecked();
+  };
+  await showTab("quests");
+  await mark(fill(en.progress.markQuest, { name: "The Fixture Errand" }));
+  await press("The Fixture Errand");
+  await mark(
+    fill(en.progress.markObjective, { name: "Read the notice at the crossing.", number: 1 }),
+  );
+  await showTab("gwent");
+  await mark(fill(en.gwent.checklist.owned, { name: "Fixture Lute Card" }));
+});
+
 test("an agent reconnects a save folder that needs permission again", async () => {
   await resetSaves();
   await Effect.runPromise(writeSaveSource(saveSource()));

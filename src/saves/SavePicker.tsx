@@ -156,7 +156,10 @@ function useSaveOptions(): {
       options: [
         {
           value,
-          label: [gone, t("save.goneFromFolder")].filter((part) => part !== undefined).join(" · "),
+          label: optionName(
+            [gone, t("save.goneFromFolder")].filter((part) => part !== undefined).join(" · "),
+            gone === undefined ? undefined : source?.label,
+          ),
           disabled: true,
         },
       ],

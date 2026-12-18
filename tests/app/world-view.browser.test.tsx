@@ -575,6 +575,26 @@ test("the start page shows the game's completion and each region's in its card, 
     .toEqual([HOVER_MANIFEST]);
 });
 
+test("the world card announces an unread journal and counts only readable places", async () => {
+  onTestFinished(clearSaves);
+  await storeSave(
+    saveSource(
+      { entries: { "feature:fixture-land/RoadSign/sign-a": "discovered" } },
+      { unread: [{ part: "journal", reason: "damaged" }] },
+    ),
+  );
+  await openHome(COMPLETED);
+  await userEvent.hover(regions().getByRole("link", { name: "Fixture Coast" }));
+  await expect
+    .element(page.getByRole("status"))
+    .toHaveTextContent(
+      "Fixture Coast: places 1 of 3 found, quests Progress unknown, completion 33%",
+    );
+  await expect
+    .poll(valueOf(en.completion.gameMeter))
+    .toBe(fill(en.completion.figure, { found: 1, total: 3, percent: "33%" }));
+});
+
 test("the world card announces unknown progress when every counted part is unread", async () => {
   onTestFinished(clearSaves);
   await storeSave(

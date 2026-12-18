@@ -88,7 +88,7 @@ export function DiagramLine(props: {
   const { t } = useTranslation();
   const { diagram, name } = props;
   const { line: ownedLine } = useOwnedBadges();
-  const mark = ownedLine(props.owned);
+  const mark = ownedLine(props.owned, diagram.category);
   const named = diagram.nameStringId;
   const label = t("items.craftedFromItem", { name: name ?? t("items.unnamed") });
   const content = (

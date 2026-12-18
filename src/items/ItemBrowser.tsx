@@ -361,7 +361,7 @@ function ItemResults(
                   name={row.row.name}
                   rowName={named.of(row.row.entry.nameStringId)}
                   words={words}
-                  badges={badges(names?.get(row.row.entry.nameStringId))}
+                  badges={badges(names?.get(row.row.entry.nameStringId), row.row.entry.category)}
                   current={row.row.entry.nameStringId === chosen}
                   onChoose={props.onChoose}
                 >
@@ -456,7 +456,7 @@ function Row(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { item, name } = props.row;
-  const badges = useOwnedBadges().badges(props.owned);
+  const badges = useOwnedBadges().badges(props.owned, item.category);
   const required = props.gear?.required;
   const facts = [
     levelText(

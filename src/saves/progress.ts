@@ -429,11 +429,11 @@ function trackingOf(source: SaveSource, evidence: (key: string) => boolean) {
   const untracked = new Set(source.untracked);
   const unread = unreadParts(source);
   const containers = new Set(source.unreadContainers);
-  // An imported backup can retain individual entries from a previous import.
+  // A retained active quest or known pin cannot disprove a manual mark on an unread part.
   const missing = (key: string) =>
     containers.has(key) ||
     (missingPart(unread, key) &&
-      (source.snapshot !== undefined || !Object.hasOwn(source.entries, key)));
+      (source.snapshot !== undefined || !confirmsFind(source.entries[key])));
   const records = (key: string) =>
     evidence(key) && !untracked.has(key) && (unread.size === 0 || !missing(key));
   const partial =
@@ -584,7 +584,6 @@ export function progressFileSource(options: {
     syncedAt: options.now,
     entries,
     unmatched: { quests: 0, objectives: 0, pins: 0, containers: 0 },
-    player: { x: 0, y: 0, z: 0, yaw: 0 },
     knownTags: [],
     journalQuests: journalQuests.sort(),
   };
@@ -626,6 +625,9 @@ export const needsContainerKeys = (unread: ReadonlySet<SavePart>) =>
   unread.has("containers") || unread.has("mapPins") || unread.has("facts");
 
 type TrackingIndex = ContainerIndex & Pick<SaveJoinIndex, "untracked" | "factOnly">;
+const confirmsFind = (state: SaveState | undefined) =>
+  state === "completed" || state === "discovered" || state === "failed";
+
 function trackingKeys(
   source: Pick<SaveSource, "snapshot" | "label" | "entries">,
   index: TrackingIndex,
@@ -639,7 +641,7 @@ function trackingKeys(
   if (!needsContainerKeys(unread)) return keys;
   // Another part can prove a container was opened. Silence cannot rule it out.
   const unreadContainers = [...missingContainers(unread, index)]
-    .filter((key) => entries[key] !== "completed" && entries[key] !== "discovered")
+    .filter((key) => !confirmsFind(entries[key]))
     .sort();
   return { ...keys, unreadContainers };
 }

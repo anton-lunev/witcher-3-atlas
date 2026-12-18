@@ -53,7 +53,7 @@ export const merchantCounts = memoize((file: MerchantsFile) =>
     // Only merchants the map can place, so the badge counts the pins the map draws.
     for (const merchant of file.merchants) {
       if (merchantPosition(merchant.location) === undefined) continue;
-      tally(counts, merchant.pinType, found(progress, featureProgressKey(merchant.id)));
+      tally(counts, merchant.pinType, progressOf(progress, featureProgressKey(merchant.id)));
     }
     return counts;
   }),

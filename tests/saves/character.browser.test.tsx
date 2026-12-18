@@ -138,7 +138,9 @@ test("an unread inventory says unknown in Character and on items, even with a le
   await dialog().getByRole("button", { name: en.progress.closeLabel, exact: true }).click();
   await page.getByRole("tab", { name: en.items.browse.tab }).click();
   await expect.element(itemRow("Fixture Sword")).toHaveAccessibleDescription("Inventory unknown");
-  await expect.element(itemRow("Fixture Coin")).toHaveAccessibleDescription(/Learned/u);
+  await expect
+    .element(itemRow("Fixture Coin"))
+    .toHaveAccessibleDescription("Inventory unknown · Learned");
   await expect.element(owned()).not.toBeInTheDocument();
 });
 

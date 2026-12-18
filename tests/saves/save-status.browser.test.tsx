@@ -286,6 +286,35 @@ test("a partially read save can be chosen and explains its missing inventory in 
   }
 });
 
+test("the status formats a list and counts unread parts in English and Russian", async () => {
+  const unread = (["journal", "mapPins", "recipes", "facts", "inventory"] as const).map((part) => ({
+    part,
+    reason: "damaged" as const,
+  }));
+  await Effect.runPromise(writeSaveSource(saveSource({}, { unread })));
+  await open("/fixture-land", folderStub({ _tag: "Unlinked" }));
+  await openSettings();
+  await expect
+    .element(
+      settings().getByText(
+        "The atlas couldn’t read 5 parts of your save (the journal, the map pins, the learned recipes, the game facts, and the inventory) because the data is damaged.",
+      ),
+    )
+    .toBeVisible();
+  try {
+    await i18n.changeLanguage("ru");
+    await expect
+      .element(page.getByText(/5 разделов сохранения .*игровых фактов и инвентаря/u))
+      .toBeVisible();
+    await Effect.runPromise(writeSaveSource(saveSource({}, { unread: unread.slice(0, 2) })));
+    await expect
+      .element(page.getByText(/2 раздела сохранения .*журнала и меток на карте/u))
+      .toBeVisible();
+  } finally {
+    await i18n.changeLanguage("en");
+  }
+});
+
 test("the status groups unread parts by reason and disappears in manual mode", async () => {
   await Effect.runPromise(
     writeSaveSource(
@@ -1067,6 +1096,24 @@ test.each([en.progress.merge, en.progress.replace])(
       .toEqual(
         action === en.progress.replace ? { [quest]: FOUND } : { [quest]: FOUND, [crossing]: FOUND },
       );
+  },
+);
+
+test.each([en.progress.merge, en.progress.replace])(
+  "%s retains unread parts even when the exported save has no entries",
+  async (action) => {
+    const unread = [{ part: "journal", reason: "damaged" }] as const;
+    const partial = saveSource({}, { unread });
+    await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
+    await openSettings();
+    await chooseProgress(
+      JSON.stringify(progressFileOf({ version: 1, entries: {} }, partial, "fixture")),
+    );
+    await settings().getByRole("button", { name: action, exact: true }).click();
+    await expect
+      .poll(async () => (await Effect.runPromise(readSaveSource))?.label.unread)
+      .toEqual(unread);
+    await expect.element(settings().getByText(/except the journal/u)).toBeVisible();
   },
 );
 

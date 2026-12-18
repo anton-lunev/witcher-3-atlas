@@ -360,7 +360,7 @@ export function SearchBox({
       optionLabel: labelOf(row),
       mark:
         group === "items" && row.target.kind === "item"
-          ? ownedLine(owned.get(row.target.name))
+          ? ownedLine(owned.get(row.target.name), file?.items[row.target.item]?.category)
           : undefined,
       iconSrc: iconSrc(row.icon, symbolFiles, ratio),
     }));

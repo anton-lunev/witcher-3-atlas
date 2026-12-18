@@ -29,10 +29,20 @@ function ownedWords(owned: Owned | undefined, t: T, language: string): Array<str
 
 export function useOwnedBadges() {
   const { t, i18n } = useTranslation();
-  const unknown = useAtomValue(unreadPartsAtom, (parts) => parts.has("inventory"));
-  const badges = (owned: Owned | undefined) =>
-    unknown && owned === undefined
-      ? [t("save.inventoryUnknown")]
-      : ownedWords(owned, t, i18n.language);
-  return { badges, line: (owned: Owned | undefined) => badges(owned).join(" · ") || undefined };
+  const unread = useAtomValue(unreadPartsAtom);
+  const badges = (owned: Owned | undefined, category?: string) => {
+    const words = ownedWords(owned, t, i18n.language);
+    if (unread.has("inventory")) words.unshift(t("save.inventoryUnknown"));
+    if (
+      unread.has("recipes") &&
+      (category === "crafting_schematic" || category === "alchemy_recipe")
+    )
+      words.push(t("save.recipesUnknown"));
+    return words;
+  };
+  return {
+    badges,
+    line: (owned: Owned | undefined, category?: string) =>
+      badges(owned, category).join(" · ") || undefined,
+  };
 }

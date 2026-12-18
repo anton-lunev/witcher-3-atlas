@@ -1820,7 +1820,7 @@ function RegionPage(): ReactNode {
       <>
         {setGiven.length === 0 ? null : (
           <Suspense fallback={null}>
-            <LazySetItemsNote given={setGiven} strings={strings} />
+            <LazySetItemsNote given={setGiven} strings={strings} file={searchFile} />
           </Suspense>
         )}
         {cardKinds.length === 0 || itemName === undefined ? null : (

@@ -200,6 +200,46 @@ test("an export with an unread journal keeps manual quest marks visible on impor
   );
 });
 
+test.each([true, false])(
+  "earlier active states cannot hide manual marks on unread parts (replace %s)",
+  (replace) => {
+    const index = joinIndex();
+    const previous = join();
+    const {
+      journal: _,
+      known: _known,
+      disabled: _disabled,
+      discovered: _discovered,
+      ...rest
+    } = snapshot();
+    const partial = join({
+      ...rest,
+      unread: [
+        { part: "journal", reason: "damaged" },
+        { part: "mapPins", reason: "damaged" },
+      ],
+    });
+    const manual = progress({ "objective:Q/O1": MARK, "feature:land/BanditCamp/camp": MARK });
+    const file = progressFileOf(manual, partial, "build-1");
+    const imported = progressFileSource({
+      save: splitProgress(file).save,
+      label: file.save,
+      previous,
+      replace,
+      index,
+      atlasBuild: file.atlasBuild,
+      now: 1,
+    });
+    const shown = showProgress(manual, imported, latest, index.evidence);
+    for (const key of Object.keys(manual.entries)) {
+      expect(imported.entries[key]).toBe(previous.entries[key]);
+      expect(shown.entries[key]).toEqual(MARK);
+    }
+    expect(found(shown, "quest:Q")).toBe(true);
+    expect(found(shown, "feature:land/RoadSign/crossing")).toBe(true);
+  },
+);
+
 test("manual marks hide learned recipes even when a save is available", () => {
   const source = join(snapshot({ knownRecipes: ["Fixture boots schematic"] }));
   expect(ownedItemsOf(shownSaveOf(source, latest)?.snapshot).size).toBe(1);

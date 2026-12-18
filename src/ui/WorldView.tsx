@@ -78,7 +78,7 @@ interface Shown {
   readonly name: string;
 }
 // A row of the card: undefined while its file loads, null when the region has none.
-type Row = Tally | null | undefined;
+type Row = Tally | "unknown" | null | undefined;
 interface Summary {
   readonly places: Row;
   readonly quests: Row;
@@ -613,15 +613,19 @@ function useSummary(hub: WorldHub | undefined, completion: WorldCompletion): Sum
   if (completion.status === "ready") {
     const groups = completion.tallies.get(region) ?? [];
     // An unknown found count shows the total alone, as a count with nothing found does.
-    const row = (only: ReadonlyArray<CompletionGroup>): Tally => {
+    const original = completion.totals.regions.find((each) => each.region === region)?.groups;
+    const row = (only: ReadonlyArray<CompletionGroup>): Row => {
       const { total, found } = sumTallies(groups, only);
+      if (total === 0) {
+        return original?.some((each) => only.includes(each.group) && each.total > 0)
+          ? "unknown"
+          : null;
+      }
       return { total, found: found ?? 0 };
     };
-    const placeTally = row(PIN_GROUPS);
-    const questTally = row(QUEST_GROUPS);
     return {
-      places: progress.unknown && placeTally.total === 0 ? null : placeTally,
-      quests: questTally.total === 0 ? null : questTally,
+      places: row(PIN_GROUPS),
+      quests: row(QUEST_GROUPS),
       completion: sumTallies(groups),
     };
   }
@@ -634,14 +638,14 @@ function useSummary(hub: WorldHub | undefined, completion: WorldCompletion): Sum
   const countedQuests = questsFile === undefined ? undefined : questsTally(questsFile, progress);
   return {
     places: rowOf(
-      totals?.places,
+      totals?.places ?? featuresFile?.features.length,
       placesWanted,
       features,
       placesFile,
       progress.unknown !== undefined,
     ),
     quests: rowOf(
-      totals?.quests,
+      totals?.quests ?? questsFile?.quests.length,
       questsWanted,
       quests,
       countedQuests,
@@ -658,7 +662,7 @@ function rowOf(
   counted: Tally | undefined,
   partial: boolean,
 ): Row {
-  if (counted !== undefined) return partial && counted.total === 0 ? null : counted;
+  if (counted !== undefined) return partial && counted.total === 0 && total ? "unknown" : counted;
   if (total !== undefined && !partial) return { total, found: 0 };
   return wanted && !AsyncResult.isFailure(result) ? undefined : null;
 }
@@ -675,13 +679,23 @@ const tallyText = (t: Translate, language: string, tally: Tally): string =>
       });
 
 const unknownSummary = (summary: Summary) =>
-  summary.places === null && summary.quests === null && summary.completion?.total === 0;
+  (summary.places === "unknown" || summary.quests === "unknown") &&
+  [summary.places, summary.quests].every((row) => row === null || row === "unknown") &&
+  !summary.completion?.total;
+
+const rowText = (t: Translate, language: string, row: Row): string => {
+  if (row === "unknown") return t("save.unknownProgress");
+  if (row === null) return "";
+  return row === undefined ? t("loading") : tallyText(t, language, row);
+};
 
 function announcement(t: Translate, language: string, name: string, summary: Summary): string {
   if (unknownSummary(summary)) return t("save.unknownMark", { label: name });
-  const text = (row: Row): string =>
-    row === null ? "" : row === undefined ? t("loading") : tallyText(t, language, row);
-  const counts = { name, places: text(summary.places), quests: text(summary.quests) };
+  const counts = {
+    name,
+    places: rowText(t, language, summary.places),
+    quests: rowText(t, language, summary.quests),
+  };
   const share = summary.completion;
   if (share === null || share?.total === 0) return t("home.card.announcement", counts);
   return t("home.card.announcementCompletion", {
@@ -706,10 +720,11 @@ function RegionCard(props: {
   readonly summary: Summary | undefined;
 }): ReactNode {
   const { t, i18n } = useTranslation();
+  const unknown = props.summary && unknownSummary(props.summary);
   const rows = [
     { key: "places", label: t("home.card.places"), row: props.summary?.places },
     { key: "quests", label: t("home.card.quests"), row: props.summary?.quests },
-  ].filter(({ row }) => row !== null);
+  ].filter(({ row }) => !unknown && row !== null);
   return (
     <div className={`${PANEL_GLASS} w-72 max-w-[calc(100vw-2*--spacing(2.5))] pb-3`}>
       <p className="px-3.5 pt-2.25 text-center leading-w3-card! text-w3-title w3-type-title">
@@ -722,7 +737,7 @@ function RegionCard(props: {
           })}
         </p>
       )}
-      {props.summary && unknownSummary(props.summary) ? (
+      {unknown ? (
         <p className="mt-2 text-center text-w3-title w3-type-counter">
           {t("save.unknownProgress")}
         </p>
@@ -732,7 +747,7 @@ function RegionCard(props: {
           <div key={key} className="contents">
             <dt className="text-w3-body w3-type-body">{label}</dt>
             <dd className="text-right text-w3-title tabular-nums w3-type-body">
-              {row === undefined || row === null ? t("loading") : tallyText(t, i18n.language, row)}
+              {rowText(t, i18n.language, row)}
             </dd>
           </div>
         ))}

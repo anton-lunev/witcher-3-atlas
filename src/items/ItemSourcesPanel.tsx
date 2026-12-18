@@ -34,7 +34,7 @@ import {
   sourceRegions,
   sourceStatus,
 } from "./SourceRegions.tsx";
-import { type ItemSources, regionTotals } from "./sources.ts";
+import { type ItemSources, itemsByName, regionTotals } from "./sources.ts";
 import { type ItemCatalogState, useItemCatalog } from "./useItemCatalog.ts";
 
 function ItemComparison(props: {
@@ -163,7 +163,7 @@ export function ItemSourcesPanel(
   const given = (how: "sold" | "found" | "may" | "picked") =>
     totals.some((total) => total[how] > 0);
   const baseName = namedItemText(strings, found?.ngPlusOf);
-  const listing = file?.items.find((item) => item.nameStringId === props.name);
+  const listing = file && itemsByName(file.items).get(props.name);
   const category = entry?.category ?? listing?.category;
   const { line: ownedLine } = useOwnedBadges();
   const ownedNames = useAtomValue(ownedNamesAtom);
@@ -176,7 +176,7 @@ export function ItemSourcesPanel(
           strings,
         ).of(props.name).names
       : [props.name];
-  const owned = ownedLine(ownedOfNames(ownedNames, names));
+  const owned = ownedLine(ownedOfNames(ownedNames, names), category);
 
   function status(): string | undefined {
     if (state._tag === "loading") return t("items.loading");

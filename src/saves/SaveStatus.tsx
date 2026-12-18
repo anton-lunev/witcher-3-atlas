@@ -187,9 +187,11 @@ function partialStatus(unread: ReadonlyArray<UnreadPart>, t: TFunction, language
   const newer = list("newerGame");
   const damaged = list("damaged");
   if (newer && damaged) return t("save.partialMixed", { newer, damaged });
-  if (newer) return t("save.partialNewer", { parts: newer });
-  if (damaged) return t("save.partialDamaged", { parts: damaged });
-  return undefined;
+  const count = unread.length;
+  const number = formatNumber(count, language);
+  return newer
+    ? t("save.partialNewer", { count, number, parts: newer })
+    : t("save.partialDamaged", { count, number, parts: damaged });
 }
 
 // "Your save", below Import in Progress settings (docs/ui.md 6.24).

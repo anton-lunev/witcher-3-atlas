@@ -1050,9 +1050,11 @@ export default interface Resources {
         "recipes": "the learned recipes",
         "trackedQuest": "the tracked quest"
       },
-      "partialDamaged": "Read from your save, except {{parts}} — damaged data.",
+      "partialDamaged_one": "Read from your save, except {{parts}} — damaged data.",
+      "partialDamaged_other": "The atlas couldn’t read {{number}} parts of your save ({{parts}}) because the data is damaged.",
       "partialMixed": "Couldn’t read {{newer}} because the save is from a newer game version. The data for {{damaged}} is damaged.",
-      "partialNewer": "Read from your save, except {{parts}} — saved by a newer game version.",
+      "partialNewer_one": "Read from your save, except {{parts}} — saved by a newer game version.",
+      "partialNewer_other": "The atlas couldn’t read {{number}} parts of your save ({{parts}}) because it came from a newer game version.",
       "partialOption": "{{name}} · Partially read",
       "picker": "Choose save",
       "pickerCompact": "Choose save (compact)",
