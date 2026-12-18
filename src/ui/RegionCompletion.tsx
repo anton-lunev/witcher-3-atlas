@@ -63,13 +63,9 @@ function useRegionTallies(props: RegionProps) {
   return overall.total === 0 ? undefined : { tallies, overall };
 }
 
-// The region's figure; resting on it, focusing it from the keyboard or tapping it shows the
-// breakdown by category in a card (docs/ui.md section 6.21).
 export function RegionCompletion(props: RegionProps): ReactNode {
   const { t, i18n } = useTranslation();
   const completion = useRegionTallies(props);
-  const [open, setOpen] = useState<false | "preview" | "press">(false);
-  const card = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   // The card spans the tab's top row, completion and View, on the panel's content edges.
   const [anchor] = useState(() => ({
@@ -77,8 +73,6 @@ export function RegionCompletion(props: RegionProps): ReactNode {
       (line.current?.parentElement?.parentElement ?? line.current)?.getBoundingClientRect() ??
       new DOMRect(),
   }));
-  // Closing a card that holds focus hands it back to the row; that is not a new visit.
-  const returning = useRef(false);
   if (completion === undefined) return null;
   const names: Readonly<Record<CompletionGroup, string>> = {
     general: t("filters.group.travel"),
@@ -95,27 +89,7 @@ export function RegionCompletion(props: RegionProps): ReactNode {
     merchants: t("catalog.merchants"),
   };
   return (
-    <Popover
-      open={open !== false}
-      openOnHover
-      delay={CARD_DELAY}
-      closeDelay={CARD_CLOSE_DELAY}
-      onOpenChange={(next, details) => {
-        // A press on the previewed row keeps the card, as on an item row.
-        if (!next && open === "preview" && details.reason === "trigger-press") {
-          details.cancel();
-          setOpen("press");
-          return;
-        }
-        if (!next) {
-          returning.current =
-            details.reason !== "outside-press" &&
-            details.reason !== "focus-out" &&
-            card.current?.contains(document.activeElement) === true;
-        }
-        setOpen(next && (details.reason === "trigger-hover" ? "preview" : "press"));
-      }}
-    >
+    <Popover openOnHover delay={CARD_DELAY} closeDelay={CARD_CLOSE_DELAY}>
       <div ref={line} className="relative">
         <CompletionMeter
           label={t("completion.region")}
@@ -129,15 +103,9 @@ export function RegionCompletion(props: RegionProps): ReactNode {
           aria-label={t("completion.details")}
           // The row's height, as View beside it, so touch has its 44 px (docs/ui.md section 6.21).
           className="absolute inset-x-0 top-1/2 min-h-10 -translate-y-1/2 cursor-default pointer-coarse:min-h-11"
-          onFocus={(event) => {
-            const back = returning.current;
-            returning.current = false;
-            if (!open && !back && event.currentTarget.matches(":focus-visible")) setOpen("preview");
-          }}
         />
       </div>
       <PopoverContent
-        ref={card}
         // In the page's top layer its glass blurs what is under it; inside the panel it would not.
         container={document.body}
         anchor={anchor}
@@ -145,18 +113,16 @@ export function RegionCompletion(props: RegionProps): ReactNode {
         align="start"
         sideOffset={4}
         collisionPadding={8}
-        {...(open === "preview" ? { initialFocus: "none", finalFocus: "none" } : {})}
         className={popupSurface({
           fill: "glass",
-          fit: "content",
           className:
-            "pointer-events-auto z-50 grid w-(--anchor-width) max-w-(--available-width) gap-1",
+            "pointer-events-auto z-50 grid w-(--anchor-width) max-w-(--available-width) gap-1 border border-w3-control-edge w3-scroll *:mx-0.75",
         })}
       >
-        <PopoverTitle className="px-1 pt-1 text-w3-body w3-type-counter">
+        <PopoverTitle className="pt-1 text-w3-body w3-type-counter">
           {t("completion.details")}
         </PopoverTitle>
-        <dl className="grid grid-cols-1 gap-x-4 gap-y-0.5 px-1 pb-1 lg:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-w3-tools pb-1 lg:grid-cols-2">
           {completion.tallies.map(({ group, total, found }) => (
             <div key={group} className="flex items-baseline gap-2 w3-type-counter">
               <dt className="min-w-0 text-w3-body">{names[group]}</dt>
