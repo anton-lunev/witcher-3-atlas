@@ -54,6 +54,7 @@ import {
   expectNames,
   filterAction,
   setHideCounts,
+  setViewOption,
   act,
   press,
   showView,
@@ -589,10 +590,10 @@ test("an agent turns Group nearby pins off and on", async () => {
   await showView();
   const groupPins = page.getByRole("checkbox", { name: en.filters.groupPins });
   await expect.element(groupPins).toBeChecked();
-  await act({ ref: en.filters.groupPins, action: "setChecked", args: [false] });
+  await setViewOption(en.filters.groupPins, false);
   await expect.element(groupPins).not.toBeChecked();
   expect(localStorage.getItem("atlas.groupPins")).toBe("false");
-  await act({ ref: en.filters.groupPins, action: "setChecked", args: [true] });
+  await setViewOption(en.filters.groupPins, true);
   await expect.element(groupPins).toBeChecked();
   expect(localStorage.getItem("atlas.groupPins")).toBe("true");
 });
@@ -786,7 +787,7 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
   await expect
     .poll(() => JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries)
     .toEqual({ [`feature:${CROSSING}`]: { manual: { source: "manual", state: "found" } } });
-  await act({ ref: en.save.onlyKnown, action: "setChecked", args: [true] });
+  await setViewOption(en.save.onlyKnown, true);
   await expect
     .poll(() => JSON.parse(localStorage.getItem("atlas.filters") ?? "{}").onlyKnown)
     .toBe(true);
@@ -832,13 +833,13 @@ test("the bridge identifies unknown save progress separately from an editable ma
   await act({ ref: label, action: "setChecked", args: [true] });
   await expect.element(card().getByRole("checkbox", { name: label })).toBeChecked();
   await showView();
-  await act({ ref: en.save.onlyQuestStarts, action: "setChecked", args: [true] });
+  await setViewOption(en.save.onlyQuestStarts, true);
   await expect.element(page.getByRole("checkbox", { name: en.save.onlyQuestStarts })).toBeChecked();
   await Effect.runPromise(
     writeSaveSource(saveSource({}, { unread: [{ part: "journal", reason: "damaged" }] })),
   );
   await expect.poll(() => onPage().map((entry) => entry.label)).toContain(en.save.onlyActivities);
-  await act({ ref: en.save.onlyActivities, action: "setChecked", args: [false] });
+  await setViewOption(en.save.onlyActivities, false);
   await expect
     .element(page.getByRole("checkbox", { name: en.save.onlyActivities }))
     .not.toBeChecked();

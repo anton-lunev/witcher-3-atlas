@@ -301,8 +301,9 @@ test("Hide counts removes the counts and survives a new registry until Reset", a
   await action(en.filters.viewOptions).click();
   await expect.element(hideCounts()).toBeChecked();
   await choose(en.filters.reset);
-  await expect.element(hideCounts()).not.toBeChecked();
   await expect.element(signpost()).toHaveAccessibleDescription("0 of 2 found");
+  await action(en.filters.viewOptions).click();
+  await expect.element(hideCounts()).not.toBeChecked();
 });
 
 test("without a legend, the regional types and catalog category names still work", async () => {
@@ -330,6 +331,8 @@ test("legend actions, view options and groups visibly respond to hover", async (
   const groupPinsLabel = page.getByText(en.filters.groupPins, { exact: true }).element();
   const groupPinsRow = page.elementLocator(groupPinsLabel.parentElement!);
   await expectHover(groupPinsRow, { paint: "background" });
+  // The open dropdown lies over the first group's eye.
+  await userEvent.keyboard("{Escape}");
   for (const control of [
     action(en.filters.actions),
     action(en.filters.viewOptions),

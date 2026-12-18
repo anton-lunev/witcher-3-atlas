@@ -40,6 +40,7 @@ import {
   expectNames,
   filterAction,
   setHideCounts,
+  setViewOption,
   act,
   press,
   showView,
@@ -227,11 +228,11 @@ test("an agent marks places, quests and objectives and hides found pins without 
   await expect
     .element(pinFilter("Signpost", "RoadSign"))
     .toHaveAttribute("aria-description", "1 of 1 found");
-  await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
+  await setViewOption(en.progress.hideFound, true);
   await expect.element(showing(8, 9)).toBeVisible();
   await setHideCounts(true);
   await expect.element(pinFilter("Signpost", "RoadSign")).not.toHaveAttribute("aria-description");
-  await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
+  await setViewOption(en.progress.hideFound, false);
   await showTab("quests");
   await act({ ref: quest, action: "setChecked", args: [true] });
   await expect.element(mark(quest)).toBeChecked();
@@ -249,21 +250,24 @@ const reading = () => {
   const meter = regionMeter().element();
   return [meter.getAttribute("aria-valuenow"), meter.getAttribute("aria-valuemax")].map(Number);
 };
-// The rows of Completion by category, as their category name and "found / total".
-const categoryRows = () =>
-  [...document.querySelectorAll("dl div")].flatMap((row) => {
+// The rows of Completion by category, as their category name and "found / total", read from
+// the card the agent opens on the completion row and closes again.
+const categoryRows = async () => {
+  await act({ ref: en.completion.details, action: "setOpen", args: [true] });
+  const rows = [...document.querySelectorAll("dl div")].flatMap((row) => {
     const [name, count] = [row.querySelector("dt"), row.querySelector("dd")];
     return name === null || count === null ? [] : [[name.textContent, count.textContent]];
   });
+  await act({ ref: en.completion.details, action: "setOpen", args: [false] });
+  return rows;
+};
 
 test("an agent reads the region's completion and its categories, and a found mark raises both", async () => {
   await openRegion(`/fixture-land?x=100&y=50&res=0.5&sel=${CROSSING}`);
   await expect.element(regionMeter()).toBeVisible();
   const [found, total] = reading();
   expect(found).toBe(0);
-  await showView();
   expectNames(en.completion.region, en.completion.details);
-  await press(en.completion.details);
   await expect
     .poll(categoryRows)
     .toContainEqual([
@@ -271,7 +275,7 @@ test("an agent reads the region's completion and its categories, and a found mar
       fill(en.progress.foundCount, { found: 0, total: 1 }),
     ]);
   // The categories add up to the region's figure.
-  const categories = categoryRows();
+  const categories = await categoryRows();
   const sum = categories.reduce((count, [, figure]) => count + Number(figure?.split(" / ")[1]), 0);
   expect(sum).toBe(total);
   await showTab("quests");
@@ -290,11 +294,11 @@ test("an agent reads the region's completion and its categories, and a found mar
       fill(en.progress.foundCount, { found: 1, total: 1 }),
     ]);
   // Hide found and the filters leave the totals as they are, as they leave the badges.
-  await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
+  await setViewOption(en.progress.hideFound, true);
   await filterAction(en.filters.hideAll);
   expect(reading()).toEqual([1, total]);
   await filterAction(en.filters.showAll);
-  await act({ ref: en.progress.hideFound, action: "setChecked", args: [false] });
+  await setViewOption(en.progress.hideFound, false);
   // Hide counts takes the figure away with the badges.
   await setHideCounts(true);
   await expect.element(regionMeter()).not.toBeInTheDocument();
@@ -318,9 +322,7 @@ test("on a phone the Filters tab starts with the region's completion, which a fo
   localStorage.setItem("atlas.progress", value);
   dispatchEvent(new StorageEvent("storage", { key: "atlas.progress", newValue: value }));
   await expect.poll(reading).toEqual([1, total]);
-  await showView();
-  await press(en.completion.details);
-  await expect.poll(() => categoryRows().length).toBeGreaterThan(1);
+  await expect.poll(async () => (await categoryRows()).length).toBeGreaterThan(1);
 });
 
 test("a counted file that fails takes the region's figure away rather than drop its groups", async () => {
@@ -331,7 +333,6 @@ test("a counted file that fails takes the region's figure away rather than drop 
   await expect.poll(() => requestedUrls(spy).includes(merchantsUrl)).toBe(true);
   await expect.poll(() => registry.get(merchantsAtom(FIXTURE_LAND))._tag).toBe("Failure");
   await settled();
-  await showView();
   expect(regionMeter().query()).toBeNull();
   expect(page.getByRole("button", { name: en.completion.details }).query()).toBeNull();
 });
@@ -349,7 +350,7 @@ test("panning keeps container and herb filters active with found places hidden",
     args: [true],
   });
   await showView();
-  await act({ ref: en.progress.hideFound, action: "setChecked", args: [true] });
+  await setViewOption(en.progress.hideFound, true);
   await settled();
   map().element().focus();
   await userEvent.keyboard("{ArrowRight}");
@@ -363,6 +364,7 @@ test("panning keeps container and herb filters active with found places hidden",
       page.getByRole("button", { name: fill(en.catalog.herbFilter, { name: "Fixture Moss" }) }),
     )
     .toHaveAttribute(...SHOWN);
+  await showView();
   await expect.element(page.getByRole("checkbox", { name: en.progress.hideFound })).toBeChecked();
 });
 
@@ -580,15 +582,11 @@ test("the bridge lists every legend control, the journal sections and Map layers
     en.filters.viewOptions,
     en.filters.actions,
     en.completion.region,
+    en.completion.details,
     en.filters.layers,
   );
   await showView();
-  expectNames(
-    en.completion.details,
-    en.filters.groupPins,
-    en.progress.hideFound,
-    en.filters.hideCounts,
-  );
+  expectNames(en.filters.groupPins, en.progress.hideFound, en.filters.hideCounts);
   await press(en.filters.actions);
   await expect
     .poll(() => onPage().find((entry) => entry.label === en.filters.actions)?.buttons)

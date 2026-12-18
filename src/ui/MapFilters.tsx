@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -88,8 +88,6 @@ export function MapFilters(props: {
   readonly status?: ReactNode;
   // The region's completion figure, at the start of the top row (docs/ui.md section 6.21).
   readonly summary?: ReactNode;
-  // Completion by category, the first of the View options.
-  readonly details?: ReactNode;
   readonly onResetCatalog?: () => void;
   // Hide all also takes the catalogue's own layers off: all containers and picked herbs.
   readonly onHideCatalog?: () => void;
@@ -262,24 +260,29 @@ export function MapFilters(props: {
         })}
       </p>
       <div className="grid gap-w3-tools border-b border-w3-frame pb-1">
-        <Collapsible className="grid gap-w3-tools">
-          <div className="flex items-center gap-w3-tools">
-            <div className="min-w-0 grow">{props.summary}</div>
-            <CollapsibleTrigger
+        <div className="flex items-center gap-w3-tools">
+          <div className="min-w-0 grow">{props.summary}</div>
+          {/* A dropdown of toggles, like Map layers: checking a box leaves it open (docs/ui.md §6.5). */}
+          <Popover>
+            <PopoverTrigger
               aria-label={t("filters.viewOptions")}
               className={`${TOOL_BUTTON} grow-0 pointer-coarse:min-w-11`}
             >
               <SlidersHorizontalIcon aria-hidden="true" className="size-4 shrink-0" />
               {/* At 320 px the word would push the completion figure onto two lines. */}
               <span className="max-[22rem]:sr-only">{t("filters.view")}</span>
-            </CollapsibleTrigger>
-            {/* Below 64 rem the attribution lies at the end of this tab, out of reach; the switch is
-                here as its flag alone, 44 px square (docs/ui.md section 6.3). */}
-            {desktop ? null : <LanguageSwitch triggerClassName={LANGUAGE_BUTTON} />}
-          </div>
-          <CollapsiblePanel className="grid gap-w3-tools">
-            {props.details}
-            <div className="grid gap-w3-tools *:w-full">
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              sideOffset={4}
+              collisionPadding={8}
+              className={popupSurface({
+                fit: "content",
+                className:
+                  "pointer-events-auto grid max-w-(--available-width) gap-w3-tools *:w-full",
+              })}
+            >
+              <PopoverTitle className="sr-only">{t("filters.viewOptions")}</PopoverTitle>
               <GroupPinsSetting />
               <CheckControl
                 variant="legend"
@@ -301,9 +304,12 @@ export function MapFilters(props: {
                 checked={hideCounts}
                 onChange={setHideCounts}
               />
-            </div>
-          </CollapsiblePanel>
-        </Collapsible>
+            </PopoverContent>
+          </Popover>
+          {/* Below 64 rem the attribution lies at the end of this tab, out of reach; the switch is
+              here as its flag alone, 44 px square (docs/ui.md section 6.3). */}
+          {desktop ? null : <LanguageSwitch triggerClassName={LANGUAGE_BUTTON} />}
+        </div>
         {props.status}
       </div>
       {category("general")}

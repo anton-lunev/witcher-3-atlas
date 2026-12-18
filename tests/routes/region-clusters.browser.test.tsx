@@ -208,6 +208,8 @@ test("Group nearby pins, on by default, turns grouping off and is remembered", a
   expect(page.getByRole("region", { name: /places here/ }).elements()).toHaveLength(0);
   await userEvent.click(map(), at(200, 200, 8));
   await expect.poll(sel).toBeOneOf([CROSSING, BOARD]);
+  // The click on the map closed View's dropdown.
+  await openView();
   await groupPins().click();
   await expect.element(groupPins()).toBeChecked();
   expect(localStorage.getItem("atlas.groupPins")).toBe("true");
