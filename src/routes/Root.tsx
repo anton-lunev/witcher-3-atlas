@@ -97,7 +97,7 @@ export function Root(): ReactNode {
         <Attribution
           data-map-cover="bottom"
           noticeClassName="w3-glass px-1.5"
-          className={`relative m-1 pointer-events-none z-26 max-w-[calc(100%-2*--spacing(1))] self-start group-has-[.atlas-map]/root:fixed group-has-[.atlas-map]/root:bottom-1 group-has-[.atlas-map]/root:left-1 group-has-[.atlas-map]/root:m-0 group-has-[.atlas-map]/root:max-lg:hidden group-has-[[data-world-list]]/root:hidden`}
+          className={`relative m-1 pointer-events-none z-26 max-w-[calc(100%-2*--spacing(1))] self-start group-has-[.atlas-map]/root:fixed group-has-[.atlas-map]/root:max-w-w3-viewport-inner group-has-[.atlas-map]/root:bottom-2.5 group-has-[.atlas-map]/root:left-2.5 group-has-[.atlas-map]/root:m-0 group-has-[.atlas-map]/root:max-lg:hidden group-has-[[data-world-list]]/root:hidden`}
         />
       </div>
     </GameUiProvider>

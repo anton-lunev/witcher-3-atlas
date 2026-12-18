@@ -593,8 +593,9 @@ test("the map draws the quest dot and the translucent search area", async () => 
 });
 
 test.each([
-  [1280, 800, 521, 618.28],
-  [1024, 768, 521, 436],
+  [1280, 800, 472, 618.28],
+  [1024, 768, 472, 486],
+  [1536, 900, 536, 618.28],
   [1920, 1080, 642, 618.28],
 ])(
   "the feature card clears the legend and corner column at %i × %i",
@@ -613,7 +614,7 @@ test.each([
     for (const control of [layers, opener, zoomIn]) {
       expect(cardBox.right).toBeLessThanOrEqual(bounds(control.element()).left - 10 + 0.5);
     }
-    expect.soft(Math.abs(cardBox.left - left)).toBeLessThanOrEqual(2);
+    expect.soft(Math.abs(cardBox.left - left)).toBeLessThanOrEqual(0.5);
     expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(height - cardBox.bottom - 82)).toBeLessThanOrEqual(2);
   },

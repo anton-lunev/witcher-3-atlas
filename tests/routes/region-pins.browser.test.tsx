@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import { cdp, page, userEvent } from "vitest/browser";
 import "../../src/index.css";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { coveredPadding, openPlace } from "../../src/interiors/go-inside.ts";
 import { readCamera } from "../../src/map/camera.ts";
 import { LEGEND_SCALE, TWIPS_PER_PIXEL } from "../../src/map/pin-symbols.ts";
 import {
@@ -16,6 +17,7 @@ import {
   fill,
   layerOf,
   manifestOf,
+  near,
   settled,
   recordImages,
   serve,
@@ -188,7 +190,8 @@ const storedView = (): unknown =>
 
 test("collapsing the legend while the map rests brings back the names it covered", async () => {
   const regionMap = watchRegionMap();
-  // The crossing lands about 330 px from the map's left edge, under the legend, with every side of its name.
+  // At 1024 px the crossing lands under the legend with every side of its name; wider, the region's edge stops the pan.
+  await page.viewport(1024, 800);
   await open("/fixture-land?x=270&y=50&res=0.5");
   await expect.element(showing(5, 6)).toBeVisible();
   await settled();
@@ -748,6 +751,22 @@ test("in a short window from 64 rem the result list still shows a whole row", as
   expect(row.bottom).toBeLessThanOrEqual(box.bottom);
 });
 
+test.each([1024, 1536])("map fits and pans respect the left column at %i px", async (width) => {
+  const regionMap = watchRegionMap();
+  await page.viewport(width, 800);
+  await open("/fixture-land?x=100&y=50&res=2");
+  await expect.element(showing(5, 6)).toBeVisible();
+  await settled();
+  const olMap = regionMap();
+  const panel = page.getByRole("tabpanel", { name: en.filters.heading }).element();
+  const { right, top } = panel.getBoundingClientRect();
+  const left = coveredPadding(olMap, width, 800)[3];
+  near(left, right + 16, "fit padding");
+  const place = (x: number) => openPlace(olMap, olMap.getCoordinateFromPixel([x, top + 24]));
+  expect(place(left - 1)).toBe("covered");
+  expect(place(left + 1)).toBe("open");
+});
+
 test("search sits at its stage position from 64 rem", async () => {
   await page.viewport(1024, 800);
   await open("/fixture-land?x=0&y=0&res=2");
@@ -758,7 +777,7 @@ test("search sits at its stage position from 64 rem", async () => {
   expect(heading.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(field.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const desktop = field.getBoundingClientRect();
-  expect(Math.abs(desktop.x - 59.2)).toBeLessThanOrEqual(2);
+  near(desktop.x, 10, "search field");
   expect(desktop.y).toBe(68);
   expect(desktop.width).toBe(448);
   expect(desktop.height).toBe(50);
