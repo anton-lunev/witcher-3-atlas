@@ -16,6 +16,7 @@
     "i18n:check": "i18next-cli types --ci && i18next-cli status && i18next-cli status --unused && i18next-cli lint",
     "test": "vitest run",
     "test:changed": "vitest run --changed main",
+    "check:saves": "vitest run --project unit --silent=false tests/saves/real-saves.test.ts",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm test",
     "extract": "node tools/extract/cli.ts",
     "fidelity": "node tools/fidelity/run.ts",

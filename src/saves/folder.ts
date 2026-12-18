@@ -23,8 +23,8 @@ import { entryAtom } from "../data/atlas-data.ts";
 import {
   CorruptSave,
   type RegionId,
+  type SaveDecodeError,
   type SaveSnapshot,
-  UnsupportedSaveVersion,
 } from "../data/schema.ts";
 import { SaveDecoder } from "./decoder-client.ts";
 import { SAVE_FILE_LIMIT } from "./formats/sav3.ts";
@@ -142,7 +142,7 @@ export type SyncEvent =
   | {
       readonly _tag: "Skipped";
       readonly file: string;
-      readonly error: UnsupportedSaveVersion | CorruptSave;
+      readonly error: SaveDecodeError;
     }
   | {
       readonly _tag: "KeptLast";
@@ -229,10 +229,8 @@ export class SaveFolder extends Context.Service<
     readonly list: Stream.Stream<ReadonlyArray<SaveListing>>;
     readonly choose: (
       choice: SaveListing | "latest" | "manual",
-    ) => Effect.Effect<void, UnsupportedSaveVersion | CorruptSave>;
-    readonly importFile: (
-      file: File,
-    ) => Effect.Effect<SaveSource, UnsupportedSaveVersion | CorruptSave | FileTooLarge>;
+    ) => Effect.Effect<void, SaveDecodeError>;
+    readonly importFile: (file: File) => Effect.Effect<SaveSource, SaveDecodeError | FileTooLarge>;
     readonly syncs: Stream.Stream<SyncEvent>;
     // Forget save progress: unlinks, drops the source, the imported saves and the labels, and goes
     // back to Latest. Manual marks stay.
@@ -282,10 +280,16 @@ export const importedListing = (source: SaveSource): SaveListing => ({
   read: { _tag: "Read", label: source.label },
 });
 
-const readOf = (error: UnsupportedSaveVersion | CorruptSave): SaveLabelRead =>
-  error._tag === "UnsupportedSaveVersion"
-    ? { _tag: "Unsupported", saveVersion: error.saveVersion }
-    : { _tag: "Corrupt" };
+const readOf = (error: SaveDecodeError): SaveLabelRead => {
+  switch (error._tag) {
+    case "UnsupportedSaveVersion":
+      return { _tag: "Unsupported", saveVersion: error.saveVersion };
+    case "SaveFromNewerGame":
+      return { _tag: "NewerGame" };
+    case "CorruptSave":
+      return { _tag: "Corrupt" };
+  }
+};
 
 const isDomError = (cause: unknown, name: string): boolean =>
   cause instanceof DOMException && cause.name === name;
@@ -365,12 +369,20 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         });
 
       // A truncated save gets no label: it is still being written, and its next size reads again.
-      const recordFailure = (file: SaveFileInfo, error: UnsupportedSaveVersion | CorruptSave) =>
+      const recordFailure = (file: SaveFileInfo, error: SaveDecodeError) =>
         Effect.gen(function* () {
           const key = saveLabelKey(file);
-          if (staleFailures.delete(key)) return;
-          if (error._tag === "CorruptSave" && error.truncated) attempted.add(key);
-          else yield* record(file, readOf(error));
+          if (error._tag === "CorruptSave" && error.truncated) {
+            if (!staleFailures.delete(key)) attempted.add(key);
+            return;
+          }
+          const read = readOf(error);
+          // A changed label stays retryable until record finishes writing it.
+          if (staleFailures.has(key) && labels.get(key)?._tag === read._tag) {
+            staleFailures.delete(key);
+            return;
+          }
+          yield* record(file, read);
         });
 
       const withPriority = <A, E>(effect: Effect.Effect<A, E>) =>
@@ -451,7 +463,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         retry: boolean,
       ): Effect.Effect<
         { readonly file: File; readonly snapshot: SaveSnapshot },
-        UnsupportedSaveVersion | CorruptSave | FileGone
+        SaveDecodeError | FileGone
       > => {
         const once = Effect.gen(function* () {
           const file = yield* fileOf(folder, entry.file);

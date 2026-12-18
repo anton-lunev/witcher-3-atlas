@@ -48,6 +48,7 @@ export type SaveLabel = typeof SaveLabel.Type;
 export type SaveLabelRead =
   | { readonly _tag: "Read"; readonly label: SaveLabel }
   | { readonly _tag: "Unsupported"; readonly saveVersion: number }
+  | { readonly _tag: "NewerGame" }
   | { readonly _tag: "Corrupt" };
 
 export const UnmatchedCounts = Schema.Struct({

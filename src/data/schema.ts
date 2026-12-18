@@ -2265,7 +2265,22 @@ export class CorruptSave extends Schema.TaggedError<
   truncated: Schema.Boolean,
 }) {}
 
+// A save the decoder cannot read whose versions are past the newest it knows: a format change, not
+// damage. `reason` and `offset` say where the read stopped; absent when the save version is new.
+export class SaveFromNewerGame extends Schema.TaggedError<
+  SaveFromNewerGame,
+  { readonly brand: unique symbol }
+>()("SaveFromNewerGame", {
+  saveVersion: Schema.Int,
+  gameVersion: Schema.Int,
+  reason: Schema.optionalKey(Schema.String),
+  offset: Schema.optionalKey(Schema.Int),
+}) {}
+
+export type SaveDecodeError = UnsupportedSaveVersion | SaveFromNewerGame | CorruptSave;
+
 export type SaveDecodeResult =
   | { readonly _tag: "Decoded"; readonly snapshot: SaveSnapshot }
   | { readonly _tag: "UnsupportedVersion"; readonly error: UnsupportedSaveVersion }
+  | { readonly _tag: "NewerGame"; readonly error: SaveFromNewerGame }
   | { readonly _tag: "Corrupt"; readonly error: CorruptSave };
