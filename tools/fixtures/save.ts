@@ -39,6 +39,8 @@ export type SaveFault =
   | { readonly _tag: "TagsNoEnd" }
   // The entity's one component is not an inventory.
   | { readonly _tag: "OtherComponent" }
+  // The name after each entity store's records is outside the string table.
+  | { readonly _tag: "StateOutsideTable" }
   // One byte follows the last fact, before `EBDF`.
   | { readonly _tag: "FactsTrailer" };
 
@@ -64,6 +66,8 @@ export interface SaveFixtureItem {
 export interface SaveFixtureInventory {
   readonly items: ReadonlyArray<SaveFixtureItem>;
   readonly slots: ReadonlyArray<readonly [number, number]>;
+  // The name after the store's records, `breathing` in game version 29; absent writes None.
+  readonly state?: string;
 }
 
 export interface SaveSpec {
@@ -350,8 +354,8 @@ function writeItem(
   if (spec.saveVersion > 64 && !(last && spec.fault._tag === "TagsNoEnd")) writer.u16(0);
 }
 
-// An entity store: SXAP, a BLCK of the entity's properties, the 0 that ends the records, then one
-// inventory component.
+// An entity store: SXAP, a BLCK of the entity's properties, the name that ends the records, then
+// one inventory component.
 function entityStore(
   spec: SaveSpec,
   names: Names,
@@ -368,7 +372,8 @@ function entityStore(
     );
     writer.ascii("BLCK").u16(names.id("Entity")).u32(entity.length).bytes(entity);
     writer.ascii("AVAL").u16(names.id("a")).u16(names.id("Bool")).u32(1).u8(0);
-    writer.u16(0);
+    const state = inventory.state === undefined ? 0 : names.id(inventory.state);
+    writer.u16(spec.fault._tag === "StateOutsideTable" ? 0xffff : state);
     const component =
       spec.fault._tag === "OtherComponent" ? "CRadialComponent" : "CInventoryComponent";
     writer.u8(1).u32(0).u16(names.id(component));

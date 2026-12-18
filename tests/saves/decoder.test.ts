@@ -354,9 +354,22 @@ describe("a supported save decodes to the spec's values", () => {
     ["no inventory component", { inventory: undefined }],
     ["no itemSlots", { fault: { _tag: "NoSlots" } }],
     ["a different component", { fault: { _tag: "OtherComponent" } }],
+    [
+      "a name outside the table after the entity's records",
+      { fault: { _tag: "StateOutsideTable" } },
+    ],
   ])("with %s the rest of the save still decodes", (_description, overrides) => {
     const { inventory: _, ...snapshot } = SNAPSHOT;
     expect(decode(overrides)).toStrictEqual({ _tag: "Decoded", snapshot });
+  });
+
+  test("a name after the entity's records, as game version 29 writes, keeps the inventory", () => {
+    const state = "breathing";
+    const result = decode({
+      inventory: { ...SPEC.inventory, state },
+      horse: { ...SPEC.horse, state },
+    });
+    expect(result).toStrictEqual({ _tag: "Decoded", snapshot: SNAPSHOT });
   });
 
   test("each of the 31 slots names its own place, in the game's order", () => {
