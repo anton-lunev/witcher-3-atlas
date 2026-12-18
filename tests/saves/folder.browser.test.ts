@@ -1,7 +1,7 @@
 import { clear, get } from "idb-keyval";
 import { Effect, Layer, ManagedRuntime, Schema, Stream } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { RegionId } from "../../src/data/schema.ts";
 import { SaveDecoder, SaveDecoderLive, decoderLayer } from "../../src/saves/decoder-client.ts";
 import {
@@ -16,14 +16,16 @@ import {
   type SyncEvent,
 } from "../../src/saves/folder.ts";
 import { SAVE_FILE_LIMIT } from "../../src/saves/formats/sav3.ts";
-import type { SaveJoinIndex } from "../../src/saves/progress.ts";
+import type { SaveJoinIndex, SaveLabelRead } from "../../src/saves/progress.ts";
 import {
   IMPORTED_SAVES_KEY,
   readImportedSaves,
   readSaveLabels,
   readSaveSource,
   SAVE_LABELS_KEY,
+  saveLabelKey,
   saveSourceAtom,
+  writeSaveLabels,
 } from "../../src/saves/save-store.ts";
 import { FIXTURE_SAVE, type SaveSpec, writeSave } from "../../tools/fixtures/save.ts";
 import { holdTimers, wait } from "../browser.ts";
@@ -697,6 +699,106 @@ describe("list", () => {
   });
 });
 
+// A label an earlier version of the app stored for this exact file.
+const storeFailure = async (
+  handle: FileSystemFileHandle,
+  failure: Exclude<SaveLabelRead, { _tag: "Read" }> = { _tag: "Corrupt" },
+) => {
+  const file = await handle.getFile();
+  const key = saveLabelKey({ file: file.name, size: file.size, modified: file.lastModified });
+  await Effect.runPromise(writeSaveLabels({ [key]: failure }));
+  return key;
+};
+const rowsOf = (harness: Harness, file: string) =>
+  harness.lists.flatMap((rows) => rows.filter((row) => row.file === file));
+
+describe("failure labels from an earlier visit", () => {
+  test("a stored Corrupt save that now decodes is read again, labelled Read and synced", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save({ playthrough: OTHER_PLAYTHROUGH }));
+    const first = await start();
+    await linked(first);
+    await expectFirstSync(first, "AutoSave_1.sav");
+    for (const runtime of runtimes.splice(0)) await runtime.dispose();
+
+    const key = await storeFailure(await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 })));
+    const harness = await start();
+    await expectFirstSync(harness, "AutoSave_2.sav");
+    expect(harness.events.map(({ _tag }) => _tag)).toEqual(["Synced"]);
+    await settled(harness);
+    expect(listingOf(harness, "AutoSave_2.sav").read).toMatchObject({
+      _tag: "Read",
+      label: { level: 12, region: FIXTURE_REGION },
+    });
+    // The stored label shows until the new read replaces it: never Pending.
+    expect(rowsOf(harness, "AutoSave_2.sav").map(({ read }) => read._tag)).not.toContain("Pending");
+    expect(await storedSource()).toMatchObject({
+      label: { file: "AutoSave_2.sav" },
+      snapshot: { playthrough: FIXTURE_SAVE.playthrough, player: { level: 12 } },
+      atlasBuild: "build-1",
+      player: { region: FIXTURE_REGION },
+    });
+    expect((await Effect.runPromise(readSaveLabels))[key]?._tag).toBe("Read");
+    expect(readsOf("AutoSave_2.sav")).toBe(1);
+  });
+
+  test("a stored failure is read after the unlabelled saves, once per page", async () => {
+    await writeFile(dir, "CheckPoint_1.sav", save());
+    await storeFailure(await writeFile(dir, "ManualSave_2.sav", save({ padding: 200 })), {
+      _tag: "Unsupported",
+      saveVersion: FIXTURE_SAVE.saveVersion,
+    });
+    await writeFile(dir, "AutoSave_3.sav", save({ padding: 100 }));
+    const harness = await start();
+    await linked(harness);
+    await expectFirstSync(harness, "AutoSave_3.sav");
+    await settled(harness);
+    await expect.poll(() => listingOf(harness, "ManualSave_2.sav").read._tag).toBe("Read");
+    expect(reads).toEqual(["AutoSave_3.sav", "CheckPoint_1.sav", "ManualSave_2.sav"]);
+    expect(rowsOf(harness, "ManualSave_2.sav")[0]?.read._tag).toBe("Unsupported");
+    await harness.run(harness.folder.choose(listingOf(harness, "ManualSave_2.sav")));
+    expect(storedChoice()).toMatchObject({ mode: "pinned", file: "ManualSave_2.sav" });
+    expect((await storedSource())?.label.file).toBe("ManualSave_2.sav");
+  });
+
+  test("an unchanged failure now seen as truncated is checked just once, even across relinks", async () => {
+    const file = "AutoSave_2.sav";
+    await writeFile(dir, "AutoSave_1.sav", save());
+    await storeFailure(await writeFile(dir, file, truncated(save())));
+    const harness = await start();
+    await linked(harness);
+    await expectFirstSync(harness, "AutoSave_1.sav");
+    expect(readsOf(file)).toBe(1);
+    await harness.run(harness.folder.unlink);
+    await dir.removeEntry("AutoSave_1.sav");
+    await linked(harness);
+    await expect.poll(() => harness.events.at(-1)?._tag).toBe("KeptLast");
+    expect(readsOf(file)).toBe(1);
+    expect(listingOf(harness, file).read._tag).toBe("Corrupt");
+  });
+
+  test("a stored failure that still fails keeps its label, is not reported again and is read once", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    await storeFailure(
+      await writeFile(dir, "AutoSave_2.sav", save({ fault: { _tag: "NameZero" }, padding: 100 })),
+    );
+    const harness = await start();
+    await linked(harness);
+    await expectFirstSync(harness, "AutoSave_1.sav");
+    await settled(harness);
+    expect(listingOf(harness, "AutoSave_2.sav").read).toEqual({ _tag: "Corrupt" });
+    expect(rowsOf(harness, "AutoSave_2.sav").map(({ read }) => read._tag)).not.toContain("Pending");
+    expect(harness.events.map(({ _tag }) => _tag)).toEqual(["Synced"]);
+    expect(readsOf("AutoSave_2.sav")).toBe(1);
+
+    await harness.run(harness.folder.unlink);
+    await linked(harness);
+    await settled(harness);
+    // Kept: a second read would come after the listing settles.
+    await wait(200);
+    expect(readsOf("AutoSave_2.sav")).toBe(1);
+  });
+});
+
 describe("without folder access", () => {
   test("an import is added to the imported saves and pinned; choosing it again pins it", async () => {
     vi.stubGlobal("showDirectoryPicker", undefined);
@@ -819,6 +921,7 @@ describe("polling", () => {
 describe("one decode at a time", () => {
   const gate = () => {
     const channel = new BroadcastChannel("atlas-decoder-gate");
+    onTestFinished(() => channel.close());
     const started: Array<number> = [];
     let auto = false;
     const firstStart = new Promise<void>((resolve) => {
@@ -839,13 +942,50 @@ describe("one decode at a time", () => {
         auto = true;
         channel.postMessage("open");
       },
-      close: () => channel.close(),
     };
   };
   const gatedDecoder = () =>
     decoderLayer(
       () => new Worker(new URL("./gated-decoder.worker.ts", import.meta.url), { type: "module" }),
     );
+
+  test("a replacement waits for the next scan while the old listing keeps its failure", async () => {
+    const control = gate();
+    const file = "ManualSave_2.sav";
+    await storeFailure(await writeFile(dir, "CheckPoint_1.sav", save()));
+    await storeFailure(await writeFile(dir, file, save({ padding: 100 })));
+    await writeFile(dir, "AutoSave_3.sav", save({ padding: 200 }));
+    const harness = await start({ decoder: gatedDecoder() });
+    await linked(harness);
+    await control.firstStart;
+    await writeFile(dir, file, save({ padding: 300 }));
+    control.openAll();
+    await expect.poll(() => listingOf(harness, "CheckPoint_1.sav").read._tag).toBe("Read");
+    expect(rowsOf(harness, file).map(({ read }) => read._tag)).not.toContain("Pending");
+    expect(readsOf(file)).toBe(0);
+    changed();
+    await expect.poll(() => synced(harness.events)).toEqual(["AutoSave_3.sav", file]);
+    expect(readsOf(file)).toBe(1);
+  });
+
+  test("forget drops an in-flight failure recheck and a new link starts without its label", async () => {
+    const control = gate();
+    const file = "AutoSave_1.sav";
+    await storeFailure(await writeFile(dir, file, save()));
+    const harness = await start({ decoder: gatedDecoder() });
+    await linked(harness);
+    await control.firstStart;
+    expect(listingOf(harness, file).read._tag).toBe("Corrupt");
+    await harness.run(harness.folder.forget);
+    expect(await get(SAVE_LABELS_KEY)).toBeUndefined();
+    expect(harness.listing()).toEqual([]);
+    await linked(harness);
+    await expect.poll(() => harness.listing()[0]?.read._tag).toBe("Pending");
+    control.openAll();
+    await expectFirstSync(harness, file);
+    expect(control.started).toHaveLength(2);
+    expect(listingOf(harness, file).read._tag).toBe("Read");
+  });
 
   test("a change during a decode drops the stale result", async () => {
     const control = gate();
@@ -868,16 +1008,20 @@ describe("one decode at a time", () => {
     // The label read of the older save comes after the sync and ends the refresh.
     await settled(harness);
     expect(synced(harness.events)).toEqual(["AutoSave_2.sav"]);
-    control.close();
   });
 
-  test.each([false, true])(
-    "a label read resumes after a change, hidden during debounce: %s",
-    async (hide) => {
+  test.each([
+    { hide: false, stale: false },
+    { hide: true, stale: false },
+    { hide: true, stale: true },
+  ])(
+    "a label read resumes after a change, hidden during debounce $hide, stored failure $stale",
+    async ({ hide, stale }) => {
       const control = gate();
       const older = save();
       const newer = save({ padding: 100 });
-      await writeFile(dir, "AutoSave_1.sav", older);
+      const file = await writeFile(dir, "AutoSave_1.sav", older);
+      if (stale) await storeFailure(file);
       await writeFile(dir, "AutoSave_2.sav", newer);
       const harness = await start({ decoder: gatedDecoder() });
       const waits = visibilityWaits();
@@ -904,7 +1048,10 @@ describe("one decode at a time", () => {
       control.openAll();
       await expect.poll(() => listingOf(harness, "AutoSave_1.sav").read._tag).toBe("Read");
       expect(control.started).toEqual([newer.length, older.length, older.length]);
-      control.close();
+      if (stale) {
+        const tags = rowsOf(harness, "AutoSave_1.sav").map(({ read }) => read._tag);
+        expect(tags).not.toContain("Pending");
+      }
     },
   );
 
@@ -932,6 +1079,5 @@ describe("one decode at a time", () => {
     expect(control.started.slice(0, 3)).toEqual([sizes[3], sizes[2], sizes[0]]);
     expect((await storedSource())?.label.file).toBe("AutoSave_1.sav");
     await settled(harness);
-    control.close();
   });
 });

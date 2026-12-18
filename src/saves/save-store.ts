@@ -130,7 +130,7 @@ export function supersedesLabel(entry: SaveFileInfo, key: string): boolean {
   );
 }
 
-// The label cache, by `saveLabelKey`: a later visit decodes only new or changed files.
+// The folder rechecks cached failures once per visit in case the decoder has changed.
 export const readSaveLabels: Effect.Effect<
   Readonly<Record<string, SaveLabelRead>>,
   SaveStoreError
