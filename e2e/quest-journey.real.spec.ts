@@ -17,10 +17,12 @@ const VIEWPORTS = [
 const shot = (page: Page, viewport: string, stage: JourneyStage): Promise<Buffer> =>
   page.screenshot({ path: `${SHOTS}/${viewport}-${stage}.png`, fullPage: true });
 
-/** A map tile or a floor's picture. Only image requests have their URL parsed. */
+// The map decodes fetched bytes with createImageBitmap and falls back to <img>.
 const isPicture = (request: Request): boolean =>
-  request.resourceType() === "image" &&
-  /\/tiles\/|\/floors-|\/plans-/.test(new URL(request.url()).pathname);
+  ["fetch", "image"].includes(request.resourceType()) &&
+  /^\/data\/regions\/[^/]+\/(?:tiles|(?:floors|plans)-[a-f0-9]{16})\/.+\.webp$/u.test(
+    new URL(request.url()).pathname,
+  );
 
 /**
  * Follows the pictures the page asks for: how many have started, and which are still in flight.
@@ -116,9 +118,15 @@ test.describe("the quest journey on Velen", () => {
           indoor: INDOOR,
         },
         async (stage) => {
-          if (stage === "5-floor") {
-            // The picker renders with the plan, so it is counted once a floor's picture loaded.
+          // Mirrors start their shared tile requests on the first complete frame. Otherwise a
+          // late request from the reload can count as the first picture after Back.
+          if (stage === "1-quest" || stage === "6-reload")
+            await page.waitForFunction(
+              () => performance.getEntriesByName("atlas:map-complete").length > 0,
+            );
+          if (stage === "5-floor" || stage === "6-reload")
             await expect.poll(floorLoaded, { timeout: 15_000 }).toBe(true);
+          if (stage === "5-floor") {
             const levels = page.getByRole("group", { name: en.interior.levels });
             if ((await levels.count()) > 0) {
               // The entrance can be linked to another floor of the interior: choose the objective's.
@@ -142,6 +150,7 @@ test.describe("the quest journey on Velen", () => {
           await settle(page, pictures, mark, expected);
           await shot(page, viewport.name, stage);
           mark = pictures.started();
+          if (stage === "5-floor") loaded.length = 0;
         },
       );
     });
