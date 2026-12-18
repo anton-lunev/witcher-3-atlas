@@ -3052,6 +3052,10 @@ Every one of the 51 decoded saves has an inventory and a stash; their items pars
 
 The newest save (a 1.5 MB file, a 5.7 MB body in 6 chunks) decodes in about 22 ms median, about 7 ms of it LZ4. Over 10 runs of each of the 13 version 68 saves, the slowest run took 32.0 ms.
 
+### Checking your saves after a game patch
+
+A game patch can change the save format without warning, as game version 29 did with save version 68. After a patch, run `pnpm check:saves` with `ATLAS_SAVES_ROOT` set to your save folder (in PowerShell, `$env:ATLAS_SAVES_ROOT = "<folder>"` first). Like `tests/tiles/real-game.test.ts` with `ATLAS_GAME_ROOT`, `tests/saves/real-saves.test.ts` is skipped without the variable, so CI never runs it. It reads every `.sav` in place with `decodeSave` and prints one line per file: the name, the save and game version, and the result, with the counts of inventory items, stash, facts and recipes for a decoded save, or the reason and offset for a corrupt one. It never prints what a save holds. It fails on any corrupt save, and on a decoded save of version 66 or later without its inventory or facts, since the reader drops those silently. Unsupported saves are listed and pass. On 2026-12-17 the owner's 55 saves gave 51 decoded and 4 unsupported (version 64 without a playthrough ID).
+
 ### What an opened container says
 
 Owner, 2026-12-14: "picked-up stay dimmed if there is no other place to find it". The page would dim a row in Gear for my level and All items when every place that always gives the item had been used, so the opened-container list and the journal were checked against what two saves of one playthrough hold (level 14 and level 25, read 2026-12-14 with `decodeSave` against the build `5.0.0.1145604` extract; quality 4 and above only, since common items are used up or sold):
