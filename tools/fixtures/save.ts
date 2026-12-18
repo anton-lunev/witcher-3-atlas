@@ -15,6 +15,19 @@ export type SaveFault =
   | { readonly _tag: "NameZero" }
   | { readonly _tag: "NoUniverse" }
   | { readonly _tag: "PlayerRotation" }
+  | { readonly _tag: "ManagerType" }
+  | { readonly _tag: "ManagerTypeIndex" }
+  | { readonly _tag: "RecipeTypeIndex" }
+  | { readonly _tag: "SlotsTypeIndex" }
+  | { readonly _tag: "SlotsOverrun" }
+  | { readonly _tag: "LevelType" }
+  | { readonly _tag: "LevelSize" }
+  | { readonly _tag: "LevelTrailer" }
+  | { readonly _tag: "HorseHeader" }
+  | { readonly _tag: "HorseType" }
+  | { readonly _tag: "HorseSize" }
+  | { readonly _tag: "SlotType" }
+  | { readonly _tag: "SlotSize" }
   | { readonly _tag: "TrackedGuid" }
   | { readonly _tag: "DuplicateName"; readonly name: string }
   | {
@@ -109,6 +122,14 @@ export interface SaveSpec {
   readonly trackedQuest: string | undefined;
   readonly alchemyRecipes?: ReadonlyArray<string>;
   readonly craftingSchematics?: ReadonlyArray<string>;
+  readonly extraFields?: boolean;
+  readonly splitProperties?: boolean;
+  readonly inlineProperties?: boolean;
+  readonly extraStore?: {
+    readonly before: "player" | "horse";
+    readonly payload: Uint8Array;
+    readonly size?: number;
+  };
   // Geralt's inventory, in the store with the level manager, which needs a level.
   readonly inventory: SaveFixtureInventory | undefined;
   // The horse manager's inventory, which holds the stash.
@@ -213,7 +234,7 @@ type SaveNode =
       readonly value: Uint8Array;
       readonly nameId?: number;
     }
-  | { readonly kind: "SS"; readonly payload: Uint8Array };
+  | { readonly kind: "SS"; readonly payload: Uint8Array; readonly size?: number };
 
 const block = (name: string, children: ReadonlyArray<SaveNode>): SaveNode => ({
   kind: "BS",
@@ -294,6 +315,10 @@ const sxap = (spec: SaveSpec, writer: ByteWriter): ByteWriter =>
 
 const SLOT_COUNT = 32;
 
+function extraProperty(writer: ByteWriter, names: Names): void {
+  writer.u16(names.id("future")).u16(names.id("FutureType")).u32(7).ascii("abc");
+}
+
 function slotsProperty(
   spec: SaveSpec,
   names: Names,
@@ -305,10 +330,14 @@ function slotsProperty(
     writer.u32(count);
     for (let index = 0; index < count; index++) {
       writer.u8(0);
+      if (spec.extraFields) extraProperty(writer, names);
       const uid = slots.find(([slot]) => slot === index)?.[1];
       if (uid !== undefined) {
         const stored = spec.fault._tag === "LostSlotItem" ? uid + 1000 : uid;
-        writer.u16(names.id("value")).u16(names.id("Uint32")).u32(8).u32(stored);
+        const type = spec.fault._tag === "SlotType" ? "Int32" : "Uint32";
+        writer.u16(names.id("value")).u16(names.id(type));
+        if (spec.fault._tag === "SlotSize") writer.u32(6).u16(stored);
+        else writer.u32(8).u32(stored);
       }
       writer.u16(0);
     }
@@ -318,8 +347,8 @@ function slotsProperty(
     writer
       .ascii("PORP")
       .u16(names.id("itemSlots"))
-      .u16(names.id("array:2,0,SItemUniqueId"))
-      .u32(value.length)
+      .u16(spec.fault._tag === "SlotsTypeIndex" ? 0 : names.id("array:2,0,SItemUniqueId"))
+      .u32(spec.fault._tag === "SlotsOverrun" ? 0xffffffff : value.length)
       .bytes(value),
   );
 }
@@ -372,13 +401,26 @@ function entityStore(
 ): Uint8Array {
   return build((writer) => {
     sxap(spec, writer);
-    const entity = build((value) =>
-      value
-        .bytes(properties)
-        .bytes(slotsProperty(spec, names, inventory.slots))
-        .u16(0),
-    );
-    writer.ascii("BLCK").u16(names.id("Entity")).u32(entity.length).bytes(entity);
+    if (store === "horse" && spec.fault._tag === "HorseHeader") writer.setU32(0, 0);
+    if (spec.extraFields) {
+      const nested = build((value) =>
+        sxap(spec, value)
+          .bytes(porp(names, "itemSlots", "array:2,0,SItemUniqueId", u32Value(0)))
+          .u16(0),
+      );
+      writer.ascii("ROTS").u32(nested.length).bytes(nested).ascii("STOR");
+      const decoy = porp(names, "itemSlots", "array:2,0,SItemUniqueId", u32Value(0));
+      writer.bytes(porp(names, "futureData", "FutureType", decoy));
+    }
+    const slots = slotsProperty(spec, names, inventory.slots);
+    const entity = build((value) => {
+      if (spec.splitProperties)
+        value.bytes(recordBlock(names, "Equipment", slots)).bytes(properties);
+      else if (spec.extraFields) value.bytes(slots).bytes(properties);
+      else value.bytes(properties).bytes(slots);
+      if (!spec.inlineProperties) value.u16(0);
+    });
+    writer.bytes(spec.inlineProperties ? entity : recordBlock(names, "Entity", entity));
     const size = spec.fault._tag === "EntityRecordOverrun" ? 0xffffffff : 1;
     writer.ascii("AVAL").u16(names.id("a")).u16(names.id("Bool")).u32(size).u8(0);
     const state = inventory.state === undefined ? 0 : names.id(inventory.state);
@@ -400,9 +442,22 @@ function entityStore(
   });
 }
 
-const porp = (names: Names, name: string, type: string, value: Uint8Array): Uint8Array =>
+const recordBlock = (names: Names, name: string, children: Uint8Array): Uint8Array =>
+  build((writer) => writer.ascii("BLCK").u16(names.id(name)).u32(children.length).bytes(children));
+
+const porp = (
+  names: Names,
+  name: string,
+  type: string | undefined,
+  value: Uint8Array,
+): Uint8Array =>
   build((writer) =>
-    writer.ascii("PORP").u16(names.id(name)).u16(names.id(type)).u32(value.length).bytes(value),
+    writer
+      .ascii("PORP")
+      .u16(names.id(name))
+      .u16(type === undefined ? 0 : names.id(type))
+      .u32(value.length)
+      .bytes(value),
   );
 
 function recipeProperty(
@@ -415,14 +470,18 @@ function recipeProperty(
     writer.u32(fault._tag === "RecipeCount" ? fault.count : items.length);
     for (const item of items) writer.u16(fault._tag === "RecipeNameZero" ? 0 : names.id(item));
   });
-  return porp(names, name, fault._tag === "RecipeType" ? "Bool" : "array:2,0,CName", value);
+  const type = fault._tag === "RecipeType" ? "Bool" : "array:2,0,CName";
+  return porp(names, name, fault._tag === "RecipeTypeIndex" ? undefined : type, value);
 }
 
-// The world's entity stores: a PORP the scan must pass over, then the player with the level
-// manager's handle, then the horse manager.
+// The decoy's opaque value can contain the bytes of a property without being one.
 function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
   const decoy = build((writer) => {
     sxap(spec, writer);
+    if (spec.extraFields) {
+      const fake = porp(names, "levelManager", "handle:W3LevelManager", u32Value(0));
+      writer.bytes(porp(names, "futureData", "FutureType", fake));
+    }
     writer
       .bytes(porp(names, "isEnabled", "Bool", Uint8Array.of(1)))
       .bytes(recipeProperty(names, "alchemyRecipes", ["Recipe for decoy"], NO_FAULT))
@@ -430,23 +489,37 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
       .u8(0);
   });
   const stores: Array<SaveNode> = [{ kind: "SS", payload: decoy }];
+  if (spec.extraStore?.before === "player") stores.push({ kind: "SS", ...spec.extraStore });
   if (spec.player.level !== undefined) {
     const handle = build((value) => {
       value.u8(0).u8(1).u32(5).u16(names.id("W3LevelManager")).u8(0);
       value.u16(names.id("owner")).u16(names.id("handle:W3PlayerWitcher")).u32(5).u8(1);
-      value
-        .u16(names.id("level"))
-        .u16(names.id("Int32"))
-        .u32(8)
-        .i32(spec.player.level ?? 0);
+      if (spec.extraFields) extraProperty(value, names);
+      const type = spec.fault._tag === "LevelType" ? "Uint32" : "Int32";
+      value.u16(names.id("level")).u16(names.id(type));
+      if (spec.fault._tag === "LevelSize") value.u32(6).u16(spec.player.level ?? 0);
+      else value.u32(8).i32(spec.player.level ?? 0);
       value.u16(names.id("lastCustomLevel")).u16(names.id("Int32")).u32(8).i32(50);
+      if (spec.extraFields) extraProperty(value, names);
       value.u16(0);
+      if (spec.fault._tag === "LevelTrailer") value.u8(1);
     });
     const properties = build((writer) => {
-      writer.bytes(porp(names, "levelManager", "handle:W3LevelManager", handle));
+      const type = spec.fault._tag === "ManagerType" ? "Bool" : "handle:W3LevelManager";
+      writer.bytes(
+        porp(
+          names,
+          "levelManager",
+          spec.fault._tag === "ManagerTypeIndex" ? undefined : type,
+          handle,
+        ),
+      );
+      if (spec.extraFields) writer.bytes(porp(names, "futurePlayer", "Bool", Uint8Array.of(1)));
       for (const name of ["alchemyRecipes", "craftingSchematics"] as const) {
         const items = spec[name];
-        if (items !== undefined) writer.bytes(recipeProperty(names, name, items, spec.fault));
+        if (items === undefined) continue;
+        const recipes = recipeProperty(names, name, items, spec.fault);
+        writer.bytes(spec.splitProperties ? recordBlock(names, "Recipes", recipes) : recipes);
       }
     });
     stores.push({
@@ -457,10 +530,14 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
           : entityStore(spec, names, properties, spec.inventory, "player"),
     });
   }
+  if (spec.extraStore?.before === "horse") stores.push({ kind: "SS", ...spec.extraStore });
   if (spec.horse !== undefined) {
+    const type = spec.fault._tag === "HorseType" ? "Bool" : "array:2,0,CName";
     const properties = build((writer) =>
       writer
-        .bytes(porp(names, "horseAbilities", "array:2,0,CName", u32Value(0)))
+        .bytes(
+          porp(names, "horseAbilities", type, u32Value(spec.fault._tag === "HorseSize" ? 1 : 0)),
+        )
         .bytes(recipeProperty(names, "craftingSchematics", ["Horse schematic"], NO_FAULT)),
     );
     stores.push({ kind: "SS", payload: entityStore(spec, names, properties, spec.horse, "horse") });
@@ -643,7 +720,10 @@ function writeNode(
         .bytes(node.value);
       break;
     case "SS":
-      writer.ascii("SS").u32(node.payload.length).bytes(node.payload);
+      writer
+        .ascii("SS")
+        .u32(node.size ?? node.payload.length)
+        .bytes(node.payload);
       break;
   }
   index.push([start, writer.length - start]);

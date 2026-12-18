@@ -148,13 +148,26 @@ const decode = (overrides: Partial<SaveSpec>) => decodeSave(writeSave({ ...SPEC,
 
 const parts = [
   ["player", { _tag: "PlayerRotation" }, ["player"]],
+  ["player", { _tag: "ManagerType" }, ["player"]],
+  ["player", { _tag: "ManagerTypeIndex" }, ["player"]],
+  ["player", { _tag: "LevelType" }, ["player"]],
+  ["player", { _tag: "LevelSize" }, ["player"]],
+  ["player", { _tag: "LevelTrailer" }, ["player"]],
   ["mapPins", { _tag: "ListSize", list: "disabled", size: 0 }, ["known", "discovered", "disabled"]],
   ["journal", { _tag: "ListSize", list: "journal", size: 1 }, ["journal"]],
   ["trackedQuest", { _tag: "TrackedGuid" }, ["trackedQuest"]],
   ["containers", { _tag: "ContainerCount", count: 1 }, ["opened"]],
   ["gwent", { _tag: "ListSize", list: "leaders", size: 0 }, ["gwent"]],
   ["recipes", { _tag: "RecipeType" }, ["knownRecipes"]],
+  ["recipes", { _tag: "RecipeTypeIndex" }, ["knownRecipes"]],
+  ["inventory", { _tag: "SlotsTypeIndex" }, ["inventory"]],
+  ["inventory", { _tag: "SlotsOverrun" }, ["inventory"]],
   ["inventory", { _tag: "ItemTrailer" }, ["inventory"]],
+  ["inventory", { _tag: "HorseHeader" }, ["inventory"]],
+  ["inventory", { _tag: "HorseType" }, ["inventory"]],
+  ["inventory", { _tag: "HorseSize" }, ["inventory"]],
+  ["inventory", { _tag: "SlotType" }, ["inventory"]],
+  ["inventory", { _tag: "SlotSize" }, ["inventory"]],
   ["facts", { _tag: "FactsTrailer" }, ["facts"]],
 ] as const satisfies ReadonlyArray<
   readonly [SavePart, SaveFault, ReadonlyArray<keyof SaveSnapshot>]
@@ -164,10 +177,11 @@ describe.each([64, 66, 68])("part isolation in version %i", (saveVersion) => {
   const spec = {
     saveVersion,
     alchemyRecipes: ["Fixture tonic"],
+    craftingSchematics: ["Fixture armor"],
     facts: [{ name: "opened", entries: 1 }],
   };
   test.each(parts.filter(([part]) => part !== "facts" || saveVersion !== 64))(
-    "a fault in %s leaves every other part intact",
+    "a fault in %s (%j) leaves every other part intact",
     (part, fault, fields) => {
       const clean = decode(spec);
       if (clean._tag !== "Decoded") throw new Error(clean._tag);
@@ -181,6 +195,65 @@ describe.each([64, 66, 68])("part isolation in version %i", (saveVersion) => {
       expect(result).toStrictEqual({ _tag: "Decoded", snapshot: { ...expected, unread } });
       expect(result._tag === "Decoded" && Schema.is(SaveSnapshot)(result.snapshot)).toBe(true);
       expect(Schema.is(SaveSnapshot)({ ...clean.snapshot, unread })).toBe(false);
+    },
+  );
+
+  test("unknown entries in Geralt's store, the level manager and the horse leave the snapshot intact", () => {
+    const clean = decode(spec);
+    expect(clean).toMatchObject({
+      _tag: "Decoded",
+      snapshot: {
+        player: SNAPSHOT.player,
+        inventory: SNAPSHOT.inventory,
+        knownRecipes: [...spec.alchemyRecipes, ...spec.craftingSchematics],
+      },
+    });
+    expect(decode({ ...spec, extraFields: true })).toStrictEqual(clean);
+    expect(decode({ ...spec, splitProperties: true })).toStrictEqual(clean);
+    expect(decode({ ...spec, inlineProperties: true })).toStrictEqual(clean);
+  });
+
+  test("an invalid type index on a top-level recipe leaves the inventory intact", () => {
+    const result = decode({ ...spec, inlineProperties: true, fault: { _tag: "RecipeTypeIndex" } });
+    expect(result).toMatchObject({
+      _tag: "Decoded",
+      snapshot: { inventory: SNAPSHOT.inventory, unread: [{ part: "recipes", reason: "damaged" }] },
+    });
+  });
+
+  test("a record overrun after the only recipe list keeps it when the other name is absent", () => {
+    const result = decode({
+      saveVersion,
+      alchemyRecipes: spec.alchemyRecipes,
+      horse: undefined,
+      fault: { _tag: "SlotsOverrun" },
+    });
+    expect(result).toMatchObject({
+      _tag: "Decoded",
+      snapshot: {
+        knownRecipes: spec.alchemyRecipes,
+        unread: [{ part: "inventory", reason: "damaged" }],
+      },
+    });
+  });
+
+  test.each(["player", "horse"] as const)(
+    "an empty store before the %s store is skipped",
+    (before) => {
+      const version =
+        saveVersion === 64 ? { ...spec, gameVersion: 18, resourceVersion: 163 } : spec;
+      const clean = decode(version);
+      expect(clean).toMatchObject({
+        _tag: "Decoded",
+        snapshot: {
+          player: SNAPSHOT.player,
+          inventory: SNAPSHOT.inventory,
+          knownRecipes: [...spec.alchemyRecipes, ...spec.craftingSchematics],
+        },
+      });
+      expect(
+        decode({ ...version, extraStore: { before, payload: new Uint8Array(0) } }),
+      ).toStrictEqual(clean);
     },
   );
 });
@@ -604,6 +677,30 @@ function partError(overrides: Partial<SaveSpec>) {
 }
 
 describe("damage checks", () => {
+  test.each([1, 15])("a %i-byte store payload is too short for the SXAP header", (size) => {
+    const payload = new Uint8Array(size);
+    if (size >= 4) payload.set(Buffer.from("SXAP"));
+    const error = partError({ extraStore: { before: "horse", payload } });
+    expect(error.reason).toBe("a stream header runs past its block");
+  });
+
+  test.each([
+    [0, 1],
+    [19, 0],
+    [19, 18],
+    [19, 20],
+  ])("a %i-byte store payload declaring %i bytes is damaged", (length, size) => {
+    const payload = new Uint8Array(length);
+    if (length) payload.set(Buffer.from("SXAP"));
+    const body = writeBody({
+      ...SPEC,
+      extraStore: { before: "horse", payload, size },
+    });
+    expect(readBody(body, SPEC.saveVersion).failures.map(({ part }) => part)).toEqual([
+      "inventory",
+    ]);
+  });
+
   test.each<readonly [SaveFault, RegExp]>([
     [
       { _tag: "RecipeCount", count: SAVE_LIST_LIMIT + 1 },

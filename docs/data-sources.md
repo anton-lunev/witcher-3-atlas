@@ -2919,11 +2919,15 @@ A block's children follow one another with no gap, so the decoder steps from a c
 
 - `BS`: a u16 name.
 - `VL`: a u16 name, a u16 type, then the value. Its size comes from the index.
-- `SS`: a u32 size of the payload (the index counts the 6 bytes before it too), then a nested stream that the index does not enter. The stream begins with `SXAP` and the same three u32 as `SAV3`, followed by:
-  - `BLCK`: a u16 name, a u32 size, then children;
-  - `AVAL` and `PORP`: a u16 name, a u16 type, a u32 size, then the value;
-  - `ROTS`: a u32 size, then a nested `SXAP`, ending at the 4-byte marker `STOR`.
-- A `PORP` of a `handle:` type holds 9 bytes (a u8, a u8, a u32, the u16 class name, a u8) and then a CR2W property list: per property a u16 name, a u16 type and a u32 size that counts those 4 bytes, then the value. Name 0 ends the list. Only the level manager's meaning is used.
+- `SS`: a u32 size of the payload (the index counts the 6 bytes before it too), then a nested stream that the index does not enter. A nonempty stream begins with `SXAP` and the same three u32 as `SAV3`, followed by:
+  - `BLCK` has a u16 name, a u32 byte count and that many bytes of children.
+  - `AVAL` and `PORP` have a u16 name, a u16 type, a u32 byte count and that many bytes of value.
+  - `ROTS` has no name. A u32 gives the size of the nested `SXAP` stream. The reader skips the stream and checks the four bytes `STOR` that follow it.
+- A `PORP` of a `handle:` type holds 9 bytes (a u8, a u8, a u32, the u16 class name, a u8) and then a CR2W property list. Each property has a u16 name, a u16 type and a u32 size that includes the four bytes of the size itself. A size of 8 therefore leaves four bytes for the value. A u16 name of 0 ends the list. The level manager and each equipment slot use this list layout.
+
+The reader visits indexed streams in file order inside `universe`. Each stream it visits must agree with the index about its payload size. It enters `BLCK` children at their record boundaries. Bytes spelling `PORP` inside a value or a separate `ROTS` stream cannot identify the enclosing store. Unknown names are skipped by size, and every header and value must fit its enclosing list.
+
+The first `PORP levelManager` identifies Geralt's store by name. The player reader checks its type and reads the handle. The inventory and recipe readers look up their own properties independently, including in nested blocks. A bad type index on a property therefore costs only the part using it. A bad record size that prevents reaching another required field also makes that field unreadable. The reader never guesses where the next record starts.
 
 **Values.**
 
@@ -2945,7 +2949,7 @@ The counts are from the newest save.
 | Playthrough | `saveInfo/playthroughId` | `String`, 16 hex digits | present in 68, 66 and in 64 from game version 23; absent in game version 18 |
 | World | `worldInfo/world` | `String`, a depot path with `\`; the snapshot writes `/` | |
 | Player | `universe/Player/position`, `rotation` | `Vector` x, y, z, w in metres; `EulerAngles` pitch, yaw, roll in degrees | |
-| Level | the first `PORP levelManager` of type `handle:W3LevelManager` inside `universe`, in a world's entity store | class `W3LevelManager`; its CR2W property `level`, `Int32` | present |
+| Level | the first `PORP levelManager` inside `universe`, in a world's entity store | `handle:W3LevelManager`, class `W3LevelManager`, CR2W property `level` of type `Int32` | present |
 | Journal | `CJournalManager/JActiveEntries`: `Size`, then `SJournalEntryStatus` × `Size` | each holds `path` (the chain of `guid` `CGUID`, `resource` `String`, `flags` `Uint8` from the journal group down to the entry), `status` `EJournalStatus` (`JS_Inactive`, `JS_Active`, `JS_Success`, `JS_Failed`), `JEntryUnread` `Bool` | 2,264 entries |
 | Tracked quest | `CWitcherJournalManager/JTrackedQuest/guid` | `CGUID`; all zero when nothing is tracked | present |
 | Map pins | `CCommonMapManager/KnownMapPinTags`, `DiscoveredMapPinTags`, `DisabledMapPinTags` | `Size`, then `MapPinTag` `CName` × `Size`, 8 bytes each | 190, 283, 107 |
@@ -2954,7 +2958,7 @@ The counts are from the newest save.
 | Inventory | the entity store (`SS`) around the level manager's `PORP`: Geralt's | see Inventory below | 959 items, 17 of 32 slots filled |
 | Learned recipes | `PORP alchemyRecipes` and `PORP craftingSchematics` in Geralt's store | `array:2,0,CName` | 145 formulas, 191 diagrams |
 | Facts | `facts` → `SS` → `SXAP` | `SBDF`, u32 count, the facts, `EBDF` (Facts below); version 66 and 68 only | 12,192 facts, 4,790 with an entry, in the owner's newest save of 2026-12-14 |
-| Stash | the entity store around the first `PORP horseAbilities` inside `universe`: the horse manager's | see Inventory below | 4 items, all of them the horse's gear, so the stash is empty |
+| Stash | the horse manager's store around the first `PORP horseAbilities` inside `universe` | `array:2,0,CName` with a u32 count and two bytes per ability. See Inventory below. | 4 items, all of them the horse's gear, so the stash is empty |
 
 ### Gwent collection and card items
 
@@ -2964,7 +2968,9 @@ The collection is the whole truth of the cards owned. A card item that reaches G
 
 Geralt's items and the shared stash are `CInventoryComponent`s, saved at the end of an entity store. Geralt is the store that holds `levelManager` (a saved property of `W3PlayerWitcher`, `playerWitcher.ws`). The stash is the horse manager's inventory: the game's stash opens the inventory menu on `GetWitcherPlayer().GetHorseManager().GetInventoryComponent()` (`inventoryMenu.ws`, `IMS_Stash`), and `W3HorseManager` is the only class with the saved property `horseAbilities` (`horseManager.ws`). That inventory also holds the gear the horse wears, so the stash is its items less those in the horse's slots.
 
-An entity store is `SS`, a u32 payload size, `SXAP` and three u32, then `BLCK`, `AVAL` and `PORP` records, then a u16 name, then the components. The name is most likely the entity's state. It is None (0) in older saves; Geralt's store in game version 29 saves holds `breathing` (seen on 2026-12-17), while the horse manager's still holds None. The components:
+An entity store begins with `SS` and a u32 payload size. Game version 18 saves can contain an empty store with a payload size of 0 and no `SXAP` header. The reader skips it only when the index also gives the store exactly 6 bytes.
+
+A nonempty store continues with `SXAP` and three u32. Its record list ends with a u16 name, most likely the entity's state. The walker returns this name as `state` and the offset of the component count immediately after it. None (0) in older saves gives an undefined state. In game version 29 Geralt's store holds `breathing` (seen on 2026-12-17), while the horse manager's still holds None. Only the inventory needs the state and the component list, so damage there leaves the level and learned recipes in an earlier complete block readable.
 
 | Size | Meaning |
 |---|---|
@@ -3031,7 +3037,7 @@ The snapshot keeps `facts` (since 2026-12-14), the names of the facts that hold 
 - Compressed sizes that add up to more than the bytes after the header give `truncated: true`, as does a file shorter than its header: a save still being written. Nothing else is truncated.
 - LZ4 fails on output past the declared size, on a block that ends early or decodes short, and on a match offset of 0 or one that reaches before the block's start.
 - Every stored file offset minus 3,084 must fall inside the body. The variable index must end exactly at end − 6, and no two variables may share an offset.
-- Counts have caps, checked before the bytes because a list of repeated entries compresses into a small file: names at most 65,535 (`SAVE_NAME_LIMIT`; name indexes are u16), roots at most 1,024 (`SAVE_ROOT_LIMIT`; 34 in the newest save), variables at most 2,097,152 (`SAVE_VARIABLE_LIMIT`; the newest save's density gives about 1.05 million in a 64 MiB body), and each journal, pin tag, container, Gwent, recipe and fact list at most 131,072 (`SAVE_LIST_LIMIT`; the newest save's largest list was 2,264 until the facts were read, and the facts of the owner's newest save of 2026-12-14 number 12,192; the atlas has about 57,726 keys a save can mark).
+- Counts have caps, checked before the bytes because a list of repeated entries compresses into a small file: names at most 65,535 (`SAVE_NAME_LIMIT`; name indexes are u16), roots at most 1,024 (`SAVE_ROOT_LIMIT`; 34 in the newest save), variables at most 2,097,152 (`SAVE_VARIABLE_LIMIT`; the newest save's density gives about 1.05 million in a 64 MiB body), and each journal, pin tag, container, Gwent, recipe, fact, record and CR2W property list at most 131,072 (`SAVE_LIST_LIMIT`; the newest save's largest list was 2,264 until the facts were read, and the facts of the owner's newest save of 2026-12-14 number 12,192; the atlas has about 57,726 keys a save can mark).
 - Every count is checked against the bytes left before the loop that reads it: names (1 byte each), roots (6), variables (8), journal entries (38), pin tags (8), containers (19), Gwent cards (24), recipes (2) and facts (5). A list must end where its block or property ends.
 - Facts (version 66 and 68 only): one stream must fill the block and its size must agree with the index, `SXAP`, `SBDF` and `EBDF` must stand where the layout puts them, every name must be one byte per character with a length that ends within 3 bytes, every name and every fact's entries must fit, and the last fact must end exactly at `EBDF`. Names retained in a snapshot have a combined limit of 1 MiB, nearly ten times the measured 106,123 bytes, to bound worker copies and storage. Failing any of these checks drops only the facts.
 - A playthrough ID must be 16 lower-case hex digits (all 51 decodable saves match). A required name index of 0 or past the string table, an unexpected type, `StringAnsi` outside version 64, an unknown journal status, a container flag other than 0 or 1 or a non-finite float fails the part that reads it. A failure in an essential field fails the whole save.
