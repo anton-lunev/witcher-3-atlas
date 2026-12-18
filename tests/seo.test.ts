@@ -49,6 +49,7 @@ test("distribution checks flag broken sitemap targets and missing Worker entries
     `<sitemapindex><sitemap><loc>${origin}/sitemap-hubs.xml</loc></sitemap></sitemapindex>`,
   );
   put("sitemap-hubs.xml", `<urlset><url><loc>${origin}/missing</loc></url></urlset>`);
+  put("robots.txt", "User-agent: *\nSitemap: https://stale.example/sitemap.xml\n");
   const sword = record("/items/sword", "Sword");
   const shard = `pages/en/items/${shardOf("sword", "items")}`;
   put(`${shard}.json`, JSON.stringify({ sword: sword.page }));
@@ -56,6 +57,7 @@ test("distribution checks flag broken sitemap targets and missing Worker entries
   const problems = checkPublished(out, files, atlas).join("\n");
   expect(problems).toContain("sitemap-hubs.xml");
   expect(problems).toContain("sitemap-en-items.xml");
+  expect(problems).toContain("robots.txt");
   expect(problems).toContain("/items/sword");
 });
 

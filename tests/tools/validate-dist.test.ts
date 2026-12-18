@@ -497,14 +497,22 @@ test("a deployment needs the deployed https origin, while a fixture build may ke
     writeFileSync(join(dir, "pages/site.json"), JSON.stringify({ origin }));
     return dir;
   };
-  expect(checkSiteOrigin(dist("https://atlas.example"), true)).toMatch(/^site origin: /);
-  expect(checkSiteOrigin(dist("http://continent-atlas.example.workers.dev"), true)).toMatch(
-    /^site origin: /,
-  );
+  for (const origin of [
+    "https://atlas.example",
+    "https://atlas.example/",
+    "https://ATLAS.EXAMPLE:443",
+    "https://atlas.example.",
+    "http://continent-atlas.example.workers.dev",
+    "https://continent-atlas.example.workers.dev/path",
+    "https://",
+  ]) {
+    expect(checkSiteOrigin(dist(origin), true), origin).toMatch(/^site origin: /);
+  }
   expect(
     checkSiteOrigin(dist("https://continent-atlas.example.workers.dev"), true),
   ).toBeUndefined();
   expect(checkSiteOrigin(dist("https://atlas.example"), false)).toBeUndefined();
+  expect(checkSiteOrigin(dist("HTTPS://CONTINENT.EXAMPLE/"), true)).toBeUndefined();
 });
 
 test("a container name the strings file lacks and a featured total that is not the full count are reported", () => {

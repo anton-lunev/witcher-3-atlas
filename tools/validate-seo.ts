@@ -118,7 +118,12 @@ export function checkPublished(
   };
   checkMap("sitemap.xml", new Set([...scopes.keys()].map((name) => `${origin}/${name}`)));
   for (const [name, urls] of scopes) checkMap(name, urls);
-  read("robots.txt");
+  const robots = read("robots.txt");
+  if (robots !== undefined) {
+    const maps = [...robots.matchAll(/^\s*sitemap:[ \t]*(\S*)/gimu)];
+    if (maps.length === 0 || maps.some(([, url]) => url !== `${origin}/sitemap.xml`))
+      problems.push(`robots.txt: expected Sitemap: ${origin}/sitemap.xml`);
+  }
   const notFound = read("404.html");
   if (notFound !== undefined && !notFound.includes('<meta name="robots" content="noindex" />'))
     problems.push("404.html is indexable");

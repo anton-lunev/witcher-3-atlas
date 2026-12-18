@@ -30,7 +30,7 @@ import {
 } from "../src/data/schema.ts";
 import type { AvailableLayer } from "../src/map/region.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
-import { PLACEHOLDER_ORIGIN } from "../src/seo/page-html.ts";
+import { PLACEHOLDER_ORIGIN, siteOrigin } from "../src/seo/page-html.ts";
 import { siteUrl } from "../src/seo/shards.ts";
 import { checkBundle } from "./initial-assets.ts";
 import { contentHash } from "./hash.ts";
@@ -779,14 +779,20 @@ export function checkWorkerConfig(configFile: string): string | undefined {
   return checkWorkerName(config["name"]);
 }
 
-// site.json holds the origin the Worker serves and that the canonical links and sitemaps are checked against.
 export function checkSiteOrigin(distDir: string, deploy: boolean): string | undefined {
   if (!deploy) return undefined;
-  const site = readJson(join(distDir, siteUrl("")));
-  const origin = Predicate.isObject(site) ? site["origin"] : undefined;
-  if (typeof origin !== "string" || origin === PLACEHOLDER_ORIGIN || !origin.startsWith("https://"))
-    return "site origin: set ATLAS_SITE_ORIGIN to the deployed https origin";
-  return undefined;
+  const problem = "site origin: set ATLAS_SITE_ORIGIN to the deployed https origin";
+  try {
+    const site = readJson(join(distDir, siteUrl("")));
+    if (!Predicate.isObject(site) || typeof site["origin"] !== "string") return problem;
+    const url = new URL(siteOrigin(site["origin"]));
+    const host = url.hostname.replace(/\.$/u, "");
+    return url.protocol === "https:" && host !== new URL(PLACEHOLDER_ORIGIN).hostname
+      ? undefined
+      : problem;
+  } catch {
+    return problem;
+  }
 }
 
 if (import.meta.main) {
