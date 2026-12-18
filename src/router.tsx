@@ -13,12 +13,7 @@ import { NotFound, Pending, Root } from "./routes/Root.tsx";
 import { DEFAULT_SITE, FALLBACK_REGION, type SiteConfig } from "./seo/site.ts";
 import { siteRewrite } from "./seo/site-rewrite.ts";
 import { RegionPending } from "./ui/RegionPending.tsx";
-import {
-  liveEntryView,
-  parseAtlasSearch,
-  parseRegionSearch,
-  type RegionSearch,
-} from "./state/url.ts";
+import { parseAtlasSearch, parseRegionSearch, type RegionSearch } from "./state/url.ts";
 
 interface DehydratedSeed {
   readonly seed: string;
@@ -106,19 +101,16 @@ interface AppRouterOptions {
 
 export const createAppRouter = (options: AppRouterOptions = {}) => {
   let shownPath: string | undefined;
-  // Unset while createRouter reads the first address, so an earlier router in this document
-  // cannot restore its entry's map.
-  let history: RouterHistory | undefined;
-  const router = createRouter({
+  return createRouter({
     routeTree,
     parseSearch: parseAtlasSearch,
+    unmaskOnReload: true,
     // The public URL names the language and an entity's own path (src/seo/site-rewrite.ts).
     rewrite: siteRewrite(
       options.site ?? DEFAULT_SITE,
       FALLBACK_REGION,
       currentLocale,
       options.onLocale,
-      (key) => liveEntryView(history?.location.state.atlasEntry, key)?.mapHref,
     ),
     defaultPendingComponent: Pending,
     ...(options.dehydrate === undefined ? {} : { dehydrate: options.dehydrate }),
@@ -137,8 +129,6 @@ export const createAppRouter = (options: AppRouterOptions = {}) => {
         }
       : { history: options.history }),
   });
-  history = router.history;
-  return router;
 };
 
 // Prerender must wait for every lazy route before rendering the initial page.

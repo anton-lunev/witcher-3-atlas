@@ -73,23 +73,6 @@ export interface RegionHistory {
   readonly hiddenFloor?: FloorId | undefined;
 }
 
-// An open entry's history state: the map under its public address, since two visits to one
-// address can cover different selections.
-interface EntryView {
-  readonly session: number;
-  readonly entity: string;
-  readonly mapHref: string;
-  // Opened over the map by this visit, so closing it steps back.
-  readonly pushed: boolean;
-}
-
-// History state survives reload, while this document's time origin does not.
-export const liveEntryView = (
-  view: EntryView | undefined,
-  entity: string | undefined,
-): EntryView | undefined =>
-  view?.session === performance.timeOrigin && view.entity === entity ? view : undefined;
-
 interface SearchWriteOptions {
   readonly replace?: boolean;
   readonly state?: RegionHistory;
@@ -98,7 +81,8 @@ interface SearchWriteOptions {
 declare module "@tanstack/react-router" {
   interface HistoryState {
     readonly atlasRegion?: RegionHistory;
-    readonly atlasEntry?: EntryView | undefined;
+    // Camera writes mask even a shared entry, but only an entry pushed here closes with Back.
+    readonly entryPushed?: boolean;
   }
 }
 
@@ -215,7 +199,6 @@ export function useRegionSearch(): {
     layer: undefined,
   };
   const navigate = regionApi.useNavigate();
-  const region = useRegionParam();
   const router = useRouter();
   // Every write spreads a new state object, a camera write too, so each key is selected alone.
   const historyState: RegionHistory = {
@@ -239,27 +222,20 @@ export function useRegionSearch(): {
   };
 
   const navigateSearch = (patch: Partial<RegionSearch>, options?: SearchWriteOptions) => {
-    // TanStack resolves search before state, including earlier writes in the same tick.
-    let nextSearch: RegionSearch | undefined;
+    // The latest location includes earlier writes in this tick, before React sees them.
+    const current = router.latestLocation;
+    const next = parseRegionSearch({ ...current.search, ...oneSelection(patch) });
     const replace = options?.replace ?? false;
     return navigate({
-      search: (prev) => {
-        nextSearch = parseRegionSearch({ ...prev, ...oneSelection(patch) });
-        return nextSearch;
-      },
+      search: next,
+      ...(next.entity === undefined ? {} : { mask: { to: ".", search: { entity: next.entity } } }),
       replace,
-      state: (prev) => {
-        let atlasEntry: EntryView | undefined;
-        if (nextSearch?.entity !== undefined)
-          atlasEntry = {
-            session: performance.timeOrigin,
-            entity: nextSearch.entity,
-            mapHref: `/${region}${router.options.stringifySearch(nextSearch)}`,
-            pushed:
-              (patch.entity !== undefined && !replace) ||
-              liveEntryView(prev.atlasEntry, nextSearch.entity)?.pushed === true,
-          };
-        return { atlasEntry, atlasRegion: { ...prev.atlasRegion, ...options?.state } };
+      state: {
+        entryPushed:
+          next.entity !== undefined &&
+          ((!replace && patch.entity !== undefined) ||
+            (current.search.entity === next.entity && current.state.entryPushed === true)),
+        atlasRegion: { ...current.state.atlasRegion, ...options?.state },
       },
     });
   };

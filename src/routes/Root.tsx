@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { usePage } from "../seo/page-atoms.ts";
 import type { SeoPage } from "../seo/page-data.ts";
 import { headTags } from "../seo/page-html.ts";
+import { publicPath } from "../seo/site-rewrite.ts";
 import { Attribution } from "../ui/Attribution.tsx";
 import { QUIET_TEXT } from "../ui/classes.ts";
 import { GameUiProvider } from "../ui/gameUi.tsx";
@@ -73,10 +74,7 @@ export function Root(): ReactNode {
   const ownHeading = useLocation({ select: (location) => location.search.entity !== undefined });
   const hydrated = useHydrated();
   // A type's index heads its page itself, as a region's guide does until the map replaces it.
-  const page = usePage(
-    useLocation({ select: (location) => location.publicHref.split(/[?#]/u)[0] ?? "" }),
-    hydrated || !ownHeading,
-  );
+  const page = usePage(useLocation({ select: publicPath }), hydrated || !ownHeading);
   usePageHead(page, page?.body?.kind !== "region");
   const ownPage = page?.body?.kind === "index" || (page?.body !== undefined && !hydrated);
   const AppTitle = ownHeading || ownPage ? "p" : "h1";

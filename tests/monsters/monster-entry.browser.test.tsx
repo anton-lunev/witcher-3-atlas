@@ -1,7 +1,10 @@
 /// <reference types="@vitest/browser-playwright" />
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { createAppRouter } from "../../src/router.tsx";
 import { prepare, param } from "../agent/fixture.ts";
 import { atRest, fill, near, serve, settled } from "../browser.ts";
 import { openApp, restoreUrl } from "../open-app.ts";
@@ -246,6 +249,25 @@ test("focus previews the row, keyboard opening traps focus and Escape goes back 
   await expect.poll(() => param("entity")).toBeNull();
   expect(back).toHaveBeenCalledOnce();
   await expect.element(trigger()).toHaveFocus();
+});
+
+test("a fresh router opens the public entry without the previous visit's selection or Back step", async () => {
+  const { router, screen, registry } = await openApp(`/fixture-land?monster=${WOLF}`);
+  await open().click();
+  await expect.element(dialog()).toBeVisible();
+  expect(router.state.location.search.monster).toBe(WOLF);
+  await screen.unmount();
+
+  // A reload keeps the browser history, including the state written for this visit.
+  const fresh = createAppRouter();
+  const back = vi.spyOn(fresh.history, "back");
+  await render(<App router={fresh} registry={registry} />);
+  await expect.element(dialog()).toBeVisible();
+  expect(fresh.state.location.search.monster).toBeUndefined();
+  await close().click();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+  expect(param("monster")).toBeNull();
+  expect(back).not.toHaveBeenCalled();
 });
 
 test("two visits to the same entry keep their own selections on Back and Forward", async () => {

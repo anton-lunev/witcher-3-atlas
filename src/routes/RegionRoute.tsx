@@ -2,6 +2,7 @@ import { getRouteApi, useLocation } from "@tanstack/react-router";
 import { useDeferredValue, type ReactNode } from "react";
 import { useGuide } from "../seo/page-atoms.ts";
 import { SeoArticle } from "../seo/SeoArticle.tsx";
+import { publicPath } from "../seo/site-rewrite.ts";
 import { PAGE_GUTTER } from "../ui/classes.ts";
 import { useHydrated } from "../ui/hydrated.ts";
 import { RegionFrame } from "../ui/RegionPending.tsx";
@@ -20,7 +21,7 @@ export function RegionRoute(): ReactNode {
   // Let React yield while mounting the map after the synchronous hydration update.
   const hydrated = useDeferredValue(useHydrated());
   const entity = regionApi.useSearch({ select: (search) => search.entity });
-  const path = useLocation({ select: (location) => location.publicHref.split(/[?#]/u)[0] ?? "" });
+  const path = useLocation({ select: publicPath });
   const guide = useGuide(path, entity === undefined);
   return (
     <>

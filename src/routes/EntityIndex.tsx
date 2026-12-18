@@ -4,13 +4,14 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePage } from "../seo/page-atoms.ts";
 import { SeoArticle } from "../seo/SeoArticle.tsx";
+import { publicPath } from "../seo/site-rewrite.ts";
 import { PAGE_GUTTER, QUIET_TEXT } from "../ui/classes.ts";
 
 // A published type's index (src/seo/build-pages.ts, indexPage): the prerender seeds it, and the app
 // reads the same page from its file when it opens the index in place.
 function EntityIndex(): ReactNode {
   const { t } = useTranslation();
-  const path = useLocation({ select: (location) => location.publicHref.split(/[?#]/u)[0] ?? "" });
+  const path = useLocation({ select: publicPath });
   const page = usePage(path, true);
   return (
     <div className={`${PAGE_GUTTER} flex flex-col items-start gap-5 pb-12`}>

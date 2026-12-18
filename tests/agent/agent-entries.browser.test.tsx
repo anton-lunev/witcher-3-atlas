@@ -765,7 +765,8 @@ test("an agent reads an item's entry over the map and closes it, each name once"
   expectNames();
   // LanguageSwitch replaces only the public URL, carrying this visit's state.
   router.history.replace(`/ru${swordPath}`, router.history.location.state);
-  await expect.poll(() => router.state.location.publicHref).toBe(`/ru${swordPath}`);
+  await expect.poll(() => router.state.location.maskedLocation?.publicHref).toBe(`/ru${swordPath}`);
+  expect(location.pathname + location.search).toBe(`/ru${swordPath}`);
   expect(router.state.location.search).toMatchObject({ quest: Q1, sel: CROSSING });
   await press(close);
   await expect.element(dialog).not.toBeInTheDocument();

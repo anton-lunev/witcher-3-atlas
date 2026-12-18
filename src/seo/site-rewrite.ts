@@ -1,4 +1,4 @@
-import type { LocationRewrite } from "@tanstack/react-router";
+import type { LocationRewrite, ParsedLocation } from "@tanstack/react-router";
 import type { Locale } from "../i18n/locales.ts";
 import {
   entityKey,
@@ -19,6 +19,9 @@ export function rememberEntityRegion(key: string, region: string): void {
   mapRegions.set(key, region);
 }
 
+export const publicPath = (location: ParsedLocation): string =>
+  (location.maskedLocation ?? location).publicHref.split(/[?#]/u)[0] ?? "";
+
 const REGION_PATH = /^\/([a-z][a-z0-9-]*)$/u;
 const NOT_REGIONS: ReadonlySet<string> = new Set(["about", "bestiary", "items", "all", "coverage"]);
 const isRegionPath = (path: string): boolean => {
@@ -33,7 +36,6 @@ export function siteRewrite(
   fallbackRegion: string,
   currentLocale: () => Locale,
   onLocale: (lang: Locale) => void = () => {},
-  mapBehindEntry: (key: string) => string | undefined = () => undefined,
 ): LocationRewrite {
   return {
     input: ({ url }) => {
@@ -43,8 +45,6 @@ export function siteRewrite(
       const address = parseEntityPath(url.pathname, site);
       if (address !== undefined) {
         const key = entityKey(address.type, address.slug);
-        const behind = mapBehindEntry(key);
-        if (behind !== undefined) return new URL(behind, url.origin);
         const next = new URL(url.origin);
         next.pathname = `/${mapRegions.get(key) ?? lastRegion ?? fallbackRegion}`;
         next.searchParams.set("entity", key);

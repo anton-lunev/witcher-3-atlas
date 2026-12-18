@@ -168,7 +168,6 @@ import {
   itemsOf,
   itemParam,
   itemsParam,
-  liveEntryView,
   parseRegionSearch,
   useHasCamera,
   useReadCamera,
@@ -712,8 +711,7 @@ function RegionPage(): ReactNode {
       />
     );
   const entryPushed = useRouterState({
-    select: ({ location: { state, search } }) =>
-      liveEntryView(state.atlasEntry, search.entity)?.pushed === true,
+    select: ({ location }) => location.state.entryPushed === true,
   });
   const closeEntry = () => {
     if (entryPushed) router.history.back();
