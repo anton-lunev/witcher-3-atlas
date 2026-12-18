@@ -1958,11 +1958,13 @@ function RegionPage(): ReactNode {
         className={`${PART} w3-glass py-1 text-center lg:top-2 lg:left-1/2 lg:max-w-w3-legend-wide lg:-translate-x-1/2 lg:px-2`}
       />
       <div
+        data-region-header=""
         data-label-cover=""
         className={`${PART} flex min-w-0 items-start gap-1 lg:top-2.5 lg:left-2.5 lg:w-(--spacing-w3-legend-wide)`}
       >
         <WorldViewLink />
         <RegionSwitcher
+          menuAnchor="[data-region-header]"
           current={id}
           name={name}
           regions={successOf(entry)?.regions ?? []}
@@ -2204,7 +2206,7 @@ function RegionPage(): ReactNode {
 
   const screen = (
     <div
-      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(var(--spacing-w3-edge-gutter)+var(--spacing-w3-legend-wide)+--spacing(1)+var(--spacing-w3-edge-gutter))] lg:has-[[data-corner-follow]]:[--spacing-w3-journal-bottom:var(--spacing-w3-journal-bottom-follow)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
+      className={`${MAP_SCREEN} lg:w3-left-clearance lg:has-[[data-corner-follow]]:[--spacing-w3-journal-bottom:var(--spacing-w3-journal-bottom-follow)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
       style={
         {
           "--sheet-top":

@@ -197,19 +197,24 @@ const expectControls = (root: ParentNode, surface: string) => {
   }
 };
 
-test("an item view's controls are 40 px tall with their caps on the middle", async () => {
-  await page.viewport(1440, 900);
-  await openApp("/fixture-land?item=9000704");
-  const heading = fill(en.items.heading, { name: "Fixture Coin" });
-  await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
-  await settled();
-  await document.fonts.ready;
-  const view = page.getByRole("region", { name: heading });
-  await expect.element(view.getByRole("button", { name: en.items.fit })).toBeVisible();
-  expectControls(view.element(), "item view");
-  for (const node of view.element().querySelectorAll("h2,h3,h4"))
-    near(textLeft(node), box(view.element()).left + INSET, node.textContent);
-});
+test.each([1024, 1536])(
+  "the item view aligns with the column and centres its controls at %i px",
+  async (width) => {
+    await page.viewport(width, 900);
+    await openApp("/fixture-land?item=9000704");
+    const heading = fill(en.items.heading, { name: "Fixture Coin" });
+    await expect.element(page.getByRole("heading", { name: heading })).toBeVisible();
+    await settled();
+    await document.fonts.ready;
+    const view = page.getByRole("region", { name: heading });
+    await expect.element(view.getByRole("button", { name: en.items.fit })).toBeVisible();
+    near(box(view.element()).left, BLOCK, "item view");
+    near(box(view.element()).top, 128, "item view top");
+    expectControls(view.element(), "item view");
+    for (const node of view.element().querySelectorAll("h2,h3,h4"))
+      near(textLeft(node), box(view.element()).left + INSET, node.textContent);
+  },
+);
 
 test.each([
   [en.progress.settings, en.progress.title],
@@ -429,6 +434,25 @@ test.each([1024, 1440, 1536, 1920])(
     for (const [name, element] of Object.entries(column)) near(box(element).left, BLOCK, name);
     near(box(back).top, BLOCK, "back top");
     near(box(menu).top, BLOCK, "region menu top");
+    near(box(menu).left - box(back).right, 4, "back to region menu");
+    near(box(panel).width, width < 1536 ? 448 : 512, "panel width");
+    near(innerHeight - box(column.language).bottom, BLOCK, "language bottom");
+    expect(box(panel).bottom).toBeLessThanOrEqual(box(column.language).top - BLOCK + 0.5);
+
+    for (const [trigger, name] of [
+      [menu, en.home.regions],
+      [column.language, en.language.heading],
+    ] as const) {
+      trigger.focus();
+      await userEvent.keyboard("{Enter}");
+      const popup = page.getByRole("menu", { name });
+      await expect.element(popup).toBeVisible();
+      await settled();
+      near(box(popup.element()).left, BLOCK, name);
+      if (trigger === menu) near(box(popup.element()).right, box(panel).right, "region list");
+      await userEvent.keyboard("{Escape}");
+      await expect.element(trigger).toHaveFocus();
+    }
   },
 );
 
@@ -588,6 +612,7 @@ test.each(sizes)(
     expect(style.borderBottomStyle).toBe("solid");
     near(parseFloat(style.borderBottomWidth), 1, "bottom frame");
     const frame = box(popup);
+    near(frame.left, BLOCK, "search results");
     near(frame.width, box(field().element()).width, "field width");
     expect(frame.bottom).toBeLessThanOrEqual(height + 0.5);
     const options = [...popup.querySelectorAll('[role="option"]')];

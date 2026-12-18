@@ -24,6 +24,7 @@ const Destination = createLink(function Destination({
 });
 
 export function RegionSwitcher(props: {
+  readonly menuAnchor?: string;
   readonly current: RegionId;
   readonly name: string;
   readonly regions: ReadonlyArray<Region>;
@@ -59,6 +60,7 @@ export function RegionSwitcher(props: {
           <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
         </MenuTrigger>
         <MenuContent
+          anchor={props.menuAnchor ?? null}
           aria-label={t("home.regions")}
           align="start"
           sideOffset={4}
