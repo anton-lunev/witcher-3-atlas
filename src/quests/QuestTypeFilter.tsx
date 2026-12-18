@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { QuestType, type QuestIndex } from "../data/schema.ts";
 import { filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import { progressAtom } from "../state/progress-storage.ts";
-import { found, questProgressKey } from "../state/progress-model.ts";
+import { found, questProgressKey, progressOf } from "../state/progress-model.ts";
 import { FilterGrid, FilterRow, toggled } from "../ui/FilterRow.tsx";
 import { FilterSection, groupShown } from "../ui/FilterSection.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
@@ -44,7 +44,7 @@ export function QuestTypeRow(props: {
   readonly type: QuestType;
   readonly shown: boolean;
   readonly onToggle: () => void;
-  readonly found?: number;
+  readonly found?: number | null;
   readonly total?: number;
   readonly hideCount?: boolean;
 }): ReactNode {
@@ -77,7 +77,11 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
   const rows = QuestType.literals.flatMap((type) => {
     const quests = props.quests?.quests.filter((quest) => quest.type === type) ?? [];
     if (quests.length === 0) return [];
-    const marked = quests.filter((quest) => found(progress, questProgressKey(quest.id))).length;
+    const marked = quests.some(
+      (quest) => progressOf(progress, questProgressKey(quest.id)) === undefined,
+    )
+      ? null
+      : quests.filter((quest) => found(progress, questProgressKey(quest.id))).length;
     return [{ type, found: marked, total: quests.length }];
   });
   if (rows.length === 0) return null;
@@ -87,7 +91,9 @@ export function QuestTypeFilter(props: { readonly quests?: QuestIndex | undefine
       id="quests"
       name={t("quests.typeFilter")}
       count={{
-        found: rows.reduce((sum, row) => sum + row.found, 0),
+        found: rows.some((row) => row.found === null)
+          ? null
+          : rows.reduce((sum, row) => sum + (row.found ?? 0), 0),
         total: rows.reduce((sum, row) => sum + row.total, 0),
       }}
       shown={groupShown(types.map((type) => !hidden.includes(type)))}

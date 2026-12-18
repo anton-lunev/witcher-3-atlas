@@ -107,6 +107,21 @@ test("without a save the card shows the base level and the first paragraph only"
   expect(card().getByText("They fear fire.").query()).toBeNull();
 });
 
+test("an unread journal leaves the first paragraph and the player's upscaled level", async () => {
+  const { journal: _, ...rest } = savedWith([], 6).snapshot!;
+  await storeSave(
+    saveSource({ snapshot: { ...rest, unread: [{ part: "journal", reason: "damaged" }] } }),
+  );
+  await openWolfCard();
+  await expect
+    .element(entry().getByText(fill(en.monster.levelUpscaled, { level: "5–7", upscaled: "6–7" })))
+    .toBeVisible();
+  expect(entry().getByText(en.monster.known).query()).toBeNull();
+  await openText();
+  await expect.element(card().getByText("Wolves hunt in packs.")).toBeVisible();
+  await expect.element(hidden(2)).toBeVisible();
+});
+
 test("with a save the card shows the paragraphs it unlocked, its known line and the upscaled level", async () => {
   const [, second = "", third = ""] = PARAGRAPH_GUIDS;
   await storeSave(

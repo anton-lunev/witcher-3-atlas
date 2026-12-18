@@ -2,7 +2,7 @@ import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import { bestiaryAtom, itemCatalogAtom, lootAtom, successOf } from "../data/atlas-data.ts";
-import type { BestiaryId, QuestId, StringId } from "../data/schema.ts";
+import type { BestiaryId, QuestId, SavePart, StringId } from "../data/schema.ts";
 import { saveEvidenceAtom } from "../state/progress-storage.ts";
 import type { Filters } from "../state/preferences.ts";
 import { questProgressKey } from "../state/progress-model.ts";
@@ -22,6 +22,10 @@ export const shownSaveAtom: Atom.Atom<SaveSource | undefined> = Atom.make((get) 
   const source = get(saveSourceAtom);
   return shownSaveOf(successOf(source), get(saveChoiceAtom));
 });
+
+export const unreadPartsAtom = Atom.map(shownSaveAtom, (source) =>
+  source === undefined ? new Set<SavePart>() : unreadParts(source),
+);
 
 export const ownedItemsAtom = Atom.map(shownSaveAtom, (source) => ownedItemsOf(source?.snapshot));
 
@@ -71,7 +75,7 @@ export const saveBestiaryAtom = Atom.map(shownSaveAtom, (source) =>
 export const knownBestiaryAtom: Atom.Atom<ReadonlySet<BestiaryId> | undefined> = Atom.make(
   (get) => {
     const save = get(saveBestiaryAtom);
-    return save === undefined
+    return save?.unlocked === undefined
       ? undefined
       : knownEntries(save.unlocked, successOf(get(bestiaryAtom)));
   },

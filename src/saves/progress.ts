@@ -88,6 +88,8 @@ export const SaveSource = Schema.Struct({
   journalQuests: Schema.Array(QuestId),
   // Keys this save cannot record, so the manual mark decides (owner, 2026-12-12, D1).
   untracked: Schema.optionalKey(Schema.Array(Schema.String)),
+  // Keep missing evidence separate from containers the game never tracks.
+  unreadContainers: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SaveSource = typeof SaveSource.Type;
 
@@ -404,7 +406,7 @@ export function joinSnapshot(
     ...(tracked === undefined ? {} : { trackedQuest: tracked }),
     knownTags: [...knownTags].sort(),
     journalQuests: [...journalQuests].sort(),
-    untracked: untrackedKeys({ snapshot, label: full, entries }, index),
+    ...trackingKeys({ snapshot, label: full, entries }, index),
   };
 }
 
@@ -415,26 +417,42 @@ const shownState = (state: SaveState) => (state === "failed" ? "completed" : sta
 // (owner, 2026-12-12, D1: the save decides only what it can record).
 const recordedBy = new WeakMap<
   SaveSource,
-  { readonly evidence: (key: string) => boolean; readonly records: (key: string) => boolean }
+  {
+    readonly evidence: (key: string) => boolean;
+    readonly records: (key: string) => boolean;
+    readonly unknown?: (key: string) => boolean;
+  }
 >();
-export function recordable(
-  source: SaveSource,
-  evidence: (key: string) => boolean,
-): (key: string) => boolean {
+function trackingOf(source: SaveSource, evidence: (key: string) => boolean) {
   const last = recordedBy.get(source);
-  if (last?.evidence === evidence) return last.records;
+  if (last?.evidence === evidence) return last;
   const untracked = new Set(source.untracked);
   const unread = unreadParts(source);
+  const containers = new Set(source.unreadContainers);
   // An imported backup can retain individual entries from a previous import.
+  const missing = (key: string) =>
+    containers.has(key) ||
+    (missingPart(unread, key) &&
+      (source.snapshot !== undefined || !Object.hasOwn(source.entries, key)));
   const records = (key: string) =>
-    evidence(key) &&
-    !untracked.has(key) &&
-    (unread.size === 0 ||
-      !missingPart(unread, key) ||
-      (source.snapshot === undefined && Object.hasOwn(source.entries, key)));
-  recordedBy.set(source, { evidence, records });
-  return records;
+    evidence(key) && !untracked.has(key) && (unread.size === 0 || !missing(key));
+  const partial =
+    unread.has("journal") ||
+    unread.has("gwent") ||
+    unread.has("mapPins") ||
+    unread.has("containers") ||
+    containers.size > 0;
+  const tracking = {
+    evidence,
+    records,
+    ...(partial ? { unknown: (key: string) => evidence(key) && missing(key) } : {}),
+  };
+  recordedBy.set(source, tracking);
+  return tracking;
 }
+
+export const recordable = (source: SaveSource, evidence: (key: string) => boolean) =>
+  trackingOf(source, evidence).records;
 
 // While a save is active, a key it can record shows the save's state, and no entry when the save
 // lacks it; the manual mark there is hidden, not deleted.
@@ -445,12 +463,12 @@ export function showProgress(
   evidence: (key: string) => boolean,
 ): Progress {
   if (choice.mode === "manual" || source === undefined) return manual;
-  const records = recordable(source, evidence);
+  const { records, unknown } = trackingOf(source, evidence);
   const entries = untracked(manual, records);
   for (const [key, state] of Object.entries(source.entries)) {
     if (records(key)) entries[key] = { save: { source: "save", state: shownState(state) } };
   }
-  return { version: 1, entries };
+  return { version: 1, entries, ...(unknown && { unknown }) };
 }
 
 const untracked = (manual: Progress, evidence: (key: string) => boolean) => {
@@ -604,28 +622,31 @@ export function preserveUnread(unread: ReadonlySet<SavePart>, index: SaveJoinInd
     index?.evidence(key) !== false && (missingPart(unread, key) || containers?.has(key) === true);
 }
 
+export const needsContainerKeys = (unread: ReadonlySet<SavePart>) =>
+  unread.has("containers") || unread.has("mapPins") || unread.has("facts");
+
 type TrackingIndex = ContainerIndex & Pick<SaveJoinIndex, "untracked" | "factOnly">;
-function untrackedKeys(
+function trackingKeys(
   source: Pick<SaveSource, "snapshot" | "label" | "entries">,
   index: TrackingIndex,
 ) {
   const { snapshot, entries } = source;
   const untracked = new Set(index.untracked);
-  if (snapshot !== undefined && snapshot.facts === undefined)
-    for (const key of index.factOnly) untracked.add(key);
   const unread = unreadParts(source);
-  if (unread.size > 0) {
-    // Another part can prove a container was opened. Silence cannot rule it out.
-    for (const key of missingContainers(unread, index)) {
-      if (entries[key] !== "completed" && entries[key] !== "discovered") untracked.add(key);
-    }
-  }
-  return [...untracked].sort();
+  if (snapshot !== undefined && snapshot.facts === undefined && !unread.has("facts"))
+    for (const key of index.factOnly) untracked.add(key);
+  const keys = { untracked: [...untracked].sort() };
+  if (!needsContainerKeys(unread)) return keys;
+  // Another part can prove a container was opened. Silence cannot rule it out.
+  const unreadContainers = [...missingContainers(unread, index)]
+    .filter((key) => entries[key] !== "completed" && entries[key] !== "discovered")
+    .sort();
+  return { ...keys, unreadContainers };
 }
 
 // A source stored before 2026-12-12, or made from a progress file, gets the build's untracked keys
 // from the join index (the re-join step).
 export const fillUntracked = (source: SaveSource, index: TrackingIndex): SaveSource => ({
   ...source,
-  untracked: untrackedKeys(source, index),
+  ...trackingKeys(source, index),
 });

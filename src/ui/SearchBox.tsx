@@ -44,7 +44,7 @@ import {
 } from "../data/atlas-data.ts";
 import type { ArtFiles, PinSymbolsFile, RegionId, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { ownedLine } from "../saves/owned-words.ts";
+import { useOwnedBadges } from "../saves/owned-words.ts";
 import { noOwnedNamesAtom, ownedNamesAtom } from "../saves/save-view.ts";
 import { busiestRegion, findSources, itemHome, regionTotals } from "../items/sources.ts";
 import { browserIndex, useMatches, type BrowserIndex } from "../search/client.ts";
@@ -336,6 +336,7 @@ export function SearchBox({
   );
   const moreLabel = (group: SearchGroup, total: number) =>
     t(MORE_LABELS[group], { formatted: formatNumber(total, i18n.resolvedLanguage) });
+  const { line: ownedLine } = useOwnedBadges();
   const owned = useAtomValue(
     open && results.some(([group]) => group === "items") ? ownedNamesAtom : noOwnedNamesAtom,
   );
@@ -359,7 +360,7 @@ export function SearchBox({
       optionLabel: labelOf(row),
       mark:
         group === "items" && row.target.kind === "item"
-          ? ownedLine(owned.get(row.target.name), t, i18n.language)
+          ? ownedLine(owned.get(row.target.name))
           : undefined,
       iconSrc: iconSrc(row.icon, symbolFiles, ratio),
     }));

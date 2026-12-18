@@ -26,7 +26,13 @@ import { Merchant, MerchantsFile } from "../../src/data/schema.ts";
 import { featureJson } from "../builders.ts";
 import { FIXTURE_SAVE, fixtureSaves, writeSave } from "../../tools/fixtures/save.ts";
 import { readSaveSource, writeSaveSource } from "../../src/saves/save-store.ts";
-import { folderStub, resetSaves, saveSource, stubbedRegistry } from "../saves/folder-stub.ts";
+import {
+  folderStub,
+  readListing,
+  resetSaves,
+  saveSource,
+  stubbedRegistry,
+} from "../saves/folder-stub.ts";
 import { merchants } from "../merchants/data.ts";
 import { Q1, Q2 } from "../quests/data.ts";
 import {
@@ -794,6 +800,48 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
   await expect.poll(() => Effect.runPromise(readSaveSource)).toBeUndefined();
   // Forget unlinks the folder as well.
   await expect.element(settings.getByRole("button", { name: en.save.link })).toBeVisible();
+});
+
+test("the bridge identifies unknown save progress separately from an editable manual pin mark", async () => {
+  await resetSaves();
+  onTestFinished(clearSaves);
+  const partial = saveSource({}, { unread: [{ part: "mapPins", reason: "damaged" }] });
+  const stub = folderStub({ _tag: "Watching", name: "gamesaves", mode: "observe" }, () => partial);
+  stub.setList([readListing(partial)]);
+  await openApp(`/fixture-land?sel=${CROSSING}`, stubbedRegistry(stub));
+  await expect.element(page.getByRole("button", { name: en.progress.settings })).toBeVisible();
+  await press(en.progress.settings);
+  await expect
+    .poll(() =>
+      onPage()
+        .find((entry) => entry.label === en.save.picker)
+        ?.items?.some((item) => item.label.includes("Partially read")),
+    )
+    .toBe(true);
+  const option = onPage()
+    .find((entry) => entry.label === en.save.picker)!
+    .items!.find((item) => item.label.includes("Partially read"))!;
+  await act({ ref: PICKER, action: "setValue", args: [option.value] });
+  await act({ ref: en.progress.title, action: "setOpen", args: [false] });
+  const mark = fill(en.progress.markFeature, { name: "Fixture Crossing" });
+  const label = `${mark} · Save progress unknown`;
+  await expect.poll(() => onPage().map((entry) => entry.label)).toContain(label);
+  await expect
+    .element(card().getByText(en.save.stateNotFound, { exact: false }))
+    .not.toBeInTheDocument();
+  await act({ ref: label, action: "setChecked", args: [true] });
+  await expect.element(card().getByRole("checkbox", { name: label })).toBeChecked();
+  await showView();
+  await act({ ref: en.save.onlyQuestStarts, action: "setChecked", args: [true] });
+  await expect.element(page.getByRole("checkbox", { name: en.save.onlyQuestStarts })).toBeChecked();
+  await Effect.runPromise(
+    writeSaveSource(saveSource({}, { unread: [{ part: "journal", reason: "damaged" }] })),
+  );
+  await expect.poll(() => onPage().map((entry) => entry.label)).toContain(en.save.onlyActivities);
+  await act({ ref: en.save.onlyActivities, action: "setChecked", args: [false] });
+  await expect
+    .element(page.getByRole("checkbox", { name: en.save.onlyActivities }))
+    .not.toBeChecked();
 });
 
 test("an agent reconnects a save folder that needs permission again", async () => {

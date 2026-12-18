@@ -247,16 +247,18 @@ function ObjectiveCheck(props: {
   const edit = useAtomValue(editProgressAtom);
   // A dense row: while the save decides, the box shows the save's state (docs/ui.md 6.24).
   const decides = props.keys.some(useAtomValue(saveDecidesAtom));
+  const unknown = shown.unknown && props.keys.some(shown.unknown);
+  const description = decides ? t("save.decides") : unknown ? t("save.unknownSource") : undefined;
   const checked = props.keys.every((key) => found(decides ? shown : storage.progress, key));
   const disabled = decides || !storage.writable || edit === undefined;
   return (
     <label
-      title={decides ? t("save.decides") : undefined}
+      title={description}
       className="group/shortcut-check absolute start-0 top-0 z-1 grid h-8 w-11 cursor-pointer place-items-center has-disabled:cursor-default has-focus-visible:outline-2 has-focus-visible:outline-w3-accent pointer-coarse:h-11"
     >
       <GameCheckbox
-        label={props.label}
-        description={decides ? t("save.decides") : undefined}
+        label={unknown ? t("save.unknownMark", { label: props.label }) : props.label}
+        description={description}
         keyShortcut={disabled ? undefined : props.keyShortcut}
         checked={checked}
         disabled={disabled}

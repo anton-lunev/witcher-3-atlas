@@ -9,7 +9,7 @@ import {
   useDataAtom,
   useOptionalDataAtom,
 } from "./atlas-data.ts";
-import { hasFound, regionTallies, type RegionTallies } from "./completion.ts";
+import { needsCompletionKeys, regionTallies, type RegionTallies } from "./completion.ts";
 
 // `absent`: the extract has no completion files, so the start page counts from region files.
 export type WorldCompletion =
@@ -23,7 +23,7 @@ export function useCompletion(): WorldCompletion {
   const progress = useAtomValue(progressAtom);
   const totalsResult = useDataAtom(completionAtom);
   const totals = successOf(totalsResult);
-  const wanted = totals !== undefined && hasFound(progress);
+  const wanted = totals !== undefined && needsCompletionKeys(progress);
   const keysResult = useOptionalDataAtom(wanted, completionKeysAtom);
   if (totals === undefined) {
     return AsyncResult.isSuccess(totalsResult) || isSettledFailure(totalsResult)

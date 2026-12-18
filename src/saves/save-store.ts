@@ -20,6 +20,8 @@ import { joinSave } from "./join-worker.ts";
 import {
   isProgressFileSource,
   fillUntracked,
+  needsContainerKeys,
+  unreadParts,
   PROGRESS_FILE_SOURCE,
   progressFileSource,
   SaveChoice,
@@ -244,7 +246,12 @@ export const rejoinAtom = atlasRuntime.atom((get) =>
     if (source === undefined) return;
     const atlasBuild = yield* get.result(atlasBuildAtom);
     const current = source.atlasBuild === atlasBuild;
-    if (current && source.untracked !== undefined) return;
+    if (
+      current &&
+      source.untracked !== undefined &&
+      (source.unreadContainers !== undefined || !needsContainerKeys(unreadParts(source)))
+    )
+      return;
     const index = yield* get.result(joinIndexAtom);
     const next =
       current || source.snapshot === undefined

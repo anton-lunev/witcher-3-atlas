@@ -240,6 +240,22 @@ const openCards = async () => {
   await openChecklist();
 };
 
+test("an unread collection keeps manual boxes editable and hides save totals", async () => {
+  const { gwent: _, ...rest } = snapshot;
+  await storeSave(
+    saveSource({ snapshot: { ...rest, unread: [{ part: "gwent", reason: "damaged" }] } }),
+  );
+  await openCards();
+  await expect.element(panel().getByText("Gwent collection unknown")).toBeVisible();
+  await expect.element(total(0)).not.toBeInTheDocument();
+  const hero = page.getByRole("checkbox", { name: /Owned: Fixture Hero · Save progress unknown/u });
+  await hero.click();
+  await expect.element(hero).toBeChecked();
+  await expect
+    .element(panel().getByRole("button", { name: /Nilfgaardian Empire 1 \/ 4/u }))
+    .not.toBeInTheDocument();
+});
+
 test("on a desktop the Gwent cards tab lists the decks with their totals and keeps the owned marks", async () => {
   await openCards();
   await expect.element(tab(en.gwent.checklist.heading)).toHaveAttribute("aria-selected", "true");

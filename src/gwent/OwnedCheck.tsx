@@ -18,13 +18,15 @@ export function OwnedCheck(props: {
   const { t } = useTranslation();
   const key = gwentProgressKey(props.card);
   const decides = useAtomValue(saveDecidesAtom, (decide) => decide(key));
+  const unknown = useAtomValue(progressAtom, (progress) => progress.unknown?.(key));
+  const label = t("gwent.checklist.owned", { name: props.name });
   const shown = useAtomValue(progressAtom, (progress) => found(progress, key));
   const writable = useAtomValue(progressStorageAtom, (storage) => storage.writable);
   const edit = useAtomValue(editProgressAtom);
   const check = (
     <GameCheckbox
-      label={t("gwent.checklist.owned", { name: props.name })}
-      description={decides ? t("save.decides") : undefined}
+      label={unknown ? t("save.unknownMark", { label }) : label}
+      description={decides ? t("save.decides") : unknown ? t("save.unknownSource") : undefined}
       checked={shown}
       disabled={!decides && (!writable || edit === undefined)}
       readOnly={decides}

@@ -1,7 +1,7 @@
 /// <reference types="@vitest/browser-playwright" />
 import { createAgent } from "@ui-sdk/react/agent";
 import { Schema } from "effect";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { completionKeys } from "../../src/data/completion.ts";
 import { FeaturesFile, QuestIndex } from "../../src/data/schema.ts";
@@ -11,6 +11,8 @@ import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { fill, manifestOf, NO_ARTWORK, recordImages, requestedUrls, serve } from "../browser.ts";
 import { featureJson } from "../builders.ts";
 import { field, openApp, restoreUrl, saveUrl } from "../open-app.ts";
+import { saveSource } from "../saves/folder-stub.ts";
+import { clearSaves, storeSave } from "../saves/save-fixture.ts";
 import { resultOption } from "../search-box.tsx";
 import { Q1, index, strings } from "../quests/data.ts";
 import { composite, hex, layersOf, parse, ratio, TRANSPARENT } from "../contrast/paint.ts";
@@ -571,6 +573,29 @@ test("the start page shows the game's completion and each region's in its card, 
   await expect
     .poll(() => requestedUrls(spy).filter((url) => url.includes("/regions/") || url === KEYS_URL))
     .toEqual([HOVER_MANIFEST]);
+});
+
+test("the world card announces unknown progress when every counted part is unread", async () => {
+  onTestFinished(clearSaves);
+  await storeSave(
+    saveSource(
+      { untracked: [], unreadContainers: [] },
+      {
+        unread: [
+          { part: "mapPins", reason: "damaged" },
+          { part: "journal", reason: "damaged" },
+        ],
+      },
+    ),
+  );
+  await openHome(COMPLETED);
+  await userEvent.hover(regions().getByRole("link", { name: "Fixture Coast" }));
+  await expect.element(cardOf("Fixture Coast")).toBeVisible();
+  await expect
+    .element(page.getByRole("status"))
+    .toHaveTextContent("Fixture Coast · Save progress unknown");
+  expect(meter(en.completion.gameMeter).query()).toBeNull();
+  await expect.element(cardOf("Fixture Coast").getByText(en.save.unknownProgress)).toBeVisible();
 });
 
 test("a place marked found raises the world view's figures, from the keys file alone", async () => {

@@ -596,9 +596,14 @@ function useSummary(hub: WorldHub | undefined, completion: WorldCompletion): Sum
   const region = hub?.region ?? ("" as Region["id"]);
   const totals = hub?.totals;
   const legacy = hub !== undefined && completion.status === "absent";
-  const placesWanted = legacy && (totals === undefined || hasFoundPlaces(progress, region));
+  const placesWanted =
+    legacy &&
+    (progress.unknown !== undefined || totals === undefined || hasFoundPlaces(progress, region));
   const questsWanted =
-    legacy && (totals === undefined || (totals.quests !== undefined && hasFoundQuests(progress)));
+    legacy &&
+    (totals === undefined ||
+      (totals.quests !== undefined &&
+        (progress.unknown !== undefined || hasFoundQuests(progress))));
   const features = useOptionalDataAtom(placesWanted, featuresAtom(region));
   const featured = useOptionalDataAtom(placesWanted, featuredContainersAtom(region));
   const quests = useOptionalDataAtom(questsWanted, questsAtom(region));
@@ -612,9 +617,10 @@ function useSummary(hub: WorldHub | undefined, completion: WorldCompletion): Sum
       const { total, found } = sumTallies(groups, only);
       return { total, found: found ?? 0 };
     };
+    const placeTally = row(PIN_GROUPS);
     const questTally = row(QUEST_GROUPS);
     return {
-      places: row(PIN_GROUPS),
+      places: progress.unknown && placeTally.total === 0 ? null : placeTally,
       quests: questTally.total === 0 ? null : questTally,
       completion: sumTallies(groups),
     };
@@ -625,13 +631,21 @@ function useSummary(hub: WorldHub | undefined, completion: WorldCompletion): Sum
       ? undefined
       : placesTally(featuresFile, successOf(featured), progress);
   const questsFile = successOf(quests);
+  const countedQuests = questsFile === undefined ? undefined : questsTally(questsFile, progress);
   return {
-    places: rowOf(totals?.places, placesWanted, features, placesFile),
+    places: rowOf(
+      totals?.places,
+      placesWanted,
+      features,
+      placesFile,
+      progress.unknown !== undefined,
+    ),
     quests: rowOf(
       totals?.quests,
       questsWanted,
       quests,
-      questsFile === undefined ? undefined : questsTally(questsFile, progress),
+      countedQuests,
+      progress.unknown !== undefined,
     ),
     completion: null,
   };
@@ -642,9 +656,10 @@ function rowOf(
   wanted: boolean,
   result: AsyncResult.AsyncResult<unknown, unknown>,
   counted: Tally | undefined,
+  partial: boolean,
 ): Row {
-  if (counted !== undefined) return counted;
-  if (total !== undefined) return { total, found: 0 };
+  if (counted !== undefined) return partial && counted.total === 0 ? null : counted;
+  if (total !== undefined && !partial) return { total, found: 0 };
   return wanted && !AsyncResult.isFailure(result) ? undefined : null;
 }
 
@@ -659,12 +674,16 @@ const tallyText = (t: Translate, language: string, tally: Tally): string =>
         total: formatNumber(tally.total, language),
       });
 
+const unknownSummary = (summary: Summary) =>
+  summary.places === null && summary.quests === null && summary.completion?.total === 0;
+
 function announcement(t: Translate, language: string, name: string, summary: Summary): string {
+  if (unknownSummary(summary)) return t("save.unknownMark", { label: name });
   const text = (row: Row): string =>
     row === null ? "" : row === undefined ? t("loading") : tallyText(t, language, row);
   const counts = { name, places: text(summary.places), quests: text(summary.quests) };
   const share = summary.completion;
-  if (share === null) return t("home.card.announcement", counts);
+  if (share === null || share?.total === 0) return t("home.card.announcement", counts);
   return t("home.card.announcementCompletion", {
     ...counts,
     completion:
@@ -703,6 +722,11 @@ function RegionCard(props: {
           })}
         </p>
       )}
+      {props.summary && unknownSummary(props.summary) ? (
+        <p className="mt-2 text-center text-w3-title w3-type-counter">
+          {t("save.unknownProgress")}
+        </p>
+      ) : null}
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 px-3.5 [p+&]:mt-2">
         {rows.map(({ key, label, row }) => (
           <div key={key} className="contents">

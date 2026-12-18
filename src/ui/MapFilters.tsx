@@ -27,7 +27,7 @@ import {
 import { pinTypeShown, type FeatureCounts } from "../map/filters.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { QuestTypeFilter } from "../quests/QuestTypeFilter.tsx";
-import { shownSaveAtom } from "../saves/save-view.ts";
+import { shownSaveAtom, unreadPartsAtom } from "../saves/save-view.ts";
 import { progressAtom } from "../state/progress-storage.ts";
 import { DEFAULT_FILTERS, filtersAtom, hideLegendCountsAtom } from "../state/preferences.ts";
 import { ContainerFilters, HerbFilters, merchantCounts } from "./CatalogFilters.tsx";
@@ -71,7 +71,7 @@ interface PinRow {
   readonly name: string;
   readonly ariaLabel: string;
   readonly number: number;
-  readonly found: number;
+  readonly found: number | null;
 }
 
 export function MapFilters(props: {
@@ -101,6 +101,14 @@ export function MapFilters(props: {
   const [hideCounts, setHideCounts] = useAtom(hideLegendCountsAtom);
   const progress = useAtomValue(progressAtom);
   const saveActive = useAtomValue(shownSaveAtom) !== undefined;
+  const unread = useAtomValue(unreadPartsAtom);
+  const onlyKnown = unread.has("mapPins")
+    ? unread.has("journal")
+      ? undefined
+      : t("save.onlyQuestStarts")
+    : unread.has("journal")
+      ? t("save.onlyActivities")
+      : t("save.onlyKnown");
   const desktop = useLayout() === "desktop";
   useEffect(() => markMilestone("atlas:panel-interactive"), []);
   const expansionName: Readonly<Record<Expansion, string>> = {
@@ -127,7 +135,9 @@ export function MapFilters(props: {
       name,
       ariaLabel: t("filters.pinToggle", { name, id: pinType }),
       number: counts.pinTypes.get(pinType) ?? 0,
-      found: counts.found?.pinTypes.get(pinType) ?? 0,
+      found: counts.unknown?.pinTypes.has(pinType)
+        ? null
+        : (counts.found?.pinTypes.get(pinType) ?? 0),
     };
   };
   const pinRows = (group: PinGroup): ReadonlyArray<PinRow> =>
@@ -185,7 +195,9 @@ export function MapFilters(props: {
         id={group}
         name={name}
         count={{
-          found: rows.reduce((sum, row) => sum + row.found, 0),
+          found: rows.some((row) => row.found === null)
+            ? null
+            : rows.reduce((sum, row) => sum + (row.found ?? 0), 0),
           total: rows.reduce((sum, row) => sum + row.number, 0),
         }}
         shown={groupShown(rows.map(({ pinType }) => pinTypeShown(pinType, filters)))}
@@ -275,10 +287,10 @@ export function MapFilters(props: {
                 checked={filters.hideFound === true}
                 onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
               />
-              {saveActive ? (
+              {saveActive && onlyKnown ? (
                 <CheckControl
                   variant="legend"
-                  text={t("save.onlyKnown")}
+                  text={onlyKnown}
                   checked={filters.onlyKnown === true}
                   onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
                 />
@@ -302,7 +314,9 @@ export function MapFilters(props: {
           id="expansions"
           name={t("filters.expansions")}
           count={{
-            found: expansions.reduce((sum, id) => sum + (counts.found?.expansions.get(id) ?? 0), 0),
+            found: counts.unknown
+              ? null
+              : expansions.reduce((sum, id) => sum + (counts.found?.expansions.get(id) ?? 0), 0),
             total: expansions.reduce((sum, id) => sum + counts.expansions[id], 0),
           }}
           shown={groupShown(expansions.map((id) => !filters.hiddenExpansions.includes(id)))}
@@ -322,7 +336,11 @@ export function MapFilters(props: {
                 key={id}
                 name={expansionName[id]}
                 number={counts.expansions[id]}
-                found={counts.found?.expansions.get(id) ?? 0}
+                found={
+                  counts.unknown?.expansions.has(id)
+                    ? null
+                    : (counts.found?.expansions.get(id) ?? 0)
+                }
                 hideCount={hideCounts}
                 shown={!filters.hiddenExpansions.includes(id)}
                 onToggle={() =>

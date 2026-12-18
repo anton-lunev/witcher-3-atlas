@@ -178,7 +178,7 @@ test("unread parts leave manual marks visible and provide no player position", (
     [HERB_1]: MARK,
     "gwent:gwent_card_7": MARK,
   });
-  expect(showProgress(manual, source, latest, saveEvidence(entry))).toEqual(manual);
+  expect(showProgress(manual, source, latest, saveEvidence(entry)).entries).toEqual(manual.entries);
 });
 
 test("an export with an unread journal keeps manual quest marks visible on import", () => {
@@ -195,8 +195,8 @@ test("an export with an unread journal keeps manual quest marks visible on impor
     atlasBuild: file.atlasBuild,
     now: 1,
   });
-  expect(showProgress(split.manual, imported, latest, saveEvidence(entry))).toEqual(
-    showProgress(manual, source, latest, saveEvidence(entry)),
+  expect(showProgress(split.manual, imported, latest, saveEvidence(entry)).entries).toEqual(
+    showProgress(manual, source, latest, saveEvidence(entry)).entries,
   );
 });
 
@@ -382,6 +382,41 @@ test("without readable facts, only containers dependent on facts revert to manua
   }
   const empty = join(snapshot({ facts: [] }), index);
   expect(found(showProgress(manual, empty, latest, index.evidence), shelf)).toBe(false);
+});
+
+test("completion omits unknown quests and containers but counts manual marks and independent evidence", () => {
+  const index = factIndex();
+  const { journal: _, ...rest } = snapshot({ opened: ["STASH"] });
+  const source = join(
+    {
+      ...rest,
+      unread: [
+        { part: "journal", reason: "damaged" },
+        { part: "facts", reason: "damaged" },
+      ],
+    },
+    index,
+  );
+  const shown = showProgress(progress({ "quest:Q": MARK }), source, latest, index.evidence);
+  expect(
+    tallyGroups(
+      [
+        { group: "secondary", keys: ["quest:Q", "quest:Q2"] },
+        {
+          group: "notable",
+          keys: [
+            "container:land/W3Container/shelf",
+            "container:land/W3Container/stash",
+            "container:land/W3Container/twin-2",
+          ],
+        },
+      ],
+      shown,
+    ),
+  ).toEqual([
+    { group: "secondary", found: 1, total: 1 },
+    { group: "notable", found: 1, total: 2 },
+  ]);
 });
 
 test("an unread opened list cannot undo a mark when an alternative fact is silent", () => {

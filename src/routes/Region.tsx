@@ -158,6 +158,7 @@ import {
 } from "../state/preferences.ts";
 import {
   found,
+  progressOf,
   objectiveProgressKey,
   questProgressKey,
   type Progress,
@@ -270,7 +271,7 @@ const regionFeatureCounts = memoize((features: ReadonlyArray<Feature>) =>
   memoize((filters: Filters) =>
     memoize((progress: Progress) =>
       memoize((aliases: ProgressAliases) =>
-        countFeatures(features, filters, (id) => found(progress, progressKeyOf(aliases, id))),
+        countFeatures(features, filters, (id) => progressOf(progress, progressKeyOf(aliases, id))),
       ),
     ),
   ),

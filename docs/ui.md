@@ -892,6 +892,12 @@ Owner ruling of 2026-12-12 ("fix the rest"). The reader treats identical text at
 
 The player's own saves fill in the atlas's progress, read in the page and never sent anywhere (save-sync plan, `docs/superpowers/plans/2026-12-10-save-sync.md`). The code is `src/saves/SaveStatus.tsx`, `src/saves/SavePicker.tsx` and `src/saves/save-view.ts`.
 
+**Partially read saves.** Both pickers mark the save “Partially read”. You can still choose it. The status line under the picker names the missing parts and groups them by reason. For example, “Read from your save, except the inventory — saved by a newer game version.” Manual marks only hides this line.
+
+An unread part leaves its save progress unknown. The box shows your own mark and stays editable. Its name tells agents that save progress is unknown. Completion skips unknown entries. A manual mark or a find confirmed by another part still counts. A legend row with an unknown count says “Progress unknown”. The save filter names only the activities or quest starts it can check.
+
+An unread journal leaves the bestiary filter unavailable. A readable tracked quest and player level still show. Without a player position there is no marker or Follow button. An unread Gwent collection hides the ownership totals. Character and item badges say “Inventory unknown” when inventory is unread. Learned recipes still show. Owned waits for both parts to be readable.
+
 - **Where.** Progress settings gains a section "Your save" (`save.section`) below Import.
   - With File System Access it shows "Link save folder". Once linked it shows "Save folder: {name}", "Unlink", the save picker, and a line with the last sync time ("Synced 2 min ago", relative through `Intl.RelativeTimeFormat`, refreshed every 30 s), the level and, when there are several playthroughs, the number of the selected one. The dialog numbers playthroughs in the order it first sees them. An imported file without a recognised save kind reads “Imported save”. Below that, "N things in your save are not on this atlas" is a disclosure whose panel lists the counts per kind: quests and quest entries, objectives, map pins, containers.
   - After a reload that needs permission it shows "Reconnect save folder". The stored progress shows without it; reconnecting is only needed to read new saves.
