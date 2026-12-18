@@ -329,6 +329,13 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
       const labels = new Map(Object.entries(yield* store.labels));
       // Label reads tried in this page that gave no label (truncated, gone, or changed meanwhile).
       const attempted = new Set<string>();
+      // Labels written in this page. A failure stored by an earlier visit is read once more, since
+      // an app update may have fixed the decoder; until then it still shows.
+      const fresh = new Set<string>();
+      const failed = (key: string): boolean => {
+        const read = labels.get(key);
+        return read !== undefined && read._tag !== "Read";
+      };
 
       const emit = (event: SyncEvent) => PubSub.publish(syncs, event);
       const publish = Effect.suspend(() =>
@@ -352,6 +359,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           yield* store.writeLabels({ [key]: read }, removed);
           for (const other of removed) labels.delete(other);
           labels.set(key, read);
+          fresh.add(key);
           yield* publish;
         });
 
@@ -483,15 +491,16 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
             if (stored !== undefined && fromFolder(stored.label) && sameFile(stored.label, entry)) {
               return;
             }
-            // Reported when it was read; its label still says why.
-            const known = labels.get(saveLabelKey(entry));
-            if (known !== undefined && known._tag !== "Read") continue;
+            // Reported when it was first read; its label still says why.
+            const key = saveLabelKey(entry);
+            const reported = failed(key);
+            if (reported && fresh.has(key)) continue;
             const read = yield* Effect.result(readEntry(folder, entry.file, true));
             if (Result.isFailure(read)) {
               const error = read.failure;
               if (error._tag === "FileGone") continue;
               yield* recordFailure(entry, error);
-              yield* emit({ _tag: "Skipped", file: entry.file, error });
+              if (!reported) yield* emit({ _tag: "Skipped", file: entry.file, error });
               continue;
             }
             const { file, snapshot } = read.success;
@@ -531,13 +540,15 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
         });
 
       // Newest first, one at a time, each after the syncs and chooses waiting for the decoder.
+      // Unlabelled saves come first, then the stale failures.
       const readLabels = (folder: FileSystemDirectoryHandle) =>
         Effect.gen(function* () {
           for (;;) {
-            const next = entries.find((entry) => {
-              const key = saveLabelKey(entry);
-              return !labels.has(key) && !attempted.has(key);
-            });
+            const keys = entries.map((entry) => [entry, saveLabelKey(entry)] as const);
+            const next = (
+              keys.find(([, key]) => !attempted.has(key) && !labels.has(key)) ??
+              keys.find(([, key]) => !attempted.has(key) && failed(key) && !fresh.has(key))
+            )?.[0];
             if (next === undefined) return;
             yield* idle;
             const read = yield* Effect.result(readEntry(folder, next.file, false));
@@ -816,6 +827,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           Effect.gen(function* () {
             labels.clear();
             attempted.clear();
+            fresh.clear();
             synced = undefined;
             pinnedPresent = true;
             yield* store.forget;

@@ -1,4 +1,4 @@
-import { clear, get } from "idb-keyval";
+import { clear, get, set } from "idb-keyval";
 import { Effect, Layer, ManagedRuntime, Schema, Stream } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -23,6 +23,7 @@ import {
   readSaveLabels,
   readSaveSource,
   SAVE_LABELS_KEY,
+  saveLabelKey,
   saveSourceAtom,
 } from "../../src/saves/save-store.ts";
 import { FIXTURE_SAVE, type SaveSpec, writeSave } from "../../tools/fixtures/save.ts";
@@ -694,6 +695,70 @@ describe("list", () => {
       "AutoSave_1.sav",
       "AutoSave_2.sav",
     ]);
+  });
+});
+
+describe("failure labels from an earlier visit", () => {
+  // A label an earlier version of the app stored for this exact file.
+  const storeFailure = async (handle: FileSystemFileHandle) => {
+    const file = await handle.getFile();
+    const key = saveLabelKey({ file: file.name, size: file.size, modified: file.lastModified });
+    await set(SAVE_LABELS_KEY, { [key]: { _tag: "Corrupt" } });
+    return key;
+  };
+  const rowsOf = (harness: Harness, file: string) =>
+    harness.lists.flatMap((rows) => rows.filter((row) => row.file === file));
+
+  test("a stored Corrupt save that now decodes is read again, labelled Read and synced", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    const key = await storeFailure(await writeFile(dir, "AutoSave_2.sav", save({ padding: 100 })));
+    const harness = await start();
+    await linked(harness);
+    await expectFirstSync(harness, "AutoSave_2.sav");
+    await settled(harness);
+    expect(listingOf(harness, "AutoSave_2.sav").read).toMatchObject({
+      _tag: "Read",
+      label: { level: 12, region: FIXTURE_REGION },
+    });
+    // The stored label shows until the new read replaces it: never Pending.
+    expect(rowsOf(harness, "AutoSave_2.sav").map(({ read }) => read._tag)).not.toContain("Pending");
+    expect((await storedSource())?.label.file).toBe("AutoSave_2.sav");
+    expect((await Effect.runPromise(readSaveLabels))[key]?._tag).toBe("Read");
+    expect(readsOf("AutoSave_2.sav")).toBe(1);
+  });
+
+  test("a stored failure is read after the unlabelled saves, once per page", async () => {
+    await writeFile(dir, "CheckPoint_1.sav", save());
+    await storeFailure(await writeFile(dir, "ManualSave_2.sav", save({ padding: 200 })));
+    await writeFile(dir, "AutoSave_3.sav", save({ padding: 100 }));
+    const harness = await start();
+    await linked(harness);
+    await expectFirstSync(harness, "AutoSave_3.sav");
+    await settled(harness);
+    await expect.poll(() => listingOf(harness, "ManualSave_2.sav").read._tag).toBe("Read");
+    expect(reads).toEqual(["AutoSave_3.sav", "CheckPoint_1.sav", "ManualSave_2.sav"]);
+  });
+
+  test("a stored failure that still fails keeps its label, is not reported again and is read once", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    await storeFailure(
+      await writeFile(dir, "AutoSave_2.sav", save({ fault: { _tag: "NameZero" }, padding: 100 })),
+    );
+    const harness = await start();
+    await linked(harness);
+    await expectFirstSync(harness, "AutoSave_1.sav");
+    await settled(harness);
+    expect(listingOf(harness, "AutoSave_2.sav").read).toEqual({ _tag: "Corrupt" });
+    expect(rowsOf(harness, "AutoSave_2.sav").map(({ read }) => read._tag)).not.toContain("Pending");
+    expect(harness.events.map(({ _tag }) => _tag)).toEqual(["Synced"]);
+    expect(readsOf("AutoSave_2.sav")).toBe(1);
+
+    await harness.run(harness.folder.unlink);
+    await linked(harness);
+    await settled(harness);
+    // Kept: a second read would come after the listing settles.
+    await wait(200);
+    expect(readsOf("AutoSave_2.sav")).toBe(1);
   });
 });
 
