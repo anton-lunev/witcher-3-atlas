@@ -154,6 +154,32 @@ const latest: SaveChoice = { mode: "latest" };
 const progress = (entries: Progress["entries"]): Progress => ({ version: 1, entries });
 const MARK = { manual: { source: "manual", state: "found" } } as const;
 
+test("unread parts leave manual marks visible and provide no player position", () => {
+  const source = join(
+    Schema.decodeSync(SaveSnapshot)({
+      saveVersion: 68,
+      playthrough: "0123456789abcdef",
+      world: WORLD,
+      unread: (["journal", "player", "containers", "mapPins", "gwent"] as const).map((part) => ({
+        part,
+        reason: "damaged" as const,
+      })),
+    }),
+  );
+  expect(source.player).toBeUndefined();
+  expect(source.label.level).toBeUndefined();
+  const manual = progress({
+    "quest:Q": MARK,
+    "objective:Q/O1": MARK,
+    "feature:land/BanditCamp/camp": MARK,
+    "container:land/W3Container/chest": MARK,
+    "container:land/W3Container/nest": MARK,
+    [HERB_1]: MARK,
+    "gwent:gwent_card_7": MARK,
+  });
+  expect(showProgress(manual, source, latest, saveEvidence(entry))).toEqual(manual);
+});
+
 test("manual marks hide learned recipes even when a save is available", () => {
   const source = join(snapshot({ knownRecipes: ["Fixture boots schematic"] }));
   expect(ownedItemsOf(shownSaveOf(source, latest)?.snapshot).size).toBe(1);
@@ -166,7 +192,7 @@ test("a world maps to its region; an unknown world gives no position, never an e
   expect(regionOfWorld(worlds, "Levels\\Winter\\B.w2w")).toBe("winter");
   expect(join().player).toEqual({ region: "land", x: 10, y: 20, z: 1, yaw: 90 });
   const lost = join(snapshot({ world: "levels/elsewhere/elsewhere.w2w" }));
-  expect(lost.player.region).toBeUndefined();
+  expect(lost.player?.region).toBeUndefined();
   expect(lost.label.region).toBeUndefined();
 });
 

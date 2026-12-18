@@ -748,6 +748,25 @@ describe("failure labels from an earlier visit", () => {
     expect(readsOf("AutoSave_2.sav")).toBe(1);
   });
 
+  test("the newest save replaces an older one even with an unread journal", async () => {
+    await writeFile(dir, "AutoSave_1.sav", save());
+    const first = await start();
+    await linked(first);
+    await expectFirstSync(first, "AutoSave_1.sav");
+    expect((await storedSource())?.snapshot?.journal).toHaveLength(FIXTURE_SAVE.journal.length);
+    for (const runtime of runtimes.splice(0)) await runtime.dispose();
+
+    const partial = save({ fault: { _tag: "ListSize", list: "journal", size: 0 } });
+    const key = await storeFailure(await writeFile(dir, "AutoSave_2.sav", partial));
+    const harness = await start();
+    await expectFirstSync(harness, "AutoSave_2.sav");
+    await settled(harness);
+    const source = await storedSource();
+    expect(source?.snapshot?.unread).toEqual([{ part: "journal", reason: "damaged" }]);
+    expect(source?.snapshot).not.toHaveProperty("journal");
+    expect((await Effect.runPromise(readSaveLabels))[key]?._tag).toBe("Read");
+  });
+
   test("a stored failure is read after the unlabelled saves, once per page", async () => {
     await writeFile(dir, "CheckPoint_1.sav", save());
     await storeFailure(await writeFile(dir, "ManualSave_2.sav", save({ padding: 200 })), {
@@ -776,8 +795,7 @@ describe("failure labels from an earlier visit", () => {
       await writeFile(dir, "AutoSave_1.sav", save());
       const newer = save({
         gameVersion: 30,
-        alchemyRecipes: ["Recipe for decoy"],
-        fault: { _tag: "RecipeType" },
+        fault: { _tag: "NameZero" },
         padding: 100,
       });
       const key = await storeFailure(await writeFile(dir, "AutoSave_2.sav", newer), failure);

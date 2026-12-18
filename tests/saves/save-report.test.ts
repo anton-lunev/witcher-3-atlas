@@ -19,13 +19,13 @@ test.each([
   { gameVersion: 30, outcome: "NewerGame" },
 ])("the report omits save text quoted in a $outcome reason", ({ gameVersion, outcome }) => {
   const body = writeBody({ ...FIXTURE_SAVE, gameVersion });
-  const at = Buffer.from(body).indexOf("JS_Active");
+  const at = Buffer.from(body).indexOf("String");
   expect(at).toBeGreaterThan(0);
-  body.set(new TextEncoder().encode("sensitive"), at);
+  body.set(new TextEncoder().encode("secret"), at);
   const bytes = writeContainer(body);
   expect(decodeSave(bytes)).toMatchObject({
     _tag: outcome,
-    error: { reason: expect.stringContaining("sensitive") },
+    error: { reason: expect.stringContaining("secret") },
   });
   expect(saveReport(() => bytes)).toEqual({
     outcome,
@@ -64,5 +64,30 @@ test("version 64 and unsupported saves need no facts", () => {
   expect(saveReport(() => writeSave({ ...spec, playthrough: undefined }))).toMatchObject({
     outcome: "UnsupportedVersion",
     failed: false,
+  });
+});
+
+test.each([64, 66, 68])("version %i fails the check for each unread part", (saveVersion) => {
+  const bytes = writeSave({ ...FIXTURE_SAVE, saveVersion, facts, fault: { _tag: "NoUniverse" } });
+  expect(saveReport(() => bytes)).toMatchObject({
+    outcome: "Decoded",
+    failed: true,
+    line: expect.stringContaining(
+      "unread: player (damaged), recipes (damaged), inventory (damaged)",
+    ),
+  });
+});
+
+test("unread parts fail even when both inventory and facts are present", () => {
+  const bytes = writeSave({
+    ...FIXTURE_SAVE,
+    gameVersion: 30,
+    facts,
+    fault: { _tag: "TrackedGuid" },
+  });
+  expect(saveReport(() => bytes)).toMatchObject({
+    outcome: "Decoded",
+    failed: true,
+    line: expect.stringContaining("unread: trackedQuest (newerGame)"),
   });
 });

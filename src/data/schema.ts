@@ -2207,33 +2207,71 @@ export const SaveInventory = Schema.Struct({
 });
 export type SaveInventory = typeof SaveInventory.Type;
 
+export const SavePart = Schema.Literals([
+  "player",
+  "mapPins",
+  "journal",
+  "trackedQuest",
+  "containers",
+  "gwent",
+  "recipes",
+  "inventory",
+  "facts",
+]);
+export type SavePart = typeof SavePart.Type;
+
+export const UnreadPart = Schema.Struct({
+  part: SavePart,
+  reason: Schema.Literals(["newerGame", "damaged"]),
+});
+export type UnreadPart = typeof UnreadPart.Type;
+
+const requiredParts = [
+  ["player", ["player"]],
+  ["mapPins", ["known", "discovered", "disabled"]],
+  ["journal", ["journal"]],
+  ["containers", ["opened"]],
+  ["gwent", ["gwent"]],
+] as const;
+const optionalParts = [
+  ["trackedQuest", "trackedQuest"],
+  ["recipes", "knownRecipes"],
+  ["inventory", "inventory"],
+  ["facts", "facts"],
+] as const;
+
 export const SaveSnapshot = Schema.Struct({
   saveVersion: Schema.Literals([64, 66, 68]),
   playthrough: PlaythroughId,
   // A depot path with "/" separators, as atlas.json's region worlds.
   world: Schema.String,
-  player: Schema.Struct({
-    x: WorldMetres,
-    y: WorldMetres,
-    z: WorldMetres,
-    yaw: Schema.Finite,
-    level: Schema.optionalKey(Schema.Int),
-  }),
-  known: Schema.Array(Schema.String),
-  discovered: Schema.Array(Schema.String),
-  disabled: Schema.Array(Schema.String),
-  // Every journal entry: its GUID, its parent's GUID (absent for a group) and its status.
-  journal: Schema.Array(
+  unread: Schema.optionalKey(Schema.Array(UnreadPart)),
+  player: Schema.optionalKey(
     Schema.Struct({
-      guid: Schema.String,
-      parent: Schema.optionalKey(Schema.String),
-      status: JournalStatus,
+      x: WorldMetres,
+      y: WorldMetres,
+      z: WorldMetres,
+      yaw: Schema.Finite,
+      level: Schema.optionalKey(Schema.Int),
     }),
   ),
+  known: Schema.optionalKey(Schema.Array(Schema.String)),
+  discovered: Schema.optionalKey(Schema.Array(Schema.String)),
+  disabled: Schema.optionalKey(Schema.Array(Schema.String)),
+  // Every journal entry: its GUID, its parent's GUID (absent for a group) and its status.
+  journal: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        guid: Schema.String,
+        parent: Schema.optionalKey(Schema.String),
+        status: JournalStatus,
+      }),
+    ),
+  ),
   // The static IdTags of the opened containers. Dynamic ones (19 in the newest save) are dropped.
-  opened: Schema.Array(Schema.String),
+  opened: Schema.optionalKey(Schema.Array(Schema.String)),
   // [cardIndex, copies], collection and leader cards together.
-  gwent: Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])),
+  gwent: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.Int, Schema.Int]))),
   trackedQuest: Schema.optionalKey(Schema.String),
   // Formula and diagram item IDs. Absent on older snapshots and when no recipes were learned.
   knownRecipes: Schema.optionalKey(Schema.Array(ItemId)),
@@ -2243,6 +2281,21 @@ export const SaveSnapshot = Schema.Struct({
   // snapshots before 2026-12-14 (docs/data-sources.md, Save files, Facts).
   facts: Schema.optionalKey(Schema.Array(Schema.String)),
 }).check(
+  Schema.makeFilter((snapshot) => {
+    const unread = new Set(snapshot.unread?.map(({ part }) => part));
+    if (unread.size !== (snapshot.unread?.length ?? 0)) return "duplicate unread part";
+    for (const [part, fields] of requiredParts) {
+      for (const field of fields) {
+        if ((snapshot[field] === undefined) !== unread.has(part)) {
+          return `${field} must be absent exactly when ${part} is unread`;
+        }
+      }
+    }
+    for (const [part, field] of optionalParts) {
+      if (unread.has(part) && snapshot[field] !== undefined) return `unread ${part} is present`;
+    }
+    return true;
+  }),
   Schema.makeFilter(
     ({ facts, saveVersion }) =>
       facts === undefined || saveVersion !== 64 || "version 64 has no decoded facts",

@@ -3,6 +3,7 @@ import { oracleProperty } from "@tanstack/oracles";
 import fc from "fast-check";
 import { CorruptSave } from "../../src/data/schema.ts";
 import { decodeSave } from "../../src/saves/decode.ts";
+import { readBody } from "../../src/saves/formats/sav3.ts";
 import { decodeLz4Block } from "../../src/saves/formats/lz4.ts";
 import { singleByteText } from "../../tools/extract/cr2w-values.ts";
 import { encodeLz4, expandLz4, literals, match } from "../../tools/fixtures/lz4.ts";
@@ -228,8 +229,11 @@ oracleProperty({
     (h: Damage) => {
       const result = decodeSave(damaged(h));
       if (h.kind === "legacy") return result._tag === "UnsupportedVersion";
-      if (h.kind === "badId" || h.kind === "nonfinite" || h.kind === "shortCount")
-        return result._tag === "Corrupt";
+      if (h.kind === "badId") return result._tag === "Corrupt";
+      if (h.kind === "nonfinite" || h.kind === "shortCount") {
+        const part = h.kind === "nonfinite" ? "player" : "containers";
+        return result._tag === "Decoded" && result.snapshot.unread?.[0]?.part === part;
+      }
       return ["Decoded", "UnsupportedVersion", "NewerGame", "Corrupt"].includes(result._tag);
     },
     false,
@@ -407,8 +411,24 @@ oracleProperty({
       `${count} ${["journal", "cards", "known"].includes(field) ? "items" : field} exceed the limit of ${max}`,
     ],
     (h: Count) => {
-      const r = decodeSave(writeSave({ ...FIXTURE_SAVE, fault: fault(h) }));
-      return r._tag === "Corrupt" ? [r.error.truncated, r.error.reason] : r._tag;
+      const spec = { ...FIXTURE_SAVE, fault: fault(h) };
+      const r = decodeSave(writeSave(spec));
+      const part = new Map([
+        ["known", "mapPins"],
+        ["cards", "gwent"],
+        ["journal", "journal"],
+        ["containers", "containers"],
+      ]).get(h.field);
+      if (part === undefined)
+        return r._tag === "Corrupt" ? [r.error.truncated, r.error.reason] : r._tag;
+      if (
+        r._tag !== "Decoded" ||
+        r.snapshot.unread?.length !== 1 ||
+        r.snapshot.unread[0]?.part !== part
+      )
+        return r._tag;
+      const error = readBody(writeBody(spec), spec.saveVersion).failures[0]?.error;
+      return [error?.truncated, error?.reason];
     },
     [true, "truncated"],
   ),
@@ -539,7 +559,7 @@ oracleProperty({
       });
       return [
         points(singleByteText(Uint8Array.from(highBytes))),
-        points(worlds[0]?.known.join("") ?? ""),
+        points(worlds[0]?.known?.join("") ?? ""),
         points(worlds.map((w) => w?.world).join("")),
       ];
     },
@@ -571,7 +591,7 @@ oracleProperty({
             }
           : { ...FIXTURE_SAVE, known: Array<string>(n).fill("camp") };
       const r = decodeSave(writeSave(s));
-      return r._tag === "Decoded" ? [r._tag, r.snapshot.known.length] : [r._tag];
+      return r._tag === "Decoded" ? [r._tag, r.snapshot.known?.length] : [r._tag];
     },
     ["Corrupt"],
   ),

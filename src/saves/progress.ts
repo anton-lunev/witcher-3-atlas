@@ -69,13 +69,15 @@ export const SaveSource = Schema.Struct({
   snapshot: Schema.optionalKey(SaveSnapshot),
   entries: Schema.Record(Schema.String, SaveStateSchema),
   unmatched: UnmatchedCounts,
-  player: Schema.Struct({
-    region: Schema.optionalKey(RegionId),
-    x: Schema.Finite,
-    y: Schema.Finite,
-    z: Schema.Finite,
-    yaw: Schema.Finite,
-  }),
+  player: Schema.optionalKey(
+    Schema.Struct({
+      region: Schema.optionalKey(RegionId),
+      x: Schema.Finite,
+      y: Schema.Finite,
+      z: Schema.Finite,
+      yaw: Schema.Finite,
+    }),
+  ),
   trackedQuest: Schema.optionalKey(QuestId),
   // known ∪ discovered ∪ disabled, for the filter.
   knownTags: Schema.Array(Schema.String),
@@ -229,7 +231,7 @@ function completeLabel(
   index: Pick<SaveJoinIndex, "regionsByWorld">,
 ): SaveLabel {
   const region = regionOfWorld(index.regionsByWorld, snapshot.world);
-  const { level } = snapshot.player;
+  const level = snapshot.player?.level;
   // Picked field by field: a stored label passed for a re-join still carries the old region.
   const { file, size, modified, kind, imported } = label;
   return {
@@ -247,7 +249,7 @@ function completeLabel(
 
 // Only depths two and four can match. A fifth distinct GUID rules out both, even in a cycle.
 export function journalChains(
-  journal: SaveSnapshot["journal"],
+  journal: NonNullable<SaveSnapshot["journal"]>,
 ): Map<string, ReadonlyArray<string>> {
   const parents = new Map<string, string | undefined>();
   for (const { guid, parent } of journal) parents.set(guid, parent);
@@ -282,7 +284,8 @@ export function joinSnapshot(
 
   // A save names no entry's class, so a quest is an entry in a group that holds a known quest,
   // and an objective sits two levels below its quest, as in the game's .journal files.
-  const chains = journalChains(snapshot.journal);
+  const journal = snapshot.journal ?? [];
+  const chains = journalChains(journal);
   const questOf = (guid: string | undefined): QuestId | undefined => {
     const id = guid === undefined ? undefined : questId(guid);
     return id !== undefined && index.quests.has(id) ? id : undefined;
@@ -292,7 +295,7 @@ export function joinSnapshot(
   const questGroups = new Set<string>();
   const phases = new Set<string>();
   const journalQuests = new Set<QuestId>();
-  for (const { guid } of snapshot.journal) {
+  for (const { guid } of journal) {
     const chain = chains.get(guid) ?? [];
     if (chain.length === 2 && questOf(guid) !== undefined && chain[0] !== undefined) {
       questGroups.add(chain[0]);
@@ -308,7 +311,7 @@ export function joinSnapshot(
     counted.add(guid);
     return true;
   };
-  for (const { guid, status } of snapshot.journal) {
+  for (const { guid, status } of journal) {
     const chain = chains.get(guid) ?? [];
     if (chain[0] === undefined || !questGroups.has(chain[0])) continue;
     const state = STATUS_STATE[status];
@@ -331,7 +334,7 @@ export function joinSnapshot(
   const known = new Set(snapshot.known);
   const discovered = new Set(snapshot.discovered);
   const disabled = new Set(snapshot.disabled);
-  const knownTags = new Set([...snapshot.known, ...snapshot.discovered, ...snapshot.disabled]);
+  const knownTags = new Set([...known, ...discovered, ...disabled]);
   for (const tag of knownTags) {
     const pins = index.featuresByTag.get(tag);
     if (pins === undefined) {
@@ -367,13 +370,13 @@ export function joinSnapshot(
     if (key !== undefined) put(key, "completed");
   }
 
-  for (const [cardIndex, copies] of snapshot.gwent) {
+  for (const [cardIndex, copies] of snapshot.gwent ?? []) {
     const card = index.cardsByIndex.get(cardIndex);
     if (card !== undefined && copies > 0) put(gwentProgressKey(card), "completed");
   }
 
   const full = completeLabel(label, snapshot, index);
-  const { x, y, z, yaw } = snapshot.player;
+  const { player } = snapshot;
   const tracked = questOf(snapshot.trackedQuest);
   return {
     version: 1,
@@ -383,17 +386,21 @@ export function joinSnapshot(
     snapshot,
     entries,
     unmatched,
-    player: {
-      ...(full.region === undefined ? {} : { region: full.region }),
-      x,
-      y,
-      z,
-      yaw,
-    },
+    ...(player === undefined
+      ? {}
+      : {
+          player: {
+            ...(full.region === undefined ? {} : { region: full.region }),
+            x: player.x,
+            y: player.y,
+            z: player.z,
+            yaw: player.yaw,
+          },
+        }),
     ...(tracked === undefined ? {} : { trackedQuest: tracked }),
     knownTags: [...knownTags].sort(),
     journalQuests: [...journalQuests].sort(),
-    untracked: untrackedKeys(snapshot, index),
+    untracked: untrackedForJoin(snapshot, index),
   };
 }
 
@@ -413,7 +420,19 @@ export function recordable(
   const last = recordedBy.get(source);
   if (last?.evidence === evidence) return last.records;
   const untracked = new Set(source.untracked);
-  const records = (key: string) => evidence(key) && !untracked.has(key);
+  const { snapshot } = source;
+  const records = (key: string) => {
+    if (!evidence(key) || untracked.has(key)) return false;
+    if (!snapshot?.unread?.length) return true;
+    if (key.startsWith("quest:") || key.startsWith("objective:"))
+      return snapshot.journal !== undefined;
+    if (key.startsWith("gwent:")) return snapshot.gwent !== undefined;
+    if (key.startsWith("feature:"))
+      return key.includes("/W3Herb/")
+        ? snapshot.opened !== undefined
+        : snapshot.known !== undefined;
+    return true;
+  };
   recordedBy.set(source, { evidence, records });
   return records;
 }
@@ -553,6 +572,25 @@ const untrackedKeys = (
   snapshot !== undefined && snapshot.facts === undefined
     ? [...index.untracked, ...index.factOnly].sort()
     : [...index.untracked].sort();
+
+function untrackedForJoin(snapshot: SaveSnapshot, index: SaveJoinIndex) {
+  const keys = untrackedKeys(snapshot, index);
+  if (snapshot.known !== undefined && snapshot.opened !== undefined) return keys;
+  const untracked = new Set(keys);
+  // A container may still have evidence from a pin, its IdTag or a fact.
+  const pins = new Set<string>();
+  for (const group of index.featuresByTag.values()) {
+    for (const { key } of group) if (key.startsWith("container:")) pins.add(key);
+  }
+  const tags = new Set(index.containersByTag.values());
+  if (snapshot.known === undefined) for (const key of pins) untracked.add(key);
+  if (snapshot.opened === undefined) for (const key of tags) untracked.add(key);
+  if (snapshot.known !== undefined) for (const key of pins) untracked.delete(key);
+  if (snapshot.opened !== undefined) for (const key of tags) untracked.delete(key);
+  if (snapshot.facts !== undefined)
+    for (const key of index.containersByFact.values()) untracked.delete(key);
+  return [...untracked].sort();
+}
 
 // A source stored before 2026-12-12, or made from a progress file, gets the build's untracked keys
 // from the join index (the re-join step).

@@ -9,7 +9,7 @@ self.onmessage = ({ data }: MessageEvent<JoinRequest | JournalChunk>) => {
   }
   const { snapshot, label, index, atlasBuild, syncedAt } = data;
   const { snapshot: _, ...result } = joinSnapshot(
-    { ...snapshot, journal },
+    snapshot.journal === undefined ? snapshot : { ...snapshot, journal },
     label,
     { ...index, evidence: () => true },
     atlasBuild,

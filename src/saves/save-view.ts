@@ -130,10 +130,12 @@ export const saveKnowsOf = (
   filters: Pick<Filters, "onlyKnown">,
 ): SaveKnows | undefined => {
   if (source === undefined || filters.onlyKnown !== true) return undefined;
-  const tags = new Set(source.knownTags);
-  const quests = new Set<string>(source.journalQuests);
+  const tags = source.snapshot && !source.snapshot.known ? undefined : new Set(source.knownTags);
+  const quests =
+    source.snapshot && !source.snapshot.journal ? undefined : new Set<string>(source.journalQuests);
   return {
-    pin: ({ pinType, sourceTag }) => !ACTIVITY_PIN_TYPES.has(pinType) || tags.has(sourceTag),
-    quest: (quest) => quests.has(quest),
+    pin: ({ pinType, sourceTag }) =>
+      tags === undefined || !ACTIVITY_PIN_TYPES.has(pinType) || tags.has(sourceTag),
+    quest: (quest) => quests === undefined || quests.has(quest),
   };
 };

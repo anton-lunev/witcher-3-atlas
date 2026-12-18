@@ -9,7 +9,7 @@ export interface JoinRequest {
   readonly syncedAt: number;
 }
 
-export type JournalChunk = { readonly chunk: JoinRequest["snapshot"]["journal"] };
+export type JournalChunk = { readonly chunk: NonNullable<JoinRequest["snapshot"]["journal"]> };
 export type JoinReply = Omit<SaveSource, "snapshot">;
 
 // A small join costs less than cloning the index. Large journals also occur on a build re-join.
@@ -18,12 +18,12 @@ const INLINE_LIMIT = 8192;
 export const joinSave = (...args: Parameters<typeof joinSnapshot>): Effect.Effect<SaveSource> => {
   const [snapshot, label, index, atlasBuild, syncedAt = Date.now()] = args;
   const size =
-    snapshot.journal.length +
-    snapshot.opened.length +
+    (snapshot.journal?.length ?? 0) +
+    (snapshot.opened?.length ?? 0) +
     (snapshot.facts?.length ?? 0) +
-    snapshot.known.length +
-    snapshot.discovered.length +
-    snapshot.disabled.length;
+    (snapshot.known?.length ?? 0) +
+    (snapshot.discovered?.length ?? 0) +
+    (snapshot.disabled?.length ?? 0);
   if (size < INLINE_LIMIT || typeof Worker === "undefined") {
     return Effect.sync(() => joinSnapshot(...args));
   }
@@ -44,7 +44,7 @@ export const joinSave = (...args: Parameters<typeof joinSnapshot>): Effect.Effec
         const send = async () => {
           const { journal } = snapshot;
           const batch = 4096;
-          for (let start = 0; start < journal.length; start += batch) {
+          for (let start = 0; journal !== undefined && start < journal.length; start += batch) {
             if (!active || signal.aborted) return;
             worker.postMessage({
               chunk: journal.slice(start, start + batch),
@@ -53,7 +53,7 @@ export const joinSave = (...args: Parameters<typeof joinSnapshot>): Effect.Effec
           }
           if (!active || signal.aborted) return;
           worker.postMessage({
-            snapshot: { ...snapshot, journal: [] },
+            snapshot: journal === undefined ? snapshot : { ...snapshot, journal: [] },
             label,
             index: files,
             atlasBuild,

@@ -57,6 +57,17 @@ describe("the decoder worker", { timeout: 30_000 }, () => {
     await expect(decode(fixture("fixture-68.sav"))).resolves.toEqual(expected("fixture-68.sav"));
   });
 
+  test("returns a partial snapshot without filling in the journal", async () => {
+    const bytes = writeSave({
+      ...FIXTURE_SAVE,
+      fault: { _tag: "ListSize", list: "journal", size: 0 },
+    });
+    const snapshot = await decode(new Uint8Array(bytes));
+    expect(snapshot.unread).toEqual([{ part: "journal", reason: "damaged" }]);
+    expect(snapshot).not.toHaveProperty("journal");
+    expect(snapshot.trackedQuest).toBe(FIXTURE_SAVE.trackedQuest);
+  });
+
   test("reports version 65 as UnsupportedSaveVersion", async () => {
     const error = await decodeError(
       new Uint8Array(writeSave({ ...FIXTURE_SAVE, saveVersion: 65 })),

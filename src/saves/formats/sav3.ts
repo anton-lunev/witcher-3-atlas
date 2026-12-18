@@ -1,4 +1,9 @@
-import { CorruptSave, type EquipmentSlot, type JournalStatus } from "../../data/schema.ts";
+import {
+  CorruptSave,
+  type EquipmentSlot,
+  type JournalStatus,
+  type SavePart,
+} from "../../data/schema.ts";
 import { decodeLz4Into } from "./lz4.ts";
 import { SaveReader } from "./reader.ts";
 
@@ -53,24 +58,31 @@ export interface SaveInventory {
   readonly stash: ReadonlyArray<SaveRow> | undefined;
 }
 
-export interface SaveBody {
-  readonly playthrough: string | undefined;
-  readonly world: string;
-  readonly player: {
-    readonly x: number;
-    readonly y: number;
-    readonly z: number;
-    readonly yaw: number;
-    readonly level: number | undefined;
-  };
-  readonly journal: ReadonlyArray<SaveJournalEntry>;
+interface SavePlayer {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly level: number | undefined;
+}
+
+interface MapPins {
   readonly known: ReadonlyArray<string>;
   readonly discovered: ReadonlyArray<string>;
   readonly disabled: ReadonlyArray<string>;
-  readonly containers: ReadonlyArray<SaveContainer>;
-  readonly gwent: ReadonlyArray<readonly [number, number]>;
+}
+
+export interface SaveBody {
+  readonly playthrough: string | undefined;
+  readonly world: string;
+  readonly failures: ReadonlyArray<{ readonly part: SavePart; readonly error: CorruptSave }>;
+  readonly player: SavePlayer | undefined;
+  readonly journal: ReadonlyArray<SaveJournalEntry> | undefined;
+  readonly mapPins: MapPins | undefined;
+  readonly containers: ReadonlyArray<SaveContainer> | undefined;
+  readonly gwent: ReadonlyArray<readonly [number, number]> | undefined;
   readonly trackedQuest: string | undefined;
-  readonly knownRecipes: ReadonlyArray<string>;
+  readonly knownRecipes: ReadonlyArray<string> | undefined;
   readonly inventory: SaveInventory | undefined;
   readonly facts: ReadonlyArray<string> | undefined;
 }
@@ -471,11 +483,7 @@ function field(
   return fields.get(name) ?? tree.reader.fail(`the player has no ${name}`, at);
 }
 
-function readPlayer(
-  tree: SaveTree,
-  universe: number,
-  manager: number | undefined,
-): SaveBody["player"] {
+function readPlayer(tree: SaveTree, universe: number, manager: number | undefined): SavePlayer {
   const player = tree.requireChild(universe, "Player");
   const positionAt = tree.requireChild(player, "position");
   const rotationAt = tree.requireChild(player, "rotation");
@@ -558,26 +566,29 @@ interface EntityInventory {
   readonly equipped: ReadonlyArray<EquippedCopy>;
 }
 
-// Only the single-component layout is known. Recovery ends at the inventory class name.
+// Only the single-component layout is known. A store can also have no inventory component.
 function findInventory(tree: SaveTree, stream: number, end: number): number | undefined {
-  const reader = tree.reader;
-  if (stream + 22 > end || reader.u32(stream + 2) !== end - stream - 6) return undefined;
-  if (!reader.is(stream + 6, "SXAP")) return undefined;
+  const reader: SaveReader = tree.reader;
+  if (stream + 22 > end || reader.u32(stream + 2) !== end - stream - 6)
+    reader.fail("the entity store's size disagrees with the index", stream);
+  reader.expect(stream + 6, "SXAP");
 
-  // The state name, component count, four unknown bytes and class name need nine bytes.
   let at = stream + 22;
-  while (at + 9 <= end) {
+  while (at + 3 <= end) {
     let header: number;
     if (reader.is(at, "BLCK")) header = 10;
     else if (reader.is(at, "AVAL") || reader.is(at, "PORP")) header = 12;
     else {
-      if (reader.u16(at) > tree.names.length || reader.u8(at + 2) !== 1) return undefined;
-      return tree.names[reader.u16(at + 7) - 1] === "CInventoryComponent" ? at + 11 : undefined;
+      if (reader.u16(at) !== 0) tree.nameAt(at);
+      const count = reader.u8(at + 2);
+      if (count === 0 && at + 3 === end) return undefined;
+      if (count !== 1 || at + 9 > end) reader.fail("invalid entity component list", at);
+      return tree.nameAt(at + 7) === "CInventoryComponent" ? at + 11 : undefined;
     }
-    if (at + header > end) return undefined;
+    if (at + header > end) reader.fail("a record header runs past its entity store", at);
     at += header + reader.u32(at + header - 4);
   }
-  return undefined;
+  return reader.fail("the entity store has no component list", stream);
 }
 
 // docs/data-sources.md, Save files, Inventory.
@@ -644,16 +655,15 @@ function readItems(
 }
 
 // `itemSlots`, one SItemUniqueId per EEquipmentSlots value (docs/data-sources.md, Inventory).
-// Undefined without the property: the gear is unknown, so the entity gives no inventory.
 function readSlots(
   tree: SaveTree,
   stream: number,
   end: number,
   items: ReadonlyArray<StoredItem>,
-): EntityInventory["equipped"] | undefined {
+): EntityInventory["equipped"] {
   const reader: SaveReader = tree.reader;
   const at = findProperty(tree, stream, end, "itemSlots", "array:2,0,SItemUniqueId");
-  if (at === undefined) return undefined;
+  if (at === undefined) reader.fail("the inventory has no itemSlots", stream);
   const start = at + 12;
   const stop = start + reader.u32(at + 8);
   if (stop > end || stop - start < 4) reader.fail("itemSlots runs past its entity", at);
@@ -742,7 +752,7 @@ function readEntityInventory(
   if (countAt === undefined) return undefined;
   const items = readItems(tree, countAt, end, saveVersion);
   const equipped = readSlots(tree, stream, end, items);
-  return equipped === undefined ? undefined : { items, equipped };
+  return { items, equipped };
 }
 
 const row = ({ item, quantity }: StoredItem): SaveRow => ({ item, quantity });
@@ -907,18 +917,6 @@ function readFactsTable(tree: SaveTree): ReadonlyArray<string> | undefined {
   return facts;
 }
 
-// Version 64 lays the table out otherwise, so its facts are not read. The facts only add evidence
-// for containers, so a table that fails a check costs them and not the save.
-function readFacts(tree: SaveTree, saveVersion: number): ReadonlyArray<string> | undefined {
-  if (saveVersion !== 66 && saveVersion !== 68) return undefined;
-  try {
-    return readFactsTable(tree);
-  } catch (error) {
-    if (error instanceof CorruptSave) return undefined;
-    throw error;
-  }
-}
-
 function readCards(
   tree: SaveTree,
   manager: number,
@@ -952,13 +950,24 @@ function readTrackedQuest(tree: SaveTree): string | undefined {
   return text === "00000000-00000000-00000000-00000000" ? undefined : text;
 }
 
-export function readBody(body: Uint8Array, saveVersion: number): SaveBody {
-  const tree = new SaveTree(body, saveVersion);
-  const saveInfo = tree.requireRoot("saveInfo");
-  const playthrough = tree.child(saveInfo, "playthroughId");
-  const world = tree.requireChild(tree.requireRoot("worldInfo"), "world");
+function readMapPins(tree: SaveTree): MapPins {
   const maps = tree.requireRoot("CCommonMapManager");
+  return {
+    known: readTags(tree, maps, "KnownMapPinTags"),
+    discovered: readTags(tree, maps, "DiscoveredMapPinTags"),
+    disabled: readTags(tree, maps, "DisabledMapPinTags"),
+  };
+}
+
+function readGwent(tree: SaveTree) {
   const gwent = tree.requireRoot("CR4GwintManager");
+  return [
+    ...readCards(tree, gwent, "SBCollectionCardSize", "SBCollectionCard"),
+    ...readCards(tree, gwent, "SBLeaderCollectionCardSize", "SBLeaderCollectionCard"),
+  ];
+}
+
+function findPlayerStore(tree: SaveTree) {
   const universe = tree.requireRoot("universe");
   const manager = findProperty(
     tree,
@@ -967,23 +976,49 @@ export function readBody(body: Uint8Array, saveVersion: number): SaveBody {
     "levelManager",
     "handle:W3LevelManager",
   );
-  const playerStore = tree.streamAround(manager);
+  return { universe, manager, stream: tree.streamAround(manager) };
+}
+
+export function readBody(body: Uint8Array, saveVersion: number): SaveBody {
+  const tree = new SaveTree(body, saveVersion);
+  const saveInfo = tree.requireRoot("saveInfo");
+  const playthrough = tree.child(saveInfo, "playthroughId");
+  const world = tree.requireChild(tree.requireRoot("worldInfo"), "world");
+  const failures: Array<SaveBody["failures"][number]> = [];
+  function readPart<A>(part: SavePart, read: () => A): A | undefined {
+    try {
+      return read();
+    } catch (error) {
+      if (!(error instanceof CorruptSave) || error.truncated) throw error;
+      failures.push({ part, error });
+      return undefined;
+    }
+  }
+
+  // Share the store scan but keep a missing universe inside each dependent part's boundary.
+  let store: ReturnType<typeof findPlayerStore> | undefined;
+  const playerStore = () => (store ??= findPlayerStore(tree));
   return {
     playthrough: playthrough === undefined ? undefined : tree.string(playthrough),
     world: tree.string(world),
-    player: readPlayer(tree, universe, manager),
-    journal: readJournal(tree),
-    known: readTags(tree, maps, "KnownMapPinTags"),
-    discovered: readTags(tree, maps, "DiscoveredMapPinTags"),
-    disabled: readTags(tree, maps, "DisabledMapPinTags"),
-    containers: readContainers(tree),
-    gwent: [
-      ...readCards(tree, gwent, "SBCollectionCardSize", "SBCollectionCard"),
-      ...readCards(tree, gwent, "SBLeaderCollectionCardSize", "SBLeaderCollectionCard"),
-    ],
-    trackedQuest: readTrackedQuest(tree),
-    knownRecipes: readKnownRecipes(tree, playerStore),
-    inventory: readInventory(tree, universe, playerStore, saveVersion),
-    facts: readFacts(tree, saveVersion),
+    player: readPart("player", () => {
+      const { universe, manager } = playerStore();
+      return readPlayer(tree, universe, manager);
+    }),
+    mapPins: readPart("mapPins", () => readMapPins(tree)),
+    journal: readPart("journal", () => readJournal(tree)),
+    trackedQuest: readPart("trackedQuest", () => readTrackedQuest(tree)),
+    containers: readPart("containers", () => readContainers(tree)),
+    gwent: readPart("gwent", () => readGwent(tree)),
+    knownRecipes: readPart("recipes", () => readKnownRecipes(tree, playerStore().stream)),
+    inventory: readPart("inventory", () => {
+      const { universe, stream } = playerStore();
+      return readInventory(tree, universe, stream, saveVersion);
+    }),
+    facts:
+      saveVersion === 66 || saveVersion === 68
+        ? readPart("facts", () => readFactsTable(tree))
+        : undefined,
+    failures,
   };
 }

@@ -10,12 +10,12 @@ export interface SaveBestiary {
 
 // Undefined without a snapshot: a source made from a progress file has no journal.
 export function saveBestiaryOf(snapshot: SaveSnapshot | undefined): SaveBestiary | undefined {
-  if (snapshot === undefined) return undefined;
+  if (snapshot?.journal === undefined) return undefined;
   return {
     unlocked: new Set(
       snapshot.journal.flatMap(({ guid, status }) => (status === "inactive" ? [] : [guid])),
     ),
-    playerLevel: snapshot.player.level,
+    playerLevel: snapshot.player?.level,
   };
 }
 

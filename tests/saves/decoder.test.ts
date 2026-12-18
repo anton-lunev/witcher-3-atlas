@@ -1,13 +1,16 @@
 import { Schema } from "effect";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   EquipmentSlot,
   SaveSnapshot,
-  type CorruptSave,
+  CorruptSave,
+  type SavePart,
   type SaveDecodeResult,
 } from "../../src/data/schema.ts";
 import { NEWEST_KNOWN, decodeSave } from "../../src/saves/decode.ts";
+import { SaveReader } from "../../src/saves/formats/reader.ts";
 import {
+  readBody,
   SAVE_HEADER_SIZE,
   SAVE_LIST_LIMIT,
   SAVE_NAME_LIMIT,
@@ -143,6 +146,90 @@ const corrupt = (result: SaveDecodeResult): CorruptSave => {
 
 const decode = (overrides: Partial<SaveSpec>) => decodeSave(writeSave({ ...SPEC, ...overrides }));
 
+const parts = [
+  ["player", { _tag: "PlayerRotation" }, ["player"]],
+  ["mapPins", { _tag: "ListSize", list: "disabled", size: 0 }, ["known", "discovered", "disabled"]],
+  ["journal", { _tag: "ListSize", list: "journal", size: 1 }, ["journal"]],
+  ["trackedQuest", { _tag: "TrackedGuid" }, ["trackedQuest"]],
+  ["containers", { _tag: "ContainerCount", count: 1 }, ["opened"]],
+  ["gwent", { _tag: "ListSize", list: "leaders", size: 0 }, ["gwent"]],
+  ["recipes", { _tag: "RecipeType" }, ["knownRecipes"]],
+  ["inventory", { _tag: "ItemTrailer" }, ["inventory"]],
+  ["facts", { _tag: "FactsTrailer" }, ["facts"]],
+] as const satisfies ReadonlyArray<
+  readonly [SavePart, SaveFault, ReadonlyArray<keyof SaveSnapshot>]
+>;
+
+describe.each([64, 66, 68])("part isolation in version %i", (saveVersion) => {
+  const spec = {
+    saveVersion,
+    alchemyRecipes: ["Fixture tonic"],
+    facts: [{ name: "opened", entries: 1 }],
+  };
+  test.each(parts.filter(([part]) => part !== "facts" || saveVersion !== 64))(
+    "a fault in %s leaves every other part intact",
+    (part, fault, fields) => {
+      const clean = decode(spec);
+      if (clean._tag !== "Decoded") throw new Error(clean._tag);
+      const expected = { ...clean.snapshot };
+      for (const key of fields) {
+        expect(expected).toHaveProperty(key);
+        Reflect.deleteProperty(expected, key);
+      }
+      const unread = [{ part, reason: "damaged" }];
+      const result = decode({ ...spec, fault });
+      expect(result).toStrictEqual({ _tag: "Decoded", snapshot: { ...expected, unread } });
+      expect(result._tag === "Decoded" && Schema.is(SaveSnapshot)(result.snapshot)).toBe(true);
+      expect(Schema.is(SaveSnapshot)({ ...clean.snapshot, unread })).toBe(false);
+    },
+  );
+});
+
+test("missing universe loses only the parts that depend on it", () => {
+  const { player: _, inventory: __, ...rest } = SNAPSHOT;
+  expect(
+    decode({ fault: { _tag: "NoUniverse" }, alchemyRecipes: ["Fixture tonic"] }),
+  ).toStrictEqual({
+    _tag: "Decoded",
+    snapshot: {
+      ...rest,
+      unread: ["player", "recipes", "inventory"].map((part) => ({ part, reason: "damaged" })),
+    },
+  });
+});
+
+test("old snapshots need no unread list, but missing required parts must be listed", () => {
+  expect(Schema.decodeUnknownSync(SaveSnapshot)(SNAPSHOT)).toStrictEqual(SNAPSHOT);
+  const { known: _, ...partial } = SNAPSHOT;
+  expect(Schema.is(SaveSnapshot)(partial)).toBe(false);
+  expect(
+    Schema.is(SaveSnapshot)({ ...partial, unread: [{ part: "mapPins", reason: "damaged" }] }),
+  ).toBe(false);
+});
+
+test("a truncated part still fails the entire save and defects escape", () => {
+  const floats = vi.spyOn(SaveReader.prototype, "f32");
+  try {
+    const error = new CorruptSave({ reason: "short read", offset: 4000, truncated: true });
+    floats.mockImplementationOnce(() => {
+      throw error;
+    });
+    expect(corrupt(decode({ gameVersion: 30 }))).toBe(error);
+    const defect = new Error("broken reader");
+    floats.mockImplementationOnce(() => {
+      throw defect;
+    });
+    expect(() => decode({})).toThrow(defect);
+  } finally {
+    floats.mockRestore();
+  }
+});
+
+const damagedFacts = {
+  _tag: "Decoded",
+  snapshot: { ...SNAPSHOT, unread: [{ part: "facts", reason: "damaged" }] },
+};
+
 const patched = (at: number, value: number): Uint8Array => {
   const bytes = writeSave(SPEC);
   new DataView(bytes.buffer).setUint32(at, value, true);
@@ -217,7 +304,7 @@ describe("a supported save decodes to the spec's values", () => {
       _tag: "Decoded",
       snapshot: { ...SNAPSHOT, saveVersion: 64 },
     });
-    expect(decode({ facts: FACTS, fault: { _tag: "FactsTrailer" } })).toStrictEqual(decode({}));
+    expect(decode({ facts: FACTS, fault: { _tag: "FactsTrailer" } })).toStrictEqual(damagedFacts);
   });
 
   test("only newer snapshots can carry a list of fact names", () => {
@@ -241,7 +328,7 @@ describe("a supported save decodes to the spec's values", () => {
     const start = Buffer.from(body).indexOf("SBDF");
     expect(start).toBeGreaterThan(20);
     body.set(bytes, start + offset);
-    expect(decodeSave(writeContainer(body))).toStrictEqual(decode({}));
+    expect(decodeSave(writeContainer(body))).toStrictEqual(damagedFacts);
   });
 
   test("fact existence follows entry count regardless of value or expiry", () => {
@@ -263,9 +350,9 @@ describe("a supported save decodes to the spec's values", () => {
     });
     const many = (count: number, text: string, entries: number) =>
       Array.from({ length: count }, () => ({ name: text, entries }));
-    expect(decode({ facts: many(SAVE_LIST_LIMIT + 1, "a", 0) })).toStrictEqual(decode({}));
+    expect(decode({ facts: many(SAVE_LIST_LIMIT + 1, "a", 0) })).toStrictEqual(damagedFacts);
     const result = decode({ facts: many(129, name, 1) });
-    expect(result._tag === "Decoded" && result.snapshot.facts === undefined).toBe(true);
+    expect(result).toStrictEqual(damagedFacts);
   });
 
   test("empty learned lists give the same snapshot as missing ones", () => {
@@ -352,20 +439,7 @@ describe("a supported save decodes to the spec's values", () => {
 
   test.each<readonly [string, Partial<SaveSpec>]>([
     ["no inventory component", { inventory: undefined }],
-    ["no itemSlots", { fault: { _tag: "NoSlots" } }],
     ["a different component", { fault: { _tag: "OtherComponent" } }],
-    ["a record past the store's end", { fault: { _tag: "EntityRecordOverrun" } }],
-    [
-      "a name outside the table after the entity's records",
-      { fault: { _tag: "StateOutsideTable", store: "player" } },
-    ],
-    [
-      "a valid state followed by a count of two but only one component",
-      {
-        inventory: { ...SPEC.inventory, state: "breathing" },
-        fault: { _tag: "ComponentCount", count: 2 },
-      },
-    ],
   ])("with %s the rest of the save still decodes", (_description, overrides) => {
     const { inventory: _, ...snapshot } = SNAPSHOT;
     expect(decode(overrides)).toStrictEqual({ _tag: "Decoded", snapshot });
@@ -381,12 +455,17 @@ describe("a supported save decodes to the spec's values", () => {
     expect(result).toStrictEqual({ _tag: "Decoded", snapshot: SNAPSHOT });
   });
 
-  test("an invalid horse state loses only the stash and the horse's gear", () => {
-    const { items, equipped } = SNAPSHOT.inventory;
-    const inventory = { items, equipped: equipped.filter(({ slot }) => slot !== "horseBlinders") };
-    expect(decode({ fault: { _tag: "StateOutsideTable", store: "horse" } })).toStrictEqual({
+  test.each<SaveFault>([
+    { _tag: "NoSlots" },
+    { _tag: "EntityRecordOverrun" },
+    { _tag: "StateOutsideTable", store: "player" },
+    { _tag: "StateOutsideTable", store: "horse" },
+    { _tag: "ComponentCount", count: 2 },
+  ])("a malformed store (%j) loses the entire inventory", (fault) => {
+    const { inventory: _, ...rest } = SNAPSHOT;
+    expect(decode({ inventory: { ...SPEC.inventory, state: "breathing" }, fault })).toStrictEqual({
       _tag: "Decoded",
-      snapshot: { ...SNAPSHOT, inventory },
+      snapshot: { ...rest, unread: [{ part: "inventory", reason: "damaged" }] },
     });
   });
 
@@ -468,12 +547,12 @@ describe("a save from a game newer than the decoder knows", () => {
   ])(
     "that fails to read is from a newer game, not damaged (game $gameVersion, resource $resourceVersion)",
     (version) => {
-      expect(decode({ ...version, ...BAD_RECIPES })).toMatchObject({
+      expect(decode({ ...version, fault: { _tag: "NameZero" } })).toMatchObject({
         _tag: "NewerGame",
         error: {
           saveVersion: 68,
           gameVersion: version.gameVersion,
-          reason: "alchemyRecipes has type Bool, expected array:2,0,CName",
+          reason: "the name index 0 is outside the string table",
           offset: expect.any(Number),
         },
       });
@@ -491,16 +570,33 @@ describe("a save from a game newer than the decoder knows", () => {
     expect(error.truncated).toBe(true);
   });
 
-  test("the same failure from the newest known game is damage", () => {
-    expect(decode(BAD_RECIPES)._tag).toBe("Corrupt");
-  });
+  test.each([
+    { gameVersion: NEWEST_KNOWN.gameVersion + 1, resourceVersion: 164, reason: "newerGame" },
+    { gameVersion: NEWEST_KNOWN.gameVersion, resourceVersion: 165, reason: "damaged" },
+  ])(
+    "game $gameVersion labels only the damaged part",
+    ({ gameVersion, resourceVersion, reason }) => {
+      expect(decode({ ...BAD_RECIPES, gameVersion, resourceVersion })).toStrictEqual({
+        _tag: "Decoded",
+        snapshot: { ...SNAPSHOT, unread: [{ part: "recipes", reason }] },
+      });
+    },
+  );
 
   test("the newest known versions are the ones the decoder reads", () => {
     expect(NEWEST_KNOWN).toEqual({ saveVersion: 68, gameVersion: 29, resourceVersion: 164 });
   });
 });
 
-describe("a damaged save is corrupt", () => {
+function partError(overrides: Partial<SaveSpec>) {
+  const { failures } = readBody(writeBody({ ...SPEC, ...overrides }), SPEC.saveVersion);
+  expect(failures).toHaveLength(1);
+  const [failure] = failures;
+  if (!failure) throw new Error("expected a failed part");
+  return failure.error;
+}
+
+describe("damage checks", () => {
   test.each<readonly [SaveFault, RegExp]>([
     [
       { _tag: "RecipeCount", count: SAVE_LIST_LIMIT + 1 },
@@ -511,7 +607,7 @@ describe("a damaged save is corrupt", () => {
     [{ _tag: "RecipeType" }, /^alchemyRecipes has type Bool, expected array:2,0,CName$/],
     [{ _tag: "RecipeNameZero" }, /^the name index 0 is outside the string table$/],
   ])("rejects a damaged recipe list (%j)", (fault, reason) => {
-    const error = corrupt(decode({ alchemyRecipes: ["Recipe for fixture tonic"], fault }));
+    const error = partError({ alchemyRecipes: ["Recipe for fixture tonic"], fault });
     expect(error.reason).toMatch(reason);
     expect(error.truncated).toBe(false);
     expect(error.offset).toBeGreaterThan(SAVE_HEADER_SIZE);
@@ -556,11 +652,6 @@ describe("a damaged save is corrupt", () => {
       { _tag: "StringCount", count: 60_000, fill: false },
       /^the string table lists 60000 names in \d+ bytes$/,
     ],
-    [
-      "a pin Size larger than the bytes left",
-      { _tag: "ListSize", list: "known", size: 1002 },
-      /^a list of 1002 items has only 16 bytes$/,
-    ],
     ["a name index of 0", { _tag: "NameZero" }, /^the name index 0 is outside the string table$/],
     [
       "two variables at one offset",
@@ -571,6 +662,29 @@ describe("a damaged save is corrupt", () => {
       "65,536 names that fit in the bytes",
       { _tag: "StringCount", count: SAVE_NAME_LIMIT + 1, fill: true },
       /^65536 names exceed the limit of 65535$/,
+    ],
+    [
+      "roots over their limit",
+      { _tag: "RootCount", count: SAVE_ROOT_LIMIT + 1 },
+      /^1025 roots exceed the limit of 1024$/,
+    ],
+    [
+      "variables over their limit",
+      { _tag: "VariableCount", count: SAVE_VARIABLE_LIMIT + 1 },
+      /^2097153 variables exceed the limit of 2097152$/,
+    ],
+  ])("%s fails the whole save", (_, fault, reason) => {
+    const error = corrupt(decode({ fault }));
+    expect(error.reason).toMatch(reason);
+    expect(error.truncated).toBe(false);
+    expect(error.offset).toBeGreaterThan(SAVE_HEADER_SIZE);
+  });
+
+  test.each<readonly [string, SaveFault, RegExp]>([
+    [
+      "a pin Size larger than the bytes left",
+      { _tag: "ListSize", list: "known", size: 1002 },
+      /^a list of 1002 items has only 16 bytes$/,
     ],
     [
       "a journal over the list limit",
@@ -591,11 +705,6 @@ describe("a damaged save is corrupt", () => {
       "containers over the list limit",
       { _tag: "ContainerCount", count: SAVE_LIST_LIMIT + 1 },
       /^131073 containers exceed the limit of 131072$/,
-    ],
-    [
-      "roots over their limit",
-      { _tag: "RootCount", count: SAVE_ROOT_LIMIT + 1 },
-      /^1025 roots exceed the limit of 1024$/,
     ],
     [
       "a store ending immediately after the inventory class name",
@@ -634,13 +743,8 @@ describe("a damaged save is corrupt", () => {
       { _tag: "LostSlotItem" },
       /^the silverSword slot holds item 1004, which the inventory lacks$/,
     ],
-    [
-      "variables over their limit",
-      { _tag: "VariableCount", count: SAVE_VARIABLE_LIMIT + 1 },
-      /^2097153 variables exceed the limit of 2097152$/,
-    ],
   ])("%s", (_, fault, reason) => {
-    const error = corrupt(decode({ fault }));
+    const error = partError({ fault });
     expect(error.reason).toMatch(reason);
     expect(error.truncated).toBe(false);
     expect(error.offset).toBeGreaterThan(SAVE_HEADER_SIZE);
@@ -648,14 +752,14 @@ describe("a damaged save is corrupt", () => {
 
   test("an item in EES_InvalidSlot", () => {
     const inventory = { ...SPEC.inventory, slots: [[0, 4]] } as const;
-    expect(corrupt(decode({ inventory })).reason).toBe("an item sits in EES_InvalidSlot");
+    expect(partError({ inventory }).reason).toBe("an item sits in EES_InvalidSlot");
   });
 
   const [first, second] = SPEC.inventory.items;
   const items = [first, { ...second, uid: first.uid }];
 
   test("a slot that holds a unique ID two items share", () => {
-    const error = corrupt(decode({ inventory: { items, slots: [[1, first.uid]] } }));
+    const error = partError({ inventory: { items, slots: [[1, first.uid]] } });
     expect(error.reason).toBe(
       `the silverSword slot holds item ${first.uid}, which two items share`,
     );

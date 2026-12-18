@@ -16,7 +16,7 @@ export const compareSave = (unknown = false, steps = 21, seed?: number) =>
     saveSource({
       snapshot: {
         ...snapshot,
-        player: { ...snapshot.player, level: 24 },
+        player: { ...snapshot.player!, level: 24 },
         inventory: Schema.decodeSync(SaveInventory)({
           ...snapshot.inventory!,
           equipped: [
