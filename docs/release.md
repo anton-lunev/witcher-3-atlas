@@ -41,6 +41,7 @@ On the first deployment (2026-12-18) a missing tile came back as `404` with `Con
 | Date | Game build | Origin | Commit deployed |
 |---|---|---|---|
 | 2026-12-18 | 5.0.0.1145604 | https://witcher3-map.antonylunev.workers.dev | 2a356618 |
+| 2026-12-18 | 5.0.0.1145604 | https://witcher3-map.antonylunev.workers.dev | 111b40a8 |
 
 Roadmap Task 7 uses this origin for its by-hand folder check.
 
