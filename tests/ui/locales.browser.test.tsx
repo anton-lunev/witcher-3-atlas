@@ -385,7 +385,11 @@ test.each(["/fixture-land?x=100&y=50&res=0.5", "/"])(
     expect(notice.contains(button)).toBe(false);
     const box = button.getBoundingClientRect();
     const line = notice.getBoundingClientRect();
-    expect(box.left).toBeCloseTo(4, 0);
+    // Over the map it keeps the left column's 10 px gutter from the left and bottom edges.
+    const edge = url === "/" ? 4 : 10;
+    expect(Math.abs(box.left - edge)).toBeLessThanOrEqual(0.5);
+    if (url !== "/")
+      expect(Math.abs(window.innerHeight - box.bottom - edge)).toBeLessThanOrEqual(0.5);
     expect(line.left - box.right).toBeCloseTo(8, 0);
     expect(Math.abs(box.bottom - line.bottom)).toBeLessThanOrEqual(0.5);
     expect(box.height).toBeCloseTo(40, 0);

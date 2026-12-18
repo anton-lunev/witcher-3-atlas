@@ -389,7 +389,7 @@ test.each([
     const backPosition = back.element().getBoundingClientRect().toJSON();
     const togglePosition = toggle.element().getBoundingClientRect().toJSON();
     const initialInset = inset.element().getBoundingClientRect();
-    expect([backPosition.left, backPosition.top, backPosition.width]).toEqual([60, 10, 48]);
+    expect([backPosition.left, backPosition.top, backPosition.width]).toEqual([10, 10, 48]);
 
     await field().fill("Fixture Crossing");
     await resultOption("Fixture Crossing").click();

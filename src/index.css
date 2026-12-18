@@ -166,15 +166,11 @@
   /* Section 9.2: a source view replaces the tabs and starts one row higher. */
   --spacing-w3-source-desktop: max(
     --spacing(0),
-    100svh - --spacing(32) - var(--w3-attribution-height) - --spacing(1) -
-      var(--spacing-w3-edge-gutter)
+    100svh - --spacing(32) - var(--w3-attribution-height) - 2 * var(--spacing-w3-edge-gutter)
   );
   --spacing-w3-legend-desktop: max(
     --spacing(0),
     var(--spacing-w3-source-desktop) - --spacing(14.5)
-  );
-  --spacing-w3-left-clearance: calc(
-    --spacing(15) + var(--spacing-w3-legend-wide) + --spacing(1) + var(--spacing-w3-edge-gutter)
   );
   --spacing-w3-card-anchor: 318px;
   --spacing-w3-card-bottom: --spacing(16.5);
@@ -384,6 +380,13 @@
 /* A part scrolled into view stops above the attribution (docs/ui.md section 6.3). */
 :root:has(.atlas-map) {
   scroll-padding-bottom: --spacing(8);
+}
+
+/* Resolve the clearance where the map overrides the column width at 2xl. */
+@utility w3-left-clearance {
+  --spacing-w3-left-clearance: calc(
+    2 * var(--spacing-w3-edge-gutter) + var(--spacing-w3-legend-wide) + --spacing(1)
+  );
 }
 
 /* Desktop panel limits, docs/ui.md sections 6.19 and 9.2. */
