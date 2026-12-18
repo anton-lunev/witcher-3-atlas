@@ -139,7 +139,7 @@ export function RegionOverview(props: {
 
 function FollowButton(): ReactNode {
   const { t } = useTranslation();
-  const placed = useAtomValue(shownSaveAtom, (source) => source?.player.region !== undefined);
+  const placed = useAtomValue(shownSaveAtom, (source) => source?.player?.region !== undefined);
   const [follow, setFollow] = useAtom(followPlayerAtom);
   if (!placed) return null;
   return (

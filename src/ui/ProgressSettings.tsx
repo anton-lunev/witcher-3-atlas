@@ -12,7 +12,7 @@ import {
 } from "../components/ui/dialog.tsx";
 import type { AtlasEntry } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { progressFileOf, splitProgress } from "../saves/progress.ts";
+import { isProgressFileSource, progressFileOf, splitProgress } from "../saves/progress.ts";
 import { SaveImportContext, type ImportState } from "../saves/save-import-context.ts";
 import { onIntent } from "../data/prefetch.ts";
 import { warm } from "./prepare.ts";
@@ -148,16 +148,23 @@ function ProgressDialog({
       const putBack = () => restoreSaves(prior).catch(() => undefined);
       let written = false;
       try {
-        if (Object.keys(save).length > 0) {
+        const previous = prior.imported.find(isProgressFileSource);
+        const keepPrevious =
+          replace &&
+          previous &&
+          result.preserve &&
+          Object.keys(previous.entries).some(result.preserve);
+        if (Object.keys(save).length > 0 || keepPrevious) {
           await storeSave({
             save,
             label: incoming.save,
+            index: result.index,
             replace,
             atlasBuild: incoming.atlasBuild,
             now: Date.now(),
           });
         } else if (replace) await clearProgressFile();
-        written = await write({ manual, save, replace });
+        written = await write({ manual, save, replace, preserve: result.preserve });
       } catch {
         // The throw is shown below, once the saves are back.
       }

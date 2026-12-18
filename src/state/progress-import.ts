@@ -1,4 +1,6 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
+import { decodeLabel, preserveUnread, unreadParts } from "../saves/progress.ts";
+import { joinIndexAtom } from "../saves/save-store.ts";
 import {
   AtlasData,
   atlasRuntime,
@@ -22,7 +24,7 @@ import {
   type Progress,
 } from "./progress-model.ts";
 
-export const validateImportAtom = atlasRuntime.fn<Progress>()(
+export const validateImportAtom = atlasRuntime.fn<Progress & { readonly save?: unknown }>()(
   Effect.fnUntraced(function* (file, get) {
     const read = readManifest(get.registry);
     const data = yield* AtlasData;
@@ -85,6 +87,16 @@ export const validateImportAtom = atlasRuntime.fn<Progress>()(
         { concurrency: 2, discard: true },
       );
     }
-    return importProgress(file, known);
+    const label = Option.getOrUndefined(decodeLabel(file.save));
+    const unread = label && unreadParts({ label });
+    const index =
+      unread && (unread.has("mapPins") || unread.has("containers") || unread.has("facts"))
+        ? yield* get.result(joinIndexAtom)
+        : undefined;
+    return {
+      ...importProgress(file, known),
+      index,
+      preserve: unread?.size ? preserveUnread(unread, index) : undefined,
+    };
   }),
 );

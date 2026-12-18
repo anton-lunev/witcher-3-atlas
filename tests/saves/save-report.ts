@@ -35,10 +35,13 @@ export function saveReport(read: () => Uint8Array): {
     switch (outcome) {
       case "Decoded": {
         const { snapshot } = result;
+        const unread = snapshot.unread?.map(({ part, reason }) => `${part} (${reason})`).join(", ");
         const failed =
-          snapshot.saveVersion >= 66 &&
-          (snapshot.inventory === undefined || snapshot.facts === undefined);
-        return { outcome, line: `${head} (${partsOf(snapshot)})`, failed };
+          !!unread ||
+          (snapshot.saveVersion >= 66 &&
+            (snapshot.inventory === undefined || snapshot.facts === undefined));
+        const line = `${head} (${partsOf(snapshot)})`;
+        return { outcome, line: unread ? `${line}, unread: ${unread}` : line, failed };
       }
       case "UnsupportedVersion":
         return { outcome, line: head, failed: false };

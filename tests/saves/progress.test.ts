@@ -16,6 +16,7 @@ import { buildJoinIndex } from "../../src/saves/join-index.ts";
 import { ownedItemsOf, shownSaveOf } from "../../src/saves/owned.ts";
 import {
   failedOf,
+  fillUntracked,
   joinSnapshot,
   journalChains,
   labelOf,
@@ -154,6 +155,51 @@ const latest: SaveChoice = { mode: "latest" };
 const progress = (entries: Progress["entries"]): Progress => ({ version: 1, entries });
 const MARK = { manual: { source: "manual", state: "found" } } as const;
 
+test("unread parts leave manual marks visible and provide no player position", () => {
+  const source = join(
+    Schema.decodeSync(SaveSnapshot)({
+      saveVersion: 68,
+      playthrough: "0123456789abcdef",
+      world: WORLD,
+      unread: (["journal", "player", "containers", "mapPins", "gwent"] as const).map((part) => ({
+        part,
+        reason: "damaged" as const,
+      })),
+    }),
+  );
+  expect(source.player).toBeUndefined();
+  expect(source.label.level).toBeUndefined();
+  const manual = progress({
+    "quest:Q": MARK,
+    "objective:Q/O1": MARK,
+    "feature:land/BanditCamp/camp": MARK,
+    "container:land/W3Container/chest": MARK,
+    "container:land/W3Container/nest": MARK,
+    [HERB_1]: MARK,
+    "gwent:gwent_card_7": MARK,
+  });
+  expect(showProgress(manual, source, latest, saveEvidence(entry))).toEqual(manual);
+});
+
+test("an export with an unread journal keeps manual quest marks visible on import", () => {
+  const { journal: _, ...rest } = snapshot();
+  const source = join({ ...rest, unread: [{ part: "journal", reason: "damaged" }] });
+  const manual = progress({ "quest:Q": MARK, "objective:Q/O1": MARK });
+  const file = decodeProgressFile(JSON.stringify(progressFileOf(manual, source, "build-1")))!;
+  const split = splitProgress(file);
+  const imported = progressFileSource({
+    save: split.save,
+    label: file.save,
+    previous: undefined,
+    replace: false,
+    atlasBuild: file.atlasBuild,
+    now: 1,
+  });
+  expect(showProgress(split.manual, imported, latest, saveEvidence(entry))).toEqual(
+    showProgress(manual, source, latest, saveEvidence(entry)),
+  );
+});
+
 test("manual marks hide learned recipes even when a save is available", () => {
   const source = join(snapshot({ knownRecipes: ["Fixture boots schematic"] }));
   expect(ownedItemsOf(shownSaveOf(source, latest)?.snapshot).size).toBe(1);
@@ -166,7 +212,7 @@ test("a world maps to its region; an unknown world gives no position, never an e
   expect(regionOfWorld(worlds, "Levels\\Winter\\B.w2w")).toBe("winter");
   expect(join().player).toEqual({ region: "land", x: 10, y: 20, z: 1, yaw: 90 });
   const lost = join(snapshot({ world: "levels/elsewhere/elsewhere.w2w" }));
-  expect(lost.player.region).toBeUndefined();
+  expect(lost.player?.region).toBeUndefined();
   expect(lost.label.region).toBeUndefined();
 });
 
@@ -336,6 +382,39 @@ test("without readable facts, only containers dependent on facts revert to manua
   }
   const empty = join(snapshot({ facts: [] }), index);
   expect(found(showProgress(manual, empty, latest, index.evidence), shelf)).toBe(false);
+});
+
+test("an unread opened list cannot undo a mark when an alternative fact is silent", () => {
+  const index = factIndex();
+  const stash = "container:land/W3Container/stash";
+  const crate = "container:land/W3Container/crate";
+  const manual = progress({ [stash]: MARK, [crate]: MARK });
+  const { opened: _, ...rest } = snapshot();
+  for (const facts of [[], ["stash_opened"]]) {
+    const source = join(
+      { ...rest, facts, unread: [{ part: "containers", reason: "damaged" }] },
+      index,
+    );
+    const file = progressFileOf(manual, source, "build-1");
+    const imported = fillUntracked(
+      progressFileSource({
+        save: splitProgress(file).save,
+        label: file.save,
+        previous: undefined,
+        replace: true,
+        atlasBuild: file.atlasBuild,
+        now: 1,
+      }),
+      index,
+    );
+    for (const current of [source, imported]) {
+      const shown = showProgress(manual, current, latest, index.evidence);
+      expect(shown.entries[crate]).toEqual(MARK);
+      expect(shown.entries[stash]).toEqual(
+        facts.length ? { save: { source: "save", state: "completed" } } : MARK,
+      );
+    }
+  }
 });
 
 test("facts, opened tags and pins credit one completion per key", () => {

@@ -37,7 +37,10 @@ const Mark = Schema.Struct({
   marked: Schema.Union([Schema.Boolean, Schema.Literal("toggle")]),
 });
 const decodeMark = Schema.decodeOption(Schema.fromJsonString(Mark));
-type ImportEdit = ReturnType<typeof splitProgress> & { readonly replace: boolean };
+type ImportEdit = ReturnType<typeof splitProgress> & {
+  readonly replace: boolean;
+  readonly preserve?: ((key: string) => boolean) | undefined;
+};
 type EditProgress = "reset" | ImportEdit | typeof Mark.Type;
 type StoredEdit = Exclude<EditProgress, typeof Mark.Type> | { readonly key: string };
 let sequence = 0;
@@ -132,7 +135,13 @@ const snapshotCacheAtom = Atom.make(() => {
         for (const key of Object.keys(unreadable)) {
           if (Object.hasOwn(edit.manual.entries, key) || Object.hasOwn(edit.save, key)) touch(key);
         }
-        next = edit.replace ? edit.manual : mergeProgress(next, edit.manual);
+        if (edit.replace && edit.preserve) {
+          const entries = { ...edit.manual.entries };
+          for (const [key, entry] of Object.entries(next.entries)) {
+            if (edit.preserve(key)) entries[key] = entry;
+          }
+          next = { version: 1, entries };
+        } else next = edit.replace ? edit.manual : mergeProgress(next, edit.manual);
         continue;
       }
       const raw = yield* store.get(edit.key);

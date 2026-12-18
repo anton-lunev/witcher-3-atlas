@@ -100,7 +100,7 @@ test("the marker waits for the game's Player art, so no stand-in shows first", a
 });
 
 test("a world the atlas doesn't map draws no marker and offers no Follow player", async () => {
-  const { region: _, ...unplaced } = saveSource().player;
+  const { region: _, ...unplaced } = saveSource().player!;
   await openWithPlayer();
   await expect.poll(marker).toBeDefined();
   await expect.element(follow()).toBeVisible();
@@ -168,7 +168,7 @@ test("the first follow from the whole region zooms in to a middle level, never t
   // A later snapshot keeps the user's zoom, even zoomed back out.
   zoomBy(view, -1);
   await settled();
-  await storeSave(saveSource({ syncedAt: 2, player: { ...saveSource().player, x: -60 } }));
+  await storeSave(saveSource({ syncedAt: 2, player: { ...saveSource().player!, x: -60 } }));
   await expect.poll(() => param("x")).toBe("-60");
   await settled();
   expect(view.getZoom()).toBe(1);
@@ -179,7 +179,7 @@ test("a new snapshot moves a following map, and a selection stops it", async () 
   localStorage.setItem("atlas.followPlayer", "true");
   await openWithPlayer();
   await expect.poll(() => param("x")).toBe(String(PLAYER.x));
-  await storeSave(saveSource({ syncedAt: 2, player: { ...saveSource().player, x: -60, y: 10 } }));
+  await storeSave(saveSource({ syncedAt: 2, player: { ...saveSource().player!, x: -60, y: 10 } }));
   await expect.poll(() => [param("x"), param("y")]).toEqual(["-60", "10"]);
   await expect.element(follow()).toHaveAttribute("aria-pressed", "true");
   const url = new URL(location.href);
@@ -193,7 +193,7 @@ test("a following map switches to the region the player is in", async () => {
   localStorage.setItem("atlas.followPlayer", "true");
   await storeSave(
     saveSource({
-      player: { ...saveSource().player, region: Schema.decodeSync(RegionId)("other-land") },
+      player: { ...saveSource().player!, region: Schema.decodeSync(RegionId)("other-land") },
     }),
   );
   const before = historyIndex();

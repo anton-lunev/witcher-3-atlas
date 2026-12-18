@@ -109,28 +109,40 @@ function readSnapshot(body: Uint8Array, versions: SaveVersions): SaveDecodeResul
   if (!/^[0-9a-f]{16}$/.test(save.playthrough)) {
     return new SaveReader(body, SAVE_HEADER_SIZE).fail("the playthroughId is not 16 hex digits", 0);
   }
-  const { x, y, z, yaw, level } = save.player;
+  const reason = versions.gameVersion > NEWEST_KNOWN.gameVersion ? "newerGame" : "damaged";
+  const { player, journal, containers, gwent } = save;
   const snapshot: SaveSnapshot = {
     saveVersion,
     playthrough: decodePlaythrough(save.playthrough),
     world: save.world.replaceAll("\\", "/"),
-    player: {
-      x: decodeMetres(x),
-      y: decodeMetres(y),
-      z: decodeMetres(z),
-      yaw,
-      ...(level === undefined ? {} : { level }),
-    },
-    known: save.known,
-    discovered: save.discovered,
-    disabled: save.disabled,
-    journal: save.journal.map(({ guid, parent, status }) =>
-      parent === undefined ? { guid, status } : { guid, parent, status },
-    ),
-    opened: save.containers.flatMap((container) => (container.dynamic ? [] : [container.guid])),
-    gwent: save.gwent,
+    ...(save.failures.length === 0
+      ? {}
+      : { unread: save.failures.map(({ part }) => ({ part, reason })) }),
+    ...(player === undefined
+      ? {}
+      : {
+          player: {
+            x: decodeMetres(player.x),
+            y: decodeMetres(player.y),
+            z: decodeMetres(player.z),
+            yaw: player.yaw,
+            ...(player.level === undefined ? {} : { level: player.level }),
+          },
+        }),
+    ...save.mapPins,
+    ...(journal === undefined
+      ? {}
+      : {
+          journal: journal.map(({ guid, parent, status }) =>
+            parent === undefined ? { guid, status } : { guid, parent, status },
+          ),
+        }),
+    ...(containers === undefined
+      ? {}
+      : { opened: containers.flatMap((container) => (container.dynamic ? [] : [container.guid])) }),
+    ...(gwent === undefined ? {} : { gwent }),
     ...(save.trackedQuest === undefined ? {} : { trackedQuest: save.trackedQuest }),
-    ...(save.knownRecipes.length === 0
+    ...(!save.knownRecipes?.length
       ? {}
       : { knownRecipes: save.knownRecipes.map((item) => decodeItem(item)) }),
     ...(save.inventory === undefined ? {} : { inventory: inventory(save.inventory) }),

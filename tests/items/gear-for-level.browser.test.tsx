@@ -151,7 +151,7 @@ const save = (value: number) =>
   storeSave(
     saveSource({
       label: { ...saveSource().label, modified: value },
-      snapshot: { ...snapshot, player: { ...snapshot.player, level: value } },
+      snapshot: { ...snapshot, player: { ...snapshot.player!, level: value } },
     }),
   );
 test("a new save resets a typed level, and manual mode clears only a save-provided level", async () => {
@@ -274,7 +274,7 @@ test("an older snapshot keeps badges without assuming the equipped copy has no e
     saveSource({
       snapshot: {
         ...snapshot,
-        player: { ...snapshot.player, level: 24 },
+        player: { ...snapshot.player!, level: 24 },
         inventory: {
           ...inventory,
           equipped: inventory.equipped.map(({ slot, item }) => ({ slot, item })),
@@ -316,7 +316,7 @@ test("seed zero resolves a sword's damage in the list, card, differences and dim
     saveSource({
       snapshot: {
         ...snapshot,
-        player: { ...snapshot.player, level: 24 },
+        player: { ...snapshot.player!, level: 24 },
         inventory: {
           ...snapshot.inventory!,
           equipped: snapshot.inventory!.equipped.map((copy) => ({ ...copy, seed: 0 })),

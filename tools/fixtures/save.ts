@@ -5,16 +5,21 @@ import { compressLz4 } from "./lz4.ts";
 
 export type SaveFixtureStatus = "JS_Inactive" | "JS_Active" | "JS_Success" | "JS_Failed";
 
+type SaveList = "journal" | "known" | "disabled" | "cards" | "leaders";
+
 // A damage the decoder must report. `StringCount` with `fill` pads the table with empty names up
 // to `count`, so the count fits the bytes; `NameZero` names worldInfo/world with index 0.
 export type SaveFault =
   | { readonly _tag: "None" }
   | { readonly _tag: "StringCount"; readonly count: number; readonly fill: boolean }
   | { readonly _tag: "NameZero" }
+  | { readonly _tag: "NoUniverse" }
+  | { readonly _tag: "PlayerRotation" }
+  | { readonly _tag: "TrackedGuid" }
   | { readonly _tag: "DuplicateName"; readonly name: string }
   | {
       readonly _tag: "ListSize";
-      readonly list: "journal" | "known" | "cards";
+      readonly list: SaveList;
       readonly size: number;
     }
   | { readonly _tag: "ContainerCount"; readonly count: number }
@@ -48,7 +53,7 @@ export type SaveFault =
 
 const NO_FAULT: SaveFault = { _tag: "None" };
 
-const listSize = (spec: SaveSpec, list: "journal" | "known" | "cards", size: number): number =>
+const listSize = (spec: SaveSpec, list: SaveList, size: number): number =>
   spec.fault._tag === "ListSize" && spec.fault.list === list ? spec.fault.size : size;
 
 // One item of an inventory component, written as docs/data-sources.md, Save files, Inventory says.
@@ -556,11 +561,20 @@ function roots(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
         ),
       ]),
     ]),
-    block("CWitcherJournalManager", [block("JTrackedQuest", [variable("guid", "CGUID", tracked)])]),
+    block("CWitcherJournalManager", [
+      block("JTrackedQuest", [
+        variable("guid", "CGUID", spec.fault._tag === "TrackedGuid" ? tracked.slice(1) : tracked),
+      ]),
+    ]),
     block("CCommonMapManager", [
       tagsNode(names, "KnownMapPinTags", spec.known, listSize(spec, "known", spec.known.length)),
       tagsNode(names, "DiscoveredMapPinTags", spec.discovered, spec.discovered.length),
-      tagsNode(names, "DisabledMapPinTags", spec.disabled, spec.disabled.length),
+      tagsNode(
+        names,
+        "DisabledMapPinTags",
+        spec.disabled,
+        listSize(spec, "disabled", spec.disabled.length),
+      ),
     ]),
     block("CR4GwintManager", [
       cardsNode(
@@ -573,7 +587,7 @@ function roots(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
         "SBLeaderCollectionCardSize",
         "SBLeaderCollectionCard",
         spec.leaderCards,
-        spec.leaderCards.length,
+        listSize(spec, "leaders", spec.leaderCards.length),
       ),
     ]),
     block("worldInfo", [
@@ -583,7 +597,7 @@ function roots(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
     ...(spec.facts === undefined
       ? []
       : [block("facts", [{ kind: "SS", payload: factsStore(spec, spec.facts) }])]),
-    block("universe", [
+    block(spec.fault._tag === "NoUniverse" ? "other" : "universe", [
       block("Player", [
         floatsNode(names, "position", "Vector", [
           ["X", spec.player.x],
@@ -591,11 +605,16 @@ function roots(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
           ["Z", spec.player.z],
           ["W", 1],
         ]),
-        floatsNode(names, "rotation", "EulerAngles", [
-          ["Pitch", 0],
-          ["Yaw", spec.player.yaw],
-          ["Roll", 0],
-        ]),
+        floatsNode(
+          names,
+          "rotation",
+          spec.fault._tag === "PlayerRotation" ? "Vector" : "EulerAngles",
+          [
+            ["Pitch", 0],
+            ["Yaw", spec.player.yaw],
+            ["Roll", 0],
+          ],
+        ),
       ]),
       variable("count", "Uint32", u32Value(1)),
       block("world", worldStores(spec, names)),
@@ -803,8 +822,7 @@ export function fixtureSaves(): ReadonlyArray<{
       bytes: writeSave({
         ...FIXTURE_SAVE,
         gameVersion: 30,
-        alchemyRecipes: ["Recipe for decoy"],
-        fault: { _tag: "RecipeType" },
+        fault: { _tag: "NameZero" },
       }),
     },
     // Cut inside its only chunk, as a save still being written.

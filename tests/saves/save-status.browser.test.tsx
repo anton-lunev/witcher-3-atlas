@@ -908,6 +908,49 @@ const replaceWithFullStorage = async () => {
 const savedChoice = () =>
   JSON.parse(localStorage.getItem("atlas.saveChoice") ?? '{"mode":"latest"}');
 
+test.each([en.progress.merge, en.progress.replace])(
+  "%s keeps manual and previously imported quest marks when the journal was unread",
+  async (action) => {
+    const quest = `quest:${Q1}`;
+    const crossing = `feature:${CROSSING}`;
+    const prior = saveSource(
+      { entries: { [quest]: "completed" } },
+      {
+        file: PROGRESS_FILE_SOURCE,
+        imported: true,
+      },
+    );
+    await Effect.runPromise(addImportedSave(prior));
+    localStorage.setItem(
+      "atlas.progress",
+      JSON.stringify({
+        version: 1,
+        entries: { [quest]: FOUND, [crossing]: FOUND },
+      }),
+    );
+    await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
+    await openSettings();
+    const partial = saveSource(
+      { entries: { [crossing]: "discovered" } },
+      {
+        unread: [{ part: "journal", reason: "damaged" }],
+      },
+    );
+    await chooseProgress(
+      JSON.stringify(progressFileOf({ version: 1, entries: {} }, partial, "fixture")),
+    );
+    await settings().getByRole("button", { name: action, exact: true }).click();
+    await expect
+      .poll(async () => (await Effect.runPromise(readSaveSource))?.entries)
+      .toEqual({ [quest]: "completed", [crossing]: "discovered" });
+    await expect
+      .poll(() => JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries)
+      .toEqual(
+        action === en.progress.replace ? { [quest]: FOUND } : { [quest]: FOUND, [crossing]: FOUND },
+      );
+  },
+);
+
 test("a Replace with a save whose marks cannot be written puts the stored save and its pin back", async () => {
   await Effect.runPromise(writeSaveSource(saveSource()));
   const marks = JSON.stringify({ version: 1, entries: { [`quest:${Q1}`]: FOUND } });

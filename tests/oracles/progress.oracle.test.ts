@@ -83,6 +83,14 @@ const recordable = (
 ): Readonly<Record<string, SaveState>> =>
   Object.fromEntries(Object.entries(save).filter(([k]) => !untracked.includes(k)));
 
+const trackingIndex = (untracked: ReadonlyArray<string>) => ({
+  untracked: new Set(untracked),
+  factOnly: new Set<string>(),
+  featuresByTag: new Map<string, never>(),
+  containersByTag: new Map<string, string>(),
+  containersByFact: new Map<string, string>(),
+});
+
 const sourceOf = (save: Readonly<Record<string, SaveState>>, untracked: ReadonlyArray<string>) =>
   fillUntracked(
     progressFileSource({
@@ -93,7 +101,7 @@ const sourceOf = (save: Readonly<Record<string, SaveState>>, untracked: Readonly
       atlasBuild: "b",
       now: 1,
     }),
-    { untracked: new Set(untracked), factOnly: new Set() },
+    trackingIndex(untracked),
   );
 
 // ---------------------------------------------------------------- L1: what shows
@@ -402,7 +410,7 @@ oracleProperty<RoundTrip, Read>({
         atlasBuild: "b",
         now: 2,
       }),
-      { untracked: new Set(h.untracked), factOnly: new Set() },
+      trackingIndex(h.untracked),
     );
     observe("after", readOf(manual, replaced));
   },
