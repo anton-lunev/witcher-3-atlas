@@ -196,11 +196,15 @@ test.describe("deployed origin", () => {
     expect(url.searchParams.get("quest")).toBe("5C8108FD-45D9966D-21960981-F9AFBBD2");
   });
 
-  // Under `not_found_handling: "404-page"` Cloudflare answers with the prerendered 404.html, as HTML.
-  test("a missing tile is the 404 page, not the app", async ({ page }) => {
-    const response = await page.goto(
-      "/data/regions/none/tiles/outdoor-0000000000000000/0/0/0.webp",
-    );
+  test("a missing tile is the 404 page, not the app", async ({ page, request }) => {
+    // Cloudflare can route browser navigations differently from asset requests.
+    const path = "/data/regions/none/tiles/outdoor-0000000000000000/0/0/0.webp";
+    const tile = await request.get(path);
+    expect(tile.status()).toBe(404);
+    const html = await tile.text();
+    expect(html).toContain('content="noindex"');
+    expect(html).not.toContain('type="module"');
+    const response = await page.goto(path);
     expect(response?.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
     await expect(page.getByText(en.notFound.message, { exact: true })).toBeVisible();

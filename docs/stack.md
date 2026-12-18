@@ -168,7 +168,7 @@ What loads what:
 
 | Data | Loaded by |
 |---|---|
-| Map tiles and floor images | OpenLayers and `<img>`. No application fetch code |
+| Map tiles and floor images | The map uses `fetch` and `createImageBitmap` for tiles and WebGL plans. Tile fallback, idle preloads and canvas plans use `<img>`. [Rendering measurements](performance.md#tiles) |
 | Atlas UI translations | i18next, through a dynamic `import()` per locale |
 | Region manifests, pins, quest index, game strings per locale | One Effect service that calls `fetch` and decodes with the schemas in `src/data/schema.ts` |
 
