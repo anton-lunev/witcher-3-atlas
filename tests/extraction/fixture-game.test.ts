@@ -112,6 +112,7 @@ test("building twice gives the same bytes, and a folder that is not a fixture is
     "saves/fixture-64.sav",
     "saves/fixture-66.sav",
     "saves/fixture-68.sav",
+    "saves/fixture-newer-game.sav",
     "saves/fixture-other-playthrough.sav",
     "saves/fixture-truncated.sav",
   ]);

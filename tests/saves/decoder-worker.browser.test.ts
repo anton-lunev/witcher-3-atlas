@@ -57,15 +57,21 @@ describe("the decoder worker", { timeout: 30_000 }, () => {
     await expect(decode(fixture("fixture-68.sav"))).resolves.toEqual(expected("fixture-68.sav"));
   });
 
-  test("reports version 70 as UnsupportedSaveVersion", async () => {
+  test("reports version 65 as UnsupportedSaveVersion", async () => {
     const error = await decodeError(
-      new Uint8Array(writeSave({ ...FIXTURE_SAVE, saveVersion: 70 })),
+      new Uint8Array(writeSave({ ...FIXTURE_SAVE, saveVersion: 65 })),
     );
     expect(error).toMatchObject({
       _tag: "UnsupportedSaveVersion",
-      saveVersion: 70,
+      saveVersion: 65,
       gameVersion: 29,
     });
+  });
+
+  test("reports a save from a newer game as SaveFromNewerGame", async () => {
+    const error = await decodeError(fixture("fixture-newer-game.sav"));
+    expect(error).toMatchObject({ _tag: "SaveFromNewerGame", saveVersion: 68, gameVersion: 30 });
+    expect(error).toHaveProperty("reason");
   });
 
   test("reports a truncated file as CorruptSave with truncated", async () => {

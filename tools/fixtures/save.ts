@@ -797,6 +797,16 @@ export function fixtureSaves(): ReadonlyArray<{
       name: "fixture-other-playthrough.sav",
       bytes: writeSave({ ...FIXTURE_SAVE, playthrough: "fedcba9876543210" }),
     },
+    // A later game whose changed format the decoder cannot read yet.
+    {
+      name: "fixture-newer-game.sav",
+      bytes: writeSave({
+        ...FIXTURE_SAVE,
+        gameVersion: 30,
+        alchemyRecipes: ["Recipe for decoy"],
+        fault: { _tag: "RecipeType" },
+      }),
+    },
     // Cut inside its only chunk, as a save still being written.
     { name: "fixture-truncated.sav", bytes: newest.slice(0, newest.length - 16) },
   ];

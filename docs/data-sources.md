@@ -3021,7 +3021,7 @@ The snapshot keeps `facts` (since 2026-12-14), the names of the facts that hold 
 
 ### Checks
 
-`decodeSave` (`src/saves/decode.ts`) returns `Decoded`, `UnsupportedVersion` or `Corrupt` (`SaveDecodeResult` in `src/data/schema.ts`). Every read goes through `src/saves/formats/reader.ts`, which checks bounds and names the offset of a failure: a file offset in the header and the chunks, body offset plus 3,084 in the body.
+`decodeSave` (`src/saves/decode.ts`) returns `Decoded`, `UnsupportedVersion`, `NewerGame` or `Corrupt` (`SaveDecodeResult` in `src/data/schema.ts`). Every read goes through `src/saves/formats/reader.ts`, which checks bounds and names the offset of a failure: a file offset in the header and the chunks, body offset plus 3,084 in the body.
 
 - A file over 64 MiB (`SAVE_FILE_LIMIT`), a header size other than 3,084 (`SAVE_HEADER_SIZE`), a chunk count outside 1 to 64, a chunk over 1 MiB, a short chunk before the last, a wrong next-chunk offset, or bytes after the last chunk are corrupt.
 - Compressed sizes that add up to more than the bytes after the header give `truncated: true`, as does a file shorter than its header: a save still being written. Nothing else is truncated.
@@ -3035,6 +3035,7 @@ The snapshot keeps `facts` (since 2026-12-14), the names of the facts that hold 
 - If lookup fails or `itemSlots` is absent, the rest of the save still decodes (2026-12-12 ruling). Failure for Geralt omits the entire inventory. Failure for the horse manager omits the stash and the horse's equipped gear. Both cases preserve the journal, pins and containers.
 - Once the reader identifies `CInventoryComponent`, a short inventory header or malformed items or slots make the save corrupt. The u16 item count must fit the remaining bytes (at least 28 bytes per item in version 64, 30 later). Every list inside an item must end inside the store, and exactly 6 bytes must follow the last item. When present, `itemSlots` must have 32 slots and fill its `PORP` exactly. `EES_InvalidSlot` must be empty, and each filled slot must name exactly one item by unique ID. On 2026-12-12 all 51 supported saves in the owner's folder decoded with inventory, stash and equipped gear.
 - Save versions other than 64, 66 and 68 are `UnsupportedVersion`, and so is a version 64 save without `playthroughId`, with its game version: switch detection needs the ID.
+- `NEWEST_KNOWN` in `src/saves/decode.ts` holds the newest versions the decoder is known to read: game version 29, save version 68, resource version 164. A save with any of the three past it that would be `UnsupportedVersion` or `Corrupt` (not truncated) is `NewerGame` instead, with the reason and offset of the failure when the body was read, and the app says it was saved by a newer game version rather than damaged. A newer save that decodes is `Decoded`. Move `NEWEST_KNOWN` when the decoder is updated for a new game version.
 
 ### Measured
 
@@ -3054,7 +3055,7 @@ The newest save (a 1.5 MB file, a 5.7 MB body in 6 chunks) decodes in about 22 m
 
 ### Checking your saves after a game patch
 
-A game patch can change the save format without warning, as game version 29 did with save version 68. After a patch, run `pnpm check:saves` with `ATLAS_SAVES_ROOT` set to your save folder (in PowerShell, `$env:ATLAS_SAVES_ROOT = "<folder>"` first). Like `tests/tiles/real-game.test.ts` with `ATLAS_GAME_ROOT`, `tests/saves/real-saves.test.ts` is skipped without the variable, so CI never runs it. It reads every `.sav` in place with `decodeSave` and prints one line per file: the name, the save and game version, and the result, with the counts of inventory items, stash, facts and recipes for a decoded save, or the reason and offset for a corrupt one. It never prints what a save holds. It fails on any corrupt save, and on a decoded save of version 66 or later without its inventory or facts, since the reader drops those silently. Unsupported saves are listed and pass. On 2026-12-17 the owner's 55 saves gave 51 decoded and 4 unsupported (version 64 without a playthrough ID).
+A game patch can change the save format without warning, as game version 29 did with save version 68. After a patch, run `pnpm check:saves` with `ATLAS_SAVES_ROOT` set to your save folder (in PowerShell, `$env:ATLAS_SAVES_ROOT = "<folder>"` first). Like `tests/tiles/real-game.test.ts` with `ATLAS_GAME_ROOT`, `tests/saves/real-saves.test.ts` is skipped without the variable, so CI never runs it. It reads every `.sav` in place with `decodeSave` and prints one line per file: the name, the save and game version, and the result, with the counts of inventory items, stash, facts and recipes for a decoded save, or the reason and offset for a corrupt one. It never prints what a save holds. It fails on any corrupt save or one from a newer game, and on a decoded save of version 66 or later without its inventory or facts, since the reader drops those silently. Unsupported saves are listed and pass. On 2026-12-17 the owner's 55 saves gave 51 decoded and 4 unsupported (version 64 without a playthrough ID).
 
 ### What an opened container says
 

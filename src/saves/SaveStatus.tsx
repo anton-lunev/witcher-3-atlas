@@ -92,9 +92,14 @@ function useNotRead(): string | undefined {
 const notReadReason = (last: SyncEvent | undefined, t: TFunction): string | undefined => {
   if (last === undefined || last._tag === "Synced" || last._tag === "Cleared") return undefined;
   if (last._tag === "Skipped") {
-    return last.error._tag === "UnsupportedSaveVersion"
-      ? t("save.unsupported", { version: last.error.saveVersion })
-      : t("save.corrupt");
+    switch (last.error._tag) {
+      case "UnsupportedSaveVersion":
+        return t("save.unsupported", { version: last.error.saveVersion });
+      case "SaveFromNewerGame":
+        return t("save.newerGameNotRead");
+      case "CorruptSave":
+        return t("save.corrupt");
+    }
   }
   return last.reason === "pinned-file-gone" ? t("save.goneFromFolder") : t("save.keptLast");
 };
@@ -127,9 +132,11 @@ export function SaveImportWorker(props: {
       props.onStateChange(
         error?._tag === "UnsupportedSaveVersion"
           ? { kind: "unsupported", version: error.saveVersion }
-          : error?._tag === "FileTooLarge"
-            ? { kind: "tooLarge" }
-            : { kind: "corrupt" },
+          : error?._tag === "SaveFromNewerGame"
+            ? { kind: "newerGame" }
+            : error?._tag === "FileTooLarge"
+              ? { kind: "tooLarge" }
+              : { kind: "corrupt" },
       );
     });
   }, [props, importSave]);
@@ -142,6 +149,8 @@ function importStatus(state: ImportState, t: TFunction, language: string): strin
       return t("save.syncing");
     case "unsupported":
       return t("save.unsupported", { version: state.version });
+    case "newerGame":
+      return t("save.newerGameNotRead");
     case "corrupt":
       return t("save.corrupt");
     case "notSave":

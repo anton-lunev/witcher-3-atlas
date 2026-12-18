@@ -6,7 +6,7 @@ import {
   type CorruptSave,
   type SaveDecodeResult,
 } from "../../src/data/schema.ts";
-import { decodeSave } from "../../src/saves/decode.ts";
+import { NEWEST_KNOWN, decodeSave } from "../../src/saves/decode.ts";
 import {
   SAVE_HEADER_SIZE,
   SAVE_LIST_LIMIT,
@@ -428,6 +428,7 @@ describe("a supported save decodes to the spec's values", () => {
       "fixture-64.sav": "Decoded",
       "fixture-64-no-playthrough.sav": "UnsupportedVersion",
       "fixture-other-playthrough.sav": "Decoded",
+      "fixture-newer-game.sav": "NewerGame",
       "fixture-truncated.sav": "Corrupt",
     });
   });
@@ -435,11 +436,67 @@ describe("a supported save decodes to the spec's values", () => {
 
 test.each([
   { saveVersion: 64, gameVersion: 18, resourceVersion: 163, playthrough: undefined },
-  { saveVersion: 70, gameVersion: 29, resourceVersion: 164, playthrough: SPEC.playthrough },
+  { saveVersion: 65, gameVersion: 29, resourceVersion: 164, playthrough: SPEC.playthrough },
 ])("unsupported save $saveVersion reports its game version $gameVersion", (version) => {
   expect(decode(version)).toMatchObject({
     _tag: "UnsupportedVersion",
     error: { saveVersion: version.saveVersion, gameVersion: version.gameVersion },
+  });
+});
+
+const BAD_RECIPES = {
+  alchemyRecipes: ["Recipe for fixture tonic"],
+  fault: { _tag: "RecipeType" },
+} as const satisfies Partial<SaveSpec>;
+
+describe("a save from a game newer than the decoder knows", () => {
+  test.each([
+    { saveVersion: 70, gameVersion: 29, resourceVersion: 164 },
+    { saveVersion: 70, gameVersion: 30, resourceVersion: 165 },
+  ])("is from a newer game at save version $saveVersion", (version) => {
+    const result = decode(version);
+    expect(result).toMatchObject({
+      _tag: "NewerGame",
+      error: { saveVersion: 70, gameVersion: version.gameVersion },
+    });
+    expect(result._tag === "NewerGame" && "reason" in result.error).toBe(false);
+  });
+
+  test.each([
+    { gameVersion: 30, resourceVersion: 164 },
+    { gameVersion: 29, resourceVersion: 165 },
+  ])(
+    "that fails to read is from a newer game, not damaged (game $gameVersion, resource $resourceVersion)",
+    (version) => {
+      expect(decode({ ...version, ...BAD_RECIPES })).toMatchObject({
+        _tag: "NewerGame",
+        error: {
+          saveVersion: 68,
+          gameVersion: version.gameVersion,
+          reason: "alchemyRecipes has type Bool, expected array:2,0,CName",
+          offset: expect.any(Number),
+        },
+      });
+    },
+  );
+
+  test("that reads is decoded", () => {
+    const result = decode({ gameVersion: 30, resourceVersion: 165 });
+    expect(result._tag).toBe("Decoded");
+  });
+
+  test("that is cut short is still truncated, so it is read again", () => {
+    const bytes = writeSave({ ...SPEC, gameVersion: 30 });
+    const error = corrupt(decodeSave(bytes.subarray(0, bytes.length - 20)));
+    expect(error.truncated).toBe(true);
+  });
+
+  test("the same failure from the newest known game is damage", () => {
+    expect(decode(BAD_RECIPES)._tag).toBe("Corrupt");
+  });
+
+  test("the newest known versions are the ones the decoder reads", () => {
+    expect(NEWEST_KNOWN).toEqual({ saveVersion: 68, gameVersion: 29, resourceVersion: 164 });
   });
 });
 

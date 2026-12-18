@@ -398,13 +398,13 @@ describe("latest mode", () => {
     // A rename preserves the older timestamp, so only the label pass will read this file.
     if (!isMovable(older)) throw new Error("this browser cannot move an origin-private file");
     await older.move("ManualSave_0.sav");
-    await writeFile(dir, "AutoSave_2.sav", save({ saveVersion: 70 }));
+    await writeFile(dir, "AutoSave_2.sav", save({ saveVersion: 65 }));
     changed();
     await expect.poll(() => harness.events.length).toBe(2);
     expect(harness.events[1]).toMatchObject({
       _tag: "Skipped",
       file: "AutoSave_2.sav",
-      error: { _tag: "UnsupportedSaveVersion", saveVersion: 70 },
+      error: { _tag: "UnsupportedSaveVersion", saveVersion: 65 },
     });
     await expect.poll(() => listingOf(harness, "ManualSave_0.sav").read._tag).toBe("Read");
     expect(harness.events).toHaveLength(2);
@@ -617,7 +617,7 @@ describe("list", () => {
   const fill = async () => {
     await writeFile(dir, "CheckPoint_1.sav", save({ playthrough: OTHER_PLAYTHROUGH }));
     await writeFile(dir, "ManualSave_2.sav", save({ fault: { _tag: "NameZero" } }));
-    await writeFile(dir, "QuickSave_3.sav", save({ saveVersion: 70 }));
+    await writeFile(dir, "QuickSave_3.sav", save({ saveVersion: 65 }));
     await writeFile(dir, "QuickSave_3.json", new TextEncoder().encode("{}"));
     await writeFile(dir, "QuickSave_3.png", new Uint8Array([137, 80, 78, 71]));
     await writeFile(dir, "AutoSave_4.sav", save({ padding: 100 }));
@@ -653,7 +653,7 @@ describe("list", () => {
       _tag: "Read",
       label: { level: 12, region: FIXTURE_REGION, playthrough: FIXTURE_SAVE.playthrough },
     });
-    expect(reads["QuickSave_3.sav"]).toEqual({ _tag: "Unsupported", saveVersion: 70 });
+    expect(reads["QuickSave_3.sav"]).toEqual({ _tag: "Unsupported", saveVersion: 65 });
     expect(reads["ManualSave_2.sav"]).toEqual({ _tag: "Corrupt" });
     expect(reads["CheckPoint_1.sav"]).toMatchObject({
       _tag: "Read",
@@ -759,6 +759,34 @@ describe("failure labels from an earlier visit", () => {
     expect(storedChoice()).toMatchObject({ mode: "pinned", file: "ManualSave_2.sav" });
     expect((await storedSource())?.label.file).toBe("ManualSave_2.sav");
   });
+
+  test.each<Exclude<SaveLabelRead, { _tag: "Read" }>>([
+    { _tag: "Corrupt" },
+    { _tag: "Unsupported", saveVersion: 70 },
+  ])(
+    "a stored $_tag label of a save from a newer game becomes NewerGame, unreported",
+    async (failure) => {
+      await writeFile(dir, "AutoSave_1.sav", save());
+      const newer = save({
+        gameVersion: 30,
+        alchemyRecipes: ["Recipe for decoy"],
+        fault: { _tag: "RecipeType" },
+        padding: 100,
+      });
+      const key = await storeFailure(await writeFile(dir, "AutoSave_2.sav", newer), failure);
+      const harness = await start();
+      await linked(harness);
+      await expectFirstSync(harness, "AutoSave_1.sav");
+      await settled(harness);
+      await expect
+        .poll(() => listingOf(harness, "AutoSave_2.sav").read)
+        .toEqual({ _tag: "NewerGame" });
+      expect(rowsOf(harness, "AutoSave_2.sav")[0]?.read).toEqual(failure);
+      expect((await Effect.runPromise(readSaveLabels))[key]).toEqual({ _tag: "NewerGame" });
+      expect(harness.events.map(({ _tag }) => _tag)).toEqual(["Synced"]);
+      expect(readsOf("AutoSave_2.sav")).toBe(1);
+    },
+  );
 
   test("an unchanged failure now seen as truncated is checked just once, even across relinks", async () => {
     const file = "AutoSave_2.sav";

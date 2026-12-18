@@ -17,7 +17,7 @@ import { featureJson } from "../builders.ts";
 import { card, counted, openApp, openView, restoreUrl, showing } from "../open-app.ts";
 import { FILES, CROSSING, prepare, PLACES } from "../agent/fixture.ts";
 import { Q1, index, strings } from "../quests/data.ts";
-import { FIXTURE_SAVE, writeSave } from "../../tools/fixtures/save.ts";
+import { FIXTURE_SAVE, fixtureSaves, writeSave } from "../../tools/fixtures/save.ts";
 import {
   EARLIER,
   folderStub,
@@ -239,6 +239,15 @@ test("every folder status shows its text, and the sync time, level and unmatched
     }),
   });
   await expect.element(dialog.getByText(fill(en.save.unsupported, { version: 70 }))).toBeVisible();
+  stub.emit({
+    _tag: "Skipped",
+    file: "AutoSave_10.sav",
+    error: new (await import("../../src/data/schema.ts")).SaveFromNewerGame({
+      saveVersion: 68,
+      gameVersion: 30,
+    }),
+  });
+  await expect.element(dialog.getByText(en.save.newerGameNotRead)).toBeVisible();
   stub.emit({ _tag: "KeptLast", reason: "other-playthrough" });
   await expect.element(dialog.getByText(en.save.keptLast)).toBeVisible();
 });
@@ -263,6 +272,7 @@ test("the picker lists the modes, then the saves by playthrough with their reaso
     listing("AutoSave_pending.sav", SAVED_AT + 60_000, { _tag: "Pending" }),
     readListing(current),
     listing("AutoSave_new.sav", SAVED_AT - 60_000, { _tag: "Unsupported", saveVersion: 70 }),
+    listing("AutoSave_newer.sav", SAVED_AT - 90_000, { _tag: "NewerGame" }),
     listing("CheckPoint_bad.sav", SAVED_AT - 120_000, { _tag: "Corrupt" }, "checkpoint"),
     readListing(earlier),
   ]);
@@ -270,7 +280,7 @@ test("the picker lists the modes, then the saves by playthrough with their reaso
   await openSettings();
   await expect.element(settings().getByText(/Playthrough 1$/u)).toBeVisible();
   await picker().click();
-  await expect.poll(() => options().length).toBe(7);
+  await expect.poll(() => options().length).toBe(8);
   expect(getComputedStyle(page.getByRole("listbox").element()).overflowWrap).toBe("normal");
   expect(options()).toEqual([
     // Latest names the save it follows.
@@ -286,6 +296,10 @@ test("the picker lists the modes, then the saves by playthrough with their reaso
     },
     {
       label: `${en.save.kindAuto} · ${time(SAVED_AT - 60_000)} · ${fill(en.save.unsupported, { version: 70 })}`,
+      disabled: true,
+    },
+    {
+      label: `${en.save.kindAuto} · ${time(SAVED_AT - 90_000)} · ${en.save.newerGame}`,
       disabled: true,
     },
     {
@@ -399,7 +413,7 @@ test(
     const writable = await (
       await folder.getFileHandle("AutoSave_9.sav", { create: true })
     ).createWritable();
-    await writable.write(new Uint8Array(writeSave({ ...FIXTURE_SAVE, saveVersion: 70 })));
+    await writable.write(new Uint8Array(writeSave({ ...FIXTURE_SAVE, saveVersion: 65 })));
     await writable.close();
     vi.stubGlobal("showDirectoryPicker", () => Promise.resolve(folder));
     onTestFinished(() => {
@@ -424,6 +438,25 @@ test(
     await userEvent.keyboard("{Escape}");
     await expect.element(chip().getByText(fill(en.save.synced, { when: "now" }))).toBeVisible();
     await expect.element(chip().getByText(en.save.notRead)).not.toBeInTheDocument();
+  },
+);
+
+test(
+  "an imported save from a newer game says the atlas can't read it yet, not that it is damaged",
+  { timeout: 30_000 },
+  async () => {
+    const newer = fixtureSaves().find(({ name }) => name === "fixture-newer-game.sav");
+    if (newer === undefined) throw new Error("Missing the newer-game fixture");
+    // The real decoder worker.
+    await openApp("/fixture-land", AtomRegistry.make());
+    await expect.element(counted()).toBeVisible();
+    await openSettings();
+    await userEvent.upload(
+      saveInput(),
+      new File([new Uint8Array(newer.bytes)], "QuickSave_newer.sav"),
+    );
+    await expect.element(settings().getByText(en.save.newerGameNotRead)).toBeVisible();
+    expect(settings().element().textContent).not.toContain(en.save.corrupt);
   },
 );
 

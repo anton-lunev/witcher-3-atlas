@@ -45,6 +45,7 @@ export class SaveStoreError extends Schema.TaggedError<
 const SaveLabelReadSchema = Schema.Union([
   Schema.TaggedStruct("Read", { label: SaveLabel }),
   Schema.TaggedStruct("Unsupported", { saveVersion: Schema.Int }),
+  Schema.TaggedStruct("NewerGame", {}),
   Schema.TaggedStruct("Corrupt", {}),
 ]);
 const StoredLabels = Schema.Record(Schema.String, SaveLabelReadSchema);

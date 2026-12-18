@@ -36,7 +36,7 @@ describe.skipIf(root === undefined)("the saves in ATLAS_SAVES_ROOT", () => {
       .toSorted();
     const lines: Array<string> = [];
     const failures: Array<string> = [];
-    const counts = { Decoded: 0, UnsupportedVersion: 0, Corrupt: 0 };
+    const counts = { Decoded: 0, UnsupportedVersion: 0, NewerGame: 0, Corrupt: 0 };
     for (const file of files) {
       const bytes = new Uint8Array(readFileSync(path.join(root!, file)));
       const result = decodeSave(bytes);
@@ -58,6 +58,15 @@ describe.skipIf(root === undefined)("the saves in ATLAS_SAVES_ROOT", () => {
         case "UnsupportedVersion":
           lines.push(`${head}: Unsupported`);
           break;
+        // After a game patch: the decoder needs updating for the new format.
+        case "NewerGame": {
+          const { reason, offset } = result.error;
+          const detail =
+            reason === undefined ? "new save version" : `${reason} at offset ${offset}`;
+          lines.push(`${head}: From a newer game (${detail})`);
+          failures.push(`${file}: from a newer game (${detail})`);
+          break;
+        }
         case "Corrupt": {
           const { reason, offset, truncated } = result.error;
           const detail = `${reason} at offset ${offset}${truncated ? ", truncated" : ""}`;
@@ -68,7 +77,7 @@ describe.skipIf(root === undefined)("the saves in ATLAS_SAVES_ROOT", () => {
       }
     }
     lines.push(
-      `${files.length} saves: ${counts.Decoded} decoded, ${counts.UnsupportedVersion} unsupported, ${counts.Corrupt} corrupt`,
+      `${files.length} saves: ${counts.Decoded} decoded, ${counts.UnsupportedVersion} unsupported, ${counts.NewerGame} from a newer game, ${counts.Corrupt} corrupt`,
     );
     console.log(lines.join("\n"));
     expect(files.length, "no .sav file in the folder").toBeGreaterThan(0);

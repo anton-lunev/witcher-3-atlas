@@ -230,7 +230,7 @@ oracleProperty({
       if (h.kind === "legacy") return result._tag === "UnsupportedVersion";
       if (h.kind === "badId" || h.kind === "nonfinite" || h.kind === "shortCount")
         return result._tag === "Corrupt";
-      return ["Decoded", "UnsupportedVersion", "Corrupt"].includes(result._tag);
+      return ["Decoded", "UnsupportedVersion", "NewerGame", "Corrupt"].includes(result._tag);
     },
     false,
     { constructed: "body" },

@@ -1027,6 +1027,8 @@ export default interface Resources {
       "myMark": "My mark",
       "myMarkFor": "My mark: {{name}}",
       "myMarkHint": "Kept for when your save doesn't track this; your save decides while it's chosen",
+      "newerGame": "From a newer game version",
+      "newerGameNotRead": "Saved by a newer game version that the atlas can't read yet",
       "noFolderAccess": "Your browser can't watch a folder; import a save after playing.",
       "notRead": "Save not read",
       "notSave": "Not a save file: choose a .sav file",
