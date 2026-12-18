@@ -205,6 +205,26 @@ describe.each([64, 66, 68])("part isolation in version %i", (saveVersion) => {
     });
     expect(decode({ ...spec, extraFields: true })).toStrictEqual(clean);
   });
+
+  test.each(["player", "horse"] as const)(
+    "an empty store before the %s store is skipped",
+    (before) => {
+      const version =
+        saveVersion === 64 ? { ...spec, gameVersion: 18, resourceVersion: 163 } : spec;
+      const clean = decode(version);
+      expect(clean).toMatchObject({
+        _tag: "Decoded",
+        snapshot: {
+          player: SNAPSHOT.player,
+          inventory: SNAPSHOT.inventory,
+          knownRecipes: spec.alchemyRecipes,
+        },
+      });
+      expect(
+        decode({ ...version, extraStore: { before, payload: new Uint8Array(0) } }),
+      ).toStrictEqual(clean);
+    },
+  );
 });
 
 test("missing universe loses only the parts that depend on it", () => {
@@ -626,6 +646,26 @@ function partError(overrides: Partial<SaveSpec>) {
 }
 
 describe("damage checks", () => {
+  test.each([1, 15])("a %i-byte store payload is too short for the SXAP header", (size) => {
+    const payload = new Uint8Array(size);
+    if (size >= 4) payload.set(Buffer.from("SXAP"));
+    const error = partError({ extraStore: { before: "horse", payload } });
+    expect(error.reason).toBe("a stream header runs past its block");
+  });
+
+  test("a six-byte store that declares a nonempty payload is damaged", () => {
+    const body = writeBody({
+      ...SPEC,
+      extraStore: { before: "horse", payload: new Uint8Array(0) },
+    });
+    const stream = Buffer.from(body).indexOf("SS\0\0\0\0");
+    expect(stream).toBeGreaterThan(0);
+    body[stream + 2] = 1;
+    expect(readBody(body, SPEC.saveVersion).failures.map(({ part }) => part)).toEqual([
+      "inventory",
+    ]);
+  });
+
   test.each<readonly [SaveFault, RegExp]>([
     [
       { _tag: "RecipeCount", count: SAVE_LIST_LIMIT + 1 },

@@ -2919,7 +2919,7 @@ A block's children follow one another with no gap, so the decoder steps from a c
 
 - `BS`: a u16 name.
 - `VL`: a u16 name, a u16 type, then the value. Its size comes from the index.
-- `SS`: a u32 size of the payload (the index counts the 6 bytes before it too), then a nested stream that the index does not enter. The stream begins with `SXAP` and the same three u32 as `SAV3`, followed by:
+- `SS`: a u32 size of the payload (the index counts the 6 bytes before it too), then a nested stream that the index does not enter. A nonempty stream begins with `SXAP` and the same three u32 as `SAV3`, followed by:
   - `BLCK` has a u16 name, a u32 byte count and that many bytes of children.
   - `AVAL` and `PORP` have a u16 name, a u16 type, a u32 byte count and that many bytes of value.
   - `ROTS` has no name. A u32 gives the size of the nested `SXAP` stream. The reader skips the stream and checks the four bytes `STOR` that follow it.
@@ -2966,7 +2966,9 @@ The collection is the whole truth of the cards owned. A card item that reaches G
 
 Geralt's items and the shared stash are `CInventoryComponent`s, saved at the end of an entity store. Geralt is the store that holds `levelManager` (a saved property of `W3PlayerWitcher`, `playerWitcher.ws`). The stash is the horse manager's inventory: the game's stash opens the inventory menu on `GetWitcherPlayer().GetHorseManager().GetInventoryComponent()` (`inventoryMenu.ws`, `IMS_Stash`), and `W3HorseManager` is the only class with the saved property `horseAbilities` (`horseManager.ws`). That inventory also holds the gear the horse wears, so the stash is its items less those in the horse's slots.
 
-An entity store begins with `SS`, a u32 payload size, `SXAP` and three u32. Its record list ends with a u16 name, most likely the entity's state. The walker returns this name as `state` and the offset of the component count immediately after it. None (0) in older saves gives an undefined state. In game version 29 Geralt's store holds `breathing` (seen on 2026-12-17), while the horse manager's still holds None. Only the inventory needs the state and the component list, so damage there leaves the level and learned recipes in an earlier complete block readable.
+An entity store begins with `SS` and a u32 payload size. Game version 18 saves can contain an empty store with a payload size of 0 and no `SXAP` header. The reader skips it only when the index also gives the store exactly 6 bytes.
+
+A nonempty store continues with `SXAP` and three u32. Its record list ends with a u16 name, most likely the entity's state. The walker returns this name as `state` and the offset of the component count immediately after it. None (0) in older saves gives an undefined state. In game version 29 Geralt's store holds `breathing` (seen on 2026-12-17), while the horse manager's still holds None. Only the inventory needs the state and the component list, so damage there leaves the level and learned recipes in an earlier complete block readable.
 
 | Size | Meaning |
 |---|---|

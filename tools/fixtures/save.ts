@@ -119,6 +119,7 @@ export interface SaveSpec {
   readonly alchemyRecipes?: ReadonlyArray<string>;
   readonly craftingSchematics?: ReadonlyArray<string>;
   readonly extraFields?: boolean;
+  readonly extraStore?: { readonly before: "player" | "horse"; readonly payload: Uint8Array };
   // Geralt's inventory, in the store with the level manager, which needs a level.
   readonly inventory: SaveFixtureInventory | undefined;
   // The horse manager's inventory, which holds the stash.
@@ -458,6 +459,8 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
       .u8(0);
   });
   const stores: Array<SaveNode> = [{ kind: "SS", payload: decoy }];
+  if (spec.extraStore?.before === "player")
+    stores.push({ kind: "SS", payload: spec.extraStore.payload });
   if (spec.player.level !== undefined) {
     const handle = build((value) => {
       value.u8(0).u8(1).u32(5).u16(names.id("W3LevelManager")).u8(0);
@@ -489,6 +492,8 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
           : entityStore(spec, names, properties, spec.inventory, "player"),
     });
   }
+  if (spec.extraStore?.before === "horse")
+    stores.push({ kind: "SS", payload: spec.extraStore.payload });
   if (spec.horse !== undefined) {
     const type = spec.fault._tag === "HorseType" ? "Bool" : "array:2,0,CName";
     const properties = build((writer) =>

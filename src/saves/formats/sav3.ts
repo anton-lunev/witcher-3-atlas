@@ -524,6 +524,7 @@ function findStore(
   if (!tree.hasName(name)) return undefined;
   for (const stream of streams) {
     const end = stream + tree.size(stream);
+    if (end === stream + 6 && tree.reader.u32(stream + 2) === 0) continue;
     if (stream + 22 > end) tree.reader.fail("a stream header runs past its block", stream);
     tree.reader.expect(stream + 6, "SXAP");
     const group = findPropertyGroup(tree, stream + 22, end, name);
