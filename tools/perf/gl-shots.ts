@@ -78,6 +78,9 @@ async function open(build: Build, view: View): Promise<Page> {
     Reflect.set(window, "__atlasPinsProbe", undefined);
     Reflect.set(window, "__atlasGlStats", undefined);
     Reflect.set(window, "__atlasNamesProbe", undefined);
+    localStorage.setItem("atlas.interiorsOnMap.2", "true");
+    localStorage.setItem("atlas.groupPins.2", ungrouped ? "false" : "true");
+    // A comparison build from before the default changed reads the old key.
     if (ungrouped) localStorage.setItem("atlas.groupPins", "false");
   }, view.ungrouped === true);
   const page = await context.newPage();
