@@ -372,14 +372,16 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
       const recordFailure = (file: SaveFileInfo, error: SaveDecodeError) =>
         Effect.gen(function* () {
           const key = saveLabelKey(file);
-          const stale = staleFailures.delete(key);
           if (error._tag === "CorruptSave" && error.truncated) {
-            if (!stale) attempted.add(key);
+            if (!staleFailures.delete(key)) attempted.add(key);
             return;
           }
           const read = readOf(error);
-          // A stored failure stays unless this decoder names another kind, such as a newer game.
-          if (stale && labels.get(key)?._tag === read._tag) return;
+          // A changed label stays retryable until record finishes writing it.
+          if (staleFailures.has(key) && labels.get(key)?._tag === read._tag) {
+            staleFailures.delete(key);
+            return;
+          }
           yield* record(file, read);
         });
 
