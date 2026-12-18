@@ -148,6 +148,10 @@ const decode = (overrides: Partial<SaveSpec>) => decodeSave(writeSave({ ...SPEC,
 
 const parts = [
   ["player", { _tag: "PlayerRotation" }, ["player"]],
+  ["player", { _tag: "ManagerType" }, ["player"]],
+  ["player", { _tag: "LevelType" }, ["player"]],
+  ["player", { _tag: "LevelSize" }, ["player"]],
+  ["player", { _tag: "LevelTrailer" }, ["player"]],
   ["mapPins", { _tag: "ListSize", list: "disabled", size: 0 }, ["known", "discovered", "disabled"]],
   ["journal", { _tag: "ListSize", list: "journal", size: 1 }, ["journal"]],
   ["trackedQuest", { _tag: "TrackedGuid" }, ["trackedQuest"]],
@@ -155,6 +159,11 @@ const parts = [
   ["gwent", { _tag: "ListSize", list: "leaders", size: 0 }, ["gwent"]],
   ["recipes", { _tag: "RecipeType" }, ["knownRecipes"]],
   ["inventory", { _tag: "ItemTrailer" }, ["inventory"]],
+  ["inventory", { _tag: "HorseHeader" }, ["inventory"]],
+  ["inventory", { _tag: "HorseType" }, ["inventory"]],
+  ["inventory", { _tag: "HorseSize" }, ["inventory"]],
+  ["inventory", { _tag: "SlotType" }, ["inventory"]],
+  ["inventory", { _tag: "SlotSize" }, ["inventory"]],
   ["facts", { _tag: "FactsTrailer" }, ["facts"]],
 ] as const satisfies ReadonlyArray<
   readonly [SavePart, SaveFault, ReadonlyArray<keyof SaveSnapshot>]
@@ -167,7 +176,7 @@ describe.each([64, 66, 68])("part isolation in version %i", (saveVersion) => {
     facts: [{ name: "opened", entries: 1 }],
   };
   test.each(parts.filter(([part]) => part !== "facts" || saveVersion !== 64))(
-    "a fault in %s leaves every other part intact",
+    "a fault in %s (%j) leaves every other part intact",
     (part, fault, fields) => {
       const clean = decode(spec);
       if (clean._tag !== "Decoded") throw new Error(clean._tag);
@@ -183,6 +192,19 @@ describe.each([64, 66, 68])("part isolation in version %i", (saveVersion) => {
       expect(Schema.is(SaveSnapshot)({ ...clean.snapshot, unread })).toBe(false);
     },
   );
+
+  test("unknown entries in Geralt's store, the level manager and the horse leave the snapshot intact", () => {
+    const clean = decode(spec);
+    expect(clean).toMatchObject({
+      _tag: "Decoded",
+      snapshot: {
+        player: SNAPSHOT.player,
+        inventory: SNAPSHOT.inventory,
+        knownRecipes: spec.alchemyRecipes,
+      },
+    });
+    expect(decode({ ...spec, extraFields: true })).toStrictEqual(clean);
+  });
 });
 
 test("missing universe loses only the parts that depend on it", () => {
