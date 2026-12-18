@@ -188,7 +188,8 @@ const storedView = (): unknown =>
 
 test("collapsing the legend while the map rests brings back the names it covered", async () => {
   const regionMap = watchRegionMap();
-  // The crossing lands about 330 px from the map's left edge, under the legend, with every side of its name.
+  // At 1024 px the crossing lands under the legend with every side of its name; wider, the region's edge stops the pan.
+  await page.viewport(1024, 800);
   await open("/fixture-land?x=270&y=50&res=0.5");
   await expect.element(showing(5, 6)).toBeVisible();
   await settled();
@@ -758,7 +759,7 @@ test("search sits at its stage position from 64 rem", async () => {
   expect(heading.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(field.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const desktop = field.getBoundingClientRect();
-  expect(Math.abs(desktop.x - 59.2)).toBeLessThanOrEqual(2);
+  expect(Math.abs(desktop.x - 9.2)).toBeLessThanOrEqual(2);
   expect(desktop.y).toBe(68);
   expect(desktop.width).toBe(448);
   expect(desktop.height).toBe(50);

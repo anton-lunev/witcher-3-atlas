@@ -406,6 +406,32 @@ test.each([1024, 1440, 1920])(
   },
 );
 
+// Owner, 2026-12-17: the left column sits as far from the left edge as the top row from the top.
+test.each([1024, 1440, 1536, 1920])(
+  "the desktop left column and top row share the 10 px gutter at %i px",
+  async (width) => {
+    await page.viewport(width, 900);
+    await openApp("/fixture-land");
+    const panel = await openTab(en.filters.heading);
+    const back = page.getByRole("link", { name: en.nav.worldMap, exact: true }).element();
+    const menu = page
+      .getByRole("button", { name: fill(en.region.switch, { name: "Fixture Land" }) })
+      .element();
+    const column = {
+      back,
+      search: field().element().parentElement!,
+      tabs: page.getByRole("tablist").element(),
+      panel,
+      language: page
+        .getByRole("button", { name: fill(en.language.choose, { name: "English" }), exact: true })
+        .element(),
+    };
+    for (const [name, element] of Object.entries(column)) near(box(element).left, BLOCK, name);
+    near(box(back).top, BLOCK, "back top");
+    near(box(menu).top, BLOCK, "region menu top");
+  },
+);
+
 test.each([
   [
     "en",

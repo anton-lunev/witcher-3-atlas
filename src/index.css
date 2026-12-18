@@ -166,7 +166,7 @@
   /* Section 9.2: a source view replaces the tabs and starts one row higher. */
   --spacing-w3-source-desktop: max(
     --spacing(0),
-    100svh - --spacing(32) - var(--w3-attribution-height) - --spacing(1) -
+    100svh - --spacing(32) - var(--w3-attribution-height) - var(--spacing-w3-edge-gutter) -
       var(--spacing-w3-edge-gutter)
   );
   --spacing-w3-legend-desktop: max(
@@ -174,7 +174,8 @@
     var(--spacing-w3-source-desktop) - --spacing(14.5)
   );
   --spacing-w3-left-clearance: calc(
-    --spacing(15) + var(--spacing-w3-legend-wide) + --spacing(1) + var(--spacing-w3-edge-gutter)
+    var(--spacing-w3-edge-gutter) + var(--spacing-w3-legend-wide) + --spacing(1) +
+      var(--spacing-w3-edge-gutter)
   );
   --spacing-w3-card-anchor: 318px;
   --spacing-w3-card-bottom: --spacing(16.5);

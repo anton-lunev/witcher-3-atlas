@@ -1959,7 +1959,7 @@ function RegionPage(): ReactNode {
       />
       <div
         data-label-cover=""
-        className={`${PART} flex min-w-0 items-start gap-1 lg:top-2.5 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
+        className={`${PART} flex min-w-0 items-start gap-1 lg:top-2.5 lg:left-2.5 lg:w-(--spacing-w3-legend-wide)`}
       >
         <WorldViewLink />
         <RegionSwitcher
@@ -1971,7 +1971,7 @@ function RegionPage(): ReactNode {
       </div>
       <div
         data-map-cover="left"
-        className={`${PART} z-11 lg:top-17 lg:left-15 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)]`}
+        className={`${PART} z-11 lg:top-17 lg:left-2.5 lg:w-(--spacing-w3-legend-wide) lg:[--search-results-max-height:var(--spacing-w3-search-results)]`}
       >
         {searchBox}
       </div>
@@ -1989,7 +1989,7 @@ function RegionPage(): ReactNode {
       {!viewOpen ? null : (
         <div
           data-map-cover="left"
-          className={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
+          className={`${PART} lg:top-32 lg:left-2.5 lg:w-(--spacing-w3-legend-wide)`}
         >
           {sourcePanel("max-h-w3-source-desktop overflow-y-auto overscroll-y-contain w3-scroll")}
         </div>
@@ -2005,8 +2005,8 @@ function RegionPage(): ReactNode {
           questKeys={quests === undefined ? undefined : ariaKeys(["quests"])}
           filterKeys={ariaKeys(["filters"])}
           listRef={panelTabs}
-          listClassName={`${PART} lg:top-32 lg:left-15 lg:w-(--spacing-w3-legend-wide)`}
-          panelClassName={`${PART} lg:top-46.5 lg:left-15`}
+          listClassName={`${PART} lg:top-32 lg:left-2.5 lg:w-(--spacing-w3-legend-wide)`}
+          panelClassName={`${PART} lg:top-46.5 lg:left-2.5`}
           filters={
             <LeftBox>
               <div
@@ -2204,7 +2204,7 @@ function RegionPage(): ReactNode {
 
   const screen = (
     <div
-      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(--spacing(16)+var(--spacing-w3-legend-wide)+var(--spacing-w3-edge-gutter))] lg:has-[[data-corner-follow]]:[--spacing-w3-journal-bottom:var(--spacing-w3-journal-bottom-follow)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
+      className={`${MAP_SCREEN} lg:[--spacing-w3-left-clearance:calc(var(--spacing-w3-edge-gutter)+var(--spacing-w3-legend-wide)+--spacing(1)+var(--spacing-w3-edge-gutter))] lg:has-[[data-corner-follow]]:[--spacing-w3-journal-bottom:var(--spacing-w3-journal-bottom-follow)] 2xl:[--spacing-w3-legend-wide:--spacing(128)]`}
       style={
         {
           "--sheet-top":

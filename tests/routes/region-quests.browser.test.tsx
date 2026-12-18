@@ -593,8 +593,8 @@ test("the map draws the quest dot and the translucent search area", async () => 
 });
 
 test.each([
-  [1280, 800, 521, 618.28],
-  [1024, 768, 521, 436],
+  [1280, 800, 472, 618.28],
+  [1024, 768, 472, 486],
   [1920, 1080, 642, 618.28],
 ])(
   "the feature card clears the legend and corner column at %i × %i",
