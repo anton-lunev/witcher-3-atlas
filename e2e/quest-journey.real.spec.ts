@@ -17,9 +17,12 @@ const VIEWPORTS = [
 const shot = (page: Page, viewport: string, stage: JourneyStage): Promise<Buffer> =>
   page.screenshot({ path: `${SHOTS}/${viewport}-${stage}.png`, fullPage: true });
 
-/** A map tile or a floor's picture. Only image requests have their URL parsed. */
+/**
+ * A map tile or a floor's picture. The map fetches them and decodes the bytes itself
+ * (src/map/tile-bytes.ts, src/map/gl/plan-textures.ts); an <img> may still ask for one.
+ */
 const isPicture = (request: Request): boolean =>
-  request.resourceType() === "image" &&
+  ["fetch", "image"].includes(request.resourceType()) &&
   /\/tiles\/|\/floors-|\/plans-/.test(new URL(request.url()).pathname);
 
 /**

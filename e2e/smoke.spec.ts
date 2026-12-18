@@ -196,12 +196,15 @@ test.describe("deployed origin", () => {
     expect(url.searchParams.get("quest")).toBe("5C8108FD-45D9966D-21960981-F9AFBBD2");
   });
 
-  test("a missing tile is a 404, not the app", async ({ request }) => {
-    const response = await request.get(
+  // Under `not_found_handling: "404-page"` Cloudflare answers with the prerendered 404.html, as HTML.
+  test("a missing tile is the 404 page, not the app", async ({ page }) => {
+    const response = await page.goto(
       "/data/regions/none/tiles/outdoor-0000000000000000/0/0/0.webp",
     );
-    expect(response.status()).toBe(404);
-    expect(response.headers()["content-type"] ?? "").not.toContain("text/html");
+    expect(response?.status()).toBe(404);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+    await expect(page.getByText(en.notFound.message, { exact: true })).toBeVisible();
+    await expect(page.getByRole("application")).toHaveCount(0);
   });
 
   test("data files are served as immutable and the entry file is not", async ({ request }) => {
