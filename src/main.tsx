@@ -22,7 +22,7 @@ import {
   type SiteConfig,
 } from "./seo/site.ts";
 import { prepareRegion } from "./ui/prepare.ts";
-import { localeAtom, migrateJournalKey } from "./state/preferences.ts";
+import { localeAtom, migrateJournalKey, removeRetiredKeys } from "./state/preferences.ts";
 
 const SiteJson = Schema.fromJsonString(
   Schema.Struct({
@@ -51,9 +51,10 @@ const named = split !== undefined && (hydrating || localePrefix(split.lang, site
 await i18nReady;
 await applyLocale(registry, named ? split.lang : registry.get(localeAtom));
 
-// Storage that refuses access (a blocked site) leaves the old key as it is.
+// Storage that refuses access (a blocked site) leaves the old keys as they are.
 try {
   migrateJournalKey(localStorage);
+  removeRetiredKeys(localStorage);
 } catch {}
 
 const decodeSeed = Schema.decodeOption(Schema.fromJsonString(PageSeed));

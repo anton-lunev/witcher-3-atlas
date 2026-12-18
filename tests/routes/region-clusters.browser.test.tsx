@@ -76,6 +76,8 @@ beforeEach(async () => {
   localStorage.clear();
   // These tests start from the open legend; below 1440 px a first visit opens it closed (docs/ui.md 9.2).
   localStorage.setItem("atlas.legendOpen", "true");
+  // These tests are about clusters; Group nearby pins starts off (docs/ui.md 7.2).
+  localStorage.setItem("atlas.groupPins.2", "true");
   await page.viewport(1280, 800);
   serve(FILES);
   recordImages();
@@ -192,13 +194,11 @@ test("at the deepest zoom pins near each other are drawn alone: hovering one sho
   expect(page.getByRole("region", { name: /places here/ }).elements()).toHaveLength(0);
 });
 
-test("Group nearby pins, on by default, turns grouping off and is remembered", async () => {
+test("Group nearby pins, off by default, turns grouping on and is remembered", async () => {
+  localStorage.removeItem("atlas.groupPins.2");
   await open(8);
   await openView();
-  await expect.element(groupPins()).toBeChecked();
-  await groupPins().click();
   await expect.element(groupPins()).not.toBeChecked();
-  expect(localStorage.getItem("atlas.groupPins")).toBe("false");
   // the ten pins are drawn alone, and the two at one spot too: a click selects one of them
   const delay = holdTimers(HOVER_DELAY_MS);
   await userEvent.hover(map(), at(-110, -200, 8));
@@ -212,11 +212,14 @@ test("Group nearby pins, on by default, turns grouping off and is remembered", a
   await openView();
   await groupPins().click();
   await expect.element(groupPins()).toBeChecked();
-  expect(localStorage.getItem("atlas.groupPins")).toBe("true");
+  expect(localStorage.getItem("atlas.groupPins.2")).toBe("true");
+  await groupPins().click();
+  await expect.element(groupPins()).not.toBeChecked();
+  expect(localStorage.getItem("atlas.groupPins.2")).toBe("false");
 });
 
 test("with grouping off, at the place-name zoom the two pins at one spot stay on it, and a click there selects one", async () => {
-  localStorage.setItem("atlas.groupPins", "false");
+  localStorage.setItem("atlas.groupPins.2", "false");
   await openApp("/fixture-land?x=200&y=200&res=1");
   await expect.element(showing(12, 12)).toBeVisible();
   await settled();

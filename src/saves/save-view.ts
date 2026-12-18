@@ -1,10 +1,9 @@
-import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import { bestiaryAtom, itemCatalogAtom, lootAtom, successOf } from "../data/atlas-data.ts";
 import type { BestiaryId, QuestId, SavePart, StringId } from "../data/schema.ts";
 import { saveEvidenceAtom } from "../state/progress-storage.ts";
-import type { Filters } from "../state/preferences.ts";
+import { type Filters, preference } from "../state/preferences.ts";
 import { questProgressKey } from "../state/progress-model.ts";
 import { knownEntries, saveBestiaryOf } from "./bestiary.ts";
 import { type Owned, nameIndex, ownedItemsOf, ownedNamesOf, shownSaveOf } from "./owned.ts";
@@ -82,12 +81,7 @@ export const knownBestiaryAtom: Atom.Atom<ReadonlySet<BestiaryId> | undefined> =
 );
 
 // Stored, so a following view comes back after a reload (save-sync plan, Rulings).
-export const followPlayerAtom = Atom.kvs({
-  runtime: Atom.runtime(BrowserKeyValueStore.layerLocalStorage),
-  key: "atlas.followPlayer",
-  schema: Schema.Boolean,
-  defaultValue: () => false,
-});
+export const followPlayerAtom = preference("atlas.followPlayer", Schema.Boolean, () => false);
 
 const never = (): boolean => false;
 

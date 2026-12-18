@@ -1,4 +1,3 @@
-import { BrowserKeyValueStore } from "@effect/platform-browser";
 import { del, get as idbGet, set as idbSet } from "idb-keyval";
 import { Effect, Option, Schema } from "effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
@@ -14,6 +13,7 @@ import {
   readManifest,
 } from "../data/atlas-data.ts";
 import { gwentAtom } from "../gwent/gwent-data.ts";
+import { preference } from "../state/preferences.ts";
 import { atlasBuildOf } from "../state/progress-model.ts";
 import { buildJoinIndex, type JoinSources } from "./join-index.ts";
 import { joinSave } from "./join-worker.ts";
@@ -172,14 +172,9 @@ export const importedSavesAtom: Atom.Atom<
   return readImported;
 });
 
-const localStorageRuntime = Atom.runtime(BrowserKeyValueStore.layerLocalStorage);
-
-export const saveChoiceAtom = Atom.kvs({
-  runtime: localStorageRuntime,
-  key: "atlas.saveChoice",
-  schema: SaveChoice,
-  defaultValue: (): SaveChoice => ({ mode: "latest" }),
-});
+export const saveChoiceAtom = preference("atlas.saveChoice", SaveChoice, (): SaveChoice => ({
+  mode: "latest",
+}));
 
 export const writeSaveSourceAtom = Atom.fn((source: SaveSource) => writeSaveSource(source));
 
