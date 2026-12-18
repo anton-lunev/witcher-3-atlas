@@ -567,7 +567,7 @@ export function ItemLine(props: {
   const name = itemName(strings, item);
   const quest = item?.questId;
   const ordinal = props.context?.ordinal;
-  const owned = useOwnedLine(tips?.owned === false ? undefined : props.id);
+  const owned = useOwnedLine(tips?.owned === false ? undefined : props.id, item?.category);
   // A line of the save's own inventory is a copy whose level was set when it spawned.
   const scale = tips?.owned !== false && item?.scales !== undefined;
   const markId = useId();
@@ -958,7 +958,10 @@ export function ItemTip(props: {
     props.item ??
     (props.id === undefined ? undefined : catalog?.items.get(props.id)) ??
     loot?.items.find((each) => each.id === props.id);
-  const owned = useOwnedLine(tips?.owned === false || props.saved ? undefined : props.id);
+  const owned = useOwnedLine(
+    tips?.owned === false || props.saved ? undefined : props.id,
+    item?.category,
+  );
   const path = props.id === undefined ? undefined : detailPath(loot, props.id);
   const detailsResult = useOptionalDataAtom(
     path !== undefined && item?.category !== CARD_ITEM,

@@ -1,7 +1,7 @@
 import { entryIntent } from "../ui/prepare.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { ownedItemsAtom } from "../saves/save-view.ts";
-import { ownedLine } from "../saves/owned-words.ts";
+import { useOwnedBadges } from "../saves/owned-words.ts";
 import { Button } from "@ui-sdk/react/button";
 import { Button as TextButton, buttonVariants } from "../components/ui/button.tsx";
 import { Popover, PopoverTrigger, PopoverContent } from "@ui-sdk/react/popover";
@@ -160,6 +160,7 @@ function PreviewTraits(props: {
   const { entry } = props;
   const { t, i18n } = useTranslation();
   const ids = weaknessItems(entry.weaknesses);
+  const { line: ownedLine } = useOwnedBadges();
   const owned = useAtomValue(ownedItemsAtom);
   const loot = successOf(useDataAtom(lootAtom));
   const { items, strings } = useNamedItems(ids, lootIndex(loot).items, props.strings);
@@ -177,7 +178,7 @@ function PreviewTraits(props: {
               if (w._tag === "Sign") return <li key={w.sign}>{signName(w, props.strings, t)}</li>;
               const item = items.get(w.item);
               const name = itemName(strings, item);
-              const mark = ownedLine(owned.get(w.item), t, i18n.language);
+              const mark = ownedLine(owned.get(w.item));
               return (
                 <li
                   key={w.item}

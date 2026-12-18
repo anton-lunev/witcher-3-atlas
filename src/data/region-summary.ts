@@ -1,6 +1,7 @@
 import {
   regionContainerPrefix,
   found,
+  progressOf,
   questProgressKey,
   type Progress,
 } from "../state/progress-model.ts";
@@ -19,14 +20,23 @@ export function placesTally(
   progress: Progress,
 ): Tally {
   const keyOf = pinKey(featured);
-  const placeFound = features.features.filter(({ id }) => found(progress, keyOf(id))).length;
-  return { total: features.features.length, found: placeFound };
+  return tally(features.features, progress, ({ id }) => keyOf(id));
 }
 
-export const questsTally = (quests: QuestIndex, progress: Progress): Tally => ({
-  total: quests.quests.length,
-  found: quests.quests.filter(({ id }) => found(progress, questProgressKey(id))).length,
-});
+export const questsTally = (quests: QuestIndex, progress: Progress): Tally =>
+  tally(quests.quests, progress, ({ id }) => questProgressKey(id));
+
+function tally<A>(items: ReadonlyArray<A>, progress: Progress, keyOf: (item: A) => string): Tally {
+  let total = 0;
+  let marked = 0;
+  for (const item of items) {
+    const state = progressOf(progress, keyOf(item));
+    if (state === undefined) continue;
+    total += 1;
+    if (state) marked += 1;
+  }
+  return { total, found: marked };
+}
 
 const foundWith = (progress: Progress, prefixes: ReadonlyArray<string>): boolean =>
   Object.keys(progress.entries).some(

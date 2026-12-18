@@ -4,6 +4,7 @@ import {
   containerProgressKey,
   featureProgressKey,
   found,
+  progressOf,
   type Progress,
   questProgressKey,
 } from "../state/progress-model.ts";
@@ -120,13 +121,16 @@ export const tallyGroups = (groups: ReadonlyArray<GroupKeys>, progress: Progress
   const last = byGroups.get(groups);
   if (last?.progress === progress) return last.tallies;
   // Keys files before 2026-12-12 repeat a key where two pins stand for one container (D5).
-  const tallies = groups.map(({ group, keys }) => {
-    const things = new Set(keys);
-    return {
-      group,
-      total: things.size,
-      found: [...things].reduce((count, key) => count + Number(found(progress, key)), 0),
-    };
+  const tallies = groups.flatMap(({ group, keys }) => {
+    let total = 0;
+    let marked = 0;
+    for (const key of new Set(keys)) {
+      const state = progressOf(progress, key);
+      if (state === undefined) continue;
+      total += 1;
+      if (state) marked += 1;
+    }
+    return total === 0 && keys.length > 0 ? [] : [{ group, total, found: marked }];
   });
   byGroups.set(groups, { progress, tallies });
   return tallies;
@@ -159,7 +163,7 @@ export function regionTallies(
   keys: CompletionKeysFile | undefined,
   progress: Progress,
 ): RegionTallies {
-  const unknown = hasFound(progress) ? undefined : 0;
+  const unknown = needsCompletionKeys(progress) ? undefined : 0;
   const counted = new Map(
     (keys?.regions ?? []).map(({ region, groups }) => [region, tallyGroups(groups, progress)]),
   );
@@ -170,6 +174,9 @@ export function regionTallies(
     ]),
   );
 }
+
+export const needsCompletionKeys = (progress: Progress) =>
+  progress.unknown !== undefined || hasFound(progress);
 
 const anyFound = new WeakMap<Progress, boolean>();
 export const hasFound = (progress: Progress): boolean => {

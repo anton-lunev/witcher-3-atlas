@@ -4,6 +4,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { QuestIndex, StringsFile } from "../../src/data/schema.ts";
+import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { PROGRESS_FILE_SOURCE, progressFileOf } from "../../src/saves/progress.ts";
 import {
@@ -250,6 +251,99 @@ test("every folder status shows its text, and the sync time, level and unmatched
   await expect.element(dialog.getByText(en.save.newerGameNotRead)).toBeVisible();
   stub.emit({ _tag: "KeptLast", reason: "other-playthrough" });
   await expect.element(dialog.getByText(en.save.keptLast)).toBeVisible();
+});
+
+test("a partially read save can be chosen and explains its missing inventory in both languages", async () => {
+  const partial = saveSource({}, { unread: [{ part: "inventory", reason: "newerGame" }] });
+  const stub = folderStub({ _tag: "Watching", name: "gamesaves", mode: "observe" }, () => partial);
+  stub.setList([readListing(partial)]);
+  await open("/fixture-land", stub);
+  await openSettings();
+  await picker().click();
+  const option = page.getByRole("option", { name: /Partially read/u });
+  await expect.element(option).toBeEnabled();
+  await option.click();
+  await expect.poll(() => picker().element().textContent).toContain("Partially read");
+  await expect
+    .element(
+      settings().getByRole("status").filter({
+        hasText: "Read from your save, except the inventory — saved by a newer game version.",
+      }),
+    )
+    .toBeVisible();
+  try {
+    await page.viewport(390, 844);
+    await i18n.changeLanguage("ru");
+    const message = page.getByText(
+      "Из сохранения прочитано всё, кроме инвентаря — сохранение создано в более новой версии игры.",
+    );
+    await expect.element(message).toBeVisible();
+    expect(box(message.element()).right).toBeLessThanOrEqual(innerWidth);
+    expect(message.element().scrollWidth).toBeLessThanOrEqual(message.element().clientWidth);
+  } finally {
+    await i18n.changeLanguage("en");
+    await page.viewport(1440, 900);
+  }
+});
+
+test("the status formats a list and counts unread parts in English and Russian", async () => {
+  const unread = (["journal", "mapPins", "recipes", "facts", "inventory"] as const).map((part) => ({
+    part,
+    reason: "damaged" as const,
+  }));
+  await Effect.runPromise(writeSaveSource(saveSource({}, { unread })));
+  await open("/fixture-land", folderStub({ _tag: "Unlinked" }));
+  await openSettings();
+  await expect
+    .element(
+      settings().getByText(
+        "The atlas couldn’t read 5 parts of your save (the journal, the map pins, the learned recipes, the game facts, and the inventory) because the data is damaged.",
+      ),
+    )
+    .toBeVisible();
+  try {
+    await i18n.changeLanguage("ru");
+    await expect
+      .element(page.getByText(/5 разделов сохранения .*игровых фактов и инвентаря/u))
+      .toBeVisible();
+    await Effect.runPromise(writeSaveSource(saveSource({}, { unread: unread.slice(0, 2) })));
+    await expect
+      .element(page.getByText(/2 раздела сохранения .*журнала и меток на карте/u))
+      .toBeVisible();
+  } finally {
+    await i18n.changeLanguage("en");
+  }
+});
+
+test("the status groups unread parts by reason and disappears in manual mode", async () => {
+  await Effect.runPromise(
+    writeSaveSource(
+      saveSource(
+        {},
+        {
+          unread: [
+            { part: "journal", reason: "damaged" },
+            { part: "player", reason: "newerGame" },
+            { part: "mapPins", reason: "damaged" },
+          ],
+        },
+      ),
+    ),
+  );
+  await open("/fixture-land", folderStub({ _tag: "Unlinked" }));
+  await openSettings();
+  const damaged = settings().getByText(/The data for the journal and the map pins is damaged/u);
+  await expect.element(damaged).toBeVisible();
+  await expect
+    .element(
+      settings().getByText(
+        /the player position and level because the save is from a newer game version/u,
+      ),
+    )
+    .toBeVisible();
+  await picker().click();
+  await page.getByRole("option", { name: en.save.manualOnly }).click();
+  await expect.element(damaged).not.toBeInTheDocument();
 });
 
 test("the picker lists the modes, then the saves by playthrough with their reasons, and a choice pins a save", async () => {
@@ -605,6 +699,33 @@ test("a row's box shows the save's state, disabled with its reason, and M writes
     .toEqual({ manual: { source: "manual", state: "found" } });
 });
 
+test("an unread journal leaves quest marks editable and unmarked quests out of the counts", async () => {
+  serve({ ...FILES, ...questFiles() });
+  const marks = { [`quest:${Q1}`]: FOUND };
+  localStorage.setItem("atlas.progress", JSON.stringify({ version: 1, entries: marks }));
+  await Effect.runPromise(writeSaveSource(saveSource({ entries: { [`quest:${Q3}`]: "failed" } })));
+  await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
+  await Effect.runPromise(
+    writeSaveSource(
+      saveSource({ trackedQuest: Q3 }, { unread: [{ part: "journal", reason: "damaged" }] }),
+    ),
+  );
+  await expect
+    .element(page.getByRole("button", { name: en.quests.legendType.contract }))
+    .toHaveAccessibleDescription("Progress unknown");
+  await page.getByRole("tab", { name: en.quests.heading }).click();
+  const mark = page.getByRole("checkbox", { name: /The Fixture Errand/u });
+  await expect.element(mark).toBeEnabled();
+  await expect.element(mark).toBeChecked();
+  const other = page.getByRole("checkbox", { name: /The Second Contract/u });
+  await expect.element(other).toBeEnabled();
+  await expect.element(other).not.toBeChecked();
+  const tracked = page.getByRole("button", { name: "The Second Contract" });
+  await expect.element(tracked).toHaveAttribute("data-selected");
+  await expect.element(tracked).not.toHaveAccessibleDescription(/Failed/u);
+  expect(JSON.parse(localStorage.getItem("atlas.progress")!).entries).toEqual(marks);
+});
+
 test("the journal puts the save's active quests first, marks the tracked one and shows Failed", async () => {
   serve({ ...FILES, ...questFiles() });
   await Effect.runPromise(
@@ -682,6 +803,33 @@ test("the save filter hides the activity pins the save has no tag for", async ()
   // The unknown camp, and the starts of both quests, which the save has not begun.
   await expect.element(showing(visible - 3, total)).toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem("atlas.filters") ?? "{}").onlyKnown).toBe(true);
+  await Effect.runPromise(
+    writeSaveSource(saveSource({}, { unread: [{ part: "mapPins", reason: "damaged" }] })),
+  );
+  await expect.element(page.getByRole("checkbox", { name: en.save.onlyQuestStarts })).toBeChecked();
+  await expect.element(showing(visible - 2, total)).toBeInTheDocument();
+  await Effect.runPromise(
+    writeSaveSource(saveSource({}, { unread: [{ part: "journal", reason: "damaged" }] })),
+  );
+  await expect.element(page.getByRole("checkbox", { name: en.save.onlyActivities })).toBeChecked();
+  await expect.element(showing(visible - 2, total)).toBeInTheDocument();
+  await Effect.runPromise(
+    writeSaveSource(
+      saveSource(
+        {},
+        {
+          unread: [
+            { part: "journal", reason: "damaged" },
+            { part: "mapPins", reason: "damaged" },
+          ],
+        },
+      ),
+    ),
+  );
+  await expect.element(showing(visible, total)).toBeInTheDocument();
+  await expect
+    .element(page.getByRole("checkbox", { name: en.save.onlyActivities }))
+    .not.toBeInTheDocument();
 });
 
 test("Forget save progress clears the save source and keeps the manual marks", async () => {
@@ -948,6 +1096,24 @@ test.each([en.progress.merge, en.progress.replace])(
       .toEqual(
         action === en.progress.replace ? { [quest]: FOUND } : { [quest]: FOUND, [crossing]: FOUND },
       );
+  },
+);
+
+test.each([en.progress.merge, en.progress.replace])(
+  "%s retains unread parts even when the exported save has no entries",
+  async (action) => {
+    const unread = [{ part: "journal", reason: "damaged" }] as const;
+    const partial = saveSource({}, { unread });
+    await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
+    await openSettings();
+    await chooseProgress(
+      JSON.stringify(progressFileOf({ version: 1, entries: {} }, partial, "fixture")),
+    );
+    await settings().getByRole("button", { name: action, exact: true }).click();
+    await expect
+      .poll(async () => (await Effect.runPromise(readSaveSource))?.label.unread)
+      .toEqual(unread);
+    await expect.element(settings().getByText(/except the journal/u)).toBeVisible();
   },
 );
 

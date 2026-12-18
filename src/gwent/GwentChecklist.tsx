@@ -227,6 +227,8 @@ function Decks({
   // UI SDK looks up accordion actions by item value, so the values are the visible names.
   const [closed, setClosed] = useState<ReadonlyArray<GwentFaction>>([]);
   const groups = checklistGroups(gwent, owned);
+  const unknown = (card: GwentCardId) => progress.unknown?.(gwentProgressKey(card));
+  const partial = gwent.cards.some((card) => unknown(card.id));
   const total = gwent.cards.length;
   const ownedTotal = groups.reduce((sum, group) => sum + group.owned, 0);
   const shown = groups
@@ -245,10 +247,12 @@ function Decks({
       {missing && onMissing ? <MissingItem clear={onMissing} /> : null}
       <ChecklistTools />
       <p className={COUNT_LINE}>
-        {t("gwent.checklist.total", {
-          owned: formatNumber(ownedTotal, i18n.language),
-          total: formatNumber(total, i18n.language),
-        })}
+        {partial
+          ? t("save.gwentUnknown")
+          : t("gwent.checklist.total", {
+              owned: formatNumber(ownedTotal, i18n.language),
+              total: formatNumber(total, i18n.language),
+            })}
       </p>
       {shown.length === 0 ? (
         <p className="text-w3-body w3-type-body">{t("gwent.checklist.none")}</p>
@@ -283,10 +287,12 @@ function Decks({
                     className="min-w-0 flex-1 text-xl/[1.1]"
                   />
                   <span className="text-w3-title normal-case w3-type-counter">
-                    {t("gwent.checklist.groupCount", {
-                      owned: formatNumber(group.owned, i18n.language),
-                      total: formatNumber(group.cards.length, i18n.language),
-                    })}
+                    {group.cards.some((card) => unknown(card.id))
+                      ? t("save.unknownProgress")
+                      : t("gwent.checklist.groupCount", {
+                          owned: formatNumber(group.owned, i18n.language),
+                          total: formatNumber(group.cards.length, i18n.language),
+                        })}
                   </span>
                   <DisclosureArrow />
                 </AccordionTrigger>

@@ -57,7 +57,7 @@ export function FilterRow(props: {
   readonly ariaLabel?: string;
   readonly note?: string | undefined;
   readonly number?: number;
-  readonly found?: number | undefined;
+  readonly found?: number | null | undefined;
   readonly hideCount?: boolean;
   readonly shown: boolean;
   readonly icon?: ReactNode;
@@ -67,24 +67,26 @@ export function FilterRow(props: {
   const count = props.hideCount === true ? undefined : props.number;
   const number = count === undefined ? undefined : formatNumber(count, i18n.language);
   // Every row that tracks progress reads found / total, none marked too (docs/ui.md §6.5).
-  const found = props.found === undefined ? undefined : formatNumber(props.found, i18n.language);
+  const found = props.found == null ? undefined : formatNumber(props.found, i18n.language);
   return (
     <Toggle
       pressed={props.shown}
       aria-label={
         props.ariaLabel ??
-        (number === undefined || found !== undefined
+        (number === undefined || props.found !== undefined
           ? props.name
           : t("filters.option", { name: props.name, number }))
       }
       aria-description={
         count === undefined || number === undefined
           ? undefined
-          : found !== undefined
-            ? t("progress.foundDescription", { found, total: number })
-            : props.ariaLabel === undefined
-              ? undefined
-              : t("filters.pinCount", { count, number })
+          : props.found === null
+            ? t("save.unknownProgress")
+            : found !== undefined
+              ? t("progress.foundDescription", { found, total: number })
+              : props.ariaLabel === undefined
+                ? undefined
+                : t("filters.pinCount", { count, number })
       }
       onPressedChange={props.onToggle}
       className={`${FILTER_CONTROL} group/filter w3-sel-map relative flex w-full min-h-8.75 min-w-0 max-w-full items-center gap-1 ps-2 text-start text-w3-text lg:min-h-7.5 lg:gap-0.5`}
@@ -106,7 +108,13 @@ export function FilterRow(props: {
       </span>
       {number === undefined ? null : (
         <FilterCount
-          text={found === undefined ? number : t("progress.foundCount", { found, total: number })}
+          text={
+            props.found === null
+              ? t("save.unknownProgress")
+              : found === undefined
+                ? number
+                : t("progress.foundCount", { found, total: number })
+          }
         />
       )}
       <span aria-hidden="true" data-part="state" className={STATE_COLUMN}>

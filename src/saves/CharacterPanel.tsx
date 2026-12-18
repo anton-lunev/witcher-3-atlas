@@ -30,7 +30,7 @@ import {
 import { type CharacterGroup, type CharacterRow, characterGroups, rowName } from "./character.ts";
 import { GEAR_SLOTS, HORSE_SLOTS, type ShownSlot, slotItems } from "./owned.ts";
 import { SaveImportContext } from "./save-import-context.ts";
-import { shownSaveAtom } from "./save-view.ts";
+import { shownSaveAtom, unreadPartsAtom } from "./save-view.ts";
 import { slotName } from "./slot-name.ts";
 
 const NO_ITEMS: ReadonlyMap<ItemId, TipItem> = new Map();
@@ -47,12 +47,15 @@ export function CharacterPanel(props: { readonly onLeave: () => void }): ReactNo
   const [open, setOpen] = useState(false);
   const openItem = use(OpenItem);
   const { pending } = use(SaveImportContext);
-  if (inventory === undefined) return null;
+  const unknown = useAtomValue(unreadPartsAtom, (parts) => parts.has("inventory"));
+  if (inventory === undefined && !unknown) return null;
   return (
     <Disclosure open={open} onOpenChange={setOpen} className="w3-frame-input-area grid gap-2 p-1">
       <DisclosureTrigger variant="row">{t("save.character")}</DisclosureTrigger>
       <DisclosurePanel className="grid gap-3 px-1 pb-1">
-        {open ? (
+        {inventory === undefined ? (
+          <p className={SUB_COUNTER}>{t("save.inventoryUnknown")}</p>
+        ) : open ? (
           <OpenItem
             value={
               pending || openItem === undefined

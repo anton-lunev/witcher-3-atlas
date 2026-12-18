@@ -1,12 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useTranslation } from "react-i18next";
 import type { ItemId } from "../data/schema.ts";
-import { ownedLine } from "./owned-words.ts";
+import { useOwnedBadges } from "./owned-words.ts";
 import { ownedItemsAtom } from "./save-view.ts";
 
-export function useOwnedLine(id: ItemId | undefined): string | undefined {
-  const { t, i18n } = useTranslation();
+export function useOwnedLine(id: ItemId | undefined, category?: string): string | undefined {
+  const { line } = useOwnedBadges();
   return useAtomValue(ownedItemsAtom, (items) =>
-    id === undefined ? undefined : ownedLine(items.get(id), t, i18n.language),
+    id === undefined ? undefined : line(items.get(id), category),
   );
 }

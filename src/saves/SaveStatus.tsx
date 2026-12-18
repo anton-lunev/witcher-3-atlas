@@ -7,7 +7,8 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { successOf } from "../data/atlas-data.ts";
-import { formatNumber } from "../i18n/numbers.ts";
+import type { UnreadPart } from "../data/schema.ts";
+import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
 import { FILTER_CONTROL } from "../ui/FilterRow.tsx";
 import {
@@ -25,6 +26,7 @@ import { playthroughOf, type SyncEvent } from "./folder.ts";
 import { SAVE_FILE_LIMIT } from "./formats/sav3.ts";
 import { joinIndexAtom, saveSourceAtom } from "./save-store.ts";
 import { SaveImportContext, type ImportState } from "./save-import-context.ts";
+import { shownSaveAtom } from "./save-view.ts";
 import { SavePicker } from "./SavePicker.tsx";
 
 const SAVE_FILE_LIMIT_MIB = SAVE_FILE_LIMIT / 1024 / 1024;
@@ -163,6 +165,35 @@ function importStatus(state: ImportState, t: TFunction, language: string): strin
   }
 }
 
+const PART_NAMES = {
+  player: "save.part.player",
+  mapPins: "save.part.mapPins",
+  journal: "save.part.journal",
+  trackedQuest: "save.part.trackedQuest",
+  containers: "save.part.containers",
+  gwent: "save.part.gwent",
+  recipes: "save.part.recipes",
+  inventory: "save.part.inventory",
+  facts: "save.part.facts",
+} as const satisfies Record<UnreadPart["part"], string>;
+
+function partialStatus(unread: ReadonlyArray<UnreadPart>, t: TFunction, language: string) {
+  if (unread.length === 0) return undefined;
+  const list = (reason: UnreadPart["reason"]) =>
+    formatList(
+      unread.filter((part) => part.reason === reason).map(({ part }) => t(PART_NAMES[part])),
+      language,
+    );
+  const newer = list("newerGame");
+  const damaged = list("damaged");
+  if (newer && damaged) return t("save.partialMixed", { newer, damaged });
+  const count = unread.length;
+  const number = formatNumber(count, language);
+  return newer
+    ? t("save.partialNewer", { count, number, parts: newer })
+    : t("save.partialDamaged", { count, number, parts: damaged });
+}
+
 // "Your save", below Import in Progress settings (docs/ui.md 6.24).
 export function SaveSection(): ReactNode {
   const { t, i18n } = useTranslation();
@@ -193,6 +224,10 @@ export function SaveSection(): ReactNode {
     setSwitched(seen !== undefined && playthrough !== undefined);
     setSeen(playthrough);
   }
+  const shown = useAtomValue(shownSaveAtom);
+  const unread = source?.snapshot?.unread ?? source?.label.unread ?? [];
+  const partial = shown && partialStatus(unread, t, i18n.language);
+  const missing = new Set<string>(unread.map(({ part }) => part));
   const unmatched = source?.unmatched;
   const unmatchedTotal =
     unmatched === undefined
@@ -237,6 +272,7 @@ export function SaveSection(): ReactNode {
         {importMessage === undefined ? null : <p>{importMessage}</p>}
         {switched ? <p>{t("save.switched")}</p> : null}
         {notRead === undefined ? null : <p>{notRead}</p>}
+        {partial && <p className="text-w3-title">{partial}</p>}
       </div>
       {source === undefined ? null : (
         <p className="text-w3-text w3-type-counter">
@@ -263,24 +299,38 @@ export function SaveSection(): ReactNode {
           <DisclosurePanel>
             <dl aria-label={t("save.unmatchedDetails")} className="mt-1 grid gap-y-0.5 px-2">
               {[
-                { key: "quests", word: t("save.unmatchedQuests"), count: unmatched.quests },
                 {
+                  part: "journal",
+                  key: "quests",
+                  word: t("save.unmatchedQuests"),
+                  count: unmatched.quests,
+                },
+                {
+                  part: "journal",
                   key: "objectives",
                   word: t("save.unmatchedObjectives"),
                   count: unmatched.objectives,
                 },
-                { key: "pins", word: t("save.unmatchedPins"), count: unmatched.pins },
                 {
+                  part: "mapPins",
+                  key: "pins",
+                  word: t("save.unmatchedPins"),
+                  count: unmatched.pins,
+                },
+                {
+                  part: "containers",
                   key: "containers",
                   word: t("save.unmatchedContainers"),
                   count: unmatched.containers,
                 },
-              ].map(({ key, word, count }) => (
-                <div key={key} className="flex items-baseline gap-2 w3-type-counter">
-                  <dt className="min-w-0 text-w3-body">{word}</dt>
-                  <dd className="ms-auto text-w3-title tabular-nums">{number(count)}</dd>
-                </div>
-              ))}
+              ]
+                .filter(({ part }) => !missing.has(part))
+                .map(({ key, word, count }) => (
+                  <div key={key} className="flex items-baseline gap-2 w3-type-counter">
+                    <dt className="min-w-0 text-w3-body">{word}</dt>
+                    <dd className="ms-auto text-w3-title tabular-nums">{number(count)}</dd>
+                  </div>
+                ))}
             </dl>
           </DisclosurePanel>
         </Disclosure>

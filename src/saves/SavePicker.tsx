@@ -75,9 +75,17 @@ function useSaveOptions(): {
   const { time, day } = saveFormats(i18n.language);
   const kindOf = (kind: SaveKind, imported?: boolean) =>
     kind === "other" && imported ? t("save.kindImported") : t(KIND_WORDS[kind]);
+  const optionName = (name: string, label: SaveSource["label"] | undefined) =>
+    label?.unread?.length ? t("save.partialOption", { name }) : name;
   const labelOf = (listing: SaveListing): Option => {
     if (listing.file === PROGRESS_FILE_SOURCE) {
-      return { value: valueOf(listing), label: t("save.fromFile") };
+      return {
+        value: valueOf(listing),
+        label: optionName(
+          t("save.fromFile"),
+          listing.read._tag === "Read" ? listing.read.label : undefined,
+        ),
+      };
     }
     const base = t("save.optionPending", {
       kind: kindOf(listing.kind, listing.read._tag === "Read" && listing.read.label.imported),
@@ -98,15 +106,18 @@ function useSaveOptions(): {
     const place = region === undefined ? undefined : nameOf(entry, strings, region);
     return {
       value: valueOf(listing),
-      label: [
-        base,
-        level === undefined
-          ? undefined
-          : t("save.level", { level: formatNumber(level, i18n.language) }),
-        place,
-      ]
-        .filter((part) => part !== undefined)
-        .join(" · "),
+      label: optionName(
+        [
+          base,
+          level === undefined
+            ? undefined
+            : t("save.level", { level: formatNumber(level, i18n.language) }),
+          place,
+        ]
+          .filter((part) => part !== undefined)
+          .join(" · "),
+        read.label,
+      ),
     };
   };
   const current =
@@ -145,7 +156,10 @@ function useSaveOptions(): {
       options: [
         {
           value,
-          label: [gone, t("save.goneFromFolder")].filter((part) => part !== undefined).join(" · "),
+          label: optionName(
+            [gone, t("save.goneFromFolder")].filter((part) => part !== undefined).join(" · "),
+            gone === undefined ? undefined : source?.label,
+          ),
           disabled: true,
         },
       ],
@@ -165,10 +179,13 @@ function useSaveOptions(): {
       label:
         followed === undefined
           ? t("save.latest")
-          : t("save.latestResolved", {
-              kind: kindOf(followed.kind),
-              time: time.format(followed.modified),
-            }),
+          : optionName(
+              t("save.latestResolved", {
+                kind: kindOf(followed.kind),
+                time: time.format(followed.modified),
+              }),
+              followed,
+            ),
     },
     { value: MANUAL, label: t("save.manualOnly") },
   ];
@@ -189,7 +206,13 @@ function useSaveOptions(): {
                   : kindOf("other"),
               time: day.format(choice.modified),
             });
-  return { value, fixed, groups, short, listings: [...listings, ...apart] };
+  return {
+    value,
+    fixed,
+    groups,
+    short: optionName(short, choice.mode === "manual" ? undefined : source?.label),
+    listings: [...listings, ...apart],
+  };
 }
 
 const nameOf = (

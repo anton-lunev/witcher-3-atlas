@@ -178,7 +178,7 @@ test("unread parts leave manual marks visible and provide no player position", (
     [HERB_1]: MARK,
     "gwent:gwent_card_7": MARK,
   });
-  expect(showProgress(manual, source, latest, saveEvidence(entry))).toEqual(manual);
+  expect(showProgress(manual, source, latest, saveEvidence(entry)).entries).toEqual(manual.entries);
 });
 
 test("an export with an unread journal keeps manual quest marks visible on import", () => {
@@ -195,10 +195,50 @@ test("an export with an unread journal keeps manual quest marks visible on impor
     atlasBuild: file.atlasBuild,
     now: 1,
   });
-  expect(showProgress(split.manual, imported, latest, saveEvidence(entry))).toEqual(
-    showProgress(manual, source, latest, saveEvidence(entry)),
+  expect(showProgress(split.manual, imported, latest, saveEvidence(entry)).entries).toEqual(
+    showProgress(manual, source, latest, saveEvidence(entry)).entries,
   );
 });
+
+test.each([true, false])(
+  "earlier active states cannot hide manual marks on unread parts (replace %s)",
+  (replace) => {
+    const index = joinIndex();
+    const previous = join();
+    const {
+      journal: _,
+      known: _known,
+      disabled: _disabled,
+      discovered: _discovered,
+      ...rest
+    } = snapshot();
+    const partial = join({
+      ...rest,
+      unread: [
+        { part: "journal", reason: "damaged" },
+        { part: "mapPins", reason: "damaged" },
+      ],
+    });
+    const manual = progress({ "objective:Q/O1": MARK, "feature:land/BanditCamp/camp": MARK });
+    const file = progressFileOf(manual, partial, "build-1");
+    const imported = progressFileSource({
+      save: splitProgress(file).save,
+      label: file.save,
+      previous,
+      replace,
+      index,
+      atlasBuild: file.atlasBuild,
+      now: 1,
+    });
+    const shown = showProgress(manual, imported, latest, index.evidence);
+    for (const key of Object.keys(manual.entries)) {
+      expect(imported.entries[key]).toBe(previous.entries[key]);
+      expect(shown.entries[key]).toEqual(MARK);
+    }
+    expect(found(shown, "quest:Q")).toBe(true);
+    expect(found(shown, "feature:land/RoadSign/crossing")).toBe(true);
+  },
+);
 
 test("manual marks hide learned recipes even when a save is available", () => {
   const source = join(snapshot({ knownRecipes: ["Fixture boots schematic"] }));
@@ -382,6 +422,41 @@ test("without readable facts, only containers dependent on facts revert to manua
   }
   const empty = join(snapshot({ facts: [] }), index);
   expect(found(showProgress(manual, empty, latest, index.evidence), shelf)).toBe(false);
+});
+
+test("completion omits unknown quests and containers but counts manual marks and independent evidence", () => {
+  const index = factIndex();
+  const { journal: _, ...rest } = snapshot({ opened: ["STASH"] });
+  const source = join(
+    {
+      ...rest,
+      unread: [
+        { part: "journal", reason: "damaged" },
+        { part: "facts", reason: "damaged" },
+      ],
+    },
+    index,
+  );
+  const shown = showProgress(progress({ "quest:Q": MARK }), source, latest, index.evidence);
+  expect(
+    tallyGroups(
+      [
+        { group: "secondary", keys: ["quest:Q", "quest:Q2"] },
+        {
+          group: "notable",
+          keys: [
+            "container:land/W3Container/shelf",
+            "container:land/W3Container/stash",
+            "container:land/W3Container/twin-2",
+          ],
+        },
+      ],
+      shown,
+    ),
+  ).toEqual([
+    { group: "secondary", found: 1, total: 1 },
+    { group: "notable", found: 1, total: 2 },
+  ]);
 });
 
 test("an unread opened list cannot undo a mark when an alternative fact is silent", () => {

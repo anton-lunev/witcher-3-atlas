@@ -36,11 +36,18 @@ test("a save unlocks the journal GUIDs in any state but inactive, and knows the 
   expect([...(save?.unlocked ?? [])].sort()).toStrictEqual(
     [WOLF, first, third, "A0000000-00000000-00000000-00000009"].sort(),
   );
-  expect([...knownEntries(save!.unlocked, bestiary)]).toStrictEqual([WOLF]);
-  expect(knownEntries(save!.unlocked, undefined).size).toBe(0);
+  expect([...knownEntries(save!.unlocked!, bestiary)]).toStrictEqual([WOLF]);
+  expect(knownEntries(save!.unlocked!, undefined).size).toBe(0);
   expect(knownEntries(new Set<string>([DROWNER]), bestiary).has(bestiary.entries[1]!.id)).toBe(
     true,
   );
+});
+
+test("an unread journal leaves the known filter unavailable but preserves enemy upscaling", () => {
+  const { journal: _, ...rest } = withJournal([], 24);
+  const save = saveBestiaryOf({ ...rest, unread: [{ part: "journal", reason: "damaged" }] });
+  expect(save?.unlocked).toBeUndefined();
+  expect(save?.playerLevel).toBe(24);
 });
 
 test("no snapshot tells nothing, and a save without a level gives no player level", () => {

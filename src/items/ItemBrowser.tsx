@@ -27,8 +27,8 @@ import type {
 } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { isOwned, nameIndex, type Owned, ownedNamesOf } from "../saves/owned.ts";
-import { ownedWords } from "../saves/owned-words.ts";
-import { ownedItemsAtom, shownSaveAtom } from "../saves/save-view.ts";
+import { useOwnedBadges } from "../saves/owned-words.ts";
+import { ownedItemsAtom, shownSaveAtom, unreadPartsAtom } from "../saves/save-view.ts";
 import { GearForLevel, GearTools } from "./GearForLevel.tsx";
 import { MissingItem } from "../ui/ItemList.tsx";
 import { StatDifference } from "./StatDifference.tsx";
@@ -125,13 +125,15 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
   );
   const lootResult = useOptionalDataAtom(wanted, lootAtom);
   const loot = useDeferredValue(successOf(lootResult));
-  const ownedFilter: OwnedFilter = !holds
-    ? "hidden"
-    : loot !== undefined
-      ? "ready"
-      : isSettledFailure(lootResult)
-        ? "failed"
-        : "loading";
+  const unread = useAtomValue(unreadPartsAtom);
+  const ownedFilter: OwnedFilter =
+    !holds || unread.has("inventory") || unread.has("recipes")
+      ? "hidden"
+      : loot !== undefined
+        ? "ready"
+        : isSettledFailure(lootResult)
+          ? "failed"
+          : "loading";
   const [source, setSource] = useAtom(itemSourceAtom);
   const [pages, setPages] = useAtom(pagesAtom);
   const deferred = useDeferredValue(filters);
@@ -168,6 +170,7 @@ export function ItemBrowser(props: ItemBrowserProps): ReactNode {
             {t("items.gear.view")}
           </TextButton>
         </div>
+        {unread.has("recipes") && <p className={SUB_TEXT}>{t("save.recipesUnknown")}</p>}
         {gear ? (
           <GearTools />
         ) : (
@@ -240,6 +243,7 @@ function ItemResults(
   const { t, i18n } = useTranslation();
   const { file, catalog, strings, filters, ownedFilter, source, loot, pages, setPages } = props;
   const owned = useAtomValue(ownedItemsAtom);
+  const { badges } = useOwnedBadges();
   const index = loot === undefined ? undefined : nameIndex(loot.items);
   const catalogIndex = catalog._tag === "ready" ? nameIndex(catalog.catalog.items) : undefined;
   const ready = catalog._tag === "ready" ? catalog.catalog : undefined;
@@ -357,7 +361,7 @@ function ItemResults(
                   name={row.row.name}
                   rowName={named.of(row.row.entry.nameStringId)}
                   words={words}
-                  badges={ownedWords(names?.get(row.row.entry.nameStringId), t, i18n.language)}
+                  badges={badges(names?.get(row.row.entry.nameStringId), row.row.entry.category)}
                   current={row.row.entry.nameStringId === chosen}
                   onChoose={props.onChoose}
                 >
@@ -452,7 +456,7 @@ function Row(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { item, name } = props.row;
-  const badges = ownedWords(props.owned, t, i18n.language);
+  const badges = useOwnedBadges().badges(props.owned, item.category);
   const required = props.gear?.required;
   const facts = [
     levelText(
