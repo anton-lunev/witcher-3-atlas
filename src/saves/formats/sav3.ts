@@ -558,46 +558,43 @@ interface EntityInventory {
   readonly equipped: ReadonlyArray<EquippedCopy>;
 }
 
-// An entity store: `SS`, u32 size, `SXAP` and three u32, records (BLCK, AVAL, PORP) up to a u16 0,
-// then the entity's components. Returns where the components start.
-function entityComponents(tree: SaveTree, stream: number, end: number): number {
-  const reader: SaveReader = tree.reader;
-  if (reader.u32(stream + 2) !== end - stream - 6)
-    reader.fail("an entity stream's size disagrees with the index", stream);
-  reader.expect(stream + 6, "SXAP");
-  for (let at = stream + 22; ;) {
-    if (at + 2 > end) reader.fail("an entity's records have no end", at);
-    if (reader.u16(at) === 0) return at + 2;
-    if (at + 12 > end) reader.fail("an entity record runs past its stream", at);
-    const tag = reader.text(at, 4, "an entity record tag");
-    let size = 0;
-    if (tag === "BLCK") size = 10 + reader.u32(at + 6);
-    else if (tag === "AVAL" || tag === "PORP") size = 12 + reader.u32(at + 8);
-    else reader.fail(`an entity record starts with "${tag}"`, at);
-    if (at + size > end) reader.fail("an entity record runs past its stream", at);
-    at += size;
+// Only the single-component layout is known. Recovery ends at the inventory class name.
+function findInventory(tree: SaveTree, stream: number, end: number): number | undefined {
+  const reader = tree.reader;
+  if (stream + 22 > end || reader.u32(stream + 2) !== end - stream - 6) return undefined;
+  if (!reader.is(stream + 6, "SXAP")) return undefined;
+
+  // The state name, component count, four unknown bytes and class name need nine bytes.
+  let at = stream + 22;
+  while (at + 9 <= end) {
+    let header: number;
+    if (reader.is(at, "BLCK")) header = 10;
+    else if (reader.is(at, "AVAL") || reader.is(at, "PORP")) header = 12;
+    else {
+      if (reader.u16(at) > tree.names.length || reader.u8(at + 2) !== 1) return undefined;
+      return tree.names[reader.u16(at + 7) - 1] === "CInventoryComponent" ? at + 11 : undefined;
+    }
+    if (at + header > end) return undefined;
+    at += header + reader.u32(at + header - 4);
   }
+  return undefined;
 }
 
-// docs/data-sources.md, Save files, Inventory. Undefined when the entity's component is something
-// else.
+// docs/data-sources.md, Save files, Inventory.
 function readItems(
   tree: SaveTree,
-  start: number,
+  countAt: number,
   end: number,
   saveVersion: number,
-): ReadonlyArray<StoredItem> | undefined {
+): ReadonlyArray<StoredItem> {
   const reader: SaveReader = tree.reader;
-  if (start + 1 > end) reader.fail("the entity has no component count", start);
-  if (reader.u8(start) === 0) return undefined;
-  if (start + 11 > end) reader.fail("the entity's components run past its stream", start);
-  if (tree.nameAt(start + 5) !== "CInventoryComponent") return undefined;
-  const count = reader.u16(start + 9);
-  const first = start + 11;
+  if (countAt + 2 > end) reader.fail("the inventory header runs past its stream", countAt - 2);
+  const count = reader.u16(countAt);
+  const first = countAt + 2;
   // The least an item takes (docs/data-sources.md, Inventory): 28 bytes in version 64, 30 later.
   const least = saveVersion === 64 ? 28 : 30;
   if (count * least > end - first) {
-    reader.fail(`an inventory of ${count} items has only ${end - first} bytes`, start + 9);
+    reader.fail(`an inventory of ${count} items has only ${end - first} bytes`, countAt);
   }
   const items: Array<StoredItem> = [];
   const need = (at: number, size: number): void => {
@@ -741,8 +738,9 @@ function readEntityInventory(
 ): EntityInventory | undefined {
   if (stream === undefined) return undefined;
   const end = stream + tree.size(stream);
-  const items = readItems(tree, entityComponents(tree, stream, end), end, saveVersion);
-  if (items === undefined) return undefined;
+  const countAt = findInventory(tree, stream, end);
+  if (countAt === undefined) return undefined;
+  const items = readItems(tree, countAt, end, saveVersion);
   const equipped = readSlots(tree, stream, end, items);
   return equipped === undefined ? undefined : { items, equipped };
 }

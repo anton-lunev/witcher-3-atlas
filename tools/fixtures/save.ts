@@ -39,6 +39,10 @@ export type SaveFault =
   | { readonly _tag: "TagsNoEnd" }
   // The entity's one component is not an inventory.
   | { readonly _tag: "OtherComponent" }
+  | { readonly _tag: "StateOutsideTable"; readonly store: "player" | "horse" }
+  | { readonly _tag: "EntityRecordOverrun" }
+  | { readonly _tag: "ComponentCount"; readonly count: number }
+  | { readonly _tag: "MissingItemCount" }
   // One byte follows the last fact, before `EBDF`.
   | { readonly _tag: "FactsTrailer" };
 
@@ -64,6 +68,8 @@ export interface SaveFixtureItem {
 export interface SaveFixtureInventory {
   readonly items: ReadonlyArray<SaveFixtureItem>;
   readonly slots: ReadonlyArray<readonly [number, number]>;
+  // The name after the store's records, `breathing` in game version 29; absent writes None.
+  readonly state?: string;
 }
 
 export interface SaveSpec {
@@ -350,13 +356,14 @@ function writeItem(
   if (spec.saveVersion > 64 && !(last && spec.fault._tag === "TagsNoEnd")) writer.u16(0);
 }
 
-// An entity store: SXAP, a BLCK of the entity's properties, the 0 that ends the records, then one
-// inventory component.
+// An entity store: SXAP, a BLCK of the entity's properties, the name that ends the records, then
+// one inventory component.
 function entityStore(
   spec: SaveSpec,
   names: Names,
   properties: Uint8Array,
   inventory: SaveFixtureInventory,
+  store: "player" | "horse",
 ): Uint8Array {
   return build((writer) => {
     sxap(spec, writer);
@@ -367,11 +374,17 @@ function entityStore(
         .u16(0),
     );
     writer.ascii("BLCK").u16(names.id("Entity")).u32(entity.length).bytes(entity);
-    writer.ascii("AVAL").u16(names.id("a")).u16(names.id("Bool")).u32(1).u8(0);
-    writer.u16(0);
+    const size = spec.fault._tag === "EntityRecordOverrun" ? 0xffffffff : 1;
+    writer.ascii("AVAL").u16(names.id("a")).u16(names.id("Bool")).u32(size).u8(0);
+    const state = inventory.state === undefined ? 0 : names.id(inventory.state);
+    writer.u16(
+      spec.fault._tag === "StateOutsideTable" && spec.fault.store === store ? 0xffff : state,
+    );
     const component =
       spec.fault._tag === "OtherComponent" ? "CRadialComponent" : "CInventoryComponent";
-    writer.u8(1).u32(0).u16(names.id(component));
+    const components = spec.fault._tag === "ComponentCount" ? spec.fault.count : 1;
+    writer.u8(components).u32(0).u16(names.id(component));
+    if (spec.fault._tag === "MissingItemCount") return;
     const count = spec.fault._tag === "ItemCount" ? spec.fault.count : inventory.items.length;
     writer.u16(inventory.items.reduce((most, item) => Math.max(most, item.uid), 0) + 1).u16(count);
     inventory.items.forEach((item, index) =>
@@ -436,7 +449,7 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
       payload:
         spec.inventory === undefined
           ? build((writer) => sxap(spec, writer).bytes(properties).u16(0).u8(0))
-          : entityStore(spec, names, properties, spec.inventory),
+          : entityStore(spec, names, properties, spec.inventory, "player"),
     });
   }
   if (spec.horse !== undefined) {
@@ -445,7 +458,7 @@ function worldStores(spec: SaveSpec, names: Names): ReadonlyArray<SaveNode> {
         .bytes(porp(names, "horseAbilities", "array:2,0,CName", u32Value(0)))
         .bytes(recipeProperty(names, "craftingSchematics", ["Horse schematic"], NO_FAULT)),
     );
-    stores.push({ kind: "SS", payload: entityStore(spec, names, properties, spec.horse) });
+    stores.push({ kind: "SS", payload: entityStore(spec, names, properties, spec.horse, "horse") });
   }
   return stores;
 }
