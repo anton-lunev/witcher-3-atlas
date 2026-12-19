@@ -1,6 +1,6 @@
 # The Witcher 3 Atlas
 
-An interactive map of The Witcher 3: Wild Hunt and both expansions, read from the game's own files. Every pin, quest, merchant, item, monster, Gwent card and indoor floor plan comes from an installed copy of the game, not from other maps or guides. Open your own save in the browser and the atlas fills in what you have found, done and own, without uploading anything.
+An interactive map of The Witcher 3: Wild Hunt, Hearts of Stone and Blood and Wine. The atlas reads its maps, pins, quests and catalogs from an installed copy of the game. You can explore the site without installing the game or open a save in your browser to see what you've found, completed and collected. Your save stays on your device.
 
 **Open the atlas: <https://witcher3-map.antonylunev.workers.dev>**
 
@@ -16,77 +16,78 @@ From the world view to Velen, the quest Fools' Gold found by search, its objecti
 
 ### Maps and regions
 
-- Starts on the game's world view. Each hub opens its region; pausing on one shows its places, quests and your completion.
-- Eight regions: White Orchard, Velen and Novigrad, the Skellige Isles, Kaer Morhen, Toussaint, the Royal Palace in Vizima, the Isle of Mists and Other Worlds.
-- The game's painted region maps, zoomable down to the minimap's detail. Past the painting's edges the map continues as a blurred reflection of itself.
-- An overview inset and region switcher; the atlas remembers the last view of each region.
+- Choose a hub on the world map to open its region. Hover or focus it to see place and quest counts and your completion.
+- Explore eight regions including White Orchard, Velen and Novigrad (one map), the Skellige Isles, Kaer Morhen, Toussaint, the Royal Palace in Vizima, the Isle of Mists and Other Worlds.
+- Zoom from painted region maps to detailed outdoor minimaps where available. The artwork continues past its edges as a blurred reflection.
+- Use the overview inset to find your bearings and the region switcher to change maps. The atlas remembers your last view of each region.
 
 ### Pins and filters
 
-- Every map pin the game places, grouped as in the game's map legend: travel and landmarks, exploration, quest types, wild loot, containers, herbs, merchants and Gwent players, buffs, monsters, and places the game never draws on its own map, such as portals.
-- Each row shows found / total and turns its pins on or off. Expansions filter separately.
-- "Notable containers" marks chests worth a detour: those that always hold a quest item or relic-quality gear, and the game's treasure-hunt chests. All containers shows every chest, barrel, sack and corpse.
-- Nearby pins group into clusters that keep their category's icon; hover a cluster to list it, or zoom in.
-- Place names from the game, and a selected place's card with its description, the quests that start there and what it leads into.
+- Show or hide groups of pins or individual types, from signposts and quest starts to herbs, merchants, Gwent players and monsters. You can also show places the game leaves off its map, such as portals.
+- Filter the base game and each expansion separately. Check the counts beside the filters or reset them all from **Actions**.
+- **Notable containers** highlights treasure-hunt chests, containers marked by treasure pins and those guaranteed to hold a quest item or an item of Relic quality or better. **All containers** adds the other chests, barrels, sacks and corpses.
+- **Group nearby pins** is off by default. Turn it on in the **View** dropdown, then hover over or tap a group to choose a pin. Herbs and the **All containers** layer group nearby pins either way.
+- Select a place to read its description and see which quests start there. Check a merchant's stock by name or category, or see what a container might hold.
 
 ### Indoor maps
 
-- Caves and buildings have their floor plans, drawn in place on the map and lined up with the building. Go inside from a place's card, or turn on Indoor maps to see the plans as you zoom in.
-- A level picker for buildings with several floors; the address keeps the floor.
+- Choose **Go inside** on a place's card to see its cave or building plan on the map. To show plans automatically as you zoom in, turn on **Indoor maps** under **Map layers**. This option is off by default.
+- Switch floors with the level picker. The map link keeps the selected floor.
 
 ### Quests and the quest journal
 
-- Quest starts on the map, with the type marked as in the game (main, secondary, contract, treasure hunt) and the expansion it belongs to.
-- The quest journal: description, suggested level, and the objectives in order, each pointing to its spot, search area, moving character or indoor floor.
-- Later stages stay hidden until you reveal them, so the journal does not spoil the story.
+- Find quest starts on the map and filter the journal by main quests, secondary quests, contracts or treasure hunts.
+- Read the quest description, suggested level and objectives in the journal. Choose a mapped objective to see its location, search area, moving character or indoor floor. Objectives without a known location still appear in the list.
+- The journal shows the next few objectives as you progress. **Reveal later stages** shows the rest of the objectives and journal entries.
 
 ### Search
 
-- One field for every region's places, quests, merchants and Gwent players, items, Gwent cards and monsters, in the atlas's language. `/` or Ctrl+K jumps to it from anywhere.
-- Choosing a result opens it on the map: a place selects its pin, a quest opens the journal, an indoor place goes inside, and a result in another region opens that region.
+- Search across regions for places, quests, merchants, Gwent players, items, cards and monsters in the selected language.
+- Choose a place to select its pin or a quest to open its journal entry. The map switches regions and opens indoor plans as needed.
 
 ### Items and gear for my level
 
-- Every item in the game, filterable by source, category, quality, expansion and level, with where each one comes from: merchants, places, containers, creatures, quest rewards and crafting diagrams.
-- Selecting an item shows all its places as pins on the map.
-- Item cards like the game's: stats, set bonuses, required level and price. Swords show the game's damage range.
-- Gear for my level lists the best Relic and Witcher gear at your level ±2 for each slot, compared with what you have equipped when a save is linked.
-- Auto-levelling items are marked, with the level range they can roll.
+- Filter items by source, category, quality, Witcher school set, expansion, level or whether they scale with your level.
+- See known sources, including merchants, containers, creatures, quest rewards and crafting diagrams. Select an item to map its locations or follow a link to another region. The catalog also lists items without a known location.
+- Check stats, set bonuses, required level and base price on item cards. Swords show the game's damage range.
+- **Gear for my level** ranks gear with mapped sources by slot within two levels of yours. It starts with Relic and Witcher gear. Choose **Magic and better** to widen the search.
+- Auto-levelling item cards explain how the level changes when you find or buy the item.
 
 ### Bestiary and monsters
 
-- The game's bestiary: family, level, weaknesses, resistances, drops and its own text.
-- Each monster's spawn sites are pins on the map, with when they are out, how strong they are and which contracts send you there.
+- Read the game's bestiary entries and check each monster's family, level, weaknesses, resistances and possible drops.
+- Filter by family, level, region or weakness. Check known spawn sites for levels and times of day, or follow links to related contracts.
 
 ### Gwent cards
 
-- All 228 cards, grouped by faction and row, with strength and where each is won, bought or rewarded.
+- Browse 228 cards by faction and row. Check their strength and known sources, including purchases, quest rewards and random wins.
 - The hover card is the game's own deck-builder card face.
-- Tick the cards you own, or let your save tick them.
+- Tick the cards you own, or let your save tick them. **Hide owned** leaves just the cards you still need.
 
 ### Your save, read in the browser
 
 - Link your save folder or import a single save file. The atlas reads it in the browser, in a background worker. Nothing is uploaded.
-- Found places, opened containers, finished quests and objectives, owned Gwent cards, learned recipes and your inventory fill in from the save.
-- Your level drives Gear for my level, and your equipped gear is compared on every item card.
-- A player marker shows where Geralt last saved, with Follow player.
-- In Chrome and Edge, a linked folder is watched: the atlas reads each new save as the game writes it. Other browsers import a save file.
+- The atlas reads found places, opened containers, quest and objective progress, Gwent cards and learned recipes from the save. The journal flags your tracked quest and lists active quests first within each group.
+- Review your inventory, stash and equipped gear under **Character**. **Gear for my level** uses your saved level, and gear cards compare pieces with what you have equipped in the same slot.
+- **Follow player** centers the map on Geralt's saved position and updates it when a new save loads.
+- In desktop browsers with folder access, including Chrome and Edge, follow the latest save or pick a specific one. Switch to **Manual marks only** to see your own marks without the save.
 - When part of a save cannot be read, the atlas says which part and why, and keeps your own marks.
 
 ### Progress marks and backup
 
-- Mark places as found and quests or objectives as done by hand, with the checkbox or `M`. Hide found pins with one switch.
-- Completion per region and for the whole game, by category.
-- Progress stays in this browser only. Export it to a file, and read it back in another browser; merging an old backup never lowers progress.
+- Mark places as found and quests or objectives as done with the checkbox or `M`. In **View**, hide found pins or, with a save, hide activities and quest starts missing from it.
+- Check overall completion on the world map. In a region, hover over or tap the **Completion** bar in **Filters** to see your progress by category.
+- Progress stays in this browser. Export it to a file to move it to another browser. When you merge a backup, the atlas keeps the higher save progress for each entry.
 
 ### Sharing links
 
-- The address holds the region, camera, selection, quest and floor, so reload and Back work, and every view is a link.
-- Copy-link buttons on places, quests, items and the current view.
+- Share a map link with the region, camera position, selected pin, quest or floor. Use Back to return to the previous selection.
+- Copy links to places, quests, items, monsters and the current map view.
 
 ### Keyboard
 
-- `/` or Ctrl+K search, `Esc` close, `F` filters, `Q` quest journal, `+` and `-` zoom, `N` and `Shift+N` step through the pins in view, `[` and `]` change floor, `M` mark found, `?` lists every shortcut.
+- Press `/` or `Ctrl+K` (`⌘K` on macOS) to search, `F` for filters, `Q` for the journal and `Esc` to close a view. Use `+` and `-` to zoom and `[` and `]` to change floors.
+- With the map focused, `N` and `Shift+N` step through visible pins and quest starts. Press `?` for the shortcut list.
 - Single-key shortcuts can be turned off in the shortcut list.
 
 ### Languages
@@ -95,19 +96,19 @@ From the world view to Velen, the quest Fools' Gold found by search, its objecti
 
 ### Phones
 
-- On a phone the panels become a bottom sheet over the map, with a tap for everything a pointer can hover.
+- In portrait, the panels slide up from the bottom. In landscape, they sit beside the map. Tap to open details such as item and Gwent cards.
 
 ### AI agents
 
-- The atlas exposes its controls to AI agents through UI SDK's agent bridge over WebMCP: in a browser that supports it, an agent can read the page and use every named control, the same ones a keyboard or screen-reader user has.
+- In browsers with WebMCP, UI SDK's agent bridge lets agents read the page and operate named controls. Actions such as clearing progress still require your confirmation.
 
 ### Pages for search engines
 
-- Each region, the bestiary entries and the items have their own address with a prerendered page, a canonical link and a sitemap, in each language. The address opens the map with that entry.
+- Regions, bestiary entries and items in the search index have their own pages in English and Russian, with canonical links and sitemaps. Item and monster links open the entry over the map.
 
 ### Guide links
 
-- Optional links from places and quests to the Witcher Wiki or Fextralife.
+- Open the **Guide** tab for regional information and links to items and monsters. You can also enable links from places and quests to the Witcher Wiki or Fextralife.
 
 ## Screenshots
 
@@ -163,7 +164,7 @@ The extractor writes `atlas.json` and, under `data/`, a coverage report, a manif
 
 `pnpm run deploy` builds, validates and publishes the site. The steps, the checks after a deployment and the deployment log are in [docs/release.md](docs/release.md).
 
-To refresh the README's media, run `node tools/readme-media.ts --base https://witcher3-map.antonylunev.workers.dev` before a deployment. It writes the screenshots, `demo.webm` and the animated `demo.webp` into `public/readme/`, which git ignores and the build copies into the site.
+To refresh the README media, install Chromium with `pnpm exec playwright install chromium`, then run `node tools/readme-media.ts --base https://witcher3-map.antonylunev.workers.dev` before deploying. The tool captures the version already live. It writes the screenshots, `demo.webm` and the animated `demo.webp` into `public/readme/`, which git ignores and the build copies into the site. On a fresh checkout, generate these files before deploying so the README links keep working.
 
 ### Documentation
 

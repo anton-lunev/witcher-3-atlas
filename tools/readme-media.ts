@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
@@ -320,17 +320,15 @@ async function demoWalk(page: Page, pace: number, cuts: Array<Cut> = []): Promis
   await pause(3500);
 }
 
-async function recordDemo(browser: Browser): Promise<void> {
+async function recordDemo(browser: Browser, directory: string): Promise<void> {
   const { context, page } = await newPage(browser, DESKTOP);
   await open(page, "/");
   await demoWalk(page, 0);
   await page.evaluate(() => localStorage.clear());
   await open(page, "/");
   const frames: Array<Frame> = [];
-  const video = join(out, "demo.webm");
-  rmSync(video, { force: true });
   await page.screencast.start({
-    path: video,
+    path: join(directory, "demo.webm"),
     size: DESKTOP,
     quality: 90,
     fps: 25,
@@ -344,11 +342,15 @@ async function recordDemo(browser: Browser): Promise<void> {
   await page.screencast.stop();
   await context.close();
   console.log(`demo.webm: ${frames.length} frames`);
-  await writePreview(frames, cuts);
+  await writePreview(frames, cuts, join(directory, "demo.webp"));
 }
 
 // Frames, timed in milliseconds, sampled at PREVIEW_FPS; a frame equal to the one before only lengthens that one's delay.
-async function writePreview(frames: ReadonlyArray<Frame>, cuts: ReadonlyArray<Cut>): Promise<void> {
+async function writePreview(
+  frames: ReadonlyArray<Frame>,
+  cuts: ReadonlyArray<Cut>,
+  file: string,
+): Promise<void> {
   const first = frames[0];
   const last = frames.at(-1);
   if (first === undefined || last === undefined) throw new Error("the demo recorded no frames");
@@ -377,25 +379,40 @@ async function writePreview(frames: ReadonlyArray<Frame>, cuts: ReadonlyArray<Cu
     delay.push(1000 / PREVIEW_FPS);
   }
   delay[delay.length - 1] = (delay.at(-1) ?? 0) + 2500;
-  const file = join(out, "demo.webp");
   for (const quality of [60, 45, 30]) {
     const webp = await sharp(stills, { join: { animated: true } })
       .webp({ quality, effort: 4, loop: 0, delay: delay.map(Math.round) })
       .toBuffer();
-    writeFileSync(file, webp);
     console.log(`demo.webp: ${stills.length} frames, quality ${quality}, ${webp.length} bytes`);
-    if (webp.length <= PREVIEW_BYTES) return;
+    if (webp.length <= PREVIEW_BYTES) {
+      writeFileSync(file, webp);
+      return;
+    }
   }
   throw new Error(`demo.webp is over ${PREVIEW_BYTES} bytes at every quality`);
 }
 
 // The map draws pins with WebGL; a GPU keeps the recording smooth, as in tools/perf/gl-shots.ts.
 const browser = await chromium.launch({
-  args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"],
+  args: [
+    "--enable-gpu",
+    "--ignore-gpu-blocklist",
+    ...(process.platform === "win32" ? ["--use-angle=d3d11"] : []),
+  ],
 });
 try {
   await takeShots(browser);
-  if (wanted("demo")) await recordDemo(browser);
+  if (wanted("demo")) {
+    // Keep the previous demo if recording fails or the preview exceeds the proxy limit.
+    const staging = mkdtempSync(join(out, ".demo-"));
+    try {
+      await recordDemo(browser, staging);
+      for (const name of ["demo.webm", "demo.webp"])
+        renameSync(join(staging, name), join(out, name));
+    } finally {
+      rmSync(staging, { recursive: true, force: true });
+    }
+  }
 } finally {
   await browser.close();
 }
