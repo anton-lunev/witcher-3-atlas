@@ -200,6 +200,7 @@ export function useRegionSearch(): {
   };
   const navigate = regionApi.useNavigate();
   const router = useRouter();
+  const region = regionApi.useParams({ select: (params) => params.region });
   // Every write spreads a new state object, a camera write too, so each key is selected alone.
   const historyState: RegionHistory = {
     startFloor: useRouterState({
@@ -224,6 +225,9 @@ export function useRegionSearch(): {
   const navigateSearch = (patch: Partial<RegionSearch>, options?: SearchWriteOptions) => {
     // The latest location includes earlier writes in this tick, before React sees them.
     const current = router.latestLocation;
+    // A late write, as the map's last camera while a followed link leaves the region, would turn
+    // the next page's address into this route's with no region.
+    if (current.pathname !== `/${region}`) return Promise.resolve();
     const next = parseRegionSearch({ ...current.search, ...oneSelection(patch) });
     const replace = options?.replace ?? false;
     return navigate({

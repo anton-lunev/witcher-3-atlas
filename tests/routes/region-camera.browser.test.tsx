@@ -40,3 +40,15 @@ test("a camera from Back still moves the map", async () => {
   await expect.poll(() => map.getView().getCenter()).toEqual([-40, 10]);
   expect(map.getView().getResolution()).toBe(0.25);
 });
+
+test("the map's last camera does not take the address of the page a link opened", async () => {
+  await openRegion("/fixture-land?x=30&y=30&res=0.5");
+  const map = regionMap();
+  history.pushState(history.state, "", "/items");
+  dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+  map.getView().setCenter([60, 40]);
+  map.renderSync();
+  // The write would land within the frame the map rendered in.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(location.pathname).toBe("/items");
+});
