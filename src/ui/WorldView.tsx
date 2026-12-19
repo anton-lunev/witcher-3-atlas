@@ -7,6 +7,8 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/react/hov
 import {
   type CSSProperties,
   type ReactNode,
+  type Ref,
+  type RefObject,
   useId,
   useLayoutEffect,
   useRef,
@@ -95,7 +97,7 @@ const LABEL_SHADOW = 8;
 const LABEL_MIN = 0.875;
 const GUTTER = 0.625;
 // Room below the stage for the bottom-left attribution (docs/ui.md sections 6.3 and 6.16).
-const ATTRIBUTION_ROOM = 2;
+const ATTRIBUTION_ROOM = 2.75;
 // The smallest touch target, in rem (docs/ui.md section 10).
 const TARGET = 2.75;
 // A label's width per px of type before it is measured: the game's font sets about 0.45 em a letter.
@@ -310,6 +312,49 @@ function useLabelWidths(): readonly [
   return [widths, measure];
 }
 
+// The CSS fit does not know the Other regions list, so after layout the painting and its hubs move
+// right just far enough that no hub or label lies under the list, within the right gutter.
+function useClearOfList(
+  list: RefObject<HTMLElement | null>,
+  stage: RefObject<HTMLElement | null>,
+  listed: boolean,
+): number {
+  // In rem, as the rest of the stage's geometry.
+  const [nudge, setNudge] = useState(0);
+  useLayoutEffect(() => {
+    const panel = list.current;
+    const frame = stage.current;
+    if (!listed || panel === null || frame === null) return undefined;
+    const clear = () =>
+      setNudge((current) => {
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const shift = current * rem;
+        const gutter = GUTTER * rem;
+        const box = panel.getBoundingClientRect();
+        const parts = [...frame.querySelectorAll("[data-hub], [data-hub] img, [data-label]")].map(
+          (part) => part.getBoundingClientRect(),
+        );
+        if (parts.length === 0) return current;
+        const beside = parts.filter((part) => part.top < box.bottom && part.bottom > box.top);
+        const need = Math.max(0, ...beside.map((part) => box.right + gutter - (part.left - shift)));
+        const room =
+          frame.getBoundingClientRect().right -
+          gutter -
+          Math.max(...parts.map((part) => part.right - shift));
+        const next = Math.max(0, Math.min(need, room));
+        return Math.abs(next - shift) < 0.5 ? current : next / rem;
+      });
+    clear();
+    const observer = new ResizeObserver(clear);
+    observer.observe(panel);
+    observer.observe(frame);
+    // A label grows with the stage's scale even where the window keeps its size.
+    for (const label of frame.querySelectorAll("[data-label]")) observer.observe(label);
+    return () => observer.disconnect();
+  }, [list, stage, listed]);
+  return listed ? nudge : 0;
+}
+
 export function WorldView(props: {
   readonly file: WorldViewFile;
   readonly regions: ReadonlyArray<Region>;
@@ -341,6 +386,9 @@ export function WorldView(props: {
   const others = places.filter(({ hub }) => hub === undefined);
   const hits = hitBoxes(shown);
   const stage = fit(shown, hits, file.backdrop.box, widths, !small);
+  const othersList = useRef<HTMLDivElement>(null);
+  const nudge = useClearOfList(othersList, frame, hydrated && !small && others.length > 0);
+  const layerLeft = nudge === 0 ? stage.left : `calc(${stage.left} + ${nudge}rem)`;
   const src = (art: WorldArt): string => `${import.meta.env.BASE_URL}${artFile(art.files, ratio)}`;
   const opened = shown.find(({ hub }) => hub.hub === card?.hub);
   const summary = useSummary(opened?.hub, completion);
@@ -373,6 +421,7 @@ export function WorldView(props: {
             <RegionList
               heading={t("home.otherRegions")}
               note={t("home.otherRegionsNote")}
+              ref={othersList}
               className="absolute top-18 left-0.5 z-20 max-h-w3-world-list max-w-84 overflow-y-auto p-2 w3-scroll w3-glass lg:left-13"
               items={others}
               completion={completion}
@@ -408,7 +457,7 @@ export function WorldView(props: {
               className="relative max-sm:overflow-clip"
               style={{ "--u": stage.u, "--h": stage.height, height: "var(--h)" }}
             >
-              <div className="absolute" style={{ left: stage.left, top: stage.top }}>
+              <div className="absolute" style={{ left: layerLeft, top: stage.top }}>
                 {/* Mirrored copies continue the painting past its edges, so no band shows beside or
                     above it (docs/ui.md section 6.16, Extension). */}
                 <div
@@ -446,7 +495,7 @@ export function WorldView(props: {
                 key={small ? "list" : "map"}
                 ref={measure}
                 className="absolute"
-                style={{ left: stage.left, top: stage.top }}
+                style={{ left: layerLeft, top: stage.top }}
               >
                 {shown.map((each) => (
                   <HubLink
@@ -781,12 +830,13 @@ function RegionList(props: {
   readonly className: string;
   readonly items: ReadonlyArray<WorldPlace>;
   readonly completion: WorldCompletion;
+  readonly ref?: Ref<HTMLDivElement>;
 }): ReactNode {
   const intent = useRegionIntent();
   const heading = useId();
   const tallies = props.completion.status === "ready" ? props.completion.tallies : undefined;
   return (
-    <div className={props.className}>
+    <div ref={props.ref} className={props.className}>
       <h2 id={heading} className={`${HINT_LABEL} ${props.note === undefined ? "mb-2.5" : ""}`}>
         {props.heading}
       </h2>

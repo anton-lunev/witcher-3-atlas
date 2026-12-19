@@ -1,12 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "../components/ui/button.tsx";
+import { Button as LinkButton } from "@ui-sdk/react/button";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { entryAtom, successOf, useDataAtom } from "../data/atlas-data.ts";
 import { seedAtom } from "../seo/page-atoms.ts";
 import { otherKeys, shortcuts } from "../shortcuts/registry.ts";
-import { HINT_LABEL, KEY_CAP, KEY_CAP_TEXT, PAGE_GUTTER, PAGE_HEADING } from "../ui/classes.ts";
+import { AUTHOR_URL, REPOSITORY_URL } from "../ui/Attribution.tsx";
+import {
+  DETAIL_LINK,
+  HINT_LABEL,
+  KEY_CAP,
+  KEY_CAP_TEXT,
+  PAGE_GUTTER,
+  PAGE_HEADING,
+} from "../ui/classes.ts";
 import { useHydrated } from "../ui/hydrated.ts";
 
 const SECTION_HEADING = "text-w3-title w3-type-header";
@@ -92,6 +101,27 @@ export function About(): ReactNode {
         <h3 id="about-credits" className={SECTION_HEADING}>
           {t("about.creditsHeading")}
         </h3>
+        <p className={TEXT}>
+          <Trans
+            i18nKey="about.madeBy"
+            components={{
+              author: (
+                <LinkButton
+                  render={<a href={AUTHOR_URL} target="_blank" rel="noopener noreferrer" />}
+                  className={DETAIL_LINK}
+                />
+              ),
+            }}
+          />
+        </p>
+        <p className={TEXT}>
+          <LinkButton
+            render={<a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" />}
+            className={DETAIL_LINK}
+          >
+            {t("about.source")}
+          </LinkButton>
+        </p>
         <p className={TEXT}>{t("about.credits")}</p>
       </section>
     </div>
