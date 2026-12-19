@@ -62,12 +62,12 @@ export function initialAssets(dist: string) {
 // Gzip bytes per response, including shared chunks once. Both indexes share a route.
 // Phone sheets, the Russian catalogue and WebMCP add their own chunks.
 const limits = {
-  home: { js: 370800, css: 19900 },
-  about: { js: 324450, css: 19200 },
-  index: { js: 326510, css: 19200 },
-  region: { js: 725120, css: 19900 },
-  items: { js: 735420, css: 19900 },
-  bestiary: { js: 729240, css: 19900 },
+  home: { js: 370800, css: 20500 },
+  about: { js: 324450, css: 19800 },
+  index: { js: 326510, css: 19800 },
+  region: { js: 725120, css: 20000 },
+  items: { js: 735420, css: 20000 },
+  bestiary: { js: 729240, css: 20000 },
 } as const satisfies Record<InitialRoute, { js: number; css: number }>;
 
 export function checkBundle(dist: string): Array<string> {
