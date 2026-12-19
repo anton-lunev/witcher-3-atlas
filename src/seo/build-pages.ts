@@ -6,16 +6,27 @@ import type {
   BestiaryEntry,
   BestiaryFile,
   ItemCatalogFile,
+  LegendFile,
   LootFile,
   RegionId,
   SearchFile,
   SearchItem,
+  SearchSpot,
   StringId,
   StringsFile,
 } from "../data/schema.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
-import { findSources, itemHome, regionTotals, totalOf } from "../items/sources.ts";
+import {
+  findSources,
+  itemHome,
+  regionTotals,
+  spotName,
+  totalOf,
+  type ItemSources,
+  type SourceHow,
+} from "../items/sources.ts";
+import { itemParam } from "../state/url.ts";
 import { dropsOf, entryName } from "../monsters/model.ts";
 import { lootIndex } from "../data/loot-contents.ts";
 import {
@@ -44,6 +55,7 @@ export interface SeoInputs {
   readonly bestiary: BestiaryFile;
   readonly catalog: ItemCatalogFile;
   readonly loot: LootFile | undefined;
+  readonly legend: LegendFile;
   // Per locale: the game strings, with the item and bestiary texts laid over them.
   readonly strings: Readonly<Record<Locale, StringsFile>>;
   // The languages whose pages the build publishes, which the alternates name.
@@ -473,6 +485,8 @@ interface EntryDetails {
   readonly image: string | undefined;
   // What the entry links to: its regions and the entries the data relates to it.
   readonly sections: ReadonlyArray<PageSection>;
+  // Shown above them: the summary the description gives, where the dialog has none of its own.
+  readonly intro?: ReadonlyArray<string>;
 }
 
 const byText = (links: ReadonlyArray<PageLink>, lang: Locale): Array<PageLink> =>
@@ -597,7 +611,7 @@ function entityPage(inputs: SeoInputs, address: EntityAddress, details: EntryDet
     body: {
       kind: "entry",
       heading: t("seo.entry.more", { name: details.name }),
-      intro: [],
+      intro: [...(details.intro ?? [])],
       facts: [],
       sections,
       breadcrumbs: crumbs,
@@ -757,7 +771,9 @@ export function itemPage(inputs: SeoInputs, item: SearchItem, lang: Locale): Seo
     description: description(),
     region: home === undefined ? undefined : inputs.search.regions[home],
     image: item.icon,
+    intro: [description()],
     sections: [
+      ...placeSections(inputs, found, lang),
       ...section(
         t("seo.entry.regions"),
         regions.flatMap((region) => regionLink(inputs, lang, region.id) ?? []),
@@ -770,8 +786,87 @@ export function itemPage(inputs: SeoInputs, item: SearchItem, lang: Locale): Seo
         relatedItems(inputs, item, lang).filter(
           (link) => ![...craftedBy, ...crafts].some((each) => each.href === link.href),
         ),
-      ),
+      ).map((related) => ({ ...related, repeated: true as const })),
     ],
+  });
+}
+
+// Literal keys, so the translation checks see each one used.
+function howText(t: TFunction, how: SourceHow, place: string): string {
+  switch (how) {
+    case "sold":
+      return t("seo.item.how.sold", { place });
+    case "found":
+      return t("seo.item.how.found", { place });
+    case "picked":
+      return t("seo.item.how.picked", { place });
+    case "may":
+      return t("seo.item.how.may", { place });
+    case "won":
+      return t("seo.item.how.won", { place });
+    case "random":
+      return t("seo.item.how.random", { place });
+  }
+}
+
+// The map at the spot, with the item's places drawn, as a search result opens it.
+const SPOT_RESOLUTION = 0.5;
+function spotHref(
+  inputs: SeoInputs,
+  lang: Locale,
+  region: string,
+  spot: SearchSpot,
+  item: StringId,
+) {
+  const query = new URLSearchParams({ sel: spot.sel });
+  if (spot.floor !== undefined) query.set("floor", spot.floor);
+  if (spot.x !== undefined && spot.y !== undefined) {
+    query.set("x", `${spot.x}`);
+    query.set("y", `${spot.y}`);
+    query.set("res", `${SPOT_RESOLUTION}`);
+  }
+  const param = itemParam(item);
+  if (param !== undefined) query.set("item", `${param}`);
+  return `${localePath(lang, `/${region}`, inputs.site)}?${query}`;
+}
+
+// Each region's places that give the item, named as search names them. A few, not every chest of a
+// common one: the map shows them all.
+const PLACES_MAX = 24;
+function placeSections(inputs: SeoInputs, found: ItemSources, lang: Locale): Array<PageSection> {
+  const t = i18next.getFixedT(lang);
+  const strings = inputs.strings[lang];
+  const byRegion = new Map<number, Array<PageLink>>();
+  for (const { spot, how } of found.sources) {
+    const id = inputs.search.regions[spot.region];
+    if (id === undefined) continue;
+    const place = spotName(spot, strings, inputs.legend, t);
+    const near = name(strings, spot.near);
+    const text = howText(t, how, near === undefined ? place : t("seo.item.near", { place, near }));
+    const links = byRegion.get(spot.region) ?? [];
+    links.push({ href: spotHref(inputs, lang, id, spot, found.name), text });
+    byRegion.set(spot.region, links);
+  }
+  return [...byRegion].flatMap(([at, all]) => {
+    const region = inputs.entry.regions.find((each) => each.id === inputs.search.regions[at]);
+    if (region === undefined) return [];
+    const links = byText(all, lang);
+    const heading = t("seo.item.placesIn", { region: seoRegionName(region, strings, lang) });
+    const shown = links.slice(0, PLACES_MAX);
+    return [
+      {
+        heading,
+        links: shown,
+        ...(shown.length === links.length
+          ? {}
+          : {
+              text: t("seo.item.placesAll", {
+                count: links.length,
+                number: formatNumber(links.length, lang),
+              }),
+            }),
+      },
+    ];
   });
 }
 

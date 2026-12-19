@@ -782,46 +782,56 @@ test("an agent can distinguish two entries with the same name in one index secti
   expect(expectNames().filter((name) => name.includes("Fixture Wolf"))).toHaveLength(2);
 });
 
-test("an agent follows a link under an item's entry to its region", async () => {
-  const path = "/items/fixture-sword";
-  const heading = fill(en.seo.entry.more, { name: "Fixture Sword" });
-  serve({
-    ...CATALOG_FILES,
-    [headShardUrl("/", { lang: "en", type: "items", slug: "fixture-sword" })]: {
-      "fixture-sword": {
-        path,
-        map: "fixture-land",
-        head: { title: "Sword", description: "Sword", lang: "en", alternates: [], jsonLd: [] },
-        body: {
-          kind: "entry",
-          heading,
-          intro: [],
-          facts: [],
-          sections: [
-            { heading: "Regions", links: [{ href: "/fixture-land", text: "Fixture Land" }] },
-          ],
-          breadcrumbs: [
-            { href: "/", text: "The Witcher 3 Atlas" },
-            { href: "/items", text: "Items" },
-            { href: path, text: "Fixture Sword" },
-          ],
+test.for(["region", "trail"] as const)(
+  "an agent follows the %s link under an item's entry without reloading the app",
+  async (which) => {
+    const path = "/items/fixture-sword";
+    const heading = fill(en.seo.entry.more, { name: "Fixture Sword" });
+    serve({
+      ...CATALOG_FILES,
+      "/pages/items.json": seoPage("/items", "index", "Items"),
+      [headShardUrl("/", { lang: "en", type: "items", slug: "fixture-sword" })]: {
+        "fixture-sword": {
+          path,
+          map: "fixture-land",
+          head: { title: "Sword", description: "Sword", lang: "en", alternates: [], jsonLd: [] },
+          body: {
+            kind: "entry",
+            heading,
+            intro: [],
+            facts: [],
+            sections: [
+              { heading: "Regions", links: [{ href: "/fixture-land", text: "Fixture Land" }] },
+            ],
+            breadcrumbs: [
+              { href: "/", text: "The Witcher 3 Atlas" },
+              { href: "/items", text: "Items" },
+              { href: path, text: "Fixture Sword" },
+            ],
+          },
         },
       },
-    },
-  });
-  await openApp(`/fixture-land?entity=items/fixture-sword`);
-  const region = fill(en.seo.followSection, {
-    text: "Fixture Land",
-    section: "Regions",
-    scope: heading,
-  });
-  await expect.element(page.getByRole("link", { name: region })).toBeVisible();
-  const items = fill(en.seo.follow, { text: "Items", scope: heading });
-  expectNames(region, items);
-  await press(region);
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.poll(() => location.pathname).toBe("/fixture-land");
-});
+    });
+    await openApp(`/fixture-land?entity=items/fixture-sword`);
+    const region = fill(en.seo.followSection, {
+      text: "Fixture Land",
+      section: "Regions",
+      scope: heading,
+    });
+    await expect.element(page.getByRole("link", { name: region })).toBeVisible();
+    const items = fill(en.seo.follow, { text: "Items", scope: heading });
+    expectNames(region, items);
+    // A full page load would lose this, and in a test take the runner's frame with it.
+    const kept = Symbol.for("atlas.test.kept");
+    Object.assign(window, { [kept]: true });
+    await press(which === "region" ? region : items);
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    await expect
+      .poll(() => location.pathname)
+      .toBe(which === "region" ? "/fixture-land" : "/items");
+    expect(Reflect.get(window, kept)).toBe(true);
+  },
+);
 
 test("an agent reads an item's entry over the map and closes it, each name once", async () => {
   serve(CATALOG_FILES);

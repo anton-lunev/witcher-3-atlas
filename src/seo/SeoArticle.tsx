@@ -12,7 +12,7 @@ import {
 import { siteAtom } from "./page-atoms.ts";
 import { parseEntityPath } from "./site.ts";
 import { Button } from "@ui-sdk/react/button";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n/numbers.ts";
 import { distinctMonsterNames } from "../monsters/model.ts";
@@ -47,6 +47,19 @@ export function SeoArticle(props: {
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const { body } = props;
+  // A plain click follows in the app; a modified one keeps the browser's own (new tab, download).
+  const follow = (href: string) => (event: MouseEvent<HTMLElement>) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey
+    )
+      return;
+    if (props.onFollow?.(href, event.currentTarget)) event.preventDefault();
+  };
   const Heading = props.headingLevel === 2 ? "h2" : "h1";
   const Sub = props.headingLevel === 2 ? "h3" : "h2";
   const scope = body.heading;
@@ -78,7 +91,9 @@ export function SeoArticle(props: {
                 ) : (
                   <Button
                     className={NAV_LINK}
+                    {...onIntent(() => prepare(crumb.href))}
                     render={<a href={crumb.href} />}
+                    onClick={follow(crumb.href)}
                     aria-label={t("seo.follow", { text: crumb.text, scope })}
                   >
                     {crumb.text}
@@ -124,18 +139,7 @@ export function SeoArticle(props: {
                     className={NAV_LINK}
                     {...onIntent(() => prepare(link.href))}
                     render={<a href={link.href} />}
-                    onClick={(event) => {
-                      if (
-                        event.defaultPrevented ||
-                        event.button !== 0 ||
-                        event.metaKey ||
-                        event.ctrlKey ||
-                        event.altKey ||
-                        event.shiftKey
-                      )
-                        return;
-                      if (props.onFollow?.(link.href, event.currentTarget)) event.preventDefault();
-                    }}
+                    onClick={follow(link.href)}
                     aria-label={t("seo.followSection", {
                       text: names[at] ?? link.text,
                       section: section.heading,

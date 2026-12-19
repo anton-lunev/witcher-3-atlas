@@ -1213,7 +1213,19 @@
       "description": "Where to find {{name}} in The Witcher 3: {{category}}{{level}}. {{where}}, with every place on the interactive map.",
       "level_part": ", level {{level}}",
       "noMapTitle": "{{name}} – item",
-      "noMap": "{{name}} in The Witcher 3: Wild Hunt. The atlas has no mapped sources for this item."
+      "noMap": "{{name}} in The Witcher 3: Wild Hunt. The atlas has no mapped sources for this item.",
+      "placesIn": "Where to find it in {{region}}",
+      "placesAll_one": "{{number}} place in all; the map shows it.",
+      "placesAll_other": "{{number}} places in all; the map shows every one.",
+      "near": "{{place}} near {{near}}",
+      "how": {
+        "sold": "Sold by {{place}}",
+        "found": "In {{place}}",
+        "picked": "Picked from {{place}}",
+        "may": "May be in {{place}}",
+        "won": "Won from {{place}}",
+        "random": "May be won from {{place}}"
+      }
     },
     "count": {
       "places_one": "{{number}} place",

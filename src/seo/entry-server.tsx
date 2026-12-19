@@ -25,6 +25,7 @@ import {
   BestiaryFile,
   ItemCatalogFile,
   LocaleTag,
+  LegendFile,
   LootFile,
   RegionId,
   SearchFile,
@@ -152,6 +153,7 @@ export async function loadInputs(
       bestiary,
       catalog: decode(ItemCatalogFile, read(entry.itemCatalog)),
       loot: entry.loot === undefined ? undefined : decode(LootFile, read(entry.loot)),
+      legend: decode(LegendFile, read(entry.legend)),
       strings,
       languages,
       slugs: {

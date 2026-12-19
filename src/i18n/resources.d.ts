@@ -1245,9 +1245,21 @@ export default interface Resources {
       "item": {
         "description": "Where to find {{name}} in The Witcher 3: {{category}}{{level}}. {{where}}, with every place on the interactive map.",
         "descriptionNoCategory": "Where to find {{name}} in The Witcher 3. {{where}}, with every place on the interactive map.",
+        "how": {
+          "found": "In {{place}}",
+          "may": "May be in {{place}}",
+          "picked": "Picked from {{place}}",
+          "random": "May be won from {{place}}",
+          "sold": "Sold by {{place}}",
+          "won": "Won from {{place}}"
+        },
         "level_part": ", level {{level}}",
+        "near": "{{place}} near {{near}}",
         "noMap": "{{name}} in The Witcher 3: Wild Hunt. The atlas has no mapped sources for this item.",
         "noMapTitle": "{{name}} – item",
+        "placesAll_one": "{{number}} place in all; the map shows it.",
+        "placesAll_other": "{{number}} places in all; the map shows every one.",
+        "placesIn": "Where to find it in {{region}}",
         "title": "{{name}} – where to find"
       },
       "monster": {

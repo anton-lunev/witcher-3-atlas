@@ -47,6 +47,7 @@ export function headTags(page: Pick<SeoPage, "path" | "head">, origin: string): 
   return [
     `<title>${escapeHtml(head.title)}</title>`,
     `<meta name="description" content="${escapeHtml(head.description)}" />`,
+    ...(head.noindex === true ? [`<meta name="robots" content="noindex" />`] : []),
     `<link rel="canonical" href="${escapeHtml(url)}" />`,
     ...head.alternates.map(
       (alt) =>

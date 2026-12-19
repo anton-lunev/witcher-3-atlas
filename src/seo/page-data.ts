@@ -14,6 +14,8 @@ export const PageSection = Schema.Struct({
   links: Schema.Array(PageLink),
   // Names without a page of their own yet, listed as text.
   names: Schema.optional(Schema.Array(Schema.String)),
+  // Links many pages repeat, as related items: not the page's own words (tools/thin-pages.ts).
+  repeated: Schema.optional(Schema.Literal(true)),
 });
 export type PageSection = typeof PageSection.Type;
 
@@ -25,6 +27,8 @@ export const PageHead = Schema.Struct({
   image: Schema.optional(Schema.String),
   // Given for a share image made for the page, which gets the large card.
   imageSize: Schema.optional(Schema.Struct({ width: Schema.Int, height: Schema.Int })),
+  // Too little of its own to index (tools/thin-pages.ts): kept for readers, out of the sitemap.
+  noindex: Schema.optional(Schema.Literal(true)),
   jsonLd: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
 });
 export type PageHead = typeof PageHead.Type;

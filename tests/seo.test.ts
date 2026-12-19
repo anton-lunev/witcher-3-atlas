@@ -36,6 +36,7 @@ import { EMPTY_BOOK, aliasesOf, assignSlugs, slugOf } from "../src/seo/slugs.ts"
 import { createWorker, entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
 import { runExtract } from "../tools/extract/run.ts";
 import { writeShareImages } from "../tools/share-images.ts";
+import { ownWords, THIN_WORDS, unindexed } from "../tools/thin-pages.ts";
 import { checkPublished } from "../tools/validate-seo.ts";
 import { emptyDir, fixtureGame, readJson } from "./extraction/helpers.ts";
 
@@ -649,6 +650,44 @@ describe("prerendered pages", () => {
       (section) => section.links,
     );
     expect(links?.map((link) => link.text)).toContain("Unknown monster");
+  });
+
+  test("item pages name each place with a link to its pin, and thin ones leave the index", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const root = inputs.search.items.find((item) => item.nameStringId === "9000700")!;
+    const page = itemPage(inputs, root, "en");
+    const places = page.body?.sections.find(
+      (section) => section.heading === "Where to find it in Fixture Land",
+    );
+    expect(places?.links.length).toBeGreaterThan(0);
+    for (const link of places?.links ?? []) {
+      const url = new URL(link.href, origin);
+      expect(url.pathname).toBe("/fixture-land");
+      expect(url.searchParams.get("sel")).toMatch(/^fixture-land\//u);
+      expect(url.searchParams.get("item")).toBe("9000700");
+      expect(link.text).toMatch(/^(?:Sold by|In|Picked from|May be in) /u);
+    }
+    expect(page.body?.intro).toEqual([page.head.description]);
+    // Fallback names come in the page's language, whichever the interface last loaded.
+    const russian = itemPage(inputs, root, "ru").body?.sections ?? [];
+    for (const link of russian.flatMap((section) => section.links))
+      if (link.href.includes("?")) expect(link.text).not.toMatch(/^(?:Sold|In|Picked|May) /u);
+
+    const renderer = await entryRenderer("en", DEFAULT_SITE, inputs.slugs);
+    try {
+      const sword = entityPages(inputs).find((each) => each.path === "/items/fixture-sword")!;
+      const entry = await renderer.render(sword);
+      // The item's card, as its row's hover card shows it.
+      expect(entry).toContain("Price");
+      const words = ownWords(sword, entry);
+      expect(words).toBeGreaterThan(0);
+      expect(ownWords(sword, `${entry}${" word".repeat(THIN_WORDS)}`)).toBe(words + THIN_WORDS);
+      const hidden = unindexed(sword);
+      expect(headTags(hidden, origin)).toContain('<meta name="robots" content="noindex" />');
+      expect(headTags(sword, origin)).not.toContain("noindex");
+    } finally {
+      renderer.dispose();
+    }
   });
 
   test("server dialogs use pinned slugs when removed entries still own the short names", async () => {

@@ -2,6 +2,7 @@ import { catalogFeature, containerSymbol, containerTitle, featureId } from "../d
 import type { HerbRows } from "../data/catalog.ts";
 import { pinTypeLabel, plainGameText, textOf } from "../data/names.ts";
 import { Schema } from "effect";
+import type { TFunction } from "i18next";
 import { memoize } from "effect/Function";
 import { firstBy } from "../data/by-id.ts";
 import {
@@ -254,11 +255,12 @@ export function spotName(
   spot: SearchSpot,
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
+  t?: TFunction,
 ): string {
-  if (spot._tag === "Container") return containerTitle(spot.kind, spot.name, strings);
+  if (spot._tag === "Container") return containerTitle(spot.kind, spot.name, strings, t);
   const own = textOf(strings, spot.name);
   if (own !== undefined) return plainGameText(own);
-  return spot._tag === "Herb" ? spot.item : pinTypeLabel(spot.pinType, strings, legend);
+  return spot._tag === "Herb" ? spot.item : pinTypeLabel(spot.pinType, strings, legend, t);
 }
 
 // The last answer while every argument is the same object, so the map's layer keeps its pins.

@@ -36,6 +36,7 @@ import { h1Count, pageFile, writeRoutePages } from "./route-pages.ts";
 import { readJson } from "./read-json.ts";
 import { writeShareImages } from "./share-images.ts";
 import { lastmods, pageText, readLastmod } from "./lastmod.ts";
+import { ownWords, THIN_WORDS, unindexed } from "./thin-pages.ts";
 
 // The server bundle's API (src/seo/entry-server.tsx), as built by `vite build --ssr`.
 type ServerEntry = typeof import("../src/seo/entry-server.tsx");
@@ -297,15 +298,20 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const shardFile = (lang: Locale, type: EntityType, slug: string) =>
     `pages/${lang}/${type}/${shardOf(slug, type)}`;
   const statics: Array<{ readonly path: string; readonly record: EntryRecord }> = [];
+  const unlisted = new Set<string>();
   const renderStarted = performance.now();
   for (const lang of inputs.languages) {
     const renderer = await server.entryRenderer(lang, site, inputs.slugs);
     try {
-      for (const page of entities) {
-        const address = parseEntityPath(page.path, site);
-        if (address === undefined) throw new Error(`Invalid entity path ${page.path}`);
+      for (const rendered of entities) {
+        const address = parseEntityPath(rendered.path, site);
+        if (address === undefined) throw new Error(`Invalid entity path ${rendered.path}`);
         if (address.lang !== lang) continue;
-        const record: EntryRecord = { page, entry: await renderer.render(page) };
+        const entry = await renderer.render(rendered);
+        const thin = address.type === "items" && ownWords(rendered, entry) < THIN_WORDS;
+        const page = thin ? unindexed(rendered) : rendered;
+        if (thin) unlisted.add(page.path);
+        const record: EntryRecord = { page, entry };
         dates.set(page.path, dated.stamp(page.path, JSON.stringify(page) + pageText(record.entry)));
         const file = shardFile(lang, address.type, address.slug);
         put(heads, file, address.slug, page);
@@ -378,7 +384,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
         `${lang}-${type}`,
         entities.filter((page) => {
           const address = parseEntityPath(page.path, site);
-          return address?.lang === lang && address.type === type;
+          return address?.lang === lang && address.type === type && !unlisted.has(page.path);
         }),
       ]);
   for (const [name, pages] of scopes)
@@ -417,6 +423,9 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     `${hubs.length} hubs, ${entities.length} entries (${statics.length} as files) in ${heads.size} shards, rendered in ${Math.round(renderMs / 1000)} s; build ${build}; ${Math.round((performance.now() - started) / 1000)} s in all`,
   );
   console.log(`${dated.changed().length} pages new or changed since the last build`);
+  console.log(
+    `${unlisted.size} item pages under ${THIN_WORDS} words of their own: noindex, not in the sitemap`,
+  );
   console.log(
     `Published: ${localePath("en", "/", site)} English, ${types.join(", ") || "no"} entries`,
   );
