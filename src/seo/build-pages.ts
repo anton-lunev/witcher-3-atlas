@@ -18,7 +18,14 @@ import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { findSources, itemHome, regionTotals, totalOf } from "../items/sources.ts";
 import { dropsOf, entryName } from "../monsters/model.ts";
 import { lootIndex } from "../data/loot-contents.ts";
-import type { PageBody, PageLink, PageSection, SeoPage } from "./page-data.ts";
+import {
+  shareImage,
+  WORLD_SHARE,
+  type PageBody,
+  type PageLink,
+  type PageSection,
+  type SeoPage,
+} from "./page-data.ts";
 import {
   entityPath,
   FALLBACK_REGION,
@@ -176,6 +183,15 @@ const behind = (inputs: SeoInputs, region: string | undefined): string | undefin
     ? FALLBACK_REGION
     : inputs.entry.regions[0]?.id);
 
+// A region's hub shows its own map; the others the world map, or the first region without one.
+function shareOf(inputs: SeoInputs, route: string) {
+  const { regions, worldView } = inputs.entry;
+  const region =
+    regions.find((each) => `/${each.id}` === route) ??
+    (worldView === undefined ? regions[0] : undefined);
+  return shareImage(region?.id ?? WORLD_SHARE);
+}
+
 function hubPage(
   inputs: SeoInputs,
   lang: Locale,
@@ -196,6 +212,7 @@ function hubPage(
       description: clip(description),
       lang,
       alternates: alternates(inputs, route),
+      ...shareOf(inputs, route),
       jsonLd,
     },
     ...(body === undefined ? {} : { body: { ...body, breadcrumbs } }),
@@ -317,6 +334,7 @@ export function homePage(inputs: SeoInputs, lang: Locale): SeoPage {
       description: clip(t("seo.home.description")),
       lang,
       alternates: alternates(inputs, "/"),
+      ...shareOf(inputs, "/"),
       jsonLd: [website, webPage(inputs, lang, title, path)],
     },
     body: {

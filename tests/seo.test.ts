@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { Schema } from "effect";
-import { RegionId } from "../src/data/schema.ts";
+import sharp from "sharp";
+import { RegionId, WorldViewFile } from "../src/data/schema.ts";
 import { homePage, indexPage, itemPage, monsterPage, regionPage } from "../src/seo/build-pages.ts";
 import {
   entityPages,
@@ -14,7 +15,13 @@ import {
   trackRequest,
 } from "../src/seo/entry-server.tsx";
 import type { EntryRecord } from "../src/seo/page-data.ts";
-import { documentHtml, FRAME_SLOTS, fillFrame, siteOrigin } from "../src/seo/page-html.ts";
+import {
+  documentHtml,
+  FRAME_SLOTS,
+  fillFrame,
+  headTags,
+  siteOrigin,
+} from "../src/seo/page-html.ts";
 import { SHARDS, entryShardUrl, framesUrl, shardOf, siteUrl } from "../src/seo/shards.ts";
 import {
   DEFAULT_SITE,
@@ -28,6 +35,7 @@ import {
 import { EMPTY_BOOK, aliasesOf, assignSlugs, slugOf } from "../src/seo/slugs.ts";
 import { createWorker, entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
 import { runExtract } from "../tools/extract/run.ts";
+import { writeShareImages } from "../tools/share-images.ts";
 import { checkPublished } from "../tools/validate-seo.ts";
 import { emptyDir, fixtureGame, readJson } from "./extraction/helpers.ts";
 
@@ -576,6 +584,42 @@ describe("prerendered pages", () => {
     const fixture = regionPage(inputs, inputs.entry.regions[0]!.id, "en");
     expect(fixture.body?.heading).toBe("Fixture Land map");
     expect(fixture.head.title).toBe("Fixture Land Map – Witcher 3 Interactive Map");
+  });
+
+  test("hubs share a large image of their map; entries keep the small card", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const hubs = hubPages(inputs, read).map((hub) => hub.page);
+    const imageOf = (path: string) => hubs.find((page) => page.path === path)?.head.image;
+    expect(imageOf("/")).toBe("og/world.png");
+    expect(imageOf("/ru/bestiary")).toBe("og/world.png");
+    expect(imageOf("/fixture-land")).toBe("og/fixture-land.png");
+    const head = headTags(
+      hubs.find((page) => page.path === "/fixture-land")!,
+      origin,
+    );
+    expect(head).toContain(`<meta property="og:image" content="${origin}/og/fixture-land.png" />`);
+    expect(head).toContain('<meta property="og:image:width" content="1200" />');
+    expect(head).toContain('<meta property="og:image:height" content="630" />');
+    expect(head).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    const wolf = entityPages(inputs).find((page) => page.path === "/bestiary/fixture-wolf")!;
+    expect(headTags(wolf, origin)).toContain('<meta name="twitter:card" content="summary" />');
+
+    const target = emptyDir();
+    const world = Schema.decodeUnknownSync(WorldViewFile)(read(inputs.entry.worldView!));
+    const images = new Set(hubs.flatMap((page) => page.head.image ?? []));
+    await writeShareImages(out, target, inputs.entry, world, images);
+    for (const image of images) {
+      const { width, height, format } = await sharp(join(target, image)).metadata();
+      expect({ image, width, height, format }).toEqual({
+        image,
+        width: 1200,
+        height: 630,
+        format: "png",
+      });
+    }
+    // The fixture map's land, not only the fill behind missing tiles.
+    const { channels } = await sharp(join(target, "og/fixture-land.png")).stats();
+    expect(channels.some((channel) => channel.max - channel.min > 32)).toBe(true);
   });
 
   test("item and monster metadata match the dialog names and map counts", async () => {

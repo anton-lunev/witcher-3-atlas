@@ -4,7 +4,7 @@ import { dirname, join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Schema } from "effect";
-import { RegionManifest, type WorldViewFile } from "../src/data/schema.ts";
+import { RegionManifest, WorldViewFile } from "../src/data/schema.ts";
 import type { Locale } from "../src/i18n/locales.ts";
 import type { EntryRecord, EntryShard, HeadShard, SeoPage } from "../src/seo/page-data.ts";
 import {
@@ -34,6 +34,7 @@ import { entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts
 import { initialAssets, type InitialRoute } from "./initial-assets.ts";
 import { h1Count, pageFile, writeRoutePages } from "./route-pages.ts";
 import { readJson } from "./read-json.ts";
+import { writeShareImages } from "./share-images.ts";
 
 // The server bundle's API (src/seo/entry-server.tsx), as built by `vite build --ssr`.
 type ServerEntry = typeof import("../src/seo/entry-server.tsx");
@@ -169,7 +170,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   if (site.englishPrefix)
     for (const file of readdirSync(dist))
       if (file.endsWith(".html")) rmSync(join(dist, file), { force: true });
-  for (const stale of ["pages", "404.html", "_redirects", ...ENTITY_TYPES, "ru", "en"])
+  for (const stale of ["pages", "og", "404.html", "_redirects", ...ENTITY_TYPES, "ru", "en"])
     rmSync(join(dist, stale), { recursive: true, force: true });
   // The build's id, for the Worker's edge copies: any change to what it serves retires them.
   const hash = createHash("sha256").update(origin).update(JSON.stringify(site));
@@ -205,6 +206,19 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     emit(pageFile(hub.page.path), html);
     emit(`pages${hub.page.path === "/" ? "/index" : hub.page.path}.json`, JSON.stringify(hub.page));
   }
+
+  const { worldView } = inputs.entry;
+  await writeShareImages(
+    dist,
+    dist,
+    inputs.entry,
+    worldView === undefined ? undefined : Schema.decodeUnknownSync(WorldViewFile)(read(worldView)),
+    new Set(
+      hubs.flatMap(({ page: { head } }) =>
+        head.imageSize === undefined || head.image === undefined ? [] : [head.image],
+      ),
+    ),
+  );
 
   // Each language's frames: the app behind an open entry, over each region's map.
   const notFound = new Map<Locale, string>();

@@ -23,9 +23,16 @@ export const PageHead = Schema.Struct({
   lang: PageLocale,
   alternates: Schema.Array(Schema.Struct({ lang: PageLocale, path: Schema.String })),
   image: Schema.optional(Schema.String),
+  // Given for a share image made for the page, which gets the large card.
+  imageSize: Schema.optional(Schema.Struct({ width: Schema.Int, height: Schema.Int })),
   jsonLd: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
 });
 export type PageHead = typeof PageHead.Type;
+
+// The hubs' share images, written by tools/share-images.ts: the size the large card asks for.
+export const SHARE_IMAGE = { width: 1200, height: 630 } as const;
+export const WORLD_SHARE = "world";
+export const shareImage = (key: string) => ({ image: `og/${key}.png`, imageSize: SHARE_IMAGE });
 
 export const PageBody = Schema.Struct({
   kind: Schema.Literals(["home", "region", "index", "entry"]),
