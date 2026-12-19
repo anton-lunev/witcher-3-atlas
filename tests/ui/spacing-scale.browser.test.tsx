@@ -1,6 +1,7 @@
 /// <reference types="@vitest/browser-playwright" />
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
+import { loadLocaleFont } from "../../src/fonts.ts";
 import i18n from "../../src/i18n/i18n.ts";
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
@@ -27,6 +28,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   restoreUrl();
+  document.documentElement.lang = "en";
   if (i18n.language !== "en") await i18n.changeLanguage("en");
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
 });
@@ -693,6 +695,8 @@ for (const [width, height, size] of [
         await atRest(page.getByRole("dialog", { name: en.layout.panels }).element());
       }
       const labels = locale === "ru" ? ru : en;
+      await loadLocaleFont(locale);
+      document.documentElement.lang = locale;
       await i18n.changeLanguage(locale);
       const view = page.getByRole("button", { name: labels.filters.viewOptions, exact: true });
       const actions = page.getByRole("button", { name: labels.filters.actions, exact: true });
@@ -717,6 +721,7 @@ for (const [width, height, size] of [
       near(box(top).height, size, "top row");
       const invite = page.getByRole("group", { name: labels.save.invite.title }).element();
       near(box(invite).top - box(top).bottom, 6, "top row to invitation");
+      near(box(invite).height, size === 44 ? 146.78 : 74, "invitation height");
       near(box(invite).left, box(top).left, "invitation start");
       near(box(invite).right, box(top).right, "invitation end");
       expect(invite.scrollWidth).toBeLessThanOrEqual(invite.clientWidth);

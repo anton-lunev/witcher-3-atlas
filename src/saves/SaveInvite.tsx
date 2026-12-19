@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { AsyncResult } from "effect/reactivity";
 import { HardDriveDownloadIcon, XIcon } from "lucide-react";
@@ -12,80 +12,119 @@ import { saveSourceAtom } from "./save-store.ts";
 import type { PickedSave } from "./SaveInviteWorker.tsx";
 import { loadSaveUi, useSaveUi } from "./use-save-ui.ts";
 
-// "Fill this in from your game", under the Completion row while no save is linked (docs/ui.md
-// 6.24). The pickers need the click's user activation, so the folder or the file is picked here
-// and handed to the save code, which loads only then.
 export function SaveInvite(): ReactNode {
-  const { t } = useTranslation();
   const source = useAtomValue(saveSourceAtom);
-  const [dismissed, setDismissed] = useAtom(saveInviteDismissedAtom);
-  const [picked, setPicked] = useState<PickedSave>();
-  const saveUi = useSaveUi(picked !== undefined);
-  const title = useId();
-  // While the store is read, a visitor with a save would see the invitation flash.
+  const dismissed = useAtomValue(saveInviteDismissedAtom);
+  // Wait for IndexedDB so a returning visitor never sees the invitation flash.
   if (dismissed || !AsyncResult.isSuccess(source) || source.value !== undefined) return null;
+  return <Invitation />;
+}
+
+function Invitation(): ReactNode {
+  const { t } = useTranslation();
+  const setDismissed = useAtomSet(saveInviteDismissedAtom);
+  const [picked, setPicked] = useState<PickedSave>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<"folderDenied" | "notSave" | "loadFailed">();
+  const saveUi = useSaveUi(picked !== undefined);
+  const failure = {
+    notSave: t("save.notSave"),
+    folderDenied: t("save.folderDenied"),
+    loadFailed: t("save.loadFailed"),
+  };
+  const title = useId();
   const picker = globalThis.showDirectoryPicker;
   const linkLabel = t("save.invite.linkLabel");
+  const linkClass = `${PRIMARY_ACTION} lg:px-1.5 lg:tracking-tight`;
+  async function read(pick: PickedSave) {
+    setBusy(true);
+    setError(undefined);
+    setPicked(undefined);
+    try {
+      await loadSaveUi();
+      setPicked(pick);
+    } catch {
+      setError("loadFailed");
+      setBusy(false);
+    }
+  }
   return (
     <div
       role="group"
       aria-labelledby={title}
-      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 border border-w3-frame bg-w3-list-band ps-3.25 pe-1 pt-1 pb-2 w3-type-counter"
+      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 border border-w3-frame bg-w3-list-band ps-3.25 pe-1 pt-1 pb-2 w3-type-counter lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
     >
-      <HardDriveDownloadIcon aria-hidden="true" className="size-4 shrink-0 text-w3-title" />
-      <p id={title} className="pt-px text-w3-title">
+      <HardDriveDownloadIcon aria-hidden="true" className="size-4 text-w3-title" />
+      <p
+        id={title}
+        className="pt-px text-w3-title lg:tracking-tight lg:max-2xl:[&:lang(ru)]:text-base"
+      >
         {t("save.invite.title")}
       </p>
-      <Button
-        variant="header"
-        className="size-10 pointer-coarse:size-11"
-        aria-label={t("save.invite.dismiss")}
-        onClick={() => setDismissed(true)}
-      >
-        <XIcon aria-hidden="true" className="size-4" />
-      </Button>
-      <div className="col-span-2 col-start-2 grid justify-items-start gap-2 pe-1.75">
-        <p className="text-w3-sub">{t("save.invite.text")}</p>
+      <p className="col-start-2 -col-end-1 row-start-2 pe-1.75 text-w3-sub lg:text-base/5 lg:max-2xl:[&:lang(ru)]:text-sm/5 lg:max-2xl:[&:lang(ru)]:tracking-tight">
+        {t("save.invite.text")}
+      </p>
+      <div className="col-span-2 col-start-2 mt-2 justify-self-start lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:mt-0">
         {picker === undefined ? (
           <FileInput
             aria-label={t("save.invite.file")}
             accept=".sav"
+            disabled={busy}
             value={[]}
+            onReject={() => {
+              setPicked(undefined);
+              setError("notSave");
+            }}
             onValueChange={([file], details) => {
-              // The input never holds the file: the save code reads it at once.
+              // Keep the input empty so choosing the same file retries a failed read.
               details.cancel();
-              if (file === undefined) return;
-              warm(loadSaveUi());
-              setPicked({ kind: "file", file });
+              if (file !== undefined) void read({ kind: "file", file });
             }}
           >
-            <FileInputTrigger render={<Button className={PRIMARY_ACTION} aria-label={linkLabel} />}>
+            <FileInputTrigger render={<Button className={linkClass} aria-label={linkLabel} />}>
               {t("save.invite.link")}
             </FileInputTrigger>
           </FileInput>
         ) : (
           <Button
-            className={PRIMARY_ACTION}
+            className={linkClass}
             aria-label={linkLabel}
-            onClick={() => {
-              warm(loadSaveUi());
-              void picker({ mode: "read", id: "w3-saves" }).then(
-                (folder) => setPicked({ kind: "folder", folder }),
-                // Dismissed: nothing to link.
-                () => undefined,
-              );
+            disabled={busy}
+            onClick={async () => {
+              setError(undefined);
+              // Directory pickers need the click's activation, even on a cold chunk load.
+              try {
+                const selection = picker({ mode: "read", id: "w3-saves" });
+                warm(loadSaveUi());
+                await read({ kind: "folder", folder: await selection });
+              } catch (cause) {
+                if (!(cause instanceof DOMException && cause.name === "AbortError")) {
+                  setPicked(undefined);
+                  setError("folderDenied");
+                }
+              }
             }}
           >
             {t("save.invite.link")}
           </Button>
         )}
-        {picked === undefined ? null : saveUi === undefined ? (
-          <p role="status" className="text-w3-sub">
-            {t("save.syncing")}
-          </p>
-        ) : (
-          <saveUi.SaveInviteWorker picked={picked} />
-        )}
+      </div>
+      <Button
+        variant="header"
+        className="col-start-3 row-start-1 size-10 self-start lg:col-start-4 pointer-coarse:size-11"
+        aria-label={t("save.invite.dismiss")}
+        onClick={() => setDismissed(true)}
+      >
+        <XIcon aria-hidden="true" className="size-4" />
+      </Button>
+      <div className="col-start-2 -col-end-1 pe-1.75 text-w3-sub empty:hidden" role="status">
+        {error !== undefined ? (
+          failure[error]
+        ) : picked !== undefined && saveUi !== undefined ? (
+          <saveUi.SaveInviteWorker picked={picked} onHandled={() => setBusy(false)} />
+        ) : busy ? (
+          t("save.syncing")
+        ) : null}
       </div>
     </div>
   );

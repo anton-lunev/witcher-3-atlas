@@ -804,6 +804,20 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
   await expect.element(settings.getByRole("button", { name: en.save.link })).toBeVisible();
 });
 
+test("an agent opens the invitation's file picker without folder access", async () => {
+  await resetSaves();
+  vi.stubGlobal("showDirectoryPicker", undefined);
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  await openRegion("/fixture-land");
+  expectNames(en.save.invite.file, en.save.invite.linkLabel, en.save.invite.dismiss);
+  const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
+  await press(en.save.invite.linkLabel);
+  expect(click).toHaveBeenCalledTimes(1);
+  click.mockRestore();
+});
+
 test("an agent links a save from the Filters tab's invitation, and dismisses the invitation", async () => {
   await resetSaves();
   localStorage.removeItem("atlas.saveInvite.dismissed");
@@ -830,6 +844,7 @@ test("an agent links a save from the Filters tab's invitation, and dismisses the
   await expect.poll(() => Effect.runPromise(readSaveSource)).toBeUndefined();
   await act({ ref: en.progress.title, action: "setOpen", args: [false] });
   await expect.poll(() => onPage().map(({ label }) => label)).toContain(en.save.invite.dismiss);
+  await expect.element(page.getByText(en.save.syncing)).not.toBeInTheDocument();
   await press(en.save.invite.dismiss);
   await expect
     .poll(() => onPage().map(({ label }) => label))

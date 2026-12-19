@@ -6,7 +6,9 @@ import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { writeSaveSource } from "../../src/saves/save-store.ts";
+import { get } from "idb-keyval";
+import { SAVE_FOLDER_KEY } from "../../src/saves/folder.ts";
+import { readSaveSource, writeSaveSource } from "../../src/saves/save-store.ts";
 import { near, settled } from "../browser.ts";
 import { prepare } from "../agent/fixture.ts";
 import { counted, openApp, restoreUrl } from "../open-app.ts";
@@ -94,6 +96,26 @@ test("a dismissed folder picker links nothing", async () => {
   await settled();
   expect(stub.calls.linkPicked).toEqual([]);
   await expect.element(invite()).toBeVisible();
+  expect(invite().element().querySelector('[role="status"]')?.textContent).toBe("");
+});
+
+test("one picker opens on a double click and a denied pick can be retried", async () => {
+  let deny!: (reason: DOMException) => void;
+  const pending = new Promise<FileSystemDirectoryHandle>((_, reject) => {
+    deny = reject;
+  });
+  const picker = vi.fn(() => pending);
+  vi.stubGlobal("showDirectoryPicker", picker);
+  const stub = folderStub({ _tag: "Unlinked" });
+  await open(stub);
+  await linkSave().dblClick();
+  expect(picker).toHaveBeenCalledTimes(1);
+  deny(new DOMException("", "NotAllowedError"));
+  await expect.element(invite().getByText(en.save.folderDenied)).toBeVisible();
+  expect(stub.calls.linkPicked).toEqual([]);
+  picker.mockResolvedValue(folderHandle());
+  await linkSave().click();
+  await expect.poll(() => stub.calls.linkPicked.length).toBe(1);
 });
 
 test("a save source hides the invitation behind the chip, and forgetting it brings it back", async () => {
@@ -102,6 +124,12 @@ test("a save source hides the invitation behind the chip, and forgetting it brin
   await expect.element(chip()).toBeVisible();
   await expect.element(invite()).not.toBeInTheDocument();
   await openSettings();
+  await settings().getByRole("button", { name: en.save.forget }).click();
+  await settings().getByRole("button", { name: en.progress.reset }).click();
+  const keep = settings().getByRole("button", { name: en.progress.keep });
+  await expect.element(keep).toBeVisible();
+  await expect.element(settings().getByText(en.save.confirmForget)).not.toBeInTheDocument();
+  await keep.click();
   await settings().getByRole("button", { name: en.save.forget }).click();
   await settings().getByRole("button", { name: en.save.forgetConfirmed }).click();
   await userEvent.keyboard("{Escape}");
@@ -203,11 +231,19 @@ for (const width of [1440, 1024]) {
     near(box(shown).left, box(row).left, "start");
     near(box(shown).left, box(completion).left, "start on the completion figure");
     near(box(shown).right, box(view).right, "end on View");
-    // The glyph centres on the chip's column, 22 px in, and the button starts on the text.
+    near(box(shown).height, 74, "two-line invitation");
     const glyph = shown.querySelector("svg")!;
     near(box(glyph).left + box(glyph).width / 2 - box(shown).left, 22, "glyph column");
     const text = invite().getByText(en.save.invite.text).element();
-    near(box(linkSave().element()).left, box(text).left, "button on the text");
+    const title = invite().getByText(en.save.invite.title).element();
+    near(box(text).height, 20, "one-line note");
+    near(box(text).left, box(title).left, "note starts on the title");
+    const button = box(linkSave().element());
+    near(
+      button.top + button.height / 2,
+      box(title).top + box(title).height / 2,
+      "link beside title",
+    );
     // ✕ sits 4 px from the top and the end.
     const dismiss = invite().getByRole("button", { name: en.save.invite.dismiss }).element();
     near(box(shown).right - box(dismiss).right, 5, "✕ to the end, border included");
@@ -222,17 +258,27 @@ test(
     const root = await navigator.storage.getDirectory();
     await root.removeEntry("invite-saves", { recursive: true }).catch(() => undefined);
     const folder = await root.getDirectoryHandle("invite-saves", { create: true });
-    const writable = await (
-      await folder.getFileHandle("QuickSave_1.sav", { create: true })
-    ).createWritable();
-    await writable.write(new Uint8Array(writeSave(FIXTURE_SAVE)));
-    await writable.close();
     vi.stubGlobal("showDirectoryPicker", () => Promise.resolve(folder));
     onTestFinished(() => root.removeEntry("invite-saves", { recursive: true }));
     await openApp("/fixture-land", AtomRegistry.make());
     await expect.element(counted()).toBeVisible();
     await linkSave().click();
+    await expect.element(invite().getByText(en.save.emptyFolder)).toBeVisible();
+    const stored = await get<FileSystemDirectoryHandle>(SAVE_FOLDER_KEY);
+    expect(await stored?.isSameEntry(folder)).toBe(true);
+    const writable = await (
+      await folder.getFileHandle("QuickSave_1.sav", { create: true })
+    ).createWritable();
+    await writable.write(new Uint8Array(writeSave(FIXTURE_SAVE)));
+    await writable.close();
+    window.dispatchEvent(new Event("focus"));
     await expect.element(chip(), { timeout: 20_000 }).toBeVisible();
+    expect((await Effect.runPromise(readSaveSource))?.label.file).toBe("QuickSave_1.sav");
+    await openSettings();
+    await settings().getByRole("button", { name: en.save.unlink }).click();
+    await expect.element(settings().getByRole("button", { name: en.save.link })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(chip()).toBeVisible();
     await expect.element(invite()).not.toBeInTheDocument();
   },
 );

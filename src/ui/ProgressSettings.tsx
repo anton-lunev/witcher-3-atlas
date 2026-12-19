@@ -273,7 +273,7 @@ function ProgressDialog({
                 <DialogDescription className={BODY}>{t("save.intro")}</DialogDescription>
                 {saveUi === undefined ? null : (
                   <>
-                    <saveUi.SaveSection />
+                    <saveUi.SaveSection confirmReset={confirmReset} />
                     <saveUi.CharacterPanel onLeave={onLeave} />
                   </>
                 )}
@@ -322,7 +322,6 @@ function ProgressDialog({
                     </FileInputTrigger>
                   </FileInput>
                 </div>
-                {/* Merge and Replace need a file, so they wait for one. */}
                 {file === undefined ? null : (
                   <>
                     <p className="break-all w3-type-counter">{file.name}</p>

@@ -138,6 +138,7 @@ export interface SaveListing extends Entry {
 }
 
 export type SyncEvent =
+  | { readonly _tag: "Empty" }
   | { readonly _tag: "Synced"; readonly source: SaveSource }
   | {
       readonly _tag: "Skipped";
@@ -544,6 +545,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
               Effect.andThen(store.writeSource(source), emit({ _tag: "Synced", source })),
             );
           }
+          if (candidates.length === 0 && stored === undefined) yield* emit({ _tag: "Empty" });
           if (candidates.length > 0) yield* emit({ _tag: "KeptLast", reason: "no-valid-save" });
         });
 
@@ -757,23 +759,25 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           yield* refreshNow;
         });
 
-      const linkPicked = (folder: FileSystemDirectoryHandle) =>
-        Effect.gen(function* () {
-          yield* Effect.tryPromise(() => idbSet(SAVE_FOLDER_KEY, folder)).pipe(
-            Effect.catchCause((cause) => Effect.logWarning("save folder handle not stored", cause)),
-          );
-          // Linking says "use my saves": a new folder follows its newest save. Reconnect and a
-          // restored handle keep the stored choice.
-          yield* store.setChoice({ mode: "latest" });
-          yield* startWatching(folder);
-        });
+      const linkPicked = Effect.fnUntraced(function* (folder: FileSystemDirectoryHandle) {
+        yield* Effect.tryPromise(() => idbSet(SAVE_FOLDER_KEY, folder)).pipe(
+          Effect.catchCause((cause) => Effect.logWarning("save folder handle not stored", cause)),
+        );
+        // Linking says "use my saves": a new folder follows its newest save. Reconnect and a
+        // restored handle keep the stored choice.
+        yield* store.setChoice({ mode: "latest" });
+        yield* startWatching(folder);
+      });
 
       const link = Effect.gen(function* () {
         const picker = globalThis.showDirectoryPicker;
         if (picker === undefined) return yield* new FolderAccessDenied({ reason: "unsupported" });
         const folder = yield* Effect.tryPromise({
           try: () => picker({ mode: "read", id: "w3-saves" }),
-          catch: () => new FolderAccessDenied({ reason: "dismissed" }),
+          catch: (cause) =>
+            new FolderAccessDenied({
+              reason: isDomError(cause, "AbortError") ? "dismissed" : "denied",
+            }),
         });
         yield* linkPicked(folder);
       });

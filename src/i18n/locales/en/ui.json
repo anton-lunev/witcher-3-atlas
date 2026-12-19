@@ -889,6 +889,10 @@
       "file": "Save file from your game",
       "dismiss": "Don't suggest linking a save again"
     },
+    "folderDenied": "The atlas couldn't access that folder. Choose a folder you can read.",
+    "emptyFolder": "No .sav files found. Choose the gamesaves folder.",
+    "noReadableSave": "The atlas couldn't read any saves in this folder.",
+    "loadFailed": "The save reader didn't load. Try again.",
     "link": "Link save folder",
     "unlink": "Unlink",
     "reconnect": "Reconnect save folder",
