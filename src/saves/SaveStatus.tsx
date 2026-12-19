@@ -73,11 +73,17 @@ const useNow = (shown: boolean) =>
   useSyncExternalStore(shown ? subscribeClock : noClock, readNow, readNow);
 
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
-const relativeTime = (then: number, now: number, language: string): string => {
-  let format = relativeFormats.get(language);
+const relativeTime = (
+  then: number,
+  now: number,
+  language: string,
+  style: "long" | "short" = "long",
+): string => {
+  const key = `${language} ${style}`;
+  let format = relativeFormats.get(key);
   if (format === undefined) {
-    format = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
-    relativeFormats.set(language, format);
+    format = new Intl.RelativeTimeFormat(language, { numeric: "auto", style });
+    relativeFormats.set(key, format);
   }
   const elapsed = Math.max(0, now - then);
   if (elapsed < MINUTE) return format.format(0, "second");
@@ -412,7 +418,7 @@ export function SaveChip(props: { readonly onOpenSettings: () => void }): ReactN
     <div
       role="group"
       aria-label={t("save.statusChip")}
-      className={`${FILTER_CONTROL} flex min-h-8.75 max-w-full min-w-0 flex-wrap items-center gap-1.5 rounded-sm border border-w3-frame ps-3.25 pe-2 w3-type-counter`}
+      className={`${FILTER_CONTROL} flex min-h-8.75 max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-w3-frame ps-3.25 pe-2 w3-type-counter`}
     >
       <HardDriveDownloadIcon aria-hidden="true" className="size-4 shrink-0 text-w3-title" />
       <SavePicker compact />
@@ -425,15 +431,26 @@ export function SaveChip(props: { readonly onOpenSettings: () => void }): ReactN
           {t("save.reconnect")}
         </Button>
       ) : notRead !== undefined ? (
-        <span title={notRead} aria-description={notRead} className="pt-px text-w3-sub">
+        <span
+          title={notRead}
+          aria-description={notRead}
+          className="min-w-0 truncate pt-px text-w3-sub"
+        >
           {t("save.notRead")}
         </span>
       ) : source === undefined ? null : (
-        <span className="pt-px text-w3-sub">
-          {t("save.synced", { when: relativeTime(source.syncedAt, now, i18n.language) })}
+        // Only when, short ("5 min ago"), to keep one row; the title and the dialog say it whole.
+        <span
+          title={t("save.synced", { when: relativeTime(source.syncedAt, now, i18n.language) })}
+          className="min-w-0 truncate pt-px text-w3-sub"
+        >
+          {relativeTime(source.syncedAt, now, i18n.language, "short")}
         </span>
       )}
-      <ProgressButton className="-me-1.5 ms-auto size-8.25" onOpen={props.onOpenSettings} />
+      <ProgressButton
+        className="-me-1.5 ms-auto size-8.25 shrink-0"
+        onOpen={props.onOpenSettings}
+      />
     </div>
   );
 }

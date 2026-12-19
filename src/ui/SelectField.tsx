@@ -24,18 +24,16 @@ export interface SelectOptionGroup {
   readonly options: ReadonlyArray<SelectOption>;
 }
 
-const trigger = cva(
-  `${FIELD_FRAME} cursor-pointer justify-between gap-2 text-start data-open:after:visible`,
-  {
-    variants: {
-      size: {
-        default: `${CONTROL_SIZE} w-full px-w3-inset py-1 w3-type-control`,
-        // The status chip, beside the save status in the Filters tab (docs/ui.md 6.24).
-        chip: "h-8.75 pointer-coarse:h-w3-control-coarse max-w-full px-1.5 w3-type-counter",
-      },
+const trigger = cva("cursor-pointer justify-between gap-2 text-start data-open:after:visible", {
+  variants: {
+    size: {
+      default: `${FIELD_FRAME} ${CONTROL_SIZE} w-full px-w3-inset py-1 w3-type-control`,
+      // The status chip, beside the save status in the Filters tab (docs/ui.md 6.24): the chip's
+      // own frame is the only one, so the select inside it has none.
+      chip: "flex h-8.75 max-w-full min-w-0 items-center rounded-sm px-1.5 text-w3-control-text transition-colors ease-out w3-type-counter pointer-coarse:h-w3-control-coarse hover:bg-w3-row-hover hover:text-w3-bright",
     },
   },
-);
+});
 const OPTION = menuItem({ kind: "option", size: "control" });
 
 export function SelectField(props: {

@@ -115,7 +115,9 @@ test("the chip and settings refresh the sync time on visibility changes and page
   await Effect.runPromise(writeSaveSource(source));
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   await openApp("/fixture-land", stubbedRegistry(folderStub({ _tag: "Unlinked" })));
-  await expect.element(chip().getByText("Synced now")).toBeVisible();
+  // The chip says only when, in the short style; the dialog says "Synced …".
+  const short = new Intl.RelativeTimeFormat("en", { numeric: "auto", style: "short" });
+  await expect.element(chip().getByText(short.format(0, "second"), { exact: true })).toBeVisible();
   const status = chip().element();
   await openSettings();
   await expect.element(settings().getByText(/Synced now/u)).toBeVisible();
@@ -125,14 +127,14 @@ test("the chip and settings refresh the sync time on visibility changes and page
   visibility.mockReturnValue("visible");
   document.dispatchEvent(new Event("visibilitychange"));
   await expect.element(settings().getByText(/Synced 2 minutes ago/u)).toBeVisible();
-  expect(status.textContent).toContain("Synced 2 minutes ago");
+  expect(status.textContent).toContain(short.format(-2, "minute"));
   visibility.mockReturnValue("hidden");
   document.dispatchEvent(new Event("visibilitychange"));
   now.mockReturnValue(source.syncedAt + 180_000);
   visibility.mockReturnValue("visible");
   window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   await expect.element(settings().getByText(/Synced 3 minutes ago/u)).toBeVisible();
-  expect(status.textContent).toContain("Synced 3 minutes ago");
+  expect(status.textContent).toContain(short.format(-3, "minute"));
 });
 
 test("every folder status shows its text, and the sync time, level and unmatched counts without a lone playthrough ID", async () => {
@@ -469,7 +471,7 @@ test(
       .element(settings().getByText(fill(en.save.synced, { when: "now" }), { exact: false }))
       .toBeVisible();
     await userEvent.keyboard("{Escape}");
-    await expect.element(chip().getByText(fill(en.save.synced, { when: "now" }))).toBeVisible();
+    await expect.element(chip().getByText("now", { exact: true })).toBeVisible();
     await expect.element(chip().getByText(en.save.notRead)).not.toBeInTheDocument();
   },
 );
