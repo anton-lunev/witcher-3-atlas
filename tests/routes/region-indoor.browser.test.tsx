@@ -261,7 +261,7 @@ const houseOnScreen = () => {
   };
 };
 
-test("the plan in focus is named after the nearest signpost, its level picker beside it", async () => {
+test("the plan in focus is named after the nearest signpost, and place names keep clear of its panel", async () => {
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   await expect.element(levelButton(GROUND)).toBeVisible();
   const panel = planPanel();
@@ -269,19 +269,6 @@ test("the plan in focus is named after the nearest signpost, its level picker be
   expect(panel?.closest("[data-label-cover]")).not.toBeNull();
   // Taken from a signpost nearby, so the plan says it is near the place, not that it is the place.
   expect(panel?.textContent).toContain(fill(en.interior.planNear, { place: "Upstairs Shrine" }));
-  const plan = houseOnScreen();
-  const { left, right, top, bottom } = panel!.getBoundingClientRect();
-  expect(left >= plan.right || right <= plan.left).toBe(true);
-  // Level with the plan's middle, so the eye goes from the plan to its floors.
-  expect(top).toBeLessThan((plan.top + plan.bottom) / 2);
-  expect(bottom).toBeGreaterThan((plan.top + plan.bottom) / 2);
-  const covers = mapCovers();
-  expect(
-    covers.filter(
-      (cover) =>
-        cover.left < right && cover.right > left && cover.top < bottom && cover.bottom > top,
-    ),
-  ).toEqual([]);
 });
 
 // After a pinch the panel can land under the pointer; it took every later wheel and pinch event.

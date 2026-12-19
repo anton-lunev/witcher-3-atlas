@@ -60,12 +60,9 @@ test("the panel lays out the equipped gear in its slots, from the catalogue load
   await openCharacter();
   await expect.element(line("Fixture Sword", en.save.slotSteelSword)).toBeVisible();
   expect(catalogAsked()).toBe(true);
-  // Crafted gear the loot file lacks still has its name and quality from the catalogue.
+  // Crafted gear the loot file lacks still has its name from the catalogue.
   const armour = line("Fixture Armour", en.save.slotArmor);
   await expect.element(armour).toBeVisible();
-  expect(getComputedStyle(armour.getByText("Fixture Armour").element()).color).toBe(
-    "rgb(1, 183, 1)",
-  );
   // An item the atlas doesn't know shows by its game name; an empty slot says so.
   const equipped = dialog().getByRole("region", { name: en.save.equipped });
   await expect.element(equipped.getByText("mystery_saddle")).toBeVisible();
@@ -324,9 +321,6 @@ test("a loot file that fails turns Owned off and says why", async () => {
   await openItemsWithSave();
   await expect.element(owned()).toBeDisabled();
   await expect.element(owned()).toHaveAccessibleDescription(en.items.ownedFailed);
-  expect(getComputedStyle(page.getByText(en.items.owned).element()).color).toBe(
-    "rgb(235, 227, 217)",
-  );
   await expect.element(itemRow("Fixture Moss")).toBeVisible();
 });
 

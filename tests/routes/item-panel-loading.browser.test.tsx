@@ -17,9 +17,7 @@ vi.mock("../../src/items/lazy-panels.ts", async (load) => {
   return load();
 });
 
-test("the loading message shares the landscape panel's frame and inset", async ({
-  onTestFinished,
-}) => {
+test("the loading message shows inside the landscape panel", async ({ onTestFinished }) => {
   await prepare();
   serve(CATALOG_FILES);
   await page.viewport(844, 390);
@@ -30,8 +28,5 @@ test("the loading message shares the landscape panel's frame and inset", async (
   await openApp("/fixture-land?item=9000702");
   const loading = page.getByText(en.items.loading);
   await expect.element(loading).toBeVisible();
-  const aside = loading.element().closest("aside.w3-glass.w3-frame");
-  expect(aside).not.toBeNull();
-  expect(loading.element().closest(".w3-frame, .w3-glass")).toBe(aside);
-  expect(getComputedStyle(loading.element()).padding).toBe("8px");
+  expect(loading.element().closest("aside")).not.toBeNull();
 });

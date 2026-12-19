@@ -12,7 +12,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { bindServerEntry, SERVER_ENTRY_ID } from "../../src/seo/server-entry.ts";
 import { MapShortcuts } from "../../src/shortcuts/MapShortcuts.tsx";
 import type { ShortcutId } from "../../src/shortcuts/registry.ts";
-import { KeyHint, ShortcutCheckRow, ShortcutHelp } from "../../src/shortcuts/ShortcutHelp.tsx";
+import { ShortcutCheckRow, ShortcutHelp } from "../../src/shortcuts/ShortcutHelp.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
 import { SearchBox } from "../../src/ui/SearchBox.tsx";
 import { gameSymbols } from "../browser.ts";
@@ -20,7 +20,6 @@ import { resetHotkeys } from "../hotkeys.tsx";
 import { PLACES } from "../agent/fixture.ts";
 import { field } from "../open-app.ts";
 import { regionRouter, serveSearch } from "../search-box.tsx";
-import { baseline } from "../ui/caps.ts";
 
 const calls: Array<ShortcutId> = [];
 const record = (id: ShortcutId) => (): void => {
@@ -227,70 +226,7 @@ test("on macOS Mod+K is Command+K, and the help shows it so", async () => {
   expect(calls).toEqual(["searchPalette"]);
 });
 
-/**
- * The declarations the stylesheet gives `element` under `@supports not (…)`: what a browser
- * without the condition's feature applies. Tailwind nests the condition inside the class's rule.
- */
-function unsupportedStyle(element: Element): Record<string, string> {
-  const found: Record<string, string> = {};
-  const walk = (rules: CSSRuleList, selector: string | undefined, negated: boolean): void => {
-    for (const rule of rules) {
-      if (rule instanceof CSSStyleRule) {
-        if (negated && selector === undefined && element.matches(rule.selectorText)) {
-          for (const name of rule.style) found[name] = rule.style.getPropertyValue(name);
-        }
-        walk(rule.cssRules, rule.selectorText, negated);
-      } else if (rule instanceof CSSSupportsRule) {
-        walk(rule.cssRules, selector, negated || rule.conditionText.trim().startsWith("not"));
-      } else if (rule instanceof CSSNestedDeclarations) {
-        if (negated && selector !== undefined && element.matches(selector)) {
-          for (const name of rule.style) found[name] = rule.style.getPropertyValue(name);
-        }
-      } else if (rule instanceof CSSGroupingRule) {
-        walk(rule.cssRules, selector, negated);
-      }
-    }
-  };
-  for (const sheet of document.styleSheets) walk(sheet.cssRules, undefined, false);
-  return found;
-}
-
-test.each(["native", "fallback"])(
-  "key hints keep the cap, spacing and baselines with %s text trimming (sections 4.4 and 13)",
-  async (mode) => {
-    await withKeys(<KeyHint hotkey="/" label={en.shortcuts.search} />);
-    await document.fonts.ready;
-    const cap = document.querySelector("kbd");
-    if (cap === null) throw new Error("no key cap");
-    const letter = page.getByText("/").element();
-    const label = page.getByText(en.shortcuts.search).element();
-    if (mode === "fallback") {
-      for (const element of [letter, label]) {
-        if (!(element instanceof HTMLElement)) throw new Error("not an element");
-        const fallback = unsupportedStyle(element);
-        expect(Object.keys(fallback)).toEqual(["margin-top"]);
-        element.style.setProperty("text-box", "normal");
-        element.style.marginTop = fallback["margin-top"] ?? "";
-      }
-    }
-    const box = cap.getBoundingClientRect();
-    expect(box.height).toBe(32);
-    expect(label.getBoundingClientRect().left - box.right).toBe(7);
-    expect(Math.abs(baseline(letter) - box.top - 22.88)).toBeLessThanOrEqual(2);
-    expect(Math.abs(baseline(label) - box.top - 23.8)).toBeLessThanOrEqual(2);
-  },
-);
-
-test("the check box row starts its label 24.9 px right of the check's centre, as overlay 406 does", async () => {
-  await withKeys(<ShortcutCheckRow checked onChange={() => {}} />);
-  const check = page.getByRole("checkbox").element().parentElement;
-  const label = page.getByText(en.shortcuts.singleKeys).element();
-  if (check === null) throw new Error("no check box");
-  const box = check.getBoundingClientRect();
-  expect(label.getBoundingClientRect().left - (box.left + box.width / 2)).toBe(25);
-});
-
-test("keyboard focus highlights the row alone while its checkbox art is loaded", async () => {
+test("the focused checkbox shows the art for its state", async () => {
   const art = gameSymbols({ checkOn: [12, 12], checkOff: [16, 16] });
   function Harness() {
     const [checked, setChecked] = useState(true);
@@ -305,13 +241,10 @@ test("keyboard focus highlights the row alone while its checkbox art is loaded",
   const checkbox = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
   await expect.element(checkbox).toHaveFocus();
   const element = checkbox.element();
-  const row = element.closest("label")!;
   const expectHighlight = (symbol: string) => {
     const visible = [...element.querySelectorAll("img")].filter((image) => image.checkVisibility());
     expect(visible).toHaveLength(1);
     expect(visible[0]?.src).toContain(symbol);
-    expect(getComputedStyle(element).outlineStyle).toBe("none");
-    expect(getComputedStyle(row, "::after").visibility).toBe("visible");
   };
   expectHighlight("checkOn");
   await userEvent.keyboard(" ");

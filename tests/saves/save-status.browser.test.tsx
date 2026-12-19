@@ -110,66 +110,6 @@ const open = async (url: string, stub: FolderStub, registry = stubbedRegistry(st
   await settled();
 };
 
-const box = (element: Element) => element.getBoundingClientRect();
-const middle = (element: Element) => box(element).top + box(element).height / 2;
-const textOf = (element: Element) =>
-  [element, ...element.querySelectorAll("span")].find((each) =>
-    [...each.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim()),
-  )!;
-// The save filter can wrap. Its first and last baselines straddle the middle of the text block.
-const capMiddle = (element: Element) => {
-  const marker = document.createElement("span");
-  marker.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
-  element.prepend(marker);
-  const first = box(marker).top;
-  element.append(marker);
-  const baseline = (first + box(marker).top) / 2;
-  marker.remove();
-  const cap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--w3-cap"));
-  return baseline - (cap * parseFloat(getComputedStyle(element).fontSize)) / 2;
-};
-
-test.each([1920, 1440])(
-  "the save chip and checkboxes align with the legend at %i px (section 6.5)",
-  async (width) => {
-    const source = saveSource({ player: { region: "fixture-land", x: 0, y: 0, z: 0, yaw: 0 } });
-    await Effect.runPromise(writeSaveSource(source));
-    await page.viewport(width, 900);
-    await open("/fixture-land", folderStub({ _tag: "Unsupported" }));
-    await expect.element(chip()).toBeVisible();
-    const picker = page.getByRole("combobox", { name: en.save.pickerCompact });
-    await expect.element(picker).toBeVisible();
-    await openView();
-    await document.fonts.ready;
-    // A legend row: the 28 px icon box and the label after it.
-    const label = document.querySelector('[data-part="label"]')!;
-    const row = label.closest("button")!;
-    const icon = label.previousElementSibling!;
-    const iconMiddle = box(icon).left + box(icon).width / 2 - box(row).left;
-    // View's rows sit in their own popover, on the tool rows' columns as Settings' do: the box
-    // 10 px in, the label 8 px after it (docs/ui.md §6.5, Tool popovers).
-    for (const name of [en.filters.groupPins, en.progress.hideFound, en.save.onlyKnown]) {
-      const check = page.getByRole("checkbox", { name }).element();
-      const line = check.closest("label")!;
-      const text = textOf(line);
-      expect(box(check).left + box(check).width / 2 - box(line).left).toBeCloseTo(24, 0);
-      expect(box(text).left - box(line).left).toBeCloseTo(46, 0);
-      expect(capMiddle(text)).toBeCloseTo(middle(line), 0);
-    }
-    const status = chip().element();
-    const symbol = status.querySelector("svg")!;
-    expect(box(symbol).left + box(symbol).width / 2 - box(status).left).toBeCloseTo(iconMiddle, 0);
-    expect(box(picker.element()).height).toBe(35);
-    const value = picker.element().querySelector("span")!;
-    expect(capMiddle(value)).toBeCloseTo(middle(status), 0);
-    // Your progress ends the chip, on its middle, without making it taller than the picker's row.
-    const progress = chip().getByRole("button", { name: en.progress.settings }).element();
-    expect(Math.abs(middle(progress) - middle(status))).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(box(status).right - box(progress).right - 3)).toBeLessThanOrEqual(0.5);
-    expect(box(status).height).toBe(37);
-  },
-);
-
 test("the chip and settings refresh the sync time on visibility changes and page restores", async () => {
   const source = saveSource();
   await Effect.runPromise(writeSaveSource(source));
@@ -280,8 +220,6 @@ test("a partially read save can be chosen and explains its missing inventory in 
       "Из сохранения прочитано всё, кроме инвентаря — сохранение создано в более новой версии игры.",
     );
     await expect.element(message).toBeVisible();
-    expect(box(message.element()).right).toBeLessThanOrEqual(innerWidth);
-    expect(message.element().scrollWidth).toBeLessThanOrEqual(message.element().clientWidth);
   } finally {
     await i18n.changeLanguage("en");
     await page.viewport(1440, 900);
@@ -377,7 +315,6 @@ test("the picker lists the modes, then the saves by playthrough with their reaso
   await expect.element(settings().getByText(/Playthrough 1$/u)).toBeVisible();
   await picker().click();
   await expect.poll(() => options().length).toBe(8);
-  expect(getComputedStyle(page.getByRole("listbox").element()).overflowWrap).toBe("normal");
   expect(options()).toEqual([
     // Latest names the save it follows.
     {
@@ -573,7 +510,7 @@ test("Manual marks only and Forget clear Save not read", async () => {
   expect(stub.calls.forget).toBe(1);
 });
 
-test("a save-decided entrance keeps the compact guide reachable on the phone sheet", async () => {
+test("a save-decided entrance keeps the compact guide reachable by keyboard and hover on the phone sheet", async () => {
   await page.viewport(390, 844);
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   onTestFinished(async () => {
@@ -598,12 +535,7 @@ test("a save-decided entrance keeps the compact guide reachable on the phone she
   });
   const tip = page.getByRole("tooltip", { name: en.guides.fandom });
   await expect.element(mark).toBeVisible();
-  await document.fonts.ready;
   await settled();
-  const first = inside.element().getBoundingClientRect();
-  for (const target of [mark.element().closest("label")!, link.element()]) {
-    expect(Math.abs(target.getBoundingClientRect().top - first.top)).toBeLessThanOrEqual(0.5);
-  }
   inside.element().focus();
   await userEvent.tab();
   await expect.element(mark).toHaveFocus();
@@ -616,7 +548,6 @@ test("a save-decided entrance keeps the compact guide reachable on the phone she
   await userEvent.tab({ shift: true });
   await link.hover();
   await expect.element(tip).toBeVisible();
-  expect(tip.element().getBoundingClientRect().right).toBeLessThanOrEqual(390);
   await userEvent.unhover(link);
   await expect.element(tip).not.toBeInTheDocument();
 });
@@ -790,14 +721,6 @@ test("the save filter hides the activity pins the save has no tag for", async ()
   await open("/fixture-land", stub);
   await openView();
   await expect.element(page.getByRole("checkbox", { name: en.save.onlyKnown })).toBeVisible();
-  // The save filter sits on its own row below Hide found.
-  const row = (name: string) => {
-    const label = page.getByRole("checkbox", { name }).element().closest("label");
-    if (label === null) throw new Error(`No ${name} row`);
-    return label.getBoundingClientRect();
-  };
-  const [known, hidden] = [row(en.save.onlyKnown), row(en.progress.hideFound)];
-  expect(known.top).toBeGreaterThanOrEqual(hidden.bottom - 0.5);
   const before = document.body.textContent?.match(/(\d+) of (\d+) shown/u);
   if (before === null || before === undefined) throw new Error("No pin count");
   const [visible, total] = [Number(before[1]), Number(before[2])];

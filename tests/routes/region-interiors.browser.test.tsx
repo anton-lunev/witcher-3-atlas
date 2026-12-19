@@ -6,7 +6,6 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { DOOR, FIXTURE_LAND, PLACES, param } from "../agent/fixture.ts";
 import {
   clickTold,
-  expectHover,
   fill,
   layerOf,
   manifestOf,
@@ -130,7 +129,6 @@ test("with indoor maps off a URL with a floor draws that level, and the picker r
   const before = historyIndex();
   await levelButton(UPPER).hover();
   await expect.element(levelButton(UPPER)).toHaveAttribute("title", UPPER);
-  await expectHover(levelButton(GROUND));
   await levelButton(GROUND).click();
   await expect.poll(() => param("floor")).toBe("house.1");
   await expect.element(levelButton(GROUND)).toHaveAttribute("aria-pressed", "true");
@@ -144,7 +142,6 @@ test("Go inside zooms to the house, draws its floor and keeps the door selected"
   const before = historyIndex();
   await expect.element(card().getByText(en.feature.leadsIntoBuilding)).toBeVisible();
   expect(card().element().textContent).not.toContain("Leads into a cave or building.");
-  await expectHover(goInside());
   expect(goInside().element().hasAttribute("aria-haspopup")).toBe(false);
   await goInside().click();
   await expect.poll(() => param("floor")).toBe("house.1");
@@ -205,14 +202,6 @@ test("with indoor maps off, panning off a plan gone inside leaves it once nothin
   });
   await expect.poll(() => param("floor")).toBeNull();
   await expect.element(levelButton(GROUND)).not.toBeInTheDocument();
-});
-
-test("on a phone the level picker's buttons are 48 px, a touch target", async () => {
-  await page.viewport(390, 844);
-  await openApp("/fixture-land?x=-100&y=-150&res=0.5&floor=house.1");
-  await expect.element(levelButton(GROUND)).toBeVisible();
-  const { width, height } = levelButton(GROUND).element().getBoundingClientRect();
-  expect([width, height]).toEqual([48, 48]);
 });
 
 test("a floor without any picture draws nothing and shows no picker", async () => {

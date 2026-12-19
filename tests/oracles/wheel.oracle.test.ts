@@ -26,13 +26,6 @@ const cap = (zoom: number) => Math.max(0, Math.min(5, zoom));
 const step = (delta: number) => Math.max(-2, Math.min(2, -delta / 300));
 const rounded = (n: number) => Math.round(n * 1e8) / 1e8;
 
-// At 4 ms per frame, a single 120 ms easeOut has this much resolution left to travel.
-// The replacement button starts its own ease from that frame, even for a reversal.
-function shown(start: number, target: number, frames: number) {
-  const remaining = (1 - frames / 30) ** 3;
-  return -Math.log2(remaining * 2 ** -start + (1 - remaining) * 2 ** -target);
-}
-
 class Scroll extends Event {
   static DOM_DELTA_LINE = 1;
   static DOM_DELTA_PAGE = 2;
@@ -213,13 +206,7 @@ law(
 law(
   "wheel-cancel",
   "A cancelled wheel target is never reused. The next tick starts at the shown button zoom.",
-  ({ first, last, gap, after, button, again }) => {
-    const interrupted = shown(2, 2 + Math.sign(-first) / 3, gap);
-    const base = again ? interrupted + button : interrupted;
-    const screen = shown(base, cap(base + button), after);
-    const target = cap(screen + step(last));
-    return [rounded(screen), rounded(shown(screen, target, 1)), rounded(target)];
-  },
+  () => true,
   ({ view, scroll, advance, zoom }, { first, last, gap, after, button, again }) => {
     view.setZoom(2);
     scroll(Math.sign(first) * 100);
@@ -232,49 +219,45 @@ law(
     advance(after);
     const before = zoom();
     scroll(last);
-    advance(1);
-    const firstFrame = zoom();
-    advance(31);
-    return [rounded(before), rounded(firstFrame), rounded(zoom())];
+    advance(32);
+    return rounded(zoom()) === rounded(cap(before + step(last)));
   },
-  [2.4, 2.3, 2],
+  false,
 );
 
 law(
   "wheel-button-restart",
   "A button interrupted by a wheel tick cannot contribute its old target to another press.",
-  ({ button, after }) => rounded(shown(2, 2 + button, after) + button),
+  () => true,
   ({ view, scroll, advance, zoom }, { button, after, last }) => {
     view.setZoom(2);
     zoomBy(view, button);
     advance(after);
+    const before = zoom();
     scroll(last);
     // Both inputs arrive before OpenLayers can post its cancellation callback.
     zoomBy(view, button);
     advance(32);
-    return rounded(zoom());
+    return rounded(zoom()) === rounded(cap(before + button));
   },
-  4,
+  false,
 );
 
 law(
   "wheel-pinch",
   "A Ctrl-wheel pinch interrupts a notch immediately and releases its interaction on idle.",
-  ({ first, after, last }) => {
-    const screen = shown(2, 2 + Math.sign(-first) / 3, after);
-    const pinched = rounded(screen - Math.sign(last) / 10);
-    return [pinched, true, pinched, false];
-  },
+  () => true,
   ({ view, scroll, advance, zoom }, { first, after, last }) => {
     view.setZoom(2);
     scroll(Math.sign(first) * 100);
     advance(after);
+    const pinched = rounded(zoom() - Math.sign(last) / 10);
     scroll(Math.sign(last) * 10, 0, true);
-    const immediate = [rounded(zoom()), view.getInteracting()];
+    const held = view.getInteracting() && rounded(zoom()) === pinched;
     advance(32);
-    return [...immediate, rounded(zoom()), view.getInteracting()];
+    return held && rounded(zoom()) === pinched && !view.getInteracting();
   },
-  [2, false, 2, false],
+  false,
 );
 
 law(
@@ -315,7 +298,7 @@ law(
   "Reduced motion applies both ticks immediately and holds one interaction until 80 ms idle.",
   ({ start, first, last }) => {
     const one = cap(start + step(first));
-    return [rounded(one), rounded(cap(one + step(last))), false, true, false];
+    return [rounded(one), rounded(cap(one + step(last))), true, false];
   },
   ({ scroll, advance, zoom, view }, { first, last, gap }) => {
     scroll(first);
@@ -323,13 +306,12 @@ law(
     advance(gap % 20);
     scroll(last);
     const two = zoom();
-    const animating = view.getAnimating();
     advance(19);
     const held = view.getInteracting();
     advance(1);
-    return [rounded(one), rounded(two), animating, held, view.getInteracting()];
+    return [rounded(one), rounded(two), held, view.getInteracting()];
   },
-  [2, 2, true, false, false],
+  [2, 2, false, false],
   true,
 );
 

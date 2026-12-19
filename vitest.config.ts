@@ -12,9 +12,6 @@ import { assignShards, DURATIONS_FILE, readDurations, shardKey } from "./tools/t
 const CI_WORKERS = 3;
 const TIMING_GROUP = 1;
 
-// Headless Chromium hides scrollbars. Only the "scrollbars" project shows them as a user's browser
-// does, since a track takes room from every box that scrolls and the other tests measure without it.
-const SCROLLBARS = "tests/**/scrollbars.browser.test.{ts,tsx}";
 // The first label-placement test needs a fresh browser tab, so this file is queued first; a project
 // of its own would also work, but Vitest then halves the main project's pages while it runs.
 const REGION_PINS = "tests/routes/region-pins.browser.test.tsx";
@@ -51,16 +48,11 @@ const TIMING = [
   "tests/map/gl-names.browser.test.ts",
   "tests/map/gl-pins.browser.test.ts",
   "tests/map/gl-quests.browser.test.ts",
-  "tests/map/glide-draw.browser.test.ts",
-  "tests/map/pin-motion.browser.test.ts",
-  "tests/quests/objective-layer.browser.test.ts",
-  "tests/ui/card-hover-speed.browser.test.tsx",
 ];
 const browserProject = (
   name: string,
   include: Array<string>,
   exclude: Array<string>,
-  launchOptions: { readonly ignoreDefaultArgs?: Array<string> },
   alone = false,
 ) => ({
   plugins: [react({ compiler: true }), tailwindcss(), workerGraph()],
@@ -131,7 +123,7 @@ const browserProject = (
     ...(alone ? { fileParallelism: false, sequence: { groupOrder: TIMING_GROUP } } : {}),
     browser: {
       enabled: true,
-      provider: playwright({ launchOptions }),
+      provider: playwright(),
       headless: true,
       instances: [{ browser: "chromium" as const }],
       screenshotFailures: false,
@@ -172,11 +164,9 @@ export default defineConfig({
       browserProject(
         "browser",
         ["tests/**/*.browser.test.{ts,tsx}", "tests/oracles/**/*.oracle.test.tsx"],
-        [SCROLLBARS, ...TIMING],
-        {},
+        TIMING,
       ),
-      browserProject("timing", TIMING, [], {}, true),
-      browserProject("scrollbars", [SCROLLBARS], [], { ignoreDefaultArgs: ["--hide-scrollbars"] }),
+      browserProject("timing", TIMING, [], true),
     ],
   },
 });

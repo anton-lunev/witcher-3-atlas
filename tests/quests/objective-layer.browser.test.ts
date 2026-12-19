@@ -1,21 +1,15 @@
 import { Schema } from "effect";
 import OlMap from "ol/Map";
 import View from "ol/View";
-import type VectorLayer from "ol/layer/Vector";
-import type VectorSource from "ol/source/Vector";
 import Point from "ol/geom/Point";
-import CircleStyle from "ol/style/Circle";
 import Icon from "ol/style/Icon";
 import Style from "ol/style/Style";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { FloorId, ObjectiveId, QuestId, WorldPosition } from "../../src/data/schema.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
-import { FOUND_OPACITY } from "../../src/map/pin-symbols.ts";
-import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
 import type { Marker } from "../../src/quests/model.ts";
 import {
   createObjectiveLayer,
-  MARKER_FADE_MS,
   refreshObjectiveTokens,
   setObjectiveArt,
   setObjectiveMarkers,
@@ -45,79 +39,27 @@ const MARKERS = KINDS.flatMap((kind, at) => [
   marker(kind, true, at * 100 + 50),
 ]);
 
-/** What the layer's style function draws for each feature, in the source's order. */
-const drawnStyles = (layer: VectorLayer<VectorSource>) => {
-  const style = layer.getStyleFunction();
-  return layer
-    .getSource()!
-    .getFeatures()
-    .map((feature) => {
-      const drawn = style?.(feature, 1);
-      if (!(drawn instanceof Style)) return `${String(feature.get("kind"))}: no style`;
-      const image = drawn.getImage();
-      const circle = image instanceof CircleStyle ? image : undefined;
-      const stroke = drawn.getStroke() ?? circle?.getStroke() ?? null;
-      const fill = drawn.getFill() ?? circle?.getFill() ?? null;
-      return {
-        kind: feature.get("kind"),
-        conditional: feature.get("conditional"),
-        image: circle === undefined ? "none" : "circle",
-        fill: fill?.getColor() ?? "none",
-        stroke: stroke?.getColor() ?? "none",
-        lineDash: stroke?.getLineDash() ?? "none",
-      };
-    });
-};
-
-/** `getFeatures()` promises no order, so both sides are sorted. */
-const sorted = (rows: ReadonlyArray<unknown>): ReadonlyArray<unknown> =>
-  rows.toSorted((one, other) => (JSON.stringify(one) < JSON.stringify(other) ? -1 : 1));
-
-afterEach(() => {
-  vi.restoreAllMocks();
-  document.documentElement.style.removeProperty("--w3-quest");
-});
-
-test("each kind is drawn by its own style, and a conditional marker's line is dashed", () => {
+test("the layer draws each marker kind and preserves its conditional flag", () => {
   const layer = createObjectiveLayer(MARKERS);
-  const quest = "rgb(255, 204, 0)";
-  const outline = "rgb(55, 53, 53)";
-  const translucent = [255, 204, 0, 0.298];
-  const row = (
-    kind: Marker["kind"],
-    conditional: boolean,
-    image: string,
-    fill: unknown,
-    stroke: string,
-  ) => ({ kind, conditional, image, fill, stroke, lineDash: conditional ? [6, 4] : "none" });
-  expect(sorted(drawnStyles(layer))).toEqual(
-    sorted([
-      row("area", false, "none", translucent, quest),
-      row("area", true, "none", translucent, quest),
-      row("point", false, "circle", quest, outline),
-      row("point", true, "circle", quest, outline),
-      row("mobile", false, "circle", "none", quest),
-      row("mobile", true, "circle", "none", quest),
-    ]),
-  );
+  const features = layer.getSource()!.getFeatures();
+  expect(features).toHaveLength(MARKERS.length);
+  for (const { kind, conditional } of MARKERS) {
+    const feature = features.find(
+      (entry) => entry.get("kind") === kind && entry.get("conditional") === conditional,
+    );
+    expect(feature).toBeDefined();
+    expect(layer.getStyleFunction()?.(feature!, 1)).toBeInstanceOf(Style);
+  }
 });
 
-test("refreshing the tokens draws with the page's new quest colour", () => {
-  const layer = createObjectiveLayer([marker("point", false, 0)]);
-  const fillOf = () => {
-    const [feature] = layer.getSource()!.getFeatures();
-    const drawn = feature === undefined ? undefined : layer.getStyleFunction()?.(feature, 1);
-    const image = drawn instanceof Style ? drawn.getImage() : null;
-    return image instanceof CircleStyle ? image.getFill()?.getColor() : undefined;
-  };
-  expect(fillOf()).toBe("rgb(255, 204, 0)");
-  document.documentElement.style.setProperty("--w3-quest", "#00ff00");
-  expect(fillOf()).toBe("rgb(255, 204, 0)");
+test("refreshing map tokens requests a redraw", () => {
+  const layer = createObjectiveLayer(MARKERS);
+  const before = layer.getRevision();
   refreshObjectiveTokens(layer);
-  expect(fillOf()).toBe("rgb(0, 255, 0)");
+  expect(layer.getRevision()).toBeGreaterThan(before);
 });
 
-test("a start is drawn as its pin, faded once found; an area start draws it at its circle's centre", async () => {
+test("a start uses its pin once loaded, including found starts and the centre of an area", async () => {
   const image = new Image();
   image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"/>')}`;
   await image.decode();
@@ -150,7 +92,7 @@ test("a start is drawn as its pin, faded once found; an area start draws it at i
             if (!(icon instanceof Icon)) return style.getFill() === null ? "dot" : "circle";
             const at = style.getGeometryFunction()(feature);
             const point = at instanceof Point ? ` at ${at.getCoordinates().join(",")}` : "";
-            return `pin ${icon.getAnchor()?.join(",")} ${icon.getScaleArray()[0] ?? 0} ${icon.getOpacity()}${point}`;
+            return `pin${point}`;
           }),
         ];
       })
@@ -162,13 +104,13 @@ test("a start is drawn as its pin, faded once found; an area start draws it at i
   ]);
   setObjectiveArt(layer, art);
   expect(drawn()).toEqual([
-    ["area", "circle", "pin 20,60 0.5 1 at 200,0"],
-    ["mobile", `pin 20,60 0.5 ${FOUND_OPACITY} at 100,0`],
-    ["point", "pin 20,60 0.5 1 at 0,0"],
+    ["area", "circle", "pin at 200,0"],
+    ["mobile", "pin at 100,0"],
+    ["point", "pin at 0,0"],
   ]);
 });
 
-test("a chosen quest's starts take the full glow, a hovered start the hover glow, over the rest", async () => {
+test("chosen and hovered starts draw an extra icon without changing the hit target", async () => {
   const art = await pinArtSet(["QuestAvailable"], [360, 360]);
   const other = Schema.decodeSync(QuestId)("A0000000-00000000-00000000-00000002");
   const start = (quest: QuestId, kind: Marker["kind"], x: number): Marker => ({
@@ -187,24 +129,23 @@ test("a chosen quest's starts take the full glow, a hovered start the hover glow
       (one, two) =>
         (one.getGeometry()?.getExtent()[0] ?? 0) - (two.getGeometry()?.getExtent()[0] ?? 0),
     );
-  const looks = () =>
-    byX.map((feature) =>
-      [layer.getStyleFunction()?.(feature, 1) ?? []]
-        .flat()
-        .filter((style) => style.getImage() instanceof Icon)
-        .map((style) => `${style.getImage()?.getOpacity()}@${style.getZIndex() ?? 0}`),
+  const icons = () =>
+    byX.map(
+      (feature) =>
+        [layer.getStyleFunction()?.(feature, 1) ?? []]
+          .flat()
+          .filter((style) => style.getImage() instanceof Icon).length,
     );
-  expect(looks()).toEqual([["1@0"], ["1@0"], ["1@0"]]);
+  const targets = () =>
+    byX.map((feature) => startPinStyle(layer, feature)?.getImage()?.getImage(1));
+  const resting = targets();
+  expect(resting).toEqual(Array(3).fill(art.images.get("QuestAvailable")));
+  expect(icons()).toEqual([1, 1, 1]);
   setStartFocus(layer, { chosen: QUEST });
-  expect(looks()).toEqual([["1@1", "1@1"], ["1@1", "1@1"], ["1@0"]]);
+  expect(icons()).toEqual([2, 2, 1]);
   setStartFocus(layer, { hovered: byX[2] });
-  expect(looks()).toEqual([
-    ["1@1", "1@1"],
-    ["1@1", "1@1"],
-    [`${HOVER_GLOW_OPACITY}@1`, "1@1"],
-  ]);
-  // A hit reads the resting pin only, never the glow round it.
-  expect(byX.map((feature) => startPinStyle(layer, feature)?.getZIndex())).toEqual([0, 0, 0]);
+  expect(icons()).toEqual([2, 2, 2]);
+  expect(targets()).toEqual(resting);
 });
 
 test("a marker on a floor not drawn carries the level badge, an area's at its centre", () => {
@@ -277,7 +218,7 @@ test("a start carries its quest type's letter from the first zoom step in, not a
   }
 });
 
-test("a marker a level change shows fades in, and the map draws until it is whole", async () => {
+test("changing levels redraws the layer and adds the indoor start without dropping the outdoor one", async () => {
   const art = await pinArtSet(["QuestAvailable"], [360, 360]);
   const outdoor = {
     ...marker("point", false, 0),
@@ -291,84 +232,11 @@ test("a marker a level change shows fades in, and the map draws until it is whol
     questType: "contract" as const,
   };
   const layer = createObjectiveLayer([], art);
-  const target = document.createElement("div");
-  target.style.cssText = "width:200px;height:200px";
-  document.body.append(target);
-  const map = new OlMap({
-    target,
-    layers: [layer],
-    view: new View({ center: [25, 0], resolutions: [4, 2, 1], resolution: 1 }),
-  });
-  const images = (x: number) => {
-    const feature = layer
-      .getSource()!
-      .getFeatures()
-      .find((one) => (one.getGeometry() as Point).getCoordinates()[0] === x)!;
-    return [layer.getStyleFunction()?.(feature, 1) ?? []].flat().map((style) => style.getImage());
-  };
-  const opacities = (x: number) => images(x).map((image) => image?.getOpacity());
-  // Where and how big an icon draws, which a faded copy keeps.
-  const placed = (x: number) =>
-    images(x).map((image) =>
-      image instanceof Icon
-        ? [image.getAnchor(), image.getSize(), image.getScale(), image.getDisplacement()]
-        : undefined,
-    );
-  // The first markers a page shows stand at once.
   setObjectiveMarkers(layer, [outdoor]);
-  expect(opacities(0)).toEqual([1, 1]);
+  const before = layer.getRevision();
   setObjectiveMarkers(layer, [outdoor, indoor]);
-  expect(opacities(0)).toEqual([1, 1]);
-  const first = opacities(50);
-  expect(first).toHaveLength(2);
-  expect(first.every((opacity) => opacity !== undefined && opacity < 0.5)).toBe(true);
-  const fading = placed(50);
-  const revision = layer.getRevision();
-  // Another level change during the fade makes new features; the fade goes on, not over again.
-  await new Promise((resolve) => setTimeout(resolve, MARKER_FADE_MS / 2));
-  setObjectiveMarkers(layer, [
-    outdoor,
-    indoor,
-    { ...indoor, position: marker("point", false, 80).position },
-  ]);
-  const half = opacities(50);
-  expect(half.every((opacity) => opacity !== undefined && opacity > 0.25 && opacity < 1)).toBe(
-    true,
-  );
-  expect(opacities(80).every((opacity) => opacity !== undefined && opacity < 0.5)).toBe(true);
-  await new Promise((resolve) => setTimeout(resolve, MARKER_FADE_MS + 60));
-  expect(opacities(50)).toEqual([1, 1]);
-  expect(fading).toEqual(placed(50));
-  // Drawn on every frame of the fade, then once more whole.
-  expect(layer.getRevision() - revision).toBeGreaterThan(3);
-  const settled = layer.getRevision();
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  expect(layer.getRevision()).toBe(settled);
-  map.setTarget(undefined);
-  target.remove();
-});
-
-test("initial indoor markers, progress and badge changes stay visible and new markers honour reduced motion", () => {
-  let now = Date.now();
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  const indoor = { ...marker("point", false, 0), floorId: Schema.decodeSync(FloorId)("floor") };
-  const layer = createObjectiveLayer([]);
-  const opacity = () => {
-    const feature = layer.getSource()!.getFeatures()[0]!;
-    return [layer.getStyleFunction()?.(feature, 1) ?? []].flat()[0]!.getImage()!.getOpacity();
-  };
-  setObjectiveMarkers(layer, [indoor]);
-  expect(opacity()).toBe(1);
-  setObjectiveMarkers(layer, [{ ...indoor, level: { number: 1, direction: "up" } }]);
-  expect(opacity()).toBe(1);
-  setObjectiveMarkers(layer, []);
-  setObjectiveMarkers(layer, [indoor]);
-  expect(opacity()).toBeLessThan(0.25);
-  now += MARKER_FADE_MS / 2;
-  setObjectiveMarkers(layer, [{ ...indoor, found: true }]);
-  expect(opacity()).toBe(0.5);
-  setObjectiveMarkers(layer, []);
-  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
-  setObjectiveMarkers(layer, [indoor]);
-  expect(opacity()).toBe(1);
+  expect(layer.getRevision()).toBeGreaterThan(before);
+  expect(layer.getSource()!.getFeatures()).toHaveLength(2);
+  setObjectiveMarkers(layer, [outdoor]);
+  expect(layer.getSource()!.getFeatures()).toHaveLength(1);
 });

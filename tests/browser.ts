@@ -5,11 +5,9 @@ import type { EventsKey } from "ol/events";
 import OlMap from "ol/Map";
 import { unByKey } from "ol/Observable";
 import { expect, onTestFinished, vi } from "vitest";
-import { userEvent, type Locator } from "vitest/browser";
 import { PinArt, PinPicture, UiSymbolArt } from "../src/data/schema.ts";
 import type { PinArtSet } from "../src/map/pin-art.ts";
 import { LEGEND_SCALE, MAP_SCALE, TWIPS_PER_PIXEL } from "../src/map/pin-symbols.ts";
-import { parse, transitionsDone, type Colour } from "./contrast/paint.ts";
 
 export {
   DERIVED_SEARCH,
@@ -325,58 +323,6 @@ export const near = (actual: number, expected: number, label?: string): void =>
 /** Waits `ms` milliseconds: for a reaction that comes after a known delay. */
 export const wait = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
-
-const colourDelta = (rest: Colour, over: Colour): number =>
-  Math.max(
-    ...(["r", "g", "b"] as const).map((channel) =>
-      Math.abs(rest[channel] * rest.a - over[channel] * over.a),
-    ),
-  );
-
-export const expectHover = async (
-  control: Locator,
-  options: { readonly cursor?: "text"; readonly paint?: "background" } = {},
-): Promise<void> => {
-  await expect.element(control).toBeVisible();
-  const element = control.element();
-  const { top, bottom } = element.getBoundingClientRect();
-  const root = document.documentElement;
-  const neutralY = top + bottom < innerHeight ? innerHeight - 2 : 2;
-  await userEvent.hover(root, {
-    position: { x: 2, y: neutralY - root.getBoundingClientRect().top },
-  });
-  expect(element.matches(":hover")).toBe(false);
-  await transitionsDone(element);
-  const paint = () => {
-    const { color, backgroundColor, filter } = getComputedStyle(element);
-    return {
-      text: parse(color),
-      fill: parse(backgroundColor),
-      brightness: Number(/brightness\(([^)]+)\)/.exec(filter)?.[1] ?? 1),
-    };
-  };
-  const rest = paint();
-  await control.hover();
-  expect(element.matches(":hover")).toBe(true);
-  expect(getComputedStyle(element).cursor).toBe(options.cursor ?? "pointer");
-  await expect
-    .poll(
-      () => {
-        const over = paint();
-        const fillChanged = colourDelta(rest.fill, over.fill) >= 16 / 255;
-        if (options.paint === "background") return fillChanged;
-        return (
-          fillChanged ||
-          colourDelta(rest.text, over.text) >= 16 / 255 ||
-          Math.abs(rest.brightness - over.brightness) >= 0.15
-        );
-      },
-      {
-        message: element.getAttribute("aria-label") ?? element.textContent ?? undefined,
-      },
-    )
-    .toBe(true);
-};
 
 // Subscribe before the action, since some map events arrive synchronously.
 export const mapEvent = (

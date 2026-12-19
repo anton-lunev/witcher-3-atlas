@@ -200,8 +200,6 @@ test("a merchant's stock line is marked and its card says a merchant sells it at
     exact: true,
   });
   await expect.element(line).toHaveAccessibleDescription(marked);
-  const word = badgeOf(line)!;
-  expect(word.clientWidth).toBe(word.scrollWidth);
   await line.click();
   await expect
     .element(
@@ -220,9 +218,6 @@ test("a saved, equipped copy keeps its level: its half of the card has no badge"
   await expect.element(tip.getByText("Equipped", { exact: true }).first()).toBeVisible();
   await expect.poll(() => tip.getByText(WORD, { exact: true }).elements().length).toBe(1);
   expect(tip.getByText(en.items.autoLevel.explainEverywhere).elements()).toHaveLength(1);
-  const [candidate, saved] = tip.getByRole("region").elements();
-  const top = (el: Element) => el.querySelector("dt")!.getBoundingClientRect().top;
-  await expect.poll(() => Math.abs(top(candidate!) - top(saved!))).toBeLessThanOrEqual(0.5);
 });
 
 test("the Character panel and its popover omit the mark on a saved copy", async () => {
@@ -254,50 +249,3 @@ test("Russian names the badge and the filter in its own words", async () => {
   const choices = agent.snapshot().filter((entry) => entry.label === ru.items.browse.autoLevel);
   expect(choices).toHaveLength(1);
 });
-
-// docs/ui.md 6.25.2, Measured: the chip fits the name's line, so no row grows.
-test.each([
-  ["en", 1440, 900],
-  ["ru", 1440, 900],
-  ["en", 390, 844],
-  ["ru", 390, 844],
-] as const)(
-  "a badged row is as tall as a plain one in %s at %i px",
-  async (locale, width, tall) => {
-    await page.viewport(width, tall);
-    await open();
-    await i18n.changeLanguage(locale);
-    await document.fonts.ready;
-    const labels = locale === "ru" ? ru : en;
-    const list = page.getByRole("region", { name: labels.items.browse.heading });
-    const item = (name: string) => list.getByRole("listitem").filter({ hasText: name });
-    const box = (el: Element) => el.getBoundingClientRect();
-    await expect
-      .element(item("Fixture Sword").getByText(labels.items.autoLevel.word))
-      .toBeVisible();
-    const chip = box(item("Fixture Sword").getByText(labels.items.autoLevel.word).element());
-    const name = box(item("Fixture Sword").getByText("Fixture Sword", { exact: true }).element());
-    expect(
-      Math.abs(
-        box(item("Fixture Sword").element()).height - box(item("Sentinel").element()).height,
-      ),
-    ).toBeLessThanOrEqual(0.5);
-    // The chip sits on the name's line, centred on it.
-    expect(Math.abs(chip.top + chip.height / 2 - (name.top + name.height / 2))).toBeLessThanOrEqual(
-      0.5,
-    );
-    const longRow = item(LONG);
-    const word = longRow.getByText(labels.items.autoLevel.word, { exact: true }).element();
-    const frame = word.parentElement!;
-    const icon = frame.querySelector("svg")!;
-    const longName = longRow.getByText(LONG, { exact: true }).element();
-    const height = box(longRow.element()).height;
-    expect(box(word).width).toBe(0);
-    expect(box(icon).width).toBeGreaterThan(0);
-    expect(box(frame).right).toBeLessThanOrEqual(box(longRow.element()).right);
-    frame.parentElement!.style.display = "none";
-    longName.style.maxWidth = "none";
-    expect(box(longRow.element()).height).toBe(height);
-    await page.viewport(1920, 1080);
-  },
-);

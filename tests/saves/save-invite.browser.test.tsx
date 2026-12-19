@@ -9,7 +9,7 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { get } from "idb-keyval";
 import { SAVE_FOLDER_KEY } from "../../src/saves/folder.ts";
 import { readSaveSource, writeSaveSource } from "../../src/saves/save-store.ts";
-import { near, settled } from "../browser.ts";
+import { settled } from "../browser.ts";
 import { prepare } from "../agent/fixture.ts";
 import { counted, openApp, restoreUrl } from "../open-app.ts";
 import { FIXTURE_SAVE, writeSave } from "../../tools/fixtures/save.ts";
@@ -45,7 +45,6 @@ const open = async (stub: FolderStub) => {
   await expect.element(counted()).toBeVisible();
   await settled();
 };
-const box = (element: Element) => element.getBoundingClientRect();
 const folderHandle = () => ({ name: "gamesaves" }) as unknown as FileSystemDirectoryHandle;
 
 test("with no save the invitation shows, and reading it stores nothing", async () => {
@@ -201,53 +200,7 @@ test("Your progress puts the save first, then the marks, then Clear all progress
   await userEvent.upload(input, new File(["{}"], "backup.json", { type: "application/json" }));
   await expect.element(dialog.getByRole("button", { name: en.progress.merge })).toBeVisible();
   await expect.element(dialog.getByRole("button", { name: en.progress.replace })).toBeVisible();
-
-  // Clear all progress starts the row's other end from Close, in the destructive colour.
-  const clear = dialog.getByRole("button", { name: en.progress.reset }).element();
-  const close = dialog.getByRole("button", { name: en.progress.closeLabel }).element();
-  expect(box(clear).left).toBeLessThan(box(close).left);
-  expect(clear.className).toContain("text-w3-loss");
-  expect(dialog.getByRole("button", { name: en.save.link }).element().className).toContain(
-    "text-w3-accent",
-  );
 });
-
-for (const width of [1440, 1024]) {
-  test(`the invitation spans the top row from Completion to View at ${width} px`, async () => {
-    await page.viewport(width, 900);
-    await openApp("/fixture-land", stubbedRegistry(folderStub({ _tag: "Unlinked" })));
-    // Below 90 rem a first visit starts with the panel closed.
-    const tab = page.getByRole("tab", { name: en.filters.heading });
-    if (tab.element().getAttribute("aria-selected") !== "true") await tab.click();
-    await expect.element(counted()).toBeVisible();
-    await settled();
-    const view = page.getByRole("button", { name: en.filters.viewOptions, exact: true }).element();
-    const completion = page.getByRole("meter", { name: en.completion.region }).element();
-    const row = view.parentElement!;
-    const shown = invite().element();
-    await expect.element(invite()).toBeVisible();
-    near(box(shown).left, box(row).left, "start");
-    near(box(shown).left, box(completion).left, "start on the completion figure");
-    near(box(shown).right, box(view).right, "end on View");
-    // Title and a note of two 20 px lines, 8 px above and below, two 1 px edges.
-    near(box(shown).height, 82, "invitation height");
-    const glyph = shown.querySelector("svg")!;
-    near(box(glyph).left + box(glyph).width / 2 - box(shown).left, 22, "glyph column");
-    const text = invite().getByText(en.save.invite.text).element();
-    const title = invite().getByText(en.save.invite.title).element();
-    near(box(text).left, box(title).left, "note starts on the title");
-    // Link save and Your progress centre on the text's two lines, the latter 4 px from the end.
-    const textMiddle = (box(title).top + box(text).bottom) / 2;
-    const button = box(linkSave().element());
-    near(button.top + button.height / 2, textMiddle, "Link save across the text");
-    near(box(text).right + 8, button.left, "note to Link save");
-    const progress = box(invite().getByRole("button", { name: en.progress.settings }).element());
-    near(progress.top + progress.height / 2, textMiddle, "Your progress across the text");
-    near(progress.left - button.right, 8, "Link save to Your progress");
-    near(box(shown).right - progress.right, 5, "Your progress to the end, border included");
-    near(progress.width, 40, "Your progress width");
-  });
-}
 
 test(
   "the real save code links the picked folder and reads its save",

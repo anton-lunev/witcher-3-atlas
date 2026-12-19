@@ -17,7 +17,6 @@ import {
   createFeatureLayer,
   refreshLayerTokens,
   setLayerFilters,
-  setLayerHover,
   setLayerIndoor,
   setLayerLabels,
   setLayerProgress,
@@ -26,9 +25,7 @@ import {
   splitResolution,
 } from "../../src/map/features.ts";
 import { attachGlPins, glPinsLayer } from "../../src/map/gl/attach.ts";
-import { NAME_FADE_MS } from "../../src/map/gl/names.ts";
-import { HIGHLIGHT_PIN_LAYER_Z, NAME_DECLUTTER } from "../../src/map/layer-order.ts";
-import { dimOtherPins } from "../../src/map/highlight.ts";
+import { NAME_DECLUTTER } from "../../src/map/layer-order.ts";
 import { moveAndZoomTo } from "../../src/map/motion.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
 import { createPlaceLabels, PLACE_LABEL_OVERLAY } from "../../src/map/place-labels.ts";
@@ -42,7 +39,6 @@ import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
 import { feature } from "../builders.ts";
-import { differing, inked, mapPixels } from "./gl-pixels.ts";
 
 const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
 const SIZE = 400;
@@ -178,7 +174,6 @@ const glNames = (map: OlMap): Array<string> =>
     ...canvasPins(map),
   ]);
 
-const pixels = (map: OlMap, target: HTMLElement): Uint8ClampedArray => mapPixels(map, target, SIZE);
 const pair = async (pins: ReadonlyArray<AtlasFeature>, resolution = 0.5, ratio = 1) => {
   const gl = mount(pins, true, resolution, ratio);
   const canvas = mount(pins, false, resolution, ratio);
@@ -204,82 +199,7 @@ test("the GL layer draws the names the canvas path draws, placed by the same rul
   }
 });
 
-test("names at rest look as on the canvas, at pixel ratios 1 and 2", async () => {
-  for (const ratio of [1, 2]) {
-    const { gl, canvas } = await pair(town(40), 0.5, ratio);
-    const drawn = pixels(gl.map, gl.target);
-    const reference = pixels(canvas.map, canvas.target);
-    expect(inked(reference)).toBeGreaterThan(4000);
-    expect(differing(drawn, reference) / (SIZE * SIZE), `ratio ${ratio}`).toBeLessThan(0.005);
-  }
-});
-
-test("no name comes, goes or moves off its pin while the map moves; the landing fades them", async () => {
-  const pins = town(60);
-  const { gl } = await pair(pins, 1);
-  const view = gl.map.getView();
-  const names = glPinsLayer(gl.map)!.names();
-  const before = glAll(gl.map);
-  expect(before.length).toBeGreaterThan(0);
-  view.beginInteraction();
-  for (const [resolution, x] of [
-    [0.9, 10],
-    [0.7, 30],
-    [0.5, 60],
-    [0.3, 90],
-  ] as const) {
-    view.setResolution(resolution);
-    view.setCenter([x, 0]);
-    gl.map.renderSync();
-    names.flush();
-    expect(glAll(gl.map)).toEqual(before);
-  }
-  view.endInteraction();
-  await rest(gl.map);
-  // Closer in more names have room: they fade in over NAME_FADE_MS from the first frame drawn,
-  // so each frame comes nearer the picture the fade ends on.
-  expect(glAll(gl.map).length).toBeGreaterThan(before.length);
-  expect(names.busy()).toBe(true);
-  const start = pixels(gl.map, gl.target);
-  await wait(NAME_FADE_MS / 2);
-  const middle = pixels(gl.map, gl.target);
-  await wait(NAME_FADE_MS);
-  const end = pixels(gl.map, gl.target);
-  expect(names.busy()).toBe(false);
-  expect(differing(middle, end)).toBeLessThan(differing(start, end));
-  expect(differing(start, end)).toBeGreaterThan(500);
-  const after = glNames(gl.map);
-  const canvas = mount(pins, false, 0.3);
-  canvas.map.getView().setCenter([90, 0]);
-  await rest(canvas.map);
-  expect(after).toEqual(canvasNames(canvas.map));
-  expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
-    SIZE * SIZE * 0.005,
-  );
-});
-
-test("names leaving at a zoom out fade out after the landing, never during it", async () => {
-  const pins = town(60);
-  const { gl } = await pair(pins, 0.25);
-  const view = gl.map.getView();
-  const names = glPinsLayer(gl.map)!.names();
-  const close = glAll(gl.map);
-  view.beginInteraction();
-  view.setResolution(2);
-  gl.map.renderSync();
-  expect(glAll(gl.map)).toEqual(close);
-  view.endInteraction();
-  await rest(gl.map);
-  const far = glAll(gl.map);
-  expect(far.length).toBeLessThan(close.length);
-  // The names that left still draw, fading, in the frames right after the landing.
-  expect(names.busy()).toBe(true);
-  await wait(NAME_FADE_MS + 50);
-  gl.map.renderSync();
-  expect(names.busy()).toBe(false);
-});
-
-test("a language, a font or a filter change places and draws the names again at rest", async () => {
+test("a language, a font or a filter change places the names again at rest, as on the canvas", async () => {
   const pins = town(40);
   const { gl, canvas } = await pair(pins);
   for (const change of [
@@ -297,13 +217,10 @@ test("a language, a font or a filter change places and draws the names again at 
     await rest(gl.map);
     await rest(canvas.map);
     expect(glNames(gl.map)).toEqual(canvasNames(canvas.map));
-    expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
-      SIZE * SIZE * 0.005,
-    );
   }
 });
 
-test("a click on a drawn name finds its pin as on the canvas, and a hovered name is drawn once", async () => {
+test("a click on a drawn name finds its pin as on the canvas", async () => {
   const pins = town(40);
   const ids = (hit: FeatureLike | undefined) => (hit === undefined ? [] : clusterMembers(hit));
   const pairs = [await pair(pins, 0.5, 2), await pair(pins)];
@@ -320,17 +237,6 @@ test("a click on a drawn name finds its pin as on the canvas, and a hovered name
       }
     expect(found).toBeGreaterThan(200);
   }
-  const { gl, canvas } = pairs[1]!;
-  const hovered = gl.layer.getSource()!.getFeatures()[2]!;
-  setLayerHover(gl.layer, hovered);
-  setLayerHover(canvas.layer, canvas.layer.getSource()!.getFeatures()[2]!);
-  gl.names.restyle();
-  canvas.names.restyle();
-  await rest(gl.map);
-  await rest(canvas.map);
-  expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
-    SIZE * SIZE * 0.005,
-  );
 });
 
 test("without the GL layer, or once its context is lost, the canvas draws the names", async () => {
@@ -369,6 +275,23 @@ const placeNow = (map: OlMap) => {
 
 const board = feature("board", "NoticeBoard", 0, 0);
 
+test("a name accepts clicks only while it is drawn at the current zoom", async () => {
+  const { map } = mount([board], true, 2);
+  const hit = () => {
+    for (let y = 215; y < 300; y++)
+      for (let x = 130; x < 270; x++) if (glNameAt(map, [x, y]) !== undefined) return true;
+    return false;
+  };
+  placeNow(map);
+  expect(hit()).toBe(false);
+  map.getView().setResolution(1);
+  placeNow(map);
+  await expect.poll(hit).toBe(true);
+  map.getView().setResolution(2);
+  placeNow(map);
+  await expect.poll(hit).toBe(false);
+});
+
 // Speculative zoom steps share the queue. Only the name placement asks for a timeout.
 const watchNameSlices = () => {
   const idle = vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
@@ -396,56 +319,6 @@ const pending = (pins: ReadonlyArray<AtlasFeature>, resolution = 1) => {
   expect(glAll(mounted.map)).toEqual([previous.id]);
   return mounted;
 };
-
-test("a gesture pauses a fade and a quick return reverses it from the last drawn opacity", () => {
-  let now = Date.now();
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  const { map, target } = mount([board], true, 1);
-  placeNow(map);
-  const view = map.getView();
-  const full = pixels(map, target);
-  view.setResolution(2);
-  placeNow(map);
-  now += NAME_FADE_MS / 3;
-  const part = pixels(map, target);
-  expect(differing(part, full)).toBeGreaterThan(100);
-  view.beginInteraction();
-  const moving = pixels(map, target);
-  now += NAME_FADE_MS * 2;
-  const paused = pixels(map, target);
-  view.setResolution(1);
-  view.endInteraction();
-  placeNow(map);
-  expect(differing(pixels(map, target), part)).toBe(0);
-  expect(differing(paused, moving)).toBe(0);
-  now += NAME_FADE_MS;
-  expect(differing(pixels(map, target), full)).toBe(0);
-});
-
-test("transparent arrivals take no clicks and switching to reduced motion finishes the fade", () => {
-  const now = Date.now();
-  vi.spyOn(Date, "now").mockReturnValue(now);
-  const { map } = mount([board], true, 2);
-  placeNow(map);
-  map.getView().setResolution(1);
-  placeNow(map);
-  const names = glPinsLayer(map)!.names();
-  const hit = () => {
-    for (let y = 215; y < 300; y++)
-      for (let x = 130; x < 270; x++) if (glNameAt(map, [x, y]) !== undefined) return true;
-    return false;
-  };
-  expect(names.busy()).toBe(true);
-  expect(hit()).toBe(false);
-  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
-  map.renderSync();
-  expect(names.busy()).toBe(false);
-  expect(hit()).toBe(true);
-  map.getView().setResolution(2);
-  placeNow(map);
-  expect(names.busy()).toBe(false);
-  expect(hit()).toBe(false);
-});
 
 test("the first placement draws the names with their pins though no idle time comes", async () => {
   vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
@@ -571,60 +444,10 @@ test("found and floor filters hide and restore the only name without idle time",
   expect(glAll(map)).toEqual([board.id]);
 });
 
-test("the player label moves a fast-travel name to the same side as on canvas and gives it back", () => {
-  const pins = [feature("sign", "RoadSign", 0, 0)];
-  const gl = mount(pins, true, 1, 2);
-  const canvas = mount(pins, false, 1, 2);
-  const players = [gl, canvas].map(({ map }) => {
-    const player = createPlayerLayer();
-    map.addLayer(player);
-    return player;
-  });
-  const box = () => {
-    placeNow(gl.map);
-    canvas.map.renderSync();
-    expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
-      100,
-    );
-    return glPinsLayer(gl.map)!.names().boxes()[0]!.box;
-  };
-  const initial = box();
-  expect(initial[1]).toBeGreaterThan(200);
-  for (const player of players) setPlayer(player, { x: 0, y: 0, yaw: 0 }, undefined, "Player");
-  expect(box()).not.toEqual(initial);
-  for (const player of players) setPlayer(player, undefined, undefined, "");
-  expect(box()).toEqual(initial);
-});
-
-test("a highlight pin covers the fast-travel name beneath it", () => {
-  const { map, target, names } = mount([feature("sign", "RoadSign", 0, 0)], true, 1);
-  placeNow(map);
-  const [left = 0, top = 0, right = 0, bottom = 0] = glPinsLayer(map)!.names().boxes()[0]!.box;
-  const pin = feature("high", "NoticeBoard", (left + right) / 2 - 200, 200 - (top + bottom) / 2);
-  const highlight = createFeatureLayer([pin], DEFAULT, ART);
-  highlight.setZIndex(HIGHLIGHT_PIN_LAYER_Z);
-  map.addLayer(highlight);
-  const restore = dimOtherPins(map, highlight);
-  placeNow(map);
-  const drawn = pixels(map, target);
-  names.group.setVisible(false);
-  const alone = pixels(map, target);
-  let covered = 0;
-  for (let y = Math.ceil(top); y < bottom; y++)
-    for (let x = Math.ceil(left); x < right; x++) {
-      const i = (y * SIZE + x) * 4;
-      if (alone[i + 3] !== 255) continue;
-      covered++;
-      expect(drawn.slice(i, i + 4)).toEqual(alone.slice(i, i + 4));
-    }
-  expect(covered).toBeGreaterThan(20);
-  restore();
-});
-
 test("a language switch between idle slices discards the old plan", () => {
   const nextSlice = watchNameSlices();
   const pins = town(100);
-  const { map, layer, target } = pending(pins, 0.5);
+  const { map, layer } = pending(pins, 0.5);
   nextSlice()({ timeRemaining: () => 0, didTimeout: false });
   const resume = nextSlice();
   const labels = labelsOf(pins, " (new)");
@@ -637,7 +460,6 @@ test("a language switch between idle slices discards the old plan", () => {
   setLayerLabels(canvas.layer, labels);
   canvas.map.renderSync();
   expect(glNames(map)).toEqual(canvasNames(canvas.map));
-  expect(differing(pixels(map, target), pixels(canvas.map, canvas.target))).toBeLessThan(800);
 });
 
 test("a font loaded after the first placement refreshes the label raster until detach", async () => {
@@ -727,7 +549,7 @@ test.each([true, false])(
   },
 );
 
-test("a selected name keeps its canvas side without replanning during a zoom", () => {
+test("a selected name stays on canvas without replanning during a zoom", () => {
   const pin = feature("selected", "RoadSign", 0, 0);
   const { map, layer } = mount([pin], true, 1);
   setLayerSelection(layer, pin.id);

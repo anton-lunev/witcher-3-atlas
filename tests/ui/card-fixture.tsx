@@ -1,13 +1,11 @@
 import { RegistryContext } from "@effect/atom-react";
 import { Schema } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
-import { page, userEvent } from "vitest/browser";
 import { DEFAULT_LOCALE, lootAtom, stringsAtom } from "../../src/data/atlas-data.ts";
 import { ITEM_DETAIL_SHARDS, itemShard } from "../../src/data/item-details.ts";
 import { itemDetailsAtom } from "../../src/data/item-details-data.ts";
 import type { ContainerDetails } from "../../src/data/catalog.ts";
 import { ContainersFile, ItemDetailsFile, LootFile, StringsFile } from "../../src/data/schema.ts";
-import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { ContainerContents } from "../../src/ui/CatalogDetails.tsx";
 import { FeatureCard } from "../../src/ui/FeatureCard.tsx";
 
@@ -160,16 +158,6 @@ export const card = (
   </RegistryContext.Provider>
 );
 
-export const row = (name: string) =>
-  page.getByRole("button", {
-    name: en.catalog.itemIn
-      .replace("{{name}}", name)
-      .replace("{{section}}", en.catalog.rolls.replace("{{number}}", "1")),
-  });
 export const scroller = () =>
   document.querySelector<HTMLElement>("section[aria-label] > .overflow-y-auto")!;
 export const rect = (element: Element) => element.getBoundingClientRect();
-export const hoverEdge = (name: string) => {
-  const box = rect(row(name).element());
-  return userEvent.hover(row(name), { position: { x: box.width - 6, y: box.height / 2 } });
-};

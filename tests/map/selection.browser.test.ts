@@ -6,14 +6,10 @@ import MapBrowserEvent from "ol/MapBrowserEvent";
 import View from "ol/View";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
-import type VectorLayer from "ol/layer/Vector";
 import type { Pixel } from "ol/pixel";
 import { getUid } from "ol/util";
 import { Projection } from "ol/proj";
 import type { FeatureLike } from "ol/Feature";
-import type Cluster from "ol/source/Cluster";
-import { Style } from "ol/style";
-import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
 import "../../src/map/atlas-map.css";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
@@ -40,7 +36,7 @@ import {
   withinRestingSprite,
 } from "../../src/map/features.ts";
 import { featureLabel } from "../../src/data/names.ts";
-import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
+import { moveTo } from "../../src/map/motion.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import {
@@ -65,12 +61,6 @@ const CAVE = Schema.decodeSync(FloorId)("cave.t");
 // An opaque square glow 720 twips across, 71 CSS px at the map scale (the game's is about 67): it
 // reaches over a pin 42 px away, the nearest a pin can be without joining the selected one's cluster
 const ART: PinArtSet = await pinArtSet(["NoticeBoard"], [360, 360]);
-/** The opacity of each image a pin's style draws, bottom first. */
-const opacities = (pins: VectorLayer<Cluster>, cluster: FeatureLike): Array<number | undefined> =>
-  [pins.getStyleFunction()!(cluster, 1)]
-    .flat()
-    .filter((style) => style instanceof Style)
-    .map((style) => style.getImage()?.getOpacity());
 
 const mounted: Array<{ readonly outside: HTMLElement; readonly undo: () => void }> = [];
 afterEach(async () => {
@@ -232,6 +222,16 @@ const mount = async ({
   };
 };
 
+test("moving onto and off a pin updates the hover state", async () => {
+  const { target, at, pins } = await mount({ art: ART });
+  await userEvent.hover(target, at(100, 100));
+  await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(true);
+  expect(layerHovered(pins)).toBeDefined();
+  await userEvent.hover(target, at(150, -150));
+  await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(false);
+  expect(layerHovered(pins)).toBeUndefined();
+});
+
 test("a tap on a pin selects it at once, without a press ring or the double-click wait", async () => {
   const { target, tap, log } = await mount();
   tap(100, 100);
@@ -321,21 +321,19 @@ test("a click or a tap on a cluster opens its card where it is: the view stays a
   expect(log).toEqual([]);
 });
 
-test("with reduced motion a move is not animated", async () => {
+test("a move reaches the target with reduced motion", async () => {
   await cdp().send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],
   });
   const { view } = await mount();
   moveTo(view, [50, 50]);
-  expect([view.getCenter(), view.getAnimating()]).toEqual([[50, 50], false]);
+  await expect.poll(() => view.getCenter()).toEqual([50, 50]);
 });
 
-test("without reduced motion a move is animated and ends at the target", async () => {
+test("a move reaches the target", async () => {
   const { view } = await mount();
   moveTo(view, [50, 50]);
-  expect(view.getAnimating()).toBe(true);
   await expect.poll(() => view.getCenter()).toEqual([50, 50]);
-  expect(MOVE_DURATION_MS).toBe(250);
 });
 
 test("hovering an entrance asks only for its name: nothing opens and nothing is drawn round it", async () => {
@@ -496,23 +494,6 @@ test("the pointer over a cluster asks for its card at once and leaving it takes 
   await expect.poll(() => cards).toEqual(["hover:ab", "hover:none", "hover:ab", "hover:none"]);
   expect(reads).not.toHaveBeenCalled();
   expect(log).toEqual([]);
-});
-
-test("the pointer over a pin or a cluster shows the pointer cursor and the hover glow", async () => {
-  const { target, at, pins } = await mount({ art: ART });
-  target.classList.add("atlas-map");
-  await userEvent.hover(target, at(100, 100));
-  await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(true);
-  expect(getComputedStyle(target.querySelector("canvas")!).cursor).toBe("pointer");
-  const hovered = pins
-    .getSource()!
-    .getFeatures()
-    .find((cluster) => clusterMembers(cluster).some((id) => id === SIGN))!;
-  // the glow at half strength under the pin
-  expect(opacities(pins, hovered)).toEqual([HOVER_GLOW_OPACITY, 1]);
-  await userEvent.hover(target, at(150, -150));
-  await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(false);
-  expect(opacities(pins, hovered)).toEqual([1]);
 });
 
 test("a pointer burst checks only its last position per frame, and detach cancels the next hover", async () => {

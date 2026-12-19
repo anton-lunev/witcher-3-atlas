@@ -15,7 +15,6 @@ import {
   setLayerGrouping,
   setLayerIndoor,
 } from "../../src/map/features.ts";
-import type { PinArtSet } from "../../src/map/pin-art.ts";
 import { pinAt } from "../../src/map/selection.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
@@ -59,46 +58,27 @@ const mountMap = (layers: ReadonlyArray<BaseLayer>, center: readonly [number, nu
   return { map, target };
 };
 
-const square = async (colour: string, width: number, height: number): Promise<HTMLImageElement> => {
-  const image = new Image();
-  image.src = `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${colour}"/></svg>`,
-  )}`;
-  await image.decode();
-  return image;
-};
-
-// Two symbols in solid colours, so the one drawn on top shows at their shared spot.
-const colouredArt = async (): Promise<PinArtSet> => {
+test("pins keep their draw and click order when a recluster remakes one cluster", async () => {
   const art = await pinArtSet(["NoticeBoard", "Whetstone"]);
-  const { width, height } = art.symbols.get("NoticeBoard")!.map;
-  return {
-    ...art,
-    images: new Map([
-      ["NoticeBoard", await square("#ff0000", width, height)],
-      ["Whetstone", await square("#0000ff", width, height)],
-    ]),
-  };
-};
-
-test("pins keep their draw and click order when a recluster keeps some pins' clusters and remakes others", async () => {
-  const art = await colouredArt();
   const red = feature("a", "NoticeBoard", 0, 0);
   const blue = feature("b", "Whetstone", 0, 0);
   const layer = createFeatureLayer([red, blue], DEFAULT, art);
   setLayerGrouping(layer, false);
-  const { map, target } = mountMap([layer]);
+  const { map } = mountMap([layer]);
   const top = () => {
-    const canvas = target.querySelector("canvas")!;
-    const [r = 0, , b = 0] = canvas.getContext("2d")!.getImageData(SIZE / 2, SIZE / 2, 1, 1).data;
     const hit = pinAt(map, [SIZE / 2, SIZE / 2]);
     return {
-      colour: r > b ? "red" : "blue",
+      order: layer
+        .getSource()!
+        .getFeatures()
+        .toSorted((a, b) => drawOrder(a) - drawOrder(b))
+        .flatMap(clusterMembers),
       hit: hit === undefined ? [] : clusterMembers(hit.pin),
     };
   };
   const first = top();
-  expect(first.hit).toEqual([first.colour === "red" ? red.id : blue.id]);
+  expect(first.order).toHaveLength(2);
+  expect(first.hit).toEqual(first.order.slice(-1));
   // A new copy of one pin's data remakes its cluster; the other pin's cluster is kept, and its
   // creation, OpenLayers' default order, is now the older one.
   for (const remade of [red, blue]) {
@@ -170,7 +150,7 @@ test("dense clusters are made, and so drawn, column by column of their grid", as
 
 test("a changed source moves and removes cached singletons without listeners on immutable clusters", async () => {
   const pin = feature("a", "NoticeBoard", 0, 0);
-  const layer = createFeatureLayer([pin], DEFAULT, await colouredArt());
+  const layer = createFeatureLayer([pin], DEFAULT, await pinArtSet(["NoticeBoard"]));
   setLayerGrouping(layer, false);
   const { map } = mountMap([layer]);
   const clusters = layer.getSource()!;

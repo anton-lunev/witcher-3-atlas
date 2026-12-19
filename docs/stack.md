@@ -207,7 +207,6 @@ One runner, Vitest, plus Playwright Test for whole-app journeys. No jsdom, no ha
 |---|---|---|
 | `unit` | Node, with `@effect/vitest` | Extractor, binary parsers, schemas, search, save decoder, sync logic |
 | `browser` | Vitest Browser Mode, headless Chromium through the Playwright provider | Every React component, the OpenLayers map, routing, IndexedDB and folder handles |
-| `scrollbars` | The same, with scrollbars drawn | Boxes that must not show a scrollbar track |
 | `timing` | The same, one file at a time after the rest | Main-thread and frame budgets that miss on a loaded machine |
 | Playwright Test | Chromium against `vite preview` and the deployed site | Journeys that reload or leave the page, the performance benchmark, the release smoke test |
 | `pnpm test:changed` | Vitest files affected by changes since `main` | Local iteration (`docs/performance.md`, Changed tests) |

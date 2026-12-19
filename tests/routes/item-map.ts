@@ -23,12 +23,9 @@ export function watchItemMap() {
       ?.getSource()
       ?.getFeatures()
       .map((pin) => pin.getId()) ?? [];
-  const dimmed = () =>
-    pinLayers()
-      .filter((layer) => layer !== highlight())
-      .map((layer) => layer.getOpacity());
+  const otherPinLayers = () => pinLayers().filter((layer) => layer !== highlight());
 
-  return { regionMap, highlight, highlighted, dimmed };
+  return { regionMap, highlight, highlighted, otherPinLayers };
 }
 
 export const panel = () => page.getByRole("region", { name: en.items.browse.heading });

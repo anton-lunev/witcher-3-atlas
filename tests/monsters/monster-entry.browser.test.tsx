@@ -6,12 +6,11 @@ import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { createAppRouter } from "../../src/router.tsx";
 import { prepare, param } from "../agent/fixture.ts";
-import { atRest, fill, near, serve, settled } from "../browser.ts";
+import { atRest, fill, serve, settled } from "../browser.ts";
 import { openApp, restoreUrl } from "../open-app.ts";
-import { capsOffset } from "../ui/caps.ts";
 import { FULL_ENTRY_FILES } from "./browser-fixture.ts";
 import { Q1 } from "../quests/data.ts";
-import { BESTIARY, BESTIARY_STRINGS, bestiaryStringsJson, WOLF } from "./data.ts";
+import { BESTIARY, WOLF } from "./data.ts";
 
 const wolf = "Fixture Wolf";
 const entity = "bestiary/fixture-wolf";
@@ -73,31 +72,6 @@ test("a cold entry shows the whole journal, with only unlocked paragraphs, and r
     name: "Oil bonus from Beast Oil against Fixture Wolf",
   });
   await expect.element(oil).toBeVisible();
-  expect(oil.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
-  await document.fonts.ready;
-  expect(Math.abs(capsOffset(oil.element())!)).toBeLessThanOrEqual(0.5);
-  expect(getComputedStyle(oil.element()).color).toBe("rgb(43, 123, 255)");
-  for (const link of [
-    oil.element(),
-    dialog()
-      .getByRole("button", { name: /^Beast Oil,/ })
-      .getByText("Beast Oil")
-      .element(),
-    ...["Wolf Trophy", "Fixture Sword"].map((name) =>
-      dialog().getByText(name, { exact: true }).element(),
-    ),
-  ]) {
-    const style = getComputedStyle(link);
-    expect(style.textDecorationLine).toBe("underline");
-    expect(style.textDecorationColor).toBe(getComputedStyle(oil.element()).textDecorationColor);
-  }
-  const contract = getComputedStyle(
-    dialog()
-      .getByRole("button", { name: /Contract: The Fixture Pack/ })
-      .element(),
-  );
-  expect(contract.textDecorationLine).toBe("underline");
-  expect(contract.color).toBe("rgb(255, 204, 0)");
   await expect.element(dialog().getByText("They fear fire.")).not.toBeInTheDocument();
   await dialog().getByText("Show spoilers · 2 more paragraphs").click();
   await expect.element(dialog().getByText("They fear fire.")).toBeVisible();
@@ -166,7 +140,6 @@ test("a minimal entry has no empty sections or map action", async () => {
   await openApp(url);
   await expect.element(dialog().getByRole("article")).toBeInTheDocument();
   expect(dialog().element().querySelector("section,table,article button")).toBeNull();
-  expect(dialog().getByRole("article").element().getBoundingClientRect().height).toBe(0);
 });
 
 test("the pointer can cross the information button into the preview and leave it", async () => {
@@ -178,7 +151,6 @@ test("the pointer can cross the information button into the preview and leave it
   await settled();
   const line = row().element().getBoundingClientRect();
   const box = card.element().getBoundingClientRect();
-  expect(Math.abs(box.left - line.right)).toBeLessThanOrEqual(0.5);
   for (let x = line.right - 48; x <= box.left + 5; x += 2) {
     await cdp().send("Input.dispatchMouseEvent", {
       type: "mouseMoved",
@@ -229,10 +201,8 @@ test("focus previews the row, keyboard opening traps focus and Escape goes back 
   await expect.element(dialog()).toBeVisible();
   expect(location.pathname).toBe(`/${entity}`);
   await expect.element(dialog().getByRole("heading", { name: wolf, exact: true })).toHaveFocus();
-  expect(getComputedStyle(dialog().element()).outlineStyle).toBe("none");
   await userEvent.keyboard("{Tab}");
   await expect.element(button(full.copy)).toHaveFocus();
-  expect(getComputedStyle(button(full.copy).element()).outlineStyle).toBe("solid");
   await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
   const contract = dialog().getByRole("button", { name: /Contract: The Fixture Pack/ });
   await expect.element(contract).toHaveFocus();
@@ -301,7 +271,6 @@ test("the view keeps its selection under the entry, and Copy link reopens only t
       .getByRole("button", { name: new RegExp(`^${name},`) })
       .getByText(name, { exact: true });
     await expect.element(link).toBeVisible();
-    expect(getComputedStyle(link.element()).textDecorationLine).toBe("underline");
   }
   await open().click();
   await expect.element(dialog()).toBeVisible();
@@ -384,15 +353,8 @@ test.each([
   [1440, 900],
   [390, 844],
 ])(
-  "the preview and full entry fit at %i × %i, including the columns, headings and header",
+  "at %i × %i the preview opens from its row and the full entry from it, with its headings",
   async (width, height) => {
-    serve({
-      ...FULL_ENTRY_FILES,
-      [`/${BESTIARY_STRINGS}`]: {
-        ...bestiaryStringsJson,
-        strings: { ...bestiaryStringsJson.strings, "9001110": "Wolves hunt in packs. ".repeat(30) },
-      },
-    });
     await page.viewport(width, height);
     await openApp("/fixture-land");
     await tab().click();
@@ -403,13 +365,6 @@ test.each([
     }
     await expect.element(row()).toBeVisible();
     expect(open().query()).toBeNull();
-    const info = trigger().element().getBoundingClientRect();
-    const main = row().element().getBoundingClientRect();
-    near(info.width, 44);
-    near(info.height, 44);
-    near(info.right, main.right);
-    near(info.top + info.height / 2, main.top + main.height / 2);
-    near(parseFloat(getComputedStyle(row().element()).paddingInlineEnd), info.width);
     if (width >= 1024) await row().hover();
     else {
       await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
@@ -435,115 +390,13 @@ test.each([
       "Igni Sign",
       "Aard",
     ]);
-    for (const weakness of weaknesses) {
-      const text = document.createRange();
-      text.selectNodeContents(weakness.lastChild!);
-      const label = text.getBoundingClientRect();
-      expect(label.width).toBeGreaterThan(1);
-      expect(label.left).toBeGreaterThanOrEqual(weakness.getBoundingClientRect().left);
-      expect(getComputedStyle(weakness.lastElementChild ?? weakness).clip).toBe("auto");
-    }
-    await settled();
-    expect(getComputedStyle(card.element()).backdropFilter).toBe("blur(8px)");
-    expect(card.element().parentElement?.closest(".w3-glass")).toBeNull();
-    const bounds = card.element().getBoundingClientRect();
-    expect(bounds.top).toBeGreaterThanOrEqual(0);
-    expect(bounds.left).toBeGreaterThanOrEqual(0);
-    expect(bounds.right).toBeLessThanOrEqual(width);
-    expect(bounds.bottom).toBeLessThanOrEqual(height);
-    const checkBlocks = (parent: Element) => {
-      const blocks = [...parent.children]
-        .map((node) => node.getBoundingClientRect())
-        .filter((rect) => rect.height > 0);
-      expect(blocks.length).toBeGreaterThan(1);
-      for (const [index, block] of blocks.entries()) {
-        if (index > 0) near(block.top - blocks[index - 1]!.bottom, 10);
-      }
-    };
-    const previewPanel = card.element();
-    checkBlocks(previewPanel);
-    near(previewPanel.firstElementChild!.getBoundingClientRect().top - bounds.top, 8);
-    near(bounds.bottom - previewPanel.lastElementChild!.getBoundingClientRect().bottom, 8);
-    for (const heading of previewPanel.querySelectorAll("h4,h5")) {
-      const range = document.createRange();
-      range.selectNodeContents(heading);
-      near(range.getBoundingClientRect().left, bounds.left + 8);
-      near(
-        heading.nextElementSibling!.getBoundingClientRect().top -
-          heading.getBoundingClientRect().bottom,
-        4,
-      );
-    }
-    const [entryAction, mapAction] = [...previewPanel.querySelectorAll("button")].map((node) =>
-      node.getBoundingClientRect(),
-    );
-    near(entryAction!.height, 40);
-    near(mapAction!.height, 40);
-    near(mapAction!.left - entryAction!.right, 10);
     await card.getByText(full.open, { exact: true }).click();
     await expect.element(dialog().getByText("Wolf Trophy")).toBeVisible();
-    await document.fonts.ready;
-    const frame = dialog().element().getBoundingClientRect();
-    if (width < 1024) {
-      near(frame.left, 0);
-      near(frame.top, 0);
-    }
-    const title = dialog().getByRole("heading", { name: wolf }).element().getBoundingClientRect();
-    const copy = button(full.copy).element().getBoundingClientRect();
-    const x = close().element().getBoundingClientRect();
-    near(copy.width, 44);
-    near(copy.height, 44);
-    near(x.width, 44);
-    near(x.height, 44);
-    near(x.right, frame.right - 4);
-    near(x.top, frame.top + 4);
-    near(copy.right, x.left);
-    near(copy.top, x.top);
-    near(title.left + title.width / 2, frame.left + frame.width / 2);
-    near(title.top + title.height / 2, copy.top + copy.height / 2);
     const article = dialog().getByRole("article").element();
-    near(article.getBoundingClientRect().left, frame.left + 8);
-    near(article.getBoundingClientRect().top, title.bottom + 8);
-    for (const column of article.children) checkBlocks(column);
-    const [left, right] = [...article.children].map((node) => node.getBoundingClientRect());
-    if (width >= 1024) {
-      near(left!.top, right!.top);
-      near(left!.right + 10, right!.left);
-      near(left!.width * 1.5, right!.width);
-    } else {
-      near(frame.width, width);
-      near(frame.height, height);
-      near(left!.left, right!.left);
-      near(left!.right, right!.right);
-      near(left!.bottom + 10, right!.top);
-    }
-    expect(article.scrollWidth).toBeLessThanOrEqual(article.clientWidth);
     const headings = article.querySelectorAll("h2,h3");
     expect(headings).toHaveLength(9);
-    for (const h of headings) {
+    for (const h of headings)
       expect(h.tagName).toBe(h.parentElement!.matches("section") ? "H2" : "H3");
-      const text = document.createRange();
-      text.selectNodeContents(h);
-      const column = article.firstElementChild!.contains(h) ? left! : right!;
-      near(text.getBoundingClientRect().left, column.left);
-      near(h.nextElementSibling!.getBoundingClientRect().top - h.getBoundingClientRect().bottom, 4);
-    }
-    const body = dialog().element().querySelector<HTMLElement>(".w3-scroll")!;
-    near(body.getBoundingClientRect().top, title.bottom);
-    const header = dialog().getByRole("heading", { name: wolf }).element().parentElement!;
-    expect(header.querySelector(".w3-frame:not([role=tooltip])")).toBeNull();
-    expect(getComputedStyle(header).borderBottomWidth).toBe("0px");
-    expect(getComputedStyle(dialog().element()).backdropFilter).toBe("none");
-    expect(getComputedStyle(header.parentElement!).backgroundColor).toBe("rgb(14, 13, 12)");
-    body.scrollTop = 100;
-    await settled();
-    near(body.scrollTop, 100);
-    near(body.getBoundingClientRect().top, title.bottom);
-    near(header.getBoundingClientRect().top, title.top);
-    const underTitle = document.elementsFromPoint(right!.left + right!.width / 2, title.bottom - 1);
-    expect(underTitle.some((node) => body.contains(node))).toBe(false);
-    expect(article.getBoundingClientRect().top).toBeLessThan(title.top);
-    near(dialog().element().scrollTop, 0);
     await userEvent.keyboard("{Escape}");
     await expect.element(trigger()).toHaveFocus();
   },

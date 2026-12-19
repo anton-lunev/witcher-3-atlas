@@ -61,20 +61,3 @@ export const drawnNames = (olMap: OlMap, frameState: FrameState | undefined): Ar
     .shown()
     .map(({ id }) => id) ?? []),
 ];
-
-// The map's canvases composed as the page shows them, read in the frame that drew them: a WebGL
-// canvas is cleared once the page composites it.
-export const composedMap = (olMap: OlMap): Promise<OffscreenCanvasRenderingContext2D> =>
-  new Promise((resolve) => {
-    olMap.once("postrender", () => {
-      const element = map().element();
-      const { width, height } = element.getBoundingClientRect();
-      const scale = window.devicePixelRatio;
-      const out = new OffscreenCanvas(Math.round(width * scale), Math.round(height * scale));
-      const context = out.getContext("2d", { willReadFrequently: true })!;
-      for (const canvas of element.querySelectorAll("canvas"))
-        if (canvas.width > 0) context.drawImage(canvas, 0, 0, out.width, out.height);
-      resolve(context);
-    });
-    olMap.render();
-  });

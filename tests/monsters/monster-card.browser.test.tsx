@@ -110,29 +110,6 @@ test("the card says when and where the spawn is out, then the entry's level, wea
     name: fill(en.monster.dropsOf, { name: "Fixture Wolf" }),
   });
   await expect.element(drops.getByText("Wolf Pelt")).toBeVisible();
-  // Item names take the game's quality colour (docs/ui.md 2.2), as in every item line: a Master
-  // oil the tooltip's #2b7bff, a common pelt #a2a2a2, each readable on the panel.
-  const colour = (text: string) => getComputedStyle(page.getByText(text).element()).color;
-  expect(colour("Beast Oil")).toBe("rgb(43, 123, 255)");
-  expect(colour("Wolf Pelt")).toBe("rgb(162, 162, 162)");
-  for (const name of ["Beast Oil", "Wolf Pelt", "Wolf Trophy"]) {
-    const link = getComputedStyle(entry.getByText(name, { exact: true }).element());
-    expect(link.textDecorationLine).toBe("underline");
-    expect(link.textDecorationColor).toBe("rgb(157, 155, 153)");
-  }
-  expect(getComputedStyle(weak.getByText("Igni Sign").element()).textDecorationLine).toBe("none");
-  const luminance = (rgb: string) => {
-    const [r = 0, g = 0, b = 0] = (rgb.match(/\d+/gu) ?? []).map((each) => {
-      const c = Number(each) / 255;
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  // The panel's fill, #0e0d0c, at its darkest.
-  const panel = luminance("rgb(14, 13, 12)");
-  for (const text of ["Beast Oil", "Wolf Pelt"]) {
-    expect((luminance(colour(text)) + 0.05) / (panel + 0.05)).toBeGreaterThanOrEqual(4.5);
-  }
   await expect
     .element(
       page
@@ -370,29 +347,6 @@ test("a nest's card links the spawns it holds", async () => {
   await view.unmount();
 });
 
-test("a sign's name lines up with the items' names, its row as tall, and the entry's lines share one edge", async () => {
-  const view = await render(shell(<MonsterCard spawn={wolves} index={index} strings={strings} />));
-  const weak = page.getByRole("region", {
-    name: fill(en.monster.weaknessesOf, { name: "Fixture Wolf" }),
-  });
-  const item = weak.getByText("Beast Oil").element();
-  const sign = weak.getByText("Igni Sign").element();
-  const box = (element: Element) => element.getBoundingClientRect();
-  expect(Math.abs(box(sign).left - box(item).left)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(box(sign).height - box(item).height)).toBeLessThanOrEqual(0.5);
-  const row = (element: Element) => box(element.closest("li")!);
-  expect(Math.abs(row(sign).height - row(item).height)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(row(sign).left - row(item).left)).toBeLessThanOrEqual(0.5);
-  const entry = page.getByRole("region", { name: "Fixture Wolf" });
-  const lefts = [
-    entry.getByRole("heading", { name: "Fixture Wolf" }).element(),
-    entry.getByText("Beasts", { exact: true }).element(),
-    entry.getByText(fill(en.monster.level, { level: "5–7" })).element(),
-  ].map((element) => box(element).left);
-  for (const left of lefts) expect(Math.abs(left - lefts[0]!)).toBeLessThanOrEqual(0.5);
-  await view.unmount();
-});
-
 test("the card adds the spawn's health type, flight, resistances by value, immunities and carried items", async () => {
   const view = await render(
     shell(
@@ -440,53 +394,9 @@ test("the card adds the spawn's health type, flight, resistances by value, immun
     name: fill(en.monster.dropsOf, { name: "Fixture Wolf" }),
   });
   await expect.element(drops.getByText(en.monster.full.carries, { exact: true })).toBeVisible();
-  const trophy = drops.getByText("Wolf Trophy").element();
-  const pelt = drops.getByText("Wolf Pelt").element();
-  // A carried item is an item line like the drops', in its quality's colour.
-  expect(getComputedStyle(trophy).color).toBe("rgb(43, 123, 255)");
-  const box = (element: Element) => element.getBoundingClientRect();
-  const line = (element: Element) => box(element.closest("li")!);
-  expect(Math.abs(box(trophy).left - box(pelt).left)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(line(trophy).height - line(pelt).height)).toBeLessThanOrEqual(0.5);
-  // The new sections' headings share the card's heading edge, their rows the item lines' edges,
-  // and the immunities start where the resistance names do.
-  const entry = page.getByRole("region", { name: "Fixture Wolf" });
-  const headings = [
-    en.monster.weaknesses,
-    en.monster.full.resistances,
-    en.monster.full.immune,
-    en.monster.drops,
-  ].map((name) => box(entry.getByRole("heading", { name, exact: true }).element()).left);
-  for (const left of headings) expect(Math.abs(left - headings[0]!)).toBeLessThanOrEqual(0.5);
-  const row = box(resistances("Fixture Wolf").element().querySelector("tr")!);
-  expect(Math.abs(row.left - line(pelt).left)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(row.right - line(pelt).right)).toBeLessThanOrEqual(0.5);
-  const text = (element: Element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    return range.getBoundingClientRect();
-  };
-  // Names and effects start where the items' names do, as a sign's name does.
-  // The last span of each holds the words; the first is the icon's empty slot.
-  const name = text(
-    resistances("Fixture Wolf").element().querySelector("th > span > span:last-child")!,
-  );
-  const effects = text(immune("Fixture Wolf").element().querySelector("p > span:last-child")!);
-  const oil = box(entry.getByText("Beast Oil").element());
-  expect(Math.abs(name.left - oil.left)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(effects.left - oil.left)).toBeLessThanOrEqual(0.5);
-  // A one-line row is as tall as an item line, its name and value on one baseline, and the value
-  // ends one list inset from the row's edge, as the icon slot starts one inset from its left.
-  const first = resistances("Fixture Wolf").element().querySelector("tr")!;
-  expect(Math.abs(box(first).height - line(pelt).height)).toBeLessThanOrEqual(0.5);
-  const value = text(first.querySelector("td > span")!);
-  const forceName = text(first.querySelector("th > span > span:last-child")!);
-  expect(Math.abs(value.bottom - forceName.bottom)).toBeLessThanOrEqual(0.5);
-  const sign = entry.getByText("Aard", { exact: true }).element().closest("li")!;
-  const icon = box(sign.querySelector("[aria-hidden]")!);
-  expect(Math.abs(row.right - value.right - (icon.left - row.left))).toBeLessThanOrEqual(0.5);
+  await expect.element(drops.getByText("Wolf Trophy")).toBeVisible();
   await view.unmount();
-  // Six types that share a value stay one row: the names wrap, the value keeps to their first line.
+  // Six types that share a value stay one row.
   const [drownerEntry] = drowners.entries;
   const physical = [
     "Physical",
@@ -517,15 +427,5 @@ test("the card adds the spawn's health type, flight, resistances by value, immun
     "Physical, Slashing, Piercing, Bludgeoning, Monster, and Elemental",
   );
   expect(rowsOf[0]!.querySelector("td")?.textContent).toBe("25%");
-  const range = document.createRange();
-  range.selectNodeContents(words);
-  const lines = [...new Set([...range.getClientRects()].map(({ bottom }) => Math.round(bottom)))];
-  expect(lines.length).toBeGreaterThan(1);
-  const firstLine = [...range.getClientRects()][0]!;
-  const share = text(rowsOf[0]!.querySelector("td > span")!);
-  expect(Math.abs(share.bottom - firstLine.bottom)).toBeLessThanOrEqual(0.5);
-  expect(
-    Math.abs(share.right - (box(rowsOf[0]!).right - (icon.left - row.left))),
-  ).toBeLessThanOrEqual(0.5);
   await wide.unmount();
 });

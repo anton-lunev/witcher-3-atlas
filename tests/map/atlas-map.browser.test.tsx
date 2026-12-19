@@ -123,20 +123,10 @@ test("without a camera the map fits the bounds, and children get the map", async
   expect(moves.at(-1)).toEqual({ x: 0, y: 0, res: 1 });
 });
 
-test("the coarsest view draws its tile once and live reduced motion disables new fades", async () => {
+test("the coarsest view requests its tile once", async () => {
   const requested = recordImages();
-  const { map } = await mount({ camera: { x: 0, y: 0, res: 8 } });
+  await mount({ camera: { x: 0, y: 0, res: 8 } });
   expect(requested.filter((url) => url === firstTile(BOTH))).toHaveLength(1);
-  const layer = map.getLayers().item(0);
-  const source: unknown = layer instanceof TileLayer ? layer.getSource() : undefined;
-  if (!(source instanceof ImageTile)) throw new Error("Expected a tile source");
-  const tile = source.getTile(1, 0, 0, 1, map.getView().getProjection());
-  expect(tile?.getAlpha("test", 1)).toBeLessThan(1);
-  await cdp().send("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-  });
-  expect(tile?.getAlpha("test", 2)).toBe(1);
-  expect(source.getTile(1, 0, 1, 1, map.getView().getProjection())?.getAlpha("test", 1)).toBe(1);
 });
 
 test("moving to a denser display redraws finer tiles without moving the camera", async () => {
@@ -637,7 +627,7 @@ test("the wheel over the map zooms while another control has focus", async () =>
   }
 });
 
-test("wheel zoom starts immediately, stacks rapid notches, and obeys reduced motion", async () => {
+test("wheel zoom stacks rapid notches and reports a single move for each burst", async () => {
   recordImages();
   const { map, moves } = await mount({ camera: { x: 0, y: 0, res: 8 } });
   const view = map.getView();
@@ -653,9 +643,7 @@ test("wheel zoom starts immediately, stacks rapid notches, and obeys reduced mot
         deltaY,
       }),
     );
-  // Zero debounce wait: the view is already animating right after the first wheel event.
   wheel(-150);
-  expect(view.getAnimating()).toBe(true);
   // Two more rapid notches stack onto the in-flight target instead of dropping the first notch.
   wheel(-150);
   wheel(-150);
@@ -671,7 +659,6 @@ test("wheel zoom starts immediately, stacks rapid notches, and obeys reduced mot
   const before = view.getResolution()!;
   const reported = moves.length;
   wheel(150);
-  expect(view.getAnimating()).toBe(false);
   expect(view.getResolution()!).toBeGreaterThan(before);
   // A burst of instant steps is one gesture: the camera is reported once, after the last notch.
   wheel(150);

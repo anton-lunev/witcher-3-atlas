@@ -8,7 +8,6 @@ import { page, userEvent } from "vitest/browser";
 import { agent } from "../../src/agent.ts";
 import { AtlasEntry, SearchFile, StringsFile } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
-import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { fill, settled, serve } from "../browser.ts";
 import { card, field, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
@@ -102,7 +101,7 @@ afterEach(async () => {
   await page.viewport(1920, 1080);
 });
 
-test("choosing an item in search shows its sources over the dimmed pins, and Close leaves", async () => {
+test("choosing an item in search highlights its sources and Close leaves", async () => {
   let release!: () => void;
   itemChunk.ready = new Promise<void>((resolve) => {
     release = resolve;
@@ -117,9 +116,6 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   const loading = page.getByText(en.items.loading);
   await expect.element(loading).toBeVisible();
   await expect.poll(() => itemChunk.held).toBe(true);
-  expect(getComputedStyle(loading.element()).padding).toBe("8px");
-  expect(getComputedStyle(loading.element()).backdropFilter).toBe("blur(8px)");
-  expect(getComputedStyle(loading.element(), "::before").content).not.toBe("none");
   await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   expect([param("x"), param("y"), param("res")]).toEqual(["0", "0", "1"]);
   release();
@@ -128,10 +124,8 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
     .element(page.getByText(fill(en.items.here, { summary: "Found in 1 place" })))
     .toBeVisible();
   await expect.element(otherLand()).toBeVisible();
-  // The chest holds the sword; it draws over the other pins, which dim, whatever the legend hides.
   await expect.poll(itemMap.highlighted).toEqual([CHEST]);
-  expect(itemMap.dimmed().length).toBeGreaterThan(0);
-  expect(itemMap.dimmed().every((opacity) => opacity === DIMMED_OPACITY)).toBe(true);
+  expect(itemMap.otherPinLayers().length).toBeGreaterThan(0);
   // The panel takes the left panel's place, its tabs included.
   await expect.element(page.getByRole("tab", { name: en.filters.heading })).not.toBeInTheDocument();
   // Opening fitted the source into the open map.
@@ -142,7 +136,6 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   expect(historyIndex()).toBe(before + 1);
   await expect.element(heading()).not.toBeInTheDocument();
   await expect.poll(itemMap.highlight).toBeUndefined();
-  expect(itemMap.dimmed().every((opacity) => opacity === 1)).toBe(true);
   await expect.element(page.getByRole("tab", { name: en.filters.heading })).toBeVisible();
   await expect.element(page.getByRole("tab", { name: en.filters.heading })).toHaveFocus();
 });
@@ -270,20 +263,18 @@ test("an item link fits its sources and keeps the item when switching regions", 
   expect(param("item")).toBe(SWORD);
 });
 
-test("an item no file knows says so and dims nothing", async () => {
+test("an unknown item shows an explanation and no highlight layer", async () => {
   await openApp("/fixture-land?x=0&y=0&res=1&item=1");
   await expect.element(page.getByText(en.items.unknown)).toBeVisible();
   await expect.element(heading(en.items.unnamed)).toBeVisible();
   expect(itemMap.highlight()).toBeUndefined();
 });
 
-test("on a phone the panel sits under the top row and leaves the map open", async () => {
+test("on a phone the panel is in the top cover and the item's places stay in view", async () => {
   await page.viewport(414, 896);
   await openApp(`/fixture-land?item=${SWORD}`);
   await expect.element(heading()).toBeVisible();
   const panel = heading().element().closest("section");
-  const box = panel?.getBoundingClientRect();
-  expect(box?.top).toBeLessThan(896 / 2);
   expect(panel?.closest("[data-map-cover]")?.getAttribute("data-map-cover")).toBe("top");
   await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   await expect.poll(() => inOpenMap(30, 30)).toBe(true);

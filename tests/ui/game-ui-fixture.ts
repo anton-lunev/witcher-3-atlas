@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiElementsFile } from "../../src/data/schema.ts";
 
-export const frameFile = (ratio: number) => `data/ui/frameSelectMap-${ratio}.0123456789abcdef.svg`;
+const frameFile = (ratio: number) => `data/ui/frameSelectMap-${ratio}.0123456789abcdef.svg`;
 export const FILE = Schema.decodeSync(UiElementsFile)({
   sources: [],
   frames: [

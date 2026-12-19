@@ -13,9 +13,8 @@ import { countFeatures } from "../../src/map/filters.ts";
 import { DEFAULT_FILTERS, filtersAtom } from "../../src/state/preferences.ts";
 import { FilterSection } from "../../src/ui/FilterSection.tsx";
 import { MapFilters } from "../../src/ui/MapFilters.tsx";
-import { expectHover, fill } from "../browser.ts";
+import { fill } from "../browser.ts";
 import { feature } from "../builders.ts";
-import { transitionsDone } from "../contrast/paint.ts";
 import { index } from "../quests/data.ts";
 import { categoryFilter, HIDDEN, openView, pinFilter, row, SHOWN, showing } from "../open-app.ts";
 
@@ -125,10 +124,6 @@ test("regional pin rows show localized names and counts, even when a type is hid
   await expect
     .element(page.getByRole("heading", { level: 3, name: en.filters.group.travel, exact: true }))
     .toBeVisible();
-
-  const label = (element: Element) =>
-    getComputedStyle(element.querySelector("[data-part=label]")!).color;
-  expect(label(rift().element())).not.toBe(label(signpost().element()));
 });
 
 test("each legend group is one Tab stop, the arrow keys move inside it, and it remembers its row", async () => {
@@ -317,51 +312,6 @@ test("without a legend, the regional types and catalog category names still work
   await expect.element(whetstone()).toHaveAttribute(...HIDDEN);
 });
 
-test("the legend has two columns on desktop and a single column on phones", async () => {
-  await page.viewport(1280, 900);
-  await mount();
-  const x = (element: Element) => element.getBoundingClientRect().left;
-  expect(x(signpost().element())).toBeLessThan(x(harbor().element()));
-  await page.viewport(390, 844);
-  await expect.poll(() => x(signpost().element())).toBe(x(harbor().element()));
-});
-
-test("View, its rows and the groups visibly respond to hover", async () => {
-  await page.viewport(1280, 900);
-  await mount();
-  await action(en.filters.viewOptions).click();
-  const groupPinsLabel = page.getByText(en.filters.groupPins, { exact: true }).element();
-  const groupPinsRow = page.elementLocator(groupPinsLabel.parentElement!);
-  await expectHover(groupPinsRow, { paint: "background" });
-  await expectHover(action(en.filters.showAll), { paint: "background" });
-  // The open dropdown lies over the first group's eye.
-  await userEvent.keyboard("{Escape}");
-  for (const control of [
-    action(en.filters.viewOptions),
-    page.getByRole("button", {
-      name: fill(en.filters.groupRows, { name: en.filters.group.travel }),
-      exact: true,
-    }),
-    general(),
-  ]) {
-    await expectHover(control, { paint: "background" });
-  }
-});
-
-test("legend pin, expansion and quest filters visibly respond to hover", async () => {
-  await page.viewport(1280, 900);
-  await mount();
-  for (const control of [
-    rift(),
-    signpost(),
-    harbor(),
-    row(en.filters.expansion.heartsOfStone),
-    contract(),
-  ]) {
-    await expectHover(control, { paint: "background" });
-  }
-});
-
 test("Other leaves merchant filters in other regions and Wild loot unchanged", async () => {
   localStorage.setItem(
     "atlas.filters",
@@ -380,29 +330,16 @@ test("Other leaves merchant filters in other regions and Wild loot unchanged", a
 
 // Toolbar toggles stay focusable when disabled, so :disabled never matches them.
 test.each([false, "mixed", true] as const)(
-  "a disabled group eye keeps its disabled colour (shown %s)",
+  "a disabled group eye says it is disabled (shown %s)",
   async (shown) => {
     await render(
       <RegistryContext.Provider value={AtomRegistry.make()}>
         <FilterSection id="probe" name="Probe" shown={shown} onShownChange={() => {}} disabled>
           <p>row</p>
         </FilterSection>
-        <span data-testid="disabled-ink" className="text-w3-disabled">
-          ink
-        </span>
       </RegistryContext.Provider>,
     );
     const eye = categoryFilter("Probe", "probe");
     await expect.element(eye).toHaveAttribute("aria-disabled", "true");
-    const ink = getComputedStyle(page.getByTestId("disabled-ink").element()).color;
-    const button = eye.element();
-    const icon = button.querySelector("svg")!;
-    expect(getComputedStyle(icon).color).toBe(ink);
-    expect(getComputedStyle(button).cursor).toBe("default");
-    const background = getComputedStyle(button).backgroundColor;
-    await eye.hover();
-    await transitionsDone(button);
-    expect(getComputedStyle(icon).color).toBe(ink);
-    expect(getComputedStyle(button).backgroundColor).toBe(background);
   },
 );

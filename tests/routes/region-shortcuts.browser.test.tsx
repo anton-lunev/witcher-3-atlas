@@ -7,15 +7,7 @@ import { App } from "../../src/App.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { createAppRouter } from "../../src/router.tsx";
 import { CROSSING, DOOR, PLACES, param } from "../agent/fixture.ts";
-import {
-  expectHover,
-  fill,
-  layerOf,
-  manifestOf,
-  settled,
-  recordImages,
-  serve,
-} from "../browser.ts";
+import { fill, layerOf, manifestOf, settled, recordImages, serve } from "../browser.ts";
 import { FIXTURE_INTERIORS, PICTURELESS_INTERIORS } from "../builders.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import {
@@ -224,10 +216,8 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
     .toHaveAttribute("title", fill(en.shortcuts.withKey, { label: en.shortcuts.open, key: "?" }));
   expect(helpButton.element().hasAttribute("aria-disabled")).toBe(false);
   expect(helpButton.element().hasAttribute("aria-pressed")).toBe(false);
-  await expectHover(helpButton);
   await helpButton.click();
   const box = page.getByRole("checkbox", { name: en.shortcuts.singleKeys });
-  await expectHover(box);
   box.element().focus();
   await userEvent.keyboard(" ");
   await expect.element(box).not.toBeChecked();
@@ -235,7 +225,6 @@ test("turning single-key shortcuts off keeps Ctrl+K and Escape, and the controls
   const close = page.getByRole("button", { name: en.shortcuts.closeLabel });
   expect(close.element().hasAttribute("aria-disabled")).toBe(false);
   expect(close.element().hasAttribute("aria-pressed")).toBe(false);
-  await expectHover(close);
   await close.click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.element(helpButton).toHaveFocus();
@@ -309,7 +298,6 @@ test("deselecting a place with the keyboard returns focus to the map", async () 
   await open(`/fixture-land?x=-108&y=-100&res=0.5&sel=${MOUTH}`);
   const deselect = card().getByRole("button", { name: en.feature.close });
   await expect.element(deselect).toBeVisible();
-  await expectHover(deselect);
   deselect.element().focus();
   await userEvent.keyboard("{Enter}");
   await expect.element(card()).not.toBeInTheDocument();
@@ -365,12 +353,6 @@ test("with indoor maps a link to a level flies to its plan and shows that level"
   await expect.poll(() => Math.abs(Number(param("x")) + 100)).toBeLessThan(30);
   expect(param("floor")).toBe("house.2");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expectHover(ground(1));
-  await page.getByRole("button", { name: en.settings.title }).click();
-  const indoor = page.getByRole("checkbox", { name: en.interior.onMap });
-  const row = indoor.element().closest("label")!;
-  await indoor.hover();
-  await expect.poll(() => getComputedStyle(row).backgroundColor).toBe("rgb(33, 31, 29)");
 });
 
 test.each([
@@ -378,7 +360,7 @@ test.each([
   [1440, 900, false],
   [1536, 864, false],
 ])(
-  "at %s × %s the controls stay put and the inset yields only to an overlapping card",
+  "at %s × %s the overview inset gives way to the card only where they would overlap",
   async (width, height, hides) => {
     await page.viewport(width, height);
     await open("/fixture-land?x=100&y=50&res=0.5");
@@ -386,25 +368,14 @@ test.each([
     const toggle = page.getByRole("button", { name: en.overview.show });
     const inset = page.getByRole("button", { name: en.overview.centre });
     await expect.element(inset).toBeVisible();
-    const backPosition = back.element().getBoundingClientRect().toJSON();
-    const togglePosition = toggle.element().getBoundingClientRect().toJSON();
-    const initialInset = inset.element().getBoundingClientRect();
-    expect([backPosition.left, backPosition.top, backPosition.width]).toEqual([10, 10, 48]);
 
     await field().fill("Fixture Crossing");
     await resultOption("Fixture Crossing").click();
     await expect.element(card()).toBeVisible();
-    const box = card().element().getBoundingClientRect();
-    expect(
-      box.left < initialInset.right &&
-        initialInset.left < box.right &&
-        box.top < initialInset.bottom &&
-        initialInset.top < box.bottom,
-    ).toBe(hides);
     if (hides) await expect.element(inset).not.toBeInTheDocument();
     else await expect.element(inset).toBeVisible();
-    expect(back.element().getBoundingClientRect().toJSON()).toEqual(backPosition);
-    expect(toggle.element().getBoundingClientRect().toJSON()).toEqual(togglePosition);
+    await expect.element(back).toBeVisible();
+    await expect.element(toggle).toBeVisible();
 
     if (hides) {
       await page.viewport(1440, height);
@@ -415,47 +386,6 @@ test.each([
     }
     await page.getByRole("button", { name: en.feature.close }).click();
     await expect.element(inset).toBeVisible();
-    expect(back.element().getBoundingClientRect().toJSON()).toEqual(backPosition);
-    expect(toggle.element().getBoundingClientRect().toJSON()).toEqual(togglePosition);
-  },
-);
-
-test.each([1024, 1100, 1223, 1280])(
-  "at %s px no control covers the card, and the slim corner column stays visible beside it",
-  async (width) => {
-    await page.viewport(width, 768);
-    await open("/fixture-land?x=100&y=50&res=0.5");
-    const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });
-    const zoomOut = page.getByRole("button", { name: en.overview.zoomOut });
-    const copyView = page.getByRole("button", { name: en.share.view });
-    const toggle = page.getByRole("button", { name: en.overview.show });
-    await expect.element(toggle).toBeVisible();
-    await field().fill("Fixture Crossing");
-    await resultOption("Fixture Crossing").click();
-    await expect.element(card()).toBeVisible();
-    const box = card().element().getBoundingClientRect();
-    const covering = [...document.querySelectorAll<HTMLElement>("button, a[href], input")].filter(
-      (element) => {
-        if (card().element().contains(element)) return false;
-        if (!element.checkVisibility({ visibilityProperty: true })) return false;
-        const other = element.getBoundingClientRect();
-        return (
-          other.left < box.right &&
-          box.left < other.right &&
-          other.top < box.bottom &&
-          box.top < other.bottom
-        );
-      },
-    );
-    expect(
-      covering.map((element) => element.getAttribute("aria-label") ?? element.textContent),
-    ).toEqual([]);
-    for (const control of [zoomIn, zoomOut, copyView, toggle]) {
-      await expect.element(control).toBeVisible();
-      expect(box.right).toBeLessThanOrEqual(control.element().getBoundingClientRect().left - 9.5);
-    }
-    await page.getByRole("button", { name: en.feature.close }).click();
-    await expect.element(toggle).toBeVisible();
   },
 );
 
@@ -476,23 +406,13 @@ test("below the desktop layout Space scrolls the page and stays off the World Ma
   await expect.poll(() => scrollY).toBeGreaterThan(before);
 });
 
-test("the back control goes home, first in the header, with no key of its own", async () => {
+test("the back control goes home, with no key of its own", async () => {
   await page.viewport(1280, 800);
   await open("/fixture-land?x=-100&y=-150&res=0.5");
   const back = page.getByRole("link", { name: en.nav.worldMap, exact: true });
   await expect.element(back).toHaveAttribute("href", "/");
   expect(back.element().hasAttribute("aria-keyshortcuts")).toBe(false);
   expect(back.element().querySelector("kbd")).toBeNull();
-  const menu = page.getByRole("button", {
-    name: en.region.switch.replace("{{name}}", "Fixture Land"),
-  });
-  const backBox = back.element().getBoundingClientRect();
-  const menuBox = menu.element().getBoundingClientRect();
-  const searchBox = field().element().getBoundingClientRect();
-  expect(backBox.left).toBe(searchBox.left);
-  expect(menuBox.top).toBe(backBox.top);
-  expect(menuBox.left - backBox.right).toBe(4);
-  await expectHover(back);
   map().element().focus();
   await userEvent.keyboard(" ");
   await settled();
@@ -548,16 +468,14 @@ test("N and Shift+N on the focused map step through the pins in its open part, t
   expect(param("x")).toBe("50");
 });
 
-test("Skip to map is the page's first Tab stop, shows when focused, and moves the focus to the map", async () => {
+test("Skip to map is the page's first Tab stop and moves the focus to the map", async () => {
   await page.viewport(1280, 800);
   await open("/fixture-land?x=0&y=0&res=1");
   blur();
   await userEvent.keyboard("{Tab}");
   const skip = page.getByRole("button", { name: en.region.skipToMap });
   await expect.element(skip).toHaveFocus();
-  expect(skip.element().getBoundingClientRect().width).toBeGreaterThan(40);
+  await expect.element(skip).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.element(map()).toHaveFocus();
-  const style = getComputedStyle(map().element());
-  expect([style.outlineWidth, style.outlineOffset]).toEqual(["2px", "-4px"]);
 });

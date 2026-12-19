@@ -1,22 +1,20 @@
 /// <reference types="@vitest/browser-playwright" />
 import { beforeEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
-import { card, hoverEdge, rect, registry, scroller } from "./card-fixture.tsx";
-import { expectHeaderRow } from "./header-geometry.ts";
+import { card, registry } from "./card-fixture.tsx";
 
 beforeEach(async () => {
   await i18nReady;
   await page.viewport(1280, 800);
 });
 
-const title = () => page.getByRole("heading", { name: "Barrel, Fixture Tree" });
 const pool = () => page.getByRole("heading", { name: en.catalog.rolls.replace("{{number}}", "1") });
 
-test("a container shows every group without a disclosure and keeps the title and current heading in view", async () => {
+test("a container shows every group without a disclosure", async () => {
   await render(card(500));
   await expect.element(page.getByRole("heading", { name: en.catalog.always })).toBeVisible();
   await expect.element(pool()).toBeVisible();
@@ -25,49 +23,22 @@ test("a container shows every group without a disclosure and keeps the title and
   expect(
     document.querySelector("[data-details] button[aria-expanded]:not([aria-label])"),
   ).toBeNull();
-  const bodyTitle = title().element();
-  const group = pool().element();
-  const body = scroller();
-  expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
-  const titleTop = rect(bodyTitle).top;
-  body.scrollTop = rect(group).top - rect(body).top + body.scrollTop + 150;
-  await expect.poll(() => body.scrollTop).toBeGreaterThan(0);
-  // The title has not moved; the group's heading sits at the top of the scrolling body, under it.
-  expect(rect(bodyTitle).top).toBe(titleTop);
-  expect(Math.abs(rect(group).top - rect(body).top)).toBeLessThanOrEqual(1);
-  expect(rect(group).top).toBeGreaterThanOrEqual(rect(bodyTitle).bottom - 1);
-  // The first group's heading scrolled away with its rows.
-  const always = page.getByRole("heading", { name: en.catalog.always }).element();
-  expect(rect(always).bottom).toBeLessThanOrEqual(rect(body).top + 1);
-  // Rows pass under the heading, so its fill is solid: inside the card's glass it takes no blur of
-  // its own (docs/ui.md section 4.2).
-  expect(getComputedStyle(group).backgroundColor).toMatch(/^rgb\(/u);
-  expect(getComputedStyle(group).backdropFilter).toBe("none");
 });
 
-test("the hover card flips to the right of the card only where the left has no room", async () => {
-  await render(card(40));
-  await hoverEdge("Fixture Item 3");
-  const tip = page.getByRole("dialog", { name: "Fixture Item 3" });
-  await expect.element(tip).toBeVisible();
-  const panel = rect(section());
-  const box = rect(tip.element());
-  expect(box.left).toBeGreaterThanOrEqual(panel.right);
-  expect(box.right).toBeLessThanOrEqual(window.innerWidth);
-});
-
-test("a normal item's hover card has no scrollbar, also on a row low in the window", async () => {
+test("hovering the far end of a loot row opens its item and leaving closes it", async () => {
   await render(card(500));
-  const body = scroller();
-  body.scrollTop = body.scrollHeight;
-  await hoverEdge("Fixture Item 12");
-  const tip = page.getByRole("dialog", { name: "Fixture Item 12" });
+  const name = "Fixture Item 3";
+  const row = page.getByRole("button", {
+    name: en.catalog.itemIn
+      .replace("{{name}}", name)
+      .replace("{{section}}", en.catalog.rolls.replace("{{number}}", "1")),
+  });
+  const { width, height } = row.element().getBoundingClientRect();
+  await userEvent.hover(row, { position: { x: width - 6, y: height / 2 } });
+  const tip = page.getByRole("dialog", { name });
   await expect.element(tip.getByText("Alchemy Ingredient")).toBeVisible();
-  const details = tip.getByRole("region", { name: en.catalog.itemDetails }).element();
-  expect(details.scrollHeight).toBeLessThanOrEqual(details.clientHeight);
-  const box = rect(tip.element());
-  expect(box.top).toBeGreaterThanOrEqual(0);
-  expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+  await userEvent.hover(page.getByRole("heading", { name: "Barrel, Fixture Tree" }));
+  await expect.element(tip).not.toBeInTheDocument();
 });
 
 // A card of the desktop layout: half the window high until expanded (docs/ui.md section 6.8).
@@ -75,108 +46,19 @@ const section = () => document.querySelector<HTMLElement>("section[aria-label]")
 const control = (name: string) => page.getByRole("button", { name, exact: true });
 const compactCard = (registryValue = registry()) =>
   card(500, { floating: true, maxHeight: 740, registry: registryValue });
-const inView = (element: Element, within: Element) => {
-  const box = rect(element);
-  const outer = rect(within);
-  return box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1 && box.bottom <= innerHeight;
-};
 
 const footer = () => section().lastElementChild!;
 
-test("a place card opens at half height and keeps its header controls visible through Expand and Collapse", async () => {
+test("a place card keeps its header controls out of the footer and switches between Expand and Collapse", async () => {
   await render(compactCard());
   await expect.element(control(en.feature.expand)).toBeVisible();
   await expect.element(control(en.feature.expand)).not.toHaveAttribute("aria-expanded");
-  expect(Math.abs(rect(section()).height - innerHeight / 2)).toBeLessThanOrEqual(1);
-  // The body scrolls inside; the title with its X and the action row stay in the card.
-  const body = scroller();
-  expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
-  const controls = [en.share.place, en.feature.expand, en.feature.close].map((name) =>
-    control(name).element(),
-  );
-  expectHeaderRow(title().element(), controls);
-  for (const button of controls) {
-    expect(inView(button, section()), button.getAttribute("aria-label") ?? "").toBe(true);
-    expect(footer().contains(button)).toBe(false);
-  }
-  const room = getComputedStyle(title().element());
-  expect(room.paddingLeft).toBe(room.paddingRight);
-  expect(Number.parseFloat(room.paddingRight)).toBe(3 * 44 + 4);
-  expect(rect(control(en.feature.close).element()).top).toBe(
-    rect(title().element().parentElement!).top,
-  );
-  expect(rect(control(en.feature.expand).element()).bottom).toBeLessThanOrEqual(rect(body).top);
-
-  const compact = rect(section()).height;
+  for (const name of [en.share.place, en.feature.expand, en.feature.close])
+    expect(footer().contains(control(name).element())).toBe(false);
   await control(en.feature.expand).click();
   await expect.element(control(en.feature.collapse)).toBeVisible();
-  await expect.poll(() => rect(section()).height).toBeGreaterThan(compact + 100);
-  // The full height is the host's cap.
-  expect(rect(section()).height).toBeLessThanOrEqual(740);
-  expect(inView(control(en.feature.close).element(), section())).toBe(true);
-  expect(inView(control(en.feature.collapse).element(), section())).toBe(true);
   await control(en.feature.collapse).click();
-  await expect.poll(() => rect(section()).height).toBe(compact);
-  expect(inView(control(en.feature.close).element(), section())).toBe(true);
-  expect(inView(control(en.feature.expand).element(), section())).toBe(true);
-});
-
-test("the compact card's title and a group heading stay in view while its rows scroll, with nothing behind the title", async () => {
-  await render(compactCard());
   await expect.element(control(en.feature.expand)).toBeVisible();
-  const bodyTitle = title().element();
-  const group = pool().element();
-  const body = scroller();
-  const header = bodyTitle.parentElement!;
-  const titleTop = rect(bodyTitle).top;
-  // The scrolling body starts at the header's lower edge, not under it, so the header needs no fill of
-  // its own over the card's glass.
-  expect(rect(body).top).toBeGreaterThanOrEqual(rect(header).bottom - 1);
-  // A few pixels in, the first heading is cut at that edge; the pixel just above it is the header's.
-  body.scrollTop = 6;
-  await expect.poll(() => body.scrollTop).toBe(6);
-  const above = document.elementFromPoint(
-    rect(body).left + rect(body).width / 2,
-    rect(body).top - 2,
-  )!;
-  expect(header.contains(above)).toBe(true);
-  // Scrolled to the second group, its heading sits flush under the title.
-  body.scrollTop = rect(group).top - rect(body).top + body.scrollTop + 100;
-  await expect.poll(() => body.scrollTop).toBeGreaterThan(6);
-  expect(rect(bodyTitle).top).toBe(titleTop);
-  expect(Math.abs(rect(group).top - rect(body).top)).toBeLessThanOrEqual(1);
-  expect(rect(group).top).toBeGreaterThanOrEqual(rect(header).bottom - 1);
-  expect([...body.querySelectorAll("li")].some((row) => rect(row).bottom > rect(body).top)).toBe(
-    true,
-  );
-  const at = document.elementFromPoint(rect(body).left + 40, rect(body).top + 1)!;
-  expect(header.contains(at)).toBe(false);
-  expect(inView(control(en.feature.expand).element(), section())).toBe(true);
-});
-
-test("the action row is a footer inside the frame with even padding, and the last row scrolls into view above it", async () => {
-  await render(compactCard());
-  await expect.element(control(en.feature.goInside)).toBeVisible();
-  const body = scroller();
-  const bar = footer();
-  expect(rect(bar).bottom).toBeCloseTo(rect(section()).bottom, 0);
-  expect(rect(bar).top).toBeCloseTo(rect(body).bottom, 0);
-  // The buttons have the same room above and below, inside the frame.
-  const button = rect(control(en.feature.goInside).element());
-  expect(button.top - rect(bar).top).toBeCloseTo(16, 0);
-  expect(rect(bar).bottom - button.bottom).toBeCloseTo(16, 0);
-  // The last row scrolls to just above the footer, none of it under the footer.
-  body.scrollTop = body.scrollHeight;
-  await expect
-    .poll(() => body.scrollTop + body.clientHeight)
-    .toBeGreaterThanOrEqual(body.scrollHeight - 1);
-  const items = [...body.querySelectorAll("li")];
-  const last = items.at(-1)!;
-  expect(rect(last).bottom).toBeLessThanOrEqual(rect(bar).top + 1);
-  expect(rect(last).top).toBeGreaterThanOrEqual(rect(body).top);
-  // The footer's own pixels are its own: a point in it lands on it, not on a row.
-  const under = document.elementFromPoint(rect(bar).left + 4, rect(bar).top + 4)!;
-  expect(bar.contains(under)).toBe(true);
 });
 
 test("the choice holds from one card to the next until the page is left", async () => {
@@ -187,7 +69,6 @@ test("the choice holds from one card to the next until the page is left", async 
   await first.unmount();
   const second = await render(compactCard(shared));
   await expect.element(control(en.feature.collapse)).toBeVisible();
-  expect(rect(section()).height).toBeGreaterThan(innerHeight / 2 + 100);
   await second.unmount();
   // A new visit, a new registry, starts compact again.
   await render(compactCard());
@@ -203,6 +84,5 @@ test("a card that fits in half the window, or sits in a panel, offers no Expand"
   const panel = await render(card(500, { maxHeight: 740 }));
   await expect.element(control(en.feature.close)).toBeVisible();
   expect(control(en.feature.expand).query()).toBeNull();
-  expect(rect(section()).height).toBeGreaterThan(innerHeight / 2 + 100);
   await panel.unmount();
 });

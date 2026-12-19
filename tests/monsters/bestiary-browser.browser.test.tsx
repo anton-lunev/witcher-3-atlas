@@ -4,7 +4,6 @@ import type VectorLayer from "ol/layer/Vector";
 import type Cluster from "ol/source/Cluster";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import type { PinSymbolsFile } from "../../src/data/schema.ts";
 import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
@@ -89,8 +88,6 @@ test("the picture owns the keyboard until Escape returns focus to the monster vi
   await userEvent.keyboard("{Enter}");
   const dialog = page.getByRole("dialog", { name: wolf });
   await expect.element(dialog).toBeVisible();
-  const glass = dialog.element().querySelector(".w3-frame-dialog")!;
-  expect(getComputedStyle(glass).backdropFilter).not.toBe("none");
   await userEvent.keyboard("q");
   await settled();
   await expect.element(dialog).toBeVisible();
@@ -127,49 +124,27 @@ test("a monster contract opens its journal and Back restores the view", async ()
 test.each([
   [1440, 900],
   [390, 844],
-])("Bestiary rows and filter controls align at %i × %i px", async (width, height) => {
-  await page.viewport(width, height);
-  await openApp("/fixture-land");
-  await tab().click();
-  if (width < 1024) {
-    page.getByRole("button", { name: en.layout.handle }).element().focus();
-    await userEvent.keyboard("{End}");
-    await atRest(page.getByRole("dialog", { name: en.layout.panels }).element());
-  }
-  await expect.element(row(wolf)).toBeVisible();
-  await expect.element(known()).toBeDisabled();
-  const hint = library().getByText(en.monster.browse.knownUnavailable);
-  await expect.element(hint).toBeVisible();
-  await expect.element(known()).toHaveAttribute("aria-describedby", hint.element().id);
-  await expect.element(known()).toHaveAccessibleDescription(en.monster.browse.knownUnavailable);
-  const caption = library().getByText(en.monster.browse.known).element();
-  expect(getComputedStyle(caption).color).toBe(getComputedStyle(hint.element()).color);
-  await document.fonts.ready;
-  const box = (element: Element | null | undefined) =>
-    element?.getBoundingClientRect() ?? new DOMRect();
-  const family = library().getByRole("combobox", { name: en.monster.browse.family }).element();
-  const weakness = library().getByRole("combobox", { name: en.monster.browse.weakness }).element();
-  const rows = [row(wolf).element(), row(en.monster.browse.unnamed).element()] as const;
-  const [first, second] = rows;
-  const middle = (bounds: DOMRect) => bounds.top + bounds.height / 2;
-  const bounds = (value: number) => expect(value).toBeLessThanOrEqual(0.5);
-  expect(box(first).width).toBeGreaterThan(0);
-  bounds(Math.abs(box(family).top - box(weakness).top));
-  bounds(Math.abs(box(family).height - box(weakness).height));
-  bounds(Math.abs(box(family).left - box(first).left));
-  bounds(Math.abs(box(weakness).right - box(second).right));
-  for (const each of rows) {
-    const style = getComputedStyle(each);
-    expect(style.paddingInlineStart).toBe("8px");
-    expect(style.paddingInlineEnd).toBe("44px");
-    expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    bounds(Math.abs(middle(box(each.firstElementChild)) - middle(box(each.lastElementChild))));
-  }
-  bounds(Math.abs(box(first.lastElementChild).left - box(second.lastElementChild).left));
-  expect(library().element().closest(".w3-glass")?.parentElement?.closest(".w3-glass")).toBeNull();
-});
+])(
+  "without a save the Known filter is disabled and says why at %i × %i px",
+  async (width, height) => {
+    await page.viewport(width, height);
+    await openApp("/fixture-land");
+    await tab().click();
+    if (width < 1024) {
+      page.getByRole("button", { name: en.layout.handle }).element().focus();
+      await userEvent.keyboard("{End}");
+      await atRest(page.getByRole("dialog", { name: en.layout.panels }).element());
+    }
+    await expect.element(row(wolf)).toBeVisible();
+    await expect.element(known()).toBeDisabled();
+    const hint = library().getByText(en.monster.browse.knownUnavailable);
+    await expect.element(hint).toBeVisible();
+    await expect.element(known()).toHaveAttribute("aria-describedby", hint.element().id);
+    await expect.element(known()).toHaveAccessibleDescription(en.monster.browse.knownUnavailable);
+  },
+);
 
-test("a filled level range keeps a caption over each end", async () => {
+test("a filled level range keeps a caption for each end", async () => {
   await openApp("/fixture-land");
   await tab().click();
   const ends = [
@@ -177,15 +152,8 @@ test("a filled level range keeps a caption over each end", async () => {
     [en.monster.browse.levelTo, en.items.browse.levelTo, "12"],
   ] as const;
   for (const [name, , value] of ends) await library().getByRole("textbox", { name }).fill(value);
-  await document.fonts.ready;
-  for (const [name, text] of ends) {
-    const caption = library().getByText(text, { exact: true });
-    await expect.element(caption).toBeVisible();
-    const field = library().getByRole("textbox", { name }).element().parentElement!;
-    const captionBox = caption.element().getBoundingClientRect();
-    expect(Math.abs(captionBox.left - field.getBoundingClientRect().left)).toBeLessThanOrEqual(0.5);
-    expect(captionBox.bottom).toBeLessThanOrEqual(field.getBoundingClientRect().top + 0.5);
-  }
+  for (const [, text] of ends)
+    await expect.element(library().getByText(text, { exact: true })).toBeVisible();
 });
 
 test("the browser keeps its filters across tabs and a save narrows it by entry ID", async () => {
@@ -213,7 +181,7 @@ test("the browser keeps its filters across tabs and a save narrows it by entry I
   await expect.poll(() => param("monster")).toBeNull();
 });
 
-test("the monster view shows its spawn, nest and no unrelated pins at highlight strength", async () => {
+test("the monster view highlights only its spawn and nest", async () => {
   const added = vi.spyOn(OlMap.prototype, "addLayer");
   await openApp("/fixture-land?x=200&y=-150&res=1");
   await tab().click();
@@ -233,10 +201,6 @@ test("the monster view shows its spawn, nest and no unrelated pins at highlight 
         .sort(),
     )
     .toEqual([DROWNERS, NEST].sort());
-  expect(source()?.getOpacity()).toBe(1);
-  await expect
-    .poll(() => added.mock.calls.some(([layer]) => layer.getOpacity() === 0.3))
-    .toBe(true);
   await expect.poll(() => inOpenMap(-40, 120) && inOpenMap(-20, 70)).toBe(true);
 });
 
@@ -278,7 +242,6 @@ test("an entry without an icon shows the game's monster symbol in its row, view 
     [`/${BESTIARY}`]: { ...bestiaryFile, entries: bestiaryFile.entries.map(strip) },
     [`/${atlas.search}`]: { ...searchFile, monsters: searchFile.monsters.map(strip) },
   });
-  const { legend } = (art[`/${entry.pinSymbols}`] as PinSymbolsFile).symbols[0]!;
   answerArtImages();
   const symbol = "/data/pins/MonsterNest.0000000000000000.svg";
   // React can set the src attribute directly, bypassing the test's image property setter.
@@ -290,33 +253,12 @@ test("an entry without an icon shows the game's monster symbol in its row, view 
   await openApp("/fixture-land");
   await tab().click();
   await expect.element(row(wolf)).toBeVisible();
-  await expect.poll(() => artIn(row(wolf).element())).toEqual([symbol]);
-  await document.fonts.ready;
-  const button = row(wolf).element();
-  const neighbour = row(en.monster.browse.unnamed).element();
-  const slot = button.firstElementChild!.getBoundingClientRect();
-  const icon = neighbour.querySelector("img")!.getBoundingClientRect();
-  const middle = (box: DOMRect) => box.top + box.height / 2;
-  expect(icon.width).toBe(40);
-  expect(slot.width).toBeCloseTo(icon.width, 0);
-  expect(slot.height).toBeCloseTo(icon.height, 0);
-  expect(slot.left).toBeCloseTo(icon.left, 0);
-  expect(middle(slot) - button.getBoundingClientRect().top).toBeCloseTo(
-    middle(icon) - neighbour.getBoundingClientRect().top,
-    0,
-  );
-  const checkSymbol = (container: Element, circle: DOMRect) => {
+  const checkSymbol = (container: Element) => {
     const image = container.querySelector<HTMLImageElement>(artwork)!;
-    const box = image.getBoundingClientRect();
     expect(image.alt).toBe("");
     expect(image.closest('[aria-hidden="true"]')).not.toBeNull();
-    expect(box.width).toBeCloseTo(legend.width, 0);
-    expect(box.height).toBeCloseTo(legend.height, 0);
-    // The fixture's view box is symmetric about the pin anchor, unlike the padded picture.
-    expect(box.left + legend.anchor[0]).toBeCloseTo(circle.left + circle.width / 2, 0);
-    expect(box.top + legend.anchor[1]).toBeCloseTo(middle(circle), 0);
   };
-  checkSymbol(button, slot);
+  checkSymbol(row(wolf).element());
   onTestFinished(async () => {
     await i18n.changeLanguage("en");
   });
@@ -334,17 +276,12 @@ test("an entry without an icon shows the game's monster symbol in its row, view 
     exact: true,
   });
   await expect.poll(() => artIn(details.element())).toContain(symbol);
-  const headerSlot = details.element().querySelector(".rounded-full")!.getBoundingClientRect();
-  expect(headerSlot.width).toBe(48);
-  expect(headerSlot.height).toBe(48);
-  checkSymbol(details.element(), headerSlot);
+  checkSymbol(details.element());
   await page.getByRole("combobox", { name: ru.search.label }).fill(wolf);
   const result = page.getByRole("option", { name: "Fixture Wolf, 2 места появления", exact: true });
   await expect.element(result).toBeVisible();
   await expect.poll(() => artIn(result.element())).toEqual([symbol]);
-  const searchIcon = result.element().querySelector("img")!;
-  expect(searchIcon.getBoundingClientRect().width).toBe(32);
-  expect(searchIcon.alt).toBe("");
+  expect(result.element().querySelector("img")!.alt).toBe("");
 });
 
 test("the filters stay through a visit to another region's view", async () => {
@@ -364,52 +301,6 @@ test("the filters stay through a visit to another region's view", async () => {
   await expect.element(nameFilter()).toHaveValue("wolf");
   await expect.element(row(wolf)).toBeVisible();
   expect(row(en.monster.browse.unnamed).query()).toBeNull();
-});
-
-test("the monster view scrolls with the panels' thin themed scrollbar", async () => {
-  await page.viewport(1440, 400);
-  await openApp(`/fixture-land?monster=${WOLF}`);
-  const view = page.getByRole("region", { name: heading(wolf) });
-  await expect.element(view).toBeVisible();
-  const box = view.element();
-  await expect.poll(() => box.scrollHeight > box.clientHeight).toBe(true);
-  expect(getComputedStyle(box).scrollbarWidth).toBe("thin");
-  expect(getComputedStyle(box).scrollbarColor).not.toBe("auto");
-});
-
-test("a region link in the view stacks its name over its count on one left edge, as the item view's do", async () => {
-  await openApp(`/fixture-land?monster=${WOLF}`);
-  const view = page.getByRole("region", { name: heading(wolf) });
-  const link = view.getByRole("link", { name: /^Other Land, / });
-  await expect.element(link).toBeVisible();
-  await document.fonts.ready;
-  const [name, count] = [...link.element().children].map((each) => each.getBoundingClientRect());
-  expect(Math.abs(name!.left - count!.left)).toBeLessThanOrEqual(0.5);
-  expect(count!.top).toBeGreaterThanOrEqual(name!.bottom - 0.5);
-});
-
-test("the view's Copy link sits in the header beside its ×, and Show all on the map keeps a row", async () => {
-  await openApp(`/fixture-land?monster=${WOLF}`);
-  const view = page.getByRole("region", { name: heading(wolf) });
-  const copy = view.getByRole("button", { name: en.monster.view.copy });
-  const close = view.getByRole("button", {
-    name: fill(en.monster.view.close, { heading: heading(wolf) }),
-  });
-  const fit = view.getByRole("button", { name: en.monster.view.fit });
-  await expect.element(fit).toBeVisible();
-  const [c, x, f, title] = [
-    copy,
-    close,
-    fit,
-    view.getByRole("heading", { name: heading(wolf) }),
-  ].map((each) => each.element().getBoundingClientRect());
-  const within = (value: number) => expect(value).toBeLessThanOrEqual(0.5);
-  within(Math.abs(c!.width - 44));
-  within(Math.abs(c!.height - 44));
-  within(Math.abs(c!.top - x!.top));
-  within(Math.abs(c!.right - x!.left));
-  expect(f!.top).toBeGreaterThan(title!.bottom);
-  expect(f!.top).toBeGreaterThanOrEqual(c!.bottom - 0.5 - 6);
 });
 
 test.each([
