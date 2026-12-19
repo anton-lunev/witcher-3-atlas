@@ -71,10 +71,8 @@
     "showing": "{{visible}} of {{total}} shown",
     "groupPins": "Group nearby pins",
     "groupPinsLabel": "Group nearby pins",
-    "actions": "Actions",
     "view": "View",
     "viewOptions": "View options",
-    "layers": "Map layers",
     "placeNames": "Show place names",
     "showAll": "Show all",
     "hideAll": "Hide all",
@@ -175,8 +173,7 @@
     "hideFound": "Hide found",
     "foundCount": "{{found}} / {{total}}",
     "foundDescription": "{{found}} of {{total}} found",
-    "settings": "Your progress",
-    "settingsLabel": "Progress",
+    "settings": "Open Your progress",
     "title": "Your progress",
     "export": "Download backup",
     "chooseFile": "Restore from backup…",
@@ -733,8 +730,6 @@
     }
   },
   "guides": {
-    "settings": "Guide links",
-    "settingsLabel": "Guide links",
     "links": "External guides",
     "fandom": "Witcher Wiki",
     "fextralife": "Fextralife",
@@ -860,6 +855,11 @@
       "later": "Here once the story has moved them here."
     }
   },
+  "settings": {
+    "title": "Settings",
+    "map": "Map",
+    "guides": "Guide links"
+  },
   "mapKey": {
     "heading": "Map key",
     "startBase": "Quest start, base game",
@@ -889,8 +889,7 @@
       "text": "Reads your Witcher 3 save in this browser. Nothing is uploaded.",
       "link": "Link save",
       "linkLabel": "Link save from your game",
-      "file": "Save file from your game",
-      "dismiss": "Don't suggest linking a save again"
+      "file": "Save file from your game"
     },
     "folderDenied": "The atlas couldn't access that folder. Choose a folder you can read.",
     "emptyFolder": "No .sav files found. Choose the gamesaves folder.",

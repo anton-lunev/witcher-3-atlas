@@ -697,8 +697,9 @@ async function framesOf(page: Page, cdp: CDPSession, action: Action) {
 export async function showAllFilters(page: Page, text: typeof en = en): Promise<void> {
   const tab = page.getByRole("tab", { name: text.filters.heading });
   if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
-  await page.getByRole("button", { name: text.filters.actions, exact: true }).first().click();
-  await page.getByRole("menuitem", { name: text.filters.showAll, exact: true }).click();
+  await page.getByRole("button", { name: text.filters.viewOptions, exact: true }).first().click();
+  await page.getByRole("button", { name: text.filters.showAll, exact: true }).click();
+  await page.keyboard.press("Escape");
 }
 
 export async function showDenseFilters(page: Page, text: typeof en = en): Promise<void> {
@@ -822,7 +823,7 @@ const panelFor = (page: Page, label: string) =>
 async function tabReady(page: Page, label: string) {
   const panel = panelFor(page, label);
   if (label === en.filters.heading)
-    await panel.getByRole("button", { name: en.filters.actions, exact: true }).waitFor();
+    await panel.getByRole("button", { name: en.filters.viewOptions, exact: true }).waitFor();
   else if (label === en.seo.guide.tab) await panel.getByRole("article").waitFor();
   else await panel.getByRole("searchbox").first().waitFor();
 }

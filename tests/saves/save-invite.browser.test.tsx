@@ -21,19 +21,15 @@ import {
   type FolderStub,
 } from "./folder-stub.ts";
 
-const DISMISSED = "atlas.saveInvite.dismissed";
-
 beforeEach(async () => {
   await prepare();
   await resetSaves();
-  localStorage.removeItem(DISMISSED);
 });
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   restoreUrl();
   await resetSaves();
-  localStorage.removeItem(DISMISSED);
 });
 
 const invite = () => page.getByRole("group", { name: en.save.invite.title });
@@ -58,22 +54,24 @@ test("with no save the invitation shows, and reading it stores nothing", async (
   await expect.element(invite().getByText(en.save.invite.text)).toBeVisible();
   await expect.element(linkSave()).toHaveTextContent(en.save.invite.link);
   await expect.element(chip()).not.toBeInTheDocument();
-  expect(localStorage.getItem(DISMISSED)).toBeNull();
+  expect(Object.keys(localStorage).filter((key) => key.includes("saveInvite"))).toEqual([]);
 });
 
-test("its ✕ hides it for good, and the progress button stays", async () => {
+test("it has no dismiss; its Your progress button opens the dialog and Escape returns to it", async () => {
   await open(folderStub({ _tag: "Unlinked" }));
-  await invite().getByRole("button", { name: en.save.invite.dismiss }).click();
-  await expect.element(invite()).not.toBeInTheDocument();
-  expect(localStorage.getItem(DISMISSED)).toBe("true");
-  await expect.element(page.getByRole("button", { name: en.progress.settings })).toBeVisible();
-});
-
-test("a stored dismissal keeps it hidden on the next visit", async () => {
-  localStorage.setItem(DISMISSED, "true");
-  await open(folderStub({ _tag: "Unlinked" }));
-  await expect.element(page.getByRole("button", { name: en.progress.settings })).toBeVisible();
-  await expect.element(invite()).not.toBeInTheDocument();
+  const buttons = invite().getByRole("button").elements();
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+    en.save.invite.linkLabel,
+    en.progress.settings,
+  ]);
+  const progress = invite().getByRole("button", { name: en.progress.settings });
+  await expect.element(progress).toHaveAttribute("title", en.progress.settings);
+  progress.element().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(settings()).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(settings()).not.toBeInTheDocument();
+  await expect.element(progress).toHaveFocus();
 });
 
 test("Link save opens the folder picker in the click and hands the folder to the save code", async () => {
@@ -231,23 +229,23 @@ for (const width of [1440, 1024]) {
     near(box(shown).left, box(row).left, "start");
     near(box(shown).left, box(completion).left, "start on the completion figure");
     near(box(shown).right, box(view).right, "end on View");
-    near(box(shown).height, 74, "two-line invitation");
+    // Title and a note of two 20 px lines, 8 px above and below, two 1 px edges.
+    near(box(shown).height, 82, "invitation height");
     const glyph = shown.querySelector("svg")!;
     near(box(glyph).left + box(glyph).width / 2 - box(shown).left, 22, "glyph column");
     const text = invite().getByText(en.save.invite.text).element();
     const title = invite().getByText(en.save.invite.title).element();
-    near(box(text).height, 20, "one-line note");
     near(box(text).left, box(title).left, "note starts on the title");
+    // Link save and Your progress centre on the text's two lines, the latter 4 px from the end.
+    const textMiddle = (box(title).top + box(text).bottom) / 2;
     const button = box(linkSave().element());
-    near(
-      button.top + button.height / 2,
-      box(title).top + box(title).height / 2,
-      "link beside title",
-    );
-    // ✕ sits 4 px from the top and the end.
-    const dismiss = invite().getByRole("button", { name: en.save.invite.dismiss }).element();
-    near(box(shown).right - box(dismiss).right, 5, "✕ to the end, border included");
-    near(box(dismiss).top - box(shown).top, 5, "✕ to the top, border included");
+    near(button.top + button.height / 2, textMiddle, "Link save across the text");
+    near(box(text).right + 8, button.left, "note to Link save");
+    const progress = box(invite().getByRole("button", { name: en.progress.settings }).element());
+    near(progress.top + progress.height / 2, textMiddle, "Your progress across the text");
+    near(progress.left - button.right, 8, "Link save to Your progress");
+    near(box(shown).right - progress.right, 5, "Your progress to the end, border included");
+    near(progress.width, 40, "Your progress width");
   });
 }
 

@@ -1,8 +1,7 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
-import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { PopoverTrigger } from "@ui-sdk/react/popover";
+import { EyeIcon, EyeOffIcon, RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { buttonVariants } from "../components/ui/button.tsx";
 import { CONTAINER_PIN, merchantKindName } from "../data/catalog.ts";
@@ -36,18 +35,16 @@ import { CheckControl } from "./CheckControl.tsx";
 import { FilterGrid, FilterRow, LegendIcon, toggled } from "./FilterRow.tsx";
 import { FilterSection, groupShown } from "./FilterSection.tsx";
 import { GroupPinsSetting } from "./GroupPinsSetting.tsx";
-import { GuideLinksSetting } from "./GuideLinks.tsx";
 import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { useLayout } from "./layout.ts";
-import { MapKey } from "./MapKey.tsx";
-import { menuItem, popupSurface } from "./menu-classes.ts";
+import { ToolAction, ToolPopover, ToolSeparator } from "./ToolPopover.tsx";
 
 const LANGUAGE_BUTTON = buttonVariants({ variant: "toolbar", className: "size-11" });
-const MENU_ITEM = menuItem({ kind: "command", size: "control" });
-const TOOL_BUTTON = buttonVariants({
+const VIEW_BUTTON = buttonVariants({
   variant: "toolbar",
-  className: `grow ${CONTROL_GAP} aria-expanded:after:visible`,
+  className: `${CONTROL_GAP} aria-expanded:after:visible pointer-coarse:min-w-11`,
 });
+const ACTION_ICON = "size-4 shrink-0";
 
 // Pins the game files under one category that read better beside related rows (docs/ui.md §6.5):
 // loot lying in the world, the Gwent players with the merchants, the notable containers with all
@@ -83,7 +80,6 @@ export function MapFilters(props: {
   // The Monsters group, after Buffs (docs/ui.md section 6.28).
   readonly monsters?: ReactNode;
   readonly quests?: QuestIndex | undefined;
-  readonly settings?: ReactNode;
   // The save status chip, a row of its own under the top row (docs/ui.md 6.24).
   readonly status?: ReactNode;
   // The region's completion figure, at the start of the top row (docs/ui.md section 6.21).
@@ -108,6 +104,7 @@ export function MapFilters(props: {
       ? t("save.onlyActivities")
       : t("save.onlyKnown");
   const desktop = useLayout() === "desktop";
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   useEffect(() => markMilestone("atlas:panel-interactive"), []);
   const expansionName: Readonly<Record<Expansion, string>> = {
     base: t("filters.expansion.base"),
@@ -260,52 +257,66 @@ export function MapFilters(props: {
         })}
       </p>
       <div className="grid gap-w3-tools border-b border-w3-frame pb-1">
-        <div className="flex items-center gap-w3-tools">
+        <div ref={setToolbar} className="flex items-center gap-w3-tools">
           <div className="min-w-0 grow">{props.summary}</div>
-          {/* A dropdown of toggles, like Map layers: checking a box leaves it open (docs/ui.md §6.5). */}
-          <Popover>
-            <PopoverTrigger
-              aria-label={t("filters.viewOptions")}
-              className={`${TOOL_BUTTON} grow-0 pointer-coarse:min-w-11`}
-            >
-              <SlidersHorizontalIcon aria-hidden="true" className="size-4 shrink-0" />
-              {/* At 320 px the word would push the completion figure onto two lines. */}
-              <span className="max-[22rem]:sr-only">{t("filters.view")}</span>
-            </PopoverTrigger>
-            <PopoverContent
-              align="end"
-              sideOffset={4}
-              collisionPadding={8}
-              className={popupSurface({
-                fit: "content",
-                className:
-                  "pointer-events-auto grid max-w-(--available-width) gap-w3-tools *:w-full",
-              })}
-            >
-              <PopoverTitle className="sr-only">{t("filters.viewOptions")}</PopoverTitle>
-              <GroupPinsSetting />
+          {/* Toggles, then commands, in the tool popover Settings and Map key share (docs/ui.md §6.5). */}
+          <ToolPopover
+            title={t("filters.viewOptions")}
+            placement="below"
+            anchor={desktop ? toolbar : null}
+            trigger={
+              <PopoverTrigger aria-label={t("filters.viewOptions")} className={VIEW_BUTTON}>
+                <SlidersHorizontalIcon aria-hidden="true" className="size-4 shrink-0" />
+                {/* At 320 px the word would push the completion figure onto two lines. */}
+                <span className="max-[22rem]:sr-only">{t("filters.view")}</span>
+              </PopoverTrigger>
+            }
+          >
+            <GroupPinsSetting />
+            <CheckControl
+              variant="layer"
+              text={t("progress.hideFound")}
+              checked={filters.hideFound === true}
+              onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
+            />
+            {saveActive && onlyKnown ? (
               <CheckControl
-                variant="legend"
-                text={t("progress.hideFound")}
-                checked={filters.hideFound === true}
-                onChange={(hideFound) => setFilters((current) => ({ ...current, hideFound }))}
+                variant="layer"
+                text={onlyKnown}
+                checked={filters.onlyKnown === true}
+                onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
               />
-              {saveActive && onlyKnown ? (
-                <CheckControl
-                  variant="legend"
-                  text={onlyKnown}
-                  checked={filters.onlyKnown === true}
-                  onChange={(onlyKnown) => setFilters((current) => ({ ...current, onlyKnown }))}
-                />
-              ) : null}
-              <CheckControl
-                variant="legend"
-                text={t("filters.hideCounts")}
-                checked={hideCounts}
-                onChange={setHideCounts}
-              />
-            </PopoverContent>
-          </Popover>
+            ) : null}
+            <CheckControl
+              variant="layer"
+              text={t("filters.hideCounts")}
+              checked={hideCounts}
+              onChange={setHideCounts}
+            />
+            <ToolSeparator />
+            <ToolAction
+              icon={<EyeIcon aria-hidden="true" className={ACTION_ICON} />}
+              onPress={() => setAllPins(true)}
+            >
+              {t("filters.showAll")}
+            </ToolAction>
+            <ToolAction
+              icon={<EyeOffIcon aria-hidden="true" className={ACTION_ICON} />}
+              onPress={() => setAllPins(false)}
+            >
+              {t("filters.hideAll")}
+            </ToolAction>
+            <ToolAction
+              icon={<RotateCcwIcon aria-hidden="true" className={ACTION_ICON} />}
+              onPress={() => {
+                setFilters(DEFAULT_FILTERS);
+                setHideCounts(false);
+                props.onResetCatalog?.();
+              }}
+            >
+              {t("filters.reset")}
+            </ToolAction>
+          </ToolPopover>
           {/* Below 64 rem the attribution lies at the end of this tab, out of reach; the switch is
               here as its flag alone, 44 px square (docs/ui.md section 6.3). */}
           {desktop ? null : <LanguageSwitch triggerClassName={LANGUAGE_BUTTON} />}
@@ -374,44 +385,6 @@ export function MapFilters(props: {
       {props.monsters}
       {category("other")}
       {category("hidden")}
-      <div className="mt-1 grid gap-w3-tools border-t border-w3-frame pt-1">
-        <div className="flex flex-wrap items-start gap-w3-tools">
-          {props.settings ? <div className="grid grow">{props.settings}</div> : null}
-          <Menu>
-            <MenuTrigger className={TOOL_BUTTON}>
-              {t("filters.actions")}
-              {/* At 320 px in Russian the chevron's room would push Guide links onto a row alone. */}
-              <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 max-[22rem]:hidden" />
-            </MenuTrigger>
-            <MenuContent
-              aria-label={t("filters.actions")}
-              align="end"
-              sideOffset={4}
-              className={popupSurface({ className: "pointer-events-auto" })}
-            >
-              <MenuItem value="showAll" className={MENU_ITEM} onSelect={() => setAllPins(true)}>
-                {t("filters.showAll")}
-              </MenuItem>
-              <MenuItem value="hideAll" className={MENU_ITEM} onSelect={() => setAllPins(false)}>
-                {t("filters.hideAll")}
-              </MenuItem>
-              <MenuItem
-                value="reset"
-                className={MENU_ITEM}
-                onSelect={() => {
-                  setFilters(DEFAULT_FILTERS);
-                  setHideCounts(false);
-                  props.onResetCatalog?.();
-                }}
-              >
-                {t("filters.reset")}
-              </MenuItem>
-            </MenuContent>
-          </Menu>
-          <GuideLinksSetting />
-        </div>
-        <MapKey art={props.art} />
-      </div>
     </div>
   );
 }

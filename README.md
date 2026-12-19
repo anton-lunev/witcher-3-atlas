@@ -24,14 +24,14 @@ From the world view to Velen, the quest Fools' Gold found by search, its objecti
 ### Pins and filters
 
 - Show or hide groups of pins or individual types, from signposts and quest starts to herbs, merchants, Gwent players and monsters. You can also show places the game leaves off its map, such as portals.
-- Filter the base game and each expansion separately. Check the counts beside the filters or reset them all from **Actions**.
+- Filter the base game and each expansion separately. Check the counts beside the filters or reset them all from the **View** dropdown.
 - **Notable containers** highlights treasure-hunt chests, containers marked by treasure pins and those guaranteed to hold a quest item or an item of Relic quality or better. **All containers** adds the other chests, barrels, sacks and corpses.
 - **Group nearby pins** is off by default. Turn it on in the **View** dropdown, then hover over or tap a group to choose a pin. Herbs and the **All containers** layer group nearby pins either way.
 - Select a place to read its description and see which quests start there. Check a merchant's stock by name or category, or see what a container might hold.
 
 ### Indoor maps
 
-- Choose **Go inside** on a place's card to see its cave or building plan on the map. To show plans automatically as you zoom in, turn on **Indoor maps** under **Map layers**. This option is off by default.
+- Choose **Go inside** on a place's card to see its cave or building plan on the map. To show plans automatically as you zoom in, turn on **Indoor maps** in **Settings**, at the map's bottom right. This option is off by default.
 - Switch floors with the level picker. The map link keeps the selected floor.
 
 ### Quests and the quest journal
@@ -108,7 +108,7 @@ From the world view to Velen, the quest Fools' Gold found by search, its objecti
 
 ### Guide links
 
-- Open the **Guide** tab for regional information and links to items and monsters. You can also enable links from places and quests to the Witcher Wiki or Fextralife.
+- Open the **Guide** tab for regional information and links to items and monsters. In **Settings** you can also enable links from places and quests to the Witcher Wiki or Fextralife.
 
 ## Screenshots
 

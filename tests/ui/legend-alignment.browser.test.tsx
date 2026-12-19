@@ -45,6 +45,8 @@ const LONG_STRINGS = Schema.decodeSync(StringsFile)({
 
 const SETUPS = [
   { width: 1920, height: 1080, locale: "en", desktop: true, rowHeight: 30 },
+  { width: 1440, height: 900, locale: "en", desktop: true, rowHeight: 30 },
+  { width: 1024, height: 600, locale: "en", desktop: true, rowHeight: 30 },
   { width: 414, height: 896, locale: "en", desktop: false, rowHeight: 35 },
   { width: 390, height: 844, locale: "en", desktop: false, rowHeight: 35 },
   { width: 390, height: 844, locale: "ru", desktop: false, rowHeight: 35 },
@@ -143,7 +145,9 @@ describe.each(SETUPS)("legend rows at $width px in $locale", (setup) => {
     const entries = await renderLegend(setup);
     const left = entries[0]!.row;
     const grid = left.parentElement!;
-    expect(box(grid).width).toBe(setup.desktop ? 512 - 16 : setup.width - 20);
+    expect(box(grid).width).toBe(
+      setup.desktop ? (setup.width >= 1536 ? 512 : 448) - 16 : setup.width - 20,
+    );
     const columns = new Map<number, typeof entries>();
     for (const entry of entries) {
       const key = box(entry.row).left;
@@ -283,14 +287,48 @@ describe.each(SETUPS)("legend rows at $width px in $locale", (setup) => {
     // No touch here, so 40 px on a phone too; touch makes it 44 (tests/ui/spacing-scale).
     expect(box(view).height).toBe(40);
     expect(Math.abs(capsOffset(view)!)).toBeLessThanOrEqual(0.5);
-    // The footer's tools share a top and a height, the last ending on the rows' edge.
-    const actions = page
-      .getByRole("button", { name: i18n.t("filters.actions"), exact: true })
-      .element();
-    const guides = page.getByRole("button", { name: i18n.t("guides.settings") }).element();
-    expect(box(guides).top).toBeCloseTo(box(actions).top, 1);
-    expect(box(guides).height).toBe(box(actions).height);
-    expect(box(guides).right).toBeCloseTo(box(grid).right, 1);
+  });
+
+  test("View opens the tool popover under its end, check rows then commands on one label column", async () => {
+    await renderLegend(setup);
+    const trigger = page.getByRole("button", { name: i18n.t("filters.viewOptions"), exact: true });
+    await trigger.click();
+    const panel = page.getByRole("dialog", { name: i18n.t("filters.viewOptions") });
+    await expect.element(panel).toBeVisible();
+    const view = box(trigger.element());
+    const rect = box(panel.element());
+    if (setup.desktop) {
+      expect(Math.abs(rect.left - box(trigger.element().parentElement!).left)).toBeLessThanOrEqual(
+        0.5,
+      );
+    }
+    expect(Math.abs(rect.right - view.right)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(rect.top - view.bottom - 4)).toBeLessThanOrEqual(0.5);
+    const checks = [...panel.element().querySelectorAll("label")];
+    const commands = [...panel.element().querySelectorAll("button:not([role=checkbox])")];
+    expect(commands.map((command) => command.textContent)).toEqual([
+      i18n.t("filters.showAll"),
+      i18n.t("filters.hideAll"),
+      i18n.t("filters.reset"),
+    ]);
+    const rows = [...checks, ...commands].map(box);
+    for (const row of rows) {
+      expect(row.height).toBe(40);
+      expect(Math.abs(row.left - rect.left - 8)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(rect.right - row.right - 8)).toBeLessThanOrEqual(0.5);
+    }
+    expect(Math.abs(rows[0]!.top - rect.top - 8)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(rect.bottom - rows.at(-1)!.bottom - 8)).toBeLessThanOrEqual(0.5);
+    // 6 px between rows; the rule between the two kinds takes 6 px on each side and its 1 px.
+    for (const [index, row] of rows.entries()) {
+      if (index === 0) continue;
+      const gap = index === checks.length ? 13 : 6;
+      expect(Math.abs(row.top - rows[index - 1]!.bottom - gap)).toBeLessThanOrEqual(0.5);
+    }
+    const text = (row: Element) => box(row.querySelector("span.pt-px")!).left;
+    for (const command of commands) {
+      expect(Math.abs(text(command) - text(checks[0]!))).toBeLessThanOrEqual(0.5);
+    }
   });
 });
 

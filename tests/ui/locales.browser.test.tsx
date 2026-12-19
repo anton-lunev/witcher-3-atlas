@@ -307,17 +307,22 @@ test.each([
   }
 });
 
-test("in Russian both map layers fit in the popover, and the region name's tooltip shows while it is cut", async () => {
+test("in Russian every Settings row fits in the popover, and the region name's tooltip shows while it is cut", async () => {
   await open();
   await toRussian();
   await settled();
-  const layers = page.getByRole("button", { name: ru.filters.layers });
+  const layers = page.getByRole("button", { name: ru.settings.title });
   await layers.click();
-  const popup = page.getByRole("dialog", { name: ru.filters.layers });
+  const popup = page.getByRole("dialog", { name: ru.settings.title });
   await expect.element(popup).toBeVisible();
   await settled();
   expect(overflowing(popup.element())).toEqual([]);
-  for (const name of [ru.interior.onMap, ru.filters.placeNames]) {
+  for (const name of [
+    ru.interior.onMap,
+    ru.filters.placeNames,
+    fill(ru.guides.toggle, { wiki: ru.guides.fandom }),
+    fill(ru.guides.toggle, { wiki: ru.guides.fextralife }),
+  ]) {
     const row = popup.getByRole("checkbox", { name }).element().closest("label")!;
     expect(row.getBoundingClientRect().height).toBe(40);
     expect(row.scrollWidth).toBe(row.clientWidth);

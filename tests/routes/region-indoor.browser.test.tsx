@@ -206,7 +206,7 @@ const drawn = (name: string) => images.some((src) => src.endsWith(`/${name}.webp
 test("indoor maps are off by default: zoom draws no plan, a click on an indoor pin keeps the surface, Go inside draws it", async () => {
   localStorage.removeItem("atlas.interiorsOnMap.2");
   await open("/fixture-land?x=-100&y=-149&res=0.5");
-  await page.getByRole("button", { name: en.filters.layers }).click();
+  await page.getByRole("button", { name: en.settings.title }).click();
   await expect.element(page.getByRole("checkbox", { name: en.interior.onMap })).not.toBeChecked();
   await userEvent.keyboard("{Escape}");
   await expect.element(levelButton(GROUND)).not.toBeInTheDocument();

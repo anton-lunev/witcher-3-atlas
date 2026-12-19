@@ -29,6 +29,7 @@ import { joinIndexAtom, saveSourceAtom } from "./save-store.ts";
 import { SaveImportContext, type ImportState } from "./save-import-context.ts";
 import { shownSaveAtom } from "./save-view.ts";
 import { SavePicker } from "./SavePicker.tsx";
+import { ProgressButton } from "../ui/ProgressButton.tsx";
 
 const SAVE_FILE_LIMIT_MIB = SAVE_FILE_LIMIT / 1024 / 1024;
 const MINUTE = 60_000;
@@ -432,6 +433,7 @@ export function SaveChip(props: { readonly onOpenSettings: () => void }): ReactN
           {t("save.synced", { when: relativeTime(source.syncedAt, now, i18n.language) })}
         </span>
       )}
+      <ProgressButton className="-me-1.5 ms-auto size-8.25" onOpen={props.onOpenSettings} />
     </div>
   );
 }

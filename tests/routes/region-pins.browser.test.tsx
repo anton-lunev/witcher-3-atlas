@@ -322,8 +322,11 @@ test("a 26-type legend shows every label at 1920 × 1080 and clears the attribut
     .soft(footer.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
     .toBeGreaterThanOrEqual(10);
   await openView();
-  const groupingLabel = legend.getByText(en.filters.groupPins, { exact: true }).element();
-  // docs/ui.md §9.6: the legend's toolbar takes the one control height.
+  const groupingLabel = page
+    .getByRole("dialog", { name: en.filters.viewOptions })
+    .getByText(en.filters.groupPins, { exact: true })
+    .element();
+  // docs/ui.md §9.6: View's rows take the one control height.
   expect.soft(groupingLabel.parentElement!.getBoundingClientRect().height).toBe(40);
   const clipped = LEGEND_TYPES.filter(([type, name]) => {
     const label = pinFilter(name, type).element().querySelector("[data-part=label]")!;
@@ -415,12 +418,11 @@ test("desktop pin symbols stay readable and centred inside the row on padded can
   }
 });
 
-test("desktop search at 1366 × 768 can overlay the legend and Escape restores its actions", async () => {
+test("desktop search at 1366 × 768 can overlay the legend and Escape restores its tools", async () => {
   await page.viewport(1366, 768);
   serve(LARGE_LEGEND_FILES);
   await open("/fixture-land?x=100&y=50&res=2");
-  const actions = page.getByRole("button", { name: en.filters.actions, exact: true });
-  await expect.element(actions).toBeVisible();
+  await expect.element(viewButton()).toBeVisible();
   const grouping = viewButton().element();
   await searchField().fill("fixture");
   const results = page.getByRole("listbox", { name: en.search.results });
@@ -437,8 +439,8 @@ test("desktop search at 1366 × 768 can overlay the legend and Escape restores i
   expect.soft(box.bottom).toBeGreaterThan(grouping.getBoundingClientRect().bottom);
   await userEvent.keyboard("{Escape}");
   await expect.element(results).not.toBeInTheDocument();
-  await actions.click();
-  await page.getByRole("menuitem", { name: en.filters.hideAll, exact: true }).click();
+  await viewButton().click();
+  await page.getByRole("button", { name: en.filters.hideAll, exact: true }).click();
   await expect.element(showing(0, 26)).toBeVisible();
 });
 

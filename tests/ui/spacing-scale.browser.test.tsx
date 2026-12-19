@@ -699,7 +699,6 @@ for (const [width, height, size] of [
       document.documentElement.lang = locale;
       await i18n.changeLanguage(locale);
       const view = page.getByRole("button", { name: labels.filters.viewOptions, exact: true });
-      const actions = page.getByRole("button", { name: labels.filters.actions, exact: true });
       await expect.element(view).toBeVisible();
       await settled();
       await document.fonts.ready;
@@ -721,7 +720,12 @@ for (const [width, height, size] of [
       near(box(top).height, size, "top row");
       const invite = page.getByRole("group", { name: labels.save.invite.title }).element();
       near(box(invite).top - box(top).bottom, 6, "top row to invitation");
-      near(box(invite).height, size === 44 ? 146.78 : 74, "invitation height");
+      // From 64 rem the note wraps to two lines, three in Russian (docs/ui.md 6.24, Invitation).
+      near(
+        box(invite).height,
+        size === 44 ? 146.78 : locale === "ru" ? 103 : 82,
+        "invitation height",
+      );
       near(box(invite).left, box(top).left, "invitation start");
       near(box(invite).right, box(top).right, "invitation end");
       expect(invite.scrollWidth).toBeLessThanOrEqual(invite.clientWidth);
@@ -736,43 +740,29 @@ for (const [width, height, size] of [
         (e) => box(e).height > 0 && e.getAttribute("aria-label") !== labels.completion.details,
       );
       expect(topControls).toHaveLength(size === 44 ? 2 : 1);
-      // The footer: Your progress, Actions and Guide links share a row 4 px under its rule.
-      const row = actions.element().parentElement!;
-      const footer = row.parentElement!;
-      near(box(row).top - box(footer).top, RULE + 1, "footer rule to row");
-      near(box(row).height, size, "footer row");
-      const controls = [...row.querySelectorAll("button, label")].filter(
-        (e) =>
-          box(e).height > 0 &&
-          !e.matches("[role=checkbox]") &&
-          e.parentElement?.closest("label") == null,
-      );
-      expect(controls).toHaveLength(3);
-      for (const control of [...topControls, ...controls]) {
+      for (const control of topControls) {
         near(box(control).height, size, control.textContent);
         if (size === 44) expect(box(control).width, control.textContent).toBeGreaterThanOrEqual(44);
         expect(control.scrollWidth).toBeLessThanOrEqual(control.clientWidth);
-        if (control.matches("button")) {
-          const style = getComputedStyle(control);
-          near(parseFloat(style.paddingInlineStart), 6, control.textContent);
-          near(parseFloat(style.paddingInlineEnd), 6, control.textContent);
-        }
+        const style = getComputedStyle(control);
+        near(parseFloat(style.paddingInlineStart), 6, control.textContent);
+        near(parseFloat(style.paddingInlineEnd), 6, control.textContent);
       }
-      await actions.click();
+      await view.click();
       const reset = locale === "ru" ? "Сбросить фильтры" : "Reset filters";
       for (const name of [labels.filters.showAll, labels.filters.hideAll, reset]) {
-        const item = page.getByRole("menuitem", { name, exact: true });
+        const item = page.getByRole("button", { name, exact: true });
         await expect.element(item).toBeVisible();
         near(box(item.element()).height, size, name);
       }
       // A loaded run can still be moving the sheet after the language switch; measure it at rest.
-      await atRest(actions.element());
-      const shownAt = box(actions.element()).top;
+      await atRest(view.element());
+      const shownAt = box(view.element()).top;
       await userEvent.keyboard("{Escape}");
-      await expect.element(actions).toHaveAttribute("aria-expanded", "false");
-      await expect.element(actions).toHaveFocus();
-      await atRest(actions.element());
-      near(box(actions.element()).top, shownAt, "Escape keeps the sheet where it was");
+      await expect.element(view).toHaveAttribute("aria-expanded", "false");
+      await expect.element(view).toHaveFocus();
+      await atRest(view.element());
+      near(box(view.element()).top, shownAt, "Escape keeps the sheet where it was");
     },
   );
 }
@@ -795,8 +785,8 @@ test.each([
 // One popup frame for every list; every row is a control's height but the region menu's (owner,
 // 2026-12-14, menu row height A).
 test.each([
-  ["desktop", { region: 48, language: CONTROL, actions: CONTROL, option: CONTROL }],
-  ["touch", { region: 48, language: 44, actions: 44, option: 44 }],
+  ["desktop", { region: 48, language: CONTROL, option: CONTROL }],
+  ["touch", { region: 48, language: 44, option: 44 }],
 ] as const)("every list opens in one frame with its own row height on %s", async (mode, rows) => {
   if (mode === "touch") await touch();
   else await page.viewport(1440, 900);
@@ -832,8 +822,6 @@ test.each([
   });
   await check(region, "menuitem", rows.region, "region");
   await openTab(en.filters.heading);
-  const actions = page.getByRole("button", { name: en.filters.actions, exact: true });
-  await check(actions, "menuitem", rows.actions, "actions");
   const language = page.getByRole("button", {
     name: fill(en.language.choose, { name: "English" }),
   });

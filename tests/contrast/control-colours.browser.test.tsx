@@ -53,12 +53,7 @@ test("map controls and both browsers use the shared fill, edge and label colour"
   await restControls();
   assertControl(field().element());
   assertControl(page.getByRole("link", { name: en.nav.worldMap }).element());
-  for (const name of [
-    /choose another region/,
-    en.filters.layers,
-    en.progress.settings,
-    en.share.view,
-  ]) {
+  for (const name of [/choose another region/, en.settings.title, en.share.view]) {
     assertControl(page.getByRole("button", { name }).element());
   }
   const overview = page.getByRole("button", { name: en.overview.show }).element();
