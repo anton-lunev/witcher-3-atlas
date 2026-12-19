@@ -114,6 +114,19 @@ test("a missing data file, tile, page and headers file are each reported", () =>
   ]);
 });
 
+test("a deployed build accepts the README media that tools/readme-media.ts writes", () => {
+  const dist = goodDist();
+  mkdirSync(join(dist, "readme"));
+  for (const name of ["world-view.webp", "phone.webp", "demo.webp", "demo.webm"])
+    writeFileSync(join(dist, "readme", name), "media");
+  rmSync(join(dist, "design.html"));
+  expect(validateDist(dist, HOSTING_LIMITS, { design: false })).toEqual([]);
+  truncateSync(join(dist, "readme", "demo.webm"), HOSTING_LIMITS.maxFileBytes + 1);
+  expect(validateDist(dist, HOSTING_LIMITS, { design: false })).toEqual([
+    `too large: readme/demo.webm (${HOSTING_LIMITS.maxFileBytes + 1} bytes)`,
+  ]);
+});
+
 test("a deployed build needs no Design page and must not carry one", () => {
   const dist = goodDist();
   expect(validateDist(dist, HOSTING_LIMITS, { design: false })).toEqual([
