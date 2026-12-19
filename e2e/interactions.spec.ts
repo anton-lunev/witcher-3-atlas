@@ -226,12 +226,12 @@ test.describe("phone panels", () => {
     await expect(sheet).toHaveAttribute("data-snap-point", "6.5rem");
   });
 
-  test("one tap opens Progress settings above the Filters sheet", async ({ page }) => {
+  test("one tap opens Your progress above the Filters sheet", async ({ page }) => {
     await page.goto("/fixture-land");
     // The selected panel is mounted below the viewport until a tap raises the sheet.
     await page.getByRole("tab", { name: en.filters.heading }).tap();
     const settings = page.getByRole("button", { name: en.progress.settings, exact: true });
-    // Progress settings sits in the tab's footer, under the groups (docs/ui.md section 6.5).
+    // Your progress sits in the tab's footer, under the groups (docs/ui.md section 6.5).
     await settings.scrollIntoViewIfNeeded();
     await expect(settings).toBeInViewport({ ratio: 1 });
     await settings.tap();
@@ -239,7 +239,8 @@ test.describe("phone panels", () => {
     await expect(dialog).toBeFocused();
     expect(await dialog.evaluate((element) => element.parentElement === document.body)).toBe(true);
     await expect(page.locator("html")).toHaveCSS("overflow", "hidden");
-    const first = dialog.getByRole("button", { name: en.progress.export });
+    // The save comes first in the dialog (docs/ui.md section 6.24).
+    const first = dialog.getByRole("button", { name: en.save.link });
     await expect(first).toBeEnabled();
     await page.keyboard.press("Shift+Tab");
     await expect(dialog.getByRole("button", { name: en.progress.closeLabel })).toBeFocused();

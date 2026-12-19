@@ -57,6 +57,9 @@ export const lastSyncAtom: Atom.Atom<SyncEvent | undefined> = Atom.make((get) =>
 });
 
 export const linkFolderAtom = folderRuntime.fn(() => withFolder((folder) => folder.link));
+export const linkPickedFolderAtom = folderRuntime.fn((picked: FileSystemDirectoryHandle) =>
+  withFolder((folder) => folder.linkPicked(picked)),
+);
 export const reconnectFolderAtom = folderRuntime.fn(() => withFolder((folder) => folder.reconnect));
 export const unlinkFolderAtom = folderRuntime.fn(() => withFolder((folder) => folder.unlink));
 export const chooseSaveAtom = folderRuntime.fn((choice: SaveListing | "latest" | "manual") =>

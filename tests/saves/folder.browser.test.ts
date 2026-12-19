@@ -336,6 +336,7 @@ describe("latest mode", () => {
     const harness = await start();
     await linked(harness);
     expect(harness.status()).toEqual({ _tag: "Watching", name: dir.name, mode: "observe" });
+    await expect.poll(() => harness.events).toEqual([{ _tag: "Empty" }]);
     const temporary = await writeFile(dir, "AutoSave_1.sav.tmp", save());
     const debounce = holdTimers(DEBOUNCE_MS);
     changed();
@@ -348,7 +349,7 @@ describe("latest mode", () => {
     expect(debounce.pending()).toBe(1);
     debounce.run();
     await expectFirstSync(harness, "AutoSave_1.sav");
-    expect(harness.events).toHaveLength(1);
+    expect(harness.events.map(({ _tag }) => _tag)).toEqual(["Empty", "Synced"]);
     expect((await storedSource())?.label).toMatchObject({ file: "AutoSave_1.sav", level: 12 });
   });
 

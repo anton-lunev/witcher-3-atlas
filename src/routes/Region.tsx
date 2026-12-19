@@ -191,6 +191,7 @@ import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
 import { RegionCompletion } from "../ui/RegionCompletion.tsx";
 import { ProgressSettings } from "../ui/ProgressSettings.tsx";
+import { SaveInvite } from "../saves/SaveInvite.tsx";
 import { SaveStatusChip } from "../saves/SaveStatusChip.tsx";
 import {
   knownBestiaryAtom,
@@ -1610,7 +1611,13 @@ function RegionPage(): ReactNode {
       </MessagePanel>
     </div>
   ) : null;
-  const saveChip = <SaveStatusChip onOpenSettings={() => setProgressOpen(true)} />;
+  // The chip while a save source exists, else the invitation to link one (docs/ui.md 6.24).
+  const saveRow = (
+    <>
+      <SaveStatusChip onOpenSettings={() => setProgressOpen(true)} />
+      <SaveInvite />
+    </>
+  );
   // Mount the legend rows in the map-ready transition, after OpenLayers sizes its target.
   const filterPanel = (
     <WithShownLevels>
@@ -1630,7 +1637,7 @@ function RegionPage(): ReactNode {
               onOpenChange={setProgressOpen}
             />
           }
-          status={saveChip}
+          status={saveRow}
           catalog={catalog.filterState}
           monsters={<MonsterFilters monsters={monsters} strings={strings} />}
           summary={<RegionCompletion region={id} legend={legend} strings={strings} />}

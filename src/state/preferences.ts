@@ -145,6 +145,13 @@ export const collapsedFilterGroupsAtom = preference(
   (): ReadonlyArray<string> => ["herbs"],
 );
 
+// The Filters tab's invitation to link a save, gone for good once its ✕ is pressed (docs/ui.md 6.24).
+export const saveInviteDismissedAtom = preference(
+  "atlas.saveInvite.dismissed",
+  Schema.Boolean,
+  () => false,
+);
+
 export const hideLegendCountsAtom = preference(
   "atlas.hideLegendCounts",
   Schema.Boolean,

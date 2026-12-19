@@ -2,7 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { FileInputTrigger } from "@ui-sdk/react/file-input";
 import { Exit, Option } from "effect";
 import { HardDriveDownloadIcon } from "lucide-react";
-import { use, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { use, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -10,6 +10,7 @@ import { successOf } from "../data/atlas-data.ts";
 import type { UnreadPart } from "../data/schema.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { Disclosure, DisclosurePanel, DisclosureTrigger } from "../ui/Disclosure.tsx";
+import { PRIMARY_ACTION } from "../ui/classes.ts";
 import { FILTER_CONTROL } from "../ui/FilterRow.tsx";
 import {
   folderStatusAtom,
@@ -91,8 +92,9 @@ function useNotRead(): string | undefined {
   return notReadReason(last, t);
 }
 
-const notReadReason = (last: SyncEvent | undefined, t: TFunction): string | undefined => {
+export const notReadReason = (last: SyncEvent | undefined, t: TFunction): string | undefined => {
   if (last === undefined || last._tag === "Synced" || last._tag === "Cleared") return undefined;
+  if (last._tag === "Empty") return t("save.emptyFolder");
   if (last._tag === "Skipped") {
     switch (last.error._tag) {
       case "UnsupportedSaveVersion":
@@ -106,46 +108,51 @@ const notReadReason = (last: SyncEvent | undefined, t: TFunction): string | unde
   return last.reason === "pinned-file-gone" ? t("save.goneFromFolder") : t("save.keptLast");
 };
 
-// Runs the worker-backed save import for a file chosen or dropped in ProgressSettings while keeping
-// folder-atoms out of the initial Region chunk.
+const useImportSave = () => useAtomSet(importSaveAtom, { mode: "promiseExit" });
+
+// Reads a chosen or dropped save into the save source and says how it went.
+export async function readSaveFile(
+  importSave: ReturnType<typeof useImportSave>,
+  file: File,
+): Promise<ImportState> {
+  if (file.size > SAVE_FILE_LIMIT) return { kind: "tooLarge" };
+  const exit = await importSave(file);
+  if (Exit.isSuccess(exit)) return { kind: "imported" };
+  const error = Option.getOrUndefined(Exit.findErrorOption(exit));
+  return error?._tag === "UnsupportedSaveVersion"
+    ? { kind: "unsupported", version: error.saveVersion }
+    : error?._tag === "SaveFromNewerGame"
+      ? { kind: "newerGame" }
+      : error?._tag === "FileTooLarge"
+        ? { kind: "tooLarge" }
+        : { kind: "corrupt" };
+}
+
+// Runs the worker-backed save import for a file chosen or dropped in the progress dialog while
+// keeping folder-atoms out of the initial Region chunk.
 export function SaveImportWorker(props: {
   readonly file: File | undefined;
   readonly onStateChange: (state: ImportState) => void;
   readonly onHandled: () => void;
 }): null {
-  const importSave = useAtomSet(importSaveAtom, { mode: "promiseExit" });
+  const importSave = useImportSave();
   // Warmed while the dialog shows, so choosing a file fetches nothing.
   useAtomValue(joinIndexAtom);
   useEffect(() => {
     const file = props.file;
     if (file === undefined) return;
     props.onHandled();
-    if (file.size > SAVE_FILE_LIMIT) {
-      props.onStateChange({ kind: "tooLarge" });
-      return;
-    }
-    props.onStateChange({ kind: "importing" });
-    void importSave(file).then((exit) => {
-      if (Exit.isSuccess(exit)) {
-        props.onStateChange({ kind: "imported" });
-        return;
-      }
-      const error = Option.getOrUndefined(Exit.findErrorOption(exit));
-      props.onStateChange(
-        error?._tag === "UnsupportedSaveVersion"
-          ? { kind: "unsupported", version: error.saveVersion }
-          : error?._tag === "SaveFromNewerGame"
-            ? { kind: "newerGame" }
-            : error?._tag === "FileTooLarge"
-              ? { kind: "tooLarge" }
-              : { kind: "corrupt" },
-      );
-    });
+    if (file.size <= SAVE_FILE_LIMIT) props.onStateChange({ kind: "importing" });
+    void readSaveFile(importSave, file).then(props.onStateChange);
   }, [props, importSave]);
   return null;
 }
 
-function importStatus(state: ImportState, t: TFunction, language: string): string | undefined {
+export function importStatus(
+  state: ImportState,
+  t: TFunction,
+  language: string,
+): string | undefined {
   switch (state.kind) {
     case "importing":
       return t("save.syncing");
@@ -194,8 +201,8 @@ function partialStatus(unread: ReadonlyArray<UnreadPart>, t: TFunction, language
     : t("save.partialDamaged", { count, number, parts: damaged });
 }
 
-// "Your save", below Import in Progress settings (docs/ui.md 6.24).
-export function SaveSection(): ReactNode {
+// The body of "From your Witcher 3 save", first in Your progress (docs/ui.md 6.24).
+export function SaveSection(props: { readonly confirmReset: boolean }): ReactNode {
   const { t, i18n } = useTranslation();
   const status = successOf(useAtomValue(folderStatusAtom));
   const listings = useAtomValue(saveListAtom);
@@ -204,6 +211,12 @@ export function SaveSection(): ReactNode {
   const link = useAtomSet(linkFolderAtom, { mode: "promiseExit" });
   const reconnect = useAtomSet(reconnectFolderAtom, { mode: "promiseExit" });
   const unlink = useAtomSet(unlinkFolderAtom, { mode: "promiseExit" });
+  const [denied, setDenied] = useState(false);
+  const connect = async (pick: typeof link) => {
+    setDenied(false);
+    const exit = await pick();
+    setDenied(Option.getOrUndefined(Exit.findErrorOption(exit))?.reason === "denied");
+  };
   const { state, pending } = use(SaveImportContext);
   const now = useNow(source !== undefined);
   // A new source of another playthrough replaced the stored one (save-sync plan, section 3).
@@ -237,12 +250,8 @@ export function SaveSection(): ReactNode {
   const importMessage = importStatus(state, t, i18n.language);
   const watching = status?._tag === "Watching";
   const linked = watching || status?._tag === "NeedsPermission";
-  const heading = useId();
   return (
-    <section aria-labelledby={heading} className="grid gap-2 border-t border-w3-frame pt-3">
-      <h3 id={heading} className="text-w3-title uppercase w3-type-counter">
-        {t("save.section")}
-      </h3>
+    <>
       {status?._tag === "Unsupported" ? (
         <p className="text-w3-sub w3-type-counter">{t("save.noFolderAccess")}</p>
       ) : null}
@@ -251,12 +260,12 @@ export function SaveSection(): ReactNode {
       ) : null}
       <div className="flex flex-wrap gap-2.5">
         {status?._tag === "Unlinked" ? (
-          <Button disabled={pending} onClick={() => void link()}>
+          <Button className={PRIMARY_ACTION} disabled={pending} onClick={() => connect(link)}>
             {t("save.link")}
           </Button>
         ) : null}
         {status?._tag === "NeedsPermission" ? (
-          <Button disabled={pending} onClick={() => void reconnect()}>
+          <Button disabled={pending} onClick={() => connect(reconnect)}>
             {t("save.reconnect")}
           </Button>
         ) : null}
@@ -266,12 +275,18 @@ export function SaveSection(): ReactNode {
           </Button>
         ) : null}
         <FileInputTrigger render={<Button />}>{t("save.import")}</FileInputTrigger>
+        {props.confirmReset ? null : <ForgetSaveProgress disabled={pending} />}
       </div>
+      {linked ? null : <p className="text-w3-sub w3-type-counter">{t("save.whereKept")}</p>}
       {watching || listings.length > 0 || source !== undefined ? <SavePicker /> : null}
       <div role="status" className="grid gap-1 w3-type-counter">
         {importMessage === undefined ? null : <p>{importMessage}</p>}
         {switched ? <p>{t("save.switched")}</p> : null}
-        {notRead === undefined ? null : <p>{notRead}</p>}
+        {denied ? (
+          <p>{t("save.folderDenied")}</p>
+        ) : (linked || source !== undefined) && notRead !== undefined ? (
+          <p>{notRead}</p>
+        ) : null}
         {partial && <p className="text-w3-title">{partial}</p>}
       </div>
       {source === undefined ? null : (
@@ -335,16 +350,13 @@ export function SaveSection(): ReactNode {
           </DisclosurePanel>
         </Disclosure>
       )}
-    </section>
+    </>
   );
 }
 
-// "Forget save progress", beside Reset: the folder is unlinked, the save source and the imported saves
-// go, manual marks stay.
-export function ForgetSaveProgress(props: {
-  readonly disabled: boolean;
-  readonly onDone: () => void;
-}): ReactNode {
+// "Forget save progress", with the save's controls: the folder is unlinked, the save source and the
+// imported saves go, manual marks stay.
+function ForgetSaveProgress(props: { readonly disabled: boolean }): ReactNode {
   const { t } = useTranslation();
   const source = useSource();
   const forget = useAtomSet(forgetSaveProgressAtom, { mode: "promiseExit" });
@@ -375,7 +387,6 @@ export function ForgetSaveProgress(props: {
             setFailed(Exit.isFailure(exit));
             if (Exit.isFailure(exit)) return;
             setConfirming(false);
-            props.onDone();
           })
         }
       >

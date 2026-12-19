@@ -1,4 +1,4 @@
-// The Character panel of Progress settings, and the Items tab's save badges and Owned filter
+// The Character panel of Your progress, and the Items tab's save badges and Owned filter
 // (docs/ui.md 6.25 and 6.26).
 import { openItemDetails } from "../routes/item-map.ts";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";

@@ -21,6 +21,11 @@ export const CONTROL_SIZE = "w3-control-size";
 // A framed control: dn's palette, the control height and the control label (§6.2, §9.6).
 export const CONTROL = `w3-control w3-frame ${CONTROL_SIZE} w3-type-control`;
 
+// A dialog's or a row's main action takes the accent, as the chip's Reconnect does, and a
+// destructive one the comparison-loss red (docs/ui.md §6.10).
+export const PRIMARY_ACTION = "text-w3-accent";
+export const DESTRUCTIVE_ACTION = "text-w3-loss";
+
 // The side inset every framed control shares, so buttons, checks and links side by side match.
 export const CONTROL_PAD_X = "px-2.5";
 // 1 px down puts the caps, not the line box, on the middle (docs/ui.md §9.6, Control labels).

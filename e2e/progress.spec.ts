@@ -46,8 +46,8 @@ test("ordinary edits preserve unreadable entries until a confirmed reset", async
       }),
     );
   const dialog = await settings(page);
-  await dialog.getByRole("button", { name: "Reset progress" }).click();
-  await dialog.getByRole("button", { name: "Clear all progress" }).click();
+  await dialog.getByRole("button", { name: "Clear all progress", exact: true }).click();
+  await dialog.getByRole("button", { name: "Clear all progress now" }).click();
   await expect(dialog.getByText("Atlas progress cleared.")).toBeVisible();
   await expect(dialog.getByText(/Some progress entries could not be read/)).not.toBeVisible();
   expect(await stored(page)).toBe('{"version":1,"entries":{}}');
@@ -62,10 +62,10 @@ test("damaged progress can be exported and reset after confirmation", async ({ p
   await page.goto(URL);
   await expect(pin(page)).toBeDisabled();
   const dialog = await settings(page);
-  const reset = dialog.getByRole("button", { name: "Reset progress" });
-  const exp = dialog.getByRole("button", { name: "Export progress" });
+  const reset = dialog.getByRole("button", { name: "Clear all progress", exact: true });
+  const exp = dialog.getByRole("button", { name: "Download backup" });
   const notice = dialog.getByText(
-    "Stored progress could not be read. Export a copy or use Reset progress to start over.",
+    "Stored progress could not be read. Download a backup or use Clear all progress to start over.",
   );
   await expect(notice).toBeVisible();
   await expect(exp).toBeEnabled();
@@ -82,12 +82,12 @@ test("damaged progress can be exported and reset after confirmation", async ({ p
   expect(await stored(page)).toBe(damaged);
 
   await reset.click();
-  await dialog.getByRole("button", { name: "Clear all progress" }).click();
+  await dialog.getByRole("button", { name: "Clear all progress now" }).click();
   await expect(dialog.getByText("Atlas progress cleared.")).toBeVisible();
   await expect(notice).not.toBeVisible();
   expect(await stored(page)).toBe('{"version":1,"entries":{}}');
-  await expect(dialog.getByRole("button", { name: "Choose progress file" })).toBeEnabled();
-  await dialog.getByRole("button", { name: "Close progress settings" }).click();
+  await expect(dialog.getByRole("button", { name: "Restore from backup…" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Close your progress" }).click();
   const labelColour = () =>
     pin(page).evaluate((control) => getComputedStyle(control.closest("label") ?? control).color);
   await page.mouse.move(0, 0);
@@ -116,8 +116,10 @@ test("newer progress is visible and read-only", async ({ page }) => {
   ).toBeVisible();
   await page.keyboard.press("m");
   const dialog = await settings(page);
-  await expect(dialog.getByRole("button", { name: "Export progress" })).toBeEnabled();
-  await expect(dialog.getByRole("button", { name: "Reset progress" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Download backup" })).toBeEnabled();
+  await expect(
+    dialog.getByRole("button", { name: "Clear all progress", exact: true }),
+  ).toBeDisabled();
   expect(await stored(page)).toBe(newer);
 });
 
