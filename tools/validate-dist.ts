@@ -32,11 +32,13 @@ import type { AvailableLayer } from "../src/map/region.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
 import { PLACEHOLDER_ORIGIN, siteOrigin } from "../src/seo/page-html.ts";
 import { siteUrl } from "../src/seo/shards.ts";
+import { FramesFile } from "../src/seo/worker.ts";
 import { checkBundle } from "./initial-assets.ts";
 import { contentHash } from "./hash.ts";
 import { type PageOptions, routePages } from "./route-pages.ts";
 import { checkPublished, checkWorkerRoutes } from "./validate-seo.ts";
 import { readJson } from "./read-json.ts";
+import { BEACON_SRC, beaconTag, TOKEN_VARIABLE, webAnalyticsToken } from "./web-analytics.ts";
 
 export interface DistLimits {
   readonly maxFiles: number;
@@ -793,6 +795,59 @@ export function checkSiteOrigin(distDir: string, deploy: boolean): string | unde
   }
 }
 
+// The documents a visitor can be served: the HTML files and the Worker's frames.
+function servedPages(distDir: string): ReadonlyMap<string, string> {
+  const pages = new Map<string, string>();
+  for (const name of listFiles(distDir).keys()) {
+    if (name.endsWith(".html")) pages.set(name, readFileSync(join(distDir, name), "utf8"));
+    else if (/^pages\/[^/]+\/frames\.json$/u.test(name)) {
+      const frames = Schema.decodeUnknownSync(FramesFile)(readJson(join(distDir, name)));
+      for (const [region, html] of Object.entries(frames.regions))
+        pages.set(`${name} ${region}`, html);
+      pages.set(`${name} fallback`, frames.fallback);
+      pages.set(`${name} notFound`, frames.notFound);
+    }
+  }
+  return pages;
+}
+
+export interface AnalyticsCheck {
+  readonly problems: ReadonlyArray<string>;
+  readonly warnings: ReadonlyArray<string>;
+}
+
+// With a token, every page carries its beacon once; without one, a deploy only warns.
+export function checkWebAnalytics(
+  distDir: string,
+  token: string | undefined,
+  deploy: boolean,
+): AnalyticsCheck {
+  const pages = servedPages(distDir);
+  const count = (html: string) => html.split(BEACON_SRC).length - 1;
+  if (token === undefined) {
+    const carried = [...pages.values()].some((html) => count(html) > 0);
+    return {
+      problems: [],
+      warnings:
+        deploy && !carried
+          ? [`web analytics: no page carries the beacon; set ${TOKEN_VARIABLE} to count visits`]
+          : [],
+    };
+  }
+  const tag = beaconTag(token);
+  const wrong = [...pages]
+    .filter(([, html]) => count(html) !== 1 || !html.includes(tag))
+    .map(([name]) => name);
+  if (wrong.length === 0) return { problems: [], warnings: [] };
+  const shown = wrong.slice(0, 5).join(", ");
+  return {
+    problems: [
+      `web analytics: ${wrong.length} pages lack one beacon with ${TOKEN_VARIABLE}: ${shown}${wrong.length > 5 ? ", …" : ""}`,
+    ],
+    warnings: [],
+  };
+}
+
 if (import.meta.main) {
   const { values, positionals } = parseArgs({
     args: process.argv.slice(2),
@@ -810,6 +865,9 @@ if (import.meta.main) {
     if (routes !== undefined) problems.push(routes);
     const origin = checkSiteOrigin(dist, values.deploy);
     if (origin !== undefined) problems.push(origin);
+    const analytics = checkWebAnalytics(dist, webAnalyticsToken(process.env), values.deploy);
+    problems.push(...analytics.problems);
+    for (const warning of analytics.warnings) console.warn(warning);
   }
   const workerProblem = values.deploy ? checkWorkerConfig("wrangler.json") : undefined;
   if (workerProblem !== undefined) problems.push(workerProblem);

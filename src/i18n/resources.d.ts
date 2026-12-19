@@ -20,7 +20,8 @@ export default interface Resources {
       "progress": {
         "export": "To keep a copy or move it to another browser, open Filters on a region map, choose Your progress, then Download backup. Restore from backup there reads a copy back.",
         "heading": "Your progress",
-        "stored": "The places you mark as found and the quests you mark as done are saved only in this browser, on this device. Nothing is sent anywhere, and clearing this site's data removes them."
+        "stored": "The places you mark as found and the quests you mark as done are saved only in this browser, on this device. Nothing is sent anywhere, and clearing this site's data removes them.",
+        "visits": "The site counts visits with Cloudflare Web Analytics: no cookies, nothing stored in your browser and no tracking across sites."
       },
       "shortcuts": {
         "heading": "Keyboard shortcuts",
