@@ -6,11 +6,15 @@ import {
   loadEntry,
   prepareItem,
   prepareMonster,
+  prepareRegion,
   warm,
   loadMap,
 } from "../ui/prepare.ts";
+import { Option, Schema } from "effect";
+import { RegionId } from "../data/schema.ts";
 import { siteAtom } from "./page-atoms.ts";
 import { parseEntityPath } from "./site.ts";
+import { regionOfPath } from "./site-rewrite.ts";
 import { Button } from "@ui-sdk/react/button";
 import type { MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -69,6 +73,9 @@ export function SeoArticle(props: {
   const site = useAtomValue(siteAtom);
   function prepare(href: string) {
     const address = parseEntityPath(href, site);
+    // A region link starts the region's data as the world view's own link does.
+    const region = Schema.decodeUnknownOption(RegionId)(regionOfPath(href, site));
+    if (Option.isSome(region)) prepareRegion(registry, region.value);
     if (address === undefined) return;
     warm(loadMap());
     if (address.type === "items") {
