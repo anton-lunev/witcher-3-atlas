@@ -3,7 +3,7 @@ import type { Locale } from "../i18n/locales.ts";
 import type { EntityAddress, EntityType } from "./site.ts";
 
 // More shards reduce parse time but spend more of the static file budget (SEO plan section 10).
-export const SHARDS = { bestiary: 8, items: 96 } as const satisfies Record<EntityType, number>;
+export const SHARDS = { bestiary: 8, items: 192 } as const satisfies Record<EntityType, number>;
 
 // FNV-1a: the same shard in Node, the Worker and the browser.
 export function shardOf(slug: string, type: EntityType): number {
