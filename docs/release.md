@@ -62,6 +62,7 @@ On the first deployment (2026-12-18) a missing tile came back as `404` with `Con
 | 2026-12-18 | 5.0.0.1145604 | https://witcher3-map.antonylunev.workers.dev | c7175f22 |
 | 2026-12-18 | 5.0.0.1145604 | https://witcher3-map.antonylunev.workers.dev | 24b0d08a |
 | 2026-12-18 | 5.0.0.1145604 | https://witcher3-map.antonylunev.workers.dev | f3ec1b4c |
+| 2026-12-18 | 5.0.0.1145604 | https://witcher3-map.antonylunev.workers.dev | 2ad37c78 |
 
 Roadmap Task 7 uses this origin for its by-hand folder check.
 
