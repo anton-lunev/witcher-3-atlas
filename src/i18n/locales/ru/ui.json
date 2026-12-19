@@ -1337,7 +1337,7 @@
       "placesAll_few": "Всего {{number}} места; на карте показаны все.",
       "placesAll_many": "Всего {{number}} мест; на карте показаны все.",
       "placesAll_other": "Всего {{number}} места; на карте показаны все.",
-      "near": "{{place}} около: {{near}}",
+      "near": "{{place}} (рядом: {{near}})",
       "how": {
         "sold": "Продаёт: {{place}}",
         "found": "Лежит: {{place}}",
