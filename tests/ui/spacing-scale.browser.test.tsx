@@ -1,6 +1,7 @@
 /// <reference types="@vitest/browser-playwright" />
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
+import { loadLocaleFont } from "../../src/fonts.ts";
 import i18n from "../../src/i18n/i18n.ts";
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
@@ -27,6 +28,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   restoreUrl();
+  document.documentElement.lang = "en";
   if (i18n.language !== "en") await i18n.changeLanguage("en");
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
 });
@@ -60,18 +62,26 @@ const tops = (panel: HTMLElement, from: number) =>
     .filter((bounds) => bounds.height > 0 && bounds.top >= from)
     .map((bounds) => bounds.top);
 
+const inviteOf = (panel: HTMLElement) =>
+  [...panel.querySelectorAll("[role=group]")].find((group) =>
+    group.textContent.startsWith(en.save.invite.title),
+  );
+
 // A panel's tools are the controls above its first heading, count line or list. The completion
-// card's trigger lies over the completion figure, which is no tool.
+// card's trigger lies over the completion figure, and the invitation to link a save is a block of
+// its own: neither is a tool.
 const toolsOf = (panel: HTMLElement): ReadonlyArray<HTMLElement> => {
   const end = Math.min(Infinity, ...tops(panel, -Infinity));
   const tool = "label:has([role=checkbox]), button, .w3-frame-input, [role=radiogroup]";
+  const invite = inviteOf(panel);
   return [...panel.querySelectorAll<HTMLElement>(tool)].filter((element) => {
     const bounds = box(element);
     return (
       bounds.height > 0 &&
       bounds.top < end &&
       element.parentElement?.closest(tool) === null &&
-      element.getAttribute("aria-label") !== en.completion.details
+      element.getAttribute("aria-label") !== en.completion.details &&
+      !(invite?.contains(element) ?? false)
     );
   });
 };
@@ -95,7 +105,12 @@ const ruledBetween = (panel: HTMLElement, bottom: number, top: number) =>
   });
 
 const toolsBottom = (panel: HTMLElement) => {
-  const last = Math.max(...toolsOf(panel).map((tool) => box(tool).bottom));
+  const invite = inviteOf(panel);
+  // The invitation to link a save closes the Filters tab's top block (docs/ui.md 6.5).
+  const last = Math.max(
+    ...toolsOf(panel).map((tool) => box(tool).bottom),
+    invite === undefined ? -Infinity : box(invite).bottom,
+  );
   const hint = panel.querySelector("p[id]");
   if (!hint || hint.textContent !== en.monster.browse.knownUnavailable) return last;
   near(box(hint).top - last, TOOLS, "known checkbox to hint");
@@ -680,6 +695,8 @@ for (const [width, height, size] of [
         await atRest(page.getByRole("dialog", { name: en.layout.panels }).element());
       }
       const labels = locale === "ru" ? ru : en;
+      await loadLocaleFont(locale);
+      document.documentElement.lang = locale;
       await i18n.changeLanguage(locale);
       const view = page.getByRole("button", { name: labels.filters.viewOptions, exact: true });
       const actions = page.getByRole("button", { name: labels.filters.actions, exact: true });
@@ -696,12 +713,19 @@ for (const [width, height, size] of [
           );
         }
       }
-      // The top block: completion and View on one row, then the rule, 4 px from either side.
+      // The top block: completion and View on one row, the invitation to link a save under it,
+      // then the rule, 4 px from either side.
       const top = view.element().parentElement!;
       const block = top.closest(".border-b")!;
       const rule = box(block).bottom - parseFloat(getComputedStyle(block).borderBottomWidth);
       near(box(top).height, size, "top row");
-      near(rule - box(top).bottom, RULE, "top row to rule");
+      const invite = page.getByRole("group", { name: labels.save.invite.title }).element();
+      near(box(invite).top - box(top).bottom, 6, "top row to invitation");
+      near(box(invite).height, size === 44 ? 146.78 : 74, "invitation height");
+      near(box(invite).left, box(top).left, "invitation start");
+      near(box(invite).right, box(top).right, "invitation end");
+      expect(invite.scrollWidth).toBeLessThanOrEqual(invite.clientWidth);
+      near(rule - box(invite).bottom, RULE, "invitation to rule");
       near(
         box(panel.querySelector("[data-group] h3")!).top - box(block).bottom,
         RULE,
@@ -712,7 +736,7 @@ for (const [width, height, size] of [
         (e) => box(e).height > 0 && e.getAttribute("aria-label") !== labels.completion.details,
       );
       expect(topControls).toHaveLength(size === 44 ? 2 : 1);
-      // The footer: Progress settings, Actions and Guide links share a row 4 px under its rule.
+      // The footer: Your progress, Actions and Guide links share a row 4 px under its rule.
       const row = actions.element().parentElement!;
       const footer = row.parentElement!;
       near(box(row).top - box(footer).top, RULE + 1, "footer rule to row");

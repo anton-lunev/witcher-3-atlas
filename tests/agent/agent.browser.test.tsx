@@ -52,6 +52,7 @@ import {
   legend,
   showTab,
   CATEGORY_HEADERS,
+  bridgeNames,
 } from "./bridge.ts";
 
 beforeEach(prepare);
@@ -385,13 +386,9 @@ test("an agent exports, merges, replaces and confirms clearing progress", async 
   const settings = page.getByRole("dialog", { name: en.progress.title });
   await expect.element(settings).toBeVisible();
   await expect.element(settings.getByText(en.progress.unreadable)).toBeVisible();
-  expectNames(
-    en.progress.title,
-    en.progress.export,
-    en.progress.merge,
-    en.progress.replace,
-    en.progress.reset,
-  );
+  expectNames(en.progress.title, en.progress.export, en.progress.chooseFile, en.progress.reset);
+  // Merge and Replace wait for a backup file.
+  expect(bridgeNames()).not.toContain(`button ${en.progress.merge}`);
 
   const createUrl = vi.spyOn(URL, "createObjectURL");
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
@@ -427,6 +424,8 @@ test("an agent exports, merges, replaces and confirms clearing progress", async 
       new File([JSON.stringify(value)], "progress.json", { type: "application/json" }),
     );
   await upload({ ...incoming, version: 2 });
+  await expect.element(settings.getByRole("button", { name: en.progress.merge })).toBeVisible();
+  expectNames(en.progress.merge, en.progress.replace);
   await press(en.progress.merge);
   await expect.element(settings.getByText(en.progress.invalid)).toBeVisible();
   await userEvent.upload(

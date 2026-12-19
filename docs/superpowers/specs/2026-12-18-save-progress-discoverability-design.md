@@ -24,7 +24,7 @@ Non-goals: no change to how saves are read or synced; no new storage of progress
 **Invitation.** Under the Completion row of the Filters tab (desktop panel and phone sheet), while no save source is linked: a framed row with a save icon, "Fill this in from your game", the line "Reads your Witcher 3 save in this browser. Nothing is uploaded.", a **Link save** button and a ✕.
 - Link save opens the folder picker where the browser can watch a folder; elsewhere it opens the one-save file picker (the same paths the dialog's buttons use).
 - ✕ hides the invitation for good (a stored preference, written only on that click). The progress button at the bottom stays.
-- Once a save is linked the existing save chip takes the row's place; unlinking brings the invitation back unless dismissed.
+- Once a save is linked the existing save chip takes the row's place. Unlink keeps the save already read, so the chip stays. Forget save progress removes the save and brings the invitation back unless dismissed.
 
 **Dialog "Your progress"** (the bottom button is renamed to match; the short label stays "Progress"):
 1. **From your Witcher 3 save:** one sentence on what it does ("The atlas marks every quest, place and card you've done, and keeps up as you play. Your save is read here, in this browser, and never leaves your computer."), **Link save folder** (primary) and **Use one save file**, and where saves are kept (Documents › The Witcher 3 › gamesaves). Browsers without folder access show only Use one save file with the existing note. A linked save shows the existing linked-state controls here (folder, reconnect, unlink, forget).
