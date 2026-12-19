@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { PopoverTrigger } from "@ui-sdk/react/popover";
 import { EyeIcon, EyeOffIcon, RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { buttonVariants } from "../components/ui/button.tsx";
 import { CONTAINER_PIN, merchantKindName } from "../data/catalog.ts";
@@ -104,6 +104,7 @@ export function MapFilters(props: {
       ? t("save.onlyActivities")
       : t("save.onlyKnown");
   const desktop = useLayout() === "desktop";
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   useEffect(() => markMilestone("atlas:panel-interactive"), []);
   const expansionName: Readonly<Record<Expansion, string>> = {
     base: t("filters.expansion.base"),
@@ -256,12 +257,13 @@ export function MapFilters(props: {
         })}
       </p>
       <div className="grid gap-w3-tools border-b border-w3-frame pb-1">
-        <div className="flex items-center gap-w3-tools">
+        <div ref={setToolbar} className="flex items-center gap-w3-tools">
           <div className="min-w-0 grow">{props.summary}</div>
           {/* Toggles, then commands, in the tool popover Settings and Map key share (docs/ui.md §6.5). */}
           <ToolPopover
             title={t("filters.viewOptions")}
             placement="below"
+            anchor={desktop ? toolbar : null}
             trigger={
               <PopoverTrigger aria-label={t("filters.viewOptions")} className={VIEW_BUTTON}>
                 <SlidersHorizontalIcon aria-hidden="true" className="size-4 shrink-0" />

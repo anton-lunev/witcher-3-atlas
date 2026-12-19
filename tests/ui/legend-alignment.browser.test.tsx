@@ -45,6 +45,8 @@ const LONG_STRINGS = Schema.decodeSync(StringsFile)({
 
 const SETUPS = [
   { width: 1920, height: 1080, locale: "en", desktop: true, rowHeight: 30 },
+  { width: 1440, height: 900, locale: "en", desktop: true, rowHeight: 30 },
+  { width: 1024, height: 600, locale: "en", desktop: true, rowHeight: 30 },
   { width: 414, height: 896, locale: "en", desktop: false, rowHeight: 35 },
   { width: 390, height: 844, locale: "en", desktop: false, rowHeight: 35 },
   { width: 390, height: 844, locale: "ru", desktop: false, rowHeight: 35 },
@@ -143,7 +145,9 @@ describe.each(SETUPS)("legend rows at $width px in $locale", (setup) => {
     const entries = await renderLegend(setup);
     const left = entries[0]!.row;
     const grid = left.parentElement!;
-    expect(box(grid).width).toBe(setup.desktop ? 512 - 16 : setup.width - 20);
+    expect(box(grid).width).toBe(
+      setup.desktop ? (setup.width >= 1536 ? 512 : 448) - 16 : setup.width - 20,
+    );
     const columns = new Map<number, typeof entries>();
     for (const entry of entries) {
       const key = box(entry.row).left;
@@ -293,6 +297,11 @@ describe.each(SETUPS)("legend rows at $width px in $locale", (setup) => {
     await expect.element(panel).toBeVisible();
     const view = box(trigger.element());
     const rect = box(panel.element());
+    if (setup.desktop) {
+      expect(Math.abs(rect.left - box(trigger.element().parentElement!).left)).toBeLessThanOrEqual(
+        0.5,
+      );
+    }
     expect(Math.abs(rect.right - view.right)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(rect.top - view.bottom - 4)).toBeLessThanOrEqual(0.5);
     const checks = [...panel.element().querySelectorAll("label")];

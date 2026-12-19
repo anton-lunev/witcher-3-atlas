@@ -119,7 +119,7 @@ export function RegionOverview(props: {
         {spill ? <MapKey art={props.art} spill /> : null}
         <div className={CORNER_GROUP}>
           <MapSettings />
-          {spill ? null : <MapKey art={props.art} />}
+          {spill ? null : <MapKey art={props.art} overview={requested && !overlapsCard} />}
           {props.shortcuts}
         </div>
         <ZoomButtons keys={props.zoomKeys} />

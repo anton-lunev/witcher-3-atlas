@@ -1,7 +1,10 @@
+/// <reference types="@vitest/browser-playwright" />
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page } from "vitest/browser";
+import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { expectHover, fill, serve } from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 import { press } from "../agent/bridge.ts";
@@ -85,6 +88,86 @@ test("opening /about directly renders the about page", async () => {
     .toBeVisible();
 });
 
+const external = (name: string) => {
+  const link = page.getByRole("link", { name, exact: true }).element();
+  return [link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")];
+};
+
+test("the attribution links the repository and the author, and the About page names both in full", async () => {
+  await openApp("/");
+  const footer = page.getByRole("contentinfo");
+  await expect.element(footer.getByRole("link", { name: en.nav.github })).toBeVisible();
+  await expect.element(footer.getByText("Made by Anton Lunev")).toBeVisible();
+  expect(external(en.nav.github)).toEqual([
+    "https://github.com/anton-lunev/witcher-3-atlas",
+    "_blank",
+    "noopener noreferrer",
+  ]);
+  expect(external("Anton Lunev")).toEqual([
+    "https://github.com/anton-lunev",
+    "_blank",
+    "noopener noreferrer",
+  ]);
+  await press(en.nav.about);
+  await expect.element(page.getByRole("link", { name: en.about.source })).toBeVisible();
+  expect(external(en.about.source)).toEqual([
+    "https://github.com/anton-lunev/witcher-3-atlas",
+    "_blank",
+    "noopener noreferrer",
+  ]);
+  expect(external("Anton Lunev")).toEqual([
+    "https://github.com/anton-lunev",
+    "_blank",
+    "noopener noreferrer",
+  ]);
+  await expect.element(page.getByRole("main").getByText("Made by Anton Lunev")).toBeVisible();
+  // The footer leaves its two out here, so no name holds another's words.
+  expect(footer.getByRole("link", { name: en.nav.github, exact: true }).query()).toBeNull();
+  const names = pressable();
+  for (const name of names) {
+    expect(names.filter((other) => contains(other, name))).toEqual([name]);
+  }
+});
+
+test("the notice comes first and the attribution and credit links have full touch targets in both languages", async () => {
+  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  try {
+    await page.viewport(320, 640);
+    await openApp("/");
+    for (const [locale, labels, author] of [
+      ["en", en, "Anton Lunev"],
+      ["ru", ru, "Антон Лунев"],
+    ] as const) {
+      await i18n.changeLanguage(locale);
+      const footer = page.getByRole("contentinfo");
+      await expect.element(footer.getByText(labels.about.notice)).toBeVisible();
+      expect(footer.element().firstElementChild?.textContent).toBe(labels.about.notice);
+      const links = footer.getByRole("link").all();
+      expect(links).toHaveLength(3);
+      const boxes = links.map((link) => link.element().getBoundingClientRect());
+      expect(new Set(boxes.map((box) => box.top)).size).toBe(1);
+      for (const box of boxes) {
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      }
+      expect(pressable()).toEqual(expect.arrayContaining([labels.nav.github, author]));
+      await press(labels.nav.about);
+      await expect.element(page.getByRole("link", { name: labels.about.source })).toBeVisible();
+      const names = pressable();
+      for (const name of [labels.about.source, author]) {
+        expect(names.filter((other) => contains(other, name))).toEqual([name]);
+        const box = page.getByRole("link", { name }).element().getBoundingClientRect();
+        expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44);
+      }
+      await press(labels.nav.home);
+      await expect.element(footer.getByText(labels.nav.github)).toBeVisible();
+    }
+  } finally {
+    await i18n.changeLanguage("en");
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await page.viewport(414, 896);
+  }
+});
+
 test("every link on the home page is a button an agent can press, each with a name of its own", async () => {
   serve(ENTRY);
   await openApp("/");
@@ -93,6 +176,8 @@ test("every link on the home page is a button an agent can press, each with a na
     ["Fixture Land", "button", null, null],
     ["outdoor-only", "button", null, null],
     [en.nav.about, "button", null, null],
+    [en.nav.github, "button", null, null],
+    ["Anton Lunev", "button", null, null],
   ]);
   const names = pressable();
   // The language switch comes before the attribution as its own control; it is a menu, not a link.
@@ -101,6 +186,8 @@ test("every link on the home page is a button an agent can press, each with a na
     "outdoor-only",
     fill(en.language.choose, { name: "English" }),
     en.nav.about,
+    en.nav.github,
+    "Anton Lunev",
   ]);
   for (const name of names) {
     expect(names.filter((other) => contains(other, name))).toEqual([name]);
@@ -121,6 +208,8 @@ test("an unknown path shows the not-found message and an agent can follow its ho
   expect(links()).toEqual([
     [en.nav.home, "button", null, null],
     [en.nav.about, "button", null, null],
+    [en.nav.github, "button", null, null],
+    ["Anton Lunev", "button", null, null],
   ]);
   await press(en.nav.home);
   await expect.element(page.getByText(en.home.intro)).toBeVisible();

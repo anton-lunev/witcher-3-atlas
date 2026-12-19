@@ -15,6 +15,7 @@ export default interface Resources {
         "notable": "Containers worth a detour: they always hold a quest item or an item of relic quality or better, they are the game's own treasure-hunt chests, or a treasure pin of the game marks them. All containers shows every other chest, barrel, sack and corpse too."
       },
       "heading": "About this atlas",
+      "madeBy": "Made by <author>Anton Lunev</author>",
       "notice": "This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.",
       "progress": {
         "export": "To keep a copy or move it to another browser, open Filters on a region map, choose Your progress, then Download backup. Restore from backup there reads a copy back.",
@@ -24,7 +25,8 @@ export default interface Resources {
       "shortcuts": {
         "heading": "Keyboard shortcuts",
         "intro": "On a region map, Shortcuts or the ? key lists these keys too, with a switch for the single-key ones."
-      }
+      },
+      "source": "Source code on GitHub"
     },
     "app": {
       "pageTitle": "{{place}} – {{app}}",
@@ -793,6 +795,7 @@ export default interface Resources {
     },
     "nav": {
       "about": "About",
+      "github": "GitHub",
       "home": "Home",
       "map": "Map",
       "worldMap": "World Map"
@@ -1204,6 +1207,7 @@ export default interface Resources {
       "home": {
         "data": {
           "heading": "Built from the game files",
+          "link": "Data sources and credits",
           "text": "The atlas's extractor reads the map, quests, merchants, loot and interiors from game version {{build}}. The About page explains what it reads and how to use the map."
         },
         "description": "Explore The Witcher 3 map, including Hearts of Stone and Blood and Wine. Find quests, monsters and gear, and track progress from your save.",

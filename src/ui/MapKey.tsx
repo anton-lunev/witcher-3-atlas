@@ -38,6 +38,7 @@ export function LevelBadgeSample(props: {
 export function MapKey(props: {
   readonly art: PinArtSet | undefined;
   readonly spill?: boolean;
+  readonly overview?: boolean;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const pin = (id: string) => {
@@ -85,7 +86,8 @@ export function MapKey(props: {
   return (
     <ToolPopover
       title={t("mapKey.heading")}
-      placement="beside"
+      placement={props.spill === true ? "above" : props.overview ? "besideEnd" : "beside"}
+      readOnly
       trigger={
         <PopoverTrigger
           {...(props.spill === true ? { "data-corner-spill": "" } : {})}

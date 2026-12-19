@@ -8,7 +8,8 @@
     "home": "Home",
     "map": "Map",
     "worldMap": "World Map",
-    "about": "About"
+    "about": "About",
+    "github": "GitHub"
   },
   "home": {
     "intro": "An interactive map of The Witcher 3, read from the game's own files. Choose a region to open its map.",
@@ -622,6 +623,8 @@
     "heading": "About this atlas",
     "notice": "This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.",
     "credits": "The Witcher 3: Wild Hunt and its content belong to CD PROJEKT S.A. The game is set in the universe created by Andrzej Sapkowski.",
+    "madeBy": "Made by <author>Anton Lunev</author>",
+    "source": "Source code on GitHub",
     "data": {
       "heading": "Where the data comes from",
       "source": "Every pin, quest, merchant, item and indoor plan here is read from The Witcher 3: Wild Hunt's own game files by the atlas's extractor, not copied from other maps or guides.",
@@ -1295,6 +1298,7 @@
       },
       "data": {
         "heading": "Built from the game files",
+        "link": "Data sources and credits",
         "text": "The atlas's extractor reads the map, quests, merchants, loot and interiors from game version {{build}}. The About page explains what it reads and how to use the map."
       }
     },

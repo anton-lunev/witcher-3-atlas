@@ -429,6 +429,60 @@ test.each([
   },
 );
 
+test("a scrolling Other regions list stops above the touch attribution", async () => {
+  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  try {
+    await page.viewport(740, 360);
+    const entry = FILES["/atlas.json"] as { regions: Array<unknown> };
+    const extra = Array.from({ length: 6 }, (_, i) => ({
+      id: `other-${i}`,
+      nameStringIds: [],
+      manifest: `data/regions/other-${i}/manifest.bbbbbbbbbbbbbbbb.json`,
+    }));
+    await openHome({
+      ...FILES,
+      "/atlas.json": { ...entry, regions: [...entry.regions, ...extra] },
+    });
+    const others = page.getByRole("list", { name: en.home.otherRegions });
+    await expect.element(others).toBeVisible();
+    const panel = others.element().parentElement!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    const row = page.getByRole("contentinfo").element().parentElement!;
+    expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      row.getBoundingClientRect().top,
+    );
+  } finally {
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  }
+});
+
+// The stage's fit leaves room below for the two-line attribution; in a short window that can move
+// a hub towards the Other regions list, which the layout then keeps it clear of.
+test.each([
+  [740, 360],
+  [800, 360],
+  [844, 390],
+  [1024, 500],
+  [1280, 600],
+  [1366, 640],
+  [1440, 700],
+  [1920, 720],
+])("at %i × %i no hub or label lies under the Other regions list", async (width, height) => {
+  await page.viewport(width, height);
+  await openHome();
+  const others = page.getByRole("list", { name: en.home.otherRegions });
+  await expect.element(others).toBeVisible();
+  await expect.poll(() => document.querySelectorAll("[data-hub]").length).toBe(2);
+  const list = others.element().parentElement!.getBoundingClientRect();
+  const parts = document.querySelectorAll("[data-hub], [data-hub] img, [data-label]");
+  expect(parts.length).toBeGreaterThan(2);
+  for (const part of parts) {
+    const box = part.getBoundingClientRect();
+    expect(intersects(box, list), part.textContent ?? part.tagName).toBe(false);
+    expect(box.right, part.textContent ?? part.tagName).toBeLessThanOrEqual(width);
+  }
+});
+
 test.each([
   [390, 844],
   [360, 800],
@@ -451,11 +505,11 @@ test.each([
     ]);
     expect(page.getByRole("list", { name: en.home.otherRegions }).query()).toBeNull();
     // The map's own links are for the pointer; the list is what assistive technology and agents get.
-    // Besides the attribution's About link, which ends the scrolling list.
+    // Besides the attribution's links, which end the scrolling list.
     const hubs = regions()
       .getByRole("link")
       .all()
-      .filter((link) => link.element().getAttribute("href") !== "/about");
+      .filter((link) => link.element().closest("footer") === null);
     expect(hubs).toHaveLength(3);
     expectHubNames();
     const map = document.querySelector(".w3-world-stage")!;
@@ -971,7 +1025,7 @@ test.each([
         world.scrollTop = 0;
         coast.focus();
         const row = notice.parentElement!.getBoundingClientRect();
-        expect(row.height).toBe(44);
+        expect(row.height).toBe(60);
         for (const part of parts) {
           expect(
             part.getBoundingClientRect().bottom,

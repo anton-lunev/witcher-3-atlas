@@ -317,6 +317,7 @@ test.each([
 
 test.each([
   [1440, 900],
+  [1024, 600],
   [390, 844],
 ])(
   "at %i x %i Map key opens beside its trigger and returns focus on Escape",
@@ -332,7 +333,9 @@ test.each([
     await expect.element(panel.getByText(en.mapKey.objective)).toBeVisible();
     await expect.element(mapKey).toHaveAttribute("aria-expanded", "true");
     await settled();
-    expectBeside(panel.element(), mapKey.element(), width, height);
+    const overview = document.querySelector("[data-overview-art]")?.closest(".w3-frame");
+    expectBeside(panel.element(), mapKey.element(), width, height, overview != null);
+    if (overview) expect(intersects(box(panel.element()), box(overview))).toBe(false);
     const list = box(panel.element().querySelector("dl")!);
     const rect = box(panel.element());
     expectClose(list.top - rect.top, 8, "key top inset");
@@ -348,16 +351,24 @@ test.each([
 
 // A corner popover: 8 px left of its button, centred on it unless the window's 10 px clearance
 // moves it, one glass panel with no frame or glass inside it (docs/ui.md §6.5, Tool popovers).
-function expectBeside(panel: Element, trigger: Element, width: number, height: number): void {
+function expectBeside(
+  panel: Element,
+  trigger: Element,
+  width: number,
+  height: number,
+  end = false,
+): void {
   const anchor = box(trigger);
   const rect = box(panel);
   expectClose(anchor.left - rect.right, 8, "popover gap");
   const clear = Math.min(rect.left, rect.top, width - rect.right, height - rect.bottom);
   expect(clear).toBeGreaterThanOrEqual(10 - TOLERANCE);
   if (rect.top > 10 + TOLERANCE && height - rect.bottom > 10 + TOLERANCE) {
-    expectClose(rect.top + rect.height / 2, anchor.top + anchor.height / 2, "popover centre");
+    if (end) expectClose(rect.bottom, anchor.bottom, "popover end");
+    else expectClose(rect.top + rect.height / 2, anchor.top + anchor.height / 2, "popover centre");
   }
   expect(panel.matches(".w3-frame.w3-glass")).toBe(true);
+  expect(getComputedStyle(panel, "::before").borderColor).toBe("rgb(69, 54, 45)");
   expect(panel.querySelector(".w3-frame, .w3-glass")).toBeNull();
   expect(panel.parentElement!.closest(".w3-frame, .w3-glass")).toBeNull();
 }
@@ -365,11 +376,11 @@ function expectBeside(panel: Element, trigger: Element, width: number, height: n
 // The tool popover's rows: 8 px inset, 6 px between rows, headings and rules, rows of one height.
 function expectToolPanel(panel: Element, rowHeight: number): void {
   const rect = box(panel);
-  const items = [...panel.querySelectorAll(":scope > [role=group] > *, :scope > [role=separator]")];
+  const items = [...panel.querySelectorAll("[role=group] > *, [role=separator]")];
   const rows = items.filter((item) => item.matches("label"));
   expect(rows.length).toBeGreaterThan(1);
   for (const row of rows) expectClose(box(row).height, rowHeight, row.textContent);
-  for (const rule of panel.querySelectorAll(":scope > [role=separator]")) {
+  for (const rule of panel.querySelectorAll("[role=separator]")) {
     expectClose(box(rule).height, 1, "rule");
   }
   expectClose(box(items[0]!).top - rect.top, 8, "top inset");
@@ -408,6 +419,7 @@ test("Tab leaves Settings for Map key and an outside press opens the requested d
 
 test.each([
   [390, 844],
+  [390, 740],
   [844, 390],
   [375, 667],
 ])(
@@ -456,6 +468,8 @@ test.each([
     const rect = box(panel.element());
     // Taller than Map layers was, Settings may lie over the inset on a short phone; it is on top.
     expect(intersects(rect, box(zoomIn.element()))).toBe(false);
+    expect(intersects(rect, key)).toBe(false);
+    expect(intersects(rect, box(follow.element()))).toBe(false);
     expect(
       Math.min(rect.left, rect.top, width - rect.right, height - rect.bottom),
     ).toBeGreaterThanOrEqual(10 - TOLERANCE);
@@ -463,6 +477,24 @@ test.each([
     await expect.element(layers).toHaveFocus();
     await expect.element(tracker).toBeVisible();
     if (width < height) await expect.element(handle).toHaveAttribute("data-snap-point", "0.5");
+    await mapKey.click();
+    const legend = page.getByRole("dialog", { name: en.mapKey.heading });
+    await expect.element(legend).toBeVisible();
+    await settled();
+    const bounds = box(legend.element());
+    expect(intersects(bounds, key)).toBe(false);
+    expect(intersects(bounds, box(follow.element()))).toBe(false);
+    expect(intersects(bounds, inset)).toBe(false);
+    const scroll = legend.element().querySelector(".w3-scroll")!;
+    if (scroll.scrollHeight > scroll.clientHeight) {
+      await userEvent.keyboard("{End}");
+      await expect.poll(() => scroll.scrollTop).toBeGreaterThan(0);
+      expect(legend.element().scrollTop).toBe(0);
+    }
+    expect(legend.element().scrollWidth).toBeLessThanOrEqual(legend.element().clientWidth);
+    if (mapKey.element().hasAttribute("data-corner-spill")) {
+      expect(bounds.bottom <= key.top - 8 || bounds.top >= key.bottom + 8).toBe(true);
+    }
   },
 );
 

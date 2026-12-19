@@ -65,6 +65,23 @@ test("the built app loads the agent only when the SDK can register tools", async
   expect(bridge).toHaveLength(1);
 });
 
+test.describe("prerendered home page", () => {
+  test.use({ javaScriptEnabled: false });
+  test("the notice and attribution links are visible once at desktop and phone widths", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      const footer = page.locator("footer:visible");
+      await expect(footer).toHaveCount(1);
+      await expect(footer.getByText(en.about.notice)).toBeVisible();
+      await expect(footer.getByRole("link", { name: en.nav.github })).toBeVisible();
+      await expect(footer.getByRole("link", { name: "Anton Lunev" })).toBeVisible();
+    }
+  });
+});
+
 test("the built app opens on the home page", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: en.seo.home.heading })).toBeVisible();

@@ -2,13 +2,21 @@ import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle } from "@ui-sdk/react/popover";
 import { Separator } from "@ui-sdk/react/separator";
 import { useId, type ReactNode } from "react";
-import { CONTROL_GAP, CONTROL_PAD_X, CONTROL_SIZE, PANEL_GLASS, PANEL_TOOLS } from "./classes.ts";
+import {
+  CONTROL_GAP,
+  CONTROL_PAD_X,
+  CONTROL_SIZE,
+  PANEL_GLASS,
+  PANEL_SCROLL,
+  PANEL_TOOLS,
+} from "./classes.ts";
 
-// One glass panel of unframed rows for every dropdown of tools: View, Settings and Map key
-// (docs/ui.md §6.5, Tool popovers). Rows carry no frame of their own inside the panel's.
+// docs/ui.md §6.5, Tool popovers.
 const PLACEMENT = {
   below: { side: "bottom", align: "end", sideOffset: 4, collisionPadding: 8 },
   beside: { side: "left", align: "center", sideOffset: 8, collisionPadding: 10 },
+  besideEnd: { side: "left", align: "end", sideOffset: 8, collisionPadding: 10 },
+  above: { side: "top", align: "center", sideOffset: 8, collisionPadding: 10 },
 } as const;
 
 const ROW = `${CONTROL_SIZE} flex ${CONTROL_GAP} ${CONTROL_PAD_X} w3-type-control text-w3-control-text`;
@@ -17,20 +25,29 @@ export function ToolPopover(props: {
   readonly title: string;
   readonly trigger: ReactNode;
   readonly placement: keyof typeof PLACEMENT;
+  readonly anchor?: HTMLElement | null;
+  readonly readOnly?: boolean;
   readonly children: ReactNode;
 }): ReactNode {
+  const height =
+    props.placement === "beside" || props.placement === "besideEnd"
+      ? "w3-corner-popover"
+      : "max-h-(--available-height)";
   return (
     <Popover>
       {props.trigger}
       <PopoverContent
         {...PLACEMENT[props.placement]}
+        anchor={props.anchor ?? null}
         // In the body its blur samples the page; inside the glass panel it would be switched off.
         container={document.body}
         data-label-cover=""
-        className={`${PANEL_GLASS} ${PANEL_TOOLS} pointer-events-auto max-h-w3-dialog-height max-w-(--available-width) overflow-y-auto p-w3-inset w3-scroll`}
+        className={`${PANEL_GLASS} ${height} pointer-events-auto max-w-(--available-width) before:z-10 before:border-w3-frame ${props.anchor ? "w-(--anchor-width)" : ""}`}
       >
         <PopoverTitle className="sr-only">{props.title}</PopoverTitle>
-        {props.children}
+        <div className={`${PANEL_TOOLS} ${PANEL_SCROLL}`} tabIndex={props.readOnly ? 0 : undefined}>
+          {props.children}
+        </div>
       </PopoverContent>
     </Popover>
   );

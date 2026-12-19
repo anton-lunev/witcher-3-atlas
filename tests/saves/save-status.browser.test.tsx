@@ -116,12 +116,14 @@ const textOf = (element: Element) =>
   [element, ...element.querySelectorAll("span")].find((each) =>
     [...each.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim()),
   )!;
-// The middle of the caps: the baseline, read from an empty inline box, less half the cap height.
+// The save filter can wrap. Its first and last baselines straddle the middle of the text block.
 const capMiddle = (element: Element) => {
   const marker = document.createElement("span");
   marker.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
   element.prepend(marker);
-  const baseline = box(marker).top;
+  const first = box(marker).top;
+  element.append(marker);
+  const baseline = (first + box(marker).top) / 2;
   marker.remove();
   const cap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--w3-cap"));
   return baseline - (cap * parseFloat(getComputedStyle(element).fontSize)) / 2;
