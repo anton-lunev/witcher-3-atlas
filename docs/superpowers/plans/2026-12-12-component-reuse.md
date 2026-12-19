@@ -84,7 +84,7 @@ Each slice is one PR. **Acceptance for every slice:**
 
 - `pnpm check` green. `pnpm run test:e2e` once per slice. `tests/agent/agent.browser.test.tsx` passes with the same control names, and its snapshot of registered names (add one in S1 if missing) is unchanged.
 - **No visual change.** Before and after screenshots of `/design`, a fixture region with the place card, quest start card, journal detail, item view, monster view, Filters, Gwent and Items tabs, and the progress, shortcut and entry dialogs, at 1440×900 and 390×844 (fixture data, `pnpm run data:fixtures`). Diff must be 0 px outside the slice's listed consistency fixes. Each listed fix is shown as a before/after pair to the owner.
-- Computed-style lock: add the slice's component to `tests/ui/spacing-scale.browser.test.tsx` or `design-system.browser.test.tsx` (height, insets, gap to 0.5 px).
+- No computed-style lock: style tests are ruled out (owner, 2026-12-18). Measure height, insets and gaps to 0.5 px in a scratch script instead.
 - `classes.ts` exports that become internal are deleted, and lint shows no unused exports.
 
 | Slice | Content | Files (main) | Listed consistency fixes (owner OK needed) | Depends on / conflicts with |
