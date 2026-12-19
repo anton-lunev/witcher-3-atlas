@@ -16,6 +16,7 @@ From the world view to Velen, the quest Fools' Gold found by search, its objecti
 
 ### Maps and regions
 
+- Install the atlas and reopen regions offline, including the map tiles you've viewed.
 - Choose a hub on the world map to open its region. Hover or focus it to see place and quest counts and your completion.
 - Explore eight regions including White Orchard, Velen and Novigrad (one map), the Skellige Isles, Kaer Morhen, Toussaint, the Royal Palace in Vizima, the Isle of Mists and Other Worlds.
 - Zoom from painted region maps to detailed outdoor minimaps where available. The artwork continues past its edges as a blurred reflection.

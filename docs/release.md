@@ -75,3 +75,23 @@ Roadmap Task 7 uses this origin for its by-hand folder check.
 
 1. If a deep link loses its parameters or a tile path returns the app, stop and record the response from the deployed origin.
 2. Update the hosting decisions with the observed behavior before changing the configuration. [Stack decisions](stack.md#hosting)
+
+## Service worker recovery
+
+For one device, get online, close other atlas tabs and open the site's developer tools. Under Application → Service Workers, unregister the atlas worker. Under Cache Storage remove only caches beginning with `w3-atlas-`. Close the installed app and reopen the site online. Avoid clearing all site data, which also removes local progress, preferences and save permissions.
+
+For a broken release, replace the body of `tools/sw.js` with the following recovery worker, rebuild, validate and ship it at the same `/sw.js` URL with `Cache-Control: no-cache`. Keep the URL available so returning browsers can update. Removing the file alone leaves existing registrations behind.
+
+```js
+self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) {
+      if (name.startsWith("w3-atlas-")) await caches.delete(name);
+    }
+    await self.registration.unregister();
+  })());
+});
+```
+
+This worker has no fetch handler. Reopen existing tabs online. Restore the normal worker in a later release once offline reloads pass again.

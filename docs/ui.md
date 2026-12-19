@@ -327,6 +327,10 @@ worldmap 68 at scale 0.75: a rounded rectangle 37.58 × 31.52 px, ring and face 
 - Keyboard focus shows the selection frame of the focused row, and every focusable element also gets the 2 px accent outline (section 10).
 - Selection uses only `aria-selected="true"`, `aria-current="true"`, `aria-pressed="true"`, `data-selected`, or a checked child input. Never a class, so the state is the accessible state.
 
+### 4.7 App icon
+
+The atlas's own compass rose in `src/assets/icon.svg` is original art. Its four points pair the accent (`#ff9900`) with the darker amber of the quest bar (`#ad5d00`, section 4.3). A muted ring (`#a08968`) sits behind them on solid panel brown (`#0e0d0c`). The open centre and four broad facets keep the compass legible at 16 px. The Apple icon fills the corners, and the maskable version draws the mark at 448 px on a 512 px background so the points fit inside the central 80% circle.
+
 ## 5. States
 
 ### 5.1 State table
