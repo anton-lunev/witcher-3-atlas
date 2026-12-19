@@ -804,6 +804,39 @@ test("an agent links the save folder, chooses saves, imports one and reaches eve
   await expect.element(settings.getByRole("button", { name: en.save.link })).toBeVisible();
 });
 
+test("an agent links a save from the Filters tab's invitation, and dismisses the invitation", async () => {
+  await resetSaves();
+  localStorage.removeItem("atlas.saveInvite.dismissed");
+  onTestFinished(() => localStorage.removeItem("atlas.saveInvite.dismissed"));
+  const folder = await saveFolder(["fixture-68.sav"]);
+  const picker = vi.fn(() => Promise.resolve(folder));
+  vi.stubGlobal("showDirectoryPicker", picker);
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  await openRegion(`/fixture-land?x=-100&y=-150&res=0.5`);
+  expectNames(en.save.invite.linkLabel, en.save.invite.dismiss);
+  await press(en.save.invite.linkLabel);
+  expect(picker).toHaveBeenCalledTimes(1);
+  await expect.poll(() => Effect.runPromise(readSaveSource)).toBeDefined();
+  // The chip takes the invitation's place.
+  await expect.poll(() => onPage().map(({ label }) => label)).toContain(en.save.pickerCompact);
+  expect(onPage().map(({ label }) => label)).not.toContain(en.save.invite.linkLabel);
+
+  await press(en.progress.settings);
+  await press(en.save.forget);
+  const settings = page.getByRole("dialog", { name: en.progress.title });
+  await settings.getByRole("button", { name: en.save.forgetConfirmed }).click();
+  await expect.poll(() => Effect.runPromise(readSaveSource)).toBeUndefined();
+  await act({ ref: en.progress.title, action: "setOpen", args: [false] });
+  await expect.poll(() => onPage().map(({ label }) => label)).toContain(en.save.invite.dismiss);
+  await press(en.save.invite.dismiss);
+  await expect
+    .poll(() => onPage().map(({ label }) => label))
+    .not.toContain(en.save.invite.linkLabel);
+  expect(localStorage.getItem("atlas.saveInvite.dismissed")).toBe("true");
+});
+
 test("the bridge identifies unknown save progress separately from an editable manual pin mark", async () => {
   await resetSaves();
   onTestFinished(clearSaves);

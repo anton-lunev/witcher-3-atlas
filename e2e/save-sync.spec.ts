@@ -11,7 +11,7 @@ const meter = (page: Page) => page.getByRole("meter", { name: "Region completion
 const found = async (page: Page) => Number(await meter(page).getAttribute("aria-valuenow"));
 const chip = (page: Page) => page.getByRole("combobox", { name: "Choose save (compact)" });
 
-// The Filters tab of an open left panel holds Progress settings and the status chip.
+// The Filters tab of an open left panel holds Your progress and the status chip.
 test.beforeEach(({ context }) =>
   context.addInitScript(() => {
     localStorage.setItem("atlas.leftTab", '"filters"');
@@ -26,7 +26,7 @@ test("an imported save shows its progress, sends nothing, survives a reload and 
   await expect(meter(page)).toBeVisible();
   const before = await found(page);
   const dialog = await settings(page);
-  await expect(dialog.getByRole("button", { name: "Import a save" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Use one save file" })).toBeVisible();
   // The decoder worker and the files the join reads load with the dialog, before a file is chosen.
   await page.waitForLoadState("networkidle");
   const sent: Array<string> = [];

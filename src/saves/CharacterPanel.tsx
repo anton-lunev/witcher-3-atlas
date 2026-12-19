@@ -38,7 +38,7 @@ interface CharacterCatalog extends TipCatalog {
   readonly quests: Pick<ItemCatalogFile, "quests"> | undefined;
 }
 
-// The Character disclosure of Progress settings (docs/ui.md 6.26): the chosen save's equipped gear
+// The Character disclosure of Your progress (docs/ui.md 6.26): the chosen save's equipped gear
 // in its slots, then the inventory and the stash by category. The item catalogue loads on opening.
 // `onLeave` closes the dialog as an item view takes over the map.
 export function CharacterPanel(props: { readonly onLeave: () => void }): ReactNode {

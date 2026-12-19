@@ -462,7 +462,7 @@ test("on a phone the Gwent tab ticks a card, and choosing one keeps the sheet an
 test("an owned mark is exported, and an import keeps the atlas's cards and skips unknown ones", async () => {
   await openCards();
   await act({ ref: owned("Fixture Hero"), action: "setChecked", args: [true] });
-  // Progress settings sit in the Filters tab.
+  // Your progress sits in the Filters tab.
   await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
   await act({ ref: en.progress.settings, action: "press" });
   const settings = page.getByRole("dialog", { name: en.progress.title });

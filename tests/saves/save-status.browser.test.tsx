@@ -878,7 +878,7 @@ test("a progress file dropped on the dialog goes to the progress import, and ano
   const drop = (file: File) => {
     const data = new DataTransfer();
     data.items.add(file);
-    const target = settings().getByText(en.progress.description).element();
+    const target = settings().getByText(en.progress.marksDescription).element();
     for (const type of ["dragenter", "dragover", "drop"]) {
       target.dispatchEvent(
         new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }),

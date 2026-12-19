@@ -221,6 +221,8 @@ export class SaveFolder extends Context.Service<
     readonly status: Stream.Stream<FolderStatus>;
     // On a click: showDirectoryPicker({ mode: "read", id: "w3-saves" }).
     readonly link: Effect.Effect<void, FolderAccessDenied>;
+    // A folder the page picked within its own click, before the save code loaded.
+    readonly linkPicked: (folder: FileSystemDirectoryHandle) => Effect.Effect<void>;
     // On a click: requestPermission.
     readonly reconnect: Effect.Effect<void, FolderAccessDenied>;
     // Stops watching and forgets the handle; the save source stays.
@@ -755,6 +757,17 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           yield* refreshNow;
         });
 
+      const linkPicked = (folder: FileSystemDirectoryHandle) =>
+        Effect.gen(function* () {
+          yield* Effect.tryPromise(() => idbSet(SAVE_FOLDER_KEY, folder)).pipe(
+            Effect.catchCause((cause) => Effect.logWarning("save folder handle not stored", cause)),
+          );
+          // Linking says "use my saves": a new folder follows its newest save. Reconnect and a
+          // restored handle keep the stored choice.
+          yield* store.setChoice({ mode: "latest" });
+          yield* startWatching(folder);
+        });
+
       const link = Effect.gen(function* () {
         const picker = globalThis.showDirectoryPicker;
         if (picker === undefined) return yield* new FolderAccessDenied({ reason: "unsupported" });
@@ -762,13 +775,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
           try: () => picker({ mode: "read", id: "w3-saves" }),
           catch: () => new FolderAccessDenied({ reason: "dismissed" }),
         });
-        yield* Effect.tryPromise(() => idbSet(SAVE_FOLDER_KEY, folder)).pipe(
-          Effect.catchCause((cause) => Effect.logWarning("save folder handle not stored", cause)),
-        );
-        // Linking says "use my saves": a new folder follows its newest save. Reconnect and a
-        // restored handle keep the stored choice.
-        yield* store.setChoice({ mode: "latest" });
-        yield* startWatching(folder);
+        yield* linkPicked(folder);
       });
 
       const reconnect = Effect.gen(function* () {
@@ -924,6 +931,7 @@ export const SaveFolderLive: Layer.Layer<SaveFolder, never, SaveDecoder | SaveSt
       return SaveFolder.of({
         status: SubscriptionRef.changes(status),
         link,
+        linkPicked,
         reconnect,
         unlink,
         list: SubscriptionRef.changes(list),

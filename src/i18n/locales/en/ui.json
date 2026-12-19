@@ -174,12 +174,11 @@
     "hideFound": "Hide found",
     "foundCount": "{{found}} / {{total}}",
     "foundDescription": "{{found}} of {{total}} found",
-    "settings": "Progress settings",
+    "settings": "Your progress",
     "settingsLabel": "Progress",
-    "title": "Atlas progress",
-    "description": "Export or import your marked places and quests as a JSON file.",
-    "export": "Export progress",
-    "chooseFile": "Choose progress file",
+    "title": "Your progress",
+    "export": "Download backup",
+    "chooseFile": "Restore from backup…",
     "importFile": "Progress JSON file",
     "merge": "Merge progress",
     "replace": "Replace progress",
@@ -191,16 +190,16 @@
     "invalid": "Choose a valid atlas progress JSON file with a supported version.",
     "tooLarge": "Choose a progress file no larger than {{size}} MiB.",
     "future": "Progress is from a newer atlas version and is read-only.",
-    "damaged": "Stored progress could not be read. Export a copy or use Reset progress to start over.",
+    "damaged": "Stored progress could not be read. Download a backup or use Clear all progress to start over.",
     "unreadable": "Some progress entries could not be read. The atlas backs them up before replacing or clearing them.",
     "storageUnavailable": "Progress could not be saved in this browser.",
     "differentBuild": "This file is from another atlas build.",
     "unavailable": "Could not check this file against the atlas. Try again.",
-    "reset": "Reset progress",
+    "reset": "Clear all progress",
     "confirmReset": "Clear all progress stored in this browser?",
     "confirmReplace": "Replace the progress stored in this browser with this file?",
     "keep": "Keep progress",
-    "clear": "Clear all progress",
+    "clear": "Clear all progress now",
     "resetDone": "Atlas progress cleared.",
     "close": "Close",
     "found": "Found",
@@ -213,8 +212,9 @@
       "mark": "{{state}} · your mark",
       "untracked": "Your save doesn't record this one · your mark"
     },
-    "closeLabel": "Close progress settings",
-    "chooseFirst": "Choose a progress file first to merge or replace."
+    "closeLabel": "Close your progress",
+    "marksHeading": "Your own marks",
+    "marksDescription": "Places and quests you tick by hand. Back them up or move them to another browser."
   },
   "gwent": {
     "section": "Gwent games",
@@ -638,7 +638,7 @@
     "progress": {
       "heading": "Your progress",
       "stored": "The places you mark as found and the quests you mark as done are saved only in this browser, on this device. Nothing is sent anywhere, and clearing this site's data removes them.",
-      "export": "To keep a copy or move it to another browser, open Filters on a region map, choose Progress settings, then Export progress. Choose progress file there reads a copy back."
+      "export": "To keep a copy or move it to another browser, open Filters on a region map, choose Your progress, then Download backup. Restore from backup there reads a copy back."
     },
     "shortcuts": {
       "heading": "Keyboard shortcuts",
@@ -878,11 +878,21 @@
     "card": "Place"
   },
   "save": {
-    "section": "Your save",
+    "section": "From your Witcher 3 save",
+    "intro": "The atlas marks every quest, place and card you've done, and keeps up as you play. Your save is read here, in this browser, and never leaves your computer.",
+    "whereKept": "The game keeps its saves in Documents › The Witcher 3 › gamesaves.",
+    "invite": {
+      "title": "Fill this in from your game",
+      "text": "Reads your Witcher 3 save in this browser. Nothing is uploaded.",
+      "link": "Link save",
+      "linkLabel": "Link save from your game",
+      "file": "Save file from your game",
+      "dismiss": "Don't suggest linking a save again"
+    },
     "link": "Link save folder",
     "unlink": "Unlink",
     "reconnect": "Reconnect save folder",
-    "import": "Import a save",
+    "import": "Use one save file",
     "importFile": "Witcher 3 save file",
     "noFolderAccess": "Your browser can't watch a folder; import a save after playing.",
     "forget": "Forget save progress",
@@ -967,7 +977,7 @@
     "onlyKnown": "Hide activities and quest starts missing from my save",
     "failed": "Failed",
     "tracked": "Tracked in your game",
-    "reconnectOpen": "Reconnect save folder in Progress settings",
+    "reconnectOpen": "Reconnect save folder in Your progress",
     "character": "Character",
     "characterLoading": "Loading your character…",
     "characterFailed": "Your character could not load. Try again later.",

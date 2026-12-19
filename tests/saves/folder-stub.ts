@@ -80,6 +80,7 @@ export interface FolderStub {
   readonly failForget: (fails: boolean) => void;
   readonly calls: {
     link: number;
+    readonly linkPicked: Array<FileSystemDirectoryHandle>;
     reconnect: number;
     unlink: number;
     forget: number;
@@ -98,6 +99,7 @@ export const folderStub = (
   const syncs = Effect.runSync(PubSub.unbounded<SyncEvent>());
   const calls: FolderStub["calls"] = {
     link: 0,
+    linkPicked: [],
     reconnect: 0,
     unlink: 0,
     forget: 0,
@@ -122,6 +124,10 @@ export const folderStub = (
         link: Effect.sync(() => {
           calls.link += 1;
         }),
+        linkPicked: (folder) =>
+          Effect.sync(() => {
+            calls.linkPicked.push(folder);
+          }),
         reconnect: Effect.sync(() => {
           calls.reconnect += 1;
         }),

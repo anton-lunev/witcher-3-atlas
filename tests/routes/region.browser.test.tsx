@@ -306,12 +306,12 @@ for (const [width, height] of [
       await openApp("/fixture-land");
       const filters = page.getByRole("tab", { name: en.filters.heading });
       const progress = page.getByRole("button", { name: en.progress.settings });
-      // Below 90 rem a first visit starts closed, so Progress settings waits behind Filters.
+      // Below 90 rem a first visit starts closed, so Your progress waits behind Filters.
       await expect.element(filters).toHaveAttribute("aria-expanded", "false");
       await expect.element(progress).not.toBeInTheDocument();
       await filters.click();
       await expect.element(filters).toHaveAttribute("aria-expanded", "true");
-      // Progress settings, Actions and Guide links sit in the tab's footer (docs/ui.md section 6.5);
+      // Your progress, Actions and Guide links sit in the tab's footer (docs/ui.md section 6.5);
       // the top keeps View and the options it opens.
       await openView();
       const controls = [
