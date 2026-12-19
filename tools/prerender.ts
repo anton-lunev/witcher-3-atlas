@@ -35,6 +35,7 @@ import { initialAssets, type InitialRoute } from "./initial-assets.ts";
 import { h1Count, pageFile, writeRoutePages } from "./route-pages.ts";
 import { readJson } from "./read-json.ts";
 import { writeShareImages } from "./share-images.ts";
+import { lastmods, pageText, readLastmod } from "./lastmod.ts";
 
 // The server bundle's API (src/seo/entry-server.tsx), as built by `vite build --ssr`.
 type ServerEntry = typeof import("../src/seo/entry-server.tsx");
@@ -59,7 +60,11 @@ function serveFrom(dist: string, track: <T>(request: Promise<T>) => Promise<T>):
   };
 }
 
-const urlset = (origin: string, pages: ReadonlyArray<SeoPage>): string =>
+const urlset = (
+  origin: string,
+  pages: ReadonlyArray<SeoPage>,
+  dates: ReadonlyMap<string, string>,
+): string =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${pages
     .map((page) => {
       const alternates = page.head.alternates
@@ -68,7 +73,9 @@ const urlset = (origin: string, pages: ReadonlyArray<SeoPage>): string =>
             `    <xhtml:link rel="alternate" hreflang="${alt.lang}" href="${escapeHtml(origin + alt.path)}" />`,
         )
         .join("\n");
-      return `  <url>\n    <loc>${escapeHtml(origin + page.path)}</loc>\n${alternates === "" ? "" : `${alternates}\n`}  </url>`;
+      const date = dates.get(page.path);
+      const lastmod = date === undefined ? "" : `    <lastmod>${date}</lastmod>\n`;
+      return `  <url>\n    <loc>${escapeHtml(origin + page.path)}</loc>\n${lastmod}${alternates === "" ? "" : `${alternates}\n`}  </url>`;
     })
     .join("\n")}\n</urlset>\n`;
 
@@ -83,6 +90,11 @@ export interface PrerenderOptions {
   readonly ssr: string;
   readonly origin: string;
   readonly slugs: string;
+  readonly lastmod: string;
+  // The date a changed page takes, YYYY-MM-DD.
+  readonly today: string;
+  // Writes /<key>.txt, which proves the site's own IndexNow key (docs/release.md).
+  readonly indexNowKey: string | undefined;
   readonly site: SiteConfig;
 }
 
@@ -90,6 +102,9 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const { dist, site } = options;
   const origin = siteOrigin(options.origin);
   const types = publishedTypes(site);
+  // IndexNow's own rule for a key.
+  if (options.indexNowKey !== undefined && !/^[A-Za-z0-9-]{8,128}$/u.test(options.indexNowKey))
+    throw new Error("ATLAS_INDEXNOW_KEY takes 8 to 128 letters, digits or hyphens");
   const started = performance.now();
   process.env["NODE_ENV"] = "production";
   const server: ServerEntry = await import(pathToFileURL(resolve(options.ssr)).href);
@@ -97,6 +112,8 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const read = (path: string): unknown => readJson(join(dist, path));
   const { inputs, book } = await server.loadInputs(read, origin, site, readBook(options.slugs));
   write(options.slugs, `${JSON.stringify(book, null, 2)}\n`);
+  const dated = lastmods(readLastmod(options.lastmod), options.today);
+  const dates = new Map<string, string>();
 
   const assets = readdirSync(join(dist, "assets")).toSorted();
   const faces = (script: string) =>
@@ -204,6 +221,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     });
     if (h1Count(html) !== 1) throw new Error(`${hub.page.path} has ${h1Count(html)} top headings`);
     emit(pageFile(hub.page.path), html);
+    dates.set(hub.page.path, dated.stamp(hub.page.path, JSON.stringify(hub.page)));
     emit(`pages${hub.page.path === "/" ? "/index" : hub.page.path}.json`, JSON.stringify(hub.page));
   }
 
@@ -288,6 +306,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
         if (address === undefined) throw new Error(`Invalid entity path ${page.path}`);
         if (address.lang !== lang) continue;
         const record: EntryRecord = { page, entry: await renderer.render(page) };
+        dates.set(page.path, dated.stamp(page.path, JSON.stringify(page) + pageText(record.entry)));
         const file = shardFile(lang, address.type, address.slug);
         put(heads, file, address.slug, page);
         put(entries, file, address.slug, record);
@@ -363,16 +382,32 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
         }),
       ]);
   for (const [name, pages] of scopes)
-    write(join(dist, `sitemap-${name}.xml`), urlset(origin, pages));
+    write(join(dist, `sitemap-${name}.xml`), urlset(origin, pages, dates));
+  const newest = (pages: ReadonlyArray<SeoPage>) =>
+    pages
+      .flatMap((page) => dates.get(page.path) ?? [])
+      .toSorted()
+      .at(-1);
   write(
     join(dist, "sitemap.xml"),
     `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${scopes
-      .map(
-        ([name]) =>
-          `  <sitemap><loc>${escapeHtml(`${origin}/sitemap-${name}.xml`)}</loc></sitemap>`,
-      )
+      .map(([name, pages]) => {
+        const date = newest(pages);
+        return `  <sitemap><loc>${escapeHtml(`${origin}/sitemap-${name}.xml`)}</loc>${date === undefined ? "" : `<lastmod>${date}</lastmod>`}</sitemap>`;
+      })
       .join("\n")}\n</sitemapindex>\n`,
   );
+  write(options.lastmod, `${JSON.stringify(dated.book(), null, 2)}\n`);
+  // Beside the book, never in dist: the addresses an IndexNow ping names (docs/release.md).
+  write(
+    join(dirname(options.lastmod), "seo-changed.txt"),
+    dated
+      .changed()
+      .map((path) => `${origin}${path}\n`)
+      .join(""),
+  );
+  if (options.indexNowKey !== undefined)
+    write(join(dist, `${options.indexNowKey}.txt`), options.indexNowKey);
   write(
     join(dist, "robots.txt"),
     // Nothing is blocked: a crawler renders pages with the same images and data a reader loads.
@@ -381,6 +416,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   console.log(
     `${hubs.length} hubs, ${entities.length} entries (${statics.length} as files) in ${heads.size} shards, rendered in ${Math.round(renderMs / 1000)} s; build ${build}; ${Math.round((performance.now() - started) / 1000)} s in all`,
   );
+  console.log(`${dated.changed().length} pages new or changed since the last build`);
   console.log(
     `Published: ${localePath("en", "/", site)} English, ${types.join(", ") || "no"} entries`,
   );
@@ -398,6 +434,7 @@ if (import.meta.main) {
       },
       // Git-ignored: slugs come from game names (SEO plan section 5).
       slugs: { type: "string", default: "seo-slugs.json" },
+      lastmod: { type: "string", default: "seo-lastmod.json" },
     },
   });
   await prerender({
@@ -405,6 +442,9 @@ if (import.meta.main) {
     ssr: values.ssr,
     origin: values.origin,
     slugs: resolve(values.slugs),
+    lastmod: resolve(values.lastmod),
+    today: new Date().toISOString().slice(0, 10),
+    indexNowKey: process.env["ATLAS_INDEXNOW_KEY"] || undefined,
     site: siteConfig(process.env),
   });
 }

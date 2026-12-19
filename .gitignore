@@ -9,6 +9,8 @@ test-results/
 playwright-report/
 .wrangler/
 seo-slugs.json
+seo-lastmod.json
+seo-changed.txt
 .taste-skill/
 /shard-durations*.json
 /.shard-durations/
