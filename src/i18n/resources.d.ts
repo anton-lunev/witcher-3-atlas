@@ -1213,6 +1213,7 @@ export default interface Resources {
       "home": {
         "data": {
           "heading": "Built from the game files",
+          "link": "Data sources and credits",
           "text": "The atlas's extractor reads the map, quests, merchants, loot and interiors from game version {{build}}. The About page explains what it reads and how to use the map."
         },
         "description": "Explore The Witcher 3 map, including Hearts of Stone and Blood and Wine. Find quests, monsters and gear, and track progress from your save.",

@@ -371,7 +371,7 @@ export function homePage(inputs: SeoInputs, lang: Locale): SeoPage {
         {
           heading: t("seo.home.data.heading"),
           text: t("seo.home.data.text", { build: inputs.entry.gameBuild }),
-          links: [{ href: localePath(lang, "/about", inputs.site), text: t("about.heading") }],
+          links: [{ href: localePath(lang, "/about", inputs.site), text: t("seo.home.data.link") }],
         },
       ],
       // The home page heads the trail; it has none of its own.
