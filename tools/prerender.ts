@@ -30,7 +30,9 @@ import {
 } from "../src/seo/site.ts";
 import { aliasesOf, EMPTY_BOOK, SlugBook } from "../src/seo/slugs.ts";
 import { entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
-import { initialAssets, type InitialRoute } from "./initial-assets.ts";
+import { initialAssets, type InitialRoute, precache } from "./initial-assets.ts";
+import { installAssets } from "./install-assets.ts";
+import { serviceWorker } from "./service-worker.ts";
 import { h1Count, pageFile, writeRoutePages } from "./route-pages.ts";
 import { readJson } from "./read-json.ts";
 import { writeShareImages } from "./share-images.ts";
@@ -40,7 +42,7 @@ import { indexableAlternates, ownWords, THIN_WORDS } from "./thin-pages.ts";
 // The server bundle's API (src/seo/entry-server.tsx), as built by `vite build --ssr`.
 type ServerEntry = typeof import("../src/seo/entry-server.tsx");
 
-function write(path: string, text: string): void {
+function write(path: string, text: string | Buffer): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 }
@@ -144,6 +146,17 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     .replace(main, "");
 
   const assetsFor = initialAssets(dist);
+  const { apps, files } = await installAssets();
+  const localize = (html: string, lang: Locale) =>
+    html
+      .replace(
+        'href="/manifest.webmanifest"',
+        () => `href="${apps[lang].start_url}manifest.webmanifest"`,
+      )
+      .replace(
+        /name="apple-mobile-web-app-title" content="[^"]*"/u,
+        () => `name="apple-mobile-web-app-title" content="${escapeHtml(apps[lang].short_name)}"`,
+      );
   const routeTemplate = (
     route: InitialRoute,
     lang: Locale,
@@ -181,7 +194,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
         tags.push(`<link rel="preload" as="fetch" crossorigin href="/${escapeHtml(path)}">`);
     // Both stylesheets block paint. Queue them before the scripts and module preloads.
     const links = [...styles, startup, main, ...tags].join("\n    ");
-    return appTemplate.replace("</head>", () => links + "\n  </head>");
+    return localize(appTemplate, lang).replace("</head>", () => links + "\n  </head>");
   };
 
   // Every page of the app is a file; English under /en leaves no unprefixed one.
@@ -191,6 +204,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
       if (file.endsWith(".html")) rmSync(join(dist, file), { force: true });
   for (const stale of ["pages", "og", "404.html", "_redirects", ...ENTITY_TYPES, "ru", "en"])
     rmSync(join(dist, stale), { recursive: true, force: true });
+  for (const [path, data] of files) write(join(dist, path), data);
   // The build's id, for the Worker's edge copies: any change to what it serves retires them.
   const hash = createHash("sha256").update(origin).update(JSON.stringify(site));
   const emit = (path: string, text: string) => {
@@ -259,7 +273,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     const missing = await server.renderNotFound(lang, site);
     // A missing address must not boot the map, which would replace the error with a region.
     const page = documentHtml(
-      template.replace(
+      localize(template, lang).replace(
         /(?:<script type="module"[^>]*><\/script>|<link rel="modulepreload"[^>]*>)\s*/gu,
         "",
       ),
@@ -356,6 +370,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     ),
   );
   const build = hash.digest("hex").slice(0, 12);
+  write(join(dist, "sw.js"), serviceWorker(build, precache(dist, site.englishPrefix)));
   write(join(dist, "pages/site.json"), JSON.stringify({ build, origin, site } satisfies SiteFile));
 
   // The static types' entries, as the Worker would write them.

@@ -52,5 +52,9 @@ export async function applyLocale(
   registry.set(activeLocaleAtom, english || strings !== undefined ? locale : DEFAULT_LOCALE);
   document.documentElement.lang = tag;
   await i18n.changeLanguage(tag);
+  const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  const title = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
+  if (manifest) manifest.href = tag === "ru" ? "/ru/manifest.webmanifest" : "/manifest.webmanifest";
+  if (title) title.content = i18n.t("app.shortName");
   return request === latest;
 }

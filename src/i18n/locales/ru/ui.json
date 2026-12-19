@@ -1,6 +1,7 @@
 {
   "app": {
     "title": "Атлас «Ведьмака 3»",
+    "shortName": "Атлас В3",
     "pageTitle": "{{place}} – {{app}}",
     "titlePart": "{{part}} · {{rest}}"
   },

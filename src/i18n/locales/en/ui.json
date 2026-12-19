@@ -1,6 +1,7 @@
 {
   "app": {
     "title": "The Witcher 3 Atlas",
+    "shortName": "W3 Atlas",
     "pageTitle": "{{place}} – {{app}}",
     "titlePart": "{{part}} · {{rest}}"
   },

@@ -59,10 +59,23 @@ export function initialAssets(dist: string) {
   };
 }
 
+const fontFiles = (dist: string) =>
+  readdirSync(join(dist, "assets")).filter((file) => /\.(?:woff2?|ttf|otf)$/iu.test(file));
+
+export function precache(dist: string, englishPrefix: boolean) {
+  // The Russian home graph includes both catalogues, including the English fallback.
+  const { shell, extra } = initialAssets(dist)("home", "ru", false);
+  return [
+    englishPrefix ? "/en" : "/",
+    ...[...shell, ...extra].map((file) => "/" + file),
+    ...fontFiles(dist).map((file) => "/assets/" + file),
+  ];
+}
+
 // Gzip bytes per response, including shared chunks once. Both indexes share a route.
 // Phone sheets, the Russian catalogue and WebMCP add their own chunks.
 const limits = {
-  home: { js: 370800, css: 20500 },
+  home: { js: 383160, css: 20500 },
   about: { js: 324450, css: 19800 },
   index: { js: 326510, css: 19800 },
   region: { js: 725120, css: 20000 },
@@ -75,9 +88,7 @@ export function checkBundle(dist: string): Array<string> {
   const check = (name: string, actual: number, limit: number) => {
     if (actual > limit) problems.push(`bundle: ${name} is ${actual}, limit ${limit}`);
   };
-  const fonts = readdirSync(join(dist, "assets")).filter((file) =>
-    /\.(?:woff2?|ttf|otf)$/iu.test(file),
-  );
+  const fonts = fontFiles(dist);
   check("font count", fonts.length, 3);
   check(
     "font bytes",

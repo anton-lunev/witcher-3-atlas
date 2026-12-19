@@ -1,3 +1,9 @@
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: public, max-age=0, must-revalidate
+/ru/manifest.webmanifest
+  Cache-Control: public, max-age=0, must-revalidate
 /atlas.json
   Cache-Control: public, max-age=0, must-revalidate
 /pages/*
