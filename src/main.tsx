@@ -94,6 +94,32 @@ const app = (
 if (hydrating) hydrateRoot(root, app);
 else createRoot(root).render(app);
 
+if (import.meta.env.PROD && import.meta.env.MODE !== "test" && "serviceWorker" in navigator) {
+  const register = () => {
+    const workers = navigator.serviceWorker;
+    if (!workers.controller) {
+      // The first page fetched its region before the worker took control. Reuse the HTTP cache.
+      workers.addEventListener(
+        "controllerchange",
+        () => {
+          for (const { name } of performance.getEntriesByType("resource")) {
+            const url = new URL(name);
+            if (
+              url.origin === location.origin &&
+              /^\/(?:assets\/|data\/|pages\/|atlas\.json$)/u.test(url.pathname)
+            )
+              void fetch(url, { cache: "force-cache" }).catch(() => {});
+          }
+        },
+        { once: true },
+      );
+    }
+    void workers.register("/sw.js", { scope: "/" }).catch(() => {});
+  };
+  if (document.readyState === "complete") register();
+  else window.addEventListener("load", register, { once: true });
+}
+
 // The bridge can discover mounted controls. Browsers without WebMCP cannot register its tools.
 const context = "modelContext" in document ? document.modelContext : undefined;
 if (

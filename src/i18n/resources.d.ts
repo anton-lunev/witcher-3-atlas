@@ -31,6 +31,7 @@ export default interface Resources {
     },
     "app": {
       "pageTitle": "{{place}} – {{app}}",
+      "shortName": "W3 Atlas",
       "title": "The Witcher 3 Atlas",
       "titlePart": "{{part}} · {{rest}}"
     },

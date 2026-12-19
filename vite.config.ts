@@ -35,6 +35,27 @@ export default defineConfig(({ command, isSsrBuild }) => ({
     react({ compiler: true }),
     tailwindcss(),
     webAnalytics(command, process.env),
+    {
+      name: "atlas-install-assets",
+      async configureServer(server) {
+        const { installAssets } = await import("./tools/install-assets.ts");
+        const { files } = await installAssets();
+        server.middlewares.use((request, response, next) => {
+          const path = request.url?.split("?")[0] ?? "";
+          const file = files.get(path);
+          if (!file) return next();
+          const type = path.endsWith(".webmanifest")
+            ? "application/manifest+json"
+            : path.endsWith(".svg")
+              ? "image/svg+xml"
+              : path.endsWith(".ico")
+                ? "image/x-icon"
+                : "image/png";
+          response.setHeader("Content-Type", type);
+          response.end(file);
+        });
+      },
+    },
     ...(process.env["ATLAS_BUNDLE_REPORT"] === "1"
       ? [visualizer({ filename: "reference/bundle/stats.yml", template: "list", gzipSize: true })]
       : []),

@@ -1,7 +1,8 @@
 import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 import { Predicate, Schema } from "effect";
+import sharp from "sharp";
 import { completionKeys, completionTags, type GroupKeys } from "../src/data/completion.ts";
 import {
   AtlasEntry,
@@ -28,14 +29,17 @@ import {
   UiElementsFile,
   WorldViewFile,
 } from "../src/data/schema.ts";
+import { locales } from "../src/i18n/settings.ts";
 import type { AvailableLayer } from "../src/map/region.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
-import { PLACEHOLDER_ORIGIN, siteOrigin } from "../src/seo/page-html.ts";
+import { escapeHtml, PLACEHOLDER_ORIGIN, siteOrigin } from "../src/seo/page-html.ts";
 import { siteUrl } from "../src/seo/shards.ts";
-import { FramesFile } from "../src/seo/worker.ts";
-import { checkBundle } from "./initial-assets.ts";
+import { FramesFile, SiteFile } from "../src/seo/worker.ts";
+import { checkBundle, precache } from "./initial-assets.ts";
+import { manifestPath, manifests, panel } from "./install-assets.ts";
+import { serviceWorker } from "./service-worker.ts";
 import { contentHash } from "./hash.ts";
-import { type PageOptions, routePages } from "./route-pages.ts";
+import { pageFile, type PageOptions, routePages } from "./route-pages.ts";
 import { checkPublished, checkWorkerRoutes } from "./validate-seo.ts";
 import { readJson } from "./read-json.ts";
 import { BEACON_SRC, beaconTag, TOKEN_VARIABLE, webAnalyticsToken } from "./web-analytics.ts";
@@ -818,6 +822,28 @@ export function checkWebAnalytics(
       wrong.push(name);
   };
 
+  checkDocuments(distDir, problems, check, () => tag === undefined && carried);
+  if (wrong.length > 0) {
+    const shown = wrong.slice(0, 5).join(", ");
+    problems.push(
+      `web analytics: ${wrong.length} pages lack one beacon with ${TOKEN_VARIABLE}: ${shown}${wrong.length > 5 ? ", …" : ""}`,
+    );
+  }
+  return {
+    problems,
+    warnings:
+      tag === undefined && !carried
+        ? [`web analytics: no page carries the beacon; set ${TOKEN_VARIABLE} to count visits`]
+        : [],
+  };
+}
+
+function checkDocuments(
+  distDir: string,
+  problems: string[],
+  check: (name: string, html: string) => void,
+  done = () => false,
+) {
   const decodeFrames = Schema.decodeUnknownSync(FramesFile);
   for (const entry of readdirSync(distDir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || (!entry.name.endsWith(".html") && entry.name !== "frames.json"))
@@ -836,21 +862,80 @@ export function checkWebAnalytics(
     } catch {
       problems.push(`unreadable: ${name}`);
     }
-    if (tag === undefined && carried) break;
+    if (done()) break;
   }
-  if (wrong.length > 0) {
-    const shown = wrong.slice(0, 5).join(", ");
-    problems.push(
-      `web analytics: ${wrong.length} pages lack one beacon with ${TOKEN_VARIABLE}: ${shown}${wrong.length > 5 ? ", …" : ""}`,
-    );
+}
+
+export async function checkPwa(dist: string) {
+  const problems: string[] = [];
+  let config: SiteFile | undefined;
+  try {
+    config = Schema.decodeUnknownSync(SiteFile)(readJson(join(dist, "pages/site.json")));
+  } catch {
+    problems.push("unreadable: pages/site.json");
   }
-  return {
-    problems,
-    warnings:
-      tag === undefined && !carried
-        ? [`web analytics: no page carries the beacon; set ${TOKEN_VARIABLE} to count visits`]
-        : [],
+  const apps = await manifests(config?.site.englishPrefix);
+  const requireFile = (path: string) => {
+    if (!statSync(join(dist, path), { throwIfNoEntry: false })?.isFile())
+      problems.push(`missing: ${path}`);
   };
+  for (const lang of locales) {
+    const app = apps[lang];
+    const file = manifestPath(lang);
+    try {
+      if (!isDeepStrictEqual(readJson(join(dist, file)), app))
+        problems.push(`invalid manifest: ${file}`);
+    } catch {
+      problems.push(`unreadable: ${file}`);
+    }
+  }
+  for (const icon of [...apps.en.icons, { src: "/apple-touch-icon.png", sizes: "180x180" }]) {
+    try {
+      const image = await sharp(join(dist, icon.src)).metadata();
+      if (image.format !== "png" || `${image.width}x${image.height}` !== icon.sizes)
+        problems.push(`expected ${icon.sizes} PNG: ${icon.src}`);
+    } catch {
+      problems.push(`unreadable: ${icon.src}`);
+    }
+  }
+  requireFile("favicon.svg");
+  requireFile("favicon.ico");
+  checkDocuments(dist, problems, (name, html) => {
+    const head = html.split("</head>", 1)[0] ?? "";
+    const lang = /^(?:pages\/)?ru[./]/u.test(name) ? "ru" : "en";
+    if (!head.includes(`<html lang="${lang}">`)) problems.push(`page language: ${name}`);
+    const links = head.match(/<link\b[^>]*>/gu) ?? [];
+    const metas = head.match(/<meta\b[^>]*>/gu) ?? [];
+    const requireTag = (label: string, tags: string[], key: string, value: string) => {
+      const matches = tags.filter((tag) => tag.includes(key));
+      if (matches.length !== 1 || !matches[0]?.includes(value)) problems.push(`${label}: ${name}`);
+    };
+    const icons = links.filter((tag) => tag.includes('rel="icon"'));
+    if (icons.length !== 2) problems.push(`icon links: ${name}`);
+    requireTag("favicon", icons, 'href="/favicon.ico"', 'rel="icon"');
+    requireTag("SVG icon", icons, 'href="/favicon.svg"', 'type="image/svg+xml"');
+    requireTag("apple-touch-icon", links, 'rel="apple-touch-icon"', 'href="/apple-touch-icon.png"');
+    requireTag("manifest link", links, 'rel="manifest"', `href="${manifestPath(lang)}"`);
+    requireTag("theme-color", metas, 'name="theme-color"', `content="${panel}"`);
+    requireTag(
+      "apple-mobile-web-app-title",
+      metas,
+      'name="apple-mobile-web-app-title"',
+      `content="${escapeHtml(apps[lang].short_name)}"`,
+    );
+  });
+  if (!config) return problems;
+  try {
+    const { site, build } = config;
+    const script = readFileSync(join(dist, "sw.js"), "utf8");
+    const expected = precache(dist, site.englishPrefix);
+    if (script !== serviceWorker(build, expected))
+      problems.push("sw.js: unexpected script, build or precache list");
+    for (const path of expected) requireFile(path.startsWith("/assets/") ? path : pageFile(path));
+  } catch {
+    problems.push("unreadable service worker or build manifest");
+  }
+  return problems;
 }
 
 if (import.meta.main) {
@@ -866,6 +951,7 @@ if (import.meta.main) {
     problems.push("not prerendered: run pnpm run build");
   else {
     problems.push(...checkBundle(dist));
+    problems.push(...(await checkPwa(dist)));
     const routes = checkWorkerRoutes(dist, "wrangler.json");
     if (routes !== undefined) problems.push(routes);
     const origin = checkSiteOrigin(dist, values.deploy);
