@@ -155,8 +155,6 @@ export default interface Resources {
     "completion": {
       "details": "Completion by category",
       "figure": "{{found}} / {{total}} · {{percent}}",
-      "game": "Whole game",
-      "gameMeter": "Whole game completion",
       "heading": "Completion",
       "region": "Region completion",
       "regionMeter": "Completion of {{name}}",
@@ -304,10 +302,10 @@ export default interface Resources {
         "quests": "Quests",
         "shared": "Shares its map with {{names}}"
       },
-      "intro": "An interactive map of The Witcher 3, read from the game's own files. Choose a region to open its map.",
+      "intro": "Every quest, treasure and monster in the game. Choose a region to start.",
       "noData": "No map data was found. Run the extractor first.",
       "otherRegions": "Other regions",
-      "otherRegionsNote": "Not on the world map: the game reaches them only through the story.",
+      "otherRegionsNote": "Reached only through the story.",
       "regions": "Regions"
     },
     "interior": {

@@ -398,21 +398,19 @@ const markInAnotherTab = (key: string) => {
   dispatchEvent(new StorageEvent("storage", { key: "atlas.progress", newValue: value }));
 };
 
-test("the start page shows the game's completion and each region's in its card, with no pin file or keys", async () => {
+test("the start page shows each region's completion in its card, with no pin file or keys", async () => {
   const spy = await openHome(COMPLETED);
-  const game = meter(en.completion.gameMeter);
-  await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(0));
-  await expect
-    .element(game)
-    .toHaveAttribute(
-      "aria-valuetext",
-      fill(en.completion.value_other, { found: 0, total: TOTAL, percent: "0%" }),
-    );
   await userEvent.hover(regions().getByRole("link", { name: "Fixture Coast" }));
   await expect.element(cardOf("Fixture Coast")).toBeVisible();
   await expect
     .poll(valueOf(fill(en.completion.regionMeter, { name: "Fixture Coast" })))
     .toBe(figure(0));
+  await expect
+    .element(meter(fill(en.completion.regionMeter, { name: "Fixture Coast" })))
+    .toHaveAttribute(
+      "aria-valuetext",
+      fill(en.completion.value_other, { found: 0, total: TOTAL, percent: "0%" }),
+    );
   // The counts come from the completion file, not the world view's older totals.
   expect(cardOf("Fixture Coast").element().textContent).toContain(
     `${en.home.card.places}${PLACES.length}`,
@@ -448,7 +446,7 @@ test("the world card announces an unread journal and counts only readable places
       "Fixture Coast: places 1 of 3 found, quests Progress unknown, completion 33%",
     );
   await expect
-    .poll(valueOf(en.completion.gameMeter))
+    .poll(valueOf(fill(en.completion.regionMeter, { name: "Fixture Coast" })))
     .toBe(fill(en.completion.figure, { found: 1, total: 3, percent: "33%" }));
 });
 
@@ -471,18 +469,19 @@ test("the world card announces unknown progress when every counted part is unrea
   await expect
     .element(page.getByRole("status"))
     .toHaveTextContent("Fixture Coast · Save progress unknown");
-  expect(meter(en.completion.gameMeter).query()).toBeNull();
+  expect(meter(fill(en.completion.regionMeter, { name: "Fixture Coast" })).query()).toBeNull();
   await expect.element(cardOf("Fixture Coast").getByText(en.save.unknownProgress)).toBeVisible();
 });
 
 test("a place marked found raises the world view's figures, from the keys file alone", async () => {
   const spy = await openHome(COMPLETED);
-  await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(0));
-  markInAnotherTab("feature:fixture-land/RoadSign/sign-a");
-  await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(1));
   await userEvent.hover(regions().getByRole("link", { name: "Fixture Land" }));
   const card = cardOf("Fixture Land");
   await expect.element(card).toBeVisible();
+  await expect
+    .poll(valueOf(fill(en.completion.regionMeter, { name: "Fixture Land" })))
+    .toBe(figure(0));
+  markInAnotherTab("feature:fixture-land/RoadSign/sign-a");
   await expect
     .poll(() => card.element().textContent)
     .toContain(fill(en.progress.foundDescription, { found: "1", total: String(PLACES.length) }));
@@ -501,10 +500,8 @@ test("on a phone each region in the list shows its completion, which a mark rais
   await openHome(COMPLETED);
   const coast = valueOf(fill(en.completion.regionMeter, { name: "Fixture Coast" }));
   await expect.poll(coast).toBe(figure(0));
-  await expect.element(meter(en.completion.gameMeter)).toBeVisible();
   markInAnotherTab(`quest:${Q1}`);
   await expect.poll(coast).toBe(figure(1));
-  await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(1));
   // The figure sits outside the link, so the region's name stays the link's name for agents.
   await expect
     .element(
@@ -517,18 +514,14 @@ test("on a phone each region in the list shows its completion, which a mark rais
 
 test("when the keys file fails, a player with marks sees the totals alone, never a found count of 0", async () => {
   const spy = await openHome(COMPLETED, { [KEYS_URL]: 404 });
-  await expect.poll(valueOf(en.completion.gameMeter)).toBe(figure(0));
   markInAnotherTab("feature:fixture-land/RoadSign/sign-a");
   const totalOnly = fill(en.completion.totalOnly_other, { total: TOTAL });
-  // The game's line; the hidden phone list repeats it per region.
-  await expect.element(page.getByText(totalOnly).first()).toBeVisible();
-  // No meter: an empty bar or "0 / 4 · 0%" would say nothing is found.
-  expect(meter(en.completion.gameMeter).query()).toBeNull();
   await userEvent.hover(regions().getByRole("link", { name: "Fixture Land" }));
   const card = cardOf("Fixture Land");
   await expect.element(card).toBeVisible();
+  await expect.poll(() => card.element().textContent).toContain(totalOnly);
   expect(card.element().textContent).toContain(`${en.home.card.places}${PLACES.length}`);
-  expect(card.element().textContent).toContain(totalOnly);
+  // No meter: an empty bar or "0 / 4 · 0%" would say nothing is found.
   expect(meter(fill(en.completion.regionMeter, { name: "Fixture Land" })).query()).toBeNull();
   await expect.element(page.getByRole("status")).toHaveTextContent(
     fill(en.home.card.announcementCompletion, {

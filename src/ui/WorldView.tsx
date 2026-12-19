@@ -377,8 +377,6 @@ export function WorldView(props: {
   );
   const { file, regions, strings } = props;
   const completion = useCompletion();
-  const tallies = completion.status === "ready" ? completion.tallies : undefined;
-  const game = tallies === undefined ? undefined : sumTallies([...tallies.values()].flat());
   const places = worldPlaces(file.hubs, regions, strings);
   const shown = places.flatMap(({ hub, name }): Array<Shown> =>
     hub === undefined ? [] : [{ hub, name }],
@@ -422,27 +420,15 @@ export function WorldView(props: {
               heading={t("home.otherRegions")}
               note={t("home.otherRegionsNote")}
               ref={othersList}
-              className="absolute top-18 left-0.5 z-20 max-h-w3-world-list max-w-84 overflow-y-auto p-2 w3-scroll w3-glass lg:left-13"
+              className="absolute top-18 left-0.5 z-20 max-h-w3-world-list max-w-84 overflow-y-auto p-2 w3-scroll w3-glow lg:left-13"
               items={others}
-              completion={completion}
             />
           )}
           <div className="pointer-events-none pt-2.5 text-center max-sm:px-2.5 sm:z-10 sm:min-w-0 sm:flex-1">
-            {/* Glass keeps the intro readable over bright art (docs/ui.md section 6.16, Intro glass). */}
-            <div className="sm:mx-auto sm:-mb-2 sm:w-fit sm:max-w-full sm:px-2.5 sm:pb-2 sm:w3-glass">
+            {/* No panel behind the intro: its glow keeps it readable over bright art (docs/ui.md section 6.16). */}
+            <div className="sm:mx-auto sm:-mb-2 sm:w-fit sm:max-w-full sm:px-2.5 sm:pb-2 w3-glow">
               <p className="text-w3-title uppercase w3-type-header w3-glow">{t("app.title")}</p>
               <p className={`w3-world-hint ${HINT_LABEL}`}>{t("home.intro")}</p>
-              {completion.status === "loading" ? (
-                <MeterSpace />
-              ) : game === undefined || game.total === 0 ? null : (
-                <CompletionMeter
-                  label={t("completion.gameMeter")}
-                  caption={t("completion.game")}
-                  found={game.found}
-                  total={game.total}
-                  className="mx-auto mt-1 w-full max-w-72"
-                />
-              )}
             </div>
           </div>
         </div>
@@ -829,12 +815,14 @@ function RegionList(props: {
   readonly note?: string;
   readonly className: string;
   readonly items: ReadonlyArray<WorldPlace>;
-  readonly completion: WorldCompletion;
+  // The phone's list shows each region's meter; on the desktop a hub's card does (owner, 2026-12-18).
+  readonly completion?: WorldCompletion;
   readonly ref?: Ref<HTMLDivElement>;
 }): ReactNode {
   const intent = useRegionIntent();
   const heading = useId();
-  const tallies = props.completion.status === "ready" ? props.completion.tallies : undefined;
+  const { completion } = props;
+  const tallies = completion?.status === "ready" ? completion.tallies : undefined;
   return (
     <div ref={props.ref} className={props.className}>
       <h2 id={heading} className={`${HINT_LABEL} ${props.note === undefined ? "mb-2.5" : ""}`}>
@@ -861,7 +849,7 @@ function RegionList(props: {
             >
               {item.name}
             </Button>
-            {props.completion.status === "loading" ? (
+            {completion === undefined ? null : completion.status === "loading" ? (
               <MeterSpace />
             ) : (
               <ListCompletion name={item.name} groups={tallies?.get(item.region)} />
