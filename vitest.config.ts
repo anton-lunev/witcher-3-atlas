@@ -48,8 +48,6 @@ const TIMING = [
   "tests/map/gl-names.browser.test.ts",
   "tests/map/gl-pins.browser.test.ts",
   "tests/map/gl-quests.browser.test.ts",
-  "tests/map/glide-draw.browser.test.ts",
-  "tests/map/pin-motion.browser.test.ts",
   "tests/quests/objective-layer.browser.test.ts",
 ];
 const browserProject = (

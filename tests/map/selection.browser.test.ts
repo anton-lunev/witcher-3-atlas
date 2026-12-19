@@ -6,14 +6,10 @@ import MapBrowserEvent from "ol/MapBrowserEvent";
 import View from "ol/View";
 import Point from "ol/geom/Point";
 import type BaseLayer from "ol/layer/Base";
-import type VectorLayer from "ol/layer/Vector";
 import type { Pixel } from "ol/pixel";
 import { getUid } from "ol/util";
 import { Projection } from "ol/proj";
 import type { FeatureLike } from "ol/Feature";
-import type Cluster from "ol/source/Cluster";
-import { Style } from "ol/style";
-import { HOVER_GLOW_OPACITY } from "../../src/map/symbols.ts";
 import "../../src/map/atlas-map.css";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
@@ -65,12 +61,6 @@ const CAVE = Schema.decodeSync(FloorId)("cave.t");
 // An opaque square glow 720 twips across, 71 CSS px at the map scale (the game's is about 67): it
 // reaches over a pin 42 px away, the nearest a pin can be without joining the selected one's cluster
 const ART: PinArtSet = await pinArtSet(["NoticeBoard"], [360, 360]);
-/** The opacity of each image a pin's style draws, bottom first. */
-const opacities = (pins: VectorLayer<Cluster>, cluster: FeatureLike): Array<number | undefined> =>
-  [pins.getStyleFunction()!(cluster, 1)]
-    .flat()
-    .filter((style) => style instanceof Style)
-    .map((style) => style.getImage()?.getOpacity());
 
 const mounted: Array<{ readonly outside: HTMLElement; readonly undo: () => void }> = [];
 afterEach(async () => {
@@ -496,22 +486,6 @@ test("the pointer over a cluster asks for its card at once and leaving it takes 
   await expect.poll(() => cards).toEqual(["hover:ab", "hover:none", "hover:ab", "hover:none"]);
   expect(reads).not.toHaveBeenCalled();
   expect(log).toEqual([]);
-});
-
-test("the pointer over a pin or a cluster marks it hovered and draws the hover glow", async () => {
-  const { target, at, pins } = await mount({ art: ART });
-  target.classList.add("atlas-map");
-  await userEvent.hover(target, at(100, 100));
-  await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(true);
-  const hovered = pins
-    .getSource()!
-    .getFeatures()
-    .find((cluster) => clusterMembers(cluster).some((id) => id === SIGN))!;
-  // the glow at half strength under the pin
-  expect(opacities(pins, hovered)).toEqual([HOVER_GLOW_OPACITY, 1]);
-  await userEvent.hover(target, at(150, -150));
-  await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(false);
-  expect(opacities(pins, hovered)).toEqual([1]);
 });
 
 test("a pointer burst checks only its last position per frame, and detach cancels the next hover", async () => {

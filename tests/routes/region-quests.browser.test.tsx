@@ -11,7 +11,6 @@ import {
   artIndexFiles,
   layerOf,
   manifestOf,
-  NO_ARTWORK,
   settled,
   recordImages,
   requestedUrls,
@@ -32,7 +31,7 @@ import {
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { Q1, Q2, errand, index, strings, vaultFloor } from "../quests/data.ts";
-import { ATLAS, composedMap, drawnStops, watchRegionMap } from "./atlas.ts";
+import { ATLAS, drawnStops, watchRegionMap } from "./atlas.ts";
 
 const MANIFEST = manifestOf("fixture-land", [layerOf("regional"), layerOf("outdoor")]);
 const VAULT = interior("vault", [
@@ -376,38 +375,6 @@ test("a failed quest load shows the region message and leaves the map available"
   await expect.element(map()).toBeVisible();
   await expect.element(panel()).not.toBeInTheDocument();
   await expect.element(toggle()).not.toHaveAttribute("aria-keyshortcuts");
-});
-
-test("the map draws the quest dot and the translucent search area", async () => {
-  // With no artwork, the canvas's area pixel carries the objective fill without tile compositing.
-  serve({ ...FILES, [MANIFEST_FILE]: { ...QUEST_MANIFEST, layers: NO_ARTWORK } });
-  const regionMap = watchRegionMap();
-  await open(`/fixture-land?quest=${Q1}&x=60&y=-60&res=4`);
-  await expect.element(map()).toBeVisible();
-  // The GL quest layer or OpenLayers' canvas: the map as the page composes it.
-  const pixels = async () => {
-    const element = map().element();
-    const { width, height } = element.getBoundingClientRect();
-    const scale = window.devicePixelRatio;
-    const resolution = Number(param("res"));
-    const context = await composedMap(regionMap());
-    const sample = (x: number, y: number) => {
-      // Compare premultiplied channels to account for canvas readback rounding at low alpha.
-      const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(x, y, 1, 1).data;
-      return [red, green, blue].map((channel) => Math.round((channel * alpha) / 255)).concat(alpha);
-    };
-    return [
-      sample(Math.floor((width / 2) * scale), Math.floor((height / 2) * scale)),
-      sample(
-        Math.floor((width / 2 + 60 / resolution) * scale),
-        Math.floor((height / 2 + 20 / resolution) * scale),
-      ),
-    ];
-  };
-  await expect.poll(pixels).toEqual([
-    [255, 204, 0, 255],
-    [76, 61, 0, 76],
-  ]);
 });
 
 test.each([

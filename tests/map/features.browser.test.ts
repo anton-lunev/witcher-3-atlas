@@ -20,7 +20,6 @@ import {
   pinsNear,
   pinsNearExtent,
   placeRanks,
-  refreshLayerTokens,
   setLayerArt,
   setLayerFeatures,
   setLayerFilters,
@@ -81,7 +80,6 @@ afterEach(async () => {
     map.setTarget(undefined);
     target.remove();
   }
-  document.documentElement.style.removeProperty("--w3-row");
 });
 const mount = async (
   filters: Filters = DEFAULT,
@@ -1036,19 +1034,6 @@ test("catalogue pins follow the drawn floor, with a selection visible on another
     setLayerIndoor(layer, { levelOf: at, shown: new Map([[plan, 1]]), allLevels: true }),
   );
   expect(groups(layer)).toEqual(["a", "b", "c"]);
-});
-
-test("after a token change the layer redraws its badges with the new colour; pictures keep the game's", async () => {
-  const { layer, redraw, colourAt } = await mount({
-    hiddenCategories: ["hidden", "buffs"],
-    hiddenExpansions: [],
-  });
-  expect(colourAt(-100, -100, 10)).toEqual(BADGE);
-  const ring = colourAt(102, 100, 7);
-  document.documentElement.style.setProperty("--w3-row", "#00ff00");
-  await redraw(() => refreshLayerTokens(layer));
-  // f is a badge of one, 15 px round: 10 px right of its centre is its fill.
-  expect([colourAt(-100, -100, 10), colourAt(102, 100, 7)]).toEqual([[0, 255, 0, 255], ring]);
 });
 
 test("a label set on the layer is drawn under its pin, and stays drawn when the art changes", async () => {

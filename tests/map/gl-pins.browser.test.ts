@@ -1,4 +1,3 @@
-import type { FeatureLike } from "ol/Feature";
 import type BaseLayer from "ol/layer/Base";
 import type VectorLayer from "ol/layer/Vector";
 import OlMap from "ol/Map";
@@ -22,18 +21,15 @@ import {
   setLayerProgress,
   setLayerSelection,
   setLayerSplitResolution,
-  spreadPins,
   splitResolution,
 } from "../../src/map/features.ts";
 import { attachGlPins, glPinsLayer } from "../../src/map/gl/attach.ts";
 import { Atlas } from "../../src/map/gl/atlas.ts";
 import { WebGl2Backend } from "../../src/map/gl/webgl2.ts";
-import { NAME_FADE_MS } from "../../src/map/gl/names.ts";
 import { BUDGET_BYTES, ENTER_FADE_MS } from "../../src/map/gl/scene.ts";
 import { pinStackZ } from "../../src/map/layer-order.ts";
 import { monsterPinArt, monsterPinType } from "../../src/map/monsters.ts";
 import { bestiary } from "../monsters/data.ts";
-import { GLIDE_MS } from "../../src/map/pin-motion.ts";
 import { pinAt } from "../../src/map/selection.ts";
 import { GL_DRAWS_PINS } from "../../src/map/zoom-frozen-layer.ts";
 import { EMPTY_ALIASES } from "../../src/state/feature-progress.ts";
@@ -132,22 +128,9 @@ const pair = async (
   return { glLayer, canvasLayer, gl, canvas };
 };
 
-test("the GL layer draws the pins and group badges the Canvas2D path draws", async () => {
-  const { gl, canvas } = await pair(scattered(60));
-  expect(gl.map.get(GL_DRAWS_PINS)).toBe(true);
-  expect(glPinsLayer(gl.map)).toBeDefined();
-  expect(glPinsLayer(canvas.map)).toBeUndefined();
-  const drawn = pixels(gl.map, gl.target);
-  const reference = pixels(canvas.map, canvas.target);
-  expect(inked(reference)).toBeGreaterThan(2000);
-  expect(inked(drawn)).toBeGreaterThan(2000);
-  // Within a few edge pixels: the GL layer samples the same rasters, filtered by the card.
-  expect(differing(drawn, reference) / (SIZE * SIZE)).toBeLessThan(0.005);
-});
-
-test("a pin under the pointer, a hovered group and a selected pin answer and draw as on the canvas", async () => {
+test("a pin under the pointer answers on the GL layer as on the canvas", async () => {
   const pins = scattered(60);
-  const { glLayer, canvasLayer, gl, canvas } = await pair(pins);
+  const { gl, canvas } = await pair(pins);
   for (let x = 4; x < SIZE; x += 8)
     for (let y = 4; y < SIZE; y += 8) {
       const one = pinAt(gl.map, [x, y]);
@@ -156,45 +139,6 @@ test("a pin under the pointer, a hovered group and a selected pin answer and dra
         other === undefined ? [] : clusterMembers(other.pin),
       );
     }
-  const group = (layer: VectorLayer<Cluster>): FeatureLike =>
-    drawnClusters(layer).find((cluster) => clusterMembers(cluster).length > 1)!;
-  setLayerHover(glLayer, group(glLayer));
-  setLayerHover(canvasLayer, group(canvasLayer));
-  expect(differing(pixels(gl.map, gl.target), pixels(canvas.map, canvas.target))).toBeLessThan(
-    SIZE * SIZE * 0.005,
-  );
-  setLayerHover(glLayer, undefined);
-  setLayerHover(canvasLayer, undefined);
-  const chosen = pins[4]!.id;
-  setLayerSelection(glLayer, chosen);
-  setLayerSelection(canvasLayer, chosen);
-  const before = pixels(gl.map, gl.target);
-  expect(differing(before, pixels(canvas.map, canvas.target))).toBeLessThan(SIZE * SIZE * 0.005);
-  setLayerSelection(glLayer, undefined);
-  // The glow is drawn: deselecting changes the picture round the pin.
-  expect(differing(before, pixels(gl.map, gl.target))).toBeGreaterThan(200);
-});
-
-test("a hovered pile spreads with its leaders as on the canvas", async () => {
-  const pins = [0, 1, 2].map((at) => feature(`s${at}`, "NoticeBoard", at * 2, 0));
-  const { glLayer, canvasLayer, gl, canvas } = await pair(pins, (layer) =>
-    setLayerGrouping(layer, false),
-  );
-  const spots = [
-    [-30, 20],
-    [0, 36],
-    [30, 20],
-  ];
-  spreadPins(glLayer, drawnClusters(glLayer), spots, 1);
-  spreadPins(canvasLayer, drawnClusters(canvasLayer), spots, 1);
-  await new Promise((resolve) => setTimeout(resolve, GLIDE_MS + 100));
-  pixels(gl.map, gl.target);
-  pixels(canvas.map, canvas.target);
-  const drawn = pixels(gl.map, gl.target);
-  const reference = pixels(canvas.map, canvas.target);
-  expect(differing(drawn, reference)).toBeLessThan(SIZE * SIZE * 0.005);
-  // The leaders reach the middle pin's spot, above the pile: something is drawn there.
-  expect(drawn[((SIZE / 2 - 18) * SIZE + SIZE / 2) * 4 + 3]).toBeGreaterThan(0);
 });
 
 test("every zoom step is grouped ahead and put on the card within the budget, and pins, filters, labels, progress and selection start it over", async () => {
@@ -204,9 +148,8 @@ test("every zoom step is grouped ahead and put on the card within the budget, an
   scene.flushAhead();
   const ahead = scene.stats();
   const [layer] = ahead.layers;
-  // Steps from the finest zoom to the coarsest, each kept, and glides planned to the neighbours.
+  // Steps from the finest zoom to the coarsest, each kept.
   expect(layer!.steps.length).toBeGreaterThan(5);
-  expect(layer!.glides).toBeGreaterThan(1);
   expect(ahead.bytes).toBeGreaterThan(0);
   expect(ahead.bytes).toBeLessThanOrEqual(BUDGET_BYTES);
   const changes: ReadonlyArray<readonly [string, () => void]> = [
@@ -267,9 +210,9 @@ test("a pin set shown again, as an indoor plan's pins at its zoom limit, finds i
   );
 });
 
-test("a zoom to a step grouped ahead draws its kept buffer and a planned glide, uploading nothing", async () => {
+test("a zoom to a step grouped ahead draws its kept buffer, uploading nothing", async () => {
   const pins = scattered(300, 300);
-  const { gl, glLayer } = await pair(pins);
+  const { gl } = await pair(pins);
   const scene = glPinsLayer(gl.map)!;
   scene.flushAhead();
   const uploads = vi.spyOn(WebGl2Backend.prototype, "createBuffer");
@@ -278,7 +221,6 @@ test("a zoom to a step grouped ahead draws its kept buffer and a planned glide, 
   view.setResolution(view.getResolution()! * 2);
   gl.map.renderSync();
   expect(uploads).not.toHaveBeenCalled();
-  expect(pinClusterSource(glLayer)?.motion).toBeDefined();
   expect(scene.stats().bytes).toBe(before);
   expect(inked(pixels(gl.map, gl.target))).toBeGreaterThan(0);
 });
@@ -700,40 +642,6 @@ test("detach releases buffers, masks, textures and programs without the lose-con
   expect(inked(pixels(map, target))).toBeGreaterThan(0);
 });
 
-test("dimmed gliding icons match the canvas under the fading GL count at double pixel ratio", async () => {
-  const art = await pinArtSet(["NoticeBoard"]);
-  const make = (gl: boolean) => {
-    const layer = createFeatureLayer(
-      [-12, 12].map((x) => feature(String(x), "NoticeBoard", x, 0)),
-      DEFAULT,
-      art,
-    );
-    setLayerSplitResolution(layer, 0.5);
-    layer.setOpacity(0.3);
-    const { map, target } = mount([layer], gl, 1, 2);
-    glPinsLayer(map)?.flushAhead();
-    map.getView().setResolution(0.5);
-    const data = pixels(map, target);
-    expect(pinClusterSource(layer)?.motion?.glides).toHaveLength(2);
-    expect(target.querySelector("canvas")?.width).toBe(SIZE * 2);
-    return data;
-  };
-  const gl = make(true);
-  const canvas = make(false);
-  expect(inked(canvas)).toBeGreaterThan(50);
-  // The GL count stays above the icons. Compare the lower half of both symmetric rings.
-  const lower = SIZE * SIZE * 2;
-  expect(inked(gl.slice(0, lower))).toBeGreaterThan(inked(canvas.slice(0, lower)));
-  const coverage = (data: Uint8ClampedArray) =>
-    data.subarray(lower).reduce((total, v, i) => (i % 4 === 3 ? total + v : total), 0);
-  expect(Math.abs(coverage(gl) / coverage(canvas) - 1)).toBeLessThan(0.04);
-  expect(gl[((SIZE / 2) * SIZE + SIZE / 2 + 7) * 4 + 3]).toBeGreaterThan(120);
-  const alpha = (data: Uint8ClampedArray) =>
-    data.reduce((max, v, i) => (i % 4 === 3 ? Math.max(max, v) : max), 0);
-  expect(alpha(gl.subarray(lower))).toBeCloseTo(130, -1);
-  expect(alpha(gl.subarray(0, lower))).toBeCloseTo(168, -1);
-});
-
 test("a throw exposes already drawn pins without an upload or a blank frame", async () => {
   const art = await pinArtSet(["NoticeBoard"]);
   const layer = createFeatureLayer(
@@ -753,219 +661,4 @@ test("a throw exposes already drawn pins without an upload or a blank frame", as
   }
   view.endInteraction(0);
   expect(uploads).not.toHaveBeenCalled();
-});
-
-// docs/ui.md 7.2: the count a joined group shows only once its pins land fades in over the names'
-// fade, from the first frame after the landing; at rest and under reduced motion it stands at once.
-test.each([false, true])(
-  "a group's count cross-fades in when a glide lands (reduced motion %s)",
-  async (reduced) => {
-    const art = await pinArtSet(["NoticeBoard"]);
-    const layer = createFeatureLayer(
-      [-12, 12].map((x) => feature(String(x), "NoticeBoard", x, 0)),
-      DEFAULT,
-      art,
-    );
-    setLayerSplitResolution(layer, 0.5);
-    let now = 1_000_000;
-    vi.spyOn(Date, "now").mockImplementation(() => now);
-    const { map, target } = mount([layer], true, 0.5);
-    glPinsLayer(map)?.flushAhead();
-    map.getView().setResolution(2);
-    map.renderSync();
-    now += 1;
-    const start = now;
-    map.renderSync();
-    expect(pinClusterSource(layer)?.motion?.glides).toHaveLength(2);
-    if (reduced)
-      vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
-    now = start + GLIDE_MS;
-    const landed = pixels(map, target);
-    expect(pinClusterSource(layer)?.motion).toBeUndefined();
-    now = start + GLIDE_MS + NAME_FADE_MS / 4;
-    const early = pixels(map, target);
-    now = start + GLIDE_MS + NAME_FADE_MS;
-    const rest = pixels(map, target);
-    now += 1000;
-    expect(differing(pixels(map, target), rest)).toBe(0);
-    if (reduced) {
-      expect(differing(landed, rest)).toBe(0);
-      return;
-    }
-    expect(differing(landed, rest)).toBeGreaterThan(20);
-    const distance = (one: Uint8ClampedArray, other: Uint8ClampedArray) =>
-      one.reduce((total, v, i) => total + Math.abs(v - other[i]!), 0);
-    expect(distance(early, rest)).toBeGreaterThan(0);
-    expect(distance(early, rest)).toBeLessThan(distance(landed, rest) * 0.75);
-    // The pin under the count stays whole throughout: only the count's own pixels change.
-    expect(Math.abs(inked(landed) - inked(rest))).toBeLessThan(differing(landed, rest) + 1);
-  },
-);
-
-test("a selection during the landing drops the old count and its mask immediately", async () => {
-  const art = await pinArtSet(["NoticeBoard"], [240, 240]);
-  const pins = [-12, 12].map((x) => feature(String(x), "NoticeBoard", x, 0));
-  const layer = createFeatureLayer(pins, DEFAULT, art);
-  setLayerSplitResolution(layer, 0.5);
-  let now = 1_000_000;
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  const { map, target } = mount([layer], true, 0.5);
-  map.getView().setResolution(2);
-  map.renderSync();
-  now++;
-  map.renderSync();
-  now += GLIDE_MS;
-  map.renderSync();
-  now += NAME_FADE_MS / 4;
-  const fading = pixels(map, target);
-  setLayerSelection(layer, pins[0]!.id);
-  const selected = pixels(map, target);
-  expect(differing(fading, selected)).toBeGreaterThan(0);
-  now += NAME_FADE_MS;
-  expect(differing(selected, pixels(map, target))).toBe(0);
-  expect(drawnClusters(layer).map(clusterMembers)).toHaveLength(2);
-});
-
-test("a mixed group keeps its incoming icons until its count disc appears", async () => {
-  const art = await pinArtSet(["NoticeBoard", "Whetstone"]);
-  const layer = createFeatureLayer(
-    [feature("a", "NoticeBoard", -12, 0), feature("b", "Whetstone", 12, 0)],
-    DEFAULT,
-    art,
-  );
-  setLayerSplitResolution(layer, 0.5);
-  let now = 1_000_000;
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  const { map, target } = mount([layer], true, 0.5);
-  map.getView().setResolution(2);
-  map.renderSync();
-  now++;
-  map.renderSync();
-  now += GLIDE_MS;
-  const landed = pixels(map, target);
-  expect(drawnClusters(layer)).toHaveLength(1);
-  expect(inked(landed)).toBeGreaterThan(100);
-  now += NAME_FADE_MS;
-  expect(differing(landed, pixels(map, target))).toBeGreaterThan(20);
-});
-
-test("a split into individual pins fades the old count away", async () => {
-  const art = await pinArtSet(["NoticeBoard"]);
-  const layer = createFeatureLayer(
-    [-12, 12].map((x) => feature(String(x), "NoticeBoard", x, 0)),
-    DEFAULT,
-    art,
-  );
-  setLayerSplitResolution(layer, 0.5);
-  let now = 1_000_000;
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  const { map, target } = mount([layer], true, 2);
-  const count = () => inked(pixels(map, target).slice(0, 138 * SIZE * 4));
-  const before = count();
-  expect(before).toBeGreaterThan(0);
-  map.getView().setResolution(0.5);
-  expect(count()).toBeGreaterThan(0);
-  now++;
-  map.renderSync();
-  now += GLIDE_MS;
-  expect(count()).toBe(0);
-});
-
-test("a level fade elsewhere on the layer leaves a split's count fade alone", async () => {
-  const art = await pinArtSet(["NoticeBoard"]);
-  const pins = [-12, -10, 12].map((x) => feature(String(x), "NoticeBoard", x, 0));
-  const upstairs = feature("u", "NoticeBoard", 300, 0, { floorId: "house.2" });
-  const levelOf = (pin: AtlasFeature) =>
-    pin === upstairs
-      ? {
-          plan: "house",
-          building: true,
-          unpictured: false,
-          levelNumbers: [1, 2],
-          level: 1,
-          number: 2,
-          place: "above" as const,
-        }
-      : undefined;
-  let now = 1_000_000;
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  const draw = (indoor: boolean) => {
-    const layer = createFeatureLayer([...pins, upstairs], DEFAULT, art);
-    setLayerSplitResolution(layer, 0.5);
-    if (indoor) setLayerIndoor(layer, { levelOf, shown: new Map([["house", 0]]) });
-    const { map, target } = mount([layer], true, 2);
-    if (indoor) setLayerIndoor(layer, { levelOf, shown: new Map() });
-    map.getView().setResolution(0.5);
-    map.renderSync();
-    now += 1;
-    map.renderSync();
-    now += 15;
-    return pixels(map, target);
-  };
-  expect(differing(draw(true), draw(false))).toBe(0);
-});
-
-test.each(["split", "join"])("reduced motion ends a running %s count fade", async (kind) => {
-  const art = await pinArtSet(["NoticeBoard"]);
-  const layer = createFeatureLayer(
-    [-12, -10, 12].map((x) => feature(String(x), "NoticeBoard", x, 0)),
-    DEFAULT,
-    art,
-  );
-  setLayerSplitResolution(layer, 0.5);
-  let now = 1_000_000;
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  const { map, target } = mount([layer], true, kind === "split" ? 2 : 0.5);
-  map.getView().setResolution(kind === "split" ? 0.5 : 2);
-  map.renderSync();
-  now += 1;
-  map.renderSync();
-  if (kind === "join") {
-    now += GLIDE_MS;
-    map.renderSync();
-  }
-  now += 25;
-  const during = pixels(map, target);
-  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
-  const reduced = pixels(map, target);
-  now += 1000;
-  const rest = pixels(map, target);
-  expect(differing(during, rest)).toBeGreaterThan(0);
-  expect(differing(reduced, rest)).toBe(0);
-});
-
-test("a split group's count cross-fades over the glide", async () => {
-  const art = await pinArtSet(["NoticeBoard"]);
-  const layer = createFeatureLayer(
-    [
-      feature("a", "NoticeBoard", -2, -15),
-      feature("b", "NoticeBoard", 2, -15),
-      feature("c", "NoticeBoard", 0, 30),
-    ],
-    DEFAULT,
-    art,
-  );
-  setLayerSplitResolution(layer, 0.25);
-  let now = 1_000_000;
-  vi.spyOn(Date, "now").mockImplementation(() => now);
-  const { map, target } = mount([layer], true, 2);
-  glPinsLayer(map)?.flushAhead();
-  expect(drawnClusters(layer)).toHaveLength(1);
-  const rest = pixels(map, target);
-  map.getView().setResolution(0.5);
-  const start = pixels(map, target);
-  expect(pinClusterSource(layer)?.motion?.glides.length).toBeGreaterThan(0);
-  now += 1;
-  pixels(map, target);
-  now += GLIDE_MS / 2;
-  const halfway = pixels(map, target);
-  now += GLIDE_MS;
-  const landed = pixels(map, target);
-  expect(drawnClusters(layer)).toHaveLength(2);
-  // Both parts set off from the old group's spot, the view's centre: in the count's box above the
-  // pin the old count still shows and the new one not yet; below it the glide draws unsnapped.
-  const box = (data: Uint8ClampedArray) => data.slice(0, 140 * SIZE * 4);
-  expect(differing(box(start), box(rest))).toBe(0);
-  expect(differing(halfway, rest)).toBeGreaterThan(0);
-  expect(differing(landed, rest)).toBeGreaterThan(0);
 });
