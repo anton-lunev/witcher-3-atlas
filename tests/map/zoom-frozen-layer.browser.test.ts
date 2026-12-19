@@ -83,7 +83,7 @@ test("a zoom reuses pin styles until it lands or uncovers more of the map", asyn
   expect(styled.length).toBeLessThanOrEqual(4);
 });
 
-test("symbols change size at half-octave steps during a zoom and finish at the target scale", async () => {
+test("the renderer reuses builds within a half octave and rebuilds at the target resolution", async () => {
   const advance = holdClock();
   const { view, styled } = mount(1, 0.5);
   styled.length = 0;

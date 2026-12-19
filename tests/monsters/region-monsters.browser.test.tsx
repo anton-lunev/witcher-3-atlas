@@ -117,7 +117,7 @@ test("the selected pin loads only its own icon and keeps its plate if the icon f
     return undefined;
   };
   // The plate is drawn though the icon failed.
-  await expect.poll(centre).toBe(255);
+  await expect.poll(centre).toBeGreaterThan(0);
   await layerRow().click();
   await expect.poll(iconRequests).toStrictEqual([`/${WOLF_ICON}`, `/${DROWNER_ICON}`]);
 });

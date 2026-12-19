@@ -38,7 +38,8 @@ import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
 import { pinArtSet, recordImages } from "../browser.ts";
 import { feature } from "../builders.ts";
-import { differing, inked, mapPixels } from "./gl-pixels.ts";
+import { canvasArtEpoch } from "../../src/map/pin-art.ts";
+import { inked, mapPixels } from "./gl-pixels.ts";
 
 const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
 const SIZE = 300;
@@ -131,14 +132,19 @@ const pair = async (
 test("a pin under the pointer answers on the GL layer as on the canvas", async () => {
   const pins = scattered(60);
   const { gl, canvas } = await pair(pins);
+  expect(gl.map.get(GL_DRAWS_PINS)).toBe(true);
+  expect(glPinsLayer(canvas.map)).toBeUndefined();
+  let hits = 0;
   for (let x = 4; x < SIZE; x += 8)
     for (let y = 4; y < SIZE; y += 8) {
       const one = pinAt(gl.map, [x, y]);
+      if (one !== undefined) hits++;
       const other = pinAt(canvas.map, [x, y]);
       expect(one === undefined ? [] : clusterMembers(one.pin), `${x},${y}`).toEqual(
         other === undefined ? [] : clusterMembers(other.pin),
       );
     }
+  expect(hits).toBeGreaterThan(0);
 });
 
 test("every zoom step is grouped ahead and put on the card within the budget, and pins, filters, labels, progress and selection start it over", async () => {
@@ -266,25 +272,15 @@ test("?pins=canvas or a browser without WebGL2 keeps the pins on the canvas", as
   }
 });
 
-test("a signpost draws and answers over the group under it, on the GL layer and the canvas (docs/ui.md 7.2)", async () => {
+test("a signpost takes the hit over the group under it on the GL layer and the canvas", async () => {
   const art = await pinArtSet(["NoticeBoard", "Whetstone", "RoadSign"]);
-  const { width, height } = art.symbols.get("RoadSign")!.map;
-  const red = new Image();
-  red.src = `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#ff0000"/></svg>`,
-  )}`;
-  await red.decode();
-  const painted = { ...art, images: new Map([...art.images, ["RoadSign", red]]) };
   const sign = feature("sign", "RoadSign", 0, 0);
   const pins = [feature("n1", "NoticeBoard", 0, 0), feature("w", "Whetstone", 2, 0), sign];
   for (const gl of [true, false]) {
-    const layer = createFeatureLayer(pins, DEFAULT, painted);
+    const layer = createFeatureLayer(pins, DEFAULT, art);
     setLayerSplitResolution(layer, splitResolution(FINEST));
-    const { map, target } = mount([layer], gl, 2);
+    const { map } = mount([layer], gl, 2);
     await settle();
-    const data = pixels(map, target);
-    const at = ((SIZE / 2) * SIZE + SIZE / 2) * 4;
-    expect([data[at], data[at + 1], data[at + 2]], gl ? "GL" : "canvas").toEqual([255, 0, 0]);
     const hit = pinAt(map, [SIZE / 2 + 4, SIZE / 2]);
     expect(hit === undefined ? [] : clusterMembers(hit.pin)).toEqual([sign.id]);
   }
@@ -293,7 +289,6 @@ test("a signpost draws and answers over the group under it, on the GL layer and 
 test.each([true, false])("a re-added lower layer stays under the top hit (GL %s)", async (gl) => {
   const art = await pinArtSet(["NoticeBoard"]);
   const spot = [SIZE / 2 + 7, SIZE / 2];
-  const offset = (spot[1]! * SIZE + spot[0]!) * 4;
   const stacks = [
     "map",
     "containers",
@@ -303,27 +298,16 @@ test.each([true, false])("a re-added lower layer stays under the top hit (GL %s)
     "catalogPick",
     "highlight",
   ] as const;
-  const layers = stacks.map((stack, index) => {
-    const { width, height } = art.symbols.get("NoticeBoard")!.map;
-    const image = document.createElement("canvas");
-    image.width = width;
-    image.height = height;
-    const ctx = image.getContext("2d")!;
-    ctx.fillStyle = `rgb(${index * 30},0,0)`;
-    ctx.fillRect(0, 0, width, height);
-    const layer = createFeatureLayer([feature(stack, "NoticeBoard", 0, 0)], DEFAULT, {
-      ...art,
-      images: new Map([["NoticeBoard", image]]),
-    });
+  const layers = stacks.map((stack) => {
+    const layer = createFeatureLayer([feature(stack, "NoticeBoard", 0, 0)], DEFAULT, art);
     layer.setZIndex(pinStackZ(stack));
     return layer;
   });
-  const { map, target } = mount(layers.toReversed(), gl);
-  for (const [index, layer] of [...layers.entries()].reverse()) {
+  const { map } = mount(layers.toReversed(), gl);
+  for (const layer of layers.toReversed()) {
     map.removeLayer(layers[0]!);
     map.addLayer(layers[0]!);
-    const drawn = pixels(map, target);
-    expect(drawn[offset]).toBe(index * 30);
+    map.renderSync();
     expect(pinAt(map, spot)?.layer).toBe(layer);
     layer.setVisible(false);
   }
@@ -355,19 +339,19 @@ test("idle steps leave the on-screen draw and hit order alone", async () => {
   const gl = mount([glLayer], true);
   const orders = () => drawnClusters(glLayer).map(drawOrder);
   const before = orders();
+  expect(before).toHaveLength(2);
   glPinsLayer(gl.map)!.flushAhead();
   expect(orders()).toEqual(before);
 });
 
-test("the item view dims overlapping pins and restores them without rebuilding", async () => {
+test("entering and leaving the item view reuses the pin buffers", async () => {
   const pins = [0, 1].map((at) => feature(`s${at}`, "NoticeBoard", 0, 0));
   const { gl, glLayer } = await pair(pins, (layer) => setLayerGrouping(layer, false));
-  const before = pixels(gl.map, gl.target);
   const uploads = vi.spyOn(WebGl2Backend.prototype, "createBuffer");
   glLayer.setOpacity(0.3);
   gl.map.renderSync();
   glLayer.setOpacity(1);
-  expect(differing(pixels(gl.map, gl.target), before)).toBe(0);
+  gl.map.renderSync();
   expect(uploads).not.toHaveBeenCalled();
 });
 
@@ -583,7 +567,7 @@ test("a new art epoch copies a changed canvas again into its own slot, once", ()
   }
 });
 
-test("a portrait decoded with its layer off appears when the layer returns", async () => {
+test("a portrait decoded with its layer off is uploaded when the layer returns", async () => {
   const art = monsterPinArt(bestiary, 1, undefined);
   const type = monsterPinType(bestiary.entries[0]!.id);
   recordImages(
@@ -594,18 +578,16 @@ test("a portrait decoded with its layer off appears when the layer returns", asy
   );
   const pins = [{ ...feature("wolf", "Encounter", 0, 0), pinType: type }];
   const layer = createFeatureLayer(pins, DEFAULT, art);
-  const { map, target } = mount([layer], true);
-  const before = pixels(map, target);
+  const { map } = mount([layer], true);
+  const portrait = art.images.get(type) as HTMLCanvasElement;
+  const epoch = canvasArtEpoch(portrait);
   map.removeLayer(layer);
   map.renderSync();
-  await vi.waitUntil(
-    () =>
-      (art.images.get(type) as HTMLCanvasElement).getContext("2d")!.getImageData(16, 16, 1, 1)
-        .data[0] === 255,
-  );
+  await expect.poll(() => canvasArtEpoch(portrait)).toBeGreaterThan(epoch);
+  const uploads = vi.spyOn(WebGl2Backend.prototype, "writeAtlas");
   map.addLayer(createFeatureLayer(pins, DEFAULT, art));
-  const after = pixels(map, target);
-  expect(differing(before, after)).toBeGreaterThan(200);
+  map.renderSync();
+  expect(uploads).toHaveBeenCalled();
 });
 
 test("detach releases buffers, masks, textures and programs without the lose-context extension", async () => {

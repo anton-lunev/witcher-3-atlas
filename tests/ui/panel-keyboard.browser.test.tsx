@@ -32,6 +32,7 @@ test("Enter folds and unfolds a Gwent deck", async () => {
   await openApp("/fixture-land");
   await openTab(en.gwent.checklist.heading);
   const deck = page.getByRole("tabpanel").element().querySelector<HTMLElement>("h3 button")!;
+  expect(deck.lastElementChild).toHaveAttribute("aria-hidden", "true");
   expect(deck).toHaveAttribute("aria-expanded", "true");
   deck.focus();
   await userEvent.keyboard("{Enter}");

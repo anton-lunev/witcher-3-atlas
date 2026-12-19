@@ -36,7 +36,7 @@ import {
   withinRestingSprite,
 } from "../../src/map/features.ts";
 import { featureLabel } from "../../src/data/names.ts";
-import { MOVE_DURATION_MS, moveTo } from "../../src/map/motion.ts";
+import { moveTo } from "../../src/map/motion.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
 import { createPlaceLabels } from "../../src/map/place-labels.ts";
 import {
@@ -222,6 +222,16 @@ const mount = async ({
   };
 };
 
+test("moving onto and off a pin updates the hover state", async () => {
+  const { target, at, pins } = await mount({ art: ART });
+  await userEvent.hover(target, at(100, 100));
+  await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(true);
+  expect(layerHovered(pins)).toBeDefined();
+  await userEvent.hover(target, at(150, -150));
+  await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(false);
+  expect(layerHovered(pins)).toBeUndefined();
+});
+
 test("a tap on a pin selects it at once, without a press ring or the double-click wait", async () => {
   const { target, tap, log } = await mount();
   tap(100, 100);
@@ -311,21 +321,19 @@ test("a click or a tap on a cluster opens its card where it is: the view stays a
   expect(log).toEqual([]);
 });
 
-test("with reduced motion a move is not animated", async () => {
+test("a move reaches the target with reduced motion", async () => {
   await cdp().send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],
   });
   const { view } = await mount();
   moveTo(view, [50, 50]);
-  expect([view.getCenter(), view.getAnimating()]).toEqual([[50, 50], false]);
+  await expect.poll(() => view.getCenter()).toEqual([50, 50]);
 });
 
-test("without reduced motion a move is animated and ends at the target", async () => {
+test("a move reaches the target", async () => {
   const { view } = await mount();
   moveTo(view, [50, 50]);
-  expect(view.getAnimating()).toBe(true);
   await expect.poll(() => view.getCenter()).toEqual([50, 50]);
-  expect(MOVE_DURATION_MS).toBe(250);
 });
 
 test("hovering an entrance asks only for its name: nothing opens and nothing is drawn round it", async () => {

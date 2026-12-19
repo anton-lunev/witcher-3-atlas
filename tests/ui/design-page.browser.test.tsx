@@ -224,6 +224,14 @@ test("the components page draws no canvas: the game's pictures are images, its p
   expect(document.querySelectorAll("canvas")).toHaveLength(0);
 });
 
+test("the highlighted tracker sample identifies the current objective", async () => {
+  await openDesign();
+  expect(box("quests/tracker/highlighted")[0]!.querySelector("button")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+});
+
 test("the pin label sample shows its label once the pin index loads", async () => {
   serveArt();
   await openDesign();

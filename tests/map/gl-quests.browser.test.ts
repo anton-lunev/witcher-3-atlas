@@ -13,17 +13,16 @@ import {
   splitResolution,
 } from "../../src/map/features.ts";
 import { attachGlPins, glQuestLayer } from "../../src/map/gl/attach.ts";
-import { HIGHLIGHT_LABEL_LAYER_Z } from "../../src/map/layer-order.ts";
 import type { PinArtSet } from "../../src/map/pin-art.ts";
-import { startAt } from "../../src/map/selection.ts";
+import { startAt, startsInExtent, stepPin } from "../../src/map/selection.ts";
 import { GL_DRAWS_PINS, GL_DRAWS_QUESTS } from "../../src/map/zoom-frozen-layer.ts";
 import type { Marker } from "../../src/quests/model.ts";
 import {
   createObjectiveLayer,
   nudgeStart,
   setObjectiveMarkers,
+  setStartFocus,
 } from "../../src/quests/objective-layer.ts";
-import { createPlayerLayer, setPlayer } from "../../src/saves/player-layer.ts";
 import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
@@ -160,6 +159,8 @@ const pair = async (
 test("starts moved aside of the pin groups under them answer where the canvas has them", async () => {
   const marks = markers(30, 90);
   const { gl, canvas } = await pair(marks, { pins: true, resolution: 2 });
+  expect(gl.map.get(GL_DRAWS_QUESTS)).toBe(true);
+  expect(glQuestLayer(canvas.map)).toBeUndefined();
   const id = (hit: ReturnType<typeof startAt>) =>
     hit === undefined ? undefined : `${hit.start.get("quest")}|${hit.start.get("kind")}`;
   let hits = 0;
@@ -312,23 +313,41 @@ test("the pin and quest canvases lose and recover their contexts independently",
   }
 });
 
-test("a quest draws between the player and the highlighted name layer", () => {
-  const player = createPlayerLayer();
-  const above = createPlayerLayer();
-  above.setZIndex(HIGHLIGHT_LABEL_LAYER_Z);
-  const dot = markers(4, 0)[3]!;
-  const layer = createObjectiveLayer([dot]);
-  const { map, target } = mount([above, layer, player], true);
-  const centre = () => [
-    ...pixels(map, target).slice((150 * SIZE + 150) * 4, (150 * SIZE + 150) * 4 + 4),
-  ];
-  const gold = centre();
-  expect(gold).toEqual([255, 204, 0, 255]);
-  const spot = { x: 0, y: 0, yaw: 0 };
-  setPlayer(player, spot, undefined, "");
-  expect(centre()).toEqual(gold);
-  setPlayer(above, spot, undefined, "");
-  expect(centre()).not.toEqual(gold);
+test("choosing a quest and hovering another start request redraws on GL and canvas", async () => {
+  const marks = markers(40);
+  const { gl, canvas } = await pair(marks);
+  for (const { map, layer } of [gl, canvas]) {
+    const hovered = layer
+      .getSource()!
+      .getFeatures()
+      .find((entry) => entry.get("quest") === marks[2]!.quest);
+    expect(hovered).toBeDefined();
+    const before = layer.getRevision();
+    setStartFocus(layer, { chosen: marks[1]!.quest });
+    map.renderSync();
+    expect(layer.getRevision()).toBeGreaterThan(before);
+    const chosen = layer.getRevision();
+    setStartFocus(layer, { hovered, objectives: ["o3"] });
+    map.renderSync();
+    expect(layer.getRevision()).toBeGreaterThan(chosen);
+  }
+});
+
+test("a removed start leaves both pointer hits and keyboard navigation on GL and canvas", async () => {
+  const marks = markers(1, 0);
+  const { gl, canvas } = await pair(marks);
+  for (const { map, layer } of [gl, canvas]) {
+    const visible = () => startsInExtent(map, [-10, -10, 10, 10]);
+    const next = () => stepPin(map, [], undefined, undefined, 1)?.stop;
+    expect(startAt(map, [150, 150])?.start.get("quest")).toBe(marks[0]!.quest);
+    expect(visible()).toHaveLength(1);
+    expect(next()).toMatchObject({ start: marks[0]!.quest });
+    setObjectiveMarkers(layer, []);
+    map.renderSync();
+    await expect.poll(visible).toHaveLength(0);
+    expect(startAt(map, [150, 150])).toBeUndefined();
+    expect(next()).toBeUndefined();
+  }
 });
 
 test("changing language or loading and unloading progress invalidates the prepared steps", async () => {

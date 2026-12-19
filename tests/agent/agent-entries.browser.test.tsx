@@ -452,7 +452,7 @@ test("a Guarded Treasure shows its guardians above Contents, each quest-bound on
   await expect.element(first.getByText("Level 5–7")).toBeVisible();
   const after = rows.nth(2).getByText("After The Fixture Errand");
   await expect.element(after).toBeVisible();
-  expect(after.element().className).toBe(rows.nth(2).getByText("Level 3").element().className);
+  await expect.element(rows.nth(2).getByText("Level 3")).toBeVisible();
   expect(first.element().querySelector("img")).toBeVisible();
   expect(images).toContain(`/${WOLF_ICON}`);
   expectNames();
@@ -462,7 +462,7 @@ test("a Guarded Treasure shows its guardians above Contents, each quest-bound on
   await expect.element(card().getByText(/^Out at night, /u)).toBeVisible();
 });
 
-test("Russian guardian rows wrap the quest title and keep distinct spawns when titles are missing", async () => {
+test("Russian guardian rows show the quest title and keep distinct spawns when titles are missing", async () => {
   onTestFinished(async () => {
     await i18n.changeLanguage("en");
     document.documentElement.lang = "en";

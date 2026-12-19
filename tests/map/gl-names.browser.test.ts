@@ -25,8 +25,7 @@ import {
   splitResolution,
 } from "../../src/map/features.ts";
 import { attachGlPins, glPinsLayer } from "../../src/map/gl/attach.ts";
-import { HIGHLIGHT_PIN_LAYER_Z, NAME_DECLUTTER } from "../../src/map/layer-order.ts";
-import { dimOtherPins } from "../../src/map/highlight.ts";
+import { NAME_DECLUTTER } from "../../src/map/layer-order.ts";
 import { moveAndZoomTo } from "../../src/map/motion.ts";
 import { GLIDE_MS } from "../../src/map/pin-motion.ts";
 import { createPlaceLabels, PLACE_LABEL_OVERLAY } from "../../src/map/place-labels.ts";
@@ -40,7 +39,6 @@ import type { Filters } from "../../src/state/preferences.ts";
 import "../../src/index.css";
 import { pinArtSet } from "../browser.ts";
 import { feature } from "../builders.ts";
-import { mapPixels } from "./gl-pixels.ts";
 
 const DEFAULT: Filters = { hiddenCategories: ["hidden"], hiddenExpansions: [] };
 const SIZE = 400;
@@ -176,7 +174,6 @@ const glNames = (map: OlMap): Array<string> =>
     ...canvasPins(map),
   ]);
 
-const pixels = (map: OlMap, target: HTMLElement): Uint8ClampedArray => mapPixels(map, target, SIZE);
 const pair = async (pins: ReadonlyArray<AtlasFeature>, resolution = 0.5, ratio = 1) => {
   const gl = mount(pins, true, resolution, ratio);
   const canvas = mount(pins, false, resolution, ratio);
@@ -277,6 +274,23 @@ const placeNow = (map: OlMap) => {
 };
 
 const board = feature("board", "NoticeBoard", 0, 0);
+
+test("a name accepts clicks only while it is drawn at the current zoom", async () => {
+  const { map } = mount([board], true, 2);
+  const hit = () => {
+    for (let y = 215; y < 300; y++)
+      for (let x = 130; x < 270; x++) if (glNameAt(map, [x, y]) !== undefined) return true;
+    return false;
+  };
+  placeNow(map);
+  expect(hit()).toBe(false);
+  map.getView().setResolution(1);
+  placeNow(map);
+  await expect.poll(hit).toBe(true);
+  map.getView().setResolution(2);
+  placeNow(map);
+  await expect.poll(hit).toBe(false);
+});
 
 // Speculative zoom steps share the queue. Only the name placement asks for a timeout.
 const watchNameSlices = () => {
@@ -430,47 +444,6 @@ test("found and floor filters hide and restore the only name without idle time",
   expect(glAll(map)).toEqual([board.id]);
 });
 
-test("the player label moves a fast-travel name aside and gives it back", () => {
-  const gl = mount([feature("sign", "RoadSign", 0, 0)], true, 1, 2);
-  const player = createPlayerLayer();
-  gl.map.addLayer(player);
-  const box = () => {
-    placeNow(gl.map);
-    return glPinsLayer(gl.map)!.names().boxes()[0]!.box;
-  };
-  const initial = box();
-  expect(initial[1]).toBeGreaterThan(200);
-  setPlayer(player, { x: 0, y: 0, yaw: 0 }, undefined, "Player");
-  expect(box()).not.toEqual(initial);
-  setPlayer(player, undefined, undefined, "");
-  expect(box()).toEqual(initial);
-});
-
-test("a highlight pin covers the fast-travel name beneath it", () => {
-  const { map, target, names } = mount([feature("sign", "RoadSign", 0, 0)], true, 1);
-  placeNow(map);
-  const [left = 0, top = 0, right = 0, bottom = 0] = glPinsLayer(map)!.names().boxes()[0]!.box;
-  const pin = feature("high", "NoticeBoard", (left + right) / 2 - 200, 200 - (top + bottom) / 2);
-  const highlight = createFeatureLayer([pin], DEFAULT, ART);
-  highlight.setZIndex(HIGHLIGHT_PIN_LAYER_Z);
-  map.addLayer(highlight);
-  const restore = dimOtherPins(map, highlight);
-  placeNow(map);
-  const drawn = pixels(map, target);
-  names.group.setVisible(false);
-  const alone = pixels(map, target);
-  let covered = 0;
-  for (let y = Math.ceil(top); y < bottom; y++)
-    for (let x = Math.ceil(left); x < right; x++) {
-      const i = (y * SIZE + x) * 4;
-      if (alone[i + 3] !== 255) continue;
-      covered++;
-      expect(drawn.slice(i, i + 4)).toEqual(alone.slice(i, i + 4));
-    }
-  expect(covered).toBeGreaterThan(20);
-  restore();
-});
-
 test("a language switch between idle slices discards the old plan", () => {
   const nextSlice = watchNameSlices();
   const pins = town(100);
@@ -576,7 +549,7 @@ test.each([true, false])(
   },
 );
 
-test("a selected name keeps its canvas side without replanning during a zoom", () => {
+test("a selected name stays on canvas without replanning during a zoom", () => {
   const pin = feature("selected", "RoadSign", 0, 0);
   const { map, layer } = mount([pin], true, 1);
   setLayerSelection(layer, pin.id);

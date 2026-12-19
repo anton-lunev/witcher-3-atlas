@@ -150,7 +150,7 @@ test("the region menu marks a shared map once and keeps both destinations", asyn
     .toHaveAttribute("href", "/fixture-land");
 });
 
-test("the home page is the world view: a link per hub of a region in the build, named by its area", async () => {
+test("the world view links each hub by name and accepts taps across each link", async () => {
   await openHome();
   await expect.element(regions().getByRole("link", { name: "Fixture Coast" })).toBeVisible();
   const links = [...regions().element().querySelectorAll("a")].map((link) => [
@@ -171,6 +171,14 @@ test("the home page is the world view: a link per hub of a region in the build, 
   // One picture per hub: the hover is CSS, and an old file's hover picture is never asked for.
   expect(document.querySelectorAll("nav[aria-label] a img")).toHaveLength(2);
   expect(document.querySelector('img[src*="hover"]')).toBeNull();
+  const hubs = regions().element().querySelectorAll("[data-hub]");
+  expect(hubs).toHaveLength(2);
+  for (const link of hubs) {
+    const { left, right, top, bottom } = link.getBoundingClientRect();
+    for (const x of [left + 2, (left + right) / 2, right - 2])
+      for (const y of [top + 2, (top + bottom) / 2, bottom - 2])
+        expect(link.contains(document.elementFromPoint(x, y))).toBe(true);
+  }
 });
 
 test("keyboard focus on a hub opens its card, and Escape closes it without moving focus", async () => {

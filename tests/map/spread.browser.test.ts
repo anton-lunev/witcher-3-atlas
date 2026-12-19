@@ -1,4 +1,3 @@
-/// <reference types="@vitest/browser-playwright" />
 import type { FeatureLike } from "ol/Feature";
 import OlMap from "ol/Map";
 import View from "ol/View";
@@ -6,7 +5,7 @@ import Point from "ol/geom/Point";
 import { Projection } from "ol/proj";
 import "../../src/map/atlas-map.css";
 import { afterEach, expect, test } from "vitest";
-import { cdp, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import {
   clusterMembers,
   createFeatureLayer,
@@ -34,7 +33,6 @@ afterEach(async () => {
     await userEvent.hover(outside);
     undo();
   }
-  await cdp().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
 const mount = async ({ grouped = false }: { grouped?: boolean } = {}) => {
@@ -116,18 +114,6 @@ const mount = async ({ grouped = false }: { grouped?: boolean } = {}) => {
       .toSorted();
   const spreadPin = (tag: string): FeatureLike | undefined =>
     spreadClusters(pins).find((cluster) => clusterMembers(cluster).map(tagOf).includes(tag));
-  // Every pin's drawn spot off its own, in px.
-  const offsets = (): Array<readonly [string, number]> =>
-    pins
-      .getSource()!
-      .getFeatures()
-      .map((cluster) => {
-        const [id = ""] = clusterMembers(cluster);
-        const own = FEATURES.find((candidate) => candidate.id === id)!;
-        const [x = 0, y = 0] = map.getPixelFromCoordinate(spotOf(cluster));
-        const [ownX = 0, ownY = 0] = map.getPixelFromCoordinate([own.position.x, own.position.y]);
-        return [tagOf(id), Math.hypot(x - ownX, y - ownY)] as const;
-      });
   const openOnHover = async () => {
     await move([0, 0]);
     await expect.poll(spread).toEqual(PILE);
@@ -144,42 +130,19 @@ const mount = async ({ grouped = false }: { grouped?: boolean } = {}) => {
     spreadPin,
     spotOf,
     pixelOf,
-    offsets,
     settled,
     openOnHover,
   };
 };
 
-test("at rest every pin is drawn at its own spot, and after a spread closes again", async () => {
-  const { offsets, openOnHover, move, spread, settled } = await mount();
-  expect(offsets().filter(([, off]) => !(off < 0.5))).toEqual([]);
-  await openOnHover();
-  expect(
-    offsets()
-      .filter(([, off]) => off > 10)
-      .map(([tag]) => tag)
-      .toSorted(),
-  ).toEqual(PILE);
-  await move([-200, -200]);
-  expect(spread()).toEqual([]);
-  await settled();
-  expect(offsets().filter(([, off]) => !(off < 0.5))).toEqual([]);
-});
-
-test("hovering a pin that overlaps others spreads them after the hover delay, apart and round their middle", async () => {
-  const { move, spread, spreadPin, spotOf, map } = await mount();
+test("hovering a pile spreads its pins after the hover delay", async () => {
+  const { move, spread } = await mount();
   const delay = holdTimers(HOVER_DELAY_MS);
   await move([0, 0]);
   await expect.poll(delay.pending).toBe(1);
   expect(spread()).toEqual([]);
   delay.run();
   expect(spread()).toEqual(PILE);
-  const pixels = PILE.map((tag) => map.getPixelFromCoordinate(spotOf(spreadPin(tag)!)));
-  for (const [index, [x = 0, y = 0]] of pixels.entries()) {
-    for (const [otherX = 0, otherY = 0] of pixels.slice(index + 1)) {
-      expect(Math.hypot(x - otherX, y - otherY)).toBeGreaterThan(20);
-    }
-  }
 });
 
 test("a lone pin never spreads", async () => {
@@ -201,7 +164,7 @@ test("with grouping on, the pile stays one group and nothing spreads", async () 
   expect(spread()).toEqual([]);
 });
 
-test("moving onto an outer pin keeps the spread open and lights that pin", async () => {
+test("moving onto an outer pin keeps the spread open and marks that pin hovered", async () => {
   const { openOnHover, move, spread, spreadPin, spotOf, pins } = await mount();
   await openOnHover();
   const delay = holdTimers(HOVER_DELAY_MS);

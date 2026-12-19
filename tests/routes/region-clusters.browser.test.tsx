@@ -184,6 +184,32 @@ test("a click on pins at one spot opens their card at the deepest zoom, and it s
   expect(new URLSearchParams(location.search).get("res")).toBe("2");
 });
 
+test("the stack near the map edge still opens after a camera change", async () => {
+  await page.viewport(900, 600);
+  const { router } = await openApp("/fixture-land?x=-256&y=0&res=2");
+  await expect.element(map()).toBeVisible();
+  await settled();
+  // The spot of two pins at (200, 200) moves to 228 px right of the map's centre and near its top.
+  const area = map().element().getBoundingClientRect();
+  const y = 200 - (area.height / 2 - 30) * 2;
+  await router.navigate({
+    to: "/$region",
+    params: { region: "fixture-land" },
+    search: (prev) => ({ ...prev, y }),
+    replace: true,
+  });
+  await expect.poll(() => new URLSearchParams(location.search).get("y")).not.toBe("0");
+  await settled();
+  // Where the camera ended, which the region's edge may hold back.
+  const ended = Number(new URLSearchParams(location.search).get("y"));
+  const point = {
+    x: Math.round(area.width / 2 + 228),
+    y: Math.round(area.height / 2 - (200 - ended) / 2),
+  };
+  await userEvent.click(map(), { position: point });
+  await expect.element(cluster(2)).toBeVisible();
+});
+
 test("at the deepest zoom pins near each other are drawn alone: hovering one shows no card", async () => {
   await open(2);
   const delay = holdTimers(HOVER_DELAY_MS);

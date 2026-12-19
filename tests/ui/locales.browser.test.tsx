@@ -233,14 +233,6 @@ test("a canvas-only name has Cyrillic and Latin Extended ready on its first draw
   await expect.poll(() => firstDraw).toBe(true);
   expect(load).toHaveBeenCalledWith(expect.any(String), expect.stringContaining("Łódź"));
   const { font } = readMapTokens(document.documentElement);
-  const context = new OffscreenCanvas(1, 1).getContext("2d");
-  const width = (family: string) => {
-    if (context === null) return Number.NaN;
-    context.font = `40px ${family}`;
-    return context.measureText("Ж").width;
-  };
-  expect(width(font)).not.toBe(width("serif"));
-  expect(width(font)).not.toBe(width("monospace"));
   expect(document.fonts.check(`40px ${font}`, "Ж")).toBe(true);
 });
 

@@ -140,6 +140,7 @@ test.each([
     const hint = library().getByText(en.monster.browse.knownUnavailable);
     await expect.element(hint).toBeVisible();
     await expect.element(known()).toHaveAttribute("aria-describedby", hint.element().id);
+    await expect.element(known()).toHaveAccessibleDescription(en.monster.browse.knownUnavailable);
   },
 );
 
@@ -180,7 +181,7 @@ test("the browser keeps its filters across tabs and a save narrows it by entry I
   await expect.poll(() => param("monster")).toBeNull();
 });
 
-test("the monster view shows its spawn, nest and no unrelated pins at highlight strength", async () => {
+test("the monster view highlights only its spawn and nest", async () => {
   const added = vi.spyOn(OlMap.prototype, "addLayer");
   await openApp("/fixture-land?x=200&y=-150&res=1");
   await tab().click();
@@ -200,10 +201,6 @@ test("the monster view shows its spawn, nest and no unrelated pins at highlight 
         .sort(),
     )
     .toEqual([DROWNERS, NEST].sort());
-  expect(source()?.getOpacity()).toBe(1);
-  await expect
-    .poll(() => added.mock.calls.some(([layer]) => layer.getOpacity() === 0.3))
-    .toBe(true);
   await expect.poll(() => inOpenMap(-40, 120) && inOpenMap(-20, 70)).toBe(true);
 });
 

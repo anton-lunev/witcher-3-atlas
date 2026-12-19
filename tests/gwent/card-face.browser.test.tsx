@@ -43,9 +43,9 @@ test("the face shows its title while waiting for the last layer, then draws the 
   const root = await show(cardOf({ face: { badge: "Default", row: "Melee" } }));
   await root.querySelector<HTMLImageElement>("[data-part=gwentDescDefault] img")!.decode();
   await expect.element(page.getByText("Fixture")).toBeVisible();
-  expect(getComputedStyle(strength(root)!).visibility).toBe("hidden");
+  expect(strength(root)).not.toBeVisible();
   root.querySelector("[data-part=gwentBadgeDefault] img")!.setAttribute("src", PIXEL);
-  await expect.poll(() => getComputedStyle(strength(root)!).visibility).toBe("visible");
+  await expect.element(strength(root)!).toBeVisible();
 });
 
 test.each([1, 2, 3])("a hero with an ability loads every layer at ratio %i", async (pixelRatio) => {

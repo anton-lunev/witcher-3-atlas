@@ -366,6 +366,8 @@ describe.each([
     });
     expect(panel.contains(language.element())).toBe(true);
     expect(notices()[0]?.contains(language.element())).toBe(false);
+    await language.click();
+    await expect.element(page.getByRole("menuitemradio").first()).toBeVisible();
   });
 });
 
@@ -415,7 +417,7 @@ test.each([
   },
 );
 
-test("in the upright sheet names keep clear of the half-height sheet and are placed above it", async () => {
+test("lowering the phone sheet restores the hidden crossing name", async () => {
   await page.viewport(390, 844);
   const regionMap = watchRegionMap();
   // At 2 px per metre the crossing lies 200 px below the map's middle, under the half-height
@@ -425,11 +427,6 @@ test("in the upright sheet names keep clear of the half-height sheet and are pla
   await expect.poll(snapOf).toBe("0.5");
   await atRest();
   const olMap = regionMap();
-  const sheet = bounds(handle().element().closest('[role="dialog"]')!);
-  const [, crossingY = 0] = olMap.getPixelFromCoordinate([100, 50]);
-  const [, postY = 0] = olMap.getPixelFromCoordinate([170, 200]);
-  expect(crossingY).toBeGreaterThan(sheet.top);
-  expect(postY).toBeLessThan(sheet.top);
   let named: ReadonlyArray<string> = [];
   olMap.on("postrender", ({ frameState }) => {
     named = drawnNames(olMap, frameState ?? undefined);

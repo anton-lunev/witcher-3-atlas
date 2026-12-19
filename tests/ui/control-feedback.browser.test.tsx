@@ -1,6 +1,8 @@
 /// <reference types="@vitest/browser-playwright" />
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { SeoArticle } from "../../src/seo/SeoArticle.tsx";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { prepare } from "../agent/fixture.ts";
 import { serve } from "../browser.ts";
@@ -17,6 +19,26 @@ const touch = (target: Element, type: string) =>
   target.dispatchEvent(
     new PointerEvent(type, { bubbles: true, isPrimary: true, pointerType: "touch" }),
   );
+
+test.each([false, true])("the article exposes its navigation links (guide %s)", async (plain) => {
+  const home = { href: "/", text: "Home" };
+  const items = { href: "/items", text: "Items" };
+  await render(
+    <SeoArticle
+      plain={plain}
+      body={{
+        kind: plain ? "region" : "index",
+        heading: "Fixture",
+        intro: [],
+        facts: [],
+        breadcrumbs: [home, items],
+        sections: [{ heading: "Loot", links: [{ href: "/items/oil", text: "Oil" }] }],
+      }}
+    />,
+  );
+  const links = page.getByRole("link").elements();
+  expect(links).toHaveLength(plain ? 1 : 2);
+});
 
 test("tapping the words presses the checkbox and cancelling releases it", async () => {
   await openApp("/fixture-land");

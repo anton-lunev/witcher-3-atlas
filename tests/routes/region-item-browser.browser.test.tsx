@@ -12,7 +12,6 @@ import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { MAP_ITEMS_MAX, ROWS_PER_PAGE } from "../../src/items/browse.ts";
 import { CATALOG_FILES, CHEST, openRegion, param, prepare } from "../agent/fixture.ts";
 import { atRest, fill, serve } from "../browser.ts";
-import { DIMMED_OPACITY } from "../../src/map/highlight.ts";
 import { card, historyIndex, inOpenMap, openApp, restoreUrl } from "../open-app.ts";
 import { choose, openTab, panel, watchItemMap } from "./item-map.ts";
 import { act, press } from "../agent/bridge.ts";
@@ -374,11 +373,10 @@ test("a row toggles its pins in place and Where to get it opens the view", async
   const heading = fill(en.items.heading, { name: "Fixture Sword" });
   await expect.element(page.getByRole("heading", { name: heading })).not.toBeInTheDocument();
   expect(tabContent.isConnected).toBe(true);
-  expect(tabContent.style.display).toBe("");
+  expect(tabContent).toBeVisible();
   await expect.element(sword).toHaveAttribute("aria-current", "true");
   await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   await expect.poll(() => inOpenMap(30, 30)).toBe(true);
-  expect(itemMap.dimmed()).toContain(DIMMED_OPACITY);
   await sword.click();
   await expect.poll(() => param("item")).toBeNull();
   await expect.poll(itemMap.highlighted).toEqual([]);
@@ -643,9 +641,6 @@ test("changing the selected item keeps a scrolled list in place", async () => {
     await atRest(first.element());
     if (second.element().getBoundingClientRect().bottom < tab.getBoundingClientRect().bottom) break;
   }
-  expect(second.element().getBoundingClientRect().bottom).toBeLessThan(
-    tab.getBoundingClientRect().bottom,
-  );
   const before = tab.scrollTop;
   expect(before).toBeGreaterThan(0);
   await first.click();

@@ -165,6 +165,19 @@ test("returning from a quest restores the journal row and scroll", async () => {
   expect(questScrollArea().scrollTop).toBe(top);
 });
 
+test("clicking the last objective scrolls the journal and pushes its map location", async () => {
+  await page.viewport(1920, 1080);
+  serveLongQuest();
+  await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
+  const last = panel().getByRole("button", { name: "Read notice 29." });
+  await expect.element(last).toBeInTheDocument();
+  const area = questScrollArea();
+  expect(area.scrollTop).toBe(0);
+  await expectObjectivePush(() => last.click(), "60", "-60");
+  expect(area.scrollTop).toBeGreaterThan(0);
+  expect(panel().element().scrollTop).toBe(0);
+});
+
 test("translating a long quest detail keeps the journal scrolled", async () => {
   await page.viewport(1280, 440);
   serveLongQuest();

@@ -345,10 +345,14 @@ test.each([true, false])(
     const router = await visit(room + "&" + (reverse ? fields.toReversed() : fields).join("&"));
     await expect.poll(() => param("start")).toBeNull();
     const atArrival = [param("sel"), param("start"), param("item"), param("items")];
+    // The selection can still move the camera after the router has normalised the URL.
+    await expect.element(card()).toBeVisible();
+    await settled();
     const before = param("x");
     map().element().focus();
     await userEvent.keyboard("{ArrowRight}");
     await expect.poll(() => param("x")).not.toBe(before);
+    await settled();
     const view = await copy(en.share.view);
     expect([atArrival, historyIndex() - initial, Object.fromEntries(view)]).toEqual([
       [CROSSING, null, "9000702", null],

@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright" />
 import { beforeEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
@@ -23,6 +23,22 @@ test("a container shows every group without a disclosure", async () => {
   expect(
     document.querySelector("[data-details] button[aria-expanded]:not([aria-label])"),
   ).toBeNull();
+});
+
+test("hovering the far end of a loot row opens its item and leaving closes it", async () => {
+  await render(card(500));
+  const name = "Fixture Item 3";
+  const row = page.getByRole("button", {
+    name: en.catalog.itemIn
+      .replace("{{name}}", name)
+      .replace("{{section}}", en.catalog.rolls.replace("{{number}}", "1")),
+  });
+  const { width, height } = row.element().getBoundingClientRect();
+  await userEvent.hover(row, { position: { x: width - 6, y: height / 2 } });
+  const tip = page.getByRole("dialog", { name });
+  await expect.element(tip.getByText("Alchemy Ingredient")).toBeVisible();
+  await userEvent.hover(page.getByRole("heading", { name: "Barrel, Fixture Tree" }));
+  await expect.element(tip).not.toBeInTheDocument();
 });
 
 // A card of the desktop layout: half the window high until expanded (docs/ui.md section 6.8).
