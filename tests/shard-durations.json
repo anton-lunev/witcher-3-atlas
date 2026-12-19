@@ -19,7 +19,6 @@
   "browser (chromium):tests/items/gear-for-level.browser.test.tsx": 121.9,
   "browser (chromium):tests/items/where-else.browser.test.tsx": 27.8,
   "browser (chromium):tests/map/atlas-map.browser.test.tsx": 8.2,
-  "browser (chromium):tests/map/corpse-pin.browser.test.ts": 0.3,
   "browser (chromium):tests/map/covers.browser.test.ts": 0.1,
   "browser (chromium):tests/map/fast-pin-renderer.browser.test.ts": 1.3,
   "browser (chromium):tests/map/feature-layer.browser.test.tsx": 0.5,

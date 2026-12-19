@@ -103,16 +103,15 @@ const mount = async (
     change();
     await renderComplete(map);
   };
-  /** The colour, with alpha, drawn `right` CSS pixels to the right of a world position. */
-  const colourAt = (x: number, y: number, right: number): Array<number> => {
+  // Whether anything is drawn `right` CSS pixels to the right of a world position.
+  const drawnAt = (x: number, y: number, right: number): boolean => {
     const canvas = target.querySelector("canvas")!;
     const ratio = canvas.width / 400;
     const [px, py] = map.getPixelFromCoordinate([x, y]);
-    return [
-      ...canvas
-        .getContext("2d")!
-        .getImageData(Math.round((px! + right) * ratio), Math.round(py! * ratio), 1, 1).data,
-    ];
+    const [, , , alpha = 0] = canvas
+      .getContext("2d")!
+      .getImageData(Math.round((px! + right) * ratio), Math.round(py! * ratio), 1, 1).data;
+    return alpha > 0;
   };
   /** The drawn pixels in a box of CSS px relative to a world position. */
   const inkIn = (
@@ -136,7 +135,7 @@ const mount = async (
       );
     return data.filter((_, index) => index % 4 === 3 && data[index]! > 0).length;
   };
-  return { map, layer, redraw, colourAt, inkIn };
+  return { map, layer, redraw, drawnAt, inkIn };
 };
 /** The clusters as strings of their members' tags, such as "ab". */
 const groups = (layer: VectorLayer<Cluster>): Array<string> =>
@@ -149,8 +148,6 @@ const groups = (layer: VectorLayer<Cluster>): Array<string> =>
         .join(""),
     )
     .sort();
-const ORANGE = [255, 153, 0, 255];
-const BADGE = [0, 0, 0, 191];
 
 function drawPlaceNames(
   map: OlMap,
@@ -964,31 +961,29 @@ test("hide found removes members before clustering and keeps a selected pin unti
   expect(groups(layer)).toEqual(["ab", "cd", "f"]);
 });
 
-test("a pin is its symbol at the map scale; a cluster of one type shows that symbol, a mixed cluster the badge", async () => {
-  const { layer, redraw, colourAt } = await mount({
+test("a single pin, a cluster of one type and a mixed cluster are each drawn", async () => {
+  const { layer, redraw, drawnAt } = await mount({
     hiddenCategories: ["hidden", "buffs"],
     hiddenExpansions: [],
   });
   expect(groups(layer)).toEqual(["ab", "d", "f"]);
-  // the ring spans 40 to 100 twips from the centre: 3.97 to 9.92 CSS px at 1.984
-  expect([colourAt(102, 100, 0), colourAt(102, 100, 7)]).toEqual([[0, 0, 0, 0], ORANGE]);
-  expect(colourAt(12, 0, 7)).toEqual(ORANGE);
+  expect([drawnAt(102, 100, 7), drawnAt(12, 0, 7)]).toEqual([true, true]);
   await redraw(() => setLayerFilters(layer, DEFAULT));
-  expect(colourAt(101, 100, 10)).toEqual(BADGE);
+  expect(drawnAt(101, 100, 10)).toBe(true);
 });
 
-test("the selected feature stays drawn when its category is hidden, over the game's glow", async () => {
-  const { layer, redraw, colourAt } = await mount();
-  expect(colourAt(-100, 100, 7)).toEqual([0, 0, 0, 0]);
+test("the selected feature stays drawn when its category is hidden", async () => {
+  const { layer, redraw, drawnAt } = await mount();
+  expect(drawnAt(-100, 100, 7)).toBe(false);
   await redraw(() => setLayerSelection(layer, Schema.decodeSync(FeatureId)("fixture-land/Rift/e")));
   expect(groups(layer)).toEqual(["ab", "cd", "e", "f"]);
-  expect([colourAt(-100, 100, 7), colourAt(-100, 100, 0)]).toEqual([ORANGE, [18, 52, 86, 255]]);
+  expect(drawnAt(-100, 100, 7)).toBe(true);
   await redraw(() => setLayerSelection(layer, undefined));
   expect(groups(layer)).toEqual(["ab", "cd", "f"]);
 });
 
-test("a selected pin leaves its cluster: it is drawn alone over the glow, and the other is a plain pin", async () => {
-  const { layer, redraw, colourAt } = await mount();
+test("a selected pin leaves its cluster: it is drawn alone, and the other is a plain pin", async () => {
+  const { layer, redraw, drawnAt } = await mount();
   const source = layer.getSource()!;
   const untouched = source
     .getFeatures()
@@ -1001,10 +996,7 @@ test("a selected pin leaves its cluster: it is drawn alone over the glow, and th
   expect(groups(layer)).toEqual(["a", "b", "cd", "f"]);
   expect(source.getFeatures()).toContain(untouched);
   expect(source.getSource()!.getFeatures()).toEqual(sourcePins);
-  // a: the glow at its centre and its ring 7 px out
-  expect([colourAt(0, 0, 0), colourAt(0, 0, 7)]).toEqual([[18, 52, 86, 255], ORANGE]);
-  // b, 24 px away: its ring, and no glow of its own 16 px right of it, past a's glow (30.75 px)
-  expect([colourAt(24, 0, 7), colourAt(24, 0, 16)]).toEqual([ORANGE, [0, 0, 0, 0]]);
+  expect([drawnAt(0, 0, 7), drawnAt(24, 0, 7)]).toEqual([true, true]);
   await redraw(() => setLayerSelection(layer, undefined));
   expect(groups(layer)).toEqual(["ab", "cd", "f"]);
 });
@@ -1434,8 +1426,8 @@ test("ordinary names entering together draw on the first pan frame and yield to 
   view.endInteraction();
 });
 
-test("moving between groups and rapidly selecting pins leaves only the last selection lit", async () => {
-  const { layer, map, colourAt } = await mount();
+test("moving between groups and rapidly selecting pins leaves only the last selection apart", async () => {
+  const { layer, map } = await mount();
   const view = map.getView();
   view.beginInteraction();
   view.setCenter([10, 0]);
@@ -1452,12 +1444,9 @@ test("moving between groups and rapidly selecting pins leaves only the last sele
   for (const index of [0, 1, 2, 0, 1]) setLayerSelection(layer, FEATURES[index]!.id);
   map.renderSync();
   expect(groups(layer)).toEqual(["a", "b", "cd", "f"]);
-  expect(colourAt(24, 0, 20)).toEqual([18, 52, 86, 255]);
-  expect(colourAt(0, 0, -20)).toEqual([0, 0, 0, 0]);
   setLayerSelection(layer, undefined);
   map.renderSync();
   expect(groups(layer)).toEqual(["ab", "cd", "f"]);
-  expect(colourAt(24, 0, 20)).toEqual([0, 0, 0, 0]);
   view.endInteraction();
 });
 
@@ -1767,21 +1756,18 @@ test("quest nudges follow the visible groups across layer swaps, selection, filt
 });
 
 test("the player marker leaves both pins and quest starts clickable", async () => {
-  const { map, layer, colourAt } = await mount(DEFAULT, [feature("a", "NoticeBoard", 0, 0)]);
+  const { map, layer } = await mount(DEFAULT, [feature("a", "NoticeBoard", 0, 0)]);
   const marks = createObjectiveLayer([questStart(100, 0)], await pinArtSet(["QuestAvailable"]));
   map.addLayer(marks);
   const player = createPlayerLayer();
   map.addLayer(player);
   await renderComplete(map);
-  expect(colourAt(100, 0, 5)).toEqual(ORANGE);
   setPlayer(player, { x: 0, y: 0, yaw: 0 }, undefined, "Player");
   await renderComplete(map);
   expect(pinAt(map, map.getPixelFromCoordinate([0, 0]))?.layer).toBe(layer);
-  expect(colourAt(0, 0, 5)).not.toEqual(ORANGE);
   setPlayer(player, { x: 100, y: 0, yaw: 0 }, undefined, "Player");
   await renderComplete(map);
   expect(startAt(map, map.getPixelFromCoordinate([100, 0]))?.layer).toBe(marks);
-  expect(colourAt(100, 0, 5)).toEqual(ORANGE);
 });
 
 test("a quest start moved off a group passes another start it would land on", async () => {

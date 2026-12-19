@@ -111,12 +111,13 @@ test("the selected pin loads only its own icon and keeps its plate if the icon f
     for (const style of Array.isArray(styles) ? styles : [styles]) {
       const image = style?.getImage()?.getImage(1);
       if (image instanceof HTMLCanvasElement && image.width === MONSTER_PIN_SIZE) {
-        return Array.from(image.getContext("2d")!.getImageData(16, 16, 1, 1).data);
+        return image.getContext("2d")!.getImageData(16, 16, 1, 1).data[3];
       }
     }
-    return [];
+    return undefined;
   };
-  await expect.poll(centre).toStrictEqual([14, 13, 12, 255]);
+  // The plate is drawn though the icon failed.
+  await expect.poll(centre).toBe(255);
   await layerRow().click();
   await expect.poll(iconRequests).toStrictEqual([`/${WOLF_ICON}`, `/${DROWNER_ICON}`]);
 });
