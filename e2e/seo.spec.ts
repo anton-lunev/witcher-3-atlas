@@ -65,9 +65,7 @@ test("a region's guide is a tab of the left panel, and its entries open over the
 }) => {
   const errors = watchErrors(page);
   await page.goto("/fixture-land?x=120&y=-40&res=1");
-  await expect(page).toHaveTitle(
-    fill(en.app.titlePart, { part: "Fixture Land map", rest: en.app.title }),
-  );
+  await expect(page).toHaveTitle(fill(en.seo.region.title, { region: "Fixture Land" }));
   await page.getByRole("tab", { name: en.seo.guide.tab }).click();
   const guide = page.getByRole("heading", { name: "Fixture Land map", level: 2 });
   await expect(guide).toBeVisible();

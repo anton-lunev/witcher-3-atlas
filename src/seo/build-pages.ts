@@ -55,13 +55,40 @@ const name = (strings: StringsFile, id: StringId | undefined): string | undefine
 const sortNames = (names: Iterable<string>, lang: Locale): Array<string> =>
   [...new Set(names)].toSorted((a, b) => a.localeCompare(b, lang));
 
-// The game's names for a region, as a list: "Novigrad and Velen – No Man's Land" (owner decision,
-// 2026-12-11).
+// The names people search for (SEO plan, owner decision 3, 2026-12-18): "Velen and Novigrad",
+// not the game's "Novigrad and Velen – No Man's Land", which the map itself keeps. Literal keys, so
+// the translation checks see each one used.
+function searchName(t: TFunction, id: string): string | undefined {
+  switch (id) {
+    case "velen-novigrad":
+      return t("seo.regionName.velen-novigrad");
+    case "skellige":
+      return t("seo.regionName.skellige");
+    case "toussaint":
+      return t("seo.regionName.toussaint");
+    case "white-orchard":
+      return t("seo.regionName.white-orchard");
+    case "kaer-morhen":
+      return t("seo.regionName.kaer-morhen");
+    case "island-of-mist":
+      return t("seo.regionName.island-of-mist");
+    case "spiral":
+      return t("seo.regionName.spiral");
+    case "vizima":
+      return t("seo.regionName.vizima");
+    default:
+      return undefined;
+  }
+}
+
+// A region a later build adds has no search name yet: the game's names, as a list.
 function seoRegionName(
   region: AtlasEntry["regions"][number],
   strings: StringsFile,
   lang: Locale,
 ): string {
+  const short = searchName(i18next.getFixedT(lang), region.id);
+  if (short !== undefined) return short;
   const names = region.nameStringIds.flatMap((id) => name(strings, id) ?? []);
   return names.length === 0
     ? region.id
@@ -153,9 +180,9 @@ function hubPage(
   heading: string,
   description: string,
   body?: Omit<PageBody, "breadcrumbs">,
+  title = titled(lang, heading),
 ): SeoPage {
   const path = localePath(lang, route, inputs.site);
-  const title = titled(lang, heading);
   const breadcrumbs = [homeCrumb(inputs, lang), { href: path, text: body?.heading ?? title }];
   const jsonLd: Array<Record<string, unknown>> = [webPage(inputs, lang, title, path)];
   if (route !== "/") jsonLd.push(breadcrumbLd(inputs.origin, breadcrumbs));
@@ -389,6 +416,7 @@ export function regionPage(inputs: SeoInputs, id: RegionId, lang: Locale): SeoPa
       ],
       sections,
     },
+    t("seo.region.title", { region: regionTitle }),
   );
 }
 

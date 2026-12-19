@@ -1195,7 +1195,8 @@
       "intro": "Every signpost, treasure, merchant, monster and quest start in {{region}}, read from The Witcher 3: Wild Hunt's own game files. Open the map to filter pins, follow quests and mark what you have found.",
       "places": "Places in {{region}}",
       "quests": "Quests that start in {{region}}",
-      "monsters": "Monsters of {{region}}"
+      "monsters": "Monsters of {{region}}",
+      "title": "{{region}} Map – Witcher 3 Interactive Map"
     },
     "monster": {
       "title": "{{name}} – weaknesses and locations",
@@ -1290,6 +1291,16 @@
     },
     "guide": {
       "tab": "Guide"
+    },
+    "regionName": {
+      "velen-novigrad": "Velen and Novigrad",
+      "skellige": "Skellige",
+      "toussaint": "Toussaint",
+      "white-orchard": "White Orchard",
+      "kaer-morhen": "Kaer Morhen",
+      "island-of-mist": "Isle of Mists",
+      "spiral": "Spiral",
+      "vizima": "Royal Palace in Vizima"
     }
   }
 }

@@ -67,11 +67,9 @@ test("the built app loads the agent only when the SDK can register tools", async
 
 test("the built app opens on the home page", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: en.app.title })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: en.seo.home.heading })).toBeVisible();
   // The home page's own title, as the prerender wrote it (src/seo/build-pages.ts).
-  await expect(page).toHaveTitle(
-    en.app.titlePart.replace("{{part}}", en.seo.home.title).replace("{{rest}}", en.app.title),
-  );
+  await expect(page).toHaveTitle(en.seo.home.title);
 });
 
 test("a deep link to /about survives a reload and Back returns home", async ({ page }) => {

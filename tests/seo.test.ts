@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { homePage, indexPage, itemPage, monsterPage } from "../src/seo/build-pages.ts";
+import { Schema } from "effect";
+import { RegionId } from "../src/data/schema.ts";
+import { homePage, indexPage, itemPage, monsterPage, regionPage } from "../src/seo/build-pages.ts";
 import {
   entityPages,
   entryRenderer,
@@ -506,6 +508,26 @@ describe("prerendered pages", () => {
       .filter((word) => /\p{L}/u.test(word));
     // One fixture region; the real eight bring it to 300–600 words.
     expect(words.length).toBeGreaterThan(200);
+  });
+
+  test("region titles and headings use the names people search for", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const velen = Schema.decodeSync(RegionId)("velen-novigrad");
+    const renamed = {
+      ...inputs,
+      entry: { ...inputs.entry, regions: inputs.entry.regions.map((r) => ({ ...r, id: velen })) },
+      search: { ...inputs.search, regions: inputs.search.regions.map(() => velen) },
+    };
+    const english = regionPage(renamed, velen, "en");
+    expect(english.head.title).toBe("Velen and Novigrad Map – Witcher 3 Interactive Map");
+    expect(english.body?.heading).toBe("Velen and Novigrad map");
+    const russian = regionPage(renamed, velen, "ru");
+    expect(russian.head.title).toBe("Велен и Новиград: карта – интерактивная карта Ведьмак 3");
+    expect(russian.body?.heading).toBe("Велен и Новиград: карта");
+    // A region without a search name keeps the game's name.
+    const fixture = regionPage(inputs, inputs.entry.regions[0]!.id, "en");
+    expect(fixture.body?.heading).toBe("Fixture Land map");
+    expect(fixture.head.title).toBe("Fixture Land Map – Witcher 3 Interactive Map");
   });
 
   test("item and monster metadata match the dialog names and map counts", async () => {
