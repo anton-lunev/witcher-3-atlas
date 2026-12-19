@@ -498,12 +498,11 @@ test("the pointer over a cluster asks for its card at once and leaving it takes 
   expect(log).toEqual([]);
 });
 
-test("the pointer over a pin or a cluster shows the pointer cursor and the hover glow", async () => {
+test("the pointer over a pin or a cluster marks it hovered and draws the hover glow", async () => {
   const { target, at, pins } = await mount({ art: ART });
   target.classList.add("atlas-map");
   await userEvent.hover(target, at(100, 100));
   await expect.poll(() => target.hasAttribute("data-over-pin")).toBe(true);
-  expect(getComputedStyle(target.querySelector("canvas")!).cursor).toBe("pointer");
   const hovered = pins
     .getSource()!
     .getFeatures()

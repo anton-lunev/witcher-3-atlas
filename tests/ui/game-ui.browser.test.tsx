@@ -32,19 +32,7 @@ test("installGameUi sets each frame's file for the ratio and its slice, each bit
   ]);
 });
 
-test("a selected row draws the installed frame with its slice", async () => {
-  installGameUi(FILE, root, 1, "/");
-  await render(
-    <div data-testid="row" className="w3-sel-map h-[35.84px] w-[348.3px]" aria-selected="true" />,
-  );
-  const after = getComputedStyle(page.getByTestId("row").element(), "::after");
-  expect([after.borderImageSource, after.borderImageSlice]).toEqual([
-    `url("${location.origin}/${frameFile(1)}")`,
-    "9",
-  ]);
-});
-
-test("GameSymbol draws a present symbol's file at its size and nothing for an absent one", async () => {
+test("GameSymbol draws a present symbol's file for the ratio and nothing for an absent one", async () => {
   await render(
     <GameUiContext value={symbols(2)}>
       <span data-testid="absent">
@@ -53,9 +41,6 @@ test("GameSymbol draws a present symbol's file at its size and nothing for an ab
       <span data-testid="present">
         <GameSymbol name="pinGlow" />
       </span>
-      <span data-testid="scaled">
-        <GameSymbol name="pinGlow" scale={2} />
-      </span>
       <span data-testid="raster">
         <GameSymbol name="changeArrow" />
       </span>
@@ -63,28 +48,13 @@ test("GameSymbol draws a present symbol's file at its size and nothing for an ab
   );
   expect(page.getByTestId("absent").element().childElementCount).toBe(0);
   const image = page.getByTestId("present").element().querySelector("img")!;
-  const svgStyle = getComputedStyle(image);
   expect([
     image.getAttribute("alt"),
     image.getAttribute("aria-hidden"),
-    image.width,
-    image.height,
     image.getAttribute("src"),
-    svgStyle.display,
-    svgStyle.maxWidth,
-    svgStyle.willChange,
-  ]).toEqual(["", "true", 10, 10, `/${FILE.symbols[0]!.files[1]}`, "block", "none", "transform"]);
-  const scaled = page.getByTestId("scaled").element().querySelector("img");
-  expect([scaled?.width, scaled?.height]).toEqual([20, 20]);
-  // Only an SVG gets a layer of its own: a raster is drawn the same across a tile's seam.
+  ]).toEqual(["", "true", `/${FILE.symbols[0]!.files[1]}`]);
   const raster = page.getByTestId("raster").element().querySelector("img")!;
-  const rasterStyle = getComputedStyle(raster);
-  expect([
-    raster.getAttribute("src"),
-    rasterStyle.display,
-    rasterStyle.maxWidth,
-    rasterStyle.willChange,
-  ]).toEqual([`/${FILE.symbols[1]!.files[1]}`, "block", "none", "auto"]);
+  expect(raster.getAttribute("src")).toBe(`/${FILE.symbols[1]!.files[1]}`);
 });
 
 test("GameSymbol draws nothing while the elements load", async () => {

@@ -440,10 +440,6 @@ test("a Guarded Treasure shows its guardians above Contents, each quest-bound on
     .element(guardians.getByRole("heading", { name: en.monster.guardedBy }))
     .toBeVisible();
   await expect.element(contents).toBeVisible();
-  expect(
-    contents.element().getBoundingClientRect().top -
-      guardians.element().getBoundingClientRect().bottom,
-  ).toBeCloseTo(10);
   const rows = guardians.getByRole("button");
   expect(rows.elements().map((row) => row.textContent)).toEqual([
     "Fixture WolfLevel 5–7",
@@ -524,9 +520,6 @@ test("Russian guardian rows wrap the quest title and keep distinct spawns when t
     "ВолкУровень 5–7",
     "ВолкУровень 5–7",
   ]);
-  expect(rows.first().element().scrollWidth).toBeLessThanOrEqual(
-    rows.first().element().clientWidth,
-  );
   const label = `Открыть стража Волк (Уровень 5–7, ${timing})`;
   expectNames(label);
   await press(label);

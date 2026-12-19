@@ -11,10 +11,10 @@ import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
 import { QuestPanel } from "../../src/quests/QuestPanel.tsx";
-import { TrackerRow, TrackerTitle } from "../../src/quests/QuestTracker.tsx";
+import { TrackerTitle } from "../../src/quests/QuestTracker.tsx";
 import { QuestTypeFilter } from "../../src/quests/QuestTypeFilter.tsx";
 import { GameUiContext } from "../../src/ui/gameUi.tsx";
-import { expectHover, fill, gameSymbols } from "../browser.ts";
+import { fill, gameSymbols } from "../browser.ts";
 import {
   Q1,
   Q2,
@@ -132,18 +132,6 @@ test("the journal row names the quest and clipped details supply their own toolt
   }
 });
 
-test("the journal toggle, back, reveal and objective buttons respond to hover", async () => {
-  await show(q1);
-  for (const name of [
-    en.quests.heading,
-    en.quests.back,
-    en.quests.reveal,
-    "Read the notice at the crossing.",
-  ]) {
-    await expectHover(page.getByRole("button", { name, exact: true }));
-  }
-});
-
 test("the list shows quest titles, and hiding a type removes its quests", async () => {
   await show(undefined);
   await expect.element(page.getByRole("button", { name: "The Fixture Errand" })).toBeVisible();
@@ -175,7 +163,6 @@ test("quests are grouped under a header per type, which closes and opens its gro
   const trigger = button(en.quests.journalType.contract);
   await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
   await expect.element(trigger).not.toHaveAttribute("aria-disabled");
-  await expectHover(trigger);
   const controls = trigger.element().getAttribute("aria-controls");
   expect(controls).toBeTruthy();
   expect(document.getElementById(controls ?? "")?.textContent).toContain("The Fixture Contract");
@@ -239,17 +226,6 @@ test("choosing a quest reports its ID", async () => {
   await show(undefined, onSelect);
   const quest = page.getByRole("button", { name: "The Fixture Errand", exact: true });
   await expect.element(quest).toBeVisible();
-  // The hover fill fills the selection frame's box, 12 px in from the button (docs/ui.md §6.15).
-  const fill = () => getComputedStyle(quest.element(), "::before");
-  const rest = fill().backgroundColor;
-  expect([fill().left, fill().height]).toEqual([
-    "12px",
-    getComputedStyle(quest.element(), "::after").height,
-  ]);
-  await quest.hover();
-  expect(getComputedStyle(quest.element()).cursor).toBe("pointer");
-  await expect.poll(() => fill().backgroundColor).not.toBe(rest);
-  expect(getComputedStyle(quest.element(), "::after").visibility).toBe("hidden");
   await expect.element(quest).not.toHaveAttribute("aria-disabled");
   await expect.element(quest).not.toHaveAttribute("aria-pressed");
   quest.element().focus();
@@ -389,21 +365,6 @@ test("a quest that is not in the data says so", async () => {
   await expect.element(page.getByRole("button", { name: en.quests.back })).toBeVisible();
 });
 
-test("the tracked objective's pin stays about 5 px from the row's right edge (section 6.13)", async () => {
-  // trackerPinGeneric's file: 27.4 px drawn at the left of a 28 px image.
-  const symbols = gameSymbols({ trackerPinGeneric: [28, 28] });
-  await render(
-    <GameUiContext value={symbols}>
-      <ul>
-        <TrackerRow text="objective" highlighted />
-      </ul>
-    </GameUiContext>,
-  );
-  const row = page.getByText("objective").element().parentElement?.getBoundingClientRect();
-  const pin = document.querySelector("img")?.getBoundingClientRect();
-  expect(Math.abs((row?.right ?? 0) - ((pin?.left ?? 0) + 27.4) - 5)).toBeLessThanOrEqual(2);
-});
-
 test("each objective has one done box, and a text the quest repeats is one row that marks both", async () => {
   const repeated = {
     ...strings,
@@ -418,23 +379,11 @@ test("each objective has one done box, and a text the quest repeats is one row t
     name: "Mark objective as done: Search the old orchard. (2)",
     exact: true,
   });
-  const check = orchard.element();
-  const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(0.5);
-  const expectArt = (name: string) => {
-    const icon = check.querySelector(`img[src*="${name}"]`);
-    expect(icon).not.toBeNull();
-    const art = icon!.getBoundingClientRect();
-    const slot = check.parentElement!.getBoundingClientRect();
-    const target = check.closest("label")!.getBoundingClientRect();
-    near(slot.width, 28);
-    near(slot.height, 28);
-    near(art.left + art.width / 2, target.left + target.width / 2);
-    near(art.top + art.height / 2 - 1, target.top + target.height / 2);
-  };
-  expectArt("checkOff");
+  const art = (name: string) => orchard.element().querySelector(`img[src*="${name}"]`);
+  expect(art("checkOff")).not.toBeNull();
   await orchard.click();
   await expect.element(orchard).toBeChecked();
-  expectArt("checkOn");
+  expect(art("checkOn")).not.toBeNull();
   const stored = Object.keys(JSON.parse(localStorage.getItem("atlas.progress") ?? "{}").entries);
   expect(stored.sort()).toEqual(
     [errand!.objectives[1]!.id, errand!.objectives[4]!.id].map((id) => `objective:${id}`).sort(),

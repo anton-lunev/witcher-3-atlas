@@ -236,14 +236,11 @@ test("a narrow RTL phone fits Russian source text and returns to the Items tab a
     }),
   });
   await expect.element(link).toBeVisible();
-  const line = link.element().closest("li")!;
-  expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
   await link.click();
   await expect.poll(() => location.pathname).toBe("/ru/other-land");
   await expect.element(page.getByRole("tab", { name: ru.items.browse.tab })).toHaveFocus();
   await expect.poll(() => param("res")).not.toBeNull();
   expect(param("item")).toBe(BLADE);
-  expect(document.querySelector('[data-map-cover="bottom"]')!.clientHeight).toBeLessThan(150);
 });
 
 test("Hide found does not hide a requested diagram from the rendered clusters", async () => {

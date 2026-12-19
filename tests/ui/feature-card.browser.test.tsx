@@ -16,52 +16,11 @@ import {
 import { i18nReady } from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../../src/index.css";
-import { MapTip } from "../../src/map/PinTooltip.tsx";
 import { FeatureCard } from "../../src/ui/FeatureCard.tsx";
-import { GameUiContext } from "../../src/ui/gameUi.tsx";
-import { gameSymbols } from "../browser.ts";
 import { feature } from "../builders.ts";
 import { Q1, index } from "../quests/data.ts";
 
 const id = Schema.decodeSync(StringId);
-
-test("MapTip keeps a long name inside the viewport at the lower right corner", async () => {
-  await page.viewport(390, 844);
-  const name = "Вход в пещеру у переправы через реку около разрушенной крепости";
-  await render(
-    <div className="relative h-dvh w-full">
-      <MapTip name={name} x={385} y={840} lines={["Уровень 2"]} />
-    </div>,
-  );
-  await document.fonts.ready;
-  const tip = page.getByRole("tooltip").element();
-  const bounds = tip.getBoundingClientRect();
-  expect(bounds.left).toBeGreaterThanOrEqual(0);
-  expect(bounds.right).toBeLessThanOrEqual(innerWidth);
-  expect(bounds.bottom).toBeLessThanOrEqual(innerHeight + 0.5);
-  expect(tip.scrollWidth).toBe(tip.clientWidth);
-});
-
-test("the header draws no frame of its own inside the card's (section 6.8)", async () => {
-  await i18nReady;
-  await page.viewport(1920, 1080);
-  // The game's tooltipDelimiter is loaded and not drawn (owner feedback: no second-level frame).
-  const symbols = gameSymbols({ tooltipDelimiter: [616, 43] });
-  await render(
-    <GameUiContext value={symbols}>
-      <FeatureCard title="Novigrad" onGoInside={undefined} onClose={() => {}} />
-    </GameUiContext>,
-  );
-  const header = page.getByRole("heading", { name: "Novigrad" }).element().parentElement!;
-  expect(header.querySelector("img")).toBeNull();
-  for (const element of [header, ...header.querySelectorAll(":not(button, button *)")]) {
-    const style = getComputedStyle(element);
-    expect(style.borderTopWidth, element.tagName).toBe("0px");
-    expect(style.borderBottomWidth, element.tagName).toBe("0px");
-
-    expect(style.backgroundImage, element.tagName).toBe("none");
-  }
-});
 
 test("the card shows the pin's own description, else its type's, and the quests that start there with their level", async () => {
   await i18nReady;

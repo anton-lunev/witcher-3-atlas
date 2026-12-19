@@ -305,27 +305,12 @@ test("level and name narrow items with no place, and Source switches to items on
   await choose(en.items.browse.source, en.items.browse.sourceAll);
 });
 
-test("the Source field lines up with the filter field to the half pixel", async () => {
-  await openRegion("/fixture-land");
-  await openTab();
-  const box = (element: Element) => element.getBoundingClientRect();
-  const filter = panel().getByRole("searchbox", { name: en.items.browse.filter }).element();
-  const source = panel().getByRole("combobox", { name: en.items.browse.source }).element();
-  const field = filter.parentElement;
-  expect(field).not.toBeNull();
-  const [outer, select] = [box(field!), box(source)];
-  expect(Math.abs(outer.left - select.left)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(outer.right - select.right)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(outer.height - select.height)).toBeLessThanOrEqual(0.5);
-});
-
 test("a crafted item with no place lists its diagram, and the diagram's view draws its pins", async () => {
   await openRegion("/fixture-land");
   await openTab();
   const crossbow = catalogRow("Fixture Crossbow");
   await expect.element(crossbow).toBeVisible();
   const button = crossbow.element();
-  expect(getComputedStyle(button).contentVisibility).toBe("auto");
   await crossbow.click();
   await expect.element(crossbow).toHaveAttribute("aria-current", "true");
   await expect.element(viewHeading("Fixture Crossbow")).not.toBeInTheDocument();

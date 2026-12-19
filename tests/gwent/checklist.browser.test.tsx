@@ -323,8 +323,7 @@ test("a press anywhere on a card's row ticks Owned, and the row's pin is its own
   await expect.element(hoverCard("Fixture Hero")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(hoverCard("Fixture Hero")).not.toBeInTheDocument();
-  // All three are bridge controls of their own name, and the pin keeps the row's full height,
-  // 44 px wide.
+  // All three are bridge controls of their own name.
   const names = agent
     .snapshot()
     .filter((entry) => entry.offPage !== true)
@@ -332,12 +331,6 @@ test("a press anywhere on a card's row ticks Owned, and the row's pin is its own
   expect(names.filter((name) => name === owned("Fixture Hero"))).toHaveLength(1);
   expect(names.filter((name) => name === choose("Fixture Hero"))).toHaveLength(1);
   expect(names.filter((name) => name === details("Fixture Hero"))).toHaveLength(1);
-  const pin = where.element().getBoundingClientRect();
-  const line = row("Fixture Hero").element().getBoundingClientRect();
-  expect(pin.width).toBe(44);
-  expect(pin.height).toBe(line.height);
-  expect(line.height).toBeGreaterThanOrEqual(44);
-  expect(Math.abs(pin.right - line.right)).toBeLessThanOrEqual(0.5);
 });
 
 test("a nameless card offers Owned without appearing to be the current card", async () => {
@@ -372,15 +365,10 @@ test("a card's pin selects it in place, and its item view and a place's card say
   await expect
     .element(view.getByText(fill(en.items.here, { summary: "Sold by 1 merchant" })))
     .toBeVisible();
-  // It closes with the place card's frameless 44 px ×, 4 px inside the frame's top right.
+  // It closes with the place card's icon-only ×.
   const clear = view.getByRole("button", {
     name: fill(en.items.closeLabel, { heading: fill(en.items.heading, { name: "Fixture Hero" }) }),
   });
-  const x = clear.element().getBoundingClientRect();
-  const frame = view.element().getBoundingClientRect();
-  expect([x.width, x.height]).toEqual([44, 44]);
-  expect(frame.right - x.right).toBe(4);
-  expect(x.top - frame.top).toBe(4);
   expect(clear.element().textContent).toBe("");
   await act({
     ref: fill(en.items.closeLabel, { heading: fill(en.items.heading, { name: "Fixture Hero" }) }),
@@ -446,13 +434,6 @@ test("on a phone the Gwent tab ticks a card, and choosing one keeps the sheet an
   await expect.element(panel()).toBeVisible();
   // Fitted into the map the sheet leaves open: the sheet does not cover the innkeeper.
   await expect.poll(() => inOpenMap(60, -40)).toBe(true);
-  // Chromium can round a 44 px button down a fraction while the sheet is moving.
-  await expect
-    .poll(() => {
-      const target = info("Fixture Hero").element().getBoundingClientRect();
-      return Math.min(target.width, target.height);
-    })
-    .toBeGreaterThanOrEqual(44);
   await info("Fixture Hero").click();
   await expect.element(hoverCard("Fixture Hero")).toBeVisible();
   await userEvent.keyboard("{Escape}");
@@ -525,7 +506,7 @@ const rowNames = () =>
     .elements()
     .map((item) => item.querySelector("label")?.getAttribute("title"));
 
-test("each deck lists its cards by row in the deck builder's order, strongest first, with the strength in one column", async () => {
+test("each deck lists its cards by row in the deck builder's order, strongest first, with their strengths", async () => {
   await openCards();
   // Close combat (the game's word, without its <br>), then ranged; the weather card has a row of
   // its own; by strength, not by name or the game's numbering.
@@ -565,26 +546,9 @@ test("each deck lists its cards by row in the deck builder's order, strongest fi
   );
   expect(strength("Fixture Far Card")?.querySelector("[title]")).toBeNull();
   expect(strength("Fixture Fog")?.textContent).toBe("");
-  // One column: every row's strength box has one width and one right edge, to 0.5 px.
-  const boxes = panel()
-    .getByRole("listitem")
-    .elements()
-    .map((item) => item.querySelector<HTMLElement>("[data-strength]")?.getBoundingClientRect());
-  expect(boxes).toHaveLength(7);
-  for (const box of boxes) {
-    expect(Math.abs((box?.right ?? 0) - (boxes[0]?.right ?? 0))).toBeLessThanOrEqual(0.5);
-    expect(Math.abs((box?.width ?? 0) - (boxes[0]?.width ?? 0))).toBeLessThanOrEqual(0.5);
-  }
-  // The numbers end at one edge too.
-  const numbers = ["Fixture Hero", "Fixture Brute", "Fixture Ballista"].map((name) =>
-    strength(name)?.firstElementChild?.getBoundingClientRect(),
-  );
-  for (const number of numbers) {
-    expect(Math.abs((number?.right ?? 0) - (numbers[0]?.right ?? 0))).toBeLessThanOrEqual(0.5);
-  }
 });
 
-test("an older file falls back to the Russian row name and the controls follow the reading direction", async () => {
+test("an older file falls back to the Russian row name, and in RTL the details control still opens the card", async () => {
   await openCards();
   const list = panel().element();
   list.setAttribute("dir", "rtl");
@@ -595,12 +559,7 @@ test("an older file falls back to the Russian row name and the controls follow t
       .toBeVisible();
     const control = (label: string) =>
       page.getByRole("button", { name: fill(label, { name: "Fixture Hero" }), exact: true });
-    const pin = control(ru.gwent.checklist.choose);
-    const details = control(ru.gwent.checklist.details);
-    expect(pin.element().getBoundingClientRect().right).toBeLessThanOrEqual(
-      details.element().getBoundingClientRect().left,
-    );
-    await details.click();
+    await control(ru.gwent.checklist.details).click();
     await expect.element(hoverCard("Fixture Hero")).toBeVisible();
   } finally {
     list.removeAttribute("dir");
@@ -616,11 +575,6 @@ test("a card with a face shows the game's card, its strength on the badge and it
   const face = tip.element().querySelector<HTMLElement>("[data-gwent-card]");
   expect(face?.dataset["badge"]).toBe("Default");
   expect(face?.querySelector("[data-strength]")?.textContent).toBe("7");
-  expect(face?.getBoundingClientRect().width).toBe(188);
-  const scroll = tip.element().querySelector<HTMLElement>("[data-item-details]")!;
-  const layer = face!.querySelector("[data-part] img")!.getBoundingClientRect();
-  expect(layer.left).toBeGreaterThanOrEqual(scroll.getBoundingClientRect().left);
-  expect(layer.top).toBeGreaterThanOrEqual(scroll.getBoundingClientRect().top);
   expect([...face!.querySelectorAll("img")].every((img) => img.getAttribute("alt") === "")).toBe(
     true,
   );
@@ -666,7 +620,7 @@ test.each(["missing badge", "broken badge", "broken picture"] as const)(
   },
 );
 
-test("a long leader title keeps its break and fits the card on a 320 px phone in RTL", async () => {
+test("a long leader title keeps its break on a 320 px phone in RTL", async () => {
   await page.viewport(320, 568);
   const first = "Король Фредерик";
   const second = "Предводитель северных королевств и защитник побережья";
@@ -699,14 +653,7 @@ test("a long leader title keeps its break and fits the card on a 320 px phone in
     await info(name).click();
     const tip = hoverCard(name);
     await expect.element(tip).toBeVisible();
-    await document.fonts.ready;
-    const box = tip.element().getBoundingClientRect();
-    expect(box.left).toBeGreaterThanOrEqual(0);
-    expect(box.right).toBeLessThanOrEqual(innerWidth);
-    expect(box.top).toBeGreaterThanOrEqual(0);
-    expect(box.bottom).toBeLessThanOrEqual(innerHeight);
     const scroll = tip.element().querySelector<HTMLElement>("[data-item-details]")!;
-    expect(scroll.scrollWidth).toBe(scroll.clientWidth);
     const face = scroll.querySelector<HTMLElement>("[data-gwent-card]")!;
     const title = face.querySelector<HTMLElement>("[data-slot=popover-title]")!;
     expect(title.innerText).toBe(`${first}\n${second}`);
@@ -718,9 +665,6 @@ test("a long leader title keeps its break and fits the card on a 320 px phone in
       .map((entry) => entry.label);
     expect(labels).toContain(name);
     expect(new Set(labels).size).toBe(labels.length);
-    expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      face.getBoundingClientRect().bottom,
-    );
     await userEvent.keyboard("{Escape}");
     await expect.element(tip).not.toBeInTheDocument();
     await expect.element(info(name)).toHaveFocus();

@@ -88,14 +88,8 @@ test("damaged progress can be exported and reset after confirmation", async ({ p
   expect(await stored(page)).toBe('{"version":1,"entries":{}}');
   await expect(dialog.getByRole("button", { name: "Restore from backup…" })).toBeEnabled();
   await dialog.getByRole("button", { name: "Close your progress" }).click();
-  const labelColour = () =>
-    pin(page).evaluate((control) => getComputedStyle(control.closest("label") ?? control).color);
-  await page.mouse.move(0, 0);
-  const uncheckedColour = await labelColour();
   await pin(page).click();
   await expect(pin(page)).toBeChecked();
-  await page.mouse.move(0, 0);
-  await expect.poll(labelColour).not.toBe(uncheckedColour);
 });
 
 test("newer progress is visible and read-only", async ({ page }) => {

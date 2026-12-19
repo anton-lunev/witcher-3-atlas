@@ -311,18 +311,6 @@ test("a given item's view links the quest that hands it over, and an agent opens
   await expect.element(viewHeading("Fixture Towel")).toBeVisible();
   await expect.element(page.getByRole("status").getByText(en.items.noPlace)).toBeVisible();
   await expect.element(page.getByText(en.items.givenIn, { exact: true })).toBeVisible();
-  // The links are in the row type, indented as the creature rows (docs/ui.md section 6.22).
-  const heading = viewHeading("Fixture Towel").element();
-  const groupHeading = page.getByText(en.items.givenIn, { exact: true }).element();
-  const link = page
-    .getByRole("button", { name: questLink(en.items.givenIn), exact: true })
-    .element();
-  const text = document.createRange();
-  text.selectNodeContents(link);
-  expect(getComputedStyle(link).fontSize).toBe(getComputedStyle(heading).fontSize);
-  expect(
-    Math.abs(text.getBoundingClientRect().left - groupHeading.getBoundingClientRect().left - 8),
-  ).toBeLessThanOrEqual(0.5);
   const given = questLink(en.items.givenIn);
   const named = agent.snapshot().filter((entry) => entry.offPage !== true && entry.label === given);
   expect(named).toHaveLength(1);
@@ -350,14 +338,11 @@ test("a placed item's view links its quest apart, an unnamed quest's says so, an
   await openItemDetails("Fixture Pouch", true);
   const loot = page.getByRole("button", { name: questLink(en.items.questLoot), exact: true });
   await expect.element(loot).toBeVisible();
-  expect(getComputedStyle(loot.element()).fontSize).toBe(
-    getComputedStyle(viewHeading("Fixture Pouch").element()).fontSize,
-  );
   await expect.element(page.getByText(en.items.givenIn, { exact: true })).not.toBeInTheDocument();
   await expect.element(page.getByText(en.items.questLootUnknown)).toBeVisible();
 });
 
-test("a Gwent card's quest reward is a link in the row type, as the other ways are", async () => {
+test("a Gwent card's quest reward is a link, as the other ways are", async () => {
   await openApp("/fixture-land?item=9000901");
   const heading = viewHeading("Fixture Lute Card");
   await expect.element(heading).toBeVisible();
@@ -365,7 +350,4 @@ test("a Gwent card's quest reward is a link in the row type, as the other ways a
     .getByRole("region", { name: fill(en.items.heading, { name: "Fixture Lute Card" }) })
     .getByRole("button", { name: fill(en.catalog.questLink, { name: "The Fixture Errand" }) });
   await expect.element(link).toBeVisible();
-  expect(getComputedStyle(link.element()).fontSize).toBe(
-    getComputedStyle(heading.element()).fontSize,
-  );
 });

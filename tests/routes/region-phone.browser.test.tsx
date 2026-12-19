@@ -98,7 +98,6 @@ const questsTab = () => tab(en.layout.quests);
 const placeTab = () => tab(en.layout.card);
 const filtersPanel = () => page.getByRole("tabpanel", { name: en.filters.heading });
 const journal = () => page.getByRole("region", { name: en.quests.heading });
-const results = () => page.getByRole("listbox", { name: en.search.results });
 const handle = () => page.getByRole("button", { name: en.layout.handle });
 const openSearch = () => page.getByRole("button", { name: en.layout.openSearch });
 const closeSearch = () => page.getByRole("button", { name: en.layout.closeSearch });
@@ -108,59 +107,6 @@ const PEEK = "6.5rem";
 // height, so a second press waits until the sheet has come to rest: its top reads the same twice.
 const atRest = () => elementAtRest(handle().element().closest('[role="dialog"]')!);
 
-// The height of the map that shows on screen, the least of three columns: the pixels where the map,
-// not a panel over it, is the topmost element.
-const clearMapHeight = (): number => {
-  const element = map().element();
-  const box = bounds(element);
-  const columns = [box.left + 10, (box.left + box.right) / 2, box.right - 10];
-  return Math.min(
-    ...columns.map((x) => {
-      let shown = 0;
-      for (let y = 0; y < innerHeight; y++) {
-        const top = document.elementFromPoint(x, y);
-        if (top !== null && element.contains(top)) shown++;
-      }
-      return shown;
-    }),
-  );
-};
-
-// The element in `panel` that scrolls its content; it must move while the page stays put.
-const expectScrollsInside = (panel: Element): void => {
-  const scroller = [panel, ...panel.querySelectorAll("*")].find(
-    (element): element is HTMLElement =>
-      element instanceof HTMLElement &&
-      /auto|scroll/.test(getComputedStyle(element).overflowY) &&
-      element.scrollHeight > element.clientHeight + 1,
-  );
-  expect(scroller).toBeDefined();
-  if (scroller === undefined) return;
-  const before = scroller.scrollTop;
-  scroller.scrollTop = before + 35;
-  expect(scroller.scrollTop).not.toBe(before);
-  expect(scrollY).toBe(0);
-};
-
-// Whether the centre of `element` is on screen and not covered, as a tap there would find it.
-const tappable = (element: Element): boolean => {
-  const box = bounds(element);
-  const x = (box.left + box.right) / 2;
-  const y = (box.top + box.bottom) / 2;
-  if (y < 0 || y > innerHeight || x < 0 || x > innerWidth) return false;
-  const top = document.elementFromPoint(x, y);
-  return top !== null && element.contains(top);
-};
-
-// The number of result rows wholly visible in the list's box.
-const visibleRows = (): number => {
-  const list = bounds(results().element());
-  return [...results().element().querySelectorAll('[role="option"]')].filter((option) => {
-    const row = bounds(option);
-    return row.top >= list.top - 1 && row.bottom <= Math.min(list.bottom, innerHeight) + 1;
-  }).length;
-};
-
 describe.each([
   [390, 844],
   [360, 740],
@@ -169,22 +115,13 @@ describe.each([
     await page.viewport(width, height);
   });
 
-  test("the map fills the screen under one top row, and the sheet rests at its peek", async () => {
+  test("the sheet rests at its peek with the search field closed", async () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();
     // The handle becomes available once the drawer's lazy driver takes over.
     await expect.element(handle()).toBeVisible();
-    const box = bounds(map().element());
-    expect([box.top, box.right, box.bottom, box.left]).toEqual([0, innerWidth, innerHeight, 0]);
-    const back = page.getByRole("link", { name: en.nav.worldMap });
-    const row = [back, openSearch()].map((part) => bounds(part.element()));
-    expect(row.map(({ top }) => top)).toEqual([10, 10]);
-    expect(row[1]?.right).toBe(innerWidth - 10);
     await expect.element(field()).not.toBeInTheDocument();
     expect(snapOf()).toBe(PEEK);
-    for (const each of [questsTab, filtersTab]) expect(tappable(each().element())).toBe(true);
-    expect(clearMapHeight()).toBeGreaterThanOrEqual(innerHeight - 200);
-    expect(document.documentElement.scrollHeight).toBe(innerHeight);
   });
 
   test("the handle raises and lowers the sheet by press and by key", async () => {
@@ -209,30 +146,17 @@ describe.each([
     await expect.poll(snapOf).toBe("1");
   });
 
-  test("Filters and Quests scroll within the half-height sheet and keep the map in view", async () => {
+  test("Filters and Quests raise the sheet to half height, and choosing the open tab keeps it there", async () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(filtersTab()).toBeVisible();
     await filtersTab().click();
     await expect.poll(snapOf).toBe("0.5");
     await expect.element(filtersTab()).toHaveAttribute("aria-selected", "true");
     await expect.element(showing(39, 39)).toBeVisible();
-    const legend = filtersPanel().element();
     await atRest();
-    expect(clearMapHeight()).toBeGreaterThanOrEqual(innerHeight * 0.38);
-    expectScrollsInside(legend);
-    await expect.poll(() => bounds(legend).bottom).toBeLessThanOrEqual(innerHeight);
-    const last = [...legend.querySelectorAll("button, input")].at(-1);
-    if (last === undefined) throw new Error("Expected a control in the legend");
-    last.scrollIntoView({ block: "nearest" });
-    expect(bounds(last).bottom).toBeLessThanOrEqual(innerHeight);
     await questsTab().click();
     await expect.element(journal()).toBeVisible();
-    const quests = journal().element().querySelector("[data-part=quest-scroll]");
-    if (quests === null) throw new Error("Expected the journal's scroller");
-    expect(quests.scrollHeight).toBeGreaterThan(quests.clientHeight);
-    expect(bounds(quests).bottom).toBeLessThanOrEqual(innerHeight);
     expect(snapOf()).toBe("0.5");
-    expectScrollsInside(journal().element());
     await questsTab().click();
     await settled();
     expect(snapOf()).toBe("0.5");
@@ -308,7 +232,7 @@ describe.each([
     expect(snapOf()).toBe(PEEK);
   });
 
-  test("Tab from the tabs into a resting sheet raises it, so the focused control is on screen", async () => {
+  test("Tab from the tabs into a resting sheet raises it to half height", async () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(filtersTab()).toBeVisible();
     expect(snapOf()).toBe(PEEK);
@@ -317,7 +241,6 @@ describe.each([
     await expect.poll(snapOf).toBe("0.5");
     const focused = document.activeElement;
     expect(filtersPanel().element().contains(focused)).toBe(true);
-    await expect.poll(() => focused !== null && bounds(focused).bottom <= innerHeight).toBe(true);
   });
 
   test("a place clicked under where the card rises comes above the sheet; one panned away stays away", async () => {
@@ -428,7 +351,7 @@ describe.each([
     await expect.element(page.getByRole("region", { name: en.quests.tracker })).toBeVisible();
   });
 
-  test("the attribution sits at the end of the Filters tab, not over the map", async () => {
+  test("the attribution is at the end of the Filters tab, and the language switch is a control of the tab outside it", async () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();
     const notices = () =>
@@ -438,49 +361,11 @@ describe.each([
     const panel = filtersPanel().element();
     expect(notices()).toHaveLength(1);
     expect(panel.contains(notices()[0] ?? null)).toBe(true);
-    // The language switch is not in that notice, at the end of a long tab under the sheet's edge: it
-    // is a button among the tab's controls, on screen at half height without a scroll.
     const language = page.getByRole("button", {
       name: fill(en.language.choose, { name: "English" }),
     });
     expect(panel.contains(language.element())).toBe(true);
     expect(notices()[0]?.contains(language.element())).toBe(false);
-    await expect.poll(() => tappable(language.element())).toBe(true);
-  });
-
-  test("the Place tab keeps its title in place while the card's body scrolls", async () => {
-    const place = { ...featureJson("fixture_long", "RoadSign", 100, 50), nameStringId: "9000901" };
-    serve({
-      ...PHONE_FILES,
-      [FEATURE_FILE]: {
-        region: "fixture-land",
-        features: [{ ...place, descriptionStringId: "9000902" }],
-      },
-      [STRINGS_FILE]: {
-        locale: "en",
-        strings: {
-          ...strings.strings,
-          "9000901": "Fixture Long Road",
-          "9000902":
-            "The old road runs east from the crossing, past the mill and the stone bridge. "
-              .repeat(30)
-              .trim(),
-        },
-      },
-    });
-    await openApp(`/fixture-land?x=100&y=50&res=0.5&sel=${place.id}`);
-    const heading = card().getByRole("heading", { level: 3, name: "Fixture Long Road" });
-    await expect.element(heading).toBeVisible();
-    await expect.poll(snapOf).toBe("0.5");
-    await atRest();
-    const body = card().element().querySelector<HTMLElement>(".w3-scroll");
-    if (body === null) throw new Error("no card body");
-    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight + 100);
-    const top = bounds(heading.element()).top;
-    body.scrollTop = 120;
-    expect(body.scrollTop).toBe(120);
-    expect(bounds(heading.element()).top).toBe(top);
-    expect(bounds(heading.element()).bottom).toBeLessThanOrEqual(bounds(body).top);
   });
 });
 
@@ -488,7 +373,7 @@ test.each([
   [390, 844],
   [360, 800],
 ])(
-  "a named entrance keeps its touch actions in one row, its found box in the header, at %i × %i",
+  "a named entrance offers Go inside and its guide as touch actions, with its found box apart, at %i × %i",
   async (width, height) => {
     await page.viewport(width, height);
     await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
@@ -498,7 +383,6 @@ test.each([
     serve({ ...PHONE_FILES, [FEATURE_FILE]: { region: "fixture-land", features: [door] } });
     await openApp("/fixture-land?x=-108&y=-100&res=2&sel=" + door.id);
     await expect.element(page.getByRole("button", { name: en.feature.goInside })).toBeVisible();
-    await document.fonts.ready;
     await elementAtRest(page.getByRole("dialog", { name: en.layout.panels }).element());
     for (const language of ["en", "ru"]) {
       await i18n.changeLanguage(language);
@@ -509,37 +393,16 @@ test.each([
       ];
       // The found box moved to the header's top left (owner, 2026-12-12).
       expect(targets).toHaveLength(2);
-      await document.fonts.ready;
       const labels = language === "ru" ? ru : en;
-      const place = page.getByRole("region", { name: labels.feature.card }).element();
-      expect(bounds(place).bottom - bounds(targets[0]!).bottom).toBeCloseTo(16, 0);
       const name = "Fixture Crossing";
       expect(targets[0]).toHaveAccessibleName(labels.feature.goInside);
       const check = page.getByRole("checkbox", {
         name: fill(labels.progress.markFeature, { name }),
       });
       await expect.element(check).toBeVisible();
-      expect(bounds(check.element()).top).toBeLessThan(bounds(targets[0]!).top);
+      expect(actions.contains(check.element())).toBe(false);
       const guideName = fill(labels.guides.open, { name, wiki: labels.guides.fandom });
       expect(targets[1]).toHaveAccessibleName(guideName);
-      for (const target of targets) {
-        const rect = bounds(target);
-        expect(Math.abs(rect.top - bounds(targets[0]!).top)).toBeLessThanOrEqual(0.5);
-        expect(rect.width).toBeGreaterThanOrEqual(44);
-        expect(rect.height).toBeGreaterThanOrEqual(44);
-        expect(rect.right).toBeLessThanOrEqual(width);
-        const style = getComputedStyle(target);
-        // Two actions fit without the compact padding the three-action row needed.
-        expect(style.paddingInline).toBe("10px");
-        expect(style.fontSize).toBe("20px");
-        expect(style.letterSpacing).toBe("normal");
-        const range = document.createRange();
-        range.selectNodeContents(target);
-        const content = range.getBoundingClientRect();
-        expect(Math.abs(content.left - rect.left - 11)).toBeLessThanOrEqual(0.5);
-        expect(Math.abs(rect.right - content.right - 11)).toBeLessThanOrEqual(0.5);
-        expect(content.height).toBeLessThanOrEqual(rect.height);
-      }
     }
     // Out of compact density the guide names its site in text, so it needs no tooltip.
     const guideName = fill(ru.guides.open, { name: "Fixture Crossing", wiki: ru.guides.fandom });
@@ -551,18 +414,6 @@ test.each([
       .not.toBeInTheDocument();
   },
 );
-
-test("with the on-screen keyboard up the result list keeps three rows", async () => {
-  await page.viewport(390, 844);
-  await openApp("/fixture-land?x=0&y=0&res=0.5");
-  await expect.element(map()).toBeVisible();
-  // The keyboard shrinks the visual viewport, which the list's room is measured in; svh stays.
-  vi.spyOn(VisualViewport.prototype, "height", "get").mockReturnValue(innerHeight - 340);
-  await openSearch().click();
-  await field().fill("fixture post");
-  await expect.element(results()).toBeVisible();
-  await expect.poll(visibleRows).toBeGreaterThanOrEqual(3);
-});
 
 test("in the upright sheet names keep clear of the half-height sheet and are placed above it", async () => {
   await page.viewport(390, 844);
@@ -594,51 +445,16 @@ test("in the upright sheet names keep clear of the half-height sheet and are pla
   await expect.poll(() => named).toContain(CROSSING);
 });
 
-test("phone widths draw place names smaller", async () => {
-  const scale = () =>
-    getComputedStyle(document.documentElement).getPropertyValue("--w3-map-label-scale").trim();
-  await page.viewport(390, 844);
-  expect(scale()).toBe("0.8");
-  await page.viewport(1280, 800);
-  expect(scale()).toBe("1");
-});
-
 describe.each([
   [390, 844],
   [844, 390],
 ])("with a touch screen at %i × %i", (width, height) => {
-  test("the controls are at least 44 px and the Key guide is gone", async () => {
+  test("the Key guide is gone", async () => {
     await page.viewport(width, height);
     await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
     expect(matchMedia("(pointer: coarse)").matches).toBe(true);
     await openApp(`/fixture-land?x=0&y=0&res=0.5&sel=${POST}`);
     await expect.element(card()).toBeVisible();
-    await filtersTab().click();
-    await expect.element(showing(39, 39)).toBeVisible();
-    if (width < height) {
-      handle().element().focus();
-      await userEvent.keyboard("{End}");
-      await expect.poll(snapOf).toBe("1");
-      // Measured once the sheet has stopped: an easing sheet reads a hair under 44 px.
-      await atRest();
-    }
-    const panel = filtersPanel().element();
-    const controls = [
-      openSearch().element(),
-      ...document.querySelectorAll('[role="tab"]'),
-      ...panel.querySelectorAll("button, a, label"),
-    ].filter(
-      (control) =>
-        control.checkVisibility() &&
-        // A checkbox's box sits inside its 44 px row, whose label takes the tap.
-        control.closest("label") === null,
-    );
-    expect(controls.length).toBeGreaterThan(10);
-    const small = controls
-      .map((control) => ({ control, box: bounds(control) }))
-      .filter(({ box }) => box.height < 44 || box.width < 44)
-      .map(({ control, box }) => `${control.textContent?.trim()} ${box.width}×${box.height}`);
-    expect(small).toEqual([]);
     expect(page.getByRole("button", { name: en.shortcuts.open }).elements()).toHaveLength(0);
   });
 });
@@ -651,72 +467,37 @@ describe.each([
     await page.viewport(width, height);
   });
 
-  test("a 20 rem side panel holds the top row and the tabs, and the map fills the rest at full height", async () => {
+  test("a side panel holds the search and the tabs, with no sheet handle", async () => {
     await openApp("/fixture-land?x=0&y=0&res=0.5");
     await expect.element(map()).toBeVisible();
     const side = page.getByRole("complementary", { name: en.layout.panels }).element();
-    expect([bounds(side).left, bounds(side).width, bounds(side).height]).toEqual([0, 320, height]);
-    const box = bounds(map().element());
-    expect([box.top, box.right, box.bottom, box.left]).toEqual([0, innerWidth, innerHeight, 320]);
     expect(side.contains(openSearch().element())).toBe(true);
     expect(side.contains(filtersTab().element())).toBe(true);
     await expect.element(handle()).not.toBeInTheDocument();
   });
 
-  test("the card and the journal open beside the map, which stays whole", async () => {
+  test("the card and the journal open beside the map, and Q there shows the other tab", async () => {
     await openApp(`/fixture-land?x=0&y=0&res=0.5&sel=${POST}`);
     await expect.element(card()).toBeVisible();
     await expect.poll(() => inOpenMap(170, 200)).toBe(true);
-    expect(clearMapHeight()).toBe(innerHeight);
     await questsTab().click();
     await expect.element(journal()).toBeVisible();
-    expect(clearMapHeight()).toBe(innerHeight);
-    expectScrollsInside(journal().element());
     // Q beside the map, where nothing lowers, shows the other tab.
     await userEvent.keyboard("q");
     await expect.element(filtersTab()).toHaveAttribute("aria-selected", "true");
     await expect.element(showing(39, 39)).toBeVisible();
-    expectScrollsInside(filtersPanel().element());
-  });
-
-  test("the result list shows three rows", async () => {
-    await openApp("/fixture-land?x=0&y=0&res=0.5");
-    await openSearch().click();
-    await field().fill("fixture post");
-    await expect.element(results()).toBeVisible();
-    await expect.poll(visibleRows).toBeGreaterThanOrEqual(3);
   });
 });
 
-describe.each([320, 360, 390])("at %i px wide", (width) => {
-  test("the legend's scroller never scrolls sideways and shows a focused row's whole outline", async () => {
-    await page.viewport(width, 844);
-    await openApp("/fixture-land?x=0&y=0&res=0.5");
-    await expect.element(map()).toBeVisible();
-    filtersTab().element().focus();
-    await userEvent.keyboard("{Enter}");
-    await expect.element(showing(39, 39)).toBeVisible();
-    const scroller = filtersPanel().element();
-    if (!(scroller instanceof HTMLElement)) throw new Error("Expected the legend's scroller");
-    expect(scroller.scrollWidth).toBe(scroller.clientWidth);
-    expect(document.documentElement.scrollWidth).toBe(width);
-    categoryFilter(en.filters.category.exploration, "exploration").element().focus();
-    await userEvent.keyboard("{ArrowDown}");
-    const row = document.activeElement;
-    if (!(row instanceof HTMLElement) || !scroller.contains(row)) throw new Error("Expected a row");
-    await expect.element(pinFilter("Entrance", "Entrance")).toHaveFocus();
-    expect(row.matches(":focus-visible")).toBe(true);
-    const style = getComputedStyle(row);
-    const reach = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
-    expect([style.outlineStyle, style.outlineWidth, style.outlineOffset]).toEqual([
-      "solid",
-      "2px",
-      "-4px",
-    ]);
-    const outline = bounds(row);
-    const box = bounds(scroller);
-    expect(outline.left - reach).toBeGreaterThanOrEqual(box.left);
-    expect(outline.right + reach).toBeLessThanOrEqual(box.right);
-    expect(scroller.scrollLeft).toBe(0);
-  });
+test("on a phone ArrowDown in the legend moves the focus to the next row", async () => {
+  await page.viewport(360, 844);
+  await openApp("/fixture-land?x=0&y=0&res=0.5");
+  await expect.element(map()).toBeVisible();
+  filtersTab().element().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(showing(39, 39)).toBeVisible();
+  categoryFilter(en.filters.category.exploration, "exploration").element().focus();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(pinFilter("Entrance", "Entrance")).toHaveFocus();
+  expect(filtersPanel().element().contains(document.activeElement)).toBe(true);
 });

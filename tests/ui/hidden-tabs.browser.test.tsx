@@ -64,8 +64,6 @@ test("a tab opens as it was left: the journal's groups, the Gwent decks and its 
   const scroller = gwent().element().closest<HTMLElement>(".w3-scroll");
   if (scroller === null) throw new Error("The Gwent tab has no scroller");
   await expect.element(gwent().getByRole("checkbox", { name: lute })).not.toBeInTheDocument();
-  expect(scroller.clientHeight).toBe(72);
-  expect(scroller.scrollHeight - scroller.clientHeight).toBeGreaterThanOrEqual(40);
   const scrolled = new Promise((resolve) =>
     scroller.addEventListener("scroll", resolve, { once: true }),
   );

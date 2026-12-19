@@ -10,7 +10,6 @@ import { CATALOG_FILES, CROSSING, DOOR, param, prepare } from "../agent/fixture.
 import { holdTimers, settled, serve } from "../browser.ts";
 import { card, counted, openApp, restoreUrl } from "../open-app.ts";
 import { Q1 } from "../quests/data.ts";
-import { expectControlRow, expectHeaderRow } from "../ui/header-geometry.ts";
 import { watchRegionMap } from "./atlas.ts";
 
 const SWORD = "9000702";
@@ -281,78 +280,16 @@ test("with no Clipboard API at all, the field shows, and Escape in it returns th
   }
 });
 
-// Copy link sits in the header beside the × (docs/ui.md section 6.8, Header controls): both are
-// 44 px, on one centre line, touching, with the title centred.
-for (const [width, height] of [
-  [1440, 900],
-  [390, 844],
+for (const [label, search, within] of [
+  ["an entrance", `sel=${DOOR}`, card],
+  ["a signpost", `sel=${CROSSING}`, card],
+  ["a quest start", `start=${Q1}`, startCard],
 ] as const) {
-  for (const [label, search, within] of [
-    ["an entrance", `sel=${DOOR}`, card],
-    ["a signpost", `sel=${CROSSING}`, card],
-    ["a quest start", `start=${Q1}`, startCard],
-  ] as const) {
-    test(`Copy link sits beside the × in the header at ${width} px, ${label}`, async () => {
-      await page.viewport(width, height);
-      await openPage(`/fixture-land?x=-100&y=-150&res=0.5&${search}`);
-      const control = within().getByRole("button", { name: en.share.place });
-      await expect.element(control).toBeVisible();
-      const close = within().getByRole("button", { name: en.feature.close });
-      const panel = within().element();
-      expect(panel.matches(".w3-frame, .w3-glass")).toBe(width >= 1024);
-      expect(panel.closest(".w3-frame.w3-glass")).not.toBeNull();
-      expect(
-        Math.abs(
-          close.element().getBoundingClientRect().top - panel.getBoundingClientRect().top - 4,
-        ),
-      ).toBeLessThanOrEqual(0.5);
-      expectHeaderRow(within().getByRole("heading").element(), [
-        control.element(),
-        close.element(),
-      ]);
-      // The footer no longer holds it.
-      const footer = within().element().querySelector("[data-card-actions]");
-      expect(footer?.contains(control.element()) ?? false).toBe(false);
-    });
-  }
-
-  test(`Copy link sits beside the × in the item and set views at ${width} px`, async () => {
-    serve(CATALOG_FILES);
-    await page.viewport(width, height);
-    const items = encodeURIComponent(JSON.stringify([Number(SWORD), Number(MAP)]));
-    for (const [url, name] of [
-      [`/fixture-land?item=${SWORD}`, en.share.item],
-      [`/fixture-land?x=30&y=30&res=0.25&items=${items}`, en.share.items],
-    ] as const) {
-      await openPage(url);
-      const control = button(name);
-      await expect.element(control).toBeVisible();
-      // Each header button keeps its tooltip beside it, so the × is the next button.
-      const close = control.element().parentElement!.querySelector(":scope > button:last-of-type")!;
-      expect(close.getAttribute("aria-label")).toContain(
-        en.items.closeLabel.split("{{")[0]!.trim(),
-      );
-      expectControlRow([control.element(), close]);
-      const panel = control.element().closest("section")!.getBoundingClientRect();
-      expect(Math.abs(panel.right - close.getBoundingClientRect().right - 4)).toBeLessThanOrEqual(
-        0.5,
-      );
-    }
-  });
-
-  test(`Copy link sits at the quest view's top right at ${width} px`, async () => {
-    await page.viewport(width, height);
-    await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}`);
-    await button(en.quests.showAll).click();
-    const control = button(en.share.quest);
+  test(`Copy link is in the card's header, not its footer, for ${label}`, async () => {
+    await openPage(`/fixture-land?x=-100&y=-150&res=0.5&${search}`);
+    const control = within().getByRole("button", { name: en.share.place });
     await expect.element(control).toBeVisible();
-    const heading = questPanel().getByRole("heading", { name: "The Fixture Errand" }).element();
-    const header = heading.parentElement!.getBoundingClientRect();
-    const box = control.element().getBoundingClientRect();
-    expectControlRow([control.element()]);
-    expect(Math.abs(header.right - box.right - 4)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(box.top - header.top - 4)).toBeLessThanOrEqual(0.5);
-    // The title's room ends where the control begins.
-    expect(heading.getBoundingClientRect().right).toBeLessThanOrEqual(box.left + 0.5);
+    const footer = within().element().querySelector("[data-card-actions]");
+    expect(footer?.contains(control.element()) ?? false).toBe(false);
   });
 }

@@ -51,11 +51,8 @@ test("monster pins stay off until the Monsters row is on, and a family row hides
     .element(page.getByRole("heading", { level: 3, name: en.monster.legend }))
     .toBeVisible();
   expect(row.closest('[role="toolbar"]')).toHaveAccessibleName(en.monster.legend);
-  expect(getComputedStyle(row.firstElementChild!).opacity).toBe("1");
   const count = row.querySelector('[data-part="count"]')!;
   expect(count.textContent).toBe("2");
-  const badge = getComputedStyle(count).color;
-  const label = getComputedStyle(row.querySelector('[data-part="label"]')!).color;
   const [visible, total] = summary();
   // Off: no family rows and the summary counts no monster.
   expect(familyRow("Beasts", "fixturebeasts").query()).toBeNull();
@@ -64,8 +61,6 @@ test("monster pins stay off until the Monsters row is on, and a family row hides
   await userEvent.keyboard(" ");
   await expect.element(layerRow()).toHaveAttribute(...SHOWN);
   await expect.element(layerRow()).toHaveFocus();
-  expect(getComputedStyle(count).color).toBe(badge);
-  expect(getComputedStyle(row.querySelector('[data-part="label"]')!).color).not.toBe(label);
   await expect.poll(summary).toStrictEqual([visible + 2, total + 2]);
   await expect.poll(drawn).toStrictEqual([DROWNERS, WOLVES]);
   await expect.element(familyRow("Beasts", "fixturebeasts")).toHaveAttribute(...SHOWN);

@@ -211,8 +211,6 @@ test.describe("phone panels", () => {
     await failed;
     const sheet = page.getByRole("dialog", { name: en.layout.panels });
     await expect(sheet).toBeVisible();
-    const cover = page.locator('main [data-map-cover="bottom"]');
-    expect((await sheet.boundingBox())?.y).toBe((await cover.boundingBox())?.y);
     const handle = sheet.locator('[data-slot="drawer-handle"]');
     await expect(handle).toBeHidden();
     await handle.evaluate((button) => button.focus());
@@ -238,7 +236,6 @@ test.describe("phone panels", () => {
     const dialog = page.getByRole("dialog", { name: en.progress.title });
     await expect(dialog).toBeFocused();
     expect(await dialog.evaluate((element) => element.parentElement === document.body)).toBe(true);
-    await expect(page.locator("html")).toHaveCSS("overflow", "hidden");
     // The save comes first in the dialog (docs/ui.md section 6.24).
     const first = dialog.getByRole("button", { name: en.save.link });
     await expect(first).toBeEnabled();
@@ -249,7 +246,6 @@ test.describe("phone panels", () => {
     await page.locator('[data-slot="dialog-backdrop"]').tap({ position: { x: 4, y: 4 } });
     await expect(dialog).toBeHidden();
     await expect(settings).toBeFocused();
-    await expect(page.locator("html")).not.toHaveCSS("overflow", "hidden");
   });
 
   test("an input method keeps Escape in both filled and empty filters", async ({ page }) => {

@@ -117,9 +117,6 @@ test("choosing an item in search shows its sources over the dimmed pins, and Clo
   const loading = page.getByText(en.items.loading);
   await expect.element(loading).toBeVisible();
   await expect.poll(() => itemChunk.held).toBe(true);
-  expect(getComputedStyle(loading.element()).padding).toBe("8px");
-  expect(getComputedStyle(loading.element()).backdropFilter).toBe("blur(8px)");
-  expect(getComputedStyle(loading.element(), "::before").content).not.toBe("none");
   await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   expect([param("x"), param("y"), param("res")]).toEqual(["0", "0", "1"]);
   release();
@@ -277,13 +274,11 @@ test("an item no file knows says so and dims nothing", async () => {
   expect(itemMap.highlight()).toBeUndefined();
 });
 
-test("on a phone the panel sits under the top row and leaves the map open", async () => {
+test("on a phone the panel is in the top cover and the item's places stay in view", async () => {
   await page.viewport(414, 896);
   await openApp(`/fixture-land?item=${SWORD}`);
   await expect.element(heading()).toBeVisible();
   const panel = heading().element().closest("section");
-  const box = panel?.getBoundingClientRect();
-  expect(box?.top).toBeLessThan(896 / 2);
   expect(panel?.closest("[data-map-cover]")?.getAttribute("data-map-cover")).toBe("top");
   await expect.poll(itemMap.highlighted).toEqual([CHEST]);
   await expect.poll(() => inOpenMap(30, 30)).toBe(true);

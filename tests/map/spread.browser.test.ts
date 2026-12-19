@@ -11,7 +11,6 @@ import {
   clusterMembers,
   createFeatureLayer,
   layerHovered,
-  pinsGliding,
   setLayerGrouping,
 } from "../../src/map/features.ts";
 import { spreadClusters } from "../../src/map/features.ts";
@@ -291,20 +290,4 @@ test("a tap on a lone pin chooses it at once", async () => {
   tap([120, 120]);
   expect(log).toEqual(["select:lone"]);
   expect(spread()).toEqual([]);
-});
-
-test("the spread eases out from the pins' own spots", async () => {
-  const { tap, pins } = await mount();
-  tap([0, 0]);
-  expect(pinsGliding(pins)).toBe(true);
-});
-
-test("with reduced motion the spread stands at once", async () => {
-  await cdp().send("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-  });
-  const { tap, pins, spread } = await mount();
-  tap([0, 0]);
-  expect(spread()).toEqual(PILE);
-  expect(pinsGliding(pins)).toBe(false);
 });

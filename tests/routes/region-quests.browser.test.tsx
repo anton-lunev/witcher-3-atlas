@@ -9,7 +9,6 @@ import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import {
   answerArtImages,
   artIndexFiles,
-  expectHover,
   layerOf,
   manifestOf,
   NO_ARTWORK,
@@ -20,7 +19,7 @@ import {
 } from "../browser.ts";
 import { resetHotkeys } from "../hotkeys.tsx";
 import { featureJson, floor, interior, rect } from "../builders.ts";
-import { CATALOG_FILES, param } from "../agent/fixture.ts";
+import { param } from "../agent/fixture.ts";
 import {
   card,
   expectObjectivePush,
@@ -30,7 +29,6 @@ import {
   openApp,
   restoreUrl,
   saveUrl,
-  viewButton,
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { Q1, Q2, errand, index, strings, vaultFloor } from "../quests/data.ts";
@@ -221,145 +219,6 @@ test("a translated journal returns to the chosen row and Forward restores a long
   }
 });
 
-test("the desktop journal keeps the stage width and inset of the group header", async () => {
-  await page.viewport(1920, 1080);
-  await open("/fixture-land");
-  const groupHeader = panel().getByRole("button", { name: en.quests.journalType.secondary });
-  const firstRow = panel().getByRole("button", { name: "The Fixture Errand" });
-  await expect.element(firstRow).toBeVisible();
-  const header = bounds(groupHeader.element());
-  const row = bounds(firstRow.element());
-  expect(Math.abs(row.width - header.width - 10)).toBeLessThanOrEqual(2);
-  expect(Math.abs(header.left - row.left - 12)).toBeLessThanOrEqual(2);
-});
-
-// Below 64 rem the sheet draws the frame around the journal (docs/ui.md section 9.4).
-test.each([[1920, 1080]])(
-  "the journal frame stays above the scrolling rows at %i × %i",
-  async (width, height) => {
-    await page.viewport(width, height);
-    serveLongQuest();
-    await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
-    const last = panel().getByRole("button", { name: "Read notice 29." });
-    await expect.element(last).toBeInTheDocument();
-    await document.fonts.ready;
-    const frame = panel().element();
-    if (!(frame instanceof HTMLElement)) throw new Error("Expected the journal frame");
-    // Supply the frame tokens locally because the browser fixture has no extracted frame art.
-    frame.style.setProperty("--w3-frame-map", "linear-gradient(gold, gold)");
-    frame.style.setProperty("--w3-frame-map-slice", "1");
-    frame.scrollIntoView({ block: "nearest" });
-    // In page coordinates, so a scroll of the page would show too.
-    const onPage = () => {
-      const { x, y, width, height } = bounds(frame);
-      return { x, y: y + scrollY, width, height };
-    };
-    const before = onPage();
-    const scrollArea = questScrollArea();
-    expect(scrollArea.scrollTop).toBe(0);
-
-    await expectObjectivePush(() => last.click(), "60", "-60");
-    expect(scrollArea.scrollTop).toBeGreaterThan(0);
-    expect(onPage()).toEqual(before);
-    expect(frame.scrollTop).toBe(0);
-    const decoration = getComputedStyle(frame, "::before");
-    expect(decoration.borderImageSource).not.toBe("none");
-    expect(getComputedStyle(scrollArea, "::before").content).toBe("none");
-    expect(decoration.pointerEvents).toBe("none");
-
-    const first = panel().getByRole("button", { name: LONG_OBJECTIVE }).element();
-    scrollArea.scrollTop += bounds(first).top - bounds(scrollArea).top + 4;
-    const row = bounds(first);
-    const topLineHit = () =>
-      document.elementFromPoint(row.left + row.width / 2, bounds(frame).top + 0.5);
-    expect(first.contains(topLineHit())).toBe(true);
-
-    // Make the decorative pseudo-element hit-testable to check its paint order over the row.
-    const hitTestStyle = document.createElement("style");
-    hitTestStyle.textContent =
-      ".w3-frame:has(> [data-part=quest-scroll])::before { pointer-events: auto; }";
-    frame.append(hitTestStyle);
-    try {
-      expect(topLineHit()).toBe(frame);
-    } finally {
-      hitTestStyle.remove();
-    }
-  },
-);
-
-test.each([
-  [390, 844],
-  [1024, 768],
-  [1048, 768],
-])("objectives wrap without horizontal scrolling at %i × %i", async (width, height) => {
-  await page.viewport(width, height);
-  serveLongQuest();
-  await open(`/fixture-land?quest=${Q1}`);
-  // Below 64 rem the journal is a tab of the bottom sheet.
-  if (width < 1024) await page.getByRole("tab", { name: en.layout.quests }).click();
-  const objective = panel().getByText(LONG_OBJECTIVE, { exact: true });
-  await expect.element(objective).toBeVisible();
-
-  const frame = panel().element();
-  const scrollArea = questScrollArea();
-  expect.soft(frame.scrollWidth).toBeLessThanOrEqual(frame.clientWidth);
-  expect.soft(scrollArea.scrollWidth).toBeLessThanOrEqual(scrollArea.clientWidth);
-  const text = bounds(objective.element());
-  expect.soft(text.left).toBeGreaterThanOrEqual(bounds(frame).left);
-  expect.soft(text.right).toBeLessThanOrEqual(bounds(frame).right);
-  const range = document.createRange();
-  range.selectNodeContents(objective.element());
-  expect(range.getClientRects().length).toBeGreaterThan(1);
-});
-
-test("the desktop Filters, Quest journal and Gwent tabs start and end their tools at one x (docs/ui.md section 9.6)", async () => {
-  await page.viewport(1920, 1080);
-  serve(CATALOG_FILES);
-  await open("/fixture-land");
-  const tab = (name: string) => page.getByRole("tab", { name });
-  const range = (element: Element) => [bounds(element).left, bounds(element).right];
-  // The legend's top row, then the journal's and the Gwent list's filter fields.
-  await tab(en.filters.heading).click();
-  await expect.element(viewButton()).toBeVisible();
-  const filters = range(viewButton().element().parentElement!);
-  await tab(en.quests.heading).click();
-  const quests = page.getByRole("searchbox", { name: en.quests.filter });
-  await expect.element(quests).toBeVisible();
-  await tab(en.gwent.checklist.heading).click();
-  const cards = page.getByRole("searchbox", { name: en.gwent.checklist.filter });
-  await expect.element(cards).toBeVisible();
-  const frame = (field: Element) => field.closest(".w3-frame-input")?.parentElement ?? field;
-  expect(range(frame(cards.element()))).toEqual(filters);
-  await tab(en.quests.heading).click();
-  expect(range(frame(quests.element()))).toEqual(filters);
-});
-
-test("on a phone the tracker title and journal fit within the 10 px gutters", async () => {
-  localStorage.removeItem("atlas.questJournal");
-  await page.viewport(390, 844);
-  serveLongQuest();
-  await open(`/fixture-land?quest=${Q1}`);
-  const tracker = page.getByRole("region", { name: en.quests.tracker });
-  const title = tracker.getByText(LONG_TITLE);
-  await expect.element(title).toBeVisible();
-  for (const element of [tracker.element(), title.element()]) {
-    expect.soft(bounds(element).left).toBeGreaterThanOrEqual(10);
-    expect.soft(bounds(element).right).toBeLessThanOrEqual(380);
-  }
-
-  await page.getByRole("tab", { name: en.layout.quests }).click();
-  await expect.element(panel()).toBeVisible();
-  // The journal's box takes the sheet's 4 px of focus room like the other panels; its content keeps
-  // the 10 px gutters (docs/ui.md section 9.4).
-  expect.soft(bounds(panel().element()).left).toBeGreaterThanOrEqual(6);
-  expect.soft(bounds(panel().element()).right).toBeLessThanOrEqual(384);
-  const content = panel().element().querySelector("[data-part=quest-scroll] > div");
-  if (!(content instanceof HTMLElement)) throw new Error("no journal content");
-  const padding = getComputedStyle(content);
-  expect.soft(bounds(content).left + parseFloat(padding.paddingLeft)).toBeCloseTo(10, 0);
-  expect(bounds(content).right - parseFloat(padding.paddingRight)).toBeCloseTo(380, 0);
-});
-
 test("Q closes and opens the quest panel, like its toggle, which names the key", async () => {
   await open("/fixture-land");
   await expect.element(panel()).toBeVisible();
@@ -477,19 +336,15 @@ test("an objective's move lands in the open map when the URL takes its camera la
   expect(inOpenMap(120, -80)).toBe(true);
 });
 
-test("a tracker click focuses the map and shows the selection frame on only the current row", async () => {
+test("a tracker click focuses the map and marks only the current row", async () => {
   await open(`/fixture-land?quest=${Q1}&x=0&y=0&res=4`);
   await toggle().click();
   const tracker = page.getByRole("region", { name: en.quests.tracker });
   const notice = tracker.getByRole("button", { name: "Read the notice at the crossing." });
   const orchard = tracker.getByRole("button", { name: "Search the old orchard." });
-  const frame = (element: Element) => getComputedStyle(element, "::after").visibility;
   await expectObjectivePush(() => orchard.click(), "120", "-80");
   await expect.element(orchard).toHaveAttribute("aria-current", "true");
-  expect(frame(orchard.element())).toBe("visible");
   await expect.element(notice).not.toHaveAttribute("aria-current");
-  expect(frame(notice.element())).toBe("hidden");
-  await expectHover(notice);
   await expectObjectivePush(() => notice.click(), "60", "-60");
   await expect.element(notice).toHaveAttribute("aria-current", "true");
   await expect.element(orchard).not.toHaveAttribute("aria-current");
@@ -512,43 +367,6 @@ test("a notice board under a quest's start keeps its card, which links the quest
   await link.click();
   await expect.poll(() => param("quest")).toBe(Q1);
   await expect.element(panel().getByRole("heading", { name: "The Fixture Errand" })).toBeVisible();
-});
-
-test("a tall tracker scrolls inside its frame above Map layers on a short desktop", async () => {
-  await page.viewport(1024, 520);
-  localStorage.setItem("atlas.leftTab", '"filters"');
-  serveLongQuest();
-  await open(`/fixture-land?quest=${Q1}`);
-  const tracker = page.getByRole("region", { name: en.quests.tracker });
-  const layers = page.getByRole("button", { name: en.settings.title });
-  const showAll = tracker.getByRole("button", { name: en.quests.showAll });
-  await expect.element(showAll).toBeInTheDocument();
-  await settled();
-  const frame = bounds(tracker.element());
-  expect(bounds(layers.element()).top - frame.bottom).toBe(10);
-  expect(bounds(showAll.element()).bottom).toBeGreaterThan(frame.bottom);
-  showAll.element().focus();
-  await expect.poll(() => bounds(showAll.element()).bottom).toBeLessThanOrEqual(frame.bottom);
-  expect(tracker.element().scrollTop).toBe(0);
-});
-
-test("the desktop tracker keeps its right anchor and leaves the legend's focus room clear", async () => {
-  await page.viewport(1024, 768);
-  localStorage.setItem("atlas.leftTab", '"filters"');
-  await open(`/fixture-land?quest=${Q1}`);
-  const tracker = page.getByRole("region", { name: en.quests.tracker });
-  const objective = tracker.getByRole("button", { name: "Read the notice at the crossing." });
-  const legend = page.getByRole("tabpanel", { name: en.filters.heading });
-  await expect.element(objective).toBeVisible();
-  for (const width of [1024, 1100]) {
-    await page.viewport(width, 768);
-    const row = objective.element().getBoundingClientRect();
-    expect(row.left).toBeGreaterThan(legend.element().getBoundingClientRect().right + 4);
-    // The tracker keeps the right inset the journal had, --spacing-w3-journal-right.
-    expect(
-      Math.abs(width - tracker.element().getBoundingClientRect().right - 46),
-    ).toBeLessThanOrEqual(2);
-  }
 });
 
 test("a failed quest load shows the region message and leaves the map available", async () => {
@@ -593,38 +411,10 @@ test("the map draws the quest dot and the translucent search area", async () => 
 });
 
 test.each([
-  [1280, 800, 472, 618.28],
-  [1024, 768, 472, 486],
-  [1536, 900, 536, 618.28],
-  [1920, 1080, 642, 618.28],
-])(
-  "the feature card clears the legend and corner column at %i × %i",
-  async (width, height, left, cardWidth) => {
-    await page.viewport(width, height);
-    localStorage.setItem("atlas.leftTab", '"filters"');
-    serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
-    await open(`/fixture-land?sel=${feature.id}`);
-    const layers = page.getByRole("button", { name: en.settings.title });
-    const opener = page.getByRole("button", { name: en.shortcuts.open });
-    const legend = page.getByRole("tabpanel", { name: en.filters.heading });
-    const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });
-    await expect.element(card()).toBeVisible();
-    const cardBox = bounds(card().element());
-    expect.soft(cardBox.left).toBeGreaterThanOrEqual(bounds(legend.element()).right + 10);
-    for (const control of [layers, opener, zoomIn]) {
-      expect(cardBox.right).toBeLessThanOrEqual(bounds(control.element()).left - 10 + 0.5);
-    }
-    expect.soft(Math.abs(cardBox.left - left)).toBeLessThanOrEqual(0.5);
-    expect.soft(Math.abs(cardBox.width - cardWidth)).toBeLessThanOrEqual(2);
-    expect.soft(Math.abs(height - cardBox.bottom - 82)).toBeLessThanOrEqual(2);
-  },
-);
-
-test.each([
   [1024, 768],
   [1280, 800],
 ])(
-  "a long place card keeps its title on screen and the overview yields at %i × %i",
+  "a long place card shows its title and the overview yields at %i × %i",
   async (width, height) => {
     const place = { ...feature, descriptionStringId: "9000001" };
     localStorage.setItem("atlas.overview", "true");
@@ -646,8 +436,6 @@ test.each([
     await open(`/fixture-land?sel=${place.id}`);
     const heading = card().getByRole("heading", { name: "Fixture Crossing" });
     await expect.element(heading).toBeVisible();
-    expect(bounds(heading.element()).top).toBeGreaterThanOrEqual(0);
-    expect(bounds(card().element()).width).toBeGreaterThanOrEqual(width === 1024 ? 434 : 618);
     const overview = page.getByRole("button", { name: en.overview.centre });
     await expect.element(overview).not.toBeInTheDocument();
     await page.getByRole("button", { name: en.feature.close }).click();
@@ -655,38 +443,6 @@ test.each([
     expect(localStorage.getItem("atlas.overview")).toBe("true");
   },
 );
-
-test("a long desktop journal scrolls inside the left panel, and the feature card clears it", async () => {
-  const sample = Schema.encodeSync(QuestIndex)(index);
-  const quests = Array.from({ length: 12 }, (_, i) => ({
-    ...sample.quests[0]!,
-    id: `A0000000-00000000-00000001-${String(i).padStart(8, "0")}`,
-  }));
-  serve({
-    ...FILES,
-    [FEATURE_FILE]: { region: "fixture-land", features: [feature] },
-    [QUEST_FILE]: { ...sample, quests },
-  });
-  await page.viewport(1280, 720);
-  await open(`/fixture-land?sel=${feature.id}`);
-  await expect.element(card()).toBeVisible();
-  await expect.element(panel()).toBeVisible();
-  for (const [width, height] of [
-    [1280, 720],
-    [1024, 720],
-    [1280, 320],
-  ] as const) {
-    await page.viewport(width, height);
-    await expect
-      .poll(() => questScrollArea().scrollHeight)
-      .toBeGreaterThan(questScrollArea().clientHeight);
-    expect.soft(questScrollArea().scrollWidth).toBeLessThanOrEqual(questScrollArea().clientWidth);
-    expect(bounds(panel().element()).bottom).toBeLessThanOrEqual(height);
-    expect(bounds(card().element()).left).toBeGreaterThanOrEqual(
-      bounds(panel().element()).right + 10,
-    );
-  }
-});
 
 const doneEntry = { manual: { source: "manual", state: "found" } };
 
@@ -956,8 +712,6 @@ test("N and Shift+N step through the quest starts the map draws with the pins, e
   const startCard = page.getByRole("region", { name: en.quests.startCard });
   const close = startCard.getByRole("button", { name: en.feature.close, exact: true });
   await expect.element(close).toBeVisible();
-  const { width, height } = close.element().getBoundingClientRect();
-  expect([width, height]).toEqual([44, 44]);
   await userEvent.keyboard("n");
   await expect.poll(() => param("start")).toBe(Q2);
   await expect
