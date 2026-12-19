@@ -9,7 +9,9 @@ import { LanguageSwitch } from "./LanguageSwitch.tsx";
 export const REPOSITORY_URL = "https://github.com/anton-lunev/witcher-3-atlas";
 export const AUTHOR_URL = "https://github.com/anton-lunev";
 
-const LINK = `${QUIET_LINK} pointer-events-auto inline-flex min-h-6 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11`;
+const LINK = `${QUIET_LINK} pointer-events-auto inline-flex min-h-6 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-2.5`;
+// A link that follows the line's edge or plain words gives back its touch padding, so its text keeps its place.
+const FLUSH = `${LINK} pointer-coarse:-ml-2.5`;
 
 // GitHub's own mark, from Primer Octicons 19.44.0 (mark-github-16, MIT); lucide 1.x has no brand icons.
 function GitHubMark(): ReactNode {
@@ -19,6 +21,13 @@ function GitHubMark(): ReactNode {
     </svg>
   );
 }
+
+// Equal ink space above, between and below the two lines in the panel's unchanged size: 5 to 6 px
+// in the desktop's 40 px, like the sides, and 12 px in the touch row's 60 px (docs/ui.md section 6.3).
+const PANEL_SPACING = "w3-glass px-1.5 pt-0.5 pb-1 pointer-coarse:pt-2.25 pointer-coarse:pb-2.75";
+const LINE_GAP = "mb-0.5 pointer-coarse:mb-2";
+// The links keep their 24 and 44 px targets but take only their text's 16 px of the panel.
+const LINK_ROW = "-my-1 pointer-coarse:-my-3.5";
 
 // Each separator stays with the link before it, so a wrapped line never starts with one.
 const GROUP = "inline-flex items-center whitespace-nowrap";
@@ -30,11 +39,12 @@ function Dot(): ReactNode {
 
 export function Attribution({
   className,
-  noticeClassName,
+  glass = false,
   language = true,
   ...props
 }: ComponentProps<"div"> & {
-  readonly noticeClassName?: string;
+  // The floating copy sits on its own glass panel; the copies at the end of a list have none.
+  readonly glass?: boolean;
   // The phone's Filters tab holds the language button itself, so its one copy has a unique name.
   readonly language?: boolean;
 }): ReactNode {
@@ -45,11 +55,11 @@ export function Attribution({
   return (
     <div {...props} className={cn("flex flex-wrap items-end gap-2", className)}>
       {language ? <LanguageSwitch /> : null}
-      <footer className={cn(NOTICE, noticeClassName)}>
-        <span className="block">{t("about.notice")}</span>
-        <span className="flex flex-wrap items-center">
+      <footer className={cn(NOTICE, glass && PANEL_SPACING)}>
+        <span className={cn("block", glass && LINE_GAP)}>{t("about.notice")}</span>
+        <span className={cn("flex flex-wrap items-center", glass && LINK_ROW)}>
           <span className={GROUP}>
-            <Button render={<Link to="/about" />} className={LINK}>
+            <Button render={<Link to="/about" />} className={FLUSH}>
               {t("nav.about")}
             </Button>
             {about ? null : <Dot />}
@@ -66,14 +76,15 @@ export function Attribution({
                 </Button>
                 <Dot />
               </span>
-              <span className={`${GROUP} gap-1`}>
+              {/* Plain text flow keeps the sentence's own word space; a flex gap would replace it with a wider one. */}
+              <span className="whitespace-nowrap pointer-coarse:ml-2.5">
                 <Trans
                   i18nKey="about.madeBy"
                   components={{
                     author: (
                       <Button
                         render={<a href={AUTHOR_URL} target="_blank" rel="noopener noreferrer" />}
-                        className={LINK}
+                        className={FLUSH}
                       />
                     ),
                   }}
