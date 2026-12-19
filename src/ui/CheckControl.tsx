@@ -2,36 +2,36 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ReactNode } from "react";
 import {
-  CONTROL,
   CONTROL_DENSITY,
   CONTROL_GAP,
   CONTROL_PAD_X,
   CONTROL_SIZE,
   TOOLTIP_BOX,
 } from "./classes.ts";
-import { FILTER_CONTROL } from "./FilterRow.tsx";
 import { GameCheckbox } from "./GameCheckbox.tsx";
 
 const ROW =
   "w3-sel-check cursor-pointer items-center transition-colors ease-out has-focus-visible:after:visible";
-// Forced colours drop the frame's image; the box's own outline marks focus instead.
-const FRAMED_FOCUS = "forced-colors:has-focus-visible:after:invisible";
 const ART_FOCUS = "has-[img]:has-focus-visible:after:border-w3-accent";
 const HOVER_BOX = "group/shortcut-check";
-const FOUND = `relative inline-flex shrink-0 ${ART_FOCUS} ${FRAMED_FOCUS} has-disabled:cursor-default`;
+const FOUND = `relative inline-flex shrink-0 ${ART_FOCUS} has-disabled:cursor-default`;
+// The box has a border of its own, so no frame goes round it (owner, 2026-12-18: "remove second
+// border from checkboxes ... from everywhere"); a row lights up under the pointer instead.
+const FRAMELESS = `${CONTROL_SIZE} w3-type-control hover:bg-w3-row-hover hover:text-w3-bright`;
+const LABEL = "text-w3-control-text";
 
 const checkControl = cva(ROW, {
   variants: {
     variant: {
-      tool: `${CONTROL} ${HOVER_BOX} flex ${CONTROL_GAP} ${CONTROL_PAD_X} ${FRAMED_FOCUS}`,
-      // 7 px and the 1 px frame put the box on the legend rows' icon column (docs/ui.md §6.5).
-      legend: `${CONTROL} flex w-fit gap-0.5 ps-1.75 pe-2 ${ART_FOCUS} ${FRAMED_FOCUS}`,
-      layer: `${CONTROL_SIZE} ${HOVER_BOX} flex ${CONTROL_GAP} ${CONTROL_PAD_X} w3-type-control text-w3-control-text hover:bg-w3-row-hover hover:text-w3-bright`,
+      tool: `${FRAMELESS} ${LABEL} ${HOVER_BOX} flex ${CONTROL_GAP} ${CONTROL_PAD_X}`,
+      // 8 px puts the box on the legend rows' icon column (docs/ui.md §6.5).
+      legend: `${FRAMELESS} ${LABEL} flex w-fit gap-0.5 ps-2 pe-2 ${ART_FOCUS}`,
+      layer: `${FRAMELESS} ${LABEL} ${HOVER_BOX} flex ${CONTROL_GAP} ${CONTROL_PAD_X}`,
       // The game's label offset, 24.9 px from the box's centre (docs/ui.md §6.11).
-      dialog: `${CONTROL} ${HOVER_BOX} flex max-w-full gap-2.75 ${CONTROL_PAD_X} ${ART_FOCUS} ${FRAMED_FOCUS}`,
-      action: `${CONTROL} ${CONTROL_GAP} ${CONTROL_PAD_X} ${FOUND}`,
-      // A dense row's lone box sits in the middle of its frame (docs/ui.md §9.6).
-      dense: `${FILTER_CONTROL} min-h-8.75 pointer-coarse:min-w-11 justify-center border border-w3-frame w3-type-counter px-1.25 ${FOUND}`,
+      dialog: `${FRAMELESS} ${LABEL} ${HOVER_BOX} flex max-w-full gap-2.75 ${CONTROL_PAD_X} ${ART_FOCUS}`,
+      action: `${FRAMELESS} ${CONTROL_GAP} ${CONTROL_PAD_X} ${FOUND}`,
+      // A dense row's lone box sits in the middle of its cell (docs/ui.md §9.6).
+      dense: `min-h-8.75 justify-center px-1.25 hover:bg-w3-row-hover pointer-coarse:min-h-11 pointer-coarse:min-w-11 w3-type-counter ${FOUND}`,
     },
     size: CONTROL_DENSITY,
     disabledTone: { default: null, dim: null },
