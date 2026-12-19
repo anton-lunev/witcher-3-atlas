@@ -26,11 +26,14 @@ export const expectNames = (...expected: string[]) => {
   return labels;
 };
 
+// View's check boxes and commands lie in its dropdown, which the agent opens first, as it opens
+// Settings (docs/ui.md section 6.5).
 export const filterAction = (name: string) =>
-  act({ ref: en.filters.actions, action: "press" }, { ref: name, action: "press" });
+  act(
+    { ref: en.filters.viewOptions, action: "setOpen", args: [true] },
+    { ref: name, action: "press" },
+  );
 
-// View's check boxes lie in its dropdown, which the agent opens first, as it opens Map layers
-// (docs/ui.md section 6.5).
 export const setViewOption = (ref: string, checked: boolean) =>
   act(
     { ref: en.filters.viewOptions, action: "setOpen", args: [true] },

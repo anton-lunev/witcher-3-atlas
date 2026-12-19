@@ -1,10 +1,13 @@
+import { PopoverTrigger } from "@ui-sdk/react/popover";
+import { MapPinIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { buttonVariants } from "../components/ui/button.tsx";
 import { formatNumber } from "../i18n/numbers.ts";
 import type { PinArtSet } from "../map/pin-art.ts";
 import { LEVEL_ARROW_HEIGHT, LEVEL_ARROW_WIDTH, levelArrowPoints } from "../map/pin-symbols.ts";
-import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 import { LegendIcon } from "./FilterRow.tsx";
+import { ToolPopover } from "./ToolPopover.tsx";
 import { TypeMark } from "./TypeMark.tsx";
 
 // The level badge of an indoor pin at the canvas's own sizes (docs/ui.md section 12).
@@ -31,8 +34,11 @@ export function LevelBadgeSample(props: {
   );
 }
 
-// What the atlas's own marks mean, the ones no legend row names (docs/ui.md §6.5, Map key).
-export function MapKey(props: { readonly art: PinArtSet | undefined }): ReactNode {
+// What the atlas's own marks mean, the ones no legend row names: a corner button (docs/ui.md §6.19).
+export function MapKey(props: {
+  readonly art: PinArtSet | undefined;
+  readonly spill?: boolean;
+}): ReactNode {
   const { t, i18n } = useTranslation();
   const pin = (id: string) => {
     const symbol = props.art?.symbols.get(id);
@@ -77,18 +83,32 @@ export function MapKey(props: { readonly art: PinArtSet | undefined }): ReactNod
     ],
   ];
   return (
-    <Disclosure>
-      <DisclosureTrigger>{t("mapKey.heading")}</DisclosureTrigger>
-      <DisclosurePanel>
-        <dl className="mt-1 grid grid-cols-[--spacing(9)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 text-w3-body w3-type-counter">
-          {rows.map(([id, mark, text]) => (
-            <div key={id} className="contents">
-              <dt className="relative grid h-8.75 place-items-center lg:h-7.5">{mark}</dt>
-              <dd>{text}</dd>
-            </div>
-          ))}
-        </dl>
-      </DisclosurePanel>
-    </Disclosure>
+    <ToolPopover
+      title={t("mapKey.heading")}
+      placement="beside"
+      trigger={
+        <PopoverTrigger
+          {...(props.spill === true ? { "data-corner-spill": "" } : {})}
+          aria-label={t("mapKey.heading")}
+          title={t("mapKey.heading")}
+          className={buttonVariants({
+            variant: "corner",
+            iconStyle: "accentOnOpen",
+            className: props.spill === true ? "w3-frame pointer-events-auto" : "",
+          })}
+        >
+          <MapPinIcon aria-hidden="true" className="size-4" />
+        </PopoverTrigger>
+      }
+    >
+      <dl className="grid grid-cols-[--spacing(9)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 text-w3-body w3-type-counter">
+        {rows.map(([id, mark, text]) => (
+          <div key={id} className="contents">
+            <dt className="relative grid h-8.75 place-items-center lg:h-7.5">{mark}</dt>
+            <dd className="pt-px">{text}</dd>
+          </div>
+        ))}
+      </dl>
+    </ToolPopover>
   );
 }

@@ -30,6 +30,7 @@ import {
   openApp,
   restoreUrl,
   saveUrl,
+  viewButton,
 } from "../open-app.ts";
 import { resultOption } from "../search-box.tsx";
 import { Q1, Q2, errand, index, strings, vaultFloor } from "../quests/data.ts";
@@ -317,11 +318,10 @@ test("the desktop Filters, Quest journal and Gwent tabs start and end their tool
   await open("/fixture-land");
   const tab = (name: string) => page.getByRole("tab", { name });
   const range = (element: Element) => [bounds(element).left, bounds(element).right];
-  // The legend's action row, then the journal's and the Gwent list's filter fields.
+  // The legend's top row, then the journal's and the Gwent list's filter fields.
   await tab(en.filters.heading).click();
-  const actions = page.getByRole("button", { name: en.filters.actions });
-  await expect.element(actions).toBeVisible();
-  const filters = range(actions.element().parentElement!);
+  await expect.element(viewButton()).toBeVisible();
+  const filters = range(viewButton().element().parentElement!);
   await tab(en.quests.heading).click();
   const quests = page.getByRole("searchbox", { name: en.quests.filter });
   await expect.element(quests).toBeVisible();
@@ -520,7 +520,7 @@ test("a tall tracker scrolls inside its frame above Map layers on a short deskto
   serveLongQuest();
   await open(`/fixture-land?quest=${Q1}`);
   const tracker = page.getByRole("region", { name: en.quests.tracker });
-  const layers = page.getByRole("button", { name: en.filters.layers });
+  const layers = page.getByRole("button", { name: en.settings.title });
   const showAll = tracker.getByRole("button", { name: en.quests.showAll });
   await expect.element(showAll).toBeInTheDocument();
   await settled();
@@ -604,7 +604,7 @@ test.each([
     localStorage.setItem("atlas.leftTab", '"filters"');
     serve({ ...FILES, [FEATURE_FILE]: { region: "fixture-land", features: [feature] } });
     await open(`/fixture-land?sel=${feature.id}`);
-    const layers = page.getByRole("button", { name: en.filters.layers });
+    const layers = page.getByRole("button", { name: en.settings.title });
     const opener = page.getByRole("button", { name: en.shortcuts.open });
     const legend = page.getByRole("tabpanel", { name: en.filters.heading });
     const zoomIn = page.getByRole("button", { name: en.overview.zoomIn });

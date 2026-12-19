@@ -144,13 +144,14 @@ test.each([1920, 1440])(
     const row = label.closest("button")!;
     const icon = label.previousElementSibling!;
     const iconMiddle = box(icon).left + box(icon).width / 2 - box(row).left;
-    const labelLeft = box(label).left - box(row).left;
+    // View's rows sit in their own popover, on the tool rows' columns as Settings' do: the box
+    // 10 px in, the label 8 px after it (docs/ui.md §6.5, Tool popovers).
     for (const name of [en.filters.groupPins, en.progress.hideFound, en.save.onlyKnown]) {
       const check = page.getByRole("checkbox", { name }).element();
       const line = check.closest("label")!;
       const text = textOf(line);
-      expect(box(check).left + box(check).width / 2 - box(line).left).toBeCloseTo(iconMiddle, 0);
-      expect(box(text).left - box(line).left).toBeCloseTo(labelLeft, 0);
+      expect(box(check).left + box(check).width / 2 - box(line).left).toBeCloseTo(24, 0);
+      expect(box(text).left - box(line).left).toBeCloseTo(46, 0);
       expect(capMiddle(text)).toBeCloseTo(middle(line), 0);
     }
     const status = chip().element();
@@ -159,12 +160,11 @@ test.each([1920, 1440])(
     expect(box(picker.element()).height).toBe(35);
     const value = picker.element().querySelector("span")!;
     expect(capMiddle(value)).toBeCloseTo(middle(status), 0);
-    // Guide links, in the footer, stays on one line as tall as a check row.
-    const guide = page.getByRole("button", { name: en.guides.settings }).element();
-    expect(box(guide).height).toBe(
-      box(page.getByRole("checkbox", { name: en.progress.hideFound }).element().closest("label")!)
-        .height,
-    );
+    // Your progress ends the chip, on its middle, without making it taller than the picker's row.
+    const progress = chip().getByRole("button", { name: en.progress.settings }).element();
+    expect(Math.abs(middle(progress) - middle(status))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(box(status).right - box(progress).right - 3)).toBeLessThanOrEqual(0.5);
+    expect(box(status).height).toBe(37);
   },
 );
 

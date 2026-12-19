@@ -23,6 +23,7 @@ import {
   restoreUrl,
   saveUrl,
   showing,
+  viewButton,
 } from "../open-app.ts";
 import { index } from "../quests/data.ts";
 import { resultOption } from "../search-box.tsx";
@@ -272,10 +273,10 @@ describe.each([
     await expect.element(openSearch()).toHaveFocus();
   });
 
-  test("Escape folds the guide settings before lowering the sheet", async () => {
+  test("Escape closes View before lowering the sheet", async () => {
     await openApp("/fixture-land");
     await filtersTab().click();
-    const toggle = page.getByRole("button", { name: en.guides.settings });
+    const toggle = viewButton();
     await toggle.click();
     await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
     await userEvent.keyboard("{Escape}");

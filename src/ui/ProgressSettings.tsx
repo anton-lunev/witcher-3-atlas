@@ -4,19 +4,12 @@ import { successOf } from "../data/atlas-data.ts";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, buttonVariants } from "../components/ui/button.tsx";
-import {
-  DialogClose,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "../components/ui/dialog.tsx";
+import { DialogClose, DialogDescription, DialogTitle } from "../components/ui/dialog.tsx";
 import type { AtlasEntry } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { progressFileOf, splitProgress } from "../saves/progress.ts";
 import { SaveImportContext, type ImportState } from "../saves/save-import-context.ts";
-import { onIntent } from "../data/prefetch.ts";
-import { warm } from "./prepare.ts";
-import { loadSaveUi, useSaveUi } from "../saves/use-save-ui.ts";
+import { useSaveUi } from "../saves/use-save-ui.ts";
 import {
   clearProgressFileAtom,
   restoreSavesAtom,
@@ -41,7 +34,6 @@ export function ProgressSettings(props: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }): ReactNode {
-  const { t } = useTranslation();
   const [pending, setPending] = useState(false);
   const atlasBuild = props.atlas === undefined ? undefined : atlasBuildOf(props.atlas);
   return (
@@ -52,16 +44,6 @@ export function ProgressSettings(props: {
         if (pending) details.cancel();
         else props.onOpenChange(open);
       }}
-      trigger={
-        <DialogTrigger
-          {...onIntent(() => warm(loadSaveUi()))}
-          aria-label={t("progress.settings")}
-          className={buttonVariants({ variant: "toolbar", className: "w-full" })}
-        >
-          <span className="max-lg:hidden">{t("progress.settings")}</span>
-          <span className="lg:hidden">{t("progress.settingsLabel")}</span>
-        </DialogTrigger>
-      }
       initialFocus="content"
     >
       <ProgressDialog

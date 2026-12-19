@@ -139,7 +139,6 @@ test("the completion card and the View dropdown open on the edges of what opens 
   const surface = getComputedStyle(card.element());
   expect(surface.backgroundColor).toBe("rgba(14, 13, 12, 0.85)");
   expect(surface.backdropFilter).toBe("blur(8px)");
-  const frame = surface.border;
   const row = trigger.element().getBoundingClientRect();
   const view = page.getByRole("button", { name: en.filters.viewOptions, exact: true });
   const outer = card.element().getBoundingClientRect();
@@ -158,14 +157,16 @@ test("the completion card and the View dropdown open on the edges of what opens 
   await openView();
   const dropdown = page.getByRole("dialog", { name: en.filters.viewOptions });
   const button = view.element().getBoundingClientRect();
-  expect(frame).toBe(getComputedStyle(dropdown.element()).border);
+  // View is the tool popover: the map frame over glass, as Settings and Map key (docs/ui.md §6.5).
+  expect(dropdown.element().matches(".w3-frame.w3-glass")).toBe(true);
+  expect(getComputedStyle(dropdown.element()).backdropFilter).toBe("blur(8px)");
   const list = dropdown.element().getBoundingClientRect();
   near(list.right, button.right, "dropdown end");
   near(list.top - button.bottom, 4, "dropdown gap");
   for (const name of [en.filters.groupPins, en.progress.hideFound, en.filters.hideCounts]) {
     const line = page.getByRole("checkbox", { name }).element().closest("label")!;
-    near(line.getBoundingClientRect().left - list.left, 5, `${name} start`);
-    near(list.right - line.getBoundingClientRect().right, 5, `${name} end`);
+    near(line.getBoundingClientRect().left - list.left, 8, `${name} start`);
+    near(list.right - line.getBoundingClientRect().right, 8, `${name} end`);
   }
 });
 

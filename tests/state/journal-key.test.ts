@@ -28,10 +28,11 @@ test("an open journal from before the tabs opens the left panel on its tab once,
   expect(Object.fromEntries(closed.map)).toEqual({ "atlas.legendOpen": "false" });
 });
 
-test("the keys of settings that moved to new keys go, and nothing else", () => {
+test("the keys of settings that moved or went go, and nothing else", () => {
   const old = storage({
     "atlas.interiorsOnMap": "true",
     "atlas.groupPins": "true",
+    "atlas.saveInvite.dismissed": "true",
     "atlas.interiorsOnMap.2": "true",
     "atlas.legendOpen": "false",
   });

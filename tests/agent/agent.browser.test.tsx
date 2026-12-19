@@ -71,7 +71,7 @@ test("every component an agent sees has a name, and the page's controls are list
     en.shortcuts.open,
     en.feature.goInside,
     en.feature.close,
-    en.filters.layers,
+    en.settings.title,
   );
   // An unnamed entrance is titled by its pin type, which no guide has a page for.
   await expect.element(card().getByRole("link")).not.toBeInTheDocument();
@@ -166,7 +166,7 @@ test("an agent pans with the overview and changes map display preferences", asyn
   await expect.poll(() => localStorage.getItem("atlas.overview")).toBe("false");
   await act({ ref: en.overview.show, action: "setPressed", args: [true] });
   await expect.element(overview).toBeVisible();
-  await press(en.filters.layers);
+  await press(en.settings.title);
   expectNames(en.interior.onMap, en.filters.placeNames);
   await act({ ref: en.filters.placeNames, action: "setChecked", args: [false] });
   await expect.poll(() => localStorage.getItem("atlas.placeNames")).toBe("false");
@@ -330,7 +330,7 @@ test("a counted file that fails takes the region's figure away rather than drop 
   const merchantsUrl = "/data/regions/fixture-land/merchants.fedcba9876543210.json";
   const spy = serve(FILES, { [merchantsUrl]: 500 });
   const { registry } = await openApp("/fixture-land?x=100&y=50&res=0.5");
-  await expect.element(page.getByRole("button", { name: en.filters.actions })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: en.filters.viewOptions })).toBeVisible();
   await expect.poll(() => requestedUrls(spy).includes(merchantsUrl)).toBe(true);
   await expect.poll(() => registry.get(merchantsAtom(FIXTURE_LAND))._tag).toBe("Failure");
   await settled();
@@ -539,9 +539,9 @@ test("an agent turns indoor maps on, picks a level and turns them off", async ()
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   const levels = () => page.getByRole("group", { name: en.interior.levels });
 
-  await press(en.filters.layers);
+  await press(en.settings.title);
   await act({ ref: en.interior.onMap, action: "setChecked", args: [true] });
-  await act({ ref: en.filters.layers, action: "setOpen", args: [false] });
+  await act({ ref: en.settings.title, action: "setOpen", args: [false] });
   await expect.element(levels()).toBeVisible();
   expect(localStorage.getItem("atlas.interiorsOnMap.2")).toBe("true");
   expectNames();
@@ -551,9 +551,9 @@ test("an agent turns indoor maps on, picks a level and turns them off", async ()
   await expect.poll(() => param("floor")).toBe("house.2");
   await expect.element(levelButton(upstairs)).toHaveAttribute("aria-pressed", "true");
 
-  await press(en.filters.layers);
+  await press(en.settings.title);
   await act({ ref: en.interior.onMap, action: "setChecked", args: [false] });
-  await act({ ref: en.filters.layers, action: "setOpen", args: [false] });
+  await act({ ref: en.settings.title, action: "setOpen", args: [false] });
   await expect.element(levels()).not.toBeInTheDocument();
   await expect.poll(() => param("floor")).toBeNull();
   await settled();
@@ -571,7 +571,7 @@ const LEGEND_ROWS = [
   en.monster.layer,
 ];
 
-test("the bridge lists every legend control, the journal sections and Map layers", async () => {
+test("the bridge lists every legend control, the journal sections and the corner popovers", async () => {
   await openRegion("/fixture-land?x=-100&y=-150&res=0.5");
   expectNames(
     ...LEGEND_ROWS,
@@ -579,19 +579,33 @@ test("the bridge lists every legend control, the journal sections and Map layers
     ...CATEGORY_HEADERS.map(([name, id]) => categoryFilterName(name, id)),
     ...CATEGORY_HEADERS.map(([name]) => groupRows(name)),
     en.filters.viewOptions,
-    en.filters.actions,
     en.completion.region,
     en.completion.details,
-    en.filters.layers,
+    en.settings.title,
+    en.mapKey.heading,
   );
   await showView();
-  expectNames(en.filters.groupPins, en.progress.hideFound, en.filters.hideCounts);
-  await press(en.filters.actions);
-  await expect
-    .poll(() => onPage().find((entry) => entry.label === en.filters.actions)?.buttons)
-    .toEqual([en.filters.showAll, en.filters.hideAll, en.filters.reset]);
+  expectNames(
+    en.filters.groupPins,
+    en.progress.hideFound,
+    en.filters.hideCounts,
+    en.filters.showAll,
+    en.filters.hideAll,
+    en.filters.reset,
+  );
   expect(en.filters.reset).toBe("Reset filters");
-  await act({ ref: en.filters.actions, action: "setOpen", args: [false] });
+  await act({ ref: en.filters.viewOptions, action: "setOpen", args: [false] });
+  await press(en.settings.title);
+  expectNames(
+    en.interior.onMap,
+    en.filters.placeNames,
+    fill(en.guides.toggle, { wiki: en.guides.fandom }),
+    fill(en.guides.toggle, { wiki: en.guides.fextralife }),
+  );
+  await act({ ref: en.settings.title, action: "setOpen", args: [false] });
+  await press(en.mapKey.heading);
+  await expect.element(page.getByRole("dialog", { name: en.mapKey.heading })).toBeVisible();
+  await act({ ref: en.mapKey.heading, action: "setOpen", args: [false] });
   await showTab("quests");
   expectNames(en.quests.journalGroups);
 });
@@ -723,7 +737,7 @@ test("with WebGL2 drawing the map, an agent chooses a pin, its name and a quest 
     return typeof stats === "function" ? (stats() as { bytes: number }).bytes : 0;
   };
   await expect.poll(drawn).toBeGreaterThan(0);
-  expectNames(en.search.label, en.filters.layers);
+  expectNames(en.search.label, en.settings.title);
   await act(
     { ref: en.search.label, action: "setValue", args: ["Crossing"] },
     { ref: en.search.label, action: "setValue", args: ["Fixture Crossing"] },

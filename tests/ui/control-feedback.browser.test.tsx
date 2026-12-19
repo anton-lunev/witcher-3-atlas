@@ -99,10 +99,11 @@ test("tapping the words presses the checkbox and cancelling releases it", async 
   expect(checkbox.hasAttribute("data-touch-press")).toBe(false);
 });
 
-test("command items brighten on touch and on mouse down after hover", async () => {
+test("View's command rows brighten on touch and on mouse down after hover", async () => {
   await openApp("/fixture-land");
-  await page.getByRole("button", { name: en.filters.actions }).click();
-  const reset = page.getByRole("menuitem", { name: en.filters.reset });
+  await openView();
+  const view = page.getByRole("dialog", { name: en.filters.viewOptions });
+  const reset = view.getByRole("button", { name: en.filters.reset });
   await reset.hover();
   const item = reset.element();
   const style = getComputedStyle(item);
@@ -118,9 +119,9 @@ test("command items brighten on touch and on mouse down after hover", async () =
   await reset.click();
   expect.soft(down).not.toBe(hover);
   expect.soft(down).toBe("brightness(1.25)");
-  await page.getByRole("button", { name: en.filters.actions }).click();
+  // A command leaves the popover open, as its check rows do.
   await expect.element(reset).toBeVisible();
-  const items = page.getByRole("menuitem").elements();
+  const items = view.getByRole("button").elements();
   expect(items).toHaveLength(3);
   for (const command of items) {
     touch(command, "pointerdown");

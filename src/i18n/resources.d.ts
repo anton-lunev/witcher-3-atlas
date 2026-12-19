@@ -187,7 +187,6 @@ export default interface Resources {
       "titleAt": "{{name}}, {{place}}"
     },
     "filters": {
-      "actions": "Actions",
       "category": {
         "buffs": "Buffs",
         "exploration": "Exploration",
@@ -214,7 +213,6 @@ export default interface Resources {
       "heading": "Filters",
       "hideAll": "Hide all",
       "hideCounts": "Hide counts",
-      "layers": "Map layers",
       "option": "{{name}} ({{number}})",
       "pinCount_one": "{{number}} pin",
       "pinCount_other": "{{number}} pins",
@@ -231,8 +229,6 @@ export default interface Resources {
       "fextralife": "Fextralife",
       "links": "External guides",
       "open": "Open {{name}} on {{wiki}}",
-      "settings": "Guide links",
-      "settingsLabel": "Guide links",
       "toggle": "Show {{wiki}} guide links"
     },
     "gwent": {
@@ -887,8 +883,7 @@ export default interface Resources {
       "reset": "Clear all progress",
       "resetDone": "Atlas progress cleared.",
       "savedFor": "From your save: {{name}}",
-      "settings": "Your progress",
-      "settingsLabel": "Progress",
+      "settings": "Open Your progress",
       "shortcut": "Toggle found on the selected item",
       "skipped_one": "Skipped {{number}} unknown ID.",
       "skipped_other": "Skipped {{number}} unknown IDs.",
@@ -1016,7 +1011,6 @@ export default interface Resources {
       "inventory": "Inventory",
       "inventoryUnknown": "Inventory unknown",
       "invite": {
-        "dismiss": "Don't suggest linking a save again",
         "file": "Save file from your game",
         "link": "Link save",
         "linkLabel": "Link save from your game",
@@ -1306,6 +1300,11 @@ export default interface Resources {
         "white-orchard": "White Orchard"
       },
       "regionSpawns": "{{region}}: {{spawns}}"
+    },
+    "settings": {
+      "guides": "Guide links",
+      "map": "Map",
+      "title": "Settings"
     },
     "share": {
       "copied": "Link copied",

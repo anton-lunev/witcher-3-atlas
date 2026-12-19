@@ -231,7 +231,7 @@ test.describe("phone panels", () => {
     // The selected panel is mounted below the viewport until a tap raises the sheet.
     await page.getByRole("tab", { name: en.filters.heading }).tap();
     const settings = page.getByRole("button", { name: en.progress.settings, exact: true });
-    // Your progress sits in the tab's footer, under the groups (docs/ui.md section 6.5).
+    // Your progress is the save invitation's quiet button, at the top of the tab (docs/ui.md 6.24).
     await settings.scrollIntoViewIfNeeded();
     await expect(settings).toBeInViewport({ ratio: 1 });
     await settings.tap();
@@ -327,8 +327,8 @@ test.describe("phone panels", () => {
             page.getByRole("button", { name: en.filters.viewOptions, exact: true }),
           ).toBeInViewport();
         await page.getByRole("button", { name: en.share.view }).tap({ trial: true });
-        await page.getByRole("button", { name: en.filters.layers }).tap();
-        await expect(page.getByRole("dialog", { name: en.filters.layers })).toBeVisible();
+        await page.getByRole("button", { name: en.settings.title }).tap();
+        await expect(page.getByRole("dialog", { name: en.settings.title })).toBeVisible();
       });
     }
   }

@@ -1,15 +1,13 @@
-import { isDismissKey } from "../shortcuts/escape.ts";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Button } from "../components/ui/button.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { ExternalLinkIcon } from "lucide-react";
-import { use, useRef, useState, type ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { plainGameText } from "../data/names.ts";
 import { guideSitesAtom, GuideSite } from "../state/preferences.ts";
 import { toggled } from "./FilterRow.tsx";
-import { Disclosure, DisclosurePanel, DisclosureTrigger } from "./Disclosure.tsx";
 import { ActionDensityContext } from "./action-density.ts";
 import { CheckControl } from "./CheckControl.tsx";
 
@@ -74,50 +72,22 @@ export function GuideLinks(props: { readonly title: string }): ReactNode {
   );
 }
 
-export function GuideLinksSetting(): ReactNode {
+export function GuideSiteToggles(): ReactNode {
   const { t } = useTranslation();
   const names = guideNames(t);
   const [sites, setSites] = useAtom(guideSitesAtom);
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  return (
-    <Disclosure
-      className="contents"
-      open={open}
-      onOpenChange={setOpen}
-      // Escape folds the open list first, as it closes the other panels, before it reaches the map.
-      onKeyDown={(event) => {
-        if (!isDismissKey(event.nativeEvent) || !open) return;
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(false);
-        trigger.current?.focus();
-      }}
-    >
-      <DisclosureTrigger
-        ref={trigger}
-        aria-label={t("guides.settings")}
-        title={t("guides.settings")}
-        variant="toolbar"
-      >
-        {t("guides.settingsLabel")}
-      </DisclosureTrigger>
-      <DisclosurePanel className="order-last flex basis-full flex-wrap gap-w3-tools">
-        {GuideSite.literals.map((site) => (
-          <CheckControl
-            key={site}
-            variant="legend"
-            label={t("guides.toggle", { wiki: names[site] })}
-            text={names[site]}
-            checked={sites.includes(site)}
-            onChange={(checked) =>
-              setSites((current) =>
-                checked === current.includes(site) ? current : toggled(current, site),
-              )
-            }
-          />
-        ))}
-      </DisclosurePanel>
-    </Disclosure>
-  );
+  return GuideSite.literals.map((site) => (
+    <CheckControl
+      key={site}
+      variant="layer"
+      label={t("guides.toggle", { wiki: names[site] })}
+      text={names[site]}
+      checked={sites.includes(site)}
+      onChange={(checked) =>
+        setSites((current) =>
+          checked === current.includes(site) ? current : toggled(current, site),
+        )
+      }
+    />
+  ));
 }

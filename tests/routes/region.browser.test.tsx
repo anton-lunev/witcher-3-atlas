@@ -311,8 +311,7 @@ for (const [width, height] of [
       await expect.element(progress).not.toBeInTheDocument();
       await filters.click();
       await expect.element(filters).toHaveAttribute("aria-expanded", "true");
-      // Your progress, Actions and Guide links sit in the tab's footer (docs/ui.md section 6.5);
-      // the top keeps View and the options it opens.
+      // Your progress sits in the save invitation; the top keeps View and the options it opens.
       await openView();
       const controls = [
         viewButton(),
@@ -339,12 +338,12 @@ for (const [width, height] of [
   });
 }
 
-test("the page reads region heading, map, Map layers", async () => {
+test("the page reads region heading, map, Settings", async () => {
   await openApp("/fixture-land");
   const heading = page.getByRole("heading", { level: 2, name: "Fixture Land" });
   await expect.element(heading).toBeVisible();
   const application = map().element();
-  const layers = page.getByRole("button", { name: en.filters.layers }).element();
+  const layers = page.getByRole("button", { name: en.settings.title }).element();
   expect([
     heading.element().compareDocumentPosition(application) & Node.DOCUMENT_POSITION_FOLLOWING,
     application.compareDocumentPosition(layers) & Node.DOCUMENT_POSITION_FOLLOWING,

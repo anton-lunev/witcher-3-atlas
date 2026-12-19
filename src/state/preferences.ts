@@ -119,7 +119,7 @@ export function migrateJournalKey(storage: Pick<Storage, "getItem" | "setItem" |
 }
 
 // Keys no setting reads any more.
-const RETIRED_KEYS = ["atlas.interiorsOnMap", "atlas.groupPins"];
+const RETIRED_KEYS = ["atlas.interiorsOnMap", "atlas.groupPins", "atlas.saveInvite.dismissed"];
 export function removeRetiredKeys(storage: Pick<Storage, "removeItem">) {
   for (const key of RETIRED_KEYS) storage.removeItem(key);
 }
@@ -143,13 +143,6 @@ export const collapsedFilterGroupsAtom = preference(
   "atlas.collapsedFilterGroups",
   Schema.Array(Schema.String),
   (): ReadonlyArray<string> => ["herbs"],
-);
-
-// The Filters tab's invitation to link a save, gone for good once its ✕ is pressed (docs/ui.md 6.24).
-export const saveInviteDismissedAtom = preference(
-  "atlas.saveInvite.dismissed",
-  Schema.Boolean,
-  () => false,
 );
 
 export const hideLegendCountsAtom = preference(

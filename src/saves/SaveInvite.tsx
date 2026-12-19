@@ -1,28 +1,27 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { AsyncResult } from "effect/reactivity";
-import { HardDriveDownloadIcon, XIcon } from "lucide-react";
+import { HardDriveDownloadIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
-import { saveInviteDismissedAtom } from "../state/preferences.ts";
 import { PRIMARY_ACTION } from "../ui/classes.ts";
 import { warm } from "../ui/prepare.ts";
+import { ProgressButton } from "../ui/ProgressButton.tsx";
 import { saveSourceAtom } from "./save-store.ts";
 import type { PickedSave } from "./SaveInviteWorker.tsx";
 import { loadSaveUi, useSaveUi } from "./use-save-ui.ts";
 
-export function SaveInvite(): ReactNode {
+// The main way to link a save, so it has no dismiss (owner, 2026-12-18; docs/ui.md 6.24).
+export function SaveInvite(props: { readonly onOpenSettings: () => void }): ReactNode {
   const source = useAtomValue(saveSourceAtom);
-  const dismissed = useAtomValue(saveInviteDismissedAtom);
   // Wait for IndexedDB so a returning visitor never sees the invitation flash.
-  if (dismissed || !AsyncResult.isSuccess(source) || source.value !== undefined) return null;
-  return <Invitation />;
+  if (!AsyncResult.isSuccess(source) || source.value !== undefined) return null;
+  return <Invitation onOpenSettings={props.onOpenSettings} />;
 }
 
-function Invitation(): ReactNode {
+function Invitation(props: { readonly onOpenSettings: () => void }): ReactNode {
   const { t } = useTranslation();
-  const setDismissed = useAtomSet(saveInviteDismissedAtom);
   const [picked, setPicked] = useState<PickedSave>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<"folderDenied" | "notSave" | "loadFailed">();
@@ -35,7 +34,7 @@ function Invitation(): ReactNode {
   const title = useId();
   const picker = globalThis.showDirectoryPicker;
   const linkLabel = t("save.invite.linkLabel");
-  const linkClass = `${PRIMARY_ACTION} lg:px-1.5 lg:tracking-tight`;
+  const linkClass = `${PRIMARY_ACTION} max-lg:w-full lg:px-1.5 lg:tracking-tight`;
   async function read(pick: PickedSave) {
     setBusy(true);
     setError(undefined);
@@ -52,7 +51,7 @@ function Invitation(): ReactNode {
     <div
       role="group"
       aria-labelledby={title}
-      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 border border-w3-frame bg-w3-list-band ps-3.25 pe-1 pt-1 pb-2 w3-type-counter lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 border border-w3-frame bg-w3-list-band ps-3.25 pe-1 pt-1 pb-2 w3-type-counter lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:py-2"
     >
       <HardDriveDownloadIcon aria-hidden="true" className="size-4 text-w3-title" />
       <p
@@ -61,10 +60,11 @@ function Invitation(): ReactNode {
       >
         {t("save.invite.title")}
       </p>
-      <p className="col-start-2 -col-end-1 row-start-2 pe-1.75 text-w3-sub lg:text-base/5 lg:max-2xl:[&:lang(ru)]:text-sm/5 lg:max-2xl:[&:lang(ru)]:tracking-tight">
+      <p className="col-start-2 -col-end-1 row-start-2 pe-1.75 text-w3-sub lg:col-end-3 lg:pe-0 lg:text-base/5 lg:max-2xl:[&:lang(ru)]:text-sm/5 lg:max-2xl:[&:lang(ru)]:tracking-tight">
         {t("save.invite.text")}
       </p>
-      <div className="col-span-2 col-start-2 mt-2 justify-self-start lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:mt-0">
+      {/* Phones: full width under the text; from 64 rem centred across both lines of text. */}
+      <div className="col-span-2 col-start-2 row-start-3 mt-2 lg:col-span-1 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:mt-0">
         {picker === undefined ? (
           <FileInput
             aria-label={t("save.invite.file")}
@@ -109,14 +109,10 @@ function Invitation(): ReactNode {
           </Button>
         )}
       </div>
-      <Button
-        variant="header"
-        className="col-start-3 row-start-1 size-10 self-start lg:col-start-4 pointer-coarse:size-11"
-        aria-label={t("save.invite.dismiss")}
-        onClick={() => setDismissed(true)}
-      >
-        <XIcon aria-hidden="true" className="size-4" />
-      </Button>
+      <ProgressButton
+        className="col-start-3 row-start-1 size-10 self-start lg:col-start-4 lg:row-span-2 lg:self-center"
+        onOpen={props.onOpenSettings}
+      />
       <div className="col-start-2 -col-end-1 pe-1.75 text-w3-sub empty:hidden" role="status">
         {error !== undefined ? (
           failure[error]

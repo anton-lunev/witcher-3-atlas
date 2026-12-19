@@ -330,6 +330,7 @@ function OverviewWithCard(
       zoomKeys={props.zoomKeys}
       onCopyView={props.onCopyView}
       sheetFull={props.sheetFull}
+      art={props.art}
       shortcuts={props.shortcuts}
     />
   );
@@ -1611,11 +1612,17 @@ function RegionPage(): ReactNode {
       </MessagePanel>
     </div>
   ) : null;
-  // The chip while a save source exists, else the invitation to link one (docs/ui.md 6.24).
+  // The chip while a save source exists, else the invitation to link one; both open Your
+  // progress, which has no button of its own (docs/ui.md 6.24).
   const saveRow = (
     <>
       <SaveStatusChip onOpenSettings={() => setProgressOpen(true)} />
-      <SaveInvite />
+      <SaveInvite onOpenSettings={() => setProgressOpen(true)} />
+      <ProgressSettings
+        atlas={successOf(entry)}
+        open={progressOpen}
+        onOpenChange={setProgressOpen}
+      />
     </>
   );
   // Mount the legend rows in the map-ready transition, after OpenLayers sizes its target.
@@ -1630,13 +1637,6 @@ function RegionPage(): ReactNode {
           )}
           art={art}
           quests={quests}
-          settings={
-            <ProgressSettings
-              atlas={successOf(entry)}
-              open={progressOpen}
-              onOpenChange={setProgressOpen}
-            />
-          }
           status={saveRow}
           catalog={catalog.filterState}
           monsters={<MonsterFilters monsters={monsters} strings={strings} />}
@@ -2408,6 +2408,7 @@ function RegionPage(): ReactNode {
           <OverviewWithCard
             region={region}
             cardAtom={cardBoxAtom}
+            art={art}
             shortcuts={helpButton}
             desktop={desktop}
             sheetFull={sheetFull}

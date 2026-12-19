@@ -24,18 +24,27 @@ import { overviewAtom } from "../state/preferences.ts";
 import { Button as IconButton, buttonVariants } from "../components/ui/button.tsx";
 import { PANEL_GLASS } from "../ui/classes.ts";
 import { createOverviewLayer, disposeMap } from "./layers.ts";
-import { MapLayers } from "./MapLayers.tsx";
+import { MapSettings } from "./MapSettings.tsx";
+import type { PinArtSet } from "./pin-art.ts";
+import { MapKey } from "../ui/MapKey.tsx";
 import { useMap } from "./MapContext.ts";
 import { zoomBy } from "./motion.ts";
 import { layerExtent } from "./region.ts";
 
 const WIDE = "(min-width: 64rem)";
-const wide = () => matchMedia(WIDE).matches;
-function subscribe(change: () => void): () => void {
-  const media = matchMedia(WIDE);
+// docs/ui.md §6.19: too short for the whole column, so Map key leaves it for the foot.
+const SHORT =
+  "(orientation: portrait) and (height < 44.75rem), (orientation: landscape) and (height < 23rem)";
+const matches = (query: string) => () => matchMedia(query).matches;
+const watch = (query: string) => (change: () => void) => {
+  const media = matchMedia(query);
   media.addEventListener("change", change);
   return () => media.removeEventListener("change", change);
-}
+};
+const wide = matches(WIDE);
+const subscribe = watch(WIDE);
+const short = matches(SHORT);
+const subscribeShort = watch(SHORT);
 
 const overlaps = (one: DOMRect, other: DOMRect): boolean =>
   one.left < other.right &&
@@ -51,11 +60,13 @@ export function RegionOverview(props: {
   readonly zoomKeys?: { readonly in: string | undefined; readonly out: string | undefined };
   readonly onCopyView?: ((opener: HTMLElement) => void) | undefined;
   readonly sheetFull?: boolean;
+  readonly art: PinArtSet | undefined;
   readonly shortcuts: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   const [choice, setChoice] = useAtom(overviewAtom);
   const wideScreen = useSyncExternalStore(subscribe, wide);
+  const spill = useSyncExternalStore(subscribeShort, short);
   const requested = choice ?? wideScreen;
   const frame = useRef<HTMLDivElement>(null);
   const [overlapsCard, setOverlapsCard] = useState(false);
@@ -105,8 +116,10 @@ export function RegionOverview(props: {
       ) : null}
       <div className="flex flex-col items-center gap-2">
         <FollowButton />
+        {spill ? <MapKey art={props.art} spill /> : null}
         <div className={CORNER_GROUP}>
-          <MapLayers />
+          <MapSettings />
+          {spill ? null : <MapKey art={props.art} />}
           {props.shortcuts}
         </div>
         <ZoomButtons keys={props.zoomKeys} />

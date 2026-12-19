@@ -394,7 +394,7 @@
   /* The language control beside the notice line sets the row's height. */
   --w3-attribution-height: --spacing(10);
   --w3-corner-button: --spacing(10);
-  --w3-corner-count: 6;
+  --w3-corner-count: 7;
 }
 @media (pointer: coarse) {
   :root {
@@ -402,12 +402,14 @@
     /* On touch the About link lifts the entire notice into the world map (section 6.16). */
     --w3-touch-attribution-room: calc(var(--w3-attribution-height) + --spacing(2));
     --w3-corner-button: --spacing(11);
-    --w3-corner-count: 5;
+    --w3-corner-count: 6;
   }
 }
 
-/* Section 6.19: on short phones the full column would put Follow player under Search. */
-@media (orientation: portrait) and (height < 45.75rem) {
+/* Section 6.19: on short screens the full column would reach the top row, so Follow player and
+   then Map key move to the column's foot, to its left. */
+@media (orientation: portrait) and (height < 51.25rem),
+  (orientation: landscape) and (height < 26.25rem) {
   [data-corner-follow] {
     position: absolute;
     right: 100%;
@@ -415,14 +417,28 @@
     margin-right: --spacing(2);
   }
 }
+/* Rendered only on screens too short for the whole column (src/map/RegionOverview.tsx). */
+[data-corner-spill] {
+  position: absolute;
+  right: 100%;
+  bottom: 0;
+  margin-right: --spacing(2);
+}
+[data-corner-follow]:has(~ [data-corner-spill]) {
+  margin-right: calc(var(--w3-corner-button) + --spacing(4));
+}
 
 /* Sections 6.19 and 9.4: keep the tracker clear of the inset and the sheet. */
 @utility w3-phone-tracker {
   --corner-room: --spacing(0);
-  @media (orientation: portrait) and (height < 45.75rem) {
+  @media (orientation: portrait) and (height < 51.25rem),
+    (orientation: landscape) and (height < 26.25rem) {
     :has([data-corner-follow]) > & {
       --corner-room: --spacing(11);
     }
+  }
+  :has([data-corner-spill]) > & {
+    --corner-room: --spacing(11);
   }
   :has([data-overview-art]) > & {
     --corner-room: --spacing(26);

@@ -319,7 +319,7 @@ test("an agent changes catalogue filters and guide links", async () => {
     await act({ ref: merchant, action: "setPressed", args: [false] });
     await expect.element(page.getByRole("button", { name: merchant })).toHaveAttribute(...HIDDEN);
   }
-  await press(en.guides.settings);
+  await press(en.settings.title);
   await act(
     {
       ref: fill(en.guides.toggle, { wiki: en.guides.fandom }),
@@ -348,28 +348,18 @@ test("an agent changes catalogue filters and guide links", async () => {
   expectNames();
 });
 
-test("an agent opens the map key, and Escape closes the guide links and leaves focus on their toggle", async () => {
+test("an agent opens the map key, and Escape closes it and leaves focus on its corner button", async () => {
   await openRegion("/fixture-land");
   await press(en.mapKey.heading);
-  await expect.element(page.getByText(en.mapKey.objective)).toBeVisible();
-  await expect.element(page.getByText(en.mapKey.area)).toBeVisible();
-  await press(en.guides.settings);
-  const toggle = page.getByRole("button", { name: en.guides.settings });
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
-  const wiki = page.getByRole("checkbox", {
-    name: fill(en.guides.toggle, { wiki: en.guides.fandom }),
-  });
-  wiki.element().focus();
-  wiki
-    .element()
-    .dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }),
-    );
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+  const key = page.getByRole("dialog", { name: en.mapKey.heading });
+  await expect.element(key.getByText(en.mapKey.objective)).toBeVisible();
+  await expect.element(key.getByText(en.mapKey.area)).toBeVisible();
+  const trigger = page.getByRole("button", { name: en.mapKey.heading });
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
   await userEvent.keyboard("{Escape}");
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect.element(toggle).toHaveFocus();
-  // The Escape stayed in the group: the legend is still open.
+  await expect.element(key).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+  // The Escape stayed in the popover: the legend is still open.
   await expect
     .element(page.getByRole("tab", { name: en.filters.heading }))
     .toHaveAttribute("aria-expanded", "true");
@@ -811,17 +801,15 @@ test("an agent opens the invitation's file picker without folder access", async 
     vi.unstubAllGlobals();
   });
   await openRegion("/fixture-land");
-  expectNames(en.save.invite.file, en.save.invite.linkLabel, en.save.invite.dismiss);
+  expectNames(en.save.invite.file, en.save.invite.linkLabel, en.progress.settings);
   const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
   await press(en.save.invite.linkLabel);
   expect(click).toHaveBeenCalledTimes(1);
   click.mockRestore();
 });
 
-test("an agent links a save from the Filters tab's invitation, and dismisses the invitation", async () => {
+test("an agent links a save from the Filters tab's invitation, which returns after Forget", async () => {
   await resetSaves();
-  localStorage.removeItem("atlas.saveInvite.dismissed");
-  onTestFinished(() => localStorage.removeItem("atlas.saveInvite.dismissed"));
   const folder = await saveFolder(["fixture-68.sav"]);
   const picker = vi.fn(() => Promise.resolve(folder));
   vi.stubGlobal("showDirectoryPicker", picker);
@@ -829,7 +817,7 @@ test("an agent links a save from the Filters tab's invitation, and dismisses the
     vi.unstubAllGlobals();
   });
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5`);
-  expectNames(en.save.invite.linkLabel, en.save.invite.dismiss);
+  expectNames(en.save.invite.linkLabel, en.progress.settings);
   await press(en.save.invite.linkLabel);
   expect(picker).toHaveBeenCalledTimes(1);
   await expect.poll(() => Effect.runPromise(readSaveSource)).toBeDefined();
@@ -843,13 +831,11 @@ test("an agent links a save from the Filters tab's invitation, and dismisses the
   await settings.getByRole("button", { name: en.save.forgetConfirmed }).click();
   await expect.poll(() => Effect.runPromise(readSaveSource)).toBeUndefined();
   await act({ ref: en.progress.title, action: "setOpen", args: [false] });
-  await expect.poll(() => onPage().map(({ label }) => label)).toContain(en.save.invite.dismiss);
+  await expect.poll(() => onPage().map(({ label }) => label)).toContain(en.save.invite.linkLabel);
   await expect.element(page.getByText(en.save.syncing)).not.toBeInTheDocument();
-  await press(en.save.invite.dismiss);
-  await expect
-    .poll(() => onPage().map(({ label }) => label))
-    .not.toContain(en.save.invite.linkLabel);
-  expect(localStorage.getItem("atlas.saveInvite.dismissed")).toBe("true");
+  // The invitation has no dismiss: it is the main way to link a save (docs/ui.md 6.24).
+  await press(en.progress.settings);
+  await expect.element(page.getByRole("dialog", { name: en.progress.title })).toBeVisible();
 });
 
 test("the bridge identifies unknown save progress separately from an editable manual pin mark", async () => {

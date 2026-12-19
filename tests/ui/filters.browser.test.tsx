@@ -17,7 +17,7 @@ import { expectHover, fill } from "../browser.ts";
 import { feature } from "../builders.ts";
 import { transitionsDone } from "../contrast/paint.ts";
 import { index } from "../quests/data.ts";
-import { categoryFilter, HIDDEN, pinFilter, row, SHOWN, showing } from "../open-app.ts";
+import { categoryFilter, HIDDEN, openView, pinFilter, row, SHOWN, showing } from "../open-app.ts";
 
 const FEATURES = [
   feature("a", "RoadSign"),
@@ -84,10 +84,12 @@ const rift = () => pinFilter("Rift", "Rift");
 const whetstone = () => pinFilter("Whetstone", "Whetstone");
 const general = () => categoryFilter(en.filters.group.travel, "general");
 const action = (name: string) => page.getByRole("button", { name, exact: true });
-const menuItem = (name: string) => page.getByRole("menuitem", { name, exact: true });
+// A command of the View popover, which stays open after it as after a check row; Escape closes it.
 const choose = async (name: string) => {
-  await action(en.filters.actions).click();
-  await menuItem(name).click();
+  await openView();
+  await action(name).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(action(name)).not.toBeInTheDocument();
 };
 const contract = () => action(en.quests.legendType.contract);
 
@@ -324,17 +326,17 @@ test("the legend has two columns on desktop and a single column on phones", asyn
   await expect.poll(() => x(signpost().element())).toBe(x(harbor().element()));
 });
 
-test("legend actions, view options and groups visibly respond to hover", async () => {
+test("View, its rows and the groups visibly respond to hover", async () => {
   await page.viewport(1280, 900);
   await mount();
   await action(en.filters.viewOptions).click();
   const groupPinsLabel = page.getByText(en.filters.groupPins, { exact: true }).element();
   const groupPinsRow = page.elementLocator(groupPinsLabel.parentElement!);
   await expectHover(groupPinsRow, { paint: "background" });
+  await expectHover(action(en.filters.showAll), { paint: "background" });
   // The open dropdown lies over the first group's eye.
   await userEvent.keyboard("{Escape}");
   for (const control of [
-    action(en.filters.actions),
     action(en.filters.viewOptions),
     page.getByRole("button", {
       name: fill(en.filters.groupRows, { name: en.filters.group.travel }),
