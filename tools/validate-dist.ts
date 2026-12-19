@@ -32,14 +32,14 @@ import {
 import { locales } from "../src/i18n/settings.ts";
 import type { AvailableLayer } from "../src/map/region.ts";
 import { isListedTile, tilePath } from "../src/map/tile-path.ts";
-import { PLACEHOLDER_ORIGIN, siteOrigin } from "../src/seo/page-html.ts";
+import { escapeHtml, PLACEHOLDER_ORIGIN, siteOrigin } from "../src/seo/page-html.ts";
 import { siteUrl } from "../src/seo/shards.ts";
 import { FramesFile, SiteFile } from "../src/seo/worker.ts";
 import { checkBundle, precache } from "./initial-assets.ts";
-import { manifests, panel } from "./install-assets.ts";
+import { manifestPath, manifests, panel } from "./install-assets.ts";
 import { serviceWorker } from "./service-worker.ts";
 import { contentHash } from "./hash.ts";
-import { type PageOptions, routePages } from "./route-pages.ts";
+import { pageFile, type PageOptions, routePages } from "./route-pages.ts";
 import { checkPublished, checkWorkerRoutes } from "./validate-seo.ts";
 import { readJson } from "./read-json.ts";
 import { BEACON_SRC, beaconTag, TOKEN_VARIABLE, webAnalyticsToken } from "./web-analytics.ts";
@@ -868,14 +868,20 @@ function checkDocuments(
 
 export async function checkPwa(dist: string) {
   const problems: string[] = [];
-  const apps = await manifests();
+  let config: SiteFile | undefined;
+  try {
+    config = Schema.decodeUnknownSync(SiteFile)(readJson(join(dist, "pages/site.json")));
+  } catch {
+    problems.push("unreadable: pages/site.json");
+  }
+  const apps = await manifests(config?.site.englishPrefix);
   const requireFile = (path: string) => {
     if (!statSync(join(dist, path), { throwIfNoEntry: false })?.isFile())
       problems.push(`missing: ${path}`);
   };
   for (const lang of locales) {
     const app = apps[lang];
-    const file = app.start_url + "manifest.webmanifest";
+    const file = manifestPath(lang);
     try {
       if (!isDeepStrictEqual(readJson(join(dist, file)), app))
         problems.push(`invalid manifest: ${file}`);
@@ -896,28 +902,36 @@ export async function checkPwa(dist: string) {
   requireFile("favicon.ico");
   checkDocuments(dist, problems, (name, html) => {
     const head = html.split("</head>", 1)[0] ?? "";
-    const app = head.includes('<html lang="ru">') ? apps.ru : apps.en;
-    if (
-      head.match(/<link rel="manifest"/gu)?.length !== 1 ||
-      !head.includes(`<link rel="manifest" href="${app.start_url}manifest.webmanifest"`)
-    )
-      problems.push(`manifest link: ${name}`);
-    if (
-      head.match(/<meta name="theme-color"/gu)?.length !== 1 ||
-      !head.includes(`<meta name="theme-color" content="${panel}"`)
-    )
-      problems.push(`theme-color: ${name}`);
-  });
-  try {
-    const { site, build } = Schema.decodeUnknownSync(SiteFile)(
-      readJson(join(dist, "pages/site.json")),
+    const lang = /^(?:pages\/)?ru[./]/u.test(name) ? "ru" : "en";
+    if (!head.includes(`<html lang="${lang}">`)) problems.push(`page language: ${name}`);
+    const links = head.match(/<link\b[^>]*>/gu) ?? [];
+    const metas = head.match(/<meta\b[^>]*>/gu) ?? [];
+    const requireTag = (label: string, tags: string[], key: string, value: string) => {
+      const matches = tags.filter((tag) => tag.includes(key));
+      if (matches.length !== 1 || !matches[0]?.includes(value)) problems.push(`${label}: ${name}`);
+    };
+    const icons = links.filter((tag) => tag.includes('rel="icon"'));
+    if (icons.length !== 2) problems.push(`icon links: ${name}`);
+    requireTag("favicon", icons, 'href="/favicon.ico"', 'rel="icon"');
+    requireTag("SVG icon", icons, 'href="/favicon.svg"', 'type="image/svg+xml"');
+    requireTag("apple-touch-icon", links, 'rel="apple-touch-icon"', 'href="/apple-touch-icon.png"');
+    requireTag("manifest link", links, 'rel="manifest"', `href="${manifestPath(lang)}"`);
+    requireTag("theme-color", metas, 'name="theme-color"', `content="${panel}"`);
+    requireTag(
+      "apple-mobile-web-app-title",
+      metas,
+      'name="apple-mobile-web-app-title"',
+      `content="${escapeHtml(apps[lang].short_name)}"`,
     );
+  });
+  if (!config) return problems;
+  try {
+    const { site, build } = config;
     const script = readFileSync(join(dist, "sw.js"), "utf8");
     const expected = precache(dist, site.englishPrefix);
     if (script !== serviceWorker(build, expected))
       problems.push("sw.js: unexpected script, build or precache list");
-    for (const path of expected)
-      requireFile(path === "/" ? "index.html" : path === "/en" ? "en.html" : path);
+    for (const path of expected) requireFile(path.startsWith("/assets/") ? path : pageFile(path));
   } catch {
     problems.push("unreadable service worker or build manifest");
   }

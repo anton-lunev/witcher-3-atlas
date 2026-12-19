@@ -8,7 +8,10 @@ import { locales, translationOptions } from "../src/i18n/settings.ts";
 
 export const panel = "#0e0d0c";
 
-export async function manifests() {
+export const manifestPath = (lang: Locale) =>
+  lang === "ru" ? "/ru/manifest.webmanifest" : "/manifest.webmanifest";
+
+export async function manifests(englishPrefix = false) {
   const i18n = createInstance();
   await i18n.init({ ...translationOptions(), resources: { en: { ui: en }, ru: { ui: ru } } });
   const manifest = (lang: Locale) => {
@@ -20,7 +23,7 @@ export async function manifests() {
       lang,
       dir: "ltr",
       id: "/",
-      start_url: lang === "ru" ? "/ru/" : "/",
+      start_url: lang === "ru" ? "/ru" : englishPrefix ? "/en" : "/",
       scope: "/",
       display: "standalone",
       background_color: panel,
@@ -55,7 +58,7 @@ function ico(images: Array<Buffer>) {
   return Buffer.concat([header, ...images]);
 }
 
-export async function installAssets() {
+export async function installAssets(englishPrefix = false) {
   const svg = readFileSync("src/assets/icon.svg");
   const render = (size: number) => sharp(svg).resize(size);
   const files = new Map<string, Buffer>();
@@ -79,10 +82,10 @@ export async function installAssets() {
       .png()
       .toBuffer(),
   );
-  const apps = await manifests();
+  const apps = await manifests(englishPrefix);
   for (const lang of locales) {
     const app = apps[lang];
-    files.set(app.start_url + "manifest.webmanifest", Buffer.from(JSON.stringify(app)));
+    files.set(manifestPath(lang), Buffer.from(JSON.stringify(app)));
   }
   return { apps, files };
 }

@@ -31,7 +31,7 @@ import {
 import { aliasesOf, EMPTY_BOOK, SlugBook } from "../src/seo/slugs.ts";
 import { entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
 import { initialAssets, type InitialRoute, precache } from "./initial-assets.ts";
-import { installAssets } from "./install-assets.ts";
+import { installAssets, manifestPath } from "./install-assets.ts";
 import { serviceWorker } from "./service-worker.ts";
 import { h1Count, pageFile, writeRoutePages } from "./route-pages.ts";
 import { readJson } from "./read-json.ts";
@@ -146,13 +146,10 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     .replace(main, "");
 
   const assetsFor = initialAssets(dist);
-  const { apps, files } = await installAssets();
+  const { apps, files } = await installAssets(site.englishPrefix);
   const localize = (html: string, lang: Locale) =>
     html
-      .replace(
-        'href="/manifest.webmanifest"',
-        () => `href="${apps[lang].start_url}manifest.webmanifest"`,
-      )
+      .replace('href="/manifest.webmanifest"', () => `href="${manifestPath(lang)}"`)
       .replace(
         /name="apple-mobile-web-app-title" content="[^"]*"/u,
         () => `name="apple-mobile-web-app-title" content="${escapeHtml(apps[lang].short_name)}"`,

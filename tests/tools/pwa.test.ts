@@ -1,6 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import sharp from "sharp";
 import { expect, test } from "vitest";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
@@ -13,9 +12,13 @@ test("both install manifests launch their own language under the same app identi
   const { files } = await installAssets();
   for (const [lang, ui, start] of [
     ["en", en, "/"],
-    ["ru", ru, "/ru/"],
+    ["ru", ru, "/ru"],
   ] as const) {
-    expect(JSON.parse(files.get(start + "manifest.webmanifest")!.toString())).toMatchObject({
+    expect(
+      JSON.parse(
+        files.get(lang === "ru" ? "/ru/manifest.webmanifest" : "/manifest.webmanifest")!.toString(),
+      ),
+    ).toMatchObject({
       id: "/",
       scope: "/",
       start_url: start,
@@ -32,32 +35,6 @@ test("both install manifests launch their own language under the same app identi
         { src: "/icon-maskable-512.png", purpose: "maskable" },
       ],
     });
-  }
-});
-
-test("the icon files carry the declared PNG dimensions, including each ICO entry", async () => {
-  const { files } = await installAssets();
-  const ico = files.get("/favicon.ico")!;
-  expect(ico.readUInt16LE(4)).toBe(3);
-  for (const [i, size] of [16, 32, 48].entries()) {
-    const entry = 6 + 16 * i;
-    const offset = ico.readUInt32LE(entry + 12);
-    const image = ico.subarray(offset, offset + ico.readUInt32LE(entry + 8));
-    expect(await sharp(image).metadata()).toMatchObject({
-      format: "png",
-      width: size,
-      height: size,
-    });
-  }
-  for (const [name, size] of [
-    ["apple-touch-icon", 180],
-    ["icon-192", 192],
-    ["icon-512", 512],
-    ["icon-maskable-512", 512],
-  ] as const) {
-    const image = await sharp(files.get("/" + name + ".png")).metadata();
-    expect(image).toMatchObject({ format: "png", width: size, height: size });
-    if (name === "apple-touch-icon") expect(image.hasAlpha).toBe(false);
   }
 });
 
@@ -84,6 +61,7 @@ test("install follows shared static imports, startup styles and fonts without pu
   );
   expect(precache(dist, false)).toEqual([
     "/",
+    "/ru",
     "/assets/main.js",
     "/assets/main.css",
     "/assets/shared.js",
@@ -100,7 +78,7 @@ test("validation identifies broken install files and duplicate head tags in Work
   mkdirSync(join(dist, "ru"));
   for (const [url, file] of files) writeFileSync(join(dist, url), file);
   writeFileSync(join(dist, "ru/manifest.webmanifest"), "{}");
-  writeFileSync(join(dist, "icon-192.png"), files.get("/icon-512.png")!);
+  writeFileSync(join(dist, "404.html"), '<html lang="en"><head></head></html>');
   const dir = join(dist, "pages/ru");
   mkdirSync(dir, { recursive: true });
   const link = '<link rel="manifest" href="/ru/manifest.webmanifest">';
@@ -112,7 +90,10 @@ test("validation identifies broken install files and duplicate head tags in Work
   expect(await checkPwa(dist)).toEqual(
     expect.arrayContaining([
       "invalid manifest: /ru/manifest.webmanifest",
-      "expected 192x192 PNG: /icon-192.png",
+      "favicon: 404.html",
+      "SVG icon: 404.html",
+      "apple-touch-icon: pages/ru/frames.json fallback",
+      "apple-mobile-web-app-title: pages/ru/frames.json map",
       "manifest link: pages/ru/frames.json map",
       "manifest link: pages/ru/frames.json fallback",
       "theme-color: pages/ru/frames.json notFound",

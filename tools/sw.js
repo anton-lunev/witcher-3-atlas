@@ -2,13 +2,35 @@ const prefix = "w3-atlas-";
 const shell = prefix + "shell-" + build;
 const pages = prefix + "pages-" + build;
 const assets = prefix + "assets";
-const shellFiles = new Set(precache.slice(1));
+const shellFiles = new Set(precache.filter((path) => path.startsWith("/assets/")));
+
+function cacheable(response) {
+  return (
+    response?.status === 200 &&
+    response.type === "basic" &&
+    !response.redirected &&
+    !/(?:^|,)\s*no-store\s*(?:,|$)/iu.test(response.headers.get("cache-control") ?? "")
+  );
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
+      // Cache.addAll ignores no-store. Validate the whole shell before replacing any entry.
+      const files = await Promise.all(
+        precache.map(async (path) => {
+          const response = await fetch(path, {
+            cache: "reload",
+            mode: "same-origin",
+            redirect: "error",
+          });
+          if (!cacheable(response)) throw new Error("Cannot cache " + path);
+          return { path, response };
+        }),
+      );
       const cache = await caches.open(shell);
-      await cache.addAll(precache.map((path) => new Request(path, { cache: "reload" })));
+      await Promise.all(files.map(({ path, response }) => cache.put(path, response)));
+      await preserveImports();
       await self.skipWaiting();
     })(),
   );
@@ -41,22 +63,31 @@ function boundedCache(name, limit) {
 const putAsset = boundedCache(assets, 1024);
 const putPage = boundedCache(pages, 64);
 
+// Chromium can request old imports on controllerchange before the activate event runs.
+async function preserveImports() {
+  for (const name of await caches.keys()) {
+    if (name === shell || !name.startsWith(prefix + "shell-")) continue;
+    const old = await caches.open(name);
+    for (const key of await old.keys()) {
+      const { origin, pathname } = new URL(key.url);
+      if (
+        origin !== self.location.origin ||
+        !pathname.startsWith("/assets/") ||
+        shellFiles.has(pathname)
+      )
+        continue;
+      const response = await old.match(key);
+      if (cacheable(response)) await putAsset(key, response);
+    }
+  }
+}
+
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys()) {
-        if (!name.startsWith(prefix) || [shell, pages, assets].includes(name)) continue;
-        // Older tabs can still request their build's immutable imports.
-        if (name.startsWith(prefix + "shell-")) {
-          const old = await caches.open(name);
-          for (const key of await old.keys()) {
-            const { pathname } = new URL(key.url);
-            if (!pathname.startsWith("/assets/") || shellFiles.has(pathname)) continue;
-            const response = await old.match(key);
-            if (response) await putAsset(key, response);
-          }
-        }
-        await caches.delete(name);
+        if (name.startsWith(prefix) && ![shell, pages, assets].includes(name))
+          await caches.delete(name);
       }
       await self.clients.claim();
     })(),
@@ -64,15 +95,19 @@ self.addEventListener("activate", (event) => {
 });
 
 // Vite varies by Origin even for identical hashed modules.
-const match = (name, request) =>
-  caches.match(request, { cacheName: name, ignoreVary: true }).catch(() => undefined);
+async function match(name, request) {
+  const response = await caches
+    .match(request, { cacheName: name, ignoreVary: true })
+    .catch(() => undefined);
+  return cacheable(response) ? response : undefined;
+}
 
 async function asset(event, path) {
   const { request } = event;
   const cached = await match(shellFiles.has(path) ? shell : assets, request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.status === 200 && response.type === "basic") {
+  if (cacheable(response)) {
     event.waitUntil(putAsset(request, response.clone()));
   }
   return response;
@@ -81,23 +116,28 @@ async function asset(event, path) {
 async function networkFirst(event, navigation) {
   const { request } = event;
   // Map coordinates only affect the client. Keep one document across pans and selections.
-  const key = navigation ? new URL(request.url).pathname : request;
+  const url = new URL(request.url);
+  url.search = "";
+  const key = navigation ? url.href : request;
   try {
     const response = await fetch(request);
-    if (response.status === 200 && response.type === "basic") {
+    if (cacheable(response)) {
       event.waitUntil(putPage(key, response.clone()));
     }
     return response;
   } catch {
     const cached = await match(pages, key);
     if (cached) return cached;
-    return (navigation ? await match(shell, precache[0]) : undefined) ?? Response.error();
+    if (!navigation) return Response.error();
+    const home = /^\/ru(?:\/|$)/u.test(url.pathname) ? "/ru" : precache[0];
+    return (await match(shell, home)) ?? Response.error();
   }
 }
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET" || request.headers.has("range")) return;
+  if (request.method !== "GET" || request.headers.has("range") || request.cache === "no-store")
+    return;
   const { origin, pathname } = new URL(request.url);
   if (origin !== self.location.origin) return;
   const navigation = request.mode === "navigate";

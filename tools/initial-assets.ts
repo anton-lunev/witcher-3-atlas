@@ -67,6 +67,7 @@ export function precache(dist: string, englishPrefix: boolean) {
   const { shell, extra } = initialAssets(dist)("home", "ru", false);
   return [
     englishPrefix ? "/en" : "/",
+    "/ru",
     ...[...shell, ...extra].map((file) => "/" + file),
     ...fontFiles(dist).map((file) => "/assets/" + file),
   ];
@@ -75,7 +76,7 @@ export function precache(dist: string, englishPrefix: boolean) {
 // Gzip bytes per response, including shared chunks once. Both indexes share a route.
 // Phone sheets, the Russian catalogue and WebMCP add their own chunks.
 const limits = {
-  home: { js: 383160, css: 20500 },
+  home: { js: 371830, css: 20500 },
   about: { js: 324450, css: 19800 },
   index: { js: 326510, css: 19800 },
   region: { js: 725120, css: 20000 },
