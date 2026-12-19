@@ -182,7 +182,13 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const hubs = server.hubPages(inputs, read);
   for (const hub of hubs) {
     const { root, scripts } = await server.renderHub(hub, site);
-    const route = hub.page.body?.kind ?? (hub.seed.home === undefined ? "about" : "home");
+    const kind = hub.page.body?.kind;
+    const route =
+      kind === undefined || kind === "entry"
+        ? hub.seed.home === undefined
+          ? "about"
+          : "home"
+        : kind;
     const hubTemplate = routeTemplate(
       route,
       hub.page.head.lang,

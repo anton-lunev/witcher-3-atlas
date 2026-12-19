@@ -1176,6 +1176,18 @@ export default interface Resources {
         "spots_one": "{{number}} place",
         "spots_other": "{{number}} places"
       },
+      "entry": {
+        "craftedBy": "Crafted from",
+        "crafts": "Crafts",
+        "droppedBy": "Dropped by",
+        "drops": "Drops",
+        "kin": "Other {{family}}",
+        "kinNoFamily": "Other bestiary entries",
+        "more": "More about {{name}}",
+        "regions": "Regions",
+        "related": "Related items",
+        "weakTo": "Weak to"
+      },
       "follow": "Go to {{text}} from {{scope}}",
       "followSection": "Go to {{text}} from {{scope}} — {{section}}",
       "guide": {
@@ -1250,7 +1262,9 @@ export default interface Resources {
         "description": "Interactive map of {{region}} in The Witcher 3: Wild Hunt with {{places}}, {{quests}} and {{monsters}}. Signposts, treasure, merchants and Gwent players, all read from the game files.",
         "heading": "{{region}} map",
         "intro": "Every signpost, treasure, merchant, monster and quest start in {{region}}, read from The Witcher 3: Wild Hunt's own game files. Open the map to filter pins, follow quests and mark what you have found.",
+        "items": "Relics and witcher gear in {{region}}",
         "monsters": "Monsters of {{region}}",
+        "others": "Other regions",
         "places": "Places in {{region}}",
         "quests": "Quests that start in {{region}}",
         "title": "{{region}} Map – Witcher 3 Interactive Map"

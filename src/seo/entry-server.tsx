@@ -25,6 +25,7 @@ import {
   BestiaryFile,
   ItemCatalogFile,
   LocaleTag,
+  LootFile,
   RegionId,
   SearchFile,
   StringsFile,
@@ -55,7 +56,7 @@ import { MonsterEntry } from "../monsters/full/MonsterEntry.tsx";
 import { EntryDialog, type EntryActions } from "./EntryDialog.tsx";
 import { publishedSlugsAtom } from "./entity-keys.ts";
 import { seedAtom, siteAtom } from "./page-atoms.ts";
-import type { PageSeed, SeoPage } from "./page-data.ts";
+import type { PageBody, PageSeed, SeoPage } from "./page-data.ts";
 import { rememberEntityRegion } from "./site-rewrite.ts";
 import {
   entityKey,
@@ -150,6 +151,7 @@ export async function loadInputs(
       search,
       bestiary,
       catalog: decode(ItemCatalogFile, read(entry.itemCatalog)),
+      loot: entry.loot === undefined ? undefined : decode(LootFile, read(entry.loot)),
       strings,
       languages,
       slugs: {
@@ -338,12 +340,17 @@ const NO_ACTIONS: EntryActions = {
   onItemFit: nothing,
   onOpenItem: nothing,
   onRegion: nothing,
+  onFollow: nothing,
   onClose: nothing,
 };
 
 // The entry dialog with what the region page gives it: item lines and the quests of the region's
 // journal are links, as they are once the app's dialog replaces this one.
-function ServerEntry(props: { readonly entity: string; readonly region: RegionId }): ReactNode {
+function ServerEntry(props: {
+  readonly entity: string;
+  readonly region: RegionId;
+  readonly body: PageBody | undefined;
+}): ReactNode {
   const locale = useAtomValue(activeLocaleAtom);
   const strings = successOf(useDataAtom(stringsAtom(locale)));
   const entry = successOf(useDataAtom(entryAtom));
@@ -363,6 +370,7 @@ function ServerEntry(props: { readonly entity: string; readonly region: RegionId
               regions={entry?.regions ?? []}
               strings={strings}
               actions={NO_ACTIONS}
+              body={props.body}
             />
           </OpenQuest>
         </OpenItem>
@@ -448,7 +456,11 @@ export async function entryRenderer(
       const element = (
         <RegistryContext.Provider value={registry}>
           <RouterContextProvider router={router}>
-            <ServerEntry entity={entityKey(address.type, address.slug)} region={region} />
+            <ServerEntry
+              entity={entityKey(address.type, address.slug)}
+              region={region}
+              body={page.body}
+            />
           </RouterContextProvider>
         </RegistryContext.Provider>
       );

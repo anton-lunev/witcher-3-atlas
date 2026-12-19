@@ -28,7 +28,7 @@ export const PageHead = Schema.Struct({
 export type PageHead = typeof PageHead.Type;
 
 export const PageBody = Schema.Struct({
-  kind: Schema.Literals(["home", "region", "index"]),
+  kind: Schema.Literals(["home", "region", "index", "entry"]),
   heading: Schema.String,
   intro: Schema.Array(Schema.String),
   facts: Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.String })),
@@ -37,8 +37,8 @@ export const PageBody = Schema.Struct({
 });
 export type PageBody = typeof PageBody.Type;
 
-// A page's head, and the text a hub renders from it. An entity's page has no body: the map's own
-// entry dialog is its text.
+// A page's head, and the text a hub renders from it. An entity's text is the map's own entry dialog;
+// its body is the trail and the links the dialog shows under the entry.
 export const SeoPage = Schema.Struct({
   path: Schema.String,
   head: PageHead,

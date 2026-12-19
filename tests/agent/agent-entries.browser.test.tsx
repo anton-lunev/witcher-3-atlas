@@ -21,6 +21,7 @@ import {
   prepare,
 } from "./fixture.ts";
 import { clearSaves, storeSave } from "../saves/save-fixture.ts";
+import { headShardUrl } from "../../src/seo/shards.ts";
 import { gearFiles } from "../items/gear-fixture.ts";
 import {
   BESTIARY,
@@ -779,6 +780,47 @@ test("an agent can distinguish two entries with the same name in one index secti
   await openApp("/bestiary");
   await expect.element(page.getByRole("heading", { level: 1, name: "Bestiary" })).toBeVisible();
   expect(expectNames().filter((name) => name.includes("Fixture Wolf"))).toHaveLength(2);
+});
+
+test("an agent follows a link under an item's entry to its region", async () => {
+  const path = "/items/fixture-sword";
+  const heading = fill(en.seo.entry.more, { name: "Fixture Sword" });
+  serve({
+    ...CATALOG_FILES,
+    [headShardUrl("/", { lang: "en", type: "items", slug: "fixture-sword" })]: {
+      "fixture-sword": {
+        path,
+        map: "fixture-land",
+        head: { title: "Sword", description: "Sword", lang: "en", alternates: [], jsonLd: [] },
+        body: {
+          kind: "entry",
+          heading,
+          intro: [],
+          facts: [],
+          sections: [
+            { heading: "Regions", links: [{ href: "/fixture-land", text: "Fixture Land" }] },
+          ],
+          breadcrumbs: [
+            { href: "/", text: "The Witcher 3 Atlas" },
+            { href: "/items", text: "Items" },
+            { href: path, text: "Fixture Sword" },
+          ],
+        },
+      },
+    },
+  });
+  await openApp(`/fixture-land?entity=items/fixture-sword`);
+  const region = fill(en.seo.followSection, {
+    text: "Fixture Land",
+    section: "Regions",
+    scope: heading,
+  });
+  await expect.element(page.getByRole("link", { name: region })).toBeVisible();
+  const items = fill(en.seo.follow, { text: "Items", scope: heading });
+  expectNames(region, items);
+  await press(region);
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
 });
 
 test("an agent reads an item's entry over the map and closes it, each name once", async () => {

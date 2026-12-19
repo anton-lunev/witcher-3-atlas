@@ -31,6 +31,8 @@ export function ItemDialog(props: {
   readonly onRegion: (region: RegionId, name: StringId) => void;
   readonly onClose: () => void;
   readonly onShown?: (() => void) | undefined;
+  // Under the item: its trail and links (src/seo/EntryDialog.tsx).
+  readonly children?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   const { name, strings, onClose } = props;
@@ -88,6 +90,9 @@ export function ItemDialog(props: {
           onClose={onClose}
           onCopyLink={(opener) => copy.copy({ entity: props.entity }, opener)}
         />
+      )}
+      {props.children === undefined || props.children === null ? null : (
+        <div className="px-w3-inset pb-w3-inset">{props.children}</div>
       )}
     </EntryDialogShell>
   );

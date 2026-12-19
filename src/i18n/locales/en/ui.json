@@ -1196,7 +1196,9 @@
       "places": "Places in {{region}}",
       "quests": "Quests that start in {{region}}",
       "monsters": "Monsters of {{region}}",
-      "title": "{{region}} Map – Witcher 3 Interactive Map"
+      "title": "{{region}} Map – Witcher 3 Interactive Map",
+      "items": "Relics and witcher gear in {{region}}",
+      "others": "Other regions"
     },
     "monster": {
       "title": "{{name}} – weaknesses and locations",
@@ -1301,6 +1303,18 @@
       "island-of-mist": "Isle of Mists",
       "spiral": "Spiral",
       "vizima": "Royal Palace in Vizima"
+    },
+    "entry": {
+      "more": "More about {{name}}",
+      "regions": "Regions",
+      "weakTo": "Weak to",
+      "drops": "Drops",
+      "kin": "Other {{family}}",
+      "kinNoFamily": "Other bestiary entries",
+      "craftedBy": "Crafted from",
+      "crafts": "Crafts",
+      "droppedBy": "Dropped by",
+      "related": "Related items"
     }
   }
 }

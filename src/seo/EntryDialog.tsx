@@ -1,4 +1,5 @@
 import { Option, Schema } from "effect";
+import { useAtomValue } from "@effect/atom-react";
 import type { ReactNode } from "react";
 import {
   bestiaryAtom,
@@ -16,9 +17,15 @@ import {
 import type { ItemDialog } from "../items/ItemDialog.tsx";
 import type { MonsterEntry } from "../monsters/full/MonsterEntry.tsx";
 import { MonsterDialog } from "../monsters/full/MonsterDialog.tsx";
+import { activeLocaleAtom } from "../data/atlas-data.ts";
+import { isLocale } from "../i18n/locales.ts";
+import { defaultLocale } from "../i18n/settings.ts";
 import { bestiaryIndex } from "../monsters/model.ts";
 import { useEntityKeys } from "./entity-keys.ts";
-import { parseEntityKey } from "./site.ts";
+import { siteAtom, usePage } from "./page-atoms.ts";
+import type { PageBody } from "./page-data.ts";
+import { SeoArticle } from "./SeoArticle.tsx";
+import { entityPath, parseEntityKey } from "./site.ts";
 
 export interface EntryActions {
   readonly opener: HTMLElement | undefined;
@@ -26,6 +33,8 @@ export interface EntryActions {
   readonly onItemFit: (name: StringId) => void;
   readonly onOpenItem: (name: StringId) => void;
   readonly onRegion: (region: RegionId, name: StringId) => void;
+  // A link under the entry: another entry opens in its place, any other page replaces the map.
+  readonly onFollow: (href: string) => void;
   readonly onClose: () => void;
 }
 
@@ -40,9 +49,35 @@ export function EntryDialog(props: {
   readonly strings: StringsFile | undefined;
   readonly actions: EntryActions;
   readonly onShown?: (() => void) | undefined;
+  // The entry page's trail and links; the app reads them from the entry's published page.
+  readonly body?: PageBody | undefined;
 }): ReactNode {
   const address = parseEntityKey(props.entity);
   const type = address?.type ?? "bestiary";
+  const site = useAtomValue(siteAtom);
+  const locale = useAtomValue(activeLocaleAtom);
+  const lang = isLocale(locale) ? locale : defaultLocale;
+  const page = usePage(
+    address === undefined ? "" : entityPath({ lang, ...address }, site),
+    props.body === undefined,
+  );
+  const body = props.body ?? (page?.body?.kind === "entry" ? page.body : undefined);
+  const links =
+    body === undefined ? null : (
+      <div className="mt-w3-block">
+        <SeoArticle
+          body={body}
+          headingLevel={2}
+          plain
+          trail
+          dense
+          onFollow={(href) => {
+            props.actions.onFollow(href);
+            return true;
+          }}
+        />
+      </div>
+    );
   const keys = useEntityKeys(type, address !== undefined);
   const bestiaryResult = useOptionalDataAtom(type === "bestiary", bestiaryAtom);
   const bestiary = successOf(bestiaryResult);
@@ -63,7 +98,9 @@ export function EntryDialog(props: {
         onRegion={actions.onRegion}
         onClose={actions.onClose}
         onShown={props.onShown}
-      />
+      >
+        {links}
+      </props.Item>
     );
   return (
     <MonsterDialog
@@ -79,6 +116,8 @@ export function EntryDialog(props: {
       onMap={actions.onMonsterMap}
       onClose={actions.onClose}
       onShown={props.onShown}
-    />
+    >
+      {links}
+    </MonsterDialog>
   );
 }

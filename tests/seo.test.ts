@@ -510,6 +510,54 @@ describe("prerendered pages", () => {
     expect(words.length).toBeGreaterThan(200);
   });
 
+  test("entity pages carry a trail and links to their regions and related entries", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const pages = entityPages(inputs);
+    const wolf = pages.find((page) => page.path === "/bestiary/fixture-wolf");
+    expect(wolf?.body?.breadcrumbs.map((crumb) => crumb.href)).toEqual([
+      "/",
+      "/bestiary",
+      "/bestiary/fixture-wolf",
+    ]);
+    const links = (path: string) =>
+      new Map(
+        pages
+          .find((page) => page.path === path)
+          ?.body?.sections.map((section) => [
+            section.heading,
+            section.links.map((link) => link.href),
+          ]),
+      );
+    expect(links("/bestiary/fixture-wolf").get("Regions")).toEqual(["/fixture-land"]);
+    expect(links("/bestiary/fixture-wolf").get("Other Fixture Beasts")).toContain(
+      "/bestiary/fixture-bat",
+    );
+    expect(links("/items/fixture-sword").get("Crafted from")).toEqual([
+      "/items/diagram-fixture-sword",
+    ]);
+    expect(links("/items/diagram-fixture-sword").get("Crafts")).toEqual(["/items/fixture-sword"]);
+    // Not again under related items.
+    expect(links("/items/fixture-sword").get("Related items") ?? []).not.toContain(
+      "/items/diagram-fixture-sword",
+    );
+    const region = hubPages(inputs, read).find((hub) => hub.page.path === "/fixture-land");
+    expect(
+      region?.page.body?.sections.find((section) => section.heading.startsWith("Relics"))?.links,
+    ).toContainEqual({ href: "/items/fixture-sword", text: "Fixture Sword" });
+    // The dialog's own markup shows the trail and the links as addresses a crawler follows.
+    const renderer = await entryRenderer("en", DEFAULT_SITE, inputs.slugs);
+    try {
+      if (wolf === undefined) throw new Error("No wolf page");
+      const html = await renderer.render(wolf);
+      for (const href of ["/", "/bestiary", "/fixture-land", "/bestiary/fixture-bat"])
+        expect(html).toContain(`href="${href}"`);
+      expect(html).toContain('aria-current="page"');
+      expect(html.match(/<h1\b/gu)).toHaveLength(1);
+    } finally {
+      renderer.dispose();
+    }
+  });
+
   test("region titles and headings use the names people search for", async () => {
     const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
     const velen = Schema.decodeSync(RegionId)("velen-novigrad");

@@ -6,6 +6,7 @@ import type {
   BestiaryEntry,
   BestiaryFile,
   ItemCatalogFile,
+  LootFile,
   RegionId,
   SearchFile,
   SearchItem,
@@ -15,7 +16,8 @@ import type {
 import type { Locale } from "../i18n/locales.ts";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import { findSources, itemHome, regionTotals, totalOf } from "../items/sources.ts";
-import { entryName } from "../monsters/model.ts";
+import { dropsOf, entryName } from "../monsters/model.ts";
+import { lootIndex } from "../data/loot-contents.ts";
 import type { PageBody, PageLink, PageSection, SeoPage } from "./page-data.ts";
 import {
   entityPath,
@@ -34,6 +36,7 @@ export interface SeoInputs {
   readonly search: SearchFile;
   readonly bestiary: BestiaryFile;
   readonly catalog: ItemCatalogFile;
+  readonly loot: LootFile | undefined;
   // Per locale: the game strings, with the item and bestiary texts laid over them.
   readonly strings: Readonly<Record<Locale, StringsFile>>;
   // The languages whose pages the build publishes, which the alternates name.
@@ -398,6 +401,13 @@ export function regionPage(inputs: SeoInputs, id: RegionId, lang: Locale): SeoPa
       links: monsterLinks.toSorted((a, b) => a.text.localeCompare(b.text, lang)),
       names: sortNames(monsterNames, lang),
     },
+    ...section(t("seo.region.items", { region: regionTitle }), notableItems(inputs, id, lang)),
+    ...section(
+      t("seo.region.others"),
+      inputs.entry.regions.flatMap((other) =>
+        other.id === id ? [] : (regionLink(inputs, lang, other.id) ?? []),
+      ),
+    ),
   ];
   return hubPage(
     inputs,
@@ -420,6 +430,22 @@ export function regionPage(inputs: SeoInputs, id: RegionId, lang: Locale): SeoPa
   );
 }
 
+// Relics, witcher gear and set pieces whose sources lie mostly in the region: each listed under one
+// region, so the region pages share the item pages between them without listing every potion.
+const NOTABLE_QUALITY = 4;
+function notableItems(inputs: SeoInputs, id: RegionId, lang: Locale): Array<PageLink> {
+  const at = inputs.search.regions.indexOf(id);
+  return byText(
+    inputs.search.items.flatMap((item) => {
+      if ((item.quality ?? 0) < NOTABLE_QUALITY && item.setTag === undefined) return [];
+      const found = findSources(inputs.search, item.nameStringId);
+      if (found === undefined || itemHome(inputs.search, found) !== at) return [];
+      return itemLink(inputs, lang, item.nameStringId) ?? [];
+    }),
+    lang,
+  );
+}
+
 interface EntryDetails {
   readonly name: string;
   readonly group: string | undefined;
@@ -427,11 +453,94 @@ interface EntryDetails {
   readonly description: string;
   readonly region: string | undefined;
   readonly image: string | undefined;
+  // What the entry links to: its regions and the entries the data relates to it.
+  readonly sections: ReadonlyArray<PageSection>;
+}
+
+const byText = (links: ReadonlyArray<PageLink>, lang: Locale): Array<PageLink> =>
+  [...new Map(links.map((link) => [link.href, link])).values()].toSorted((a, b) =>
+    a.text.localeCompare(b.text, lang),
+  );
+
+// A section only when it names something.
+const section = (
+  heading: string,
+  links: ReadonlyArray<PageLink>,
+  names: ReadonlyArray<string> = [],
+): Array<PageSection> =>
+  links.length === 0 && names.length === 0 ? [] : [{ heading, links, names: [...names] }];
+
+const regionLink = (inputs: SeoInputs, lang: Locale, id: string): PageLink | undefined => {
+  const region = inputs.entry.regions.find((each) => each.id === id);
+  return region === undefined
+    ? undefined
+    : {
+        href: localePath(lang, `/${region.id}`, inputs.site),
+        text: seoRegionName(region, inputs.strings[lang], lang),
+      };
+};
+
+function entityLink(
+  inputs: SeoInputs,
+  lang: Locale,
+  type: EntityType,
+  id: string,
+  text: string | undefined,
+): PageLink | undefined {
+  const address = publishedAddress(inputs, lang, type, id);
+  return address === undefined || text === undefined
+    ? undefined
+    : { href: entityPath(address, inputs.site), text };
+}
+
+const itemLink = (inputs: SeoInputs, lang: Locale, nameStringId: StringId | undefined) =>
+  nameStringId === undefined
+    ? undefined
+    : entityLink(
+        inputs,
+        lang,
+        "items",
+        nameStringId,
+        namedItemText(inputs.strings[lang], nameStringId),
+      );
+
+const monsterLink = (inputs: SeoInputs, lang: Locale, entry: BestiaryEntry) =>
+  entityLink(
+    inputs,
+    lang,
+    "bestiary",
+    entry.id,
+    entryName(entry, inputs.strings[lang], i18next.getFixedT(lang)("monster.browse.unnamed")),
+  );
+
+// Each bestiary entry's drops, by the dropped item's name: what an item page names as "dropped by".
+// Once per build's inputs: every item page reads it.
+const dropsCache = new WeakMap<SeoInputs, ReadonlyMap<BestiaryEntry, ReadonlyArray<StringId>>>();
+const dropsByEntry = (inputs: SeoInputs): ReadonlyMap<BestiaryEntry, ReadonlyArray<StringId>> => {
+  const cached = dropsCache.get(inputs);
+  if (cached !== undefined) return cached;
+  const drops = readDrops(inputs);
+  dropsCache.set(inputs, drops);
+  return drops;
+};
+
+function readDrops(inputs: SeoInputs): ReadonlyMap<BestiaryEntry, ReadonlyArray<StringId>> {
+  const { items, tables } = lootIndex(inputs.loot);
+  const catalog = new Map(inputs.catalog.items.map((item) => [item.id, item]));
+  return new Map(
+    inputs.bestiary.entries.map((entry) => {
+      const { guaranteed, possible, pools } = dropsOf(entry.drops, tables, entry.uncertainDrops);
+      const names = [...guaranteed, ...pools.flatMap((pool) => pool.entries), ...possible].flatMap(
+        ({ item }) => items.get(item)?.nameStringId ?? catalog.get(item)?.nameStringId ?? [],
+      );
+      return [entry, [...new Set(names)]];
+    }),
+  );
 }
 
 function entityPage(inputs: SeoInputs, address: EntityAddress, details: EntryDetails): SeoPage {
   const { lang, type } = address;
-  const { title, description, group, image } = details;
+  const { title, description, group, image, sections } = details;
   const path = entityPath(address, inputs.site);
   const t = i18next.getFixedT(lang);
   const crumbs = [
@@ -465,6 +574,15 @@ function entityPage(inputs: SeoInputs, address: EntityAddress, details: EntryDet
         primaryImageOfPage === undefined ? page : { ...page, primaryImageOfPage },
         breadcrumbLd(inputs.origin, crumbs),
       ],
+    },
+    // Shown under the entry in its dialog: the visible trail the BreadcrumbList describes, and links.
+    body: {
+      kind: "entry",
+      heading: t("seo.entry.more", { name: details.name }),
+      intro: [],
+      facts: [],
+      sections,
+      breadcrumbs: crumbs,
     },
   };
 }
@@ -509,6 +627,20 @@ export function monsterPage(inputs: SeoInputs, entry: BestiaryEntry, lang: Local
     if (weaknesses.length === 0) return t("seo.monster.descriptionNoWeakness", facts);
     return t("seo.monster.description", { ...facts, weaknesses: formatList(weaknesses, lang) });
   }
+  // Only what has a page: the entry above names the rest.
+  const weakLinks = entry.weaknesses.flatMap((weakness) =>
+    weakness._tag === "Item"
+      ? (itemLink(inputs, lang, catalog.get(weakness.item)?.nameStringId) ?? [])
+      : [],
+  );
+  const drops = (dropsByEntry(inputs).get(entry) ?? []).flatMap(
+    (drop) => itemLink(inputs, lang, drop) ?? [],
+  );
+  const kin = inputs.bestiary.entries.flatMap((other) =>
+    other !== entry && entry.family !== undefined && other.family === entry.family
+      ? (monsterLink(inputs, lang, other) ?? [])
+      : [],
+  );
   return entityPage(inputs, address, {
     name: title,
     group: family,
@@ -516,6 +648,18 @@ export function monsterPage(inputs: SeoInputs, entry: BestiaryEntry, lang: Local
     description: description(),
     region: regions.toSorted((a, b) => b.spawns - a.spawns)[0]?.id,
     image: entry.picture,
+    sections: [
+      ...section(
+        t("seo.entry.regions"),
+        regions.flatMap((region) => regionLink(inputs, lang, region.id) ?? []),
+      ),
+      ...section(t("seo.entry.weakTo"), weakLinks),
+      ...section(t("seo.entry.drops"), byText(drops, lang)),
+      ...section(
+        family === undefined ? t("seo.entry.kinNoFamily") : t("seo.entry.kin", { family }),
+        byText(kin, lang),
+      ),
+    ],
   });
 }
 
@@ -545,7 +689,7 @@ export function itemPage(inputs: SeoInputs, item: SearchItem, lang: Locale): Seo
     const region = inputs.entry.regions.find((each) => each.id === id);
     return region === undefined
       ? []
-      : [{ name: seoRegionName(region, strings, lang), count: totalOf(total) }];
+      : [{ id: region.id, name: seoRegionName(region, strings, lang), count: totalOf(total) }];
   });
   const pageTitle = titled(
     lang,
@@ -578,6 +722,16 @@ export function itemPage(inputs: SeoInputs, item: SearchItem, lang: Locale): Seo
       where,
     });
   }
+  const at = inputs.search.items.indexOf(item);
+  const craftedBy = found.crafted.flatMap(
+    (index) => itemLink(inputs, lang, inputs.search.items[index]?.nameStringId) ?? [],
+  );
+  const crafts = inputs.search.items.flatMap((other) =>
+    other.crafted?.includes(at) === true ? (itemLink(inputs, lang, other.nameStringId) ?? []) : [],
+  );
+  const droppedBy = [...dropsByEntry(inputs)].flatMap(([entry, drops]) =>
+    drops.includes(item.nameStringId) ? (monsterLink(inputs, lang, entry) ?? []) : [],
+  );
   return entityPage(inputs, address, {
     name: title,
     group: category,
@@ -585,7 +739,41 @@ export function itemPage(inputs: SeoInputs, item: SearchItem, lang: Locale): Seo
     description: description(),
     region: home === undefined ? undefined : inputs.search.regions[home],
     image: item.icon,
+    sections: [
+      ...section(
+        t("seo.entry.regions"),
+        regions.flatMap((region) => regionLink(inputs, lang, region.id) ?? []),
+      ),
+      ...section(t("seo.entry.craftedBy"), byText(craftedBy, lang)),
+      ...section(t("seo.entry.crafts"), byText(crafts, lang)),
+      ...section(t("seo.entry.droppedBy"), byText(droppedBy, lang)),
+      ...section(
+        t("seo.entry.related"),
+        relatedItems(inputs, item, lang).filter(
+          (link) => ![...craftedBy, ...crafts].some((each) => each.href === link.href),
+        ),
+      ),
+    ],
   });
+}
+
+// The same set's other pieces, else the nearest levels of its category: a few, not the category.
+const RELATED = 8;
+function relatedItems(inputs: SeoInputs, item: SearchItem, lang: Locale): Array<PageLink> {
+  const level = (each: SearchItem) => each.level ?? 0;
+  const others = inputs.search.items.filter(
+    (other) => other !== item && other.nameStringId !== item.nameStringId,
+  );
+  const set =
+    item.setTag === undefined ? [] : others.filter((other) => other.setTag === item.setTag);
+  const kin =
+    set.length > 0 || item.category === undefined
+      ? set
+      : others
+          .filter((other) => other.category === item.category)
+          .toSorted((a, b) => Math.abs(level(a) - level(item)) - Math.abs(level(b) - level(item)));
+  const links = kin.flatMap((other) => itemLink(inputs, lang, other.nameStringId) ?? []);
+  return byText(links.slice(0, set.length > 0 ? RELATED * 2 : RELATED), lang);
 }
 
 // A type's index: every published entry, grouped by family or category, linked to its entry.
