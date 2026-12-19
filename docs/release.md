@@ -26,9 +26,9 @@ The owner signs in. Since 2026-12-18 an agent may deploy when the owner asks. CI
 
 ### Sitemap dates and IndexNow
 
-Each sitemap entry has a `<lastmod>`: the UTC date its page's text last changed. The build keeps the dates in `seo-lastmod.json`, which is git-ignored, like `seo-slugs.json`. A rebuild of the same data keeps every date. Without the file, for example on a new checkout, every page takes the build's date.
+Each sitemap entry has a `<lastmod>`: the UTC date its page's text last changed. The build keeps the dates in `seo-lastmod.json`, which is git-ignored, like `seo-slugs.json`. The sitemap index tracks changes to each child XML file, including removals. A rebuild of the same data keeps every date. Without the file, for example on a new checkout, every page takes the build's date.
 
-The build also writes `seo-changed.txt`: the addresses of pages that are new or changed since the last build, one per line. After a deployment, while `ATLAS_INDEXNOW_KEY` is still set, ping IndexNow with them. The atlas does not ping by itself:
+The build also writes `seo-changed.txt`: the addresses of pages that are new or changed since the last build, one per line. If you build for validation before deploying, save that list first and include it in the submission. The deploy builds again and an identical rebuild writes an empty list. After a deployment, while `ATLAS_INDEXNOW_KEY` is still set, ping IndexNow with them. The atlas does not ping by itself:
 
 ```powershell
 $urls = @(Get-Content seo-changed.txt)

@@ -36,7 +36,7 @@ import { EMPTY_BOOK, aliasesOf, assignSlugs, slugOf } from "../src/seo/slugs.ts"
 import { createWorker, entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
 import { runExtract } from "../tools/extract/run.ts";
 import { writeShareImages } from "../tools/share-images.ts";
-import { ownWords, THIN_WORDS, unindexed } from "../tools/thin-pages.ts";
+import { indexableAlternates, ownWords, THIN_WORDS, unindexed } from "../tools/thin-pages.ts";
 import { checkPublished } from "../tools/validate-seo.ts";
 import { emptyDir, fixtureGame, readJson } from "./extraction/helpers.ts";
 
@@ -76,18 +76,20 @@ test("distribution checks flag broken sitemap targets and missing Worker entries
   const others = `pages/en/items/${shardOf("axe", "items")}`;
   const thinShard = `pages/en/items/${shardOf("thin", "items")}`;
   const heads: Record<string, Record<string, unknown>> = {};
-  const records: Record<string, Record<string, unknown>> = {};
   for (const [file, slug, page, entry] of [
     [shard, "sword", sword.page, undefined],
     [others, "axe", entries.axe.page, entries.axe],
     [thinShard, "thin", entries.thin.page, entries.thin],
   ] as const) {
     heads[file] = { ...heads[file], [slug]: page };
-    records[file] = { ...records[file], ...(entry === undefined ? {} : { [slug]: entry }) };
+    if (entry !== undefined)
+      put(
+        entryShardUrl("", { lang: "en", type: "items", slug }),
+        JSON.stringify({ [slug]: entry }),
+      );
   }
   for (const file of Object.keys(heads)) {
     put(`${file}.json`, JSON.stringify(heads[file]));
-    put(`${file}.entries.json`, JSON.stringify(records[file]));
   }
   put("sitemap-en-items.xml", `<urlset><url><loc>${origin}/items/thin</loc></url></urlset>`);
   const problems = checkPublished(out, files, atlas).join("\n");
@@ -544,6 +546,9 @@ describe("prerendered pages", () => {
     expect(root.match(/<h1\b[^>]*>(.*?)<\/h1>/u)?.[1]).toBe("The Witcher 3 interactive map");
     expect(root).toContain('href="/fixture-land"');
     expect(root).toContain('href="/bestiary"');
+    for (const section of home.body?.sections ?? [])
+      if (section.text !== undefined && section.links.length === 0)
+        expect(root).toContain(section.heading);
     const words = root
       .replaceAll(/<[^>]+>/gu, " ")
       .split(/\s+/u)
@@ -717,7 +722,16 @@ describe("prerendered pages", () => {
       expect(ownWords(sword, `${entry}${" word".repeat(THIN_WORDS)}`)).toBe(words + THIN_WORDS);
       const hidden = unindexed(sword);
       expect(headTags(hidden, origin)).toContain('<meta name="robots" content="noindex" />');
+      expect(headTags(hidden, origin)).not.toContain("hreflang");
       expect(headTags(sword, origin)).not.toContain("noindex");
+      const russian = entityPages(inputs).find((each) => each.path === "/ru/items/fixture-sword")!;
+      const unlisted = new Set([sword.path]);
+      expect(indexableAlternates(sword, unlisted)).toEqual(hidden);
+      const indexed = indexableAlternates(russian, unlisted);
+      expect(indexed.head.alternates).toEqual([{ lang: "ru", path: russian.path }]);
+      expect(headTags(indexed, origin)).toContain(
+        `hreflang="x-default" href="${origin}${russian.path}"`,
+      );
     } finally {
       renderer.dispose();
     }

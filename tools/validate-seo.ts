@@ -5,7 +5,7 @@ import type { AtlasEntry } from "../src/data/schema.ts";
 import { locales } from "../src/i18n/settings.ts";
 import { EntryShard, HeadShard, TITLE_MAX, type SeoPage } from "../src/seo/page-data.ts";
 import { FRAME_SLOTS } from "../src/seo/page-html.ts";
-import { framesUrl, headShardUrl, siteUrl, slugsUrl } from "../src/seo/shards.ts";
+import { entryShardUrl, framesUrl, headShardUrl, siteUrl, slugsUrl } from "../src/seo/shards.ts";
 import { localePath, parseEntityPath, publishedTypes, workerRoutes } from "../src/seo/site.ts";
 import { FramesFile, SiteFile } from "../src/seo/worker.ts";
 import { readJson } from "./read-json.ts";
@@ -110,8 +110,19 @@ export function checkPublished(
   if (shards.length === 0 && types.length > 0) problems.push("no entry shards");
   for (const name of shards) {
     const shard = decode(name, HeadShard);
-    const entries = decode(name.replace(/\.json$/u, ".entries.json"), EntryShard);
+    const parts = name.split("/");
+    const lang = languages.find((each) => each === parts[1]);
+    const type = types.find((each) => each === parts[2]);
+    if (lang === undefined || type === undefined) {
+      problems.push(`unexpected shard: ${name}`);
+      continue;
+    }
+    let entries: EntryShard | undefined;
+    let previousFile: string | undefined;
     for (const [slug, page] of Object.entries(shard ?? {})) {
+      const file = entryShardUrl("", { lang, type, slug });
+      if (file !== previousFile) entries = decode(file, EntryShard);
+      previousFile = file;
       const record = entries?.[slug];
       if (typeof page === "string") {
         if (record !== page) problems.push(`missing alias: ${name} ${slug}`);

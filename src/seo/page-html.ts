@@ -53,7 +53,11 @@ export function headTags(page: Pick<SeoPage, "path" | "head">, origin: string): 
       (alt) =>
         `<link rel="alternate" hreflang="${escapeHtml(alt.lang)}" href="${escapeHtml(`${origin}${alt.path}`)}" />`,
     ),
-    `<link rel="alternate" hreflang="x-default" href="${escapeHtml(`${origin}${head.alternates[0]?.path ?? page.path}`)}" />`,
+    ...(head.alternates[0] === undefined
+      ? []
+      : [
+          `<link rel="alternate" hreflang="x-default" href="${escapeHtml(`${origin}${head.alternates[0].path}`)}" />`,
+        ]),
     `<meta property="og:type" content="website" />`,
     `<meta property="og:title" content="${escapeHtml(head.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(head.description)}" />`,

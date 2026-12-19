@@ -15,7 +15,7 @@ import { MessagePanel } from "../ui/MessagePanel.tsx";
 // The tags a page's own head carries (src/seo/page-html.ts): a page the app opens in place gets
 // its own, and leaves without them.
 const PAGE_TAGS =
-  'link[rel="canonical"],link[hreflang],meta[name="description"],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]';
+  'link[rel="canonical"],link[hreflang],meta[name="description"],meta[name="robots"],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]';
 
 // `ownTitle`: the page sets the document's title too; a region page retitles it with the selection.
 function usePageHead(page: SeoPage | undefined, ownTitle: boolean): void {

@@ -129,7 +129,8 @@ export function SeoArticle(props: {
         </dl>
       )}
       {body.sections.map((section) => {
-        if (section.links.length === 0 && (section.names?.length ?? 0) === 0) return null;
+        const list = section.links.length > 0 || (section.names?.length ?? 0) > 0;
+        if (!list && section.text === undefined) return null;
         const names = distinctMonsterNames(
           section.links.map((link) => link.text),
           (name, number) =>
@@ -139,28 +140,30 @@ export function SeoArticle(props: {
           <section key={section.heading} className="grid gap-2">
             <Sub className={dense ? DENSE.section : SECTION_HEADING}>{section.heading}</Sub>
             {section.text === undefined ? null : <p className={text}>{section.text}</p>}
-            <ul className={`${text} ${LINKS}`}>
-              {section.links.map((link, at) => (
-                <li key={link.href}>
-                  <Button
-                    className={NAV_LINK}
-                    {...onIntent(() => prepare(link.href))}
-                    render={<a href={link.href} />}
-                    onClick={follow(link.href)}
-                    aria-label={t("seo.followSection", {
-                      text: names[at] ?? link.text,
-                      section: section.heading,
-                      scope,
-                    })}
-                  >
-                    {names[at]}
-                  </Button>
-                </li>
-              ))}
-              {[...new Set(section.names)].map((text) => (
-                <li key={text}>{text}</li>
-              ))}
-            </ul>
+            {list ? (
+              <ul className={`${text} ${LINKS}`}>
+                {section.links.map((link, at) => (
+                  <li key={link.href}>
+                    <Button
+                      className={NAV_LINK}
+                      {...onIntent(() => prepare(link.href))}
+                      render={<a href={link.href} />}
+                      onClick={follow(link.href)}
+                      aria-label={t("seo.followSection", {
+                        text: names[at] ?? link.text,
+                        section: section.heading,
+                        scope,
+                      })}
+                    >
+                      {names[at]}
+                    </Button>
+                  </li>
+                ))}
+                {[...new Set(section.names)].map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            ) : null}
           </section>
         );
       })}

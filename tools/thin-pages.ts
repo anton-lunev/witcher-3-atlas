@@ -23,5 +23,11 @@ export function ownWords(page: SeoPage, entry: string): number {
 
 export const unindexed = (page: SeoPage): SeoPage => ({
   ...page,
-  head: { ...page.head, noindex: true },
+  head: { ...page.head, noindex: true, alternates: [] },
 });
+
+export function indexableAlternates(page: SeoPage, unlisted: ReadonlySet<string>): SeoPage {
+  if (unlisted.has(page.path)) return unindexed(page);
+  const alternates = page.head.alternates.filter((alt) => !unlisted.has(alt.path));
+  return { ...page, head: { ...page.head, alternates } };
+}

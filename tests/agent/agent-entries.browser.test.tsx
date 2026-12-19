@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
-import { fill, recordImages, serve } from "../browser.ts";
+import { fill, recordImages, requestedUrls, serve } from "../browser.ts";
 import { card, HIDDEN, openApp, restoreUrl, SHOWN } from "../open-app.ts";
 import { AtomRegistry } from "effect/reactivity";
 import { featureJson } from "../builders.ts";
@@ -736,7 +736,7 @@ test("an agent reads the bestiary index and goes home from it", async () => {
 });
 
 test("an agent reads the home page's guide and opens a region from its link", async () => {
-  serve({
+  const spy = serve({
     ...FILES,
     "/pages/index.json": {
       path: "/",
@@ -769,6 +769,13 @@ test("an agent reads the home page's guide and opens a region from its link", as
     scope: en.seo.home.heading,
   });
   expectNames(region);
+  const manifests = () => requestedUrls(spy).filter((url) => url.includes("/regions/"));
+  expect(manifests()).toEqual([]);
+  await userEvent.hover(page.getByRole("link", { name: region }));
+  await expect
+    .poll(manifests)
+    .toEqual(["/data/regions/fixture-land/manifest.aaaaaaaaaaaaaaaa.json"]);
+  expect(location.pathname).toBe("/");
   await press(region);
   await expect.poll(() => location.pathname).toBe("/fixture-land");
 });
