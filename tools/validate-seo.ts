@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Option, Predicate, Schema } from "effect";
 import type { AtlasEntry } from "../src/data/schema.ts";
 import { locales } from "../src/i18n/settings.ts";
-import { EntryShard, HeadShard } from "../src/seo/page-data.ts";
+import { EntryShard, HeadShard, TITLE_MAX, type SeoPage } from "../src/seo/page-data.ts";
 import { FRAME_SLOTS } from "../src/seo/page-html.ts";
 import { framesUrl, headShardUrl, siteUrl, slugsUrl } from "../src/seo/shards.ts";
 import { localePath, parseEntityPath, publishedTypes, workerRoutes } from "../src/seo/site.ts";
@@ -12,7 +12,9 @@ import { readJson } from "./read-json.ts";
 import { h1Count, pageFile } from "./route-pages.ts";
 
 // What tools/prerender.ts publishes: every hub and static entry a page of its own with one top
-// heading and its canonical address, the Worker's files, the sitemaps and the host's 404.
+// heading, a title that fits, its canonical address and a share image that exists; the Worker's
+// files; links that reach a page or a file; the sitemaps without the unindexed entries; the host's
+// 404.
 export function checkPublished(
   distDir: string,
   files: ReadonlyMap<string, number>,
@@ -43,10 +45,39 @@ export function checkPublished(
   const languages = locales.filter((lang) => atlas.locales.some((each) => each.tag === lang));
   const hubUrls = new Set<string>();
   const scopes = new Map([["sitemap-hubs.xml", hubUrls]]);
+  // Links are checked once every page is known.
+  const links: Array<readonly [string, string]> = [];
+  const pages = new Set<string>();
+  const linksIn = (where: string, html: string) => {
+    for (const [, href] of html.matchAll(/\shref="(\/(?!\/)[^"]*)"/gu))
+      if (href !== undefined) links.push([where, href.replaceAll("&amp;", "&")]);
+  };
+  const checkTitle = (where: string, title: string) => {
+    if (title.trim() === "") problems.push(`no title: ${where}`);
+    // A long title drops the site's name (src/seo/build-pages.ts); a game name may still be longer.
+    else if (title.length > TITLE_MAX && title.includes(" · "))
+      problems.push(`title over ${TITLE_MAX} characters keeps the site's name: ${where}`);
+  };
+  const checkHead = (where: string, head: SeoPage["head"]) => {
+    checkTitle(where, head.title);
+    if (head.image !== undefined && !files.has(head.image))
+      problems.push(`missing share image ${head.image}: ${where}`);
+  };
   const checkPage = (path: string, entry: boolean) => {
     const name = pageFile(path);
     const html = read(name);
     if (html === undefined) return;
+    pages.add(path);
+    linksIn(name, html);
+    const title = html.match(/<title>([^<]*)<\/title>/u)?.[1] ?? "";
+    checkTitle(name, title.replaceAll(/&(?:#\d+|[a-z]+);/gu, "'"));
+    for (const [, image] of html.matchAll(/<meta property="og:image" content="([^"]*)"/gu))
+      if (
+        image === undefined ||
+        !image.startsWith(`${origin}/`) ||
+        !files.has(image.slice(origin.length + 1))
+      )
+        problems.push(`missing share image ${image ?? ""}: ${name}`);
     if (h1Count(html) !== 1) problems.push(`not one top heading: ${name}`);
     if (!html.includes(`<link rel="canonical" href="${origin}${path}" />`))
       problems.push(`no canonical address: ${name}`);
@@ -96,7 +127,10 @@ export function checkPublished(
         problems.push(`entry in wrong shard: ${name} ${page.path}`);
         continue;
       }
-      scopes.get(`sitemap-${address.lang}-${address.type}.xml`)?.add(origin + page.path);
+      pages.add(page.path);
+      checkHead(page.path, page.head);
+      if (page.head.noindex !== true)
+        scopes.get(`sitemap-${address.lang}-${address.type}.xml`)?.add(origin + page.path);
       if (site.staticTypes.includes(address.type)) checkPage(page.path, true);
       if (
         typeof record !== "object" ||
@@ -104,9 +138,15 @@ export function checkPublished(
         h1Count(record.entry) !== 1
       )
         problems.push(`missing or invalid entry: ${page.path}`);
+      else linksIn(page.path, record.entry);
     }
   }
   read(slugsUrl(""));
+  for (const [where, href] of links) {
+    const path = decodeURIComponent(href.split(/[?#]/u)[0] ?? "");
+    if (!pages.has(path) && !files.has(path.slice(1)))
+      problems.push(`link to nothing: ${where} → ${href}`);
+  }
   const checkMap = (name: string, expected: Set<string>) => {
     const xml = read(name);
     if (xml === undefined) return;

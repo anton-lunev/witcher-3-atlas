@@ -31,6 +31,7 @@ import { dropsOf, entryName } from "../monsters/model.ts";
 import { lootIndex } from "../data/loot-contents.ts";
 import {
   shareImage,
+  TITLE_MAX,
   WORLD_SHARE,
   type PageBody,
   type PageLink,
@@ -122,7 +123,8 @@ function seoRegionName(
 
 function titled(lang: Locale, part: string): string {
   const t = i18next.getFixedT(lang);
-  return t("app.titlePart", { part, rest: t("app.title") });
+  const title = t("app.titlePart", { part, rest: t("app.title") });
+  return title.length <= TITLE_MAX ? title : part;
 }
 
 function alternates(inputs: SeoInputs, path: string) {

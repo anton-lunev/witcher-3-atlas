@@ -33,6 +33,10 @@ export const PageHead = Schema.Struct({
 });
 export type PageHead = typeof PageHead.Type;
 
+// Results cut a title near 60 characters: past that the site's name only pushes out the page's own
+// words, so a longer title drops it (tools/validate-seo.ts checks it).
+export const TITLE_MAX = 60;
+
 // The hubs' share images, written by tools/share-images.ts: the size the large card asks for.
 export const SHARE_IMAGE = { width: 1200, height: 630 } as const;
 export const WORLD_SHARE = "world";

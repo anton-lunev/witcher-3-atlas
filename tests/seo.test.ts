@@ -62,14 +62,47 @@ test("distribution checks flag broken sitemap targets and missing Worker entries
   put("sitemap-hubs.xml", `<urlset><url><loc>${origin}/missing</loc></url></urlset>`);
   put("robots.txt", "User-agent: *\nSitemap: https://stale.example/sitemap.xml\n");
   const sword = record("/items/sword", "Sword");
+  const long = "A very long item name that runs past the limit · The Witcher 3 Atlas";
+  const axe = record("/items/axe", long);
+  const thin = record("/items/thin", "Thin");
+  const entries = {
+    axe: {
+      page: { ...axe.page, head: { ...axe.page.head, image: "og/missing.png" } },
+      entry: `<div role="dialog"><h1>Axe</h1><a href="/items/sword?sel=a&amp;item=1">ok</a><a href="/nowhere">x</a></div>`,
+    },
+    thin: { ...thin, page: { ...thin.page, head: { ...thin.page.head, noindex: true } } },
+  };
   const shard = `pages/en/items/${shardOf("sword", "items")}`;
-  put(`${shard}.json`, JSON.stringify({ sword: sword.page }));
-  put(`${shard}.entries.json`, "{}");
+  const others = `pages/en/items/${shardOf("axe", "items")}`;
+  const thinShard = `pages/en/items/${shardOf("thin", "items")}`;
+  const heads: Record<string, Record<string, unknown>> = {};
+  const records: Record<string, Record<string, unknown>> = {};
+  for (const [file, slug, page, entry] of [
+    [shard, "sword", sword.page, undefined],
+    [others, "axe", entries.axe.page, entries.axe],
+    [thinShard, "thin", entries.thin.page, entries.thin],
+  ] as const) {
+    heads[file] = { ...heads[file], [slug]: page };
+    records[file] = { ...records[file], ...(entry === undefined ? {} : { [slug]: entry }) };
+  }
+  for (const file of Object.keys(heads)) {
+    put(`${file}.json`, JSON.stringify(heads[file]));
+    put(`${file}.entries.json`, JSON.stringify(records[file]));
+  }
+  put("sitemap-en-items.xml", `<urlset><url><loc>${origin}/items/thin</loc></url></urlset>`);
   const problems = checkPublished(out, files, atlas).join("\n");
   expect(problems).toContain("sitemap-hubs.xml");
-  expect(problems).toContain("sitemap-en-items.xml");
   expect(problems).toContain("robots.txt");
-  expect(problems).toContain("/items/sword");
+  expect(problems).toContain("missing or invalid entry: /items/sword");
+  expect(problems).toContain("title over 60 characters keeps the site's name: /items/axe");
+  expect(problems).toContain("missing share image og/missing.png: /items/axe");
+  expect(problems).toContain("link to nothing: /items/axe → /nowhere");
+  expect(problems).not.toContain("/items/sword?sel=a");
+  // An unindexed entry stays out of its sitemap.
+  expect(problems).toContain(
+    `unexpected or duplicate URL in sitemap-en-items.xml: ${origin}/items/thin`,
+  );
+  expect(problems).toContain(`missing URL in sitemap-en-items.xml: ${origin}/items/axe`);
 });
 
 const frameOf = (root: string, scripts = ""): string =>
